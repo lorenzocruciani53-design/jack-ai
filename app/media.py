@@ -13,7 +13,7 @@ import base64
 import uuid
 from datetime import datetime, timezone
 
-from . import config
+from . import config, persistenza_locale
 
 ESTENSIONE = {
     "image/jpeg": "jpg",
@@ -86,7 +86,10 @@ def _ottieni_backend():
 
         _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
     else:
-        _backend = _BackendMemoria()
+        # Solo "salva" modifica lo stato: evita di ricodificare tutti i media a ogni lettura.
+        _backend = persistenza_locale.collega(
+            "media", _BackendMemoria(), ["_media"], metodi_che_modificano=["salva"]
+        )
     return _backend
 
 

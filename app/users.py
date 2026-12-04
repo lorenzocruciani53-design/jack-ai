@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 
-from . import config
+from . import config, persistenza_locale
 
 INVITO_VALIDO_GIORNI = 7
 RESET_VALIDO_ORE = 1
@@ -360,7 +360,7 @@ def _ottieni_backend():
 
         _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
     else:
-        _backend = _BackendMemoria()
+        _backend = persistenza_locale.collega("utenti", _BackendMemoria(), ["_utenti"])
     return _backend
 
 

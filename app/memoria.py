@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from . import config
+from . import config, persistenza_locale
 
 
 def _ora() -> str:
@@ -82,7 +82,7 @@ def _ottieni_backend():
 
         _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
     else:
-        _backend = _BackendMemoria()
+        _backend = persistenza_locale.collega("memoria", _BackendMemoria(), ["_fatti"])
     return _backend
 
 

@@ -132,7 +132,34 @@ aspetto, non è legato all'account.
 - Immagini e video generati sono visibili solo a chi ha fatto login. Con Supabase
   restano salvati (tabella `media`); senza, si perdono al riavvio del server.
 
-## Setup in locale
+## Usarlo sul tuo PC (Windows), passo per passo
+
+Non serve nessun server: Jack gira sul tuo computer e lo apri dal browser.
+
+1. **Installa Python** (una volta sola): vai su https://www.python.org/downloads/ ,
+   scarica la versione 3.12 e, nell'installer, **metti la spunta su "Add python.exe to
+   PATH"** prima di cliccare Install.
+2. **Scarica Jack**: su GitHub, nel repository `jack-ai`, clicca **Code → Download ZIP**,
+   poi estrai la cartella dove vuoi (es. `Documenti\Jack`).
+3. **Fai doppio clic su `avvia_jack.bat`**. La prima volta:
+   - installa da solo i componenti (un paio di minuti, serve Internet);
+   - ti fa 3 domande: nome utente, password provvisoria e la chiave gratuita di
+     [OpenRouter](https://openrouter.ai) (sezione "Keys", "Create Key"). Mentre scrivi
+     le password o incolli la chiave non vedrai nulla: è normale;
+   - apre Jack nel browser, su `http://127.0.0.1:8000`.
+4. Entra con il tuo nome utente: Jack ti chiede di scegliere una nuova password.
+
+Le volte dopo basta il doppio clic su `avvia_jack.bat`. Per spegnere Jack chiudi la
+finestra nera. Account, conversazioni, memoria e immagini restano salvati nella cartella
+`dati_locali` (non condividerla: contiene i tuoi dati). Se rifai il download di Jack,
+copia dentro la nuova cartella il file `.env` e la cartella `dati_locali` per non perdere
+nulla. Se qualcosa non va, la finestra nera mostra l'errore.
+
+> Jack è raggiungibile solo dal tuo PC (`127.0.0.1`), non da altri dispositivi.
+> Con Python 3.14 alcuni componenti potrebbero non avere ancora i pacchetti pronti:
+> usa 3.12 o 3.13.
+
+## Setup in locale (per sviluppatori, Linux/Mac)
 
 ```bash
 python3 -m venv .venv

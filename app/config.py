@@ -18,6 +18,12 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 SITE_URL = os.environ.get("SITE_URL", "https://jack-ai.local")
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
+# Uso sul proprio PC senza Supabase: salva account, chat e memoria in file locali
+# (cartella dati_locali/) invece di perderli a ogni chiusura. Lo imposta lo script
+# scripts/configura.py. Ignorato se Supabase è configurato.
+DATI_LOCALI = os.environ.get("DATI_LOCALI", "").strip().lower() in ("1", "true", "si", "sì", "yes")
+DATI_LOCALI_DIR = os.environ.get("DATI_LOCALI_DIR", "dati_locali")
+
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
