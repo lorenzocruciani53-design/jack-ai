@@ -167,10 +167,21 @@ di build `pip install -r requirements.txt`, comando di avvio
 
 ## Limiti da tenere a mente
 
-- I modelli gratuiti hanno limiti di richieste al minuto/giorno: con 2 utenti bastano,
-  ma non è un servizio per centinaia di persone.
+- **Limite giornaliero gratuito di OpenRouter**: il piano gratuito senza credito
+  consente **circa 50 richieste di modello al giorno in tutto** (non per utente, ma per
+  l'intero account). Con 2 utenti che chiacchierano un po' si può raggiungere: quando
+  succede, Jack lo dice con un messaggio chiaro invece di dare un errore tecnico. Per
+  alzare il limite a ~1000/giorno basta aggiungere un piccolo credito (es. 10 $) su
+  OpenRouter — resta comunque economico perché i modelli usati sono gratuiti.
+  Attenzione anche al fatto che una singola risposta può costare più di una richiesta
+  (es. quando Jack usa uno strumento come la ricerca web o la lettura di un link).
 - Nessun modello gratuito "conosce perfettamente" ogni campo: per temi delicati
-  (finanza, salute, legale) le risposte vanno sempre verificate.
+  (finanza, salute, legale) le risposte vanno sempre verificate. In particolare i calcoli
+  aritmetici (interessi, rate) possono avere piccoli errori di arrotondamento: usali come
+  stima, non come valore esatto.
+- **Jack non genera immagini né video** (è previsto nella Fase 2 della roadmap): se glielo
+  chiedi, lo spiega e ti aiuta preparando un prompt pronto da usare su un generatore
+  esterno (DALL·E, Midjourney, Runway, ecc.).
 - Jack non accede a dispositivi, account o reti senza il permesso esplicito del
   proprietario, e non aiuta ad attaccare sistemi altrui — per design.
 - L'analisi video guarda solo alcuni fotogrammi campionati (non ogni istante) più

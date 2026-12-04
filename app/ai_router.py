@@ -271,7 +271,13 @@ con la tua password.")."""
 
 
 class AIRouterError(Exception):
-    pass
+    def __init__(self, messaggio: str, puo_ripiegare_senza_tool: bool = False):
+        super().__init__(messaggio)
+        # True solo quando l'errore può dipendere dal fatto che il modello non
+        # supporta il function calling: in quel caso ha senso ritentare senza
+        # strumenti. Per rate limit, chiave non valida, errori di rete o del
+        # server no: ritentare sprecherebbe soltanto un'altra richiesta.
+        self.puo_ripiegare_senza_tool = puo_ripiegare_senza_tool
 
 
 def scegli_modello(messaggio: str) -> str:
@@ -304,9 +310,35 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
         "X-Title": config.SITE_NAME,
     }
     async with httpx.AsyncClient(timeout=120) as client:
-        r = await client.post(OPENROUTER_URL, json=payload, headers=headers)
+        try:
+            r = await client.post(OPENROUTER_URL, json=payload, headers=headers)
+        except httpx.RequestError as exc:
+            raise AIRouterError(
+                "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
+            ) from exc
     if r.status_code >= 400:
-        raise AIRouterError(f"Errore dal modello AI ({r.status_code}): {r.text[:300]}")
+        testo = r.text.lower()
+        if r.status_code == 429:
+            if "per-day" in testo or "free-models-per-day" in testo or "daily" in testo:
+                raise AIRouterError(
+                    "Abbiamo raggiunto il limite giornaliero gratuito di richieste AI (il piano gratuito di "
+                    "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
+                    "piccolo credito su OpenRouter per alzare il limite."
+                )
+            raise AIRouterError(
+                "Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova."
+            )
+        if r.status_code in (401, 403):
+            raise AIRouterError(
+                "La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala."
+            )
+        if r.status_code >= 500:
+            raise AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.")
+        # Altri 4xx (es. 404/400): possono indicare che questo modello non accetta
+        # gli strumenti/il formato richiesto -> si può ritentare senza strumenti.
+        raise AIRouterError(
+            f"Errore dal modello AI ({r.status_code}): {r.text[:200]}", puo_ripiegare_senza_tool=True
+        )
     return r.json()
 
 
@@ -362,9 +394,12 @@ async def chat_completion(
     try:
         data = await _chiama_openrouter(messages, model, tools=tools)
         supporta_tool = True
-    except AIRouterError:
-        # Il modello scelto in automatico non supporta il function calling:
-        # ripiego sull'euristica a parole chiave per decidere se cercare.
+    except AIRouterError as exc:
+        # Ripiego senza strumenti SOLO se l'errore può dipendere dal function
+        # calling. Per rate limit, chiave non valida, rete o errori server
+        # propago il messaggio chiaro invece di sprecare un'altra richiesta.
+        if not exc.puo_ripiegare_senza_tool:
+            raise
         supporta_tool = False
         if _serve_probabilmente_ricerca(user_message):
             risultati = search.web_search(user_message)
