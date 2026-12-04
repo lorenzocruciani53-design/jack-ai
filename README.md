@@ -53,16 +53,24 @@ uvicorn app.main:app --reload
 
 Apri `http://127.0.0.1:8000`.
 
-## Deploy gratuito
+## Deploy gratuito su Render
 
-Qualsiasi hosting che supporti Python (es. [Render](https://render.com) o
-[Railway](https://railway.app), piano free):
+Il repository include `render.yaml`: Render legge da lì build/start command e sa quali
+variabili d'ambiente chiederti, senza bisogno di configurarle a mano una per una.
 
-1. Collega il repository GitHub `jack-ai`.
-2. Comando di avvio: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-3. Imposta le stesse variabili d'ambiente di `.env.example` nel pannello del servizio.
-4. Nota sul piano free: il servizio può "addormentarsi" dopo un periodo di inattività e
-   richiedere qualche secondo per risvegliarsi alla richiesta successiva — normale.
+1. Vai su [render.com](https://render.com) e accedi/registrati con il tuo account GitHub.
+2. "New" → "Blueprint", scegli il repository `jack-ai`. Render troverà `render.yaml`.
+3. Ti verrà chiesto di compilare i valori delle variabili segnate come "da impostare":
+   `SECRET_KEY`, `ADMIN1_USERNAME`, `ADMIN1_PASSWORD_HASH`, `ADMIN2_USERNAME`,
+   `ADMIN2_PASSWORD_HASH`, `OPENROUTER_API_KEY`, `SITE_URL` (metti l'URL che Render ti
+   assegna, es. `https://jack-ai.onrender.com`), `SUPABASE_URL`, `SUPABASE_KEY`.
+4. Deploy. Nota sul piano free: il servizio può "addormentarsi" dopo un periodo di
+   inattività e richiedere qualche secondo per risvegliarsi alla richiesta successiva —
+   normale, non è un errore.
+
+In alternativa, qualsiasi altro hosting Python (es. Railway) funziona lo stesso: comando
+di build `pip install -r requirements.txt`, comando di avvio
+`uvicorn app.main:app --host 0.0.0.0 --port $PORT`, stesse variabili d'ambiente.
 
 ## Roadmap
 
