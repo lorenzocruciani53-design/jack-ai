@@ -278,6 +278,8 @@ main {
 }
 .icona-azione:hover { background: var(--bg); }
 .icona-azione.attivo { color: var(--accento); background: var(--bolla-utente); }
+.icona-azione[hidden] { display: none; }
+a.icona-azione { text-decoration: none; }
 
 #input-messaggio {
   flex: 1;
@@ -478,4 +480,109 @@ main {
   font-family: inherit;
 }
 .login-box button:hover { background: var(--accento-hover); }
+
+/* --- Pagina gestione account (/admin) --- */
+.pagina-admin .area-principale { max-width: none; }
+.admin-corpo {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+}
+.admin-intro { color: var(--muto); font-size: 0.88em; margin: 0 0 18px; }
+.admin-vuoto { color: var(--muto); }
+
+.admin-riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--bordo);
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+.admin-riga-info { display: flex; flex-direction: column; gap: 4px; }
+.admin-dettaglio { font-size: 0.82em; color: var(--muto); }
+.admin-riga-azioni { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.admin-riga-azioni button {
+  background: none;
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--muto);
+}
+.admin-riga-azioni button:hover { color: var(--accento); border-color: var(--accento); }
+.admin-riga-azioni .icona { width: 16px; height: 16px; }
+.admin-durata, .admin-limite {
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  padding: 5px 6px;
+  font-family: inherit;
+  font-size: 0.85em;
+  background: var(--bg-input);
+  color: var(--testo);
+}
+.admin-limite { width: 72px; }
+
+.badge { font-size: 0.75em; padding: 2px 8px; border-radius: 20px; }
+.badge-attivo { background: #e3efe0; color: #3d6b35; }
+.badge-bloccato { background: #fbeee9; color: #b24b3c; }
+
+/* --- Conferma azione sensibile (password dello sviluppatore) --- */
+.overlay-conferma {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.overlay-conferma[hidden] { display: none; }
+.pannello-conferma {
+  background: var(--bg-card);
+  border-radius: 16px;
+  padding: 20px;
+  width: 100%;
+  max-width: 360px;
+  box-shadow: var(--ombra);
+}
+.pannello-conferma h3 { margin: 0 0 6px; font-size: 1.05em; }
+.pannello-conferma p { margin: 0 0 14px; color: var(--muto); font-size: 0.88em; }
+.pannello-conferma input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.93em;
+  font-family: inherit;
+  color: var(--testo);
+  margin-bottom: 10px;
+}
+.pannello-conferma .errore-conferma { color: #b24b3c; font-size: 0.82em; margin: -4px 0 10px; }
+.pannello-conferma-azioni { display: flex; gap: 8px; justify-content: flex-end; }
+.pannello-conferma-azioni button {
+  border: none;
+  border-radius: 10px;
+  padding: 9px 16px;
+  cursor: pointer;
+  font-size: 0.88em;
+  font-family: inherit;
+}
+.pannello-conferma-azioni .btn-annulla { background: none; color: var(--muto); }
+.pannello-conferma-azioni .btn-confermo { background: var(--accento); color: white; }
+.pannello-conferma-azioni .btn-confermo:hover { background: var(--accento-hover); }
 .errore { color: #b24b3c; font-size: 0.85em; text-align: center; margin: 0; }

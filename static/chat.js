@@ -224,6 +224,7 @@ async function inviaMessaggio(testo, file) {
     }
     aggiungiMessaggio("assistant", dati.reply);
     leggiAVoce(dati.reply);
+    if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
     rigaCaricamento.remove();
     aggiungiMessaggio("errore", "Errore di rete: " + e.message);
@@ -392,8 +393,104 @@ btnRipristina.addEventListener("click", () => {
   aggiornaEApplica();
 });
 
+// --- Conferma di un'azione di gestione account (password dello sviluppatore) ---
+
+const overlayConferma = document.getElementById("overlay-conferma");
+const confermaTitolo = document.getElementById("conferma-titolo");
+const confermaPasswordInput = document.getElementById("conferma-password");
+const confermaErrore = document.getElementById("conferma-errore");
+const btnConfermaAnnulla = document.getElementById("btn-conferma-annulla");
+const btnConfermaOk = document.getElementById("btn-conferma-ok");
+
+let azioneInSospeso = null;
+
+function apriConfermaAzione(azione) {
+  azioneInSospeso = azione;
+  confermaTitolo.textContent = azione.descrizione || "Confermi?";
+  confermaPasswordInput.value = "";
+  confermaErrore.hidden = true;
+  overlayConferma.hidden = false;
+  confermaPasswordInput.focus();
+}
+
+function chiudiConfermaAzione() {
+  overlayConferma.hidden = true;
+  azioneInSospeso = null;
+}
+
+btnConfermaAnnulla.addEventListener("click", chiudiConfermaAzione);
+
+async function confermaAzione() {
+  if (!azioneInSospeso) return;
+  const password = confermaPasswordInput.value;
+  if (!password) return;
+  btnConfermaOk.disabled = true;
+  try {
+    const r = await fetch("/api/conferma-azione", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: azioneInSospeso.id, password }),
+    });
+    const dati = await r.json();
+    if (!r.ok) {
+      confermaErrore.textContent = dati.error || "Errore";
+      confermaErrore.hidden = false;
+      return;
+    }
+    chiudiConfermaAzione();
+    aggiungiMessaggio("assistant", dati.reply);
+  } finally {
+    btnConfermaOk.disabled = false;
+  }
+}
+btnConfermaOk.addEventListener("click", confermaAzione);
+confermaPasswordInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") confermaAzione();
+});
+
+// --- Impostare la password al primo accesso da un link di invito ---
+
+const overlayNuovaPassword = document.getElementById("overlay-nuova-password");
+const inputNuovaPassword = document.getElementById("nuova-password");
+const nuovaPasswordErrore = document.getElementById("nuova-password-errore");
+const btnNuovaPasswordDopo = document.getElementById("btn-nuova-password-dopo");
+const btnNuovaPasswordOk = document.getElementById("btn-nuova-password-ok");
+
+btnNuovaPasswordDopo.addEventListener("click", () => (overlayNuovaPassword.hidden = true));
+btnNuovaPasswordOk.addEventListener("click", async () => {
+  const password = inputNuovaPassword.value;
+  if (password.length < 4) {
+    nuovaPasswordErrore.textContent = "Minimo 4 caratteri.";
+    nuovaPasswordErrore.hidden = false;
+    return;
+  }
+  const r = await fetch("/api/imposta-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!r.ok) {
+    const dati = await r.json();
+    nuovaPasswordErrore.textContent = dati.error || "Errore";
+    nuovaPasswordErrore.hidden = false;
+    return;
+  }
+  overlayNuovaPassword.hidden = true;
+});
+
 // --- Avvio ---
 (async function avvio() {
+  if (new URLSearchParams(location.search).get("nuovo") === "1") {
+    overlayNuovaPassword.hidden = false;
+    history.replaceState(null, "", "/chat");
+  }
+  fetch("/api/whoami")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((dati) => {
+      if (dati && dati.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
+    })
+    .catch(() => {});
+
   await caricaElencoConversazioni();
   if (conversazioni.length > 0) {
     await apriConversazione(conversazioni[0].id);

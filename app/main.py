@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import secrets
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, attachments, auth, storage
+from . import ai_router, attachments, auth, config, storage, users
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -14,9 +16,40 @@ STATIC = ROOT / "static"
 app = FastAPI(title="Jack")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+# Azioni di gestione account decise da Jack in chat, in attesa che lo sviluppatore
+# riconfermi la sua password (vedi /api/chat e /api/conferma-azione). In memoria:
+# vivono al massimo 10 minuti, va bene perdere il resto a un riavvio del server.
+_AZIONI_IN_SOSPESO: dict[str, dict] = {}
+_AZIONE_TTL_MINUTI = 10
+
+
+def _pulisci_azioni_scadute() -> None:
+    adesso = datetime.now(timezone.utc)
+    scadute = [t for t, a in _AZIONI_IN_SOSPESO.items() if a["scade"] <= adesso]
+    for t in scadute:
+        _AZIONI_IN_SOSPESO.pop(t, None)
+
+
+def _descrizione_azione(tool: str, argomenti: dict) -> str:
+    username = argomenti.get("username", "")
+    return {
+        "crea_account_utente": f"Creare l'account '{username}'?",
+        "blocca_account_utente": f"Bloccare l'account '{username}'?",
+        "sblocca_account_utente": f"Sbloccare l'account '{username}'?",
+        "elimina_account_utente": f"Eliminare definitivamente l'account '{username}'?",
+        "imposta_limite_utente": f"Cambiare il limite di messaggi di '{username}'?",
+    }.get(tool, "Confermi l'azione?")
+
 
 def _require_user(request: Request) -> str | None:
     return auth.get_current_user(request)
+
+
+def _require_sviluppatore(request: Request) -> str | None:
+    user = auth.get_current_user(request)
+    if user and auth.get_current_role(request) == "sviluppatore":
+        return user
+    return None
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -28,16 +61,34 @@ def index(request: Request):
 
 @app.post("/login")
 async def login_submit(username: str = Form(...), password: str = Form(...)):
-    if not auth.verify_credentials(username, password):
+    try:
+        ruolo = auth.verifica_login(username, password)
+    except auth.LoginError as exc:
         return HTMLResponse(
             (STATIC / "login.html").read_text(encoding="utf-8").replace(
-                "<!--ERRORE-->", '<p class="errore">Credenziali non valide.</p>'
+                "<!--ERRORE-->", f'<p class="errore">{exc}</p>'
             ),
             status_code=401,
         )
-    token = auth.create_session_token(username)
+    token = auth.create_session_token(username, ruolo)
     resp = RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/invito/{token}")
+def apri_invito(token: str):
+    username = users.consuma_invito(token)
+    if not username:
+        return HTMLResponse(
+            (STATIC / "login.html")
+            .read_text(encoding="utf-8")
+            .replace("<!--ERRORE-->", '<p class="errore">Link di invito non valido o scaduto.</p>'),
+            status_code=404,
+        )
+    sess_token = auth.create_session_token(username, "utente")
+    resp = RedirectResponse("/chat?nuovo=1", status_code=303)
+    resp.set_cookie(auth.COOKIE_NAME, sess_token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return resp
 
 
@@ -54,6 +105,118 @@ def chat_page(request: Request):
     if not user:
         return RedirectResponse("/")
     return FileResponse(STATIC / "chat.html")
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request):
+    if not _require_sviluppatore(request):
+        return RedirectResponse("/chat")
+    return FileResponse(STATIC / "admin.html")
+
+
+@app.get("/api/admin/utenti")
+def api_admin_lista_utenti(request: Request):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    return {"utenti": users.elenca_utenti()}
+
+
+@app.post("/api/admin/utenti/{username}/blocca")
+async def api_admin_blocca(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    body = await request.json() if await request.body() else {}
+    durata_ore = body.get("durata_ore") or 0
+    fino = datetime.now(timezone.utc) + timedelta(hours=int(durata_ore)) if durata_ore else None
+    if not users.blocca_utente(username, fino):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/admin/utenti/{username}/sblocca")
+def api_admin_sblocca(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if not users.sblocca_utente(username):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/admin/utenti/{username}/invito")
+def api_admin_nuovo_invito(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    token = users.genera_invito(username)
+    if not token:
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"link": f"{config.SITE_URL}/invito/{token}"}
+
+
+@app.patch("/api/admin/utenti/{username}")
+async def api_admin_limite(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    body = await request.json()
+    limite = body.get("limite_messaggi_giorno")
+    limite = None if not limite else int(limite)
+    if not users.imposta_limite(username, limite):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.delete("/api/admin/utenti/{username}")
+def api_admin_elimina(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if not users.elimina_utente(username):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/imposta-password")
+async def api_imposta_password(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if auth.get_current_role(request) != "utente":
+        return JSONResponse({"error": "non applicabile a questo account"}, status_code=400)
+    body = await request.json()
+    password = (body.get("password") or "").strip()
+    if len(password) < 4:
+        return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
+    users.imposta_password(user, password)
+    return {"ok": True}
+
+
+@app.post("/api/conferma-azione")
+async def api_conferma_azione(request: Request):
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    body = await request.json()
+    azione_id = body.get("id", "")
+    password = body.get("password", "")
+
+    _pulisci_azioni_scadute()
+    azione = _AZIONI_IN_SOSPESO.get(azione_id)
+    if not azione or azione["creato_da"] != user:
+        return JSONResponse({"error": "azione non trovata o scaduta: chiedi di nuovo a Jack"}, status_code=404)
+
+    if not auth.verifica_password_sviluppatore(user, password):
+        return JSONResponse({"error": "password errata"}, status_code=401)
+
+    _AZIONI_IN_SOSPESO.pop(azione_id, None)
+    risultato = await ai_router.esegui_azione_admin(azione["tool"], azione["argomenti"], creato_da=user)
+    storage.salva_messaggio(azione["conv_id"], "assistant", risultato)
+    return {"reply": risultato, "conversation_id": azione["conv_id"]}
+
+
+@app.get("/api/whoami")
+def api_whoami(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"username": user, "ruolo": auth.get_current_role(request)}
 
 
 @app.get("/api/conversations")
@@ -125,6 +288,20 @@ async def api_chat(
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
 
+    ruolo = auth.get_current_role(request)
+    e_sviluppatore = ruolo == "sviluppatore"
+
+    if ruolo == "utente":
+        profilo = users.ottieni_utente(user)
+        if not profilo or users.e_bloccato(profilo):
+            return JSONResponse({"error": "Il tuo account è bloccato."}, status_code=403)
+        limite = profilo.get("limite_messaggi_giorno")
+        if limite and storage.conta_messaggi_oggi(user) >= limite:
+            return JSONResponse(
+                {"error": f"Hai raggiunto il limite di {limite} messaggi di oggi. Riprova domani."},
+                status_code=429,
+            )
+
     message = message.strip()
     if not message and not file:
         return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
@@ -178,13 +355,33 @@ async def api_chat(
             return JSONResponse({"error": str(exc)}, status_code=400)
 
     try:
-        reply = await ai_router.chat_completion(history, testo_per_ai, image_data_url=image_data_url)
+        esito = await ai_router.chat_completion(
+            history, testo_per_ai, image_data_url=image_data_url, e_sviluppatore=e_sviluppatore
+        )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
 
+    reply = esito["reply"]
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
     storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
     storage.salva_messaggio(conv_id, "assistant", reply)
+
+    risposta = {"reply": reply, "conversation_id": conv_id}
+
+    if esito["azione_in_sospeso"]:
+        _pulisci_azioni_scadute()
+        azione_id = secrets.token_urlsafe(16)
+        tool = esito["azione_in_sospeso"]["tool"]
+        argomenti = esito["azione_in_sospeso"]["argomenti"]
+        _AZIONI_IN_SOSPESO[azione_id] = {
+            "tool": tool,
+            "argomenti": argomenti,
+            "creato_da": user,
+            "conv_id": conv_id,
+            "scade": datetime.now(timezone.utc) + timedelta(minutes=_AZIONE_TTL_MINUTI),
+        }
+        risposta["azione_in_sospeso"] = {"id": azione_id, "descrizione": _descrizione_azione(tool, argomenti)}
+        return risposta
 
     titolo_aggiornato = None
     scambio = [{"role": "user", "content": messaggio_utente_salvato}, {"role": "assistant", "content": reply}]
@@ -196,7 +393,6 @@ async def api_chat(
         # aggiorna_titolo_automatico non lo cambia se il nuovo titolo non è diverso da quello attuale.
         background_tasks.add_task(_genera_e_salva_titolo, conv_id, history[-4:] + scambio)
 
-    risposta = {"reply": reply, "conversation_id": conv_id}
     if titolo_aggiornato:
         risposta["title"] = titolo_aggiornato
     return risposta

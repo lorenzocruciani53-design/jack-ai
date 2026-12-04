@@ -8,6 +8,24 @@ Questo è la **Fase 1** (il nucleo): chat, più modelli, ricerca web, voce, logi
 Le fasi successive (immagini, video, siti web, automazione casa/telefono/PC) si aggiungono
 sopra questa base, una alla volta.
 
+## Gestione account (i 2 sviluppatori)
+
+I 2 account fissi (gli sviluppatori) possono creare account per altre persone, senza
+limiti su loro stessi. Si fa parlando direttamente con Jack in chat (es. "crea un
+account per Mario"): Jack chiede le informazioni che mancano, poi — prima di eseguire
+davvero l'azione — chiede di riconfermare la propria password tramite un modulo
+dedicato (mai scritta in chat, per non lasciarla nella cronologia). Una volta
+confermato, Jack genera un **link di invito**: chi lo apre entra già loggato e al
+primo accesso può scegliere la sua password (il link è valido 7 giorni e si usa una
+sola volta).
+
+Lo stesso vale per bloccare un account (a tempo, es. "per 24 ore", oppure per sempre),
+sbloccarlo, eliminarlo o cambiare il limite di messaggi al giorno (di default 40,
+in stile "piano gratuito": nessun sistema di pagamento). C'è anche una pagina dedicata
+**"/admin"** (visibile solo ai 2 sviluppatori, link vicino al logout) con l'elenco di
+tutti gli account creati e pulsanti rapidi per le stesse azioni, comoda per una
+visione d'insieme senza passare dalla chat.
+
 ## Aspetto
 
 L'icona ⚙ in alto apre un pannello con 4 temi pronti (Caldo, Scuro, Chiaro neutro,

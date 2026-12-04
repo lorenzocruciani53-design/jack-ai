@@ -32,6 +32,9 @@
       </button>
       <span class="marchio">Jack</span>
       <div class="header-azioni">
+        <a href="/admin" id="link-admin" class="icona-azione" title="Gestione account" hidden>
+          <svg viewBox="0 0 24 24" class="icona"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </a>
         <button type="button" id="btn-voce" class="icona-toggle" title="Leggi le risposte a voce">
           <svg viewBox="0 0 24 24" class="icona"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
         </button>
@@ -122,6 +125,32 @@
           </div>
         </section>
         <button type="button" id="btn-ripristina" class="btn-ripristina">Ripristina i valori predefiniti</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay-conferma" class="overlay-conferma" hidden>
+    <div class="pannello-conferma">
+      <h3 id="conferma-titolo">Confermi?</h3>
+      <p>Per sicurezza, conferma la tua password prima di procedere.</p>
+      <input type="password" id="conferma-password" placeholder="La tua password" autocomplete="current-password" />
+      <p class="errore-conferma" id="conferma-errore" hidden></p>
+      <div class="pannello-conferma-azioni">
+        <button type="button" id="btn-conferma-annulla" class="btn-annulla">Annulla</button>
+        <button type="button" id="btn-conferma-ok" class="btn-confermo">Confermo</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay-nuova-password" class="overlay-conferma" hidden>
+    <div class="pannello-conferma">
+      <h3>Benvenuto</h3>
+      <p>Scegli una password per poter accedere anche in futuro senza il link di invito.</p>
+      <input type="password" id="nuova-password" placeholder="Nuova password (minimo 4 caratteri)" autocomplete="new-password" />
+      <p class="errore-conferma" id="nuova-password-errore" hidden></p>
+      <div class="pannello-conferma-azioni">
+        <button type="button" id="btn-nuova-password-dopo" class="btn-annulla">Più tardi</button>
+        <button type="button" id="btn-nuova-password-ok" class="btn-confermo">Salva</button>
       </div>
     </div>
   </div>

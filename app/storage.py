@@ -15,6 +15,11 @@ def _ora() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _inizio_giornata() -> str:
+    adesso = datetime.now(timezone.utc)
+    return adesso.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+
 class _BackendMemoria:
     def __init__(self):
         self._conversazioni: dict[str, dict] = {}
@@ -71,9 +76,19 @@ class _BackendMemoria:
         return [{"role": m["role"], "content": m["content"]} for m in msgs]
 
     def salva_messaggio(self, conv_id: str, role: str, content: str) -> None:
-        self._messaggi.setdefault(conv_id, []).append({"role": role, "content": content})
+        self._messaggi.setdefault(conv_id, []).append({"role": role, "content": content, "created_at": _ora()})
         if conv_id in self._conversazioni:
             self._conversazioni[conv_id]["updated_at"] = _ora()
+
+    def conta_messaggi_oggi(self, username: str) -> int:
+        inizio = _inizio_giornata()
+        conv_ids = {c["id"] for c in self._conversazioni.values() if c["username"] == username}
+        totale = 0
+        for conv_id in conv_ids:
+            for m in self._messaggi.get(conv_id, []):
+                if m["role"] == "user" and m["created_at"] >= inizio:
+                    totale += 1
+        return totale
 
 
 class _BackendSupabase:
@@ -148,6 +163,21 @@ class _BackendSupabase:
         self.client.table("messages").insert({"conversation_id": conv_id, "role": role, "content": content}).execute()
         self.client.table("conversations").update({"updated_at": _ora()}).eq("id", conv_id).execute()
 
+    def conta_messaggi_oggi(self, username: str) -> int:
+        resp = self.client.table("conversations").select("id").eq("username", username).execute()
+        conv_ids = [c["id"] for c in (resp.data or [])]
+        if not conv_ids:
+            return 0
+        resp = (
+            self.client.table("messages")
+            .select("id", count="exact")
+            .in_("conversation_id", conv_ids)
+            .eq("role", "user")
+            .gte("created_at", _inizio_giornata())
+            .execute()
+        )
+        return resp.count or 0
+
 
 _backend = None
 
@@ -199,3 +229,7 @@ def messaggi(conv_id: str, limit: int | None = None) -> list[dict]:
 
 def salva_messaggio(conv_id: str, role: str, content: str) -> None:
     _ottieni_backend().salva_messaggio(conv_id, role, content)
+
+
+def conta_messaggi_oggi(username: str) -> int:
+    return _ottieni_backend().conta_messaggi_oggi(username)
