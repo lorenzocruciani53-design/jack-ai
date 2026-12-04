@@ -9,7 +9,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, attachments, auth, config, email_sender, media, storage, users
+from . import ai_router, attachments, auth, config, email_sender, media, memoria, preferenze, storage, users
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -205,8 +205,153 @@ async def api_imposta_password(request: Request):
     password = (body.get("password") or "").strip()
     if len(password) < 4:
         return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
+    # Senza password attuale e' ammesso solo per la scelta obbligatoria della prima volta
+    # (password provvisoria): per cambiarla dopo c'e' /api/cambia-password.
+    if not (users.ottieni_utente(user) or {}).get("deve_cambiare_password"):
+        return JSONResponse({"error": "Per cambiare la password serve quella attuale."}, status_code=403)
     users.imposta_password(user, password)
     return {"ok": True}
+
+
+def _controlla_password(user: str, password: str) -> JSONResponse | None:
+    """None se la password e' giusta; altrimenti la risposta d'errore (con pausa dopo 5 errori)."""
+    chiave = f"pw:{user}"
+    attesa = _pin_in_pausa(chiave)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+    if not users.verifica_password(user, password or ""):
+        _pin_errato(chiave)
+        return JSONResponse({"error": "Password errata."}, status_code=401)
+    _TENTATIVI_PIN.pop(chiave, None)
+    return None
+
+
+@app.post("/api/cambia-password")
+async def api_cambia_password(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    nuova = (body.get("nuova") or "").strip()
+    if len(nuova) < 4:
+        return JSONResponse({"error": "La nuova password è troppo corta (minimo 4 caratteri)."}, status_code=400)
+    errore = _controlla_password(user, body.get("attuale") or "")
+    if errore:
+        return errore
+    users.imposta_password(user, nuova)
+    return {"ok": True}
+
+
+# --- Preferenze, memoria e dati personali (Impostazioni) -----------------------------
+
+@app.get("/api/preferenze")
+def api_preferenze(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"preferenze": preferenze.ottieni(user), "predefinite": preferenze.PREDEFINITE}
+
+
+@app.patch("/api/preferenze")
+async def api_aggiorna_preferenze(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    nuove, errore = preferenze.imposta(user, body)
+    if errore:
+        return JSONResponse({"error": errore}, status_code=400)
+    return {"preferenze": nuove}
+
+
+@app.get("/api/memoria")
+def api_memoria(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"fatti": [{"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")} for f in memoria.elenca_fatti(user)]}
+
+
+@app.delete("/api/memoria/{fatto_id}")
+def api_elimina_fatto(request: Request, fatto_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not memoria.elimina_fatto(user, fatto_id):
+        return JSONResponse({"error": "informazione non trovata"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/memoria/cancella-tutto")
+async def api_cancella_memoria(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    errore = _controlla_password(user, body.get("password") or "")
+    if errore:
+        return errore
+    return {"eliminate": memoria.elimina_tutti(user)}
+
+
+@app.get("/api/esporta")
+def api_esporta(request: Request):
+    """Scarica tutti i dati dell'utente in un file JSON. Le chat protette dal PIN
+    entrano solo se il PIN e' stato inserito."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    profilo = users.ottieni_utente(user) or {}
+    chat, escluse = [], 0
+    for c in storage.elenca_conversazioni(user):
+        if c["id"] in protette and not sbloccato:
+            escluse += 1
+            continue
+        chat.append({
+            "titolo": c["title"], "progetto": c.get("project_id"), "fissata": bool(c.get("pinned")),
+            "messaggi": [{"ruolo": m["role"], "testo": m["content"]} for m in storage.tutti_messaggi(c["id"])],
+        })
+    progetti = [
+        {"id": p["id"], "nome": p["name"], "istruzioni": p.get("instructions", "")}
+        for p in storage.elenca_progetti(user) if not (p.get("locked") and not sbloccato)
+    ]
+    dati = {
+        "esportato_il": datetime.now(timezone.utc).isoformat(),
+        "account": {"utente": user, "email": profilo.get("email")},
+        "preferenze": preferenze.ottieni(user),
+        "memoria": [f["testo"] for f in memoria.elenca_fatti(user)],
+        "progetti": progetti,
+        "conversazioni": chat,
+        "conversazioni_protette_escluse": escluse,
+    }
+    return JSONResponse(dati, headers={"Content-Disposition": 'attachment; filename="jack-i-miei-dati.json"'})
+
+
+@app.post("/api/cancella-chat")
+async def api_cancella_chat(request: Request):
+    """Elimina tutte le chat dell'utente (non i progetti). Chiede la password. Le chat
+    protette dal PIN si eliminano solo se sbloccate."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    errore = _controlla_password(user, body.get("password") or "")
+    if errore:
+        return errore
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    eliminate = saltate = 0
+    for c in storage.elenca_conversazioni(user):
+        if c["id"] in protette and not sbloccato:
+            saltate += 1
+            continue
+        storage.elimina_conversazione(user, c["id"])
+        eliminate += 1
+    return {"eliminate": eliminate, "saltate": saltate}
 
 
 @app.post("/api/mia-email")

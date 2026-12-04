@@ -27,6 +27,7 @@ let numMessaggi = 0;
 let conversazioni = [];
 let progetti = [];
 let statoPin = { impostato: false, sbloccato: false };
+let memoriaPersistente = false;
 const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
 const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
 
@@ -50,12 +51,12 @@ const IC = {
 // --- Piccole utilità: avvisi, API con gestione del PIN, menu a comparsa ---
 
 let timerAvviso = null;
-function avviso(testo) {
+function avviso(testo, ms = 4500) {
   const el = document.getElementById("avviso");
   el.textContent = testo;
   el.hidden = false;
   clearTimeout(timerAvviso);
-  timerAvviso = setTimeout(() => (el.hidden = true), 4500);
+  timerAvviso = setTimeout(() => (el.hidden = true), ms);
 }
 
 // Chiama l'API; se risponde 423 (chat/progetto bloccato) chiede il PIN e riprova una volta.
@@ -675,6 +676,7 @@ async function caricaElencoConversazioni() {
   conversazioni = dati.conversations || [];
   progetti = dati.projects || [];
   statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
+  memoriaPersistente = !!dati.memoria_persistente;
   aggiornaPiede();
 }
 
@@ -793,7 +795,7 @@ btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
 // Marker dei media generati da Jack: ![media](/media/<id>.<ext>)
 const RE_MEDIA = /!\[[^\]]*\]\((\/media\/[A-Za-z0-9._-]+)\)/g;
 
-function aggiungiContenutoTesto(div, testo) {
+function aggiungiContenutoTesto(div, testo, markdown) {
   // Inserisce il testo mostrando come <img>/<video> i marker /media/...,
   // e tutto il resto come testo semplice (niente HTML, per sicurezza).
   let ultimo = 0;
@@ -803,12 +805,7 @@ function aggiungiContenutoTesto(div, testo) {
   while ((m = RE_MEDIA.exec(testo)) !== null) {
     haMedia = true;
     const prima = testo.slice(ultimo, m.index).trim();
-    if (prima) {
-      const p = document.createElement("div");
-      p.className = "testo-msg";
-      p.textContent = prima;
-      div.appendChild(p);
-    }
+    if (prima) div.appendChild(creaBloccoTesto(prima, markdown));
     const url = m[1];
     const estensione = url.split(".").pop().toLowerCase();
     if (["mp4", "webm"].includes(estensione)) {
@@ -828,11 +825,18 @@ function aggiungiContenutoTesto(div, testo) {
   }
   const resto = testo.slice(ultimo).trim();
   if (resto || !haMedia) {
-    const p = document.createElement("div");
-    p.className = "testo-msg";
-    p.textContent = haMedia ? resto : testo;
-    if (p.textContent) div.appendChild(p);
+    const contenuto = haMedia ? resto : testo;
+    if (contenuto) div.appendChild(creaBloccoTesto(contenuto, markdown));
   }
+}
+
+// Testo di un messaggio: le risposte di Jack sono formattate (markdown), quelle dell'utente no.
+function creaBloccoTesto(testo, markdown) {
+  const p = document.createElement("div");
+  p.className = "testo-msg" + (markdown ? " markdown" : "");
+  if (markdown && window.renderizzaMarkdown) p.appendChild(window.renderizzaMarkdown(testo));
+  else p.textContent = testo;
+  return p;
 }
 
 // Un messaggio con un allegato (foto, PDF, vocale...) non si può modificare né
@@ -857,7 +861,7 @@ function aggiungiMessaggio(ruolo, testo, indice) {
   if (indice !== undefined) riga.dataset.indice = String(indice);
   const div = document.createElement("div");
   div.className = "msg";
-  aggiungiContenutoTesto(div, testo || "");
+  aggiungiContenutoTesto(div, testo || "", ruolo === "assistant");
   if (ruolo === "user" && indice !== undefined && !RE_CON_ALLEGATO.test(testo || "")) {
     riga.dataset.testo = testo;
     riga.appendChild(creaPulsanteAzione("✎", "Modifica il messaggio", () => avviaModificaMessaggio(riga)));
@@ -956,7 +960,7 @@ btnVoce.addEventListener("click", () => {
 function leggiAVoce(testo) {
   if (!leggiVoceAttivo || !("speechSynthesis" in window)) return;
   // Non leggere ad alta voce i marker dei media generati.
-  const pulito = (testo || "").replace(RE_MEDIA, "").trim();
+  const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
   if (!pulito) return;
   const u = new SpeechSynthesisUtterance(pulito);
   u.lang = "it-IT";
@@ -1031,6 +1035,7 @@ async function inviaMessaggio(testo, file, troncaDa) {
     aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1);
     aggiornaPulsantiRigenera();
     leggiAVoce(dati.reply);
+    if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
     rigaCaricamento.remove();
@@ -1123,108 +1128,6 @@ if (SpeechRecognitionImpl) {
   btnMic.disabled = true;
   btnMic.title = "Riconoscimento vocale non supportato da questo browser (prova Chrome/Edge)";
 }
-
-// --- Pannello Aspetto ---
-
-const overlayImpostazioni = document.getElementById("overlay-impostazioni");
-const btnImpostazioni = document.getElementById("btn-impostazioni");
-const btnChiudiImpostazioni = document.getElementById("btn-chiudi-impostazioni");
-const temiPresetEl = document.getElementById("temi-preset");
-const inputColoreAccento = document.getElementById("colore-accento");
-const inputColoreSfondo = document.getElementById("colore-sfondo");
-const selectFont = document.getElementById("scelta-font");
-const inputDimensioneTesto = document.getElementById("dimensione-testo");
-const scelteDensita = document.getElementById("scelta-densita");
-const scelteForma = document.getElementById("scelta-forma");
-const btnRipristina = document.getElementById("btn-ripristina");
-
-let impostazioniAspetto = caricaAspetto();
-
-function renderizzaPannelloAspetto() {
-  temiPresetEl.innerHTML = "";
-  for (const [chiave, tema] of Object.entries(TEMI_PRESET)) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "tema-swatch" + (impostazioniAspetto.preset === chiave ? " selezionato" : "");
-    btn.innerHTML = `<span class="pallino" style="background:${tema.accento}"></span>${tema.nome}`;
-    btn.addEventListener("click", () => {
-      impostazioniAspetto.preset = chiave;
-      impostazioniAspetto.accento = tema.accento;
-      impostazioniAspetto.sfondo = tema.sfondo;
-      aggiornaEApplica();
-    });
-    temiPresetEl.appendChild(btn);
-  }
-  inputColoreAccento.value = impostazioniAspetto.accento;
-  inputColoreSfondo.value = impostazioniAspetto.sfondo;
-  selectFont.value = impostazioniAspetto.font;
-  inputDimensioneTesto.value = impostazioniAspetto.dimensione;
-
-  for (const btn of scelteDensita.children) {
-    btn.classList.toggle("selezionato", btn.dataset.val === impostazioniAspetto.densita);
-  }
-  for (const btn of scelteForma.children) {
-    btn.classList.toggle("selezionato", btn.dataset.val === impostazioniAspetto.forma);
-  }
-}
-
-function aggiornaEApplica() {
-  applicaAspetto(impostazioniAspetto);
-  salvaAspetto(impostazioniAspetto);
-  renderizzaPannelloAspetto();
-}
-
-const btnGestisciPin = document.getElementById("btn-gestisci-pin");
-btnGestisciPin.addEventListener("click", async () => {
-  await impostaOCambiaPin();
-  btnGestisciPin.textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
-});
-
-btnImpostazioni.addEventListener("click", () => {
-  btnGestisciPin.textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
-  renderizzaPannelloAspetto();
-  aggiornaRigaUtilizzo();
-  overlayImpostazioni.hidden = false;
-});
-btnChiudiImpostazioni.addEventListener("click", () => (overlayImpostazioni.hidden = true));
-overlayImpostazioni.addEventListener("click", (e) => {
-  if (e.target === overlayImpostazioni) overlayImpostazioni.hidden = true;
-});
-
-inputColoreAccento.addEventListener("input", () => {
-  impostazioniAspetto.accento = inputColoreAccento.value;
-  impostazioniAspetto.preset = "";
-  aggiornaEApplica();
-});
-inputColoreSfondo.addEventListener("input", () => {
-  impostazioniAspetto.sfondo = inputColoreSfondo.value;
-  impostazioniAspetto.preset = "";
-  aggiornaEApplica();
-});
-selectFont.addEventListener("change", () => {
-  impostazioniAspetto.font = selectFont.value;
-  aggiornaEApplica();
-});
-inputDimensioneTesto.addEventListener("input", () => {
-  impostazioniAspetto.dimensione = parseFloat(inputDimensioneTesto.value);
-  aggiornaEApplica();
-});
-for (const btn of scelteDensita.children) {
-  btn.addEventListener("click", () => {
-    impostazioniAspetto.densita = btn.dataset.val;
-    aggiornaEApplica();
-  });
-}
-for (const btn of scelteForma.children) {
-  btn.addEventListener("click", () => {
-    impostazioniAspetto.forma = btn.dataset.val;
-    aggiornaEApplica();
-  });
-}
-btnRipristina.addEventListener("click", () => {
-  impostazioniAspetto = { ...PREDEFINITI };
-  aggiornaEApplica();
-});
 
 // --- Conferma di un'azione di gestione account (password dello sviluppatore) ---
 
@@ -1340,48 +1243,6 @@ btnEmailOk.addEventListener("click", async () => {
   }
   statoAccount.email = email;
   overlayEmail.hidden = true;
-});
-
-// --- Il tuo account (utilizzo + email) nel pannello Aspetto ---
-
-const utilizzoOggiEl = document.getElementById("utilizzo-oggi");
-const accountEmailInput = document.getElementById("account-email");
-const accountEmailErrore = document.getElementById("account-email-errore");
-const btnSalvaEmail = document.getElementById("btn-salva-email");
-
-function formattaDurata(secondi) {
-  const minuti = Math.round(secondi / 60);
-  if (minuti < 1) return "meno di un minuto";
-  if (minuti < 60) return `${minuti} min`;
-  return `${Math.floor(minuti / 60)}h ${minuti % 60}min`;
-}
-
-async function aggiornaRigaUtilizzo() {
-  const r = await fetch("/api/mio-utilizzo");
-  if (!r.ok) return;
-  const dati = await r.json();
-  const limite = dati.limite_messaggi_giorno
-    ? ` · ${dati.messaggi_oggi}/${dati.limite_messaggi_giorno} messaggi`
-    : ` · ${dati.messaggi_oggi} messaggi`;
-  utilizzoOggiEl.textContent = `Oggi hai usato Jack per ${formattaDurata(dati.secondi_oggi)}${limite}`;
-  accountEmailInput.value = dati.email || "";
-}
-
-btnSalvaEmail.addEventListener("click", async () => {
-  const email = accountEmailInput.value.trim();
-  accountEmailErrore.hidden = true;
-  const r = await fetch("/api/mia-email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  const dati = await r.json();
-  if (!r.ok) {
-    accountEmailErrore.textContent = dati.error || "Errore";
-    accountEmailErrore.hidden = false;
-    return;
-  }
-  statoAccount.email = email;
 });
 
 // --- Avvio ---

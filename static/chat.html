@@ -111,74 +111,208 @@
   </div>
 
   <div id="overlay-impostazioni" class="overlay-impostazioni" hidden>
-    <div class="pannello-impostazioni">
+    <div class="pannello-impostazioni" role="dialog" aria-label="Impostazioni">
       <div class="pannello-intestazione">
-        <h2>Aspetto</h2>
-        <button type="button" id="btn-chiudi-impostazioni" class="icona-azione">
+        <h2>Impostazioni</h2>
+        <span id="stato-salvataggio" class="stato-salvataggio" hidden>✓ Salvato</span>
+        <button type="button" id="btn-chiudi-impostazioni" class="icona-azione" title="Chiudi">
           <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div class="pannello-corpo">
-        <section class="sezione-aspetto">
-          <h3>Il tuo account</h3>
-          <p id="utilizzo-oggi" class="utilizzo-oggi">—</p>
-          <div class="riga-controllo">
-            <span>Email di recupero</span>
-            <input type="email" id="account-email" placeholder="non impostata" />
+      <div class="impostazioni-layout">
+        <nav class="impostazioni-nav" id="impostazioni-nav">
+          <button type="button" data-sezione="account" class="attiva">Account</button>
+          <button type="button" data-sezione="aspetto">Aspetto</button>
+          <button type="button" data-sezione="funzioni">Funzioni</button>
+          <button type="button" data-sezione="internet">Internet e siti</button>
+          <button type="button" data-sezione="notifiche">Notifiche</button>
+          <button type="button" data-sezione="privacy">Privacy e dati</button>
+          <button type="button" data-sezione="benessere">Benessere</button>
+          <button type="button" data-sezione="app">Computer e app</button>
+        </nav>
+        <div class="pannello-corpo">
+
+          <section class="pannello-sezione" data-sezione="account">
+            <h3>Account</h3>
+            <div class="riga-impostazione">
+              <div class="testo-impostazione"><strong>Nome utente</strong><span id="account-utente">—</span></div>
+            </div>
+            <p id="utilizzo-oggi" class="utilizzo-oggi">—</p>
+            <div class="riga-controllo">
+              <span>Email di recupero</span>
+              <input type="email" id="account-email" placeholder="non impostata" />
+            </div>
+            <button type="button" id="btn-salva-email" class="btn-ripristina">Salva email</button>
+            <p class="errore-conferma" id="account-email-errore" hidden></p>
+            <h4>Cambia password</h4>
+            <input type="password" id="pw-attuale" class="campo-pieno" placeholder="Password attuale" autocomplete="current-password" />
+            <input type="password" id="pw-nuova" class="campo-pieno" placeholder="Nuova password (minimo 4 caratteri)" autocomplete="new-password" />
+            <button type="button" id="btn-cambia-password" class="btn-ripristina">Cambia password</button>
+            <p class="errore-conferma" id="pw-errore" hidden></p>
+            <h4>Blocco con PIN</h4>
+            <p class="nota">Con un PIN puoi proteggere singole chat e interi progetti: restano nascosti finché non lo inserisci (poi per 30 minuti). Il PIN vale su tutti i tuoi dispositivi.</p>
+            <button type="button" id="btn-gestisci-pin" class="btn-ripristina">Imposta PIN</button>
+            <h4>Sessione</h4>
+            <a href="/logout" class="btn-ripristina btn-link">Esci da Jack</a>
+          </section>
+
+          <section class="pannello-sezione" data-sezione="aspetto" hidden>
+            <h3>Aspetto</h3>
+            <h4>Temi pronti</h4>
+            <div class="temi-preset" id="temi-preset"></div>
+            <h4>Colori personalizzati</h4>
+            <div class="riga-controllo"><span>Colore principale</span><input type="color" id="colore-accento" /></div>
+            <div class="riga-controllo"><span>Colore di sfondo</span><input type="color" id="colore-sfondo" /></div>
+            <h4>Testo</h4>
+            <div class="riga-controllo">
+              <span>Carattere dell'interfaccia</span>
+              <select id="scelta-font">
+                <option value="moderno">Moderno</option>
+                <option value="elegante">Elegante</option>
+                <option value="leggibile">Molto leggibile</option>
+                <option value="monospazio">Monospazio</option>
+              </select>
+            </div>
+            <div class="riga-controllo">
+              <span>Carattere delle risposte</span>
+              <select id="scelta-font-risposte">
+                <option value="uguale">Come l'interfaccia</option>
+                <option value="moderno">Moderno</option>
+                <option value="elegante">Elegante</option>
+                <option value="leggibile">Molto leggibile</option>
+                <option value="monospazio">Monospazio</option>
+              </select>
+            </div>
+            <div class="riga-controllo"><span>Dimensione</span><input type="range" id="dimensione-testo" min="13" max="19" step="0.5" /></div>
+            <h4>Larghezza della chat</h4>
+<div class="segmenti" id="scelta-larghezza"><button type="button" data-val="stretta">Stretta</button><button type="button" data-val="media">Media</button><button type="button" data-val="ampia">Ampia</button><button type="button" data-val="piena">Piena</button></div>
+            <h4>Spaziatura</h4>
+<div class="segmenti" id="scelta-densita"><button type="button" data-val="compatta">Compatta</button><button type="button" data-val="comoda">Comoda</button><button type="button" data-val="ampia">Ampia</button></div>
+            <h4>Forma delle bolle</h4>
+<div class="segmenti" id="scelta-forma"><button type="button" data-val="arrotondate">Arrotondate</button><button type="button" data-val="squadrate">Squadrate</button></div>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Animazioni</strong><span>Transizioni e movimenti dell'interfaccia. Spegnile se ti danno fastidio o per un PC lento.</span></div>
+            <label class="interruttore"><input type="checkbox" id="opt-animazioni" /><span class="cursore"></span></label>
           </div>
-          <button type="button" id="btn-salva-email" class="btn-ripristina">Salva email</button>
-          <p class="errore-conferma" id="account-email-errore" hidden></p>
-        </section>
-        <section class="sezione-aspetto">
-          <h3>Blocco con PIN</h3>
-          <p class="nota">Con un PIN puoi proteggere singole chat e interi progetti: restano nascosti finché non lo inserisci (poi per 30 minuti). Il PIN vale su tutti i tuoi dispositivi.</p>
-          <button type="button" id="btn-gestisci-pin" class="btn-ripristina">Imposta PIN</button>
-        </section>
-        <section class="sezione-aspetto">
-          <h3>Temi pronti</h3>
-          <div class="temi-preset" id="temi-preset"></div>
-        </section>
-        <section class="sezione-aspetto">
-          <h3>Colori personalizzati</h3>
-          <div class="riga-controllo">
-            <span>Colore principale</span>
-            <input type="color" id="colore-accento" />
+
+            <button type="button" id="btn-ripristina" class="btn-ripristina">Ripristina i valori predefiniti</button>
+          </section>
+
+          <section class="pannello-sezione" data-sezione="funzioni" hidden>
+            <h3>Funzioni di Jack</h3>
+            <p class="nota">Valgono su tutti i tuoi dispositivi. Una funzione spenta non viene usata nemmeno se lo chiedi.</p>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Immagini e video</strong><span>Jack può creare immagini e brevi video quando glielo chiedi.</span></div>
+            <label class="interruttore"><input type="checkbox" id="pref-immagini_video" /><span class="cursore"></span></label>
           </div>
-          <div class="riga-controllo">
-            <span>Colore di sfondo</span>
-            <input type="color" id="colore-sfondo" />
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Memoria a lungo termine</strong><span>Jack ricorda cose su di te (preferenze, contesto) da una chat all'altra. Le vedi e le cancelli in Privacy e dati.</span></div>
+            <label class="interruttore"><input type="checkbox" id="pref-memoria" /><span class="cursore"></span></label>
           </div>
-        </section>
-        <section class="sezione-aspetto">
-          <h3>Testo</h3>
-          <div class="riga-controllo">
-            <span>Carattere</span>
-            <select id="scelta-font">
-              <option value="moderno">Moderno</option>
-              <option value="elegante">Elegante</option>
-            </select>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Cercare nelle chat passate</strong><span>Jack può cercare nelle tue conversazioni precedenti (mai in quelle protette da PIN).</span></div>
+            <label class="interruttore"><input type="checkbox" id="pref-cerca_chat" /><span class="cursore"></span></label>
           </div>
-          <div class="riga-controllo">
-            <span>Dimensione</span>
-            <input type="range" id="dimensione-testo" min="13" max="19" step="0.5" />
+
+            <h4>Stile delle risposte</h4>
+<div class="segmenti" id="pref-stile_risposte"><button type="button" data-val="breve">Brevi</button><button type="button" data-val="equilibrato">Equilibrate</button><button type="button" data-val="dettagliato">Dettagliate</button></div>
+            <h4>Leggere le risposte a voce</h4>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Lettura a voce</strong><span>Jack legge ad alta voce ogni risposta (usa la voce del tuo dispositivo).</span></div>
+            <label class="interruttore"><input type="checkbox" id="opt-voce" /><span class="cursore"></span></label>
           </div>
-        </section>
-        <section class="sezione-aspetto">
-          <h3>Spaziatura</h3>
-          <div class="segmenti" id="scelta-densita">
-            <button type="button" data-val="compatta">Compatta</button>
-            <button type="button" data-val="comoda">Comoda</button>
-            <button type="button" data-val="ampia">Ampia</button>
+
+          </section>
+
+          <section class="pannello-sezione" data-sezione="internet" hidden>
+            <h3>Internet e siti</h3>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Cercare su Internet</strong><span>Jack può fare ricerche sul web per darti informazioni aggiornate.</span></div>
+            <label class="interruttore"><input type="checkbox" id="pref-ricerca_web" /><span class="cursore"></span></label>
           </div>
-        </section>
-        <section class="sezione-aspetto">
-          <h3>Forma delle bolle</h3>
-          <div class="segmenti" id="scelta-forma">
-            <button type="button" data-val="arrotondate">Arrotondate</button>
-            <button type="button" data-val="squadrate">Squadrate</button>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Leggere i link</strong><span>Jack può aprire e leggere le pagine e i PDF di cui gli dai l'indirizzo.</span></div>
+            <label class="interruttore"><input type="checkbox" id="pref-leggi_link" /><span class="cursore"></span></label>
           </div>
-        </section>
-        <button type="button" id="btn-ripristina" class="btn-ripristina">Ripristina i valori predefiniti</button>
+
+            <h4>Siti consentiti per la lettura dei link</h4>
+            <p class="nota">Se l'elenco è vuoto Jack può leggere qualsiasi sito. Se aggiungi dei siti, leggerà solo quelli (e i loro sottodomini).</p>
+            <div class="riga-aggiungi">
+              <input type="text" id="sito-nuovo" class="campo-pieno" placeholder="esempio: wikipedia.org" autocapitalize="off" autocomplete="off" />
+              <button type="button" id="btn-aggiungi-sito" class="btn-ripristina">Aggiungi</button>
+            </div>
+            <p class="errore-conferma" id="sito-errore" hidden></p>
+            <div id="elenco-siti" class="elenco-chip"></div>
+          </section>
+
+          <section class="pannello-sezione" data-sezione="notifiche" hidden>
+            <h3>Notifiche</h3>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Avvisami quando Jack risponde</strong><span>Se stai guardando un'altra scheda o finestra, ricevi un avviso quando la risposta è pronta.</span></div>
+            <label class="interruttore"><input type="checkbox" id="opt-notifiche" /><span class="cursore"></span></label>
+          </div>
+
+            <p class="nota" id="notifiche-stato"></p>
+          </section>
+
+          <section class="pannello-sezione" data-sezione="privacy" hidden>
+            <h3>Privacy e dati</h3>
+            <h4>Cosa ricorda Jack di te</h4>
+            <div id="elenco-memoria" class="elenco-memoria"></div>
+            <button type="button" id="btn-cancella-memoria" class="btn-ripristina btn-pericolo">Cancella tutta la memoria</button>
+            <h4>I tuoi dati</h4>
+            <p class="nota">Scarica un file con account, preferenze, memoria, progetti e chat. Le chat protette dal PIN entrano solo se l'hai inserito.</p>
+            <a href="/api/esporta" id="btn-esporta" class="btn-ripristina btn-link" download>Scarica i miei dati</a>
+            <h4>Cancellare le chat</h4>
+            <p class="nota">Elimina tutte le tue conversazioni (i progetti restano). Serve la password. Non si può annullare.</p>
+            <button type="button" id="btn-cancella-chat" class="btn-ripristina btn-pericolo">Cancella tutte le chat</button>
+          </section>
+
+          <section class="pannello-sezione" data-sezione="benessere" hidden>
+            <h3>Benessere</h3>
+            <div class="riga-controllo">
+              <span>Ricordami di fare una pausa</span>
+              <select id="opt-pausa">
+                <option value="0">Mai</option>
+                <option value="30">Ogni 30 minuti</option>
+                <option value="45">Ogni 45 minuti</option>
+                <option value="60">Ogni ora</option>
+                <option value="90">Ogni 90 minuti</option>
+              </select>
+            </div>
+            <p class="nota">Il promemoria conta solo il tempo in cui la pagina è aperta e in primo piano.</p>
+            <p id="benessere-oggi" class="utilizzo-oggi">—</p>
+          </section>
+
+          <section class="pannello-sezione" data-sezione="app" hidden>
+            <h3>Computer e app</h3>
+            <div class="riga-impostazione">
+              <div class="testo-impostazione"><strong>Installa Jack come app</strong><span id="app-stato">—</span></div>
+              <button type="button" id="btn-installa-app" class="btn-ripristina" hidden>Installa</button>
+            </div>
+            <div class="riga-impostazione">
+              <div class="testo-impostazione"><strong>Dove sono salvati i tuoi dati</strong><span id="app-dati">—</span></div>
+            </div>
+            <div class="riga-impostazione riga-disattivata">
+              <div class="testo-impostazione"><strong>Controllo del computer</strong><span>Aprire siti e programmi sul tuo PC al posto tuo, sempre dopo la tua conferma. Non è ancora disponibile: arriva con un prossimo aggiornamento.</span></div>
+              <label class="interruttore"><input type="checkbox" disabled /><span class="cursore"></span></label>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay-password" class="overlay-conferma" hidden>
+    <div class="pannello-conferma">
+      <h3 id="password-titolo">Conferma</h3>
+      <p id="password-testo">Per sicurezza, inserisci la tua password.</p>
+      <input type="password" id="password-campo" placeholder="La tua password" autocomplete="current-password" />
+      <p class="errore-conferma" id="password-errore" hidden></p>
+      <div class="pannello-conferma-azioni">
+        <button type="button" id="btn-password-annulla" class="btn-annulla">Annulla</button>
+        <button type="button" id="btn-password-ok" class="btn-confermo">Conferma</button>
       </div>
     </div>
   </div>
@@ -251,6 +385,8 @@
 
   <div id="avviso" class="avviso" role="status" hidden></div>
 
+  <script src="/static/markdown.js"></script>
   <script src="/static/chat.js"></script>
+  <script src="/static/impostazioni.js"></script>
 </body>
 </html>

@@ -19,12 +19,19 @@ const PREDEFINITI = {
   dimensione: 15.5,
   densita: "comoda",
   forma: "arrotondate",
+  fontRisposte: "uguale", // "uguale" = come il carattere dell'interfaccia
+  larghezza: "media",
+  animazioni: true,
 };
 
 const FONT_STACK = {
   moderno: '-apple-system, "Segoe UI", system-ui, sans-serif',
   elegante: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+  leggibile: '"Trebuchet MS", Verdana, "Segoe UI", sans-serif',
+  monospazio: 'ui-monospace, "Cascadia Code", Consolas, Menlo, monospace',
 };
+
+const LARGHEZZE = { stretta: "600px", media: "720px", ampia: "900px", piena: "1200px" };
 
 const DENSITA_VALORI = {
   compatta: { righe: "10px", laterale: "16px", bolla: "7px 12px" },
@@ -111,6 +118,10 @@ function applicaAspetto(impostazioni) {
 
   radice.setProperty("--font-corpo", FONT_STACK[impostazioni.font] || FONT_STACK.moderno);
   radice.setProperty("--dim-testo", `${impostazioni.dimensione}px`);
+  const fontRisposte = FONT_STACK[impostazioni.fontRisposte];
+  radice.setProperty("--font-risposte", fontRisposte || "var(--font-corpo)");
+  radice.setProperty("--larghezza-chat", LARGHEZZE[impostazioni.larghezza] || LARGHEZZE.media);
+  document.documentElement.dataset.animazioni = impostazioni.animazioni === false ? "off" : "on";
 
   const d = DENSITA_VALORI[impostazioni.densita] || DENSITA_VALORI.comoda;
   radice.setProperty("--spazio-righe", d.righe);

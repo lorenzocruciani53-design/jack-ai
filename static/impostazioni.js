@@ -1,0 +1,482 @@
+// Finestra Impostazioni: account, aspetto, funzioni, internet, notifiche, privacy,
+// benessere, computer e app. Usa le funzioni di chat.js (api, avviso, modalePin...).
+
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const overlay = $("overlay-impostazioni");
+  let aspetto = caricaAspetto();
+  let prefs = null;
+  let timerSalvato = null;
+
+  function salvato() {
+    const el = $("stato-salvataggio");
+    el.hidden = false;
+    clearTimeout(timerSalvato);
+    timerSalvato = setTimeout(() => (el.hidden = true), 1600);
+  }
+
+  // --- Navigazione tra le sezioni ---
+  const nav = $("impostazioni-nav");
+  function mostraSezione(nome) {
+    for (const b of nav.querySelectorAll("button")) b.classList.toggle("attiva", b.dataset.sezione === nome);
+    for (const s of overlay.querySelectorAll(".pannello-sezione")) s.hidden = s.dataset.sezione !== nome;
+    overlay.querySelector(".pannello-corpo").scrollTop = 0;
+  }
+  nav.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-sezione]");
+    if (b) mostraSezione(b.dataset.sezione);
+  });
+
+  function apri(sezione) {
+    overlay.hidden = false;
+    mostraSezione(sezione || "account");
+    renderAspetto();
+    caricaAccount();
+    caricaPrefs();
+    caricaMemoria();
+    renderNotifiche();
+    renderApp();
+    $("btn-gestisci-pin").textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
+  }
+  function chiudi() {
+    overlay.hidden = true;
+  }
+  $("btn-impostazioni").addEventListener("click", () => apri());
+  $("btn-chiudi-impostazioni").addEventListener("click", chiudi);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) chiudi();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !overlay.hidden && !document.querySelector(".overlay-conferma:not([hidden])")) chiudi();
+  });
+  window.apriImpostazioni = apri;
+
+  // --- Aspetto (salvato nel browser) ---
+  function segmenti(idContenitore, chiave) {
+    const cont = $(idContenitore);
+    for (const b of cont.children) {
+      b.addEventListener("click", () => {
+        aspetto[chiave] = b.dataset.val;
+        aggiornaAspetto();
+      });
+    }
+  }
+  function mostraSegmenti(idContenitore, valore) {
+    for (const b of $(idContenitore).children) b.classList.toggle("selezionato", b.dataset.val === valore);
+  }
+  function aggiornaAspetto() {
+    applicaAspetto(aspetto);
+    salvaAspetto(aspetto);
+    renderAspetto();
+    salvato();
+  }
+  function renderAspetto() {
+    const cont = $("temi-preset");
+    cont.innerHTML = "";
+    for (const [chiave, tema] of Object.entries(TEMI_PRESET)) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tema-swatch" + (aspetto.preset === chiave ? " selezionato" : "");
+      btn.innerHTML = `<span class="pallino" style="background:${tema.accento}"></span>${tema.nome}`;
+      btn.addEventListener("click", () => {
+        aspetto.preset = chiave;
+        aspetto.accento = tema.accento;
+        aspetto.sfondo = tema.sfondo;
+        aggiornaAspetto();
+      });
+      cont.appendChild(btn);
+    }
+    $("colore-accento").value = aspetto.accento;
+    $("colore-sfondo").value = aspetto.sfondo;
+    $("scelta-font").value = aspetto.font;
+    $("scelta-font-risposte").value = aspetto.fontRisposte;
+    $("dimensione-testo").value = aspetto.dimensione;
+    $("opt-animazioni").checked = aspetto.animazioni !== false;
+    mostraSegmenti("scelta-densita", aspetto.densita);
+    mostraSegmenti("scelta-forma", aspetto.forma);
+    mostraSegmenti("scelta-larghezza", aspetto.larghezza);
+  }
+  $("colore-accento").addEventListener("input", (e) => {
+    aspetto.accento = e.target.value;
+    aspetto.preset = "";
+    aggiornaAspetto();
+  });
+  $("colore-sfondo").addEventListener("input", (e) => {
+    aspetto.sfondo = e.target.value;
+    aspetto.preset = "";
+    aggiornaAspetto();
+  });
+  $("scelta-font").addEventListener("change", (e) => {
+    aspetto.font = e.target.value;
+    aggiornaAspetto();
+  });
+  $("scelta-font-risposte").addEventListener("change", (e) => {
+    aspetto.fontRisposte = e.target.value;
+    aggiornaAspetto();
+  });
+  $("dimensione-testo").addEventListener("input", (e) => {
+    aspetto.dimensione = parseFloat(e.target.value);
+    aggiornaAspetto();
+  });
+  $("opt-animazioni").addEventListener("change", (e) => {
+    aspetto.animazioni = e.target.checked;
+    aggiornaAspetto();
+  });
+  segmenti("scelta-densita", "densita");
+  segmenti("scelta-forma", "forma");
+  segmenti("scelta-larghezza", "larghezza");
+  $("btn-ripristina").addEventListener("click", () => {
+    aspetto = { ...PREDEFINITI };
+    aggiornaAspetto();
+  });
+
+  // --- Funzioni e Internet (salvate nell'account) ---
+  const PREF_BOOL = ["immagini_video", "memoria", "cerca_chat", "ricerca_web", "leggi_link"];
+
+  async function caricaPrefs() {
+    const r = await api("/api/preferenze");
+    if (!r.ok) return;
+    prefs = (await r.json()).preferenze;
+    renderPrefs();
+  }
+  function renderPrefs() {
+    if (!prefs) return;
+    for (const k of PREF_BOOL) $("pref-" + k).checked = !!prefs[k];
+    mostraSegmenti("pref-stile_risposte", prefs.stile_risposte);
+    const cont = $("elenco-siti");
+    cont.innerHTML = "";
+    if (!prefs.siti_consentiti.length) {
+      const v = document.createElement("span");
+      v.className = "nota";
+      v.textContent = "Nessun limite: Jack può leggere qualsiasi sito.";
+      cont.appendChild(v);
+    }
+    for (const sito of prefs.siti_consentiti) {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.dataset.sito = sito;
+      const t = document.createElement("span");
+      t.textContent = sito;
+      const x = document.createElement("button");
+      x.type = "button";
+      x.title = "Togli " + sito;
+      x.setAttribute("aria-label", "Togli " + sito);
+      x.textContent = "×";
+      x.addEventListener("click", () => salvaPref({ siti_consentiti: prefs.siti_consentiti.filter((s) => s !== sito) }));
+      chip.append(t, x);
+      cont.appendChild(chip);
+    }
+  }
+  async function salvaPref(parziale) {
+    const r = await api("/api/preferenze", { method: "PATCH", json: parziale });
+    if (r.ok) {
+      prefs = (await r.json()).preferenze;
+      salvato();
+      renderPrefs();
+      return null;
+    }
+    const errore = await erroreDa(r);
+    renderPrefs();
+    return errore;
+  }
+  for (const k of PREF_BOOL) {
+    $("pref-" + k).addEventListener("change", async (e) => {
+      const errore = await salvaPref({ [k]: e.target.checked });
+      if (errore) avviso(errore);
+    });
+  }
+  for (const b of $("pref-stile_risposte").children) {
+    b.addEventListener("click", async () => {
+      const errore = await salvaPref({ stile_risposte: b.dataset.val });
+      if (errore) avviso(errore);
+    });
+  }
+  async function aggiungiSito() {
+    const campo = $("sito-nuovo");
+    const valore = campo.value.trim();
+    const errEl = $("sito-errore");
+    errEl.hidden = true;
+    if (!valore) return;
+    const errore = await salvaPref({ siti_consentiti: [...(prefs ? prefs.siti_consentiti : []), valore] });
+    if (errore) {
+      errEl.textContent = errore;
+      errEl.hidden = false;
+    } else {
+      campo.value = "";
+    }
+  }
+  $("btn-aggiungi-sito").addEventListener("click", aggiungiSito);
+  $("sito-nuovo").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      aggiungiSito();
+    }
+  });
+
+  // --- Lettura a voce (stesso interruttore del menu laterale) ---
+  function sincronizzaVoce() {
+    $("opt-voce").checked = leggiVoceAttivo;
+  }
+  $("opt-voce").addEventListener("change", (e) => {
+    if (e.target.checked !== leggiVoceAttivo) btnVoce.click();
+  });
+  btnVoce.addEventListener("click", () => {
+    localStorage.setItem("jack_voce", leggiVoceAttivo ? "1" : "0");
+    sincronizzaVoce();
+  });
+  if (localStorage.getItem("jack_voce") === "1" && !leggiVoceAttivo) btnVoce.click();
+  sincronizzaVoce();
+
+  // --- Account ---
+  function formattaDurataImpostazioni(secondi) {
+    const minuti = Math.round(secondi / 60);
+    if (minuti < 1) return "meno di un minuto";
+    if (minuti < 60) return `${minuti} min`;
+    return `${Math.floor(minuti / 60)}h ${minuti % 60}min`;
+  }
+  async function caricaAccount() {
+    $("account-utente").textContent = (statoAccount && statoAccount.username) || "—";
+    const r = await fetch("/api/mio-utilizzo");
+    if (!r.ok) return;
+    const d = await r.json();
+    const limite = d.limite_messaggi_giorno ? ` · ${d.messaggi_oggi}/${d.limite_messaggi_giorno} messaggi` : ` · ${d.messaggi_oggi} messaggi`;
+    const testo = `Oggi hai usato Jack per ${formattaDurataImpostazioni(d.secondi_oggi)}${limite}`;
+    $("utilizzo-oggi").textContent = testo;
+    $("benessere-oggi").textContent = testo;
+    $("account-email").value = d.email || "";
+  }
+  $("btn-salva-email").addEventListener("click", async () => {
+    const errEl = $("account-email-errore");
+    errEl.hidden = true;
+    const email = $("account-email").value.trim();
+    const r = await api("/api/mia-email", { json: { email } });
+    if (!r.ok) {
+      errEl.textContent = await erroreDa(r);
+      errEl.hidden = false;
+      return;
+    }
+    statoAccount.email = email;
+    salvato();
+  });
+  $("btn-cambia-password").addEventListener("click", async () => {
+    const errEl = $("pw-errore");
+    errEl.hidden = true;
+    const r = await api("/api/cambia-password", { json: { attuale: $("pw-attuale").value, nuova: $("pw-nuova").value } });
+    if (!r.ok) {
+      errEl.textContent = await erroreDa(r);
+      errEl.hidden = false;
+      return;
+    }
+    $("pw-attuale").value = "";
+    $("pw-nuova").value = "";
+    avviso("Password cambiata.");
+  });
+  $("btn-gestisci-pin").addEventListener("click", async () => {
+    await impostaOCambiaPin();
+    $("btn-gestisci-pin").textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
+  });
+
+  // --- Richiesta della password per le azioni delicate ---
+  const ovPw = $("overlay-password");
+  function modalePassword({ titolo, testo, azione }) {
+    return new Promise((risolvi) => {
+      $("password-titolo").textContent = titolo;
+      $("password-testo").textContent = testo;
+      const campo = $("password-campo");
+      const errEl = $("password-errore");
+      campo.value = "";
+      errEl.hidden = true;
+      ovPw.hidden = false;
+      campo.focus();
+      const ok = $("btn-password-ok");
+      const chiudiPw = (esito) => {
+        ovPw.hidden = true;
+        ok.onclick = $("btn-password-annulla").onclick = campo.onkeydown = null;
+        risolvi(esito);
+      };
+      ok.onclick = async () => {
+        if (!campo.value) return;
+        ok.disabled = true;
+        const err = await azione(campo.value);
+        ok.disabled = false;
+        if (err) {
+          errEl.textContent = err;
+          errEl.hidden = false;
+          campo.value = "";
+          campo.focus();
+        } else {
+          chiudiPw(true);
+        }
+      };
+      $("btn-password-annulla").onclick = () => chiudiPw(false);
+      campo.onkeydown = (e) => {
+        if (e.key === "Enter") ok.click();
+        if (e.key === "Escape") chiudiPw(false);
+      };
+    });
+  }
+
+  // --- Privacy e dati ---
+  async function caricaMemoria() {
+    const cont = $("elenco-memoria");
+    const r = await api("/api/memoria");
+    if (!r.ok) return;
+    const fatti = (await r.json()).fatti;
+    cont.innerHTML = "";
+    $("btn-cancella-memoria").hidden = fatti.length === 0;
+    if (!fatti.length) {
+      const v = document.createElement("p");
+      v.className = "nota";
+      v.textContent = "Jack non ricorda ancora nulla di te.";
+      cont.appendChild(v);
+      return;
+    }
+    for (const f of fatti) {
+      const riga = document.createElement("div");
+      riga.className = "voce-memoria";
+      riga.dataset.id = f.id;
+      const t = document.createElement("span");
+      t.textContent = f.testo;
+      const x = document.createElement("button");
+      x.type = "button";
+      x.title = "Dimentica questa informazione";
+      x.setAttribute("aria-label", "Dimentica questa informazione");
+      x.textContent = "×";
+      x.addEventListener("click", async () => {
+        const rr = await api(`/api/memoria/${f.id}`, { method: "DELETE" });
+        if (!rr.ok) avviso(await erroreDa(rr));
+        caricaMemoria();
+      });
+      riga.append(t, x);
+      cont.appendChild(riga);
+    }
+  }
+  $("btn-cancella-memoria").addEventListener("click", async () => {
+    const ok = await modalePassword({
+      titolo: "Cancellare tutta la memoria?",
+      testo: "Jack dimenticherà tutto quello che sa di te. Per sicurezza inserisci la password.",
+      azione: async (password) => {
+        const r = await api("/api/memoria/cancella-tutto", { json: { password } });
+        return r.ok ? null : await erroreDa(r);
+      },
+    });
+    if (ok) {
+      avviso("Memoria cancellata.");
+      caricaMemoria();
+    }
+  });
+  $("btn-cancella-chat").addEventListener("click", async () => {
+    let esito = null;
+    const ok = await modalePassword({
+      titolo: "Cancellare tutte le chat?",
+      testo: "Verranno eliminate tutte le tue conversazioni (i progetti restano). Non si può annullare. Inserisci la password.",
+      azione: async (password) => {
+        const r = await api("/api/cancella-chat", { json: { password } });
+        if (!r.ok) return await erroreDa(r);
+        esito = await r.json();
+        return null;
+      },
+    });
+    if (ok && esito) {
+      conversazioneAttivaId = null;
+      await caricaElencoConversazioni();
+      await apriLaPrimaDisponibile();
+      avviso(
+        `Chat eliminate: ${esito.eliminate}.` +
+          (esito.saltate ? ` ${esito.saltate} protette dal PIN non sono state toccate.` : "")
+      );
+    }
+  });
+
+  // --- Notifiche ---
+  const CH_NOTIFICHE = "jack_notifiche";
+  function notificheDisponibili() {
+    return "Notification" in window;
+  }
+  function renderNotifiche() {
+    const attive = localStorage.getItem(CH_NOTIFICHE) === "1" && notificheDisponibili() && Notification.permission === "granted";
+    $("opt-notifiche").checked = attive;
+    $("notifiche-stato").textContent = !notificheDisponibili()
+      ? "Questo browser non supporta le notifiche."
+      : Notification.permission === "denied"
+      ? "Le notifiche sono bloccate per questo sito: abilitale dalle impostazioni del browser."
+      : "";
+  }
+  $("opt-notifiche").addEventListener("change", async (e) => {
+    if (!e.target.checked) {
+      localStorage.setItem(CH_NOTIFICHE, "0");
+      return salvato();
+    }
+    if (!notificheDisponibili()) return renderNotifiche();
+    const permesso = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    localStorage.setItem(CH_NOTIFICHE, permesso === "granted" ? "1" : "0");
+    renderNotifiche();
+    if (permesso === "granted") salvato();
+  });
+  window.notificaRisposta = function (testo) {
+    if (localStorage.getItem(CH_NOTIFICHE) !== "1" || !notificheDisponibili()) return;
+    if (Notification.permission !== "granted" || !document.hidden) return;
+    try {
+      new Notification("Jack ha risposto", {
+        body: window.markdownInTesto(testo || "").replace(/\s+/g, " ").trim().slice(0, 120),
+        icon: "/static/icons/icon-192.png",
+      });
+    } catch {
+      /* alcuni browser mobili vogliono un service worker: nessun danno */
+    }
+  };
+
+  // --- Benessere: promemoria per le pause ---
+  const CH_PAUSA = "jack_pausa";
+  let secondiAttivi = 0;
+  $("opt-pausa").value = localStorage.getItem(CH_PAUSA) || "0";
+  $("opt-pausa").addEventListener("change", (e) => {
+    localStorage.setItem(CH_PAUSA, e.target.value);
+    secondiAttivi = 0;
+    salvato();
+  });
+  // Chiamata ogni 30 secondi mentre la pagina e' in primo piano (esposta per i test).
+  window.contaPausaSecondi = function (secondi) {
+    const minuti = parseInt(localStorage.getItem(CH_PAUSA) || "0", 10);
+    if (!minuti) return;
+    secondiAttivi += secondi;
+    if (secondiAttivi >= minuti * 60) {
+      secondiAttivi = 0;
+      avviso(`Stai usando Jack da un po': fai una pausa, stiracchiati e bevi un bicchiere d'acqua. 🙂`, 14000);
+    }
+  };
+  setInterval(() => {
+    if (!document.hidden) window.contaPausaSecondi(30);
+  }, 30000);
+
+  // --- Computer e app ---
+  let promptInstalla = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    promptInstalla = e;
+    renderApp();
+  });
+  window.addEventListener("appinstalled", () => {
+    promptInstalla = null;
+    renderApp();
+  });
+  $("btn-installa-app").addEventListener("click", async () => {
+    if (!promptInstalla) return;
+    promptInstalla.prompt();
+    await promptInstalla.userChoice;
+    promptInstalla = null;
+    renderApp();
+  });
+  function renderApp() {
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    $("app-stato").textContent = standalone
+      ? "Stai già usando Jack come app."
+      : promptInstalla
+      ? "Puoi installarlo con un tocco: avrai l'icona e una finestra tutta sua."
+      : "Dal menu del browser scegli «Installa app» (oppure «Aggiungi alla schermata Home»). Su Windows, con installa_jack.bat, trovi l'icona sul desktop.";
+    $("btn-installa-app").hidden = !(promptInstalla && !standalone);
+    $("app-dati").textContent = memoriaPersistente
+      ? "In modo permanente: chat, account e memoria restano anche dopo aver chiuso o riavviato Jack."
+      : "Attenzione: Jack non ha un database né il salvataggio locale attivo, quindi chat e account si perdono quando il programma si riavvia.";
+  }
+})();

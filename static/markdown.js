@@ -1,0 +1,241 @@
+// Mostra le risposte di Jack con una formattazione leggibile (titoli, elenchi, grassetto,
+// codice con tasto "Copia", tabelle, link). Costruisce solo elementi DOM con textContent,
+// mai HTML preso dal testo: niente rischio di codice iniettato.
+
+(function () {
+  const RE_INLINE = new RegExp(
+    [
+      "(`[^`\\n]+`)", // 1: codice
+      "(\\*\\*[^*\\n]+?\\*\\*)", // 2: grassetto
+      "(\\*(?!\\s)[^*\\n]+?(?<!\\s)\\*)", // 3: corsivo
+      "(\\[[^\\]\\n]+\\]\\(https?:\\/\\/[^)\\s]+\\))", // 4: link [testo](url)
+      "(https?:\\/\\/[^\\s<>()]+[^\\s<>().,;:!?'\"])", // 5: indirizzo nudo
+    ].join("|"),
+    "g"
+  );
+
+  function creaLink(testo, url) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = testo;
+    return a;
+  }
+
+  function inline(testo, genitore) {
+    let ultimo = 0;
+    // Una copia a ogni chiamata: grassetto e corsivo richiamano inline() e un'unica
+    // espressione condivisa perderebbe il punto in cui era arrivata (ciclo infinito).
+    const re = new RegExp(RE_INLINE.source, "g");
+    let m;
+    while ((m = re.exec(testo)) !== null) {
+      if (m.index > ultimo) genitore.appendChild(document.createTextNode(testo.slice(ultimo, m.index)));
+      const [tutto] = m;
+      if (m[1]) {
+        const c = document.createElement("code");
+        c.textContent = tutto.slice(1, -1);
+        genitore.appendChild(c);
+      } else if (m[2]) {
+        const b = document.createElement("strong");
+        inline(tutto.slice(2, -2), b);
+        genitore.appendChild(b);
+      } else if (m[3]) {
+        const e = document.createElement("em");
+        inline(tutto.slice(1, -1), e);
+        genitore.appendChild(e);
+      } else if (m[4]) {
+        const parti = /^\[([^\]]+)\]\((.+)\)$/.exec(tutto);
+        genitore.appendChild(creaLink(parti[1], parti[2]));
+      } else {
+        genitore.appendChild(creaLink(tutto, tutto));
+      }
+      ultimo = m.index + tutto.length;
+    }
+    if (ultimo < testo.length) genitore.appendChild(document.createTextNode(testo.slice(ultimo)));
+  }
+
+  function copiaTesto(testo) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(testo).catch(() => copiaDiRiserva(testo));
+    }
+    return Promise.resolve(copiaDiRiserva(testo));
+  }
+  function copiaDiRiserva(testo) {
+    const t = document.createElement("textarea");
+    t.value = testo;
+    t.style.position = "fixed";
+    t.style.opacity = "0";
+    document.body.appendChild(t);
+    t.select();
+    try {
+      document.execCommand("copy");
+    } finally {
+      t.remove();
+    }
+  }
+
+  function bloccoCodice(linguaggio, codice) {
+    const box = document.createElement("div");
+    box.className = "blocco-codice";
+    const testa = document.createElement("div");
+    testa.className = "blocco-codice-testa";
+    const lingua = document.createElement("span");
+    lingua.textContent = linguaggio || "codice";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-copia-codice";
+    btn.textContent = "Copia";
+    btn.addEventListener("click", async () => {
+      await copiaTesto(codice);
+      btn.textContent = "Copiato!";
+      setTimeout(() => (btn.textContent = "Copia"), 1800);
+    });
+    testa.append(lingua, btn);
+    const pre = document.createElement("pre");
+    const c = document.createElement("code");
+    c.textContent = codice;
+    pre.appendChild(c);
+    box.append(testa, pre);
+    return box;
+  }
+
+  const RE_ELENCO = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
+  const RE_TITOLO = /^(#{1,4})\s+(.*)$/;
+  const RE_TABELLA_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+  function celle(riga) {
+    return riga.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  }
+
+  function inizioBlocco(riga, prossima) {
+    return (
+      /^```/.test(riga) ||
+      RE_TITOLO.test(riga) ||
+      RE_ELENCO.test(riga) ||
+      /^>\s?/.test(riga) ||
+      /^\s*(-{3,}|\*{3,})\s*$/.test(riga) ||
+      (riga.includes("|") && prossima !== undefined && RE_TABELLA_SEP.test(prossima) && prossima.includes("-"))
+    );
+  }
+
+  // Trasforma il testo in un frammento DOM.
+  window.renderizzaMarkdown = function (testo) {
+    const frammento = document.createDocumentFragment();
+    const righe = testo.replace(/\r\n?/g, "\n").split("\n");
+    let i = 0;
+    while (i < righe.length) {
+      const riga = righe[i];
+      if (!riga.trim()) {
+        i++;
+        continue;
+      }
+      // blocco di codice
+      const fence = /^```\s*([\w+#.-]*)\s*$/.exec(riga.trim());
+      if (fence) {
+        const codice = [];
+        i++;
+        while (i < righe.length && !/^```\s*$/.test(righe[i].trim())) codice.push(righe[i++]);
+        i++; // salta la chiusura (se manca, il blocco finisce col testo)
+        frammento.appendChild(bloccoCodice(fence[1], codice.join("\n")));
+        continue;
+      }
+      // titolo
+      const titolo = RE_TITOLO.exec(riga);
+      if (titolo) {
+        const h = document.createElement("div");
+        h.className = "md-titolo md-titolo-" + titolo[1].length;
+        inline(titolo[2], h);
+        frammento.appendChild(h);
+        i++;
+        continue;
+      }
+      if (/^\s*(-{3,}|\*{3,})\s*$/.test(riga)) {
+        frammento.appendChild(document.createElement("hr"));
+        i++;
+        continue;
+      }
+      // tabella
+      if (riga.includes("|") && i + 1 < righe.length && RE_TABELLA_SEP.test(righe[i + 1]) && righe[i + 1].includes("-")) {
+        const tab = document.createElement("table");
+        const thead = document.createElement("thead");
+        const trh = document.createElement("tr");
+        celle(riga).forEach((c) => {
+          const th = document.createElement("th");
+          inline(c, th);
+          trh.appendChild(th);
+        });
+        thead.appendChild(trh);
+        tab.appendChild(thead);
+        const tbody = document.createElement("tbody");
+        i += 2;
+        while (i < righe.length && righe[i].includes("|") && righe[i].trim()) {
+          const tr = document.createElement("tr");
+          celle(righe[i]).forEach((c) => {
+            const td = document.createElement("td");
+            inline(c, td);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+          i++;
+        }
+        tab.appendChild(tbody);
+        const scroll = document.createElement("div");
+        scroll.className = "md-tabella";
+        scroll.appendChild(tab);
+        frammento.appendChild(scroll);
+        continue;
+      }
+      // citazione
+      if (/^>\s?/.test(riga)) {
+        const q = document.createElement("blockquote");
+        const parti = [];
+        while (i < righe.length && /^>\s?/.test(righe[i])) parti.push(righe[i++].replace(/^>\s?/, ""));
+        inline(parti.join("\n"), q);
+        frammento.appendChild(q);
+        continue;
+      }
+      // elenco
+      const el = RE_ELENCO.exec(riga);
+      if (el) {
+        const numerato = /\d/.test(el[1]);
+        const lista = document.createElement(numerato ? "ol" : "ul");
+        if (numerato) {
+          const partenza = parseInt(el[1], 10);
+          if (partenza > 1) lista.start = partenza;
+        }
+        while (i < righe.length) {
+          const m = RE_ELENCO.exec(righe[i]);
+          if (!m || /\d/.test(m[1]) !== numerato) break;
+          const li = document.createElement("li");
+          inline(m[2], li);
+          lista.appendChild(li);
+          i++;
+        }
+        frammento.appendChild(lista);
+        continue;
+      }
+      // paragrafo (righe consecutive, a capo mantenuti)
+      const para = [];
+      while (i < righe.length && righe[i].trim() && !inizioBlocco(righe[i], righe[i + 1])) para.push(righe[i++]);
+      if (!para.length) para.push(righe[i++]);
+      const p = document.createElement("p");
+      para.forEach((r, k) => {
+        if (k > 0) p.appendChild(document.createElement("br"));
+        inline(r, p);
+      });
+      frammento.appendChild(p);
+    }
+    return frammento;
+  };
+
+  // Versione "da leggere ad alta voce": toglie i simboli della formattazione.
+  window.markdownInTesto = function (testo) {
+    return testo
+      .replace(/```[\s\S]*?```/g, " (blocco di codice) ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`#>|]/g, "")
+      .replace(/\s+\n/g, "\n");
+  };
+})();

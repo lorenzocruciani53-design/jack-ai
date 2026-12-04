@@ -7,9 +7,11 @@ from __future__ import annotations
 import asyncio
 import json
 
+from urllib.parse import urlparse
+
 import httpx
 
-from . import config, immagini, media, memoria, search, storage, webpage
+from . import config, immagini, media, memoria, preferenze, search, storage, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -409,6 +411,26 @@ def _prompt_memoria(username: str) -> str:
     return f"\n\nCose che sai su questo utente da conversazioni precedenti (usale se utili, non ripeterle a pappagallo):\n{righe}"
 
 
+_PROMPT_STILE = {
+    "breve": "\n\nStile richiesto dall'utente nelle impostazioni: risposte BREVI e dirette, senza giri di parole.",
+    "dettagliato": "\n\nStile richiesto dall'utente nelle impostazioni: risposte DETTAGLIATE e complete, con spiegazioni e esempi.",
+}
+
+# Quale funzione delle impostazioni abilita quale strumento.
+_STRUMENTI_PER_FUNZIONE = {
+    "ricerca_web": ("ricerca_web",),
+    "leggi_link": ("leggi_pagina_web",),
+    "immagini_video": ("genera_immagine", "genera_video"),
+    "memoria": ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione"),
+    "cerca_chat": ("cerca_nelle_conversazioni_passate",),
+}
+
+
+def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
+    spenti = {nome for chiave, nomi in _STRUMENTI_PER_FUNZIONE.items() if not prefs.get(chiave, True) for nome in nomi}
+    return [t for t in tools if t["function"]["name"] not in spenti]
+
+
 async def chat_completion(
     history: list[dict],
     user_message: str,
@@ -423,7 +445,9 @@ async def chat_completion(
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
     richiamare uno strumento di gestione account: l'azione NON viene eseguita qui, va
     confermata con la password (vedi app/main.py, /api/conferma-azione)."""
-    prompt_memoria = _prompt_memoria(username)
+    prefs = preferenze.ottieni(username)
+    prompt_memoria = _prompt_memoria(username) if prefs["memoria"] else ""
+    prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     if istruzioni_progetto.strip():
         prompt_memoria += (
             "\n\nIstruzioni del progetto in cui si trova questa chat (seguile come contesto "
@@ -451,7 +475,8 @@ async def chat_completion(
 
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + prompt_memoria + (SYSTEM_PROMPT_SVILUPPATORE if e_sviluppatore else "")
-    tools = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
+    tools = _strumenti_attivi(TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS, prefs)
+    nomi_attivi = {t["function"]["name"] for t in tools}
     messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
 
     try:
@@ -464,7 +489,7 @@ async def chat_completion(
         if not exc.puo_ripiegare_senza_tool:
             raise
         supporta_tool = False
-        if _serve_probabilmente_ricerca(user_message):
+        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(user_message):
             risultati = search.web_search(user_message)
             messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
         data = await _chiama_openrouter(messages, model, tools=None)
@@ -482,14 +507,26 @@ async def chat_completion(
             except (json.JSONDecodeError, TypeError):
                 argomenti = {}
 
-            if nome == "ricerca_web":
+            if nome not in nomi_attivi:
+                # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
+                messages.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": "Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla."})
+            elif nome == "ricerca_web":
                 risultati = search.web_search(argomenti.get("query", user_message))
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": risultati})
             elif nome == "leggi_pagina_web":
-                try:
-                    testo_pagina = await webpage.leggi_pagina(argomenti.get("url", ""))
-                except webpage.LetturaLinkError as exc:
-                    testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
+                url_richiesto = argomenti.get("url", "")
+                host = urlparse(url_richiesto).hostname or ""
+                if not preferenze.dominio_consentito(host, prefs["siti_consentiti"]):
+                    testo_pagina = (
+                        f"L'utente ha consentito di leggere solo questi siti: {', '.join(prefs['siti_consentiti'])}. "
+                        f"'{host}' non è tra questi: spiegaglielo e digli che può aggiungerlo in Impostazioni."
+                    )
+                else:
+                    try:
+                        testo_pagina = await webpage.leggi_pagina(url_richiesto)
+                    except webpage.LetturaLinkError as exc:
+                        testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_pagina})
             elif nome == "ricorda_informazione" and username:
                 testo_fatto = (argomenti.get("testo") or "").strip()

@@ -114,3 +114,10 @@ alter table users enable row level security;
 alter table memorie_utente enable row level security;
 alter table media enable row level security;
 alter table projects enable row level security;
+
+-- Preferenze per utente (funzioni attive, siti consentiti, stile delle risposte).
+create table if not exists preferenze_utente (
+  username text primary key,
+  dati jsonb not null default '{}'::jsonb
+);
+alter table preferenze_utente enable row level security;

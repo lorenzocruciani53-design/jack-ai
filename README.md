@@ -68,16 +68,37 @@ sviluppatore se venisse eliminato per sbaglio da un redeploy del database.
 Per far funzionare progetti e PIN su Supabase rilancia `schema.sql` (aggiunge le tabelle
 e le colonne nuove).
 
-## Aspetto
+## Impostazioni
 
-L'icona ⚙ in basso nel menu laterale apre un pannello con 4 temi pronti (Caldo, Scuro, Chiaro neutro,
-Natura) più controlli manuali: colore principale, colore di sfondo (color picker),
-carattere (moderno/elegante), dimensione del testo, spaziatura (compatta/comoda/ampia)
-e forma delle bolle (arrotondate/squadrate). I colori secondari (sfondo delle card,
-bordi, colore del testo, tonalità hover) si calcolano da soli a partire da colore
-principale + sfondo, così resta sempre leggibile qualunque combinazione si scelga.
-Le preferenze sono salvate nel browser (localStorage): ogni dispositivo ha il suo
-aspetto, non è legato all'account.
+L'icona ⚙ in basso nel menu laterale apre il pannello Impostazioni, diviso in sezioni:
+
+- **Account**: nome utente, email di recupero, cambio password (chiede quella attuale),
+  PIN di blocco, esci, tempo d'uso di oggi.
+- **Aspetto**: 4 temi pronti (Caldo, Scuro, Chiaro neutro, Natura) più controlli manuali:
+  colori, carattere dell'interfaccia e delle risposte, dimensione del testo, larghezza
+  della chat (stretta/media/ampia/piena), spaziatura, forma delle bolle, animazioni
+  on/off, ripristino. I colori secondari si calcolano da soli. Queste scelte restano nel
+  browser (localStorage): ogni dispositivo ha il suo aspetto.
+- **Funzioni**: interruttori per immagini e video, memoria a lungo termine, ricerca nelle
+  chat passate, stile delle risposte (brevi/equilibrate/dettagliate), lettura a voce.
+  Sono salvati sul server per utente (`app/preferenze.py`) e una funzione spenta non
+  viene proprio offerta all'AI come strumento.
+- **Internet e siti**: elenco dei siti che Jack può consultare (aggiungi/rimuovi).
+- **Notifiche**: avviso del browser quando arriva una risposta e la scheda è in secondo
+  piano.
+- **Privacy e dati**: vedi e cancella le cose che Jack ricorda di te (una o tutte),
+  esporta i tuoi dati, cancella tutte le chat (chiede la password).
+- **Benessere**: promemoria di pausa dopo un certo tempo di utilizzo.
+- **Computer e app**: installazione come app (PWA) e stato del salvataggio dei dati.
+  Il controllo del PC è per ora un segnaposto disabilitato.
+
+Le risposte di Jack sono mostrate in Markdown (titoli, elenchi, tabelle, codice con
+pulsante "Copia", link); il rendering non usa mai innerHTML, quindi niente HTML iniettato.
+
+Endpoint nuovi: `GET/PATCH /api/preferenze`, `GET /api/memoria`,
+`DELETE /api/memoria/{id}`, `POST /api/memoria/cancella-tutto`, `GET /api/esporta`,
+`POST /api/cambia-password`. Su Supabase rilancia `schema.sql` (tabella
+`preferenze_utente` e RLS attivo sulle tabelle).
 
 ## Come funziona
 

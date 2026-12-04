@@ -38,6 +38,18 @@ class _BackendMemoria:
         return [f["testo"] for f in rimossi]
 
 
+    def elimina_fatto(self, username: str, fatto_id: str) -> bool:
+        prima = self._fatti.get(username, [])
+        dopo = [f for f in prima if f["id"] != fatto_id]
+        self._fatti[username] = dopo
+        return len(dopo) < len(prima)
+
+    def elimina_tutti(self, username: str) -> int:
+        n = len(self._fatti.get(username, []))
+        self._fatti[username] = []
+        return n
+
+
 class _BackendSupabase:
     def __init__(self, client):
         self.client = client
@@ -70,6 +82,15 @@ class _BackendSupabase:
         return [r["testo"] for r in righe]
 
 
+    def elimina_fatto(self, username: str, fatto_id: str) -> bool:
+        resp = self.client.table("memorie_utente").delete().eq("username", username).eq("id", fatto_id).execute()
+        return bool(resp.data)
+
+    def elimina_tutti(self, username: str) -> int:
+        resp = self.client.table("memorie_utente").delete().eq("username", username).execute()
+        return len(resp.data or [])
+
+
 _backend = None
 
 
@@ -96,3 +117,11 @@ def elenca_fatti(username: str) -> list[dict]:
 
 def dimentica_fatto(username: str, indizio: str) -> list[str]:
     return _ottieni_backend().dimentica_fatto(username, indizio.strip())
+
+
+def elimina_fatto(username: str, fatto_id: str) -> bool:
+    return _ottieni_backend().elimina_fatto(username, fatto_id)
+
+
+def elimina_tutti(username: str) -> int:
+    return _ottieni_backend().elimina_tutti(username)

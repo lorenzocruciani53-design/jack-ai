@@ -1,0 +1,139 @@
+"""Preferenze dell'utente che cambiano il comportamento di Jack (le "funzioni" attive,
+i siti che puo' leggere, lo stile delle risposte). Sono legate all'account, quindi
+valgono su ogni dispositivo. L'aspetto grafico invece sta nel browser (aspetto.js).
+
+Stesso schema a doppio backend delle altre tabelle: Supabase se configurato, altrimenti
+memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
+"""
+from __future__ import annotations
+
+import re
+
+from . import config, persistenza_locale
+
+PREDEFINITE: dict = {
+    "ricerca_web": True,        # Jack puo' cercare su Internet
+    "leggi_link": True,         # Jack puo' aprire e leggere i link che gli dai
+    "immagini_video": True,     # Jack puo' generare immagini e video
+    "memoria": True,            # Jack ricorda fatti su di te tra una chat e l'altra
+    "cerca_chat": True,         # Jack puo' cercare nelle tue chat passate
+    "siti_consentiti": [],      # se non vuoto, Jack legge i link solo di questi siti
+    "stile_risposte": "equilibrato",  # breve | equilibrato | dettagliato
+}
+STILI = ("breve", "equilibrato", "dettagliato")
+_BOOLEANE = ("ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat")
+_RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
+
+
+def normalizza_dominio(testo: str) -> str:
+    """'https://www.Esempio.it/pagina' -> 'esempio.it'. Stringa vuota se non e' un sito valido."""
+    t = (testo or "").strip().lower()
+    t = re.sub(r"^[a-z]+://", "", t)
+    t = t.split("/")[0].split("?")[0].split("#")[0].split(":")[0]
+    if t.startswith("www."):
+        t = t[4:]
+    return t if _RE_DOMINIO.match(t) else ""
+
+
+def valida(parziale: dict) -> tuple[dict, str | None]:
+    """Tiene solo i campi noti e validi. Ritorna (campi_puliti, errore)."""
+    puliti: dict = {}
+    for chiave in _BOOLEANE:
+        if chiave in parziale:
+            if not isinstance(parziale[chiave], bool):
+                return {}, f"Valore non valido per {chiave}."
+            puliti[chiave] = parziale[chiave]
+    if "stile_risposte" in parziale:
+        if parziale["stile_risposte"] not in STILI:
+            return {}, "Stile delle risposte non valido."
+        puliti["stile_risposte"] = parziale["stile_risposte"]
+    if "siti_consentiti" in parziale:
+        elenco = parziale["siti_consentiti"]
+        if not isinstance(elenco, list) or len(elenco) > 50:
+            return {}, "Elenco dei siti non valido (massimo 50)."
+        domini = []
+        for voce in elenco:
+            d = normalizza_dominio(str(voce))
+            if not d:
+                return {}, f"'{voce}' non sembra un sito valido (esempio: wikipedia.org)."
+            if d not in domini:
+                domini.append(d)
+        puliti["siti_consentiti"] = domini
+    return puliti, None
+
+
+def dominio_consentito(host: str, consentiti: list[str]) -> bool:
+    """True se l'elenco e' vuoto (tutti i siti) o se host coincide con un sito dell'elenco
+    o ne e' un sottodominio (it.wikipedia.org e' ok se c'e' wikipedia.org)."""
+    if not consentiti:
+        return True
+    host = (host or "").lower().rstrip(".")
+    return any(host == d or host.endswith("." + d) for d in consentiti)
+
+
+class _BackendMemoria:
+    def __init__(self):
+        self._dati: dict[str, dict] = {}
+
+    def leggi(self, username: str) -> dict:
+        return dict(self._dati.get(username, {}))
+
+    def scrivi(self, username: str, dati: dict) -> None:
+        self._dati[username] = dict(dati)
+
+    def elimina(self, username: str) -> None:
+        self._dati.pop(username, None)
+
+
+class _BackendSupabase:
+    def __init__(self, client):
+        self.client = client
+
+    def leggi(self, username: str) -> dict:
+        r = self.client.table("preferenze_utente").select("dati").eq("username", username).limit(1).execute()
+        return dict(r.data[0]["dati"]) if r.data else {}
+
+    def scrivi(self, username: str, dati: dict) -> None:
+        self.client.table("preferenze_utente").upsert({"username": username, "dati": dati}).execute()
+
+    def elimina(self, username: str) -> None:
+        self.client.table("preferenze_utente").delete().eq("username", username).execute()
+
+
+_backend = None
+
+
+def _ottieni_backend():
+    global _backend
+    if _backend is not None:
+        return _backend
+    if config.SUPABASE_URL and config.SUPABASE_KEY:
+        from supabase import create_client
+
+        _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
+    else:
+        _backend = persistenza_locale.collega("preferenze", _BackendMemoria(), ["_dati"])
+    return _backend
+
+
+def ottieni(username: str) -> dict:
+    """Le preferenze complete (quelle salvate sopra alle predefinite)."""
+    completa = {**PREDEFINITE, "siti_consentiti": []}
+    if username:
+        salvate = _ottieni_backend().leggi(username)
+        completa.update({k: v for k, v in salvate.items() if k in PREDEFINITE})
+    return completa
+
+
+def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
+    puliti, errore = valida(parziale)
+    if errore:
+        return ottieni(username), errore
+    attuali = _ottieni_backend().leggi(username)
+    attuali.update(puliti)
+    _ottieni_backend().scrivi(username, attuali)
+    return ottieni(username), None
+
+
+def azzera(username: str) -> None:
+    _ottieni_backend().elimina(username)
