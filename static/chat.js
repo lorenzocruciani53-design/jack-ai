@@ -8,6 +8,7 @@ const inputFile = document.getElementById("input-file");
 const allegatoAnteprima = document.getElementById("allegato-anteprima");
 const allegatoNome = document.getElementById("allegato-nome");
 const btnRimuoviAllegato = document.getElementById("btn-rimuovi-allegato");
+const btnInvia = document.getElementById("btn-invia");
 const sidebar = document.getElementById("sidebar");
 const overlaySidebar = document.getElementById("overlay-sidebar");
 const btnMenu = document.getElementById("btn-menu");
@@ -181,8 +182,25 @@ function rimuoviAllegato() {
   allegatoAnteprima.hidden = true;
 }
 
+function mostraCaricamento() {
+  const riga = document.createElement("div");
+  riga.className = "riga jack";
+  riga.innerHTML = '<div class="msg caricamento"><span></span><span></span><span></span></div>';
+  messaggiEl.appendChild(riga);
+  messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  return riga;
+}
+
+function impostaInvioOccupato(occupato) {
+  btnInvia.disabled = occupato;
+  btnAllega.disabled = occupato;
+  inputEl.disabled = occupato;
+}
+
 async function inviaMessaggio(testo, file) {
   aggiungiMessaggio("user", file ? `📎 ${file.name}${testo ? " — " + testo : ""}` : testo);
+  const rigaCaricamento = mostraCaricamento();
+  impostaInvioOccupato(true);
   const corpo = new FormData();
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
@@ -190,6 +208,7 @@ async function inviaMessaggio(testo, file) {
   try {
     const r = await fetch("/api/chat", { method: "POST", body: corpo });
     const dati = await r.json();
+    rigaCaricamento.remove();
     if (!r.ok) {
       aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
       return;
@@ -206,7 +225,11 @@ async function inviaMessaggio(testo, file) {
     aggiungiMessaggio("assistant", dati.reply);
     leggiAVoce(dati.reply);
   } catch (e) {
+    rigaCaricamento.remove();
     aggiungiMessaggio("errore", "Errore di rete: " + e.message);
+  } finally {
+    impostaInvioOccupato(false);
+    inputEl.focus();
   }
 }
 
