@@ -448,13 +448,24 @@ async def chat_completion(
         msg = data["choices"][0]["message"]
 
     content = msg.get("content")
+    if not content and not azione_in_sospeso:
+        # Capita, raramente, che dopo uno strumento andato in errore (es. una
+        # ricerca web non riuscita) il modello non produca un testo finale: un
+        # secondo tentativo con un promemoria esplicito di solito basta a fargli
+        # rispondere comunque con quello che sa, invece di bloccarsi.
+        messages.append({"role": "user", "content": "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
+        try:
+            data = await _chiama_openrouter(messages, model, tools=None)
+            content = data["choices"][0]["message"].get("content")
+        except AIRouterError:
+            content = None
+
     if not content:
         if azione_in_sospeso:
             content = "Confermalo con la tua password per procedere."
         else:
-            # Capita, raramente, che il modello non produca un testo finale (es. dopo
-            # uno strumento che è andato in errore): meglio una risposta chiara
-            # all'utente che un errore tecnico.
+            # Anche il secondo tentativo non ha prodotto nulla: meglio una
+            # risposta chiara all'utente che un errore tecnico.
             content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
     return {"reply": content, "azione_in_sospeso": azione_in_sospeso}
 
