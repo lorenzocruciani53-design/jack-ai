@@ -16,6 +16,9 @@ const btnNuovaChat = document.getElementById("btn-nuova-chat");
 const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
 
 let conversazioneAttivaId = null;
+// Quanti messaggi ha la conversazione aperta (serve per sapere "la posizione" di un
+// messaggio quando lo si modifica o si rigenera la risposta).
+let numMessaggi = 0;
 let conversazioni = [];
 const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
 
@@ -127,12 +130,15 @@ async function caricaElencoConversazioni() {
 
 async function apriConversazione(convId) {
   conversazioneAttivaId = convId;
+  numMessaggi = 0;
   renderizzaConversazioni();
   messaggiEl.innerHTML = "";
   const r = await fetch(`/api/conversations/${convId}/messages`);
   if (r.ok) {
     const dati = await r.json();
-    for (const m of dati.messages) aggiungiMessaggio(m.role, m.content);
+    dati.messages.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i));
+    numMessaggi = dati.messages.length;
+    aggiornaPulsantiRigenera();
   }
   if (isMobile()) chiudiSidebar();
 }
@@ -142,6 +148,7 @@ async function nuovaConversazione() {
   const conv = await r.json();
   conversazioni.unshift(conv);
   conversazioneAttivaId = conv.id;
+  numMessaggi = 0;
   messaggiEl.innerHTML = "";
   renderizzaConversazioni();
   if (isMobile()) chiudiSidebar();
@@ -196,17 +203,116 @@ function aggiungiContenutoTesto(div, testo) {
   }
 }
 
-function aggiungiMessaggio(ruolo, testo) {
+// Un messaggio con un allegato (foto, PDF, vocale...) non si può modificare né
+// rigenerare: il file non viene conservato, quindi non si potrebbe rimandare.
+const RE_CON_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|📎)/;
+
+function creaPulsanteAzione(etichetta, titolo, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-azione-msg";
+  b.textContent = etichetta;
+  b.title = titolo;
+  b.setAttribute("aria-label", titolo);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function aggiungiMessaggio(ruolo, testo, indice) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
   const riga = document.createElement("div");
   riga.className = "riga " + tipo;
+  if (indice !== undefined) riga.dataset.indice = String(indice);
   const div = document.createElement("div");
   div.className = "msg";
   aggiungiContenutoTesto(div, testo || "");
+  if (ruolo === "user" && indice !== undefined && !RE_CON_ALLEGATO.test(testo || "")) {
+    riga.dataset.testo = testo;
+    riga.appendChild(creaPulsanteAzione("✎", "Modifica il messaggio", () => avviaModificaMessaggio(riga)));
+  }
   riga.appendChild(div);
   messaggiEl.appendChild(riga);
   messaggiEl.scrollTop = messaggiEl.scrollHeight;
   return div;
+}
+
+// Il pulsante "rigenera" compare solo sull'ultima risposta di Jack.
+function aggiornaPulsantiRigenera() {
+  messaggiEl.querySelectorAll(".btn-rigenera").forEach((b) => b.remove());
+  const righe = Array.from(messaggiEl.querySelectorAll(".riga"));
+  const ultima = righe[righe.length - 1];
+  if (!ultima || !ultima.classList.contains("jack")) return;
+  const precedente = righe[righe.length - 2];
+  if (!precedente || precedente.dataset.testo === undefined) return;
+  const b = creaPulsanteAzione("↻ Rigenera", "Genera di nuovo la risposta", () => rigeneraRisposta(precedente));
+  b.classList.add("btn-rigenera");
+  ultima.querySelector(".msg").appendChild(b);
+}
+
+function rimuoviRigheDa(riga) {
+  let r = riga;
+  while (r) {
+    const prossima = r.nextElementSibling;
+    r.remove();
+    r = prossima;
+  }
+}
+
+function rigeneraRisposta(rigaUtente) {
+  if (inviandoOra) return;
+  const testo = rigaUtente.dataset.testo;
+  const indice = Number(rigaUtente.dataset.indice);
+  rimuoviRigheDa(rigaUtente);
+  inviaMessaggio(testo, null, indice);
+}
+
+function avviaModificaMessaggio(riga) {
+  if (inviandoOra || riga.classList.contains("in-modifica")) return;
+  riga.classList.add("in-modifica");
+  const msg = riga.querySelector(".msg");
+  const originale = riga.dataset.testo;
+  msg.style.display = "none";
+  riga.querySelector(".btn-azione-msg").style.display = "none";
+
+  const box = document.createElement("div");
+  box.className = "box-modifica";
+  const area = document.createElement("textarea");
+  area.value = originale;
+  area.rows = Math.min(8, Math.max(2, originale.split("\n").length + 1));
+  const azioni = document.createElement("div");
+  azioni.className = "azioni-modifica";
+  const annulla = document.createElement("button");
+  annulla.type = "button";
+  annulla.textContent = "Annulla";
+  const invia = document.createElement("button");
+  invia.type = "button";
+  invia.className = "primario";
+  invia.textContent = "Salva e invia";
+  azioni.append(annulla, invia);
+  box.append(area, azioni);
+  riga.appendChild(box);
+  area.focus();
+  area.setSelectionRange(area.value.length, area.value.length);
+
+  function chiudi() {
+    box.remove();
+    msg.style.display = "";
+    riga.querySelector(".btn-azione-msg").style.display = "";
+    riga.classList.remove("in-modifica");
+  }
+  annulla.addEventListener("click", chiudi);
+  const conferma = () => {
+    const nuovo = area.value.trim();
+    if (!nuovo) return;
+    const indice = Number(riga.dataset.indice);
+    rimuoviRigheDa(riga);
+    inviaMessaggio(nuovo, null, indice);
+  };
+  invia.addEventListener("click", conferma);
+  area.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); conferma(); }
+    if (e.key === "Escape") chiudi();
+  });
 }
 
 let leggiVoceAttivo = false;
@@ -245,22 +351,41 @@ function impostaInvioOccupato(occupato) {
   inputEl.disabled = occupato;
 }
 
-async function inviaMessaggio(testo, file) {
-  aggiungiMessaggio("user", file ? `📎 ${file.name}${testo ? " — " + testo : ""}` : testo);
+let inviandoOra = false;
+
+// troncaDa: se presente, è la posizione del messaggio dell'utente che si sta
+// modificando (o di cui si rigenera la risposta): da lì in poi la conversazione
+// viene riscritta.
+async function inviaMessaggio(testo, file, troncaDa) {
+  const riscrittura = troncaDa !== undefined && troncaDa !== null;
+  inviandoOra = true;
+  const posizioneUtente = riscrittura ? troncaDa : numMessaggi;
+  aggiungiMessaggio(
+    "user",
+    file ? `📎 ${file.name}${testo ? " — " + testo : ""}` : testo,
+    file ? undefined : posizioneUtente
+  );
+  aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
   impostaInvioOccupato(true);
   const corpo = new FormData();
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
+  if (riscrittura) corpo.append("tronca_da", String(troncaDa));
   if (file) corpo.append("file", file);
   try {
     const r = await fetch("/api/chat", { method: "POST", body: corpo });
     const dati = await r.json();
     rigaCaricamento.remove();
     if (!r.ok) {
+      if (riscrittura) {
+        // Il server non ha toccato nulla: ripristina la conversazione com'era.
+        await apriConversazione(conversazioneAttivaId);
+      }
       aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
       return;
     }
+    numMessaggi = posizioneUtente + 2;
     if (dati.conversation_id && dati.conversation_id !== conversazioneAttivaId) {
       conversazioneAttivaId = dati.conversation_id;
     }
@@ -270,13 +395,16 @@ async function inviaMessaggio(testo, file) {
       else conversazioni.unshift({ id: conversazioneAttivaId, title: dati.title });
       renderizzaConversazioni();
     }
-    aggiungiMessaggio("assistant", dati.reply);
+    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1);
+    aggiornaPulsantiRigenera();
     leggiAVoce(dati.reply);
     if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
     rigaCaricamento.remove();
+    if (riscrittura) await apriConversazione(conversazioneAttivaId);
     aggiungiMessaggio("errore", "Errore di rete: " + e.message);
   } finally {
+    inviandoOra = false;
     impostaInvioOccupato(false);
     inputEl.focus();
   }

@@ -135,13 +135,20 @@ TOOLS = [
             "description": (
                 "Genera un'immagine a partire da una descrizione e la mostra all'utente. Usala "
                 "quando l'utente chiede di creare, generare, disegnare o immaginare un'immagine. "
-                "Scrivi la descrizione (prompt) in inglese, dettagliata (soggetto, stile, luce, "
-                "colori), perché il generatore rende meglio così."
+                "Scrivi la descrizione (prompt) in inglese e MOLTO dettagliata: soggetto con "
+                "colori e materiali, luogo, persone/elementi sullo sfondo, ora del giorno e luce, "
+                "inquadratura e obiettivo (es. '35mm lens, low angle'), atmosfera. Se l'utente "
+                "non chiede un disegno/cartone/illustrazione, descrivi una FOTOGRAFIA realistica."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "prompt": {"type": "string", "description": "descrizione dettagliata dell'immagine, in inglese"}
+                    "prompt": {"type": "string", "description": "descrizione dettagliata dell'immagine, in inglese"},
+                    "formato": {
+                        "type": "string",
+                        "enum": ["orizzontale", "verticale", "quadrato"],
+                        "description": "orizzontale per scene/paesaggi/auto, verticale per ritratti, quadrato altrimenti",
+                    },
                 },
                 "required": ["prompt"],
             },
@@ -152,10 +159,12 @@ TOOLS = [
         "function": {
             "name": "genera_video",
             "description": (
-                "Genera un breve video animato (alcuni secondi) a partire da una descrizione e lo "
-                "mostra all'utente. È un'animazione ottenuta da immagini generate (zoom/movimento), "
-                "non un filmato reale: va bene per scene e atmosfere. Usala quando l'utente chiede "
-                "un video o un'animazione. Scrivi il prompt in inglese e dettagliato."
+                "Genera un breve video (circa 10-15 secondi, 16:9) a partire da una descrizione e lo "
+                "mostra all'utente. È una sequenza di inquadrature diverse della stessa scena con "
+                "movimenti di camera e dissolvenze, non un filmato reale: va bene per scene e "
+                "atmosfere. Usala quando l'utente chiede un video o un'animazione. Scrivi il prompt "
+                "in inglese e dettagliato, descrivendo UNA scena (soggetto, luogo, luce, atmosfera) "
+                "che reggerà bene da più angolazioni."
             ),
             "parameters": {
                 "type": "object",
@@ -287,8 +296,12 @@ Puoi GENERARE IMMAGINI (genera_immagine) e brevi VIDEO animati (genera_video): u
 l'utente chiede di creare/disegnare un'immagine o un video. Il media viene mostrato
 automaticamente all'utente, quindi non serve che scriva link o descriva l'immagine come se
 non ci fosse: accompagnalo con una frase breve. Scrivi sempre il prompt per questi strumenti
-in inglese e dettagliato. Il video è un'animazione da immagini (zoom/movimento), non un
-filmato reale: se l'utente si aspetta movimento realistico, diglielo con onestà.
+in inglese e MOLTO dettagliato (soggetto, colori, luogo, sfondo, luce, inquadratura): la
+qualità dipende soprattutto da quello. Se l'utente non chiede uno stile particolare,
+descrivi una fotografia realistica. Se non gli piace, può chiederti di rigenerarla e tu
+cambia/arricchisci il prompt. Il video è una sequenza di inquadrature con movimenti di
+camera e dissolvenze, non un filmato reale con movimento realistico: se l'utente se lo
+aspetta, diglielo con onestà.
 Rispondi in italiano a meno che l'utente scriva in un'altra lingua. Sii diretto e pratico.
 Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso del
 proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
@@ -510,7 +523,8 @@ async def chat_completion(
             elif nome == "genera_immagine":
                 prompt_media = (argomenti.get("prompt") or user_message or "").strip()
                 try:
-                    ct, dati = await asyncio.to_thread(immagini.genera_immagine, prompt_media)
+                    formato = argomenti.get("formato") or "quadrato"
+                    ct, dati = await asyncio.to_thread(immagini.genera_immagine, prompt_media, formato)
                     percorso = media.salva_media(username or "anonimo", ct, dati)
                     media_generati.append(percorso)
                     esito = "Immagine generata e già mostrata all'utente."

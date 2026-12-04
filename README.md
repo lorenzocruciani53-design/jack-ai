@@ -102,12 +102,28 @@ aspetto, non è legato all'account.
   "vede" davvero: estrae alcuni fotogrammi rappresentativi con ffmpeg e trascrive la
   traccia audio con Groq Whisper, poi analizza entrambi insieme).
 - **Generazione immagini**: chiedi "generami un'immagine di..." e Jack la crea con
-  [Pollinations](https://pollinations.ai) (gratis, nessuna chiave da configurare) e te la
-  mostra direttamente in chat.
-- **Generazione video**: chiedi "fammi un video di..." e Jack genera alcune immagini
-  della scena e le anima (con un lento effetto zoom) in un breve MP4 con ffmpeg. È
-  un'animazione di immagini, non un vero filmato con movimento realistico. Il numero di
-  fotogrammi si regola con `VIDEO_NUM_FRAME` (default 5, ~10 secondi).
+  [Pollinations](https://pollinations.ai) e te la mostra direttamente in chat. Jack
+  scrive da solo una descrizione dettagliata (soggetto, luce, inquadratura) e, se non
+  chiedi un disegno o un cartone, punta a una fotografia realistica. Se il risultato non
+  ti piace, usa "↻ Rigenera" oppure chiedigli di cambiarlo.
+  - **Senza chiave** (predefinito): gratis, ma immagini a 768 px, qualità media e un
+    piccolo logo "pollinations.ai" in un angolo (fa parte delle condizioni del servizio
+    anonimo: Jack non lo ritaglia).
+  - **Con una chiave gratuita** (`POLLINATIONS_API_KEY`): immagini più grandi (fino a
+    1344 px), modelli migliori e **nessun logo**. Si crea su
+    [enter.pollinations.ai/keys](https://enter.pollinations.ai/keys) (accedi, "Create
+    key", copia subito il valore che inizia con `sk_`: viene mostrato una volta sola).
+    Con `POLLINATIONS_MODEL` puoi scegliere il modello. Se la chiave non è valida o ha
+    finito il credito, Jack ripiega da solo sul servizio anonimo.
+- **Generazione video**: chiedi "fammi un video di..." e Jack genera alcune inquadrature
+  diverse della stessa scena (generale, dettaglio, dall'alto...) e le monta in un MP4 16:9
+  con movimenti di camera (zoom e panoramiche) e dissolvenze. È una sequenza animata di
+  immagini, non un vero filmato con movimento realistico: i modelli di vero video
+  generativo di Pollinations sono tutti a pagamento. Il numero di inquadrature si regola
+  con `VIDEO_NUM_FRAME` (default 5, ~12 secondi).
+- **Modifica e rigenera**: passa il mouse su un tuo messaggio e clicca la matita per
+  modificarlo e rimandarlo (la conversazione riparte da lì), oppure usa "↻ Rigenera"
+  sull'ultima risposta di Jack. Non disponibile per i messaggi con un file allegato.
 - Immagini e video generati sono visibili solo a chi ha fatto login. Con Supabase
   restano salvati (tabella `media`); senza, si perdono al riavvio del server.
 
@@ -190,8 +206,9 @@ di build `pip install -r requirements.txt`, comando di avvio
   stima, non come valore esatto.
 - **Immagini e video generati**: dipendono dal servizio gratuito Pollinations, che a
   volte è lento o momentaneamente non disponibile (Jack riprova da solo e, se non ci
-  riesce, te lo dice). Un'immagine richiede di solito 5-20 secondi, un video circa un
-  minuto. Le immagini possono avere un piccolo logo "pollinations.ai" in un angolo.
+  riesce, te lo dice). Un'immagine richiede di solito 5-30 secondi. Senza chiave il
+  servizio accetta una richiesta alla volta, ravvicinate al massimo ogni ~45 secondi,
+  quindi un video può richiedere alcuni minuti; con la chiave è molto più veloce.
 - Jack non accede a dispositivi, account o reti senza il permesso esplicito del
   proprietario, e non aiuta ad attaccare sistemi altrui — per design.
 - L'analisi video guarda solo alcuni fotogrammi campionati (non ogni istante) più

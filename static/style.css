@@ -607,3 +607,55 @@ a.icona-azione { text-decoration: none; }
 
 .utilizzo-oggi { font-size: 0.85em; color: var(--muto); margin: 0 0 10px; }
 .errore { color: #b24b3c; font-size: 0.85em; text-align: center; margin: 0; }
+
+/* Modifica messaggio / rigenera risposta */
+.riga.utente { align-items: flex-start; gap: 6px; }
+.btn-azione-msg {
+  border: none;
+  background: transparent;
+  color: var(--muto);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85em;
+  padding: 4px 8px;
+  border-radius: 8px;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
+}
+.riga:hover .btn-azione-msg,
+.btn-azione-msg:focus-visible { opacity: 1; }
+.btn-azione-msg:hover { background: rgba(0, 0, 0, 0.06); }
+.btn-rigenera { display: block; margin: 8px 0 0 -8px; opacity: 0.75; }
+@media (hover: none) {
+  .btn-azione-msg { opacity: 0.6; }
+}
+.riga.in-modifica { flex-direction: column; align-items: stretch; }
+.box-modifica {
+  width: min(100%, 560px);
+  margin-left: auto;
+  background: var(--bolla-utente);
+  border-radius: var(--raggio-bolla);
+  padding: 10px;
+}
+.box-modifica textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  background: #fff;
+  color: inherit;
+}
+.azioni-modifica { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.azioni-modifica button {
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.azioni-modifica button.primario { background: var(--accento); border-color: var(--accento); color: #fff; }

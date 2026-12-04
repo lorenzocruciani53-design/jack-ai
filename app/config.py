@@ -30,6 +30,13 @@ HISTORY_LIMIT = int(os.environ.get("HISTORY_LIMIT", "30"))
 # Generazione immagini: Pollinations è gratuito e non richiede chiave.
 # Si può puntare a un altro servizio compatibile cambiando la base URL.
 POLLINATIONS_IMAGE_URL = os.environ.get("POLLINATIONS_IMAGE_URL", "https://image.pollinations.ai/prompt/")
+# Con una chiave gratuita (enter.pollinations.ai) si usa l'API completa: immagini più
+# grandi, modelli migliori, nessun logo e nessun limite "una ogni 45 secondi".
+# Senza chiave Jack usa comunque il servizio anonimo (immagini 768px con piccolo logo).
+POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY", "")
+POLLINATIONS_GEN_URL = os.environ.get("POLLINATIONS_GEN_URL", "https://gen.pollinations.ai/image/")
+# Modello per le immagini con chiave; vuoto = predefinito del servizio.
+POLLINATIONS_MODEL = os.environ.get("POLLINATIONS_MODEL", "")
 # Quanti fotogrammi generare per un breve video (ognuno è una richiesta di
 # immagine): più alti = video più fluido ma più lento e più richieste.
 VIDEO_NUM_FRAME = int(os.environ.get("VIDEO_NUM_FRAME", "5"))

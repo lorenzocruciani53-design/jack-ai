@@ -354,7 +354,7 @@ def api_conversation_messages(request: Request, conv_id: str):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     if not storage.ottieni_conversazione(user, conv_id):
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
-    return {"messages": storage.messaggi(conv_id)}
+    return {"messages": storage.tutti_messaggi(conv_id)}
 
 
 @app.patch("/api/conversations/{conv_id}")
@@ -393,6 +393,7 @@ async def api_chat(
     background_tasks: BackgroundTasks,
     conversation_id: str = Form(""),
     message: str = Form(""),
+    tronca_da: str = Form(""),
     file: UploadFile | None = File(None),
 ):
     user = _require_user(request)
@@ -424,8 +425,23 @@ async def api_chat(
     else:
         conv_id = storage.crea_conversazione(user)["id"]
 
-    history = storage.messaggi(conv_id)
-    e_primo_messaggio = len(history) == 0
+    # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
+    # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
+    # eliminati, ma solo dopo che la nuova risposta è arrivata (se l'AI fallisce,
+    # la conversazione resta com'era).
+    indice_troncamento: int | None = None
+    if tronca_da.strip():
+        tutti = storage.tutti_messaggi(conv_id)
+        try:
+            indice_troncamento = int(tronca_da)
+        except ValueError:
+            return JSONResponse({"error": "posizione del messaggio non valida"}, status_code=400)
+        if not (0 <= indice_troncamento < len(tutti)) or tutti[indice_troncamento]["role"] != "user":
+            return JSONResponse({"error": "messaggio da modificare non trovato"}, status_code=400)
+        history = tutti[:indice_troncamento][-config.HISTORY_LIMIT:]
+    else:
+        history = storage.messaggi(conv_id)
+    e_primo_messaggio = len(history) == 0 and not indice_troncamento
 
     image_data_url: str | None = None
     video_frames: list[str] | None = None
@@ -482,6 +498,8 @@ async def api_chat(
 
     reply = esito["reply"]
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    if indice_troncamento is not None:
+        storage.tronca_messaggi(conv_id, indice_troncamento)
     storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
     storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata)
 

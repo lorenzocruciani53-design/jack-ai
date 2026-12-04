@@ -75,6 +75,14 @@ class _BackendMemoria:
             msgs = msgs[-limit:]
         return [{"role": m["role"], "content": m["content"]} for m in msgs]
 
+    def tutti_messaggi(self, conv_id: str) -> list[dict]:
+        return [{"role": m["role"], "content": m["content"]} for m in self._messaggi.get(conv_id, [])]
+
+    def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
+        """Elimina il messaggio in posizione da_indice e tutti quelli successivi."""
+        if conv_id in self._messaggi:
+            del self._messaggi[conv_id][max(0, da_indice):]
+
     def salva_messaggio(self, conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
         self._messaggi.setdefault(conv_id, []).append(
             {"role": role, "content": content, "created_at": _ora(), "durata_secondi": durata_secondi}
@@ -189,6 +197,30 @@ class _BackendSupabase:
             righe = righe[-limit:]
         return [{"role": r["role"], "content": r["content"]} for r in righe]
 
+    def tutti_messaggi(self, conv_id: str) -> list[dict]:
+        resp = (
+            self.client.table("messages")
+            .select("role, content")
+            .eq("conversation_id", conv_id)
+            .order("created_at")
+            .order("id")
+            .execute()
+        )
+        return [{"role": r["role"], "content": r["content"]} for r in (resp.data or [])]
+
+    def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
+        resp = (
+            self.client.table("messages")
+            .select("id")
+            .eq("conversation_id", conv_id)
+            .order("created_at")
+            .order("id")
+            .execute()
+        )
+        ids = [r["id"] for r in (resp.data or [])][max(0, da_indice):]
+        if ids:
+            self.client.table("messages").delete().in_("id", ids).execute()
+
     def salva_messaggio(self, conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
         riga = {"conversation_id": conv_id, "role": role, "content": content}
         if durata_secondi is not None:
@@ -300,6 +332,15 @@ def aggiorna_titolo_automatico(conv_id: str, nuovo_titolo: str) -> None:
 
 def messaggi(conv_id: str, limit: int | None = None) -> list[dict]:
     return _ottieni_backend().messaggi(conv_id, limit=limit or config.HISTORY_LIMIT)
+
+
+def tutti_messaggi(conv_id: str) -> list[dict]:
+    """Tutta la cronologia della conversazione, senza il limite usato per l'AI."""
+    return _ottieni_backend().tutti_messaggi(conv_id)
+
+
+def tronca_messaggi(conv_id: str, da_indice: int) -> None:
+    _ottieni_backend().tronca_messaggi(conv_id, da_indice)
 
 
 def salva_messaggio(conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
