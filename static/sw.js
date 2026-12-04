@@ -1,7 +1,8 @@
-const CACHE = "jack-v1";
+const CACHE = "jack-v2";
 const ASSET_SHELL = [
   "/static/style.css",
   "/static/chat.js",
+  "/static/aspetto.js",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
 ];

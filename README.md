@@ -8,6 +8,17 @@ Questo è la **Fase 1** (il nucleo): chat, più modelli, ricerca web, voce, logi
 Le fasi successive (immagini, video, siti web, automazione casa/telefono/PC) si aggiungono
 sopra questa base, una alla volta.
 
+## Aspetto
+
+L'icona ⚙ in alto apre un pannello con 4 temi pronti (Caldo, Scuro, Chiaro neutro,
+Natura) più controlli manuali: colore principale, colore di sfondo (color picker),
+carattere (moderno/elegante), dimensione del testo, spaziatura (compatta/comoda/ampia)
+e forma delle bolle (arrotondate/squadrate). I colori secondari (sfondo delle card,
+bordi, colore del testo, tonalità hover) si calcolano da soli a partire da colore
+principale + sfondo, così resta sempre leggibile qualunque combinazione si scelga.
+Le preferenze sono salvate nel browser (localStorage): ogni dispositivo ha il suo
+aspetto, non è legato all'account.
+
 ## Come funziona
 
 - **Conversazioni multiple**: barra laterale (si apre/chiude con l'icona ☰) con l'elenco

@@ -10,6 +10,13 @@
   --bolla-utente: #efe4d6;
   --ombra: 0 2px 10px rgba(61, 57, 41, 0.08);
   --larghezza-sidebar: 260px;
+
+  --font-corpo: -apple-system, "Segoe UI", system-ui, sans-serif;
+  --dim-testo: 15.5px;
+  --raggio-bolla: 18px;
+  --spazio-righe: 18px;
+  --spazio-laterale: 24px;
+  --padding-bolla: 10px 16px;
 }
 
 * { box-sizing: border-box; }
@@ -18,7 +25,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--testo);
-  font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-corpo);
+  font-size: var(--dim-testo);
   height: 100vh;
   display: flex;
   overflow: hidden;
@@ -51,8 +59,9 @@ body {
   padding: 9px 10px;
   border-radius: 10px;
   color: var(--testo);
-  font-size: 14px;
+  font-size: 0.9em;
   cursor: pointer;
+  font-family: inherit;
 }
 .voce-sidebar:hover { background: var(--bg); }
 .voce-nuova-chat { border: 1px solid var(--bordo); color: var(--accento); font-weight: 600; }
@@ -66,7 +75,7 @@ body {
   padding: 9px 10px;
   border-radius: 10px;
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: 0.87em;
   color: var(--testo);
   position: relative;
 }
@@ -79,7 +88,8 @@ body {
   border: 1px solid var(--accento);
   border-radius: 6px;
   padding: 2px 6px;
-  font-size: 13.5px;
+  font-size: inherit;
+  font-family: inherit;
   color: var(--testo);
 }
 .azioni-conversazione { display: none; gap: 2px; flex-shrink: 0; }
@@ -121,14 +131,14 @@ header {
 
 .marchio {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 20px;
+  font-size: 1.25em;
   color: var(--accento);
   letter-spacing: 0.3px;
 }
 
 .header-azioni { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 
-.link-esci { color: var(--muto); text-decoration: none; font-size: 13px; }
+.link-esci { color: var(--muto); text-decoration: none; font-size: 0.85em; }
 .link-esci:hover { color: var(--testo); }
 
 .icona-toggle {
@@ -143,7 +153,7 @@ header {
   align-items: center;
   justify-content: center;
 }
-.icona-toggle.attivo { color: var(--accento); border-color: var(--accento); background: #fdf0e8; }
+.icona-toggle.attivo { color: var(--accento); border-color: var(--accento); background: var(--bolla-utente); }
 
 main {
   flex: 1;
@@ -151,14 +161,14 @@ main {
   padding: 28px 0 16px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--spazio-righe);
 }
 
 .riga {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 var(--spazio-laterale);
   display: flex;
 }
 
@@ -166,14 +176,14 @@ main {
 .riga.jack { justify-content: flex-start; }
 .riga.errore { justify-content: center; }
 
-.msg { line-height: 1.55; font-size: 15.5px; white-space: pre-wrap; }
+.msg { line-height: 1.55; font-size: 1em; white-space: pre-wrap; }
 
 .riga.utente .msg {
   max-width: 85%;
   background: var(--bolla-utente);
-  padding: 10px 16px;
-  border-radius: 18px;
-  border-bottom-right-radius: 6px;
+  padding: var(--padding-bolla);
+  border-radius: var(--raggio-bolla);
+  border-bottom-right-radius: calc(var(--raggio-bolla) / 3);
 }
 
 .riga.jack .msg {
@@ -184,7 +194,7 @@ main {
 
 .riga.errore .msg {
   color: #b24b3c;
-  font-size: 13px;
+  font-size: 0.85em;
   background: #fbeee9;
   padding: 8px 14px;
   border-radius: 10px;
@@ -205,7 +215,7 @@ main {
   background: var(--bg-card);
   border: 1px solid var(--bordo);
   border-radius: 12px;
-  font-size: 13px;
+  font-size: 0.85em;
   color: var(--muto);
 }
 .allegato-anteprima button {
@@ -244,7 +254,7 @@ main {
   justify-content: center;
 }
 .icona-azione:hover { background: var(--bg); }
-.icona-azione.attivo { color: var(--accento); background: #fdf0e8; }
+.icona-azione.attivo { color: var(--accento); background: var(--bolla-utente); }
 
 #input-messaggio {
   flex: 1;
@@ -254,7 +264,7 @@ main {
   outline: none;
   color: var(--testo);
   font-family: inherit;
-  font-size: 15.5px;
+  font-size: 1em;
   padding: 8px 4px;
   max-height: 160px;
 }
@@ -283,6 +293,125 @@ main {
   }
 }
 
+/* --- Pannello Aspetto --- */
+.overlay-impostazioni {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.overlay-impostazioni[hidden] { display: none; }
+
+.pannello-impostazioni {
+  background: var(--bg-card);
+  border-radius: 18px;
+  border: 1px solid var(--bordo);
+  box-shadow: var(--ombra);
+  width: 420px;
+  max-width: 100%;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.pannello-intestazione {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--bordo);
+  flex-shrink: 0;
+}
+.pannello-intestazione h2 { margin: 0; font-size: 1.1em; font-family: Georgia, serif; color: var(--accento); }
+
+.pannello-corpo { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; }
+
+.sezione-aspetto h3 {
+  margin: 0 0 10px;
+  font-size: 0.78em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muto);
+  font-weight: 600;
+}
+
+.temi-preset { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tema-swatch {
+  border: 2px solid var(--bordo);
+  border-radius: 12px;
+  padding: 8px 4px;
+  cursor: pointer;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72em;
+  color: var(--testo);
+  font-family: inherit;
+}
+.tema-swatch .pallino { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.08); }
+.tema-swatch.selezionato { border-color: var(--accento); }
+
+.riga-controllo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88em;
+  margin-bottom: 10px;
+}
+.riga-controllo:last-child { margin-bottom: 0; }
+.riga-controllo input[type="color"] {
+  width: 34px;
+  height: 28px;
+  border: 1px solid var(--bordo);
+  border-radius: 6px;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+.riga-controllo select {
+  background: var(--bg);
+  color: var(--testo);
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: inherit;
+  font-family: inherit;
+}
+.riga-controllo input[type="range"] { width: 140px; }
+
+.segmenti { display: flex; gap: 6px; }
+.segmenti button {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  padding: 7px 4px;
+  font-size: 0.82em;
+  color: var(--testo);
+  cursor: pointer;
+  font-family: inherit;
+}
+.segmenti button.selezionato { background: var(--bolla-utente); border-color: var(--accento); color: var(--accento); font-weight: 600; }
+
+.btn-ripristina {
+  border: 1px solid var(--bordo);
+  background: none;
+  color: var(--muto);
+  border-radius: 10px;
+  padding: 9px;
+  cursor: pointer;
+  font-size: 0.85em;
+  font-family: inherit;
+}
+.btn-ripristina:hover { color: var(--testo); background: var(--bg); }
+
 /* login */
 .login-body { align-items: center; justify-content: center; width: 100%; }
 .login-box {
@@ -301,16 +430,17 @@ main {
   text-align: center;
   font-family: Georgia, "Times New Roman", serif;
   color: var(--accento);
-  font-size: 28px;
+  font-size: 1.75em;
 }
-.sottotitolo { margin: 0 0 8px; text-align: center; color: var(--muto); font-size: 14px; }
+.sottotitolo { margin: 0 0 8px; text-align: center; color: var(--muto); font-size: 0.9em; }
 .login-box input {
   background: var(--bg);
   color: var(--testo);
   border: 1px solid var(--bordo);
   border-radius: 10px;
   padding: 11px 12px;
-  font-size: 14.5px;
+  font-size: 0.93em;
+  font-family: inherit;
 }
 .login-box input:focus { outline: none; border-color: var(--accento); }
 .login-box button {
@@ -320,8 +450,9 @@ main {
   border-radius: 10px;
   padding: 11px;
   cursor: pointer;
-  font-size: 14.5px;
+  font-size: 0.93em;
   margin-top: 4px;
+  font-family: inherit;
 }
 .login-box button:hover { background: var(--accento-hover); }
-.errore { color: #b24b3c; font-size: 13px; text-align: center; margin: 0; }
+.errore { color: #b24b3c; font-size: 0.85em; text-align: center; margin: 0; }

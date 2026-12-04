@@ -275,6 +275,100 @@ if (SpeechRecognitionImpl) {
   btnMic.title = "Riconoscimento vocale non supportato da questo browser (prova Chrome/Edge)";
 }
 
+// --- Pannello Aspetto ---
+
+const overlayImpostazioni = document.getElementById("overlay-impostazioni");
+const btnImpostazioni = document.getElementById("btn-impostazioni");
+const btnChiudiImpostazioni = document.getElementById("btn-chiudi-impostazioni");
+const temiPresetEl = document.getElementById("temi-preset");
+const inputColoreAccento = document.getElementById("colore-accento");
+const inputColoreSfondo = document.getElementById("colore-sfondo");
+const selectFont = document.getElementById("scelta-font");
+const inputDimensioneTesto = document.getElementById("dimensione-testo");
+const scelteDensita = document.getElementById("scelta-densita");
+const scelteForma = document.getElementById("scelta-forma");
+const btnRipristina = document.getElementById("btn-ripristina");
+
+let impostazioniAspetto = caricaAspetto();
+
+function renderizzaPannelloAspetto() {
+  temiPresetEl.innerHTML = "";
+  for (const [chiave, tema] of Object.entries(TEMI_PRESET)) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tema-swatch" + (impostazioniAspetto.preset === chiave ? " selezionato" : "");
+    btn.innerHTML = `<span class="pallino" style="background:${tema.accento}"></span>${tema.nome}`;
+    btn.addEventListener("click", () => {
+      impostazioniAspetto.preset = chiave;
+      impostazioniAspetto.accento = tema.accento;
+      impostazioniAspetto.sfondo = tema.sfondo;
+      aggiornaEApplica();
+    });
+    temiPresetEl.appendChild(btn);
+  }
+  inputColoreAccento.value = impostazioniAspetto.accento;
+  inputColoreSfondo.value = impostazioniAspetto.sfondo;
+  selectFont.value = impostazioniAspetto.font;
+  inputDimensioneTesto.value = impostazioniAspetto.dimensione;
+
+  for (const btn of scelteDensita.children) {
+    btn.classList.toggle("selezionato", btn.dataset.val === impostazioniAspetto.densita);
+  }
+  for (const btn of scelteForma.children) {
+    btn.classList.toggle("selezionato", btn.dataset.val === impostazioniAspetto.forma);
+  }
+}
+
+function aggiornaEApplica() {
+  applicaAspetto(impostazioniAspetto);
+  salvaAspetto(impostazioniAspetto);
+  renderizzaPannelloAspetto();
+}
+
+btnImpostazioni.addEventListener("click", () => {
+  renderizzaPannelloAspetto();
+  overlayImpostazioni.hidden = false;
+});
+btnChiudiImpostazioni.addEventListener("click", () => (overlayImpostazioni.hidden = true));
+overlayImpostazioni.addEventListener("click", (e) => {
+  if (e.target === overlayImpostazioni) overlayImpostazioni.hidden = true;
+});
+
+inputColoreAccento.addEventListener("input", () => {
+  impostazioniAspetto.accento = inputColoreAccento.value;
+  impostazioniAspetto.preset = "";
+  aggiornaEApplica();
+});
+inputColoreSfondo.addEventListener("input", () => {
+  impostazioniAspetto.sfondo = inputColoreSfondo.value;
+  impostazioniAspetto.preset = "";
+  aggiornaEApplica();
+});
+selectFont.addEventListener("change", () => {
+  impostazioniAspetto.font = selectFont.value;
+  aggiornaEApplica();
+});
+inputDimensioneTesto.addEventListener("input", () => {
+  impostazioniAspetto.dimensione = parseFloat(inputDimensioneTesto.value);
+  aggiornaEApplica();
+});
+for (const btn of scelteDensita.children) {
+  btn.addEventListener("click", () => {
+    impostazioniAspetto.densita = btn.dataset.val;
+    aggiornaEApplica();
+  });
+}
+for (const btn of scelteForma.children) {
+  btn.addEventListener("click", () => {
+    impostazioniAspetto.forma = btn.dataset.val;
+    aggiornaEApplica();
+  });
+}
+btnRipristina.addEventListener("click", () => {
+  impostazioniAspetto = { ...PREDEFINITI };
+  aggiornaEApplica();
+});
+
 // --- Avvio ---
 (async function avvio() {
   await caricaElencoConversazioni();

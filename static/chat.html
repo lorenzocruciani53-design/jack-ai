@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
 <meta name="theme-color" content="#f7f4ee" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
+<script src="/static/aspetto.js"></script>
 </head>
 <body>
   <div id="overlay-sidebar" class="overlay-sidebar" hidden></div>
@@ -33,6 +34,9 @@
       <div class="header-azioni">
         <button type="button" id="btn-voce" class="icona-toggle" title="Leggi le risposte a voce">
           <svg viewBox="0 0 24 24" class="icona"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
+        <button type="button" id="btn-impostazioni" class="icona-toggle" title="Aspetto">
+          <svg viewBox="0 0 24 24" class="icona"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
         <a href="/logout" class="link-esci">Esci</a>
       </div>
@@ -61,6 +65,64 @@
           <svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
         </button>
       </form>
+    </div>
+  </div>
+
+  <div id="overlay-impostazioni" class="overlay-impostazioni" hidden>
+    <div class="pannello-impostazioni">
+      <div class="pannello-intestazione">
+        <h2>Aspetto</h2>
+        <button type="button" id="btn-chiudi-impostazioni" class="icona-azione">
+          <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="pannello-corpo">
+        <section class="sezione-aspetto">
+          <h3>Temi pronti</h3>
+          <div class="temi-preset" id="temi-preset"></div>
+        </section>
+        <section class="sezione-aspetto">
+          <h3>Colori personalizzati</h3>
+          <div class="riga-controllo">
+            <span>Colore principale</span>
+            <input type="color" id="colore-accento" />
+          </div>
+          <div class="riga-controllo">
+            <span>Colore di sfondo</span>
+            <input type="color" id="colore-sfondo" />
+          </div>
+        </section>
+        <section class="sezione-aspetto">
+          <h3>Testo</h3>
+          <div class="riga-controllo">
+            <span>Carattere</span>
+            <select id="scelta-font">
+              <option value="moderno">Moderno</option>
+              <option value="elegante">Elegante</option>
+            </select>
+          </div>
+          <div class="riga-controllo">
+            <span>Dimensione</span>
+            <input type="range" id="dimensione-testo" min="13" max="19" step="0.5" />
+          </div>
+        </section>
+        <section class="sezione-aspetto">
+          <h3>Spaziatura</h3>
+          <div class="segmenti" id="scelta-densita">
+            <button type="button" data-val="compatta">Compatta</button>
+            <button type="button" data-val="comoda">Comoda</button>
+            <button type="button" data-val="ampia">Ampia</button>
+          </div>
+        </section>
+        <section class="sezione-aspetto">
+          <h3>Forma delle bolle</h3>
+          <div class="segmenti" id="scelta-forma">
+            <button type="button" data-val="arrotondate">Arrotondate</button>
+            <button type="button" data-val="squadrate">Squadrate</button>
+          </div>
+        </section>
+        <button type="button" id="btn-ripristina" class="btn-ripristina">Ripristina i valori predefiniti</button>
+      </div>
     </div>
   </div>
 
