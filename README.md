@@ -165,19 +165,21 @@ Non serve nessun server: Jack gira sul tuo computer e lo apri dal browser.
    PATH"** prima di cliccare Install.
 2. **Scarica Jack**: su GitHub, nel repository `jack-ai`, clicca **Code → Download ZIP**,
    poi estrai la cartella dove vuoi (es. `Documenti\Jack`).
-3. **Fai doppio clic su `avvia_jack.bat`**. La prima volta:
+3. **Fai doppio clic su `installa_jack.bat`**. La prima volta:
    - installa da solo i componenti (un paio di minuti, serve Internet);
    - ti fa 3 domande: nome utente, password provvisoria e la chiave gratuita di
      [OpenRouter](https://openrouter.ai) (sezione "Keys", "Create Key"). Mentre scrivi
      le password o incolli la chiave non vedrai nulla: è normale;
-   - apre Jack nel browser, su `http://127.0.0.1:8000`.
+   - crea l'icona **Jack** sul desktop e nel menu Start e apre Jack come **app**, in una
+     finestra tutta sua (usa Microsoft Edge o Chrome, già presenti sul PC).
 4. Entra con il tuo nome utente: Jack ti chiede di scegliere una nuova password.
 
-Le volte dopo basta il doppio clic su `avvia_jack.bat`. Per spegnere Jack chiudi la
-finestra nera. Account, conversazioni, memoria e immagini restano salvati nella cartella
+Le volte dopo basta il doppio clic sull'icona **Jack**: il server parte da solo in
+background e si spegne quando chiudi la finestra. (In alternativa resta `avvia_jack.bat`,
+che lo apre in una scheda del browser con una finestra nera da chiudere per spegnerlo.) Account, conversazioni, memoria e immagini restano salvati nella cartella
 `dati_locali` (non condividerla: contiene i tuoi dati). Se rifai il download di Jack,
 copia dentro la nuova cartella il file `.env` e la cartella `dati_locali` per non perdere
-nulla. Se qualcosa non va, la finestra nera mostra l'errore.
+nulla. Se Jack non parte, l'errore compare in un avviso e, in dettaglio, in `dati_locali\jack.log`.
 
 > Jack è raggiungibile solo dal tuo PC (`127.0.0.1`), non da altri dispositivi.
 > Con Python 3.14 alcuni componenti potrebbero non avere ancora i pacchetti pronti:
