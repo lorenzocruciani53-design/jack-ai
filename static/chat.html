@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Jack</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header>
+    <h1>Jack</h1>
+    <div class="header-azioni">
+      <select id="modello"></select>
+      <label class="toggle"><input type="checkbox" id="ricerca-web" /> Ricerca web</label>
+      <label class="toggle"><input type="checkbox" id="leggi-voce" /> Leggi risposte a voce</label>
+      <a href="/logout">Esci</a>
+    </div>
+  </header>
+
+  <main id="messaggi"></main>
+
+  <form id="form-invio">
+    <button type="button" id="btn-mic" title="Parla">🎤</button>
+    <textarea id="input-messaggio" placeholder="Scrivi a Jack..." rows="1"></textarea>
+    <button type="submit">Invia</button>
+  </form>
+
+  <script src="/static/chat.js"></script>
+</body>
+</html>

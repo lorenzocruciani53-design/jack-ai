@@ -1,0 +1,24 @@
+from __future__ import annotations
+
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+
+ADMIN1_USERNAME = os.environ.get("ADMIN1_USERNAME", "")
+ADMIN1_PASSWORD_HASH = os.environ.get("ADMIN1_PASSWORD_HASH", "")
+ADMIN2_USERNAME = os.environ.get("ADMIN2_USERNAME", "")
+ADMIN2_PASSWORD_HASH = os.environ.get("ADMIN2_PASSWORD_HASH", "")
+
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+SITE_URL = os.environ.get("SITE_URL", "https://jack-ai.local")
+SITE_NAME = os.environ.get("SITE_NAME", "Jack")
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
+
+DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+HISTORY_LIMIT = int(os.environ.get("HISTORY_LIMIT", "30"))

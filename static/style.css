@@ -1,0 +1,114 @@
+:root {
+  --bg: #0f1115;
+  --bg-alt: #171a21;
+  --testo: #e8e8ea;
+  --muto: #9aa0a6;
+  --accento: #5b8cff;
+  --bolla-utente: #5b8cff;
+  --bolla-jack: #232733;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--testo);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: var(--bg-alt);
+  border-bottom: 1px solid #2a2e38;
+}
+
+header h1 { font-size: 20px; margin: 0; }
+
+.header-azioni { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--muto); }
+.header-azioni a { color: var(--muto); text-decoration: none; }
+.header-azioni select { background: var(--bg); color: var(--testo); border: 1px solid #2a2e38; border-radius: 6px; padding: 4px; }
+.toggle { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+
+main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.msg { max-width: 70%; padding: 10px 14px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
+.msg.utente { align-self: flex-end; background: var(--bolla-utente); color: white; }
+.msg.jack { align-self: flex-start; background: var(--bolla-jack); }
+.msg.errore { align-self: center; color: #ff8080; font-size: 13px; }
+
+#form-invio {
+  display: flex;
+  gap: 8px;
+  padding: 14px 20px;
+  background: var(--bg-alt);
+  border-top: 1px solid #2a2e38;
+}
+
+#input-messaggio {
+  flex: 1;
+  resize: none;
+  background: var(--bg);
+  color: var(--testo);
+  border: 1px solid #2a2e38;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 15px;
+}
+
+#form-invio button {
+  background: var(--accento);
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 0 16px;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+#btn-mic { background: var(--bolla-jack); }
+#btn-mic.attivo { background: #ff5b5b; }
+
+/* login */
+.login-body { align-items: center; justify-content: center; }
+.login-box {
+  background: var(--bg-alt);
+  padding: 32px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 280px;
+}
+.login-box h1 { margin: 0; text-align: center; }
+.sottotitolo { margin: 0 0 8px; text-align: center; color: var(--muto); }
+.login-box input {
+  background: var(--bg);
+  color: var(--testo);
+  border: 1px solid #2a2e38;
+  border-radius: 8px;
+  padding: 10px;
+}
+.login-box button {
+  background: var(--accento);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px;
+  cursor: pointer;
+}
+.errore { color: #ff8080; font-size: 13px; text-align: center; margin: 0; }

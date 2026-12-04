@@ -1,0 +1,83 @@
+# Jack
+
+Assistente AI personale, accessibile da un browser, per 2 account (i "programmatori").
+Jack instrada le domande verso modelli AI gratuiti, può fare ricerche sul web, ricorda
+le conversazioni tra una sessione e l'altra, e si può usare anche a voce.
+
+Questo è la **Fase 1** (il nucleo): chat, più modelli, ricerca web, voce, login, memoria.
+Le fasi successive (immagini, video, siti web, automazione casa/telefono/PC) si aggiungono
+sopra questa base, una alla volta.
+
+## Come funziona
+
+- **Backend**: Python (FastAPI)
+- **Modelli AI**: [OpenRouter](https://openrouter.ai) — una sola API key gratuita dà accesso
+  a diversi modelli gratuiti (Llama, DeepSeek, Qwen, Mistral...). L'elenco di quelli
+  disponibili in `app/ai_router.py` si può ampliare quando serve.
+- **Ricerca web**: [DuckDuckGo](https://pypi.org/project/ddgs/), gratis, nessuna chiave.
+- **Login**: 2 account fissi (niente registrazione pubblica), password salvate solo come
+  hash bcrypt nelle variabili d'ambiente — mai in chiaro nel codice.
+- **Memoria persistente**: [Supabase](https://supabase.com) (database Postgres gratuito).
+  Se non la configuri, l'app funziona lo stesso ma non ricorda le chat tra una sessione
+  e l'altra.
+- **Voce**: Web Speech API del browser (microfono per parlare, sintesi vocale per farti
+  rispondere a voce) — gratis, funziona meglio su Chrome/Edge.
+
+## Setup in locale
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Poi compila `.env`:
+
+1. **SECRET_KEY**: `python -c "import secrets; print(secrets.token_hex(32))"`
+2. **I 2 account**: scegli username a piacere per `ADMIN1_USERNAME` / `ADMIN2_USERNAME`.
+   Per la password esegui `python scripts/hash_password.py`, te la chiede in modo
+   nascosto e stampa l'hash da metter in `ADMIN1_PASSWORD_HASH` / `ADMIN2_PASSWORD_HASH`.
+3. **OPENROUTER_API_KEY**: registrati gratis su [openrouter.ai](https://openrouter.ai),
+   sezione "Keys", crea una chiave.
+4. **SUPABASE_URL / SUPABASE_KEY** (opzionale ma consigliato per la memoria): crea un
+   progetto gratuito su [supabase.com](https://supabase.com), nell'SQL editor esegui il
+   contenuto di `schema.sql`, poi in Project Settings → API copia "Project URL" e la
+   chiave `anon public`.
+
+Avvio:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Apri `http://127.0.0.1:8000`.
+
+## Deploy gratuito
+
+Qualsiasi hosting che supporti Python (es. [Render](https://render.com) o
+[Railway](https://railway.app), piano free):
+
+1. Collega il repository GitHub `jack-ai`.
+2. Comando di avvio: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+3. Imposta le stesse variabili d'ambiente di `.env.example` nel pannello del servizio.
+4. Nota sul piano free: il servizio può "addormentarsi" dopo un periodo di inattività e
+   richiedere qualche secondo per risvegliarsi alla richiesta successiva — normale.
+
+## Roadmap
+
+- **Fase 1 (questa)**: chat multi-modello, ricerca web, voce, login, memoria ✅
+- **Fase 2**: generazione immagini, creazione siti web, generazione video (qui i servizi
+  gratuiti sono molto limitati)
+- **Fase 3**: automazione casa (Home Assistant), telefono (Tasker/Scorciatoie), PC
+  — tutto con permesso esplicito, mai accesso non autorizzato
+- **Fase 4**: dati finanziari in tempo reale, modulo didattico di cybersecurity
+
+## Limiti da tenere a mente
+
+- I modelli gratuiti hanno limiti di richieste al minuto/giorno: con 2 utenti bastano,
+  ma non è un servizio per centinaia di persone.
+- Nessun modello gratuito "conosce perfettamente" ogni campo: per temi delicati
+  (finanza, salute, legale) le risposte vanno sempre verificate.
+- Jack non accede a dispositivi, account o reti senza il permesso esplicito del
+  proprietario, e non aiuta ad attaccare sistemi altrui — per design.
