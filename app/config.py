@@ -13,9 +13,25 @@ ADMIN1_PASSWORD_HASH = os.environ.get("ADMIN1_PASSWORD_HASH", "")
 ADMIN2_USERNAME = os.environ.get("ADMIN2_USERNAME", "")
 ADMIN2_PASSWORD_HASH = os.environ.get("ADMIN2_PASSWORD_HASH", "")
 
+
+def _hash_da_password(password: str) -> str:
+    import bcrypt
+
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+# Comodo per pubblicare Jack senza poter generare un hash (per esempio dal telefono):
+# ADMINn_PASSWORD e' una password PROVVISORIA in chiaro, che Jack trasforma in hash da solo.
+# Al primo accesso viene comunque chiesto di sceglierne una nuova. Se c'e' gia' l'hash vince quello.
+if not ADMIN1_PASSWORD_HASH and os.environ.get("ADMIN1_PASSWORD"):
+    ADMIN1_PASSWORD_HASH = _hash_da_password(os.environ["ADMIN1_PASSWORD"])
+if not ADMIN2_PASSWORD_HASH and os.environ.get("ADMIN2_PASSWORD"):
+    ADMIN2_PASSWORD_HASH = _hash_da_password(os.environ["ADMIN2_PASSWORD"])
+
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-SITE_URL = os.environ.get("SITE_URL", "https://jack-ai.local")
+# Su Render l'indirizzo pubblico arriva da solo in RENDER_EXTERNAL_URL.
+SITE_URL = os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "https://jack-ai.local"
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
 # Uso sul proprio PC senza Supabase: salva account, chat e memoria in file locali

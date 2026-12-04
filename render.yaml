@@ -6,31 +6,23 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
+      # Chiave di sessione: la genera Render da solo, non devi inventarla.
       - key: SECRET_KEY
-        sync: false
+        generateValue: true
+      # Il tuo account (la password e' provvisoria: al primo accesso Jack ti fa sceglierne una nuova).
       - key: ADMIN1_USERNAME
         sync: false
-      - key: ADMIN1_PASSWORD_HASH
+      - key: ADMIN1_PASSWORD
         sync: false
-      - key: ADMIN2_USERNAME
-        sync: false
-      - key: ADMIN2_PASSWORD_HASH
-        sync: false
+      # Chiave gratuita del modello AI: https://openrouter.ai (Keys, Create Key).
       - key: OPENROUTER_API_KEY
         sync: false
-      - key: GROQ_API_KEY
-        sync: false
-      - key: POLLINATIONS_API_KEY
-        sync: false
-      - key: SITE_URL
-        sync: false
-      - key: SITE_NAME
-        value: Jack
+      # Database gratuito Supabase (serve per non perdere le chat): Project URL e chiave "service_role".
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY
         sync: false
-      - key: RESEND_API_KEY
-        sync: false
-      - key: RESEND_FROM_EMAIL
-        value: "Jack <onboarding@resend.dev>"
+      - key: SITE_NAME
+        value: Jack
+      - key: PYTHON_VERSION
+        value: 3.12.7

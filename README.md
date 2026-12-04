@@ -204,11 +204,11 @@ Poi compila `.env`:
    sezione "Keys", crea una chiave.
 4. **GROQ_API_KEY** (opzionale, solo per trascrivere i messaggi vocali allegati):
    registrati gratis su [console.groq.com](https://console.groq.com), crea una chiave.
-5. **SUPABASE_URL / SUPABASE_KEY** (opzionale ma consigliato per la memoria, e necessario
-   perché gli account creati sopravvivano a un riavvio): crea un progetto gratuito su
-   [supabase.com](https://supabase.com), nell'SQL editor esegui il contenuto di
-   `schema.sql`, poi in Project Settings → API copia "Project URL" e la chiave
-   `anon public`.
+5. **SUPABASE_URL / SUPABASE_KEY** (consigliato: senza, chat e account si perdono a ogni
+   riavvio del server): crea un progetto gratuito su [supabase.com](https://supabase.com),
+   nell'SQL editor incolla ed esegui tutto `schema.sql`, poi in Project Settings → API
+   copia "Project URL" (SUPABASE_URL) e la chiave **`service_role`** (SUPABASE_KEY,
+   è segreta: non condividerla; `schema.sql` blocca l'accesso a chi ha solo la chiave `anon`).
 6. **RESEND_API_KEY** (opzionale, solo per il recupero password via email): registrati
    gratis su [resend.com](https://resend.com), crea una API key.
 
@@ -225,13 +225,17 @@ Apri `http://127.0.0.1:8000`.
 Il repository include `render.yaml`: Render legge da lì build/start command e sa quali
 variabili d'ambiente chiederti, senza bisogno di configurarle a mano una per una.
 
-1. Vai su [render.com](https://render.com) e accedi/registrati con il tuo account GitHub.
-2. "New" → "Blueprint", scegli il repository `jack-ai`. Render troverà `render.yaml`.
-3. Ti verrà chiesto di compilare i valori delle variabili segnate come "da impostare":
-   `SECRET_KEY`, `ADMIN1_USERNAME`, `ADMIN1_PASSWORD_HASH`, `ADMIN2_USERNAME`,
-   `ADMIN2_PASSWORD_HASH`, `OPENROUTER_API_KEY`, `SITE_URL` (metti l'URL che Render ti
-   assegna, es. `https://jack-ai.onrender.com`), `SUPABASE_URL`, `SUPABASE_KEY`.
-4. Deploy. Nota sul piano free: il servizio può "addormentarsi" dopo un periodo di
+1. Prepara prima Supabase (punto 5 qui sopra) e la chiave OpenRouter (punto 1).
+2. Vai su [render.com](https://render.com) e registrati con il tuo account GitHub.
+3. "New" → "Blueprint", scegli il repository `jack-ai`: Render legge `render.yaml`.
+   Ti chiede solo: `ADMIN1_USERNAME` (il tuo nome utente), `ADMIN1_PASSWORD` (una password
+   provvisoria: al primo accesso Jack te ne fa scegliere una nuova), `OPENROUTER_API_KEY`,
+   `SUPABASE_URL`, `SUPABASE_KEY`. La chiave di sessione la genera Render e l'indirizzo
+   del sito Jack lo legge da solo (volendo puoi forzarlo con `SITE_URL`).
+   Chiavi facoltative (voce, immagini, email): aggiungile dopo da Environment, vedi
+   i punti 3-6 qui sopra.
+4. Premi Apply/Deploy e aspetta qualche minuto: l'indirizzo (`...onrender.com`) compare
+   in cima alla pagina del servizio. Nota sul piano free: il servizio può "addormentarsi" dopo un periodo di
    inattività e richiedere qualche secondo per risvegliarsi alla richiesta successiva —
    normale, non è un errore.
 

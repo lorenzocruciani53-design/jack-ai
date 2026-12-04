@@ -105,3 +105,12 @@ alter table conversations add column if not exists project_id uuid references pr
 create index if not exists conversations_project_idx on conversations (project_id);
 
 alter table users add column if not exists pin_hash text;
+
+-- Sicurezza: blocca l'accesso diretto al database a chi conosce solo la chiave pubblica
+-- ("anon"). Jack usa la chiave segreta "service_role", che questa regola non limita.
+alter table conversations enable row level security;
+alter table messages enable row level security;
+alter table users enable row level security;
+alter table memorie_utente enable row level security;
+alter table media enable row level security;
+alter table projects enable row level security;
