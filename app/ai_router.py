@@ -13,11 +13,15 @@ from . import config, memoria, search, storage, webpage
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 # Modelli gratuiti su OpenRouter usati per la scelta automatica. L'elenco di
-# quelli disponibili cambia nel tempo: la lista aggiornata è su
-# https://openrouter.ai/models?max_price=0
-MODELLO_CODICE = "deepseek/deepseek-chat-v3.1:free"
-MODELLO_GENERICO = "meta-llama/llama-3.3-70b-instruct:free"
-MODELLO_VISIONE = "meta-llama/llama-3.2-11b-vision-instruct:free"
+# quelli disponibili cambia nel tempo (modelli gratuiti possono diventare a
+# pagamento o sparire): la lista aggiornata è su
+# https://openrouter.ai/models?max_price=0 — verificata e testata il 4/12/2026.
+# Al momento non c'è un modello gratuito specializzato per il codice distinto
+# da uno generico abbastanza affidabile: usiamo lo stesso per entrambi finché
+# non ne compare uno migliore.
+MODELLO_CODICE = "nvidia/nemotron-3-ultra-550b-a55b:free"
+MODELLO_GENERICO = "nvidia/nemotron-3-ultra-550b-a55b:free"
+MODELLO_VISIONE = "nvidia/nemotron-3.5-super-vl:free"
 
 PAROLE_CODICE = [
     "codice", "funzione", "script", "bug", "debug", "errore di", "programma",
@@ -347,9 +351,7 @@ async def chat_completion(
         ]
         data = await _chiama_openrouter(messages, MODELLO_VISIONE, tools=None)
         msg = data["choices"][0]["message"]
-        content = msg.get("content")
-        if not content:
-            raise AIRouterError(f"Risposta inattesa dal modello AI: {data}")
+        content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
         return {"reply": content, "azione_in_sospeso": None}
 
     model = scegli_modello(user_message)
@@ -450,7 +452,10 @@ async def chat_completion(
         if azione_in_sospeso:
             content = "Confermalo con la tua password per procedere."
         else:
-            raise AIRouterError(f"Risposta inattesa dal modello AI: {data}")
+            # Capita, raramente, che il modello non produca un testo finale (es. dopo
+            # uno strumento che è andato in errore): meglio una risposta chiara
+            # all'utente che un errore tecnico.
+            content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
     return {"reply": content, "azione_in_sospeso": azione_in_sospeso}
 
 
