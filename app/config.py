@@ -37,6 +37,14 @@ POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY", "")
 POLLINATIONS_GEN_URL = os.environ.get("POLLINATIONS_GEN_URL", "https://gen.pollinations.ai/image/")
 # Modello per le immagini con chiave; vuoto = predefinito del servizio.
 POLLINATIONS_MODEL = os.environ.get("POLLINATIONS_MODEL", "")
-# Quanti fotogrammi generare per un breve video (ognuno è una richiesta di
-# immagine): più alti = video più fluido ma più lento e più richieste.
-VIDEO_NUM_FRAME = int(os.environ.get("VIDEO_NUM_FRAME", "5"))
+# Video animato da immagini: quante inquadrature usare. 1 (predefinito) = una sola
+# immagine animata con movimento di camera: il soggetto resta identico. Con più
+# inquadrature l'AI genera ogni volta un soggetto diverso (es. un'altra auto) e il
+# montaggio sembra "trasformarsi": usare solo se la scena è astratta/paesaggistica.
+VIDEO_NUM_FRAME = int(os.environ.get("VIDEO_NUM_FRAME", "1"))
+# Video VERO (movimento reale) con un modello generativo: solo con POLLINATIONS_API_KEY
+# e credito a pagamento sul proprio account Pollinations (nessun modello video è
+# gratuito). Esempio di modello economico: "alibaba/wan-2.2-fast". Vuoto = disattivato.
+POLLINATIONS_VIDEO_MODEL = os.environ.get("POLLINATIONS_VIDEO_MODEL", "")
+POLLINATIONS_VIDEO_URL = os.environ.get("POLLINATIONS_VIDEO_URL", "https://gen.pollinations.ai/video/")
+VIDEO_DURATA_SECONDI = int(os.environ.get("VIDEO_DURATA_SECONDI", "5"))

@@ -115,12 +115,17 @@ aspetto, non è legato all'account.
     key", copia subito il valore che inizia con `sk_`: viene mostrato una volta sola).
     Con `POLLINATIONS_MODEL` puoi scegliere il modello. Se la chiave non è valida o ha
     finito il credito, Jack ripiega da solo sul servizio anonimo.
-- **Generazione video**: chiedi "fammi un video di..." e Jack genera alcune inquadrature
-  diverse della stessa scena (generale, dettaglio, dall'alto...) e le monta in un MP4 16:9
-  con movimenti di camera (zoom e panoramiche) e dissolvenze. È una sequenza animata di
-  immagini, non un vero filmato con movimento realistico: i modelli di vero video
-  generativo di Pollinations sono tutti a pagamento. Il numero di inquadrature si regola
-  con `VIDEO_NUM_FRAME` (default 5, ~12 secondi).
+- **Generazione video**: chiedi "fammi un video di..." e Jack crea un'immagine e la anima
+  in un MP4 16:9 di ~9 secondi con un movimento di camera (avvicinamento/panoramica).
+  **Non è un filmato con movimento reale**: è un'immagine che si muove. (Montare più
+  immagini diverse faceva "trasformare" il soggetto da una all'altra, per questo il
+  predefinito è una sola; `VIDEO_NUM_FRAME` > 1 le monta con stacchi dal nero.)
+  - **Video vero** (movimento reale, persone e auto che si muovono): lo fanno solo i
+    modelli generativi di Pollinations, **tutti a pagamento** (qualche centesimo al
+    secondo). Per attivarlo servono `POLLINATIONS_API_KEY`, credito sul tuo account
+    Pollinations e `POLLINATIONS_VIDEO_MODEL` (es. `alibaba/wan-2.2-fast`, il più
+    economico); durata con `VIDEO_DURATA_SECONDI` (default 5). Se qualcosa non va
+    (credito finito, errore) Jack ripiega sul video animato e lo dice.
 - **Modifica e rigenera**: passa il mouse su un tuo messaggio e clicca la matita per
   modificarlo e rimandarlo (la conversazione riparte da lì), oppure usa "↻ Rigenera"
   sull'ultima risposta di Jack. Non disponibile per i messaggi con un file allegato.

@@ -51,12 +51,14 @@ _RE_STILE = re.compile(
     r"fotorealist|disegno|illustrazione",
     re.I,
 )
+_PREFISSO_REALISTICO = "Documentary photograph, Nikon D850, 50mm lens, "
 _SUFFISSO_REALISTICO = (
-    ", photorealistic, real photograph shot on a full-frame DSLR camera, 35mm lens, "
-    "natural lighting, sharp focus, realistic textures and skin, highly detailed, 8k"
+    ", RAW photo, real-world candid photograph, natural light, shallow depth of field, "
+    "natural film grain, true-to-life muted colors, slightly imperfect, real dust and "
+    "reflections, high resolution, unedited, not an illustration, not a painting, not CGI"
 )
 
-# Inquadrature diverse per i fotogrammi del video: stessa scena, camera diversa.
+# Inquadrature diverse per i video con più fotogrammi: stessa scena, camera diversa.
 INQUADRATURE = [
     "wide establishing shot",
     "medium shot from a slightly different angle",
@@ -82,7 +84,7 @@ def arricchisci_prompt(prompt: str) -> str:
     prompt = prompt.strip()
     if _RE_STILE.search(prompt):
         return prompt
-    return prompt + _SUFFISSO_REALISTICO
+    return _PREFISSO_REALISTICO + prompt + _SUFFISSO_REALISTICO
 
 
 def dimensioni(formato: str = "quadrato") -> tuple[int, int]:
@@ -190,17 +192,20 @@ def _ffmpeg_exe() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-# Movimenti di camera, uno per inquadratura (a rotazione). Tutti su un'immagine
-# ingrandita 2x prima dello zoompan, altrimenti il movimento "balla" a pixel interi.
+# Movimenti di camera (z = zoom, x/y = posizione). {d} = numero di fotogrammi del clip.
+# Tutti su un'immagine ingrandita 2x prima dello zoompan, altrimenti il movimento
+# "balla" a pixel interi.
 _MOVIMENTI = [
-    # zoom in al centro
-    "z='min(1.0+0.0016*on,1.2)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+    # avvicinamento lento al centro
+    "z='1.0+0.22*on/{d}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
     # panoramica da sinistra a destra, leggermente ingrandita
-    "z='1.18':x='(iw-iw/zoom)*on/{d}':y='ih/2-(ih/zoom/2)'",
-    # zoom out
-    "z='max(1.2-0.0016*on,1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+    "z='1.2':x='(iw-iw/zoom)*on/{d}':y='ih/2-(ih/zoom/2)'",
+    # allontanamento
+    "z='1.22-0.22*on/{d}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
     # panoramica da destra a sinistra
-    "z='1.18':x='(iw-iw/zoom)*(1-on/{d})':y='ih/2-(ih/zoom/2)'",
+    "z='1.2':x='(iw-iw/zoom)*(1-on/{d})':y='ih/2-(ih/zoom/2)'",
+    # avvicinamento con deriva verso l'alto a destra
+    "z='1.0+0.25*on/{d}':x='(iw-iw/zoom)*on/{d}':y='(ih-ih/zoom)*(1-on/{d})'",
 ]
 
 
@@ -215,34 +220,70 @@ def _crea_clip(ffmpeg: str, img: Path, clip: Path, indice: int, durata: float, f
         subprocess.run(
             [ffmpeg, "-loop", "1", "-i", str(img), "-vf", filtro, "-frames:v", str(n),
              "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-y", str(clip)],
-            capture_output=True, timeout=120, check=True,
+            capture_output=True, timeout=180, check=True,
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        raise ImmagineError(f"non sono riuscito a creare il video dai fotogrammi: {exc}") from exc
+        raise ImmagineError(f"non sono riuscito a creare il video dall'immagine: {exc}") from exc
 
 
-def genera_video(prompt: str, n_frame: int | None = None) -> tuple[str, bytes]:
-    """Genera un breve video 16:9: alcune inquadrature della stessa scena con
-    movimenti di camera e dissolvenze. Ritorna (content_type, bytes)."""
+def _video_vero(prompt: str) -> bytes | None:
+    """Video generativo vero (movimento reale) tramite un modello a pagamento di
+    Pollinations. Ritorna None se non configurato o se non va a buon fine (chiave
+    rifiutata, credito esaurito...): in quel caso si ripiega sul video animato."""
+    if not (usa_chiave() and config.POLLINATIONS_VIDEO_MODEL):
+        return None
+    testo = urllib.parse.quote(arricchisci_prompt(prompt)[:1500], safe="")
+    params = {
+        "model": config.POLLINATIONS_VIDEO_MODEL,
+        "duration": config.VIDEO_DURATA_SECONDI,
+        "aspectRatio": "16:9",
+    }
+    url = f"{config.POLLINATIONS_VIDEO_URL}{testo}?{urllib.parse.urlencode(params)}"
+    try:
+        r = httpx.get(
+            url, headers={"Authorization": f"Bearer {config.POLLINATIONS_API_KEY}"},
+            timeout=420, follow_redirects=True,
+        )
+    except httpx.RequestError as exc:
+        log.warning("Pollinations video: errore di rete (%s), uso il video animato.", exc)
+        return None
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("video/") or len(r.content) < 5000:
+        log.warning("Pollinations video: risposta %s, uso il video animato.", r.status_code)
+        return None
+    return r.content
+
+
+def genera_video(prompt: str, n_frame: int | None = None) -> tuple[str, bytes, bool]:
+    """Genera un breve video. Ritorna (content_type, bytes, e_video_vero).
+
+    - Con POLLINATIONS_API_KEY + POLLINATIONS_VIDEO_MODEL prova un video generativo
+      vero (movimento reale; a pagamento).
+    - Altrimenti (o se fallisce) anima un'immagine con movimenti di camera. Con
+      n_frame > 1 monta più inquadrature con stacchi dal nero (non dissolvenze
+      incrociate: tra soggetti diversi sembrerebbe una trasformazione)."""
     if not prompt or not prompt.strip():
         raise ImmagineError("descrizione del video mancante.")
-    n = max(2, min(n_frame or config.VIDEO_NUM_FRAME, len(INQUADRATURE)))
+
+    vero = _video_vero(prompt)
+    if vero is not None:
+        return "video/mp4", vero, True
+
+    n = max(1, min(n_frame or config.VIDEO_NUM_FRAME, len(INQUADRATURE)))
     base = arricchisci_prompt(prompt)
-    # Fotogramma del video: 16:9. Il servizio anonimo dà 1024x576; con chiave 1344x768.
     larg_img, alt_img = dimensioni("orizzontale")
-    w, h = 1280, 720
-    durata, dissolvenza, fps = 3.0, 0.8, 25
+    w, h, fps = 1280, 720, 25
+    # Un solo fotogramma: clip più lungo (nessun montaggio). Più fotogrammi: clip brevi.
+    durata = 9.0 if n == 1 else 3.2
+    stacco = 0.6
     ffmpeg = _ffmpeg_exe()
 
     def scarica(i: int) -> bytes:
-        testo = f"{base}, {INQUADRATURE[i]}"
+        testo = base if n == 1 else f"{base}, {INQUADRATURE[i]}"
         return _scarica_immagine(testo, larg_img, alt_img, seed=2000 + i * 17)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        # Con la chiave non c'è il limite per IP: scarichiamo qualche fotogramma in parallelo.
-        # Senza chiave il servizio ne accetta uno alla volta: in sequenza.
-        if usa_chiave():
+        if n > 1 and usa_chiave():
             with ThreadPoolExecutor(max_workers=3) as pool:
                 immagini = list(pool.map(scarica, range(n)))
         else:
@@ -260,14 +301,13 @@ def genera_video(prompt: str, n_frame: int | None = None) -> tuple[str, bytes]:
         cmd = [ffmpeg]
         for c in clip_paths:
             cmd += ["-i", str(c)]
-        # Catena di dissolvenze incrociate tra clip consecutivi.
-        passo = durata - dissolvenza
+        passo = durata - stacco
         parti = []
         precedente = "[0:v]"
         for k in range(1, len(clip_paths)):
             etichetta = f"[v{k}]"
             parti.append(
-                f"{precedente}[{k}:v]xfade=transition=fade:duration={dissolvenza}:offset={passo * k:.2f}{etichetta}"
+                f"{precedente}[{k}:v]xfade=transition=fadeblack:duration={stacco}:offset={passo * k:.2f}{etichetta}"
             )
             precedente = etichetta
         # Le JPEG sono a intervallo colore "full": lo portiamo a "tv" così l'mp4 è
@@ -281,4 +321,4 @@ def genera_video(prompt: str, n_frame: int | None = None) -> tuple[str, bytes]:
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             raise ImmagineError(f"non sono riuscito a montare il video finale: {exc}") from exc
 
-        return "video/mp4", uscita.read_bytes()
+        return "video/mp4", uscita.read_bytes(), False

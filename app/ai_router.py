@@ -159,12 +159,11 @@ TOOLS = [
         "function": {
             "name": "genera_video",
             "description": (
-                "Genera un breve video (circa 10-15 secondi, 16:9) a partire da una descrizione e lo "
-                "mostra all'utente. È una sequenza di inquadrature diverse della stessa scena con "
-                "movimenti di camera e dissolvenze, non un filmato reale: va bene per scene e "
-                "atmosfere. Usala quando l'utente chiede un video o un'animazione. Scrivi il prompt "
-                "in inglese e dettagliato, descrivendo UNA scena (soggetto, luogo, luce, atmosfera) "
-                "che reggerà bene da più angolazioni."
+                "Genera un breve video 16:9 a partire da una descrizione e lo mostra all'utente. "
+                "Di norma è UNA immagine animata con movimento di camera (zoom/panoramica), non un "
+                "filmato con movimento reale; solo se il server ha un modello video configurato "
+                "è un video vero. Va bene per scene e atmosfere. Usala quando l'utente chiede un video o un'animazione. Scrivi il prompt "
+                "in inglese e dettagliato, descrivendo UNA scena (soggetto, luogo, luce, atmosfera)."
             ),
             "parameters": {
                 "type": "object",
@@ -299,9 +298,9 @@ non ci fosse: accompagnalo con una frase breve. Scrivi sempre il prompt per ques
 in inglese e MOLTO dettagliato (soggetto, colori, luogo, sfondo, luce, inquadratura): la
 qualità dipende soprattutto da quello. Se l'utente non chiede uno stile particolare,
 descrivi una fotografia realistica. Se non gli piace, può chiederti di rigenerarla e tu
-cambia/arricchisci il prompt. Il video è una sequenza di inquadrature con movimenti di
-camera e dissolvenze, non un filmato reale con movimento realistico: se l'utente se lo
-aspetta, diglielo con onestà.
+cambia/arricchisci il prompt. Il video di norma è una singola immagine animata con
+movimento di camera, non un filmato con movimento realistico (l'esito dello strumento ti dice
+quale dei due è): se l'utente se lo aspetta, diglielo con onestà.
 Rispondi in italiano a meno che l'utente scriva in un'altra lingua. Sii diretto e pratico.
 Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso del
 proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
@@ -534,10 +533,16 @@ async def chat_completion(
             elif nome == "genera_video":
                 prompt_media = (argomenti.get("prompt") or user_message or "").strip()
                 try:
-                    ct, dati = await asyncio.to_thread(immagini.genera_video, prompt_media)
+                    ct, dati, e_vero = await asyncio.to_thread(immagini.genera_video, prompt_media)
                     percorso = media.salva_media(username or "anonimo", ct, dati)
                     media_generati.append(percorso)
-                    esito = "Video generato e già mostrato all'utente."
+                    esito = (
+                        "Video generato e già mostrato all'utente (video vero, con movimento reale)."
+                        if e_vero
+                        else "Video generato e già mostrato all'utente. ATTENZIONE: non è un video con "
+                        "movimento reale ma una singola immagine animata con movimento di camera: "
+                        "diglielo chiaramente nella risposta."
+                    )
                 except immagini.ImmagineError as exc:
                     esito = f"Non sono riuscito a generare il video: {exc}"
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
