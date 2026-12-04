@@ -8,7 +8,7 @@ import json
 
 import httpx
 
-from . import config, search
+from . import config, memoria, search, storage, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -47,7 +47,82 @@ TOOLS = [
                 "required": ["query"],
             },
         },
-    }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_pagina_web",
+            "description": (
+                "Apre e legge il contenuto vero di una pagina web o di un PDF a partire dal suo "
+                "link. Usala sempre quando l'utente condivide un link o ti chiede di leggere, "
+                "riassumere o commentare una pagina: non limitarti a commentare l'indirizzo."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string", "description": "il link da leggere (con http:// o https://)"}},
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ricorda_informazione",
+            "description": (
+                "Salva un fatto su questo utente nel suo profilo a lungo termine, così te lo "
+                "ricordi anche in conversazioni future, non solo in questa chat. Usala quando "
+                "l'utente condivide qualcosa degno di essere ricordato stabilmente (preferenze, "
+                "contesto personale o di lavoro), non per dettagli minori o validi solo per questa chat."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"testo": {"type": "string", "description": "il fatto da ricordare, in breve, in italiano"}},
+                "required": ["testo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elenca_informazioni_salvate",
+            "description": (
+                "Elenca i fatti attualmente salvati nel profilo a lungo termine di questo utente. "
+                "Usala se te lo chiede (es. 'cosa ricordi di me?')."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "dimentica_informazione",
+            "description": (
+                "Rimuove dal profilo a lungo termine i fatti che corrispondono a un indizio "
+                "(una parola o frase). Usala quando l'utente ti chiede di dimenticare qualcosa."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"indizio": {"type": "string", "description": "parola o frase che identifica cosa dimenticare"}},
+                "required": ["indizio"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cerca_nelle_conversazioni_passate",
+            "description": (
+                "Cerca per parola chiave nelle conversazioni passate di questo utente, anche "
+                "quelle non più tra le ultime visibili. Usala quando l'utente chiede cosa gli "
+                "avevi detto prima, o fa riferimento a qualcosa discusso in passato."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "parola o frase da cercare"}},
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 # Strumenti di gestione account: visibili SOLO se chi scrive è uno dei 2 sviluppatori
@@ -159,6 +234,12 @@ SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico: rispondi a dom
 scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
 creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
 la domanda richiede informazioni recenti o attuali che non puoi conoscere con certezza.
+Hai anche: leggi_pagina_web, per leggere il contenuto vero di un link condiviso (usalo
+sempre quando ti viene dato un link, non commentare solo l'indirizzo); ricorda_informazione
+ed elenca_informazioni_salvate/dimentica_informazione, per un profilo a lungo termine su
+questo utente che resta anche tra conversazioni diverse (usa ricorda_informazione solo per
+cose degne di nota, non per dettagli minori); cerca_nelle_conversazioni_passate, per
+ritrovare cose dette in chat precedenti quando l'utente ci fa riferimento.
 Rispondi in italiano a meno che l'utente scriva in un'altra lingua. Sii diretto e pratico.
 Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso del
 proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
@@ -225,24 +306,45 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     return r.json()
 
 
+def _prompt_memoria(username: str) -> str:
+    if not username:
+        return ""
+    fatti = memoria.elenca_fatti(username)
+    if not fatti:
+        return ""
+    righe = "\n".join(f"- {f['testo']}" for f in fatti)
+    return f"\n\nCose che sai su questo utente da conversazioni precedenti (usale se utili, non ripeterle a pappagallo):\n{righe}"
+
+
 async def chat_completion(
     history: list[dict],
     user_message: str,
     image_data_url: str | None = None,
+    video_frames: list[str] | None = None,
+    video_transcript: str | None = None,
     e_sviluppatore: bool = False,
+    username: str = "",
 ) -> dict:
     """Ritorna {"reply": str, "azione_in_sospeso": {"tool": str, "argomenti": dict} | None}.
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
     richiamare uno strumento di gestione account: l'azione NON viene eseguita qui, va
     confermata con la password (vedi app/main.py, /api/conferma-azione)."""
-    if image_data_url:
+    prompt_memoria = _prompt_memoria(username)
+
+    if image_data_url or video_frames:
         # I modelli con visione gratuiti su OpenRouter spesso non supportano il
-        # function calling: niente ricerca web automatica su questo percorso.
-        contenuto = [
-            {"type": "text", "text": user_message or "Descrivi cosa vedi in questa immagine."},
-            {"type": "image_url", "image_url": {"url": image_data_url}},
+        # function calling: niente strumenti automatici su questo percorso.
+        testo = user_message or ("Descrivi cosa vedi in questa immagine." if image_data_url else "Descrivi e analizza questo video.")
+        if video_transcript:
+            testo += f"\n\nTrascrizione dell'audio del video:\n{video_transcript}"
+        contenuto = [{"type": "text", "text": testo}]
+        if image_data_url:
+            contenuto.append({"type": "image_url", "image_url": {"url": image_data_url}})
+        for frame in video_frames or []:
+            contenuto.append({"type": "image_url", "image_url": {"url": frame}})
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria}, *history, {"role": "user", "content": contenuto}
         ]
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history, {"role": "user", "content": contenuto}]
         data = await _chiama_openrouter(messages, MODELLO_VISIONE, tools=None)
         msg = data["choices"][0]["message"]
         content = msg.get("content")
@@ -251,7 +353,7 @@ async def chat_completion(
         return {"reply": content, "azione_in_sospeso": None}
 
     model = scegli_modello(user_message)
-    prompt_sistema = SYSTEM_PROMPT + (SYSTEM_PROMPT_SVILUPPATORE if e_sviluppatore else "")
+    prompt_sistema = SYSTEM_PROMPT + prompt_memoria + (SYSTEM_PROMPT_SVILUPPATORE if e_sviluppatore else "")
     tools = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
     messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
 
@@ -282,6 +384,46 @@ async def chat_completion(
             if nome == "ricerca_web":
                 risultati = search.web_search(argomenti.get("query", user_message))
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": risultati})
+            elif nome == "leggi_pagina_web":
+                try:
+                    testo_pagina = await webpage.leggi_pagina(argomenti.get("url", ""))
+                except webpage.LetturaLinkError as exc:
+                    testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_pagina})
+            elif nome == "ricorda_informazione" and username:
+                testo_fatto = (argomenti.get("testo") or "").strip()
+                if testo_fatto:
+                    memoria.salva_fatto(username, testo_fatto)
+                    esito = "Fatto salvato nel profilo a lungo termine."
+                else:
+                    esito = "Niente da salvare: testo vuoto."
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
+            elif nome == "elenca_informazioni_salvate" and username:
+                elenco_fatti = memoria.elenca_fatti(username)
+                testo_elenco = (
+                    "\n".join(f"- {f['testo']}" for f in elenco_fatti)
+                    if elenco_fatti
+                    else "Non hai ancora salvato nulla nel profilo a lungo termine."
+                )
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_elenco})
+            elif nome == "dimentica_informazione" and username:
+                indizio = (argomenti.get("indizio") or "").strip()
+                rimossi = memoria.dimentica_fatto(username, indizio) if indizio else []
+                esito = (
+                    f"Rimossi {len(rimossi)} fatti dal profilo."
+                    if rimossi
+                    else "Non ho trovato nulla da dimenticare con questo indizio."
+                )
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
+            elif nome == "cerca_nelle_conversazioni_passate" and username:
+                query_ricerca = (argomenti.get("query") or "").strip()
+                risultati_ricerca = storage.cerca_messaggi(username, query_ricerca) if query_ricerca else []
+                testo_risultati = (
+                    "\n".join(f"- [{r['titolo']}] {r['estratto']}" for r in risultati_ricerca)
+                    if risultati_ricerca
+                    else "Nessun risultato trovato nelle conversazioni passate."
+                )
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_risultati})
             elif nome == "elenca_utenti" and e_sviluppatore:
                 risultato = _elenca_utenti_per_jack()
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": risultato})

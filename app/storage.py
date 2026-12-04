@@ -102,6 +102,24 @@ class _BackendMemoria:
                     totale += m["durata_secondi"]
         return totale
 
+    def cerca_messaggi(self, username: str, query: str, limit: int = 5) -> list[dict]:
+        query = query.lower()
+        convs = {c["id"]: c for c in self._conversazioni.values() if c["username"] == username}
+        trovati = []
+        for conv_id, conv in convs.items():
+            for m in self._messaggi.get(conv_id, []):
+                if query in m["content"].lower():
+                    trovati.append(
+                        {
+                            "conversation_id": conv_id,
+                            "titolo": conv["title"],
+                            "estratto": m["content"][:300],
+                            "data": m["created_at"],
+                        }
+                    )
+        trovati.sort(key=lambda r: r["data"], reverse=True)
+        return trovati[:limit]
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -210,6 +228,31 @@ class _BackendSupabase:
         )
         return sum(r["durata_secondi"] or 0 for r in (resp.data or []))
 
+    def cerca_messaggi(self, username: str, query: str, limit: int = 5) -> list[dict]:
+        resp = self.client.table("conversations").select("id, title").eq("username", username).execute()
+        conv_ids = [c["id"] for c in (resp.data or [])]
+        titoli = {c["id"]: c["title"] for c in (resp.data or [])}
+        if not conv_ids:
+            return []
+        resp = (
+            self.client.table("messages")
+            .select("conversation_id, content, created_at")
+            .in_("conversation_id", conv_ids)
+            .ilike("content", f"%{query}%")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return [
+            {
+                "conversation_id": r["conversation_id"],
+                "titolo": titoli.get(r["conversation_id"], "Conversazione"),
+                "estratto": r["content"][:300],
+                "data": r["created_at"],
+            }
+            for r in (resp.data or [])
+        ]
+
 
 _backend = None
 
@@ -269,3 +312,7 @@ def conta_messaggi_oggi(username: str) -> int:
 
 def tempo_utilizzo_oggi(username: str) -> float:
     return _ottieni_backend().tempo_utilizzo_oggi(username)
+
+
+def cerca_messaggi(username: str, query: str, limit: int = 5) -> list[dict]:
+    return _ottieni_backend().cerca_messaggi(username, query, limit=limit)

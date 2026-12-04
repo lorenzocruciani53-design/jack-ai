@@ -415,6 +415,8 @@ async def api_chat(
     e_primo_messaggio = len(history) == 0
 
     image_data_url: str | None = None
+    video_frames: list[str] | None = None
+    video_transcript: str | None = None
     testo_per_ai = message
     nota_allegato = ""
 
@@ -440,11 +442,9 @@ async def api_chat(
                 testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_file[:12000]}".strip()
                 nota_allegato = f"[documento allegato: {file.filename}] "
             elif tipo.startswith("video/"):
-                testo_per_ai = (
-                    f"{message}\n\n(L'utente ha allegato un video chiamato '{file.filename}': per ora non puoi "
-                    "analizzarne il contenuto visivo. Dillo con chiarezza e aiutalo comunque in base a quello "
-                    "che scrive.)"
-                ).strip()
+                analisi = await attachments.analizza_video(dati, file.filename or "video")
+                video_frames = analisi["frames"]
+                video_transcript = analisi["trascrizione"]
                 nota_allegato = f"[video allegato: {file.filename}] "
             else:
                 testo_per_ai = f"{message}\n\n(L'utente ha allegato un file di tipo non riconosciuto: {file.filename})".strip()
@@ -455,7 +455,13 @@ async def api_chat(
     inizio = time.perf_counter()
     try:
         esito = await ai_router.chat_completion(
-            history, testo_per_ai, image_data_url=image_data_url, e_sviluppatore=e_sviluppatore
+            history,
+            testo_per_ai,
+            image_data_url=image_data_url,
+            video_frames=video_frames,
+            video_transcript=video_transcript,
+            e_sviluppatore=e_sviluppatore,
+            username=user,
         )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)

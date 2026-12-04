@@ -59,3 +59,16 @@ create table if not exists users (
 create index if not exists users_invito_token_idx on users (invito_token);
 create index if not exists users_reset_token_idx on users (reset_token);
 create index if not exists users_email_idx on users (email);
+
+-- Profilo utente a lungo termine: fatti che Jack ricorda su una persona anche
+-- passando da una conversazione all'altra (non solo dentro la stessa chat).
+-- Jack li scrive da solo quando l'utente condivide qualcosa degno di nota
+-- (es. preferenze), e può "dimenticarli" su richiesta.
+create table if not exists memorie_utente (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  testo text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists memorie_utente_username_idx on memorie_utente (username, created_at);

@@ -84,12 +84,23 @@ aspetto, non è legato all'account.
   una conversazione per riga, salvata per account non per dispositivo (stessa cronologia
   da telefono e PC). Se non configuri Supabase, l'app funziona lo stesso ma le
   conversazioni si perdono quando il server si riavvia.
+- **Profilo a lungo termine**: oltre alla cronologia delle singole chat, Jack può salvare
+  (strumento `ricorda_informazione`, di sua iniziativa quando è il caso) fatti su un
+  utente che restano validi anche in conversazioni future diverse, e può elencarli o
+  dimenticarli su richiesta ("cosa ricordi di me?", "dimentica che..."). Può anche
+  ricercare per parola chiave in tutte le conversazioni passate di un utente, anche
+  quelle non più tra le ultime visibili ("cosa ti avevo detto su...?").
+- **Legge qualsiasi link**: se condividi un indirizzo web (o un PDF online), Jack lo apre
+  davvero e ne legge il contenuto (strumento `leggi_pagina_web`, `app/webpage.py`) prima
+  di risponderti, invece di limitarsi a commentare l'indirizzo. Per sicurezza rifiuta
+  indirizzi che puntano alla rete interna del server (es. `localhost`, IP privati).
 - **Voce**: Web Speech API del browser (microfono per parlare, sintesi vocale per farti
   rispondere a voce) — gratis, funziona meglio su Chrome/Edge.
 - **Allegati**: foto (capite da un modello con visione), documenti PDF/testo (il testo
   viene letto e dato in pasto al modello), messaggi vocali allegati (trascritti con
-  [Groq Whisper](https://console.groq.com), gratis, chiave separata), video (per ora
-  Jack sa solo che è stato allegato un video, non ne analizza il contenuto).
+  [Groq Whisper](https://console.groq.com), gratis, chiave separata), video (Jack lo
+  "vede" davvero: estrae alcuni fotogrammi rappresentativi con ffmpeg e trascrive la
+  traccia audio con Groq Whisper, poi analizza entrambi insieme).
 
 ## Setup in locale
 
@@ -162,3 +173,9 @@ di build `pip install -r requirements.txt`, comando di avvio
   (finanza, salute, legale) le risposte vanno sempre verificate.
 - Jack non accede a dispositivi, account o reti senza il permesso esplicito del
   proprietario, e non aiuta ad attaccare sistemi altrui — per design.
+- L'analisi video guarda solo alcuni fotogrammi campionati (non ogni istante) più
+  l'audio: azioni molto rapide o dettagli visivi tra un fotogramma e l'altro possono
+  non essere notati.
+- Il profilo a lungo termine ricorda solo ciò che Jack ha scelto di salvare durante le
+  conversazioni: non è un riassunto completo e retroattivo di tutto quello che è stato
+  detto.
