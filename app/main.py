@@ -6,7 +6,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, auth, search, storage
+from . import ai_router, auth, storage
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -56,11 +56,6 @@ def chat_page(request: Request):
     return FileResponse(STATIC / "chat.html")
 
 
-@app.get("/api/models")
-def api_models():
-    return {"models": ai_router.AVAILABLE_MODELS, "default": None}
-
-
 @app.get("/api/history")
 def api_history(request: Request):
     user = _require_user(request)
@@ -77,28 +72,14 @@ async def api_chat(request: Request):
 
     body = await request.json()
     message: str = (body.get("message") or "").strip()
-    model: str | None = body.get("model") or None
-    use_web_search: bool = bool(body.get("web_search"))
 
     if not message:
         return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
 
     history = storage.get_history(user)
-    messages = list(history)
-
-    if use_web_search:
-        risultati = search.web_search(message)
-        messages.append(
-            {
-                "role": "system",
-                "content": f"Risultati di una ricerca web per '{message}':\n{risultati}",
-            }
-        )
-
-    messages.append({"role": "user", "content": message})
 
     try:
-        reply = await ai_router.chat_completion(messages, model=model)
+        reply = await ai_router.chat_completion(history, message)
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
 

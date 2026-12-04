@@ -12,9 +12,16 @@ sopra questa base, una alla volta.
 
 - **Backend**: Python (FastAPI)
 - **Modelli AI**: [OpenRouter](https://openrouter.ai) — una sola API key gratuita dà accesso
-  a diversi modelli gratuiti (Llama, DeepSeek, Qwen, Mistral...). L'elenco di quelli
-  disponibili in `app/ai_router.py` si può ampliare quando serve.
+  a diversi modelli gratuiti (Llama, DeepSeek...). **Il modello si sceglie da solo**, non
+  l'utente: un'euristica in `app/ai_router.py` (`scegli_modello`) guarda il contenuto del
+  messaggio (es. parole o blocchi di codice → modello orientato al codice, altrimenti
+  modello generico).
 - **Ricerca web**: [DuckDuckGo](https://pypi.org/project/ddgs/), gratis, nessuna chiave.
+  **Decide l'AI stessa quando serve**, tramite function calling: il modello riceve uno
+  strumento `ricerca_web` e lo richiama di sua iniziativa se la domanda richiede dati
+  recenti. Se il modello scelto in quel momento non supporta il function calling, c'è un
+  controllo di riserva a parole chiave (`_serve_probabilmente_ricerca`) che fa comunque
+  una ricerca quando sembra necessaria.
 - **Login**: 2 account fissi (niente registrazione pubblica), password salvate solo come
   hash bcrypt nelle variabili d'ambiente — mai in chiaro nel codice.
 - **Memoria persistente**: [Supabase](https://supabase.com) (database Postgres gratuito).

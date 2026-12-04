@@ -1,8 +1,6 @@
 const messaggiEl = document.getElementById("messaggi");
 const formEl = document.getElementById("form-invio");
 const inputEl = document.getElementById("input-messaggio");
-const modelloEl = document.getElementById("modello");
-const ricercaWebEl = document.getElementById("ricerca-web");
 const leggiVoceEl = document.getElementById("leggi-voce");
 const btnMic = document.getElementById("btn-mic");
 
@@ -13,17 +11,6 @@ function aggiungiMessaggio(ruolo, testo) {
   messaggiEl.appendChild(div);
   messaggiEl.scrollTop = messaggiEl.scrollHeight;
   return div;
-}
-
-async function caricaModelli() {
-  const r = await fetch("/api/models");
-  const dati = await r.json();
-  for (const m of dati.models) {
-    const opt = document.createElement("option");
-    opt.value = m.id;
-    opt.textContent = m.label;
-    modelloEl.appendChild(opt);
-  }
 }
 
 async function caricaStoria() {
@@ -46,11 +33,7 @@ function leggiAVoce(testo) {
 
 async function inviaMessaggio(testo) {
   aggiungiMessaggio("user", testo);
-  const corpo = {
-    message: testo,
-    model: modelloEl.value || null,
-    web_search: ricercaWebEl.checked,
-  };
+  const corpo = { message: testo };
   try {
     const r = await fetch("/api/chat", {
       method: "POST",
@@ -121,7 +104,6 @@ if (SpeechRecognitionImpl) {
   btnMic.title = "Riconoscimento vocale non supportato da questo browser (prova Chrome/Edge)";
 }
 
-caricaModelli();
 caricaStoria();
 
 if ("serviceWorker" in navigator) {

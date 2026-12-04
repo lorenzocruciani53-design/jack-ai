@@ -33,7 +33,6 @@ header h1 { font-size: 20px; margin: 0; }
 
 .header-azioni { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--muto); }
 .header-azioni a { color: var(--muto); text-decoration: none; }
-.header-azioni select { background: var(--bg); color: var(--testo); border: 1px solid #2a2e38; border-radius: 6px; padding: 4px; }
 .toggle { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 
 main {
