@@ -44,9 +44,33 @@ database ad avere l'ultima parola sulla loro password, cambiata al primo accesso
 per chiunque altro. Quelle variabili restano utili solo per "recuperare" un account
 sviluppatore se venisse eliminato per sbaglio da un redeploy del database.
 
+## Menu, progetti e blocco con PIN
+
+- **Menu laterale** a scomparsa: sul PC resta aperto o si nasconde con il pulsante in alto;
+  quando è nascosto basta portare il mouse sul bordo sinistro per farlo comparire. Sul
+  telefono si apre con ☰. In fondo: voce, impostazioni, gestione account, esci.
+- **Sezioni**: *Fissati* (progetti e chat fissati), *Progetti*, *Chat*. Le chat create
+  dentro un progetto restano nel progetto e non compaiono tra quelle recenti.
+- **Menu ⋯** (o tasto destro) su ogni chat: fissa, rinomina, sposta in un progetto,
+  blocca con PIN, elimina. Sui progetti: nuova chat, fissa, rinomina e istruzioni, blocca,
+  elimina (tenendo o eliminando le chat).
+- **Istruzioni di progetto**: Jack le segue in tutte le chat di quel progetto.
+- **PIN** (4-8 cifre, creato la prima volta che blocchi qualcosa o da Impostazioni):
+  chat e progetti bloccati restano con il titolo nascosto ("Chat bloccata") finché non
+  inserisci il PIN, poi per 30 minuti. Il controllo è fatto dal server (non basta
+  aggirare la pagina), dopo 5 errori il PIN va in pausa 5 minuti e le chat bloccate non
+  vengono mai usate dalla ricerca di Jack nelle conversazioni passate. Il pulsante 🔒 nel
+  menu le richiude subito. Il PIN non si può recuperare, quindi ricordalo.
+- **Barra di scrittura**: "+" a sinistra (file, foto, video, audio), microfono tutto a
+  destra, invio accanto.
+- Le chat vuote che lasci aperte senza scrivere vengono scartate da sole.
+
+Per far funzionare progetti e PIN su Supabase rilancia `schema.sql` (aggiunge le tabelle
+e le colonne nuove).
+
 ## Aspetto
 
-L'icona ⚙ in alto apre un pannello con 4 temi pronti (Caldo, Scuro, Chiaro neutro,
+L'icona ⚙ in basso nel menu laterale apre un pannello con 4 temi pronti (Caldo, Scuro, Chiaro neutro,
 Natura) più controlli manuali: colore principale, colore di sfondo (color picker),
 carattere (moderno/elegante), dimensione del testo, spaziatura (compatta/comoda/ampia)
 e forma delle bolle (arrotondate/squadrate). I colori secondari (sfondo delle card,

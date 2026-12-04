@@ -20,16 +20,27 @@ def _inizio_giornata() -> str:
     return adesso.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
 
 
+def _vista_conv(c: dict) -> dict:
+    """Campi di una conversazione visibili al client (tollera dati salvati prima
+    dell'introduzione di progetti/pin/blocco)."""
+    return {
+        "id": c["id"], "title": c["title"], "updated_at": c["updated_at"],
+        "pinned": bool(c.get("pinned")), "project_id": c.get("project_id"), "locked": bool(c.get("locked")),
+    }
+
+
 class _BackendMemoria:
     def __init__(self):
         self._conversazioni: dict[str, dict] = {}
         self._messaggi: dict[str, list[dict]] = {}
+        self._progetti: dict[str, dict] = {}
 
-    def crea_conversazione(self, username: str) -> dict:
+    def crea_conversazione(self, username: str, project_id: str | None = None) -> dict:
         conv_id = str(uuid.uuid4())
         conv = {
             "id": conv_id, "username": username, "title": "Nuova chat",
             "title_locked": False, "updated_at": _ora(),
+            "pinned": False, "project_id": project_id, "locked": False,
         }
         self._conversazioni[conv_id] = conv
         self._messaggi[conv_id] = []
@@ -38,7 +49,66 @@ class _BackendMemoria:
     def elenca_conversazioni(self, username: str) -> list[dict]:
         convs = [c for c in self._conversazioni.values() if c["username"] == username]
         convs.sort(key=lambda c: c["updated_at"], reverse=True)
-        return [{"id": c["id"], "title": c["title"], "updated_at": c["updated_at"]} for c in convs]
+        return [_vista_conv(c) for c in convs]
+
+    def aggiorna_conversazione(self, username: str, conv_id: str, campi: dict) -> bool:
+        c = self.ottieni_conversazione(username, conv_id)
+        if not c:
+            return False
+        if campi.get("project_id") and not self.ottieni_progetto(username, campi["project_id"]):
+            return False
+        for k in ("pinned", "project_id", "locked"):
+            if k in campi:
+                c[k] = campi[k]
+        return True
+
+    # --- progetti ---
+    def crea_progetto(self, username: str, nome: str, istruzioni: str = "") -> dict:
+        pid = str(uuid.uuid4())
+        p = {
+            "id": pid, "username": username, "name": nome, "instructions": istruzioni,
+            "pinned": False, "locked": False, "created_at": _ora(),
+        }
+        self._progetti[pid] = p
+        return dict(p)
+
+    def elenca_progetti(self, username: str) -> list[dict]:
+        ps = [p for p in self._progetti.values() if p["username"] == username]
+        ps.sort(key=lambda p: p["created_at"])
+        return [dict(p) for p in ps]
+
+    def ottieni_progetto(self, username: str, pid: str) -> dict | None:
+        p = self._progetti.get(pid)
+        return dict(p) if p and p["username"] == username else None
+
+    def aggiorna_progetto(self, username: str, pid: str, campi: dict) -> bool:
+        p = self._progetti.get(pid)
+        if not p or p["username"] != username:
+            return False
+        for k, nome in (("name", "name"), ("instructions", "instructions"), ("pinned", "pinned"), ("locked", "locked")):
+            if k in campi:
+                p[nome] = campi[k]
+        return True
+
+    def elimina_progetto(self, username: str, pid: str, elimina_chat: bool) -> bool:
+        if not self.ottieni_progetto(username, pid):
+            return False
+        for cid in [c["id"] for c in self._conversazioni.values() if c.get("project_id") == pid]:
+            if elimina_chat:
+                self._conversazioni.pop(cid, None)
+                self._messaggi.pop(cid, None)
+            else:
+                self._conversazioni[cid]["project_id"] = None
+        del self._progetti[pid]
+        return True
+
+    def conv_bloccate(self, username: str) -> set[str]:
+        """Id delle conversazioni bloccate (da sole o perché il progetto lo è)."""
+        bloccati = {p["id"] for p in self._progetti.values() if p["username"] == username and p.get("locked")}
+        return {
+            c["id"] for c in self._conversazioni.values()
+            if c["username"] == username and (c.get("locked") or c.get("project_id") in bloccati)
+        }
 
     def ottieni_conversazione(self, username: str, conv_id: str) -> dict | None:
         c = self._conversazioni.get(conv_id)
@@ -112,7 +182,8 @@ class _BackendMemoria:
 
     def cerca_messaggi(self, username: str, query: str, limit: int = 5) -> list[dict]:
         query = query.lower()
-        convs = {c["id"]: c for c in self._conversazioni.values() if c["username"] == username}
+        escluse = self.conv_bloccate(username)  # le chat bloccate col PIN non si cercano
+        convs = {c["id"]: c for c in self._conversazioni.values() if c["username"] == username and c["id"] not in escluse}
         trovati = []
         for conv_id, conv in convs.items():
             for m in self._messaggi.get(conv_id, []):
@@ -133,19 +204,78 @@ class _BackendSupabase:
     def __init__(self, client):
         self.client = client
 
-    def crea_conversazione(self, username: str) -> dict:
-        resp = self.client.table("conversations").insert({"username": username, "title": "Nuova chat"}).execute()
+    def crea_conversazione(self, username: str, project_id: str | None = None) -> dict:
+        riga = {"username": username, "title": "Nuova chat"}
+        if project_id:
+            riga["project_id"] = project_id
+        resp = self.client.table("conversations").insert(riga).execute()
         return resp.data[0]
 
     def elenca_conversazioni(self, username: str) -> list[dict]:
         resp = (
             self.client.table("conversations")
-            .select("id, title, updated_at")
+            .select("*")
             .eq("username", username)
             .order("updated_at", desc=True)
             .execute()
         )
+        return [_vista_conv(c) for c in (resp.data or [])]
+
+    def aggiorna_conversazione(self, username: str, conv_id: str, campi: dict) -> bool:
+        if not self.ottieni_conversazione(username, conv_id):
+            return False
+        if campi.get("project_id") and not self.ottieni_progetto(username, campi["project_id"]):
+            return False
+        valori = {k: campi[k] for k in ("pinned", "project_id", "locked") if k in campi}
+        if valori:
+            self.client.table("conversations").update(valori).eq("id", conv_id).execute()
+        return True
+
+    # --- progetti ---
+    def crea_progetto(self, username: str, nome: str, istruzioni: str = "") -> dict:
+        resp = self.client.table("projects").insert(
+            {"username": username, "name": nome, "instructions": istruzioni}
+        ).execute()
+        return resp.data[0]
+
+    def elenca_progetti(self, username: str) -> list[dict]:
+        resp = self.client.table("projects").select("*").eq("username", username).order("created_at").execute()
         return resp.data or []
+
+    def ottieni_progetto(self, username: str, pid: str) -> dict | None:
+        try:
+            resp = self.client.table("projects").select("*").eq("id", pid).eq("username", username).limit(1).execute()
+        except Exception:
+            return None
+        righe = resp.data or []
+        return righe[0] if righe else None
+
+    def aggiorna_progetto(self, username: str, pid: str, campi: dict) -> bool:
+        if not self.ottieni_progetto(username, pid):
+            return False
+        valori = {k: campi[k] for k in ("name", "instructions", "pinned", "locked") if k in campi}
+        if valori:
+            self.client.table("projects").update(valori).eq("id", pid).execute()
+        return True
+
+    def elimina_progetto(self, username: str, pid: str, elimina_chat: bool) -> bool:
+        if not self.ottieni_progetto(username, pid):
+            return False
+        if elimina_chat:
+            self.client.table("conversations").delete().eq("project_id", pid).execute()
+        else:
+            self.client.table("conversations").update({"project_id": None}).eq("project_id", pid).execute()
+        self.client.table("projects").delete().eq("id", pid).execute()
+        return True
+
+    def conv_bloccate(self, username: str) -> set[str]:
+        progetti = {p["id"] for p in self.elenca_progetti(username) if p.get("locked")}
+        return {
+            c["id"] for c in (
+                self.client.table("conversations").select("id, locked, project_id").eq("username", username).execute().data or []
+            )
+            if c.get("locked") or c.get("project_id") in progetti
+        }
 
     def ottieni_conversazione(self, username: str, conv_id: str) -> dict | None:
         try:
@@ -261,9 +391,11 @@ class _BackendSupabase:
         return sum(r["durata_secondi"] or 0 for r in (resp.data or []))
 
     def cerca_messaggi(self, username: str, query: str, limit: int = 5) -> list[dict]:
+        escluse = self.conv_bloccate(username)  # le chat bloccate col PIN non si cercano
         resp = self.client.table("conversations").select("id, title").eq("username", username).execute()
-        conv_ids = [c["id"] for c in (resp.data or [])]
-        titoli = {c["id"]: c["title"] for c in (resp.data or [])}
+        righe_conv = [c for c in (resp.data or []) if c["id"] not in escluse]
+        conv_ids = [c["id"] for c in righe_conv]
+        titoli = {c["id"]: c["title"] for c in righe_conv}
         if not conv_ids:
             return []
         resp = (
@@ -299,7 +431,7 @@ def _ottieni_backend():
         _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
     else:
         _backend = persistenza_locale.collega(
-            "conversazioni", _BackendMemoria(), ["_conversazioni", "_messaggi"]
+            "conversazioni", _BackendMemoria(), ["_conversazioni", "_messaggi", "_progetti"]
         )
     return _backend
 
@@ -308,8 +440,40 @@ def is_persistente() -> bool:
     return bool(config.SUPABASE_URL and config.SUPABASE_KEY)
 
 
-def crea_conversazione(username: str) -> dict:
-    return _ottieni_backend().crea_conversazione(username)
+def crea_conversazione(username: str, project_id: str | None = None) -> dict:
+    return _ottieni_backend().crea_conversazione(username, project_id)
+
+
+def aggiorna_conversazione(username: str, conv_id: str, campi: dict) -> bool:
+    return _ottieni_backend().aggiorna_conversazione(username, conv_id, campi)
+
+
+def crea_progetto(username: str, nome: str, istruzioni: str = "") -> dict:
+    return _ottieni_backend().crea_progetto(username, nome, istruzioni)
+
+
+def elenca_progetti(username: str) -> list[dict]:
+    return _ottieni_backend().elenca_progetti(username)
+
+
+def ottieni_progetto(username: str, pid: str) -> dict | None:
+    return _ottieni_backend().ottieni_progetto(username, pid)
+
+
+def aggiorna_progetto(username: str, pid: str, campi: dict) -> bool:
+    return _ottieni_backend().aggiorna_progetto(username, pid, campi)
+
+
+def elimina_progetto(username: str, pid: str, elimina_chat: bool = False) -> bool:
+    return _ottieni_backend().elimina_progetto(username, pid, elimina_chat)
+
+
+def conv_bloccate(username: str) -> set[str]:
+    return _ottieni_backend().conv_bloccate(username)
+
+
+def conversazione_bloccata(username: str, conv_id: str) -> bool:
+    return conv_id in conv_bloccate(username)
 
 
 def elenca_conversazioni(username: str) -> list[dict]:

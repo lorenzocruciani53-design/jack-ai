@@ -80,3 +80,29 @@ def get_current_user(request: Request) -> str | None:
 def get_current_role(request: Request) -> str | None:
     sessione = get_session(request)
     return sessione.get("r") if sessione else None
+
+
+# --- Sblocco con PIN delle chat/progetti protetti -------------------------------
+# Un cookie firmato separato dalla sessione: dice "questo browser ha inserito il PIN
+# di <utente> da poco". Scade da solo dopo PIN_VALIDITA secondi.
+PIN_COOKIE = "jack_pin"
+PIN_VALIDITA = 60 * 30  # 30 minuti
+
+
+def _pin_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(config.SECRET_KEY, salt="jack-pin")
+
+
+def crea_token_pin(username: str) -> str:
+    return _pin_serializer().dumps({"u": username})
+
+
+def pin_sbloccato(request: Request, username: str) -> bool:
+    token = request.cookies.get(PIN_COOKIE)
+    if not token:
+        return False
+    try:
+        dati = _pin_serializer().loads(token, max_age=PIN_VALIDITA)
+    except (BadSignature, SignatureExpired):
+        return False
+    return dati.get("u") == username

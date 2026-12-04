@@ -417,12 +417,18 @@ async def chat_completion(
     video_transcript: str | None = None,
     e_sviluppatore: bool = False,
     username: str = "",
+    istruzioni_progetto: str = "",
 ) -> dict:
     """Ritorna {"reply": str, "azione_in_sospeso": {"tool": str, "argomenti": dict} | None}.
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
     richiamare uno strumento di gestione account: l'azione NON viene eseguita qui, va
     confermata con la password (vedi app/main.py, /api/conferma-azione)."""
     prompt_memoria = _prompt_memoria(username)
+    if istruzioni_progetto.strip():
+        prompt_memoria += (
+            "\n\nIstruzioni del progetto in cui si trova questa chat (seguile come contesto "
+            "e preferenze dell'utente per questo lavoro):\n" + istruzioni_progetto.strip()[:4000]
+        )
 
     if image_data_url or video_frames:
         # I modelli con visione gratuiti su OpenRouter spesso non supportano il

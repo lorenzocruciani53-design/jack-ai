@@ -85,3 +85,23 @@ create table if not exists media (
 );
 
 create index if not exists media_username_idx on media (username, created_at);
+
+-- Progetti, chat fissate e chat/progetti bloccati con PIN.
+-- (alter ... if not exists: si può rieseguire senza perdere nulla.)
+create table if not exists projects (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  name text not null,
+  instructions text not null default '',
+  pinned boolean not null default false,
+  locked boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists projects_username_idx on projects (username, created_at);
+
+alter table conversations add column if not exists pinned boolean not null default false;
+alter table conversations add column if not exists locked boolean not null default false;
+alter table conversations add column if not exists project_id uuid references projects(id) on delete set null;
+create index if not exists conversations_project_idx on conversations (project_id);
+
+alter table users add column if not exists pin_hash text;

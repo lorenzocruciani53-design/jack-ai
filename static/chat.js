@@ -4,6 +4,7 @@ const inputEl = document.getElementById("input-messaggio");
 const btnVoce = document.getElementById("btn-voce");
 const btnMic = document.getElementById("btn-mic");
 const btnAllega = document.getElementById("btn-allega");
+const menuPiu = document.getElementById("menu-piu");
 const inputFile = document.getElementById("input-file");
 const allegatoAnteprima = document.getElementById("allegato-anteprima");
 const allegatoNome = document.getElementById("allegato-nome");
@@ -11,8 +12,12 @@ const btnRimuoviAllegato = document.getElementById("btn-rimuovi-allegato");
 const btnInvia = document.getElementById("btn-invia");
 const sidebar = document.getElementById("sidebar");
 const overlaySidebar = document.getElementById("overlay-sidebar");
+const zonaHover = document.getElementById("zona-hover");
 const btnMenu = document.getElementById("btn-menu");
 const btnNuovaChat = document.getElementById("btn-nuova-chat");
+const btnNuovaChatHeader = document.getElementById("btn-nuova-chat-header");
+const btnNuovoProgetto = document.getElementById("btn-nuovo-progetto");
+const btnBloccaOra = document.getElementById("btn-blocca-ora");
 const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
 
 let conversazioneAttivaId = null;
@@ -20,133 +25,759 @@ let conversazioneAttivaId = null;
 // messaggio quando lo si modifica o si rigenera la risposta).
 let numMessaggi = 0;
 let conversazioni = [];
+let progetti = [];
+let statoPin = { impostato: false, sbloccato: false };
+const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
 const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
 
-// --- Barra laterale ---
+function svg(contenuto) {
+  return `<svg viewBox="0 0 24 24" class="icona">${contenuto}</svg>`;
+}
+const IC = {
+  pin: svg('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>'),
+  blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+  cartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
+  freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
+  piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
+  altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
+  matita: svg('<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>'),
+  cestino: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
+  sposta: svg('<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>'),
+  sblocca: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
+  testo: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/>'),
+};
 
+// --- Piccole utilità: avvisi, API con gestione del PIN, menu a comparsa ---
+
+let timerAvviso = null;
+function avviso(testo) {
+  const el = document.getElementById("avviso");
+  el.textContent = testo;
+  el.hidden = false;
+  clearTimeout(timerAvviso);
+  timerAvviso = setTimeout(() => (el.hidden = true), 4500);
+}
+
+// Chiama l'API; se risponde 423 (chat/progetto bloccato) chiede il PIN e riprova una volta.
+async function api(url, opzioni = {}, riprova = true) {
+  const o = { ...opzioni };
+  if (o.json !== undefined) {
+    o.method = o.method || "POST";
+    o.headers = { "Content-Type": "application/json" };
+    o.body = JSON.stringify(o.json);
+    delete o.json;
+  }
+  const r = await fetch(url, o);
+  if (r.status === 423 && riprova) {
+    if (await chiediPin()) return api(url, opzioni, false);
+  }
+  return r;
+}
+
+async function erroreDa(r) {
+  try {
+    return (await r.json()).error || "Errore";
+  } catch {
+    return "Errore";
+  }
+}
+
+function chiudiMenu() {
+  const m = document.getElementById("menu-contestuale");
+  if (m) m.remove();
+}
+
+function mostraMenu(x, y, voci) {
+  chiudiMenu();
+  const m = document.createElement("div");
+  m.id = "menu-contestuale";
+  m.className = "menu-popup";
+  m.setAttribute("role", "menu");
+  for (const v of voci) {
+    if (v.separatore) {
+      const hr = document.createElement("div");
+      hr.className = "menu-separatore";
+      m.appendChild(hr);
+      continue;
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "voce-menu" + (v.pericolo ? " pericolo" : "");
+    b.setAttribute("role", "menuitem");
+    b.innerHTML = v.icona || "";
+    const s = document.createElement("span");
+    s.textContent = v.testo;
+    b.appendChild(s);
+    b.addEventListener("click", () => {
+      chiudiMenu();
+      v.azione();
+    });
+    m.appendChild(b);
+  }
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + "px";
+}
+
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest("#menu-contestuale")) chiudiMenu();
+  if (!e.target.closest("#menu-piu") && !e.target.closest("#btn-allega")) menuPiu.hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    chiudiMenu();
+    menuPiu.hidden = true;
+  }
+});
+
+// --- Finestre: PIN e progetto ---
+
+const overlayPin = document.getElementById("overlay-pin");
+const pinTitolo = document.getElementById("pin-titolo");
+const pinTesto = document.getElementById("pin-testo");
+const pinInput = [document.getElementById("pin-input-1"), document.getElementById("pin-input-2")];
+const pinErrore = document.getElementById("pin-errore");
+const btnPinOk = document.getElementById("btn-pin-ok");
+const btnPinAnnulla = document.getElementById("btn-pin-annulla");
+
+// campi: etichette dei campi PIN da mostrare (1 o 2). azione(valori) → null se ok, altrimenti il testo dell'errore.
+function modalePin({ titolo, testo, campi, azione }) {
+  return new Promise((risolvi) => {
+    pinTitolo.textContent = titolo;
+    pinTesto.textContent = testo;
+    pinInput.forEach((inp, i) => {
+      inp.hidden = i >= campi.length;
+      inp.placeholder = campi[i] || "";
+      inp.value = "";
+    });
+    pinErrore.hidden = true;
+    overlayPin.hidden = false;
+    pinInput[0].focus();
+    const chiudi = (esito) => {
+      overlayPin.hidden = true;
+      btnPinOk.onclick = btnPinAnnulla.onclick = null;
+      pinInput.forEach((inp) => (inp.onkeydown = null));
+      risolvi(esito);
+    };
+    btnPinOk.onclick = async () => {
+      const valori = campi.map((_, i) => pinInput[i].value.trim());
+      if (valori.some((v) => !v)) {
+        pinErrore.textContent = "Compila tutti i campi.";
+        pinErrore.hidden = false;
+        return;
+      }
+      btnPinOk.disabled = true;
+      const err = await azione(valori);
+      btnPinOk.disabled = false;
+      if (err) {
+        pinErrore.textContent = err;
+        pinErrore.hidden = false;
+        pinInput.forEach((inp) => (inp.value = ""));
+        pinInput[0].focus();
+      } else {
+        chiudi(true);
+      }
+    };
+    btnPinAnnulla.onclick = () => chiudi(false);
+    pinInput.forEach((inp) => {
+      inp.onkeydown = (e) => {
+        if (e.key === "Enter") btnPinOk.click();
+        if (e.key === "Escape") btnPinAnnulla.click();
+      };
+    });
+  });
+}
+
+// Chiede il PIN per aprire ciò che è protetto. true = sbloccato.
+async function chiediPin() {
+  if (!statoPin.impostato) return false;
+  const ok = await modalePin({
+    titolo: "Inserisci il PIN",
+    testo: "Questa chat o questo progetto è protetto.",
+    campi: ["PIN"],
+    azione: async ([pin]) => {
+      const r = await fetch("/api/pin/sblocca", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+      return r.ok ? null : await erroreDa(r);
+    },
+  });
+  if (ok) {
+    statoPin.sbloccato = true;
+    await ricaricaElenco();
+  }
+  return ok;
+}
+
+// Se non c'è ancora un PIN lo fa creare. true = il PIN esiste.
+async function assicuraPin() {
+  if (statoPin.impostato) return true;
+  return impostaOCambiaPin();
+}
+
+async function impostaOCambiaPin() {
+  const cambio = statoPin.impostato;
+  const ok = await modalePin({
+    titolo: cambio ? "Cambia PIN" : "Crea il tuo PIN",
+    testo: cambio
+      ? "Inserisci il PIN attuale e poi quello nuovo (4-8 cifre)."
+      : "Serve per bloccare chat e progetti. Scegli 4-8 cifre e ricordale: non si possono recuperare.",
+    campi: cambio ? ["PIN attuale", "Nuovo PIN (4-8 cifre)"] : ["Nuovo PIN (4-8 cifre)"],
+    azione: async (valori) => {
+      const corpo = cambio ? { attuale: valori[0], pin: valori[1] } : { pin: valori[0] };
+      const r = await fetch("/api/pin/imposta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      });
+      return r.ok ? null : await erroreDa(r);
+    },
+  });
+  if (ok) {
+    statoPin.impostato = true;
+    statoPin.sbloccato = true;
+    aggiornaPiede();
+  }
+  return ok;
+}
+
+const overlayProgetto = document.getElementById("overlay-progetto");
+const progettoTitolo = document.getElementById("progetto-titolo");
+const progettoNome = document.getElementById("progetto-nome");
+const progettoIstruzioni = document.getElementById("progetto-istruzioni");
+const progettoErrore = document.getElementById("progetto-errore");
+const btnProgettoOk = document.getElementById("btn-progetto-ok");
+const btnProgettoAnnulla = document.getElementById("btn-progetto-annulla");
+
+function modaleProgetto({ titolo, nome = "", istruzioni = "" }) {
+  return new Promise((risolvi) => {
+    progettoTitolo.textContent = titolo;
+    progettoNome.value = nome;
+    progettoIstruzioni.value = istruzioni;
+    progettoErrore.hidden = true;
+    overlayProgetto.hidden = false;
+    progettoNome.focus();
+    const chiudi = (esito) => {
+      overlayProgetto.hidden = true;
+      btnProgettoOk.onclick = btnProgettoAnnulla.onclick = null;
+      risolvi(esito);
+    };
+    btnProgettoOk.onclick = () => {
+      const n = progettoNome.value.trim();
+      if (!n) {
+        progettoErrore.textContent = "Dai un nome al progetto.";
+        progettoErrore.hidden = false;
+        return;
+      }
+      chiudi({ nome: n, istruzioni: progettoIstruzioni.value.trim() });
+    };
+    btnProgettoAnnulla.onclick = () => chiudi(null);
+  });
+}
+
+// --- Barra laterale (a scomparsa; sul PC si riapre passando il mouse sul bordo sinistro) ---
+
+function aggiornaZonaHover() {
+  zonaHover.hidden = !(sidebar.classList.contains("chiusa") && !isMobile());
+}
 function apriSidebar() {
-  sidebar.classList.remove("chiusa");
+  sidebar.classList.remove("chiusa", "anteprima");
   if (isMobile()) overlaySidebar.hidden = false;
+  else localStorage.setItem("jack_sidebar", "aperta");
+  aggiornaZonaHover();
 }
 function chiudiSidebar() {
   sidebar.classList.add("chiusa");
+  sidebar.classList.remove("anteprima");
   overlaySidebar.hidden = true;
+  if (!isMobile()) localStorage.setItem("jack_sidebar", "chiusa");
+  aggiornaZonaHover();
 }
-btnMenu.addEventListener("click", () => {
-  sidebar.classList.contains("chiusa") ? apriSidebar() : chiudiSidebar();
-});
+const alternaSidebar = () => (sidebar.classList.contains("chiusa") ? apriSidebar() : chiudiSidebar());
+btnMenu.addEventListener("click", alternaSidebar);
+document.getElementById("btn-fissa-sidebar").addEventListener("click", alternaSidebar);
 overlaySidebar.addEventListener("click", chiudiSidebar);
-if (isMobile()) chiudiSidebar();
+zonaHover.addEventListener("mouseenter", () => {
+  if (sidebar.classList.contains("chiusa")) sidebar.classList.add("anteprima");
+});
+sidebar.addEventListener("mouseleave", (e) => {
+  if (sidebar.classList.contains("anteprima") && !document.getElementById("menu-contestuale")) {
+    sidebar.classList.remove("anteprima");
+  }
+});
+if (isMobile() || localStorage.getItem("jack_sidebar") === "chiusa") {
+  sidebar.classList.add("chiusa");
+  aggiornaZonaHover();
+}
+
+// --- Elenco: chat fissate, progetti, chat recenti ---
+
+const titoloConv = (c) => (c.nascosta ? "Chat bloccata" : c.title || "Nuova chat");
+const nomeProgetto = (p) => (p.nascosto ? "Progetto bloccato" : p.name);
 
 function renderizzaConversazioni() {
-  elencoConversazioniEl.innerHTML = "";
-  for (const conv of conversazioni) {
-    const voce = document.createElement("div");
-    voce.className = "voce-conversazione" + (conv.id === conversazioneAttivaId ? " attiva" : "");
-    voce.dataset.id = conv.id;
-
-    const titolo = document.createElement("span");
-    titolo.className = "titolo-conv";
-    titolo.textContent = conv.title;
-    voce.appendChild(titolo);
-
-    const azioni = document.createElement("div");
-    azioni.className = "azioni-conversazione";
-
-    const btnRinomina = document.createElement("button");
-    btnRinomina.type = "button";
-    btnRinomina.title = "Rinomina";
-    btnRinomina.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>';
-    btnRinomina.addEventListener("click", (e) => {
-      e.stopPropagation();
-      avviaRinomina(conv, titolo);
-    });
-
-    const btnElimina = document.createElement("button");
-    btnElimina.type = "button";
-    btnElimina.title = "Elimina";
-    btnElimina.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
-    btnElimina.addEventListener("click", (e) => {
-      e.stopPropagation();
-      eliminaConversazione(conv.id);
-    });
-
-    azioni.append(btnRinomina, btnElimina);
-    voce.appendChild(azioni);
-
-    voce.addEventListener("click", () => apriConversazione(conv.id));
-    elencoConversazioniEl.appendChild(voce);
+  const el = elencoConversazioniEl;
+  el.innerHTML = "";
+  const idProgetti = new Set(progetti.map((p) => p.id));
+  const perProgetto = new Map();
+  const libere = [];
+  for (const c of conversazioni) {
+    if (c.project_id && idProgetti.has(c.project_id)) {
+      if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
+      perProgetto.get(c.project_id).push(c);
+    } else {
+      libere.push(c);
+    }
   }
+  const sezione = (nome, contenuto) => {
+    if (!contenuto.length) return;
+    const s = document.createElement("div");
+    s.className = "sezione-lista";
+    const h = document.createElement("div");
+    h.className = "sezione-titolo";
+    h.textContent = nome;
+    s.appendChild(h);
+    contenuto.forEach((n) => s.appendChild(n));
+    el.appendChild(s);
+  };
+  const fissati = [
+    ...progetti.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
+    ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
+  ];
+  sezione("Fissati", fissati);
+  sezione("Progetti", progetti.filter((p) => !p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])));
+  sezione("Chat", libere.filter((c) => !c.pinned).map((c) => nodoConv(c)));
+  if (!el.children.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = "Nessuna chat per ora.";
+    el.appendChild(v);
+  }
+}
+
+function bottoneVoce(html, titolo, onclick, extra = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.title = titolo;
+  b.setAttribute("aria-label", titolo);
+  if (extra) b.className = extra;
+  b.innerHTML = html;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onclick(e);
+  });
+  return b;
+}
+
+function nodoConv(conv) {
+  const voce = document.createElement("div");
+  voce.className =
+    "voce-conversazione" +
+    (conv.id === conversazioneAttivaId ? " attiva" : "") +
+    (conv.nascosta ? " bloccata" : "");
+  voce.dataset.id = conv.id;
+  if (conv.pinned || conv.protetta) {
+    const ic = document.createElement("span");
+    ic.className = "icone-stato";
+    ic.innerHTML = (conv.pinned ? IC.pin : "") + (conv.protetta ? IC.blocco : "");
+    voce.appendChild(ic);
+  }
+  const titolo = document.createElement("span");
+  titolo.className = "titolo-conv";
+  titolo.textContent = titoloConv(conv);
+  voce.appendChild(titolo);
+
+  const azioni = document.createElement("div");
+  azioni.className = "azioni-conversazione";
+  azioni.appendChild(
+    bottoneVoce(IC.altro, "Altro", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      menuConv(conv, titolo, r.left, r.bottom + 4);
+    }, "btn-altro")
+  );
+  voce.appendChild(azioni);
+
+  voce.addEventListener("click", () => apriDaElenco(conv));
+  voce.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    menuConv(conv, titolo, e.clientX, e.clientY);
+  });
+  return voce;
+}
+
+function nodoProgetto(p, chat) {
+  const aperto = progettiAperti.has(p.id) && !p.nascosto;
+  const box = document.createElement("div");
+  box.className = "progetto" + (aperto ? " aperto" : "") + (p.nascosto ? " bloccato" : "");
+  box.dataset.id = p.id;
+
+  const riga = document.createElement("div");
+  riga.className = "voce-progetto";
+  const freccia = document.createElement("span");
+  freccia.className = "freccia-progetto";
+  freccia.innerHTML = IC.freccia;
+  const cart = document.createElement("span");
+  cart.className = "icona-cartella";
+  cart.innerHTML = IC.cartella;
+  const nome = document.createElement("span");
+  nome.className = "titolo-conv";
+  nome.textContent = nomeProgetto(p);
+  riga.append(freccia, cart, nome);
+  if (p.pinned || p.locked) {
+    const ic = document.createElement("span");
+    ic.className = "icone-stato";
+    ic.innerHTML = (p.pinned ? IC.pin : "") + (p.locked ? IC.blocco : "");
+    riga.appendChild(ic);
+  }
+  const azioni = document.createElement("div");
+  azioni.className = "azioni-conversazione";
+  if (!p.nascosto) {
+    azioni.appendChild(bottoneVoce(IC.piu, "Nuova chat nel progetto", () => nuovaConversazione(p.id)));
+  }
+  azioni.appendChild(
+    bottoneVoce(IC.altro, "Altro", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      menuProgetto(p, r.left, r.bottom + 4);
+    }, "btn-altro")
+  );
+  riga.appendChild(azioni);
+  riga.addEventListener("click", async () => {
+    if (p.nascosto) {
+      await chiediPin();
+      return;
+    }
+    if (progettiAperti.has(p.id)) progettiAperti.delete(p.id);
+    else progettiAperti.add(p.id);
+    salvaProgettiAperti();
+    renderizzaConversazioni();
+  });
+  riga.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    menuProgetto(p, e.clientX, e.clientY);
+  });
+  box.appendChild(riga);
+
+  if (aperto) {
+    const contenuto = document.createElement("div");
+    contenuto.className = "chat-progetto";
+    const ordinate = [...chat].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+    if (!ordinate.length) {
+      const v = document.createElement("div");
+      v.className = "lista-vuota";
+      v.textContent = "Nessuna chat: premi + per iniziarne una.";
+      contenuto.appendChild(v);
+    }
+    ordinate.forEach((c) => contenuto.appendChild(nodoConv(c)));
+    box.appendChild(contenuto);
+  }
+  return box;
+}
+
+function salvaProgettiAperti() {
+  localStorage.setItem("jack_progetti_aperti", JSON.stringify([...progettiAperti]));
+}
+
+// --- Menu di chat e progetti ---
+
+function menuConv(conv, spanTitolo, x, y) {
+  if (conv.nascosta) {
+    mostraMenu(x, y, [{ testo: "Sblocca con il PIN", icona: IC.sblocca, azione: () => chiediPin() }]);
+    return;
+  }
+  const voci = [
+    {
+      testo: conv.pinned ? "Rimuovi dai fissati" : "Fissa in alto",
+      icona: IC.pin,
+      azione: () => aggiornaConv(conv, { pinned: !conv.pinned }),
+    },
+    { testo: "Rinomina", icona: IC.matita, azione: () => avviaRinomina(conv, spanTitolo) },
+    {
+      testo: "Sposta in un progetto",
+      icona: IC.sposta,
+      azione: () => menuSposta(conv, x, y),
+    },
+    {
+      testo: conv.locked ? "Rimuovi il blocco PIN" : "Blocca con PIN",
+      icona: conv.locked ? IC.sblocca : IC.blocco,
+      azione: () => impostaBlocco("conversations", conv.id, !conv.locked),
+    },
+    { separatore: true },
+    { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
+  ];
+  mostraMenu(x, y, voci);
+}
+
+function menuSposta(conv, x, y) {
+  const voci = progetti
+    .filter((p) => !p.nascosto && p.id !== conv.project_id)
+    .map((p) => ({
+      testo: p.name,
+      icona: IC.cartella,
+      azione: async () => {
+        progettiAperti.add(p.id);
+        salvaProgettiAperti();
+        await aggiornaConv(conv, { project_id: p.id });
+      },
+    }));
+  if (conv.project_id) {
+    voci.push({ testo: "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
+  }
+  if (!voci.length) voci.push({ testo: "Nessun progetto: creane uno", icona: IC.piu, azione: creaProgetto });
+  mostraMenu(x, y, voci);
+}
+
+function menuProgetto(p, x, y) {
+  if (p.nascosto) {
+    mostraMenu(x, y, [{ testo: "Sblocca con il PIN", icona: IC.sblocca, azione: () => chiediPin() }]);
+    return;
+  }
+  mostraMenu(x, y, [
+    { testo: "Nuova chat nel progetto", icona: IC.piu, azione: () => nuovaConversazione(p.id) },
+    {
+      testo: p.pinned ? "Rimuovi dai fissati" : "Fissa in alto",
+      icona: IC.pin,
+      azione: () => aggiornaProgetto(p, { pinned: !p.pinned }),
+    },
+    { testo: "Rinomina e istruzioni", icona: IC.matita, azione: () => modificaProgetto(p) },
+    {
+      testo: p.locked ? "Rimuovi il blocco PIN" : "Blocca con PIN",
+      icona: p.locked ? IC.sblocca : IC.blocco,
+      azione: () => impostaBlocco("projects", p.id, !p.locked),
+    },
+    { separatore: true },
+    {
+      testo: "Elimina progetto (le chat restano)",
+      icona: IC.cestino,
+      pericolo: true,
+      azione: () => eliminaProgetto(p, false),
+    },
+    {
+      testo: "Elimina progetto e le sue chat",
+      icona: IC.cestino,
+      pericolo: true,
+      azione: () => eliminaProgetto(p, true),
+    },
+  ]);
+}
+
+async function aggiornaConv(conv, campi) {
+  const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: campi });
+  if (!r.ok) avviso(await erroreDa(r));
+  await ricaricaElenco();
+}
+
+async function aggiornaProgetto(p, campi) {
+  const r = await api(`/api/projects/${p.id}`, { method: "PATCH", json: campi });
+  if (!r.ok) avviso(await erroreDa(r));
+  await ricaricaElenco();
+}
+
+async function impostaBlocco(tipo, id, blocca) {
+  if (blocca && !(await assicuraPin())) return;
+  const r = await api(`/api/${tipo}/${id}`, { method: "PATCH", json: { locked: blocca } });
+  if (!r.ok) avviso(await erroreDa(r));
+  await ricaricaElenco();
+}
+
+async function creaProgetto() {
+  const dati = await modaleProgetto({ titolo: "Nuovo progetto" });
+  if (!dati) return;
+  const r = await api("/api/projects", { json: { name: dati.nome, instructions: dati.istruzioni } });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    return;
+  }
+  const nuovo = await r.json();
+  progettiAperti.add(nuovo.id);
+  salvaProgettiAperti();
+  await ricaricaElenco();
+  if (isMobile()) chiudiSidebar();
+}
+btnNuovoProgetto.addEventListener("click", creaProgetto);
+
+async function modificaProgetto(p) {
+  const dati = await modaleProgetto({ titolo: "Modifica progetto", nome: p.name, istruzioni: p.instructions || "" });
+  if (!dati) return;
+  await aggiornaProgetto(p, { name: dati.nome, instructions: dati.istruzioni });
+}
+
+async function eliminaProgetto(p, conChat) {
+  const msg = conChat
+    ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
+    : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;
+  if (!confirm(msg)) return;
+  const r = await api(`/api/projects/${p.id}?chat=${conChat ? "elimina" : "sposta"}`, { method: "DELETE" });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    return;
+  }
+  progettiAperti.delete(p.id);
+  salvaProgettiAperti();
+  await ricaricaElenco();
 }
 
 function avviaRinomina(conv, spanTitolo) {
   const input = document.createElement("input");
   input.type = "text";
   input.value = conv.title;
+  input.className = "input-rinomina";
   spanTitolo.replaceWith(input);
   input.focus();
   input.select();
-
+  let finito = false;
   const salva = async () => {
+    if (finito) return;
+    finito = true;
     const nuovoTitolo = input.value.trim();
     if (nuovoTitolo && nuovoTitolo !== conv.title) {
-      await fetch(`/api/conversations/${conv.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: nuovoTitolo }),
-      });
-      conv.title = nuovoTitolo;
+      const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: { title: nuovoTitolo } });
+      if (r.ok) conv.title = nuovoTitolo;
+      else avviso(await erroreDa(r));
     }
     renderizzaConversazioni();
   };
   input.addEventListener("blur", salva);
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") input.blur();
-    if (e.key === "Escape") { input.value = conv.title; input.blur(); }
+    if (e.key === "Escape") {
+      input.value = conv.title;
+      input.blur();
+    }
   });
+  input.addEventListener("click", (e) => e.stopPropagation());
 }
 
 async function eliminaConversazione(convId) {
   if (!confirm("Eliminare questa conversazione? Non si può annullare.")) return;
-  await fetch(`/api/conversations/${convId}`, { method: "DELETE" });
+  const r = await api(`/api/conversations/${convId}`, { method: "DELETE" });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    return;
+  }
   conversazioni = conversazioni.filter((c) => c.id !== convId);
   if (conversazioneAttivaId === convId) {
-    if (conversazioni.length > 0) {
-      await apriConversazione(conversazioni[0].id);
-    } else {
-      await nuovaConversazione();
-    }
+    conversazioneAttivaId = null;
+    await apriLaPrimaDisponibile();
   } else {
     renderizzaConversazioni();
   }
 }
+
+// --- Caricamento e apertura ---
 
 async function caricaElencoConversazioni() {
   const r = await fetch("/api/conversations");
   if (!r.ok) return;
   const dati = await r.json();
   conversazioni = dati.conversations || [];
+  progetti = dati.projects || [];
+  statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
+  aggiornaPiede();
+}
+
+// Ricarica l'elenco; se la chat aperta nel frattempo è tornata protetta, la chiude.
+async function ricaricaElenco() {
+  await caricaElencoConversazioni();
+  const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  if (attiva && attiva.nascosta) {
+    conversazioneAttivaId = null;
+    await apriLaPrimaDisponibile();
+    return;
+  }
+  if (attiva?.project_id) progettiAperti.add(attiva.project_id);
+  renderizzaConversazioni();
+}
+
+async function apriLaPrimaDisponibile() {
+  const prima = conversazioni.find((c) => !c.nascosta && !c.project_id) || conversazioni.find((c) => !c.nascosta);
+  if (prima) await apriConversazione(prima.id);
+  else await nuovaConversazione();
+}
+
+function aggiornaPiede() {
+  const haProtetti = conversazioni.some((c) => c.protetta) || progetti.some((p) => p.locked);
+  btnBloccaOra.hidden = !(statoPin.impostato && statoPin.sbloccato && haProtetti);
+}
+
+btnBloccaOra.addEventListener("click", async () => {
+  await fetch("/api/pin/blocca", { method: "POST" });
+  statoPin.sbloccato = false;
+  await ricaricaElenco();
+  avviso("Chat e progetti protetti richiusi.");
+});
+
+async function apriDaElenco(conv) {
+  if (conv.nascosta) {
+    await chiediPin();
+    return;
+  }
+  await apriConversazione(conv.id);
+}
+
+// Quando si lascia una chat rimasta vuota (nessun messaggio) la si scarta, così l'elenco
+// non si riempie di "Nuova chat" inutili.
+async function scartaVuotaAttiva(dopoId) {
+  const id = conversazioneAttivaId;
+  if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra) return;
+  const conv = conversazioni.find((c) => c.id === id);
+  if (!conv) return;
+  conversazioni = conversazioni.filter((c) => c.id !== id);
+  conversazioneAttivaId = null;
+  try {
+    await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+  } catch {
+    /* se non riesce resta una chat vuota: nessun danno */
+  }
 }
 
 async function apriConversazione(convId) {
+  const r = await api(`/api/conversations/${convId}/messages`);
+  if (!r.ok) {
+    if (r.status !== 423) avviso(await erroreDa(r));
+    return;
+  }
+  const dati = await r.json();
+  if (convId !== conversazioneAttivaId) await scartaVuotaAttiva(convId);
   conversazioneAttivaId = convId;
   numMessaggi = 0;
-  renderizzaConversazioni();
   messaggiEl.innerHTML = "";
-  const r = await fetch(`/api/conversations/${convId}/messages`);
-  if (r.ok) {
-    const dati = await r.json();
-    dati.messages.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i));
-    numMessaggi = dati.messages.length;
-    aggiornaPulsantiRigenera();
+  dati.messages.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i));
+  numMessaggi = dati.messages.length;
+  aggiornaPulsantiRigenera();
+  const conv = conversazioni.find((c) => c.id === convId);
+  if (conv?.project_id) {
+    progettiAperti.add(conv.project_id);
+    salvaProgettiAperti();
   }
+  renderizzaConversazioni();
   if (isMobile()) chiudiSidebar();
 }
 
-async function nuovaConversazione() {
-  const r = await fetch("/api/conversations", { method: "POST" });
+// projectId: se presente la chat nasce dentro quel progetto.
+async function nuovaConversazione(projectId) {
+  const progetto = typeof projectId === "string" ? projectId : null;
+  const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
+  if (attiva && numMessaggi === 0 && (attiva.project_id || null) === progetto) {
+    if (isMobile()) chiudiSidebar();
+    inputEl.focus();
+    return;
+  }
+  const r = await api("/api/conversations", { json: progetto ? { project_id: progetto } : {} });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    return;
+  }
   const conv = await r.json();
-  conversazioni.unshift(conv);
+  await scartaVuotaAttiva(conv.id);
+  conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: false });
+  if (progetto) {
+    progettiAperti.add(progetto);
+    salvaProgettiAperti();
+  }
   conversazioneAttivaId = conv.id;
   numMessaggi = 0;
   messaggiEl.innerHTML = "";
@@ -154,7 +785,8 @@ async function nuovaConversazione() {
   if (isMobile()) chiudiSidebar();
   inputEl.focus();
 }
-btnNuovaChat.addEventListener("click", nuovaConversazione);
+btnNuovaChat.addEventListener("click", () => nuovaConversazione());
+btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
 
 // --- Messaggi ---
 
@@ -383,6 +1015,7 @@ async function inviaMessaggio(testo, file, troncaDa) {
         await apriConversazione(conversazioneAttivaId);
       }
       aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
+      if (r.status === 423) chiediPin();
       return;
     }
     numMessaggi = posizioneUtente + 2;
@@ -410,7 +1043,23 @@ async function inviaMessaggio(testo, file, troncaDa) {
   }
 }
 
-btnAllega.addEventListener("click", () => inputFile.click());
+// Menu "+": file, foto, video, audio.
+btnAllega.addEventListener("click", () => {
+  menuPiu.hidden = !menuPiu.hidden;
+});
+const ACCEPT_ALLEGATI = {
+  file: "image/*,video/*,audio/*,.pdf,.txt",
+  foto: "image/*",
+  video: "video/*",
+  audio: "audio/*",
+};
+for (const voce of menuPiu.querySelectorAll("[data-tipo]")) {
+  voce.addEventListener("click", () => {
+    menuPiu.hidden = true;
+    inputFile.accept = ACCEPT_ALLEGATI[voce.dataset.tipo] || ACCEPT_ALLEGATI.file;
+    inputFile.click();
+  });
+}
 
 inputFile.addEventListener("change", () => {
   const file = inputFile.files[0];
@@ -525,7 +1174,14 @@ function aggiornaEApplica() {
   renderizzaPannelloAspetto();
 }
 
+const btnGestisciPin = document.getElementById("btn-gestisci-pin");
+btnGestisciPin.addEventListener("click", async () => {
+  await impostaOCambiaPin();
+  btnGestisciPin.textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
+});
+
 btnImpostazioni.addEventListener("click", () => {
+  btnGestisciPin.textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
   renderizzaPannelloAspetto();
   aggiornaRigaUtilizzo();
   overlayImpostazioni.hidden = false;
@@ -736,6 +1392,7 @@ let statoAccount = {};
     const r = await fetch("/api/whoami");
     if (r.ok) {
       statoAccount = await r.json();
+      document.getElementById("nome-utente").textContent = statoAccount.username || "";
       if (statoAccount.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
       if (statoAccount.deve_cambiare_password) {
         inputNuovaPassword.value = "";
@@ -748,11 +1405,7 @@ let statoAccount = {};
   }
 
   await caricaElencoConversazioni();
-  if (conversazioni.length > 0) {
-    await apriConversazione(conversazioni[0].id);
-  } else {
-    await nuovaConversazione();
-  }
+  await apriLaPrimaDisponibile();
 })();
 
 if ("serviceWorker" in navigator) {

@@ -40,6 +40,15 @@ def _hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
+def _controlla_hash(testo: str, hash_salvato: str | None) -> bool:
+    if not hash_salvato:
+        return False
+    try:
+        return bcrypt.checkpw(testo.encode("utf-8"), hash_salvato.encode("utf-8"))
+    except ValueError:
+        return False
+
+
 def e_sviluppatore(u: dict) -> bool:
     return u.get("ruolo") == "sviluppatore"
 
@@ -188,6 +197,21 @@ class _BackendMemoria:
         u["password_hash"] = _hash_password(password)
         u["deve_cambiare_password"] = False
         return True
+
+    def imposta_pin(self, username: str, pin: str) -> bool:
+        u = self._utenti.get(username)
+        if not u:
+            return False
+        u["pin_hash"] = _hash_password(pin)
+        return True
+
+    def verifica_pin(self, username: str, pin: str) -> bool:
+        u = self._utenti.get(username)
+        return _controlla_hash(pin, u.get("pin_hash") if u else None)
+
+    def ha_pin(self, username: str) -> bool:
+        u = self._utenti.get(username)
+        return bool(u and u.get("pin_hash"))
 
     def verifica_password(self, username: str, password: str) -> bool:
         u = self._utenti.get(username)
@@ -338,6 +362,20 @@ class _BackendSupabase:
         ).eq("username", username).execute()
         return True
 
+    def imposta_pin(self, username: str, pin: str) -> bool:
+        if not self.ottieni_utente(username):
+            return False
+        self.client.table("users").update({"pin_hash": _hash_password(pin)}).eq("username", username).execute()
+        return True
+
+    def verifica_pin(self, username: str, pin: str) -> bool:
+        u = self.ottieni_utente(username)
+        return _controlla_hash(pin, u.get("pin_hash") if u else None)
+
+    def ha_pin(self, username: str) -> bool:
+        u = self.ottieni_utente(username)
+        return bool(u and u.get("pin_hash"))
+
     def verifica_password(self, username: str, password: str) -> bool:
         u = self.ottieni_utente(username)
         if not u or not u.get("password_hash"):
@@ -434,3 +472,15 @@ def imposta_password(username: str, password: str) -> bool:
 
 def verifica_password(username: str, password: str) -> bool:
     return _ottieni_backend().verifica_password(username, password)
+
+
+def imposta_pin(username: str, pin: str) -> bool:
+    return _ottieni_backend().imposta_pin(username, pin)
+
+
+def verifica_pin(username: str, pin: str) -> bool:
+    return _ottieni_backend().verifica_pin(username, pin)
+
+
+def ha_pin(username: str) -> bool:
+    return _ottieni_backend().ha_pin(username)

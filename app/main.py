@@ -335,16 +335,57 @@ def api_list_conversations(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"conversations": storage.elenca_conversazioni(user), "memoria_persistente": storage.is_persistente()}
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    progetti_raw = storage.elenca_progetti(user)
+    convs = []
+    for c in storage.elenca_conversazioni(user):
+        protetta = c["id"] in protette
+        nascosta = protetta and not sbloccato
+        convs.append({**c, "protetta": protetta, "nascosta": nascosta, "title": "" if nascosta else c["title"]})
+    progetti = []
+    for p in progetti_raw:
+        nascosto = bool(p.get("locked")) and not sbloccato
+        progetti.append({
+            "id": p["id"], "name": "" if nascosto else p["name"],
+            "instructions": "" if nascosto else p.get("instructions", ""),
+            "pinned": bool(p.get("pinned")), "locked": bool(p.get("locked")), "nascosto": nascosto,
+        })
+    return {
+        "conversations": convs,
+        "projects": progetti,
+        "pin_impostato": users.ha_pin(user),
+        "sbloccato": sbloccato,
+        "memoria_persistente": storage.is_persistente() or config.DATI_LOCALI,
+    }
+
+
+def _bloccata_e_chiusa(request: Request, user: str, conv_id: str) -> bool:
+    """True se la chat è protetta col PIN e questo browser non l'ha sbloccata."""
+    return storage.conversazione_bloccata(user, conv_id) and not auth.pin_sbloccato(request, user)
+
+
+_ERRORE_PIN = {"error": "Chat o progetto bloccato: inserisci il PIN per aprirlo.", "bloccata": True}
 
 
 @app.post("/api/conversations")
-def api_create_conversation(request: Request):
+async def api_create_conversation(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    conv = storage.crea_conversazione(user)
-    return {"id": conv["id"], "title": conv["title"]}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    project_id = (body or {}).get("project_id") or None
+    if project_id:
+        p = storage.ottieni_progetto(user, project_id)
+        if not p:
+            return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+        if p.get("locked") and not auth.pin_sbloccato(request, user):
+            return JSONResponse(_ERRORE_PIN, status_code=423)
+    conv = storage.crea_conversazione(user, project_id)
+    return {"id": conv["id"], "title": conv["title"], "project_id": project_id}
 
 
 @app.get("/api/conversations/{conv_id}/messages")
@@ -354,20 +395,39 @@ def api_conversation_messages(request: Request, conv_id: str):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     if not storage.ottieni_conversazione(user, conv_id):
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if _bloccata_e_chiusa(request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
     return {"messages": storage.tutti_messaggi(conv_id)}
 
 
 @app.patch("/api/conversations/{conv_id}")
-async def api_rename_conversation(request: Request, conv_id: str):
+async def api_update_conversation(request: Request, conv_id: str):
+    """Rinomina, fissa, sposta in un progetto o blocca col PIN (i campi presenti)."""
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
-    titolo = (body.get("title") or "").strip()
-    if not titolo:
-        return JSONResponse({"error": "titolo vuoto"}, status_code=400)
-    if not storage.rinomina_conversazione(user, conv_id, titolo[:60]):
+    if not storage.ottieni_conversazione(user, conv_id):
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if _bloccata_e_chiusa(request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    body = await request.json()
+    campi: dict = {}
+    if "pinned" in body:
+        campi["pinned"] = bool(body["pinned"])
+    if "locked" in body:
+        if body["locked"] and not users.ha_pin(user):
+            return JSONResponse({"error": "Imposta prima un PIN nelle impostazioni."}, status_code=400)
+        campi["locked"] = bool(body["locked"])
+    if "project_id" in body:
+        campi["project_id"] = body["project_id"] or None
+    if "title" in body:
+        titolo = (body.get("title") or "").strip()
+        if not titolo:
+            return JSONResponse({"error": "titolo vuoto"}, status_code=400)
+        if not storage.rinomina_conversazione(user, conv_id, titolo[:60]):
+            return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if campi and not storage.aggiorna_conversazione(user, conv_id, campi):
+        return JSONResponse({"error": "progetto non trovato"}, status_code=404)
     return {"ok": True}
 
 
@@ -376,9 +436,151 @@ def api_delete_conversation(request: Request, conv_id: str):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if not storage.elimina_conversazione(user, conv_id):
+    if not storage.ottieni_conversazione(user, conv_id):
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if _bloccata_e_chiusa(request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    storage.elimina_conversazione(user, conv_id)
     return {"ok": True}
+
+
+# --- Progetti ---------------------------------------------------------------
+
+@app.post("/api/projects")
+async def api_create_project(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    nome = (body.get("name") or "").strip()
+    if not nome:
+        return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
+    p = storage.crea_progetto(user, nome[:60], (body.get("instructions") or "").strip()[:4000])
+    return {"id": p["id"], "name": p["name"]}
+
+
+@app.patch("/api/projects/{pid}")
+async def api_update_project(request: Request, pid: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    p = storage.ottieni_progetto(user, pid)
+    if not p:
+        return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    if p.get("locked") and not auth.pin_sbloccato(request, user):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    body = await request.json()
+    campi: dict = {}
+    if "name" in body:
+        nome = (body.get("name") or "").strip()
+        if not nome:
+            return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
+        campi["name"] = nome[:60]
+    if "instructions" in body:
+        campi["instructions"] = (body.get("instructions") or "").strip()[:4000]
+    if "pinned" in body:
+        campi["pinned"] = bool(body["pinned"])
+    if "locked" in body:
+        if body["locked"] and not users.ha_pin(user):
+            return JSONResponse({"error": "Imposta prima un PIN nelle impostazioni."}, status_code=400)
+        campi["locked"] = bool(body["locked"])
+    storage.aggiorna_progetto(user, pid, campi)
+    return {"ok": True}
+
+
+@app.delete("/api/projects/{pid}")
+def api_delete_project(request: Request, pid: str, chat: str = "sposta"):
+    """chat=sposta (predefinito): le chat del progetto tornano tra quelle normali;
+    chat=elimina: vengono eliminate insieme al progetto."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    p = storage.ottieni_progetto(user, pid)
+    if not p:
+        return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    if p.get("locked") and not auth.pin_sbloccato(request, user):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    storage.elimina_progetto(user, pid, elimina_chat=(chat == "elimina"))
+    return {"ok": True}
+
+
+# --- PIN ----------------------------------------------------------------------
+
+_TENTATIVI_PIN: dict[str, tuple[int, float]] = {}  # utente -> (errori, bloccato fino a)
+_MAX_TENTATIVI_PIN = 5
+_PAUSA_PIN_SECONDI = 300
+
+
+def _pin_in_pausa(user: str) -> int:
+    """Secondi che mancano prima di poter riprovare il PIN (0 = si può provare)."""
+    errori, fino = _TENTATIVI_PIN.get(user, (0, 0.0))
+    return max(0, int(fino - time.time())) if errori >= _MAX_TENTATIVI_PIN else 0
+
+
+def _pin_errato(user: str) -> None:
+    errori, fino = _TENTATIVI_PIN.get(user, (0, 0.0))
+    if errori >= _MAX_TENTATIVI_PIN and fino <= time.time():
+        errori = 0
+    errori += 1
+    _TENTATIVI_PIN[user] = (errori, time.time() + _PAUSA_PIN_SECONDI if errori >= _MAX_TENTATIVI_PIN else 0.0)
+
+
+def _pin_valido(pin: str) -> bool:
+    return pin.isdigit() and 4 <= len(pin) <= 8
+
+
+@app.post("/api/pin/imposta")
+async def api_pin_imposta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    nuovo = str(body.get("pin") or "")
+    if not _pin_valido(nuovo):
+        return JSONResponse({"error": "Il PIN deve essere di 4-8 cifre."}, status_code=400)
+    if users.ha_pin(user):
+        attesa = _pin_in_pausa(user)
+        if attesa:
+            return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+        if not users.verifica_pin(user, str(body.get("attuale") or "")):
+            _pin_errato(user)
+            return JSONResponse({"error": "PIN attuale errato."}, status_code=401)
+        _TENTATIVI_PIN.pop(user, None)
+    users.imposta_pin(user, nuovo)
+    risposta = JSONResponse({"ok": True})
+    risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
+    return risposta
+
+
+@app.post("/api/pin/sblocca")
+async def api_pin_sblocca(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not users.ha_pin(user):
+        return JSONResponse({"error": "Nessun PIN impostato."}, status_code=400)
+    attesa = _pin_in_pausa(user)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+    body = await request.json()
+    if not users.verifica_pin(user, str(body.get("pin") or "")):
+        _pin_errato(user)
+        return JSONResponse({"error": "PIN errato."}, status_code=401)
+    _TENTATIVI_PIN.pop(user, None)
+    risposta = JSONResponse({"ok": True})
+    risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
+    return risposta
+
+
+@app.post("/api/pin/blocca")
+def api_pin_blocca(request: Request):
+    """Richiude subito tutto ciò che è protetto (senza aspettare la scadenza)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    risposta = JSONResponse({"ok": True})
+    risposta.delete_cookie(auth.PIN_COOKIE)
+    return risposta
 
 
 async def _genera_e_salva_titolo(conv_id: str, history_per_titolo: list[dict]) -> str:
@@ -393,6 +595,7 @@ async def api_chat(
     background_tasks: BackgroundTasks,
     conversation_id: str = Form(""),
     message: str = Form(""),
+    project_id: str = Form(""),
     tronca_da: str = Form(""),
     file: UploadFile | None = File(None),
 ):
@@ -421,9 +624,24 @@ async def api_chat(
     if conversation_id:
         if not storage.ottieni_conversazione(user, conversation_id):
             return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+        if _bloccata_e_chiusa(request, user, conversation_id):
+            return JSONResponse(_ERRORE_PIN, status_code=423)
         conv_id = conversation_id
     else:
-        conv_id = storage.crea_conversazione(user)["id"]
+        if project_id:
+            p = storage.ottieni_progetto(user, project_id)
+            if not p:
+                return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+            if p.get("locked") and not auth.pin_sbloccato(request, user):
+                return JSONResponse(_ERRORE_PIN, status_code=423)
+        conv_id = storage.crea_conversazione(user, project_id or None)["id"]
+
+    # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
+    istruzioni_progetto = ""
+    conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
+    if conv_dati.get("project_id"):
+        pr = storage.ottieni_progetto(user, conv_dati["project_id"])
+        istruzioni_progetto = (pr or {}).get("instructions", "") or ""
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
@@ -491,6 +709,7 @@ async def api_chat(
             video_transcript=video_transcript,
             e_sviluppatore=e_sviluppatore,
             username=user,
+            istruzioni_progetto=istruzioni_progetto,
         )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
