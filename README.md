@@ -4,9 +4,9 @@ Assistente AI personale, accessibile da un browser, per 2 account (i "programmat
 Jack instrada le domande verso modelli AI gratuiti, può fare ricerche sul web, ricorda
 le conversazioni tra una sessione e l'altra, e si può usare anche a voce.
 
-Questo è la **Fase 1** (il nucleo): chat, più modelli, ricerca web, voce, login, memoria.
-Le fasi successive (immagini, video, siti web, automazione casa/telefono/PC) si aggiungono
-sopra questa base, una alla volta.
+Oltre al nucleo (chat, più modelli, ricerca web, voce, login, memoria) Jack ora sa anche
+**generare immagini e brevi video animati**. Le fasi successive (siti web, automazione
+casa/telefono/PC) si aggiungono sopra questa base, una alla volta.
 
 ## Gestione account (i 2 sviluppatori)
 
@@ -101,6 +101,15 @@ aspetto, non è legato all'account.
   [Groq Whisper](https://console.groq.com), gratis, chiave separata), video (Jack lo
   "vede" davvero: estrae alcuni fotogrammi rappresentativi con ffmpeg e trascrive la
   traccia audio con Groq Whisper, poi analizza entrambi insieme).
+- **Generazione immagini**: chiedi "generami un'immagine di..." e Jack la crea con
+  [Pollinations](https://pollinations.ai) (gratis, nessuna chiave da configurare) e te la
+  mostra direttamente in chat.
+- **Generazione video**: chiedi "fammi un video di..." e Jack genera alcune immagini
+  della scena e le anima (con un lento effetto zoom) in un breve MP4 con ffmpeg. È
+  un'animazione di immagini, non un vero filmato con movimento realistico. Il numero di
+  fotogrammi si regola con `VIDEO_NUM_FRAME` (default 5, ~10 secondi).
+- Immagini e video generati sono visibili solo a chi ha fatto login. Con Supabase
+  restano salvati (tabella `media`); senza, si perdono al riavvio del server.
 
 ## Setup in locale
 
@@ -158,9 +167,9 @@ di build `pip install -r requirements.txt`, comando di avvio
 
 ## Roadmap
 
-- **Fase 1 (questa)**: chat multi-modello, ricerca web, voce, login, memoria ✅
-- **Fase 2**: generazione immagini, creazione siti web, generazione video (qui i servizi
-  gratuiti sono molto limitati)
+- **Fase 1**: chat multi-modello, ricerca web, voce, login, memoria ✅
+- **Fase 2**: generazione immagini ✅, generazione video (animazione di immagini) ✅,
+  creazione siti web
 - **Fase 3**: automazione casa (Home Assistant), telefono (Tasker/Scorciatoie), PC
   — tutto con permesso esplicito, mai accesso non autorizzato
 - **Fase 4**: dati finanziari in tempo reale, modulo didattico di cybersecurity
@@ -179,9 +188,10 @@ di build `pip install -r requirements.txt`, comando di avvio
   (finanza, salute, legale) le risposte vanno sempre verificate. In particolare i calcoli
   aritmetici (interessi, rate) possono avere piccoli errori di arrotondamento: usali come
   stima, non come valore esatto.
-- **Jack non genera immagini né video** (è previsto nella Fase 2 della roadmap): se glielo
-  chiedi, lo spiega e ti aiuta preparando un prompt pronto da usare su un generatore
-  esterno (DALL·E, Midjourney, Runway, ecc.).
+- **Immagini e video generati**: dipendono dal servizio gratuito Pollinations, che a
+  volte è lento o momentaneamente non disponibile (Jack riprova da solo e, se non ci
+  riesce, te lo dice). Un'immagine richiede di solito 5-20 secondi, un video circa un
+  minuto. Le immagini possono avere un piccolo logo "pollinations.ai" in un angolo.
 - Jack non accede a dispositivi, account o reti senza il permesso esplicito del
   proprietario, e non aiuta ad attaccare sistemi altrui — per design.
 - L'analisi video guarda solo alcuni fotogrammi campionati (non ogni istante) più

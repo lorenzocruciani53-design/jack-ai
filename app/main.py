@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, attachments, auth, config, email_sender, storage, users
+from . import ai_router, attachments, auth, config, email_sender, media, storage, users
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -264,6 +264,19 @@ async def api_reset_password(request: Request):
     resp = JSONResponse({"ok": True})
     resp.set_cookie(auth.COOKIE_NAME, sess_token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return resp
+
+
+@app.get("/media/{nome}")
+def serve_media(request: Request, nome: str):
+    # I media generati (immagini/video creati da Jack) sono accessibili solo da
+    # chi è loggato: non sono URL pubblici.
+    if not _require_user(request):
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    risultato = media.ottieni_media(nome)
+    if not risultato:
+        return JSONResponse({"error": "media non trovato"}, status_code=404)
+    content_type, dati = risultato
+    return Response(content=dati, media_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/api/mio-utilizzo")

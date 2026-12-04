@@ -72,3 +72,16 @@ create table if not exists memorie_utente (
 );
 
 create index if not exists memorie_utente_username_idx on memorie_utente (username, created_at);
+
+-- Media generati da Jack (immagini e brevi video) salvati in base64, così
+-- restano disponibili anche dopo un riavvio del server. Se non usi Supabase,
+-- i media vivono solo in memoria e si perdono al riavvio.
+create table if not exists media (
+  id text primary key,
+  username text not null,
+  content_type text not null,
+  dati_base64 text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists media_username_idx on media (username, created_at);

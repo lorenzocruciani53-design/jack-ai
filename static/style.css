@@ -177,6 +177,16 @@ main {
 .riga.errore { justify-content: center; }
 
 .msg { line-height: 1.55; font-size: 1em; white-space: pre-wrap; }
+.testo-msg { white-space: pre-wrap; }
+.testo-msg + .media-generato, .media-generato + .testo-msg { margin-top: 8px; }
+.media-generato {
+  display: block;
+  max-width: min(100%, 420px);
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  margin-top: 6px;
+}
 
 .riga.utente .msg {
   max-width: 85%;

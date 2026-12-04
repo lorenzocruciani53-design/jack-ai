@@ -26,3 +26,10 @@ RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "Jack <onboarding@resend
 
 DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
 HISTORY_LIMIT = int(os.environ.get("HISTORY_LIMIT", "30"))
+
+# Generazione immagini: Pollinations è gratuito e non richiede chiave.
+# Si può puntare a un altro servizio compatibile cambiando la base URL.
+POLLINATIONS_IMAGE_URL = os.environ.get("POLLINATIONS_IMAGE_URL", "https://image.pollinations.ai/prompt/")
+# Quanti fotogrammi generare per un breve video (ognuno è una richiesta di
+# immagine): più alti = video più fluido ma più lento e più richieste.
+VIDEO_NUM_FRAME = int(os.environ.get("VIDEO_NUM_FRAME", "5"))

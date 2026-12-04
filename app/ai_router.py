@@ -4,11 +4,12 @@ web (tramite function calling: è il modello stesso a decidere di cercare).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 
 import httpx
 
-from . import config, memoria, search, storage, webpage
+from . import config, immagini, media, memoria, search, storage, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -124,6 +125,44 @@ TOOLS = [
                 "type": "object",
                 "properties": {"query": {"type": "string", "description": "parola o frase da cercare"}},
                 "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_immagine",
+            "description": (
+                "Genera un'immagine a partire da una descrizione e la mostra all'utente. Usala "
+                "quando l'utente chiede di creare, generare, disegnare o immaginare un'immagine. "
+                "Scrivi la descrizione (prompt) in inglese, dettagliata (soggetto, stile, luce, "
+                "colori), perché il generatore rende meglio così."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "descrizione dettagliata dell'immagine, in inglese"}
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_video",
+            "description": (
+                "Genera un breve video animato (alcuni secondi) a partire da una descrizione e lo "
+                "mostra all'utente. È un'animazione ottenuta da immagini generate (zoom/movimento), "
+                "non un filmato reale: va bene per scene e atmosfere. Usala quando l'utente chiede "
+                "un video o un'animazione. Scrivi il prompt in inglese e dettagliato."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "descrizione dettagliata del video, in inglese"}
+                },
+                "required": ["prompt"],
             },
         },
     },
@@ -244,6 +283,12 @@ ed elenca_informazioni_salvate/dimentica_informazione, per un profilo a lungo te
 questo utente che resta anche tra conversazioni diverse (usa ricorda_informazione solo per
 cose degne di nota, non per dettagli minori); cerca_nelle_conversazioni_passate, per
 ritrovare cose dette in chat precedenti quando l'utente ci fa riferimento.
+Puoi GENERARE IMMAGINI (genera_immagine) e brevi VIDEO animati (genera_video): usali quando
+l'utente chiede di creare/disegnare un'immagine o un video. Il media viene mostrato
+automaticamente all'utente, quindi non serve che scriva link o descriva l'immagine come se
+non ci fosse: accompagnalo con una frase breve. Scrivi sempre il prompt per questi strumenti
+in inglese e dettagliato. Il video è un'animazione da immagini (zoom/movimento), non un
+filmato reale: se l'utente si aspetta movimento realistico, diglielo con onestà.
 Rispondi in italiano a meno che l'utente scriva in un'altra lingua. Sii diretto e pratico.
 Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso del
 proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
@@ -408,6 +453,7 @@ async def chat_completion(
 
     msg = data["choices"][0]["message"]
     azione_in_sospeso = None
+    media_generati: list[str] = []  # percorsi dei media creati, da aggiungere alla risposta
 
     if supporta_tool and msg.get("tool_calls"):
         messages.append(msg)
@@ -461,6 +507,26 @@ async def chat_completion(
                     else "Nessun risultato trovato nelle conversazioni passate."
                 )
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_risultati})
+            elif nome == "genera_immagine":
+                prompt_media = (argomenti.get("prompt") or user_message or "").strip()
+                try:
+                    ct, dati = await asyncio.to_thread(immagini.genera_immagine, prompt_media)
+                    percorso = media.salva_media(username or "anonimo", ct, dati)
+                    media_generati.append(percorso)
+                    esito = "Immagine generata e già mostrata all'utente."
+                except immagini.ImmagineError as exc:
+                    esito = f"Non sono riuscito a generare l'immagine: {exc}"
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
+            elif nome == "genera_video":
+                prompt_media = (argomenti.get("prompt") or user_message or "").strip()
+                try:
+                    ct, dati = await asyncio.to_thread(immagini.genera_video, prompt_media)
+                    percorso = media.salva_media(username or "anonimo", ct, dati)
+                    media_generati.append(percorso)
+                    esito = "Video generato e già mostrato all'utente."
+                except immagini.ImmagineError as exc:
+                    esito = f"Non sono riuscito a generare il video: {exc}"
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
             elif nome == "elenca_utenti" and e_sviluppatore:
                 risultato = _elenca_utenti_per_jack()
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": risultato})
@@ -498,10 +564,19 @@ async def chat_completion(
     if not content:
         if azione_in_sospeso:
             content = "Confermalo con la tua password per procedere."
+        elif media_generati:
+            # Il media è stato generato ma il modello non ha scritto una didascalia.
+            content = "Ecco qui:"
         else:
             # Anche il secondo tentativo non ha prodotto nulla: meglio una
             # risposta chiara all'utente che un errore tecnico.
             content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
+
+    # Aggiungo i media generati alla risposta come marker markdown-immagine: il
+    # frontend li mostra come <img>/<video> (decide dall'estensione del percorso).
+    for percorso in media_generati:
+        content += f"\n\n![media]({percorso})"
+
     return {"reply": content, "azione_in_sospeso": azione_in_sospeso}
 
 
@@ -596,7 +671,10 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
     }
     try:
         data = await _chiama_openrouter([istruzioni, *messaggi_recenti], MODELLO_GENERICO, tools=None)
-        titolo = data["choices"][0]["message"]["content"].strip().strip('"').strip("'").strip(".")
+        testo = data["choices"][0]["message"].get("content")
+        if not testo:
+            return ""
+        titolo = testo.strip().strip('"').strip("'").strip(".")
         return titolo[:60]
-    except AIRouterError:
+    except (AIRouterError, KeyError, IndexError):
         return ""

@@ -151,13 +151,58 @@ btnNuovaChat.addEventListener("click", nuovaConversazione);
 
 // --- Messaggi ---
 
+// Marker dei media generati da Jack: ![media](/media/<id>.<ext>)
+const RE_MEDIA = /!\[[^\]]*\]\((\/media\/[A-Za-z0-9._-]+)\)/g;
+
+function aggiungiContenutoTesto(div, testo) {
+  // Inserisce il testo mostrando come <img>/<video> i marker /media/...,
+  // e tutto il resto come testo semplice (niente HTML, per sicurezza).
+  let ultimo = 0;
+  let m;
+  RE_MEDIA.lastIndex = 0;
+  let haMedia = false;
+  while ((m = RE_MEDIA.exec(testo)) !== null) {
+    haMedia = true;
+    const prima = testo.slice(ultimo, m.index).trim();
+    if (prima) {
+      const p = document.createElement("div");
+      p.className = "testo-msg";
+      p.textContent = prima;
+      div.appendChild(p);
+    }
+    const url = m[1];
+    const estensione = url.split(".").pop().toLowerCase();
+    if (["mp4", "webm"].includes(estensione)) {
+      const v = document.createElement("video");
+      v.src = url;
+      v.controls = true;
+      v.className = "media-generato";
+      div.appendChild(v);
+    } else {
+      const img = document.createElement("img");
+      img.src = url;
+      img.className = "media-generato";
+      img.loading = "lazy";
+      div.appendChild(img);
+    }
+    ultimo = m.index + m[0].length;
+  }
+  const resto = testo.slice(ultimo).trim();
+  if (resto || !haMedia) {
+    const p = document.createElement("div");
+    p.className = "testo-msg";
+    p.textContent = haMedia ? resto : testo;
+    if (p.textContent) div.appendChild(p);
+  }
+}
+
 function aggiungiMessaggio(ruolo, testo) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
   const riga = document.createElement("div");
   riga.className = "riga " + tipo;
   const div = document.createElement("div");
   div.className = "msg";
-  div.textContent = testo;
+  aggiungiContenutoTesto(div, testo || "");
   riga.appendChild(div);
   messaggiEl.appendChild(riga);
   messaggiEl.scrollTop = messaggiEl.scrollHeight;
@@ -172,7 +217,10 @@ btnVoce.addEventListener("click", () => {
 
 function leggiAVoce(testo) {
   if (!leggiVoceAttivo || !("speechSynthesis" in window)) return;
-  const u = new SpeechSynthesisUtterance(testo);
+  // Non leggere ad alta voce i marker dei media generati.
+  const pulito = (testo || "").replace(RE_MEDIA, "").trim();
+  if (!pulito) return;
+  const u = new SpeechSynthesisUtterance(pulito);
   u.lang = "it-IT";
   window.speechSynthesis.speak(u);
 }
