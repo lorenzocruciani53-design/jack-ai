@@ -23,7 +23,14 @@
 
   <main id="messaggi"></main>
 
+  <div id="allegato-anteprima" class="allegato-anteprima" hidden>
+    📎 <span id="allegato-nome"></span>
+    <button type="button" id="btn-rimuovi-allegato">✕</button>
+  </div>
+
   <form id="form-invio">
+    <button type="button" id="btn-allega" title="Allega foto, video, audio o documento">📎</button>
+    <input type="file" id="input-file" accept="image/*,video/*,audio/*,.pdf,.txt" hidden />
     <button type="button" id="btn-mic" title="Parla">🎤</button>
     <textarea id="input-messaggio" placeholder="Scrivi a Jack..." rows="1"></textarea>
     <button type="submit">Invia</button>

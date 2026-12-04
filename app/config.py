@@ -14,6 +14,7 @@ ADMIN2_USERNAME = os.environ.get("ADMIN2_USERNAME", "")
 ADMIN2_PASSWORD_HASH = os.environ.get("ADMIN2_PASSWORD_HASH", "")
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 SITE_URL = os.environ.get("SITE_URL", "https://jack-ai.local")
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 

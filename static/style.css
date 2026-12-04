@@ -49,6 +49,24 @@ main {
 .msg.jack { align-self: flex-start; background: var(--bolla-jack); }
 .msg.errore { align-self: center; color: #ff8080; font-size: 13px; }
 
+.allegato-anteprima {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 20px;
+  background: var(--bg-alt);
+  font-size: 13px;
+  color: var(--muto);
+  border-top: 1px solid #2a2e38;
+}
+.allegato-anteprima button {
+  background: none;
+  border: none;
+  color: var(--muto);
+  cursor: pointer;
+  font-size: 13px;
+}
+
 #form-invio {
   display: flex;
   gap: 8px;
@@ -79,7 +97,7 @@ main {
   font-size: 16px;
 }
 
-#btn-mic { background: var(--bolla-jack); }
+#btn-mic, #btn-allega { background: var(--bolla-jack); }
 #btn-mic.attivo { background: #ff5b5b; }
 
 /* login */

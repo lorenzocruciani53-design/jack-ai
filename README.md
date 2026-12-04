@@ -29,6 +29,10 @@ sopra questa base, una alla volta.
   e l'altra.
 - **Voce**: Web Speech API del browser (microfono per parlare, sintesi vocale per farti
   rispondere a voce) — gratis, funziona meglio su Chrome/Edge.
+- **Allegati**: foto (capite da un modello con visione), documenti PDF/testo (il testo
+  viene letto e dato in pasto al modello), messaggi vocali allegati (trascritti con
+  [Groq Whisper](https://console.groq.com), gratis, chiave separata), video (per ora
+  Jack sa solo che è stato allegato un video, non ne analizza il contenuto).
 
 ## Setup in locale
 
@@ -47,7 +51,9 @@ Poi compila `.env`:
    nascosto e stampa l'hash da metter in `ADMIN1_PASSWORD_HASH` / `ADMIN2_PASSWORD_HASH`.
 3. **OPENROUTER_API_KEY**: registrati gratis su [openrouter.ai](https://openrouter.ai),
    sezione "Keys", crea una chiave.
-4. **SUPABASE_URL / SUPABASE_KEY** (opzionale ma consigliato per la memoria): crea un
+4. **GROQ_API_KEY** (opzionale, solo per trascrivere i messaggi vocali allegati):
+   registrati gratis su [console.groq.com](https://console.groq.com), crea una chiave.
+5. **SUPABASE_URL / SUPABASE_KEY** (opzionale ma consigliato per la memoria): crea un
    progetto gratuito su [supabase.com](https://supabase.com), nell'SQL editor esegui il
    contenuto di `schema.sql`, poi in Project Settings → API copia "Project URL" e la
    chiave `anon public`.

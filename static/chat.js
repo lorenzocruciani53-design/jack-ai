@@ -3,6 +3,11 @@ const formEl = document.getElementById("form-invio");
 const inputEl = document.getElementById("input-messaggio");
 const leggiVoceEl = document.getElementById("leggi-voce");
 const btnMic = document.getElementById("btn-mic");
+const btnAllega = document.getElementById("btn-allega");
+const inputFile = document.getElementById("input-file");
+const allegatoAnteprima = document.getElementById("allegato-anteprima");
+const allegatoNome = document.getElementById("allegato-nome");
+const btnRimuoviAllegato = document.getElementById("btn-rimuovi-allegato");
 
 function aggiungiMessaggio(ruolo, testo) {
   const div = document.createElement("div");
@@ -31,15 +36,18 @@ function leggiAVoce(testo) {
   window.speechSynthesis.speak(u);
 }
 
-async function inviaMessaggio(testo) {
-  aggiungiMessaggio("user", testo);
-  const corpo = { message: testo };
+function rimuoviAllegato() {
+  inputFile.value = "";
+  allegatoAnteprima.hidden = true;
+}
+
+async function inviaMessaggio(testo, file) {
+  aggiungiMessaggio("user", file ? `📎 ${file.name}${testo ? " — " + testo : ""}` : testo);
+  const corpo = new FormData();
+  corpo.append("message", testo);
+  if (file) corpo.append("file", file);
   try {
-    const r = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(corpo),
-    });
+    const r = await fetch("/api/chat", { method: "POST", body: corpo });
     const dati = await r.json();
     if (!r.ok) {
       aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
@@ -52,12 +60,25 @@ async function inviaMessaggio(testo) {
   }
 }
 
+btnAllega.addEventListener("click", () => inputFile.click());
+
+inputFile.addEventListener("change", () => {
+  const file = inputFile.files[0];
+  if (!file) return;
+  allegatoNome.textContent = file.name;
+  allegatoAnteprima.hidden = false;
+});
+
+btnRimuoviAllegato.addEventListener("click", rimuoviAllegato);
+
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
   const testo = inputEl.value.trim();
-  if (!testo) return;
+  const file = inputFile.files[0] || null;
+  if (!testo && !file) return;
   inputEl.value = "";
-  inviaMessaggio(testo);
+  inviaMessaggio(testo, file);
+  rimuoviAllegato();
 });
 
 inputEl.addEventListener("keydown", (e) => {

@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, auth, storage
+from . import ai_router, attachments, auth, storage
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -65,25 +65,60 @@ def api_history(request: Request):
 
 
 @app.post("/api/chat")
-async def api_chat(request: Request):
+async def api_chat(request: Request, message: str = Form(""), file: UploadFile | None = File(None)):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
 
-    body = await request.json()
-    message: str = (body.get("message") or "").strip()
-
-    if not message:
+    message = message.strip()
+    if not message and not file:
         return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
 
     history = storage.get_history(user)
+    image_data_url: str | None = None
+    testo_per_ai = message
+    nota_allegato = ""
+
+    if file is not None:
+        dati = await file.read()
+        if len(dati) > attachments.MAX_FILE_SIZE:
+            return JSONResponse({"error": "file troppo grande (max 20 MB)"}, status_code=400)
+        tipo = file.content_type or ""
+        try:
+            if tipo.startswith("image/"):
+                image_data_url = attachments.image_to_data_url(dati, tipo)
+                nota_allegato = f"[immagine allegata: {file.filename}] "
+            elif tipo.startswith("audio/"):
+                trascritto = await attachments.transcribe_audio(dati, file.filename or "audio")
+                testo_per_ai = f"{message}\n{trascritto}".strip()
+                nota_allegato = f"[vocale trascritto: {file.filename}] "
+            elif tipo == "application/pdf":
+                testo_pdf = attachments.extract_pdf_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_pdf}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo.startswith("text/"):
+                testo_file = dati.decode("utf-8", errors="ignore")
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_file[:12000]}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo.startswith("video/"):
+                testo_per_ai = (
+                    f"{message}\n\n(L'utente ha allegato un video chiamato '{file.filename}': per ora non puoi "
+                    "analizzarne il contenuto visivo. Dillo con chiarezza e aiutalo comunque in base a quello "
+                    "che scrive.)"
+                ).strip()
+                nota_allegato = f"[video allegato: {file.filename}] "
+            else:
+                testo_per_ai = f"{message}\n\n(L'utente ha allegato un file di tipo non riconosciuto: {file.filename})".strip()
+                nota_allegato = f"[file allegato: {file.filename}] "
+        except attachments.AttachmentError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
 
     try:
-        reply = await ai_router.chat_completion(history, message)
+        reply = await ai_router.chat_completion(history, testo_per_ai, image_data_url=image_data_url)
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
 
-    storage.save_message(user, "user", message)
+    storage.save_message(user, "user", f"{nota_allegato}{message}".strip() or nota_allegato.strip())
     storage.save_message(user, "assistant", reply)
 
     return {"reply": reply}

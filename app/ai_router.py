@@ -17,6 +17,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 # https://openrouter.ai/models?max_price=0
 MODELLO_CODICE = "deepseek/deepseek-chat-v3.1:free"
 MODELLO_GENERICO = "meta-llama/llama-3.3-70b-instruct:free"
+MODELLO_VISIONE = "meta-llama/llama-3.2-11b-vision-instruct:free"
 
 PAROLE_CODICE = [
     "codice", "funzione", "script", "bug", "debug", "errore di", "programma",
@@ -107,7 +108,22 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     return r.json()
 
 
-async def chat_completion(history: list[dict], user_message: str) -> str:
+async def chat_completion(history: list[dict], user_message: str, image_data_url: str | None = None) -> str:
+    if image_data_url:
+        # I modelli con visione gratuiti su OpenRouter spesso non supportano il
+        # function calling: niente ricerca web automatica su questo percorso.
+        contenuto = [
+            {"type": "text", "text": user_message or "Descrivi cosa vedi in questa immagine."},
+            {"type": "image_url", "image_url": {"url": image_data_url}},
+        ]
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history, {"role": "user", "content": contenuto}]
+        data = await _chiama_openrouter(messages, MODELLO_VISIONE, tools=None)
+        msg = data["choices"][0]["message"]
+        content = msg.get("content")
+        if not content:
+            raise AIRouterError(f"Risposta inattesa dal modello AI: {data}")
+        return content
+
     model = scegli_modello(user_message)
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history, {"role": "user", "content": user_message}]
 
