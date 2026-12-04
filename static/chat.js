@@ -1,36 +1,176 @@
 const messaggiEl = document.getElementById("messaggi");
 const formEl = document.getElementById("form-invio");
 const inputEl = document.getElementById("input-messaggio");
-const leggiVoceEl = document.getElementById("leggi-voce");
+const btnVoce = document.getElementById("btn-voce");
 const btnMic = document.getElementById("btn-mic");
 const btnAllega = document.getElementById("btn-allega");
 const inputFile = document.getElementById("input-file");
 const allegatoAnteprima = document.getElementById("allegato-anteprima");
 const allegatoNome = document.getElementById("allegato-nome");
 const btnRimuoviAllegato = document.getElementById("btn-rimuovi-allegato");
+const sidebar = document.getElementById("sidebar");
+const overlaySidebar = document.getElementById("overlay-sidebar");
+const btnMenu = document.getElementById("btn-menu");
+const btnNuovaChat = document.getElementById("btn-nuova-chat");
+const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
+
+let conversazioneAttivaId = null;
+let conversazioni = [];
+const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
+
+// --- Barra laterale ---
+
+function apriSidebar() {
+  sidebar.classList.remove("chiusa");
+  if (isMobile()) overlaySidebar.hidden = false;
+}
+function chiudiSidebar() {
+  sidebar.classList.add("chiusa");
+  overlaySidebar.hidden = true;
+}
+btnMenu.addEventListener("click", () => {
+  sidebar.classList.contains("chiusa") ? apriSidebar() : chiudiSidebar();
+});
+overlaySidebar.addEventListener("click", chiudiSidebar);
+if (isMobile()) chiudiSidebar();
+
+function renderizzaConversazioni() {
+  elencoConversazioniEl.innerHTML = "";
+  for (const conv of conversazioni) {
+    const voce = document.createElement("div");
+    voce.className = "voce-conversazione" + (conv.id === conversazioneAttivaId ? " attiva" : "");
+    voce.dataset.id = conv.id;
+
+    const titolo = document.createElement("span");
+    titolo.className = "titolo-conv";
+    titolo.textContent = conv.title;
+    voce.appendChild(titolo);
+
+    const azioni = document.createElement("div");
+    azioni.className = "azioni-conversazione";
+
+    const btnRinomina = document.createElement("button");
+    btnRinomina.type = "button";
+    btnRinomina.title = "Rinomina";
+    btnRinomina.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>';
+    btnRinomina.addEventListener("click", (e) => {
+      e.stopPropagation();
+      avviaRinomina(conv, titolo);
+    });
+
+    const btnElimina = document.createElement("button");
+    btnElimina.type = "button";
+    btnElimina.title = "Elimina";
+    btnElimina.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+    btnElimina.addEventListener("click", (e) => {
+      e.stopPropagation();
+      eliminaConversazione(conv.id);
+    });
+
+    azioni.append(btnRinomina, btnElimina);
+    voce.appendChild(azioni);
+
+    voce.addEventListener("click", () => apriConversazione(conv.id));
+    elencoConversazioniEl.appendChild(voce);
+  }
+}
+
+function avviaRinomina(conv, spanTitolo) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.value = conv.title;
+  spanTitolo.replaceWith(input);
+  input.focus();
+  input.select();
+
+  const salva = async () => {
+    const nuovoTitolo = input.value.trim();
+    if (nuovoTitolo && nuovoTitolo !== conv.title) {
+      await fetch(`/api/conversations/${conv.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: nuovoTitolo }),
+      });
+      conv.title = nuovoTitolo;
+    }
+    renderizzaConversazioni();
+  };
+  input.addEventListener("blur", salva);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+    if (e.key === "Escape") { input.value = conv.title; input.blur(); }
+  });
+}
+
+async function eliminaConversazione(convId) {
+  if (!confirm("Eliminare questa conversazione? Non si può annullare.")) return;
+  await fetch(`/api/conversations/${convId}`, { method: "DELETE" });
+  conversazioni = conversazioni.filter((c) => c.id !== convId);
+  if (conversazioneAttivaId === convId) {
+    if (conversazioni.length > 0) {
+      await apriConversazione(conversazioni[0].id);
+    } else {
+      await nuovaConversazione();
+    }
+  } else {
+    renderizzaConversazioni();
+  }
+}
+
+async function caricaElencoConversazioni() {
+  const r = await fetch("/api/conversations");
+  if (!r.ok) return;
+  const dati = await r.json();
+  conversazioni = dati.conversations || [];
+}
+
+async function apriConversazione(convId) {
+  conversazioneAttivaId = convId;
+  renderizzaConversazioni();
+  messaggiEl.innerHTML = "";
+  const r = await fetch(`/api/conversations/${convId}/messages`);
+  if (r.ok) {
+    const dati = await r.json();
+    for (const m of dati.messages) aggiungiMessaggio(m.role, m.content);
+  }
+  if (isMobile()) chiudiSidebar();
+}
+
+async function nuovaConversazione() {
+  const r = await fetch("/api/conversations", { method: "POST" });
+  const conv = await r.json();
+  conversazioni.unshift(conv);
+  conversazioneAttivaId = conv.id;
+  messaggiEl.innerHTML = "";
+  renderizzaConversazioni();
+  if (isMobile()) chiudiSidebar();
+  inputEl.focus();
+}
+btnNuovaChat.addEventListener("click", nuovaConversazione);
+
+// --- Messaggi ---
 
 function aggiungiMessaggio(ruolo, testo) {
+  const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
+  const riga = document.createElement("div");
+  riga.className = "riga " + tipo;
   const div = document.createElement("div");
-  div.className = "msg " + (ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore");
+  div.className = "msg";
   div.textContent = testo;
-  messaggiEl.appendChild(div);
+  riga.appendChild(div);
+  messaggiEl.appendChild(riga);
   messaggiEl.scrollTop = messaggiEl.scrollHeight;
   return div;
 }
 
-async function caricaStoria() {
-  const r = await fetch("/api/history");
-  if (!r.ok) return;
-  const dati = await r.json();
-  for (const m of dati.messages) {
-    if (m.role === "user" || m.role === "assistant") {
-      aggiungiMessaggio(m.role, m.content);
-    }
-  }
-}
+let leggiVoceAttivo = false;
+btnVoce.addEventListener("click", () => {
+  leggiVoceAttivo = !leggiVoceAttivo;
+  btnVoce.classList.toggle("attivo", leggiVoceAttivo);
+});
 
 function leggiAVoce(testo) {
-  if (!leggiVoceEl.checked || !("speechSynthesis" in window)) return;
+  if (!leggiVoceAttivo || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(testo);
   u.lang = "it-IT";
   window.speechSynthesis.speak(u);
@@ -45,6 +185,7 @@ async function inviaMessaggio(testo, file) {
   aggiungiMessaggio("user", file ? `📎 ${file.name}${testo ? " — " + testo : ""}` : testo);
   const corpo = new FormData();
   corpo.append("message", testo);
+  corpo.append("conversation_id", conversazioneAttivaId || "");
   if (file) corpo.append("file", file);
   try {
     const r = await fetch("/api/chat", { method: "POST", body: corpo });
@@ -52,6 +193,15 @@ async function inviaMessaggio(testo, file) {
     if (!r.ok) {
       aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
       return;
+    }
+    if (dati.conversation_id && dati.conversation_id !== conversazioneAttivaId) {
+      conversazioneAttivaId = dati.conversation_id;
+    }
+    if (dati.title) {
+      const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+      if (conv) conv.title = dati.title;
+      else conversazioni.unshift({ id: conversazioneAttivaId, title: dati.title });
+      renderizzaConversazioni();
     }
     aggiungiMessaggio("assistant", dati.reply);
     leggiAVoce(dati.reply);
@@ -125,7 +275,15 @@ if (SpeechRecognitionImpl) {
   btnMic.title = "Riconoscimento vocale non supportato da questo browser (prova Chrome/Edge)";
 }
 
-caricaStoria();
+// --- Avvio ---
+(async function avvio() {
+  await caricaElencoConversazioni();
+  if (conversazioni.length > 0) {
+    await apriConversazione(conversazioni[0].id);
+  } else {
+    await nuovaConversazione();
+  }
+})();
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/static/sw.js").catch(() => {});

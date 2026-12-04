@@ -10,6 +10,12 @@ sopra questa base, una alla volta.
 
 ## Come funziona
 
+- **Conversazioni multiple**: barra laterale (si apre/chiude con l'icona ☰) con l'elenco
+  delle chat, come ChatGPT/Claude.ai. Si possono rinominare (icona matita) ed eliminare
+  (icona cestino). Il titolo si genera da solo guardando l'argomento della conversazione:
+  subito al primo messaggio, poi si aggiorna in background solo se cambia davvero
+  argomento (non ad ogni messaggio, per non essere ridondante).
+
 - **Backend**: Python (FastAPI)
 - **Modelli AI**: [OpenRouter](https://openrouter.ai) — una sola API key gratuita dà accesso
   a diversi modelli gratuiti (Llama, DeepSeek...). **Il modello si sceglie da solo**, non
@@ -24,9 +30,10 @@ sopra questa base, una alla volta.
   una ricerca quando sembra necessaria.
 - **Login**: 2 account fissi (niente registrazione pubblica), password salvate solo come
   hash bcrypt nelle variabili d'ambiente — mai in chiaro nel codice.
-- **Memoria persistente**: [Supabase](https://supabase.com) (database Postgres gratuito).
-  Se non la configuri, l'app funziona lo stesso ma non ricorda le chat tra una sessione
-  e l'altra.
+- **Memoria persistente**: [Supabase](https://supabase.com) (database Postgres gratuito),
+  una conversazione per riga, salvata per account non per dispositivo (stessa cronologia
+  da telefono e PC). Se non configuri Supabase, l'app funziona lo stesso ma le
+  conversazioni si perdono quando il server si riavvia.
 - **Voce**: Web Speech API del browser (microfono per parlare, sintesi vocale per farti
   rispondere a voce) — gratis, funziona meglio su Chrome/Edge.
 - **Allegati**: foto (capite da un modello con visione), documenti PDF/testo (il testo

@@ -1,50 +1,201 @@
-"""Memoria persistente delle conversazioni, su Supabase (Postgres gratuito).
+"""Conversazioni multiple con memoria persistente, su Supabase (Postgres gratuito).
 
-Se SUPABASE_URL/SUPABASE_KEY non sono impostate, l'app funziona lo stesso ma
-senza ricordare le conversazioni tra una sessione e l'altra.
+Se SUPABASE_URL/SUPABASE_KEY non sono impostate, l'app funziona lo stesso con un
+backend in memoria (si perde tutto quando il processo si riavvia).
 """
 from __future__ import annotations
 
-from functools import lru_cache
+import uuid
+from datetime import datetime, timezone
 
 from . import config
 
 
-@lru_cache
-def _client():
-    if not (config.SUPABASE_URL and config.SUPABASE_KEY):
-        return None
-    from supabase import create_client
-
-    return create_client(config.SUPABASE_URL, config.SUPABASE_KEY)
+def _ora() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
-def is_enabled() -> bool:
-    return _client() is not None
+class _BackendMemoria:
+    def __init__(self):
+        self._conversazioni: dict[str, dict] = {}
+        self._messaggi: dict[str, list[dict]] = {}
+
+    def crea_conversazione(self, username: str) -> dict:
+        conv_id = str(uuid.uuid4())
+        conv = {
+            "id": conv_id, "username": username, "title": "Nuova chat",
+            "title_locked": False, "updated_at": _ora(),
+        }
+        self._conversazioni[conv_id] = conv
+        self._messaggi[conv_id] = []
+        return conv
+
+    def elenca_conversazioni(self, username: str) -> list[dict]:
+        convs = [c for c in self._conversazioni.values() if c["username"] == username]
+        convs.sort(key=lambda c: c["updated_at"], reverse=True)
+        return [{"id": c["id"], "title": c["title"], "updated_at": c["updated_at"]} for c in convs]
+
+    def ottieni_conversazione(self, username: str, conv_id: str) -> dict | None:
+        c = self._conversazioni.get(conv_id)
+        if not c or c["username"] != username:
+            return None
+        return c
+
+    def elimina_conversazione(self, username: str, conv_id: str) -> bool:
+        if not self.ottieni_conversazione(username, conv_id):
+            return False
+        del self._conversazioni[conv_id]
+        self._messaggi.pop(conv_id, None)
+        return True
+
+    def rinomina_conversazione(self, username: str, conv_id: str, titolo: str) -> bool:
+        c = self.ottieni_conversazione(username, conv_id)
+        if not c:
+            return False
+        c["title"] = titolo
+        c["title_locked"] = True
+        c["updated_at"] = _ora()
+        return True
+
+    def aggiorna_titolo_automatico(self, conv_id: str, nuovo_titolo: str) -> None:
+        c = self._conversazioni.get(conv_id)
+        if not c or c["title_locked"] or not nuovo_titolo:
+            return
+        if nuovo_titolo.strip() and nuovo_titolo.strip() != c["title"]:
+            c["title"] = nuovo_titolo.strip()[:60]
+
+    def messaggi(self, conv_id: str, limit: int | None = None) -> list[dict]:
+        msgs = self._messaggi.get(conv_id, [])
+        if limit:
+            msgs = msgs[-limit:]
+        return [{"role": m["role"], "content": m["content"]} for m in msgs]
+
+    def salva_messaggio(self, conv_id: str, role: str, content: str) -> None:
+        self._messaggi.setdefault(conv_id, []).append({"role": role, "content": content})
+        if conv_id in self._conversazioni:
+            self._conversazioni[conv_id]["updated_at"] = _ora()
 
 
-def save_message(username: str, role: str, content: str) -> None:
-    client = _client()
-    if client is None:
-        return
-    client.table("messages").insert(
-        {"username": username, "role": role, "content": content}
-    ).execute()
+class _BackendSupabase:
+    def __init__(self, client):
+        self.client = client
+
+    def crea_conversazione(self, username: str) -> dict:
+        resp = self.client.table("conversations").insert({"username": username, "title": "Nuova chat"}).execute()
+        return resp.data[0]
+
+    def elenca_conversazioni(self, username: str) -> list[dict]:
+        resp = (
+            self.client.table("conversations")
+            .select("id, title, updated_at")
+            .eq("username", username)
+            .order("updated_at", desc=True)
+            .execute()
+        )
+        return resp.data or []
+
+    def ottieni_conversazione(self, username: str, conv_id: str) -> dict | None:
+        try:
+            resp = (
+                self.client.table("conversations")
+                .select("*")
+                .eq("id", conv_id)
+                .eq("username", username)
+                .limit(1)
+                .execute()
+            )
+        except Exception:
+            return None
+        righe = resp.data or []
+        return righe[0] if righe else None
+
+    def elimina_conversazione(self, username: str, conv_id: str) -> bool:
+        if not self.ottieni_conversazione(username, conv_id):
+            return False
+        self.client.table("conversations").delete().eq("id", conv_id).execute()
+        return True
+
+    def rinomina_conversazione(self, username: str, conv_id: str, titolo: str) -> bool:
+        if not self.ottieni_conversazione(username, conv_id):
+            return False
+        self.client.table("conversations").update({"title": titolo, "title_locked": True}).eq("id", conv_id).execute()
+        return True
+
+    def aggiorna_titolo_automatico(self, conv_id: str, nuovo_titolo: str) -> None:
+        if not nuovo_titolo or not nuovo_titolo.strip():
+            return
+        resp = self.client.table("conversations").select("title, title_locked").eq("id", conv_id).limit(1).execute()
+        righe = resp.data or []
+        if not righe or righe[0]["title_locked"]:
+            return
+        if nuovo_titolo.strip() != righe[0]["title"]:
+            self.client.table("conversations").update({"title": nuovo_titolo.strip()[:60]}).eq("id", conv_id).execute()
+
+    def messaggi(self, conv_id: str, limit: int | None = None) -> list[dict]:
+        resp = (
+            self.client.table("messages")
+            .select("role, content, created_at")
+            .eq("conversation_id", conv_id)
+            .order("created_at")
+            .execute()
+        )
+        righe = resp.data or []
+        if limit:
+            righe = righe[-limit:]
+        return [{"role": r["role"], "content": r["content"]} for r in righe]
+
+    def salva_messaggio(self, conv_id: str, role: str, content: str) -> None:
+        self.client.table("messages").insert({"conversation_id": conv_id, "role": role, "content": content}).execute()
+        self.client.table("conversations").update({"updated_at": _ora()}).eq("id", conv_id).execute()
 
 
-def get_history(username: str, limit: int | None = None) -> list[dict]:
-    client = _client()
-    if client is None:
-        return []
-    limit = limit or config.HISTORY_LIMIT
-    resp = (
-        client.table("messages")
-        .select("role, content, created_at")
-        .eq("username", username)
-        .order("created_at", desc=True)
-        .limit(limit)
-        .execute()
-    )
-    rows = list(resp.data or [])
-    rows.reverse()
-    return [{"role": r["role"], "content": r["content"]} for r in rows]
+_backend = None
+
+
+def _ottieni_backend():
+    global _backend
+    if _backend is not None:
+        return _backend
+    if config.SUPABASE_URL and config.SUPABASE_KEY:
+        from supabase import create_client
+
+        _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
+    else:
+        _backend = _BackendMemoria()
+    return _backend
+
+
+def is_persistente() -> bool:
+    return bool(config.SUPABASE_URL and config.SUPABASE_KEY)
+
+
+def crea_conversazione(username: str) -> dict:
+    return _ottieni_backend().crea_conversazione(username)
+
+
+def elenca_conversazioni(username: str) -> list[dict]:
+    return _ottieni_backend().elenca_conversazioni(username)
+
+
+def ottieni_conversazione(username: str, conv_id: str) -> dict | None:
+    return _ottieni_backend().ottieni_conversazione(username, conv_id)
+
+
+def elimina_conversazione(username: str, conv_id: str) -> bool:
+    return _ottieni_backend().elimina_conversazione(username, conv_id)
+
+
+def rinomina_conversazione(username: str, conv_id: str, titolo: str) -> bool:
+    return _ottieni_backend().rinomina_conversazione(username, conv_id, titolo)
+
+
+def aggiorna_titolo_automatico(conv_id: str, nuovo_titolo: str) -> None:
+    _ottieni_backend().aggiorna_titolo_automatico(conv_id, nuovo_titolo)
+
+
+def messaggi(conv_id: str, limit: int | None = None) -> list[dict]:
+    return _ottieni_backend().messaggi(conv_id, limit=limit or config.HISTORY_LIMIT)
+
+
+def salva_messaggio(conv_id: str, role: str, content: str) -> None:
+    _ottieni_backend().salva_messaggio(conv_id, role, content)

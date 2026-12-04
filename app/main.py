@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -56,16 +56,71 @@ def chat_page(request: Request):
     return FileResponse(STATIC / "chat.html")
 
 
-@app.get("/api/history")
-def api_history(request: Request):
+@app.get("/api/conversations")
+def api_list_conversations(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"messages": storage.get_history(user), "memoria_attiva": storage.is_enabled()}
+    return {"conversations": storage.elenca_conversazioni(user), "memoria_persistente": storage.is_persistente()}
+
+
+@app.post("/api/conversations")
+def api_create_conversation(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    conv = storage.crea_conversazione(user)
+    return {"id": conv["id"], "title": conv["title"]}
+
+
+@app.get("/api/conversations/{conv_id}/messages")
+def api_conversation_messages(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    return {"messages": storage.messaggi(conv_id)}
+
+
+@app.patch("/api/conversations/{conv_id}")
+async def api_rename_conversation(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    titolo = (body.get("title") or "").strip()
+    if not titolo:
+        return JSONResponse({"error": "titolo vuoto"}, status_code=400)
+    if not storage.rinomina_conversazione(user, conv_id, titolo[:60]):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    return {"ok": True}
+
+
+@app.delete("/api/conversations/{conv_id}")
+def api_delete_conversation(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.elimina_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    return {"ok": True}
+
+
+async def _genera_e_salva_titolo(conv_id: str, history_per_titolo: list[dict]) -> str:
+    titolo = await ai_router.genera_titolo(history_per_titolo)
+    storage.aggiorna_titolo_automatico(conv_id, titolo)
+    return titolo
 
 
 @app.post("/api/chat")
-async def api_chat(request: Request, message: str = Form(""), file: UploadFile | None = File(None)):
+async def api_chat(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    conversation_id: str = Form(""),
+    message: str = Form(""),
+    file: UploadFile | None = File(None),
+):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -74,7 +129,16 @@ async def api_chat(request: Request, message: str = Form(""), file: UploadFile |
     if not message and not file:
         return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
 
-    history = storage.get_history(user)
+    if conversation_id:
+        if not storage.ottieni_conversazione(user, conversation_id):
+            return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+        conv_id = conversation_id
+    else:
+        conv_id = storage.crea_conversazione(user)["id"]
+
+    history = storage.messaggi(conv_id)
+    e_primo_messaggio = len(history) == 0
+
     image_data_url: str | None = None
     testo_per_ai = message
     nota_allegato = ""
@@ -118,7 +182,21 @@ async def api_chat(request: Request, message: str = Form(""), file: UploadFile |
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
 
-    storage.save_message(user, "user", f"{nota_allegato}{message}".strip() or nota_allegato.strip())
-    storage.save_message(user, "assistant", reply)
+    messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+    storage.salva_messaggio(conv_id, "assistant", reply)
 
-    return {"reply": reply}
+    titolo_aggiornato = None
+    scambio = [{"role": "user", "content": messaggio_utente_salvato}, {"role": "assistant", "content": reply}]
+    if e_primo_messaggio:
+        # Sul primo scambio generiamo il titolo subito, così appare immediatamente in barra laterale.
+        titolo_aggiornato = await _genera_e_salva_titolo(conv_id, scambio)
+    else:
+        # Sui messaggi successivi lo rigeneriamo in background (non deve rallentare la risposta);
+        # aggiorna_titolo_automatico non lo cambia se il nuovo titolo non è diverso da quello attuale.
+        background_tasks.add_task(_genera_e_salva_titolo, conv_id, history[-4:] + scambio)
+
+    risposta = {"reply": reply, "conversation_id": conv_id}
+    if titolo_aggiornato:
+        risposta["title"] = titolo_aggiornato
+    return risposta

@@ -159,3 +159,22 @@ async def chat_completion(history: list[dict], user_message: str, image_data_url
     if not content:
         raise AIRouterError(f"Risposta inattesa dal modello AI: {data}")
     return content
+
+
+async def genera_titolo(messaggi_recenti: list[dict]) -> str:
+    """Genera un titolo breve per la conversazione, guardando gli ultimi scambi.
+    Ritorna '' se non riesce (va bene, significa che il titolo non cambia)."""
+    istruzioni = {
+        "role": "system",
+        "content": (
+            "Genera un titolo brevissimo (massimo 5 parole, niente virgolette, niente "
+            "punto finale) che riassuma l'argomento principale di questa conversazione, "
+            "in italiano. Rispondi SOLO con il titolo, nient'altro."
+        ),
+    }
+    try:
+        data = await _chiama_openrouter([istruzioni, *messaggi_recenti], MODELLO_GENERICO, tools=None)
+        titolo = data["choices"][0]["message"]["content"].strip().strip('"').strip("'").strip(".")
+        return titolo[:60]
+    except AIRouterError:
+        return ""
