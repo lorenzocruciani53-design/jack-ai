@@ -480,6 +480,15 @@ a.icona-azione { text-decoration: none; }
   font-family: inherit;
 }
 .login-box button:hover { background: var(--accento-hover); }
+.link-password-dimenticata {
+  text-align: center;
+  color: var(--muto);
+  font-size: 0.82em;
+  text-decoration: none;
+  margin-top: 2px;
+}
+.link-password-dimenticata:hover { color: var(--accento); }
+.esito-dimenticata { font-size: 0.85em; color: var(--muto); margin: -4px 0 0; text-align: center; }
 
 /* --- Pagina gestione account (/admin) --- */
 .pagina-admin .area-principale { max-width: none; }
@@ -585,4 +594,6 @@ a.icona-azione { text-decoration: none; }
 .pannello-conferma-azioni .btn-annulla { background: none; color: var(--muto); }
 .pannello-conferma-azioni .btn-confermo { background: var(--accento); color: white; }
 .pannello-conferma-azioni .btn-confermo:hover { background: var(--accento-hover); }
+
+.utilizzo-oggi { font-size: 0.85em; color: var(--muto); margin: 0 0 10px; }
 .errore { color: #b24b3c; font-size: 0.85em; text-align: center; margin: 0; }

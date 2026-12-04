@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -8,13 +9,22 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, attachments, auth, config, storage, users
+from . import ai_router, attachments, auth, config, email_sender, storage, users
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 
 app = FastAPI(title="Jack")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.on_event("startup")
+def _semina_sviluppatori() -> None:
+    """Crea i 2 account sviluppatori nel database se non esistono già (prima volta
+    che l'app parte). Da quel momento in poi il database ha l'ultima parola: queste
+    variabili d'ambiente servono solo come punto di partenza/recupero."""
+    users.semina_sviluppatore(config.ADMIN1_USERNAME, config.ADMIN1_PASSWORD_HASH)
+    users.semina_sviluppatore(config.ADMIN2_USERNAME, config.ADMIN2_PASSWORD_HASH)
 
 # Azioni di gestione account decise da Jack in chat, in attesa che lo sviluppatore
 # riconfermi la sua password (vedi /api/chat e /api/conferma-azione). In memoria:
@@ -87,7 +97,7 @@ def apri_invito(token: str):
             status_code=404,
         )
     sess_token = auth.create_session_token(username, "utente")
-    resp = RedirectResponse("/chat?nuovo=1", status_code=303)
+    resp = RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, sess_token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return resp
 
@@ -114,6 +124,11 @@ def admin_page(request: Request):
     return FileResponse(STATIC / "admin.html")
 
 
+def _target_e_sviluppatore(username: str) -> bool:
+    utente = users.ottieni_utente(username)
+    return bool(utente and users.e_sviluppatore(utente))
+
+
 @app.get("/api/admin/utenti")
 def api_admin_lista_utenti(request: Request):
     if not _require_sviluppatore(request):
@@ -125,6 +140,8 @@ def api_admin_lista_utenti(request: Request):
 async def api_admin_blocca(request: Request, username: str):
     if not _require_sviluppatore(request):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non puoi bloccare un account sviluppatore"}, status_code=403)
     body = await request.json() if await request.body() else {}
     durata_ore = body.get("durata_ore") or 0
     fino = datetime.now(timezone.utc) + timedelta(hours=int(durata_ore)) if durata_ore else None
@@ -146,6 +163,8 @@ def api_admin_sblocca(request: Request, username: str):
 def api_admin_nuovo_invito(request: Request, username: str):
     if not _require_sviluppatore(request):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non applicabile a un account sviluppatore"}, status_code=403)
     token = users.genera_invito(username)
     if not token:
         return JSONResponse({"error": "utente non trovato"}, status_code=404)
@@ -156,6 +175,8 @@ def api_admin_nuovo_invito(request: Request, username: str):
 async def api_admin_limite(request: Request, username: str):
     if not _require_sviluppatore(request):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non puoi limitare un account sviluppatore"}, status_code=403)
     body = await request.json()
     limite = body.get("limite_messaggi_giorno")
     limite = None if not limite else int(limite)
@@ -168,6 +189,8 @@ async def api_admin_limite(request: Request, username: str):
 def api_admin_elimina(request: Request, username: str):
     if not _require_sviluppatore(request):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non puoi eliminare un account sviluppatore"}, status_code=403)
     if not users.elimina_utente(username):
         return JSONResponse({"error": "utente non trovato"}, status_code=404)
     return {"ok": True}
@@ -178,14 +201,83 @@ async def api_imposta_password(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if auth.get_current_role(request) != "utente":
-        return JSONResponse({"error": "non applicabile a questo account"}, status_code=400)
     body = await request.json()
     password = (body.get("password") or "").strip()
     if len(password) < 4:
         return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
     users.imposta_password(user, password)
     return {"ok": True}
+
+
+@app.post("/api/mia-email")
+async def api_mia_email(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    email = (body.get("email") or "").strip()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return JSONResponse({"error": "indirizzo email non valido"}, status_code=400)
+    users.imposta_email(user, email)
+    return {"ok": True}
+
+
+@app.get("/password-dimenticata", response_class=HTMLResponse)
+def pagina_password_dimenticata():
+    return FileResponse(STATIC / "password-dimenticata.html")
+
+
+@app.post("/api/password-dimenticata")
+async def api_password_dimenticata(request: Request):
+    body = await request.json()
+    email = (body.get("email") or "").strip()
+    messaggio_generico = "Se l'indirizzo è collegato a un account, riceverai un'email con le istruzioni."
+    utente = users.trova_da_email(email) if email else None
+    if utente:
+        token = users.genera_reset(utente["username"])
+        link = f"{config.SITE_URL}/reset-password/{token}"
+        try:
+            await email_sender.invia_email_reset(email, link)
+        except email_sender.EmailError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=503)
+    return {"ok": True, "messaggio": messaggio_generico}
+
+
+@app.get("/reset-password/{token}", response_class=HTMLResponse)
+def pagina_reset_password(token: str):
+    return FileResponse(STATIC / "reset-password.html")
+
+
+@app.post("/api/reset-password")
+async def api_reset_password(request: Request):
+    body = await request.json()
+    token = body.get("token", "")
+    password = (body.get("password") or "").strip()
+    if len(password) < 4:
+        return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
+    username = users.consuma_reset(token)
+    if not username:
+        return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)
+    users.imposta_password(username, password)
+    utente = users.ottieni_utente(username)
+    sess_token = auth.create_session_token(username, utente["ruolo"])
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(auth.COOKIE_NAME, sess_token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/api/mio-utilizzo")
+def api_mio_utilizzo(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    profilo = users.ottieni_utente(user) or {}
+    return {
+        "secondi_oggi": storage.tempo_utilizzo_oggi(user),
+        "messaggi_oggi": storage.conta_messaggi_oggi(user),
+        "limite_messaggi_giorno": profilo.get("limite_messaggi_giorno"),
+        "email": profilo.get("email"),
+    }
 
 
 @app.post("/api/conferma-azione")
@@ -216,7 +308,13 @@ def api_whoami(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"username": user, "ruolo": auth.get_current_role(request)}
+    profilo = users.ottieni_utente(user) or {}
+    return {
+        "username": user,
+        "ruolo": auth.get_current_role(request),
+        "deve_cambiare_password": profilo.get("deve_cambiare_password", False),
+        "email": profilo.get("email"),
+    }
 
 
 @app.get("/api/conversations")
@@ -354,17 +452,19 @@ async def api_chat(
         except attachments.AttachmentError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
+    inizio = time.perf_counter()
     try:
         esito = await ai_router.chat_completion(
             history, testo_per_ai, image_data_url=image_data_url, e_sviluppatore=e_sviluppatore
         )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
+    durata = time.perf_counter() - inizio
 
     reply = esito["reply"]
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
     storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
-    storage.salva_messaggio(conv_id, "assistant", reply)
+    storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata)
 
     risposta = {"reply": reply, "conversation_id": conv_id}
 

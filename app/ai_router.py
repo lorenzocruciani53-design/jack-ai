@@ -340,6 +340,8 @@ async def esegui_azione_admin(tool: str, argomenti: dict, creato_da: str) -> str
     utente = users_mod.ottieni_utente(username)
     if not utente:
         return f"Non trovo nessun account con username '{username}'."
+    if users_mod.e_sviluppatore(utente):
+        return "Non puoi bloccare, eliminare o limitare un account sviluppatore."
 
     if tool == "blocca_account_utente":
         durata_ore = argomenti.get("durata_ore") or 0

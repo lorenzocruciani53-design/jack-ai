@@ -81,6 +81,16 @@
       </div>
       <div class="pannello-corpo">
         <section class="sezione-aspetto">
+          <h3>Il tuo account</h3>
+          <p id="utilizzo-oggi" class="utilizzo-oggi">—</p>
+          <div class="riga-controllo">
+            <span>Email di recupero</span>
+            <input type="email" id="account-email" placeholder="non impostata" />
+          </div>
+          <button type="button" id="btn-salva-email" class="btn-ripristina">Salva email</button>
+          <p class="errore-conferma" id="account-email-errore" hidden></p>
+        </section>
+        <section class="sezione-aspetto">
           <h3>Temi pronti</h3>
           <div class="temi-preset" id="temi-preset"></div>
         </section>
@@ -145,12 +155,24 @@
   <div id="overlay-nuova-password" class="overlay-conferma" hidden>
     <div class="pannello-conferma">
       <h3>Benvenuto</h3>
-      <p>Scegli una password per poter accedere anche in futuro senza il link di invito.</p>
+      <p>Hai una password provvisoria: impostane una nuova per continuare (obbligatorio solo la prima volta).</p>
       <input type="password" id="nuova-password" placeholder="Nuova password (minimo 4 caratteri)" autocomplete="new-password" />
       <p class="errore-conferma" id="nuova-password-errore" hidden></p>
       <div class="pannello-conferma-azioni">
-        <button type="button" id="btn-nuova-password-dopo" class="btn-annulla">Più tardi</button>
-        <button type="button" id="btn-nuova-password-ok" class="btn-confermo">Salva</button>
+        <button type="button" id="btn-nuova-password-ok" class="btn-confermo">Salva e continua</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay-email" class="overlay-conferma" hidden>
+    <div class="pannello-conferma">
+      <h3>Email di recupero</h3>
+      <p>Se un giorno dimentichi la password, ti servirà per reimpostarla. Puoi farlo anche più tardi dal pannello Aspetto.</p>
+      <input type="email" id="input-email-recupero" placeholder="La tua email" autocomplete="email" />
+      <p class="errore-conferma" id="email-recupero-errore" hidden></p>
+      <div class="pannello-conferma-azioni">
+        <button type="button" id="btn-email-dopo" class="btn-annulla">Più tardi</button>
+        <button type="button" id="btn-email-ok" class="btn-confermo">Salva</button>
       </div>
     </div>
   </div>

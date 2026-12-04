@@ -21,10 +21,28 @@ sola volta).
 
 Lo stesso vale per bloccare un account (a tempo, es. "per 24 ore", oppure per sempre),
 sbloccarlo, eliminarlo o cambiare il limite di messaggi al giorno (di default 40,
-in stile "piano gratuito": nessun sistema di pagamento). C'è anche una pagina dedicata
+in stile "piano gratuito": nessun sistema di pagamento). Un account sviluppatore non
+può mai essere bloccato, limitato o eliminato da un altro. C'è anche una pagina dedicata
 **"/admin"** (visibile solo ai 2 sviluppatori, link vicino al logout) con l'elenco di
-tutti gli account creati e pulsanti rapidi per le stesse azioni, comoda per una
-visione d'insieme senza passare dalla chat.
+tutti gli account creati (non gli sviluppatori) e pulsanti rapidi per le stesse azioni,
+comoda per una visione d'insieme senza passare dalla chat.
+
+**Tutti gli account** (i 2 sviluppatori compresi) hanno una password provvisoria alla
+creazione: al primo accesso riuscito, Jack chiede di sceglierne una nuova (obbligatorio,
+solo quella prima volta) e poi, una volta sola, di collegare un indirizzo email di
+recupero (questo passaggio si può rimandare, e si trova comunque in qualsiasi momento
+nel pannello "Aspetto" insieme a quanto tempo hai usato Jack oggi). Chi dimentica la
+password clicca "Password dimenticata?" nella pagina di accesso: se l'account ha
+un'email collegata, riceve un link via email (valido un'ora, un solo utilizzo) per
+sceglierne una nuova. L'invio usa [Resend](https://resend.com) (gratis fino a 100
+email/giorno): senza la chiave `RESEND_API_KEY`, questa funzione risponde con un
+messaggio che lo spiega invece di bloccarsi, il resto dell'app funziona lo stesso.
+
+I 2 account sviluppatori nascono dalle variabili d'ambiente `ADMIN1/2_*` solo la
+primissima volta che l'app parte (se non esistono già nel database): da lì in poi è il
+database ad avere l'ultima parola sulla loro password, cambiata al primo accesso come
+per chiunque altro. Quelle variabili restano utili solo per "recuperare" un account
+sviluppatore se venisse eliminato per sbaglio da un redeploy del database.
 
 ## Aspetto
 
@@ -57,8 +75,11 @@ aspetto, non è legato all'account.
   recenti. Se il modello scelto in quel momento non supporta il function calling, c'è un
   controllo di riserva a parole chiave (`_serve_probabilmente_ricerca`) che fa comunque
   una ricerca quando sembra necessaria.
-- **Login**: 2 account fissi (niente registrazione pubblica), password salvate solo come
-  hash bcrypt nelle variabili d'ambiente — mai in chiaro nel codice.
+- **Login**: niente registrazione pubblica, solo account creati dai 2 sviluppatori (vedi
+  sopra "Gestione account"). Password salvate solo come hash bcrypt nel database (mai in
+  chiaro).
+- **Recupero password**: [Resend](https://resend.com) (gratis fino a 100 email/giorno),
+  per il link di reset quando qualcuno ha collegato un'email e dimentica la password.
 - **Memoria persistente**: [Supabase](https://supabase.com) (database Postgres gratuito),
   una conversazione per riga, salvata per account non per dispositivo (stessa cronologia
   da telefono e PC). Se non configuri Supabase, l'app funziona lo stesso ma le
@@ -89,10 +110,13 @@ Poi compila `.env`:
    sezione "Keys", crea una chiave.
 4. **GROQ_API_KEY** (opzionale, solo per trascrivere i messaggi vocali allegati):
    registrati gratis su [console.groq.com](https://console.groq.com), crea una chiave.
-5. **SUPABASE_URL / SUPABASE_KEY** (opzionale ma consigliato per la memoria): crea un
-   progetto gratuito su [supabase.com](https://supabase.com), nell'SQL editor esegui il
-   contenuto di `schema.sql`, poi in Project Settings → API copia "Project URL" e la
-   chiave `anon public`.
+5. **SUPABASE_URL / SUPABASE_KEY** (opzionale ma consigliato per la memoria, e necessario
+   perché gli account creati sopravvivano a un riavvio): crea un progetto gratuito su
+   [supabase.com](https://supabase.com), nell'SQL editor esegui il contenuto di
+   `schema.sql`, poi in Project Settings → API copia "Project URL" e la chiave
+   `anon public`.
+6. **RESEND_API_KEY** (opzionale, solo per il recupero password via email): registrati
+   gratis su [resend.com](https://resend.com), crea una API key.
 
 Avvio:
 

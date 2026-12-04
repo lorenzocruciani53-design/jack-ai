@@ -75,8 +75,10 @@ class _BackendMemoria:
             msgs = msgs[-limit:]
         return [{"role": m["role"], "content": m["content"]} for m in msgs]
 
-    def salva_messaggio(self, conv_id: str, role: str, content: str) -> None:
-        self._messaggi.setdefault(conv_id, []).append({"role": role, "content": content, "created_at": _ora()})
+    def salva_messaggio(self, conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
+        self._messaggi.setdefault(conv_id, []).append(
+            {"role": role, "content": content, "created_at": _ora(), "durata_secondi": durata_secondi}
+        )
         if conv_id in self._conversazioni:
             self._conversazioni[conv_id]["updated_at"] = _ora()
 
@@ -88,6 +90,16 @@ class _BackendMemoria:
             for m in self._messaggi.get(conv_id, []):
                 if m["role"] == "user" and m["created_at"] >= inizio:
                     totale += 1
+        return totale
+
+    def tempo_utilizzo_oggi(self, username: str) -> float:
+        inizio = _inizio_giornata()
+        conv_ids = {c["id"] for c in self._conversazioni.values() if c["username"] == username}
+        totale = 0.0
+        for conv_id in conv_ids:
+            for m in self._messaggi.get(conv_id, []):
+                if m["role"] == "assistant" and m["created_at"] >= inizio and m.get("durata_secondi"):
+                    totale += m["durata_secondi"]
         return totale
 
 
@@ -159,13 +171,19 @@ class _BackendSupabase:
             righe = righe[-limit:]
         return [{"role": r["role"], "content": r["content"]} for r in righe]
 
-    def salva_messaggio(self, conv_id: str, role: str, content: str) -> None:
-        self.client.table("messages").insert({"conversation_id": conv_id, "role": role, "content": content}).execute()
+    def salva_messaggio(self, conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
+        riga = {"conversation_id": conv_id, "role": role, "content": content}
+        if durata_secondi is not None:
+            riga["durata_secondi"] = durata_secondi
+        self.client.table("messages").insert(riga).execute()
         self.client.table("conversations").update({"updated_at": _ora()}).eq("id", conv_id).execute()
 
-    def conta_messaggi_oggi(self, username: str) -> int:
+    def _conv_ids(self, username: str) -> list[str]:
         resp = self.client.table("conversations").select("id").eq("username", username).execute()
-        conv_ids = [c["id"] for c in (resp.data or [])]
+        return [c["id"] for c in (resp.data or [])]
+
+    def conta_messaggi_oggi(self, username: str) -> int:
+        conv_ids = self._conv_ids(username)
         if not conv_ids:
             return 0
         resp = (
@@ -177,6 +195,20 @@ class _BackendSupabase:
             .execute()
         )
         return resp.count or 0
+
+    def tempo_utilizzo_oggi(self, username: str) -> float:
+        conv_ids = self._conv_ids(username)
+        if not conv_ids:
+            return 0.0
+        resp = (
+            self.client.table("messages")
+            .select("durata_secondi")
+            .in_("conversation_id", conv_ids)
+            .eq("role", "assistant")
+            .gte("created_at", _inizio_giornata())
+            .execute()
+        )
+        return sum(r["durata_secondi"] or 0 for r in (resp.data or []))
 
 
 _backend = None
@@ -227,9 +259,13 @@ def messaggi(conv_id: str, limit: int | None = None) -> list[dict]:
     return _ottieni_backend().messaggi(conv_id, limit=limit or config.HISTORY_LIMIT)
 
 
-def salva_messaggio(conv_id: str, role: str, content: str) -> None:
-    _ottieni_backend().salva_messaggio(conv_id, role, content)
+def salva_messaggio(conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
+    _ottieni_backend().salva_messaggio(conv_id, role, content, durata_secondi=durata_secondi)
 
 
 def conta_messaggi_oggi(username: str) -> int:
     return _ottieni_backend().conta_messaggi_oggi(username)
+
+
+def tempo_utilizzo_oggi(username: str) -> float:
+    return _ottieni_backend().tempo_utilizzo_oggi(username)

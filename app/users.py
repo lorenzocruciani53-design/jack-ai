@@ -1,9 +1,10 @@
-"""Account creati dai 2 sviluppatori per altre persone: stato (attivo/bloccato,
-anche a tempo), limite di messaggi al giorno, link di invito per il primo accesso.
+"""Tutti gli account: i 2 sviluppatori (ruolo 'sviluppatore', seminati all'avvio
+dalle variabili d'ambiente ADMIN1/2_*, vedi semina_sviluppatore) e le persone che loro
+creano (ruolo 'utente'). Stato (attivo/bloccato, anche a tempo), limite di messaggi al
+giorno, link di invito per il primo accesso, email di recupero e reset password.
 
-I 2 sviluppatori restano quelli fissi in config.py (ADMIN1/2_*): non sono in questa
-tabella e non hanno mai limiti o blocchi. Stesso pattern a doppio backend di
-storage.py: Supabase se configurato, altrimenti un dizionario in memoria.
+Stesso pattern a doppio backend di storage.py: Supabase se configurato, altrimenti un
+dizionario in memoria.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import bcrypt
 from . import config
 
 INVITO_VALIDO_GIORNI = 7
+RESET_VALIDO_ORE = 1
 LIMITE_MESSAGGI_DEFAULT = 40
 
 
@@ -38,6 +40,14 @@ def _hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
+def e_sviluppatore(u: dict) -> bool:
+    return u.get("ruolo") == "sviluppatore"
+
+
+def e_bloccato(u: dict) -> bool:
+    return u["stato"] == "bloccato"
+
+
 class _BackendMemoria:
     def __init__(self):
         self._utenti: dict[str, dict] = {}
@@ -48,24 +58,39 @@ class _BackendMemoria:
             u["bloccato_fino"] = None
         return u
 
-    def crea_utente(self, username: str, creato_da: str, limite_messaggi_giorno: int | None) -> dict:
+    def _nuovo_utente(self, username, creato_da, limite_messaggi_giorno, ruolo, password_hash, deve_cambiare):
         u = {
             "username": username,
-            "password_hash": None,
-            "password_impostata": False,
+            "password_hash": password_hash,
+            "deve_cambiare_password": deve_cambiare,
+            "ruolo": ruolo,
+            "email": None,
             "stato": "attivo",
             "bloccato_fino": None,
             "limite_messaggi_giorno": limite_messaggi_giorno,
             "creato_da": creato_da,
             "invito_token": None,
             "invito_scade": None,
+            "reset_token": None,
+            "reset_scade": None,
             "created_at": _ora_iso(),
         }
         self._utenti[username] = u
         return dict(u)
 
-    def elenca_utenti(self) -> list[dict]:
-        return [dict(self._sblocca_se_scaduto(u)) for u in self._utenti.values()]
+    def crea_utente(self, username: str, creato_da: str, limite_messaggi_giorno: int | None) -> dict:
+        return self._nuovo_utente(username, creato_da, limite_messaggi_giorno, "utente", None, True)
+
+    def semina_sviluppatore(self, username: str, password_hash: str) -> None:
+        if username not in self._utenti:
+            self._nuovo_utente(username, "sistema", None, "sviluppatore", password_hash, True)
+
+    def elenca_utenti(self, include_sviluppatori: bool) -> list[dict]:
+        return [
+            dict(self._sblocca_se_scaduto(u))
+            for u in self._utenti.values()
+            if include_sviluppatori or u["ruolo"] != "sviluppatore"
+        ]
 
     def ottieni_utente(self, username: str) -> dict | None:
         u = self._utenti.get(username)
@@ -76,6 +101,12 @@ class _BackendMemoria:
     def ottieni_da_invito(self, token: str) -> dict | None:
         for u in self._utenti.values():
             if u["invito_token"] == token:
+                return dict(u)
+        return None
+
+    def trova_da_email(self, email: str) -> dict | None:
+        for u in self._utenti.values():
+            if u["email"] and u["email"].lower() == email.lower():
                 return dict(u)
         return None
 
@@ -105,6 +136,13 @@ class _BackendMemoria:
         u["limite_messaggi_giorno"] = limite
         return True
 
+    def imposta_email(self, username: str, email: str) -> bool:
+        u = self._utenti.get(username)
+        if not u:
+            return False
+        u["email"] = email
+        return True
+
     def genera_invito(self, username: str) -> str | None:
         u = self._utenti.get(username)
         if not u:
@@ -124,12 +162,31 @@ class _BackendMemoria:
                 return u["username"]
         return None
 
+    def genera_reset(self, username: str) -> str | None:
+        u = self._utenti.get(username)
+        if not u:
+            return None
+        token = secrets.token_urlsafe(24)
+        u["reset_token"] = token
+        u["reset_scade"] = (_ora() + timedelta(hours=RESET_VALIDO_ORE)).isoformat()
+        return token
+
+    def consuma_reset(self, token: str) -> str | None:
+        for u in self._utenti.values():
+            if u["reset_token"] == token:
+                if _parse(u["reset_scade"]) <= _ora():
+                    return None
+                u["reset_token"] = None
+                u["reset_scade"] = None
+                return u["username"]
+        return None
+
     def imposta_password(self, username: str, password: str) -> bool:
         u = self._utenti.get(username)
         if not u:
             return False
         u["password_hash"] = _hash_password(password)
-        u["password_impostata"] = True
+        u["deve_cambiare_password"] = False
         return True
 
     def verifica_password(self, username: str, password: str) -> bool:
@@ -163,8 +220,26 @@ class _BackendSupabase:
         )
         return resp.data[0]
 
-    def elenca_utenti(self) -> list[dict]:
-        resp = self.client.table("users").select("*").order("created_at", desc=True).execute()
+    def semina_sviluppatore(self, username: str, password_hash: str) -> None:
+        resp = self.client.table("users").select("username").eq("username", username).limit(1).execute()
+        if resp.data:
+            return
+        self.client.table("users").insert(
+            {
+                "username": username,
+                "password_hash": password_hash,
+                "deve_cambiare_password": True,
+                "ruolo": "sviluppatore",
+                "limite_messaggi_giorno": None,
+                "creato_da": "sistema",
+            }
+        ).execute()
+
+    def elenca_utenti(self, include_sviluppatori: bool) -> list[dict]:
+        query = self.client.table("users").select("*").order("created_at", desc=True)
+        if not include_sviluppatori:
+            query = query.eq("ruolo", "utente")
+        resp = query.execute()
         return [self._sblocca_se_scaduto(u) for u in (resp.data or [])]
 
     def ottieni_utente(self, username: str) -> dict | None:
@@ -174,6 +249,11 @@ class _BackendSupabase:
 
     def ottieni_da_invito(self, token: str) -> dict | None:
         resp = self.client.table("users").select("*").eq("invito_token", token).limit(1).execute()
+        righe = resp.data or []
+        return righe[0] if righe else None
+
+    def trova_da_email(self, email: str) -> dict | None:
+        resp = self.client.table("users").select("*").ilike("email", email).limit(1).execute()
         righe = resp.data or []
         return righe[0] if righe else None
 
@@ -205,6 +285,12 @@ class _BackendSupabase:
         self.client.table("users").update({"limite_messaggi_giorno": limite}).eq("username", username).execute()
         return True
 
+    def imposta_email(self, username: str, email: str) -> bool:
+        if not self.ottieni_utente(username):
+            return False
+        self.client.table("users").update({"email": email}).eq("username", username).execute()
+        return True
+
     def genera_invito(self, username: str) -> str | None:
         if not self.ottieni_utente(username):
             return None
@@ -224,11 +310,31 @@ class _BackendSupabase:
         ).execute()
         return u["username"]
 
+    def genera_reset(self, username: str) -> str | None:
+        if not self.ottieni_utente(username):
+            return None
+        token = secrets.token_urlsafe(24)
+        scade = (_ora() + timedelta(hours=RESET_VALIDO_ORE)).isoformat()
+        self.client.table("users").update({"reset_token": token, "reset_scade": scade}).eq(
+            "username", username
+        ).execute()
+        return token
+
+    def consuma_reset(self, token: str) -> str | None:
+        resp = self.client.table("users").select("*").eq("reset_token", token).limit(1).execute()
+        righe = resp.data or []
+        if not righe or _parse(righe[0]["reset_scade"]) <= _ora():
+            return None
+        self.client.table("users").update({"reset_token": None, "reset_scade": None}).eq(
+            "username", righe[0]["username"]
+        ).execute()
+        return righe[0]["username"]
+
     def imposta_password(self, username: str, password: str) -> bool:
         if not self.ottieni_utente(username):
             return False
         self.client.table("users").update(
-            {"password_hash": _hash_password(password), "password_impostata": True}
+            {"password_hash": _hash_password(password), "deve_cambiare_password": False}
         ).eq("username", username).execute()
         return True
 
@@ -262,8 +368,16 @@ def crea_utente(username: str, creato_da: str, limite_messaggi_giorno: int | Non
     return _ottieni_backend().crea_utente(username, creato_da, limite_messaggi_giorno)
 
 
-def elenca_utenti() -> list[dict]:
-    return _ottieni_backend().elenca_utenti()
+def semina_sviluppatore(username: str, password_hash: str) -> None:
+    """Crea l'account sviluppatore nel database SOLO se non esiste già: le variabili
+    d'ambiente ADMIN1/2_* sono un punto di partenza/recupero, non la verità corrente
+    (che vive nel database una volta creato l'account, vedi imposta_password)."""
+    if username and password_hash:
+        _ottieni_backend().semina_sviluppatore(username, password_hash)
+
+
+def elenca_utenti(include_sviluppatori: bool = False) -> list[dict]:
+    return _ottieni_backend().elenca_utenti(include_sviluppatori)
 
 
 def ottieni_utente(username: str) -> dict | None:
@@ -274,8 +388,8 @@ def ottieni_da_invito(token: str) -> dict | None:
     return _ottieni_backend().ottieni_da_invito(token)
 
 
-def e_bloccato(u: dict) -> bool:
-    return u["stato"] == "bloccato"
+def trova_da_email(email: str) -> dict | None:
+    return _ottieni_backend().trova_da_email(email)
 
 
 def blocca_utente(username: str, fino: datetime | None) -> bool:
@@ -294,12 +408,24 @@ def imposta_limite(username: str, limite: int | None) -> bool:
     return _ottieni_backend().imposta_limite(username, limite)
 
 
+def imposta_email(username: str, email: str) -> bool:
+    return _ottieni_backend().imposta_email(username, email)
+
+
 def genera_invito(username: str) -> str | None:
     return _ottieni_backend().genera_invito(username)
 
 
 def consuma_invito(token: str) -> str | None:
     return _ottieni_backend().consuma_invito(token)
+
+
+def genera_reset(username: str) -> str | None:
+    return _ottieni_backend().genera_reset(username)
+
+
+def consuma_reset(token: str) -> str | None:
+    return _ottieni_backend().consuma_reset(token)
 
 
 def imposta_password(username: str, password: str) -> bool:

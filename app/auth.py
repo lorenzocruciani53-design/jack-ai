@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import bcrypt
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
@@ -23,44 +22,25 @@ def _serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(config.SECRET_KEY, salt="jack-auth")
 
 
-def _hash_sviluppatore(username: str) -> str | None:
-    """Se lo username è uno dei 2 sviluppatori fissi (variabili d'ambiente), ritorna
-    il suo hash della password, altrimenti None."""
-    if config.ADMIN1_USERNAME and username == config.ADMIN1_USERNAME:
-        return config.ADMIN1_PASSWORD_HASH
-    if config.ADMIN2_USERNAME and username == config.ADMIN2_USERNAME:
-        return config.ADMIN2_PASSWORD_HASH
-    return None
-
-
 def is_sviluppatore(username: str) -> bool:
-    return _hash_sviluppatore(username) is not None
+    utente = users.ottieni_utente(username)
+    return bool(utente and users.e_sviluppatore(utente))
 
 
 def verifica_password_sviluppatore(username: str, password: str) -> bool:
     """Usata per il passaggio di riconferma prima di un'azione sensibile (gestione
     account): richiede che lo username sia uno dei 2 sviluppatori."""
-    hash_ = _hash_sviluppatore(username)
-    if not hash_:
+    utente = users.ottieni_utente(username)
+    if not utente or not users.e_sviluppatore(utente):
         return False
-    try:
-        return bcrypt.checkpw(password.encode("utf-8"), hash_.encode("utf-8"))
-    except ValueError:
-        return False
+    return users.verifica_password(username, password)
 
 
 def verifica_login(username: str, password: str) -> str:
-    """Verifica le credenziali. Ritorna il ruolo ('sviluppatore' o 'utente') se sono
-    corrette, altrimenti solleva LoginError con un messaggio da mostrare."""
-    hash_sviluppatore = _hash_sviluppatore(username)
-    if hash_sviluppatore:
-        try:
-            if bcrypt.checkpw(password.encode("utf-8"), hash_sviluppatore.encode("utf-8")):
-                return "sviluppatore"
-        except ValueError:
-            pass
-        raise LoginError("Credenziali non valide.")
-
+    """Verifica le credenziali contro il database (sia sviluppatori che utenti: vedi
+    users.semina_sviluppatore per come i 2 sviluppatori ci arrivano). Ritorna il ruolo
+    ('sviluppatore' o 'utente') se sono corrette, altrimenti solleva LoginError con un
+    messaggio da mostrare."""
     utente = users.ottieni_utente(username)
     if not utente:
         raise LoginError("Credenziali non valide.")
@@ -71,7 +51,7 @@ def verifica_login(username: str, password: str) -> str:
         raise LoginError("Account bloccato.")
     if not utente.get("password_hash") or not users.verifica_password(username, password):
         raise LoginError("Credenziali non valide.")
-    return "utente"
+    return utente["ruolo"]
 
 
 def create_session_token(username: str, ruolo: str) -> str:

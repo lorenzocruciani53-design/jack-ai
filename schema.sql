@@ -5,6 +5,9 @@
 -- Se il progetto esisteva già prima della gestione account per gli utenti, basta
 -- eseguire di nuovo questo file: "create table if not exists" non toccherà le
 -- tabelle conversations/messages già esistenti, aggiungerà solo "users".
+-- Se avevi già creato "users" nella versione precedente (senza ruolo/email/reset),
+-- cancellala e rieseguila (drop table if exists users;): nessun account reale era
+-- ancora stato creato in quella fase, va bene ripartire da zero.
 
 create table if not exists conversations (
   id uuid primary key default gen_random_uuid(),
@@ -20,27 +23,39 @@ create table if not exists messages (
   conversation_id uuid not null references conversations(id) on delete cascade,
   role text not null check (role in ('user', 'assistant')),
   content text not null,
+  durata_secondi real,
   created_at timestamptz not null default now()
 );
 
 create index if not exists conversations_username_idx on conversations (username, updated_at desc);
 create index if not exists messages_conversation_idx on messages (conversation_id, created_at);
 
--- Account creati dai 2 sviluppatori (i 2 sviluppatori restano fissi nelle variabili
--- d'ambiente, non sono in questa tabella). password_hash può essere nullo: se l'utente
--- entra tramite link di invito e non ha ancora scelto una password, può farlo al primo
--- accesso (vedi password_impostata).
+-- Tutti gli account: sia i 2 sviluppatori (ruolo 'sviluppatore') sia gli utenti che
+-- creano loro (ruolo 'utente'). I 2 sviluppatori vengono creati qui automaticamente
+-- all'avvio dell'app, "seminati" una tantum dalle variabili d'ambiente ADMIN1/2_* (che
+-- restano solo un punto di partenza/recupero: una volta che l'account esiste nel
+-- database, è quest'ultimo ad avere l'ultima parola sulla password). password_hash può
+-- essere nullo finché chi entra tramite link di invito non ha ancora scelto una
+-- password. deve_cambiare_password è vero finché non viene cambiata la password
+-- provvisoria assegnata alla creazione (vale sia per gli sviluppatori seminati sia per
+-- gli utenti invitati): al primo accesso riuscito l'app chiede di sceglierne una nuova.
 create table if not exists users (
   username text primary key,
   password_hash text,
-  password_impostata boolean not null default false,
+  deve_cambiare_password boolean not null default true,
+  ruolo text not null default 'utente' check (ruolo in ('sviluppatore', 'utente')),
+  email text,
   stato text not null default 'attivo' check (stato in ('attivo', 'bloccato')),
   bloccato_fino timestamptz,
   limite_messaggi_giorno integer default 40,
   creato_da text not null,
   invito_token text unique,
   invito_scade timestamptz,
+  reset_token text unique,
+  reset_scade timestamptz,
   created_at timestamptz not null default now()
 );
 
 create index if not exists users_invito_token_idx on users (invito_token);
+create index if not exists users_reset_token_idx on users (reset_token);
+create index if not exists users_email_idx on users (email);

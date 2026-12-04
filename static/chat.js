@@ -351,6 +351,7 @@ function aggiornaEApplica() {
 
 btnImpostazioni.addEventListener("click", () => {
   renderizzaPannelloAspetto();
+  aggiornaRigaUtilizzo();
   overlayImpostazioni.hidden = false;
 });
 btnChiudiImpostazioni.addEventListener("click", () => (overlayImpostazioni.hidden = true));
@@ -448,15 +449,13 @@ confermaPasswordInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") confermaAzione();
 });
 
-// --- Impostare la password al primo accesso da un link di invito ---
+// --- Cambio password obbligatorio (solo la prima volta, password provvisoria) ---
 
 const overlayNuovaPassword = document.getElementById("overlay-nuova-password");
 const inputNuovaPassword = document.getElementById("nuova-password");
 const nuovaPasswordErrore = document.getElementById("nuova-password-errore");
-const btnNuovaPasswordDopo = document.getElementById("btn-nuova-password-dopo");
 const btnNuovaPasswordOk = document.getElementById("btn-nuova-password-ok");
 
-btnNuovaPasswordDopo.addEventListener("click", () => (overlayNuovaPassword.hidden = true));
 btnNuovaPasswordOk.addEventListener("click", async () => {
   const password = inputNuovaPassword.value;
   if (password.length < 4) {
@@ -476,20 +475,101 @@ btnNuovaPasswordOk.addEventListener("click", async () => {
     return;
   }
   overlayNuovaPassword.hidden = true;
+  if (!statoAccount.email) apriPromptEmail();
+});
+
+// --- Email di recupero (chiesta una volta sola, subito dopo il cambio password) ---
+
+const overlayEmail = document.getElementById("overlay-email");
+const inputEmailRecupero = document.getElementById("input-email-recupero");
+const emailRecuperoErrore = document.getElementById("email-recupero-errore");
+const btnEmailDopo = document.getElementById("btn-email-dopo");
+const btnEmailOk = document.getElementById("btn-email-ok");
+
+function apriPromptEmail() {
+  inputEmailRecupero.value = "";
+  emailRecuperoErrore.hidden = true;
+  overlayEmail.hidden = false;
+}
+
+btnEmailDopo.addEventListener("click", () => (overlayEmail.hidden = true));
+btnEmailOk.addEventListener("click", async () => {
+  const email = inputEmailRecupero.value.trim();
+  const r = await fetch("/api/mia-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  const dati = await r.json();
+  if (!r.ok) {
+    emailRecuperoErrore.textContent = dati.error || "Errore";
+    emailRecuperoErrore.hidden = false;
+    return;
+  }
+  statoAccount.email = email;
+  overlayEmail.hidden = true;
+});
+
+// --- Il tuo account (utilizzo + email) nel pannello Aspetto ---
+
+const utilizzoOggiEl = document.getElementById("utilizzo-oggi");
+const accountEmailInput = document.getElementById("account-email");
+const accountEmailErrore = document.getElementById("account-email-errore");
+const btnSalvaEmail = document.getElementById("btn-salva-email");
+
+function formattaDurata(secondi) {
+  const minuti = Math.round(secondi / 60);
+  if (minuti < 1) return "meno di un minuto";
+  if (minuti < 60) return `${minuti} min`;
+  return `${Math.floor(minuti / 60)}h ${minuti % 60}min`;
+}
+
+async function aggiornaRigaUtilizzo() {
+  const r = await fetch("/api/mio-utilizzo");
+  if (!r.ok) return;
+  const dati = await r.json();
+  const limite = dati.limite_messaggi_giorno
+    ? ` · ${dati.messaggi_oggi}/${dati.limite_messaggi_giorno} messaggi`
+    : ` · ${dati.messaggi_oggi} messaggi`;
+  utilizzoOggiEl.textContent = `Oggi hai usato Jack per ${formattaDurata(dati.secondi_oggi)}${limite}`;
+  accountEmailInput.value = dati.email || "";
+}
+
+btnSalvaEmail.addEventListener("click", async () => {
+  const email = accountEmailInput.value.trim();
+  accountEmailErrore.hidden = true;
+  const r = await fetch("/api/mia-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  const dati = await r.json();
+  if (!r.ok) {
+    accountEmailErrore.textContent = dati.error || "Errore";
+    accountEmailErrore.hidden = false;
+    return;
+  }
+  statoAccount.email = email;
 });
 
 // --- Avvio ---
+let statoAccount = {};
+
 (async function avvio() {
-  if (new URLSearchParams(location.search).get("nuovo") === "1") {
-    overlayNuovaPassword.hidden = false;
-    history.replaceState(null, "", "/chat");
+  try {
+    const r = await fetch("/api/whoami");
+    if (r.ok) {
+      statoAccount = await r.json();
+      if (statoAccount.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
+      if (statoAccount.deve_cambiare_password) {
+        inputNuovaPassword.value = "";
+        nuovaPasswordErrore.hidden = true;
+        overlayNuovaPassword.hidden = false;
+      }
+    }
+  } catch {
+    /* whoami non disponibile: si continua comunque, senza le funzioni legate all'account */
   }
-  fetch("/api/whoami")
-    .then((r) => (r.ok ? r.json() : null))
-    .then((dati) => {
-      if (dati && dati.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
-    })
-    .catch(() => {});
 
   await caricaElencoConversazioni();
   if (conversazioni.length > 0) {

@@ -28,3 +28,7 @@ services:
         sync: false
       - key: SUPABASE_KEY
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        value: "Jack <onboarding@resend.dev>"
