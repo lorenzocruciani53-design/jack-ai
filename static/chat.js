@@ -537,10 +537,31 @@ function menuConv(conv, spanTitolo, x, y) {
       icona: conv.locked ? IC.sblocca : IC.blocco,
       azione: () => impostaBlocco("conversations", conv.id, !conv.locked),
     },
+    { testo: "Esporta (Markdown)", icona: IC.sposta, azione: () => esportaConversazione(conv) },
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
   ];
   mostraMenu(x, y, voci);
+}
+
+// Scarica la chat come file .md (titolo, data e i messaggi in ordine).
+async function esportaConversazione(conv) {
+  const r = await api(`/api/conversations/${conv.id}/messages`);
+  if (!r.ok) { avviso(await erroreDa(r)); return; }
+  const dati = await r.json();
+  const titolo = conv.title || "Chat con Jack";
+  const righe = [`# ${titolo}`, "", `_Esportata da Jack il ${new Date().toLocaleDateString("it-IT")}_`, ""];
+  for (const m of dati.messages) {
+    righe.push(m.role === "user" ? "## Tu" : "## Jack", "", (m.content || "").trim(), "");
+  }
+  const blob = new Blob([righe.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = titolo.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) + ".md";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 function menuSposta(conv, x, y) {
