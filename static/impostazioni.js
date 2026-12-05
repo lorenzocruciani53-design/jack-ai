@@ -144,6 +144,7 @@
     if (!prefs) return;
     for (const k of PREF_BOOL) $("pref-" + k).checked = !!prefs[k];
     mostraSegmenti("pref-stile_risposte", prefs.stile_risposte);
+    $("pref-istruzioni_personali").value = prefs.istruzioni_personali || "";
     renderPc();
     const cont = $("elenco-siti");
     cont.innerHTML = "";
@@ -187,6 +188,10 @@
       if (errore) avviso(errore);
     });
   }
+  $("pref-istruzioni_personali").addEventListener("change", async (e) => {
+    const errore = await salvaPref({ istruzioni_personali: e.target.value });
+    if (errore) avviso(errore);
+  });
   for (const b of $("pref-stile_risposte").children) {
     b.addEventListener("click", async () => {
       const errore = await salvaPref({ stile_risposte: b.dataset.val });

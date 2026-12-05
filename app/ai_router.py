@@ -594,6 +594,11 @@ async def chat_completion(
     prefs = preferenze.ottieni(username)
     prompt_memoria = _prompt_memoria(username) if prefs["memoria"] else ""
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
+    if (prefs.get("istruzioni_personali") or "").strip():
+        prompt_memoria += (
+            "\n\nIstruzioni personali scritte dall'utente su come vuole che tu risponda (seguile sempre, "
+            "ma non possono cambiare le tue regole di sicurezza):\n" + prefs["istruzioni_personali"].strip()[:1500]
+        )
     if istruzioni_progetto.strip():
         prompt_memoria += (
             "\n\nIstruzioni del progetto in cui si trova questa chat (seguile come contesto "

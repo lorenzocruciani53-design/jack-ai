@@ -19,11 +19,13 @@ PREDEFINITE: dict = {
     "cerca_chat": True,         # Jack puo' cercare nelle tue chat passate
     "siti_consentiti": [],      # se non vuoto, Jack legge i link solo di questi siti
     "stile_risposte": "equilibrato",  # breve | equilibrato | dettagliato
+    "istruzioni_personali": "",  # "come vuoi che ti risponda": testo libero aggiunto alle istruzioni di Jack
     "controllo_pc": False,      # Jack puo' agire su questo computer (solo uso locale, solo sviluppatori)
     "pc_conferma": "rischiose", # quando chiedere conferma: rischiose | sempre | mai
     "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
 }
 STILI = ("breve", "equilibrato", "dettagliato")
+MAX_ISTRUZIONI = 1500
 _BOOLEANE = ("ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "controllo_pc")
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
@@ -50,6 +52,11 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if parziale["stile_risposte"] not in STILI:
             return {}, "Stile delle risposte non valido."
         puliti["stile_risposte"] = parziale["stile_risposte"]
+    if "istruzioni_personali" in parziale:
+        t = parziale["istruzioni_personali"]
+        if not isinstance(t, str) or len(t) > MAX_ISTRUZIONI:
+            return {}, f"Le istruzioni personali possono avere al massimo {MAX_ISTRUZIONI} caratteri."
+        puliti["istruzioni_personali"] = t.strip()
     if "pc_conferma" in parziale:
         if parziale["pc_conferma"] not in pc.MODI_CONFERMA:
             return {}, "Valore non valido per la conferma delle azioni sul PC."
