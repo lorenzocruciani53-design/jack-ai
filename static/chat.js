@@ -900,6 +900,18 @@ function aggiungiMessaggio(ruolo, testo, indice) {
   const div = document.createElement("div");
   div.className = "msg";
   aggiungiContenutoTesto(div, testo || "", ruolo === "assistant");
+  if (ruolo === "assistant" && (testo || "").trim()) {
+    const azioni = document.createElement("div");
+    azioni.className = "azioni-risposta";
+    const copia = creaPulsanteAzione("Copia", "Copia la risposta", async () => {
+      await window.copiaNegliAppunti(testo);
+      copia.textContent = "Copiato ✓";
+      setTimeout(() => (copia.textContent = "Copia"), 1500);
+    });
+    copia.classList.add("btn-copia-risposta");
+    azioni.appendChild(copia);
+    div.appendChild(azioni);
+  }
   if (ruolo === "user" && indice !== undefined && !RE_CON_ALLEGATO.test(testo || "")) {
     riga.dataset.testo = testo;
     riga.appendChild(creaPulsanteAzione("✎", "Modifica il messaggio", () => avviaModificaMessaggio(riga)));
@@ -1290,6 +1302,55 @@ inputFile.addEventListener("change", () => {
 });
 
 btnRimuoviAllegato.addEventListener("click", rimuoviAllegato);
+
+// Incolla un'immagine (o un file) o trascinalo sulla chat per allegarlo.
+function allegaDa(files) {
+  const f = files && files[0];
+  if (!f || inviandoOra) return false;
+  const dt = new DataTransfer();
+  dt.items.add(f);
+  inputFile.files = dt.files;
+  inputFile.dispatchEvent(new Event("change"));
+  return true;
+}
+inputEl.addEventListener("paste", (e) => {
+  const files = e.clipboardData && e.clipboardData.files;
+  if (files && files.length && allegaDa(files)) e.preventDefault();
+});
+let contaTrascinamento = 0;
+const haFile = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+document.addEventListener("dragenter", (e) => { if (haFile(e)) { contaTrascinamento++; document.body.classList.add("trascinando"); } });
+document.addEventListener("dragleave", (e) => { if (haFile(e) && --contaTrascinamento <= 0) { contaTrascinamento = 0; document.body.classList.remove("trascinando"); } });
+document.addEventListener("dragover", (e) => { if (haFile(e)) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (!haFile(e)) return;
+  e.preventDefault();
+  contaTrascinamento = 0;
+  document.body.classList.remove("trascinando");
+  allegaDa(e.dataTransfer.files);
+});
+
+// Suggerimenti nella chat vuota
+const SUGGERIMENTI = [
+  "Spiegami in modo semplice come funzionano gli interessi composti",
+  "Aiutami a scrivere una email formale",
+  "Che tempo farà domani a Roma?",
+  "Scrivi una funzione Python che ordina una lista di dizionari",
+];
+(function creaSuggerimenti() {
+  const box = document.getElementById("suggerimenti");
+  for (const t of SUGGERIMENTI) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = t;
+    b.addEventListener("click", () => {
+      if (inviandoOra) return;
+      inputEl.value = t;
+      formEl.requestSubmit();
+    });
+    box.appendChild(b);
+  }
+})();
 
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();

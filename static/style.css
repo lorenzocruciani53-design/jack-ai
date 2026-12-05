@@ -1051,6 +1051,18 @@ body.chat-vuota .header-azioni { display: none; }
   text-align: center; pointer-events: none; display: none; padding: 0 20px;
 }
 body.chat-vuota .benvenuto { display: block; }
+.suggerimenti { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 22px auto 0; max-width: 640px; }
+.suggerimenti button {
+  pointer-events: auto; border: 1px solid var(--bordo, rgba(0,0,0,.12)); background: transparent; color: var(--testo);
+  font: inherit; font-size: 0.9em; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+}
+.suggerimenti button:hover { background: rgba(0,0,0,.05); }
+.azioni-risposta { margin-top: 6px; }
+.btn-copia-risposta { margin-left: -8px; }
+body.trascinando .area-principale::after {
+  content: "Rilascia qui il file per allegarlo"; position: absolute; inset: 8px; z-index: 50; display: flex; align-items: center; justify-content: center;
+  border: 2px dashed var(--accento); border-radius: 18px; background: rgba(255,255,255,.85); color: var(--testo); font-size: 1.1em; pointer-events: none;
+}
 .benvenuto-titolo { font-family: Georgia, "Times New Roman", serif; font-size: 2.1em; color: var(--testo); }
 .benvenuto-testo { color: var(--muto); margin-top: 6px; font-size: 1.05em; }
 

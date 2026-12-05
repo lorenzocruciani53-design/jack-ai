@@ -120,6 +120,7 @@
   }
 
   // Trasforma il testo in un frammento DOM.
+  window.copiaNegliAppunti = copiaTesto;
   window.renderizzaMarkdown = function (testo) {
     const frammento = document.createDocumentFragment();
     const righe = testo.replace(/\r\n?/g, "\n").split("\n");
