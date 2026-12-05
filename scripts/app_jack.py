@@ -1,8 +1,11 @@
 """Apre Jack come una vera app: finestra propria (senza barra del browser) e, se serve,
 avvia da solo il server in background. Chiudendo la finestra, il server si spegne.
 
-Si usa dal collegamento "Jack" creato da installa_jack.bat. Non richiede componenti extra:
-sfrutta Microsoft Edge (gia' presente su Windows 10/11) o Google Chrome.
+Si usa dal collegamento "Jack" creato da installa_jack.bat.
+
+La finestra e' preferibilmente una finestra NATIVA (pywebview + WebView2 di Windows):
+niente barra del browser, niente estensioni, niente menu. Se non e' disponibile si
+ripiega su Microsoft Edge / Google Chrome in modalita' "app" (finestra senza schede).
 """
 from __future__ import annotations
 
@@ -95,6 +98,15 @@ def avvia_server() -> subprocess.Popen | None:
     return None
 
 
+def spegni_server(server: subprocess.Popen | None) -> None:
+    if server and server.poll() is None:
+        server.terminate()
+        try:
+            server.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            server.kill()
+
+
 def aggiorna_se_serve() -> None:
     """Prima di avviare il server prende da GitHub l'ultima versione (se c'e')."""
     try:
@@ -106,6 +118,37 @@ def aggiorna_se_serve() -> None:
         pass  # un problema negli aggiornamenti non deve mai impedire di aprire Jack
 
 
+def apri_finestra_nativa() -> bool:
+    """Finestra di Jack senza nessun elemento del browser. Ritorna False se non si puo' usare
+    (pywebview non installato, WebView2 assente...): in quel caso si ripiega su Edge/Chrome."""
+    if os.environ.get("JACK_FINESTRA", "").lower() == "browser":
+        return False
+    try:
+        import webview
+    except Exception:
+        return False
+    try:
+        try:
+            webview.settings["ALLOW_DOWNLOADS"] = True  # esporta i dati dalle impostazioni
+            webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # i link esterni si aprono nel browser vero
+        except Exception:
+            pass
+        webview.create_window("Jack", f"{INDIRIZZO}/chat", width=1200, height=820, min_size=(420, 560))
+        profilo = DATI / "finestra_nativa"
+        profilo.mkdir(parents=True, exist_ok=True)
+        # gui="edgechromium": se WebView2 manca NON si ripiega sul vecchio motore di Internet Explorer.
+        opzioni = {"gui": "edgechromium"} if IN_WINDOWS else {}
+        webview.start(private_mode=False, storage_path=str(profilo), **opzioni)
+        return True
+    except Exception as e:
+        try:
+            with open(DATI / "jack.log", "ab") as log:
+                log.write(f"Finestra nativa non disponibile: {e}\n".encode("utf-8", "replace"))
+        except OSError:
+            pass
+        return False
+
+
 def main() -> int:
     server = None
     if not porta_aperta():
@@ -113,6 +156,9 @@ def main() -> int:
         server = avvia_server()
         if server is None:
             return 1
+    if apri_finestra_nativa():
+        spegni_server(server)
+        return 0
     browser = trova_browser()
     if not browser:
         messaggio("Non trovo Microsoft Edge ne' Google Chrome per aprire la finestra di Jack.\n"
@@ -127,12 +173,7 @@ def main() -> int:
         "--no-first-run", "--no-default-browser-check", "--window-size=1200,820",
     ])
     finestra.wait()  # resta qui finche' la finestra e' aperta
-    if server and server.poll() is None:
-        server.terminate()
-        try:
-            server.wait(timeout=8)
-        except subprocess.TimeoutExpired:
-            server.kill()
+    spegni_server(server)
     return 0
 
 

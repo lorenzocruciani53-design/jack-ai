@@ -573,12 +573,15 @@
 
   function renderApp() {
     const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-    $("app-stato").textContent = standalone
+    const suQuestoPc = ["127.0.0.1", "localhost"].includes(location.hostname);
+    $("app-stato").textContent = suQuestoPc
+      ? "Su questo computer Jack si apre dall'icona «Jack» sul desktop (creata da installa_jack.bat): una finestra tutta sua, senza barra del browser."
+      : standalone
       ? "Stai già usando Jack come app."
       : promptInstalla
       ? "Puoi installarlo con un tocco: avrai l'icona e una finestra tutta sua."
       : "Dal menu del browser scegli «Installa app» (oppure «Aggiungi alla schermata Home»). Su Windows, con installa_jack.bat, trovi l'icona sul desktop.";
-    $("btn-installa-app").hidden = !(promptInstalla && !standalone);
+    $("btn-installa-app").hidden = !(promptInstalla && !standalone) || suQuestoPc;
     $("app-dati").textContent = memoriaPersistente
       ? "In modo permanente: chat, account e memoria restano anche dopo aver chiuso o riavviato Jack."
       : "Attenzione: Jack non ha un database né il salvataggio locale attivo, quindi chat e account si perdono quando il programma si riavvia.";

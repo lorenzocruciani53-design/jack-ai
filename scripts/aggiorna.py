@@ -30,6 +30,19 @@ SALTA = (".env", ".venv", "dati_locali", ".git", "versione.txt", "__pycache__")
 REPO_PREDEFINITO = "lorenzocruciani53-design/jack-ai"
 
 
+FILE_RICHIESTE = ("requirements.txt", "requirements_finestra.txt")
+
+
+def _leggi_richieste() -> dict[str, bytes]:
+    out = {}
+    for nome in FILE_RICHIESTE:
+        try:
+            out[nome] = (RADICE / nome).read_bytes()
+        except OSError:
+            out[nome] = b""
+    return out
+
+
 def leggi_env() -> dict[str, str]:
     valori: dict[str, str] = {}
     try:
@@ -117,7 +130,7 @@ def aggiorna(timeout: float = 8.0) -> str:
         prefisso = nomi[0].split("/", 1)[0] + "/"
         if not all(n.startswith(prefisso) for n in nomi):
             return "errore: archivio con struttura inattesa"
-        richieste_prima = (RADICE / "requirements.txt").read_bytes() if (RADICE / "requirements.txt").exists() else b""
+        richieste_prima = _leggi_richieste()
 
         # prima si controlla tutto, poi si scrive: niente aggiornamenti a meta'
         da_scrivere: list[tuple[zipfile.ZipInfo, Path]] = []
@@ -142,18 +155,21 @@ def aggiorna(timeout: float = 8.0) -> str:
     except (urllib.error.URLError, OSError, TimeoutError, zipfile.BadZipFile) as e:
         return f"errore: {e}"
 
-    richieste_dopo = (RADICE / "requirements.txt").read_bytes() if (RADICE / "requirements.txt").exists() else b""
-    if richieste_dopo != richieste_prima and os.environ.get("JACK_SALTA_PIP") != "1":
+    richieste_dopo = _leggi_richieste()
+    if os.environ.get("JACK_SALTA_PIP") != "1":
         exe = Path(sys.executable)
         if exe.name.lower() == "pythonw.exe" and exe.with_name("python.exe").exists():
             exe = exe.with_name("python.exe")
         opz = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
-        try:
-            subprocess.run([str(exe), "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-                            "-r", str(RADICE / "requirements.txt")], cwd=RADICE, timeout=600,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **opz)
-        except (OSError, subprocess.SubprocessError) as e:
-            scrivi_log(f"componenti non aggiornati: {e}")
+        for nome in FILE_RICHIESTE:
+            if richieste_dopo[nome] == richieste_prima[nome]:
+                continue
+            try:
+                subprocess.run([str(exe), "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                                "-r", str(RADICE / nome)], cwd=RADICE, timeout=600,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **opz)
+            except (OSError, subprocess.SubprocessError) as e:
+                scrivi_log(f"componenti ({nome}) non aggiornati: {e}")  # requirements_finestra e' facoltativo
     return "aggiornato"
 
 

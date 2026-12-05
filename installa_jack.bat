@@ -46,6 +46,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem Finestra nativa senza barra del browser (facoltativa: se non si installa, Jack usa Edge/Chrome)
+python -m pip install --quiet --disable-pip-version-check -r requirements_finestra.txt >nul 2>nul
+
 rem --- 3) Prima configurazione ---------------------------------------------
 if not exist ".env" (
   python scripts\configura.py

@@ -206,6 +206,14 @@ nulla. Se Jack non parte, l'errore compare in un avviso e, in dettaglio, in `dat
 > Con Python 3.14 alcuni componenti potrebbero non avere ancora i pacchetti pronti:
 > usa 3.12 o 3.13.
 
+### La finestra di Jack
+
+L'icona «Jack» sul desktop apre una finestra tutta sua (senza barra del browser, estensioni
+o menu) usando WebView2 di Windows tramite `pywebview` (`requirements_finestra.txt`,
+installato da `installa_jack.bat`). Se non è disponibile ripiega da sola su Edge/Chrome in
+modalità app. Se compaiono ancora barre del browser stai aprendo un'altra scorciatoia
+(es. un'app «installata» dal browser): disinstallala e usa l'icona creata da `installa_jack.bat`.
+
 ### Jack che agisce sul tuo PC
 
 Solo nell'app installata sul computer, solo per gli account sviluppatore, solo dalla
