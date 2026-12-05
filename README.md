@@ -341,3 +341,23 @@ di build `pip install -r requirements.txt`, comando di avvio
 - Il profilo a lungo termine ricorda solo ciò che Jack ha scelto di salvare durante le
   conversazioni: non è un riassunto completo e retroattivo di tutto quello che è stato
   detto.
+
+
+## Jack sul telefono
+
+**Stessa Wi-Fi di casa (consigliato).** Sul computer: Impostazioni → *Computer e app* → *Jack sul telefono* → accendi
+*Usa Jack dal telefono*, poi chiudi e riapri Jack. Compaiono un indirizzo (es. `http://192.168.1.20:8000`) e un
+codice QR: inquadralo col telefono, accedi con lo stesso nome utente e password. La prima volta Windows chiede se
+consentire Jack sulla rete: scegli *Reti private*. Con "Aggiungi a schermata Home" del browser diventa un'icona come un'app.
+
+**Anche fuori casa (facoltativo).** Doppio clic su `telefono_internet.bat`: crea un indirizzo https temporaneo con un
+tunnel gratuito Cloudflare (nessun account) che resta attivo finché la finestra è aperta. Su https il telefono può installare Jack come app vera.
+
+**Sicurezza.** Da telefono si può solo chattare: il controllo del computer funziona soltanto dalla finestra di Jack
+sul PC stesso (si controllano indirizzo di chi chiama e nome del sito, quindi anche un tunnel non lo sblocca).
+Il login blocca per 15 minuti dopo 5 password sbagliate dallo stesso indirizzo (o 15 in totale).
+
+## Risposte in streaming
+
+Il testo appare mentre Jack lo scrive, si vede cosa sta facendo («Cerco sul web…») e il pulsante di invio diventa
+**Stop**: se lo premi, la parte già scritta resta nella chat con la nota «risposta interrotta».

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
@@ -34,6 +36,47 @@ def verifica_password_sviluppatore(username: str, password: str) -> bool:
     if not utente or not users.e_sviluppatore(utente):
         return False
     return users.verifica_password(username, password)
+
+
+# --- Protezione dai tentativi ripetuti (indovinare la password) ---
+# In memoria: basta, perche' un riavvio azzera anche chi sta provando. Si blocca per
+# coppia (indirizzo, utente) dopo 5 errori e per singolo indirizzo dopo 15, per 15 minuti.
+_FINESTRA_FALLITI = 15 * 60
+_MAX_PER_UTENTE = 5
+_MAX_PER_INDIRIZZO = 15
+_FALLITI: dict[tuple[str, str], list[float]] = {}
+
+
+def _recenti(chiave: tuple[str, str]) -> list[float]:
+    ora = time.time()
+    v = [t for t in _FALLITI.get(chiave, []) if ora - t < _FINESTRA_FALLITI]
+    if v:
+        _FALLITI[chiave] = v
+    else:
+        _FALLITI.pop(chiave, None)
+    return v
+
+
+def secondi_di_blocco(indirizzo: str, username: str) -> int:
+    """0 se puo' provare, altrimenti quanti secondi deve aspettare."""
+    for chiave, massimo in (((indirizzo, username.lower()), _MAX_PER_UTENTE), ((indirizzo, "*"), _MAX_PER_INDIRIZZO)):
+        v = _recenti(chiave)
+        if len(v) >= massimo:
+            return max(1, int(_FINESTRA_FALLITI - (time.time() - v[0])))
+    return 0
+
+
+def registra_fallimento(indirizzo: str, username: str) -> None:
+    ora = time.time()
+    for chiave in ((indirizzo, username.lower()), (indirizzo, "*")):
+        _FALLITI.setdefault(chiave, []).append(ora)
+    if len(_FALLITI) > 5000:  # evita che la memoria cresca all'infinito
+        for k in list(_FALLITI)[:2500]:
+            _recenti(k)
+
+
+def azzera_fallimenti(indirizzo: str, username: str) -> None:
+    _FALLITI.pop((indirizzo, username.lower()), None)
 
 
 def verifica_login(username: str, password: str) -> str:

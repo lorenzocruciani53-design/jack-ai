@@ -63,7 +63,10 @@ echo Jack si apre nel browser tra pochi secondi: http://127.0.0.1:8000
 echo Per spegnerlo chiudi questa finestra (o premi Ctrl+C).
 echo.
 start "" /min cmd /c "timeout /t 4 /nobreak >nul & start http://127.0.0.1:8000"
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+set JACK_ASCOLTO=127.0.0.1
+if exist "dati_locali\rete_locale.flag" set JACK_ASCOLTO=0.0.0.0
+set JACK_PORTA=8000
+python -m uvicorn app.main:app --host %JACK_ASCOLTO% --port 8000
 
 echo.
 echo Jack si e' fermato. Se vedi un errore qui sopra, la porta 8000 potrebbe essere gia' occupata

@@ -13,7 +13,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, attachments, auth, config, email_sender, media, memoria, pc, preferenze, storage, users
+from . import ai_router, attachments, auth, config, email_sender, media, memoria, pc, preferenze, storage, telefono, users
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -51,13 +51,34 @@ _PC_TTL_MINUTI = 15
 _LOCALI = {"127.0.0.1", "::1", "localhost"}
 
 
+def _indirizzo_client(request: Request) -> str:
+    """Indirizzo di chi chiama (dietro a un proxy come Render conta il primo di X-Forwarded-For)."""
+    inoltrato = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return inoltrato or (request.client.host if request.client else "?")
+
+
+_HOST_LOCALI = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def _nome_host(request: Request) -> str:
+    """Il nome usato per raggiungere il server (intestazione Host), senza la porta."""
+    h = request.headers.get("host", "").strip().lower()
+    if h.startswith("["):
+        return h.split("]")[0] + "]"
+    return h.rsplit(":", 1)[0] if ":" in h else h
+_INTESTAZIONI_PROXY = ("x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded", "cf-connecting-ip", "cf-ray")
+
+
 def _pc_disponibile(request: Request, user: str | None) -> tuple[bool, str]:
     """Il controllo del PC esiste solo se: uso locale sul PC dell'utente, richiesta fatta dalla
     finestra locale (non dal telefono o da altri computer in rete), account sviluppatore."""
     if not config.DATI_LOCALI:
         return False, "Il controllo del PC funziona solo nell'app installata sul tuo computer."
     host = request.client.host if request.client else ""
-    if host not in _LOCALI or "x-forwarded-for" in request.headers:
+    nome_host = _nome_host(request)
+    # Oltre all'indirizzo di chi chiama, conta il nome con cui e' stato raggiunto il server: un
+    # tunnel (internet) o un altro computer in rete non usano mai 127.0.0.1/localhost.
+    if host not in _LOCALI or nome_host not in _HOST_LOCALI or any(h in request.headers for h in _INTESTAZIONI_PROXY):
         return False, "Il controllo del PC si può usare solo dalla finestra di Jack sul computer stesso."
     if not user or auth.get_current_role(request) != "sviluppatore":
         return False, "Il controllo del PC è riservato agli account sviluppatore."
@@ -119,16 +140,27 @@ def index(request: Request):
 
 
 @app.post("/login")
-async def login_submit(username: str = Form(...), password: str = Form(...)):
+async def login_submit(request: Request, username: str = Form(...), password: str = Form(...)):
+    ip = _indirizzo_client(request)
+    attesa = auth.secondi_di_blocco(ip, username)
+    if attesa:
+        return HTMLResponse(
+            (STATIC / "login.html").read_text(encoding="utf-8").replace(
+                "<!--ERRORE-->", f'<p class="errore">Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti.</p>'
+            ),
+            status_code=429,
+        )
     try:
         ruolo = auth.verifica_login(username, password)
     except auth.LoginError as exc:
+        auth.registra_fallimento(ip, username)
         return HTMLResponse(
             (STATIC / "login.html").read_text(encoding="utf-8").replace(
                 "<!--ERRORE-->", f'<p class="errore">{exc}</p>'
             ),
             status_code=401,
         )
+    auth.azzera_fallimenti(ip, username)
     token = auth.create_session_token(username, ruolo)
     resp = RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
@@ -539,6 +571,39 @@ async def api_pc_conferma(request: Request):
         if titolo:
             risposta["title"] = titolo
     return risposta
+
+
+@app.get("/api/telefono/stato")
+def api_telefono_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not config.DATI_LOCALI:
+        return {"disponibile": False, "motivo": "Disponibile nell'app installata sul tuo computer."}
+    host = request.client.host if request.client else ""
+    if host not in _LOCALI or any(h in request.headers for h in _INTESTAZIONI_PROXY):
+        return {"disponibile": False, "motivo": "Questa impostazione si cambia dal computer su cui gira Jack."}
+    url = telefono.indirizzo()
+    risposta = {"disponibile": True, "richiesto": telefono.richiesto(), "attivo": telefono.attivo_ora(), "url": url}
+    if url and telefono.attivo_ora():
+        risposta["qr"] = telefono.qr_svg(url)
+    return risposta
+
+
+@app.post("/api/telefono/imposta")
+async def api_telefono_imposta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:  # stesse regole del controllo del PC: solo dalla finestra locale e da uno sviluppatore
+        return JSONResponse({"error": motivo}, status_code=403)
+    try:
+        dati = await request.json()
+    except Exception:  # noqa: BLE001
+        dati = {}
+    telefono.imposta(bool(dati.get("attivo")))
+    return {"ok": True, "richiesto": telefono.richiesto(), "attivo": telefono.attivo_ora()}
 
 
 @app.get("/api/pc/stato")

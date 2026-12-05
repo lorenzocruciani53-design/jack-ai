@@ -36,6 +36,7 @@
     caricaMemoria();
     renderNotifiche();
     renderApp();
+    caricaTel();
     $("btn-gestisci-pin").textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
   }
   function chiudi() {
@@ -468,6 +469,45 @@
     promptInstalla = null;
     renderApp();
   });
+  // Jack sul telefono (solo app installata sul PC, dalla finestra locale)
+  let statoTel = null;
+  async function caricaTel() {
+    const r = await api("/api/telefono/stato");
+    if (!r.ok) return;
+    statoTel = await r.json();
+    renderTel();
+  }
+  function renderTel() {
+    if (!statoTel) return;
+    $("tel-blocco").hidden = !statoTel.disponibile;
+    $("tel-nota").textContent = statoTel.disponibile ? "Disponibile su questo computer." : "Non disponibile qui. " + (statoTel.motivo || "");
+    if (!statoTel.disponibile) return;
+    $("pref-telefono").checked = !!statoTel.richiesto;
+    const det = $("tel-dettagli"), qr = $("tel-qr");
+    det.hidden = false;
+    qr.hidden = true;
+    qr.innerHTML = "";
+    if (statoTel.richiesto && !statoTel.attivo) {
+      det.textContent = "Attivato. Chiudi e riapri Jack: poi qui compariranno l'indirizzo e il codice QR da aprire sul telefono. La prima volta Windows chiede se consentire Jack sulla rete: scegli «Reti private».";
+    } else if (statoTel.richiesto && statoTel.attivo) {
+      if (statoTel.url) {
+        det.textContent = "Sul telefono (collegato alla stessa Wi-Fi) apri " + statoTel.url + " oppure inquadra il codice. Dal telefono Jack non può toccare questo computer. Usalo solo sulla Wi-Fi di casa.";
+        if (statoTel.qr) { qr.innerHTML = statoTel.qr; qr.hidden = false; }
+      } else {
+        det.textContent = "Attivo, ma non trovo l'indirizzo del computer sulla rete: controlla di essere collegato al Wi-Fi.";
+      }
+    } else if (!statoTel.richiesto && statoTel.attivo) {
+      det.textContent = "Spento: al prossimo riavvio Jack non sarà più visibile in rete.";
+    } else {
+      det.hidden = true;
+    }
+  }
+  $("pref-telefono").addEventListener("change", async (e) => {
+    const r = await api("/api/telefono/imposta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attivo: e.target.checked }) });
+    if (!r.ok) e.target.checked = !e.target.checked;
+    await caricaTel();
+  });
+
   // Controllo del computer (solo app installata sul PC, account sviluppatore)
   let statoPc = null;
   const NOTE_CONFERMA = {
