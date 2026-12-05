@@ -64,4 +64,9 @@ for i in range(7):
 chk("XFF inventato non aggira il blocco", 429 in codici, str(codici))
 r = cy.get("/chat")
 chk("intestazioni di sicurezza presenti", r.headers.get("x-content-type-options") == "nosniff" and r.headers.get("x-frame-options") == "SAMEORIGIN" and r.headers.get("referrer-policy") == "same-origin", str(dict(r.headers)))
+
+r = httpx.post(LOC + "/login", data={"username": "lorenzo.cruciani", "password": "testpass"}, headers={"X-Forwarded-Proto": "https"}, follow_redirects=False)
+chk("su https il cookie e' Secure", "secure" in r.headers.get("set-cookie", "").lower(), r.headers.get("set-cookie", ""))
+r = httpx.post(LOC + "/login", data={"username": "lorenzo.cruciani", "password": "testpass"}, follow_redirects=False)
+chk("su http il cookie NON e' Secure (altrimenti non funzionerebbe)", r.status_code in (303,) and "secure" not in r.headers.get("set-cookie", "").lower(), r.headers.get("set-cookie", ""))
 sys.exit(0 if ok else 1)

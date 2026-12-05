@@ -28,6 +28,12 @@ async def _intestazioni_sicurezza(request: Request, call_next):
     risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
     risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     risposta.headers.setdefault("Referrer-Policy", "same-origin")
+    # Su https (Render, tunnel) i cookie di accesso viaggiano solo su connessioni cifrate.
+    if request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https":
+        risposta.raw_headers = [
+            (k, v + b"; Secure" if k.lower() == b"set-cookie" and b"secure" not in v.lower() else v)
+            for k, v in risposta.raw_headers
+        ]
     return risposta
 
 
@@ -1032,11 +1038,14 @@ async def api_chat(
                 except asyncio.TimeoutError:
                     yield b": ping\n\n"
                     continue
-                yield _sse(tipo, dato)
                 if tipo == "fine":
-                    concluso = True
-                    await bt()
+                    concluso = True  # prima di inviare: se il browser si disconnette ora, niente e' da annullare
+                    try:
+                        yield _sse(tipo, dato)
+                    finally:
+                        await bt()
                     return
+                yield _sse(tipo, dato)
         finally:
             if not concluso:
                 task.cancel()
