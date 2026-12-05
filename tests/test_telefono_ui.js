@@ -1,0 +1,25 @@
+const { chromium } = require("playwright");
+let ok = 0, ko = 0;
+const check = (n, c, e) => { if (c) { ok++; console.log("OK  ", n); } else { ko++; console.log("FAIL", n, e ?? ""); } };
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto("http://127.0.0.1:8132/");
+  await p.fill('input[name="username"]', "lorenzo.cruciani"); await p.fill('input[name="password"]', "testpass");
+  await p.click('button[type="submit"]'); await p.waitForURL("**/chat"); await p.waitForTimeout(800);
+  await p.click("#btn-utente"); await p.click('#menu-contestuale .voce-menu:has-text("Impostazioni")'); await p.waitForTimeout(250);
+  await p.click('#impostazioni-nav [data-sezione="app"]'); await p.waitForTimeout(600);
+  check("blocco telefono visibile", await p.isVisible("#tel-blocco"));
+  check("interruttore spento", !(await p.isChecked("#pref-telefono")));
+  await p.evaluate(() => document.getElementById("pref-telefono").click()); await p.waitForTimeout(700);
+  check("acceso e salvato", await p.isChecked("#pref-telefono"));
+  const det = await p.innerText("#tel-dettagli");
+  check("indirizzo mostrato", /http:\/\/\d+\.\d+\.\d+\.\d+:8132/.test(det), det);
+  check("codice QR mostrato", await p.isVisible("#tel-qr svg"));
+  await p.screenshot({ path: "/tmp/claude-0/s/319909680255/scratchpad/ui/telefono.png" });
+  await p.evaluate(() => document.getElementById("pref-telefono").click()); await p.waitForTimeout(700);
+  check("spegnendo: avviso e niente QR", !(await p.isVisible("#tel-qr")) && /Spento/.test(await p.innerText("#tel-dettagli")));
+  check("nessun errore JS", errs.length === 0, errs.join("|"));
+  console.log(`\n${ok} ok, ${ko} falliti`); await b.close(); process.exit(ko ? 1 : 0);
+})();

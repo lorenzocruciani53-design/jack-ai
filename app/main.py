@@ -22,6 +22,15 @@ app = FastAPI(title="Jack")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.middleware("http")
+async def _intestazioni_sicurezza(request: Request, call_next):
+    risposta = await call_next(request)
+    risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
+    risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    risposta.headers.setdefault("Referrer-Policy", "same-origin")
+    return risposta
+
+
 @app.on_event("startup")
 def _semina_sviluppatori() -> None:
     """Crea i 2 account sviluppatori nel database se non esistono già (prima volta
@@ -52,9 +61,15 @@ _LOCALI = {"127.0.0.1", "::1", "localhost"}
 
 
 def _indirizzo_client(request: Request) -> str:
-    """Indirizzo di chi chiama (dietro a un proxy come Render conta il primo di X-Forwarded-For)."""
-    inoltrato = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    return inoltrato or (request.client.host if request.client else "?")
+    """Indirizzo di chi chiama, per il blocco dei tentativi di login. X-Forwarded-For lo scrive
+    chi sta davanti a Jack (Render, tunnel) aggiungendo in fondo l'indirizzo vero: conta l'ultimo
+    valore, perche' i precedenti li puo' inventare chi chiama. Sul PC, se chi chiama non e' il
+    PC stesso (telefono in Wi-Fi) nessun proxy e' davanti: l'intestazione si ignora."""
+    peer = request.client.host if request.client else "?"
+    if config.DATI_LOCALI and peer not in _LOCALI:
+        return peer
+    inoltrato = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+    return inoltrato or peer
 
 
 _HOST_LOCALI = {"127.0.0.1", "localhost", "[::1]"}

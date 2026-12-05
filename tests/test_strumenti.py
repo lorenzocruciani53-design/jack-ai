@@ -1,0 +1,49 @@
+import asyncio, sys, time
+sys.path.insert(0, "/home/user/jack-ai")
+import httpx
+from app import strumenti as S
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
+
+for e, atteso in [("2+2", "= 4"), ("1200*(1+0.03)**5", "= 1391.12888916"), ("sqrt(16)", "= 4"), ("2^10", "= 1024"), ("20% * 50", "= 10"),
+                  ("17 % 5", "= 2"), ("pi*2", "= 6.28318530718"), ("fattoriale(5)", "= 120"), ("10/4", "= 2.5"), ("(3+4)*2,5", "= 17.5"),
+                  ("round(2.567, 1)", "= 2.6"), ("max(1,5,3)+min(2,9)", "= 7"), ("-3**2", "= -9"), ("1/3", "= 0.333333333333")]:
+    r = S.calcola(e); chk(f"calcola {e!r}", atteso in r, r)
+for e in ["__import__('os').system('id')", "(1).__class__", "open('/etc/passwd')", "lambda: 1", "[x for x in range(9)]",
+          "'a'*10**9", "9**9**9", "10**100000", "2**10000000", "fattoriale(100000)", "abs.__name__", "a+1", "True+1",
+          "1/0", "sqrt(-1)", "log(0)", "", "x"*500, 
+          "1+" * 150 + "1", "print(1)", "exec('1')", "pi=3", "2**0.5**1000000", "1e308*10", "sqrt(2)(3)"]:
+    t = time.time(); r = S.calcola(e)
+    chk(f"rifiutata/sicura: {e[:30]!r}", ("= " not in r or e in ("1e308*10",)) and time.time() - t < 1.5, r)
+chk("overflow float non crasha", "non è un numero finito" in S.calcola("1e308*10") or "non valida" in S.calcola("1e308*10"), S.calcola("1e308*10"))
+
+r = S.data_ora(); chk("data_ora Roma formato", "ore " in r and "Europe/Rome" in r, r)
+chk("data_ora fuso Tokyo", "Asia/Tokyo" in S.data_ora("Asia/Tokyo"))
+chk("data_ora fuso sbagliato: messaggio utile", "sconosciuto" in S.data_ora("Marte/Olympus"))
+chk("data_ora fuso malevolo", "sconosciuto" in S.data_ora("../../etc/passwd"))
+
+# meteo con servizio simulato (il vero servizio non e' raggiungibile da questo ambiente)
+def finto(handler):
+    orig = httpx.AsyncClient
+    class C(orig):
+        def __init__(self, *a, **k): super().__init__(*a, transport=httpx.MockTransport(handler), **{x: v for x, v in k.items() if x != "transport"})
+    S.httpx.AsyncClient = C
+    return orig
+def h_ok(req):
+    if "geocoding" in str(req.url):
+        assert "name=Roma" in str(req.url)
+        return httpx.Response(200, json={"results": [{"name": "Roma", "admin1": "Lazio", "country": "Italia", "latitude": 41.9, "longitude": 12.5}]})
+    return httpx.Response(200, json={"current": {"temperature_2m": 21.4, "apparent_temperature": 20.1, "weather_code": 2, "wind_speed_10m": 9.5, "relative_humidity_2m": 55},
+        "daily": {"time": ["2026-12-05", "2026-12-06"], "weather_code": [61, 0], "temperature_2m_max": [15.2, 17.0], "temperature_2m_min": [8.0, 7.1], "precipitation_probability_max": [70, None]}})
+o = finto(h_ok); r = asyncio.run(S.meteo("Roma", 2)); S.httpx.AsyncClient = o
+chk("meteo: riepilogo", "Roma, Lazio, Italia" in r and "parzialmente nuvoloso" in r and "21°C" in r and "pioggia debole" in r and "pioggia 70%" in r, r)
+chk("meteo: giorno in italiano", "sabato 5 dicembre" in r, r)
+o = finto(lambda req: httpx.Response(200, json={"results": []})); r = asyncio.run(S.meteo("Zzzzxx")); S.httpx.AsyncClient = o
+chk("meteo: luogo sconosciuto", "Non trovo il luogo" in r, r)
+o = finto(lambda req: httpx.Response(500)); r = asyncio.run(S.meteo("Roma")); S.httpx.AsyncClient = o
+chk("meteo: servizio giu'", "non risponde" in r, r)
+o = finto(lambda req: httpx.Response(200, json={"results": [{"name": "X", "latitude": 1, "longitude": 1}], "current": {}})); r = asyncio.run(S.meteo("X")); S.httpx.AsyncClient = o
+chk("meteo: formato inatteso non crasha", "formato inatteso" in r, r)
+chk("meteo: luogo vuoto", "Dimmi" in asyncio.run(S.meteo("  ")))
+sys.exit(0 if ok else 1)
