@@ -1019,8 +1019,10 @@ function mostraCaricamento() {
   return riga;
 }
 
-function impostaInvioOccupato(occupato) {
-  btnInvia.disabled = occupato;
+function impostaInvioOccupato(occupato, fermabile) {
+  btnInvia.disabled = occupato && !fermabile;
+  btnInvia.classList.toggle("stop", !!(occupato && fermabile));
+  btnInvia.title = occupato && fermabile ? "Ferma la risposta" : "Invia";
   btnAllega.disabled = occupato;
   inputEl.disabled = occupato;
 }
@@ -1046,13 +1048,58 @@ async function inviaMessaggio(testo, file, troncaDa) {
   const corpo = new FormData();
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
+  corpo.append("stream", "1");
   if (riscrittura) corpo.append("tronca_da", String(troncaDa));
   if (file) corpo.append("file", file);
+  const controllo = new AbortController();
+  fermaRisposta = () => controllo.abort();
+  impostaInvioOccupato(true, true);
+  const vista = { riga: null, div: null, testo: "", pronto: false };
+  const disegna = () => {
+    vista.pronto = false;
+    if (!vista.div) return;
+    vista.div.textContent = "";
+    aggiungiContenutoTesto(vista.div, vista.testo, true);
+    messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  };
+  const suEvento = (e) => {
+    if (e.t === "conv") {
+      if (!conversazioneAttivaId) conversazioneAttivaId = e.d;
+    } else if (e.t === "stato") {
+      let s = rigaCaricamento.querySelector(".stato-testo");
+      if (!s) { s = document.createElement("span"); s.className = "stato-testo"; rigaCaricamento.querySelector(".msg").appendChild(s); }
+      s.textContent = e.d;
+    } else if (e.t === "testo") {
+      if (!vista.riga) {
+        rigaCaricamento.hidden = true;
+        vista.riga = document.createElement("div");
+        vista.riga.className = "riga jack";
+        vista.div = document.createElement("div");
+        vista.div.className = "msg in-streaming";
+        vista.riga.appendChild(vista.div);
+        messaggiEl.appendChild(vista.riga);
+      }
+      vista.testo += e.d;
+      if (!vista.pronto) { vista.pronto = true; requestAnimationFrame(disegna); }
+    } else if (e.t === "reset") {
+      if (vista.riga) vista.riga.remove();
+      vista.riga = vista.div = null; vista.testo = "";
+      rigaCaricamento.hidden = false;
+    }
+  };
   try {
-    const r = await fetch("/api/chat", { method: "POST", body: corpo });
-    const dati = await r.json();
+    const r = await fetch("/api/chat", { method: "POST", body: corpo, signal: controllo.signal });
+    let dati, esito = r.status;
+    if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
+      dati = await leggiFlussoSse(r, suEvento);
+      esito = dati.status;
+      dati = dati.corpo;
+    } else {
+      dati = await r.json();
+    }
+    if (vista.riga) vista.riga.remove();
     rigaCaricamento.remove();
-    if (!r.ok) {
+    if (esito >= 400) {
       if (riscrittura) {
         // Il server non ha toccato nulla: ripristina la conversazione com'era.
         await apriConversazione(conversazioneAttivaId);
@@ -1084,14 +1131,58 @@ async function inviaMessaggio(testo, file, troncaDa) {
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
+    const scritto = vista.testo;
+    if (vista.riga) vista.riga.remove();
     rigaCaricamento.remove();
-    if (riscrittura) await apriConversazione(conversazioneAttivaId);
-    aggiungiMessaggio("errore", "Errore di rete: " + e.message);
+    if (e.name === "AbortError") {
+      // Stop: il server salva la parte di risposta gia' scritta.
+      if (scritto.trim()) {
+        await new Promise((ok) => setTimeout(ok, 900));
+        await caricaElencoConversazioni();
+        await apriConversazione(conversazioneAttivaId);
+      } else if (riscrittura) {
+        await apriConversazione(conversazioneAttivaId);
+      } else {
+        // Niente di scritto: il messaggio non e' stato salvato, torna nella casella.
+        const righe = messaggiEl.querySelectorAll(".riga.utente");
+        if (righe.length) righe[righe.length - 1].remove();
+        inputEl.value = testo;
+      }
+    } else {
+      if (riscrittura) await apriConversazione(conversazioneAttivaId);
+      aggiungiMessaggio("errore", "Errore di rete: " + e.message);
+    }
   } finally {
+    fermaRisposta = null;
     inviandoOra = false;
     impostaInvioOccupato(false);
     inputEl.focus();
   }
+}
+
+let fermaRisposta = null;
+
+// Legge un flusso SSE di Jack; ritorna il contenuto dell'evento "fine".
+async function leggiFlussoSse(r, suEvento) {
+  const lettore = r.body.getReader();
+  const decodifica = new TextDecoder();
+  let resto = "";
+  for (;;) {
+    const { done, value } = await lettore.read();
+    if (done) break;
+    resto += decodifica.decode(value, { stream: true });
+    let i;
+    while ((i = resto.indexOf("\n\n")) >= 0) {
+      const blocco = resto.slice(0, i);
+      resto = resto.slice(i + 2);
+      if (!blocco.startsWith("data:")) continue;
+      let e;
+      try { e = JSON.parse(blocco.slice(5)); } catch { continue; }
+      if (e.t === "fine") return e.d;
+      suEvento(e);
+    }
+  }
+  throw new Error("la connessione si è interrotta prima della fine della risposta");
 }
 
 // --- Azioni di Jack sul PC: riquadro "Consenti / Non ora" ---
@@ -1202,9 +1293,11 @@ btnRimuoviAllegato.addEventListener("click", rimuoviAllegato);
 
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (inviandoOra && fermaRisposta) { fermaRisposta(); return; }
   const testo = inputEl.value.trim();
   const file = inputFile.files[0] || null;
   if (!testo && !file) return;
+  if (inviandoOra) return;
   inputEl.value = "";
   inviaMessaggio(testo, file);
   rimuoviAllegato();

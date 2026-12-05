@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import secrets
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import ai_router, attachments, auth, config, email_sender, media, memoria, pc, preferenze, storage, users
@@ -884,6 +885,20 @@ async def _genera_e_salva_titolo(conv_id: str, history_per_titolo: list[dict]) -
     return titolo
 
 
+class _FileLetto:
+    """Copia in memoria di un allegato (la risposta in streaming vive piu' della richiesta)."""
+
+    def __init__(self, nome: str, tipo: str, dati: bytes):
+        self.filename, self.content_type, self._dati = nome, tipo, dati
+
+    async def read(self) -> bytes:
+        return self._dati
+
+
+def _sse(tipo: str, dato) -> bytes:
+    return f"data: {json.dumps({'t': tipo, 'd': dato}, ensure_ascii=False)}\n\n".encode("utf-8")
+
+
 @app.post("/api/chat")
 async def api_chat(
     request: Request,
@@ -892,8 +907,84 @@ async def api_chat(
     message: str = Form(""),
     project_id: str = Form(""),
     tronca_da: str = Form(""),
+    stream: str = Form(""),
     file: UploadFile | None = File(None),
 ):
+    if not stream:
+        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, file, {})
+
+    # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
+    # identico a quello della modalita' normale. Se il browser chiude la connessione
+    # (pulsante Stop) la parte di risposta gia' scritta viene salvata.
+    if file is not None:
+        file = _FileLetto(file.filename or "", file.content_type or "", await file.read())
+    coda: asyncio.Queue = asyncio.Queue()
+    ctx: dict = {"parziale": []}
+    bt = BackgroundTasks()
+
+    def evento(tipo: str, dato: str = "") -> None:
+        if tipo == "testo":
+            ctx["parziale"].append(dato)
+        elif tipo == "reset":
+            ctx["parziale"].clear()
+        coda.put_nowait((tipo, dato))
+
+    async def lavoro():
+        ai_router._EVENTI.set(evento)
+        try:
+            esito = await _chat_core(request, bt, conversation_id, message, project_id, tronca_da, file, ctx)
+            if isinstance(esito, JSONResponse):
+                coda.put_nowait(("fine", {"status": esito.status_code, "corpo": json.loads(esito.body)}))
+            else:
+                coda.put_nowait(("fine", {"status": 200, "corpo": esito}))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            coda.put_nowait(("fine", {"status": 500, "corpo": {"error": f"Errore interno: {exc}"}}))
+
+    async def generatore():
+        task = asyncio.create_task(lavoro())
+        concluso = False
+        try:
+            while True:
+                try:
+                    tipo, dato = await asyncio.wait_for(coda.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield b": ping\n\n"
+                    continue
+                yield _sse(tipo, dato)
+                if tipo == "fine":
+                    concluso = True
+                    await bt()
+                    return
+        finally:
+            if not concluso:
+                task.cancel()
+                _salva_interrotta(ctx)
+
+    return StreamingResponse(
+        generatore(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+def _salva_interrotta(ctx: dict) -> None:
+    """L'utente ha premuto Stop: conserva il suo messaggio e la parte di risposta gia' scritta."""
+    if not ctx.get("conv_id") or ctx.get("salvato"):
+        return
+    testo = "".join(ctx.get("parziale", [])).strip()
+    if not testo:
+        return
+    try:
+        if ctx.get("trunc") is not None:
+            storage.tronca_messaggi(ctx["conv_id"], ctx["trunc"])
+        storage.salva_messaggio(ctx["conv_id"], "user", ctx["testo_utente"])
+        storage.salva_messaggio(ctx["conv_id"], "assistant", testo + "\n\n_(risposta interrotta)_")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, file, ctx):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -994,6 +1085,9 @@ async def api_chat(
         except attachments.AttachmentError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
+    messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
+    ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
     try:
         esito = await ai_router.chat_completion(
@@ -1011,7 +1105,7 @@ async def api_chat(
         return JSONResponse({"error": str(exc)}, status_code=502)
     durata = time.perf_counter() - inizio
 
-    messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    ctx["salvato"] = True
     if indice_troncamento is not None:
         storage.tronca_messaggi(conv_id, indice_troncamento)
     storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
@@ -1019,6 +1113,7 @@ async def api_chat(
         return _registra_pausa_pc(esito, user, conv_id, messaggio_utente_salvato, e_primo_messaggio)
     reply = esito["reply"]
     storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata)
+    ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
     risposta = {"reply": reply, "conversation_id": conv_id}
 

@@ -5,6 +5,7 @@ web (tramite function calling: è il modello stesso a decidere di cercare).
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 
 from urllib.parse import urlparse
@@ -353,6 +354,99 @@ def _serve_probabilmente_ricerca(messaggio: str) -> bool:
     return any(p in testo for p in PAROLE_RICERCA)
 
 
+# Canale di eventi verso l'interfaccia (risposta in streaming). Quando e' impostato,
+# _chiama_openrouter legge la risposta a pezzi e chiama _EVENTI(tipo, dato):
+#   "testo" -> un pezzo di risposta, "reset" -> scarta il testo mostrato finora
+#   (il modello ha poi chiesto uno strumento), "stato" -> cosa sta facendo Jack.
+_EVENTI: contextvars.ContextVar = contextvars.ContextVar("jack_eventi", default=None)
+
+_STATO_STRUMENTI = {
+    "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…",
+    "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
+    "ricorda_informazione": "Mi segno questa informazione…",
+    "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
+}
+
+
+def _evento(tipo: str, dato: str = "") -> None:
+    cb = _EVENTI.get()
+    if cb:
+        try:
+            cb(tipo, dato)
+        except Exception:  # un problema nell'interfaccia non deve rompere la risposta
+            pass
+
+
+def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
+    testo = testo_grezzo.lower()
+    if status == 429:
+        if "per-day" in testo or "free-models-per-day" in testo or "daily" in testo:
+            return AIRouterError(
+                "Abbiamo raggiunto il limite giornaliero gratuito di richieste AI (il piano gratuito di "
+                "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
+                "piccolo credito su OpenRouter per alzare il limite."
+            )
+        return AIRouterError("Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova.")
+    if status in (401, 403):
+        return AIRouterError("La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala.")
+    if status >= 500:
+        return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.")
+    # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza.
+    return AIRouterError(f"Errore dal modello AI ({status}): {testo_grezzo[:200]}", puo_ripiegare_senza_tool=True)
+
+
+async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
+    """Come la chiamata normale ma legge la risposta a pezzi (SSE) e la ricompone nello
+    stesso formato, cosi' il resto del codice non cambia."""
+    contenuto: list[str] = []
+    chiamate: dict[int, dict] = {}
+    mostrato = False
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
+            async with client.stream("POST", OPENROUTER_URL, json={**payload, "stream": True}, headers=headers) as r:
+                if r.status_code >= 400:
+                    raise _errore_http(r.status_code, (await r.aread()).decode("utf-8", "replace"))
+                async for riga in r.aiter_lines():
+                    if not riga.startswith("data:"):
+                        continue
+                    blocco = riga[5:].strip()
+                    if blocco == "[DONE]":
+                        break
+                    try:
+                        dati = json.loads(blocco)
+                    except json.JSONDecodeError:
+                        continue
+                    if dati.get("error"):
+                        raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.")
+                    for scelta in dati.get("choices") or []:
+                        delta = scelta.get("delta") or {}
+                        if delta.get("content"):
+                            contenuto.append(delta["content"])
+                            mostrato = True
+                            _evento("testo", delta["content"])
+                        for tc in delta.get("tool_calls") or []:
+                            c = chiamate.setdefault(tc.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                            if tc.get("id"):
+                                c["id"] = tc["id"]
+                            f = tc.get("function") or {}
+                            if f.get("name"):
+                                c["function"]["name"] += f["name"]
+                            if f.get("arguments"):
+                                c["function"]["arguments"] += f["arguments"]
+    except httpx.RequestError as exc:
+        raise AIRouterError(
+            "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
+        ) from exc
+    msg: dict = {"role": "assistant", "content": "".join(contenuto) or None}
+    if chiamate:
+        msg["tool_calls"] = [chiamate[i] for i in sorted(chiamate)]
+        for n, c in enumerate(msg["tool_calls"]):
+            c["id"] = c["id"] or f"call_{n}"
+        if mostrato:
+            _evento("reset")
+    return {"choices": [{"message": msg}]}
+
+
 async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     if not config.OPENROUTER_API_KEY:
         raise AIRouterError(
@@ -368,6 +462,8 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
         "HTTP-Referer": config.SITE_URL,
         "X-Title": config.SITE_NAME,
     }
+    if _EVENTI.get():
+        return await _chiama_openrouter_stream(payload, headers)
     async with httpx.AsyncClient(timeout=120) as client:
         try:
             r = await client.post(OPENROUTER_URL, json=payload, headers=headers)
@@ -376,28 +472,7 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
                 "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
             ) from exc
     if r.status_code >= 400:
-        testo = r.text.lower()
-        if r.status_code == 429:
-            if "per-day" in testo or "free-models-per-day" in testo or "daily" in testo:
-                raise AIRouterError(
-                    "Abbiamo raggiunto il limite giornaliero gratuito di richieste AI (il piano gratuito di "
-                    "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
-                    "piccolo credito su OpenRouter per alzare il limite."
-                )
-            raise AIRouterError(
-                "Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova."
-            )
-        if r.status_code in (401, 403):
-            raise AIRouterError(
-                "La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala."
-            )
-        if r.status_code >= 500:
-            raise AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.")
-        # Altri 4xx (es. 404/400): possono indicare che questo modello non accetta
-        # gli strumenti/il formato richiesto -> si può ritentare senza strumenti.
-        raise AIRouterError(
-            f"Errore dal modello AI ({r.status_code}): {r.text[:200]}", puo_ripiegare_senza_tool=True
-        )
+        raise _errore_http(r.status_code, r.text)
     return r.json()
 
 
@@ -576,6 +651,7 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]
+    _evento("stato", _STATO_STRUMENTI.get(nome, "Agisco sul PC…" if nome in pc.NOMI_STRUMENTI_PC else "Un attimo…"))
 
     def risposta(testo: str) -> None:
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})

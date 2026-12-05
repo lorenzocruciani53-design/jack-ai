@@ -318,6 +318,12 @@ a.icona-azione { text-decoration: none; }
   justify-content: center;
 }
 #btn-invia:hover { background: var(--accento-hover); }
+#btn-invia .icona-stop { display: none; }
+#btn-invia.stop .icona-stop { display: block; }
+#btn-invia.stop .icona-invia { display: none; }
+.msg.caricamento .stato-testo { margin-left: 8px; color: var(--muto); font-size: 0.9em; animation: none; width: auto; height: auto; background: none; border-radius: 0; }
+.msg.in-streaming::after { content: "▍"; color: var(--accento); animation: lampeggia 1s steps(2) infinite; margin-left: 1px; }
+@keyframes lampeggia { 50% { opacity: 0; } }
 
 @media (max-width: 760px) {
   .sidebar {
