@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import config, immagini, media, memoria, pc, preferenze, search, storage, webpage
+from . import config, immagini, media, memoria, pc, preferenze, search, storage, strumenti, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -40,6 +40,48 @@ PAROLE_RICERCA = [
 ]
 
 TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "calcola",
+            "description": (
+                "Calcolatrice esatta: usala per OGNI calcolo numerico non banale (percentuali, interessi, "
+                "potenze, radici, trigonometria) invece di fare i conti a mente. Operatori + - * / // % ** e "
+                "funzioni sqrt, sin, cos, tan, log, ln, exp, abs, round, min, max, fattoriale; costanti pi, e."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"espressione": {"type": "string", "description": "es. 1200*(1+0.03)**5 oppure sqrt(2)*pi"}},
+                "required": ["espressione"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "data_ora",
+            "description": "Data e ora attuali (e giorno della settimana): usala quando serve sapere che giorno e' oggi o che ore sono, anche in un'altra citta'.",
+            "parameters": {
+                "type": "object",
+                "properties": {"fuso": {"type": "string", "description": "fuso IANA, es. Europe/Rome (predefinito), America/New_York, Asia/Tokyo"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "meteo",
+            "description": "Meteo attuale e previsioni (fino a 7 giorni) di una citta', con dati reali. Usala per qualsiasi domanda sul meteo o sul tempo che fara'.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "luogo": {"type": "string", "description": "citta', es. Milano oppure Parigi, Francia"},
+                    "giorni": {"type": "integer", "description": "quanti giorni di previsione (1-7, predefinito 3)"},
+                },
+                "required": ["luogo"],
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -288,7 +330,8 @@ SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico: rispondi a dom
 scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
 creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
 la domanda richiede informazioni recenti o attuali che non puoi conoscere con certezza.
-Hai anche: leggi_pagina_web, per leggere il contenuto vero di un link condiviso (usalo
+Per i calcoli usa sempre lo strumento calcola (mai a mente se non banali); per data e ora usa
+data_ora; per il meteo usa meteo (dati reali, non inventarli). Hai anche: leggi_pagina_web, per leggere il contenuto vero di un link condiviso (usalo
 sempre quando ti viene dato un link, non commentare solo l'indirizzo); ricorda_informazione
 ed elenca_informazioni_salvate/dimentica_informazione, per un profilo a lungo termine su
 questo utente che resta anche tra conversazioni diverse (usa ricorda_informazione solo per
@@ -363,7 +406,8 @@ _EVENTI: contextvars.ContextVar = contextvars.ContextVar("jack_eventi", default=
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…",
     "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "ricorda_informazione": "Mi segno questa informazione…",
+    "ricorda_informazione": "Mi segno questa informazione…", "calcola": "Faccio il calcolo…",
+    "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
 }
 
@@ -493,7 +537,7 @@ _PROMPT_STILE = {
 
 # Quale funzione delle impostazioni abilita quale strumento.
 _STRUMENTI_PER_FUNZIONE = {
-    "ricerca_web": ("ricerca_web",),
+    "ricerca_web": ("ricerca_web", "meteo"),
     "leggi_link": ("leggi_pagina_web",),
     "immagini_video": ("genera_immagine", "genera_video"),
     "memoria": ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione"),
@@ -672,6 +716,12 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         testo, riga = await asyncio.to_thread(pc.esegui, nome, argomenti, stato["cartelle"])
         stato["azioni_pc"].append(riga)
         risposta(testo)
+    elif nome == "calcola":
+        risposta(strumenti.calcola(str(argomenti.get("espressione", ""))))
+    elif nome == "data_ora":
+        risposta(strumenti.data_ora(str(argomenti.get("fuso", ""))))
+    elif nome == "meteo":
+        risposta(await strumenti.meteo(str(argomenti.get("luogo", "")), argomenti.get("giorni") or 3))
     elif nome == "ricerca_web":
         risposta(search.web_search(argomenti.get("query", user_message)))
     elif nome == "leggi_pagina_web":
