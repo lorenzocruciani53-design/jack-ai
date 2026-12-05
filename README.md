@@ -206,6 +206,22 @@ nulla. Se Jack non parte, l'errore compare in un avviso e, in dettaglio, in `dat
 > Con Python 3.14 alcuni componenti potrebbero non avere ancora i pacchetti pronti:
 > usa 3.12 o 3.13.
 
+### Aggiornamenti automatici
+
+Ogni volta che apri Jack dall'icona, prima di partire controlla su GitHub se c'è una
+versione più nuova (`scripts/aggiorna.py`) e, se c'è, scarica i file nuovi sopra quelli
+vecchi. **Non tocca mai** `.env`, `dati_locali/` (le tue chat) e `.venv/`. Se manca
+Internet o qualcosa va storto, Jack parte comunque con la versione che ha; l'esito è in
+`dati_locali\aggiornamenti.log`. Se cambiano i componenti Python li reinstalla da solo.
+L'aggiornamento si vede all'apertura successiva (chiudi e riapri Jack).
+
+Il repository è privato, quindi serve **una volta sola** un token GitHub di sola lettura:
+GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+Generate new token; Repository access: *Only select repositories* → `jack-ai`;
+Permissions → Repository permissions → **Contents: Read-only**. Poi doppio clic su
+`imposta_aggiornamenti.bat` e incolla il token (non lo vedrai mentre scrivi): viene
+salvato solo in `.env` sul tuo PC. Se il repository diventa pubblico il token non serve.
+
 ## Setup in locale (per sviluppatori, Linux/Mac)
 
 ```bash

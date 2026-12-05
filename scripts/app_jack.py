@@ -95,9 +95,21 @@ def avvia_server() -> subprocess.Popen | None:
     return None
 
 
+def aggiorna_se_serve() -> None:
+    """Prima di avviare il server prende da GitHub l'ultima versione (se c'e')."""
+    try:
+        sys.path.insert(0, str(RADICE / "scripts"))
+        import aggiorna
+
+        aggiorna.aggiorna_e_registra(8.0)
+    except Exception:
+        pass  # un problema negli aggiornamenti non deve mai impedire di aprire Jack
+
+
 def main() -> int:
     server = None
     if not porta_aperta():
+        aggiorna_se_serve()
         server = avvia_server()
         if server is None:
             return 1

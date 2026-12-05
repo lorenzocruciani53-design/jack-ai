@@ -7,3 +7,4 @@ venv/
 # Dati e file locali (uso sul PC)
 dati_locali/
 *.rovinato.json
+versione.txt

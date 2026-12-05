@@ -1,0 +1,192 @@
+"""Aggiornamento automatico di Jack (solo libreria standard).
+
+All'avvio dell'app controlla se su GitHub c'e' una versione piu' recente e, se si',
+scarica i file nuovi sopra quelli vecchi. NON tocca mai: .env, dati_locali/, .venv/.
+Se manca Internet o qualcosa va storto, Jack parte comunque con la versione che ha.
+
+Repository privato: serve un token di sola lettura in .env (JACK_GITHUB_TOKEN).
+Lo si salva con:  python scripts/aggiorna.py --imposta-token   (o imposta_aggiornamenti.bat)
+"""
+from __future__ import annotations
+
+import getpass
+import hashlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parent.parent
+DATI = RADICE / "dati_locali"
+FILE_VERSIONE = RADICE / "versione.txt"
+SALTA = (".env", ".venv", "dati_locali", ".git", "versione.txt", "__pycache__")
+REPO_PREDEFINITO = "lorenzocruciani53-design/jack-ai"
+
+
+def leggi_env() -> dict[str, str]:
+    valori: dict[str, str] = {}
+    try:
+        for riga in (RADICE / ".env").read_text(encoding="utf-8").splitlines():
+            riga = riga.strip()
+            if riga and not riga.startswith("#") and "=" in riga:
+                k, v = riga.split("=", 1)
+                valori[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return valori
+
+
+def scrivi_log(testo: str) -> None:
+    try:
+        DATI.mkdir(exist_ok=True)
+        with open(DATI / "aggiornamenti.log", "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + testo + "\n")
+    except OSError:
+        pass
+
+
+class _SenzaTokenAltrove(urllib.request.HTTPRedirectHandler):
+    """Se GitHub ci manda su un altro host, non gli inoltra il token."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        nuova = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if nuova is not None and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            nuova.headers.pop("Authorization", None)
+            nuova.unredirected_hdrs.pop("Authorization", None)
+        return nuova
+
+
+def _scarica(url: str, token: str | None, accept: str, timeout: float) -> bytes:
+    intest = {"User-Agent": "jack-aggiornamenti", "Accept": accept}
+    if token:
+        intest["Authorization"] = f"Bearer {token}"
+    apri = urllib.request.build_opener(_SenzaTokenAltrove).open
+    with apri(urllib.request.Request(url, headers=intest), timeout=timeout) as r:
+        return r.read()
+
+
+def _percorso_sicuro(base: Path, relativo: str) -> Path | None:
+    destinazione = (base / relativo).resolve()
+    try:
+        destinazione.relative_to(base.resolve())
+    except ValueError:
+        return None
+    return destinazione
+
+
+def aggiorna(timeout: float = 8.0) -> str:
+    """Ritorna: 'aggiornato', 'gia_aggiornato', 'nessun_token', 'offline' oppure 'errore: ...'."""
+    env = leggi_env()
+    repo = os.environ.get("JACK_REPO") or env.get("JACK_REPO") or REPO_PREDEFINITO
+    ramo = os.environ.get("JACK_RAMO") or env.get("JACK_RAMO") or "main"
+    api = (os.environ.get("JACK_AGGIORNA_API") or "https://api.github.com").rstrip("/")
+    token = os.environ.get("JACK_GITHUB_TOKEN") or env.get("JACK_GITHUB_TOKEN") or None
+
+    try:
+        sha = _scarica(f"{api}/repos/{repo}/commits/{ramo}", token,
+                       "application/vnd.github.sha", timeout).decode().strip()
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 404):
+            return "nessun_token" if not token else f"errore: GitHub ha risposto {e.code} (token non valido o scaduto?)"
+        return f"errore: GitHub ha risposto {e.code}"
+    except (urllib.error.URLError, OSError, TimeoutError):
+        return "offline"
+    if len(sha) < 7 or not all(c in "0123456789abcdef" for c in sha):
+        return "errore: risposta inattesa da GitHub"
+
+    try:
+        attuale = FILE_VERSIONE.read_text(encoding="utf-8").strip()
+    except OSError:
+        attuale = ""
+    if attuale == sha:
+        return "gia_aggiornato"
+
+    try:
+        dati = _scarica(f"{api}/repos/{repo}/zipball/{sha}", token, "application/vnd.github+json", 60)
+        archivio = zipfile.ZipFile(io.BytesIO(dati))
+        if archivio.testzip() is not None:
+            return "errore: archivio scaricato danneggiato"
+        nomi = [n for n in archivio.namelist() if n.strip("/")]
+        prefisso = nomi[0].split("/", 1)[0] + "/"
+        if not all(n.startswith(prefisso) for n in nomi):
+            return "errore: archivio con struttura inattesa"
+        richieste_prima = (RADICE / "requirements.txt").read_bytes() if (RADICE / "requirements.txt").exists() else b""
+
+        # prima si controlla tutto, poi si scrive: niente aggiornamenti a meta'
+        da_scrivere: list[tuple[zipfile.ZipInfo, Path]] = []
+        for info in archivio.infolist():
+            relativo = info.filename[len(prefisso):]
+            if not relativo or info.is_dir():
+                continue
+            if relativo.split("/", 1)[0] in SALTA:
+                continue
+            dest = _percorso_sicuro(RADICE, relativo)
+            if dest is None:
+                return "errore: percorso non sicuro nell'archivio"
+            da_scrivere.append((info, dest))
+        for info, dest in da_scrivere:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as tmp:
+                tmp.write(archivio.read(info))
+            os.replace(tmp.name, dest)
+        FILE_VERSIONE.write_text(sha + "\n", encoding="utf-8")
+    except urllib.error.HTTPError as e:
+        return f"errore: download fallito ({e.code})"
+    except (urllib.error.URLError, OSError, TimeoutError, zipfile.BadZipFile) as e:
+        return f"errore: {e}"
+
+    richieste_dopo = (RADICE / "requirements.txt").read_bytes() if (RADICE / "requirements.txt").exists() else b""
+    if richieste_dopo != richieste_prima and os.environ.get("JACK_SALTA_PIP") != "1":
+        exe = Path(sys.executable)
+        if exe.name.lower() == "pythonw.exe" and exe.with_name("python.exe").exists():
+            exe = exe.with_name("python.exe")
+        opz = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        try:
+            subprocess.run([str(exe), "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                            "-r", str(RADICE / "requirements.txt")], cwd=RADICE, timeout=600,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **opz)
+        except (OSError, subprocess.SubprocessError) as e:
+            scrivi_log(f"componenti non aggiornati: {e}")
+    return "aggiornato"
+
+
+def aggiorna_e_registra(timeout: float = 8.0) -> str:
+    try:
+        esito = aggiorna(timeout)
+    except Exception as e:  # mai bloccare l'avvio di Jack
+        esito = f"errore: {e}"
+    if esito != "gia_aggiornato":
+        scrivi_log(esito)
+    return esito
+
+
+def imposta_token() -> int:
+    print("Incolla il token GitHub (di sola lettura) e premi Invio.")
+    print("Mentre scrivi non vedrai niente: e' normale.")
+    token = getpass.getpass("Token: ").strip()
+    if not token:
+        print("Nessun token inserito, non cambio niente.")
+        return 1
+    percorso = RADICE / ".env"
+    righe = percorso.read_text(encoding="utf-8").splitlines() if percorso.exists() else []
+    righe = [r for r in righe if not r.startswith("JACK_GITHUB_TOKEN=")]
+    righe.append(f"JACK_GITHUB_TOKEN={token}")
+    percorso.write_text("\n".join(righe) + "\n", encoding="utf-8")
+    print("Salvato. Controllo se funziona...")
+    esito = aggiorna(20)
+    print({"aggiornato": "Funziona: Jack e' stato aggiornato all'ultima versione.",
+           "gia_aggiornato": "Funziona: Jack e' gia' all'ultima versione."}.get(esito, f"Esito: {esito}"))
+    return 0 if esito in ("aggiornato", "gia_aggiornato") else 1
+
+
+if __name__ == "__main__":
+    if "--imposta-token" in sys.argv:
+        sys.exit(imposta_token())
+    print(aggiorna_e_registra(20))
