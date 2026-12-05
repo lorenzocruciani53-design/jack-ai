@@ -26,6 +26,10 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MODELLO_CODICE = "nvidia/nemotron-3-ultra-550b-a55b:free"
 MODELLO_GENERICO = "nvidia/nemotron-3-ultra-550b-a55b:free"
 MODELLO_VISIONE = "nvidia/nemotron-3.5-super-vl:free"
+# Se il modello principale e' sovraccarico (rate limit al minuto, errore del server) si prova
+# automaticamente uno di questi, scelti tra i modelli gratuiti con function calling.
+MODELLI_ALTERNATIVI = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"]
+MODELLI_VISIONE_ALTERNATIVI = ["google/gemma-4-31b-it:free", "particle-ai/particle-1:free"]
 
 PAROLE_CODICE = [
     "codice", "funzione", "script", "bug", "debug", "errore di", "programma",
@@ -374,8 +378,11 @@ con la tua password.")."""
 
 
 class AIRouterError(Exception):
-    def __init__(self, messaggio: str, puo_ripiegare_senza_tool: bool = False):
+    def __init__(self, messaggio: str, puo_ripiegare_senza_tool: bool = False, puo_cambiare_modello: bool = False):
         super().__init__(messaggio)
+        # True per un rate limit "al minuto" o un errore del server: un altro modello gratuito
+        # puo' rispondere subito. Non per il limite giornaliero (e' condiviso da tutti i modelli).
+        self.puo_cambiare_modello = puo_cambiare_modello
         # True solo quando l'errore può dipendere dal fatto che il modello non
         # supporta il function calling: in quel caso ha senso ritentare senza
         # strumenti. Per rate limit, chiave non valida, errori di rete o del
@@ -430,11 +437,14 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
                 "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
                 "piccolo credito su OpenRouter per alzare il limite."
             )
-        return AIRouterError("Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova.")
+        return AIRouterError(
+            "Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova.",
+            puo_cambiare_modello=True,
+        )
     if status in (401, 403):
         return AIRouterError("La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala.")
     if status >= 500:
-        return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.")
+        return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.", puo_cambiare_modello=True)
     # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza.
     return AIRouterError(f"Errore dal modello AI ({status}): {testo_grezzo[:200]}", puo_ripiegare_senza_tool=True)
 
@@ -461,7 +471,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
                     except json.JSONDecodeError:
                         continue
                     if dati.get("error"):
-                        raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.")
+                        raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
                     for scelta in dati.get("choices") or []:
                         delta = scelta.get("delta") or {}
                         if delta.get("content"):
@@ -492,6 +502,22 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
 
 
 async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
+    """Chiama il modello; se e' sovraccarico prova i modelli alternativi gratuiti."""
+    alternativi = MODELLI_VISIONE_ALTERNATIVI if model == MODELLO_VISIONE else MODELLI_ALTERNATIVI
+    candidati = [model] + [m for m in alternativi if m != model]
+    ultimo: AIRouterError | None = None
+    for n, m in enumerate(candidati):
+        try:
+            return await _chiama_modello(messages, m, tools)
+        except AIRouterError as exc:
+            if not exc.puo_cambiare_modello or n == len(candidati) - 1:
+                raise
+            ultimo = exc
+            _evento("reset")  # se aveva gia' scritto qualcosa, si riparte da capo con l'altro modello
+    raise ultimo  # non raggiungibile, ma rende chiaro il flusso
+
+
+async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     if not config.OPENROUTER_API_KEY:
         raise AIRouterError(
             "OPENROUTER_API_KEY non impostata: registrati gratis su openrouter.ai, "
