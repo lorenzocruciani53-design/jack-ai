@@ -12,6 +12,7 @@ from __future__ import annotations
 import getpass
 import hashlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -46,7 +47,12 @@ def _leggi_richieste() -> dict[str, bytes]:
 def leggi_env() -> dict[str, str]:
     valori: dict[str, str] = {}
     try:
-        for riga in (RADICE / ".env").read_text(encoding="utf-8").splitlines():
+        grezzo = (RADICE / ".env").read_bytes()
+        if grezzo[:2] in (b"\xff\xfe", b"\xfe\xff"):  # salvato da Blocco note come "Unicode"
+            testo = grezzo.decode("utf-16")
+        else:
+            testo = grezzo.decode("utf-8-sig", errors="replace")
+        for riga in testo.splitlines():
             riga = riga.strip()
             if riga and not riga.startswith("#") and "=" in riga:
                 k, v = riga.split("=", 1)
@@ -94,6 +100,69 @@ def _percorso_sicuro(base: Path, relativo: str) -> Path | None:
     return destinazione
 
 
+def _messaggio_errore(e: urllib.error.HTTPError) -> str:
+    try:
+        return str(json.loads(e.read().decode("utf-8", "replace")).get("message", e.reason))[:120]
+    except Exception:
+        return str(e.reason)
+
+
+def _chiama(url: str, token: str | None, timeout: float = 15) -> tuple[int, str]:
+    """Ritorna (codice HTTP, messaggio) senza mai sollevare per errori HTTP."""
+    try:
+        _scarica(url, token, "application/vnd.github+json", timeout)
+        return 200, "ok"
+    except urllib.error.HTTPError as e:
+        return e.code, _messaggio_errore(e)
+    except (urllib.error.URLError, OSError, TimeoutError) as e:
+        return 0, str(getattr(e, "reason", e))
+
+
+def diagnosi() -> int:
+    """Spiega in italiano, passo per passo, perche' gli aggiornamenti non funzionano."""
+    env = leggi_env()
+    repo = os.environ.get("JACK_REPO") or env.get("JACK_REPO") or REPO_PREDEFINITO
+    api = (os.environ.get("JACK_AGGIORNA_API") or "https://api.github.com").rstrip("/")
+    token = os.environ.get("JACK_GITHUB_TOKEN") or env.get("JACK_GITHUB_TOKEN") or ""
+    print(f"Cartella di Jack: {RADICE}")
+    print(f"File .env: {'trovato' if (RADICE / '.env').exists() else 'NON TROVATO'}")
+    print(f"Repository: {repo}")
+    if not token:
+        print("\nPROBLEMA: nel file .env non c'e' nessuna riga JACK_GITHUB_TOKEN=... (oppure e' vuota).")
+        print("Soluzione: esegui imposta_aggiornamenti.bat, oppure scrivi la riga nel file .env.")
+        return 1
+    print(f"Token: {len(token)} caratteri, inizia con '{token[:11]}', finisce con '...{token[-4:]}'")
+    if not token.startswith(("github_pat_", "ghp_")):
+        print("PROBLEMA: il token dovrebbe iniziare con 'github_pat_'. Hai copiato il codice giusto?")
+    if len(token) < 40 or any(c in token for c in " \t\"'"):
+        print("PROBLEMA: il token e' troppo corto o contiene spazi/virgolette: va incollato intero, senza altro.")
+    print("\n1) Collegamento a GitHub...")
+    codice, msg = _chiama(f"{api}/rate_limit", None)
+    if codice == 0:
+        print(f"   NON RIESCO A COLLEGARMI: {msg}\n   Controlla Internet, antivirus o firewall che bloccano Python.")
+        return 1
+    print("   ok")
+    print("2) Il token viene riconosciuto?")
+    codice, msg = _chiama(f"{api}/user", token)
+    if codice == 401:
+        print(f"   NO: GitHub risponde 401 ({msg}).\n   Il token e' sbagliato, scaduto o cancellato. Creane uno nuovo e rimettilo nel file .env.")
+        return 1
+    print(f"   ok (risposta {codice})" if codice == 200 else f"   risposta {codice} ({msg})")
+    print("3) Il token puo' leggere il repository?")
+    codice, msg = _chiama(f"{api}/repos/{repo}", token)
+    if codice == 404:
+        print("   NO (404): il token non ha accesso a questo repository.\n   Su GitHub, nel token: 'Repository access' -> Only select repositories -> deve esserci jack-ai.")
+        return 1
+    if codice == 403:
+        print(f"   NO (403): {msg}\n   Nel token manca il permesso 'Contents: Read-only'.")
+        return 1
+    print(f"   ok (risposta {codice})" if codice == 200 else f"   risposta {codice} ({msg})")
+    print("4) Provo l'aggiornamento vero...")
+    esito = aggiorna(30)
+    print({"aggiornato": "   FATTO: Jack e' stato aggiornato.", "gia_aggiornato": "   FATTO: Jack e' gia' all'ultima versione."}.get(esito, f"   Esito: {esito}"))
+    return 0 if esito in ("aggiornato", "gia_aggiornato") else 1
+
+
 def aggiorna(timeout: float = 8.0) -> str:
     """Ritorna: 'aggiornato', 'gia_aggiornato', 'nessun_token', 'offline' oppure 'errore: ...'."""
     env = leggi_env()
@@ -106,9 +175,10 @@ def aggiorna(timeout: float = 8.0) -> str:
         sha = _scarica(f"{api}/repos/{repo}/commits/{ramo}", token,
                        "application/vnd.github.sha", timeout).decode().strip()
     except urllib.error.HTTPError as e:
+        dettaglio = _messaggio_errore(e)
         if e.code in (401, 403, 404):
-            return "nessun_token" if not token else f"errore: GitHub ha risposto {e.code} (token non valido o scaduto?)"
-        return f"errore: GitHub ha risposto {e.code}"
+            return "nessun_token" if not token else f"errore: GitHub ha risposto {e.code} ({dettaglio}). Esegui controlla_aggiornamenti.bat per la diagnosi"
+        return f"errore: GitHub ha risposto {e.code} ({dettaglio})"
     except (urllib.error.URLError, OSError, TimeoutError):
         return "offline"
     if len(sha) < 7 or not all(c in "0123456789abcdef" for c in sha):
@@ -203,6 +273,8 @@ def imposta_token() -> int:
 
 
 if __name__ == "__main__":
+    if "--diagnosi" in sys.argv:
+        sys.exit(diagnosi())
     if "--imposta-token" in sys.argv:
         sys.exit(imposta_token())
     print(aggiorna_e_registra(20))
