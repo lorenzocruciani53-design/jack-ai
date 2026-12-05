@@ -19,6 +19,11 @@ const btnNuovaChatHeader = document.getElementById("btn-nuova-chat-header");
 const btnNuovoProgetto = document.getElementById("btn-nuovo-progetto");
 const btnBloccaOra = document.getElementById("btn-blocca-ora");
 const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
+const elencoProgettiEl = document.getElementById("elenco-progetti");
+const gruppoProgettiEl = document.getElementById("gruppo-progetti");
+const btnProgetti = document.getElementById("btn-progetti");
+const btnCerca = document.getElementById("btn-cerca");
+const btnUtente = document.getElementById("btn-utente");
 
 let conversazioneAttivaId = null;
 // Quanti messaggi ha la conversazione aperta (serve per sapere "la posizione" di un
@@ -46,6 +51,11 @@ const IC = {
   sposta: svg('<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>'),
   sblocca: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
   testo: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/>'),
+  impostazioni: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
+  voce: svg('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'),
+  utente: svg('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
+  esci: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'),
+  cerca: svg('<circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>'),
 };
 
 // --- Piccole utilità: avvisi, API con gestione del PIN, menu a comparsa ---
@@ -326,6 +336,8 @@ function renderizzaConversazioni() {
   const perProgetto = new Map();
   const libere = [];
   for (const c of conversazioni) {
+    // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
+    if (c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) continue;
     if (c.project_id && idProgetti.has(c.project_id)) {
       if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
       perProgetto.get(c.project_id).push(c);
@@ -349,15 +361,35 @@ function renderizzaConversazioni() {
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati);
-  sezione("Progetti", progetti.filter((p) => !p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])));
-  sezione("Chat", libere.filter((c) => !c.pinned).map((c) => nodoConv(c)));
+  sezione("Recenti", libere.filter((c) => !c.pinned).map((c) => nodoConv(c)));
   if (!el.children.length) {
     const v = document.createElement("div");
     v.className = "lista-vuota";
     v.textContent = "Nessuna chat per ora.";
     el.appendChild(v);
   }
+  // I progetti stanno nel gruppo "Progetti" (chiuso o aperto con il clic sulla voce).
+  elencoProgettiEl.innerHTML = "";
+  const nonFissati = progetti.filter((p) => !p.pinned);
+  nonFissati.forEach((p) => elencoProgettiEl.appendChild(nodoProgetto(p, perProgetto.get(p.id) || [])));
+  if (!nonFissati.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = progetti.length ? "Gli altri progetti sono fissati in alto." : "Nessun progetto ancora.";
+    elencoProgettiEl.appendChild(v);
+  }
+  impostaGruppoProgetti(gruppoProgettiAperto);
 }
+
+let gruppoProgettiAperto = localStorage.getItem("jack_gruppo_progetti") === "1";
+function impostaGruppoProgetti(aperto, salva = false) {
+  gruppoProgettiAperto = aperto;
+  gruppoProgettiEl.hidden = !aperto;
+  btnProgetti.setAttribute("aria-expanded", String(aperto));
+  btnProgetti.classList.toggle("aperta", aperto);
+  if (salva) localStorage.setItem("jack_gruppo_progetti", aperto ? "1" : "0");
+}
+btnProgetti.addEventListener("click", () => impostaGruppoProgetti(!gruppoProgettiAperto, true));
 
 function bottoneVoce(html, titolo, onclick, extra = "") {
   const b = document.createElement("button");
@@ -594,6 +626,7 @@ async function creaProgetto() {
   const nuovo = await r.json();
   progettiAperti.add(nuovo.id);
   salvaProgettiAperti();
+  impostaGruppoProgetti(true, true);
   await ricaricaElenco();
   if (isMobile()) chiudiSidebar();
 }
@@ -689,7 +722,10 @@ async function ricaricaElenco() {
     await apriLaPrimaDisponibile();
     return;
   }
-  if (attiva?.project_id) progettiAperti.add(attiva.project_id);
+  if (attiva?.project_id) {
+    progettiAperti.add(attiva.project_id);
+    impostaGruppoProgetti(true, true);
+  }
   renderizzaConversazioni();
 }
 
@@ -753,6 +789,7 @@ async function apriConversazione(convId) {
   if (conv?.project_id) {
     progettiAperti.add(conv.project_id);
     salvaProgettiAperti();
+    impostaGruppoProgetti(true, true);
   }
   renderizzaConversazioni();
   if (isMobile()) chiudiSidebar();
@@ -779,6 +816,7 @@ async function nuovaConversazione(projectId) {
   if (progetto) {
     progettiAperti.add(progetto);
     salvaProgettiAperti();
+    impostaGruppoProgetti(true, true);
   }
   conversazioneAttivaId = conv.id;
   numMessaggi = 0;
@@ -1004,6 +1042,7 @@ async function inviaMessaggio(testo, file, troncaDa) {
   aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
   impostaInvioOccupato(true);
+  renderizzaConversazioni();
   const corpo = new FormData();
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
@@ -1023,6 +1062,7 @@ async function inviaMessaggio(testo, file, troncaDa) {
       return;
     }
     numMessaggi = posizioneUtente + 2;
+    renderizzaConversazioni();
     if (dati.conversation_id && dati.conversation_id !== conversazioneAttivaId) {
       conversazioneAttivaId = dati.conversation_id;
     }
@@ -1245,6 +1285,173 @@ btnEmailOk.addEventListener("click", async () => {
   overlayEmail.hidden = true;
 });
 
+// --- Menu utente (in basso a sinistra) ---
+
+btnUtente.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (document.getElementById("menu-contestuale")) {
+    chiudiMenu();
+    return;
+  }
+  const r = btnUtente.getBoundingClientRect();
+  const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
+  voci.push({
+    testo: leggiVoceAttivo ? "Lettura a voce: attiva" : "Lettura a voce: spenta",
+    icona: IC.voce,
+    azione: () => btnVoce.click(),
+  });
+  if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
+  const admin = document.getElementById("link-admin");
+  if (!admin.hidden) voci.push({ testo: "Gestione account", icona: IC.utente, azione: () => (location.href = "/admin") });
+  voci.push({ separatore: true });
+  voci.push({ testo: "Esci", icona: IC.esci, azione: () => (location.href = "/logout") });
+  mostraMenu(r.left, r.top, voci);
+  const m = document.getElementById("menu-contestuale");
+  m.classList.add("menu-utente");
+  m.style.minWidth = Math.max(200, r.width) + "px";
+  m.style.top = Math.max(8, r.top - m.getBoundingClientRect().height - 6) + "px";
+});
+// mousedown fuori dal menu lo chiude (vedi sopra): sul pulsante stesso lo gestisce il suo click.
+btnUtente.addEventListener("mousedown", (e) => e.stopPropagation());
+
+// --- Cerca nelle chat ---
+
+const overlayCerca = document.getElementById("overlay-cerca");
+const cercaInput = document.getElementById("cerca-input");
+const cercaRisultati = document.getElementById("cerca-risultati");
+let cercaTimer = null;
+let cercaSeq = 0;
+
+function apriCerca() {
+  chiudiMenu();
+  overlayCerca.hidden = false;
+  cercaInput.value = "";
+  mostraRisultatiCerca("", []);
+  cercaInput.focus();
+}
+function chiudiCerca() {
+  overlayCerca.hidden = true;
+  clearTimeout(cercaTimer);
+  cercaSeq++;
+}
+btnCerca.addEventListener("click", apriCerca);
+overlayCerca.addEventListener("mousedown", (e) => {
+  if (e.target === overlayCerca) chiudiCerca();
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    overlayCerca.hidden ? apriCerca() : chiudiCerca();
+  } else if (e.key === "Escape" && !overlayCerca.hidden) {
+    chiudiCerca();
+  }
+});
+
+function vocePerRisultato(titolo, estratto, azione) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "cerca-voce";
+  const t = document.createElement("span");
+  t.className = "cerca-titolo";
+  t.textContent = titolo;
+  b.appendChild(t);
+  if (estratto) {
+    const x = document.createElement("span");
+    x.className = "cerca-estratto";
+    x.textContent = estratto;
+    b.appendChild(x);
+  }
+  b.addEventListener("click", () => {
+    chiudiCerca();
+    azione();
+  });
+  return b;
+}
+
+// q: testo cercato; dalServer: risultati trovati nel testo dei messaggi.
+function mostraRisultatiCerca(q, dalServer) {
+  cercaRisultati.innerHTML = "";
+  const qMin = q.trim().toLowerCase();
+  const nelTitolo = conversazioni.filter(
+    (c) => !c.nascosta && (!qMin || (c.title || "Nuova chat").toLowerCase().includes(qMin))
+  );
+  const gruppo = (nome, voci) => {
+    if (!voci.length) return;
+    const h = document.createElement("div");
+    h.className = "cerca-gruppo";
+    h.textContent = nome;
+    cercaRisultati.appendChild(h);
+    voci.forEach((v) => cercaRisultati.appendChild(v));
+  };
+  gruppo(
+    qMin ? "Chat" : "Recenti",
+    nelTitolo.slice(0, qMin ? 12 : 8).map((c) => vocePerRisultato(c.title || "Nuova chat", "", () => apriDaElenco(c)))
+  );
+  const giaMostrate = new Set(nelTitolo.slice(0, 12).map((c) => c.id));
+  gruppo(
+    "Nei messaggi",
+    dalServer
+      .filter((r) => !giaMostrate.has(r.id))
+      .map((r) => vocePerRisultato(r.titolo, r.estratto, () => apriConversazione(r.id)))
+  );
+  if (!cercaRisultati.children.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota cerca-vuoto";
+    v.textContent = qMin ? "Nessun risultato." : "Non ci sono ancora chat.";
+    cercaRisultati.appendChild(v);
+  }
+  const prima = cercaRisultati.querySelector(".cerca-voce");
+  if (prima) prima.classList.add("selezionato");
+}
+
+cercaInput.addEventListener("input", () => {
+  const q = cercaInput.value;
+  mostraRisultatiCerca(q, []);
+  clearTimeout(cercaTimer);
+  const mio = ++cercaSeq;
+  if (q.trim().length < 2) return;
+  cercaTimer = setTimeout(async () => {
+    try {
+      const r = await fetch("/api/cerca?q=" + encodeURIComponent(q.trim()));
+      if (!r.ok || mio !== cercaSeq) return;
+      const dati = await r.json();
+      if (mio === cercaSeq) mostraRisultatiCerca(q, dati.risultati || []);
+    } catch {
+      /* ricerca nei messaggi non disponibile: restano i titoli */
+    }
+  }, 250);
+});
+cercaInput.addEventListener("keydown", (e) => {
+  const voci = [...cercaRisultati.querySelectorAll(".cerca-voce")];
+  if (!voci.length) return;
+  let i = voci.findIndex((v) => v.classList.contains("selezionato"));
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    voci[i]?.classList.remove("selezionato");
+    i = (i + (e.key === "ArrowDown" ? 1 : -1) + voci.length) % voci.length;
+    voci[i].classList.add("selezionato");
+    voci[i].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    (voci[i] || voci[0]).click();
+  }
+});
+
+// --- Chat vuota: saluto al centro, niente pulsanti inutili in alto ---
+
+function aggiornaStatoVuota() {
+  document.body.classList.toggle("chat-vuota", !messaggiEl.querySelector(".riga"));
+}
+new MutationObserver(aggiornaStatoVuota).observe(messaggiEl, { childList: true });
+aggiornaStatoVuota();
+
+function impostaSaluto(username) {
+  const nome = (username || "").split(/[._\s-]/)[0];
+  const bello = nome ? nome[0].toUpperCase() + nome.slice(1) : "";
+  document.getElementById("benvenuto-titolo").textContent = bello ? `Ciao, ${bello}` : "Ciao";
+  document.getElementById("avatar").textContent = (bello[0] || "J").toUpperCase();
+}
+
 // --- Avvio ---
 let statoAccount = {};
 
@@ -1254,6 +1461,7 @@ let statoAccount = {};
     if (r.ok) {
       statoAccount = await r.json();
       document.getElementById("nome-utente").textContent = statoAccount.username || "";
+      impostaSaluto(statoAccount.username);
       if (statoAccount.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
       if (statoAccount.deve_cambiare_password) {
         inputNuovaPassword.value = "";

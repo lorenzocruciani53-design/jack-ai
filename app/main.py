@@ -461,6 +461,31 @@ async def api_conferma_azione(request: Request):
     return {"reply": risultato, "conversation_id": azione["conv_id"]}
 
 
+@app.get("/api/cerca")
+def api_cerca(request: Request, q: str = ""):
+    """Cerca nel testo dei messaggi dell'utente (mai nelle chat protette da PIN)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    q = q.strip()[:100]
+    if len(q) < 2:
+        return {"risultati": []}
+    visti: set[str] = set()
+    risultati = []
+    for r in storage.cerca_messaggi(user, q, limit=40):
+        if r["conversation_id"] in visti:
+            continue
+        visti.add(r["conversation_id"])
+        testo = " ".join(r["estratto"].split())
+        i = testo.lower().find(q.lower())
+        inizio = max(0, i - 40) if i >= 0 else 0
+        estratto = ("…" if inizio else "") + testo[inizio:inizio + 140]
+        risultati.append({"id": r["conversation_id"], "titolo": r["titolo"] or "Chat", "estratto": estratto})
+        if len(risultati) >= 15:
+            break
+    return {"risultati": risultati}
+
+
 @app.get("/api/whoami")
 def api_whoami(request: Request):
     user = _require_user(request)
