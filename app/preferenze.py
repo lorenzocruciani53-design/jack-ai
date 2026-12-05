@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import config, persistenza_locale
+from . import config, pc, persistenza_locale
 
 PREDEFINITE: dict = {
     "ricerca_web": True,        # Jack puo' cercare su Internet
@@ -19,9 +19,12 @@ PREDEFINITE: dict = {
     "cerca_chat": True,         # Jack puo' cercare nelle tue chat passate
     "siti_consentiti": [],      # se non vuoto, Jack legge i link solo di questi siti
     "stile_risposte": "equilibrato",  # breve | equilibrato | dettagliato
+    "controllo_pc": False,      # Jack puo' agire su questo computer (solo uso locale, solo sviluppatori)
+    "pc_conferma": "rischiose", # quando chiedere conferma: rischiose | sempre | mai
+    "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
 }
 STILI = ("breve", "equilibrato", "dettagliato")
-_BOOLEANE = ("ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat")
+_BOOLEANE = ("ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "controllo_pc")
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
 
@@ -47,6 +50,22 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if parziale["stile_risposte"] not in STILI:
             return {}, "Stile delle risposte non valido."
         puliti["stile_risposte"] = parziale["stile_risposte"]
+    if "pc_conferma" in parziale:
+        if parziale["pc_conferma"] not in pc.MODI_CONFERMA:
+            return {}, "Valore non valido per la conferma delle azioni sul PC."
+        puliti["pc_conferma"] = parziale["pc_conferma"]
+    if "cartelle_pc" in parziale:
+        elenco = parziale["cartelle_pc"]
+        if not isinstance(elenco, list) or len(elenco) > 20:
+            return {}, "Elenco delle cartelle non valido (massimo 20)."
+        cartelle = []
+        for voce in elenco:
+            c = pc.normalizza_cartella(str(voce))
+            if not c:
+                return {}, f"'{voce}' non è una cartella valida di questo computer (deve esistere, non può essere la cartella utente intera, il disco o la cartella di Jack)."
+            if c not in cartelle:
+                cartelle.append(c)
+        puliti["cartelle_pc"] = cartelle
     if "siti_consentiti" in parziale:
         elenco = parziale["siti_consentiti"]
         if not isinstance(elenco, list) or len(elenco) > 50:
@@ -118,10 +137,10 @@ def _ottieni_backend():
 
 def ottieni(username: str) -> dict:
     """Le preferenze complete (quelle salvate sopra alle predefinite)."""
-    completa = {**PREDEFINITE, "siti_consentiti": []}
+    completa = {**PREDEFINITE, "siti_consentiti": [], "cartelle_pc": []}
     if username:
         salvate = _ottieni_backend().leggi(username)
-        completa.update({k: v for k, v in salvate.items() if k in PREDEFINITE})
+        completa.update({k: (list(v) if isinstance(v, list) else v) for k, v in salvate.items() if k in PREDEFINITE})
     return completa
 
 

@@ -143,6 +143,7 @@
     if (!prefs) return;
     for (const k of PREF_BOOL) $("pref-" + k).checked = !!prefs[k];
     mostraSegmenti("pref-stile_risposte", prefs.stile_risposte);
+    renderPc();
     const cont = $("elenco-siti");
     cont.innerHTML = "";
     if (!prefs.siti_consentiti.length) {
@@ -467,6 +468,109 @@
     promptInstalla = null;
     renderApp();
   });
+  // Controllo del computer (solo app installata sul PC, account sviluppatore)
+  let statoPc = null;
+  const NOTE_CONFERMA = {
+    rischiose: "Jack apre siti, cartelle, legge e cerca file senza chiedere. Ti chiede conferma prima di modificare o creare file e di avviare programmi.",
+    sempre: "Jack ti chiede conferma prima di ogni azione che compie sul computer (tranne leggere e cercare file).",
+    mai: "Jack agisce subito, senza chiedere. Le modifiche ai file hanno comunque una copia di sicurezza.",
+  };
+  async function caricaPc() {
+    const r = await api("/api/pc/stato");
+    if (!r.ok) return;
+    statoPc = await r.json();
+    renderPc();
+  }
+  function renderPc() {
+    if (!statoPc) return;
+    $("pc-blocco").hidden = !statoPc.disponibile;
+    $("pc-nota").textContent = statoPc.disponibile
+      ? "Disponibile su questo computer."
+      : "Non disponibile qui. " + (statoPc.motivo || "");
+    if (!statoPc.disponibile || !prefs) return;
+    $("pref-controllo_pc").checked = !!prefs.controllo_pc;
+    mostraSegmenti("pref-pc_conferma", prefs.pc_conferma);
+    $("pc-conferma-nota").textContent = NOTE_CONFERMA[prefs.pc_conferma] || "";
+    $("pc-cartelle-nota").textContent = statoPc.cartelle_predefinite
+      ? "Per ora sono quelle di sempre (Desktop, Documenti, Download). Aggiungine una e diventa l'elenco che decidi tu."
+      : "Jack può leggere e modificare file solo qui dentro.";
+    const cont = $("elenco-cartelle-pc");
+    cont.innerHTML = "";
+    for (const c of statoPc.cartelle) {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.dataset.cartella = c;
+      const t = document.createElement("span");
+      t.textContent = c;
+      chip.appendChild(t);
+      const x = document.createElement("button");
+      x.type = "button";
+      x.title = "Togli " + c;
+      x.setAttribute("aria-label", "Togli " + c);
+      x.textContent = "×";
+      x.addEventListener("click", () => salvaCartelle(statoPc.cartelle.filter((q) => q !== c)));
+      chip.appendChild(x);
+      cont.appendChild(chip);
+    }
+    const br = $("pc-browser");
+    br.innerHTML = "";
+    if (!statoPc.browser.length) br.textContent = "Nessun browser noto trovato: userò quello predefinito.";
+    for (const b of statoPc.browser) {
+      const riga = document.createElement("div");
+      const profili = b.profili.map((p) => p.nome + (p.email ? ` (${p.email})` : "")).join(", ");
+      riga.textContent = b.nome + (profili ? ": " + profili : "");
+      br.appendChild(riga);
+    }
+  }
+  async function salvaCartelle(elenco) {
+    const err = $("cartella-errore");
+    err.hidden = true;
+    const errore = await salvaPref({ cartelle_pc: elenco });
+    if (errore) {
+      err.textContent = errore;
+      err.hidden = false;
+      return false;
+    }
+    await caricaPc();
+    return true;
+  }
+  $("pref-controllo_pc").addEventListener("change", async (e) => {
+    const errore = await salvaPref({ controllo_pc: e.target.checked });
+    if (errore) avviso(errore);
+    renderPc();
+  });
+  for (const b of $("pref-pc_conferma").children) {
+    b.addEventListener("click", async () => {
+      const errore = await salvaPref({ pc_conferma: b.dataset.val });
+      if (errore) avviso(errore);
+      renderPc();
+    });
+  }
+  async function aggiungiCartella(valore) {
+    valore = (valore || "").trim();
+    if (!valore) return;
+    if (await salvaCartelle([...statoPc.cartelle, valore])) $("cartella-nuova").value = "";
+  }
+  $("btn-aggiungi-cartella").addEventListener("click", () => aggiungiCartella($("cartella-nuova").value));
+  $("cartella-nuova").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      aggiungiCartella($("cartella-nuova").value);
+    }
+  });
+  $("btn-scegli-cartella").addEventListener("click", async () => {
+    const r = await api("/api/pc/scegli-cartella", { method: "POST" });
+    if (!r.ok) {
+      const err = $("cartella-errore");
+      err.textContent = await erroreDa(r);
+      err.hidden = false;
+      return;
+    }
+    const { percorso } = await r.json();
+    if (percorso) aggiungiCartella(percorso);
+  });
+  caricaPc();
+
   function renderApp() {
     const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     $("app-stato").textContent = standalone

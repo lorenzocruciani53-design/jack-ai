@@ -206,6 +206,23 @@ nulla. Se Jack non parte, l'errore compare in un avviso e, in dettaglio, in `dat
 > Con Python 3.14 alcuni componenti potrebbero non avere ancora i pacchetti pronti:
 > usa 3.12 o 3.13.
 
+### Jack che agisce sul tuo PC
+
+Solo nell'app installata sul computer, solo per gli account sviluppatore, solo dalla
+finestra di Jack sul PC stesso (mai da telefono o da altri dispositivi). Si accende in
+Impostazioni → Computer e app. Poi puoi scrivere cose come «aprimi Chrome con l'account
+Lorenzo e cerca offerte di lavoro» oppure «nel file voti.txt della cartella Scuola cambia
+il voto di matematica da 6 a 8». Jack può: aprire siti (anche con un profilo/account di
+Chrome, Edge o Brave), aprire cartelle e programmi per nome, cercare, leggere, creare e
+modificare file di testo. Quando agisce, sotto la risposta compare l'elenco di cosa ha fatto.
+
+Limiti e sicurezza (applicati dal codice, non dall'AI): niente comandi liberi; i file si
+toccano solo nelle cartelle che scegli (di base Desktop, Documenti, Download); mai la
+cartella di Jack, chiavi/credenziali (`.ssh`, `.env`, `*.pem`…) o cartelle di sistema;
+prima di ogni modifica la versione precedente viene copiata in `dati_locali/backup_pc`.
+Conferme: «Solo se modifica» (predefinito: chiede per modificare/creare file e avviare
+programmi), «Sempre» o «Mai». Word/PDF/immagini non si possono modificare (solo testo).
+
 ### Aggiornamenti automatici
 
 Ogni volta che apri Jack dall'icona, prima di partire controlla su GitHub se c'è una

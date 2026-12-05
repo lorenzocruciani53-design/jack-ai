@@ -1066,6 +1066,12 @@ async function inviaMessaggio(testo, file, troncaDa) {
     if (dati.conversation_id && dati.conversation_id !== conversazioneAttivaId) {
       conversazioneAttivaId = dati.conversation_id;
     }
+    if (dati.pc_conferma) {
+      // Jack vuole fare un'azione sul PC e aspetta il consenso: si risponde con un riquadro.
+      numMessaggi = posizioneUtente + 1;
+      mostraConfermaPc(dati.pc_conferma);
+      return;
+    }
     if (dati.title) {
       const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
       if (conv) conv.title = dati.title;
@@ -1086,6 +1092,85 @@ async function inviaMessaggio(testo, file, troncaDa) {
     impostaInvioOccupato(false);
     inputEl.focus();
   }
+}
+
+// --- Azioni di Jack sul PC: riquadro "Consenti / Non ora" ---
+
+function mostraConfermaPc(info) {
+  const riga = document.createElement("div");
+  riga.className = "riga jack riga-pc";
+  const card = document.createElement("div");
+  card.className = "card-pc";
+  const titolo = document.createElement("div");
+  titolo.className = "card-pc-titolo";
+  titolo.textContent = "Jack vuole agire sul tuo computer";
+  const testo = document.createElement("div");
+  testo.className = "card-pc-testo";
+  testo.textContent = info.descrizione;
+  card.append(titolo, testo);
+  if (info.azioni_fatte && info.azioni_fatte.length) {
+    const gia = document.createElement("div");
+    gia.className = "card-pc-gia";
+    gia.textContent = "Già fatto: " + info.azioni_fatte.join(" · ");
+    card.appendChild(gia);
+  }
+  const azioni = document.createElement("div");
+  azioni.className = "card-pc-azioni";
+  const ok = document.createElement("button");
+  ok.type = "button";
+  ok.className = "primario";
+  ok.textContent = "Consenti";
+  const no = document.createElement("button");
+  no.type = "button";
+  no.textContent = "Non ora";
+  azioni.append(ok, no);
+  card.appendChild(azioni);
+  riga.appendChild(card);
+  messaggiEl.appendChild(riga);
+  messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  impostaInvioOccupato(false);
+
+  const rispondi = async (consenti) => {
+    ok.disabled = no.disabled = true;
+    azioni.remove();
+    const esito = document.createElement("div");
+    esito.className = "card-pc-esito";
+    esito.textContent = consenti ? "Consentito" : "Non consentito";
+    card.appendChild(esito);
+    const caricamento = mostraCaricamento();
+    inviandoOra = true;
+    try {
+      const r = await api("/api/pc/conferma", { json: { id: info.id, consenti } });
+      const dati = await r.json().catch(() => ({}));
+      caricamento.remove();
+      if (!r.ok) {
+        aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
+        return;
+      }
+      if (dati.pc_conferma) {
+        mostraConfermaPc(dati.pc_conferma);
+        return;
+      }
+      if (dati.title) {
+        const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+        if (conv) conv.title = dati.title;
+        renderizzaConversazioni();
+      }
+      aggiungiMessaggio("assistant", dati.reply, numMessaggi);
+      numMessaggi += 1;
+      renderizzaConversazioni();
+      aggiornaPulsantiRigenera();
+      leggiAVoce(dati.reply);
+      if (window.notificaRisposta) window.notificaRisposta(dati.reply);
+    } catch (e) {
+      caricamento.remove();
+      aggiungiMessaggio("errore", "Errore di rete: " + e.message);
+    } finally {
+      inviandoOra = false;
+    }
+  };
+  ok.addEventListener("click", () => rispondi(true));
+  no.addEventListener("click", () => rispondi(false));
 }
 
 // Menu "+": file, foto, video, audio.

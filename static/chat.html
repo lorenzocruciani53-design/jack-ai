@@ -309,9 +309,28 @@
             <div class="riga-impostazione">
               <div class="testo-impostazione"><strong>Dove sono salvati i tuoi dati</strong><span id="app-dati">—</span></div>
             </div>
-            <div class="riga-impostazione riga-disattivata">
-              <div class="testo-impostazione"><strong>Controllo del computer</strong><span>Aprire siti e programmi sul tuo PC al posto tuo, sempre dopo la tua conferma. Non è ancora disponibile: arriva con un prossimo aggiornamento.</span></div>
-              <label class="interruttore"><input type="checkbox" disabled /><span class="cursore"></span></label>
+            <h4>Controllo del computer</h4>
+            <p class="nota" id="pc-nota">—</p>
+            <div id="pc-blocco" hidden>
+              <div class="riga-impostazione">
+                <div class="testo-impostazione"><strong>Lascia che Jack usi questo computer</strong><span>Aprire siti (anche con il tuo account del browser), cartelle e programmi, leggere e modificare file nelle cartelle scelte qui sotto. Non esegue comandi liberi e non tocca chiavi, credenziali o la cartella di Jack.</span></div>
+                <label class="interruttore"><input type="checkbox" id="pref-controllo_pc" /><span class="cursore"></span></label>
+              </div>
+              <h4>Quando chiedere conferma</h4>
+              <div class="segmenti" id="pref-pc_conferma"><button type="button" data-val="rischiose">Solo se modifica</button><button type="button" data-val="sempre">Sempre</button><button type="button" data-val="mai">Mai</button></div>
+              <p class="nota" id="pc-conferma-nota"></p>
+              <h4>Cartelle in cui Jack può lavorare</h4>
+              <p class="nota" id="pc-cartelle-nota"></p>
+              <div id="elenco-cartelle-pc" class="elenco-chip"></div>
+              <div class="riga-aggiungi">
+                <input type="text" id="cartella-nuova" class="campo-pieno" placeholder="Percorso, es. C:\Users\Lorenzo\Documenti\Scuola" autocapitalize="off" autocomplete="off" spellcheck="false" />
+                <button type="button" id="btn-aggiungi-cartella" class="btn-ripristina">Aggiungi</button>
+                <button type="button" id="btn-scegli-cartella" class="btn-ripristina">Scegli…</button>
+              </div>
+              <p class="errore-conferma" id="cartella-errore" hidden></p>
+              <h4>Browser e account trovati</h4>
+              <div id="pc-browser" class="nota">—</div>
+              <p class="nota">I file modificati vengono copiati prima in <em>dati_locali/backup_pc</em>, così puoi sempre tornare indietro.</p>
             </div>
           </section>
 

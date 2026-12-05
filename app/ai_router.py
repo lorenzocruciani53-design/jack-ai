@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import config, immagini, media, memoria, preferenze, search, storage, webpage
+from . import config, immagini, media, memoria, pc, preferenze, search, storage, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -440,6 +440,7 @@ async def chat_completion(
     e_sviluppatore: bool = False,
     username: str = "",
     istruzioni_progetto: str = "",
+    pc_attivo: bool = False,
 ) -> dict:
     """Ritorna {"reply": str, "azione_in_sospeso": {"tool": str, "argomenti": dict} | None}.
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
@@ -475,9 +476,21 @@ async def chat_completion(
 
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + prompt_memoria + (SYSTEM_PROMPT_SVILUPPATORE if e_sviluppatore else "")
-    tools = _strumenti_attivi(TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS, prefs)
-    nomi_attivi = {t["function"]["name"] for t in tools}
+    tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
+    if pc_attivo:
+        prompt_sistema += pc.SYSTEM_PROMPT_PC
+        tools_base = tools_base + pc.TOOLS_PC
+    tools = _strumenti_attivi(tools_base, prefs)
     messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
+    stato = {
+        "messages": messages, "model": model, "tools": tools,
+        "nomi_attivi": {t["function"]["name"] for t in tools},
+        "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
+        "media": [], "azione_in_sospeso": None,
+        "pc_attivo": pc_attivo, "pc_conferma": prefs.get("pc_conferma", "rischiose"),
+        "cartelle": pc.cartelle_effettive(prefs.get("cartelle_pc")) if pc_attivo else [],
+        "azioni_pc": [], "coda": [], "giri": 0, "max_giri": MAX_GIRI_PC if pc_attivo else 1,
+    }
 
     try:
         data = await _chiama_openrouter(messages, model, tools=tools)
@@ -495,121 +508,187 @@ async def chat_completion(
         data = await _chiama_openrouter(messages, model, tools=None)
 
     msg = data["choices"][0]["message"]
-    azione_in_sospeso = None
-    media_generati: list[str] = []  # percorsi dei media creati, da aggiungere alla risposta
-
     if supporta_tool and msg.get("tool_calls"):
         messages.append(msg)
-        for call in msg["tool_calls"]:
-            nome = call["function"]["name"]
-            try:
-                argomenti = json.loads(call["function"]["arguments"])
-            except (json.JSONDecodeError, TypeError):
-                argomenti = {}
+        stato["coda"] = list(msg["tool_calls"])
+        return await _prosegui(stato)
+    return await _finale(stato, msg)
 
-            if nome not in nomi_attivi:
-                # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
-                messages.append({"role": "tool", "tool_call_id": call["id"],
-                                 "content": "Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla."})
-            elif nome == "ricerca_web":
-                risultati = search.web_search(argomenti.get("query", user_message))
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": risultati})
-            elif nome == "leggi_pagina_web":
-                url_richiesto = argomenti.get("url", "")
-                host = urlparse(url_richiesto).hostname or ""
-                if not preferenze.dominio_consentito(host, prefs["siti_consentiti"]):
-                    testo_pagina = (
-                        f"L'utente ha consentito di leggere solo questi siti: {', '.join(prefs['siti_consentiti'])}. "
-                        f"'{host}' non è tra questi: spiegaglielo e digli che può aggiungerlo in Impostazioni."
-                    )
-                else:
-                    try:
-                        testo_pagina = await webpage.leggi_pagina(url_richiesto)
-                    except webpage.LetturaLinkError as exc:
-                        testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_pagina})
-            elif nome == "ricorda_informazione" and username:
-                testo_fatto = (argomenti.get("testo") or "").strip()
-                if testo_fatto:
-                    memoria.salva_fatto(username, testo_fatto)
-                    esito = "Fatto salvato nel profilo a lungo termine."
-                else:
-                    esito = "Niente da salvare: testo vuoto."
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
-            elif nome == "elenca_informazioni_salvate" and username:
-                elenco_fatti = memoria.elenca_fatti(username)
-                testo_elenco = (
-                    "\n".join(f"- {f['testo']}" for f in elenco_fatti)
-                    if elenco_fatti
-                    else "Non hai ancora salvato nulla nel profilo a lungo termine."
-                )
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_elenco})
-            elif nome == "dimentica_informazione" and username:
-                indizio = (argomenti.get("indizio") or "").strip()
-                rimossi = memoria.dimentica_fatto(username, indizio) if indizio else []
-                esito = (
-                    f"Rimossi {len(rimossi)} fatti dal profilo."
-                    if rimossi
-                    else "Non ho trovato nulla da dimenticare con questo indizio."
-                )
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
-            elif nome == "cerca_nelle_conversazioni_passate" and username:
-                query_ricerca = (argomenti.get("query") or "").strip()
-                risultati_ricerca = storage.cerca_messaggi(username, query_ricerca) if query_ricerca else []
-                testo_risultati = (
-                    "\n".join(f"- [{r['titolo']}] {r['estratto']}" for r in risultati_ricerca)
-                    if risultati_ricerca
-                    else "Nessun risultato trovato nelle conversazioni passate."
-                )
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo_risultati})
-            elif nome == "genera_immagine":
-                prompt_media = (argomenti.get("prompt") or user_message or "").strip()
-                try:
-                    formato = argomenti.get("formato") or "quadrato"
-                    ct, dati = await asyncio.to_thread(immagini.genera_immagine, prompt_media, formato)
-                    percorso = media.salva_media(username or "anonimo", ct, dati)
-                    media_generati.append(percorso)
-                    esito = "Immagine generata e già mostrata all'utente."
-                except immagini.ImmagineError as exc:
-                    esito = f"Non sono riuscito a generare l'immagine: {exc}"
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
-            elif nome == "genera_video":
-                prompt_media = (argomenti.get("prompt") or user_message or "").strip()
-                try:
-                    ct, dati, e_vero = await asyncio.to_thread(immagini.genera_video, prompt_media)
-                    percorso = media.salva_media(username or "anonimo", ct, dati)
-                    media_generati.append(percorso)
-                    esito = (
-                        "Video generato e già mostrato all'utente (video vero, con movimento reale)."
-                        if e_vero
-                        else "Video generato e già mostrato all'utente. ATTENZIONE: non è un video con "
-                        "movimento reale ma una singola immagine animata con movimento di camera: "
-                        "diglielo chiaramente nella risposta."
-                    )
-                except immagini.ImmagineError as exc:
-                    esito = f"Non sono riuscito a generare il video: {exc}"
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": esito})
-            elif nome == "elenca_utenti" and e_sviluppatore:
-                risultato = _elenca_utenti_per_jack()
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": risultato})
-            elif nome in AZIONI_SENSIBILI and e_sviluppatore and azione_in_sospeso is None:
-                # Non eseguita: resta in sospeso finché lo sviluppatore non conferma
-                # la password tramite il modulo dedicato (vedi api_chat in main.py).
-                azione_in_sospeso = {"tool": nome, "argomenti": argomenti}
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call["id"],
-                        "content": "Azione non ancora eseguita: in attesa che lo sviluppatore confermi la password nel modulo dedicato.",
-                    }
-                )
-            else:
-                messages.append(
-                    {"role": "tool", "tool_call_id": call["id"], "content": "Strumento non disponibile."}
-                )
-        data = await _chiama_openrouter(messages, model, tools=None)
+
+MAX_GIRI_PC = 12
+
+
+def _json_argomenti(call: dict) -> dict:
+    try:
+        a = json.loads(call["function"]["arguments"])
+        return a if isinstance(a, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
+async def _prosegui(stato: dict) -> dict:
+    """Esegue le chiamate in coda e, se le azioni sul PC lo richiedono, richiama il modello
+    piu' volte (cerca file -> leggi -> modifica...). Si ferma e ritorna {"pausa_pc": ...}
+    quando serve la conferma dell'utente: lo stato resta valido per riprendere."""
+    messages = stato["messages"]
+    while True:
+        while stato["coda"]:
+            call = stato["coda"][0]
+            pausa = await _esegui_chiamata(stato, call)
+            if pausa:
+                return {"pausa_pc": pausa, "stato": stato, "azioni_pc": list(stato["azioni_pc"])}
+            stato["coda"].pop(0)
+        stato["giri"] += 1
+        ultimo = stato["giri"] >= stato["max_giri"]
+        usa_tools = stato["pc_attivo"] and not ultimo
+        try:
+            data = await _chiama_openrouter(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
+        except AIRouterError as exc:
+            if not stato["azioni_pc"]:
+                raise
+            return _chiudi(stato, f"Ho eseguito alcune azioni ma poi ho avuto un problema con l'intelligenza artificiale: {exc}")
         msg = data["choices"][0]["message"]
+        if usa_tools and msg.get("tool_calls"):
+            messages.append(msg)
+            stato["coda"] = list(msg["tool_calls"])
+            continue
+        return await _finale(stato, msg)
 
+
+async def riprendi_pc(stato: dict, consenti: bool) -> dict:
+    """Riprende dopo la risposta dell'utente al riquadro di conferma di un'azione sul PC."""
+    call = stato["coda"].pop(0)
+    if consenti:
+        await _esegui_chiamata(stato, call, confermata=True)
+    else:
+        stato["messages"].append({"role": "tool", "tool_call_id": call["id"],
+                                  "content": "L'utente ha RIFIUTATO questa azione: non è stata eseguita. Non riprovare, chiedi come vuole procedere."})
+        stato["azioni_pc"].append(f"Rifiutato dall'utente: {pc.descrivi_azione(call['function']['name'], _json_argomenti(call))}")
+    return await _prosegui(stato)
+
+
+async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) -> dict | None:
+    """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi.
+    Ritorna un dict di 'pausa' (azione da confermare) oppure None."""
+    messages = stato["messages"]
+    nome = call["function"]["name"]
+    argomenti = _json_argomenti(call)
+    username = stato["username"]
+    prefs = stato["prefs"]
+    user_message = stato["user_message"]
+
+    def risposta(testo: str) -> None:
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})
+
+    if nome not in stato["nomi_attivi"]:
+        # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
+        risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
+    elif nome in pc.NOMI_STRUMENTI_PC:
+        if not confermata:
+            motivo = pc.pre_controllo(nome, argomenti, stato["cartelle"])
+            if motivo:
+                stato["azioni_pc"].append(f"Non riuscito ({nome.removeprefix('pc_')}): {motivo}")
+                risposta(f"ERRORE: {motivo}")
+                return None
+        if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"]):
+            return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
+                    "descrizione": pc.descrivi_azione(nome, argomenti)}
+        testo, riga = await asyncio.to_thread(pc.esegui, nome, argomenti, stato["cartelle"])
+        stato["azioni_pc"].append(riga)
+        risposta(testo)
+    elif nome == "ricerca_web":
+        risposta(search.web_search(argomenti.get("query", user_message)))
+    elif nome == "leggi_pagina_web":
+        url_richiesto = argomenti.get("url", "")
+        host = urlparse(url_richiesto).hostname or ""
+        if not preferenze.dominio_consentito(host, prefs["siti_consentiti"]):
+            testo_pagina = (
+                f"L'utente ha consentito di leggere solo questi siti: {', '.join(prefs['siti_consentiti'])}. "
+                f"'{host}' non è tra questi: spiegaglielo e digli che può aggiungerlo in Impostazioni."
+            )
+        else:
+            try:
+                testo_pagina = await webpage.leggi_pagina(url_richiesto)
+            except webpage.LetturaLinkError as exc:
+                testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
+        risposta(testo_pagina)
+    elif nome == "ricorda_informazione" and username:
+        testo_fatto = (argomenti.get("testo") or "").strip()
+        if testo_fatto:
+            memoria.salva_fatto(username, testo_fatto)
+            risposta("Fatto salvato nel profilo a lungo termine.")
+        else:
+            risposta("Niente da salvare: testo vuoto.")
+    elif nome == "elenca_informazioni_salvate" and username:
+        elenco_fatti = memoria.elenca_fatti(username)
+        risposta(
+            "\n".join(f"- {f['testo']}" for f in elenco_fatti)
+            if elenco_fatti
+            else "Non hai ancora salvato nulla nel profilo a lungo termine."
+        )
+    elif nome == "dimentica_informazione" and username:
+        indizio = (argomenti.get("indizio") or "").strip()
+        rimossi = memoria.dimentica_fatto(username, indizio) if indizio else []
+        risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
+    elif nome == "cerca_nelle_conversazioni_passate" and username:
+        query_ricerca = (argomenti.get("query") or "").strip()
+        risultati_ricerca = storage.cerca_messaggi(username, query_ricerca) if query_ricerca else []
+        risposta(
+            "\n".join(f"- [{r['titolo']}] {r['estratto']}" for r in risultati_ricerca)
+            if risultati_ricerca
+            else "Nessun risultato trovato nelle conversazioni passate."
+        )
+    elif nome == "genera_immagine":
+        prompt_media = (argomenti.get("prompt") or user_message or "").strip()
+        try:
+            formato = argomenti.get("formato") or "quadrato"
+            ct, dati = await asyncio.to_thread(immagini.genera_immagine, prompt_media, formato)
+            stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+            risposta("Immagine generata e già mostrata all'utente.")
+        except immagini.ImmagineError as exc:
+            risposta(f"Non sono riuscito a generare l'immagine: {exc}")
+    elif nome == "genera_video":
+        prompt_media = (argomenti.get("prompt") or user_message or "").strip()
+        try:
+            ct, dati, e_vero = await asyncio.to_thread(immagini.genera_video, prompt_media)
+            stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+            risposta(
+                "Video generato e già mostrato all'utente (video vero, con movimento reale)."
+                if e_vero
+                else "Video generato e già mostrato all'utente. ATTENZIONE: non è un video con "
+                "movimento reale ma una singola immagine animata con movimento di camera: "
+                "diglielo chiaramente nella risposta."
+            )
+        except immagini.ImmagineError as exc:
+            risposta(f"Non sono riuscito a generare il video: {exc}")
+    elif nome == "elenca_utenti" and stato["e_sviluppatore"]:
+        risposta(_elenca_utenti_per_jack())
+    elif nome in AZIONI_SENSIBILI and stato["e_sviluppatore"] and stato["azione_in_sospeso"] is None:
+        # Non eseguita: resta in sospeso finché lo sviluppatore non conferma
+        # la password tramite il modulo dedicato (vedi api_chat in main.py).
+        stato["azione_in_sospeso"] = {"tool": nome, "argomenti": argomenti}
+        risposta("Azione non ancora eseguita: in attesa che lo sviluppatore confermi la password nel modulo dedicato.")
+    else:
+        risposta("Strumento non disponibile.")
+    return None
+
+
+def _riepilogo_pc(azioni: list[str]) -> str:
+    if not azioni:
+        return ""
+    return "\n\n> Azioni sul PC:\n" + "\n".join(f"> • {a}" for a in azioni)
+
+
+def _chiudi(stato: dict, testo: str) -> dict:
+    content = testo + _riepilogo_pc(stato["azioni_pc"])
+    for percorso in stato["media"]:
+        content += f"\n\n![media]({percorso})"
+    return {"reply": content, "azione_in_sospeso": stato["azione_in_sospeso"], "azioni_pc": list(stato["azioni_pc"])}
+
+
+async def _finale(stato: dict, msg: dict) -> dict:
+    messages = stato["messages"]
+    azione_in_sospeso = stato["azione_in_sospeso"]
     content = msg.get("content")
     if not content and not azione_in_sospeso:
         # Capita, raramente, che dopo uno strumento andato in errore (es. una
@@ -618,7 +697,7 @@ async def chat_completion(
         # rispondere comunque con quello che sa, invece di bloccarsi.
         messages.append({"role": "user", "content": "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
         try:
-            data = await _chiama_openrouter(messages, model, tools=None)
+            data = await _chiama_openrouter(messages, stato["model"], tools=None)
             content = data["choices"][0]["message"].get("content")
         except AIRouterError:
             content = None
@@ -626,20 +705,16 @@ async def chat_completion(
     if not content:
         if azione_in_sospeso:
             content = "Confermalo con la tua password per procedere."
-        elif media_generati:
+        elif stato["media"]:
             # Il media è stato generato ma il modello non ha scritto una didascalia.
             content = "Ecco qui:"
+        elif stato["azioni_pc"]:
+            content = "Fatto."
         else:
             # Anche il secondo tentativo non ha prodotto nulla: meglio una
             # risposta chiara all'utente che un errore tecnico.
             content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
-
-    # Aggiungo i media generati alla risposta come marker markdown-immagine: il
-    # frontend li mostra come <img>/<video> (decide dall'estensione del percorso).
-    for percorso in media_generati:
-        content += f"\n\n![media]({percorso})"
-
-    return {"reply": content, "azione_in_sospeso": azione_in_sospeso}
+    return _chiudi(stato, content)
 
 
 async def esegui_azione_admin(tool: str, argomenti: dict, creato_da: str) -> str:

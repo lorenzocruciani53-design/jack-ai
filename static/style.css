@@ -1071,3 +1071,20 @@ body.chat-vuota .benvenuto { display: block; }
 .cerca-titolo { font-size: 0.92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cerca-estratto { font-size: 0.8em; color: var(--muto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cerca-vuoto { padding: 18px 12px; text-align: center; }
+
+/* Riquadro di conferma per le azioni sul PC */
+.card-pc {
+  width: 100%; border: 1px solid var(--accento); background: var(--bg-card);
+  border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+}
+.card-pc-titolo { font-weight: 600; color: var(--accento); font-size: 0.9em; }
+.card-pc-testo { white-space: pre-wrap; word-break: break-word; }
+.card-pc-gia { color: var(--muto); font-size: 0.82em; }
+.card-pc-azioni { display: flex; gap: 8px; margin-top: 4px; }
+.card-pc-azioni button {
+  padding: 8px 18px; border-radius: 10px; border: 1px solid var(--bordo);
+  background: var(--bg); color: var(--testo); font: inherit; cursor: pointer;
+}
+.card-pc-azioni button.primario { background: var(--accento); border-color: var(--accento); color: #fff; font-weight: 600; }
+.card-pc-azioni button:hover { filter: brightness(0.96); }
+.card-pc-esito { color: var(--muto); font-size: 0.85em; }

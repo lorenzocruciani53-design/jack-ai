@@ -1,0 +1,725 @@
+"""Controllo del PC: Jack puo' aprire il browser (anche con un account/profilo preciso),
+aprire cartelle e programmi, leggere e modificare file.
+
+Sicurezza (tutto verificato qui, non nell'AI):
+- si usa solo in locale: DATI_LOCALI attivo, richiesta dalla finestra dello stesso PC,
+  account sviluppatore e interruttore acceso nelle impostazioni (vedi main.py);
+- i file si toccano solo dentro le cartelle consentite (predefinite: Desktop, Documenti,
+  Download; l'utente puo' cambiarle). Mai la cartella di Jack stessa, ne' cartelle di
+  chiavi/credenziali (.ssh, AppData...), ne' file come .env o *.pem;
+- prima di modificare un file se ne salva una copia in dati_locali/backup_pc;
+- niente comandi liberi: i programmi si aprono per nome (voci del menu Start), il browser
+  con un elenco fisso di opzioni; nessuna shell, nessun argomento scelto dall'AI.
+"""
+from __future__ import annotations
+
+import difflib
+import fnmatch
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import webbrowser
+from pathlib import Path
+from urllib.parse import quote_plus, urlparse
+
+from . import config
+
+RADICE_JACK = Path(__file__).resolve().parent.parent
+IN_WINDOWS = os.name == "nt"
+MAX_LETTURA_CARATTERI = 20000
+MAX_FILE_BYTE = 1_000_000
+MAX_VOCI_ELENCO = 200
+
+NOMI_CARTELLE_PROTETTE = {".ssh", ".gnupg", ".aws", ".azure", ".kube", "appdata", ".git", "$recycle.bin", "system volume information"}
+PATTERN_FILE_PROTETTI = (".env", ".env.*", "id_rsa*", "id_ed25519*", "*.pem", "*.pfx", "*.p12", "*.key", "*.kdbx", "*.ppk")
+CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "$recycle.bin"}
+
+# Strumenti che modificano qualcosa o lanciano programmi: con "rischiose" chiedono conferma.
+STRUMENTI_RISCHIOSI = {"pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma"}
+STRUMENTI_SOLO_LETTURA = {"pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser"}
+MODI_CONFERMA = ("rischiose", "sempre", "mai")
+
+
+class PCError(Exception):
+    """Errore comprensibile: il testo viene mostrato a Jack (e quindi all'utente)."""
+
+
+def richiede_conferma(strumento: str, modo: str) -> bool:
+    if modo == "mai" or strumento in STRUMENTI_SOLO_LETTURA:
+        return False
+    if modo == "sempre":
+        return True
+    return strumento in STRUMENTI_RISCHIOSI
+
+
+# ---------------------------------------------------------------------------
+# Cartelle consentite e percorsi
+# ---------------------------------------------------------------------------
+
+def _casa() -> Path:
+    return Path.home()
+
+
+def cartelle_predefinite() -> list[str]:
+    casa = _casa()
+    candidati = ["Desktop", "Documents", "Documenti", "Downloads", "Scaricati", "Scrivania"]
+    trovate: list[Path] = []
+    for base in [casa, *sorted(casa.glob("OneDrive*"))]:
+        for nome in candidati:
+            c = base / nome
+            if c.is_dir() and c.resolve() not in trovate:
+                trovate.append(c.resolve())
+    return [str(c) for c in trovate]
+
+
+def normalizza_cartella(testo: str) -> str:
+    """Per le impostazioni: ritorna il percorso assoluto della cartella o '' se non va bene."""
+    t = (testo or "").strip().strip('"').strip("'")
+    if not t:
+        return ""
+    try:
+        p = Path(os.path.expandvars(t)).expanduser()
+        if not p.is_absolute() or not p.is_dir():
+            return ""
+        p = p.resolve()
+    except (OSError, RuntimeError):
+        return ""
+    if p == Path(p.anchor) or p == _casa().resolve():  # radice del disco o l'intera cartella utente
+        return ""
+    if _e_protetto(p):
+        return ""
+    return str(p)
+
+
+def cartelle_effettive(scelte: list[str] | None) -> list[Path]:
+    elenco = scelte or cartelle_predefinite()
+    out: list[Path] = []
+    for c in elenco:
+        n = normalizza_cartella(c)
+        if n and Path(n) not in out:
+            out.append(Path(n))
+    return out
+
+
+def _e_protetto(p: Path) -> bool:
+    try:
+        p = p.resolve()
+    except (OSError, RuntimeError):
+        return True
+    try:
+        p.relative_to(RADICE_JACK.resolve())
+        return True
+    except ValueError:
+        pass
+    if any(parte.lower() in NOMI_CARTELLE_PROTETTE for parte in p.parts):
+        return True
+    if IN_WINDOWS:
+        base = [os.environ.get("SystemRoot"), os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")]
+        for b in base:
+            if b:
+                try:
+                    p.relative_to(Path(b).resolve())
+                    return True
+                except ValueError:
+                    pass
+    return False
+
+
+def _nome_protetto(nome: str) -> bool:
+    n = nome.lower()
+    return any(fnmatch.fnmatch(n, pat) for pat in PATTERN_FILE_PROTETTI)
+
+
+def risolvi(percorso: str, cartelle: list[Path], deve_esistere: bool = True) -> Path:
+    """Trasforma il percorso dato dall'AI in un percorso sicuro dentro le cartelle consentite."""
+    t = (percorso or "").strip().strip('"').strip("'")
+    if not t:
+        raise PCError("Manca il percorso.")
+    if not cartelle:
+        raise PCError("Non c'è nessuna cartella consentita: l'utente può aggiungerle in Impostazioni → Computer e app.")
+    t = os.path.expandvars(t)
+    p = Path(t).expanduser()
+    if not p.is_absolute():
+        scelta = None
+        for c in cartelle:
+            cand = c / p
+            if cand.exists() or (not deve_esistere and cand.parent.exists()):
+                scelta = cand
+                break
+        if scelta is None:
+            raise PCError(f"'{percorso}' non trovato nelle cartelle consentite. Usa pc_cerca_file per trovarlo o dammi il percorso completo.")
+        p = scelta
+    try:
+        reale = p.resolve()
+    except (OSError, RuntimeError):
+        raise PCError("Percorso non valido.")
+    if _e_protetto(reale):
+        raise PCError("Quel percorso è protetto (cartella di Jack, credenziali o di sistema): non lo tocco.")
+    if not any(_dentro(reale, c) for c in cartelle):
+        elenco = ", ".join(str(c) for c in cartelle)
+        raise PCError(f"'{reale}' è fuori dalle cartelle consentite ({elenco}). L'utente può aggiungere una cartella in Impostazioni → Computer e app.")
+    if _nome_protetto(reale.name):
+        raise PCError(f"'{reale.name}' è un file sensibile (chiavi/credenziali): non lo tocco.")
+    if deve_esistere and not reale.exists():
+        raise PCError(f"'{reale}' non esiste.")
+    return reale
+
+
+def _dentro(p: Path, base: Path) -> bool:
+    try:
+        p.relative_to(base.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+# ---------------------------------------------------------------------------
+# File
+# ---------------------------------------------------------------------------
+
+def _dim(n: int) -> str:
+    for unita in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unita == "GB":
+            return f"{n:.0f} {unita}" if unita == "B" else f"{n:.1f} {unita}"
+        n /= 1024
+    return f"{n} B"
+
+
+def elenca_cartella(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
+    p = risolvi(percorso, cartelle)
+    if not p.is_dir():
+        raise PCError(f"'{p}' non è una cartella.")
+    voci = []
+    for e in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        if e.name.startswith(".") or _nome_protetto(e.name):
+            continue
+        if e.is_dir():
+            voci.append(f"[cartella] {e.name}")
+        else:
+            try:
+                voci.append(f"{e.name} ({_dim(e.stat().st_size)})")
+            except OSError:
+                voci.append(e.name)
+    tot = len(voci)
+    testo = "\n".join(voci[:MAX_VOCI_ELENCO]) or "(vuota)"
+    if tot > MAX_VOCI_ELENCO:
+        testo += f"\n… altre {tot - MAX_VOCI_ELENCO} voci non mostrate"
+    return f"Contenuto di {p}:\n{testo}", f"Elencato {p.name or p}"
+
+
+def _leggi_testo(p: Path) -> str:
+    if not p.is_file():
+        raise PCError(f"'{p}' non è un file.")
+    if p.stat().st_size > MAX_FILE_BYTE:
+        raise PCError(f"Il file è troppo grande ({_dim(p.stat().st_size)}): lavoro solo su file di testo fino a 1 MB.")
+    dati = p.read_bytes()
+    if b"\0" in dati[:4096]:
+        raise PCError("Non è un file di testo (sembra un file binario, come un documento Word, un PDF o un'immagine): non posso leggerlo né modificarlo.")
+    for codifica in ("utf-8-sig", "cp1252"):
+        try:
+            return dati.decode(codifica)
+        except UnicodeDecodeError:
+            continue
+    raise PCError("Non riesco a leggere la codifica del file.")
+
+
+def leggi_file(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
+    p = risolvi(percorso, cartelle)
+    testo = _leggi_testo(p)
+    extra = ""
+    if len(testo) > MAX_LETTURA_CARATTERI:
+        extra = f"\n\n[… file lungo: mostrati i primi {MAX_LETTURA_CARATTERI} caratteri su {len(testo)}]"
+        testo = testo[:MAX_LETTURA_CARATTERI]
+    return f"Contenuto di {p}:\n{testo}{extra}", f"Letto {p.name}"
+
+
+def _cartella_backup() -> Path:
+    return Path(config.DATI_LOCALI_DIR) / "backup_pc"
+
+
+def _salva_backup(p: Path) -> Path | None:
+    if not p.exists():
+        return None
+    cartella = _cartella_backup()
+    cartella.mkdir(parents=True, exist_ok=True)
+    dest = cartella / f"{time.strftime('%Y%m%d-%H%M%S')}_{p.name}"
+    n = 1
+    while dest.exists():
+        n += 1
+        dest = cartella / f"{time.strftime('%Y%m%d-%H%M%S')}_{n}_{p.name}"
+    shutil.copy2(p, dest)
+    vecchi = sorted(cartella.iterdir(), key=lambda x: x.stat().st_mtime)
+    for v in vecchi[:-200]:
+        try:
+            v.unlink()
+        except OSError:
+            pass
+    return dest
+
+
+def _scrivi_atomico(p: Path, testo: str, crlf: bool) -> None:
+    dati = (testo.replace("\n", "\r\n") if crlf else testo).encode("utf-8")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=p.parent, delete=False) as tmp:
+        tmp.write(dati)
+    try:
+        if p.exists():
+            shutil.copymode(p, tmp.name)
+    except OSError:
+        pass
+    os.replace(tmp.name, p)
+
+
+def scrivi_file(percorso: str, contenuto: str, cartelle: list[Path]) -> tuple[str, str]:
+    p = risolvi(percorso, cartelle, deve_esistere=False)
+    if p.is_dir():
+        raise PCError(f"'{p}' è una cartella.")
+    if len(contenuto.encode("utf-8")) > MAX_FILE_BYTE:
+        raise PCError("Contenuto troppo grande (massimo 1 MB).")
+    esisteva = p.exists()
+    crlf = False
+    if esisteva:
+        try:
+            crlf = "\r\n" in _leggi_testo(p)
+        except PCError:
+            raise PCError("Il file esistente non è un file di testo: non lo sovrascrivo.")
+    backup = _salva_backup(p) if esisteva else None
+    _scrivi_atomico(p, contenuto.replace("\r\n", "\n"), crlf)
+    msg = f"{'Sovrascritto' if esisteva else 'Creato'} {p}."
+    if backup:
+        msg += f" Copia di sicurezza della versione precedente: {backup}"
+    return msg, f"{'Sovrascritto' if esisteva else 'Creato'} {p.name}"
+
+
+def modifica_file(percorso: str, cerca: str, sostituisci: str, tutte: bool, cartelle: list[Path]) -> tuple[str, str]:
+    p = risolvi(percorso, cartelle)
+    if not cerca:
+        raise PCError("Dimmi quale testo sostituire (parametro 'cerca').")
+    testo = _leggi_testo(p)
+    crlf = "\r\n" in testo
+    base = testo.replace("\r\n", "\n")
+    cerca_n = cerca.replace("\r\n", "\n")
+    nuovo_n = sostituisci.replace("\r\n", "\n")
+    n = base.count(cerca_n)
+    if n == 0:
+        raise PCError("Il testo da sostituire non c'è nel file (deve coincidere esattamente, spazi compresi). Rileggi il file con pc_leggi_file e riprova.")
+    if n > 1 and not tutte:
+        raise PCError(f"Il testo compare {n} volte: aggiungi più contesto per renderlo unico, oppure usa tutte=true per sostituirle tutte.")
+    risultato = base.replace(cerca_n, nuovo_n) if tutte else base.replace(cerca_n, nuovo_n, 1)
+    backup = _salva_backup(p)
+    _scrivi_atomico(p, risultato, crlf)
+    diff = list(difflib.unified_diff(base.splitlines(), risultato.splitlines(), "prima", "dopo", lineterm="", n=1))
+    anteprima = "\n".join(diff[:40])
+    msg = f"Modificato {p} ({n if tutte else 1} sostituzione/i). Copia di sicurezza: {backup}\n{anteprima}"
+    return msg, f"Modificato {p.name}"
+
+
+def cerca_file(nome: str, cartella: str | None, cartelle: list[Path]) -> tuple[str, str]:
+    nome = (nome or "").strip().lower()
+    if not nome:
+        raise PCError("Manca il nome (o parte del nome) del file.")
+    radici = [risolvi(cartella, cartelle)] if cartella else list(cartelle)
+    trovati: list[tuple[float, Path]] = []
+    visitate = 0
+    inizio = time.monotonic()
+    for radice in radici:
+        for corrente, dirs, files in os.walk(radice):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in CARTELLE_DA_SALTARE and not _e_protetto(Path(corrente) / d)]
+            for f in files + dirs:
+                visitate += 1
+                if nome in f.lower() and not _nome_protetto(f):
+                    q = Path(corrente) / f
+                    try:
+                        trovati.append((q.stat().st_mtime, q))
+                    except OSError:
+                        pass
+            if visitate > 60000 or time.monotonic() - inizio > 6:
+                break
+    trovati.sort(key=lambda x: x[0], reverse=True)
+    if not trovati:
+        return f"Nessun file o cartella con '{nome}' nel nome nelle cartelle consentite.", f"Cercato '{nome}'"
+    righe = [f"{'[cartella] ' if q.is_dir() else ''}{q}" for _, q in trovati[:30]]
+    extra = f"\n… e altri {len(trovati) - 30}" if len(trovati) > 30 else ""
+    return "Trovati (dal più recente):\n" + "\n".join(righe) + extra, f"Cercato '{nome}'"
+
+
+# ---------------------------------------------------------------------------
+# Avvio di processi (unico punto che lancia qualcosa: i test lo sostituiscono)
+# ---------------------------------------------------------------------------
+
+def _lancia(args: list[str]) -> None:
+    opz: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
+    if IN_WINDOWS:
+        opz["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    else:
+        opz["start_new_session"] = True
+    try:
+        subprocess.Popen(args, **opz)
+    except OSError as e:
+        raise PCError(f"Non sono riuscito ad avviare il programma: {e}")
+
+
+def _apri_con_sistema(percorso: str) -> None:
+    """Apre un file/cartella/URL con il programma predefinito del sistema."""
+    if IN_WINDOWS:
+        os.startfile(percorso)  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        _lancia(["open", percorso])
+    else:
+        _lancia(["xdg-open", percorso])
+
+
+# ---------------------------------------------------------------------------
+# Browser e profili (account)
+# ---------------------------------------------------------------------------
+
+def _dir_dati_browser(chiave: str) -> Path | None:
+    casa = _casa()
+    if IN_WINDOWS:
+        local = Path(os.environ.get("LOCALAPPDATA") or casa / "AppData" / "Local")
+        mappa = {"chrome": local / "Google/Chrome/User Data", "edge": local / "Microsoft/Edge/User Data",
+                 "brave": local / "BraveSoftware/Brave-Browser/User Data"}
+    elif sys.platform == "darwin":
+        sup = casa / "Library/Application Support"
+        mappa = {"chrome": sup / "Google/Chrome", "edge": sup / "Microsoft Edge", "brave": sup / "BraveSoftware/Brave-Browser"}
+    else:
+        conf = casa / ".config"
+        mappa = {"chrome": conf / "google-chrome", "edge": conf / "microsoft-edge", "brave": conf / "BraveSoftware/Brave-Browser"}
+    return mappa.get(chiave)
+
+
+def _eseguibile_browser(chiave: str) -> str | None:
+    if IN_WINDOWS:
+        basi = [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")]
+        rel = {"chrome": "Google/Chrome/Application/chrome.exe", "edge": "Microsoft/Edge/Application/msedge.exe",
+               "brave": "BraveSoftware/Brave-Browser/Application/brave.exe", "firefox": "Mozilla Firefox/firefox.exe"}[chiave]
+        for b in basi:
+            if b and (Path(b) / rel).exists():
+                return str(Path(b) / rel)
+        return None
+    if sys.platform == "darwin":
+        app = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "brave": "Brave Browser", "firefox": "Firefox"}[chiave]
+        percorso = Path(f"/Applications/{app}.app/Contents/MacOS/{app}")
+        return str(percorso) if percorso.exists() else None
+    nomi = {"chrome": ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"), "edge": ("microsoft-edge",),
+            "brave": ("brave-browser",), "firefox": ("firefox",)}[chiave]
+    for n in nomi:
+        t = shutil.which(n)
+        if t:
+            return t
+    return None
+
+
+NOMI_BROWSER = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "brave": "Brave", "firefox": "Firefox"}
+
+
+def _normalizza_browser(testo: str | None) -> str | None:
+    t = (testo or "").strip().lower()
+    if not t:
+        return None
+    if "chrome" in t or "google" in t:
+        return "chrome"
+    if "edge" in t:
+        return "edge"
+    if "brave" in t:
+        return "brave"
+    if "firefox" in t or "mozilla" in t:
+        return "firefox"
+    raise PCError(f"Browser '{testo}' non riconosciuto: posso usare Chrome, Edge, Brave o Firefox.")
+
+
+def profili_browser(chiave: str) -> list[dict]:
+    """Profili (account) di un browser basato su Chromium, letti da 'Local State'."""
+    base = _dir_dati_browser(chiave)
+    if not base:
+        return []
+    try:
+        dati = json.loads((base / "Local State").read_text(encoding="utf-8"))
+        cache = dati.get("profile", {}).get("info_cache", {})
+    except (OSError, ValueError):
+        return []
+    out = []
+    for cartella, info in cache.items():
+        out.append({"dir": cartella, "nome": info.get("name") or cartella,
+                    "email": info.get("user_name") or "", "gaia": info.get("gaia_name") or ""})
+    out.sort(key=lambda x: x["dir"])
+    return out
+
+
+def browser_disponibili() -> list[dict]:
+    out = []
+    for chiave in ("chrome", "edge", "brave", "firefox"):
+        exe = _eseguibile_browser(chiave)
+        if exe:
+            out.append({"id": chiave, "nome": NOMI_BROWSER[chiave], "exe": exe,
+                        "profili": profili_browser(chiave) if chiave != "firefox" else []})
+    return out
+
+
+def elenca_browser() -> tuple[str, str]:
+    bs = browser_disponibili()
+    if not bs:
+        return "Nessun browser noto trovato (uso quello predefinito del sistema).", "Controllati i browser"
+    righe = []
+    for b in bs:
+        righe.append(f"{b['nome']} (id: {b['id']})")
+        for p in b["profili"]:
+            righe.append(f"  - profilo '{p['nome']}'" + (f", account {p['email']}" if p["email"] else "") + f" [{p['dir']}]")
+    return "\n".join(righe), "Controllati browser e profili"
+
+
+def _scegli_profilo(profili: list[dict], richiesto: str, nome_browser: str) -> dict:
+    r = richiesto.strip().lower()
+    esatti = [p for p in profili if r in (p["dir"].lower(), p["nome"].lower(), p["email"].lower(), p["gaia"].lower())]
+    parziali = esatti or [p for p in profili if r in p["nome"].lower() or r in p["email"].lower() or r in p["gaia"].lower() or r in p["dir"].lower()]
+    if len(parziali) == 1:
+        return parziali[0]
+    elenco = ", ".join(f"'{p['nome']}'" + (f" ({p['email']})" if p["email"] else "") for p in profili) or "nessuno trovato"
+    if not parziali:
+        raise PCError(f"Non trovo un profilo '{richiesto}' in {nome_browser}. Profili disponibili: {elenco}.")
+    raise PCError(f"'{richiesto}' corrisponde a più profili di {nome_browser}: {elenco}. Chiedi all'utente quale.")
+
+
+def _url_sicuro(url: str) -> str:
+    u = (url or "").strip()
+    if u and "://" not in u and not u.startswith(("javascript:", "data:", "file:", "about:")) and "." in u.split("/")[0]:
+        u = "https://" + u
+    esito = urlparse(u)
+    if esito.scheme not in ("http", "https") or not esito.netloc:
+        raise PCError("Posso aprire solo indirizzi web http/https.")
+    return u
+
+
+def apri_url(url: str | None, cerca: str | None, browser: str | None, profilo: str | None) -> tuple[str, str]:
+    if cerca and not url:
+        url = "https://www.google.com/search?q=" + quote_plus(cerca.strip()[:300])
+    if not url:
+        raise PCError("Serve un indirizzo (url) oppure un testo da cercare (cerca).")
+    url = _url_sicuro(url)
+    chiave = _normalizza_browser(browser)
+    if chiave is None and not profilo:
+        _apri_con_sistema(url)
+        return f"Aperto {url} nel browser predefinito.", f"Aperto {urlparse(url).netloc}"
+    if chiave is None:
+        # un profilo senza browser: si prova Chrome, poi Edge
+        for c in ("chrome", "edge", "brave"):
+            if _eseguibile_browser(c) and profili_browser(c):
+                chiave = c
+                break
+        if chiave is None:
+            raise PCError("Non trovo un browser con profili: dimmi quale browser usare.")
+    exe = _eseguibile_browser(chiave)
+    if not exe:
+        raise PCError(f"{NOMI_BROWSER[chiave]} non risulta installato su questo computer.")
+    args = [exe]
+    etichetta = NOMI_BROWSER[chiave]
+    if profilo:
+        if chiave == "firefox":
+            raise PCError("Per Firefox non posso scegliere il profilo: usa Chrome, Edge o Brave, oppure apri senza profilo.")
+        p = _scegli_profilo(profili_browser(chiave), profilo, NOMI_BROWSER[chiave])
+        args.append(f"--profile-directory={p['dir']}")
+        etichetta += f", profilo '{p['nome']}'" + (f" ({p['email']})" if p["email"] else "")
+    args.append(url)
+    _lancia(args)
+    return f"Aperto {url} in {etichetta}.", f"Aperto {urlparse(url).netloc} in {etichetta}"
+
+
+# ---------------------------------------------------------------------------
+# Cartelle/file con il programma predefinito e programmi per nome
+# ---------------------------------------------------------------------------
+
+def apri_percorso(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
+    p = risolvi(percorso, cartelle)
+    _apri_con_sistema(str(p))
+    return f"Aperto {p}.", f"Aperto {p.name or p}"
+
+
+_ALIAS_WINDOWS = {
+    "calcolatrice": "calc.exe", "calculator": "calc.exe", "blocco note": "notepad.exe", "notepad": "notepad.exe",
+    "paint": "mspaint.exe", "esplora risorse": "explorer.exe", "esplora file": "explorer.exe",
+    "prompt dei comandi": None,  # volutamente non disponibile: niente shell
+}
+
+
+def _cartelle_menu_start() -> list[Path]:
+    out = []
+    for var in ("ProgramData", "APPDATA"):
+        b = os.environ.get(var)
+        if b:
+            out.append(Path(b) / "Microsoft/Windows/Start Menu/Programs")
+    return [c for c in out if c.is_dir()]
+
+
+def _trova_collegamenti(nome: str) -> list[Path]:
+    n = nome.lower()
+    trovati: list[Path] = []
+    for base in _cartelle_menu_start():
+        for lnk in base.rglob("*.lnk"):
+            s = lnk.stem.lower()
+            if "disinstalla" in s or "uninstall" in s:
+                continue
+            if n == s or n in s:
+                trovati.append(lnk)
+    trovati.sort(key=lambda x: (x.stem.lower() != n, len(x.stem)))
+    return trovati
+
+
+def avvia_programma(nome: str) -> tuple[str, str]:
+    n = (nome or "").strip()
+    if not n:
+        raise PCError("Manca il nome del programma.")
+    if any(c in n for c in "\\/:;|&<>\"'`$%") or len(n) > 60:
+        raise PCError("Dimmi solo il nome del programma (es. 'Spotify', 'Word'), non un percorso o un comando.")
+    if IN_WINDOWS:
+        chiave = n.lower()
+        if chiave in _ALIAS_WINDOWS:
+            exe = _ALIAS_WINDOWS[chiave]
+            if exe is None:
+                raise PCError("Quel programma non è disponibile tramite Jack.")
+            _lancia([exe])
+            return f"Avviato {n}.", f"Avviato {n}"
+        trovati = _trova_collegamenti(n)
+        if not trovati:
+            raise PCError(f"Non trovo nessun programma chiamato '{n}' nel menu Start.")
+        migliori = [t for t in trovati if t.stem.lower() == trovati[0].stem.lower()]
+        distinti = {t.stem.lower() for t in trovati[:6]}
+        if len(distinti) > 1 and trovati[0].stem.lower() != chiave:
+            raise PCError("Più programmi corrispondono: " + ", ".join(sorted({t.stem for t in trovati[:6]})) + ". Chiedi all'utente quale.")
+        os.startfile(str(migliori[0]))  # type: ignore[attr-defined]
+        return f"Avviato {migliori[0].stem}.", f"Avviato {migliori[0].stem}"
+    if sys.platform == "darwin":
+        _lancia(["open", "-a", n])
+        return f"Avviato {n}.", f"Avviato {n}"
+    exe = shutil.which(n.lower().replace(" ", "-")) or shutil.which(n)
+    if not exe:
+        raise PCError(f"Non trovo il programma '{n}'.")
+    _lancia([exe])
+    return f"Avviato {n}.", f"Avviato {n}"
+
+
+# ---------------------------------------------------------------------------
+# Strumenti esposti all'AI
+# ---------------------------------------------------------------------------
+
+def _f(nome: str, descr: str, props: dict, req: list[str]) -> dict:
+    return {"type": "function", "function": {"name": nome, "description": descr,
+                                             "parameters": {"type": "object", "properties": props, "required": req}}}
+
+
+TOOLS_PC = [
+    _f("pc_apri_url",
+       "Apre una pagina web (o una ricerca Google) nel browser del PC dell'utente, anche con un account/profilo preciso "
+       "(es. 'apri Chrome con l'account di Lorenzo e cerca X'). Usa 'cerca' per una ricerca. Se serve un profilo, prima "
+       "chiama pc_elenca_browser per conoscere i profili esistenti.",
+       {"url": {"type": "string", "description": "indirizzo da aprire (https://...)"},
+        "cerca": {"type": "string", "description": "testo da cercare su Google, in alternativa a url"},
+        "browser": {"type": "string", "description": "chrome, edge, brave o firefox; vuoto = predefinito"},
+        "profilo": {"type": "string", "description": "nome o email del profilo/account del browser"}}, []),
+    _f("pc_elenca_browser", "Elenca i browser installati e i loro profili/account (nome, email).", {}, []),
+    _f("pc_avvia_programma", "Avvia un programma installato sul PC dal nome (es. 'Spotify', 'Word', 'Calcolatrice').",
+       {"nome": {"type": "string"}}, ["nome"]),
+    _f("pc_apri_percorso", "Apre una cartella o un file con il programma predefinito (es. mostra una cartella in Esplora file).",
+       {"percorso": {"type": "string"}}, ["percorso"]),
+    _f("pc_cerca_file", "Cerca file o cartelle per nome nelle cartelle consentite. Usalo per trovare un percorso prima di leggere o modificare.",
+       {"nome": {"type": "string", "description": "parte del nome"}, "cartella": {"type": "string", "description": "limita la ricerca a una cartella (opzionale)"}},
+       ["nome"]),
+    _f("pc_elenca_cartella", "Mostra il contenuto di una cartella consentita.", {"percorso": {"type": "string"}}, ["percorso"]),
+    _f("pc_leggi_file", "Legge un file di testo (codice, .txt, .md, .csv, .json...). Non legge Word/PDF/immagini.",
+       {"percorso": {"type": "string"}}, ["percorso"]),
+    _f("pc_modifica_file",
+       "Sostituisce un pezzo di testo in un file esistente (prima rileggilo con pc_leggi_file per copiare il testo esatto). "
+       "Salva una copia di sicurezza. Preferiscilo a pc_scrivi_file per modifiche mirate.",
+       {"percorso": {"type": "string"}, "cerca": {"type": "string", "description": "testo esatto da sostituire"},
+        "sostituisci": {"type": "string", "description": "nuovo testo"}, "tutte": {"type": "boolean", "description": "sostituisci tutte le occorrenze"}},
+       ["percorso", "cerca", "sostituisci"]),
+    _f("pc_scrivi_file", "Crea un file di testo o ne sostituisce TUTTO il contenuto (con copia di sicurezza). Per cambiare solo una parte usa pc_modifica_file.",
+       {"percorso": {"type": "string"}, "contenuto": {"type": "string"}}, ["percorso", "contenuto"]),
+]
+NOMI_STRUMENTI_PC = {t["function"]["name"] for t in TOOLS_PC}
+
+SYSTEM_PROMPT_PC = """
+CONTROLLO DEL PC ATTIVO: l'utente (sviluppatore) ha acceso il controllo di questo computer e puoi agire davvero con gli
+strumenti pc_*. Fai direttamente quello che chiede, senza giri di parole e senza chiedere conferma in chat: se l'azione
+è delicata sarà l'app a mostrare un riquadro di conferma all'utente. Procedi per passi: se non conosci il percorso di un
+file usa prima pc_cerca_file; prima di modificare un file leggilo con pc_leggi_file; per aprire il browser con un account
+usa pc_elenca_browser per vedere i profili. Dopo una modifica rileggi il file per verificare e riassumi in poche righe
+cosa hai fatto (e dove sta la copia di sicurezza). Se uno strumento dà errore, spiega il motivo reale e proponi la
+soluzione (es. aggiungere una cartella nelle impostazioni); non inventare mai di aver fatto qualcosa che non hai fatto.
+Puoi agire solo nelle cartelle consentite e non puoi eseguire comandi liberi, né toccare chiavi, credenziali o la cartella di Jack."""
+
+
+def descrivi_azione(nome: str, a: dict) -> str:
+    def corto(t, n=160):
+        t = str(t or "")
+        return t if len(t) <= n else t[:n] + "…"
+    if nome == "pc_apri_url":
+        dove = a.get("url") or f"una ricerca Google per «{corto(a.get('cerca'), 80)}»"
+        extra = ""
+        if a.get("browser") or a.get("profilo"):
+            extra = f" con {a.get('browser') or 'il browser'}" + (f", profilo «{a['profilo']}»" if a.get("profilo") else "")
+        return f"Aprire {dove}{extra}"
+    if nome == "pc_avvia_programma":
+        return f"Avviare il programma «{corto(a.get('nome'), 60)}»"
+    if nome == "pc_apri_percorso":
+        return f"Aprire «{corto(a.get('percorso'), 120)}»"
+    if nome == "pc_scrivi_file":
+        return f"Scrivere il file «{corto(a.get('percorso'), 120)}» ({len(str(a.get('contenuto') or ''))} caratteri)"
+    if nome == "pc_modifica_file":
+        return f"Modificare «{corto(a.get('percorso'), 120)}»: sostituire «{corto(a.get('cerca'), 90)}» con «{corto(a.get('sostituisci'), 90)}»"
+    return f"Eseguire {nome}"
+
+
+def pre_controllo(nome: str, a: dict, cartelle: list[Path]) -> str | None:
+    """Prima di mostrare un riquadro di conferma: se l'azione e' gia' certamente vietata/impossibile
+    ritorna il motivo (cosi' non si chiede conferma per qualcosa che fallirebbe comunque)."""
+    try:
+        if nome in ("pc_scrivi_file",):
+            risolvi(a.get("percorso", ""), cartelle, deve_esistere=False)
+        elif nome in ("pc_modifica_file", "pc_apri_percorso"):
+            risolvi(a.get("percorso", ""), cartelle)
+        elif nome == "pc_apri_url":
+            if a.get("url"):
+                _url_sicuro(a["url"])
+            elif not a.get("cerca"):
+                raise PCError("Serve un indirizzo (url) oppure un testo da cercare (cerca).")
+            _normalizza_browser(a.get("browser"))
+        elif nome == "pc_avvia_programma":
+            n = str(a.get("nome", "")).strip()
+            if not n or any(c in n for c in "\\/:;|&<>\"'`$%") or len(n) > 60:
+                raise PCError("Dimmi solo il nome del programma (es. 'Spotify', 'Word'), non un percorso o un comando.")
+    except PCError as e:
+        return str(e)
+    return None
+
+
+def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
+    """Esegue uno strumento. Ritorna (testo per l'AI, riga breve per l'utente).
+    Gli errori previsti diventano un testo per l'AI (cosi' puo' spiegarli o correggersi)."""
+    try:
+        if nome == "pc_apri_url":
+            return apri_url(a.get("url"), a.get("cerca"), a.get("browser"), a.get("profilo"))
+        if nome == "pc_elenca_browser":
+            return elenca_browser()
+        if nome == "pc_avvia_programma":
+            return avvia_programma(a.get("nome", ""))
+        if nome == "pc_apri_percorso":
+            return apri_percorso(a.get("percorso", ""), cartelle)
+        if nome == "pc_cerca_file":
+            return cerca_file(a.get("nome", ""), a.get("cartella") or None, cartelle)
+        if nome == "pc_elenca_cartella":
+            return elenca_cartella(a.get("percorso", ""), cartelle)
+        if nome == "pc_leggi_file":
+            return leggi_file(a.get("percorso", ""), cartelle)
+        if nome == "pc_modifica_file":
+            return modifica_file(a.get("percorso", ""), str(a.get("cerca", "")), str(a.get("sostituisci", "")), bool(a.get("tutte")), cartelle)
+        if nome == "pc_scrivi_file":
+            return scrivi_file(a.get("percorso", ""), str(a.get("contenuto", "")), cartelle)
+    except PCError as e:
+        return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
+    except OSError as e:
+        return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
+    return "ERRORE: strumento sconosciuto", "Strumento sconosciuto"

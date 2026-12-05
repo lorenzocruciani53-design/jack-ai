@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import secrets
+import subprocess
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -9,7 +12,7 @@ from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, attachments, auth, config, email_sender, media, memoria, preferenze, storage, users
+from . import ai_router, attachments, auth, config, email_sender, media, memoria, pc, preferenze, storage, users
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -38,6 +41,51 @@ def _pulisci_azioni_scadute() -> None:
     scadute = [t for t, a in _AZIONI_IN_SOSPESO.items() if a["scade"] <= adesso]
     for t in scadute:
         _AZIONI_IN_SOSPESO.pop(t, None)
+
+
+# Azioni sul PC in attesa di conferma dell'utente (riquadro "Consenti / Non ora" in chat).
+# Contengono lo stato del ragionamento di Jack: si riprende da li' dopo la risposta.
+_PC_IN_SOSPESO: dict[str, dict] = {}
+_PC_TTL_MINUTI = 15
+_LOCALI = {"127.0.0.1", "::1", "localhost"}
+
+
+def _pc_disponibile(request: Request, user: str | None) -> tuple[bool, str]:
+    """Il controllo del PC esiste solo se: uso locale sul PC dell'utente, richiesta fatta dalla
+    finestra locale (non dal telefono o da altri computer in rete), account sviluppatore."""
+    if not config.DATI_LOCALI:
+        return False, "Il controllo del PC funziona solo nell'app installata sul tuo computer."
+    host = request.client.host if request.client else ""
+    if host not in _LOCALI or "x-forwarded-for" in request.headers:
+        return False, "Il controllo del PC si può usare solo dalla finestra di Jack sul computer stesso."
+    if not user or auth.get_current_role(request) != "sviluppatore":
+        return False, "Il controllo del PC è riservato agli account sviluppatore."
+    return True, ""
+
+
+def _pc_attivo(request: Request, user: str | None) -> bool:
+    ok, _ = _pc_disponibile(request, user)
+    return ok and bool(user) and preferenze.ottieni(user)["controllo_pc"]
+
+
+def _pulisci_pc_scaduti() -> None:
+    adesso = datetime.now(timezone.utc)
+    for t in [t for t, a in _PC_IN_SOSPESO.items() if a["scade"] <= adesso]:
+        _PC_IN_SOSPESO.pop(t, None)
+
+
+def _registra_pausa_pc(esito: dict, user: str, conv_id: str, msg_utente: str, e_primo: bool) -> dict:
+    _pulisci_pc_scaduti()
+    pid = secrets.token_urlsafe(16)
+    pausa = esito["pausa_pc"]
+    _PC_IN_SOSPESO[pid] = {
+        "stato": esito["stato"], "user": user, "conv_id": conv_id, "msg_utente": msg_utente,
+        "e_primo": e_primo, "scade": datetime.now(timezone.utc) + timedelta(minutes=_PC_TTL_MINUTI),
+    }
+    return {"conversation_id": conv_id, "reply": "", "pc_conferma": {
+        "id": pid, "descrizione": pausa["descrizione"], "strumento": pausa["strumento"],
+        "azioni_fatte": esito.get("azioni_pc", []),
+    }}
 
 
 def _descrizione_azione(tool: str, argomenti: dict) -> str:
@@ -461,6 +509,83 @@ async def api_conferma_azione(request: Request):
     return {"reply": risultato, "conversation_id": azione["conv_id"]}
 
 
+@app.post("/api/pc/conferma")
+async def api_pc_conferma(request: Request):
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    body = await request.json()
+    _pulisci_pc_scaduti()
+    rec = _PC_IN_SOSPESO.pop(str(body.get("id", "")), None)
+    if not rec or rec["user"] != user:
+        return JSONResponse({"error": "richiesta scaduta o già gestita: chiedi di nuovo a Jack"}, status_code=404)
+    consenti = body.get("consenti") is True
+    if consenti and not _pc_attivo(request, user):
+        return JSONResponse({"error": "Il controllo del PC non è più attivo."}, status_code=403)
+    conv_id = rec["conv_id"]
+    try:
+        esito = await ai_router.riprendi_pc(rec["stato"], consenti)
+    except ai_router.AIRouterError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+    if esito.get("pausa_pc"):
+        return _registra_pausa_pc(esito, user, conv_id, rec["msg_utente"], rec["e_primo"])
+    reply = esito["reply"]
+    storage.salva_messaggio(conv_id, "assistant", reply)
+    risposta = {"reply": reply, "conversation_id": conv_id}
+    if rec["e_primo"]:
+        scambio = [{"role": "user", "content": rec["msg_utente"]}, {"role": "assistant", "content": reply}]
+        titolo = await _genera_e_salva_titolo(conv_id, scambio)
+        if titolo:
+            risposta["title"] = titolo
+    return risposta
+
+
+@app.get("/api/pc/stato")
+def api_pc_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    risposta: dict = {"disponibile": ok, "motivo": motivo}
+    if ok:
+        scelte = preferenze.ottieni(user)["cartelle_pc"]
+        risposta["cartelle"] = [str(c) for c in pc.cartelle_effettive(scelte)]
+        risposta["cartelle_predefinite"] = not scelte
+        risposta["browser"] = [
+            {"id": b["id"], "nome": b["nome"], "profili": [{"nome": p["nome"], "email": p["email"]} for p in b["profili"]]}
+            for b in pc.browser_disponibili()
+        ]
+    return risposta
+
+
+_CODICE_SCEGLI_CARTELLA = (
+    "import tkinter as tk\nfrom tkinter import filedialog\n"
+    "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+    "print(filedialog.askdirectory(title='Scegli una cartella per Jack', mustexist=True) or '')"
+)
+
+
+@app.post("/api/pc/scegli-cartella")
+async def api_pc_scegli_cartella(request: Request):
+    """Apre sul PC la finestra di Windows per scegliere una cartella (si usa solo in locale)."""
+    user = _require_sviluppatore(request)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return JSONResponse({"error": motivo}, status_code=403)
+
+    def _finestra() -> str:
+        r = subprocess.run([sys.executable, "-c", _CODICE_SCEGLI_CARTELLA], capture_output=True, text=True, timeout=180)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.strip()[-200:] or "finestra non disponibile")
+        return r.stdout.strip()
+
+    try:
+        scelto = await asyncio.to_thread(_finestra)
+    except Exception:
+        return JSONResponse({"error": "Non riesco ad aprire la finestra di scelta: scrivi il percorso a mano."}, status_code=501)
+    return {"percorso": scelto}
+
+
 @app.get("/api/cerca")
 def api_cerca(request: Request, q: str = ""):
     """Cerca nel testo dei messaggi dell'utente (mai nelle chat protette da PIN)."""
@@ -880,16 +1005,19 @@ async def api_chat(
             e_sviluppatore=e_sviluppatore,
             username=user,
             istruzioni_progetto=istruzioni_progetto,
+            pc_attivo=_pc_attivo(request, user),
         )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
     durata = time.perf_counter() - inizio
 
-    reply = esito["reply"]
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
     if indice_troncamento is not None:
         storage.tronca_messaggi(conv_id, indice_troncamento)
     storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+    if esito.get("pausa_pc"):
+        return _registra_pausa_pc(esito, user, conv_id, messaggio_utente_salvato, e_primo_messaggio)
+    reply = esito["reply"]
     storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata)
 
     risposta = {"reply": reply, "conversation_id": conv_id}
