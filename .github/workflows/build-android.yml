@@ -26,7 +26,8 @@ jobs:
         with:
           node-version: "20"
 
-      - uses: android-actions/setup-android@v3
+      - name: Accetta le licenze dell'SDK Android (gia' preinstallato sul runner)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Installa dipendenze
         working-directory: mobile
