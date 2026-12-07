@@ -368,17 +368,52 @@ cosa fare, (3) spiega in breve cosa stai per fare prima di farlo, specialmente s
 è difficile da annullare o visibile ad altri. Non agire mai in autonomia su cose rischiose
 o irreversibili senza che l'utente abbia confermato."""
 
-SYSTEM_PROMPT_SVILUPPATORE = """
-Chi ti scrive ora è uno dei 2 sviluppatori: ha pieno controllo sugli account che create
-per altre persone (creare, bloccare a tempo o per sempre, sbloccare, eliminare, cambiare
-il limite di messaggi al giorno). Per queste azioni hai degli strumenti dedicati. Se la
-richiesta è vaga (es. manca lo username, o non è chiaro quanto bloccare), fai prima le
-domande necessarie in chat. Quando hai tutte le informazioni, richiama lo strumento:
-l'esecuzione verrà comunque sottoposta a una riconferma della password dello sviluppatore
-tramite un modulo dedicato, quindi non chiedere tu stesso la password in chat. Dopo aver
-richiamato lo strumento, se non hai già scritto nulla, scrivi una breve riga che riassume
-cosa stai per fare (es. "Creo l'account 'mario' con limite 40 messaggi/giorno, confermalo
-con la tua password.")."""
+# I due sviluppatori di Jack: nome per esteso in base allo username con cui accedono
+# (config.ADMIN1_USERNAME / ADMIN2_USERNAME). Usato per il prompt e per la memoria condivisa.
+_SVILUPPATORI = {
+    (config.ADMIN1_USERNAME or "").strip().lower(): "Lorenzo Cruciani",
+    (config.ADMIN2_USERNAME or "").strip().lower(): "Gianluca Neroni",
+}
+_SVILUPPATORI.pop("", None)
+# Chiave di memoria condivisa: quel che uno sviluppatore dice su di sé o sull'altro lo sa
+# anche chi accede con l'altro account sviluppatore (un solo profilo per i due).
+_MEMORIA_SVILUPPATORI = "_sviluppatori"
+
+
+def _chiave_memoria(username: str) -> str:
+    return _MEMORIA_SVILUPPATORI if (username or "").strip().lower() in _SVILUPPATORI else username
+
+
+def _prompt_sviluppatore(username: str) -> str:
+    """Prompt per chi scrive da account sviluppatore: gestione account + chi sono i due
+    sviluppatori, cosi' Jack li riconosce e sa che condividono un profilo di memoria."""
+    chi_scrive = _SVILUPPATORI.get((username or "").strip().lower())
+    altri = [nome for u, nome in _SVILUPPATORI.items() if u != (username or "").strip().lower()]
+    testo = (
+        "\n\nChi ti scrive ora è uno dei 2 sviluppatori: ha pieno controllo sugli account che create\n"
+        "per altre persone (creare, bloccare a tempo o per sempre, sbloccare, eliminare, cambiare\n"
+        "il limite di messaggi al giorno). Per queste azioni hai degli strumenti dedicati. Se la\n"
+        "richiesta è vaga (es. manca lo username, o non è chiaro quanto bloccare), fai prima le\n"
+        "domande necessarie in chat. Quando hai tutte le informazioni, richiama lo strumento:\n"
+        "l'esecuzione verrà comunque sottoposta a una riconferma della password dello sviluppatore\n"
+        "tramite un modulo dedicato, quindi non chiedere tu stesso la password in chat. Dopo aver\n"
+        "richiamato lo strumento, se non hai già scritto nulla, scrivi una breve riga che riassume\n"
+        "cosa stai per fare (es. \"Creo l'account 'mario' con limite 40 messaggi/giorno, confermalo\n"
+        "con la tua password.\")."
+    )
+    if chi_scrive:
+        testo += f"\nChi ti scrive si chiama {chi_scrive}."
+    if altri:
+        testo += f" L'altro sviluppatore è {altri[0]}."
+    testo += (
+        "\nI due sviluppatori di Jack hanno avuto l'idea insieme; il codice lo ha scritto Lorenzo.\n"
+        "Lorenzo lavora sia di giorno che di notte e preferisce risposte dirette (ma adatta il tono\n"
+        "a cosa ti chiede). Gianluca ha gli stessi permessi di Lorenzo ma usa Jack in modo più\n"
+        "semplice. Quando uno dei due ti racconta qualcosa su di sé o sull'altro, salvalo con\n"
+        "ricorda_informazione: è un profilo condiviso tra i due account sviluppatore, quindi lo saprai\n"
+        "parlando con entrambi, non solo con chi te l'ha detto."
+    )
+    return testo
 
 
 class AIRouterError(Exception):
@@ -596,7 +631,7 @@ async def chat_completion(
     richiamare uno strumento di gestione account: l'azione NON viene eseguita qui, va
     confermata con la password (vedi app/main.py, /api/conferma-azione)."""
     prefs = preferenze.ottieni(username)
-    prompt_memoria = _prompt_memoria(username) if prefs["memoria"] else ""
+    prompt_memoria = _prompt_memoria(_chiave_memoria(username)) if prefs["memoria"] else ""
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     if (prefs.get("istruzioni_personali") or "").strip():
         prompt_memoria += (
@@ -629,7 +664,7 @@ async def chat_completion(
         return {"reply": content, "azione_in_sospeso": None}
 
     model = scegli_modello(user_message)
-    prompt_sistema = SYSTEM_PROMPT + prompt_memoria + (SYSTEM_PROMPT_SVILUPPATORE if e_sviluppatore else "")
+    prompt_sistema = SYSTEM_PROMPT + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
     tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
     if pc_attivo:
         prompt_sistema += pc.SYSTEM_PROMPT_PC
@@ -776,12 +811,12 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     elif nome == "ricorda_informazione" and username:
         testo_fatto = (argomenti.get("testo") or "").strip()
         if testo_fatto:
-            memoria.salva_fatto(username, testo_fatto)
+            memoria.salva_fatto(_chiave_memoria(username), testo_fatto)
             risposta("Fatto salvato nel profilo a lungo termine.")
         else:
             risposta("Niente da salvare: testo vuoto.")
     elif nome == "elenca_informazioni_salvate" and username:
-        elenco_fatti = memoria.elenca_fatti(username)
+        elenco_fatti = memoria.elenca_fatti(_chiave_memoria(username))
         risposta(
             "\n".join(f"- {f['testo']}" for f in elenco_fatti)
             if elenco_fatti
@@ -789,7 +824,7 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         )
     elif nome == "dimentica_informazione" and username:
         indizio = (argomenti.get("indizio") or "").strip()
-        rimossi = memoria.dimentica_fatto(username, indizio) if indizio else []
+        rimossi = memoria.dimentica_fatto(_chiave_memoria(username), indizio) if indizio else []
         risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
     elif nome == "cerca_nelle_conversazioni_passate" and username:
         query_ricerca = (argomenti.get("query") or "").strip()
