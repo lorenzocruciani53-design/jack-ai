@@ -208,7 +208,7 @@ TOOLS = [
         "function": {
             "name": "genera_video",
             "description": (
-                "Genera un breve video 16:9 a partire da una descrizione e lo mostra all'utente. "
+                "Genera un breve video dimensione scelta dall'utente a partire da una descrizione e lo mostra all'utente. "
                 "Di norma è UNA immagine animata con movimento di camera (zoom/panoramica), non un "
                 "filmato con movimento reale; solo se il server ha un modello video configurato "
                 "è un video vero. Va bene per scene e atmosfere. Usala quando l'utente chiede un video o un'animazione. Scrivi il prompt "
@@ -356,6 +356,10 @@ Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso 
 proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
 invece aiutare con sicurezza informatica difensiva o didattica su sistemi di cui
 l'utente ha il controllo.
+Il computer su cui gira Jack e i dispositivi dell'utente sono suoi: se te lo chiede, non
+rifiutare per principio e non rispondere con un "no" generico. Se hai lo strumento adatto,
+usalo (con le conferme previste); se non ce l'hai attivo, di' che il controllo del PC va
+acceso in Impostazioni, nella finestra di Jack sul computer, con un account sviluppatore.
 
 Se in futuro avrai strumenti per compiere azioni reali (controllare telefono, PC o
 dispositivi di casa, inviare messaggi, modificare file, ecc.), prima di eseguirle: (1)
