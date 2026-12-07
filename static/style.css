@@ -32,6 +32,7 @@ body {
   font-family: var(--font-corpo);
   font-size: var(--dim-testo);
   height: 100vh;
+  height: 100dvh; /* su iOS Safari/PWA segue l'altezza reale visibile, non quella "statica" */
   display: flex;
   overflow: hidden;
 }
@@ -935,8 +936,11 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 .btn-pericolo:hover { background: #fbeee9; color: #b24b3c; }
 
 @media (max-width: 760px) {
+  /* Sotto i 16px Safari su iPhone ingrandisce da sola la pagina quando apri la
+     tastiera su un campo di testo: effetto "scatto"/zoom indesiderato ad ogni tocco. */
+  input, textarea, select { font-size: max(16px, var(--dim-testo)); }
   .overlay-impostazioni { padding: 0; align-items: stretch; }
-  .pannello-impostazioni { height: 100vh; border-radius: 0; }
+  .pannello-impostazioni { height: 100vh; height: 100dvh; border-radius: 0; }
   .impostazioni-layout { flex-direction: column; }
   .impostazioni-nav {
     flex-direction: row; width: auto;
