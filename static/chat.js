@@ -22,6 +22,10 @@ const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
 const elencoProgettiEl = document.getElementById("elenco-progetti");
 const gruppoProgettiEl = document.getElementById("gruppo-progetti");
 const btnProgetti = document.getElementById("btn-progetti");
+const btnBloccati = document.getElementById("btn-bloccati");
+const gruppoBloccatiEl = document.getElementById("gruppo-bloccati");
+const elencoBloccatiEl = document.getElementById("elenco-bloccati");
+const bloccatiTabEl = document.getElementById("bloccati-tab");
 const btnCerca = document.getElementById("btn-cerca");
 const btnUtente = document.getElementById("btn-utente");
 
@@ -200,6 +204,33 @@ function modalePin({ titolo, testo, campi, azione }) {
   });
 }
 
+const overlayDecidi = document.getElementById("overlay-decidi");
+const decidiTitolo = document.getElementById("decidi-titolo");
+const decidiTesto = document.getElementById("decidi-testo");
+const btnDecidiOk = document.getElementById("btn-decidi-ok");
+const btnDecidiAnnulla = document.getElementById("btn-decidi-annulla");
+
+// Sostituisce confirm(): finestra coerente con lo stile di Jack. true = confermato.
+function confermaDecidi(testo, { titolo = "Confermi?", testoOk = "Elimina" } = {}) {
+  return new Promise((risolvi) => {
+    decidiTitolo.textContent = titolo;
+    decidiTesto.textContent = testo;
+    btnDecidiOk.textContent = testoOk;
+    overlayDecidi.hidden = false;
+    const chiudi = (esito) => {
+      overlayDecidi.hidden = true;
+      btnDecidiOk.onclick = btnDecidiAnnulla.onclick = null;
+      document.removeEventListener("keydown", suTasto);
+      risolvi(esito);
+    };
+    const suTasto = (e) => { if (e.key === "Escape") chiudi(false); };
+    btnDecidiOk.onclick = () => chiudi(true);
+    btnDecidiAnnulla.onclick = () => chiudi(false);
+    document.addEventListener("keydown", suTasto);
+    btnDecidiOk.focus();
+  });
+}
+
 // Chiede il PIN per aprire ciò che è protetto. true = sbloccato.
 async function chiediPin() {
   if (!statoPin.impostato) return false;
@@ -335,12 +366,16 @@ function renderizzaConversazioni() {
   const idProgetti = new Set(progetti.map((p) => p.id));
   const perProgetto = new Map();
   const libere = [];
+  const chatBloccateSciolte = [];
   for (const c of conversazioni) {
     // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
     if (c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) continue;
     if (c.project_id && idProgetti.has(c.project_id)) {
       if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
       perProgetto.get(c.project_id).push(c);
+    } else if (c.protetta) {
+      // Le chat bloccate col PIN (senza progetto) stanno solo nella sezione dedicata.
+      chatBloccateSciolte.push(c);
     } else {
       libere.push(c);
     }
@@ -356,8 +391,10 @@ function renderizzaConversazioni() {
     contenuto.forEach((n) => s.appendChild(n));
     el.appendChild(s);
   };
+  const progettiVisibili = progetti.filter((p) => !p.locked);
+  const progettiBloccati = progetti.filter((p) => p.locked);
   const fissati = [
-    ...progetti.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
+    ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati);
@@ -370,16 +407,66 @@ function renderizzaConversazioni() {
   }
   // I progetti stanno nel gruppo "Progetti" (chiuso o aperto con il clic sulla voce).
   elencoProgettiEl.innerHTML = "";
-  const nonFissati = progetti.filter((p) => !p.pinned);
+  const nonFissati = progettiVisibili.filter((p) => !p.pinned);
   nonFissati.forEach((p) => elencoProgettiEl.appendChild(nodoProgetto(p, perProgetto.get(p.id) || [])));
   if (!nonFissati.length) {
     const v = document.createElement("div");
     v.className = "lista-vuota";
-    v.textContent = progetti.length ? "Gli altri progetti sono fissati in alto." : "Nessun progetto ancora.";
+    v.textContent = progettiVisibili.length ? "Gli altri progetti sono fissati in alto." : "Nessun progetto ancora.";
     elencoProgettiEl.appendChild(v);
   }
   impostaGruppoProgetti(gruppoProgettiAperto);
+
+  // Chat e progetti bloccati col PIN: sezione separata, mai mischiati con quelli normali.
+  bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
+  btnBloccati.hidden = !(chatBloccateSciolte.length || progettiBloccati.length);
+  if (btnBloccati.hidden) impostaGruppoBloccati(false);
+  else renderizzaBloccati();
 }
+
+let bloccatiAttuali = { chat: [], progetti: [], perProgetto: new Map() };
+let tabBloccati = localStorage.getItem("jack_tab_bloccati") || "chat";
+
+function renderizzaBloccati() {
+  for (const b of bloccatiTabEl.children) b.classList.toggle("selezionato", b.dataset.val === tabBloccati);
+  elencoBloccatiEl.innerHTML = "";
+  const { chat, progetti: pBloccati, perProgetto } = bloccatiAttuali;
+  const voci =
+    tabBloccati === "chat"
+      ? chat.map((c) => nodoConv(c))
+      : pBloccati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || []));
+  if (!voci.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = tabBloccati === "chat" ? "Nessuna chat bloccata." : "Nessun progetto bloccato.";
+    elencoBloccatiEl.appendChild(v);
+  } else {
+    voci.forEach((n) => elencoBloccatiEl.appendChild(n));
+  }
+}
+
+for (const b of bloccatiTabEl.children) {
+  b.addEventListener("click", () => {
+    tabBloccati = b.dataset.val;
+    localStorage.setItem("jack_tab_bloccati", tabBloccati);
+    renderizzaBloccati();
+  });
+}
+
+let gruppoBloccatiAperto = false;
+function impostaGruppoBloccati(aperto) {
+  gruppoBloccatiAperto = aperto;
+  gruppoBloccatiEl.hidden = !aperto;
+  btnBloccati.setAttribute("aria-expanded", String(aperto));
+  btnBloccati.classList.toggle("aperta", aperto);
+}
+
+btnBloccati.addEventListener("click", async () => {
+  if (gruppoBloccatiAperto) { impostaGruppoBloccati(false); return; }
+  if (!statoPin.sbloccato && !(await chiediPin())) return;
+  renderizzaBloccati();
+  impostaGruppoBloccati(true);
+});
 
 let gruppoProgettiAperto = localStorage.getItem("jack_gruppo_progetti") === "1";
 function impostaGruppoProgetti(aperto, salva = false) {
@@ -663,15 +750,19 @@ async function eliminaProgetto(p, conChat) {
   const msg = conChat
     ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
     : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;
-  if (!confirm(msg)) return;
+  if (!(await confermaDecidi(msg, { titolo: "Eliminare il progetto?" }))) return;
+  // Rimosso subito dalla vista (sembra istantaneo); se il server fallisce, si ricarica da zero.
+  progetti = progetti.filter((pr) => pr.id !== p.id);
+  if (conChat) conversazioni = conversazioni.filter((c) => c.project_id !== p.id);
+  else conversazioni.forEach((c) => { if (c.project_id === p.id) c.project_id = null; });
+  progettiAperti.delete(p.id);
+  salvaProgettiAperti();
+  renderizzaConversazioni();
   const r = await api(`/api/projects/${p.id}?chat=${conChat ? "elimina" : "sposta"}`, { method: "DELETE" });
   if (!r.ok) {
     avviso(await erroreDa(r));
-    return;
+    await ricaricaElenco();
   }
-  progettiAperti.delete(p.id);
-  salvaProgettiAperti();
-  await ricaricaElenco();
 }
 
 function avviaRinomina(conv, spanTitolo) {
@@ -706,19 +797,22 @@ function avviaRinomina(conv, spanTitolo) {
 }
 
 async function eliminaConversazione(convId) {
-  if (!confirm("Eliminare questa conversazione? Non si può annullare.")) return;
+  if (!(await confermaDecidi("Eliminare questa conversazione? Non si può annullare.", { titolo: "Eliminare la chat?" }))) return;
+  // Rimossa subito dalla vista (sembra istantaneo); se il server fallisce, si ripristina.
+  const precedenti = conversazioni;
+  const eraAttiva = conversazioneAttivaId === convId;
+  conversazioni = conversazioni.filter((c) => c.id !== convId);
+  if (eraAttiva) conversazioneAttivaId = null;
+  renderizzaConversazioni();
   const r = await api(`/api/conversations/${convId}`, { method: "DELETE" });
   if (!r.ok) {
+    conversazioni = precedenti;
+    if (eraAttiva) conversazioneAttivaId = convId;
+    renderizzaConversazioni();
     avviso(await erroreDa(r));
     return;
   }
-  conversazioni = conversazioni.filter((c) => c.id !== convId);
-  if (conversazioneAttivaId === convId) {
-    conversazioneAttivaId = null;
-    await apriLaPrimaDisponibile();
-  } else {
-    renderizzaConversazioni();
-  }
+  if (eraAttiva) await apriLaPrimaDisponibile();
 }
 
 // --- Caricamento e apertura ---
@@ -1053,12 +1147,26 @@ function mostraCaricamento() {
 }
 
 function impostaInvioOccupato(occupato, fermabile) {
-  btnInvia.disabled = occupato && !fermabile;
   btnInvia.classList.toggle("stop", !!(occupato && fermabile));
-  btnInvia.title = occupato && fermabile ? "Ferma la risposta" : "Invia";
+  btnInvia.title = occupato && fermabile ? "Ferma la risposta (o scrivi e invia: si accoda)" : "Invia";
   btnAllega.disabled = occupato;
-  inputEl.disabled = occupato;
 }
+
+// Messaggio scritto mentre Jack sta ancora rispondendo: si invia da solo a fine risposta.
+let codaMessaggio = null;
+
+function aggiornaCodaMessaggio() {
+  const box = document.getElementById("coda-messaggio");
+  const testoEl = document.getElementById("coda-messaggio-testo");
+  box.hidden = !codaMessaggio;
+  if (codaMessaggio) testoEl.textContent = codaMessaggio.file ? `📎 ${codaMessaggio.file.name}` : codaMessaggio.testo;
+}
+
+document.getElementById("btn-annulla-coda").addEventListener("click", () => {
+  if (codaMessaggio && !codaMessaggio.file) inputEl.value = codaMessaggio.testo;
+  codaMessaggio = null;
+  aggiornaCodaMessaggio();
+});
 
 let inviandoOra = false;
 
@@ -1190,6 +1298,12 @@ async function inviaMessaggio(testo, file, troncaDa) {
     inviandoOra = false;
     impostaInvioOccupato(false);
     inputEl.focus();
+    if (codaMessaggio) {
+      const prossimo = codaMessaggio;
+      codaMessaggio = null;
+      aggiornaCodaMessaggio();
+      inviaMessaggio(prossimo.testo, prossimo.file);
+    }
   }
 }
 
@@ -1375,11 +1489,17 @@ const SUGGERIMENTI = [
 
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
-  if (inviandoOra && fermaRisposta) { fermaRisposta(); return; }
   const testo = inputEl.value.trim();
   const file = inputFile.files[0] || null;
+  if (inviandoOra) {
+    if (!testo && !file) { if (fermaRisposta) fermaRisposta(); return; }
+    codaMessaggio = { testo, file };
+    inputEl.value = "";
+    rimuoviAllegato();
+    aggiornaCodaMessaggio();
+    return;
+  }
   if (!testo && !file) return;
-  if (inviandoOra) return;
   inputEl.value = "";
   inviaMessaggio(testo, file);
   rimuoviAllegato();

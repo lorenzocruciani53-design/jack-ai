@@ -21,6 +21,10 @@
 
 * { box-sizing: border-box; }
 
+/* L'attributo hidden deve sempre nascondere, anche quando una regola come
+   .riga o .voce-sidebar imposta display: flex sullo stesso elemento. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   background: var(--bg);
@@ -612,6 +616,8 @@ a.icona-azione { text-decoration: none; }
 .pannello-conferma-azioni .btn-annulla { background: none; color: var(--muto); }
 .pannello-conferma-azioni .btn-confermo { background: var(--accento); color: white; }
 .pannello-conferma-azioni .btn-confermo:hover { background: var(--accento-hover); }
+.pannello-conferma-azioni .btn-confermo.btn-pericolo { background: #b24b3c; border-color: #b24b3c; color: white; }
+.pannello-conferma-azioni .btn-confermo.btn-pericolo:hover { background: #96392d; }
 
 .utilizzo-oggi { font-size: 0.85em; color: var(--muto); margin: 0 0 10px; }
 .errore { color: #b24b3c; font-size: 0.85em; text-align: center; margin: 0; }
