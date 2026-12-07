@@ -8,3 +8,8 @@ venv/
 dati_locali/
 *.rovinato.json
 versione.txt
+
+# App mobile (Capacitor): android/ e node_modules si generano da soli in CI
+mobile/node_modules/
+mobile/android/
+mobile/ios/

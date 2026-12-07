@@ -1,0 +1,13 @@
+{
+  "appId": "com.lorenzocruciani.jack",
+  "appName": "Jack",
+  "webDir": "www",
+  "server": {
+    "url": "https://jack-ai-koka.onrender.com",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

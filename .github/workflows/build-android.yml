@@ -1,0 +1,54 @@
+name: Build app Android Jack
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Installa dipendenze
+        working-directory: mobile
+        run: npm install
+
+      - name: Aggiungi piattaforma Android
+        working-directory: mobile
+        run: npx cap add android
+
+      - name: Sincronizza
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Compila APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug
+
+      - name: Pubblica APK come release scaricabile
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jack-android
+          name: Jack per Android
+          body: APK pronto da installare sul telefono (scarica app-debug.apk e aprilo).
+          make_latest: true
+          files: mobile/android/app/build/outputs/apk/debug/app-debug.apk

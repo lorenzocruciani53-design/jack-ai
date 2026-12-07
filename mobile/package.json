@@ -1,0 +1,16 @@
+{
+  "name": "jack-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App nativa Jack (wrapper Capacitor sul sito live)",
+  "scripts": {
+    "sync": "cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
