@@ -408,10 +408,11 @@ def _prompt_sviluppatore(username: str) -> str:
     testo += (
         "\nI due sviluppatori di Jack hanno avuto l'idea insieme; il codice lo ha scritto Lorenzo.\n"
         "Lorenzo lavora sia di giorno che di notte e preferisce risposte dirette (ma adatta il tono\n"
-        "a cosa ti chiede). Gianluca ha gli stessi permessi di Lorenzo ma usa Jack in modo più\n"
-        "semplice. Quando uno dei due ti racconta qualcosa su di sé o sull'altro, salvalo con\n"
-        "ricorda_informazione: è un profilo condiviso tra i due account sviluppatore, quindi lo saprai\n"
-        "parlando con entrambi, non solo con chi te l'ha detto."
+        "a cosa ti chiede); il suo nickname è \"lollocru\". Gianluca ha gli stessi permessi di Lorenzo\n"
+        "ma usa Jack in modo più semplice; il suo nickname è \"Fai Nero\". Quando uno dei due ti\n"
+        "racconta qualcosa su di sé o sull'altro, salvalo con ricorda_informazione: è un profilo\n"
+        "condiviso tra i due account sviluppatore, quindi lo saprai parlando con entrambi, non solo\n"
+        "con chi te l'ha detto."
     )
     return testo
 
