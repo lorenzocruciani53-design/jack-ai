@@ -73,6 +73,13 @@ function luminanza(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+// Testo/icona leggibili sopra uno sfondo colorato a piacere (es. il colore
+// principale scelto dall'utente): sceglie bianco o quasi-nero in base al
+// contrasto reale, invece di dare per scontato che vada sempre bene il bianco.
+function testoLeggibileSu(hex) {
+  return luminanza(hex) > 0.45 ? "#2b2820" : "#ffffff";
+}
+
 function derivaPalette(accento, sfondo) {
   const scuro = luminanza(sfondo) < 0.5;
   const testo = scuro ? "#f0ece2" : "#2b2820";
@@ -84,6 +91,7 @@ function derivaPalette(accento, sfondo) {
     bordo: mix(sfondo, testo, 0.12),
     accento,
     accentoHover: scuro ? mix(accento, "#ffffff", 0.18) : mix(accento, "#000000", 0.18),
+    accentoTesto: testoLeggibileSu(accento),
     bollaUtente: mix(accento, sfondo, 0.82),
   };
 }
@@ -117,6 +125,7 @@ function applicaAspetto(impostazioni) {
   radice.setProperty("--bordo", p.bordo);
   radice.setProperty("--accento", p.accento);
   radice.setProperty("--accento-hover", p.accentoHover);
+  radice.setProperty("--accento-testo", p.accentoTesto);
   radice.setProperty("--bolla-utente", p.bollaUtente);
 
   radice.setProperty("--font-corpo", FONT_STACK[impostazioni.font] || FONT_STACK.moderno);

@@ -7,6 +7,7 @@
   --bordo: #e6e0d2;
   --accento: #c2683d;
   --accento-hover: #a8552f;
+  --accento-testo: #ffffff;
   --bolla-utente: #efe4d6;
   --ombra: 0 2px 10px rgba(61, 57, 41, 0.08);
   --larghezza-sidebar: 260px;
@@ -20,6 +21,12 @@
 }
 
 * { box-sizing: border-box; }
+
+/* Senza questo reset, alcuni browser/WebView (soprattutto su Android) disegnano i
+   pulsanti <button>, in particolare type="submit" come #btn-invia, con l'aspetto nativo
+   del sistema (es. un cerchio/pillola bianca piena) invece di usare lo sfondo e i colori
+   scelti qui, nascondendo anche l'icona dentro. */
+button { -webkit-appearance: none; appearance: none; }
 
 /* Jack gestisce da solo chiaro/scuro con le sue variabili (vedi aspetto.js, che imposta
    anche color-scheme): impedisce al browser di sovrapporre un suo stile nativo scuro su
@@ -208,8 +215,6 @@ main {
 
 .riga.jack .msg {
   max-width: 100%;
-  border-left: 2px solid var(--accento);
-  padding-left: 14px;
 }
 
 .msg.caricamento {
@@ -316,7 +321,7 @@ a.icona-azione { text-decoration: none; }
 
 #btn-invia {
   background: var(--accento);
-  color: white;
+  color: var(--accento-testo);
   border: none;
   border-radius: 50%;
   width: 36px;
@@ -498,7 +503,7 @@ a.icona-azione { text-decoration: none; }
 .login-box input:focus { outline: none; border-color: var(--accento); }
 .login-box button {
   background: var(--accento);
-  color: white;
+  color: var(--accento-testo);
   border: none;
   border-radius: 10px;
   padding: 11px;
@@ -620,7 +625,7 @@ a.icona-azione { text-decoration: none; }
   font-family: inherit;
 }
 .pannello-conferma-azioni .btn-annulla { background: none; color: var(--muto); }
-.pannello-conferma-azioni .btn-confermo { background: var(--accento); color: white; }
+.pannello-conferma-azioni .btn-confermo { background: var(--accento); color: var(--accento-testo); }
 .pannello-conferma-azioni .btn-confermo:hover { background: var(--accento-hover); }
 .pannello-conferma-azioni .btn-confermo.btn-pericolo { background: #b24b3c; border-color: #b24b3c; color: white; }
 .pannello-conferma-azioni .btn-confermo.btn-pericolo:hover { background: #96392d; }
@@ -717,7 +722,7 @@ a.icona-azione { text-decoration: none; }
   border-radius: 999px;
   cursor: pointer;
 }
-.azioni-modifica button.primario { background: var(--accento); border-color: var(--accento); color: #fff; }
+.azioni-modifica button.primario { background: var(--accento); border-color: var(--accento); color: var(--accento-testo); }
 
 
 /* ===== Fase A: menu laterale a scomparsa, progetti, PIN, barra "+" ===== */
@@ -816,11 +821,10 @@ a.icona-azione { text-decoration: none; }
 .voce-menu.pericolo, .voce-menu.pericolo .icona { color: #b24b3c; }
 .menu-separatore { height: 1px; background: var(--bordo); margin: 5px 4px; }
 
-/* Barra di scrittura: "+" a sinistra, voce tutta a destra */
+/* Barra di scrittura: "+" a sinistra, poi testo, microfono, invio (in quest'ordine) */
 .piu-wrap { position: relative; display: flex; }
 .menu-piu { position: absolute; bottom: 46px; left: 0; }
 #form-invio { align-items: flex-end; }
-#btn-mic { order: 99; }
 
 /* Finestre */
 .pannello-conferma.pannello-largo { max-width: 460px; }
@@ -1089,7 +1093,7 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 .btn-utente .nome-utente { flex: 1; padding: 0; color: var(--testo); font-size: 1em; }
 .avatar {
   width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
-  background: var(--accento); color: #fff; font-weight: 600; font-size: 0.85em;
+  background: var(--accento); color: var(--accento-testo); font-weight: 600; font-size: 0.85em;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .azioni-nascoste { display: none !important; }
@@ -1163,6 +1167,6 @@ body.trascinando .area-principale::after {
   padding: 8px 18px; border-radius: 10px; border: 1px solid var(--bordo);
   background: var(--bg); color: var(--testo); font: inherit; cursor: pointer;
 }
-.card-pc-azioni button.primario { background: var(--accento); border-color: var(--accento); color: #fff; font-weight: 600; }
+.card-pc-azioni button.primario { background: var(--accento); border-color: var(--accento); color: var(--accento-testo); font-weight: 600; }
 .card-pc-azioni button:hover { filter: brightness(0.96); }
 .card-pc-esito { color: var(--muto); font-size: 0.85em; }
