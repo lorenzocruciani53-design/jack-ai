@@ -60,6 +60,9 @@ const IC = {
   utente: svg('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
   esci: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'),
   cerca: svg('<circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>'),
+  copia: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+  rigenera: svg('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/>'),
+  controlla: svg('<polyline points="20 6 9 17 4 12"/>'),
 };
 
 // --- Piccole utilità: avvisi, API con gestione del PIN, menu a comparsa ---
@@ -996,16 +999,29 @@ function creaBloccoTesto(testo, markdown) {
 // rigenerare: il file non viene conservato, quindi non si potrebbe rimandare.
 const RE_CON_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|📎)/;
 
+// etichetta: testo (per i pochi pulsanti ancora testuali, es. "✎") oppure, se inizia
+// con "<svg", un'icona (da IC.xxx) mostrata al posto del testo; il titolo resta sempre
+// come "title" (tooltip al passaggio del mouse) e come etichetta per chi legge lo schermo.
 function creaPulsanteAzione(etichetta, titolo, onClick) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "btn-azione-msg";
-  b.textContent = etichetta;
+  if (etichetta.startsWith("<svg")) {
+    b.innerHTML = etichetta;
+    b.classList.add("solo-icona");
+  } else {
+    b.textContent = etichetta;
+  }
   b.title = titolo;
   b.setAttribute("aria-label", titolo);
   b.addEventListener("click", onClick);
   return b;
 }
+
+// Nota che il server aggiunge al testo salvato quando l'utente ha premuto Stop a metà
+// risposta (app/main.py, _salva_interrotta): va riconosciuta e tolta dal testo mostrato,
+// per offrire al suo posto un vero pulsante "Riprendi" invece della nota scritta.
+const MARCATORE_INTERROTTA = "\n\n_(risposta interrotta)_";
 
 function aggiungiMessaggio(ruolo, testo, indice) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
@@ -1014,17 +1030,34 @@ function aggiungiMessaggio(ruolo, testo, indice) {
   if (indice !== undefined) riga.dataset.indice = String(indice);
   const div = document.createElement("div");
   div.className = "msg";
-  aggiungiContenutoTesto(div, testo || "", ruolo === "assistant");
-  if (ruolo === "assistant" && (testo || "").trim()) {
+  let testoMostrato = testo || "";
+  const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
+  if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
+  aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  if (ruolo === "assistant" && testoMostrato.trim()) {
     const azioni = document.createElement("div");
     azioni.className = "azioni-risposta";
-    const copia = creaPulsanteAzione("Copia", "Copia la risposta", async () => {
-      await window.copiaNegliAppunti(testo);
-      copia.textContent = "Copiato ✓";
-      setTimeout(() => (copia.textContent = "Copia"), 1500);
+    const copia = creaPulsanteAzione(IC.copia, "Copia", async () => {
+      await window.copiaNegliAppunti(testoMostrato);
+      copia.innerHTML = IC.controlla;
+      copia.title = "Copiato";
+      setTimeout(() => {
+        copia.innerHTML = IC.copia;
+        copia.title = "Copia";
+      }, 1500);
     });
     copia.classList.add("btn-copia-risposta");
     azioni.appendChild(copia);
+    const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", () => parlaTesto(testoMostrato));
+    azioni.appendChild(altaVoce);
+    if (interrotta) {
+      const riprendi = document.createElement("button");
+      riprendi.type = "button";
+      riprendi.className = "btn-riprendi";
+      riprendi.textContent = "↻ Risposta interrotta — riprendi";
+      riprendi.addEventListener("click", () => riprendiRisposta());
+      azioni.appendChild(riprendi);
+    }
     div.appendChild(azioni);
   }
   if (ruolo === "user" && indice !== undefined && !RE_CON_ALLEGATO.test(testo || "")) {
@@ -1045,9 +1078,15 @@ function aggiornaPulsantiRigenera() {
   if (!ultima || !ultima.classList.contains("jack")) return;
   const precedente = righe[righe.length - 2];
   if (!precedente || precedente.dataset.testo === undefined) return;
-  const b = creaPulsanteAzione("↻ Rigenera", "Genera di nuovo la risposta", () => rigeneraRisposta(precedente));
+  let azioni = ultima.querySelector(".azioni-risposta");
+  if (!azioni) {
+    azioni = document.createElement("div");
+    azioni.className = "azioni-risposta";
+    ultima.querySelector(".msg").appendChild(azioni);
+  }
+  const b = creaPulsanteAzione(IC.rigenera, "Rigenera la risposta", () => rigeneraRisposta(precedente));
   b.classList.add("btn-rigenera");
-  ultima.querySelector(".msg").appendChild(b);
+  azioni.appendChild(b);
 }
 
 function rimuoviRigheDa(riga) {
@@ -1065,6 +1104,13 @@ function rigeneraRisposta(rigaUtente) {
   const indice = Number(rigaUtente.dataset.indice);
   rimuoviRigheDa(rigaUtente);
   inviaMessaggio(testo, null, indice);
+}
+
+// Pulsante "Riprendi" su una risposta che era stata fermata a metà (Stop): invece di
+// ricominciare da capo, chiede a Jack di proseguire esattamente da dove si era fermato.
+function riprendiRisposta() {
+  if (inviandoOra) return;
+  inviaMessaggio("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto.", null);
 }
 
 function avviaModificaMessaggio(riga) {
@@ -1122,14 +1168,23 @@ btnVoce.addEventListener("click", () => {
   btnVoce.classList.toggle("attivo", leggiVoceAttivo);
 });
 
-function leggiAVoce(testo) {
-  if (!leggiVoceAttivo || !("speechSynthesis" in window)) return;
+// Legge un testo ad alta voce a comando (pulsante su un singolo messaggio), senza
+// bisogno che l'interruttore "lettura a voce automatica" sia acceso. Se Jack stava già
+// leggendo qualcosa, lo interrompe e legge il nuovo testo.
+function parlaTesto(testo) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
   // Non leggere ad alta voce i marker dei media generati.
   const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
   if (!pulito) return;
   const u = new SpeechSynthesisUtterance(pulito);
   u.lang = "it-IT";
   window.speechSynthesis.speak(u);
+}
+
+function leggiAVoce(testo) {
+  if (!leggiVoceAttivo) return;
+  parlaTesto(testo);
 }
 
 function rimuoviAllegato() {

@@ -642,10 +642,21 @@ a.icona-azione { text-decoration: none; }
   opacity: 0;
   transition: opacity 0.15s, background 0.15s;
 }
+.btn-azione-msg.solo-icona {
+  width: 30px; height: 30px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+}
+.btn-azione-msg.solo-icona .icona { width: 16px; height: 16px; }
 .riga:hover .btn-azione-msg,
-.btn-azione-msg:focus-visible { opacity: 1; }
-.btn-azione-msg:hover { background: rgba(0, 0, 0, 0.06); }
-.btn-rigenera { display: block; margin: 8px 0 0 -8px; opacity: 0.75; }
+.btn-azione-msg:focus-visible,
+.btn-riprendi { opacity: 1; }
+.btn-azione-msg:hover { background: var(--bg); }
+.btn-riprendi {
+  color: var(--accento); border: 1px solid var(--accento); border-radius: 999px;
+  padding: 4px 12px; margin-left: 4px; font-size: 0.85em; background: transparent; cursor: pointer; font: inherit;
+}
+.btn-riprendi:hover { background: var(--bolla-utente); }
 @media (hover: none) {
   .btn-azione-msg { opacity: 0.6; }
 }
@@ -1072,11 +1083,10 @@ body.chat-vuota .benvenuto { display: block; }
   font: inherit; font-size: 0.9em; padding: 8px 14px; border-radius: 999px; cursor: pointer;
 }
 .suggerimenti button:hover { background: rgba(0,0,0,.05); }
-.azioni-risposta { margin-top: 6px; }
-.btn-copia-risposta { margin-left: -8px; }
+.azioni-risposta { margin-top: 6px; margin-left: -6px; }
 body.trascinando .area-principale::after {
   content: "Rilascia qui il file per allegarlo"; position: absolute; inset: 8px; z-index: 50; display: flex; align-items: center; justify-content: center;
-  border: 2px dashed var(--accento); border-radius: 18px; background: rgba(255,255,255,.85); color: var(--testo); font-size: 1.1em; pointer-events: none;
+  border: 2px dashed var(--accento); border-radius: 18px; background: var(--bg-card); opacity: 0.92; color: var(--testo); font-size: 1.1em; pointer-events: none;
 }
 .benvenuto-titolo { font-family: Georgia, "Times New Roman", serif; font-size: 2.1em; color: var(--testo); }
 .benvenuto-testo { color: var(--muto); margin-top: 6px; font-size: 1.05em; }
