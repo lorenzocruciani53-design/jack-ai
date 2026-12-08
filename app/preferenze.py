@@ -20,12 +20,19 @@ PREDEFINITE: dict = {
     "siti_consentiti": [],      # se non vuoto, Jack legge i link solo di questi siti
     "stile_risposte": "equilibrato",  # breve | equilibrato | dettagliato
     "istruzioni_personali": "",  # "come vuoi che ti risponda": testo libero aggiunto alle istruzioni di Jack
+    "nome_completo": "",        # il tuo nome, solo per l'intestazione dell'account (Jack non lo usa per parlarti)
+    "nome_preferito": "",       # come vuoi che Jack ti chiami in chat (se vuoto, usa il nome utente)
+    "foto_profilo": "",         # foto del profilo, come immagine data-URL (jpeg/png/webp), vuota se non impostata
     "controllo_pc": False,      # Jack puo' agire su questo computer (solo uso locale, solo sviluppatori)
     "pc_conferma": "rischiose", # quando chiedere conferma: rischiose | sempre | mai
     "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
 }
 STILI = ("breve", "equilibrato", "dettagliato")
 MAX_ISTRUZIONI = 1500
+MAX_NOME = 80
+MAX_NOME_PREFERITO = 40
+MAX_FOTO_PROFILO = 300_000  # ~300 KB: basta per un'anteprima piccola, niente upload pesanti
+_RE_FOTO_PROFILO = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,")
 _BOOLEANE = ("ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "controllo_pc")
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
@@ -57,6 +64,23 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if not isinstance(t, str) or len(t) > MAX_ISTRUZIONI:
             return {}, f"Le istruzioni personali possono avere al massimo {MAX_ISTRUZIONI} caratteri."
         puliti["istruzioni_personali"] = t.strip()
+    if "nome_completo" in parziale:
+        t = parziale["nome_completo"]
+        if not isinstance(t, str) or len(t) > MAX_NOME:
+            return {}, f"Il nome completo può avere al massimo {MAX_NOME} caratteri."
+        puliti["nome_completo"] = t.strip()
+    if "nome_preferito" in parziale:
+        t = parziale["nome_preferito"]
+        if not isinstance(t, str) or len(t) > MAX_NOME_PREFERITO:
+            return {}, f"Il nome può avere al massimo {MAX_NOME_PREFERITO} caratteri."
+        puliti["nome_preferito"] = t.strip()
+    if "foto_profilo" in parziale:
+        t = parziale["foto_profilo"]
+        if not isinstance(t, str):
+            return {}, "Foto del profilo non valida."
+        if t and (len(t) > MAX_FOTO_PROFILO or not _RE_FOTO_PROFILO.match(t)):
+            return {}, "La foto deve essere un'immagine (jpeg/png/webp) piccola (meno di circa 300 KB)."
+        puliti["foto_profilo"] = t
     if "pc_conferma" in parziale:
         if parziale["pc_conferma"] not in pc.MODI_CONFERMA:
             return {}, "Valore non valido per la conferma delle azioni sul PC."

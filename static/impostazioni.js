@@ -145,6 +145,9 @@
     for (const k of PREF_BOOL) $("pref-" + k).checked = !!prefs[k];
     mostraSegmenti("pref-stile_risposte", prefs.stile_risposte);
     $("pref-istruzioni_personali").value = prefs.istruzioni_personali || "";
+    $("account-nome-completo").value = prefs.nome_completo || "";
+    $("account-nome-preferito").value = prefs.nome_preferito || "";
+    renderFotoProfilo(prefs.foto_profilo);
     renderPc();
     const cont = $("elenco-siti");
     cont.innerHTML = "";
@@ -192,6 +195,58 @@
     const errore = await salvaPref({ istruzioni_personali: e.target.value });
     if (errore) avviso(errore);
   });
+  $("account-nome-completo").addEventListener("change", async (e) => {
+    const errore = await salvaPref({ nome_completo: e.target.value });
+    if (errore) avviso(errore);
+  });
+  $("account-nome-preferito").addEventListener("change", async (e) => {
+    const errore = await salvaPref({ nome_preferito: e.target.value });
+    if (errore) avviso(errore);
+    impostaSaluto(statoAccount.username, prefs.nome_preferito);
+  });
+
+  // --- Foto del profilo: ridotta e compressa nel browser, salvata come preferenza ---
+  function renderFotoProfilo(fotoDataUrl) {
+    $("foto-profilo-img").src = fotoDataUrl || "";
+    $("foto-profilo-img").hidden = !fotoDataUrl;
+    $("foto-profilo-iniziale").hidden = !!fotoDataUrl;
+    $("btn-rimuovi-foto").hidden = !fotoDataUrl;
+    impostaAvatarGlobale(fotoDataUrl);
+  }
+  $("btn-foto-profilo").addEventListener("click", () => $("input-foto-profilo").click());
+  $("input-foto-profilo").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const dataUrl = await ridimensionaFoto(file);
+      const errore = await salvaPref({ foto_profilo: dataUrl });
+      if (errore) avviso(errore);
+    } catch {
+      avviso("Non sono riuscito a leggere questa immagine.");
+    }
+  });
+  $("btn-rimuovi-foto").addEventListener("click", async () => {
+    const errore = await salvaPref({ foto_profilo: "" });
+    if (errore) avviso(errore);
+  });
+  function ridimensionaFoto(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const lato = 160;
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = lato;
+        const scala = Math.max(lato / img.width, lato / img.height);
+        const w = img.width * scala, h = img.height * scala;
+        canvas.getContext("2d").drawImage(img, (lato - w) / 2, (lato - h) / 2, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+        URL.revokeObjectURL(img.src);
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
   for (const b of $("pref-stile_risposte").children) {
     b.addEventListener("click", async () => {
       const errore = await salvaPref({ stile_risposte: b.dataset.val });

@@ -43,7 +43,7 @@
     <nav id="elenco-conversazioni" class="elenco-conversazioni"></nav>
     <div class="sidebar-piede">
       <button type="button" id="btn-utente" class="btn-utente" title="Account e impostazioni" aria-haspopup="true">
-        <span id="avatar" class="avatar">J</span>
+        <span id="avatar" class="avatar"><img id="avatar-img" alt="" hidden /><span id="avatar-iniziale">J</span></span>
         <span id="nome-utente" class="nome-utente"></span>
         <svg viewBox="0 0 24 24" class="icona"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg>
       </button>
@@ -163,9 +163,25 @@
 
           <section class="pannello-sezione" data-sezione="account">
             <h3>Account</h3>
-            <div class="riga-impostazione">
-              <div class="testo-impostazione"><strong id="account-utente">—</strong><span id="utilizzo-oggi">—</span></div>
+            <div class="profilo-intestazione">
+              <button type="button" id="btn-foto-profilo" class="foto-profilo" title="Cambia la foto del profilo">
+                <img id="foto-profilo-img" alt="" hidden />
+                <span id="foto-profilo-iniziale">J</span>
+              </button>
+              <input type="file" id="input-foto-profilo" accept="image/png,image/jpeg,image/webp" hidden />
+              <div class="profilo-intestazione-testo">
+                <strong id="account-utente">—</strong>
+                <span id="utilizzo-oggi">—</span>
+                <button type="button" id="btn-rimuovi-foto" class="btn-link-piccolo" hidden>Rimuovi foto</button>
+              </div>
             </div>
+
+            <h4>Il tuo nome</h4>
+            <label class="etichetta-campo" for="account-nome-completo">Nome completo</label>
+            <input type="text" id="account-nome-completo" class="campo-pieno" maxlength="80" placeholder="Facoltativo" />
+            <label class="etichetta-campo" for="account-nome-preferito">Come vuoi che Jack ti chiami</label>
+            <input type="text" id="account-nome-preferito" class="campo-pieno" maxlength="40" placeholder="Es. Lollo" />
+            <p class="nota">Jack già ti conosce dalla memoria e dalle vostre chat: usa questi campi solo se vuoi dirgli esplicitamente come chiamarti.</p>
 
             <h4>Email di recupero</h4>
             <p class="nota">Serve solo per reimpostare la password se la dimentichi.</p>

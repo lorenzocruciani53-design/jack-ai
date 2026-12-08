@@ -379,6 +379,9 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 8 dicembre 2026: in Impostazioni → Account si può mettere una foto del profilo, il
+  proprio nome completo e dire a te come farsi chiamare (se impostato, chiama la persona
+  così invece che con lo username).
 - 8 dicembre 2026: sotto ogni risposta puoi far vedere un riepilogo apribile di cosa hai
   fatto (ricerche, letture di pagine...) e, se hai cercato sul web, le fonti in fondo al
   messaggio; una risposta fermata con "Stop" si può riprendere con un pulsante dedicato;
@@ -705,6 +708,8 @@ async def chat_completion(
             "\n\nIstruzioni del progetto in cui si trova questa chat (seguile come contesto "
             "e preferenze dell'utente per questo lavoro):\n" + istruzioni_progetto.strip()[:4000]
         )
+    if (prefs.get("nome_preferito") or "").strip():
+        prompt_memoria += f"\n\nL'utente vuole che tu lo chiami: {prefs['nome_preferito'].strip()[:40]}."
 
     if image_data_url or video_frames:
         # I modelli con visione gratuiti su OpenRouter spesso non supportano il

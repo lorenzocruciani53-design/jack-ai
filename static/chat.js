@@ -1303,9 +1303,12 @@ async function inviaMessaggio(testo, file, troncaDa) {
   const disegna = () => {
     vista.pronto = false;
     if (!vista.div) return;
+    // Segue il fondo mentre Jack scrive solo se l'utente era già vicino al fondo:
+    // altrimenti, se ha scorso su per rileggere, non lo strappa giù ad ogni pezzo di testo.
+    const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
     vista.div.textContent = "";
     aggiungiContenutoTesto(vista.div, vista.testo, true);
-    messaggiEl.scrollTop = messaggiEl.scrollHeight;
+    if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
   };
   const suEvento = (e) => {
     if (e.t === "conv") {
@@ -1930,12 +1933,21 @@ function aggiornaStatoVuota() {
 new MutationObserver(aggiornaStatoVuota).observe(messaggiEl, { childList: true });
 aggiornaStatoVuota();
 
-function impostaSaluto(username) {
-  const nome = (username || "").split(/[._\s-]/)[0];
-  const bello = nome ? nome[0].toUpperCase() + nome.slice(1) : "";
+function impostaSaluto(username, nomePreferito) {
+  const nome = (nomePreferito || "").trim() || (username || "").split(/[._\s-]/)[0];
+  const bello = nomePreferito ? nomePreferito.trim() : (nome ? nome[0].toUpperCase() + nome.slice(1) : "");
   document.getElementById("benvenuto-titolo").textContent = bello ? `Ciao, ${bello}` : "Ciao";
-  document.getElementById("avatar").textContent = (bello[0] || "J").toUpperCase();
+  document.getElementById("avatar-iniziale").textContent = (bello[0] || "J").toUpperCase();
 }
+
+// Usata sia qui all'avvio sia dalle Impostazioni quando cambi/togli la foto del profilo.
+function impostaAvatarGlobale(fotoDataUrl) {
+  const img = document.getElementById("avatar-img");
+  img.src = fotoDataUrl || "";
+  img.hidden = !fotoDataUrl;
+  document.getElementById("avatar-iniziale").hidden = !!fotoDataUrl;
+}
+window.impostaAvatarGlobale = impostaAvatarGlobale;
 
 // --- Avvio ---
 let statoAccount = {};
@@ -1948,6 +1960,16 @@ let statoAccount = {};
       document.getElementById("nome-utente").textContent = statoAccount.username || "";
       impostaSaluto(statoAccount.username);
       if (statoAccount.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
+      try {
+        const rp = await fetch("/api/preferenze");
+        if (rp.ok) {
+          const prefs = (await rp.json()).preferenze;
+          impostaSaluto(statoAccount.username, prefs.nome_preferito);
+          impostaAvatarGlobale(prefs.foto_profilo);
+        }
+      } catch {
+        /* preferenze non disponibili: va bene usare solo il nome utente */
+      }
       if (statoAccount.deve_cambiare_password) {
         inputNuovaPassword.value = "";
         nuovaPasswordErrore.hidden = true;
