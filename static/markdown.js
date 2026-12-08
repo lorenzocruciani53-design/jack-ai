@@ -75,6 +75,46 @@
     }
   }
 
+  // Esegue un blocco di codice Python sul server (solo sviluppatori, solo con il
+  // controllo del PC acceso: vedi /api/pc/esegui-codice). Due clic di seguito, per
+  // evitare di far partire codice per sbaglio con un clic solo.
+  async function eseguiCodice(linguaggio, codice, btn, box) {
+    if (!btn.dataset.confermato) {
+      btn.dataset.confermato = "1";
+      btn.textContent = "Sicuro? Esegui";
+      setTimeout(() => delete btn.dataset.confermato, 3000);
+      return;
+    }
+    delete btn.dataset.confermato;
+    btn.disabled = true;
+    btn.textContent = "Eseguo…";
+    box.querySelector(".blocco-codice-esito")?.remove();
+    const esito = document.createElement("pre");
+    esito.className = "blocco-codice-esito";
+    box.appendChild(esito);
+    try {
+      const corpo = new FormData();
+      corpo.append("codice", codice);
+      corpo.append("linguaggio", linguaggio || "python");
+      const r = await fetch("/api/pc/esegui-codice", { method: "POST", body: corpo });
+      const d = await r.json();
+      if (!r.ok) {
+        esito.textContent = "Non eseguito: " + (d.error || "errore sconosciuto");
+      } else {
+        let t = "";
+        if (d.stdout) t += d.stdout;
+        if (d.stderr) t += (t ? "\n" : "") + d.stderr;
+        t += `\n(uscita: ${d.codice_uscita === null ? "interrotto" : d.codice_uscita})`;
+        esito.textContent = t.trim();
+      }
+    } catch (e) {
+      esito.textContent = "Errore di rete: " + e.message;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Esegui";
+    }
+  }
+
   function bloccoCodice(linguaggio, codice) {
     const box = document.createElement("div");
     box.className = "blocco-codice";
@@ -92,6 +132,14 @@
       setTimeout(() => (btn.textContent = "Copia"), 1800);
     });
     testa.append(lingua, btn);
+    if (window.JACK_PC_ATTIVO && ["python", "py"].includes((linguaggio || "").toLowerCase())) {
+      const btnEsegui = document.createElement("button");
+      btnEsegui.type = "button";
+      btnEsegui.className = "btn-copia-codice";
+      btnEsegui.textContent = "Esegui";
+      testa.appendChild(btnEsegui);
+      btnEsegui.addEventListener("click", () => eseguiCodice(linguaggio, codice, btnEsegui, box));
+    }
     const pre = document.createElement("pre");
     const c = document.createElement("code");
     c.textContent = codice;

@@ -723,3 +723,25 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
     except OSError as e:
         return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
     return "ERRORE: strumento sconosciuto", "Strumento sconosciuto"
+
+
+def esegui_python(codice: str, timeout: int = 10) -> dict:
+    """Esegue del codice Python in un processo separato, in una cartella temporanea
+    isolata, con un limite di tempo. Non e' un sandbox perfetto (stesso utente e stessi
+    permessi del processo di Jack: non blocca da solo l'accesso alla rete o al resto del
+    disco): va usato solo con codice di cui ci si fida, dallo sviluppatore, mai con codice
+    di provenienza sconosciuta."""
+    with tempfile.TemporaryDirectory(prefix="jack_esegui_") as cartella:
+        percorso = os.path.join(cartella, "script.py")
+        with open(percorso, "w", encoding="utf-8") as f:
+            f.write(codice)
+        try:
+            r = subprocess.run(
+                [sys.executable, "-I", percorso],
+                cwd=cartella, capture_output=True, text=True, timeout=timeout,
+            )
+            return {"stdout": r.stdout[-8000:], "stderr": r.stderr[-4000:], "codice_uscita": r.returncode}
+        except subprocess.TimeoutExpired:
+            return {"stdout": "", "stderr": f"Tempo massimo di {timeout} secondi superato: interrotto.", "codice_uscita": None}
+        except OSError as e:
+            return {"stdout": "", "stderr": f"Non riuscito ad avviare Python: {e}", "codice_uscita": None}

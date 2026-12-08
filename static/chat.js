@@ -1,7 +1,6 @@
 const messaggiEl = document.getElementById("messaggi");
 const formEl = document.getElementById("form-invio");
 const inputEl = document.getElementById("input-messaggio");
-const btnVoce = document.getElementById("btn-voce");
 const btnMic = document.getElementById("btn-mic");
 const btnAllega = document.getElementById("btn-allega");
 const menuPiu = document.getElementById("menu-piu");
@@ -1023,13 +1022,63 @@ function creaPulsanteAzione(etichetta, titolo, onClick) {
 // per offrire al suo posto un vero pulsante "Riprendi" invece della nota scritta.
 const MARCATORE_INTERROTTA = "\n\n_(risposta interrotta)_";
 
-function aggiungiMessaggio(ruolo, testo, indice) {
+// Riepilogo apribile dei passaggi di una risposta (es. 3 ricerche sul web): visibile
+// solo nella conversazione dal vivo, non viene (ancora) salvato per quando si riapre
+// una chat vecchia, perché il server oggi non registra i passaggi, solo il testo finale.
+function creaTracciaRagionamento(passi) {
+  const cont = document.createElement("div");
+  cont.className = "traccia-ragionamento";
+  const intestazione = document.createElement("button");
+  intestazione.type = "button";
+  intestazione.className = "traccia-intestazione";
+  intestazione.innerHTML =
+    `<span class="traccia-freccia">${IC.freccia}</span><span>` +
+    (passi.length === 1 ? "Ho fatto un passaggio" : `Ho fatto ${passi.length} passaggi`) +
+    `</span>`;
+  const elenco = document.createElement("ul");
+  elenco.className = "traccia-elenco";
+  elenco.hidden = true;
+  passi.forEach((p) => {
+    const li = document.createElement("li");
+    li.textContent = p.replace(/…$/, "");
+    elenco.appendChild(li);
+  });
+  intestazione.addEventListener("click", () => {
+    elenco.hidden = !elenco.hidden;
+    cont.classList.toggle("aperta", !elenco.hidden);
+  });
+  cont.appendChild(intestazione);
+  cont.appendChild(elenco);
+  return cont;
+}
+
+function creaBloccoFonti(fonti) {
+  const cont = document.createElement("div");
+  cont.className = "blocco-fonti";
+  const etichetta = document.createElement("span");
+  etichetta.className = "blocco-fonti-etichetta";
+  etichetta.textContent = fonti.length === 1 ? "Fonte:" : "Fonti:";
+  cont.appendChild(etichetta);
+  fonti.forEach((f) => {
+    const a = document.createElement("a");
+    a.href = f.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.className = "blocco-fonti-link";
+    a.textContent = f.titolo || f.url;
+    cont.appendChild(a);
+  });
+  return cont;
+}
+
+function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
   const riga = document.createElement("div");
   riga.className = "riga " + tipo;
   if (indice !== undefined) riga.dataset.indice = String(indice);
   const div = document.createElement("div");
   div.className = "msg";
+  if (ruolo === "assistant" && passi && passi.length) div.appendChild(creaTracciaRagionamento(passi));
   let testoMostrato = testo || "";
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
@@ -1060,6 +1109,7 @@ function aggiungiMessaggio(ruolo, testo, indice) {
     }
     div.appendChild(azioni);
   }
+  if (ruolo === "assistant" && fonti && fonti.length) div.appendChild(creaBloccoFonti(fonti));
   if (ruolo === "user" && indice !== undefined && !RE_CON_ALLEGATO.test(testo || "")) {
     riga.dataset.testo = testo;
     riga.appendChild(creaPulsanteAzione("✎", "Modifica il messaggio", () => avviaModificaMessaggio(riga)));
@@ -1162,29 +1212,22 @@ function avviaModificaMessaggio(riga) {
   });
 }
 
-let leggiVoceAttivo = false;
-btnVoce.addEventListener("click", () => {
-  leggiVoceAttivo = !leggiVoceAttivo;
-  btnVoce.classList.toggle("attivo", leggiVoceAttivo);
-});
-
-// Legge un testo ad alta voce a comando (pulsante su un singolo messaggio), senza
-// bisogno che l'interruttore "lettura a voce automatica" sia acceso. Se Jack stava già
-// leggendo qualcosa, lo interrompe e legge il nuovo testo.
+// Legge un testo ad alta voce a comando (pulsante su un singolo messaggio).
+// Molti WebView (es. l'app Android) non hanno un motore di sintesi vocale installato:
+// in quel caso avvisa invece di restare in silenzio senza spiegazioni.
 function parlaTesto(testo) {
-  if (!("speechSynthesis" in window)) return;
+  if (!("speechSynthesis" in window)) {
+    avviso("Lettura a voce non disponibile in questa app. Provala nel sito da un browser (Chrome/Edge).");
+    return;
+  }
   window.speechSynthesis.cancel();
   // Non leggere ad alta voce i marker dei media generati.
   const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
   if (!pulito) return;
   const u = new SpeechSynthesisUtterance(pulito);
   u.lang = "it-IT";
+  u.onerror = () => avviso("Lettura a voce non disponibile in questa app. Provala nel sito da un browser (Chrome/Edge).");
   window.speechSynthesis.speak(u);
-}
-
-function leggiAVoce(testo) {
-  if (!leggiVoceAttivo) return;
-  parlaTesto(testo);
 }
 
 function rimuoviAllegato() {
@@ -1251,6 +1294,12 @@ async function inviaMessaggio(testo, file, troncaDa) {
   fermaRisposta = () => controllo.abort();
   impostaInvioOccupato(true, true);
   const vista = { riga: null, div: null, testo: "", pronto: false };
+  // Ogni "stato" ricevuto durante questa risposta (es. "Cerco sul web…"): usato per
+  // mostrare, una volta finita la risposta, un riepilogo apribile di cosa ha fatto Jack.
+  let passiRagionamento = [];
+  // Fonti raccolte dalle ricerche web fatte durante questa risposta (titolo+indirizzo),
+  // da mostrare in fondo al messaggio invece di sperare che siano citate nel testo.
+  let fontiRaccolte = [];
   const disegna = () => {
     vista.pronto = false;
     if (!vista.div) return;
@@ -1262,9 +1311,15 @@ async function inviaMessaggio(testo, file, troncaDa) {
     if (e.t === "conv") {
       if (!conversazioneAttivaId) conversazioneAttivaId = e.d;
     } else if (e.t === "stato") {
+      passiRagionamento.push(e.d);
       let s = rigaCaricamento.querySelector(".stato-testo");
       if (!s) { s = document.createElement("span"); s.className = "stato-testo"; rigaCaricamento.querySelector(".msg").appendChild(s); }
       s.textContent = e.d;
+    } else if (e.t === "fonte") {
+      try {
+        const f = JSON.parse(e.d);
+        if (f.url && !fontiRaccolte.some((x) => x.url === f.url)) fontiRaccolte.push(f);
+      } catch {}
     } else if (e.t === "testo") {
       if (!vista.riga) {
         rigaCaricamento.hidden = true;
@@ -1280,6 +1335,8 @@ async function inviaMessaggio(testo, file, troncaDa) {
     } else if (e.t === "reset") {
       if (vista.riga) vista.riga.remove();
       vista.riga = vista.div = null; vista.testo = "";
+      passiRagionamento = [];
+      fontiRaccolte = [];
       rigaCaricamento.hidden = false;
     }
   };
@@ -1321,9 +1378,8 @@ async function inviaMessaggio(testo, file, troncaDa) {
       else conversazioni.unshift({ id: conversazioneAttivaId, title: dati.title });
       renderizzaConversazioni();
     }
-    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1);
+    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
     aggiornaPulsantiRigenera();
-    leggiAVoce(dati.reply);
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
@@ -1453,8 +1509,7 @@ function mostraConfermaPc(info) {
       numMessaggi += 1;
       renderizzaConversazioni();
       aggiornaPulsantiRigenera();
-      leggiAVoce(dati.reply);
-      if (window.notificaRisposta) window.notificaRisposta(dati.reply);
+        if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     } catch (e) {
       caricamento.remove();
       aggiungiMessaggio("errore", "Errore di rete: " + e.message);
@@ -1730,11 +1785,6 @@ btnUtente.addEventListener("click", (e) => {
   }
   const r = btnUtente.getBoundingClientRect();
   const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
-  voci.push({
-    testo: leggiVoceAttivo ? "Disattiva lettura a voce" : "Attiva lettura a voce",
-    icona: IC.voce,
-    azione: () => btnVoce.click(),
-  });
   if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
   const admin = document.getElementById("link-admin");
   if (!admin.hidden) voci.push({ testo: "Gestione degli account", icona: IC.utente, azione: () => (location.href = "/admin") });
@@ -1906,6 +1956,15 @@ let statoAccount = {};
     }
   } catch {
     /* whoami non disponibile: si continua comunque, senza le funzioni legate all'account */
+  }
+
+  // Dice a markdown.js se mostrare "Esegui" sui blocchi di codice Python: solo se il
+  // controllo del PC è davvero acceso ora (stesse regole di app/pc.py sul server).
+  try {
+    const rPc = await fetch("/api/pc/stato");
+    window.JACK_PC_ATTIVO = rPc.ok && (await rPc.json()).disponibile === true;
+  } catch {
+    window.JACK_PC_ATTIVO = false;
   }
 
   await caricaElencoConversazioni();

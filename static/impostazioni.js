@@ -220,20 +220,6 @@
     }
   });
 
-  // --- Lettura a voce (stesso interruttore del menu laterale) ---
-  function sincronizzaVoce() {
-    $("opt-voce").checked = leggiVoceAttivo;
-  }
-  $("opt-voce").addEventListener("change", (e) => {
-    if (e.target.checked !== leggiVoceAttivo) btnVoce.click();
-  });
-  btnVoce.addEventListener("click", () => {
-    localStorage.setItem("jack_voce", leggiVoceAttivo ? "1" : "0");
-    sincronizzaVoce();
-  });
-  if (localStorage.getItem("jack_voce") === "1" && !leggiVoceAttivo) btnVoce.click();
-  sincronizzaVoce();
-
   // --- Account ---
   function formattaDurataImpostazioni(secondi) {
     const minuti = Math.round(secondi / 60);

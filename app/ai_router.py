@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import re
 
 from urllib.parse import urlparse
 
@@ -378,6 +379,12 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 8 dicembre 2026: sotto ogni risposta puoi far vedere un riepilogo apribile di cosa hai
+  fatto (ricerche, letture di pagine...) e, se hai cercato sul web, le fonti in fondo al
+  messaggio; una risposta fermata con "Stop" si può riprendere con un pulsante dedicato;
+  quando il controllo del PC è acceso, chi parla con te può eseguire direttamente un tuo
+  blocco di codice Python con il pulsante "Esegui" (processo separato, 10 secondi di
+  limite, non un sandbox perfetto: dillo se il codice fa cose rischiose).
 - 8 dicembre 2026: corretti bug di visualizzazione su iPhone (barra di stato che nascondeva
   parte dell'interfaccia sotto la tacca, campi di testo che facevano ingrandire la pagina da
   soli al tocco, altezza della pagina imprecisa con la barra di Safari).
@@ -507,6 +514,19 @@ def _evento(tipo: str, dato: str = "") -> None:
             cb(tipo, dato)
         except Exception:  # un problema nell'interfaccia non deve rompere la risposta
             pass
+
+
+_RE_RISULTATO_RICERCA = re.compile(r"^- (.+?): .*\((https?://[^\s)]+)\)\s*$")
+
+
+def _emetti_fonti(testo_risultati: str) -> None:
+    """Estrae titolo+indirizzo dai risultati di ricerca_web e li manda come evento
+    separato "fonte", cosi' l'interfaccia puo' elencarli in fondo alla risposta invece
+    di lasciare che l'utente li trovi solo se il modello li cita nel testo."""
+    for riga in testo_risultati.splitlines():
+        m = _RE_RISULTATO_RICERCA.match(riga)
+        if m:
+            _evento("fonte", json.dumps({"titolo": m.group(1), "url": m.group(2)}))
 
 
 def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
@@ -734,7 +754,9 @@ async def chat_completion(
             raise
         supporta_tool = False
         if prefs["ricerca_web"] and _serve_probabilmente_ricerca(user_message):
+            _evento("stato", _STATO_STRUMENTI["ricerca_web"])
             risultati = search.web_search(user_message)
+            _emetti_fonti(risultati)
             messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
         data = await _chiama_openrouter(messages, model, tools=None)
 
@@ -835,7 +857,9 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     elif nome == "meteo":
         risposta(await strumenti.meteo(str(argomenti.get("luogo", "")), argomenti.get("giorni") or 3))
     elif nome == "ricerca_web":
-        risposta(search.web_search(argomenti.get("query", user_message)))
+        testo_ricerca = search.web_search(argomenti.get("query", user_message))
+        risposta(testo_ricerca)
+        _emetti_fonti(testo_ricerca)
     elif nome == "leggi_pagina_web":
         url_richiesto = argomenti.get("url", "")
         host = urlparse(url_richiesto).hostname or ""

@@ -645,6 +645,22 @@ def api_pc_stato(request: Request):
     return risposta
 
 
+@app.post("/api/pc/esegui-codice")
+async def api_pc_esegui_codice(request: Request, codice: str = Form(...), linguaggio: str = Form("python")):
+    """Esegue un blocco di codice (pulsante "Esegui" sotto un blocco di codice in chat).
+    Stesse regole del resto del controllo del PC: solo sviluppatore, solo dalla finestra
+    locale, solo se il controllo del PC e' acceso. Per ora solo Python."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return JSONResponse({"error": motivo}, status_code=403)
+    if linguaggio.strip().lower() not in ("python", "py"):
+        return JSONResponse({"error": "Per ora posso eseguire solo codice Python."}, status_code=400)
+    return await asyncio.to_thread(pc.esegui_python, codice)
+
+
 _CODICE_SCEGLI_CARTELLA = (
     "import tkinter as tk\nfrom tkinter import filedialog\n"
     "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
