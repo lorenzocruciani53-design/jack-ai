@@ -1676,13 +1676,13 @@ btnUtente.addEventListener("click", (e) => {
   const r = btnUtente.getBoundingClientRect();
   const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
   voci.push({
-    testo: leggiVoceAttivo ? "Lettura a voce: attiva" : "Lettura a voce: spenta",
+    testo: leggiVoceAttivo ? "Disattiva lettura a voce" : "Attiva lettura a voce",
     icona: IC.voce,
     azione: () => btnVoce.click(),
   });
   if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
   const admin = document.getElementById("link-admin");
-  if (!admin.hidden) voci.push({ testo: "Gestione account", icona: IC.utente, azione: () => (location.href = "/admin") });
+  if (!admin.hidden) voci.push({ testo: "Gestione degli account", icona: IC.utente, azione: () => (location.href = "/admin") });
   voci.push({ separatore: true });
   voci.push({ testo: "Esci", icona: IC.esci, azione: () => (location.href = "/logout") });
   mostraMenu(r.left, r.top, voci);

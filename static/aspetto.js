@@ -106,6 +106,9 @@ function salvaAspetto(impostazioni) {
 function applicaAspetto(impostazioni) {
   const p = derivaPalette(impostazioni.accento, impostazioni.sfondo);
   const radice = document.documentElement.style;
+  // Dice al browser se il tema è scuro o chiaro: evita che sovrapponga un suo stile
+  // nativo scuro su pulsanti/campi che non segue i colori scelti qui.
+  radice.setProperty("color-scheme", luminanza(impostazioni.sfondo) < 0.5 ? "dark" : "light");
   radice.setProperty("--bg", p.bg);
   radice.setProperty("--bg-card", p.bgCard);
   radice.setProperty("--bg-input", p.bgCard);

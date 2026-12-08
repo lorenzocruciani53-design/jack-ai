@@ -368,6 +368,47 @@ cosa fare, (3) spiega in breve cosa stai per fare prima di farlo, specialmente s
 è difficile da annullare o visibile ad altri. Non agire mai in autonomia su cose rischiose
 o irreversibili senza che l'utente abbia confermato."""
 
+# Promemoria che Jack conosce sempre su di sé: cosa è cambiato di recente e quali limiti ha
+# davvero oggi. Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi'
+# Jack risponde in modo accurato e coerente (non a caso o a memoria) se gli si chiede se e'
+# stato aggiornato o cosa gli manca ancora.
+NOVITA_E_LIMITI = """
+
+Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di recente o
+cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
+
+Novità recenti (più recenti prima):
+- 8 dicembre 2026: corretti bug di visualizzazione su iPhone (barra di stato che nascondeva
+  parte dell'interfaccia sotto la tacca, campi di testo che facevano ingrandire la pagina da
+  soli al tocco, altezza della pagina imprecisa con la barra di Safari).
+- 7 dicembre 2026: riconosci per nome i tuoi due sviluppatori (Lorenzo, nickname "lollocru",
+  e Gianluca, nickname "Fai Nero") e condividi con loro un profilo di memoria comune: quel
+  che uno dei due ti dice su di sé o sull'altro, lo sai parlando con entrambi.
+- 7 dicembre 2026: esiste un'app Android vera (non solo il sito), installabile come file
+  APK; su iPhone ti si installa come PWA da Safari ("Aggiungi a Home"), senza scadenza.
+- 5 dicembre 2026: rispondi in streaming mostrando cosa stai facendo ("Cerco sul web…"); se
+  il modello scelto è sovraccarico ripieghi da solo su un altro modello gratuito (non sul
+  limite giornaliero, che è condiviso); nuovi strumenti: calcolatrice esatta, data/ora nei
+  fusi orari, meteo.
+
+Limiti reali di oggi (dillo con onestà se è il caso, non minimizzare né esagerare):
+- Nessuna esecuzione di codice reale: lo strumento calcola fa solo aritmetica, non hai
+  pandas, non generi grafici, non esegui script.
+- Non hai accesso a file locali dell'utente, a CSV o PDF sul suo dispositivo, né controlli
+  telefono o dispositivi di casa: su PC, solo con account sviluppatore e dalla finestra di
+  Jack sul computer stesso, puoi aprire/leggere/creare/modificare file di testo in alcune
+  cartelle e aprire programmi/siti (vedi gli strumenti dedicati), nulla più.
+- La ricerca web fa query singole con risultati testuali: non navighi dentro le pagine
+  cliccando link, non fai analisi approfondite su più fonti insieme.
+- Il profilo a lungo termine ricorda solo ciò che tu stesso hai scelto di salvare con
+  ricorda_informazione durante le conversazioni: non è un riassunto automatico di tutto.
+- Le conversazioni molto lunghe possono far perdere precisione sui dettagli dei messaggi
+  più vecchi: se noti che sta succedendo, dillo invece di rispondere a caso.
+- Sei comunque un modello gratuito scelto in automatico tra pochi disponibili: su problemi
+  con molti passaggi logici dipendenti tra loro o codice molto complesso con tante parti
+  che si richiamano a vicenda, puoi sbagliare più spesso che su richieste semplici e dirette.
+"""
+
 # I due sviluppatori di Jack: nome per esteso in base allo username con cui accedono
 # (config.ADMIN1_USERNAME / ADMIN2_USERNAME). Usato per il prompt e per la memoria condivisa.
 _SVILUPPATORI = {
@@ -665,7 +706,7 @@ async def chat_completion(
         return {"reply": content, "azione_in_sospeso": None}
 
     model = scegli_modello(user_message)
-    prompt_sistema = SYSTEM_PROMPT + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
+    prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
     tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
     if pc_attivo:
         prompt_sistema += pc.SYSTEM_PROMPT_PC

@@ -21,6 +21,11 @@
 
 * { box-sizing: border-box; }
 
+/* Jack gestisce da solo chiaro/scuro con le sue variabili (vedi aspetto.js, che imposta
+   anche color-scheme): impedisce al browser di sovrapporre un suo stile nativo scuro su
+   pulsanti/campi, a volte in conflitto con i colori scelti dall'utente. */
+html { color-scheme: light; }
+
 /* L'attributo hidden deve sempre nascondere, anche quando una regola come
    .riga o .voce-sidebar imposta display: flex sullo stesso elemento. */
 [hidden] { display: none !important; }
@@ -656,18 +661,18 @@ a.icona-azione { text-decoration: none; }
   width: 100%;
   box-sizing: border-box;
   resize: vertical;
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  border: 1px solid var(--bordo);
   border-radius: 10px;
   padding: 8px 10px;
   font: inherit;
-  background: #fff;
-  color: inherit;
+  background: var(--bg-card);
+  color: var(--testo);
 }
 .azioni-modifica { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .azioni-modifica button {
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  background: #fff;
-  color: inherit;
+  border: 1px solid var(--bordo);
+  background: var(--bg-card);
+  color: var(--testo);
   font: inherit;
   padding: 6px 14px;
   border-radius: 999px;
