@@ -29,7 +29,7 @@ MODELLO_GENERICO = "nvidia/nemotron-3-ultra-550b-a55b:free"
 MODELLO_VISIONE = "nvidia/nemotron-3.5-super-vl:free"
 # Se il modello principale e' sovraccarico (rate limit al minuto, errore del server) si prova
 # automaticamente uno di questi, scelti tra i modelli gratuiti con function calling.
-MODELLI_ALTERNATIVI = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"]
+MODELLI_ALTERNATIVI = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free", "particle-ai/particle-1:free"]
 MODELLI_VISIONE_ALTERNATIVI = ["google/gemma-4-31b-it:free", "particle-ai/particle-1:free"]
 
 PAROLE_CODICE = [
@@ -335,6 +335,10 @@ SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico: rispondi a dom
 scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
 creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
 la domanda richiede informazioni recenti o attuali che non puoi conoscere con certezza.
+Se l'utente chiede una ricerca approfondita, un report o un'analisi seria (non una
+risposta rapida), non fermarti ai risultati della ricerca: apri con leggi_pagina_web
+almeno un paio delle pagine più rilevanti per leggerle davvero, e se la prima ricerca
+non basta, cercane un'altra più mirata prima di scrivere la risposta finale.
 Per i calcoli usa sempre lo strumento calcola (mai a mente se non banali); per data e ora usa
 data_ora; per il meteo usa meteo (dati reali, non inventarli). Hai anche: leggi_pagina_web, per leggere il contenuto vero di un link condiviso (usalo
 sempre quando ti viene dato un link, non commentare solo l'indirizzo); ricorda_informazione
@@ -379,6 +383,9 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 8 dicembre 2026: per le ricerche approfondite ora puoi aprire e leggere davvero le
+  pagine trovate (non solo i risultati brevi del motore di ricerca) e, se serve, fare
+  più ricerche di seguito prima di scrivere la risposta finale.
 - 8 dicembre 2026: in Impostazioni → Account si può mettere una foto del profilo, il
   proprio nome completo e dire a te come farsi chiamare (se impostato, chiama la persona
   così invece che con lo username).
@@ -408,8 +415,8 @@ Limiti reali di oggi (dillo con onestà se è il caso, non minimizzare né esage
   telefono o dispositivi di casa: su PC, solo con account sviluppatore e dalla finestra di
   Jack sul computer stesso, puoi aprire/leggere/creare/modificare file di testo in alcune
   cartelle e aprire programmi/siti (vedi gli strumenti dedicati), nulla più.
-- La ricerca web fa query singole con risultati testuali: non navighi dentro le pagine
-  cliccando link, non fai analisi approfondite su più fonti insieme.
+- La ricerca web usa un motore senza API a pagamento (DuckDuckGo): per argomenti molto di
+  nicchia o recentissimi i risultati possono essere scarsi anche aprendo le pagine.
 - Il profilo a lungo termine ricorda solo ciò che tu stesso hai scelto di salvare con
   ricorda_informazione durante le conversazioni: non è un riassunto automatico di tutto.
 - Le conversazioni molto lunghe possono far perdere precisione sui dettagli dei messaggi
@@ -745,7 +752,7 @@ async def chat_completion(
         "media": [], "azione_in_sospeso": None,
         "pc_attivo": pc_attivo, "pc_conferma": prefs.get("pc_conferma", "rischiose"),
         "cartelle": pc.cartelle_effettive(prefs.get("cartelle_pc")) if pc_attivo else [],
-        "azioni_pc": [], "coda": [], "giri": 0, "max_giri": MAX_GIRI_PC if pc_attivo else 1,
+        "azioni_pc": [], "coda": [], "giri": 0, "max_giri": MAX_GIRI_PC if pc_attivo else MAX_GIRI_RICERCA,
     }
 
     try:
@@ -774,6 +781,10 @@ async def chat_completion(
 
 
 MAX_GIRI_PC = 12
+# Senza controllo del PC, i giri servono solo per la ricerca web (cerca, apri un paio di
+# pagine per leggerle davvero, magari ricerca di nuovo): bastano pochi giri, non quanti
+# ne servono per una sessione di lavoro sul PC.
+MAX_GIRI_RICERCA = 5
 
 
 def _json_argomenti(call: dict) -> dict:
@@ -785,9 +796,10 @@ def _json_argomenti(call: dict) -> dict:
 
 
 async def _prosegui(stato: dict) -> dict:
-    """Esegue le chiamate in coda e, se le azioni sul PC lo richiedono, richiama il modello
-    piu' volte (cerca file -> leggi -> modifica...). Si ferma e ritorna {"pausa_pc": ...}
-    quando serve la conferma dell'utente: lo stato resta valido per riprendere."""
+    """Esegue le chiamate in coda e richiama il modello piu' volte finche' serve (cerca ->
+    leggi una pagina -> magari cerca ancora -> rispondi; oppure, sul PC, cerca file -> leggi
+    -> modifica...), fino a stato["max_giri"]. Si ferma e ritorna {"pausa_pc": ...} quando
+    un'azione sul PC richiede conferma: lo stato resta valido per riprendere."""
     messages = stato["messages"]
     while True:
         while stato["coda"]:
@@ -798,7 +810,7 @@ async def _prosegui(stato: dict) -> dict:
             stato["coda"].pop(0)
         stato["giri"] += 1
         ultimo = stato["giri"] >= stato["max_giri"]
-        usa_tools = stato["pc_attivo"] and not ultimo
+        usa_tools = not ultimo
         try:
             data = await _chiama_openrouter(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
         except AIRouterError as exc:
