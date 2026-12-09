@@ -47,6 +47,8 @@ def _parole_da_escludere(m: str) -> bool:
         "safety", "-pii", "detector", "translate", "calibration", "clip", "starcoder",
         "orpheus",  # modello vocale (audio), non chat testuale
         "cosmos-reason",  # endpoint diverso da quello universale di chat, da' 404 su /v1/chat/completions
+        "lyria",  # modello Google di generazione musicale, non chat testuale
+        "allam",  # testato il 9/12/2026 su Groq: risponde sempre 400 Bad Request su chat normale
     ))
 
 

@@ -73,8 +73,11 @@ def _serve_probabilmente_consiglio(messaggio: str) -> bool:
     ):
         return True
     # Più domande in una volta sola (elenco di richieste) sono più facili da rispondere a metà:
-    # vale la pena del tempo extra per non lasciarne indietro una.
-    if testo.count("?") >= 2:
+    # vale la pena del tempo extra per non lasciarne indietro una. Ma non per domande brevi e
+    # fattuali (data, calcolo, meteo): quelle le gestisce meglio il percorso normale CON
+    # strumenti veri (data_ora, calcola, meteo), che qui non sono disponibili - altrimenti il
+    # modello "inventa" di aver chiamato uno strumento invece di farlo davvero.
+    if testo.count("?") >= 2 and len(messaggio) > 100 and not any(p in testo for p in PAROLE_RICERCA):
         return True
     return False
 
@@ -895,7 +898,9 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             if not scelto:
                 continue
             try:
-                risultato = await provider_ai.chiama(provider, messages, scelto, tools)
+                # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
+                # passare in fretta al successivo configurato che aspettare fino a 120s.
+                risultato = await provider_ai.chiama(provider, messages, scelto, tools, timeout=30)
             except Exception:
                 continue
             if _EVENTI.get():
@@ -933,8 +938,11 @@ async def consiglio_di_modelli(messages: list[dict], categoria: str = provider_a
 
     campione = candidati[:NUM_CONSIGLIO_MODELLI]
     _evento("stato", f"Consulto {len(campione)} modelli AI…")
+    # Timeout più basso del default (120s): un singolo servizio lento non deve far aspettare
+    # tutta la risposta finale (il senso del "consiglio" è restare vicino al tempo di UNA
+    # chiamata, non alla più lenta delle 4). Chi va in timeout viene semplicemente escluso.
     bozze_grezze = await asyncio.gather(
-        *[provider_ai.chiama(p, messages, m, None) for p, m in campione], return_exceptions=True
+        *[provider_ai.chiama(p, messages, m, None, timeout=25) for p, m in campione], return_exceptions=True
     )
     bozze = []
     for (p, _m), risultato in zip(campione, bozze_grezze):
