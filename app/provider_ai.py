@@ -42,7 +42,12 @@ class Provider:
 
 def _parole_da_escludere(m: str) -> bool:
     m = m.lower()
-    return any(p in m for p in ("whisper", "embed", "rerank", "tts", "guard", "moderation", "image", "vision-only"))
+    return any(p in m for p in (
+        "whisper", "embed", "rerank", "tts", "guard", "moderation", "image", "vision-only",
+        "safety", "-pii", "detector", "translate", "calibration", "clip", "starcoder",
+        "orpheus",  # modello vocale (audio), non chat testuale
+        "cosmos-reason",  # endpoint diverso da quello universale di chat, da' 404 su /v1/chat/completions
+    ))
 
 
 PROVIDERS: list[Provider] = [
@@ -89,6 +94,36 @@ def provider_configurati() -> list[Provider]:
 _cache_modelli: dict[str, tuple[float, list[str]]] = {}
 
 
+async def _elenco_grezzo(provider: Provider) -> list[str]:
+    """Chiede al servizio l'elenco modelli. Cloudflare Workers AI non ha un endpoint
+    /models in stile OpenAI: usa un endpoint suo (ai/models/search) con una forma diversa,
+    e segnala nelle "properties" quali modelli richiedono il piano Workers a pagamento
+    (quelli li scartiamo, qui vogliamo solo quelli davvero gratuiti)."""
+    headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
+    if provider.id == "cloudflare":
+        url = f"{provider.base_url.rsplit('/ai/', 1)[0]}/ai/models/search"
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.get(url, headers=headers, params={"task": "Text Generation", "per_page": 50})
+        if r.status_code >= 400:
+            return []
+        dati = r.json()
+        nomi = []
+        for m in dati.get("result", []):
+            if not isinstance(m, dict) or not m.get("name"):
+                continue
+            proprieta = {p.get("property_id"): p.get("value") for p in m.get("properties", []) if isinstance(p, dict)}
+            if str(proprieta.get("require_workers_paid", "")).lower() == "true":
+                continue  # richiede il piano a pagamento: non è gratis, saltalo
+            nomi.append(m["name"])
+        return nomi
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.get(f"{provider.base_url}/models", headers=headers)
+    if r.status_code >= 400:
+        return []
+    dati = r.json()
+    return [m["id"] for m in dati.get("data", []) if isinstance(m, dict) and m.get("id")]
+
+
 async def modelli_disponibili(provider: Provider) -> list[str]:
     """Elenco di modelli di CHAT (non trascrizione/embedding/ecc.) che il provider offre
     ora, chiesto davvero al servizio (non una lista scritta a mano) e tenuto in cache."""
@@ -97,17 +132,19 @@ async def modelli_disponibili(provider: Provider) -> list[str]:
     attuale = _cache_modelli.get(provider.id)
     if attuale and time.monotonic() - attuale[0] < DURATA_CACHE_MODELLI:
         return attuale[1]
-    headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.get(f"{provider.base_url}/models", headers=headers)
-        if r.status_code >= 400:
-            return attuale[1] if attuale else []
-        dati = r.json()
-        nomi = [m["id"] for m in dati.get("data", []) if isinstance(m, dict) and m.get("id")]
+        nomi = await _elenco_grezzo(provider)
     except (httpx.RequestError, ValueError, KeyError, TypeError):
         return attuale[1] if attuale else []
     nomi = [n for n in nomi if provider.accetta_modello(n)]
+    if provider.id == "nvidia_nim":
+        # Su NVIDIA NIM i modelli di publisher terzi (Z.ai, Mistral, Moonshot, ecc.) sono
+        # verificati nel catalogo ma nei test sono risultati inaffidabili sull'endpoint
+        # universale di chat (404, 503, o cosi' lenti/sovraccarichi da andare in timeout:
+        # sono spesso modelli enormi, es. 320B-1T parametri). Solo i modelli pubblicati da
+        # NVIDIA stessa (nvidia/...) sono risultati rapidi e affidabili nei test: usiamo
+        # solo quelli, anche se significa rinunciare a varietà su questo provider.
+        nomi = [n for n in nomi if n.startswith("nvidia/")]
     _cache_modelli[provider.id] = (time.monotonic(), nomi)
     return nomi
 
