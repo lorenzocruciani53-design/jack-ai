@@ -519,6 +519,14 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 9 dicembre 2026: dopo un test dal vivo del nuovo routing per categoria (sotto), corrette
+  4 cose: un modello di Groq che rispondeva sempre errore e uno di Google che era in realtà
+  per generare musica (non chat) sono stati esclusi dalla scelta; le chiamate di riserva e
+  di ragionamento approfondito hanno ora un timeout più corto (un servizio lento viene
+  scartato in fretta invece di far aspettare fino a 2 minuti); e una domanda breve ma con
+  più "?" (es. "che giorno è oggi? quanti giorni mancano a Natale?") non attiva più il
+  ragionamento approfondito per errore, perché quel percorso non ha accesso ai tuoi
+  strumenti veri (data_ora, calcola, ecc.) - per quelle resta il percorso normale.
 - 9 dicembre 2026: il modo in cui scegli il modello è stato riarchitettato. Ogni modello
   disponibile su ogni servizio configurato (OpenRouter, Groq, NVIDIA NIM, Gemini, Cloudflare)
   viene ora classificato per capacità dedotte dal nome (visione, codice, ragionamento,
