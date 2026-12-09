@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Conversazione condivisa - Jack</title>
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="icon" href="/static/icons/icon-192.png" />
+<script src="/static/aspetto.js"></script>
+</head>
+<body>
+  <div class="pagina-condivisa">
+    <header class="intestazione-condivisa">
+      <strong id="cond-titolo">Conversazione condivisa</strong>
+      <span class="nota">Sola lettura - condivisa da un utente di Jack</span>
+    </header>
+    <main id="cond-messaggi" class="messaggi"></main>
+  </div>
+  <script src="/static/markdown.js"></script>
+  <script>
+    (async function () {
+      const token = location.pathname.split("/").pop();
+      const cont = document.getElementById("cond-messaggi");
+      try {
+        const r = await fetch(`/api/condivisi/${token}`);
+        const dati = await r.json();
+        if (!r.ok) {
+          cont.innerHTML = `<p class="nota">${dati.error || "Link non valido."}</p>`;
+          return;
+        }
+        document.getElementById("cond-titolo").textContent = dati.titolo;
+        document.title = dati.titolo + " - Jack";
+        for (const m of dati.messaggi) {
+          const tipo = m.role === "user" ? "utente" : "jack";
+          const riga = document.createElement("div");
+          riga.className = "riga " + tipo;
+          const div = document.createElement("div");
+          div.className = "msg";
+          if (window.renderizzaMarkdown) {
+            div.appendChild(window.renderizzaMarkdown(m.content || ""));
+          } else {
+            div.textContent = m.content || "";
+          }
+          riga.appendChild(div);
+          cont.appendChild(riga);
+        }
+      } catch {
+        cont.innerHTML = '<p class="nota">Non sono riuscito a caricare questa conversazione.</p>';
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+-- Da eseguire una volta nell'SQL editor di Supabase (Project > SQL editor).
+-- Se avevi già la vecchia tabella "messages" senza conversation_id, cancellala
+-- prima di rieseguire questo schema (drop table if exists messages;) - i vecchi
+-- messaggi non sono recuperabili nella nuova struttura a conversazioni.
+-- Se il progetto esisteva già prima della gestione account per gli utenti, basta
+-- eseguire di nuovo questo file: "create table if not exists" non toccherà le
+-- tabelle conversations/messages già esistenti, aggiungerà solo "users".
+-- Se avevi già creato "users" nella versione precedente (senza ruolo/email/reset),
+-- cancellala e rieseguila (drop table if exists users;): nessun account reale era
+-- ancora stato creato in quella fase, va bene ripartire da zero.
+
+create table if not exists conversations (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  title text not null default 'Nuova chat',
+  title_locked boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists messages (
+  id bigint generated always as identity primary key,
+  conversation_id uuid not null references conversations(id) on delete cascade,
+  role text not null check (role in ('user', 'assistant')),
+  content text not null,
+  durata_secondi real,
+  -- Passi fatti per arrivare alla risposta (es. "Cerco sul web...") e fonti trovate,
+  -- per poterli ri-mostrare nel riepilogo "Procedimenti" anche riapendo una chat vecchia.
+  -- {"passi": [...], "fonti": [{"titolo":..., "url":...}, ...]}. Nullo per i messaggi
+  -- creati prima di questa colonna (e per quelli dell'utente: non si applica).
+  extra jsonb,
+  created_at timestamptz not null default now()
+);
+-- Se la tabella messages esisteva già da prima di questa colonna: la aggiunge senza
+-- toccare le righe esistenti (restano con extra = null, va bene).
+alter table messages add column if not exists extra jsonb;
+
+create index if not exists conversations_username_idx on conversations (username, updated_at desc);
+create index if not exists messages_conversation_idx on messages (conversation_id, created_at);
+
+-- Tutti gli account: sia i 2 sviluppatori (ruolo 'sviluppatore') sia gli utenti che
+-- creano loro (ruolo 'utente'). I 2 sviluppatori vengono creati qui automaticamente
+-- all'avvio dell'app, "seminati" una tantum dalle variabili d'ambiente ADMIN1/2_* (che
+-- restano solo un punto di partenza/recupero: una volta che l'account esiste nel
+-- database, è quest'ultimo ad avere l'ultima parola sulla password). password_hash può
+-- essere nullo finché chi entra tramite link di invito non ha ancora scelto una
+-- password. deve_cambiare_password è vero finché non viene cambiata la password
+-- provvisoria assegnata alla creazione (vale sia per gli sviluppatori seminati sia per
+-- gli utenti invitati): al primo accesso riuscito l'app chiede di sceglierne una nuova.
+create table if not exists users (
+  username text primary key,
+  password_hash text,
+  deve_cambiare_password boolean not null default true,
+  ruolo text not null default 'utente' check (ruolo in ('sviluppatore', 'utente')),
+  email text,
+  stato text not null default 'attivo' check (stato in ('attivo', 'bloccato')),
+  bloccato_fino timestamptz,
+  limite_messaggi_giorno integer default 40,
+  creato_da text not null,
+  invito_token text unique,
+  invito_scade timestamptz,
+  reset_token text unique,
+  reset_scade timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists users_invito_token_idx on users (invito_token);
+create index if not exists users_reset_token_idx on users (reset_token);
+create index if not exists users_email_idx on users (email);
+
+-- Profilo utente a lungo termine: fatti che Jack ricorda su una persona anche
+-- passando da una conversazione all'altra (non solo dentro la stessa chat).
+-- Jack li scrive da solo quando l'utente condivide qualcosa degno di nota
+-- (es. preferenze), e può "dimenticarli" su richiesta.
+create table if not exists memorie_utente (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  testo text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists memorie_utente_username_idx on memorie_utente (username, created_at);
+
+-- Media generati da Jack (immagini e brevi video) salvati in base64, così
+-- restano disponibili anche dopo un riavvio del server. Se non usi Supabase,
+-- i media vivono solo in memoria e si perdono al riavvio.
+create table if not exists media (
+  id text primary key,
+  username text not null,
+  content_type text not null,
+  dati_base64 text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists media_username_idx on media (username, created_at);
+
+-- Progetti, chat fissate e chat/progetti bloccati con PIN.
+-- (alter ... if not exists: si può rieseguire senza perdere nulla.)
+create table if not exists projects (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  name text not null,
+  instructions text not null default '',
+  pinned boolean not null default false,
+  locked boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists projects_username_idx on projects (username, created_at);
+
+alter table conversations add column if not exists pinned boolean not null default false;
+alter table conversations add column if not exists locked boolean not null default false;
+alter table conversations add column if not exists project_id uuid references projects(id) on delete set null;
+create index if not exists conversations_project_idx on conversations (project_id);
+
+alter table users add column if not exists pin_hash text;
+
+-- Sicurezza: blocca l'accesso diretto al database a chi conosce solo la chiave pubblica
+-- ("anon"). Jack usa la chiave segreta "service_role", che questa regola non limita.
+alter table conversations enable row level security;
+alter table messages enable row level security;
+alter table users enable row level security;
+alter table memorie_utente enable row level security;
+alter table media enable row level security;
+alter table projects enable row level security;
+
+-- Preferenze per utente (funzioni attive, siti consentiti, stile delle risposte).
+create table if not exists preferenze_utente (
+  username text primary key,
+  dati jsonb not null default '{}'::jsonb
+);
+alter table preferenze_utente enable row level security;
+
+create table if not exists promemoria (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  testo text not null,
+  quando timestamptz not null,
+  notificato boolean not null default false,
+  creato_at timestamptz not null default now()
+);
+alter table promemoria enable row level security;
+
+create table if not exists condivisioni (
+  token text primary key,
+  conv_id uuid not null references conversations(id) on delete cascade,
+  username text not null,
+  creato_at timestamptz not null default now()
+);
+alter table condivisioni enable row level security;
+
+create table if not exists push_sottoscrizioni (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  creato_at timestamptz not null default now()
+);
+alter table push_sottoscrizioni enable row level security;

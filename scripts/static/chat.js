@@ -1,0 +1,2063 @@
+const messaggiEl = document.getElementById("messaggi");
+const formEl = document.getElementById("form-invio");
+const inputEl = document.getElementById("input-messaggio");
+const btnMic = document.getElementById("btn-mic");
+const btnAllega = document.getElementById("btn-allega");
+const menuPiu = document.getElementById("menu-piu");
+const inputFile = document.getElementById("input-file");
+const allegatoAnteprima = document.getElementById("allegato-anteprima");
+const allegatoNome = document.getElementById("allegato-nome");
+const btnRimuoviAllegato = document.getElementById("btn-rimuovi-allegato");
+const btnInvia = document.getElementById("btn-invia");
+const sidebar = document.getElementById("sidebar");
+const overlaySidebar = document.getElementById("overlay-sidebar");
+const zonaHover = document.getElementById("zona-hover");
+const btnMenu = document.getElementById("btn-menu");
+const btnNuovaChat = document.getElementById("btn-nuova-chat");
+const btnNuovaChatHeader = document.getElementById("btn-nuova-chat-header");
+const btnNuovoProgetto = document.getElementById("btn-nuovo-progetto");
+const btnBloccaOra = document.getElementById("btn-blocca-ora");
+const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
+const elencoProgettiEl = document.getElementById("elenco-progetti");
+const gruppoProgettiEl = document.getElementById("gruppo-progetti");
+const btnProgetti = document.getElementById("btn-progetti");
+const btnBloccati = document.getElementById("btn-bloccati");
+const gruppoBloccatiEl = document.getElementById("gruppo-bloccati");
+const elencoBloccatiEl = document.getElementById("elenco-bloccati");
+const bloccatiTabEl = document.getElementById("bloccati-tab");
+const btnCerca = document.getElementById("btn-cerca");
+const btnUtente = document.getElementById("btn-utente");
+
+let conversazioneAttivaId = null;
+// Quanti messaggi ha la conversazione aperta (serve per sapere "la posizione" di un
+// messaggio quando lo si modifica o si rigenera la risposta).
+let numMessaggi = 0;
+let conversazioni = [];
+let progetti = [];
+let statoPin = { impostato: false, sbloccato: false };
+let memoriaPersistente = false;
+const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
+const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
+
+function svg(contenuto) {
+  return `<svg viewBox="0 0 24 24" class="icona">${contenuto}</svg>`;
+}
+const IC = {
+  pin: svg('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>'),
+  blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+  cartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
+  freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
+  piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
+  altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
+  matita: svg('<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>'),
+  cestino: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
+  sposta: svg('<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>'),
+  sblocca: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
+  testo: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/>'),
+  impostazioni: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
+  voce: svg('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'),
+  utente: svg('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
+  esci: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'),
+  cerca: svg('<circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>'),
+  copia: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+  rigenera: svg('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/>'),
+  controlla: svg('<polyline points="20 6 9 17 4 12"/>'),
+  condividi: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>'),
+};
+
+// --- Piccole utilità: avvisi, API con gestione del PIN, menu a comparsa ---
+
+let timerAvviso = null;
+function avviso(testo, ms = 4500) {
+  const el = document.getElementById("avviso");
+  el.textContent = testo;
+  el.hidden = false;
+  clearTimeout(timerAvviso);
+  timerAvviso = setTimeout(() => (el.hidden = true), ms);
+}
+
+// Chiama l'API; se risponde 423 (chat/progetto bloccato) chiede il PIN e riprova una volta.
+async function api(url, opzioni = {}, riprova = true) {
+  const o = { ...opzioni };
+  if (o.json !== undefined) {
+    o.method = o.method || "POST";
+    o.headers = { "Content-Type": "application/json" };
+    o.body = JSON.stringify(o.json);
+    delete o.json;
+  }
+  const r = await fetch(url, o);
+  if (r.status === 423 && riprova) {
+    if (await chiediPin()) return api(url, opzioni, false);
+  }
+  return r;
+}
+
+async function erroreDa(r) {
+  try {
+    return (await r.json()).error || "Errore";
+  } catch {
+    return "Errore";
+  }
+}
+
+function chiudiMenu() {
+  const m = document.getElementById("menu-contestuale");
+  if (m) m.remove();
+}
+
+function mostraMenu(x, y, voci) {
+  chiudiMenu();
+  const m = document.createElement("div");
+  m.id = "menu-contestuale";
+  m.className = "menu-popup";
+  m.setAttribute("role", "menu");
+  for (const v of voci) {
+    if (v.separatore) {
+      const hr = document.createElement("div");
+      hr.className = "menu-separatore";
+      m.appendChild(hr);
+      continue;
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "voce-menu" + (v.pericolo ? " pericolo" : "");
+    b.setAttribute("role", "menuitem");
+    b.innerHTML = v.icona || "";
+    const s = document.createElement("span");
+    s.textContent = v.testo;
+    b.appendChild(s);
+    b.addEventListener("click", () => {
+      chiudiMenu();
+      v.azione();
+    });
+    m.appendChild(b);
+  }
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + "px";
+}
+
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest("#menu-contestuale")) chiudiMenu();
+  if (!e.target.closest("#menu-piu") && !e.target.closest("#btn-allega")) menuPiu.hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    chiudiMenu();
+    menuPiu.hidden = true;
+  }
+});
+
+// --- Finestre: PIN e progetto ---
+
+const overlayPin = document.getElementById("overlay-pin");
+const pinTitolo = document.getElementById("pin-titolo");
+const pinTesto = document.getElementById("pin-testo");
+const pinInput = [document.getElementById("pin-input-1"), document.getElementById("pin-input-2")];
+const pinErrore = document.getElementById("pin-errore");
+const btnPinOk = document.getElementById("btn-pin-ok");
+const btnPinAnnulla = document.getElementById("btn-pin-annulla");
+
+// campi: etichette dei campi PIN da mostrare (1 o 2). azione(valori) → null se ok, altrimenti il testo dell'errore.
+function modalePin({ titolo, testo, campi, azione }) {
+  return new Promise((risolvi) => {
+    pinTitolo.textContent = titolo;
+    pinTesto.textContent = testo;
+    pinInput.forEach((inp, i) => {
+      inp.hidden = i >= campi.length;
+      inp.placeholder = campi[i] || "";
+      inp.value = "";
+    });
+    pinErrore.hidden = true;
+    overlayPin.hidden = false;
+    pinInput[0].focus();
+    const chiudi = (esito) => {
+      overlayPin.hidden = true;
+      btnPinOk.onclick = btnPinAnnulla.onclick = null;
+      pinInput.forEach((inp) => (inp.onkeydown = null));
+      risolvi(esito);
+    };
+    btnPinOk.onclick = async () => {
+      const valori = campi.map((_, i) => pinInput[i].value.trim());
+      if (valori.some((v) => !v)) {
+        pinErrore.textContent = "Compila tutti i campi.";
+        pinErrore.hidden = false;
+        return;
+      }
+      btnPinOk.disabled = true;
+      const err = await azione(valori);
+      btnPinOk.disabled = false;
+      if (err) {
+        pinErrore.textContent = err;
+        pinErrore.hidden = false;
+        pinInput.forEach((inp) => (inp.value = ""));
+        pinInput[0].focus();
+      } else {
+        chiudi(true);
+      }
+    };
+    btnPinAnnulla.onclick = () => chiudi(false);
+    pinInput.forEach((inp) => {
+      inp.onkeydown = (e) => {
+        if (e.key === "Enter") btnPinOk.click();
+        if (e.key === "Escape") btnPinAnnulla.click();
+      };
+    });
+  });
+}
+
+const overlayDecidi = document.getElementById("overlay-decidi");
+const decidiTitolo = document.getElementById("decidi-titolo");
+const decidiTesto = document.getElementById("decidi-testo");
+const btnDecidiOk = document.getElementById("btn-decidi-ok");
+const btnDecidiAnnulla = document.getElementById("btn-decidi-annulla");
+
+// Sostituisce confirm(): finestra coerente con lo stile di Jack. true = confermato.
+function confermaDecidi(testo, { titolo = "Confermi?", testoOk = "Elimina" } = {}) {
+  return new Promise((risolvi) => {
+    decidiTitolo.textContent = titolo;
+    decidiTesto.textContent = testo;
+    btnDecidiOk.textContent = testoOk;
+    overlayDecidi.hidden = false;
+    const chiudi = (esito) => {
+      overlayDecidi.hidden = true;
+      btnDecidiOk.onclick = btnDecidiAnnulla.onclick = null;
+      document.removeEventListener("keydown", suTasto);
+      risolvi(esito);
+    };
+    const suTasto = (e) => { if (e.key === "Escape") chiudi(false); };
+    btnDecidiOk.onclick = () => chiudi(true);
+    btnDecidiAnnulla.onclick = () => chiudi(false);
+    document.addEventListener("keydown", suTasto);
+    btnDecidiOk.focus();
+  });
+}
+
+// Chiede il PIN per aprire ciò che è protetto. true = sbloccato.
+async function chiediPin() {
+  if (!statoPin.impostato) return false;
+  const ok = await modalePin({
+    titolo: "Inserisci il PIN",
+    testo: "Questa chat o questo progetto è protetto.",
+    campi: ["PIN"],
+    azione: async ([pin]) => {
+      const r = await fetch("/api/pin/sblocca", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+      return r.ok ? null : await erroreDa(r);
+    },
+  });
+  if (ok) {
+    statoPin.sbloccato = true;
+    await ricaricaElenco();
+  }
+  return ok;
+}
+
+// Se non c'è ancora un PIN lo fa creare. true = il PIN esiste.
+async function assicuraPin() {
+  if (statoPin.impostato) return true;
+  return impostaOCambiaPin();
+}
+
+async function impostaOCambiaPin() {
+  const cambio = statoPin.impostato;
+  const ok = await modalePin({
+    titolo: cambio ? "Cambia PIN" : "Crea il tuo PIN",
+    testo: cambio
+      ? "Inserisci il PIN attuale e poi quello nuovo (4-8 cifre)."
+      : "Serve per bloccare chat e progetti. Scegli 4-8 cifre e ricordale: non si possono recuperare.",
+    campi: cambio ? ["PIN attuale", "Nuovo PIN (4-8 cifre)"] : ["Nuovo PIN (4-8 cifre)"],
+    azione: async (valori) => {
+      const corpo = cambio ? { attuale: valori[0], pin: valori[1] } : { pin: valori[0] };
+      const r = await fetch("/api/pin/imposta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      });
+      return r.ok ? null : await erroreDa(r);
+    },
+  });
+  if (ok) {
+    statoPin.impostato = true;
+    statoPin.sbloccato = true;
+    aggiornaPiede();
+  }
+  return ok;
+}
+
+const overlayProgetto = document.getElementById("overlay-progetto");
+const progettoTitolo = document.getElementById("progetto-titolo");
+const progettoNome = document.getElementById("progetto-nome");
+const progettoIstruzioni = document.getElementById("progetto-istruzioni");
+const progettoErrore = document.getElementById("progetto-errore");
+const btnProgettoOk = document.getElementById("btn-progetto-ok");
+const btnProgettoAnnulla = document.getElementById("btn-progetto-annulla");
+
+function modaleProgetto({ titolo, nome = "", istruzioni = "" }) {
+  return new Promise((risolvi) => {
+    progettoTitolo.textContent = titolo;
+    progettoNome.value = nome;
+    progettoIstruzioni.value = istruzioni;
+    progettoErrore.hidden = true;
+    overlayProgetto.hidden = false;
+    progettoNome.focus();
+    const chiudi = (esito) => {
+      overlayProgetto.hidden = true;
+      btnProgettoOk.onclick = btnProgettoAnnulla.onclick = null;
+      risolvi(esito);
+    };
+    btnProgettoOk.onclick = () => {
+      const n = progettoNome.value.trim();
+      if (!n) {
+        progettoErrore.textContent = "Dai un nome al progetto.";
+        progettoErrore.hidden = false;
+        return;
+      }
+      chiudi({ nome: n, istruzioni: progettoIstruzioni.value.trim() });
+    };
+    btnProgettoAnnulla.onclick = () => chiudi(null);
+  });
+}
+
+// --- Barra laterale (a scomparsa; sul PC si riapre passando il mouse sul bordo sinistro) ---
+
+function aggiornaZonaHover() {
+  zonaHover.hidden = !(sidebar.classList.contains("chiusa") && !isMobile());
+}
+function apriSidebar() {
+  sidebar.classList.remove("chiusa", "anteprima");
+  if (isMobile()) overlaySidebar.hidden = false;
+  else localStorage.setItem("jack_sidebar", "aperta");
+  aggiornaZonaHover();
+}
+function chiudiSidebar() {
+  sidebar.classList.add("chiusa");
+  sidebar.classList.remove("anteprima");
+  overlaySidebar.hidden = true;
+  if (!isMobile()) localStorage.setItem("jack_sidebar", "chiusa");
+  aggiornaZonaHover();
+}
+const alternaSidebar = () => (sidebar.classList.contains("chiusa") ? apriSidebar() : chiudiSidebar());
+btnMenu.addEventListener("click", alternaSidebar);
+document.getElementById("btn-fissa-sidebar").addEventListener("click", alternaSidebar);
+overlaySidebar.addEventListener("click", chiudiSidebar);
+zonaHover.addEventListener("mouseenter", () => {
+  if (sidebar.classList.contains("chiusa")) sidebar.classList.add("anteprima");
+});
+sidebar.addEventListener("mouseleave", (e) => {
+  if (sidebar.classList.contains("anteprima") && !document.getElementById("menu-contestuale")) {
+    sidebar.classList.remove("anteprima");
+  }
+});
+if (isMobile() || localStorage.getItem("jack_sidebar") === "chiusa") {
+  sidebar.classList.add("chiusa");
+  aggiornaZonaHover();
+}
+
+// --- Elenco: chat fissate, progetti, chat recenti ---
+
+const titoloConv = (c) => (c.nascosta ? "Chat bloccata" : c.title || "Nuova chat");
+const nomeProgetto = (p) => (p.nascosto ? "Progetto bloccato" : p.name);
+
+function renderizzaConversazioni() {
+  const el = elencoConversazioniEl;
+  el.innerHTML = "";
+  const idProgetti = new Set(progetti.map((p) => p.id));
+  const perProgetto = new Map();
+  const libere = [];
+  const chatBloccateSciolte = [];
+  for (const c of conversazioni) {
+    // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
+    if (c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) continue;
+    if (c.project_id && idProgetti.has(c.project_id)) {
+      if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
+      perProgetto.get(c.project_id).push(c);
+    } else if (c.protetta) {
+      // Le chat bloccate col PIN (senza progetto) stanno solo nella sezione dedicata.
+      chatBloccateSciolte.push(c);
+    } else {
+      libere.push(c);
+    }
+  }
+  const sezione = (nome, contenuto) => {
+    if (!contenuto.length) return;
+    const s = document.createElement("div");
+    s.className = "sezione-lista";
+    const h = document.createElement("div");
+    h.className = "sezione-titolo";
+    h.textContent = nome;
+    s.appendChild(h);
+    contenuto.forEach((n) => s.appendChild(n));
+    el.appendChild(s);
+  };
+  const progettiVisibili = progetti.filter((p) => !p.locked);
+  const progettiBloccati = progetti.filter((p) => p.locked);
+  const fissati = [
+    ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
+    ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
+  ];
+  sezione("Fissati", fissati);
+  sezione("Recenti", libere.filter((c) => !c.pinned).map((c) => nodoConv(c)));
+  if (!el.children.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = "Nessuna chat per ora.";
+    el.appendChild(v);
+  }
+  // I progetti stanno nel gruppo "Progetti" (chiuso o aperto con il clic sulla voce).
+  elencoProgettiEl.innerHTML = "";
+  const nonFissati = progettiVisibili.filter((p) => !p.pinned);
+  nonFissati.forEach((p) => elencoProgettiEl.appendChild(nodoProgetto(p, perProgetto.get(p.id) || [])));
+  if (!nonFissati.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = progettiVisibili.length ? "Gli altri progetti sono fissati in alto." : "Nessun progetto ancora.";
+    elencoProgettiEl.appendChild(v);
+  }
+  impostaGruppoProgetti(gruppoProgettiAperto);
+
+  // Chat e progetti bloccati col PIN: sezione separata, mai mischiati con quelli normali.
+  bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
+  btnBloccati.hidden = !(chatBloccateSciolte.length || progettiBloccati.length);
+  if (btnBloccati.hidden) impostaGruppoBloccati(false);
+  else renderizzaBloccati();
+}
+
+let bloccatiAttuali = { chat: [], progetti: [], perProgetto: new Map() };
+let tabBloccati = localStorage.getItem("jack_tab_bloccati") || "chat";
+
+function renderizzaBloccati() {
+  for (const b of bloccatiTabEl.children) b.classList.toggle("selezionato", b.dataset.val === tabBloccati);
+  elencoBloccatiEl.innerHTML = "";
+  const { chat, progetti: pBloccati, perProgetto } = bloccatiAttuali;
+  const voci =
+    tabBloccati === "chat"
+      ? chat.map((c) => nodoConv(c))
+      : pBloccati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || []));
+  if (!voci.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = tabBloccati === "chat" ? "Nessuna chat bloccata." : "Nessun progetto bloccato.";
+    elencoBloccatiEl.appendChild(v);
+  } else {
+    voci.forEach((n) => elencoBloccatiEl.appendChild(n));
+  }
+}
+
+for (const b of bloccatiTabEl.children) {
+  b.addEventListener("click", () => {
+    tabBloccati = b.dataset.val;
+    localStorage.setItem("jack_tab_bloccati", tabBloccati);
+    renderizzaBloccati();
+  });
+}
+
+let gruppoBloccatiAperto = false;
+function impostaGruppoBloccati(aperto) {
+  gruppoBloccatiAperto = aperto;
+  gruppoBloccatiEl.hidden = !aperto;
+  btnBloccati.setAttribute("aria-expanded", String(aperto));
+  btnBloccati.classList.toggle("aperta", aperto);
+}
+
+btnBloccati.addEventListener("click", async () => {
+  if (gruppoBloccatiAperto) { impostaGruppoBloccati(false); return; }
+  if (!statoPin.sbloccato && !(await chiediPin())) return;
+  renderizzaBloccati();
+  impostaGruppoBloccati(true);
+});
+
+let gruppoProgettiAperto = localStorage.getItem("jack_gruppo_progetti") === "1";
+function impostaGruppoProgetti(aperto, salva = false) {
+  gruppoProgettiAperto = aperto;
+  gruppoProgettiEl.hidden = !aperto;
+  btnProgetti.setAttribute("aria-expanded", String(aperto));
+  btnProgetti.classList.toggle("aperta", aperto);
+  if (salva) localStorage.setItem("jack_gruppo_progetti", aperto ? "1" : "0");
+}
+btnProgetti.addEventListener("click", () => impostaGruppoProgetti(!gruppoProgettiAperto, true));
+
+function bottoneVoce(html, titolo, onclick, extra = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.title = titolo;
+  b.setAttribute("aria-label", titolo);
+  if (extra) b.className = extra;
+  b.innerHTML = html;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onclick(e);
+  });
+  return b;
+}
+
+function nodoConv(conv) {
+  const voce = document.createElement("div");
+  voce.className =
+    "voce-conversazione" +
+    (conv.id === conversazioneAttivaId ? " attiva" : "") +
+    (conv.nascosta ? " bloccata" : "");
+  voce.dataset.id = conv.id;
+  if (conv.pinned || conv.protetta) {
+    const ic = document.createElement("span");
+    ic.className = "icone-stato";
+    ic.innerHTML = (conv.pinned ? IC.pin : "") + (conv.protetta ? IC.blocco : "");
+    voce.appendChild(ic);
+  }
+  const titolo = document.createElement("span");
+  titolo.className = "titolo-conv";
+  titolo.textContent = titoloConv(conv);
+  voce.appendChild(titolo);
+
+  const azioni = document.createElement("div");
+  azioni.className = "azioni-conversazione";
+  azioni.appendChild(
+    bottoneVoce(IC.altro, "Altro", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      menuConv(conv, titolo, r.left, r.bottom + 4);
+    }, "btn-altro")
+  );
+  voce.appendChild(azioni);
+
+  voce.addEventListener("click", () => apriDaElenco(conv));
+  voce.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    menuConv(conv, titolo, e.clientX, e.clientY);
+  });
+  return voce;
+}
+
+function nodoProgetto(p, chat) {
+  const aperto = progettiAperti.has(p.id) && !p.nascosto;
+  const box = document.createElement("div");
+  box.className = "progetto" + (aperto ? " aperto" : "") + (p.nascosto ? " bloccato" : "");
+  box.dataset.id = p.id;
+
+  const riga = document.createElement("div");
+  riga.className = "voce-progetto";
+  const freccia = document.createElement("span");
+  freccia.className = "freccia-progetto";
+  freccia.innerHTML = IC.freccia;
+  const cart = document.createElement("span");
+  cart.className = "icona-cartella";
+  cart.innerHTML = IC.cartella;
+  const nome = document.createElement("span");
+  nome.className = "titolo-conv";
+  nome.textContent = nomeProgetto(p);
+  riga.append(freccia, cart, nome);
+  if (p.pinned || p.locked) {
+    const ic = document.createElement("span");
+    ic.className = "icone-stato";
+    ic.innerHTML = (p.pinned ? IC.pin : "") + (p.locked ? IC.blocco : "");
+    riga.appendChild(ic);
+  }
+  const azioni = document.createElement("div");
+  azioni.className = "azioni-conversazione";
+  if (!p.nascosto) {
+    azioni.appendChild(bottoneVoce(IC.piu, "Nuova chat nel progetto", () => nuovaConversazione(p.id)));
+  }
+  azioni.appendChild(
+    bottoneVoce(IC.altro, "Altro", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      menuProgetto(p, r.left, r.bottom + 4);
+    }, "btn-altro")
+  );
+  riga.appendChild(azioni);
+  riga.addEventListener("click", async () => {
+    if (p.nascosto) {
+      await chiediPin();
+      return;
+    }
+    if (progettiAperti.has(p.id)) progettiAperti.delete(p.id);
+    else progettiAperti.add(p.id);
+    salvaProgettiAperti();
+    renderizzaConversazioni();
+  });
+  riga.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    menuProgetto(p, e.clientX, e.clientY);
+  });
+  box.appendChild(riga);
+
+  if (aperto) {
+    const contenuto = document.createElement("div");
+    contenuto.className = "chat-progetto";
+    const ordinate = [...chat].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+    if (!ordinate.length) {
+      const v = document.createElement("div");
+      v.className = "lista-vuota";
+      v.textContent = "Nessuna chat: premi + per iniziarne una.";
+      contenuto.appendChild(v);
+    }
+    ordinate.forEach((c) => contenuto.appendChild(nodoConv(c)));
+    box.appendChild(contenuto);
+  }
+  return box;
+}
+
+function salvaProgettiAperti() {
+  localStorage.setItem("jack_progetti_aperti", JSON.stringify([...progettiAperti]));
+}
+
+// --- Menu di chat e progetti ---
+
+function menuConv(conv, spanTitolo, x, y) {
+  if (conv.nascosta) {
+    mostraMenu(x, y, [{ testo: "Sblocca con il PIN", icona: IC.sblocca, azione: () => chiediPin() }]);
+    return;
+  }
+  const voci = [
+    {
+      testo: conv.pinned ? "Rimuovi dai fissati" : "Fissa in alto",
+      icona: IC.pin,
+      azione: () => aggiornaConv(conv, { pinned: !conv.pinned }),
+    },
+    { testo: "Rinomina", icona: IC.matita, azione: () => avviaRinomina(conv, spanTitolo) },
+    {
+      testo: "Sposta in un progetto",
+      icona: IC.sposta,
+      azione: () => menuSposta(conv, x, y),
+    },
+    {
+      testo: conv.locked ? "Rimuovi il blocco PIN" : "Blocca con PIN",
+      icona: conv.locked ? IC.sblocca : IC.blocco,
+      azione: () => impostaBlocco("conversations", conv.id, !conv.locked),
+    },
+    { testo: "Esporta (Markdown)", icona: IC.sposta, azione: () => esportaConversazione(conv) },
+    { testo: "Condividi (link pubblico)", icona: IC.condividi, azione: () => condividiConversazione(conv) },
+    { separatore: true },
+    { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
+  ];
+  mostraMenu(x, y, voci);
+}
+
+// Crea (o riusa) un link pubblico di sola lettura per questa conversazione e lo mostra.
+async function condividiConversazione(conv) {
+  if (conv.locked) { avviso("Togli prima il blocco PIN per poterla condividere."); return; }
+  const r = await api(`/api/conversations/${conv.id}/condividi`, { method: "POST" });
+  if (!r.ok) { avviso(await erroreDa(r)); return; }
+  const { url } = await r.json();
+  mostraLinkCondivisione(url, conv);
+}
+
+function mostraLinkCondivisione(url, conv) {
+  const overlay = document.createElement("div");
+  overlay.className = "overlay-conferma";
+  overlay.innerHTML = `
+    <div class="pannello-conferma">
+      <h3>Link pubblico creato</h3>
+      <p>Chiunque abbia questo link può leggere questa conversazione (senza account). Se la rinomini o scrivi altro, il link si aggiorna da solo; se la elimini o la blocchi col PIN, il link smette di funzionare.</p>
+      <input type="text" readonly value="${url}" class="campo-pieno" id="campo-link-condiviso" />
+      <div class="pannello-conferma-azioni">
+        <button type="button" class="btn-annulla" id="btn-smetti-condivisione">Smetti di condividere</button>
+        <button type="button" class="btn-confermo" id="btn-copia-link">Copia link</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const campo = overlay.querySelector("#campo-link-condiviso");
+  campo.addEventListener("click", () => campo.select());
+  overlay.querySelector("#btn-copia-link").addEventListener("click", async () => {
+    await window.copiaNegliAppunti(url);
+    avviso("Link copiato.");
+    overlay.remove();
+  });
+  overlay.querySelector("#btn-smetti-condivisione").addEventListener("click", async () => {
+    await api(`/api/conversations/${conv.id}/condividi`, { method: "DELETE" });
+    avviso("Link disattivato.");
+    overlay.remove();
+  });
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
+}
+
+// Scarica la chat come file .md (titolo, data e i messaggi in ordine).
+async function esportaConversazione(conv) {
+  const r = await api(`/api/conversations/${conv.id}/messages`);
+  if (!r.ok) { avviso(await erroreDa(r)); return; }
+  const dati = await r.json();
+  const titolo = conv.title || "Chat con Jack";
+  const righe = [`# ${titolo}`, "", `_Esportata da Jack il ${new Date().toLocaleDateString("it-IT")}_`, ""];
+  for (const m of dati.messages) {
+    righe.push(m.role === "user" ? "## Tu" : "## Jack", "", (m.content || "").trim(), "");
+  }
+  const blob = new Blob([righe.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = titolo.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) + ".md";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function menuSposta(conv, x, y) {
+  const voci = progetti
+    .filter((p) => !p.nascosto && p.id !== conv.project_id)
+    .map((p) => ({
+      testo: p.name,
+      icona: IC.cartella,
+      azione: async () => {
+        progettiAperti.add(p.id);
+        salvaProgettiAperti();
+        await aggiornaConv(conv, { project_id: p.id });
+      },
+    }));
+  if (conv.project_id) {
+    voci.push({ testo: "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
+  }
+  if (!voci.length) voci.push({ testo: "Nessun progetto: creane uno", icona: IC.piu, azione: creaProgetto });
+  mostraMenu(x, y, voci);
+}
+
+function menuProgetto(p, x, y) {
+  if (p.nascosto) {
+    mostraMenu(x, y, [{ testo: "Sblocca con il PIN", icona: IC.sblocca, azione: () => chiediPin() }]);
+    return;
+  }
+  mostraMenu(x, y, [
+    { testo: "Nuova chat nel progetto", icona: IC.piu, azione: () => nuovaConversazione(p.id) },
+    {
+      testo: p.pinned ? "Rimuovi dai fissati" : "Fissa in alto",
+      icona: IC.pin,
+      azione: () => aggiornaProgetto(p, { pinned: !p.pinned }),
+    },
+    { testo: "Rinomina e istruzioni", icona: IC.matita, azione: () => modificaProgetto(p) },
+    {
+      testo: p.locked ? "Rimuovi il blocco PIN" : "Blocca con PIN",
+      icona: p.locked ? IC.sblocca : IC.blocco,
+      azione: () => impostaBlocco("projects", p.id, !p.locked),
+    },
+    { separatore: true },
+    {
+      testo: "Elimina progetto (le chat restano)",
+      icona: IC.cestino,
+      pericolo: true,
+      azione: () => eliminaProgetto(p, false),
+    },
+    {
+      testo: "Elimina progetto e le sue chat",
+      icona: IC.cestino,
+      pericolo: true,
+      azione: () => eliminaProgetto(p, true),
+    },
+  ]);
+}
+
+async function aggiornaConv(conv, campi) {
+  const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: campi });
+  if (!r.ok) avviso(await erroreDa(r));
+  await ricaricaElenco();
+}
+
+async function aggiornaProgetto(p, campi) {
+  const r = await api(`/api/projects/${p.id}`, { method: "PATCH", json: campi });
+  if (!r.ok) avviso(await erroreDa(r));
+  await ricaricaElenco();
+}
+
+async function impostaBlocco(tipo, id, blocca) {
+  if (blocca && !(await assicuraPin())) return;
+  const r = await api(`/api/${tipo}/${id}`, { method: "PATCH", json: { locked: blocca } });
+  if (!r.ok) avviso(await erroreDa(r));
+  await ricaricaElenco();
+}
+
+async function creaProgetto() {
+  const dati = await modaleProgetto({ titolo: "Nuovo progetto" });
+  if (!dati) return;
+  const r = await api("/api/projects", { json: { name: dati.nome, instructions: dati.istruzioni } });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    return;
+  }
+  const nuovo = await r.json();
+  progettiAperti.add(nuovo.id);
+  salvaProgettiAperti();
+  impostaGruppoProgetti(true, true);
+  await ricaricaElenco();
+  if (isMobile()) chiudiSidebar();
+}
+btnNuovoProgetto.addEventListener("click", creaProgetto);
+
+async function modificaProgetto(p) {
+  const dati = await modaleProgetto({ titolo: "Modifica progetto", nome: p.name, istruzioni: p.instructions || "" });
+  if (!dati) return;
+  await aggiornaProgetto(p, { name: dati.nome, instructions: dati.istruzioni });
+}
+
+async function eliminaProgetto(p, conChat) {
+  const msg = conChat
+    ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
+    : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;
+  if (!(await confermaDecidi(msg, { titolo: "Eliminare il progetto?" }))) return;
+  // Rimosso subito dalla vista (sembra istantaneo); se il server fallisce, si ricarica da zero.
+  progetti = progetti.filter((pr) => pr.id !== p.id);
+  if (conChat) conversazioni = conversazioni.filter((c) => c.project_id !== p.id);
+  else conversazioni.forEach((c) => { if (c.project_id === p.id) c.project_id = null; });
+  progettiAperti.delete(p.id);
+  salvaProgettiAperti();
+  renderizzaConversazioni();
+  const r = await api(`/api/projects/${p.id}?chat=${conChat ? "elimina" : "sposta"}`, { method: "DELETE" });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    await ricaricaElenco();
+  }
+}
+
+function avviaRinomina(conv, spanTitolo) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.value = conv.title;
+  input.className = "input-rinomina";
+  spanTitolo.replaceWith(input);
+  input.focus();
+  input.select();
+  let finito = false;
+  const salva = async () => {
+    if (finito) return;
+    finito = true;
+    const nuovoTitolo = input.value.trim();
+    if (nuovoTitolo && nuovoTitolo !== conv.title) {
+      const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: { title: nuovoTitolo } });
+      if (r.ok) conv.title = nuovoTitolo;
+      else avviso(await erroreDa(r));
+    }
+    renderizzaConversazioni();
+  };
+  input.addEventListener("blur", salva);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+    if (e.key === "Escape") {
+      input.value = conv.title;
+      input.blur();
+    }
+  });
+  input.addEventListener("click", (e) => e.stopPropagation());
+}
+
+async function eliminaConversazione(convId) {
+  if (!(await confermaDecidi("Eliminare questa conversazione? Non si può annullare.", { titolo: "Eliminare la chat?" }))) return;
+  // Rimossa subito dalla vista (sembra istantaneo); se il server fallisce, si ripristina.
+  const precedenti = conversazioni;
+  const eraAttiva = conversazioneAttivaId === convId;
+  conversazioni = conversazioni.filter((c) => c.id !== convId);
+  if (eraAttiva) conversazioneAttivaId = null;
+  renderizzaConversazioni();
+  const r = await api(`/api/conversations/${convId}`, { method: "DELETE" });
+  if (!r.ok) {
+    conversazioni = precedenti;
+    if (eraAttiva) conversazioneAttivaId = convId;
+    renderizzaConversazioni();
+    avviso(await erroreDa(r));
+    return;
+  }
+  if (eraAttiva) await apriLaPrimaDisponibile();
+}
+
+// --- Caricamento e apertura ---
+
+async function caricaElencoConversazioni() {
+  const r = await fetch("/api/conversations");
+  if (!r.ok) return;
+  const dati = await r.json();
+  conversazioni = dati.conversations || [];
+  progetti = dati.projects || [];
+  statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
+  memoriaPersistente = !!dati.memoria_persistente;
+  aggiornaPiede();
+}
+
+// Ricarica l'elenco; se la chat aperta nel frattempo è tornata protetta, la chiude.
+async function ricaricaElenco() {
+  await caricaElencoConversazioni();
+  const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  if (attiva && attiva.nascosta) {
+    conversazioneAttivaId = null;
+    await apriLaPrimaDisponibile();
+    return;
+  }
+  if (attiva?.project_id) {
+    progettiAperti.add(attiva.project_id);
+    impostaGruppoProgetti(true, true);
+  }
+  renderizzaConversazioni();
+}
+
+async function apriLaPrimaDisponibile() {
+  const prima = conversazioni.find((c) => !c.nascosta && !c.project_id) || conversazioni.find((c) => !c.nascosta);
+  if (prima) await apriConversazione(prima.id);
+  else await nuovaConversazione();
+}
+
+function aggiornaPiede() {
+  const haProtetti = conversazioni.some((c) => c.protetta) || progetti.some((p) => p.locked);
+  btnBloccaOra.hidden = !(statoPin.impostato && statoPin.sbloccato && haProtetti);
+}
+
+btnBloccaOra.addEventListener("click", async () => {
+  await fetch("/api/pin/blocca", { method: "POST" });
+  statoPin.sbloccato = false;
+  await ricaricaElenco();
+  avviso("Chat e progetti protetti richiusi.");
+});
+
+async function apriDaElenco(conv) {
+  if (conv.nascosta) {
+    await chiediPin();
+    return;
+  }
+  await apriConversazione(conv.id);
+}
+
+// Quando si lascia una chat rimasta vuota (nessun messaggio) la si scarta, così l'elenco
+// non si riempie di "Nuova chat" inutili.
+async function scartaVuotaAttiva(dopoId) {
+  const id = conversazioneAttivaId;
+  if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra) return;
+  const conv = conversazioni.find((c) => c.id === id);
+  if (!conv) return;
+  conversazioni = conversazioni.filter((c) => c.id !== id);
+  conversazioneAttivaId = null;
+  try {
+    await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+  } catch {
+    /* se non riesce resta una chat vuota: nessun danno */
+  }
+}
+
+async function apriConversazione(convId) {
+  // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
+  // del server: altrimenti, con una rete lenta, restano visibili per un momento i
+  // messaggi della chat precedente, come se Jack "si ricordasse" ancora di quella.
+  if (convId !== conversazioneAttivaId) {
+    messaggiEl.innerHTML = "";
+    const caricamento = document.createElement("div");
+    caricamento.className = "caricamento-conversazione";
+    caricamento.textContent = "Caricamento…";
+    messaggiEl.appendChild(caricamento);
+  }
+  const r = await api(`/api/conversations/${convId}/messages`);
+  if (!r.ok) {
+    if (r.status !== 423) avviso(await erroreDa(r));
+    return;
+  }
+  const dati = await r.json();
+  if (convId !== conversazioneAttivaId) await scartaVuotaAttiva(convId);
+  conversazioneAttivaId = convId;
+  numMessaggi = 0;
+  messaggiEl.innerHTML = "";
+  dati.messages.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti));
+  numMessaggi = dati.messages.length;
+  aggiornaPulsantiRigenera();
+  const conv = conversazioni.find((c) => c.id === convId);
+  if (conv?.project_id) {
+    progettiAperti.add(conv.project_id);
+    salvaProgettiAperti();
+    impostaGruppoProgetti(true, true);
+  }
+  renderizzaConversazioni();
+  if (isMobile()) chiudiSidebar();
+}
+
+// projectId: se presente la chat nasce dentro quel progetto.
+async function nuovaConversazione(projectId) {
+  const progetto = typeof projectId === "string" ? projectId : null;
+  const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
+  if (attiva && numMessaggi === 0 && (attiva.project_id || null) === progetto) {
+    if (isMobile()) chiudiSidebar();
+    inputEl.focus();
+    return;
+  }
+  const r = await api("/api/conversations", { json: progetto ? { project_id: progetto } : {} });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    return;
+  }
+  const conv = await r.json();
+  await scartaVuotaAttiva(conv.id);
+  conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: false });
+  if (progetto) {
+    progettiAperti.add(progetto);
+    salvaProgettiAperti();
+    impostaGruppoProgetti(true, true);
+  }
+  conversazioneAttivaId = conv.id;
+  numMessaggi = 0;
+  messaggiEl.innerHTML = "";
+  renderizzaConversazioni();
+  if (isMobile()) chiudiSidebar();
+  inputEl.focus();
+}
+btnNuovaChat.addEventListener("click", () => nuovaConversazione());
+btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
+
+// --- Messaggi ---
+
+// Marker dei media generati da Jack: ![media](/media/<id>.<ext>)
+const RE_MEDIA = /!\[[^\]]*\]\((\/media\/[A-Za-z0-9._-]+)\)/g;
+
+function aggiungiContenutoTesto(div, testo, markdown) {
+  // Inserisce il testo mostrando come <img>/<video> i marker /media/...,
+  // e tutto il resto come testo semplice (niente HTML, per sicurezza).
+  let ultimo = 0;
+  let m;
+  RE_MEDIA.lastIndex = 0;
+  let haMedia = false;
+  while ((m = RE_MEDIA.exec(testo)) !== null) {
+    haMedia = true;
+    const prima = testo.slice(ultimo, m.index).trim();
+    if (prima) div.appendChild(creaBloccoTesto(prima, markdown));
+    const url = m[1];
+    const estensione = url.split(".").pop().toLowerCase();
+    if (["mp4", "webm"].includes(estensione)) {
+      const v = document.createElement("video");
+      v.src = url;
+      v.controls = true;
+      v.className = "media-generato";
+      div.appendChild(v);
+    } else {
+      const img = document.createElement("img");
+      img.src = url;
+      img.className = "media-generato";
+      img.loading = "lazy";
+      div.appendChild(img);
+    }
+    ultimo = m.index + m[0].length;
+  }
+  const resto = testo.slice(ultimo).trim();
+  if (resto || !haMedia) {
+    const contenuto = haMedia ? resto : testo;
+    if (contenuto) div.appendChild(creaBloccoTesto(contenuto, markdown));
+  }
+}
+
+// Testo di un messaggio: le risposte di Jack sono formattate (markdown), quelle dell'utente no.
+function creaBloccoTesto(testo, markdown) {
+  const p = document.createElement("div");
+  p.className = "testo-msg" + (markdown ? " markdown" : "");
+  if (markdown && window.renderizzaMarkdown) p.appendChild(window.renderizzaMarkdown(testo));
+  else p.textContent = testo;
+  return p;
+}
+
+// Un messaggio con un allegato (foto, PDF, vocale...) non si può modificare né
+// rigenerare: il file non viene conservato, quindi non si potrebbe rimandare.
+const RE_CON_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|📎)/;
+
+// etichetta: testo (per i pochi pulsanti ancora testuali, es. "✎") oppure, se inizia
+// con "<svg", un'icona (da IC.xxx) mostrata al posto del testo; il titolo resta sempre
+// come "title" (tooltip al passaggio del mouse) e come etichetta per chi legge lo schermo.
+function creaPulsanteAzione(etichetta, titolo, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-azione-msg";
+  if (etichetta.startsWith("<svg")) {
+    b.innerHTML = etichetta;
+    b.classList.add("solo-icona");
+  } else {
+    b.textContent = etichetta;
+  }
+  b.title = titolo;
+  b.setAttribute("aria-label", titolo);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// Nota che il server aggiunge al testo salvato quando l'utente ha premuto Stop a metà
+// risposta (app/main.py, _salva_interrotta): va riconosciuta e tolta dal testo mostrato,
+// per offrire al suo posto un vero pulsante "Riprendi" invece della nota scritta.
+const MARCATORE_INTERROTTA = "\n\n_(risposta interrotta)_";
+
+// Riepilogo apribile dei passaggi di una risposta (es. 3 ricerche sul web): salvato
+// col messaggio (vedi storage.py, campo extra), quindi resta anche riapendo una chat
+// vecchia, non solo nella conversazione dal vivo.
+function creaTracciaRagionamento(passi) {
+  const cont = document.createElement("div");
+  cont.className = "traccia-ragionamento";
+  const intestazione = document.createElement("button");
+  intestazione.type = "button";
+  intestazione.className = "traccia-intestazione";
+  intestazione.innerHTML =
+    `<span class="traccia-freccia">${IC.freccia}</span><span>` +
+    (passi.length === 1 ? "Ho fatto un passaggio" : `Ho fatto ${passi.length} passaggi`) +
+    `</span>`;
+  const elenco = document.createElement("ul");
+  elenco.className = "traccia-elenco";
+  elenco.hidden = true;
+  passi.forEach((p) => {
+    const li = document.createElement("li");
+    li.textContent = p.replace(/…$/, "");
+    elenco.appendChild(li);
+  });
+  intestazione.addEventListener("click", () => {
+    elenco.hidden = !elenco.hidden;
+    cont.classList.toggle("aperta", !elenco.hidden);
+  });
+  cont.appendChild(intestazione);
+  cont.appendChild(elenco);
+  return cont;
+}
+
+function creaBloccoFonti(fonti) {
+  const cont = document.createElement("div");
+  cont.className = "blocco-fonti";
+  const etichetta = document.createElement("span");
+  etichetta.className = "blocco-fonti-etichetta";
+  etichetta.textContent = fonti.length === 1 ? "Fonte:" : "Fonti:";
+  cont.appendChild(etichetta);
+  fonti.forEach((f) => {
+    const a = document.createElement("a");
+    a.href = f.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.className = "blocco-fonti-link";
+    a.textContent = f.titolo || f.url;
+    cont.appendChild(a);
+  });
+  return cont;
+}
+
+function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
+  const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
+  const riga = document.createElement("div");
+  riga.className = "riga " + tipo;
+  if (indice !== undefined) riga.dataset.indice = String(indice);
+  const div = document.createElement("div");
+  div.className = "msg";
+  if (ruolo === "assistant" && passi && passi.length) div.appendChild(creaTracciaRagionamento(passi));
+  let testoMostrato = testo || "";
+  const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
+  if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
+  aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  if (ruolo === "assistant" && testoMostrato.trim()) {
+    const azioni = document.createElement("div");
+    azioni.className = "azioni-risposta";
+    const copia = creaPulsanteAzione(IC.copia, "Copia", async () => {
+      await window.copiaNegliAppunti(testoMostrato);
+      copia.innerHTML = IC.controlla;
+      copia.title = "Copiato";
+      setTimeout(() => {
+        copia.innerHTML = IC.copia;
+        copia.title = "Copia";
+      }, 1500);
+    });
+    copia.classList.add("btn-copia-risposta");
+    azioni.appendChild(copia);
+    const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", () => parlaTesto(testoMostrato));
+    azioni.appendChild(altaVoce);
+    if (interrotta) {
+      const riprendi = document.createElement("button");
+      riprendi.type = "button";
+      riprendi.className = "btn-riprendi";
+      riprendi.textContent = "↻ Risposta interrotta — riprendi";
+      riprendi.addEventListener("click", () => riprendiRisposta());
+      azioni.appendChild(riprendi);
+    }
+    div.appendChild(azioni);
+  }
+  if (ruolo === "assistant" && fonti && fonti.length) div.appendChild(creaBloccoFonti(fonti));
+  if (ruolo === "user" && indice !== undefined && !RE_CON_ALLEGATO.test(testo || "")) {
+    riga.dataset.testo = testo;
+    riga.appendChild(creaPulsanteAzione("✎", "Modifica il messaggio", () => avviaModificaMessaggio(riga)));
+  }
+  riga.appendChild(div);
+  messaggiEl.appendChild(riga);
+  messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  return div;
+}
+
+// Il pulsante "rigenera" compare solo sull'ultima risposta di Jack.
+function aggiornaPulsantiRigenera() {
+  messaggiEl.querySelectorAll(".btn-rigenera").forEach((b) => b.remove());
+  const righe = Array.from(messaggiEl.querySelectorAll(".riga"));
+  const ultima = righe[righe.length - 1];
+  if (!ultima || !ultima.classList.contains("jack")) return;
+  const precedente = righe[righe.length - 2];
+  if (!precedente || precedente.dataset.testo === undefined) return;
+  let azioni = ultima.querySelector(".azioni-risposta");
+  if (!azioni) {
+    azioni = document.createElement("div");
+    azioni.className = "azioni-risposta";
+    ultima.querySelector(".msg").appendChild(azioni);
+  }
+  const b = creaPulsanteAzione(IC.rigenera, "Rigenera la risposta", () => rigeneraRisposta(precedente));
+  b.classList.add("btn-rigenera");
+  azioni.appendChild(b);
+}
+
+function rimuoviRigheDa(riga) {
+  let r = riga;
+  while (r) {
+    const prossima = r.nextElementSibling;
+    r.remove();
+    r = prossima;
+  }
+}
+
+function rigeneraRisposta(rigaUtente) {
+  if (inviandoOra) return;
+  const testo = rigaUtente.dataset.testo;
+  const indice = Number(rigaUtente.dataset.indice);
+  rimuoviRigheDa(rigaUtente);
+  inviaMessaggio(testo, null, indice);
+}
+
+// Pulsante "Riprendi" su una risposta che era stata fermata a metà (Stop): invece di
+// ricominciare da capo, chiede a Jack di proseguire esattamente da dove si era fermato.
+function riprendiRisposta() {
+  if (inviandoOra) return;
+  inviaMessaggio("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto.", null);
+}
+
+function avviaModificaMessaggio(riga) {
+  if (inviandoOra || riga.classList.contains("in-modifica")) return;
+  riga.classList.add("in-modifica");
+  const msg = riga.querySelector(".msg");
+  const originale = riga.dataset.testo;
+  msg.style.display = "none";
+  riga.querySelector(".btn-azione-msg").style.display = "none";
+
+  const box = document.createElement("div");
+  box.className = "box-modifica";
+  const area = document.createElement("textarea");
+  area.value = originale;
+  area.rows = Math.min(8, Math.max(2, originale.split("\n").length + 1));
+  const azioni = document.createElement("div");
+  azioni.className = "azioni-modifica";
+  const annulla = document.createElement("button");
+  annulla.type = "button";
+  annulla.textContent = "Annulla";
+  const invia = document.createElement("button");
+  invia.type = "button";
+  invia.className = "primario";
+  invia.textContent = "Salva e invia";
+  azioni.append(annulla, invia);
+  box.append(area, azioni);
+  riga.appendChild(box);
+  area.focus();
+  area.setSelectionRange(area.value.length, area.value.length);
+
+  function chiudi() {
+    box.remove();
+    msg.style.display = "";
+    riga.querySelector(".btn-azione-msg").style.display = "";
+    riga.classList.remove("in-modifica");
+  }
+  annulla.addEventListener("click", chiudi);
+  const conferma = () => {
+    const nuovo = area.value.trim();
+    if (!nuovo) return;
+    const indice = Number(riga.dataset.indice);
+    rimuoviRigheDa(riga);
+    inviaMessaggio(nuovo, null, indice);
+  };
+  invia.addEventListener("click", conferma);
+  area.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); conferma(); }
+    if (e.key === "Escape") chiudi();
+  });
+}
+
+// Legge un testo ad alta voce a comando (pulsante su un singolo messaggio).
+// Molti WebView (es. l'app Android) non hanno un motore di sintesi vocale installato:
+// in quel caso avvisa invece di restare in silenzio senza spiegazioni.
+function parlaTesto(testo) {
+  if (!("speechSynthesis" in window)) {
+    avviso("Lettura a voce non disponibile in questa app. Provala nel sito da un browser (Chrome/Edge).");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  // Non leggere ad alta voce i marker dei media generati.
+  const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
+  if (!pulito) return;
+  const u = new SpeechSynthesisUtterance(pulito);
+  u.lang = "it-IT";
+  u.onerror = () => avviso("Lettura a voce non disponibile in questa app. Provala nel sito da un browser (Chrome/Edge).");
+  window.speechSynthesis.speak(u);
+}
+
+function rimuoviAllegato() {
+  inputFile.value = "";
+  allegatoAnteprima.hidden = true;
+}
+
+function mostraCaricamento() {
+  const riga = document.createElement("div");
+  riga.className = "riga jack";
+  riga.innerHTML = '<div class="msg caricamento"><span></span><span></span><span></span><span class="stato-testo">Sto pensando…</span></div>';
+  messaggiEl.appendChild(riga);
+  messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  return riga;
+}
+
+function impostaInvioOccupato(occupato, fermabile) {
+  btnInvia.classList.toggle("stop", !!(occupato && fermabile));
+  btnInvia.title = occupato && fermabile ? "Ferma la risposta (o scrivi e invia: si accoda)" : "Invia";
+  btnAllega.disabled = occupato;
+}
+
+// Messaggio scritto mentre Jack sta ancora rispondendo: si invia da solo a fine risposta.
+let codaMessaggio = null;
+
+function aggiornaCodaMessaggio() {
+  const box = document.getElementById("coda-messaggio");
+  const testoEl = document.getElementById("coda-messaggio-testo");
+  box.hidden = !codaMessaggio;
+  if (codaMessaggio) testoEl.textContent = codaMessaggio.file ? `📎 ${codaMessaggio.file.name}` : codaMessaggio.testo;
+}
+
+document.getElementById("btn-annulla-coda").addEventListener("click", () => {
+  if (codaMessaggio && !codaMessaggio.file) inputEl.value = codaMessaggio.testo;
+  codaMessaggio = null;
+  aggiornaCodaMessaggio();
+});
+
+let inviandoOra = false;
+
+// troncaDa: se presente, è la posizione del messaggio dell'utente che si sta
+// modificando (o di cui si rigenera la risposta): da lì in poi la conversazione
+// viene riscritta.
+async function inviaMessaggio(testo, file, troncaDa) {
+  const riscrittura = troncaDa !== undefined && troncaDa !== null;
+  inviandoOra = true;
+  const posizioneUtente = riscrittura ? troncaDa : numMessaggi;
+  aggiungiMessaggio(
+    "user",
+    file ? `📎 ${file.name}${testo ? " — " + testo : ""}` : testo,
+    file ? undefined : posizioneUtente
+  );
+  aggiornaPulsantiRigenera();
+  const rigaCaricamento = mostraCaricamento();
+  impostaInvioOccupato(true);
+  renderizzaConversazioni();
+  const corpo = new FormData();
+  corpo.append("message", testo);
+  corpo.append("conversation_id", conversazioneAttivaId || "");
+  corpo.append("stream", "1");
+  if (riscrittura) corpo.append("tronca_da", String(troncaDa));
+  if (file) corpo.append("file", file);
+  const controllo = new AbortController();
+  fermaRisposta = () => controllo.abort();
+  impostaInvioOccupato(true, true);
+  const vista = { riga: null, div: null, testo: "", pronto: false };
+  // Ogni "stato" ricevuto durante questa risposta (es. "Cerco sul web…"): usato per
+  // mostrare, una volta finita la risposta, un riepilogo apribile di cosa ha fatto Jack.
+  let passiRagionamento = [];
+  // Fonti raccolte dalle ricerche web fatte durante questa risposta (titolo+indirizzo),
+  // da mostrare in fondo al messaggio invece di sperare che siano citate nel testo.
+  let fontiRaccolte = [];
+  const disegna = () => {
+    vista.pronto = false;
+    if (!vista.div) return;
+    // Segue il fondo mentre Jack scrive solo se l'utente era già vicino al fondo:
+    // altrimenti, se ha scorso su per rileggere, non lo strappa giù ad ogni pezzo di testo.
+    const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
+    vista.div.textContent = "";
+    aggiungiContenutoTesto(vista.div, vista.testo, true);
+    if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  };
+  const suEvento = (e) => {
+    if (e.t === "conv") {
+      if (!conversazioneAttivaId) conversazioneAttivaId = e.d;
+    } else if (e.t === "stato") {
+      passiRagionamento.push(e.d);
+      let s = rigaCaricamento.querySelector(".stato-testo");
+      if (!s) { s = document.createElement("span"); s.className = "stato-testo"; rigaCaricamento.querySelector(".msg").appendChild(s); }
+      s.textContent = e.d;
+    } else if (e.t === "fonte") {
+      try {
+        const f = JSON.parse(e.d);
+        if (f.url && !fontiRaccolte.some((x) => x.url === f.url)) fontiRaccolte.push(f);
+      } catch {}
+    } else if (e.t === "testo") {
+      if (!vista.riga) {
+        rigaCaricamento.hidden = true;
+        vista.riga = document.createElement("div");
+        vista.riga.className = "riga jack";
+        vista.div = document.createElement("div");
+        vista.div.className = "msg in-streaming";
+        vista.riga.appendChild(vista.div);
+        messaggiEl.appendChild(vista.riga);
+      }
+      vista.testo += e.d;
+      if (!vista.pronto) { vista.pronto = true; requestAnimationFrame(disegna); }
+    } else if (e.t === "reset") {
+      if (vista.riga) vista.riga.remove();
+      vista.riga = vista.div = null; vista.testo = "";
+      passiRagionamento = [];
+      fontiRaccolte = [];
+      const s = rigaCaricamento.querySelector(".stato-testo");
+      if (s) s.textContent = "Sto pensando…";
+      rigaCaricamento.hidden = false;
+    }
+  };
+  try {
+    const r = await fetch("/api/chat", { method: "POST", body: corpo, signal: controllo.signal });
+    let dati, esito = r.status;
+    if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
+      dati = await leggiFlussoSse(r, suEvento);
+      esito = dati.status;
+      dati = dati.corpo;
+    } else {
+      dati = await r.json();
+    }
+    if (vista.riga) vista.riga.remove();
+    rigaCaricamento.remove();
+    if (esito >= 400) {
+      if (riscrittura) {
+        // Il server non ha toccato nulla: ripristina la conversazione com'era.
+        await apriConversazione(conversazioneAttivaId);
+      }
+      aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
+      if (r.status === 423) chiediPin();
+      return;
+    }
+    numMessaggi = posizioneUtente + 2;
+    renderizzaConversazioni();
+    if (dati.conversation_id && dati.conversation_id !== conversazioneAttivaId) {
+      conversazioneAttivaId = dati.conversation_id;
+    }
+    if (dati.pc_conferma) {
+      // Jack vuole fare un'azione sul PC e aspetta il consenso: si risponde con un riquadro.
+      numMessaggi = posizioneUtente + 1;
+      mostraConfermaPc(dati.pc_conferma);
+      return;
+    }
+    if (dati.title) {
+      const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+      if (conv) conv.title = dati.title;
+      else conversazioni.unshift({ id: conversazioneAttivaId, title: dati.title });
+      renderizzaConversazioni();
+    }
+    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
+    aggiornaPulsantiRigenera();
+    if (window.notificaRisposta) window.notificaRisposta(dati.reply);
+    if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
+  } catch (e) {
+    const scritto = vista.testo;
+    if (vista.riga) vista.riga.remove();
+    rigaCaricamento.remove();
+    if (e.name === "AbortError") {
+      // Stop: il server salva la parte di risposta gia' scritta.
+      if (scritto.trim()) {
+        await new Promise((ok) => setTimeout(ok, 900));
+        await caricaElencoConversazioni();
+        await apriConversazione(conversazioneAttivaId);
+      } else if (riscrittura) {
+        await apriConversazione(conversazioneAttivaId);
+      } else {
+        // Niente di scritto: il messaggio non e' stato salvato, torna nella casella.
+        const righe = messaggiEl.querySelectorAll(".riga.utente");
+        if (righe.length) righe[righe.length - 1].remove();
+        inputEl.value = testo;
+      }
+    } else {
+      if (riscrittura) await apriConversazione(conversazioneAttivaId);
+      aggiungiMessaggio("errore", "Errore di rete: " + e.message);
+    }
+  } finally {
+    fermaRisposta = null;
+    inviandoOra = false;
+    impostaInvioOccupato(false);
+    // Rimette il cursore sulla casella di testo solo se chi scrive stava già seguendo
+    // il fondo della chat: altrimenti, se ha scorso su per rileggere un messaggio
+    // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
+    const vicinoAlFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
+    if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
+    if (codaMessaggio) {
+      const prossimo = codaMessaggio;
+      codaMessaggio = null;
+      aggiornaCodaMessaggio();
+      inviaMessaggio(prossimo.testo, prossimo.file);
+    }
+  }
+}
+
+let fermaRisposta = null;
+
+// Legge un flusso SSE di Jack; ritorna il contenuto dell'evento "fine".
+async function leggiFlussoSse(r, suEvento) {
+  const lettore = r.body.getReader();
+  const decodifica = new TextDecoder();
+  let resto = "";
+  for (;;) {
+    const { done, value } = await lettore.read();
+    if (done) break;
+    resto += decodifica.decode(value, { stream: true });
+    let i;
+    while ((i = resto.indexOf("\n\n")) >= 0) {
+      const blocco = resto.slice(0, i);
+      resto = resto.slice(i + 2);
+      if (!blocco.startsWith("data:")) continue;
+      let e;
+      try { e = JSON.parse(blocco.slice(5)); } catch { continue; }
+      if (e.t === "fine") return e.d;
+      suEvento(e);
+    }
+  }
+  throw new Error("la connessione si è interrotta prima della fine della risposta");
+}
+
+// --- Azioni di Jack sul PC: riquadro "Consenti / Non ora" ---
+
+function mostraConfermaPc(info) {
+  const riga = document.createElement("div");
+  riga.className = "riga jack riga-pc";
+  const card = document.createElement("div");
+  card.className = "card-pc";
+  const titolo = document.createElement("div");
+  titolo.className = "card-pc-titolo";
+  titolo.textContent = "Jack vuole agire sul tuo computer";
+  const testo = document.createElement("div");
+  testo.className = "card-pc-testo";
+  testo.textContent = info.descrizione;
+  card.append(titolo, testo);
+  if (info.azioni_fatte && info.azioni_fatte.length) {
+    const gia = document.createElement("div");
+    gia.className = "card-pc-gia";
+    gia.textContent = "Già fatto: " + info.azioni_fatte.join(" · ");
+    card.appendChild(gia);
+  }
+  const azioni = document.createElement("div");
+  azioni.className = "card-pc-azioni";
+  const ok = document.createElement("button");
+  ok.type = "button";
+  ok.className = "primario";
+  ok.textContent = "Consenti";
+  const no = document.createElement("button");
+  no.type = "button";
+  no.textContent = "Non ora";
+  azioni.append(ok, no);
+  card.appendChild(azioni);
+  riga.appendChild(card);
+  messaggiEl.appendChild(riga);
+  messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  impostaInvioOccupato(false);
+
+  const rispondi = async (consenti) => {
+    ok.disabled = no.disabled = true;
+    azioni.remove();
+    const esito = document.createElement("div");
+    esito.className = "card-pc-esito";
+    esito.textContent = consenti ? "Consentito" : "Non consentito";
+    card.appendChild(esito);
+    const caricamento = mostraCaricamento();
+    inviandoOra = true;
+    try {
+      const r = await api("/api/pc/conferma", { json: { id: info.id, consenti } });
+      const dati = await r.json().catch(() => ({}));
+      caricamento.remove();
+      if (!r.ok) {
+        aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
+        return;
+      }
+      if (dati.pc_conferma) {
+        mostraConfermaPc(dati.pc_conferma);
+        return;
+      }
+      if (dati.title) {
+        const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+        if (conv) conv.title = dati.title;
+        renderizzaConversazioni();
+      }
+      aggiungiMessaggio("assistant", dati.reply, numMessaggi);
+      numMessaggi += 1;
+      renderizzaConversazioni();
+      aggiornaPulsantiRigenera();
+        if (window.notificaRisposta) window.notificaRisposta(dati.reply);
+    } catch (e) {
+      caricamento.remove();
+      aggiungiMessaggio("errore", "Errore di rete: " + e.message);
+    } finally {
+      inviandoOra = false;
+    }
+  };
+  ok.addEventListener("click", () => rispondi(true));
+  no.addEventListener("click", () => rispondi(false));
+}
+
+// Menu "+": file, foto, video, audio.
+btnAllega.addEventListener("click", () => {
+  menuPiu.hidden = !menuPiu.hidden;
+});
+const ACCEPT_ALLEGATI = {
+  file: "image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.pptx",
+  foto: "image/*",
+  video: "video/*",
+  audio: "audio/*",
+};
+for (const voce of menuPiu.querySelectorAll("[data-tipo]")) {
+  voce.addEventListener("click", () => {
+    menuPiu.hidden = true;
+    inputFile.accept = ACCEPT_ALLEGATI[voce.dataset.tipo] || ACCEPT_ALLEGATI.file;
+    inputFile.click();
+  });
+}
+
+inputFile.addEventListener("change", () => {
+  const file = inputFile.files[0];
+  if (!file) return;
+  allegatoNome.textContent = file.name;
+  allegatoAnteprima.hidden = false;
+});
+
+btnRimuoviAllegato.addEventListener("click", rimuoviAllegato);
+
+// Incolla un'immagine (o un file) o trascinalo sulla chat per allegarlo.
+function allegaDa(files) {
+  const f = files && files[0];
+  if (!f || inviandoOra) return false;
+  const dt = new DataTransfer();
+  dt.items.add(f);
+  inputFile.files = dt.files;
+  inputFile.dispatchEvent(new Event("change"));
+  return true;
+}
+inputEl.addEventListener("paste", (e) => {
+  const files = e.clipboardData && e.clipboardData.files;
+  if (files && files.length && allegaDa(files)) e.preventDefault();
+});
+let contaTrascinamento = 0;
+const haFile = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+document.addEventListener("dragenter", (e) => { if (haFile(e)) { contaTrascinamento++; document.body.classList.add("trascinando"); } });
+document.addEventListener("dragleave", (e) => { if (haFile(e) && --contaTrascinamento <= 0) { contaTrascinamento = 0; document.body.classList.remove("trascinando"); } });
+document.addEventListener("dragover", (e) => { if (haFile(e)) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (!haFile(e)) return;
+  e.preventDefault();
+  contaTrascinamento = 0;
+  document.body.classList.remove("trascinando");
+  allegaDa(e.dataTransfer.files);
+});
+
+// Suggerimenti nella chat vuota
+const SUGGERIMENTI = [
+  "Spiegami in modo semplice come funzionano gli interessi composti",
+  "Aiutami a scrivere una email formale",
+  "Che tempo farà domani a Roma?",
+  "Scrivi una funzione Python che ordina una lista di dizionari",
+];
+(function creaSuggerimenti() {
+  const box = document.getElementById("suggerimenti");
+  for (const t of SUGGERIMENTI) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = t;
+    b.addEventListener("click", () => {
+      if (inviandoOra) return;
+      inputEl.value = t;
+      formEl.requestSubmit();
+    });
+    box.appendChild(b);
+  }
+})();
+
+formEl.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const testo = inputEl.value.trim();
+  const file = inputFile.files[0] || null;
+  if (inviandoOra) {
+    if (!testo && !file) { if (fermaRisposta) fermaRisposta(); return; }
+    codaMessaggio = { testo, file };
+    inputEl.value = "";
+    rimuoviAllegato();
+    aggiornaCodaMessaggio();
+    return;
+  }
+  if (!testo && !file) return;
+  inputEl.value = "";
+  inviaMessaggio(testo, file);
+  rimuoviAllegato();
+});
+
+inputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    formEl.requestSubmit();
+  }
+});
+
+// Riconoscimento vocale (microfono) - Web Speech API, gratis, lato browser.
+const SpeechRecognitionImpl = window.SpeechRecognition || window.webkitSpeechRecognition;
+let riconoscimento = null;
+let ascoltoAttivo = false;
+
+if (SpeechRecognitionImpl) {
+  riconoscimento = new SpeechRecognitionImpl();
+  riconoscimento.lang = "it-IT";
+  riconoscimento.interimResults = false;
+
+  riconoscimento.onresult = (event) => {
+    const testo = event.results[0][0].transcript;
+    inputEl.value = testo;
+  };
+  riconoscimento.onend = () => {
+    ascoltoAttivo = false;
+    btnMic.classList.remove("attivo");
+  };
+  riconoscimento.onerror = () => {
+    ascoltoAttivo = false;
+    btnMic.classList.remove("attivo");
+  };
+
+  btnMic.addEventListener("click", () => {
+    if (ascoltoAttivo) {
+      riconoscimento.stop();
+      return;
+    }
+    ascoltoAttivo = true;
+    btnMic.classList.add("attivo");
+    riconoscimento.start();
+  });
+} else {
+  btnMic.disabled = true;
+  btnMic.title = "Riconoscimento vocale non supportato da questo browser (prova Chrome/Edge)";
+}
+
+// --- Conferma di un'azione di gestione account (password dello sviluppatore) ---
+
+const overlayConferma = document.getElementById("overlay-conferma");
+const confermaTitolo = document.getElementById("conferma-titolo");
+const confermaPasswordInput = document.getElementById("conferma-password");
+const confermaErrore = document.getElementById("conferma-errore");
+const btnConfermaAnnulla = document.getElementById("btn-conferma-annulla");
+const btnConfermaOk = document.getElementById("btn-conferma-ok");
+
+let azioneInSospeso = null;
+
+function apriConfermaAzione(azione) {
+  azioneInSospeso = azione;
+  confermaTitolo.textContent = azione.descrizione || "Confermi?";
+  confermaPasswordInput.value = "";
+  confermaErrore.hidden = true;
+  overlayConferma.hidden = false;
+  confermaPasswordInput.focus();
+}
+
+function chiudiConfermaAzione() {
+  overlayConferma.hidden = true;
+  azioneInSospeso = null;
+}
+
+btnConfermaAnnulla.addEventListener("click", chiudiConfermaAzione);
+
+async function confermaAzione() {
+  if (!azioneInSospeso) return;
+  const password = confermaPasswordInput.value;
+  if (!password) return;
+  btnConfermaOk.disabled = true;
+  try {
+    const r = await fetch("/api/conferma-azione", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: azioneInSospeso.id, password }),
+    });
+    const dati = await r.json();
+    if (!r.ok) {
+      confermaErrore.textContent = dati.error || "Errore";
+      confermaErrore.hidden = false;
+      return;
+    }
+    chiudiConfermaAzione();
+    aggiungiMessaggio("assistant", dati.reply);
+  } finally {
+    btnConfermaOk.disabled = false;
+  }
+}
+btnConfermaOk.addEventListener("click", confermaAzione);
+confermaPasswordInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") confermaAzione();
+});
+
+// --- Cambio password obbligatorio (solo la prima volta, password provvisoria) ---
+
+const overlayNuovaPassword = document.getElementById("overlay-nuova-password");
+const inputNuovaPassword = document.getElementById("nuova-password");
+const nuovaPasswordErrore = document.getElementById("nuova-password-errore");
+const btnNuovaPasswordOk = document.getElementById("btn-nuova-password-ok");
+
+btnNuovaPasswordOk.addEventListener("click", async () => {
+  const password = inputNuovaPassword.value;
+  if (password.length < 4) {
+    nuovaPasswordErrore.textContent = "Minimo 4 caratteri.";
+    nuovaPasswordErrore.hidden = false;
+    return;
+  }
+  const r = await fetch("/api/imposta-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!r.ok) {
+    const dati = await r.json();
+    nuovaPasswordErrore.textContent = dati.error || "Errore";
+    nuovaPasswordErrore.hidden = false;
+    return;
+  }
+  overlayNuovaPassword.hidden = true;
+  if (!statoAccount.email) apriPromptEmail();
+});
+
+// --- Email di recupero (chiesta una volta sola, subito dopo il cambio password) ---
+
+const overlayEmail = document.getElementById("overlay-email");
+const inputEmailRecupero = document.getElementById("input-email-recupero");
+const emailRecuperoErrore = document.getElementById("email-recupero-errore");
+const btnEmailDopo = document.getElementById("btn-email-dopo");
+const btnEmailOk = document.getElementById("btn-email-ok");
+
+function apriPromptEmail() {
+  inputEmailRecupero.value = "";
+  emailRecuperoErrore.hidden = true;
+  overlayEmail.hidden = false;
+}
+
+btnEmailDopo.addEventListener("click", () => (overlayEmail.hidden = true));
+btnEmailOk.addEventListener("click", async () => {
+  const email = inputEmailRecupero.value.trim();
+  const r = await fetch("/api/mia-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  const dati = await r.json();
+  if (!r.ok) {
+    emailRecuperoErrore.textContent = dati.error || "Errore";
+    emailRecuperoErrore.hidden = false;
+    return;
+  }
+  statoAccount.email = email;
+  overlayEmail.hidden = true;
+});
+
+// --- Menu utente (in basso a sinistra) ---
+
+btnUtente.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (document.getElementById("menu-contestuale")) {
+    chiudiMenu();
+    return;
+  }
+  const r = btnUtente.getBoundingClientRect();
+  const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
+  if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
+  const admin = document.getElementById("link-admin");
+  if (!admin.hidden) voci.push({ testo: "Gestione degli account", icona: IC.utente, azione: () => (location.href = "/admin") });
+  voci.push({ separatore: true });
+  voci.push({ testo: "Esci", icona: IC.esci, azione: () => (location.href = "/logout") });
+  mostraMenu(r.left, r.top, voci);
+  const m = document.getElementById("menu-contestuale");
+  m.classList.add("menu-utente");
+  m.style.minWidth = Math.max(200, r.width) + "px";
+  m.style.top = Math.max(8, r.top - m.getBoundingClientRect().height - 6) + "px";
+});
+// mousedown fuori dal menu lo chiude (vedi sopra): sul pulsante stesso lo gestisce il suo click.
+btnUtente.addEventListener("mousedown", (e) => e.stopPropagation());
+
+// --- Cerca nelle chat ---
+
+const overlayCerca = document.getElementById("overlay-cerca");
+const cercaInput = document.getElementById("cerca-input");
+const cercaRisultati = document.getElementById("cerca-risultati");
+let cercaTimer = null;
+let cercaSeq = 0;
+
+function apriCerca() {
+  chiudiMenu();
+  overlayCerca.hidden = false;
+  cercaInput.value = "";
+  mostraRisultatiCerca("", []);
+  cercaInput.focus();
+}
+function chiudiCerca() {
+  overlayCerca.hidden = true;
+  clearTimeout(cercaTimer);
+  cercaSeq++;
+}
+btnCerca.addEventListener("click", apriCerca);
+overlayCerca.addEventListener("mousedown", (e) => {
+  if (e.target === overlayCerca) chiudiCerca();
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    overlayCerca.hidden ? apriCerca() : chiudiCerca();
+  } else if (e.key === "Escape" && !overlayCerca.hidden) {
+    chiudiCerca();
+  }
+});
+
+function vocePerRisultato(titolo, estratto, azione) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "cerca-voce";
+  const t = document.createElement("span");
+  t.className = "cerca-titolo";
+  t.textContent = titolo;
+  b.appendChild(t);
+  if (estratto) {
+    const x = document.createElement("span");
+    x.className = "cerca-estratto";
+    x.textContent = estratto;
+    b.appendChild(x);
+  }
+  b.addEventListener("click", () => {
+    chiudiCerca();
+    azione();
+  });
+  return b;
+}
+
+// q: testo cercato; dalServer: risultati trovati nel testo dei messaggi.
+function mostraRisultatiCerca(q, dalServer) {
+  cercaRisultati.innerHTML = "";
+  const qMin = q.trim().toLowerCase();
+  const nelTitolo = conversazioni.filter(
+    (c) => !c.nascosta && (!qMin || (c.title || "Nuova chat").toLowerCase().includes(qMin))
+  );
+  const gruppo = (nome, voci) => {
+    if (!voci.length) return;
+    const h = document.createElement("div");
+    h.className = "cerca-gruppo";
+    h.textContent = nome;
+    cercaRisultati.appendChild(h);
+    voci.forEach((v) => cercaRisultati.appendChild(v));
+  };
+  gruppo(
+    qMin ? "Chat" : "Recenti",
+    nelTitolo.slice(0, qMin ? 12 : 8).map((c) => vocePerRisultato(c.title || "Nuova chat", "", () => apriDaElenco(c)))
+  );
+  const giaMostrate = new Set(nelTitolo.slice(0, 12).map((c) => c.id));
+  gruppo(
+    "Nei messaggi",
+    dalServer
+      .filter((r) => !giaMostrate.has(r.id))
+      .map((r) => vocePerRisultato(r.titolo, r.estratto, () => apriConversazione(r.id)))
+  );
+  if (!cercaRisultati.children.length) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota cerca-vuoto";
+    v.textContent = qMin ? "Nessun risultato." : "Non ci sono ancora chat.";
+    cercaRisultati.appendChild(v);
+  }
+  const prima = cercaRisultati.querySelector(".cerca-voce");
+  if (prima) prima.classList.add("selezionato");
+}
+
+cercaInput.addEventListener("input", () => {
+  const q = cercaInput.value;
+  mostraRisultatiCerca(q, []);
+  clearTimeout(cercaTimer);
+  const mio = ++cercaSeq;
+  if (q.trim().length < 2) return;
+  cercaTimer = setTimeout(async () => {
+    try {
+      const r = await fetch("/api/cerca?q=" + encodeURIComponent(q.trim()));
+      if (!r.ok || mio !== cercaSeq) return;
+      const dati = await r.json();
+      if (mio === cercaSeq) mostraRisultatiCerca(q, dati.risultati || []);
+    } catch {
+      /* ricerca nei messaggi non disponibile: restano i titoli */
+    }
+  }, 250);
+});
+cercaInput.addEventListener("keydown", (e) => {
+  const voci = [...cercaRisultati.querySelectorAll(".cerca-voce")];
+  if (!voci.length) return;
+  let i = voci.findIndex((v) => v.classList.contains("selezionato"));
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    voci[i]?.classList.remove("selezionato");
+    i = (i + (e.key === "ArrowDown" ? 1 : -1) + voci.length) % voci.length;
+    voci[i].classList.add("selezionato");
+    voci[i].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    (voci[i] || voci[0]).click();
+  }
+});
+
+// --- Chat vuota: saluto al centro, niente pulsanti inutili in alto ---
+
+function aggiornaStatoVuota() {
+  document.body.classList.toggle("chat-vuota", !messaggiEl.querySelector(".riga"));
+}
+new MutationObserver(aggiornaStatoVuota).observe(messaggiEl, { childList: true });
+aggiornaStatoVuota();
+
+function impostaSaluto(username, nomePreferito) {
+  const nome = (nomePreferito || "").trim() || (username || "").split(/[._\s-]/)[0];
+  const bello = nomePreferito ? nomePreferito.trim() : (nome ? nome[0].toUpperCase() + nome.slice(1) : "");
+  document.getElementById("benvenuto-titolo").textContent = bello ? `Ciao, ${bello}` : "Ciao";
+  document.getElementById("avatar-iniziale").textContent = (bello[0] || "J").toUpperCase();
+}
+
+// Usata sia qui all'avvio sia dalle Impostazioni quando cambi/togli la foto del profilo.
+function impostaAvatarGlobale(fotoDataUrl) {
+  const img = document.getElementById("avatar-img");
+  img.src = fotoDataUrl || "";
+  img.hidden = !fotoDataUrl;
+  document.getElementById("avatar-iniziale").hidden = !!fotoDataUrl;
+}
+window.impostaAvatarGlobale = impostaAvatarGlobale;
+
+// --- Avvio ---
+let statoAccount = {};
+
+(async function avvio() {
+  // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece
+  // che una dopo l'altra, altrimenti con il server lento a svegliarsi (Render) la lista
+  // delle chat non comincia nemmeno a caricare finché le altre 3 non sono finite - ed è
+  // per questo che sembra apparire "di scatto" dopo qualche secondo.
+  const pWhoami = fetch("/api/whoami").catch(() => null);
+  const pPrefs = fetch("/api/preferenze").catch(() => null);
+  const pPc = fetch("/api/pc/stato").catch(() => null);
+  const pConv = caricaElencoConversazioni();
+
+  try {
+    const r = await pWhoami;
+    if (r && r.ok) {
+      statoAccount = await r.json();
+      document.getElementById("nome-utente").textContent = statoAccount.username || "";
+      impostaSaluto(statoAccount.username);
+      if (statoAccount.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
+      try {
+        const rp = await pPrefs;
+        if (rp && rp.ok) {
+          const prefs = (await rp.json()).preferenze;
+          impostaSaluto(statoAccount.username, prefs.nome_preferito);
+          impostaAvatarGlobale(prefs.foto_profilo);
+        }
+      } catch {
+        /* preferenze non disponibili: va bene usare solo il nome utente */
+      }
+      if (statoAccount.deve_cambiare_password) {
+        inputNuovaPassword.value = "";
+        nuovaPasswordErrore.hidden = true;
+        overlayNuovaPassword.hidden = false;
+      }
+    }
+  } catch {
+    /* whoami non disponibile: si continua comunque, senza le funzioni legate all'account */
+  }
+
+  // Dice a markdown.js se mostrare "Esegui" sui blocchi di codice Python: solo se il
+  // controllo del PC è davvero acceso ora (stesse regole di app/pc.py sul server).
+  try {
+    const rPc = await pPc;
+    window.JACK_PC_ATTIVO = rPc && rPc.ok && (await rPc.json()).disponibile === true;
+  } catch {
+    window.JACK_PC_ATTIVO = false;
+  }
+
+  await pConv;
+  await apriLaPrimaDisponibile();
+})();
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+}

@@ -47,8 +47,15 @@ def _valuta(nodo, profondita=0):
     if isinstance(nodo, ast.BinOp) and type(nodo.op) in _OPERATORI_BIN:
         a, b = _valuta(nodo.left, profondita + 1), _valuta(nodo.right, profondita + 1)
         if isinstance(nodo.op, ast.Pow):
-            if abs(b) > MAX_ESPONENTE or (isinstance(a, int) and abs(a) > 10**6 and abs(b) > 100):
+            if abs(b) > MAX_ESPONENTE:
                 raise ErroreCalcolo("potenza troppo grande")
+            # Stima le cifre del risultato PRIMA di calcolarlo: un conto come 99999**999 non
+            # supera le soglie precedenti ma produce un numero con migliaia di cifre, che poi
+            # va in errore solo al momento di scriverlo (Python limita le stringhe troppo lunghe).
+            if abs(a) > 1 and isinstance(b, (int, float)) and abs(b) > 1:
+                cifre_stimate = abs(b) * math.log10(abs(a))
+                if cifre_stimate > 1000:
+                    raise ErroreCalcolo("il risultato sarebbe un numero con troppe cifre da scrivere")
         return _OPERATORI_BIN[type(nodo.op)](a, b)
     if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name) and nodo.func.id.lower() in _FUNZIONI and not nodo.keywords:
         f = _FUNZIONI[nodo.func.id.lower()]
@@ -61,7 +68,9 @@ def _valuta(nodo, profondita=0):
 
 def calcola(espressione: str) -> str:
     testo = (espressione or "").strip().replace("^", "**").replace("×", "*").replace("÷", "/")
-    if not re.search(r"[A-Za-z]", testo):  # solo cifre: la virgola e' decimale (2,5); con funzioni separa gli argomenti
+    # La virgola e' decimale (2,5), tranne dentro min/max/round dove serve come separatore
+    # di argomenti (es. min(2,5) = minimo tra 2 e 5, non 2.5).
+    if not re.search(r"\b(min|max|round)\s*\(", testo, re.I):
         testo = re.sub(r"(?<=\d),(?=\d)", ".", testo)
     testo = re.sub(r"(\d+(?:\.\d+)?)\s*%(?!\s*[\d(])", r"(\1/100)", testo)  # "20%" = 0.2; "17 % 5" resta il resto
     if not testo or len(testo) > 300:
@@ -71,19 +80,21 @@ def calcola(espressione: str) -> str:
         if sum(1 for _ in ast.walk(albero)) > MAX_NODI:
             return "Espressione troppo complessa."
         r = _valuta(albero.body)
+        if isinstance(r, complex):
+            return "Il risultato non è un numero reale (es. radice o potenza non definita per numeri negativi)."
+        if isinstance(r, float):
+            if math.isnan(r) or math.isinf(r):
+                return "Il risultato non è un numero finito."
+            r = round(r, 12)
+            if r == int(r) and abs(r) < 1e15:
+                r = int(r)
+        return f"{espressione.strip()} = {r}"
     except ErroreCalcolo as exc:
         return f"Non posso calcolarla: {exc}."
     except ZeroDivisionError:
         return "Divisione per zero: non definita."
     except (ValueError, OverflowError, TypeError, SyntaxError, RecursionError):
         return "Espressione non valida o fuori dal dominio (es. radice di un numero negativo)."
-    if isinstance(r, float):
-        if math.isnan(r) or math.isinf(r):
-            return "Il risultato non è un numero finito."
-        r = round(r, 12)
-        if r == int(r) and abs(r) < 1e15:
-            r = int(r)
-    return f"{espressione.strip()} = {r}"
 
 
 # ------------------------------------------------------------------ data e ora
@@ -127,7 +138,10 @@ async def meteo(luogo: str, giorni: int = 3) -> str:
     luogo = (luogo or "").strip()
     if not luogo:
         return "Dimmi di quale città vuoi il meteo."
-    giorni = max(1, min(int(giorni or 3), 7))
+    try:
+        giorni = max(1, min(int(giorni or 3), 7))
+    except (TypeError, ValueError):
+        giorni = 3
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             g = await client.get(
@@ -170,3 +184,86 @@ async def meteo(luogo: str, giorni: int = 3) -> str:
         return "\n".join(righe)
     except (KeyError, TypeError, ValueError):
         return "Il servizio meteo ha risposto in un formato inatteso: riprova più tardi."
+
+
+# ------------------------------------------------------------------ prezzi finanziari (gratuiti, senza chiave)
+# Cripto: CoinGecko. Azioni/ETF: endpoint pubblico di Yahoo Finance. Cambi valuta: Frankfurter (tassi BCE).
+
+_INTESTAZIONE_BROWSER = {"User-Agent": "Mozilla/5.0"}
+
+
+async def _prezzo_cripto(simbolo: str) -> str:
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.get("https://api.coingecko.com/api/v3/search", params={"query": simbolo})
+        r.raise_for_status()
+        monete = r.json().get("coins") or []
+        if not monete:
+            return f"Non trovo la criptovaluta «{simbolo}»."
+        moneta = monete[0]
+        p = await client.get(
+            "https://api.coingecko.com/api/v3/simple/price",
+            params={"ids": moneta["id"], "vs_currencies": "usd,eur", "include_24hr_change": "true"},
+        )
+        p.raise_for_status()
+        dati = p.json().get(moneta["id"])
+    if not dati:
+        return f"Non trovo il prezzo di «{simbolo}»."
+    var = dati.get("usd_24h_change")
+    var_testo = f", variazione 24h {var:+.2f}%" if var is not None else ""
+    return (
+        f"{moneta.get('name', simbolo)} ({moneta.get('symbol', '').upper()}): "
+        f"${dati['usd']:,.2f} / €{dati['eur']:,.2f}{var_testo}. Dati in tempo reale (fonte: CoinGecko)."
+    )
+
+
+async def _prezzo_azione(simbolo: str) -> str:
+    s = simbolo.strip().upper()
+    async with httpx.AsyncClient(timeout=15, headers=_INTESTAZIONE_BROWSER) as client:
+        r = await client.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{s}")
+        if r.status_code == 404:
+            return f"Non trovo il titolo «{simbolo}»: prova con il ticker esatto, eventualmente con il mercato (es. AAPL, ENI.MI, VWCE.DE)."
+        r.raise_for_status()
+        risultati = (r.json().get("chart") or {}).get("result") or []
+    if not risultati:
+        return f"Non trovo il titolo «{simbolo}»: prova con il ticker esatto, eventualmente con il mercato (es. AAPL, ENI.MI, VWCE.DE)."
+    meta = risultati[0].get("meta") or {}
+    prezzo = meta.get("regularMarketPrice")
+    if prezzo is None:
+        return f"Non trovo il prezzo di «{simbolo}»."
+    valuta = meta.get("currency", "")
+    variazione = meta.get("regularMarketChangePercent")
+    var_testo = f", variazione {variazione:+.2f}%" if variazione is not None else ""
+    nome_mercato = meta.get("fullExchangeName", "")
+    return (
+        f"{meta.get('symbol', simbolo)} ({nome_mercato}): {prezzo:,.2f} {valuta}{var_testo}. "
+        f"Dati in tempo reale (fonte: Yahoo Finance)."
+    )
+
+
+async def _prezzo_cambio(simbolo: str) -> str:
+    parti = [p for p in re.split(r"[/\-\s]+", simbolo.strip().upper()) if p]
+    da = parti[0] if parti else "USD"
+    a = parti[1] if len(parti) > 1 else "EUR"
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.get("https://api.frankfurter.dev/v1/latest", params={"base": da, "symbols": a})
+        r.raise_for_status()
+        d = r.json()
+    tasso = (d.get("rates") or {}).get(a)
+    if tasso is None:
+        return f"Non trovo il cambio {da}/{a}: controlla i codici valuta (es. USD, EUR, GBP, JPY)."
+    return f"1 {da} = {tasso} {a} (dati del {d.get('date')}, fonte: Banca Centrale Europea via Frankfurter)."
+
+
+async def prezzo_finanziario(tipo: str, simbolo: str) -> str:
+    tipo = (tipo or "").strip().lower()
+    simbolo = (simbolo or "").strip()
+    if not simbolo:
+        return "Dimmi di quale azione, criptovaluta o cambio valuta vuoi il prezzo."
+    try:
+        if tipo in ("cripto", "crypto", "criptovaluta"):
+            return await _prezzo_cripto(simbolo)
+        if tipo in ("cambio", "valuta", "forex"):
+            return await _prezzo_cambio(simbolo)
+        return await _prezzo_azione(simbolo)
+    except (httpx.HTTPError, ValueError, KeyError, IndexError):
+        return "Il servizio dei prezzi finanziari non risponde in questo momento: riprova tra poco."

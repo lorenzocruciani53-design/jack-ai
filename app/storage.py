@@ -146,16 +146,21 @@ class _BackendMemoria:
         return [{"role": m["role"], "content": m["content"]} for m in msgs]
 
     def tutti_messaggi(self, conv_id: str) -> list[dict]:
-        return [{"role": m["role"], "content": m["content"]} for m in self._messaggi.get(conv_id, [])]
+        return [
+            {"role": m["role"], "content": m["content"], **({"extra": m["extra"]} if m.get("extra") else {})}
+            for m in self._messaggi.get(conv_id, [])
+        ]
 
     def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
         """Elimina il messaggio in posizione da_indice e tutti quelli successivi."""
         if conv_id in self._messaggi:
             del self._messaggi[conv_id][max(0, da_indice):]
 
-    def salva_messaggio(self, conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
+    def salva_messaggio(
+        self, conv_id: str, role: str, content: str, durata_secondi: float | None = None, extra: dict | None = None
+    ) -> None:
         self._messaggi.setdefault(conv_id, []).append(
-            {"role": role, "content": content, "created_at": _ora(), "durata_secondi": durata_secondi}
+            {"role": role, "content": content, "created_at": _ora(), "durata_secondi": durata_secondi, "extra": extra}
         )
         if conv_id in self._conversazioni:
             self._conversazioni[conv_id]["updated_at"] = _ora()
@@ -330,13 +335,16 @@ class _BackendSupabase:
     def tutti_messaggi(self, conv_id: str) -> list[dict]:
         resp = (
             self.client.table("messages")
-            .select("role, content")
+            .select("role, content, extra")
             .eq("conversation_id", conv_id)
             .order("created_at")
             .order("id")
             .execute()
         )
-        return [{"role": r["role"], "content": r["content"]} for r in (resp.data or [])]
+        return [
+            {"role": r["role"], "content": r["content"], **({"extra": r["extra"]} if r.get("extra") else {})}
+            for r in (resp.data or [])
+        ]
 
     def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
         resp = (
@@ -351,10 +359,14 @@ class _BackendSupabase:
         if ids:
             self.client.table("messages").delete().in_("id", ids).execute()
 
-    def salva_messaggio(self, conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
+    def salva_messaggio(
+        self, conv_id: str, role: str, content: str, durata_secondi: float | None = None, extra: dict | None = None
+    ) -> None:
         riga = {"conversation_id": conv_id, "role": role, "content": content}
         if durata_secondi is not None:
             riga["durata_secondi"] = durata_secondi
+        if extra:
+            riga["extra"] = extra
         self.client.table("messages").insert(riga).execute()
         self.client.table("conversations").update({"updated_at": _ora()}).eq("id", conv_id).execute()
 
@@ -509,8 +521,10 @@ def tronca_messaggi(conv_id: str, da_indice: int) -> None:
     _ottieni_backend().tronca_messaggi(conv_id, da_indice)
 
 
-def salva_messaggio(conv_id: str, role: str, content: str, durata_secondi: float | None = None) -> None:
-    _ottieni_backend().salva_messaggio(conv_id, role, content, durata_secondi=durata_secondi)
+def salva_messaggio(
+    conv_id: str, role: str, content: str, durata_secondi: float | None = None, extra: dict | None = None
+) -> None:
+    _ottieni_backend().salva_messaggio(conv_id, role, content, durata_secondi=durata_secondi, extra=extra)
 
 
 def conta_messaggi_oggi(username: str) -> int:

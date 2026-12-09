@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Jack</title>
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="manifest" href="/static/manifest.json" />
+<link rel="icon" href="/static/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
+<meta name="theme-color" content="#f7f4ee" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<script src="/static/aspetto.js"></script>
+</head>
+<body class="login-body">
+  <form class="login-box" method="post" action="/login">
+    <h1>Jack</h1>
+    <p class="sottotitolo">Accedi</p>
+    <!--ERRORE-->
+    <input type="text" name="username" placeholder="Utente" autocomplete="username" required />
+    <input type="password" name="password" placeholder="Password" autocomplete="current-password" required />
+    <button type="submit">Entra</button>
+    <a href="/password-dimenticata" class="link-password-dimenticata">Password dimenticata?</a>
+  </form>
+</body>
+</html>

@@ -29,3 +29,34 @@ self.addEventListener("fetch", (event) => {
     fetch(event.request).catch(() => caches.match(event.request))
   );
 });
+
+// Notifica push di un promemoria (vedi app/push.py): arriva anche se Jack non è aperto.
+self.addEventListener("push", (event) => {
+  let dati = { titolo: "Jack", corpo: "", url: "/chat" };
+  try {
+    dati = { ...dati, ...event.data.json() };
+  } catch {
+    /* notifica senza un corpo JSON valido: va bene il testo predefinito */
+  }
+  event.waitUntil(
+    self.registration.showNotification(dati.titolo, {
+      body: dati.corpo,
+      icon: "/static/icons/icon-192.png",
+      data: { url: dati.url },
+    })
+  );
+});
+
+// Al tap sulla notifica, apre (o porta davanti) una finestra di Jack già aperta.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || "/chat";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window" }).then((lista) => {
+      for (const client of lista) {
+        if (client.url.includes(url) && "focus" in client) return client.focus();
+      }
+      return self.clients.openWindow(url);
+    })
+  );
+});

@@ -39,7 +39,7 @@ PATTERN_FILE_PROTETTI = (".env", ".env.*", "id_rsa*", "id_ed25519*", "*.pem", "*
 CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "$recycle.bin"}
 
 # Strumenti che modificano qualcosa o lanciano programmi: con "rischiose" chiedono conferma.
-STRUMENTI_RISCHIOSI = {"pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma"}
+STRUMENTI_RISCHIOSI = {"pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice"}
 STRUMENTI_SOLO_LETTURA = {"pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser"}
 MODI_CONFERMA = ("rischiose", "sempre", "mai")
 
@@ -90,31 +90,42 @@ def normalizza_cartella(testo: str) -> str:
         return ""
     if p == Path(p.anchor) or p == _casa().resolve():  # radice del disco o l'intera cartella utente
         return ""
-    if _e_protetto(p):
+    if _e_protetto(p):  # mai la cartella di Jack per una cartella scelta a mano nelle impostazioni
         return ""
     return str(p)
 
 
-def cartelle_effettive(scelte: list[str] | None) -> list[Path]:
+def cartelle_effettive(scelte: list[str] | None, includi_cartella_jack: bool = False) -> list[Path]:
     elenco = scelte or cartelle_predefinite()
     out: list[Path] = []
     for c in elenco:
         n = normalizza_cartella(c)
         if n and Path(n) not in out:
             out.append(Path(n))
+    if includi_cartella_jack:
+        radice = RADICE_JACK.resolve()
+        if radice not in out:
+            out.append(radice)
     return out
 
 
-def _e_protetto(p: Path) -> bool:
+def _e_protetto(p: Path, cartelle: list[Path] | None = None) -> bool:
+    """cartelle: le cartelle consentite attuali. La cartella di Jack è protetta per
+    default; l'unico modo di sbloccarla è che sia stata messa lì esplicitamente da
+    cartelle_effettive(includi_cartella_jack=True) (impostazione a parte, solo
+    sviluppatore) - non basta scriverla a mano come cartella consentita normale."""
     try:
         p = p.resolve()
     except (OSError, RuntimeError):
         return True
-    try:
-        p.relative_to(RADICE_JACK.resolve())
-        return True
-    except ValueError:
-        pass
+    radice_jack = RADICE_JACK.resolve()
+    sbloccata = any(c.resolve() == radice_jack for c in (cartelle or []))
+    if not sbloccata:
+        try:
+            p.relative_to(radice_jack)
+            return True
+        except ValueError:
+            pass
     if any(parte.lower() in NOMI_CARTELLE_PROTETTE for parte in p.parts):
         return True
     if IN_WINDOWS:
@@ -157,7 +168,7 @@ def risolvi(percorso: str, cartelle: list[Path], deve_esistere: bool = True) -> 
         reale = p.resolve()
     except (OSError, RuntimeError):
         raise PCError("Percorso non valido.")
-    if _e_protetto(reale):
+    if _e_protetto(reale, cartelle):
         raise PCError("Quel percorso è protetto (cartella di Jack, credenziali o di sistema): non lo tocco.")
     if not any(_dentro(reale, c) for c in cartelle):
         elenco = ", ".join(str(c) for c in cartelle)
@@ -326,9 +337,16 @@ def cerca_file(nome: str, cartella: str | None, cartelle: list[Path]) -> tuple[s
     trovati: list[tuple[float, Path]] = []
     visitate = 0
     inizio = time.monotonic()
+    limite_raggiunto = False
     for radice in radici:
+        if limite_raggiunto:
+            break
         for corrente, dirs, files in os.walk(radice):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in CARTELLE_DA_SALTARE and not _e_protetto(Path(corrente) / d)]
+            dirs[:] = [
+                d for d in dirs
+                if not d.startswith(".") and d.lower() not in CARTELLE_DA_SALTARE
+                and not _e_protetto(Path(corrente) / d, cartelle)
+            ]
             for f in files + dirs:
                 visitate += 1
                 if nome in f.lower() and not _nome_protetto(f):
@@ -338,6 +356,7 @@ def cerca_file(nome: str, cartella: str | None, cartelle: list[Path]) -> tuple[s
                     except OSError:
                         pass
             if visitate > 60000 or time.monotonic() - inizio > 6:
+                limite_raggiunto = True
                 break
     trovati.sort(key=lambda x: x[0], reverse=True)
     if not trovati:
@@ -532,8 +551,18 @@ def apri_url(url: str | None, cerca: str | None, browser: str | None, profilo: s
 # Cartelle/file con il programma predefinito e programmi per nome
 # ---------------------------------------------------------------------------
 
+_ESTENSIONI_ESEGUIBILI = {".exe", ".bat", ".cmd", ".com", ".scr", ".msi", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".jar"}
+
+
 def apri_percorso(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
     p = risolvi(percorso, cartelle)
+    if p.is_file() and p.suffix.lower() in _ESTENSIONI_ESEGUIBILI:
+        # "Aprire" un .exe/.bat/... col programma predefinito significa MANDARLO IN ESECUZIONE
+        # (os.startfile lo avvia), non visualizzarlo: niente di diverso da un comando libero.
+        raise PCError(
+            f"'{p.name}' è un programma/script: aprirlo lo eseguirebbe. Non lo faccio da qui "
+            "(nessun comando libero). Per avviare un programma installato usa pc_avvia_programma."
+        )
     _apri_con_sistema(str(p))
     return f"Aperto {p}.", f"Aperto {p.name or p}"
 
@@ -638,6 +667,13 @@ TOOLS_PC = [
        ["percorso", "cerca", "sostituisci"]),
     _f("pc_scrivi_file", "Crea un file di testo o ne sostituisce TUTTO il contenuto (con copia di sicurezza). Per cambiare solo una parte usa pc_modifica_file.",
        {"percorso": {"type": "string"}, "contenuto": {"type": "string"}}, ["percorso", "contenuto"]),
+    _f("pc_esegui_codice",
+       "Esegue davvero del codice Python (processo separato, cartella temporanea, max 60 secondi) e ritorna "
+       "l'output (stdout/stderr) e il codice di uscita. Usalo per TESTARE codice che hai scritto prima di darlo "
+       "per buono: eseguilo, leggi l'errore se c'è, correggi il codice e rilancialo, finché non funziona o finché "
+       "ha senso riprovare. Non è un sandbox isolato (stessi permessi del processo di Jack sul PC vero): solo per "
+       "codice di cui ci si fida, non per codice di provenienza sconosciuta.",
+       {"codice": {"type": "string", "description": "codice Python completo da eseguire"}}, ["codice"]),
 ]
 NOMI_STRUMENTI_PC = {t["function"]["name"] for t in TOOLS_PC}
 
@@ -649,7 +685,23 @@ file usa prima pc_cerca_file; prima di modificare un file leggilo con pc_leggi_f
 usa pc_elenca_browser per vedere i profili. Dopo una modifica rileggi il file per verificare e riassumi in poche righe
 cosa hai fatto (e dove sta la copia di sicurezza). Se uno strumento dà errore, spiega il motivo reale e proponi la
 soluzione (es. aggiungere una cartella nelle impostazioni); non inventare mai di aver fatto qualcosa che non hai fatto.
-Puoi agire solo nelle cartelle consentite e non puoi eseguire comandi liberi, né toccare chiavi, credenziali o la cartella di Jack."""
+Quando scrivi del codice Python e ha senso verificarlo (non per una riga banale), usa pc_esegui_codice per lanciarlo
+davvero: leggi l'output e l'eventuale errore, correggi il codice e rilancialo finché non funziona, proprio come
+farebbe un programmatore che testa il proprio script, prima di consegnare la risposta finale. Non fermarti al primo
+errore se puoi capirlo e risolverlo da solo.
+Puoi agire solo nelle cartelle consentite e non puoi eseguire comandi liberi, né toccare chiavi o credenziali. Di
+default non puoi toccare la cartella di Jack stessa (questo sito/app): lo puoi fare solo se l'utente ha acceso
+apposta "Lascia che Jack modifichi anche il proprio codice" nelle impostazioni."""
+
+PROMPT_CARTELLA_JACK_SBLOCCATA = """
+
+L'utente ha acceso "Lascia che Jack modifichi anche il proprio codice": ora puoi leggere e modificare anche i file
+della cartella di Jack stessa (il codice di questo sito/app), con gli stessi strumenti pc_* e le stesse copie di
+sicurezza automatiche. È un'operazione delicata: prima di modificare un file di Jack, leggilo con pc_leggi_file e
+ragiona bene su cosa cambia; dopo la modifica rileggilo per controllare che sia coerente. Restano protetti comunque
+.git, .env e le credenziali: non ci puoi arrivare in nessun caso. Ricorda all'utente che, a differenza di come
+lavora un assistente di programmazione con revisione, qui la modifica si applica subito, senza che nessuno la
+controlli prima - quindi sii prudente e onesto se un cambiamento è rischioso o incerto."""
 
 
 def descrivi_azione(nome: str, a: dict) -> str:
@@ -670,6 +722,8 @@ def descrivi_azione(nome: str, a: dict) -> str:
         return f"Scrivere il file «{corto(a.get('percorso'), 120)}» ({len(str(a.get('contenuto') or ''))} caratteri)"
     if nome == "pc_modifica_file":
         return f"Modificare «{corto(a.get('percorso'), 120)}»: sostituire «{corto(a.get('cerca'), 90)}» con «{corto(a.get('sostituisci'), 90)}»"
+    if nome == "pc_esegui_codice":
+        return f"Eseguire del codice Python ({len(str(a.get('codice') or ''))} caratteri)"
     return f"Eseguire {nome}"
 
 
@@ -679,8 +733,12 @@ def pre_controllo(nome: str, a: dict, cartelle: list[Path]) -> str | None:
     try:
         if nome in ("pc_scrivi_file",):
             risolvi(a.get("percorso", ""), cartelle, deve_esistere=False)
-        elif nome in ("pc_modifica_file", "pc_apri_percorso"):
+        elif nome == "pc_modifica_file":
             risolvi(a.get("percorso", ""), cartelle)
+        elif nome == "pc_apri_percorso":
+            p = risolvi(a.get("percorso", ""), cartelle)
+            if p.is_file() and p.suffix.lower() in _ESTENSIONI_ESEGUIBILI:
+                raise PCError(f"'{p.name}' è un programma/script: aprirlo lo eseguirebbe. Usa pc_avvia_programma per avviare un programma installato.")
         elif nome == "pc_apri_url":
             if a.get("url"):
                 _url_sicuro(a["url"])
@@ -718,6 +776,12 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return modifica_file(a.get("percorso", ""), str(a.get("cerca", "")), str(a.get("sostituisci", "")), bool(a.get("tutte")), cartelle)
         if nome == "pc_scrivi_file":
             return scrivi_file(a.get("percorso", ""), str(a.get("contenuto", "")), cartelle)
+        if nome == "pc_esegui_codice":
+            r = esegui_python(str(a.get("codice", "")), timeout=60)
+            testo = f"Codice di uscita: {r['codice_uscita']}.\nOutput:\n{r['stdout'] or '(vuoto)'}"
+            if r["stderr"]:
+                testo += f"\nErrore:\n{r['stderr']}"
+            return testo, "Eseguito codice Python"
     except PCError as e:
         return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
     except OSError as e:

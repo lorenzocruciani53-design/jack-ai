@@ -37,6 +37,8 @@
     renderNotifiche();
     renderApp();
     caricaTel();
+    caricaPush();
+    caricaSchermo();
     $("btn-gestisci-pin").textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
   }
   function chiudi() {
@@ -243,7 +245,10 @@
         resolve(canvas.toDataURL("image/jpeg", 0.85));
         URL.revokeObjectURL(img.src);
       };
-      img.onerror = reject;
+      img.onerror = () => {
+        URL.revokeObjectURL(img.src);
+        reject();
+      };
       img.src = URL.createObjectURL(file);
     });
   }
@@ -554,6 +559,112 @@
     await caricaTel();
   });
 
+  // Controllo remoto del PC (video in diretta dal telefono, solo app installata sul PC)
+  async function caricaSchermo() {
+    const r = await api("/api/schermo/stato");
+    if (!r.ok) return;
+    const stato = await r.json();
+    $("schermo-blocco").hidden = !stato.disponibile;
+    $("schermo-nota").textContent = stato.disponibile ? "Disponibile su questo computer." : "Non disponibile qui. " + (stato.motivo || "");
+    if (!stato.disponibile) return;
+    $("pref-schermo-remoto").checked = !!stato.attivo;
+    const linkNota = $("schermo-link-nota"), qr = $("schermo-qr");
+    if (stato.attivo && !stato.telefono_attivo) {
+      linkNota.hidden = false;
+      linkNota.textContent = 'Accendi anche "Usa Jack dal telefono" qui sopra (e riapri Jack) per potertici collegare.';
+      qr.hidden = true;
+    } else if (stato.attivo && stato.qr) {
+      linkNota.hidden = false;
+      linkNota.textContent = "Sul telefono (stessa Wi-Fi), accedi a Jack e apri /schermo-remoto, oppure inquadra il codice:";
+      qr.innerHTML = stato.qr;
+      qr.hidden = false;
+    } else {
+      linkNota.hidden = true;
+      qr.hidden = true;
+    }
+  }
+  $("pref-schermo-remoto").addEventListener("change", async (e) => {
+    const r = await api("/api/schermo/imposta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attivo: e.target.checked }) });
+    if (!r.ok) { e.target.checked = !e.target.checked; avviso(await erroreDa(r)); }
+    await caricaSchermo();
+  });
+
+  // Promemoria/notifiche push (disponibili su qualsiasi dispositivo col browser aperto almeno una volta)
+  function base64UrlABuffer(base64Url) {
+    const padding = "=".repeat((4 - (base64Url.length % 4)) % 4);
+    const base64 = (base64Url + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    const buffer = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) buffer[i] = raw.charCodeAt(i);
+    return buffer;
+  }
+  async function caricaPush() {
+    const disponibile = "serviceWorker" in navigator && "PushManager" in window;
+    $("push-blocco").hidden = !disponibile;
+    if (!disponibile) {
+      $("push-nota").textContent = "Il tuo browser non supporta le notifiche push.";
+      return;
+    }
+    const r = await api("/api/push/stato");
+    const stato = r.ok ? await r.json() : { disponibile: false };
+    if (!stato.disponibile) {
+      $("push-blocco").hidden = true;
+      $("push-nota").textContent = "Non ancora configurate su questo server.";
+      return;
+    }
+    $("push-nota").textContent = "Puoi avere promemoria anche quando Jack è chiuso.";
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      $("pref-notifiche-push").checked = !!sub && Notification.permission === "granted";
+    } catch {
+      $("pref-notifiche-push").checked = false;
+    }
+  }
+  $("pref-notifiche-push").addEventListener("change", async (e) => {
+    const checkbox = e.target;
+    if (checkbox.checked) {
+      try {
+        const permesso = await Notification.requestPermission();
+        if (permesso !== "granted") {
+          checkbox.checked = false;
+          avviso("Permesso negato: puoi cambiarlo nelle impostazioni del browser.");
+          return;
+        }
+        const r = await api("/api/push/stato");
+        const stato = await r.json();
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlABuffer(stato.chiave_pubblica),
+        });
+        await api("/api/push/sottoscrivi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sub.toJSON()),
+        });
+      } catch (err) {
+        checkbox.checked = false;
+        avviso("Non sono riuscito ad attivare le notifiche: " + (err?.message || err));
+      }
+    } else {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await api("/api/push/annulla", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+          });
+          await sub.unsubscribe();
+        }
+      } catch {
+        /* se non riesce a disiscriversi dal lato browser, va bene: la prossima notifica fallirà e verrà rimossa da sola */
+      }
+    }
+  });
+
   // Controllo del computer (solo app installata sul PC, account sviluppatore)
   let statoPc = null;
   const NOTE_CONFERMA = {
@@ -575,6 +686,7 @@
       : "Non disponibile qui. " + (statoPc.motivo || "");
     if (!statoPc.disponibile || !prefs) return;
     $("pref-controllo_pc").checked = !!prefs.controllo_pc;
+    $("pref-jack_modifica_se_stesso").checked = !!prefs.jack_modifica_se_stesso;
     mostraSegmenti("pref-pc_conferma", prefs.pc_conferma);
     $("pc-conferma-nota").textContent = NOTE_CONFERMA[prefs.pc_conferma] || "";
     $("pc-cartelle-nota").textContent = statoPc.cartelle_predefinite
@@ -622,6 +734,11 @@
   }
   $("pref-controllo_pc").addEventListener("change", async (e) => {
     const errore = await salvaPref({ controllo_pc: e.target.checked });
+    if (errore) avviso(errore);
+    renderPc();
+  });
+  $("pref-jack_modifica_se_stesso").addEventListener("change", async (e) => {
+    const errore = await salvaPref({ jack_modifica_se_stesso: e.target.checked });
     if (errore) avviso(errore);
     renderPc();
   });

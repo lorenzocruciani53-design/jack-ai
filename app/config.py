@@ -70,3 +70,10 @@ VIDEO_NUM_FRAME = int(os.environ.get("VIDEO_NUM_FRAME", "1"))
 POLLINATIONS_VIDEO_MODEL = os.environ.get("POLLINATIONS_VIDEO_MODEL", "")
 POLLINATIONS_VIDEO_URL = os.environ.get("POLLINATIONS_VIDEO_URL", "https://gen.pollinations.ai/video/")
 VIDEO_DURATA_SECONDI = int(os.environ.get("VIDEO_DURATA_SECONDI", "5"))
+
+# Notifiche push per i promemoria (standard Web Push/VAPID): coppia di chiavi
+# autofirmata generata da Jack stesso, non legata a nessun account esterno. Senza
+# queste due, i promemoria si salvano comunque ma non arriva nessuna notifica.
+VAPID_PRIVATE_KEY_PEM = os.environ.get("VAPID_PRIVATE_KEY_PEM", "").replace("\\n", "\n")
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_CONTACT_EMAIL = os.environ.get("VAPID_CONTACT_EMAIL", "")

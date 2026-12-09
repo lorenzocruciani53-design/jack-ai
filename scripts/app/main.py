@@ -1,0 +1,1517 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import secrets
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import (
+    ai_router, attachments, auth, condivisioni, config, email_sender, media, memoria, pc,
+    preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "static"
+
+app = FastAPI(title="Jack")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.middleware("http")
+async def _intestazioni_sicurezza(request: Request, call_next):
+    risposta = await call_next(request)
+    risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
+    risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    risposta.headers.setdefault("Referrer-Policy", "same-origin")
+    # Su https (Render, tunnel) i cookie di accesso viaggiano solo su connessioni cifrate.
+    if request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https":
+        risposta.raw_headers = [
+            (k, v + b"; Secure" if k.lower() == b"set-cookie" and b"secure" not in v.lower() else v)
+            for k, v in risposta.raw_headers
+        ]
+    return risposta
+
+
+@app.on_event("startup")
+def _semina_sviluppatori() -> None:
+    """Crea i 2 account sviluppatori nel database se non esistono già (prima volta
+    che l'app parte). Da quel momento in poi il database ha l'ultima parola: queste
+    variabili d'ambiente servono solo come punto di partenza/recupero."""
+    users.semina_sviluppatore(config.ADMIN1_USERNAME, config.ADMIN1_PASSWORD_HASH)
+    users.semina_sviluppatore(config.ADMIN2_USERNAME, config.ADMIN2_PASSWORD_HASH)
+
+
+_INTERVALLO_PROMEMORIA_SECONDI = 60
+
+
+async def _ciclo_promemoria() -> None:
+    """Gira per tutta la vita del server: ogni minuto guarda se qualche promemoria e'
+    scaduto e manda la notifica push a chi l'ha attivata. Non blocca mai le richieste
+    normali (e' un task separato); un errore qui non deve mai far cadere il server."""
+    while True:
+        try:
+            for p in promemoria.scaduti():
+                push.manda(p["username"], "Jack", p["testo"], url="/chat")
+                promemoria.segna_notificato(p["id"])
+        except Exception:
+            pass  # un giro andato male non deve fermare i successivi
+        await asyncio.sleep(_INTERVALLO_PROMEMORIA_SECONDI)
+
+
+@app.on_event("startup")
+async def _avvia_ciclo_promemoria() -> None:
+    asyncio.create_task(_ciclo_promemoria())
+
+
+# Azioni di gestione account decise da Jack in chat, in attesa che lo sviluppatore
+# riconfermi la sua password (vedi /api/chat e /api/conferma-azione). In memoria:
+# vivono al massimo 10 minuti, va bene perdere il resto a un riavvio del server.
+_AZIONI_IN_SOSPESO: dict[str, dict] = {}
+_AZIONE_TTL_MINUTI = 10
+
+
+def _pulisci_azioni_scadute() -> None:
+    adesso = datetime.now(timezone.utc)
+    scadute = [t for t, a in _AZIONI_IN_SOSPESO.items() if a["scade"] <= adesso]
+    for t in scadute:
+        _AZIONI_IN_SOSPESO.pop(t, None)
+
+
+# Azioni sul PC in attesa di conferma dell'utente (riquadro "Consenti / Non ora" in chat).
+# Contengono lo stato del ragionamento di Jack: si riprende da li' dopo la risposta.
+_PC_IN_SOSPESO: dict[str, dict] = {}
+_PC_TTL_MINUTI = 15
+_LOCALI = {"127.0.0.1", "::1", "localhost"}
+
+
+def _indirizzo_client(request: Request) -> str:
+    """Indirizzo di chi chiama, per il blocco dei tentativi di login. X-Forwarded-For lo scrive
+    chi sta davanti a Jack (Render, tunnel) aggiungendo in fondo l'indirizzo vero: conta l'ultimo
+    valore, perche' i precedenti li puo' inventare chi chiama. Sul PC, se chi chiama non e' il
+    PC stesso (telefono in Wi-Fi) nessun proxy e' davanti: l'intestazione si ignora."""
+    peer = request.client.host if request.client else "?"
+    if config.DATI_LOCALI and peer not in _LOCALI:
+        return peer
+    inoltrato = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+    return inoltrato or peer
+
+
+_HOST_LOCALI = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def _nome_host(request: Request) -> str:
+    """Il nome usato per raggiungere il server (intestazione Host), senza la porta."""
+    h = request.headers.get("host", "").strip().lower()
+    if h.startswith("["):
+        return h.split("]")[0] + "]"
+    return h.rsplit(":", 1)[0] if ":" in h else h
+_INTESTAZIONI_PROXY = ("x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded", "cf-connecting-ip", "cf-ray")
+
+
+def _pc_disponibile(request: Request, user: str | None) -> tuple[bool, str]:
+    """Il controllo del PC esiste solo se: uso locale sul PC dell'utente, richiesta fatta dalla
+    finestra locale (non dal telefono o da altri computer in rete), account sviluppatore."""
+    if not config.DATI_LOCALI:
+        return False, "Il controllo del PC funziona solo nell'app installata sul tuo computer."
+    host = request.client.host if request.client else ""
+    nome_host = _nome_host(request)
+    # Oltre all'indirizzo di chi chiama, conta il nome con cui e' stato raggiunto il server: un
+    # tunnel (internet) o un altro computer in rete non usano mai 127.0.0.1/localhost.
+    if host not in _LOCALI or nome_host not in _HOST_LOCALI or any(h in request.headers for h in _INTESTAZIONI_PROXY):
+        return False, "Il controllo del PC si può usare solo dalla finestra di Jack sul computer stesso."
+    if not user or auth.get_current_role(request) != "sviluppatore":
+        return False, "Il controllo del PC è riservato agli account sviluppatore."
+    return True, ""
+
+
+def _pc_attivo(request: Request, user: str | None) -> bool:
+    ok, _ = _pc_disponibile(request, user)
+    return ok and bool(user) and preferenze.ottieni(user)["controllo_pc"]
+
+
+def _pulisci_pc_scaduti() -> None:
+    adesso = datetime.now(timezone.utc)
+    for t in [t for t, a in _PC_IN_SOSPESO.items() if a["scade"] <= adesso]:
+        _PC_IN_SOSPESO.pop(t, None)
+
+
+def _registra_pausa_pc(esito: dict, user: str, conv_id: str, msg_utente: str, e_primo: bool) -> dict:
+    _pulisci_pc_scaduti()
+    pid = secrets.token_urlsafe(16)
+    pausa = esito["pausa_pc"]
+    _PC_IN_SOSPESO[pid] = {
+        "stato": esito["stato"], "user": user, "conv_id": conv_id, "msg_utente": msg_utente,
+        "e_primo": e_primo, "scade": datetime.now(timezone.utc) + timedelta(minutes=_PC_TTL_MINUTI),
+    }
+    return {"conversation_id": conv_id, "reply": "", "pc_conferma": {
+        "id": pid, "descrizione": pausa["descrizione"], "strumento": pausa["strumento"],
+        "azioni_fatte": esito.get("azioni_pc", []),
+    }}
+
+
+def _descrizione_azione(tool: str, argomenti: dict) -> str:
+    username = argomenti.get("username", "")
+    return {
+        "crea_account_utente": f"Creare l'account '{username}'?",
+        "blocca_account_utente": f"Bloccare l'account '{username}'?",
+        "sblocca_account_utente": f"Sbloccare l'account '{username}'?",
+        "elimina_account_utente": f"Eliminare definitivamente l'account '{username}'?",
+        "imposta_limite_utente": f"Cambiare il limite di messaggi di '{username}'?",
+    }.get(tool, "Confermi l'azione?")
+
+
+def _require_user(request: Request) -> str | None:
+    return auth.get_current_user(request)
+
+
+def _require_sviluppatore(request: Request) -> str | None:
+    user = auth.get_current_user(request)
+    if user and auth.get_current_role(request) == "sviluppatore":
+        return user
+    return None
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    if _require_user(request):
+        return RedirectResponse("/chat")
+    return FileResponse(STATIC / "login.html")
+
+
+@app.post("/login")
+async def login_submit(request: Request, username: str = Form(...), password: str = Form(...)):
+    ip = _indirizzo_client(request)
+    attesa = auth.secondi_di_blocco(ip, username)
+    if attesa:
+        return HTMLResponse(
+            (STATIC / "login.html").read_text(encoding="utf-8").replace(
+                "<!--ERRORE-->", f'<p class="errore">Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti.</p>'
+            ),
+            status_code=429,
+        )
+    try:
+        ruolo = auth.verifica_login(username, password)
+    except auth.LoginError as exc:
+        auth.registra_fallimento(ip, username)
+        return HTMLResponse(
+            (STATIC / "login.html").read_text(encoding="utf-8").replace(
+                "<!--ERRORE-->", f'<p class="errore">{exc}</p>'
+            ),
+            status_code=401,
+        )
+    auth.azzera_fallimenti(ip, username)
+    token = auth.create_session_token(username, ruolo)
+    resp = RedirectResponse("/chat", status_code=303)
+    resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/invito/{token}")
+def apri_invito(token: str):
+    username = users.consuma_invito(token)
+    if not username:
+        return HTMLResponse(
+            (STATIC / "login.html")
+            .read_text(encoding="utf-8")
+            .replace("<!--ERRORE-->", '<p class="errore">Link di invito non valido o scaduto.</p>'),
+            status_code=404,
+        )
+    sess_token = auth.create_session_token(username, "utente")
+    resp = RedirectResponse("/chat", status_code=303)
+    resp.set_cookie(auth.COOKIE_NAME, sess_token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/logout")
+def logout():
+    resp = RedirectResponse("/", status_code=303)
+    resp.delete_cookie(auth.COOKIE_NAME)
+    return resp
+
+
+@app.get("/chat", response_class=HTMLResponse)
+def chat_page(request: Request):
+    user = _require_user(request)
+    if not user:
+        return RedirectResponse("/")
+    return FileResponse(STATIC / "chat.html")
+
+
+@app.get("/schermo-remoto", response_class=HTMLResponse)
+def pagina_schermo_remoto(request: Request):
+    user = _require_user(request)
+    if not user or auth.get_current_role(request) != "sviluppatore":
+        return RedirectResponse("/")
+    return FileResponse(STATIC / "schermo-remoto.html")
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request):
+    if not _require_sviluppatore(request):
+        return RedirectResponse("/chat")
+    return FileResponse(STATIC / "admin.html")
+
+
+def _target_e_sviluppatore(username: str) -> bool:
+    utente = users.ottieni_utente(username)
+    return bool(utente and users.e_sviluppatore(utente))
+
+
+@app.get("/api/admin/utenti")
+def api_admin_lista_utenti(request: Request):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    return {"utenti": users.elenca_utenti()}
+
+
+@app.post("/api/admin/utenti/{username}/blocca")
+async def api_admin_blocca(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non puoi bloccare un account sviluppatore"}, status_code=403)
+    body = await request.json() if await request.body() else {}
+    durata_ore = body.get("durata_ore") or 0
+    fino = datetime.now(timezone.utc) + timedelta(hours=int(durata_ore)) if durata_ore else None
+    if not users.blocca_utente(username, fino):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/admin/utenti/{username}/sblocca")
+def api_admin_sblocca(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if not users.sblocca_utente(username):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/admin/utenti/{username}/invito")
+def api_admin_nuovo_invito(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non applicabile a un account sviluppatore"}, status_code=403)
+    token = users.genera_invito(username)
+    if not token:
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"link": f"{config.SITE_URL}/invito/{token}"}
+
+
+@app.patch("/api/admin/utenti/{username}")
+async def api_admin_limite(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non puoi limitare un account sviluppatore"}, status_code=403)
+    body = await request.json()
+    limite = body.get("limite_messaggi_giorno")
+    limite = None if not limite else int(limite)
+    if not users.imposta_limite(username, limite):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.delete("/api/admin/utenti/{username}")
+def api_admin_elimina(request: Request, username: str):
+    if not _require_sviluppatore(request):
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    if _target_e_sviluppatore(username):
+        return JSONResponse({"error": "non puoi eliminare un account sviluppatore"}, status_code=403)
+    if not users.elimina_utente(username):
+        return JSONResponse({"error": "utente non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/imposta-password")
+async def api_imposta_password(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    password = (body.get("password") or "").strip()
+    if len(password) < 4:
+        return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
+    # Senza password attuale e' ammesso solo per la scelta obbligatoria della prima volta
+    # (password provvisoria): per cambiarla dopo c'e' /api/cambia-password.
+    if not (users.ottieni_utente(user) or {}).get("deve_cambiare_password"):
+        return JSONResponse({"error": "Per cambiare la password serve quella attuale."}, status_code=403)
+    users.imposta_password(user, password)
+    return {"ok": True}
+
+
+def _controlla_password(user: str, password: str) -> JSONResponse | None:
+    """None se la password e' giusta; altrimenti la risposta d'errore (con pausa dopo 5 errori)."""
+    chiave = f"pw:{user}"
+    attesa = _pin_in_pausa(chiave)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+    if not users.verifica_password(user, password or ""):
+        _pin_errato(chiave)
+        return JSONResponse({"error": "Password errata."}, status_code=401)
+    _TENTATIVI_PIN.pop(chiave, None)
+    return None
+
+
+@app.post("/api/cambia-password")
+async def api_cambia_password(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    nuova = (body.get("nuova") or "").strip()
+    if len(nuova) < 4:
+        return JSONResponse({"error": "La nuova password è troppo corta (minimo 4 caratteri)."}, status_code=400)
+    errore = _controlla_password(user, body.get("attuale") or "")
+    if errore:
+        return errore
+    users.imposta_password(user, nuova)
+    return {"ok": True}
+
+
+# --- Preferenze, memoria e dati personali (Impostazioni) -----------------------------
+
+@app.get("/api/preferenze")
+def api_preferenze(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"preferenze": preferenze.ottieni(user), "predefinite": preferenze.PREDEFINITE}
+
+
+@app.patch("/api/preferenze")
+async def api_aggiorna_preferenze(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    nuove, errore = preferenze.imposta(user, body)
+    if errore:
+        return JSONResponse({"error": errore}, status_code=400)
+    return {"preferenze": nuove}
+
+
+@app.get("/api/memoria")
+def api_memoria(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"fatti": [{"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")} for f in memoria.elenca_fatti(user)]}
+
+
+@app.delete("/api/memoria/{fatto_id}")
+def api_elimina_fatto(request: Request, fatto_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not memoria.elimina_fatto(user, fatto_id):
+        return JSONResponse({"error": "informazione non trovata"}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/memoria/cancella-tutto")
+async def api_cancella_memoria(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    errore = _controlla_password(user, body.get("password") or "")
+    if errore:
+        return errore
+    return {"eliminate": memoria.elimina_tutti(user)}
+
+
+@app.get("/api/esporta")
+def api_esporta(request: Request):
+    """Scarica tutti i dati dell'utente in un file JSON. Le chat protette dal PIN
+    entrano solo se il PIN e' stato inserito."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    profilo = users.ottieni_utente(user) or {}
+    chat, escluse = [], 0
+    for c in storage.elenca_conversazioni(user):
+        if c["id"] in protette and not sbloccato:
+            escluse += 1
+            continue
+        chat.append({
+            "titolo": c["title"], "progetto": c.get("project_id"), "fissata": bool(c.get("pinned")),
+            "messaggi": [{"ruolo": m["role"], "testo": m["content"]} for m in storage.tutti_messaggi(c["id"])],
+        })
+    progetti = [
+        {"id": p["id"], "nome": p["name"], "istruzioni": p.get("instructions", "")}
+        for p in storage.elenca_progetti(user) if not (p.get("locked") and not sbloccato)
+    ]
+    dati = {
+        "esportato_il": datetime.now(timezone.utc).isoformat(),
+        "account": {"utente": user, "email": profilo.get("email")},
+        "preferenze": preferenze.ottieni(user),
+        "memoria": [f["testo"] for f in memoria.elenca_fatti(user)],
+        "progetti": progetti,
+        "conversazioni": chat,
+        "conversazioni_protette_escluse": escluse,
+    }
+    return JSONResponse(dati, headers={"Content-Disposition": 'attachment; filename="jack-i-miei-dati.json"'})
+
+
+@app.post("/api/cancella-chat")
+async def api_cancella_chat(request: Request):
+    """Elimina tutte le chat dell'utente (non i progetti). Chiede la password. Le chat
+    protette dal PIN si eliminano solo se sbloccate."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    errore = _controlla_password(user, body.get("password") or "")
+    if errore:
+        return errore
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    eliminate = saltate = 0
+    for c in storage.elenca_conversazioni(user):
+        if c["id"] in protette and not sbloccato:
+            saltate += 1
+            continue
+        storage.elimina_conversazione(user, c["id"])
+        eliminate += 1
+    return {"eliminate": eliminate, "saltate": saltate}
+
+
+@app.post("/api/mia-email")
+async def api_mia_email(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    email = (body.get("email") or "").strip()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return JSONResponse({"error": "indirizzo email non valido"}, status_code=400)
+    users.imposta_email(user, email)
+    return {"ok": True}
+
+
+@app.get("/password-dimenticata", response_class=HTMLResponse)
+def pagina_password_dimenticata():
+    return FileResponse(STATIC / "password-dimenticata.html")
+
+
+@app.post("/api/password-dimenticata")
+async def api_password_dimenticata(request: Request):
+    body = await request.json()
+    email = (body.get("email") or "").strip()
+    messaggio_generico = "Se l'indirizzo è collegato a un account, riceverai un'email con le istruzioni."
+    utente = users.trova_da_email(email) if email else None
+    if utente:
+        token = users.genera_reset(utente["username"])
+        link = f"{config.SITE_URL}/reset-password/{token}"
+        try:
+            await email_sender.invia_email_reset(email, link)
+        except email_sender.EmailError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=503)
+    return {"ok": True, "messaggio": messaggio_generico}
+
+
+@app.get("/reset-password/{token}", response_class=HTMLResponse)
+def pagina_reset_password(token: str):
+    return FileResponse(STATIC / "reset-password.html")
+
+
+@app.post("/api/reset-password")
+async def api_reset_password(request: Request):
+    body = await request.json()
+    token = body.get("token", "")
+    password = (body.get("password") or "").strip()
+    if len(password) < 4:
+        return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
+    username = users.consuma_reset(token)
+    if not username:
+        return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)
+    users.imposta_password(username, password)
+    utente = users.ottieni_utente(username)
+    sess_token = auth.create_session_token(username, utente["ruolo"])
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(auth.COOKIE_NAME, sess_token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/media/{nome}")
+def serve_media(request: Request, nome: str):
+    # I media generati (immagini/video creati da Jack) sono accessibili solo da
+    # chi è loggato: non sono URL pubblici.
+    if not _require_user(request):
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    risultato = media.ottieni_media(nome)
+    if not risultato:
+        return JSONResponse({"error": "media non trovato"}, status_code=404)
+    content_type, dati = risultato
+    return Response(content=dati, media_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/mio-utilizzo")
+def api_mio_utilizzo(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    profilo = users.ottieni_utente(user) or {}
+    return {
+        "secondi_oggi": storage.tempo_utilizzo_oggi(user),
+        "messaggi_oggi": storage.conta_messaggi_oggi(user),
+        "limite_messaggi_giorno": profilo.get("limite_messaggi_giorno"),
+        "email": profilo.get("email"),
+    }
+
+
+@app.post("/api/conferma-azione")
+async def api_conferma_azione(request: Request):
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    body = await request.json()
+    azione_id = body.get("id", "")
+    password = body.get("password", "")
+
+    _pulisci_azioni_scadute()
+    azione = _AZIONI_IN_SOSPESO.get(azione_id)
+    if not azione or azione["creato_da"] != user:
+        return JSONResponse({"error": "azione non trovata o scaduta: chiedi di nuovo a Jack"}, status_code=404)
+
+    ip = _indirizzo_client(request)
+    attesa = auth.secondi_di_blocco(ip, user)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+    if not auth.verifica_password_sviluppatore(user, password):
+        auth.registra_fallimento(ip, user)
+        return JSONResponse({"error": "password errata"}, status_code=401)
+    auth.azzera_fallimenti(ip, user)
+
+    _AZIONI_IN_SOSPESO.pop(azione_id, None)
+    risultato = await ai_router.esegui_azione_admin(azione["tool"], azione["argomenti"], creato_da=user)
+    storage.salva_messaggio(azione["conv_id"], "assistant", risultato)
+    return {"reply": risultato, "conversation_id": azione["conv_id"]}
+
+
+@app.post("/api/pc/conferma")
+async def api_pc_conferma(request: Request):
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    body = await request.json()
+    _pulisci_pc_scaduti()
+    rec = _PC_IN_SOSPESO.pop(str(body.get("id", "")), None)
+    if not rec or rec["user"] != user:
+        return JSONResponse({"error": "richiesta scaduta o già gestita: chiedi di nuovo a Jack"}, status_code=404)
+    consenti = body.get("consenti") is True
+    if consenti and not _pc_attivo(request, user):
+        return JSONResponse({"error": "Il controllo del PC non è più attivo."}, status_code=403)
+    conv_id = rec["conv_id"]
+    try:
+        esito = await ai_router.riprendi_pc(rec["stato"], consenti)
+    except ai_router.AIRouterError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+    if esito.get("pausa_pc"):
+        return _registra_pausa_pc(esito, user, conv_id, rec["msg_utente"], rec["e_primo"])
+    reply = esito["reply"]
+    storage.salva_messaggio(conv_id, "assistant", reply)
+    risposta = {"reply": reply, "conversation_id": conv_id}
+    if rec["e_primo"]:
+        scambio = [{"role": "user", "content": rec["msg_utente"]}, {"role": "assistant", "content": reply}]
+        titolo = await _genera_e_salva_titolo(conv_id, scambio)
+        if titolo:
+            risposta["title"] = titolo
+    return risposta
+
+
+@app.get("/api/telefono/stato")
+def api_telefono_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not config.DATI_LOCALI:
+        return {"disponibile": False, "motivo": "Disponibile nell'app installata sul tuo computer."}
+    host = request.client.host if request.client else ""
+    if host not in _LOCALI or any(h in request.headers for h in _INTESTAZIONI_PROXY):
+        return {"disponibile": False, "motivo": "Questa impostazione si cambia dal computer su cui gira Jack."}
+    url = telefono.indirizzo()
+    risposta = {"disponibile": True, "richiesto": telefono.richiesto(), "attivo": telefono.attivo_ora(), "url": url}
+    if url and telefono.attivo_ora():
+        risposta["qr"] = telefono.qr_svg(url)
+    return risposta
+
+
+@app.post("/api/telefono/imposta")
+async def api_telefono_imposta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:  # stesse regole del controllo del PC: solo dalla finestra locale e da uno sviluppatore
+        return JSONResponse({"error": motivo}, status_code=403)
+    try:
+        dati = await request.json()
+    except Exception:  # noqa: BLE001
+        dati = {}
+    telefono.imposta(bool(dati.get("attivo")))
+    return {"ok": True, "richiesto": telefono.richiesto(), "attivo": telefono.attivo_ora()}
+
+
+# --- Controllo remoto del PC in tempo reale (video + click/testo dal telefono) -----
+# L'accensione/spegnimento (come "Jack sul telefono") si fa solo dalla finestra sul PC
+# stesso: _pc_disponibile lo garantisce. Il collegamento vero e proprio (sotto, websocket)
+# arriva invece DAL telefono sulla rete di casa: lì il controllo è sviluppatore+rete locale+
+# interruttore acceso, non "richiesta fatta da localhost" (il telefono non lo è mai).
+
+@app.get("/api/schermo/stato")
+def api_schermo_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return {"disponibile": False, "motivo": motivo}
+    prefs = preferenze.ottieni(user)
+    risposta = {
+        "disponibile": schermo_remoto.disponibile(),
+        "motivo": "" if schermo_remoto.disponibile() else "Mancano dei componenti sul server (mss/pyautogui): reinstalla le dipendenze.",
+        "attivo": bool(prefs.get("controllo_remoto_video")),
+        "telefono_attivo": telefono.attivo_ora(),
+    }
+    url_base = telefono.indirizzo()
+    if risposta["attivo"] and risposta["telefono_attivo"] and url_base:
+        risposta["qr"] = telefono.qr_svg(f"{url_base}/schermo-remoto")
+    return risposta
+
+
+@app.post("/api/schermo/imposta")
+async def api_schermo_imposta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return JSONResponse({"error": motivo}, status_code=403)
+    try:
+        dati = await request.json()
+    except Exception:  # noqa: BLE001
+        dati = {}
+    _, errore = preferenze.imposta(user, {"controllo_remoto_video": bool(dati.get("attivo"))})
+    if errore:
+        return JSONResponse({"error": errore}, status_code=400)
+    return {"ok": True}
+
+
+def _schermo_ws_autorizzato(websocket: WebSocket) -> str | None:
+    """None se il collegamento non è autorizzato (sessione, ruolo, rete locale attiva,
+    interruttore acceso): stessa idea di _pc_disponibile ma per chi si collega DAL
+    telefono (mai da 127.0.0.1), quindi niente controllo sull'indirizzo del chiamante -
+    conta solo che Jack sia configurato per ascoltare sulla rete di casa."""
+    if not config.DATI_LOCALI or not telefono.attivo_ora():
+        return None
+    sessione = auth.read_session(websocket.cookies.get(auth.COOKIE_NAME, ""))
+    if not sessione or sessione.get("r") != "sviluppatore":
+        return None
+    user = sessione.get("u")
+    if not user or not preferenze.ottieni(user).get("controllo_remoto_video"):
+        return None
+    if not schermo_remoto.disponibile():
+        return None
+    return user
+
+
+@app.websocket("/ws/schermo")
+async def ws_schermo(websocket: WebSocket):
+    user = _schermo_ws_autorizzato(websocket)
+    if not user:
+        await websocket.close(code=4403)
+        return
+    await websocket.accept()
+
+    async def manda_fotogrammi():
+        while True:
+            frame = await asyncio.to_thread(schermo_remoto.cattura_frame)
+            await websocket.send_bytes(frame)
+            await asyncio.sleep(0.12)  # ~8 fotogrammi al secondo: fluido, non eccessivo sulla Wi-Fi
+
+    async def ricevi_comandi():
+        while True:
+            dato = await websocket.receive_json()
+            schermo_remoto.segna_attivita(user)
+            tipo = dato.get("tipo")
+            try:
+                if tipo == "muovi":
+                    schermo_remoto.muovi(float(dato["x"]), float(dato["y"]))
+                elif tipo == "click":
+                    schermo_remoto.click(float(dato["x"]), float(dato["y"]), dato.get("tasto", "sinistro"), bool(dato.get("doppio")))
+                elif tipo == "scorri":
+                    schermo_remoto.scorri(float(dato["x"]), float(dato["y"]), int(dato.get("delta", 0)))
+                elif tipo == "testo":
+                    schermo_remoto.scrivi(str(dato.get("valore", "")))
+                elif tipo == "tasto":
+                    schermo_remoto.tasto(str(dato.get("nome", "")))
+            except (KeyError, ValueError, TypeError):
+                pass  # comando malformato: lo ignora, non vale la pena chiudere il collegamento
+
+    try:
+        invio = asyncio.create_task(manda_fotogrammi())
+        ricezione = asyncio.create_task(ricevi_comandi())
+        fatto, in_corso = await asyncio.wait({invio, ricezione}, return_when=asyncio.FIRST_COMPLETED)
+        for t in in_corso:
+            t.cancel()
+        for t in fatto:
+            t.exception()  # consuma un'eventuale eccezione (es. disconnessione) senza farla propagare
+    except WebSocketDisconnect:
+        pass
+
+
+# --- Notifiche push (promemoria) --------------------------------------------
+
+@app.get("/api/push/stato")
+def api_push_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"disponibile": push.disponibile(), "chiave_pubblica": push.chiave_pubblica() if push.disponibile() else ""}
+
+
+@app.post("/api/push/sottoscrivi")
+async def api_push_sottoscrivi(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        dati = await request.json()
+        chiavi = dati["keys"]
+        endpoint, p256dh, auth = dati["endpoint"], chiavi["p256dh"], chiavi["auth"]
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
+    push.sottoscrivi(user, endpoint, p256dh, auth)
+    return {"ok": True}
+
+
+@app.post("/api/push/annulla")
+async def api_push_annulla(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        dati = await request.json()
+        endpoint = dati["endpoint"]
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    push.annulla_sottoscrizione(endpoint)
+    return {"ok": True}
+
+
+@app.get("/api/pc/stato")
+def api_pc_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    risposta: dict = {"disponibile": ok, "motivo": motivo}
+    if ok:
+        prefs_pc = preferenze.ottieni(user)
+        scelte = prefs_pc["cartelle_pc"]
+        includi_jack = _target_e_sviluppatore(user) and bool(prefs_pc.get("jack_modifica_se_stesso"))
+        risposta["cartelle"] = [str(c) for c in pc.cartelle_effettive(scelte, includi_cartella_jack=includi_jack)]
+        risposta["cartelle_predefinite"] = not scelte
+        risposta["browser"] = [
+            {"id": b["id"], "nome": b["nome"], "profili": [{"nome": p["nome"], "email": p["email"]} for p in b["profili"]]}
+            for b in pc.browser_disponibili()
+        ]
+    return risposta
+
+
+@app.post("/api/pc/esegui-codice")
+async def api_pc_esegui_codice(request: Request, codice: str = Form(...), linguaggio: str = Form("python")):
+    """Esegue un blocco di codice (pulsante "Esegui" sotto un blocco di codice in chat).
+    Stesse regole del resto del controllo del PC: solo sviluppatore, solo dalla finestra
+    locale, solo se il controllo del PC e' acceso. Per ora solo Python. Il limite di tempo
+    e' piu' alto di prima (60s): qui c'e' solo lo sviluppatore sul proprio PC, non serve
+    essere cosi' stretti come se fosse un servizio aperto a chiunque."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return JSONResponse({"error": motivo}, status_code=403)
+    if linguaggio.strip().lower() not in ("python", "py"):
+        return JSONResponse({"error": "Per ora posso eseguire solo codice Python."}, status_code=400)
+    return await asyncio.to_thread(pc.esegui_python, codice, 60)
+
+
+_CODICE_SCEGLI_CARTELLA = (
+    "import tkinter as tk\nfrom tkinter import filedialog\n"
+    "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+    "print(filedialog.askdirectory(title='Scegli una cartella per Jack', mustexist=True) or '')"
+)
+
+
+@app.post("/api/pc/scegli-cartella")
+async def api_pc_scegli_cartella(request: Request):
+    """Apre sul PC la finestra di Windows per scegliere una cartella (si usa solo in locale)."""
+    user = _require_sviluppatore(request)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return JSONResponse({"error": motivo}, status_code=403)
+
+    def _finestra() -> str:
+        r = subprocess.run([sys.executable, "-c", _CODICE_SCEGLI_CARTELLA], capture_output=True, text=True, timeout=180)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.strip()[-200:] or "finestra non disponibile")
+        return r.stdout.strip()
+
+    try:
+        scelto = await asyncio.to_thread(_finestra)
+    except Exception:
+        return JSONResponse({"error": "Non riesco ad aprire la finestra di scelta: scrivi il percorso a mano."}, status_code=501)
+    return {"percorso": scelto}
+
+
+@app.get("/api/cerca")
+def api_cerca(request: Request, q: str = ""):
+    """Cerca nel testo dei messaggi dell'utente (mai nelle chat protette da PIN)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    q = q.strip()[:100]
+    if len(q) < 2:
+        return {"risultati": []}
+    visti: set[str] = set()
+    risultati = []
+    for r in storage.cerca_messaggi(user, q, limit=40):
+        if r["conversation_id"] in visti:
+            continue
+        visti.add(r["conversation_id"])
+        testo = " ".join(r["estratto"].split())
+        i = testo.lower().find(q.lower())
+        inizio = max(0, i - 40) if i >= 0 else 0
+        estratto = ("…" if inizio else "") + testo[inizio:inizio + 140]
+        risultati.append({"id": r["conversation_id"], "titolo": r["titolo"] or "Chat", "estratto": estratto})
+        if len(risultati) >= 15:
+            break
+    return {"risultati": risultati}
+
+
+@app.get("/api/whoami")
+def api_whoami(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    profilo = users.ottieni_utente(user) or {}
+    return {
+        "username": user,
+        "ruolo": auth.get_current_role(request),
+        "deve_cambiare_password": profilo.get("deve_cambiare_password", False),
+        "email": profilo.get("email"),
+    }
+
+
+@app.get("/api/conversations")
+def api_list_conversations(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    progetti_raw = storage.elenca_progetti(user)
+    convs = []
+    for c in storage.elenca_conversazioni(user):
+        protetta = c["id"] in protette
+        nascosta = protetta and not sbloccato
+        convs.append({**c, "protetta": protetta, "nascosta": nascosta, "title": "" if nascosta else c["title"]})
+    progetti = []
+    for p in progetti_raw:
+        nascosto = bool(p.get("locked")) and not sbloccato
+        progetti.append({
+            "id": p["id"], "name": "" if nascosto else p["name"],
+            "instructions": "" if nascosto else p.get("instructions", ""),
+            "pinned": bool(p.get("pinned")), "locked": bool(p.get("locked")), "nascosto": nascosto,
+        })
+    return {
+        "conversations": convs,
+        "projects": progetti,
+        "pin_impostato": users.ha_pin(user),
+        "sbloccato": sbloccato,
+        "memoria_persistente": storage.is_persistente() or config.DATI_LOCALI,
+    }
+
+
+def _bloccata_e_chiusa(request: Request, user: str, conv_id: str) -> bool:
+    """True se la chat è protetta col PIN e questo browser non l'ha sbloccata."""
+    return storage.conversazione_bloccata(user, conv_id) and not auth.pin_sbloccato(request, user)
+
+
+_ERRORE_PIN = {"error": "Chat o progetto bloccato: inserisci il PIN per aprirlo.", "bloccata": True}
+
+
+@app.post("/api/conversations")
+async def api_create_conversation(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    project_id = (body or {}).get("project_id") or None
+    if project_id:
+        p = storage.ottieni_progetto(user, project_id)
+        if not p:
+            return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+        if p.get("locked") and not auth.pin_sbloccato(request, user):
+            return JSONResponse(_ERRORE_PIN, status_code=423)
+    conv = storage.crea_conversazione(user, project_id)
+    return {"id": conv["id"], "title": conv["title"], "project_id": project_id}
+
+
+@app.get("/api/conversations/{conv_id}/messages")
+def api_conversation_messages(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if _bloccata_e_chiusa(request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    return {"messages": storage.tutti_messaggi(conv_id)}
+
+
+@app.get("/api/conversations/{conv_id}/condividi")
+def api_condividi_stato(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    token = condivisioni.token_esistente(user, conv_id)
+    return {"condivisa": bool(token), "token": token}
+
+
+@app.post("/api/conversations/{conv_id}/condividi")
+def api_condividi_crea(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    conv = storage.ottieni_conversazione(user, conv_id)
+    if not conv:
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if conv.get("locked"):
+        return JSONResponse({"error": "Una chat bloccata col PIN non si può condividere: togli prima il blocco."}, status_code=400)
+    token = condivisioni.crea(user, conv_id)
+    return {"token": token, "url": f"{config.SITE_URL}/condivisi/{token}"}
+
+
+@app.delete("/api/conversations/{conv_id}/condividi")
+def api_condividi_revoca(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    condivisioni.revoca(user, conv_id)
+    return {"ok": True}
+
+
+@app.get("/api/condivisi/{token}")
+def api_condivisi_pubblico(token: str):
+    """Nessuna autenticazione: chiunque col link vede i messaggi, come ChatGPT/Claude
+    con i loro link di condivisione. Una chat bloccata col PIN non è mai visibile qui,
+    anche se era stata condivisa prima di essere bloccata."""
+    voce = condivisioni.voce_di(token)
+    if not voce:
+        return JSONResponse({"error": "Link non valido o non più attivo."}, status_code=404)
+    conv = storage.ottieni_conversazione(voce["username"], voce["conv_id"])
+    if not conv or conv.get("locked"):
+        return JSONResponse({"error": "Link non valido o non più attivo."}, status_code=404)
+    return {
+        "titolo": conv.get("title") or "Conversazione condivisa",
+        "messaggi": [{"role": m["role"], "content": m["content"]} for m in storage.tutti_messaggi(voce["conv_id"])],
+    }
+
+
+@app.get("/condivisi/{token}")
+def pagina_condivisa(token: str):
+    if not condivisioni.conv_id_di(token):
+        return HTMLResponse("<h1>Link non valido o non più attivo.</h1>", status_code=404)
+    return FileResponse(Path(__file__).resolve().parent.parent / "static" / "condiviso.html")
+
+
+@app.patch("/api/conversations/{conv_id}")
+async def api_update_conversation(request: Request, conv_id: str):
+    """Rinomina, fissa, sposta in un progetto o blocca col PIN (i campi presenti)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if _bloccata_e_chiusa(request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    body = await request.json()
+    campi: dict = {}
+    if "pinned" in body:
+        campi["pinned"] = bool(body["pinned"])
+    if "locked" in body:
+        if body["locked"] and not users.ha_pin(user):
+            return JSONResponse({"error": "Imposta prima un PIN nelle impostazioni."}, status_code=400)
+        campi["locked"] = bool(body["locked"])
+    if "project_id" in body:
+        campi["project_id"] = body["project_id"] or None
+    if "title" in body:
+        titolo = (body.get("title") or "").strip()
+        if not titolo:
+            return JSONResponse({"error": "titolo vuoto"}, status_code=400)
+        if not storage.rinomina_conversazione(user, conv_id, titolo[:60]):
+            return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if campi and not storage.aggiorna_conversazione(user, conv_id, campi):
+        return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    return {"ok": True}
+
+
+@app.delete("/api/conversations/{conv_id}")
+def api_delete_conversation(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if _bloccata_e_chiusa(request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    storage.elimina_conversazione(user, conv_id)
+    return {"ok": True}
+
+
+# --- Progetti ---------------------------------------------------------------
+
+@app.post("/api/projects")
+async def api_create_project(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    nome = (body.get("name") or "").strip()
+    if not nome:
+        return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
+    p = storage.crea_progetto(user, nome[:60], (body.get("instructions") or "").strip()[:4000])
+    return {"id": p["id"], "name": p["name"]}
+
+
+@app.patch("/api/projects/{pid}")
+async def api_update_project(request: Request, pid: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    p = storage.ottieni_progetto(user, pid)
+    if not p:
+        return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    if p.get("locked") and not auth.pin_sbloccato(request, user):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    body = await request.json()
+    campi: dict = {}
+    if "name" in body:
+        nome = (body.get("name") or "").strip()
+        if not nome:
+            return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
+        campi["name"] = nome[:60]
+    if "instructions" in body:
+        campi["instructions"] = (body.get("instructions") or "").strip()[:4000]
+    if "pinned" in body:
+        campi["pinned"] = bool(body["pinned"])
+    if "locked" in body:
+        if body["locked"] and not users.ha_pin(user):
+            return JSONResponse({"error": "Imposta prima un PIN nelle impostazioni."}, status_code=400)
+        campi["locked"] = bool(body["locked"])
+    storage.aggiorna_progetto(user, pid, campi)
+    return {"ok": True}
+
+
+@app.delete("/api/projects/{pid}")
+def api_delete_project(request: Request, pid: str, chat: str = "sposta"):
+    """chat=sposta (predefinito): le chat del progetto tornano tra quelle normali;
+    chat=elimina: vengono eliminate insieme al progetto."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    p = storage.ottieni_progetto(user, pid)
+    if not p:
+        return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    if p.get("locked") and not auth.pin_sbloccato(request, user):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    storage.elimina_progetto(user, pid, elimina_chat=(chat == "elimina"))
+    return {"ok": True}
+
+
+# --- PIN ----------------------------------------------------------------------
+
+_TENTATIVI_PIN: dict[str, tuple[int, float]] = {}  # utente -> (errori, bloccato fino a)
+_MAX_TENTATIVI_PIN = 5
+_PAUSA_PIN_SECONDI = 300
+
+
+def _pin_in_pausa(user: str) -> int:
+    """Secondi che mancano prima di poter riprovare il PIN (0 = si può provare)."""
+    errori, fino = _TENTATIVI_PIN.get(user, (0, 0.0))
+    return max(0, int(fino - time.time())) if errori >= _MAX_TENTATIVI_PIN else 0
+
+
+def _pin_errato(user: str) -> None:
+    errori, fino = _TENTATIVI_PIN.get(user, (0, 0.0))
+    if errori >= _MAX_TENTATIVI_PIN and fino <= time.time():
+        errori = 0
+    errori += 1
+    _TENTATIVI_PIN[user] = (errori, time.time() + _PAUSA_PIN_SECONDI if errori >= _MAX_TENTATIVI_PIN else 0.0)
+
+
+def _pin_valido(pin: str) -> bool:
+    return pin.isdigit() and 4 <= len(pin) <= 8
+
+
+@app.post("/api/pin/imposta")
+async def api_pin_imposta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await request.json()
+    nuovo = str(body.get("pin") or "")
+    if not _pin_valido(nuovo):
+        return JSONResponse({"error": "Il PIN deve essere di 4-8 cifre."}, status_code=400)
+    if users.ha_pin(user):
+        attesa = _pin_in_pausa(user)
+        if attesa:
+            return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+        if not users.verifica_pin(user, str(body.get("attuale") or "")):
+            _pin_errato(user)
+            return JSONResponse({"error": "PIN attuale errato."}, status_code=401)
+        _TENTATIVI_PIN.pop(user, None)
+    users.imposta_pin(user, nuovo)
+    risposta = JSONResponse({"ok": True})
+    risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
+    return risposta
+
+
+@app.post("/api/pin/sblocca")
+async def api_pin_sblocca(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not users.ha_pin(user):
+        return JSONResponse({"error": "Nessun PIN impostato."}, status_code=400)
+    attesa = _pin_in_pausa(user)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+    body = await request.json()
+    if not users.verifica_pin(user, str(body.get("pin") or "")):
+        _pin_errato(user)
+        return JSONResponse({"error": "PIN errato."}, status_code=401)
+    _TENTATIVI_PIN.pop(user, None)
+    risposta = JSONResponse({"ok": True})
+    risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
+    return risposta
+
+
+@app.post("/api/pin/blocca")
+def api_pin_blocca(request: Request):
+    """Richiude subito tutto ciò che è protetto (senza aspettare la scadenza)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    risposta = JSONResponse({"ok": True})
+    risposta.delete_cookie(auth.PIN_COOKIE)
+    return risposta
+
+
+async def _genera_e_salva_titolo(conv_id: str, history_per_titolo: list[dict]) -> str:
+    titolo = await ai_router.genera_titolo(history_per_titolo)
+    storage.aggiorna_titolo_automatico(conv_id, titolo)
+    return titolo
+
+
+class _FileLetto:
+    """Copia in memoria di un allegato (la risposta in streaming vive piu' della richiesta)."""
+
+    def __init__(self, nome: str, tipo: str, dati: bytes):
+        self.filename, self.content_type, self._dati = nome, tipo, dati
+
+    async def read(self) -> bytes:
+        return self._dati
+
+
+def _sse(tipo: str, dato) -> bytes:
+    return f"data: {json.dumps({'t': tipo, 'd': dato}, ensure_ascii=False)}\n\n".encode("utf-8")
+
+
+@app.post("/api/chat")
+async def api_chat(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    conversation_id: str = Form(""),
+    message: str = Form(""),
+    project_id: str = Form(""),
+    tronca_da: str = Form(""),
+    stream: str = Form(""),
+    file: UploadFile | None = File(None),
+):
+    if not stream:
+        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, file, {})
+
+    # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
+    # identico a quello della modalita' normale. Se il browser chiude la connessione
+    # (pulsante Stop) la parte di risposta gia' scritta viene salvata.
+    if file is not None:
+        file = _FileLetto(file.filename or "", file.content_type or "", await file.read())
+    coda: asyncio.Queue = asyncio.Queue()
+    ctx: dict = {"parziale": []}
+    bt = BackgroundTasks()
+
+    def evento(tipo: str, dato: str = "") -> None:
+        if tipo == "testo":
+            ctx["parziale"].append(dato)
+        elif tipo == "reset":
+            ctx["parziale"].clear()
+        coda.put_nowait((tipo, dato))
+
+    async def lavoro():
+        ai_router._EVENTI.set(evento)
+        try:
+            esito = await _chat_core(request, bt, conversation_id, message, project_id, tronca_da, file, ctx)
+            if isinstance(esito, JSONResponse):
+                coda.put_nowait(("fine", {"status": esito.status_code, "corpo": json.loads(esito.body)}))
+            else:
+                coda.put_nowait(("fine", {"status": 200, "corpo": esito}))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            coda.put_nowait(("fine", {"status": 500, "corpo": {"error": f"Errore interno: {exc}"}}))
+
+    async def generatore():
+        task = asyncio.create_task(lavoro())
+        concluso = False
+        try:
+            while True:
+                try:
+                    tipo, dato = await asyncio.wait_for(coda.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield b": ping\n\n"
+                    continue
+                if tipo == "fine":
+                    concluso = True  # prima di inviare: se il browser si disconnette ora, niente e' da annullare
+                    try:
+                        yield _sse(tipo, dato)
+                    finally:
+                        await bt()
+                    return
+                yield _sse(tipo, dato)
+        finally:
+            if not concluso:
+                task.cancel()
+                _salva_interrotta(ctx)
+
+    return StreamingResponse(
+        generatore(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+def _salva_interrotta(ctx: dict) -> None:
+    """L'utente ha premuto Stop: conserva il suo messaggio e la parte di risposta gia' scritta."""
+    if not ctx.get("conv_id") or ctx.get("salvato"):
+        return
+    testo = "".join(ctx.get("parziale", [])).strip()
+    if not testo:
+        return
+    try:
+        if ctx.get("trunc") is not None:
+            storage.tronca_messaggi(ctx["conv_id"], ctx["trunc"])
+        storage.salva_messaggio(ctx["conv_id"], "user", ctx["testo_utente"])
+        storage.salva_messaggio(ctx["conv_id"], "assistant", testo + "\n\n_(risposta interrotta)_")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, file, ctx):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+
+    ruolo = auth.get_current_role(request)
+    e_sviluppatore = ruolo == "sviluppatore"
+
+    if ruolo == "utente":
+        profilo = users.ottieni_utente(user)
+        if not profilo or users.e_bloccato(profilo):
+            return JSONResponse({"error": "Il tuo account è bloccato."}, status_code=403)
+        limite = profilo.get("limite_messaggi_giorno")
+        if limite and storage.conta_messaggi_oggi(user) >= limite:
+            return JSONResponse(
+                {"error": f"Hai raggiunto il limite di {limite} messaggi di oggi. Riprova domani."},
+                status_code=429,
+            )
+
+    message = message.strip()
+    if not message and not file:
+        return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
+
+    if conversation_id:
+        if not storage.ottieni_conversazione(user, conversation_id):
+            return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+        if _bloccata_e_chiusa(request, user, conversation_id):
+            return JSONResponse(_ERRORE_PIN, status_code=423)
+        conv_id = conversation_id
+    else:
+        if project_id:
+            p = storage.ottieni_progetto(user, project_id)
+            if not p:
+                return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+            if p.get("locked") and not auth.pin_sbloccato(request, user):
+                return JSONResponse(_ERRORE_PIN, status_code=423)
+        conv_id = storage.crea_conversazione(user, project_id or None)["id"]
+
+    # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
+    istruzioni_progetto = ""
+    conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
+    if conv_dati.get("project_id"):
+        pr = storage.ottieni_progetto(user, conv_dati["project_id"])
+        istruzioni_progetto = (pr or {}).get("instructions", "") or ""
+
+    # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
+    # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
+    # eliminati, ma solo dopo che la nuova risposta è arrivata (se l'AI fallisce,
+    # la conversazione resta com'era).
+    indice_troncamento: int | None = None
+    if tronca_da.strip():
+        tutti = storage.tutti_messaggi(conv_id)
+        try:
+            indice_troncamento = int(tronca_da)
+        except ValueError:
+            return JSONResponse({"error": "posizione del messaggio non valida"}, status_code=400)
+        if not (0 <= indice_troncamento < len(tutti)) or tutti[indice_troncamento]["role"] != "user":
+            return JSONResponse({"error": "messaggio da modificare non trovato"}, status_code=400)
+        history = tutti[:indice_troncamento][-config.HISTORY_LIMIT:]
+    else:
+        history = storage.messaggi(conv_id)
+    e_primo_messaggio = len(history) == 0 and not indice_troncamento
+
+    image_data_url: str | None = None
+    video_frames: list[str] | None = None
+    video_transcript: str | None = None
+    testo_per_ai = message
+    nota_allegato = ""
+
+    if file is not None:
+        dati = await file.read()
+        if len(dati) > attachments.MAX_FILE_SIZE:
+            return JSONResponse({"error": "file troppo grande (max 20 MB)"}, status_code=400)
+        tipo = file.content_type or ""
+        try:
+            if tipo.startswith("image/"):
+                image_data_url = attachments.image_to_data_url(dati, tipo)
+                nota_allegato = f"[immagine allegata: {file.filename}] "
+            elif tipo.startswith("audio/"):
+                trascritto = await attachments.transcribe_audio(dati, file.filename or "audio")
+                testo_per_ai = f"{message}\n{trascritto}".strip()
+                nota_allegato = f"[vocale trascritto: {file.filename}] "
+            elif tipo == "application/pdf":
+                testo_pdf = attachments.extract_pdf_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_pdf}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo.startswith("text/"):
+                testo_file = dati.decode("utf-8", errors="ignore")
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_file[:12000]}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+                testo_doc = attachments.extract_docx_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+                testo_doc = attachments.extract_xlsx_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+                testo_doc = attachments.extract_pptx_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo.startswith("video/"):
+                analisi = await attachments.analizza_video(dati, file.filename or "video")
+                video_frames = analisi["frames"]
+                video_transcript = analisi["trascrizione"]
+                nota_allegato = f"[video allegato: {file.filename}] "
+            else:
+                testo_per_ai = f"{message}\n\n(L'utente ha allegato un file di tipo non riconosciuto: {file.filename})".strip()
+                nota_allegato = f"[file allegato: {file.filename}] "
+        except attachments.AttachmentError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
+    ai_router._evento("conv", conv_id)
+    inizio = time.perf_counter()
+    try:
+        esito = await ai_router.chat_completion(
+            history,
+            testo_per_ai,
+            image_data_url=image_data_url,
+            video_frames=video_frames,
+            video_transcript=video_transcript,
+            e_sviluppatore=e_sviluppatore,
+            username=user,
+            istruzioni_progetto=istruzioni_progetto,
+            pc_attivo=_pc_attivo(request, user),
+            conv_id_corrente=conv_id,
+        )
+    except ai_router.AIRouterError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+    durata = time.perf_counter() - inizio
+
+    ctx["salvato"] = True
+    if indice_troncamento is not None:
+        storage.tronca_messaggi(conv_id, indice_troncamento)
+    storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+    if esito.get("pausa_pc"):
+        return _registra_pausa_pc(esito, user, conv_id, messaggio_utente_salvato, e_primo_messaggio)
+    reply = esito["reply"]
+    extra = {"passi": esito.get("passi", []), "fonti": esito.get("fonti", [])} if esito.get("passi") or esito.get("fonti") else None
+    storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata, extra=extra)
+    ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
+
+    risposta = {"reply": reply, "conversation_id": conv_id}
+
+    if esito["azione_in_sospeso"]:
+        _pulisci_azioni_scadute()
+        azione_id = secrets.token_urlsafe(16)
+        tool = esito["azione_in_sospeso"]["tool"]
+        argomenti = esito["azione_in_sospeso"]["argomenti"]
+        _AZIONI_IN_SOSPESO[azione_id] = {
+            "tool": tool,
+            "argomenti": argomenti,
+            "creato_da": user,
+            "conv_id": conv_id,
+            "scade": datetime.now(timezone.utc) + timedelta(minutes=_AZIONE_TTL_MINUTI),
+        }
+        risposta["azione_in_sospeso"] = {"id": azione_id, "descrizione": _descrizione_azione(tool, argomenti)}
+        return risposta
+
+    titolo_aggiornato = None
+    scambio = [{"role": "user", "content": messaggio_utente_salvato}, {"role": "assistant", "content": reply}]
+    if e_primo_messaggio:
+        # Sul primo scambio generiamo il titolo subito, così appare immediatamente in barra laterale.
+        titolo_aggiornato = await _genera_e_salva_titolo(conv_id, scambio)
+    else:
+        # Sui messaggi successivi lo rigeneriamo in background (non deve rallentare la risposta);
+        # aggiorna_titolo_automatico non lo cambia se il nuovo titolo non è diverso da quello attuale.
+        background_tasks.add_task(_genera_e_salva_titolo, conv_id, history[-4:] + scambio)
+
+    if titolo_aggiornato:
+        risposta["title"] = titolo_aggiornato
+    return risposta

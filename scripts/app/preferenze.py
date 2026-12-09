@@ -1,0 +1,194 @@
+"""Preferenze dell'utente che cambiano il comportamento di Jack (le "funzioni" attive,
+i siti che puo' leggere, lo stile delle risposte). Sono legate all'account, quindi
+valgono su ogni dispositivo. L'aspetto grafico invece sta nel browser (aspetto.js).
+
+Stesso schema a doppio backend delle altre tabelle: Supabase se configurato, altrimenti
+memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
+"""
+from __future__ import annotations
+
+import re
+
+from . import config, pc, persistenza_locale
+
+PREDEFINITE: dict = {
+    "ricerca_web": True,        # Jack puo' cercare su Internet
+    "leggi_link": True,         # Jack puo' aprire e leggere i link che gli dai
+    "immagini_video": True,     # Jack puo' generare immagini e video
+    "memoria": True,            # Jack ricorda fatti su di te tra una chat e l'altra
+    "cerca_chat": True,         # Jack puo' cercare nelle tue chat passate
+    "siti_consentiti": [],      # se non vuoto, Jack legge i link solo di questi siti
+    "stile_risposte": "equilibrato",  # breve | equilibrato | dettagliato
+    "istruzioni_personali": "",  # "come vuoi che ti risponda": testo libero aggiunto alle istruzioni di Jack
+    "nome_completo": "",        # il tuo nome, solo per l'intestazione dell'account (Jack non lo usa per parlarti)
+    "nome_preferito": "",       # come vuoi che Jack ti chiami in chat (se vuoto, usa il nome utente)
+    "foto_profilo": "",         # foto del profilo, come immagine data-URL (jpeg/png/webp), vuota se non impostata
+    "controllo_pc": False,      # Jack puo' agire su questo computer (solo uso locale, solo sviluppatori)
+    "pc_conferma": "rischiose", # quando chiedere conferma: rischiose | sempre | mai
+    "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
+    "jack_modifica_se_stesso": False,  # Jack puo' leggere/modificare anche la propria cartella di codice (rischioso, solo sviluppatore)
+    "controllo_remoto_video": False,  # video live dello schermo + click/testo dal telefono (rischioso, solo sviluppatore, rete locale)
+}
+STILI = ("breve", "equilibrato", "dettagliato")
+MAX_ISTRUZIONI = 1500
+MAX_NOME = 80
+MAX_NOME_PREFERITO = 40
+MAX_FOTO_PROFILO = 300_000  # ~300 KB: basta per un'anteprima piccola, niente upload pesanti
+_RE_FOTO_PROFILO = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,")
+_BOOLEANE = (
+    "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "controllo_pc",
+    "jack_modifica_se_stesso", "controllo_remoto_video",
+)
+_RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
+
+
+def normalizza_dominio(testo: str) -> str:
+    """'https://www.Esempio.it/pagina' -> 'esempio.it'. Stringa vuota se non e' un sito valido."""
+    t = (testo or "").strip().lower()
+    t = re.sub(r"^[a-z]+://", "", t)
+    t = t.split("/")[0].split("?")[0].split("#")[0].split(":")[0]
+    if t.startswith("www."):
+        t = t[4:]
+    return t if _RE_DOMINIO.match(t) else ""
+
+
+def valida(parziale: dict) -> tuple[dict, str | None]:
+    """Tiene solo i campi noti e validi. Ritorna (campi_puliti, errore)."""
+    puliti: dict = {}
+    for chiave in _BOOLEANE:
+        if chiave in parziale:
+            if not isinstance(parziale[chiave], bool):
+                return {}, f"Valore non valido per {chiave}."
+            puliti[chiave] = parziale[chiave]
+    if "stile_risposte" in parziale:
+        if parziale["stile_risposte"] not in STILI:
+            return {}, "Stile delle risposte non valido."
+        puliti["stile_risposte"] = parziale["stile_risposte"]
+    if "istruzioni_personali" in parziale:
+        t = parziale["istruzioni_personali"]
+        if not isinstance(t, str) or len(t) > MAX_ISTRUZIONI:
+            return {}, f"Le istruzioni personali possono avere al massimo {MAX_ISTRUZIONI} caratteri."
+        puliti["istruzioni_personali"] = t.strip()
+    if "nome_completo" in parziale:
+        t = parziale["nome_completo"]
+        if not isinstance(t, str) or len(t) > MAX_NOME:
+            return {}, f"Il nome completo può avere al massimo {MAX_NOME} caratteri."
+        puliti["nome_completo"] = t.strip()
+    if "nome_preferito" in parziale:
+        t = parziale["nome_preferito"]
+        if not isinstance(t, str) or len(t) > MAX_NOME_PREFERITO:
+            return {}, f"Il nome può avere al massimo {MAX_NOME_PREFERITO} caratteri."
+        puliti["nome_preferito"] = t.strip()
+    if "foto_profilo" in parziale:
+        t = parziale["foto_profilo"]
+        if not isinstance(t, str):
+            return {}, "Foto del profilo non valida."
+        if t and (len(t) > MAX_FOTO_PROFILO or not _RE_FOTO_PROFILO.match(t)):
+            return {}, "La foto deve essere un'immagine (jpeg/png/webp) piccola (meno di circa 300 KB)."
+        puliti["foto_profilo"] = t
+    if "pc_conferma" in parziale:
+        if parziale["pc_conferma"] not in pc.MODI_CONFERMA:
+            return {}, "Valore non valido per la conferma delle azioni sul PC."
+        puliti["pc_conferma"] = parziale["pc_conferma"]
+    if "cartelle_pc" in parziale:
+        elenco = parziale["cartelle_pc"]
+        if not isinstance(elenco, list) or len(elenco) > 20:
+            return {}, "Elenco delle cartelle non valido (massimo 20)."
+        cartelle = []
+        for voce in elenco:
+            c = pc.normalizza_cartella(str(voce))
+            if not c:
+                return {}, f"'{voce}' non è una cartella valida di questo computer (deve esistere, non può essere la cartella utente intera, il disco o la cartella di Jack)."
+            if c not in cartelle:
+                cartelle.append(c)
+        puliti["cartelle_pc"] = cartelle
+    if "siti_consentiti" in parziale:
+        elenco = parziale["siti_consentiti"]
+        if not isinstance(elenco, list) or len(elenco) > 50:
+            return {}, "Elenco dei siti non valido (massimo 50)."
+        domini = []
+        for voce in elenco:
+            d = normalizza_dominio(str(voce))
+            if not d:
+                return {}, f"'{voce}' non sembra un sito valido (esempio: wikipedia.org)."
+            if d not in domini:
+                domini.append(d)
+        puliti["siti_consentiti"] = domini
+    return puliti, None
+
+
+def dominio_consentito(host: str, consentiti: list[str]) -> bool:
+    """True se l'elenco e' vuoto (tutti i siti) o se host coincide con un sito dell'elenco
+    o ne e' un sottodominio (it.wikipedia.org e' ok se c'e' wikipedia.org)."""
+    if not consentiti:
+        return True
+    host = (host or "").lower().rstrip(".")
+    return any(host == d or host.endswith("." + d) for d in consentiti)
+
+
+class _BackendMemoria:
+    def __init__(self):
+        self._dati: dict[str, dict] = {}
+
+    def leggi(self, username: str) -> dict:
+        return dict(self._dati.get(username, {}))
+
+    def scrivi(self, username: str, dati: dict) -> None:
+        self._dati[username] = dict(dati)
+
+    def elimina(self, username: str) -> None:
+        self._dati.pop(username, None)
+
+
+class _BackendSupabase:
+    def __init__(self, client):
+        self.client = client
+
+    def leggi(self, username: str) -> dict:
+        r = self.client.table("preferenze_utente").select("dati").eq("username", username).limit(1).execute()
+        return dict(r.data[0]["dati"]) if r.data else {}
+
+    def scrivi(self, username: str, dati: dict) -> None:
+        self.client.table("preferenze_utente").upsert({"username": username, "dati": dati}).execute()
+
+    def elimina(self, username: str) -> None:
+        self.client.table("preferenze_utente").delete().eq("username", username).execute()
+
+
+_backend = None
+
+
+def _ottieni_backend():
+    global _backend
+    if _backend is not None:
+        return _backend
+    if config.SUPABASE_URL and config.SUPABASE_KEY:
+        from supabase import create_client
+
+        _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
+    else:
+        _backend = persistenza_locale.collega("preferenze", _BackendMemoria(), ["_dati"])
+    return _backend
+
+
+def ottieni(username: str) -> dict:
+    """Le preferenze complete (quelle salvate sopra alle predefinite)."""
+    completa = {**PREDEFINITE, "siti_consentiti": [], "cartelle_pc": []}
+    if username:
+        salvate = _ottieni_backend().leggi(username)
+        completa.update({k: (list(v) if isinstance(v, list) else v) for k, v in salvate.items() if k in PREDEFINITE})
+    return completa
+
+
+def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
+    puliti, errore = valida(parziale)
+    if errore:
+        return ottieni(username), errore
+    attuali = _ottieni_backend().leggi(username)
+    attuali.update(puliti)
+    _ottieni_backend().scrivi(username, attuali)
+    return ottieni(username), None
+
+
+def azzera(username: str) -> None:
+    _ottieni_backend().elimina(username)

@@ -9,11 +9,14 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai_router, attachments, auth, config, email_sender, media, memoria, pc, preferenze, storage, telefono, users
+from . import (
+    ai_router, attachments, auth, condivisioni, config, email_sender, media, memoria, pc,
+    preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -44,6 +47,29 @@ def _semina_sviluppatori() -> None:
     variabili d'ambiente servono solo come punto di partenza/recupero."""
     users.semina_sviluppatore(config.ADMIN1_USERNAME, config.ADMIN1_PASSWORD_HASH)
     users.semina_sviluppatore(config.ADMIN2_USERNAME, config.ADMIN2_PASSWORD_HASH)
+
+
+_INTERVALLO_PROMEMORIA_SECONDI = 60
+
+
+async def _ciclo_promemoria() -> None:
+    """Gira per tutta la vita del server: ogni minuto guarda se qualche promemoria e'
+    scaduto e manda la notifica push a chi l'ha attivata. Non blocca mai le richieste
+    normali (e' un task separato); un errore qui non deve mai far cadere il server."""
+    while True:
+        try:
+            for p in promemoria.scaduti():
+                push.manda(p["username"], "Jack", p["testo"], url="/chat")
+                promemoria.segna_notificato(p["id"])
+        except Exception:
+            pass  # un giro andato male non deve fermare i successivi
+        await asyncio.sleep(_INTERVALLO_PROMEMORIA_SECONDI)
+
+
+@app.on_event("startup")
+async def _avvia_ciclo_promemoria() -> None:
+    asyncio.create_task(_ciclo_promemoria())
+
 
 # Azioni di gestione account decise da Jack in chat, in attesa che lo sviluppatore
 # riconfermi la sua password (vedi /api/chat e /api/conferma-azione). In memoria:
@@ -217,6 +243,14 @@ def chat_page(request: Request):
     if not user:
         return RedirectResponse("/")
     return FileResponse(STATIC / "chat.html")
+
+
+@app.get("/schermo-remoto", response_class=HTMLResponse)
+def pagina_schermo_remoto(request: Request):
+    user = _require_user(request)
+    if not user or auth.get_current_role(request) != "sviluppatore":
+        return RedirectResponse("/")
+    return FileResponse(STATIC / "schermo-remoto.html")
 
 
 @app.get("/admin", response_class=HTMLResponse)
@@ -554,8 +588,14 @@ async def api_conferma_azione(request: Request):
     if not azione or azione["creato_da"] != user:
         return JSONResponse({"error": "azione non trovata o scaduta: chiedi di nuovo a Jack"}, status_code=404)
 
+    ip = _indirizzo_client(request)
+    attesa = auth.secondi_di_blocco(ip, user)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
     if not auth.verifica_password_sviluppatore(user, password):
+        auth.registra_fallimento(ip, user)
         return JSONResponse({"error": "password errata"}, status_code=401)
+    auth.azzera_fallimenti(ip, user)
 
     _AZIONI_IN_SOSPESO.pop(azione_id, None)
     risultato = await ai_router.esegui_azione_admin(azione["tool"], azione["argomenti"], creato_da=user)
@@ -627,6 +667,153 @@ async def api_telefono_imposta(request: Request):
     return {"ok": True, "richiesto": telefono.richiesto(), "attivo": telefono.attivo_ora()}
 
 
+# --- Controllo remoto del PC in tempo reale (video + click/testo dal telefono) -----
+# L'accensione/spegnimento (come "Jack sul telefono") si fa solo dalla finestra sul PC
+# stesso: _pc_disponibile lo garantisce. Il collegamento vero e proprio (sotto, websocket)
+# arriva invece DAL telefono sulla rete di casa: lì il controllo è sviluppatore+rete locale+
+# interruttore acceso, non "richiesta fatta da localhost" (il telefono non lo è mai).
+
+@app.get("/api/schermo/stato")
+def api_schermo_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return {"disponibile": False, "motivo": motivo}
+    prefs = preferenze.ottieni(user)
+    risposta = {
+        "disponibile": schermo_remoto.disponibile(),
+        "motivo": "" if schermo_remoto.disponibile() else "Mancano dei componenti sul server (mss/pyautogui): reinstalla le dipendenze.",
+        "attivo": bool(prefs.get("controllo_remoto_video")),
+        "telefono_attivo": telefono.attivo_ora(),
+    }
+    url_base = telefono.indirizzo()
+    if risposta["attivo"] and risposta["telefono_attivo"] and url_base:
+        risposta["qr"] = telefono.qr_svg(f"{url_base}/schermo-remoto")
+    return risposta
+
+
+@app.post("/api/schermo/imposta")
+async def api_schermo_imposta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return JSONResponse({"error": motivo}, status_code=403)
+    try:
+        dati = await request.json()
+    except Exception:  # noqa: BLE001
+        dati = {}
+    _, errore = preferenze.imposta(user, {"controllo_remoto_video": bool(dati.get("attivo"))})
+    if errore:
+        return JSONResponse({"error": errore}, status_code=400)
+    return {"ok": True}
+
+
+def _schermo_ws_autorizzato(websocket: WebSocket) -> str | None:
+    """None se il collegamento non è autorizzato (sessione, ruolo, rete locale attiva,
+    interruttore acceso): stessa idea di _pc_disponibile ma per chi si collega DAL
+    telefono (mai da 127.0.0.1), quindi niente controllo sull'indirizzo del chiamante -
+    conta solo che Jack sia configurato per ascoltare sulla rete di casa."""
+    if not config.DATI_LOCALI or not telefono.attivo_ora():
+        return None
+    sessione = auth.read_session(websocket.cookies.get(auth.COOKIE_NAME, ""))
+    if not sessione or sessione.get("r") != "sviluppatore":
+        return None
+    user = sessione.get("u")
+    if not user or not preferenze.ottieni(user).get("controllo_remoto_video"):
+        return None
+    if not schermo_remoto.disponibile():
+        return None
+    return user
+
+
+@app.websocket("/ws/schermo")
+async def ws_schermo(websocket: WebSocket):
+    user = _schermo_ws_autorizzato(websocket)
+    if not user:
+        await websocket.close(code=4403)
+        return
+    await websocket.accept()
+
+    async def manda_fotogrammi():
+        while True:
+            frame = await asyncio.to_thread(schermo_remoto.cattura_frame)
+            await websocket.send_bytes(frame)
+            await asyncio.sleep(0.12)  # ~8 fotogrammi al secondo: fluido, non eccessivo sulla Wi-Fi
+
+    async def ricevi_comandi():
+        while True:
+            dato = await websocket.receive_json()
+            schermo_remoto.segna_attivita(user)
+            tipo = dato.get("tipo")
+            try:
+                if tipo == "muovi":
+                    schermo_remoto.muovi(float(dato["x"]), float(dato["y"]))
+                elif tipo == "click":
+                    schermo_remoto.click(float(dato["x"]), float(dato["y"]), dato.get("tasto", "sinistro"), bool(dato.get("doppio")))
+                elif tipo == "scorri":
+                    schermo_remoto.scorri(float(dato["x"]), float(dato["y"]), int(dato.get("delta", 0)))
+                elif tipo == "testo":
+                    schermo_remoto.scrivi(str(dato.get("valore", "")))
+                elif tipo == "tasto":
+                    schermo_remoto.tasto(str(dato.get("nome", "")))
+            except (KeyError, ValueError, TypeError):
+                pass  # comando malformato: lo ignora, non vale la pena chiudere il collegamento
+
+    try:
+        invio = asyncio.create_task(manda_fotogrammi())
+        ricezione = asyncio.create_task(ricevi_comandi())
+        fatto, in_corso = await asyncio.wait({invio, ricezione}, return_when=asyncio.FIRST_COMPLETED)
+        for t in in_corso:
+            t.cancel()
+        for t in fatto:
+            t.exception()  # consuma un'eventuale eccezione (es. disconnessione) senza farla propagare
+    except WebSocketDisconnect:
+        pass
+
+
+# --- Notifiche push (promemoria) --------------------------------------------
+
+@app.get("/api/push/stato")
+def api_push_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"disponibile": push.disponibile(), "chiave_pubblica": push.chiave_pubblica() if push.disponibile() else ""}
+
+
+@app.post("/api/push/sottoscrivi")
+async def api_push_sottoscrivi(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        dati = await request.json()
+        chiavi = dati["keys"]
+        endpoint, p256dh, auth = dati["endpoint"], chiavi["p256dh"], chiavi["auth"]
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
+    push.sottoscrivi(user, endpoint, p256dh, auth)
+    return {"ok": True}
+
+
+@app.post("/api/push/annulla")
+async def api_push_annulla(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        dati = await request.json()
+        endpoint = dati["endpoint"]
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    push.annulla_sottoscrizione(endpoint)
+    return {"ok": True}
+
+
 @app.get("/api/pc/stato")
 def api_pc_stato(request: Request):
     user = _require_user(request)
@@ -635,8 +822,10 @@ def api_pc_stato(request: Request):
     ok, motivo = _pc_disponibile(request, user)
     risposta: dict = {"disponibile": ok, "motivo": motivo}
     if ok:
-        scelte = preferenze.ottieni(user)["cartelle_pc"]
-        risposta["cartelle"] = [str(c) for c in pc.cartelle_effettive(scelte)]
+        prefs_pc = preferenze.ottieni(user)
+        scelte = prefs_pc["cartelle_pc"]
+        includi_jack = _target_e_sviluppatore(user) and bool(prefs_pc.get("jack_modifica_se_stesso"))
+        risposta["cartelle"] = [str(c) for c in pc.cartelle_effettive(scelte, includi_cartella_jack=includi_jack)]
         risposta["cartelle_predefinite"] = not scelte
         risposta["browser"] = [
             {"id": b["id"], "nome": b["nome"], "profili": [{"nome": p["nome"], "email": p["email"]} for p in b["profili"]]}
@@ -649,7 +838,9 @@ def api_pc_stato(request: Request):
 async def api_pc_esegui_codice(request: Request, codice: str = Form(...), linguaggio: str = Form("python")):
     """Esegue un blocco di codice (pulsante "Esegui" sotto un blocco di codice in chat).
     Stesse regole del resto del controllo del PC: solo sviluppatore, solo dalla finestra
-    locale, solo se il controllo del PC e' acceso. Per ora solo Python."""
+    locale, solo se il controllo del PC e' acceso. Per ora solo Python. Il limite di tempo
+    e' piu' alto di prima (60s): qui c'e' solo lo sviluppatore sul proprio PC, non serve
+    essere cosi' stretti come se fosse un servizio aperto a chiunque."""
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -658,7 +849,7 @@ async def api_pc_esegui_codice(request: Request, codice: str = Form(...), lingua
         return JSONResponse({"error": motivo}, status_code=403)
     if linguaggio.strip().lower() not in ("python", "py"):
         return JSONResponse({"error": "Per ora posso eseguire solo codice Python."}, status_code=400)
-    return await asyncio.to_thread(pc.esegui_python, codice)
+    return await asyncio.to_thread(pc.esegui_python, codice, 60)
 
 
 _CODICE_SCEGLI_CARTELLA = (
@@ -796,6 +987,66 @@ def api_conversation_messages(request: Request, conv_id: str):
     if _bloccata_e_chiusa(request, user, conv_id):
         return JSONResponse(_ERRORE_PIN, status_code=423)
     return {"messages": storage.tutti_messaggi(conv_id)}
+
+
+@app.get("/api/conversations/{conv_id}/condividi")
+def api_condividi_stato(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    token = condivisioni.token_esistente(user, conv_id)
+    return {"condivisa": bool(token), "token": token}
+
+
+@app.post("/api/conversations/{conv_id}/condividi")
+def api_condividi_crea(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    conv = storage.ottieni_conversazione(user, conv_id)
+    if not conv:
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if conv.get("locked"):
+        return JSONResponse({"error": "Una chat bloccata col PIN non si può condividere: togli prima il blocco."}, status_code=400)
+    token = condivisioni.crea(user, conv_id)
+    return {"token": token, "url": f"{config.SITE_URL}/condivisi/{token}"}
+
+
+@app.delete("/api/conversations/{conv_id}/condividi")
+def api_condividi_revoca(request: Request, conv_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not storage.ottieni_conversazione(user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    condivisioni.revoca(user, conv_id)
+    return {"ok": True}
+
+
+@app.get("/api/condivisi/{token}")
+def api_condivisi_pubblico(token: str):
+    """Nessuna autenticazione: chiunque col link vede i messaggi, come ChatGPT/Claude
+    con i loro link di condivisione. Una chat bloccata col PIN non è mai visibile qui,
+    anche se era stata condivisa prima di essere bloccata."""
+    voce = condivisioni.voce_di(token)
+    if not voce:
+        return JSONResponse({"error": "Link non valido o non più attivo."}, status_code=404)
+    conv = storage.ottieni_conversazione(voce["username"], voce["conv_id"])
+    if not conv or conv.get("locked"):
+        return JSONResponse({"error": "Link non valido o non più attivo."}, status_code=404)
+    return {
+        "titolo": conv.get("title") or "Conversazione condivisa",
+        "messaggi": [{"role": m["role"], "content": m["content"]} for m in storage.tutti_messaggi(voce["conv_id"])],
+    }
+
+
+@app.get("/condivisi/{token}")
+def pagina_condivisa(token: str):
+    if not condivisioni.conv_id_di(token):
+        return HTMLResponse("<h1>Link non valido o non più attivo.</h1>", status_code=404)
+    return FileResponse(Path(__file__).resolve().parent.parent / "static" / "condiviso.html")
 
 
 @app.patch("/api/conversations/{conv_id}")
@@ -1179,6 +1430,18 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
                 testo_file = dati.decode("utf-8", errors="ignore")
                 testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_file[:12000]}".strip()
                 nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+                testo_doc = attachments.extract_docx_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+                testo_doc = attachments.extract_xlsx_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
+            elif tipo == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+                testo_doc = attachments.extract_pptx_text(dati)
+                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
+                nota_allegato = f"[documento allegato: {file.filename}] "
             elif tipo.startswith("video/"):
                 analisi = await attachments.analizza_video(dati, file.filename or "video")
                 video_frames = analisi["frames"]
@@ -1205,6 +1468,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             username=user,
             istruzioni_progetto=istruzioni_progetto,
             pc_attivo=_pc_attivo(request, user),
+            conv_id_corrente=conv_id,
         )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
@@ -1217,7 +1481,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     if esito.get("pausa_pc"):
         return _registra_pausa_pc(esito, user, conv_id, messaggio_utente_salvato, e_primo_messaggio)
     reply = esito["reply"]
-    storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata)
+    extra = {"passi": esito.get("passi", []), "fonti": esito.get("fonti", [])} if esito.get("passi") or esito.get("fonti") else None
+    storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata, extra=extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
     risposta = {"reply": reply, "conversation_id": conv_id}

@@ -24,8 +24,16 @@ create table if not exists messages (
   role text not null check (role in ('user', 'assistant')),
   content text not null,
   durata_secondi real,
+  -- Passi fatti per arrivare alla risposta (es. "Cerco sul web...") e fonti trovate,
+  -- per poterli ri-mostrare nel riepilogo "Procedimenti" anche riapendo una chat vecchia.
+  -- {"passi": [...], "fonti": [{"titolo":..., "url":...}, ...]}. Nullo per i messaggi
+  -- creati prima di questa colonna (e per quelli dell'utente: non si applica).
+  extra jsonb,
   created_at timestamptz not null default now()
 );
+-- Se la tabella messages esisteva già da prima di questa colonna: la aggiunge senza
+-- toccare le righe esistenti (restano con extra = null, va bene).
+alter table messages add column if not exists extra jsonb;
 
 create index if not exists conversations_username_idx on conversations (username, updated_at desc);
 create index if not exists messages_conversation_idx on messages (conversation_id, created_at);
@@ -121,3 +129,31 @@ create table if not exists preferenze_utente (
   dati jsonb not null default '{}'::jsonb
 );
 alter table preferenze_utente enable row level security;
+
+create table if not exists promemoria (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  testo text not null,
+  quando timestamptz not null,
+  notificato boolean not null default false,
+  creato_at timestamptz not null default now()
+);
+alter table promemoria enable row level security;
+
+create table if not exists condivisioni (
+  token text primary key,
+  conv_id uuid not null references conversations(id) on delete cascade,
+  username text not null,
+  creato_at timestamptz not null default now()
+);
+alter table condivisioni enable row level security;
+
+create table if not exists push_sottoscrizioni (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  creato_at timestamptz not null default now()
+);
+alter table push_sottoscrizioni enable row level security;

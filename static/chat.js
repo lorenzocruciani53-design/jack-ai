@@ -62,6 +62,7 @@ const IC = {
   copia: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
   rigenera: svg('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/>'),
   controlla: svg('<polyline points="20 6 9 17 4 12"/>'),
+  condividi: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>'),
 };
 
 // --- Piccole utilità: avvisi, API con gestione del PIN, menu a comparsa ---
@@ -627,10 +628,49 @@ function menuConv(conv, spanTitolo, x, y) {
       azione: () => impostaBlocco("conversations", conv.id, !conv.locked),
     },
     { testo: "Esporta (Markdown)", icona: IC.sposta, azione: () => esportaConversazione(conv) },
+    { testo: "Condividi (link pubblico)", icona: IC.condividi, azione: () => condividiConversazione(conv) },
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
   ];
   mostraMenu(x, y, voci);
+}
+
+// Crea (o riusa) un link pubblico di sola lettura per questa conversazione e lo mostra.
+async function condividiConversazione(conv) {
+  if (conv.locked) { avviso("Togli prima il blocco PIN per poterla condividere."); return; }
+  const r = await api(`/api/conversations/${conv.id}/condividi`, { method: "POST" });
+  if (!r.ok) { avviso(await erroreDa(r)); return; }
+  const { url } = await r.json();
+  mostraLinkCondivisione(url, conv);
+}
+
+function mostraLinkCondivisione(url, conv) {
+  const overlay = document.createElement("div");
+  overlay.className = "overlay-conferma";
+  overlay.innerHTML = `
+    <div class="pannello-conferma">
+      <h3>Link pubblico creato</h3>
+      <p>Chiunque abbia questo link può leggere questa conversazione (senza account). Se la rinomini o scrivi altro, il link si aggiorna da solo; se la elimini o la blocchi col PIN, il link smette di funzionare.</p>
+      <input type="text" readonly value="${url}" class="campo-pieno" id="campo-link-condiviso" />
+      <div class="pannello-conferma-azioni">
+        <button type="button" class="btn-annulla" id="btn-smetti-condivisione">Smetti di condividere</button>
+        <button type="button" class="btn-confermo" id="btn-copia-link">Copia link</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const campo = overlay.querySelector("#campo-link-condiviso");
+  campo.addEventListener("click", () => campo.select());
+  overlay.querySelector("#btn-copia-link").addEventListener("click", async () => {
+    await window.copiaNegliAppunti(url);
+    avviso("Link copiato.");
+    overlay.remove();
+  });
+  overlay.querySelector("#btn-smetti-condivisione").addEventListener("click", async () => {
+    await api(`/api/conversations/${conv.id}/condividi`, { method: "DELETE" });
+    avviso("Link disattivato.");
+    overlay.remove();
+  });
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
 }
 
 // Scarica la chat come file .md (titolo, data e i messaggi in ordine).
@@ -889,6 +929,16 @@ async function scartaVuotaAttiva(dopoId) {
 }
 
 async function apriConversazione(convId) {
+  // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
+  // del server: altrimenti, con una rete lenta, restano visibili per un momento i
+  // messaggi della chat precedente, come se Jack "si ricordasse" ancora di quella.
+  if (convId !== conversazioneAttivaId) {
+    messaggiEl.innerHTML = "";
+    const caricamento = document.createElement("div");
+    caricamento.className = "caricamento-conversazione";
+    caricamento.textContent = "Caricamento…";
+    messaggiEl.appendChild(caricamento);
+  }
   const r = await api(`/api/conversations/${convId}/messages`);
   if (!r.ok) {
     if (r.status !== 423) avviso(await erroreDa(r));
@@ -899,7 +949,7 @@ async function apriConversazione(convId) {
   conversazioneAttivaId = convId;
   numMessaggi = 0;
   messaggiEl.innerHTML = "";
-  dati.messages.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i));
+  dati.messages.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti));
   numMessaggi = dati.messages.length;
   aggiornaPulsantiRigenera();
   const conv = conversazioni.find((c) => c.id === convId);
@@ -1022,9 +1072,9 @@ function creaPulsanteAzione(etichetta, titolo, onClick) {
 // per offrire al suo posto un vero pulsante "Riprendi" invece della nota scritta.
 const MARCATORE_INTERROTTA = "\n\n_(risposta interrotta)_";
 
-// Riepilogo apribile dei passaggi di una risposta (es. 3 ricerche sul web): visibile
-// solo nella conversazione dal vivo, non viene (ancora) salvato per quando si riapre
-// una chat vecchia, perché il server oggi non registra i passaggi, solo il testo finale.
+// Riepilogo apribile dei passaggi di una risposta (es. 3 ricerche sul web): salvato
+// col messaggio (vedi storage.py, campo extra), quindi resta anche riapendo una chat
+// vecchia, non solo nella conversazione dal vivo.
 function creaTracciaRagionamento(passi) {
   const cont = document.createElement("div");
   cont.className = "traccia-ragionamento";
@@ -1238,7 +1288,7 @@ function rimuoviAllegato() {
 function mostraCaricamento() {
   const riga = document.createElement("div");
   riga.className = "riga jack";
-  riga.innerHTML = '<div class="msg caricamento"><span></span><span></span><span></span></div>';
+  riga.innerHTML = '<div class="msg caricamento"><span></span><span></span><span></span><span class="stato-testo">Sto pensando…</span></div>';
   messaggiEl.appendChild(riga);
   messaggiEl.scrollTop = messaggiEl.scrollHeight;
   return riga;
@@ -1340,6 +1390,8 @@ async function inviaMessaggio(testo, file, troncaDa) {
       vista.riga = vista.div = null; vista.testo = "";
       passiRagionamento = [];
       fontiRaccolte = [];
+      const s = rigaCaricamento.querySelector(".stato-testo");
+      if (s) s.textContent = "Sto pensando…";
       rigaCaricamento.hidden = false;
     }
   };
@@ -1411,7 +1463,11 @@ async function inviaMessaggio(testo, file, troncaDa) {
     fermaRisposta = null;
     inviandoOra = false;
     impostaInvioOccupato(false);
-    inputEl.focus();
+    // Rimette il cursore sulla casella di testo solo se chi scrive stava già seguendo
+    // il fondo della chat: altrimenti, se ha scorso su per rileggere un messaggio
+    // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
+    const vicinoAlFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
+    if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
     if (codaMessaggio) {
       const prossimo = codaMessaggio;
       codaMessaggio = null;
@@ -1529,7 +1585,7 @@ btnAllega.addEventListener("click", () => {
   menuPiu.hidden = !menuPiu.hidden;
 });
 const ACCEPT_ALLEGATI = {
-  file: "image/*,video/*,audio/*,.pdf,.txt",
+  file: "image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.pptx",
   foto: "image/*",
   video: "video/*",
   audio: "audio/*",
@@ -1953,16 +2009,25 @@ window.impostaAvatarGlobale = impostaAvatarGlobale;
 let statoAccount = {};
 
 (async function avvio() {
+  // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece
+  // che una dopo l'altra, altrimenti con il server lento a svegliarsi (Render) la lista
+  // delle chat non comincia nemmeno a caricare finché le altre 3 non sono finite - ed è
+  // per questo che sembra apparire "di scatto" dopo qualche secondo.
+  const pWhoami = fetch("/api/whoami").catch(() => null);
+  const pPrefs = fetch("/api/preferenze").catch(() => null);
+  const pPc = fetch("/api/pc/stato").catch(() => null);
+  const pConv = caricaElencoConversazioni();
+
   try {
-    const r = await fetch("/api/whoami");
-    if (r.ok) {
+    const r = await pWhoami;
+    if (r && r.ok) {
       statoAccount = await r.json();
       document.getElementById("nome-utente").textContent = statoAccount.username || "";
       impostaSaluto(statoAccount.username);
       if (statoAccount.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
       try {
-        const rp = await fetch("/api/preferenze");
-        if (rp.ok) {
+        const rp = await pPrefs;
+        if (rp && rp.ok) {
           const prefs = (await rp.json()).preferenze;
           impostaSaluto(statoAccount.username, prefs.nome_preferito);
           impostaAvatarGlobale(prefs.foto_profilo);
@@ -1983,13 +2048,13 @@ let statoAccount = {};
   // Dice a markdown.js se mostrare "Esegui" sui blocchi di codice Python: solo se il
   // controllo del PC è davvero acceso ora (stesse regole di app/pc.py sul server).
   try {
-    const rPc = await fetch("/api/pc/stato");
-    window.JACK_PC_ATTIVO = rPc.ok && (await rPc.json()).disponibile === true;
+    const rPc = await pPc;
+    window.JACK_PC_ATTIVO = rPc && rPc.ok && (await rPc.json()).disponibile === true;
   } catch {
     window.JACK_PC_ATTIVO = false;
   }
 
-  await caricaElencoConversazioni();
+  await pConv;
   await apriLaPrimaDisponibile();
 })();
 

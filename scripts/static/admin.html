@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Jack — Gestione degli account</title>
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="icon" href="/static/icons/icon-192.png" />
+<meta name="theme-color" content="#f7f4ee" />
+<script src="/static/aspetto.js"></script>
+</head>
+<body class="pagina-admin">
+  <div class="area-principale">
+    <header>
+      <a href="/chat" class="icona-azione" title="Torna alla chat">
+        <svg viewBox="0 0 24 24" class="icona"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </a>
+      <span class="marchio">Gestione degli account</span>
+      <div class="header-azioni">
+        <a href="/logout" class="link-esci">Esci</a>
+      </div>
+    </header>
+
+    <main class="admin-corpo">
+      <p class="admin-intro">
+        Gli account creati qui li puoi gestire anche parlando direttamente con Jack in chat
+        (es. "crea un account per Mario"): questa pagina serve per avere una visione d'insieme
+        e per le azioni rapide.
+      </p>
+      <div id="admin-elenco" class="admin-elenco"></div>
+    </main>
+  </div>
+
+  <script src="/static/admin.js"></script>
+</body>
+</html>

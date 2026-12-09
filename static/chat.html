@@ -126,7 +126,7 @@
             </button>
           </div>
         </div>
-        <input type="file" id="input-file" accept="image/*,video/*,audio/*,.pdf,.txt" hidden />
+        <input type="file" id="input-file" accept="image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.pptx" hidden />
         <textarea id="input-messaggio" placeholder="Scrivi a Jack..." rows="1"></textarea>
         <button type="button" id="btn-mic" class="icona-azione" title="Detta a voce">
           <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
@@ -300,6 +300,15 @@
           </div>
 
             <p class="nota" id="notifiche-stato"></p>
+
+            <h4>Promemoria</h4>
+            <p class="nota" id="push-nota">—</p>
+            <div id="push-blocco" hidden>
+              <div class="riga-impostazione">
+                <div class="testo-impostazione"><strong>Avvisami dei promemoria</strong><span>Quando chiedi a Jack di ricordarti qualcosa, ti arriva una notifica su questo dispositivo anche se Jack non è aperto. Chiede il permesso la prima volta.</span></div>
+                <label class="interruttore"><input type="checkbox" id="pref-notifiche-push" /><span class="cursore"></span></label>
+              </div>
+            </div>
           </section>
 
           <section class="pannello-sezione" data-sezione="privacy" hidden>
@@ -350,6 +359,16 @@
               <div id="tel-dettagli" class="nota" hidden></div>
               <div id="tel-qr" class="qr-telefono" hidden></div>
             </div>
+            <h4>Controllo remoto del PC (video in diretta)</h4>
+            <p class="nota" id="schermo-nota">—</p>
+            <div id="schermo-blocco" hidden>
+              <div class="riga-impostazione">
+                <div class="testo-impostazione"><strong>Vedi e controlla questo PC dal telefono</strong><span>Come AnyDesk/TeamViewer: dal telefono vedi lo schermo in diretta e puoi toccare per cliccare, scorrere e scrivere. Rischioso: chi si collega può fare qualsiasi cosa visibile sullo schermo. Richiede "Jack sul telefono" acceso qui sopra.</span></div>
+                <label class="interruttore"><input type="checkbox" id="pref-schermo-remoto" /><span class="cursore"></span></label>
+              </div>
+              <p class="nota" id="schermo-link-nota" hidden>Sul telefono (stessa Wi-Fi), accedi a Jack e apri <strong>/schermo-remoto</strong>, oppure inquadra il codice qui sotto.</p>
+              <div id="schermo-qr" class="qr-telefono" hidden></div>
+            </div>
             <h4>Controllo del computer</h4>
             <p class="nota" id="pc-nota">—</p>
             <div id="pc-blocco" hidden>
@@ -369,6 +388,10 @@
                 <button type="button" id="btn-scegli-cartella" class="btn-ripristina">Scegli…</button>
               </div>
               <p class="errore-conferma" id="cartella-errore" hidden></p>
+              <div class="riga-impostazione">
+                <div class="testo-impostazione"><strong>Lascia che Jack modifichi anche il proprio codice</strong><span>Rischioso: Jack potrà leggere e modificare i file della cartella di Jack stessa (il sito/app che stai usando ora), senza che nessuno controlli le modifiche prima che vengano applicate - a differenza di come lavora Claude Code in questa sessione. Resta comunque protetto quanto c'è dentro .git, .env e le credenziali, e ogni file modificato ha una copia di sicurezza. Attivalo solo se vuoi davvero poter chiedere modifiche a Jack parlandogli in chat.</span></div>
+                <label class="interruttore"><input type="checkbox" id="pref-jack_modifica_se_stesso" /><span class="cursore"></span></label>
+              </div>
               <h4>Browser e account trovati</h4>
               <div id="pc-browser" class="nota">—</div>
               <p class="nota">I file modificati vengono copiati prima in <em>dati_locali/backup_pc</em>, così puoi sempre tornare indietro.</p>

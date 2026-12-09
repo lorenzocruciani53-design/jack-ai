@@ -53,6 +53,77 @@ def extract_pdf_text(data: bytes, max_chars: int = 12000) -> str:
     return testo[:max_chars]
 
 
+def extract_docx_text(data: bytes, max_chars: int = 12000) -> str:
+    from docx import Document
+    from io import BytesIO
+
+    try:
+        doc = Document(BytesIO(data))
+        pezzi = [p.text for p in doc.paragraphs]
+        # Le tabelle (molto comuni nei documenti Word) non erano lette per niente:
+        # un documento con il contenuto principale dentro una tabella risultava vuoto.
+        for tabella in doc.tables:
+            for riga in tabella.rows:
+                celle = [c.text.strip() for c in riga.cells if c.text.strip()]
+                if celle:
+                    pezzi.append(" | ".join(celle))
+        testo = "\n".join(pezzi)
+    except Exception as exc:
+        raise AttachmentError(f"non sono riuscito a leggere il documento Word: {exc}") from exc
+    testo = testo.strip()
+    if not testo:
+        raise AttachmentError("il documento Word non contiene testo estraibile")
+    return testo[:max_chars]
+
+
+def extract_xlsx_text(data: bytes, max_chars: int = 12000) -> str:
+    from openpyxl import load_workbook
+    from io import BytesIO
+
+    try:
+        cartella = load_workbook(BytesIO(data), read_only=True, data_only=True)
+        righe = []
+        for foglio in cartella.worksheets:
+            righe.append(f"[Foglio: {foglio.title}]")
+            for riga in foglio.iter_rows(values_only=True):
+                celle = [str(v) for v in riga if v is not None]
+                if celle:
+                    righe.append(" | ".join(celle))
+        testo = "\n".join(righe)
+    except Exception as exc:
+        raise AttachmentError(f"non sono riuscito a leggere il foglio Excel: {exc}") from exc
+    testo = testo.strip()
+    if not testo:
+        raise AttachmentError("il file Excel non contiene dati leggibili")
+    return testo[:max_chars]
+
+
+def extract_pptx_text(data: bytes, max_chars: int = 12000) -> str:
+    from pptx import Presentation
+    from io import BytesIO
+
+    try:
+        pres = Presentation(BytesIO(data))
+        diapositive = []
+        for i, slide in enumerate(pres.slides, start=1):
+            testi = [shape.text for shape in slide.shapes if getattr(shape, "has_text_frame", False) and shape.text.strip()]
+            # Le note del relatore spesso contengono dettagli non scritti sulla diapositiva
+            # stessa (es. cosa dire a voce): prima non venivano lette per niente.
+            if slide.has_notes_slide:
+                note = (slide.notes_slide.notes_text_frame.text or "").strip()
+                if note:
+                    testi.append(f"[Note del relatore: {note}]")
+            if testi:
+                diapositive.append(f"[Diapositiva {i}]\n" + "\n".join(testi))
+        testo = "\n\n".join(diapositive)
+    except Exception as exc:
+        raise AttachmentError(f"non sono riuscito a leggere la presentazione PowerPoint: {exc}") from exc
+    testo = testo.strip()
+    if not testo:
+        raise AttachmentError("la presentazione PowerPoint non contiene testo estraibile")
+    return testo[:max_chars]
+
+
 async def transcribe_audio(data: bytes, filename: str) -> str:
     if not config.GROQ_API_KEY:
         raise AttachmentError(

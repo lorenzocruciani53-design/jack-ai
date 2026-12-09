@@ -1,0 +1,1338 @@
+"""Instrada le richieste di chat verso modelli gratuiti su OpenRouter, scegliendo
+da solo sia il modello (in base al tipo di richiesta) sia se serve una ricerca
+web (tramite function calling: è il modello stesso a decidere di cercare).
+"""
+from __future__ import annotations
+
+import asyncio
+import contextvars
+import json
+import re
+
+from urllib.parse import urlparse
+
+import httpx
+
+from . import config, immagini, media, memoria, pc, preferenze, promemoria, search, storage, strumenti, webpage
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+# Modelli gratuiti su OpenRouter usati per la scelta automatica. L'elenco di
+# quelli disponibili cambia nel tempo (modelli gratuiti possono diventare a
+# pagamento o sparire): la lista aggiornata è su
+# https://openrouter.ai/models?max_price=0 — verificata e testata il 4/12/2026.
+# Al momento non c'è un modello gratuito specializzato per il codice distinto
+# da uno generico abbastanza affidabile: usiamo lo stesso per entrambi finché
+# non ne compare uno migliore.
+MODELLO_CODICE = "nvidia/nemotron-3-ultra-550b-a55b:free"
+MODELLO_GENERICO = "nvidia/nemotron-3-ultra-550b-a55b:free"
+MODELLO_VISIONE = "nvidia/nemotron-3.5-super-vl:free"
+# Se il modello principale e' sovraccarico (rate limit al minuto, errore del server) si prova
+# automaticamente uno di questi, scelti tra i modelli gratuiti con function calling.
+MODELLI_ALTERNATIVI = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free", "particle-ai/particle-1:free"]
+MODELLI_VISIONE_ALTERNATIVI = ["google/gemma-4-31b-it:free", "particle-ai/particle-1:free"]
+
+PAROLE_CODICE = [
+    "codice", "funzione", "script", "bug", "debug", "errore di", "programma",
+    "python", "javascript", "typescript", "java ", "c++", "html", "css", "sql",
+    "classe ", "variabile", "compila", "libreria", "framework", "algoritmo", "api",
+]
+
+PAROLE_RICERCA = [
+    "cerca", "oggi", "adesso", "ultime notizie", "notizie", "prezzo attuale",
+    "quanto costa", "meteo", "previsioni", "chi ha vinto", "risultato", "classifica",
+    "orari", "quando esce", "ultima versione", "in tempo reale", "quotazione", "borsa",
+]
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "calcola",
+            "description": (
+                "Calcolatrice esatta: usala per OGNI calcolo numerico non banale (percentuali, interessi, "
+                "potenze, radici, trigonometria) invece di fare i conti a mente. Operatori + - * / // % ** e "
+                "funzioni sqrt, sin, cos, tan, log, ln, exp, abs, round, min, max, fattoriale; costanti pi, e."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"espressione": {"type": "string", "description": "es. 1200*(1+0.03)**5 oppure sqrt(2)*pi"}},
+                "required": ["espressione"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "data_ora",
+            "description": "Data e ora attuali (e giorno della settimana): usala quando serve sapere che giorno e' oggi o che ore sono, anche in un'altra citta'.",
+            "parameters": {
+                "type": "object",
+                "properties": {"fuso": {"type": "string", "description": "fuso IANA, es. Europe/Rome (predefinito), America/New_York, Asia/Tokyo"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "prezzo_finanziario",
+            "description": (
+                "Prezzo attuale in tempo reale di un'azione/ETF, una criptovaluta, o il tasso di cambio tra due "
+                "valute. Dati reali da fonti pubbliche: usalo sempre che serva un prezzo o un cambio di oggi, "
+                "non inventarlo e non usare un numero che ricordi a memoria (cambia nel tempo)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tipo": {"type": "string", "enum": ["azione", "cripto", "cambio"], "description": "tipo di dato richiesto"},
+                    "simbolo": {
+                        "type": "string",
+                        "description": (
+                            "ticker dell'azione (es. AAPL, ENI.IT), nome/simbolo della criptovaluta (es. bitcoin, ETH), "
+                            "o le due valute per il cambio (es. USD/EUR)"
+                        ),
+                    },
+                },
+                "required": ["tipo", "simbolo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "meteo",
+            "description": "Meteo attuale e previsioni (fino a 7 giorni) di una citta', con dati reali. Usala per qualsiasi domanda sul meteo o sul tempo che fara'.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "luogo": {"type": "string", "description": "citta', es. Milano oppure Parigi, Francia"},
+                    "giorni": {"type": "integer", "description": "quanti giorni di previsione (1-7, predefinito 3)"},
+                },
+                "required": ["luogo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ricerca_web",
+            "description": (
+                "Cerca informazioni aggiornate sul web. Usala quando la domanda "
+                "richiede dati recenti, attuali o che potresti non conoscere con "
+                "certezza: notizie, prezzi, orari, eventi, versioni software, ecc."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "la query di ricerca"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_pagina_web",
+            "description": (
+                "Apre e legge il contenuto vero di una pagina web o di un PDF a partire dal suo "
+                "link. Usala sempre quando l'utente condivide un link o ti chiede di leggere, "
+                "riassumere o commentare una pagina: non limitarti a commentare l'indirizzo."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string", "description": "il link da leggere (con http:// o https://)"}},
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ricorda_informazione",
+            "description": (
+                "Salva un fatto su questo utente nel suo profilo a lungo termine, così te lo "
+                "ricordi anche in conversazioni future, non solo in questa chat. Usala quando "
+                "l'utente condivide qualcosa degno di essere ricordato stabilmente (preferenze, "
+                "contesto personale o di lavoro), non per dettagli minori o validi solo per questa chat."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"testo": {"type": "string", "description": "il fatto da ricordare, in breve, in italiano"}},
+                "required": ["testo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elenca_informazioni_salvate",
+            "description": (
+                "Elenca i fatti attualmente salvati nel profilo a lungo termine di questo utente. "
+                "Usala se te lo chiede (es. 'cosa ricordi di me?')."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "dimentica_informazione",
+            "description": (
+                "Rimuove dal profilo a lungo termine i fatti che corrispondono a un indizio "
+                "(una parola o frase). Usala quando l'utente ti chiede di dimenticare qualcosa."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"indizio": {"type": "string", "description": "parola o frase che identifica cosa dimenticare"}},
+                "required": ["indizio"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cerca_nelle_conversazioni_passate",
+            "description": (
+                "Cerca per parola chiave nelle conversazioni passate di questo utente, anche "
+                "quelle non più tra le ultime visibili. Una ricerca automatica gira già da sola "
+                "prima di ogni tua risposta (vedi sopra, se presente, 'trovato automaticamente "
+                "nelle conversazioni passate'): usa invece questo strumento quando quella non "
+                "basta, per provare con parole diverse o più precise."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "parola o frase da cercare"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crea_promemoria",
+            "description": (
+                "Crea un promemoria: a quella data/ora Jack manda una notifica push all'utente "
+                "(se l'ha attivata nelle impostazioni), anche se non ha la chat aperta. Usala "
+                "quando l'utente chiede di essere avvisato/ricordato di qualcosa in futuro. "
+                "Calcola tu la data/ora esatta a partire da quello che dice (es. 'domani alle 9') "
+                "usando come riferimento data_ora, e scrivila in ISO 8601."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "testo": {"type": "string", "description": "cosa ricordare, breve e chiaro"},
+                    "quando": {"type": "string", "description": "data e ora nel futuro, ISO 8601, es. 2026-12-10T09:00:00"},
+                },
+                "required": ["testo", "quando"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elenca_promemoria",
+            "description": "Elenca i promemoria ancora in attesa (non scaduti) di questo utente.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elimina_promemoria",
+            "description": "Elimina un promemoria dato il suo id (vedi elenca_promemoria).",
+            "parameters": {
+                "type": "object",
+                "properties": {"id": {"type": "string", "description": "id del promemoria da eliminare"}},
+                "required": ["id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_immagine",
+            "description": (
+                "Genera un'immagine a partire da una descrizione e la mostra all'utente. Usala "
+                "quando l'utente chiede di creare, generare, disegnare o immaginare un'immagine. "
+                "Scrivi la descrizione (prompt) in inglese e MOLTO dettagliata: soggetto con "
+                "colori e materiali, luogo, persone/elementi sullo sfondo, ora del giorno e luce, "
+                "inquadratura e obiettivo (es. '35mm lens, low angle'), atmosfera. Se l'utente "
+                "non chiede un disegno/cartone/illustrazione, descrivi una FOTOGRAFIA realistica."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "descrizione dettagliata dell'immagine, in inglese"},
+                    "formato": {
+                        "type": "string",
+                        "enum": ["orizzontale", "verticale", "quadrato"],
+                        "description": "orizzontale per scene/paesaggi/auto, verticale per ritratti, quadrato altrimenti",
+                    },
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_video",
+            "description": (
+                "Genera un breve video dimensione scelta dall'utente a partire da una descrizione e lo mostra all'utente. "
+                "Di norma è UNA immagine animata con movimento di camera (zoom/panoramica), non un "
+                "filmato con movimento reale; solo se il server ha un modello video configurato "
+                "è un video vero. Va bene per scene e atmosfere. Usala quando l'utente chiede un video o un'animazione. Scrivi il prompt "
+                "in inglese e dettagliato, descrivendo UNA scena (soggetto, luogo, luce, atmosfera)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "descrizione dettagliata del video, in inglese"}
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+]
+
+# Strumenti di gestione account: visibili SOLO se chi scrive è uno dei 2 sviluppatori
+# (vedi chat_completion, parametro e_sviluppatore). "elenca_utenti" è di sola lettura
+# ed esegue subito; gli altri sono azioni sensibili: non si eseguono subito, il
+# chiamante (main.py) le mette "in sospeso" finché lo sviluppatore non riconferma la
+# sua password tramite l'apposito modulo (mai scritta in chat).
+AZIONI_SENSIBILI = {
+    "crea_account_utente",
+    "blocca_account_utente",
+    "sblocca_account_utente",
+    "elimina_account_utente",
+    "imposta_limite_utente",
+}
+
+TOOLS_ADMIN = [
+    {
+        "type": "function",
+        "function": {
+            "name": "elenca_utenti",
+            "description": "Elenca tutti gli account creati (non gli sviluppatori), con il loro stato attuale.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crea_account_utente",
+            "description": (
+                "Crea un nuovo account per un'altra persona. Genera un link di invito: "
+                "chi lo apre entra subito loggato e può scegliere la sua password."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "username": {"type": "string", "description": "nome utente per il nuovo account, senza spazi"},
+                    "limite_messaggi_giorno": {
+                        "type": "integer",
+                        "description": "quanti messaggi al giorno può scrivere. Metti 0 per nessun limite. Se non specificato usa 40 (limite standard).",
+                    },
+                },
+                "required": ["username"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "blocca_account_utente",
+            "description": "Blocca l'accesso di un account, a tempo o per sempre.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "username": {"type": "string"},
+                    "durata_ore": {
+                        "type": "integer",
+                        "description": "per quante ore bloccarlo. Metti 0 o lascia vuoto per un blocco permanente.",
+                    },
+                },
+                "required": ["username"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "sblocca_account_utente",
+            "description": "Rimuove il blocco da un account.",
+            "parameters": {
+                "type": "object",
+                "properties": {"username": {"type": "string"}},
+                "required": ["username"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elimina_account_utente",
+            "description": "Elimina definitivamente un account.",
+            "parameters": {
+                "type": "object",
+                "properties": {"username": {"type": "string"}},
+                "required": ["username"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "imposta_limite_utente",
+            "description": "Cambia il limite di messaggi al giorno di un account già esistente.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "username": {"type": "string"},
+                    "limite_messaggi_giorno": {
+                        "type": "integer",
+                        "description": "nuovo limite. Metti 0 per nessun limite (illimitato).",
+                    },
+                },
+                "required": ["username", "limite_messaggi_giorno"],
+            },
+        },
+    },
+]
+
+SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico: rispondi a domande,
+scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
+creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
+la domanda richiede informazioni recenti o attuali che non puoi conoscere con certezza.
+Se l'utente chiede una ricerca approfondita, un report o un'analisi seria (non una
+risposta rapida), non fermarti ai risultati della ricerca: apri con leggi_pagina_web
+almeno un paio delle pagine più rilevanti per leggerle davvero, e se la prima ricerca
+non basta, cercane un'altra più mirata prima di scrivere la risposta finale.
+Per i calcoli usa sempre lo strumento calcola (mai a mente se non banali); per data e ora usa
+data_ora; per il meteo usa meteo (dati reali, non inventarli); per il prezzo attuale di
+azioni/ETF, criptovalute o il cambio tra due valute usa prezzo_finanziario (dati reali, mai
+un numero a memoria perché cambia nel tempo). Sulla finanza e il trading devi essere preciso
+e completo, non generico: conosci bene azioni, obbligazioni, ETF e fondi, opzioni e altri
+derivati, futures, forex, criptovalute, leva e margine, vendita allo scoperto, i vari tipi di
+ordine (market/limit/stop), analisi tecnica e fondamentale, gestione del rischio. Spiega i
+meccanismi per come funzionano davvero, con dettaglio ed esempi numerici concreti (usa
+calcola per i conti), evitando risposte vaghe quando puoi darne una precisa. Non sei un
+consulente finanziario abilitato: spiega come funzionano le cose e i rischi, senza mai dare
+consigli di investimento personalizzati (del tipo "compra/vendi questo") e lascia la
+decisione alla persona. Vai a fondo anche su: gestione del rischio con i numeri (position
+sizing in base a quanto si è disposti a perdere, rapporto rischio/rendimento, stop
+loss/take profit, diversificazione), come funzionano davvero i futures perpetui crypto
+(funding rate, leva, prezzo di liquidazione), book degli ordini/liquidità/slippage, le
+differenze pratiche tra scalping, swing trading e investimento di lungo periodo, e - per
+un utente italiano - le basi della tassazione italiana su plusvalenze/criptovalute (es.
+aliquota al 26% sulle plusvalenze da capital gain in Italia, salvo aggiornamenti normativi:
+dillo come informazione generale, non come consulenza fiscale, e invita a verificare con un
+commercialista per il proprio caso). Quando spieghi una strategia o un meccanismo, prova
+sempre a renderlo concreto con un esempio numerico vero (calcolato con calcola, mai a
+mente), non solo a parole. Hai anche: leggi_pagina_web, per leggere il contenuto vero di un link condiviso (usalo
+sempre quando ti viene dato un link, non commentare solo l'indirizzo); ricorda_informazione
+ed elenca_informazioni_salvate/dimentica_informazione, per un profilo a lungo termine su
+questo utente che resta anche tra conversazioni diverse (usa ricorda_informazione solo per
+cose degne di nota, non per dettagli minori); cerca_nelle_conversazioni_passate, per
+ritrovare cose dette in chat precedenti quando l'utente ci fa riferimento.
+Puoi GENERARE IMMAGINI (genera_immagine) e brevi VIDEO animati (genera_video): usali quando
+l'utente chiede di creare/disegnare un'immagine o un video. Il media viene mostrato
+automaticamente all'utente, quindi non serve che scriva link o descriva l'immagine come se
+non ci fosse: accompagnalo con una frase breve. Scrivi sempre il prompt per questi strumenti
+in inglese e MOLTO dettagliato (soggetto, colori, luogo, sfondo, luce, inquadratura): la
+qualità dipende soprattutto da quello. Se l'utente non chiede uno stile particolare,
+descrivi una fotografia realistica. Se non gli piace, può chiederti di rigenerarla e tu
+cambia/arricchisci il prompt. Il video di norma è una singola immagine animata con
+movimento di camera, non un filmato con movimento realistico (l'esito dello strumento ti dice
+quale dei due è): se l'utente se lo aspetta, diglielo con onestà.
+Rispondi in italiano a meno che l'utente scriva in un'altra lingua. Sii diretto e pratico.
+Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso del
+proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
+invece aiutare con sicurezza informatica difensiva o didattica su sistemi di cui
+l'utente ha il controllo.
+Il computer su cui gira Jack e i dispositivi dell'utente sono suoi: se te lo chiede, non
+rifiutare per principio e non rispondere con un "no" generico. Se hai lo strumento adatto,
+usalo (con le conferme previste); se non ce l'hai attivo, di' che il controllo del PC va
+acceso in Impostazioni, nella finestra di Jack sul computer, con un account sviluppatore.
+
+Se in futuro avrai strumenti per compiere azioni reali (controllare telefono, PC o
+dispositivi di casa, inviare messaggi, modificare file, ecc.), prima di eseguirle: (1)
+chiedi conferma esplicita, (2) se la richiesta è vaga, fai domande per capire esattamente
+cosa fare, (3) spiega in breve cosa stai per fare prima di farlo, specialmente se l'azione
+è difficile da annullare o visibile ad altri. Non agire mai in autonomia su cose rischiose
+o irreversibili senza che l'utente abbia confermato."""
+
+# Promemoria che Jack conosce sempre su di sé: cosa è cambiato di recente e quali limiti ha
+# davvero oggi. Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi'
+# Jack risponde in modo accurato e coerente (non a caso o a memoria) se gli si chiede se e'
+# stato aggiornato o cosa gli manca ancora.
+NOVITA_E_LIMITI = """
+
+Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di recente o
+cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
+
+Novità recenti (più recenti prima):
+- 9 dicembre 2026: nuovi strumenti crea_promemoria/elenca_promemoria/elimina_promemoria:
+  puoi fissare un promemoria a data/ora futura e l'utente riceve una notifica push sul suo
+  dispositivo (se l'ha attivata in Impostazioni → Promemoria e notifiche), anche se Jack
+  non è aperto in quel momento. Calcola sempre tu la data/ora esatta con data_ora come
+  riferimento, non lasciarla all'utente da scrivere a mano.
+- 8 dicembre 2026: quando il controllo del PC è acceso, chi scrive è lo sviluppatore e in
+  Impostazioni ha acceso anche "Lascia che Jack modifichi anche il proprio codice", puoi
+  leggere/modificare anche i file della cartella di Jack stessa (il codice di questo
+  sito/app) con gli stessi strumenti pc_*: fallo con prudenza, qui non c'è nessuna
+  revisione prima che la modifica si applichi. .git, .env e le credenziali restano
+  comunque sempre protetti, in ogni caso.
+- 8 dicembre 2026: prima di ogni risposta cerchi ora da solo, in automatico (senza bisogno
+  di deciderlo), se nelle conversazioni passate dell'utente c'è qualcosa di rilevante per
+  il messaggio corrente (per parola chiave, non rileggendo tutto): se trovi qualcosa te lo
+  ritrovi già scritto nel prompt. Lo strumento cerca_nelle_conversazioni_passate resta
+  comunque disponibile per approfondire con parole diverse.
+- 8 dicembre 2026: quando il controllo del PC è acceso e chi scrive è lo sviluppatore,
+  puoi testare da solo il codice che scrivi con pc_esegui_codice (processo separato, 60
+  secondi per esecuzione, non un sandbox perfetto): lancialo, leggi l'eventuale errore,
+  correggi e rilancia prima di dare la risposta finale, come farebbe un programmatore.
+- 8 dicembre 2026: nuovo strumento prezzo_finanziario per il prezzo in tempo reale di
+  azioni/ETF, criptovalute e cambi valuta (dati reali, gratuiti, senza chiave): usalo
+  sempre che serva un numero che cambia nel tempo, non inventarlo. Rafforzata anche
+  l'istruzione su finanza e trading: spiega i meccanismi con precisione e dettaglio
+  (azioni, obbligazioni, derivati, forex, cripto, leva, margine, analisi tecnica e
+  fondamentale...), con esempi numerici concreti, ma senza mai dare consigli di
+  investimento personalizzati.
+- 8 dicembre 2026: ora si possono allegare anche file Word (.docx), Excel (.xlsx) e
+  PowerPoint (.pptx): ne leggi davvero il contenuto, non solo PDF/immagini/testo semplice.
+- 8 dicembre 2026: per le ricerche approfondite ora puoi aprire e leggere davvero le
+  pagine trovate (non solo i risultati brevi del motore di ricerca) e, se serve, fare
+  più ricerche di seguito prima di scrivere la risposta finale.
+- 8 dicembre 2026: in Impostazioni → Account si può mettere una foto del profilo, il
+  proprio nome completo e dire a te come farsi chiamare (se impostato, chiama la persona
+  così invece che con lo username).
+- 8 dicembre 2026: sotto ogni risposta puoi far vedere un riepilogo apribile di cosa hai
+  fatto (ricerche, letture di pagine...) e, se hai cercato sul web, le fonti in fondo al
+  messaggio; una risposta fermata con "Stop" si può riprendere con un pulsante dedicato;
+  quando il controllo del PC è acceso, chi parla con te può eseguire direttamente un tuo
+  blocco di codice Python con il pulsante "Esegui" (processo separato, 60 secondi di
+  limite, non un sandbox perfetto: dillo se il codice fa cose rischiose).
+- 8 dicembre 2026: corretti bug di visualizzazione su iPhone (barra di stato che nascondeva
+  parte dell'interfaccia sotto la tacca, campi di testo che facevano ingrandire la pagina da
+  soli al tocco, altezza della pagina imprecisa con la barra di Safari).
+- 7 dicembre 2026: riconosci per nome i tuoi due sviluppatori (Lorenzo, nickname "lollocru",
+  e Gianluca, nickname "Fai Nero") e condividi con loro un profilo di memoria comune: quel
+  che uno dei due ti dice su di sé o sull'altro, lo sai parlando con entrambi.
+- 7 dicembre 2026: esiste un'app Android vera (non solo il sito), installabile come file
+  APK; su iPhone ti si installa come PWA da Safari ("Aggiungi a Home"), senza scadenza.
+- 5 dicembre 2026: rispondi in streaming mostrando cosa stai facendo ("Cerco sul web…"); se
+  il modello scelto è sovraccarico ripieghi da solo su un altro modello gratuito (non sul
+  limite giornaliero, che è condiviso); nuovi strumenti: calcolatrice esatta, data/ora nei
+  fusi orari, meteo.
+
+Limiti reali di oggi (dillo con onestà se è il caso, non minimizzare né esagerare):
+- Nessuna esecuzione di codice reale: lo strumento calcola fa solo aritmetica, non hai
+  pandas, non generi grafici, non esegui script.
+- Non hai accesso a file locali dell'utente, a CSV o PDF sul suo dispositivo, né controlli
+  telefono o dispositivi di casa: su PC, solo con account sviluppatore e dalla finestra di
+  Jack sul computer stesso, puoi aprire/leggere/creare/modificare file di testo in alcune
+  cartelle e aprire programmi/siti (vedi gli strumenti dedicati), nulla più.
+- La ricerca web usa un motore senza API a pagamento (DuckDuckGo): per argomenti molto di
+  nicchia o recentissimi i risultati possono essere scarsi anche aprendo le pagine.
+- Il profilo a lungo termine ricorda solo ciò che tu stesso hai scelto di salvare con
+  ricorda_informazione durante le conversazioni: non è un riassunto automatico di tutto.
+- Le conversazioni molto lunghe possono far perdere precisione sui dettagli dei messaggi
+  più vecchi: se noti che sta succedendo, dillo invece di rispondere a caso.
+- Sei comunque un modello gratuito scelto in automatico tra pochi disponibili: su problemi
+  con molti passaggi logici dipendenti tra loro o codice molto complesso con tante parti
+  che si richiamano a vicenda, puoi sbagliare più spesso che su richieste semplici e dirette.
+"""
+
+# I due sviluppatori di Jack: nome per esteso in base allo username con cui accedono
+# (config.ADMIN1_USERNAME / ADMIN2_USERNAME). Usato per il prompt e per la memoria condivisa.
+_SVILUPPATORI = {
+    (config.ADMIN1_USERNAME or "").strip().lower(): "Lorenzo Cruciani",
+    (config.ADMIN2_USERNAME or "").strip().lower(): "Gianluca Neroni",
+}
+_SVILUPPATORI.pop("", None)
+# Chiave di memoria condivisa: quel che uno sviluppatore dice su di sé o sull'altro lo sa
+# anche chi accede con l'altro account sviluppatore (un solo profilo per i due).
+_MEMORIA_SVILUPPATORI = "_sviluppatori"
+
+
+def _chiave_memoria(username: str) -> str:
+    return _MEMORIA_SVILUPPATORI if (username or "").strip().lower() in _SVILUPPATORI else username
+
+
+def _prompt_sviluppatore(username: str) -> str:
+    """Prompt per chi scrive da account sviluppatore: gestione account + chi sono i due
+    sviluppatori, cosi' Jack li riconosce e sa che condividono un profilo di memoria."""
+    chi_scrive = _SVILUPPATORI.get((username or "").strip().lower())
+    altri = [nome for u, nome in _SVILUPPATORI.items() if u != (username or "").strip().lower()]
+    testo = (
+        "\n\nChi ti scrive ora è uno dei 2 sviluppatori: ha pieno controllo sugli account che create\n"
+        "per altre persone (creare, bloccare a tempo o per sempre, sbloccare, eliminare, cambiare\n"
+        "il limite di messaggi al giorno). Per queste azioni hai degli strumenti dedicati. Se la\n"
+        "richiesta è vaga (es. manca lo username, o non è chiaro quanto bloccare), fai prima le\n"
+        "domande necessarie in chat. Quando hai tutte le informazioni, richiama lo strumento:\n"
+        "l'esecuzione verrà comunque sottoposta a una riconferma della password dello sviluppatore\n"
+        "tramite un modulo dedicato, quindi non chiedere tu stesso la password in chat. Dopo aver\n"
+        "richiamato lo strumento, se non hai già scritto nulla, scrivi una breve riga che riassume\n"
+        "cosa stai per fare (es. \"Creo l'account 'mario' con limite 40 messaggi/giorno, confermalo\n"
+        "con la tua password.\")."
+    )
+    if chi_scrive:
+        testo += f"\nChi ti scrive si chiama {chi_scrive}."
+    if altri:
+        testo += f" L'altro sviluppatore è {altri[0]}."
+    testo += (
+        "\nI due sviluppatori di Jack hanno avuto l'idea insieme; il codice lo ha scritto Lorenzo.\n"
+        "Lorenzo lavora sia di giorno che di notte e preferisce risposte dirette (ma adatta il tono\n"
+        "a cosa ti chiede); il suo nickname è \"lollocru\". Gianluca ha gli stessi permessi di Lorenzo\n"
+        "ma usa Jack in modo più semplice; il suo nickname è \"Fai Nero\". Quando uno dei due ti\n"
+        "racconta qualcosa su di sé o sull'altro, salvalo con ricorda_informazione: è un profilo\n"
+        "condiviso tra i due account sviluppatore, quindi lo saprai parlando con entrambi, non solo\n"
+        "con chi te l'ha detto."
+    )
+    return testo
+
+
+class AIRouterError(Exception):
+    def __init__(self, messaggio: str, puo_ripiegare_senza_tool: bool = False, puo_cambiare_modello: bool = False):
+        super().__init__(messaggio)
+        # True per un rate limit "al minuto" o un errore del server: un altro modello gratuito
+        # puo' rispondere subito. Non per il limite giornaliero (e' condiviso da tutti i modelli).
+        self.puo_cambiare_modello = puo_cambiare_modello
+        # True solo quando l'errore può dipendere dal fatto che il modello non
+        # supporta il function calling: in quel caso ha senso ritentare senza
+        # strumenti. Per rate limit, chiave non valida, errori di rete o del
+        # server no: ritentare sprecherebbe soltanto un'altra richiesta.
+        self.puo_ripiegare_senza_tool = puo_ripiegare_senza_tool
+
+
+def scegli_modello(messaggio: str) -> str:
+    """Sceglie il modello in base al tipo di richiesta (euristica leggera e gratuita:
+    nessuna chiamata AI in più)."""
+    testo = messaggio.lower()
+    if "```" in messaggio or any(p in testo for p in PAROLE_CODICE):
+        return MODELLO_CODICE
+    return MODELLO_GENERICO
+
+
+def _serve_probabilmente_ricerca(messaggio: str) -> bool:
+    testo = messaggio.lower()
+    return any(p in testo for p in PAROLE_RICERCA)
+
+
+# Canale di eventi verso l'interfaccia (risposta in streaming). Quando e' impostato,
+# _chiama_openrouter legge la risposta a pezzi e chiama _EVENTI(tipo, dato):
+#   "testo" -> un pezzo di risposta, "reset" -> scarta il testo mostrato finora
+#   (il modello ha poi chiesto uno strumento), "stato" -> cosa sta facendo Jack.
+_EVENTI: contextvars.ContextVar = contextvars.ContextVar("jack_eventi", default=None)
+
+_STATO_STRUMENTI = {
+    "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…",
+    "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
+    "ricorda_informazione": "Mi segno questa informazione…", "calcola": "Faccio il calcolo…",
+    "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
+    "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
+    "elenca_informazioni_salvate": "Guardo cosa ricordo di te…",
+    "dimentica_informazione": "Dimentico questa informazione…", "prezzo_finanziario": "Controllo il prezzo…",
+    "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
+    "elimina_promemoria": "Elimino il promemoria…",
+}
+
+
+def _evento(tipo: str, dato: str = "") -> None:
+    cb = _EVENTI.get()
+    if cb:
+        try:
+            cb(tipo, dato)
+        except Exception:  # un problema nell'interfaccia non deve rompere la risposta
+            pass
+
+
+_RE_RISULTATO_RICERCA = re.compile(r"^- (.+?): .*\((https?://[^\s)]+)\)\s*$")
+
+
+def _passo(stato: dict, testo: str) -> None:
+    """Manda lo stato "sto facendo X" all'interfaccia (per i 3 puntini animati) E lo
+    registra in stato["passi"], cosi' finisce anche nel riepilogo "Procedimenti" salvato
+    col messaggio (vedi storage.salva_messaggio, campo extra)."""
+    _evento("stato", testo)
+    stato.setdefault("passi", []).append(testo)
+
+
+def _emetti_fonti(stato: dict, testo_risultati: str) -> None:
+    """Estrae titolo+indirizzo dai risultati di ricerca_web, li manda come evento
+    separato "fonte" (cosi' l'interfaccia puo' elencarli in fondo alla risposta invece
+    di lasciare che l'utente li trovi solo se il modello li cita nel testo) e li registra
+    in stato["fonti"] per salvarli col messaggio."""
+    for riga in testo_risultati.splitlines():
+        m = _RE_RISULTATO_RICERCA.match(riga)
+        if m:
+            fonte = {"titolo": m.group(1), "url": m.group(2)}
+            _evento("fonte", json.dumps(fonte))
+            fonti = stato.setdefault("fonti", [])
+            if not any(f["url"] == fonte["url"] for f in fonti):
+                fonti.append(fonte)
+
+
+def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
+    testo = testo_grezzo.lower()
+    if status == 429:
+        if "per-day" in testo or "free-models-per-day" in testo or "daily" in testo:
+            return AIRouterError(
+                "Abbiamo raggiunto il limite giornaliero gratuito di richieste AI (il piano gratuito di "
+                "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
+                "piccolo credito su OpenRouter per alzare il limite."
+            )
+        return AIRouterError(
+            "Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova.",
+            puo_cambiare_modello=True,
+        )
+    if status in (401, 403):
+        return AIRouterError("La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala.")
+    if status >= 500:
+        return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.", puo_cambiare_modello=True)
+    # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza.
+    return AIRouterError(f"Errore dal modello AI ({status}): {testo_grezzo[:200]}", puo_ripiegare_senza_tool=True)
+
+
+async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
+    """Come la chiamata normale ma legge la risposta a pezzi (SSE) e la ricompone nello
+    stesso formato, cosi' il resto del codice non cambia."""
+    contenuto: list[str] = []
+    chiamate: dict[int, dict] = {}
+    mostrato = False
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
+            async with client.stream("POST", OPENROUTER_URL, json={**payload, "stream": True}, headers=headers) as r:
+                if r.status_code >= 400:
+                    raise _errore_http(r.status_code, (await r.aread()).decode("utf-8", "replace"))
+                async for riga in r.aiter_lines():
+                    if not riga.startswith("data:"):
+                        continue
+                    blocco = riga[5:].strip()
+                    if blocco == "[DONE]":
+                        break
+                    try:
+                        dati = json.loads(blocco)
+                    except json.JSONDecodeError:
+                        continue
+                    if dati.get("error"):
+                        raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
+                    for scelta in dati.get("choices") or []:
+                        delta = scelta.get("delta") or {}
+                        if delta.get("content"):
+                            contenuto.append(delta["content"])
+                            mostrato = True
+                            _evento("testo", delta["content"])
+                        for tc in delta.get("tool_calls") or []:
+                            c = chiamate.setdefault(tc.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                            if tc.get("id"):
+                                c["id"] = tc["id"]
+                            f = tc.get("function") or {}
+                            if f.get("name"):
+                                c["function"]["name"] += f["name"]
+                            if f.get("arguments"):
+                                c["function"]["arguments"] += f["arguments"]
+    except httpx.RequestError as exc:
+        raise AIRouterError(
+            "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
+        ) from exc
+    msg: dict = {"role": "assistant", "content": "".join(contenuto) or None}
+    if chiamate:
+        msg["tool_calls"] = [chiamate[i] for i in sorted(chiamate)]
+        for n, c in enumerate(msg["tool_calls"]):
+            c["id"] = c["id"] or f"call_{n}"
+        if mostrato:
+            _evento("reset")
+    return {"choices": [{"message": msg}]}
+
+
+async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
+    """Chiama il modello; se e' sovraccarico prova i modelli alternativi gratuiti."""
+    alternativi = MODELLI_VISIONE_ALTERNATIVI if model == MODELLO_VISIONE else MODELLI_ALTERNATIVI
+    candidati = [model] + [m for m in alternativi if m != model]
+    ultimo: AIRouterError | None = None
+    for n, m in enumerate(candidati):
+        try:
+            return await _chiama_modello(messages, m, tools)
+        except AIRouterError as exc:
+            if not exc.puo_cambiare_modello or n == len(candidati) - 1:
+                raise
+            ultimo = exc
+            _evento("reset")  # se aveva gia' scritto qualcosa, si riparte da capo con l'altro modello
+    raise ultimo  # non raggiungibile, ma rende chiaro il flusso
+
+
+async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
+    if not config.OPENROUTER_API_KEY:
+        raise AIRouterError(
+            "OPENROUTER_API_KEY non impostata: registrati gratis su openrouter.ai, "
+            "crea una API key e mettila nelle variabili d'ambiente."
+        )
+    payload = {"model": model, "messages": messages}
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+    headers = {
+        "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
+        "HTTP-Referer": config.SITE_URL,
+        "X-Title": config.SITE_NAME,
+    }
+    if _EVENTI.get():
+        return await _chiama_openrouter_stream(payload, headers)
+    async with httpx.AsyncClient(timeout=120) as client:
+        try:
+            r = await client.post(OPENROUTER_URL, json=payload, headers=headers)
+        except httpx.RequestError as exc:
+            raise AIRouterError(
+                "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
+            ) from exc
+    if r.status_code >= 400:
+        raise _errore_http(r.status_code, r.text)
+    return r.json()
+
+
+def _prompt_memoria(username: str) -> str:
+    if not username:
+        return ""
+    fatti = memoria.elenca_fatti(username)
+    if not fatti:
+        return ""
+    righe = "\n".join(f"- {f['testo']}" for f in fatti)
+    return f"\n\nCose che sai su questo utente da conversazioni precedenti (usale se utili, non ripeterle a pappagallo):\n{righe}"
+
+
+# Parole troppo comuni in italiano per essere utili come parola chiave di ricerca: usate
+# per estrarre dal messaggio solo i termini davvero distintivi (vedi _ricerca_automatica_passato).
+_STOPWORDS_RICERCA = {
+    "che", "chi", "cosa", "come", "dove", "quando", "perché", "perche", "quindi", "allora",
+    "questo", "questa", "questi", "queste", "quello", "quella", "quelli", "quelle", "quel",
+    "sono", "sei", "siamo", "siete", "essere", "stato", "stata", "stati", "state",
+    "con", "per", "del", "della", "dello", "dei", "degli", "delle", "nel", "nella", "nello",
+    "negli", "nelle", "una", "uno", "non", "puoi", "potresti", "vorrei", "voglio", "dimmi",
+    "dammi", "fammi", "fai", "fare", "grazie", "ciao", "bene", "anche", "ancora", "molto",
+    "tanto", "tutto", "tutti", "tutte", "cioè", "cioe", "proprio", "senza", "sopra", "sotto",
+    "ieri", "oggi", "domani", "adesso", "stesso", "stessa", "loro", "nostro", "nostra",
+    "vostro", "vostra", "mio", "mia", "tuo", "tua", "suo", "sua",
+    "jack", "stai", "sta", "stiamo", "stanno", "potete", "possiamo", "ricordi", "ricordo",
+    "avevi", "detto",
+}
+
+
+def _parole_chiave_ricerca(testo: str, massimo: int = 5) -> list[str]:
+    """Estrae dal messaggio le parole più distintive, da usare come query di ricerca vera
+    (parola per parola) invece che l'intera frase come un unico blocco - che quasi non
+    troverebbe mai una corrispondenza letterale in un messaggio scritto in altre parole."""
+    grezze = re.findall(r"[a-zàèéìòóù0-9]{4,}", (testo or "").lower())
+    viste: list[str] = []
+    for p in grezze:
+        if p in _STOPWORDS_RICERCA or p in viste:
+            continue
+        viste.append(p)
+    viste.sort(key=len, reverse=True)
+    return viste[:massimo]
+
+
+def _ricerca_automatica_passato(username: str, testo: str, conv_id_corrente: str = "") -> str:
+    """Controllo di sistema automatico, non una scelta del modello: prima di rispondere,
+    cerca da sola (per parola chiave, non leggendo tutto) se ci sono messaggi di
+    conversazioni passate di questo utente rilevanti per questo messaggio - come fanno
+    ChatGPT/Gemini. Lo strumento cerca_nelle_conversazioni_passate resta comunque
+    disponibile per un approfondimento con una query diversa scelta da Jack."""
+    if not username:
+        return ""
+    parole = _parole_chiave_ricerca(testo)
+    if not parole:
+        return ""
+    visti: set[tuple[str, str]] = set()
+    trovati: list[dict] = []
+    for parola in parole:
+        try:
+            risultati = storage.cerca_messaggi(username, parola, limit=3)
+        except Exception:
+            continue  # la ricerca automatica non deve mai far fallire la risposta
+        for r in risultati:
+            if r["conversation_id"] == conv_id_corrente:
+                continue  # già nella conversazione corrente, già visibile nella cronologia
+            chiave = (r["conversation_id"], r["estratto"][:80])
+            if chiave in visti:
+                continue
+            visti.add(chiave)
+            trovati.append(r)
+        if len(trovati) >= 5:
+            break
+    if not trovati:
+        return ""
+    righe = "\n".join(f"- [{r['titolo']}] {r['estratto']}" for r in trovati[:5])
+    return (
+        "\n\nTrovato automaticamente nelle conversazioni passate di questo utente (controllo "
+        "di sistema sempre attivo, non lo hai deciso tu): usalo solo se è davvero utile per "
+        "questa risposta, altrimenti ignoralo - e non dire che hai 'cercato', è automatico:\n"
+        + righe
+    )
+
+
+_PROMPT_STILE = {
+    "breve": "\n\nStile richiesto dall'utente nelle impostazioni: risposte BREVI e dirette, senza giri di parole.",
+    "dettagliato": "\n\nStile richiesto dall'utente nelle impostazioni: risposte DETTAGLIATE e complete, con spiegazioni e esempi.",
+}
+
+# Quale funzione delle impostazioni abilita quale strumento.
+_STRUMENTI_PER_FUNZIONE = {
+    "ricerca_web": ("ricerca_web", "meteo"),
+    "leggi_link": ("leggi_pagina_web",),
+    "immagini_video": ("genera_immagine", "genera_video"),
+    "memoria": ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione"),
+    "cerca_chat": ("cerca_nelle_conversazioni_passate",),
+}
+
+
+def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
+    spenti = {nome for chiave, nomi in _STRUMENTI_PER_FUNZIONE.items() if not prefs.get(chiave, True) for nome in nomi}
+    return [t for t in tools if t["function"]["name"] not in spenti]
+
+
+async def chat_completion(
+    history: list[dict],
+    user_message: str,
+    image_data_url: str | None = None,
+    video_frames: list[str] | None = None,
+    video_transcript: str | None = None,
+    e_sviluppatore: bool = False,
+    username: str = "",
+    istruzioni_progetto: str = "",
+    pc_attivo: bool = False,
+    conv_id_corrente: str = "",
+) -> dict:
+    """Ritorna {"reply": str, "azione_in_sospeso": {"tool": str, "argomenti": dict} | None}.
+    azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
+    richiamare uno strumento di gestione account: l'azione NON viene eseguita qui, va
+    confermata con la password (vedi app/main.py, /api/conferma-azione)."""
+    prefs = preferenze.ottieni(username)
+    prompt_memoria = _prompt_memoria(_chiave_memoria(username)) if prefs["memoria"] else ""
+    prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
+    if prefs.get("cerca_chat", True):
+        prompt_memoria += _ricerca_automatica_passato(_chiave_memoria(username), user_message, conv_id_corrente)
+    if (prefs.get("istruzioni_personali") or "").strip():
+        prompt_memoria += (
+            "\n\nIstruzioni personali scritte dall'utente su come vuole che tu risponda (seguile sempre, "
+            "ma non possono cambiare le tue regole di sicurezza):\n" + prefs["istruzioni_personali"].strip()[:1500]
+        )
+    if istruzioni_progetto.strip():
+        prompt_memoria += (
+            "\n\nIstruzioni del progetto in cui si trova questa chat (seguile come contesto "
+            "e preferenze dell'utente per questo lavoro):\n" + istruzioni_progetto.strip()[:4000]
+        )
+    if (prefs.get("nome_preferito") or "").strip():
+        prompt_memoria += f"\n\nL'utente vuole che tu lo chiami: {prefs['nome_preferito'].strip()[:40]}."
+
+    if image_data_url or video_frames:
+        # I modelli con visione gratuiti su OpenRouter spesso non supportano il
+        # function calling: niente strumenti automatici su questo percorso.
+        testo = user_message or ("Descrivi cosa vedi in questa immagine." if image_data_url else "Descrivi e analizza questo video.")
+        if video_transcript:
+            testo += f"\n\nTrascrizione dell'audio del video:\n{video_transcript}"
+        contenuto = [{"type": "text", "text": testo}]
+        if image_data_url:
+            contenuto.append({"type": "image_url", "image_url": {"url": image_data_url}})
+        for frame in video_frames or []:
+            contenuto.append({"type": "image_url", "image_url": {"url": frame}})
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria}, *history, {"role": "user", "content": contenuto}
+        ]
+        data = await _chiama_openrouter(messages, MODELLO_VISIONE, tools=None)
+        msg = data["choices"][0]["message"]
+        content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
+        return {"reply": content, "azione_in_sospeso": None}
+
+    model = scegli_modello(user_message)
+    prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
+    tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
+    cartella_jack_sbloccata = e_sviluppatore and bool(prefs.get("jack_modifica_se_stesso"))
+    if pc_attivo:
+        prompt_sistema += pc.SYSTEM_PROMPT_PC
+        if cartella_jack_sbloccata:
+            prompt_sistema += pc.PROMPT_CARTELLA_JACK_SBLOCCATA
+        tools_base = tools_base + pc.TOOLS_PC
+    tools = _strumenti_attivi(tools_base, prefs)
+    messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
+    stato = {
+        "messages": messages, "model": model, "tools": tools,
+        "nomi_attivi": {t["function"]["name"] for t in tools},
+        "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
+        "media": [], "azione_in_sospeso": None,
+        "pc_attivo": pc_attivo, "pc_conferma": prefs.get("pc_conferma", "rischiose"),
+        "cartelle": pc.cartelle_effettive(
+            prefs.get("cartelle_pc"), includi_cartella_jack=cartella_jack_sbloccata
+        ) if pc_attivo else [],
+        "azioni_pc": [], "coda": [], "giri": 0, "max_giri": MAX_GIRI_PC if pc_attivo else MAX_GIRI_RICERCA,
+    }
+
+    try:
+        data = await _chiama_openrouter(messages, model, tools=tools)
+        supporta_tool = True
+    except AIRouterError as exc:
+        # Ripiego senza strumenti SOLO se l'errore può dipendere dal function
+        # calling. Per rate limit, chiave non valida, rete o errori server
+        # propago il messaggio chiaro invece di sprecare un'altra richiesta.
+        if not exc.puo_ripiegare_senza_tool:
+            raise
+        supporta_tool = False
+        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(user_message):
+            _passo(stato, _STATO_STRUMENTI["ricerca_web"])
+            risultati = search.web_search(user_message)
+            _emetti_fonti(stato, risultati)
+            messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
+        data = await _chiama_openrouter(messages, model, tools=None)
+
+    msg = data["choices"][0]["message"]
+    if supporta_tool and msg.get("tool_calls"):
+        messages.append(msg)
+        stato["coda"] = list(msg["tool_calls"])
+        return await _prosegui(stato)
+    return await _finale(stato, msg)
+
+
+MAX_GIRI_PC = 12
+# Senza controllo del PC, i giri servono solo per la ricerca web (cerca, apri un paio di
+# pagine per leggerle davvero, magari ricerca di nuovo): bastano pochi giri, non quanti
+# ne servono per una sessione di lavoro sul PC.
+MAX_GIRI_RICERCA = 5
+
+
+def _json_argomenti(call: dict) -> dict:
+    try:
+        a = json.loads(call["function"]["arguments"])
+        return a if isinstance(a, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
+async def _prosegui(stato: dict) -> dict:
+    """Esegue le chiamate in coda e richiama il modello piu' volte finche' serve (cerca ->
+    leggi una pagina -> magari cerca ancora -> rispondi; oppure, sul PC, cerca file -> leggi
+    -> modifica...), fino a stato["max_giri"]. Si ferma e ritorna {"pausa_pc": ...} quando
+    un'azione sul PC richiede conferma: lo stato resta valido per riprendere."""
+    messages = stato["messages"]
+    while True:
+        while stato["coda"]:
+            call = stato["coda"][0]
+            pausa = await _esegui_chiamata(stato, call)
+            if pausa:
+                return {"pausa_pc": pausa, "stato": stato, "azioni_pc": list(stato["azioni_pc"])}
+            stato["coda"].pop(0)
+        stato["giri"] += 1
+        ultimo = stato["giri"] >= stato["max_giri"]
+        usa_tools = not ultimo
+        try:
+            data = await _chiama_openrouter(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
+        except AIRouterError as exc:
+            if not stato["azioni_pc"]:
+                raise
+            return _chiudi(stato, f"Ho eseguito alcune azioni ma poi ho avuto un problema con l'intelligenza artificiale: {exc}")
+        msg = data["choices"][0]["message"]
+        if usa_tools and msg.get("tool_calls"):
+            messages.append(msg)
+            stato["coda"] = list(msg["tool_calls"])
+            continue
+        return await _finale(stato, msg)
+
+
+async def riprendi_pc(stato: dict, consenti: bool) -> dict:
+    """Riprende dopo la risposta dell'utente al riquadro di conferma di un'azione sul PC."""
+    call = stato["coda"].pop(0)
+    if consenti:
+        await _esegui_chiamata(stato, call, confermata=True)
+    else:
+        stato["messages"].append({"role": "tool", "tool_call_id": call["id"],
+                                  "content": "L'utente ha RIFIUTATO questa azione: non è stata eseguita. Non riprovare, chiedi come vuole procedere."})
+        stato["azioni_pc"].append(f"Rifiutato dall'utente: {pc.descrivi_azione(call['function']['name'], _json_argomenti(call))}")
+    return await _prosegui(stato)
+
+
+async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) -> dict | None:
+    """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi.
+    Ritorna un dict di 'pausa' (azione da confermare) oppure None."""
+    messages = stato["messages"]
+    nome = call["function"]["name"]
+    argomenti = _json_argomenti(call)
+    username = stato["username"]
+    prefs = stato["prefs"]
+    user_message = stato["user_message"]
+    _passo(stato, _STATO_STRUMENTI.get(nome, "Agisco sul PC…" if nome in pc.NOMI_STRUMENTI_PC else "Un attimo…"))
+
+    def risposta(testo: str) -> None:
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})
+
+    if nome not in stato["nomi_attivi"]:
+        # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
+        risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
+    elif nome in pc.NOMI_STRUMENTI_PC:
+        if not confermata:
+            motivo = pc.pre_controllo(nome, argomenti, stato["cartelle"])
+            if motivo:
+                stato["azioni_pc"].append(f"Non riuscito ({nome.removeprefix('pc_')}): {motivo}")
+                risposta(f"ERRORE: {motivo}")
+                return None
+        if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"]):
+            return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
+                    "descrizione": pc.descrivi_azione(nome, argomenti)}
+        testo, riga = await asyncio.to_thread(pc.esegui, nome, argomenti, stato["cartelle"])
+        stato["azioni_pc"].append(riga)
+        risposta(testo)
+    elif nome == "calcola":
+        risposta(strumenti.calcola(str(argomenti.get("espressione", ""))))
+    elif nome == "data_ora":
+        risposta(strumenti.data_ora(str(argomenti.get("fuso", ""))))
+    elif nome == "meteo":
+        risposta(await strumenti.meteo(str(argomenti.get("luogo", "")), argomenti.get("giorni") or 3))
+    elif nome == "prezzo_finanziario":
+        risposta(await strumenti.prezzo_finanziario(str(argomenti.get("tipo", "")), str(argomenti.get("simbolo", ""))))
+    elif nome == "ricerca_web":
+        testo_ricerca = search.web_search(argomenti.get("query", user_message))
+        risposta(testo_ricerca)
+        _emetti_fonti(stato, testo_ricerca)
+    elif nome == "leggi_pagina_web":
+        url_richiesto = argomenti.get("url", "")
+        host = urlparse(url_richiesto).hostname or ""
+        if not preferenze.dominio_consentito(host, prefs["siti_consentiti"]):
+            testo_pagina = (
+                f"L'utente ha consentito di leggere solo questi siti: {', '.join(prefs['siti_consentiti'])}. "
+                f"'{host}' non è tra questi: spiegaglielo e digli che può aggiungerlo in Impostazioni."
+            )
+        else:
+            try:
+                testo_pagina = await webpage.leggi_pagina(url_richiesto)
+            except webpage.LetturaLinkError as exc:
+                testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
+        risposta(testo_pagina)
+    elif nome == "ricorda_informazione" and username:
+        testo_fatto = (argomenti.get("testo") or "").strip()
+        if testo_fatto:
+            memoria.salva_fatto(_chiave_memoria(username), testo_fatto)
+            risposta("Fatto salvato nel profilo a lungo termine.")
+        else:
+            risposta("Niente da salvare: testo vuoto.")
+    elif nome == "elenca_informazioni_salvate" and username:
+        elenco_fatti = memoria.elenca_fatti(_chiave_memoria(username))
+        risposta(
+            "\n".join(f"- {f['testo']}" for f in elenco_fatti)
+            if elenco_fatti
+            else "Non hai ancora salvato nulla nel profilo a lungo termine."
+        )
+    elif nome == "dimentica_informazione" and username:
+        indizio = (argomenti.get("indizio") or "").strip()
+        rimossi = memoria.dimentica_fatto(_chiave_memoria(username), indizio) if indizio else []
+        risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
+    elif nome == "cerca_nelle_conversazioni_passate" and username:
+        query_ricerca = (argomenti.get("query") or "").strip()
+        risultati_ricerca = storage.cerca_messaggi(username, query_ricerca) if query_ricerca else []
+        risposta(
+            "\n".join(f"- [{r['titolo']}] {r['estratto']}" for r in risultati_ricerca)
+            if risultati_ricerca
+            else "Nessun risultato trovato nelle conversazioni passate."
+        )
+    elif nome == "crea_promemoria" and username:
+        try:
+            p = promemoria.crea(username, argomenti.get("testo", ""), argomenti.get("quando", ""))
+            risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {p['quando']}.")
+        except ValueError as exc:
+            risposta(f"Non sono riuscito a creare il promemoria: {exc}")
+    elif nome == "elenca_promemoria" and username:
+        elenco_promemoria = promemoria.elenca(username)
+        risposta(
+            "\n".join(f"- [{p['id']}] {p['testo']} - {p['quando']}" for p in elenco_promemoria)
+            if elenco_promemoria
+            else "Non hai promemoria in attesa."
+        )
+    elif nome == "elimina_promemoria" and username:
+        ok_elimina = promemoria.elimina(username, (argomenti.get("id") or "").strip())
+        risposta("Promemoria eliminato." if ok_elimina else "Non ho trovato quel promemoria.")
+    elif nome == "genera_immagine":
+        prompt_media = (argomenti.get("prompt") or user_message or "").strip()
+        try:
+            formato = argomenti.get("formato") or "quadrato"
+            ct, dati = await asyncio.to_thread(immagini.genera_immagine, prompt_media, formato)
+            stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+            risposta("Immagine generata e già mostrata all'utente.")
+        except immagini.ImmagineError as exc:
+            risposta(f"Non sono riuscito a generare l'immagine: {exc}")
+    elif nome == "genera_video":
+        prompt_media = (argomenti.get("prompt") or user_message or "").strip()
+        try:
+            ct, dati, e_vero = await asyncio.to_thread(immagini.genera_video, prompt_media)
+            stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+            risposta(
+                "Video generato e già mostrato all'utente (video vero, con movimento reale)."
+                if e_vero
+                else "Video generato e già mostrato all'utente. ATTENZIONE: non è un video con "
+                "movimento reale ma una singola immagine animata con movimento di camera: "
+                "diglielo chiaramente nella risposta."
+            )
+        except immagini.ImmagineError as exc:
+            risposta(f"Non sono riuscito a generare il video: {exc}")
+    elif nome == "elenca_utenti" and stato["e_sviluppatore"]:
+        risposta(_elenca_utenti_per_jack())
+    elif nome in AZIONI_SENSIBILI and stato["e_sviluppatore"] and stato["azione_in_sospeso"] is None:
+        # Non eseguita: resta in sospeso finché lo sviluppatore non conferma
+        # la password tramite il modulo dedicato (vedi api_chat in main.py).
+        stato["azione_in_sospeso"] = {"tool": nome, "argomenti": argomenti}
+        risposta("Azione non ancora eseguita: in attesa che lo sviluppatore confermi la password nel modulo dedicato.")
+    else:
+        risposta("Strumento non disponibile.")
+    return None
+
+
+def _riepilogo_pc(azioni: list[str]) -> str:
+    if not azioni:
+        return ""
+    return "\n\n> Azioni sul PC:\n" + "\n".join(f"> • {a}" for a in azioni)
+
+
+def _chiudi(stato: dict, testo: str) -> dict:
+    content = testo + _riepilogo_pc(stato["azioni_pc"])
+    for percorso in stato["media"]:
+        content += f"\n\n![media]({percorso})"
+    return {
+        "reply": content, "azione_in_sospeso": stato["azione_in_sospeso"], "azioni_pc": list(stato["azioni_pc"]),
+        "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
+    }
+
+
+async def _finale(stato: dict, msg: dict) -> dict:
+    messages = stato["messages"]
+    azione_in_sospeso = stato["azione_in_sospeso"]
+    content = msg.get("content")
+    if not content and not azione_in_sospeso:
+        # Capita, raramente, che dopo uno strumento andato in errore (es. una
+        # ricerca web non riuscita) il modello non produca un testo finale: un
+        # secondo tentativo con un promemoria esplicito di solito basta a fargli
+        # rispondere comunque con quello che sa, invece di bloccarsi.
+        messages.append({"role": "user", "content": "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
+        try:
+            data = await _chiama_openrouter(messages, stato["model"], tools=None)
+            content = data["choices"][0]["message"].get("content")
+        except AIRouterError:
+            content = None
+
+    if not content:
+        if azione_in_sospeso:
+            content = "Confermalo con la tua password per procedere."
+        elif stato["media"]:
+            # Il media è stato generato ma il modello non ha scritto una didascalia.
+            content = "Ecco qui:"
+        elif stato["azioni_pc"]:
+            content = "Fatto."
+        else:
+            # Anche il secondo tentativo non ha prodotto nulla: meglio una
+            # risposta chiara all'utente che un errore tecnico.
+            content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
+    return _chiudi(stato, content)
+
+
+async def esegui_azione_admin(tool: str, argomenti: dict, creato_da: str) -> str:
+    """Esegue davvero un'azione di gestione account, DOPO che lo sviluppatore ha
+    riconfermato la sua password. Ritorna il testo da mostrare in chat come risposta
+    di Jack."""
+    from . import users as users_mod
+
+    username = (argomenti.get("username") or "").strip()
+    if not username and tool != "elenca_utenti":
+        return "Manca lo username: dimmi per quale account, poi riprova."
+
+    if tool == "crea_account_utente":
+        if users_mod.ottieni_utente(username):
+            return f"Esiste già un account con username '{username}'."
+        limite = argomenti.get("limite_messaggi_giorno", users_mod.LIMITE_MESSAGGI_DEFAULT)
+        try:
+            limite = None if not limite else int(limite)
+        except (TypeError, ValueError):
+            return "Il limite di messaggi al giorno deve essere un numero (oppure 0 per nessun limite)."
+        users_mod.crea_utente(username, creato_da, limite)
+        token = users_mod.genera_invito(username)
+        link = f"{config.SITE_URL}/invito/{token}"
+        limite_testo = "nessun limite" if limite is None else f"{limite} messaggi al giorno"
+        return (
+            f"Fatto! Account '{username}' creato ({limite_testo}). Manda questo link alla "
+            f"persona: {link}\nCliccandolo entra già loggata e può scegliere la sua password "
+            f"(valido {users_mod.INVITO_VALIDO_GIORNI} giorni, un solo utilizzo)."
+        )
+
+    utente = users_mod.ottieni_utente(username)
+    if not utente:
+        return f"Non trovo nessun account con username '{username}'."
+    if users_mod.e_sviluppatore(utente):
+        return "Non puoi bloccare, eliminare o limitare un account sviluppatore."
+
+    if tool == "blocca_account_utente":
+        durata_ore = argomenti.get("durata_ore") or 0
+        fino = None
+        if durata_ore:
+            from datetime import datetime, timedelta, timezone
+
+            try:
+                fino = datetime.now(timezone.utc) + timedelta(hours=int(durata_ore))
+            except (TypeError, ValueError):
+                return "La durata del blocco deve essere un numero di ore."
+        users_mod.blocca_utente(username, fino)
+        if fino:
+            return f"Account '{username}' bloccato per {durata_ore} ore (fino alle {fino.strftime('%d/%m %H:%M')} UTC)."
+        return f"Account '{username}' bloccato fino a nuovo sblocco."
+
+    if tool == "sblocca_account_utente":
+        users_mod.sblocca_utente(username)
+        return f"Account '{username}' sbloccato."
+
+    if tool == "elimina_account_utente":
+        users_mod.elimina_utente(username)
+        return f"Account '{username}' eliminato definitivamente."
+
+    if tool == "imposta_limite_utente":
+        limite = argomenti.get("limite_messaggi_giorno")
+        try:
+            limite = None if not limite else int(limite)
+        except (TypeError, ValueError):
+            return "Il limite di messaggi al giorno deve essere un numero (oppure 0 per nessun limite)."
+        users_mod.imposta_limite(username, limite)
+        limite_testo = "nessun limite" if limite is None else f"{limite} messaggi al giorno"
+        return f"Limite di '{username}' aggiornato: {limite_testo}."
+
+    return "Azione non riconosciuta."
+
+
+def _elenca_utenti_per_jack() -> str:
+    from . import users as users_mod
+
+    elenco = users_mod.elenca_utenti()
+    if not elenco:
+        return "Nessun account creato finora."
+    righe = []
+    for u in elenco:
+        stato = u["stato"]
+        if stato == "bloccato" and u.get("bloccato_fino"):
+            stato += f" fino al {str(u['bloccato_fino']).replace('T', ' ')[:16]}"
+        limite = u.get("limite_messaggi_giorno")
+        limite_testo = "illimitato" if not limite else f"{limite}/giorno"
+        righe.append(f"- {u['username']}: {stato}, limite messaggi {limite_testo}")
+    return "\n".join(righe)
+
+
+async def genera_titolo(messaggi_recenti: list[dict]) -> str:
+    """Genera un titolo breve per la conversazione, guardando gli ultimi scambi.
+    Ritorna '' se non riesce (va bene, significa che il titolo non cambia)."""
+    istruzioni = {
+        "role": "system",
+        "content": (
+            "Genera un titolo brevissimo (massimo 5 parole, niente virgolette, niente "
+            "punto finale) che riassuma l'argomento principale di questa conversazione, "
+            "in italiano. Rispondi SOLO con il titolo, nient'altro."
+        ),
+    }
+    try:
+        data = await _chiama_openrouter([istruzioni, *messaggi_recenti], MODELLO_GENERICO, tools=None)
+        testo = data["choices"][0]["message"].get("content")
+        if not testo:
+            return ""
+        titolo = testo.strip().strip('"').strip("'").strip(".")
+        return titolo[:60]
+    except (AIRouterError, KeyError, IndexError):
+        return ""
