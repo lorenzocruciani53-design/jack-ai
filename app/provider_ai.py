@@ -50,6 +50,40 @@ def _parole_da_escludere(m: str) -> bool:
     ))
 
 
+# Capacita' possibili di un modello, dedotte dal nome (euristica gratuita: nessuna chiamata
+# in più, nessun test reale). Serve per scegliere il modello giusto per il tipo di richiesta
+# (es. un modello "codice" per una domanda di programmazione) tra quelli che un provider offre
+# in un dato momento, invece di prenderne uno qualsiasi. Un modello può avere più capacità.
+CAPACITA_VISIONE = "visione"
+CAPACITA_CODICE = "codice"
+CAPACITA_RAGIONAMENTO = "ragionamento"  # modelli grandi/da ragionamento: meglio per sintesi e domande difficili
+CAPACITA_VELOCE = "veloce"  # modelli piccoli: risposta rapida, adatti a chat semplice
+CAPACITA_GENERICO = "generico"  # nessuna specializzazione individuata: va bene per conversazione normale
+
+_INDIZI_CAPACITA = {
+    CAPACITA_VISIONE: ("vl", "vision", "-v-", "multimodal", "omni"),
+    CAPACITA_CODICE: ("coder", "-code", "code-", "codestral", "devstral"),
+    CAPACITA_RAGIONAMENTO: (
+        "think", "reasoner", "reasoning", "r1", "qwq", "o1", "o3", "ultra", "large", "max",
+        "70b", "72b", "90b", "405b", "235b", "120b", "instruct-2",
+    ),
+    CAPACITA_VELOCE: (
+        "mini", "small", "nano", "lite", "flash", "fast", "1b", "2b", "3b", "4b", "7b", "8b", "9b",
+    ),
+}
+
+
+def capacita_modello(nome: str) -> set[str]:
+    """Tagga un modello con le capacità plausibili dedotte dal nome. Un modello di
+    ragionamento molto grande può anche essere lento: qui "veloce" e "ragionamento" sono
+    etichette su assi diversi (specializzazione vs dimensione), non si escludono a vicenda."""
+    m = nome.lower()
+    tag = {c for c, indizi in _INDIZI_CAPACITA.items() if any(i in m for i in indizi)}
+    if not tag:
+        tag.add(CAPACITA_GENERICO)
+    return tag
+
+
 PROVIDERS: list[Provider] = [
     Provider(
         id="openrouter", nome="OpenRouter",

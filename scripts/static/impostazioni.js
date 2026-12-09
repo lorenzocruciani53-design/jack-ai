@@ -134,7 +134,7 @@
   });
 
   // --- Funzioni e Internet (salvate nell'account) ---
-  const PREF_BOOL = ["immagini_video", "memoria", "cerca_chat", "ricerca_web", "leggi_link", "consiglio_modelli"];
+  const PREF_BOOL = ["immagini_video", "memoria", "cerca_chat", "ricerca_web", "leggi_link"];
 
   async function caricaPrefs() {
     const r = await api("/api/preferenze");

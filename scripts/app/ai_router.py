@@ -59,8 +59,35 @@ PAROLE_CONSIGLIO = [
 
 
 def _serve_probabilmente_consiglio(messaggio: str) -> bool:
+    """Decide da solo (Jack, non l'utente) se la domanda merita il ragionamento approfondito
+    (più modelli in parallelo + sintesi) invece della risposta normale veloce. Attivo sempre,
+    non dietro un interruttore nelle impostazioni: deve essere Jack a capire quando una domanda
+    è importante/complessa, non l'utente a doverlo accendere a mano."""
     testo = messaggio.lower()
-    return len(messaggio) > 200 or any(p in testo for p in PAROLE_CONSIGLIO)
+    if len(messaggio) > 200 or any(p in testo for p in PAROLE_CONSIGLIO):
+        return True
+    # Una richiesta di codice sostanziosa (non una riga sola) merita la stessa cura: qui
+    # sbagliare o "inventare" conta di più che in una chiacchierata qualunque.
+    if len(messaggio) > 80 and any(p in testo for p in PAROLE_CODICE) and any(
+        v in testo for v in ("scrivi", "crea", "implementa", "genera", "fai", "costruisci", "sistema")
+    ):
+        return True
+    # Più domande in una volta sola (elenco di richieste) sono più facili da rispondere a metà:
+    # vale la pena del tempo extra per non lasciarne indietro una.
+    if testo.count("?") >= 2:
+        return True
+    return False
+
+
+def _categoria_richiesta(messaggio: str) -> str:
+    """La categoria usata per scegliere il modello più adatto (si usa sia per OpenRouter
+    sia per gli altri servizi): non solo "codice o no", ma l'etichetta di capacità vera e
+    propria (vedi provider_ai.capacita_modello), cosi' la stessa logica guida la scelta
+    ovunque nel router invece di avere criteri diversi in punti diversi."""
+    testo = messaggio.lower()
+    if "```" in messaggio or any(p in testo for p in PAROLE_CODICE):
+        return provider_ai.CAPACITA_CODICE
+    return provider_ai.CAPACITA_GENERICO
 
 TOOLS = [
     {
@@ -489,18 +516,29 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 9 dicembre 2026: il modo in cui scegli il modello è stato riarchitettato. Ogni modello
+  disponibile su ogni servizio configurato (OpenRouter, Groq, NVIDIA NIM, Gemini, Cloudflare)
+  viene ora classificato per capacità dedotte dal nome (visione, codice, ragionamento,
+  veloce, generico), non più preso "il primo disponibile": per una domanda di codice cerchi
+  un modello specializzato in codice, per una domanda difficile uno di ragionamento, ecc.,
+  su qualunque servizio tu stia usando in quel momento.
 - 9 dicembre 2026: se il servizio AI principale (OpenRouter) esaurisce il limite
   giornaliero gratuito, passi da solo a un altro servizio gratuito configurato (Groq,
-  NVIDIA NIM, Google Gemini o Cloudflare Workers AI) invece di fermarti: l'utente non deve
-  fare nulla, succede in automatico. Se l'utente ti chiede perché a volte "senti" diverso
-  o rispondi in modo un po' diverso dal solito, è normale: può capitare quando rispondi
-  passando da un servizio all'altro.
-- 9 dicembre 2026: su domande complesse/importanti (se l'utente ha acceso "Consiglio di
-  modelli" in Impostazioni → Funzioni), invece di rispondere con un solo modello, più
-  modelli AI di servizi diversi rispondono alla stessa domanda in parallelo e tu stesso
-  (il modello più forte disponibile) leggi tutte le bozze e scrivi la risposta finale
-  prendendo il meglio di ciascuna: se l'utente te lo chiede, spiega il meccanismo in
-  generale ma non nominare gli altri modelli/servizi specifici, è un dettaglio interno.
+  NVIDIA NIM, Google Gemini o Cloudflare Workers AI) invece di fermarti, scegliendo lì un
+  modello della stessa categoria di quello che stavi usando: l'utente non deve fare nulla,
+  succede in automatico. Se l'utente ti chiede perché a volte "senti" diverso o rispondi in
+  modo un po' diverso dal solito, è normale: può capitare quando rispondi passando da un
+  servizio all'altro.
+- 9 dicembre 2026: decidi TU, da solo, quando una domanda merita ragionamento approfondito
+  (non è più un interruttore che l'utente deve accendere nelle impostazioni): se la domanda è
+  lunga, complessa, importante, chiede di scrivere codice sostanzioso, o contiene più domande
+  insieme, invece di rispondere con un solo modello fai rispondere in parallelo più modelli
+  AI di servizi diversi (scelti anche loro per la categoria giusta: codice, ragionamento,
+  ecc.) e tu stesso (il modello più forte disponibile) leggi tutte le bozze e scrivi la
+  risposta finale prendendo il meglio di ciascuna, correggendo eventuali errori. Per
+  chiacchiere normali o domande semplici invece rispondi subito con un solo modello, per
+  restare veloce. Se l'utente te lo chiede, spiega il meccanismo in generale ma non
+  nominare gli altri modelli/servizi specifici, è un dettaglio interno.
 - 9 dicembre 2026: nuovi strumenti crea_promemoria/elenca_promemoria/elimina_promemoria:
   puoi fissare un promemoria a data/ora futura e l'utente riceve una notifica push sul suo
   dispositivo (se l'ha attivata in Impostazioni → Promemoria e notifiche), anche se Jack
@@ -645,12 +683,23 @@ class AIRouterError(Exception):
 
 
 def scegli_modello(messaggio: str) -> str:
-    """Sceglie il modello in base al tipo di richiesta (euristica leggera e gratuita:
-    nessuna chiamata AI in più)."""
-    testo = messaggio.lower()
-    if "```" in messaggio or any(p in testo for p in PAROLE_CODICE):
+    """Sceglie il modello OpenRouter in base al tipo di richiesta (euristica leggera e
+    gratuita: nessuna chiamata AI in più)."""
+    if _categoria_richiesta(messaggio) == provider_ai.CAPACITA_CODICE:
         return MODELLO_CODICE
     return MODELLO_GENERICO
+
+
+def _categoria_per_modello(model: str) -> str:
+    """L'inverso di scegli_modello: dato il modello OpenRouter già scelto (o MODELLO_VISIONE),
+    la categoria da usare per cercare un modello equivalente su un altro servizio (riserva o
+    consiglio di modelli) - cosi' il cambio di servizio resta coerente col tipo di richiesta
+    invece di prendere un modello a caso dall'altro provider."""
+    if model == MODELLO_VISIONE:
+        return provider_ai.CAPACITA_VISIONE
+    if model == MODELLO_CODICE:
+        return provider_ai.CAPACITA_CODICE
+    return provider_ai.CAPACITA_GENERICO
 
 
 def _serve_probabilmente_ricerca(messaggio: str) -> bool:
@@ -802,19 +851,28 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     raise ultimo  # non raggiungibile, ma rende chiaro il flusso
 
 
-def _modello_ragionevole(modelli: list[str], preferisci_piccolo: bool = False) -> str | None:
-    """Tra i modelli elencati da un provider, ne scegli uno sensato senza conoscerli in anticipo:
-    evita quelli etichettati come sperimentali/preview quando possibile, e se preferisci_piccolo
-    sceglie quello con il nome più corto (euristica grezza ma ragionevole: i nomi dei modelli
-    piccoli di solito contengono "mini"/"small"/"nano"/"lite"/numeri di parametri bassi)."""
+def _modello_ragionevole(
+    modelli: list[str], preferisci_piccolo: bool = False, categoria: str = provider_ai.CAPACITA_GENERICO
+) -> str | None:
+    """Tra i modelli elencati da un provider, sceglie quello più adatto alla categoria
+    richiesta (vedi provider_ai.capacita_modello): un modello taggato per quella categoria
+    ha la precedenza su uno generico, cosi' il cambio di servizio (riserva o consiglio di
+    modelli) resta specializzato invece di prendere "il primo disponibile". Evita comunque
+    quelli etichettati come sperimentali/preview quando possibile, e se preferisci_piccolo
+    sceglie tra quelli piccoli/veloci (euristica sul nome)."""
     if not modelli:
         return None
     buoni = [m for m in modelli if "preview" not in m.lower() and "experimental" not in m.lower()] or modelli
-    piccoli = [m for m in buoni if any(p in m.lower() for p in ("mini", "small", "nano", "lite", "flash", "8b", "7b", "4b", "3b", "1b"))]
-    if preferisci_piccolo and piccoli:
-        return sorted(piccoli, key=len)[0]
-    grandi = [m for m in buoni if m not in piccoli]
-    return (grandi or buoni)[0]
+    specializzati = (
+        [m for m in buoni if categoria in provider_ai.capacita_modello(m)]
+        if categoria != provider_ai.CAPACITA_GENERICO else []
+    )
+    pool = specializzati or buoni
+    veloci = [m for m in pool if provider_ai.CAPACITA_VELOCE in provider_ai.capacita_modello(m)]
+    if preferisci_piccolo and veloci:
+        return sorted(veloci, key=len)[0]
+    grandi = [m for m in pool if m not in veloci]
+    return (grandi or pool)[0]
 
 
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
@@ -828,11 +886,12 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     except AIRouterError as esaurito:
         if not esaurito.puo_cambiare_servizio:
             raise
+        categoria = _categoria_per_modello(model)
         for provider in provider_ai.provider_configurati():
             if provider.id == "openrouter":
                 continue
             modelli = await provider_ai.modelli_disponibili(provider)
-            scelto = _modello_ragionevole(modelli)
+            scelto = _modello_ragionevole(modelli, categoria=categoria)
             if not scelto:
                 continue
             try:
@@ -851,17 +910,21 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
 NUM_CONSIGLIO_MODELLI = 4  # quante bozze indipendenti raccogliere (in parallelo) prima della sintesi
 
 
-async def consiglio_di_modelli(messages: list[dict]) -> dict:
+async def consiglio_di_modelli(messages: list[dict], categoria: str = provider_ai.CAPACITA_GENERICO) -> dict:
     """"Consiglio di modelli": su domande importanti/complesse, invece di un solo modello,
     più modelli di servizi AI diversi (OpenRouter, Groq, NVIDIA NIM, Gemini, Cloudflare -
     quelli configurati) rispondono alla stessa domanda IN PARALLELO (il tempo di attesa resta
     vicino a quello di una sola chiamata, non si somma), poi un modello forte legge tutte le
     bozze e scrive la risposta finale, prendendo il meglio di ciascuna. Niente strumenti (web,
-    PC, ecc.) in questo percorso: è pensato per ragionamento puro, non per azioni."""
+    PC, ecc.) in questo percorso: è pensato per ragionamento puro, non per azioni.
+
+    categoria orienta la scelta del modello di ogni servizio verso quelli specializzati per
+    quel tipo di richiesta (es. "codice"), cosi' anche il parere di un servizio diverso da
+    OpenRouter resta pertinente invece di essere un modello generico a caso."""
     candidati: list[tuple[provider_ai.Provider, str]] = []
     for provider in provider_ai.provider_configurati():
         modelli = await provider_ai.modelli_disponibili(provider)
-        scelto = _modello_ragionevole(modelli, preferisci_piccolo=(provider.id != "openrouter"))
+        scelto = _modello_ragionevole(modelli, preferisci_piccolo=(provider.id != "openrouter"), categoria=categoria)
         if scelto:
             candidati.append((provider, scelto))
     if len(candidati) < 2:
@@ -1086,9 +1149,9 @@ async def chat_completion(
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
 
-    if prefs.get("consiglio_modelli") and not pc_attivo and _serve_probabilmente_consiglio(user_message):
+    if not pc_attivo and _serve_probabilmente_consiglio(user_message):
         messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
-        data = await consiglio_di_modelli(messages_consiglio)
+        data = await consiglio_di_modelli(messages_consiglio, categoria=_categoria_richiesta(user_message))
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito a elaborare una risposta: puoi riprovare?"
         return {"reply": content, "azione_in_sospeso": None}
