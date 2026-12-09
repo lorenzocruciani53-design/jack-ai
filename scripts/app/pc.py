@@ -40,7 +40,7 @@ CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "
 
 # Strumenti che modificano qualcosa o lanciano programmi: con "rischiose" chiedono conferma.
 STRUMENTI_RISCHIOSI = {"pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice"}
-STRUMENTI_SOLO_LETTURA = {"pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser"}
+STRUMENTI_SOLO_LETTURA = {"pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice"}
 MODI_CONFERMA = ("rischiose", "sempre", "mai")
 
 
@@ -366,6 +366,57 @@ def cerca_file(nome: str, cartella: str | None, cartelle: list[Path]) -> tuple[s
     return "Trovati (dal più recente):\n" + "\n".join(righe) + extra, f"Cercato '{nome}'"
 
 
+MAX_RISULTATI_RICERCA_TESTO = 60
+
+
+def cerca_nel_codice(testo: str, cartella: str | None, estensione: str | None, cartelle: list[Path]) -> tuple[str, str]:
+    """Cerca una stringa dentro il contenuto dei file di testo (come grep), non solo nei nomi.
+    Usato per trovare dove si trova qualcosa in un progetto prima di leggerlo/modificarlo."""
+    testo = (testo or "").strip()
+    if not testo:
+        raise PCError("Manca il testo da cercare.")
+    ago = testo.lower()
+    radici = [risolvi(cartella, cartelle)] if cartella else list(cartelle)
+    ext = (estensione or "").strip().lstrip(".").lower() or None
+    righe: list[str] = []
+    visitati = 0
+    inizio = time.monotonic()
+    for radice in radici:
+        if len(righe) >= MAX_RISULTATI_RICERCA_TESTO:
+            break
+        for corrente, dirs, files in os.walk(radice):
+            dirs[:] = [
+                d for d in dirs
+                if not d.startswith(".") and d.lower() not in CARTELLE_DA_SALTARE
+                and not _e_protetto(Path(corrente) / d, cartelle)
+            ]
+            for f in files:
+                if ext and not f.lower().endswith("." + ext):
+                    continue
+                if _nome_protetto(f):
+                    continue
+                q = Path(corrente) / f
+                visitati += 1
+                if visitati > 20000 or time.monotonic() - inizio > 8:
+                    righe.append("[… tempo massimo di ricerca superato: risultato parziale]")
+                    return "\n".join(righe), f"Cercato '{testo}' nel codice"
+                try:
+                    contenuto = _leggi_testo(q)
+                except (PCError, OSError):
+                    continue
+                for n, riga in enumerate(contenuto.splitlines(), start=1):
+                    if ago in riga.lower():
+                        righe.append(f"{q}:{n}: {riga.strip()[:200]}")
+                        if len(righe) >= MAX_RISULTATI_RICERCA_TESTO:
+                            break
+                if len(righe) >= MAX_RISULTATI_RICERCA_TESTO:
+                    break
+    if not righe:
+        return f"Nessuna corrispondenza per «{testo}» nel contenuto dei file (nelle cartelle consentite).", f"Cercato '{testo}' nel codice"
+    extra = f"\n… (fermato a {MAX_RISULTATI_RICERCA_TESTO} risultati, affina la ricerca se servono altri)" if len(righe) >= MAX_RISULTATI_RICERCA_TESTO else ""
+    return "Corrispondenze (percorso:riga: testo):\n" + "\n".join(righe) + extra, f"Cercato '{testo}' nel codice"
+
+
 # ---------------------------------------------------------------------------
 # Avvio di processi (unico punto che lancia qualcosa: i test lo sostituiscono)
 # ---------------------------------------------------------------------------
@@ -656,6 +707,14 @@ TOOLS_PC = [
     _f("pc_cerca_file", "Cerca file o cartelle per nome nelle cartelle consentite. Usalo per trovare un percorso prima di leggere o modificare.",
        {"nome": {"type": "string", "description": "parte del nome"}, "cartella": {"type": "string", "description": "limita la ricerca a una cartella (opzionale)"}},
        ["nome"]),
+    _f("pc_cerca_nel_codice",
+       "Cerca una stringa dentro il CONTENUTO dei file (come grep), non solo nel nome: usalo per trovare dove si trova "
+       "qualcosa in un progetto (una funzione, un testo, una variabile) prima di leggere i file uno per uno. Molto più "
+       "veloce di leggere tutto quando devi capire dove intervenire per una modifica.",
+       {"testo": {"type": "string", "description": "stringa esatta da cercare (non regex)"},
+        "cartella": {"type": "string", "description": "limita la ricerca a una cartella (opzionale)"},
+        "estensione": {"type": "string", "description": "limita ai file con questa estensione, es. 'py' (opzionale)"}},
+       ["testo"]),
     _f("pc_elenca_cartella", "Mostra il contenuto di una cartella consentita.", {"percorso": {"type": "string"}}, ["percorso"]),
     _f("pc_leggi_file", "Legge un file di testo (codice, .txt, .md, .csv, .json...). Non legge Word/PDF/immagini.",
        {"percorso": {"type": "string"}}, ["percorso"]),
@@ -701,7 +760,38 @@ sicurezza automatiche. È un'operazione delicata: prima di modificare un file di
 ragiona bene su cosa cambia; dopo la modifica rileggilo per controllare che sia coerente. Restano protetti comunque
 .git, .env e le credenziali: non ci puoi arrivare in nessun caso. Ricorda all'utente che, a differenza di come
 lavora un assistente di programmazione con revisione, qui la modifica si applica subito, senza che nessuno la
-controlli prima - quindi sii prudente e onesto se un cambiamento è rischioso o incerto."""
+controlli prima - quindi sii prudente e onesto se un cambiamento è rischioso o incerto.
+
+Quando l'utente ti chiede di implementare una funzionalità intera (non una singola riga), tu NON sei forte quanto un
+assistente di programmazione professionale: sei un modello gratuito, più soggetto a fraintendere il codice o a
+fermarti troppo presto. L'unico modo per avvicinarti comunque a un risultato serio è seguire un processo rigoroso,
+senza saltare passi, invece di scrivere una volta sola e dichiararti finito:
+1. PIANIFICA ad alta voce, PRIMA di scrivere qualunque file: scrivi in poche righe (nella tua risposta, non in un
+   file) quali file toccherai e perché, e come pensi di testare che funzioni davvero. Se il piano è incerto o
+   ambiguo, fermati e fai domande invece di indovinare.
+2. ESPLORA: usa pc_elenca_cartella e pc_cerca_file per orientarti nella struttura del progetto, e pc_cerca_nel_codice
+   per trovare dove si trova già qualcosa di simile (un'altra funzione fatta allo stesso modo, uno strumento AI
+   registrato in modo simile) - imita lo stile e i pattern già usati nel codice invece di inventarne di nuovi.
+3. LEGGI per intero ogni file che pensi di dover cambiare con pc_leggi_file prima di toccarlo: non modificare mai
+   alla cieca basandoti solo sui risultati di una ricerca.
+4. SCRIVI cambiamenti minimi e mirati, un file alla volta: preferisci sempre pc_modifica_file (sostituzione precisa)
+   a pc_scrivi_file (riscrittura totale), a meno che il file sia nuovo. Segui lo stesso stile del codice esistente
+   (lingua dei commenti, convenzioni di nomi, struttura).
+5. TESTA DAVVERO, non solo la sintassi: per ogni pezzo di logica nuova (una funzione, un calcolo, una condizione),
+   usa pc_esegui_codice per eseguirla per davvero con 2-3 casi concreti (un caso normale, un caso limite, un caso che
+   dovrebbe dare errore) e controlla che il risultato sia quello giusto - non limitarti a `py_compile` (quello dice
+   solo che non ci sono errori di battitura, non che la logica sia corretta). Se un test fallisce, correggi e
+   ripeti finché non passa davvero: non scrivere mai "dovrebbe funzionare" senza averlo provato.
+6. RILEGGITI IN MODO CRITICO alla fine, come se stessi controllando il lavoro di qualcun altro: rileggi ogni file
+   cambiato con pc_leggi_file e chiediti onestamente - questo rompe qualcos'altro che lo usa? manca un caso limite
+   ovvio? è coerente con come è scritto il resto del progetto? Se trovi un problema, correggilo subito, non
+   limitarti a segnalarlo.
+7. RIASSUMI alla fine, in poche righe: quali file hai creato o modificato, cosa hai testato per davvero e come, e
+   -se c'è qualcosa che NON sei riuscito a verificare o di cui non sei del tutto sicuro- dillo onestamente invece di
+   dire che "funziona" senza saperlo per certo.
+Il compito può richiedere molti passi: non c'è fretta, hai a disposizione più chiamate di seguito per completarlo
+con calma, un passo alla volta. Se a metà ti accorgi che il compito è troppo ambiguo o rischia di rompere qualcosa
+di importante, fermati e chiedi conferma invece di tirare a indovinare."""
 
 
 def descrivi_azione(nome: str, a: dict) -> str:
@@ -768,6 +858,8 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return apri_percorso(a.get("percorso", ""), cartelle)
         if nome == "pc_cerca_file":
             return cerca_file(a.get("nome", ""), a.get("cartella") or None, cartelle)
+        if nome == "pc_cerca_nel_codice":
+            return cerca_nel_codice(a.get("testo", ""), a.get("cartella") or None, a.get("estensione") or None, cartelle)
         if nome == "pc_elenca_cartella":
             return elenca_cartella(a.get("percorso", ""), cartelle)
         if nome == "pc_leggi_file":

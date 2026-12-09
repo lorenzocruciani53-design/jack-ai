@@ -28,6 +28,7 @@ PREDEFINITE: dict = {
     "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
     "jack_modifica_se_stesso": False,  # Jack puo' leggere/modificare anche la propria cartella di codice (rischioso, solo sviluppatore)
     "controllo_remoto_video": False,  # video live dello schermo + click/testo dal telefono (rischioso, solo sviluppatore, rete locale)
+    "consiglio_modelli": False,  # su domande complesse, piu' modelli AI rispondono e uno sintetizza (piu' lento, piu' quota)
 }
 STILI = ("breve", "equilibrato", "dettagliato")
 MAX_ISTRUZIONI = 1500
@@ -37,7 +38,7 @@ MAX_FOTO_PROFILO = 300_000  # ~300 KB: basta per un'anteprima piccola, niente up
 _RE_FOTO_PROFILO = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,")
 _BOOLEANE = (
     "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "controllo_pc",
-    "jack_modifica_se_stesso", "controllo_remoto_video",
+    "jack_modifica_se_stesso", "controllo_remoto_video", "consiglio_modelli",
 )
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 

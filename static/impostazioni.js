@@ -134,7 +134,7 @@
   });
 
   // --- Funzioni e Internet (salvate nell'account) ---
-  const PREF_BOOL = ["immagini_video", "memoria", "cerca_chat", "ricerca_web", "leggi_link"];
+  const PREF_BOOL = ["immagini_video", "memoria", "cerca_chat", "ricerca_web", "leggi_link", "consiglio_modelli"];
 
   async function caricaPrefs() {
     const r = await api("/api/preferenze");
@@ -686,6 +686,7 @@
       : "Non disponibile qui. " + (statoPc.motivo || "");
     if (!statoPc.disponibile || !prefs) return;
     $("pref-controllo_pc").checked = !!prefs.controllo_pc;
+    $("automodifica-blocco").hidden = !statoPc.proprietario;
     $("pref-jack_modifica_se_stesso").checked = !!prefs.jack_modifica_se_stesso;
     mostraSegmenti("pref-pc_conferma", prefs.pc_conferma);
     $("pc-conferma-nota").textContent = NOTE_CONFERMA[prefs.pc_conferma] || "";

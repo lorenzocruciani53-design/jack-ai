@@ -820,11 +820,13 @@ def api_pc_stato(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     ok, motivo = _pc_disponibile(request, user)
-    risposta: dict = {"disponibile": ok, "motivo": motivo}
+    risposta: dict = {"disponibile": ok, "motivo": motivo, "proprietario": config.e_proprietario(user)}
     if ok:
         prefs_pc = preferenze.ottieni(user)
         scelte = prefs_pc["cartelle_pc"]
-        includi_jack = _target_e_sviluppatore(user) and bool(prefs_pc.get("jack_modifica_se_stesso"))
+        includi_jack = (
+            _target_e_sviluppatore(user) and bool(prefs_pc.get("jack_modifica_se_stesso")) and config.e_proprietario(user)
+        )
         risposta["cartelle"] = [str(c) for c in pc.cartelle_effettive(scelte, includi_cartella_jack=includi_jack)]
         risposta["cartelle_predefinite"] = not scelte
         risposta["browser"] = [

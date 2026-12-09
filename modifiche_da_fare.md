@@ -25,6 +25,32 @@ punto alla volta.
   trovare e correggere da solo un errore difficile, senza aiuto. Da fare quando vuoi
   riprenderlo.
 
+- [x] **Più servizi AI gratuiti (non solo OpenRouter) + "consiglio di modelli".** Fatto:
+  - `app/provider_ai.py` (nuovo): OpenRouter, Groq, NVIDIA NIM, Google Gemini, Cloudflare
+    Workers AI - tutti gratis, senza carta. I modelli disponibili su ognuno NON sono scritti
+    fissi nel codice: vengono chiesti al servizio stesso (endpoint /models, con cache di 1h),
+    così restano aggiornati da soli anche se la lista cambia nel tempo.
+  - **Riserva automatica**: se OpenRouter esaurisce il limite giornaliero gratuito, Jack
+    prova in automatico Groq/NVIDIA NIM/Gemini/Cloudflare (quelli che hai configurato),
+    invece di fermarsi. Verificato con test con finte risposte (non con chiamate vere, visto
+    che oggi la quota OpenRouter era già esaurita): funziona sia il passaggio all'altro
+    servizio sia il rilancio dell'errore originale quando nessun altro è configurato.
+  - **Consiglio di modelli** (interruttore nelle Impostazioni > Funzioni, spento di default):
+    su una domanda complessa (lunga, o con parole come "confronta", "analizza", "progetta"),
+    più modelli di servizi diversi rispondono IN PARALLELO (tempo di attesa vicino a quello
+    di una sola chiamata, non si somma), poi il modello più forte disponibile legge tutte le
+    bozze e scrive la risposta finale. Nessuno strumento (ricerca web, PC) in questo percorso:
+    solo ragionamento puro, per restare semplice e veloce. Verificato con test con finte
+    risposte di 3 provider diversi: interroga tutti, raccoglie le bozze, sintetizza.
+  - Oggi hai solo OPENROUTER_API_KEY (e GROQ_API_KEY) impostate: per usare davvero NVIDIA
+    NIM/Gemini/Cloudflare come riserva o nel consiglio, servono le loro chiavi gratuite
+    (vedi `.env.example` per dove prenderle - build.nvidia.com, aistudio.google.com,
+    dash.cloudflare.com). Senza quelle chiavi il codice funziona lo stesso, salta solo i
+    servizi non configurati.
+  - **Non ancora verificato con una chiamata AI vera** (oggi quota OpenRouter esaurita):
+    da riprovare domani con una domanda complessa reale, e idealmente con almeno una delle
+    chiavi extra impostata per vedere il consiglio di modelli con più di un servizio vero.
+
 ## 8. Controllo del PC
 
 - [x] **Controllo remoto del PC in tempo reale da telefono: fatto, va provato davvero da
@@ -90,6 +116,11 @@ punto alla volta.
 
 ## 12. Bug e lag
 
+**Regola fissa per ogni nuova funzione da qui in avanti: l'app non deve mai laggare,
+deve restare sempre fluidissima.** Prima di considerare chiusa una funzione nuova, va
+controllato che non abbia rallentato l'interfaccia (richieste in parallelo dove possibile,
+niente blocchi dell'interfaccia in attesa di risposte lente, niente render inutili).
+
 - [ ] **Da segnalare/raccogliere: cancellare una chat che "torna" dopo un po'.** Il
   codice e' stato riletto a fondo e sembra corretto; puo' essere il ritardo generale di
   rete gia' corretto in parte. Se capita ancora, serve sapere ESATTAMENTE cosa si vede.
@@ -101,22 +132,27 @@ punto alla volta.
 
 ## 13. Cosa manca del tutto
 
-- [x] **Promemoria/attivita' programmate: fatto, serve un tuo intervento per attivarlo.**
-  Jack ora puo' crearti un promemoria (es. "ricordamelo domani alle 9") e, alla data/ora,
-  ti manda una notifica push vera (standard Web Push, gratis, nessuna chiave a pagamento)
-  anche se Jack non e' aperto - basta attivarla in Impostazioni → Promemoria e notifiche.
-  Un controllo sul server guarda ogni minuto i promemoria scaduti. **Serve il tuo
-  intervento, 2 cose:**
-  1. Nel tuo progetto Supabase (SQL Editor) esegui le 2 nuove tabelle che ho aggiunto in
-     fondo a schema.sql (`promemoria` e `push_sottoscrizioni`) - non posso farlo da qui,
-     e' il tuo database online. Senza questo i promemoria non si salvano su Render
-     (in locale invece funzionano gia', li ho testati).
-  2. Le chiavi VAPID (per le notifiche) le ho già generate e messe nel tuo file .env
-     locale (non sono una chiave di un servizio esterno, le ho create io stesso: non
-     c'e' nulla da registrare da nessuna parte). Copia le due righe VAPID_PRIVATE_KEY_PEM
-     e VAPID_PUBLIC_KEY (e volendo VAPID_CONTACT_EMAIL) dal tuo .env alle variabili
-     d'ambiente di Render, cosi' restano stabili e non cambiano ad ogni riavvio del server
-     (altrimenti le notifiche già attivate dagli utenti smettono di funzionare).
+- [x] **Promemoria/attivita' programmate: fatto e confermato in produzione.** Jack ora
+  puo' crearti un promemoria (es. "ricordamelo domani alle 9") e, alla data/ora, ti manda
+  una notifica push vera (standard Web Push, gratis, nessuna chiave a pagamento) anche se
+  Jack non e' aperto - basta attivarla in Impostazioni → Notifiche. Un controllo sul
+  server guarda ogni minuto i promemoria scaduti. Le 3 tabelle Supabase sono state create
+  (confermato "Success" sul tuo progetto), le chiavi VAPID sono state rigenerate e messe
+  su Render, deploy verde.
+- [ ] **Bug trovato in produzione: su Android, dall'icona "app installata" (non da Chrome
+  normale), le notifiche risultano del tutto disattivate e grigie nelle impostazioni di
+  sistema del telefono - non si possono riaccendere in nessun modo.** Successo sia sul tuo
+  telefono che su quello di un collega. Causa probabile: Android a volte installa Jack
+  come semplice scorciatoia (shortcut) invece che come "app web" vera e propria (WebAPK),
+  e in quel caso il sistema non le assegna un canale di notifiche indipendente, quindi
+  resta bloccato per sempre, qualsiasi cosa faccia il sito. **Soluzione pratica per ora:**
+  usare Jack da Chrome normale (stessa chat, stesso login, solo senza l'icona sulla Home):
+  da li' le notifiche funzionano, perche' le gestisce Chrome e non una "app" a parte. Da
+  approfondire se vuoi recuperare anche l'icona: servirebbe capire perche' l'installazione
+  non diventa un'app web vera (requisiti PWA/WebAPK di Chrome, es. serve piu' interazione
+  con il sito prima di installarlo, o va disinstallata e reinstallata dopo aver cancellato
+  i dati del sito in Chrome) - non riproducibile da qui perche' serve un vero telefono
+  Android per provare.
 - [ ] **Modalita' voce vera (conversazione parlata, non solo vocali).** Oggi: vocale ->
   trascritto -> risposta in testo, letta ad alta voce con la voce robotica del
   telefono/browser. Manca la vera modalita' vocale con voce naturale dell'IA: richiede un
@@ -161,6 +197,68 @@ punto alla volta.
 - [ ] **Nessun "canvas"/editor collaborativo** (come Canvas di ChatGPT o Artifacts di
   Claude): scrivere testo/codice in un riquadro a parte modificabile pezzo per pezzo.
   Fattibile gratis ma richiede una nuova parte di interfaccia.
+- [ ] **Jack gestisce da solo Render/Supabase (self-management), con conferma esplicita.**
+  Nuovi strumenti tipo imposta_variabile_render/esegui_sql_supabase, stessa logica di
+  conferma gia' usata per le azioni sul PC: una volta che gli dai una chiave API di Render
+  e una di Supabase (generate una volta sola da te, salvate su Render come le altre
+  chiavi), Jack puo' da solo mettere variabili d'ambiente, eseguire migrazioni SQL, ecc. -
+  niente piu' passaggi manuali come quelli di oggi per le chiavi VAPID.
+- [x] **Jack come vero "agente" che implementa funzionalita' intere da solo quando glielo
+  chiedi, non solo singole righe: fatto.** Aggiunto un nuovo strumento `pc_cerca_nel_codice`
+  (cerca un testo dentro il CONTENUTO dei file, come grep - non solo nei nomi), cosi' Jack
+  trova da solo dove intervenire invece di leggere i file alla cieca uno per uno. Alzato il
+  limite di passaggi consecutivi concessi quando l'automodifica e' attiva (da 12 a 30), per
+  dargli margine di esplorare-leggere-scrivere-verificare su piu' file in una volta sola.
+  Aggiunta una guida precisa nel prompt: esplora prima (elenca/cerca file, cerca nel
+  codice, imita lo stile gia' presente), leggi per intero prima di modificare, preferisci
+  modifiche mirate a riscritture totali, verifica la sintassi con l'esecuzione di codice
+  (py_compile) prima di dichiararsi finito, poi riassumi esattamente cosa ha cambiato.
+  Testato a fondo tutto cio' che non serve l'intelligenza artificiale vera (la funzione di
+  ricerca nel codice, la registrazione dello strumento, che resti senza conferma perche'
+  di sola lettura). **Non ancora testato con una vera richiesta AI in autonomia su piu'
+  passaggi**: oggi ho esaurito il limite giornaliero gratuito di richieste OpenRouter (circa
+  50/giorno) mentre testavo altro - riprova domani a chiedere a Jack di costruire qualcosa
+  di piccolo per vedere l'agente in azione dal vivo.
+  **Inoltre, su tua richiesta esplicita**: questa capacita' (automodifica del codice) ora
+  e' riservata SOLO al tuo account (quello della variabile ADMIN1_USERNAME su Render) - un
+  secondo account sviluppatore (es. quello di un collega, ADMIN2) non puo' attivarla ne'
+  usarla, anche se tecnicamente e' anche lui "sviluppatore": l'opzione nelle impostazioni
+  non gli compare proprio.
+  **Limite onesto, non aggirabile**: nessun modello gratuito e' forte quanto quello con
+  cui lavoro io in questa sessione - questo resta un tetto di qualita' reale, non
+  risolvibile senza spendere. Quello che ho rinforzato e' il PROCESSO che segue: ora deve
+  pianificare ad alta voce prima di scrivere, scrivere un file alla volta, TESTARE
+  davvero ogni pezzo di logica nuova con casi concreti (non solo controllare che il codice
+  compili), rileggersi in modo critico come se controllasse il lavoro di un altro, e
+  dire onestamente se qualcosa non e' riuscito a verificarlo - invece di dichiararsi
+  finito dopo un solo tentativo. Aiuta parecchio su un modello debole, ma non lo porta al
+  livello di un assistente di programmazione vero.
+- [ ] **Generare file veri da scaricare** (PDF, Word, Excel, uno zip di codice), non solo
+  rispondere dentro la chat.
+- [ ] **Routine automatiche ricorrenti**, non solo un promemoria singolo: es. "ogni
+  mattina alle 7 mandami meteo e notizie del giorno" senza doverlo richiedere ogni volta.
+- [ ] **Selettore automatico di modello**: Jack sceglie da solo un modello gratuito piu'
+  "pesante" per domande difficili (codice complesso, ragionamento lungo) e uno piu'
+  leggero/veloce per le cose semplici, invece di usarne sempre uno fisso.
+- [ ] **Attivazione a voce ("Ehi Jack")** invece di dover toccare il telefono - fattibile
+  solo nell'app installata sul PC, non da browser/telefono.
+- [ ] **Domotica** (Home Assistant, prese smart, luci) se in futuro ci sono dispositivi
+  smart in casa - Jack che controlla la casa, non solo risponde.
+- [ ] **Un vero "secondo cervello"**: dati strutturati che Jack tiene per te (spese,
+  allenamenti, abitudini) su cui nota pattern e ti avvisa lui stesso, senza che tu debba
+  chiedere.
+- [ ] **Jack naviga da solo sul web per compiere azioni** (non solo leggere/cercare):
+  compilare form, prenotare, confrontare prezzi - sempre con conferma prima di ogni
+  azione reale, come gia' fa per il PC.
+- [ ] **Leggere scontrini/fatture da foto** e registrarle da solo nel "secondo cervello"
+  (spese).
+- [ ] **Un vero agente multi-passo per task lunghi**: obiettivo complesso -> piano a step
+  -> esecuzione -> aggiornamenti man mano, invece di una risposta sola tutta insieme.
+- [ ] **Notizie/riassunto quotidiano su misura**, non solo se richiesto.
+- [ ] **OCR da foto di testo scritto a mano** (appunti, lavagne).
+- [ ] **Backup automatico periodico dei dati** (non solo "scarica i tuoi dati" a
+  richiesta).
+- [ ] **Modalita' "studio con me"**: quiz, ripasso a step, spiegazioni progressive.
 - [x] **Condivisione pubblica di una conversazione con un link: fatto, serve il tuo
   intervento per attivarlo su Render.** Dal menu di una chat (i 3 puntini) → "Condividi
   (link pubblico)": crea un link che chiunque può aprire per leggere quella conversazione,

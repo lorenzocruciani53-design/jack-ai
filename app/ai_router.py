@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import config, immagini, media, memoria, pc, preferenze, promemoria, search, storage, strumenti, webpage
+from . import config, immagini, media, memoria, pc, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -43,6 +43,24 @@ PAROLE_RICERCA = [
     "quanto costa", "meteo", "previsioni", "chi ha vinto", "risultato", "classifica",
     "orari", "quando esce", "ultima versione", "in tempo reale", "quotazione", "borsa",
 ]
+
+# Domande per cui vale la pena usare il "consiglio di modelli" (vedi consiglio_di_modelli
+# in fondo al file): più modelli di servizi diversi rispondono alla stessa domanda, e uno
+# forte sintetizza il meglio di tutti. Costa più tempo e più quota gratuita di una singola
+# chiamata, quindi lo usiamo solo quando la domanda è davvero importante/complessa, non su
+# ogni messaggio (altrimenti l'app rallenta - va sempre fluidissima).
+PAROLE_CONSIGLIO = [
+    "analizza", "confronta", "confrontami", "pro e contro", "vantaggi e svantaggi",
+    "valuta se", "cosa mi consigli", "decisione importante", "spiegami a fondo",
+    "spiega in modo approfondito", "progetta", "programma complesso", "scrivimi un programma",
+    "scrivi un'applicazione", "piano completo", "strategia per", "qual è la cosa migliore",
+    "riflessione", "ragiona bene", "pensaci bene",
+]
+
+
+def _serve_probabilmente_consiglio(messaggio: str) -> bool:
+    testo = messaggio.lower()
+    return len(messaggio) > 200 or any(p in testo for p in PAROLE_CONSIGLIO)
 
 TOOLS = [
     {
@@ -593,16 +611,25 @@ def _prompt_sviluppatore(username: str) -> str:
 
 
 class AIRouterError(Exception):
-    def __init__(self, messaggio: str, puo_ripiegare_senza_tool: bool = False, puo_cambiare_modello: bool = False):
+    def __init__(
+        self, messaggio: str, puo_ripiegare_senza_tool: bool = False, puo_cambiare_modello: bool = False,
+        puo_cambiare_servizio: bool = False,
+    ):
         super().__init__(messaggio)
         # True per un rate limit "al minuto" o un errore del server: un altro modello gratuito
-        # puo' rispondere subito. Non per il limite giornaliero (e' condiviso da tutti i modelli).
+        # puo' rispondere subito. Non per il limite giornaliero (e' condiviso da tutti i modelli
+        # DELLO STESSO servizio).
         self.puo_cambiare_modello = puo_cambiare_modello
         # True solo quando l'errore può dipendere dal fatto che il modello non
         # supporta il function calling: in quel caso ha senso ritentare senza
         # strumenti. Per rate limit, chiave non valida, errori di rete o del
         # server no: ritentare sprecherebbe soltanto un'altra richiesta.
         self.puo_ripiegare_senza_tool = puo_ripiegare_senza_tool
+        # True solo per il limite GIORNALIERO di OpenRouter esaurito: in quel caso, se
+        # sono configurati altri servizi AI gratuiti (Groq, NVIDIA NIM, ecc. - vedi
+        # provider_ai.py), ha senso provare quelli, perché hanno una quota giornaliera
+        # separata e indipendente.
+        self.puo_cambiare_servizio = puo_cambiare_servizio
 
 
 def scegli_modello(messaggio: str) -> str:
@@ -680,7 +707,8 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
             return AIRouterError(
                 "Abbiamo raggiunto il limite giornaliero gratuito di richieste AI (il piano gratuito di "
                 "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
-                "piccolo credito su OpenRouter per alzare il limite."
+                "piccolo credito su OpenRouter per alzare il limite.",
+                puo_cambiare_servizio=True,
             )
         return AIRouterError(
             "Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova.",
@@ -760,6 +788,105 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
             ultimo = exc
             _evento("reset")  # se aveva gia' scritto qualcosa, si riparte da capo con l'altro modello
     raise ultimo  # non raggiungibile, ma rende chiaro il flusso
+
+
+def _modello_ragionevole(modelli: list[str], preferisci_piccolo: bool = False) -> str | None:
+    """Tra i modelli elencati da un provider, ne scegli uno sensato senza conoscerli in anticipo:
+    evita quelli etichettati come sperimentali/preview quando possibile, e se preferisci_piccolo
+    sceglie quello con il nome più corto (euristica grezza ma ragionevole: i nomi dei modelli
+    piccoli di solito contengono "mini"/"small"/"nano"/"lite"/numeri di parametri bassi)."""
+    if not modelli:
+        return None
+    buoni = [m for m in modelli if "preview" not in m.lower() and "experimental" not in m.lower()] or modelli
+    piccoli = [m for m in buoni if any(p in m.lower() for p in ("mini", "small", "nano", "lite", "flash", "8b", "7b", "4b", "3b", "1b"))]
+    if preferisci_piccolo and piccoli:
+        return sorted(piccoli, key=len)[0]
+    grandi = [m for m in buoni if m not in piccoli]
+    return (grandi or buoni)[0]
+
+
+async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
+    """Come _chiama_openrouter, ma se OpenRouter ha esaurito il limite GIORNALIERO gratuito
+    (non un sovraccarico temporaneo, quello lo gestisce già _chiama_openrouter da solo),
+    prova in automatico gli altri servizi AI gratuiti configurati (Groq, NVIDIA NIM, Google
+    Gemini, Cloudflare Workers AI - vedi provider_ai.py), cosi' Jack continua a rispondere
+    invece di fermarsi. Niente streaming "a pezzi" su questi: arriva la risposta intera."""
+    try:
+        return await _chiama_openrouter(messages, model, tools)
+    except AIRouterError as esaurito:
+        if not esaurito.puo_cambiare_servizio:
+            raise
+        for provider in provider_ai.provider_configurati():
+            if provider.id == "openrouter":
+                continue
+            modelli = await provider_ai.modelli_disponibili(provider)
+            scelto = _modello_ragionevole(modelli)
+            if not scelto:
+                continue
+            try:
+                risultato = await provider_ai.chiama(provider, messages, scelto, tools)
+            except Exception:
+                continue
+            if _EVENTI.get():
+                testo = provider_ai.testo_risposta(risultato)
+                if testo:
+                    _evento("testo", testo)
+                    _evento("reset")
+            return risultato
+        raise esaurito
+
+
+NUM_CONSIGLIO_MODELLI = 4  # quante bozze indipendenti raccogliere (in parallelo) prima della sintesi
+
+
+async def consiglio_di_modelli(messages: list[dict]) -> dict:
+    """"Consiglio di modelli": su domande importanti/complesse, invece di un solo modello,
+    più modelli di servizi AI diversi (OpenRouter, Groq, NVIDIA NIM, Gemini, Cloudflare -
+    quelli configurati) rispondono alla stessa domanda IN PARALLELO (il tempo di attesa resta
+    vicino a quello di una sola chiamata, non si somma), poi un modello forte legge tutte le
+    bozze e scrive la risposta finale, prendendo il meglio di ciascuna. Niente strumenti (web,
+    PC, ecc.) in questo percorso: è pensato per ragionamento puro, non per azioni."""
+    candidati: list[tuple[provider_ai.Provider, str]] = []
+    for provider in provider_ai.provider_configurati():
+        modelli = await provider_ai.modelli_disponibili(provider)
+        scelto = _modello_ragionevole(modelli, preferisci_piccolo=(provider.id != "openrouter"))
+        if scelto:
+            candidati.append((provider, scelto))
+    if len(candidati) < 2:
+        # Con un solo parere disponibile non e' un vero "consiglio": risposta normale.
+        return await _chiama_con_riserve(messages, MODELLO_GENERICO, None)
+
+    campione = candidati[:NUM_CONSIGLIO_MODELLI]
+    _evento("stato", f"Consulto {len(campione)} modelli AI…")
+    bozze_grezze = await asyncio.gather(
+        *[provider_ai.chiama(p, messages, m, None) for p, m in campione], return_exceptions=True
+    )
+    bozze = []
+    for (p, _m), risultato in zip(campione, bozze_grezze):
+        if isinstance(risultato, Exception):
+            continue
+        testo = provider_ai.testo_risposta(risultato).strip()
+        if testo:
+            bozze.append((p.nome, testo))
+
+    if not bozze:
+        return await _chiama_con_riserve(messages, MODELLO_GENERICO, None)
+    if len(bozze) == 1:
+        return {"choices": [{"message": {"role": "assistant", "content": bozze[0][1]}}]}
+
+    _evento("stato", "Metto insieme le risposte…")
+    testo_bozze = "\n\n".join(f"--- Parere {i + 1} ---\n{testo[:4000]}" for i, (_nome, testo) in enumerate(bozze))
+    prompt_sintesi = {
+        "role": "system",
+        "content": (
+            "Hai ricevuto più pareri indipendenti alla stessa domanda dell'utente, da modelli AI diversi. "
+            "Scrivi UNA risposta finale in italiano, come se rispondessi tu direttamente (non menzionare "
+            "gli altri pareri né il fatto che esistono più modelli): prendi il meglio di ciascun parere, "
+            "correggi gli errori che vedi, elimina le contraddizioni e scrivi la risposta più completa, "
+            "corretta e chiara possibile.\n\n" + testo_bozze
+        ),
+    }
+    return await _chiama_con_riserve(messages + [prompt_sintesi], MODELLO_GENERICO, None)
 
 
 async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
@@ -939,15 +1066,25 @@ async def chat_completion(
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria}, *history, {"role": "user", "content": contenuto}
         ]
-        data = await _chiama_openrouter(messages, MODELLO_VISIONE, tools=None)
+        data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
         return {"reply": content, "azione_in_sospeso": None}
 
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
+
+    if prefs.get("consiglio_modelli") and not pc_attivo and _serve_probabilmente_consiglio(user_message):
+        messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
+        data = await consiglio_di_modelli(messages_consiglio)
+        msg = data["choices"][0]["message"]
+        content = msg.get("content") or "Non sono riuscito a elaborare una risposta: puoi riprovare?"
+        return {"reply": content, "azione_in_sospeso": None}
+
     tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
-    cartella_jack_sbloccata = e_sviluppatore and bool(prefs.get("jack_modifica_se_stesso"))
+    cartella_jack_sbloccata = (
+        e_sviluppatore and bool(prefs.get("jack_modifica_se_stesso")) and config.e_proprietario(username)
+    )
     if pc_attivo:
         prompt_sistema += pc.SYSTEM_PROMPT_PC
         if cartella_jack_sbloccata:
@@ -964,11 +1101,12 @@ async def chat_completion(
         "cartelle": pc.cartelle_effettive(
             prefs.get("cartelle_pc"), includi_cartella_jack=cartella_jack_sbloccata
         ) if pc_attivo else [],
-        "azioni_pc": [], "coda": [], "giri": 0, "max_giri": MAX_GIRI_PC if pc_attivo else MAX_GIRI_RICERCA,
+        "azioni_pc": [], "coda": [], "giri": 0,
+        "max_giri": MAX_GIRI_AUTOMODIFICA if cartella_jack_sbloccata else (MAX_GIRI_PC if pc_attivo else MAX_GIRI_RICERCA),
     }
 
     try:
-        data = await _chiama_openrouter(messages, model, tools=tools)
+        data = await _chiama_con_riserve(messages, model, tools=tools)
         supporta_tool = True
     except AIRouterError as exc:
         # Ripiego senza strumenti SOLO se l'errore può dipendere dal function
@@ -982,7 +1120,7 @@ async def chat_completion(
             risultati = search.web_search(user_message)
             _emetti_fonti(stato, risultati)
             messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
-        data = await _chiama_openrouter(messages, model, tools=None)
+        data = await _chiama_con_riserve(messages, model, tools=None)
 
     msg = data["choices"][0]["message"]
     if supporta_tool and msg.get("tool_calls"):
@@ -997,6 +1135,9 @@ MAX_GIRI_PC = 12
 # pagine per leggerle davvero, magari ricerca di nuovo): bastano pochi giri, non quanti
 # ne servono per una sessione di lavoro sul PC.
 MAX_GIRI_RICERCA = 5
+# Implementare una funzionalità intera (esplorare più file, leggerli, scrivere, verificare)
+# richiede più passaggi di una normale sessione di controllo del PC.
+MAX_GIRI_AUTOMODIFICA = 30
 
 
 def _json_argomenti(call: dict) -> dict:
@@ -1024,7 +1165,7 @@ async def _prosegui(stato: dict) -> dict:
         ultimo = stato["giri"] >= stato["max_giri"]
         usa_tools = not ultimo
         try:
-            data = await _chiama_openrouter(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
+            data = await _chiama_con_riserve(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
         except AIRouterError as exc:
             if not stato["azioni_pc"]:
                 raise
@@ -1209,7 +1350,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         # rispondere comunque con quello che sa, invece di bloccarsi.
         messages.append({"role": "user", "content": "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
         try:
-            data = await _chiama_openrouter(messages, stato["model"], tools=None)
+            data = await _chiama_con_riserve(messages, stato["model"], tools=None)
             content = data["choices"][0]["message"].get("content")
         except AIRouterError:
             content = None
@@ -1328,7 +1469,7 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
         ),
     }
     try:
-        data = await _chiama_openrouter([istruzioni, *messaggi_recenti], MODELLO_GENERICO, tools=None)
+        data = await _chiama_con_riserve([istruzioni, *messaggi_recenti], MODELLO_GENERICO, tools=None)
         testo = data["choices"][0]["message"].get("content")
         if not testo:
             return ""

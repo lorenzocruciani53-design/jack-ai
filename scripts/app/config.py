@@ -28,8 +28,23 @@ if not ADMIN1_PASSWORD_HASH and os.environ.get("ADMIN1_PASSWORD"):
 if not ADMIN2_PASSWORD_HASH and os.environ.get("ADMIN2_PASSWORD"):
     ADMIN2_PASSWORD_HASH = _hash_da_password(os.environ["ADMIN2_PASSWORD"])
 
+
+def e_proprietario(username: str) -> bool:
+    """Vero solo per il primo account sviluppatore (ADMIN1, il proprietario del progetto).
+    Usato per limitare le capacita' piu' delicate (es. Jack che modifica il proprio
+    codice) al solo proprietario: un secondo account sviluppatore (ADMIN2) resta
+    sviluppatore a tutti gli effetti ma NON puo' attivarle, nemmeno sapendo come fare."""
+    return bool(ADMIN1_USERNAME) and username == ADMIN1_USERNAME
+
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+# Altri servizi AI gratuiti (senza carta di credito), usati come riserva quando OpenRouter
+# esaurisce il limite giornaliero gratuito, e per il "consiglio di modelli" (vedi ai_router.py).
+# Tutti e 3 opzionali: quelli non impostati vengono semplicemente saltati.
+NVIDIA_NIM_API_KEY = os.environ.get("NVIDIA_NIM_API_KEY", "")  # build.nvidia.com, gratis
+GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")  # aistudio.google.com, gratis
+CLOUDFLARE_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")  # dashboard.cloudflare.com, gratis
+CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 # Su Render l'indirizzo pubblico arriva da solo in RENDER_EXTERNAL_URL.
 SITE_URL = os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "https://jack-ai.local"
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")

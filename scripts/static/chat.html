@@ -262,6 +262,10 @@
             <div class="testo-impostazione"><strong>Cercare nelle chat passate</strong><span>Jack può cercare nelle tue conversazioni precedenti (mai in quelle protette da PIN).</span></div>
             <label class="interruttore"><input type="checkbox" id="pref-cerca_chat" /><span class="cursore"></span></label>
           </div>
+          <div class="riga-impostazione">
+            <div class="testo-impostazione"><strong>Consiglio di modelli</strong><span>Sulle domande complesse, più AI diverse rispondono e una sintetizza la risposta migliore. Più lenta, ma più accurata.</span></div>
+            <label class="interruttore"><input type="checkbox" id="pref-consiglio_modelli" /><span class="cursore"></span></label>
+          </div>
 
             <h4>Istruzioni personali</h4>
             <p class="nota">Dì a Jack come vuoi che ti risponda (tono, lingua, cose da evitare). Vale in tutte le chat.</p>
@@ -388,8 +392,8 @@
                 <button type="button" id="btn-scegli-cartella" class="btn-ripristina">Scegli…</button>
               </div>
               <p class="errore-conferma" id="cartella-errore" hidden></p>
-              <div class="riga-impostazione">
-                <div class="testo-impostazione"><strong>Lascia che Jack modifichi anche il proprio codice</strong><span>Rischioso: Jack potrà leggere e modificare i file della cartella di Jack stessa (il sito/app che stai usando ora), senza che nessuno controlli le modifiche prima che vengano applicate - a differenza di come lavora Claude Code in questa sessione. Resta comunque protetto quanto c'è dentro .git, .env e le credenziali, e ogni file modificato ha una copia di sicurezza. Attivalo solo se vuoi davvero poter chiedere modifiche a Jack parlandogli in chat.</span></div>
+              <div class="riga-impostazione" id="automodifica-blocco" hidden>
+                <div class="testo-impostazione"><strong>Lascia che Jack modifichi anche il proprio codice</strong><span>Rischioso: Jack potrà leggere e modificare i file della cartella di Jack stessa (il sito/app che stai usando ora), senza che nessuno controlli le modifiche prima che vengano applicate - a differenza di come lavora Claude Code in questa sessione. Resta comunque protetto quanto c'è dentro .git, .env e le credenziali, e ogni file modificato ha una copia di sicurezza. Attivalo solo se vuoi davvero poter chiedere modifiche a Jack parlandogli in chat. Capacità riservata solo a questo account.</span></div>
                 <label class="interruttore"><input type="checkbox" id="pref-jack_modifica_se_stesso" /><span class="cursore"></span></label>
               </div>
               <h4>Browser e account trovati</h4>
