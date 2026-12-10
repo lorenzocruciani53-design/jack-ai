@@ -99,14 +99,7 @@
           <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div id="allegato-anteprima" class="allegato-anteprima" hidden>
-        <img id="allegato-miniatura" class="allegato-miniatura" hidden alt="" />
-        <svg id="allegato-icona-generica" viewBox="0 0 24 24" class="icona"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-        <span id="allegato-nome"></span>
-        <button type="button" id="btn-rimuovi-allegato">
-          <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
+      <div id="allegato-anteprima" class="allegato-griglia" hidden></div>
       <form id="form-invio">
         <div class="piu-wrap">
           <button type="button" id="btn-allega" class="icona-azione" title="Aggiungi file, foto, video o audio" aria-haspopup="true">
@@ -127,7 +120,7 @@
             </button>
           </div>
         </div>
-        <input type="file" id="input-file" accept="image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.pptx" hidden />
+        <input type="file" id="input-file" accept="image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.pptx" multiple hidden />
         <textarea id="input-messaggio" placeholder="Scrivi a Jack..." rows="1"></textarea>
         <button type="button" id="btn-mic" class="icona-azione" title="Detta a voce">
           <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>

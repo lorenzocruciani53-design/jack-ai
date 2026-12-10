@@ -529,6 +529,13 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 10 dicembre 2026 (quarta modifica della giornata): l'utente può allegare più file insieme nello
+  stesso messaggio (più foto, mix di foto e documenti, ecc.), non uno solo. Ognuno appare come un
+  chip piccolo con la miniatura reale e una X nell'angolo in alto per toglierlo, in stile
+  ChatGPT/Gemini: niente più graffetta né X in fondo. Più immagini nello stesso messaggio vengono
+  passate tutte insieme al modello di visione; i documenti vengono concatenati nel testo che
+  arriva all'AI; un solo video per messaggio viene analizzato nei fotogrammi (gli altri video
+  restano solo come allegati visibili ma non analizzati, per non appesantire il server gratuito).
 - 10 dicembre 2026 (terza modifica della giornata): leggi_pagina_web ora riconosce l'endpoint
   oEmbed anche quando è una pagina qualsiasi (non solo TikTok/YouTube/Vimeo) a dichiararlo da
   sola nell'intestazione HTML - quindi "qualsiasi link video" che offra questi dati pubblici
@@ -1142,7 +1149,7 @@ def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
 async def chat_completion(
     history: list[dict],
     user_message: str,
-    image_data_url: str | None = None,
+    image_data_url: str | list[str] | None = None,
     video_frames: list[str] | None = None,
     video_transcript: str | None = None,
     e_sviluppatore: bool = False,
@@ -1176,12 +1183,18 @@ async def chat_completion(
     if image_data_url or video_frames:
         # I modelli con visione gratuiti su OpenRouter spesso non supportano il
         # function calling: niente strumenti automatici su questo percorso.
-        testo = user_message or ("Descrivi cosa vedi in questa immagine." if image_data_url else "Descrivi e analizza questo video.")
+        # image_data_url puo' essere una singola immagine (str) o piu' (list[str]):
+        # l'utente puo' allegare piu' foto insieme in un unico messaggio.
+        urls_immagini = [image_data_url] if isinstance(image_data_url, str) else (image_data_url or [])
+        testo = user_message or (
+            ("Descrivi cosa vedi in queste immagini." if len(urls_immagini) > 1 else "Descrivi cosa vedi in questa immagine.")
+            if urls_immagini else "Descrivi e analizza questo video."
+        )
         if video_transcript:
             testo += f"\n\nTrascrizione dell'audio del video:\n{video_transcript}"
         contenuto = [{"type": "text", "text": testo}]
-        if image_data_url:
-            contenuto.append({"type": "image_url", "image_url": {"url": image_data_url}})
+        for url in urls_immagini:
+            contenuto.append({"type": "image_url", "image_url": {"url": url}})
         for frame in video_frames or []:
             contenuto.append({"type": "image_url", "image_url": {"url": frame}})
         messages = [

@@ -1263,16 +1263,21 @@ async def api_chat(
     project_id: str = Form(""),
     tronca_da: str = Form(""),
     stream: str = Form(""),
-    file: UploadFile | None = File(None),
+    file: list[UploadFile] | None = File(None),
 ):
+    # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
+    # file nella stessa richiesta, nuovo frontend multi-chip) sia un singolo UploadFile
+    # (vecchi client / ripristino conversazione / test con un file solo).
+    files: list[UploadFile] = []
+    if file is not None:
+        files = file if isinstance(file, list) else [file]
     if not stream:
-        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, file, {})
+        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, {})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se il browser chiude la connessione
     # (pulsante Stop) la parte di risposta gia' scritta viene salvata.
-    if file is not None:
-        file = _FileLetto(file.filename or "", file.content_type or "", await file.read())
+    files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
     ctx: dict = {"parziale": []}
     bt = BackgroundTasks()
@@ -1287,7 +1292,7 @@ async def api_chat(
     async def lavoro():
         ai_router._EVENTI.set(evento)
         try:
-            esito = await _chat_core(request, bt, conversation_id, message, project_id, tronca_da, file, ctx)
+            esito = await _chat_core(request, bt, conversation_id, message, project_id, tronca_da, files, ctx)
             if isinstance(esito, JSONResponse):
                 coda.put_nowait(("fine", {"status": esito.status_code, "corpo": json.loads(esito.body)}))
             else:
@@ -1342,7 +1347,7 @@ def _salva_interrotta(ctx: dict) -> None:
         pass
 
 
-async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, file, ctx):
+async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -1362,7 +1367,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             )
 
     message = message.strip()
-    if not message and not file:
+    if not message and not files:
         return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
 
     if conversation_id:
@@ -1405,62 +1410,58 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         history = storage.messaggi(conv_id)
     e_primo_messaggio = len(history) == 0 and not indice_troncamento
 
-    image_data_url: str | None = None
+    image_data_urls: list[str] = []
     video_frames: list[str] | None = None
     video_transcript: str | None = None
-    testo_per_ai = message
-    nota_allegato = ""
+    pezzi_testo_allegati: list[str] = []
+    note_allegato: list[str] = []
 
-    if file is not None:
+    for file in files:
         dati = await file.read()
         if len(dati) > attachments.MAX_FILE_SIZE:
-            return JSONResponse({"error": "file troppo grande (max 20 MB)"}, status_code=400)
+            return JSONResponse({"error": f"file troppo grande (max 20 MB): {file.filename}"}, status_code=400)
         tipo = file.content_type or ""
         nome_file = file.filename or "file"
         try:
-            # Oltre a passare il contenuto all'AI (sotto), l'allegato viene anche salvato
-            # nell'archivio media (vedi app/media.py): cosi' nel messaggio resta un link
-            # reale (non solo il nome del file), e riaprendo la conversazione l'immagine/
-            # video/audio/documento restano visibili e riproducibili, non solo quella volta.
             url_media = media.salva_media(user, tipo or "application/octet-stream", dati)
+            marker = f"![{nome_file}]({url_media})"
+            note_allegato.append(marker)
             if tipo.startswith("image/"):
-                image_data_url = attachments.image_to_data_url(dati, tipo)
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                image_data_urls.append(attachments.image_to_data_url(dati, tipo))
             elif tipo.startswith("audio/"):
                 trascritto = await attachments.transcribe_audio(dati, file.filename or "audio")
-                testo_per_ai = f"{message}\n{trascritto}".strip()
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                pezzi_testo_allegati.append(f"Trascrizione dell'audio allegato ({nome_file}):\n{trascritto}")
             elif tipo == "application/pdf":
-                testo_pdf = attachments.extract_pdf_text(dati)
-                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_pdf}".strip()
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_pdf_text(dati)}")
             elif tipo.startswith("text/"):
                 testo_file = dati.decode("utf-8", errors="ignore")
-                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_file[:12000]}".strip()
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{testo_file[:12000]}")
             elif tipo == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-                testo_doc = attachments.extract_docx_text(dati)
-                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_docx_text(dati)}")
             elif tipo == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
-                testo_doc = attachments.extract_xlsx_text(dati)
-                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_xlsx_text(dati)}")
             elif tipo == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-                testo_doc = attachments.extract_pptx_text(dati)
-                testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_pptx_text(dati)}")
             elif tipo.startswith("video/"):
-                analisi = await attachments.analizza_video(dati, file.filename or "video")
-                video_frames = analisi["frames"]
-                video_transcript = analisi["trascrizione"]
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                # Un solo video per messaggio (l'analisi dei fotogrammi e' pesante sul server
+                # free). Se ce ne sono piu' di uno, gli altri video restano salvati come link,
+                # senza analisi dei fotogrammi.
+                if video_frames is None:
+                    analisi = await attachments.analizza_video(dati, file.filename or "video")
+                    video_frames = analisi["frames"]
+                    video_transcript = analisi["trascrizione"]
+                else:
+                    pezzi_testo_allegati.append(f"(Altro video allegato: {nome_file} - non analizzato nei fotogrammi perche' c'e' gia' un video principale.)")
             else:
-                testo_per_ai = f"{message}\n\n(L'utente ha allegato un file di tipo non riconosciuto: {file.filename})".strip()
-                nota_allegato = f"![{nome_file}]({url_media}) "
+                pezzi_testo_allegati.append(f"(L'utente ha allegato un file di tipo non riconosciuto: {nome_file})")
         except attachments.AttachmentError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
+    testo_per_ai = message
+    if pezzi_testo_allegati:
+        testo_per_ai = (message + "\n\n" + "\n\n".join(pezzi_testo_allegati)).strip()
+    nota_allegato = (" ".join(note_allegato) + " ") if note_allegato else ""
+    image_data_url = image_data_urls if len(image_data_urls) > 1 else (image_data_urls[0] if image_data_urls else None)
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
     ai_router._evento("conv", conv_id)

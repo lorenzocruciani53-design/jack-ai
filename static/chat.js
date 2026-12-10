@@ -17,10 +17,10 @@ const btnAllega = document.getElementById("btn-allega");
 const menuPiu = document.getElementById("menu-piu");
 const inputFile = document.getElementById("input-file");
 const allegatoAnteprima = document.getElementById("allegato-anteprima");
-const allegatoMiniatura = document.getElementById("allegato-miniatura");
-const allegatoIconaGenerica = document.getElementById("allegato-icona-generica");
-const allegatoNome = document.getElementById("allegato-nome");
-const btnRimuoviAllegato = document.getElementById("btn-rimuovi-allegato");
+// Elenco dei file che l'utente sta per mandare: puo' essere anche piu' di una foto
+// contemporaneamente (come su ChatGPT/Gemini). Ogni elemento tiene anche l'URL temporaneo
+// della miniatura, cosi' si puo' liberare dalla memoria quando il file viene rimosso.
+let fileInAttesa = [];
 const btnInvia = document.getElementById("btn-invia");
 const sidebar = document.getElementById("sidebar");
 const overlaySidebar = document.getElementById("overlay-sidebar");
@@ -1405,19 +1405,85 @@ function parlaTesto(testo) {
   window.speechSynthesis.speak(u);
 }
 
+// Svuota tutti gli allegati scelti e libera gli URL temporanei delle miniature
+// (altrimenti ogni file scelto rimane in memoria finche' non si ricarica la pagina).
 function rimuoviAllegato() {
+  for (const f of fileInAttesa) if (f.anteprimaUrl) URL.revokeObjectURL(f.anteprimaUrl);
+  fileInAttesa = [];
   inputFile.value = "";
-  allegatoAnteprima.hidden = true;
-  svuotaMiniaturaAllegato();
+  disegnaAllegati();
 }
 
-// L'URL della miniatura (foto/video scelto) va liberato quando non serve più,
-// altrimenti ogni file scelto resta in memoria finché non si ricarica la pagina.
-function svuotaMiniaturaAllegato() {
-  if (allegatoMiniatura.src) URL.revokeObjectURL(allegatoMiniatura.src);
-  allegatoMiniatura.src = "";
-  allegatoMiniatura.hidden = true;
-  allegatoIconaGenerica.hidden = false;
+// Rimuove un singolo allegato dalla lista (X sul chip).
+function rimuoviAllegatoSingolo(idx) {
+  const f = fileInAttesa[idx];
+  if (f && f.anteprimaUrl) URL.revokeObjectURL(f.anteprimaUrl);
+  fileInAttesa.splice(idx, 1);
+  disegnaAllegati();
+}
+
+const IC_CHIUDI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+const IC_FILE = '<svg viewBox="0 0 24 24" class="icona" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+
+// Ridisegna da zero la riga dei chip degli allegati in attesa. Chiamata dopo ogni cambio
+// (nuovo file aggiunto, chip rimosso, invio concluso). Niente grosse ristrutturazioni:
+// basta un innerHTML azzerato e un paio di nodi per chip — resta fluido anche con molti.
+function disegnaAllegati() {
+  allegatoAnteprima.innerHTML = "";
+  allegatoAnteprima.hidden = fileInAttesa.length === 0;
+  fileInAttesa.forEach((f, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "chip-allegato" + (f.tipo === "documento" ? " documento" : "");
+    chip.title = f.file.name;
+    if (f.tipo === "immagine") {
+      const img = document.createElement("img");
+      img.src = f.anteprimaUrl;
+      img.alt = f.file.name;
+      chip.appendChild(img);
+    } else if (f.tipo === "video") {
+      const v = document.createElement("video");
+      v.src = f.anteprimaUrl;
+      v.muted = true;
+      v.playsInline = true;
+      chip.appendChild(v);
+    } else {
+      const icona = document.createElement("span");
+      icona.className = "icona-doc";
+      icona.innerHTML = IC_FILE;
+      chip.appendChild(icona);
+      const nome = document.createElement("span");
+      nome.className = "nome-doc";
+      nome.textContent = f.file.name;
+      chip.appendChild(nome);
+    }
+    const chiudi = document.createElement("button");
+    chiudi.type = "button";
+    chiudi.className = "btn-chiudi-chip";
+    chiudi.title = "Rimuovi";
+    chiudi.setAttribute("aria-label", "Rimuovi allegato");
+    chiudi.innerHTML = IC_CHIUDI;
+    chiudi.addEventListener("click", () => rimuoviAllegatoSingolo(idx));
+    chip.appendChild(chiudi);
+    allegatoAnteprima.appendChild(chip);
+  });
+}
+
+// Aggiunge uno o piu' file scelti alla lista degli allegati in attesa (li classifica
+// come immagine/video/documento per disegnarli nel modo giusto).
+function aggiungiFiles(elenco) {
+  for (const file of elenco) {
+    let tipo = "documento";
+    let anteprimaUrl = null;
+    if (file.type.startsWith("image/")) {
+      tipo = "immagine";
+      anteprimaUrl = URL.createObjectURL(file);
+    } else if (file.type.startsWith("video/")) {
+      tipo = "video";
+      anteprimaUrl = URL.createObjectURL(file);
+    }
+    fileInAttesa.push({ file, tipo, anteprimaUrl });
+  }
+  disegnaAllegati();
 }
 
 function mostraCaricamento() {
@@ -1457,17 +1523,21 @@ let inviandoOra = false;
 // troncaDa: se presente, è la posizione del messaggio dell'utente che si sta
 // modificando (o di cui si rigenera la risposta): da lì in poi la conversazione
 // viene riscritta.
-async function inviaMessaggio(testo, file, troncaDa) {
+async function inviaMessaggio(testo, files, troncaDa) {
+  // Accetta sia la vecchia firma (un singolo File) sia la nuova (lista di File), cosi'
+  // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
+  const lista = Array.isArray(files) ? files : (files ? [files] : []);
   const riscrittura = troncaDa !== undefined && troncaDa !== null;
   inviandoOra = true;
   const posizioneUtente = riscrittura ? troncaDa : numMessaggi;
+  // Anteprima locale immediata (prima ancora che il server risponda e lo salvi per davvero):
+  // usa l'URL temporaneo dei file scelti, cosi' si vedono subito le foto/video veri invece
+  // di un testo "📎 nomefile".
+  const marker = lista.map((f) => `![${f.name}](${URL.createObjectURL(f)})`).join(" ");
   aggiungiMessaggio(
     "user",
-    // Anteprima locale immediata (prima ancora che il server risponda e lo salvi per
-    // davvero): usa l'URL temporaneo del file scelto, cosi' si vede subito l'immagine/
-    // video/audio vero invece di un testo "📎 nomefile" che non si poteva nemmeno aprire.
-    file ? `![${file.name}](${URL.createObjectURL(file)})${testo ? " " + testo : ""}` : testo,
-    file ? undefined : posizioneUtente
+    lista.length ? `${marker}${testo ? " " + testo : ""}` : testo,
+    lista.length ? undefined : posizioneUtente
   );
   aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
@@ -1478,7 +1548,7 @@ async function inviaMessaggio(testo, file, troncaDa) {
   corpo.append("conversation_id", conversazioneAttivaId || "");
   corpo.append("stream", "1");
   if (riscrittura) corpo.append("tronca_da", String(troncaDa));
-  if (file) corpo.append("file", file);
+  for (const f of lista) corpo.append("file", f);
   const controllo = new AbortController();
   fermaRisposta = () => controllo.abort();
   impostaInvioOccupato(true, true);
@@ -1612,7 +1682,7 @@ async function inviaMessaggio(testo, file, troncaDa) {
       const prossimo = codaMessaggio;
       codaMessaggio = null;
       aggiornaCodaMessaggio();
-      inviaMessaggio(prossimo.testo, prossimo.file);
+      inviaMessaggio(prossimo.testo, prossimo.files || (prossimo.file ? [prossimo.file] : []));
     }
   }
 }
@@ -1739,48 +1809,18 @@ for (const voce of menuPiu.querySelectorAll("[data-tipo]")) {
 }
 
 inputFile.addEventListener("change", () => {
-  const file = inputFile.files[0];
-  if (!file) return;
-  svuotaMiniaturaAllegato();
-  // Il nome resta leggibile al passaggio del mouse (title), ma quando c'è una vera
-  // miniatura (foto/video) non si scrive anche il nome accanto: si vede solo l'immagine,
-  // come quando alleghi una foto qui su Claude.
-  allegatoNome.title = file.name;
-  const haMiniatura = file.type.startsWith("image/") || file.type.startsWith("video/");
-  allegatoNome.textContent = haMiniatura ? "" : file.name;
-  allegatoAnteprima.hidden = false;
-  if (file.type.startsWith("image/")) {
-    allegatoMiniatura.src = URL.createObjectURL(file);
-    allegatoMiniatura.hidden = false;
-    allegatoIconaGenerica.hidden = true;
-  } else if (file.type.startsWith("video/")) {
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    video.src = URL.createObjectURL(file);
-    video.addEventListener("loadeddata", () => {
-      const tela = document.createElement("canvas");
-      tela.width = 88;
-      tela.height = 88;
-      const ctx = tela.getContext("2d");
-      ctx.drawImage(video, 0, 0, tela.width, tela.height);
-      URL.revokeObjectURL(video.src);
-      allegatoMiniatura.src = tela.toDataURL("image/jpeg");
-      allegatoMiniatura.hidden = false;
-      allegatoIconaGenerica.hidden = true;
-    }, { once: true });
-  }
+  if (!inputFile.files || !inputFile.files.length) return;
+  aggiungiFiles(inputFile.files);
+  inputFile.value = ""; // cosi' si puo' scegliere piu' volte lo stesso file (reselezionabile)
 });
 
-btnRimuoviAllegato.addEventListener("click", rimuoviAllegato);
+// Niente piu' pulsante globale "X" per togliere l'allegato: ogni chip ha la sua X in alto
+// a destra (vedi disegnaAllegati), come su ChatGPT/Gemini.
 
 // Incolla un'immagine (o un file) o trascinalo sulla chat per allegarlo.
 function allegaDa(files) {
-  const f = files && files[0];
-  if (!f || inviandoOra) return false;
-  const dt = new DataTransfer();
-  dt.items.add(f);
-  inputFile.files = dt.files;
-  inputFile.dispatchEvent(new Event("change"));
+  if (!files || !files.length || inviandoOra) return false;
+  aggiungiFiles(files);
   return true;
 }
 inputEl.addEventListener("paste", (e) => {
@@ -1825,20 +1865,20 @@ const SUGGERIMENTI = [
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
   const testo = inputEl.value.trim();
-  const file = inputFile.files[0] || null;
+  const files = fileInAttesa.map((f) => f.file);
   if (inviandoOra) {
-    if (!testo && !file) { if (fermaRisposta) fermaRisposta(); return; }
-    codaMessaggio = { testo, file };
+    if (!testo && !files.length) { if (fermaRisposta) fermaRisposta(); return; }
+    codaMessaggio = { testo, files };
     inputEl.value = "";
     ridimensionaInputMessaggio();
     rimuoviAllegato();
     aggiornaCodaMessaggio();
     return;
   }
-  if (!testo && !file) return;
+  if (!testo && !files.length) return;
   inputEl.value = "";
   ridimensionaInputMessaggio();
-  inviaMessaggio(testo, file);
+  inviaMessaggio(testo, files);
   rimuoviAllegato();
 });
 
