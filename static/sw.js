@@ -1,40 +1,53 @@
-// Cambiare questo nome appena si modifica l'ASSET_SHELL: il service worker
-// elimina le cache con nome diverso in "activate", garantendo che un browser
-// offline carichi gli asset nuovi al primo giro online successivo.
-const CACHE = "jack-v3";
-const ASSET_SHELL = [
-  "/static/style.css",
-  "/static/chat.js",
-  "/static/aspetto.js",
-  "/static/impostazioni.js",
-  "/static/icons/icon-192.png",
-  "/static/icons/icon-512.png",
-];
+// Cambiare il nome quando cambia la logica di questo file: in "activate" vengono
+// eliminate tutte le cache con un nome diverso.
+const CACHE = "jack-v4";
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSET_SHELL)));
-  self.skipWaiting();
-});
+self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Rete prima di tutto (le pagine/API sono dinamiche); se offline, usa la cache
-// solo per gli asset statici dell'app shell. ignoreSearch=true: per far trovare
-// "/static/chat.js" anche quando il browser lo chiede con "?v=..." di cache-busting.
+// Asset con "?v=<hash>": il contenuto per quell'indirizzo non cambia mai, quindi si
+// servono subito dalla cache del dispositivo (apertura istantanea anche con rete lenta).
+async function primaLaCache(request) {
+  const cache = await caches.open(CACHE);
+  const salvata = await cache.match(request);
+  if (salvata) return salvata;
+  const risposta = await fetch(request);
+  if (risposta.ok) cache.put(request, risposta.clone());
+  return risposta;
+}
+
+// Pagine: sempre la versione nuova dalla rete; se sei offline, l'ultima vista.
+async function primaLaRete(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const risposta = await fetch(request);
+    // Una risposta arrivata dopo un redirect (es. al login) non si puo' riusare per
+    // una navigazione: il browser la rifiuterebbe.
+    if (risposta.ok && !risposta.redirected) cache.put(request, risposta.clone());
+    return risposta;
+  } catch {
+    return (await cache.match(request)) || Response.error();
+  }
+}
+
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  event.respondWith(
-    fetch(event.request).catch(() =>
-      caches.match(event.request, { ignoreSearch: true }).then((r) => r || Response.error())
-    )
-  );
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/static/") && url.searchParams.has("v")) {
+    event.respondWith(primaLaCache(req));
+  } else if (req.mode === "navigate") {
+    event.respondWith(primaLaRete(req));
+  }
+  // Tutto il resto (API, media, ...) va in rete normalmente, senza passare di qui.
 });
 
 // Notifica push di un promemoria (vedi app/push.py): arriva anche se Jack non è aperto.

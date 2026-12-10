@@ -979,7 +979,7 @@ async function apriConversazione(convId) {
   conversazioneAttivaId = convId;
   numMessaggi = 0;
   messaggiEl.innerHTML = "";
-  dati.messages.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti));
+  disegnaMessaggiInBlocco(dati.messages);
   numMessaggi = dati.messages.length;
   aggiornaPulsantiRigenera();
   const conv = conversazioni.find((c) => c.id === convId);
@@ -1307,9 +1307,31 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
     riga.appendChild(creaPulsanteAzione("✎", "Modifica il messaggio", () => avviaModificaMessaggio(riga)));
   }
   riga.appendChild(div);
-  messaggiEl.appendChild(riga);
-  messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  if (bloccoMessaggi) {
+    bloccoMessaggi.appendChild(riga);
+  } else {
+    messaggiEl.appendChild(riga);
+    messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  }
   return div;
+}
+
+// Mentre si apre una chat intera i messaggi finiscono qui e vengono inseriti tutti
+// insieme: prima ogni messaggio forzava il ricalcolo dell'intera chat per scorrere in
+// fondo (100 messaggi = 100 ricalcoli sempre piu' pesanti) ed era lo scatto all'apertura.
+let bloccoMessaggi = null;
+function disegnaMessaggiInBlocco(messaggi) {
+  bloccoMessaggi = document.createDocumentFragment();
+  try {
+    messaggi.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti));
+  } finally {
+    const blocco = bloccoMessaggi;
+    bloccoMessaggi = null;
+    messaggiEl.classList.add("senza-animazione");
+    messaggiEl.appendChild(blocco);
+    messaggiEl.scrollTop = messaggiEl.scrollHeight;
+    requestAnimationFrame(() => messaggiEl.classList.remove("senza-animazione"));
+  }
 }
 
 // Il pulsante "rigenera" compare solo sull'ultima risposta di Jack.

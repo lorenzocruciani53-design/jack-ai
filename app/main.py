@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import re
 import secrets
 import subprocess
 import sys
@@ -10,8 +12,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
     ai_router, attachments, auth, condivisioni, config, email_sender, media, memoria, pc,
@@ -23,6 +26,55 @@ STATIC = ROOT / "static"
 
 app = FastAPI(title="Jack")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+class _GzipSenzaStreaming:
+    """Comprime solo le GET (pagine, js, css, json): la POST /api/chat e' uno stream SSE
+    e il GZipMiddleware di questa versione di Starlette la tratterrebbe in un buffer,
+    facendo arrivare la risposta a blocchi invece che parola per parola. /media/ sono
+    foto e video gia' compressi: ricomprimerli costerebbe solo CPU."""
+
+    def __init__(self, app_asgi):
+        self.app = app_asgi
+        self.gzip = GZipMiddleware(app_asgi, minimum_size=800)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] == "GET" and not scope["path"].startswith("/media/"):
+            await self.gzip(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(_GzipSenzaStreaming)
+
+_RE_ASSET = re.compile(r'(["\'])(/static/[A-Za-z0-9_./-]+\.(?:js|css|png|ico|json))\1')
+_IMPRONTE: dict[Path, tuple[float, str]] = {}
+
+
+def _impronta(file: Path) -> str:
+    """Hash breve del contenuto, ricalcolato solo se il file e' cambiato."""
+    mtime = file.stat().st_mtime
+    salvata = _IMPRONTE.get(file)
+    if salvata and salvata[0] == mtime:
+        return salvata[1]
+    valore = hashlib.sha1(file.read_bytes()).hexdigest()[:10]
+    _IMPRONTE[file] = (mtime, valore)
+    return valore
+
+
+def _pagina(nome: str) -> HTMLResponse:
+    """Serve una pagina con gli asset in versione "?v=<hash>": il browser li tiene in cache
+    per un anno senza richiederli al server a ogni apertura, e quando un file cambia
+    cambia anche l'indirizzo, quindi non si vede mai una versione vecchia."""
+    html = (STATIC / nome).read_text(encoding="utf-8")
+
+    def versiona(m: re.Match) -> str:
+        file = STATIC / m.group(2)[len("/static/"):]
+        if not file.is_file():
+            return m.group(0)
+        return f"{m.group(1)}{m.group(2)}?v={_impronta(file)}{m.group(1)}"
+
+    return HTMLResponse(_RE_ASSET.sub(versiona, html), headers={"Cache-Control": "no-cache"})
 
 
 class _CorpoNonValido(Exception):
@@ -54,6 +106,11 @@ async def _intestazioni_sicurezza(request: Request, call_next):
     risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
     risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     risposta.headers.setdefault("Referrer-Policy", "same-origin")
+    if request.url.path.startswith("/static/"):
+        # Con "?v=" l'indirizzo cambia a ogni modifica del file: si puo' tenere un anno.
+        # Senza (es. sw.js, manifest) il browser ricontrolla ogni volta.
+        immutabile = "v" in request.query_params and risposta.status_code == 200
+        risposta.headers["Cache-Control"] = "public, max-age=31536000, immutable" if immutabile else "no-cache"
     # Su https (Render, tunnel) i cookie di accesso viaggiano solo su connessioni cifrate.
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https":
         risposta.raw_headers = [
@@ -217,7 +274,7 @@ def _require_sviluppatore(request: Request) -> str | None:
 def index(request: Request):
     if _require_user(request):
         return RedirectResponse("/chat")
-    return FileResponse(STATIC / "login.html")
+    return _pagina("login.html")
 
 
 @app.post("/login")
@@ -276,7 +333,7 @@ def chat_page(request: Request):
     user = _require_user(request)
     if not user:
         return RedirectResponse("/")
-    return FileResponse(STATIC / "chat.html")
+    return _pagina("chat.html")
 
 
 @app.get("/schermo-remoto", response_class=HTMLResponse)
@@ -284,14 +341,14 @@ def pagina_schermo_remoto(request: Request):
     user = _require_user(request)
     if not user or auth.get_current_role(request) != "sviluppatore":
         return RedirectResponse("/")
-    return FileResponse(STATIC / "schermo-remoto.html")
+    return _pagina("schermo-remoto.html")
 
 
 @app.get("/admin", response_class=HTMLResponse)
 def admin_page(request: Request):
     if not _require_sviluppatore(request):
         return RedirectResponse("/chat")
-    return FileResponse(STATIC / "admin.html")
+    return _pagina("admin.html")
 
 
 def _target_e_sviluppatore(username: str) -> bool:
@@ -539,7 +596,7 @@ async def api_mia_email(request: Request):
 
 @app.get("/password-dimenticata", response_class=HTMLResponse)
 def pagina_password_dimenticata():
-    return FileResponse(STATIC / "password-dimenticata.html")
+    return _pagina("password-dimenticata.html")
 
 
 @app.post("/api/password-dimenticata")
@@ -560,7 +617,7 @@ async def api_password_dimenticata(request: Request):
 
 @app.get("/reset-password/{token}", response_class=HTMLResponse)
 def pagina_reset_password(token: str):
-    return FileResponse(STATIC / "reset-password.html")
+    return _pagina("reset-password.html")
 
 
 @app.post("/api/reset-password")
@@ -1082,7 +1139,7 @@ def api_condivisi_pubblico(token: str):
 def pagina_condivisa(token: str):
     if not condivisioni.conv_id_di(token):
         return HTMLResponse("<h1>Link non valido o non più attivo.</h1>", status_code=404)
-    return FileResponse(Path(__file__).resolve().parent.parent / "static" / "condiviso.html")
+    return _pagina("condiviso.html")
 
 
 @app.patch("/api/conversations/{conv_id}")

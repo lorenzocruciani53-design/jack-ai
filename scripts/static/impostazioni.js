@@ -1,492 +1,661 @@
-// Finestra Impostazioni: account, aspetto, funzioni, internet, notifiche, privacy,
-// benessere, computer e app. Usa le funzioni di chat.js (api, avviso, modalePin...).
+// Impostazioni di Jack.
+//
+// Struttura:
+//  - DATI: chiama() non lancia mai eccezioni; preferenze.salva() e' "ottimistica" (la UI
+//    cambia subito, se il server rifiuta si torna indietro e si spiega il perche').
+//  - UI: piccoli componenti (gruppo, riga, interruttore, segmenti, campo...) usati da
+//    tutte le sezioni, cosi' ogni sezione e' solo una descrizione di cosa mostrare.
+//  - SEZIONI: ognuna chiede al server solo i dati che le servono, quando la apri.
+//  - FINESTRA: su computer menu a sinistra; su telefono elenco -> pagina, col tasto
+//    indietro del telefono che funziona come ci si aspetta.
+// Usa da chat.js: api, avviso, statoAccount, statoPin, impostaOCambiaPin, impostaSaluto,
+// impostaAvatarGlobale, caricaElencoConversazioni, apriLaPrimaDisponibile, memoriaPersistente.
 
 (function () {
+  "use strict";
+
+  // ---------------------------------------------------------------- icone
+  const svg = (corpo) => `<svg viewBox="0 0 24 24" class="icona" aria-hidden="true">${corpo}</svg>`;
+  const IC = {
+    profilo: svg('<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>'),
+    aspetto: svg('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10.5" cy="7" r="1.1"/><circle cx="15" cy="7.5" r="1.1"/>'),
+    personalizza: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>'),
+    internet: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>'),
+    notifiche: svg('<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+    privacy: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
+    benessere: svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+    dispositivi: svg('<rect x="2.5" y="4" width="14" height="10" rx="2"/><path d="M6.5 18h6"/><rect x="16" y="9" width="5.5" height="11" rx="1.5"/>'),
+    freccia: svg('<path d="M9 6l6 6-6 6"/>'),
+    fotocamera: svg('<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    spunta: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+    chiudi: svg('<line x1="17" y1="7" x2="7" y2="17"/><line x1="7" y1="7" x2="17" y2="17"/>'),
+  };
+
+  // ---------------------------------------------------------------- DOM
   const $ = (id) => document.getElementById(id);
-  const overlay = $("overlay-impostazioni");
-  let aspetto = caricaAspetto();
-  let prefs = null;
-  let timerSalvato = null;
 
-  function salvato() {
-    const el = $("stato-salvataggio");
-    el.hidden = false;
-    clearTimeout(timerSalvato);
-    timerSalvato = setTimeout(() => (el.hidden = true), 1600);
-  }
-
-  // --- Navigazione tra le sezioni ---
-  const nav = $("impostazioni-nav");
-  function mostraSezione(nome) {
-    for (const b of nav.querySelectorAll("button")) b.classList.toggle("attiva", b.dataset.sezione === nome);
-    for (const s of overlay.querySelectorAll(".pannello-sezione")) s.hidden = s.dataset.sezione !== nome;
-    overlay.querySelector(".pannello-corpo").scrollTop = 0;
-  }
-  nav.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-sezione]");
-    if (b) mostraSezione(b.dataset.sezione);
-  });
-
-  function apri(sezione) {
-    overlay.hidden = false;
-    mostraSezione(sezione || "account");
-    renderAspetto();
-    caricaAccount();
-    caricaPrefs();
-    caricaMemoria();
-    renderNotifiche();
-    renderApp();
-    caricaTel();
-    caricaPush();
-    caricaSchermo();
-    $("btn-gestisci-pin").textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
-  }
-  function chiudi() {
-    overlay.hidden = true;
-  }
-  $("btn-impostazioni").addEventListener("click", () => apri());
-  $("btn-chiudi-impostazioni").addEventListener("click", chiudi);
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) chiudi();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !overlay.hidden && !document.querySelector(".overlay-conferma:not([hidden])")) chiudi();
-  });
-  window.apriImpostazioni = apri;
-
-  // --- Aspetto (salvato nel browser) ---
-  function segmenti(idContenitore, chiave) {
-    const cont = $(idContenitore);
-    for (const b of cont.children) {
-      b.addEventListener("click", () => {
-        aspetto[chiave] = b.dataset.val;
-        aggiornaAspetto();
-      });
+  // h("button", { class, onclick, ... }, ...figli): crea un elemento. "html" solo per le icone qui sopra.
+  function h(tag, props, ...figli) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "html") el.innerHTML = v;
+      else if (k === "dataset") Object.assign(el.dataset, v);
+      else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else if (["value", "checked", "disabled", "hidden", "selected"].includes(k)) el[k] = v;
+      else el.setAttribute(k, v === true ? "" : v);
     }
-  }
-  function mostraSegmenti(idContenitore, valore) {
-    for (const b of $(idContenitore).children) b.classList.toggle("selezionato", b.dataset.val === valore);
-  }
-  // Al massimo un aggiornamento per fotogramma: trascinando il selettore colore o la
-  // dimensione arrivano decine di eventi al secondo, e ridisegnare/salvare a ognuno scattava.
-  let fotogrammaAspetto = 0;
-  function aggiornaAspetto() {
-    if (fotogrammaAspetto) return;
-    fotogrammaAspetto = requestAnimationFrame(() => {
-      fotogrammaAspetto = 0;
-      applicaAspetto(aspetto);
-      salvaAspetto(aspetto);
-      renderAspetto();
-      salvato();
-    });
-  }
-  window.addEventListener("jack-aspetto-esterno", () => {
-    aspetto = caricaAspetto();
-    renderAspetto();
-  });
-  function renderAspetto() {
-    const cont = $("temi-preset");
-    cont.innerHTML = "";
-    for (const [chiave, tema] of Object.entries(TEMI_PRESET)) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tema-swatch" + (aspetto.preset === chiave ? " selezionato" : "");
-      btn.innerHTML = `<span class="pallino" style="background:${tema.accento}"></span>${tema.nome}`;
-      btn.addEventListener("click", () => {
-        aspetto.preset = chiave;
-        aspetto.accento = tema.accento;
-        aspetto.sfondo = tema.sfondo;
-        // Ogni preset porta con se' lo stile (gemini / classico): se cambi preset,
-        // deve cambiare anche lo stile, altrimenti scegli "Caldo" e ti ritrovi
-        // ancora senza bolle perche' il preset precedente era "Gemini".
-        aspetto.stile = tema.stile || "classico";
-        aggiornaAspetto();
-      });
-      cont.appendChild(btn);
+    for (const f of figli.flat(Infinity)) {
+      if (f === null || f === undefined || f === false) continue;
+      el.append(f instanceof Node ? f : String(f));
     }
-    $("colore-accento").value = aspetto.accento;
-    $("colore-sfondo").value = aspetto.sfondo;
-    $("scelta-font").value = aspetto.font;
-    $("scelta-font-risposte").value = aspetto.fontRisposte;
-    $("dimensione-testo").value = aspetto.dimensione;
-    $("opt-animazioni").checked = aspetto.animazioni !== false;
-    mostraSegmenti("scelta-densita", aspetto.densita);
-    mostraSegmenti("scelta-forma", aspetto.forma);
-    mostraSegmenti("scelta-larghezza", aspetto.larghezza);
-    // Nel tema Gemini le bolle non ci sono: dillo chiaro per evitare che l'utente
-    // tocchi "Forma delle bolle" e non veda nulla cambiare.
-    const nota = $("nota-bolle-nascoste");
-    if (nota) nota.hidden = (aspetto.stile || "classico") !== "gemini";
+    return el;
   }
-  $("colore-accento").addEventListener("input", (e) => {
-    aspetto.accento = e.target.value;
-    aspetto.preset = "";
-    aggiornaAspetto();
-  });
-  $("colore-sfondo").addEventListener("input", (e) => {
-    aspetto.sfondo = e.target.value;
-    aspetto.preset = "";
-    aggiornaAspetto();
-  });
-  $("scelta-font").addEventListener("change", (e) => {
-    aspetto.font = e.target.value;
-    aggiornaAspetto();
-  });
-  $("scelta-font-risposte").addEventListener("change", (e) => {
-    aspetto.fontRisposte = e.target.value;
-    aggiornaAspetto();
-  });
-  $("dimensione-testo").addEventListener("input", (e) => {
-    aspetto.dimensione = parseFloat(e.target.value);
-    aggiornaAspetto();
-  });
-  $("opt-animazioni").addEventListener("change", (e) => {
-    aspetto.animazioni = e.target.checked;
-    aggiornaAspetto();
-  });
-  segmenti("scelta-densita", "densita");
-  segmenti("scelta-forma", "forma");
-  segmenti("scelta-larghezza", "larghezza");
-  $("btn-ripristina").addEventListener("click", () => {
-    aspetto = { ...PREDEFINITI };
-    aggiornaAspetto();
-  });
 
-  // --- Funzioni e Internet (salvate nell'account) ---
-  const PREF_BOOL = ["immagini_video", "memoria", "cerca_chat", "ricerca_web", "leggi_link"];
-
-  async function caricaPrefs() {
-    const r = await api("/api/preferenze");
-    if (!r.ok) return;
-    prefs = (await r.json()).preferenze;
-    renderPrefs();
-  }
-  function renderPrefs() {
-    if (!prefs) return;
-    for (const k of PREF_BOOL) $("pref-" + k).checked = !!prefs[k];
-    mostraSegmenti("pref-stile_risposte", prefs.stile_risposte);
-    $("pref-istruzioni_personali").value = prefs.istruzioni_personali || "";
-    $("account-nome-completo").value = prefs.nome_completo || "";
-    $("account-nome-preferito").value = prefs.nome_preferito || "";
-    renderFotoProfilo(prefs.foto_profilo);
-    renderPc();
-    const cont = $("elenco-siti");
-    cont.innerHTML = "";
-    if (!prefs.siti_consentiti.length) {
-      const v = document.createElement("span");
-      v.className = "nota";
-      v.textContent = "Nessun limite: Jack può leggere qualsiasi sito.";
-      cont.appendChild(v);
-    }
-    for (const sito of prefs.siti_consentiti) {
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      chip.dataset.sito = sito;
-      const t = document.createElement("span");
-      t.textContent = sito;
-      const x = document.createElement("button");
-      x.type = "button";
-      x.title = "Togli " + sito;
-      x.setAttribute("aria-label", "Togli " + sito);
-      x.textContent = "×";
-      x.addEventListener("click", () => salvaPref({ siti_consentiti: prefs.siti_consentiti.filter((s) => s !== sito) }));
-      chip.append(t, x);
-      cont.appendChild(chip);
-    }
-  }
-  async function salvaPref(parziale) {
-    const r = await api("/api/preferenze", { method: "PATCH", json: parziale });
-    if (r.ok) {
-      prefs = (await r.json()).preferenze;
-      salvato();
-      renderPrefs();
-      return null;
-    }
-    const errore = await erroreDa(r);
-    renderPrefs();
-    return errore;
-  }
-  for (const k of PREF_BOOL) {
-    $("pref-" + k).addEventListener("change", async (e) => {
-      const errore = await salvaPref({ [k]: e.target.checked });
-      if (errore) avviso(errore);
-    });
-  }
-  $("pref-istruzioni_personali").addEventListener("change", async (e) => {
-    const errore = await salvaPref({ istruzioni_personali: e.target.value });
-    if (errore) avviso(errore);
-  });
-  $("account-nome-completo").addEventListener("change", async (e) => {
-    const errore = await salvaPref({ nome_completo: e.target.value });
-    if (errore) avviso(errore);
-  });
-  $("account-nome-preferito").addEventListener("change", async (e) => {
-    const errore = await salvaPref({ nome_preferito: e.target.value });
-    if (errore) avviso(errore);
-    impostaSaluto(statoAccount.username, prefs.nome_preferito);
-  });
-
-  // --- Foto del profilo: ridotta e compressa nel browser, salvata come preferenza ---
-  function renderFotoProfilo(fotoDataUrl) {
-    $("foto-profilo-img").src = fotoDataUrl || "";
-    $("foto-profilo-img").hidden = !fotoDataUrl;
-    $("foto-profilo-iniziale").hidden = !!fotoDataUrl;
-    $("btn-rimuovi-foto").hidden = !fotoDataUrl;
-    impostaAvatarGlobale(fotoDataUrl);
-  }
-  $("btn-foto-profilo").addEventListener("click", () => $("input-foto-profilo").click());
-  $("input-foto-profilo").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
+  // ---------------------------------------------------------------- dati
+  // Non lancia mai: { ok, stato, dati, errore }.
+  async function chiama(url, opzioni) {
     try {
-      const dataUrl = await ridimensionaFoto(file);
-      const errore = await salvaPref({ foto_profilo: dataUrl });
-      if (errore) avviso(errore);
+      const r = await api(url, opzioni);
+      let dati = null;
+      try { dati = await r.json(); } catch { /* risposta senza JSON */ }
+      return { ok: r.ok, stato: r.status, dati, errore: r.ok ? null : (dati && dati.error) || "Qualcosa non ha funzionato, riprova." };
     } catch {
-      avviso("Non sono riuscito a leggere questa immagine.");
+      return { ok: false, stato: 0, dati: null, errore: "Connessione assente: riprova tra poco." };
     }
-  });
-  $("btn-rimuovi-foto").addEventListener("click", async () => {
-    const errore = await salvaPref({ foto_profilo: "" });
-    if (errore) avviso(errore);
-  });
+  }
+
+  const inCorso = new Map();
+  // Una sola richiesta alla volta per lo stesso indirizzo (aprire e richiudere in fretta non le moltiplica).
+  function leggi(url) {
+    if (!inCorso.has(url)) {
+      inCorso.set(url, chiama(url).finally(() => inCorso.delete(url)));
+    }
+    return inCorso.get(url);
+  }
+
+  const preferenze = {
+    dati: null,
+    // Se le ho gia', le uso subito e le rinfresco in sottofondo.
+    carica() {
+      if (this.dati) { this.aggiorna(); return Promise.resolve(this.dati); }
+      return this.aggiorna();
+    },
+    async aggiorna() {
+      const r = await leggi("/api/preferenze");
+      if (r.ok && r.dati) this.dati = r.dati.preferenze;
+      return this.dati;
+    },
+    // Ottimistica: aggiorna subito, ripristina se il server dice di no. true = salvato.
+    async salva(parziale) {
+      const prima = this.dati;
+      this.dati = { ...(this.dati || {}), ...parziale };
+      const r = await chiama("/api/preferenze", { method: "PATCH", json: parziale });
+      if (r.ok && r.dati) {
+        this.dati = r.dati.preferenze;
+        segnalaSalvato();
+        return true;
+      }
+      this.dati = prima;
+      avviso(r.errore);
+      return false;
+    },
+  };
+
+  let timerSalvato = 0;
+  function segnalaSalvato() {
+    const el = $("imp-salvato");
+    el.replaceChildren(h("span", { html: IC.spunta }), "Salvato");
+    el.classList.add("visibile");
+    clearTimeout(timerSalvato);
+    timerSalvato = setTimeout(() => el.classList.remove("visibile"), 1600);
+  }
+
+  // ---------------------------------------------------------------- componenti
+  const ui = {
+    gruppo(titolo, ...contenuto) {
+      const opz = contenuto[0] && contenuto[0].constructor === Object ? contenuto.shift() : {};
+      return h("section", { class: "imp-gruppo", hidden: opz.nascosto },
+        titolo && h("h4", { class: "imp-gruppo-titolo" }, titolo),
+        h("div", { class: "imp-scheda" }, contenuto),
+        opz.nota && h("p", { class: "imp-nota" }, opz.nota)
+      );
+    },
+
+    testo(titolo, descr) {
+      return h("div", { class: "imp-riga-testo" },
+        h("span", { class: "imp-riga-titolo" }, titolo),
+        descr && h("span", { class: "imp-riga-descr" }, descr)
+      );
+    },
+
+    riga(titolo, descr, ...controlli) {
+      const c = controlli.filter(Boolean);
+      return h("div", { class: "imp-riga" }, ui.testo(titolo, descr), c.length ? h("div", { class: "imp-riga-controlli" }, c) : null);
+    },
+
+    // Riga con interruttore: tutta la riga e' toccabile. cambia(nuovo) -> false per annullare.
+    interruttore(titolo, descr, valore, cambia) {
+      const input = h("input", { type: "checkbox", role: "switch", class: "imp-switch-input", checked: !!valore });
+      input.addEventListener("change", async () => {
+        const nuovo = input.checked;
+        input.disabled = true;
+        let ok = false;
+        try { ok = await cambia(nuovo); } finally { input.disabled = false; }
+        if (ok === false) input.checked = !nuovo;
+      });
+      const riga = h("label", { class: "imp-riga imp-riga-tocca" }, ui.testo(titolo, descr), input, h("span", { class: "imp-switch", "aria-hidden": "true" }));
+      riga.imposta = (v) => (input.checked = !!v);
+      return riga;
+    },
+
+    // Scelta a segmenti. opzioni: [[valore, etichetta], ...]. cambia(valore) -> false per annullare.
+    segmenti(opzioni, valore, cambia, etichettaAccessibile) {
+      const el = h("div", { class: "imp-segmenti", role: "radiogroup", "aria-label": etichettaAccessibile || "" });
+      const pulsanti = opzioni.map(([v, testo]) => h("button", {
+        type: "button", role: "radio", class: "imp-segmento", dataset: { val: v },
+        onclick: async () => {
+          if (el.dataset.attuale === v || el.classList.contains("disattivo")) return;
+          const prima = el.dataset.attuale;
+          el.imposta(v);
+          if ((await cambia(v)) === false) el.imposta(prima);
+        },
+      }, testo));
+      el.append(...pulsanti);
+      el.imposta = (v) => {
+        el.dataset.attuale = v;
+        for (const b of pulsanti) {
+          const sel = b.dataset.val === v;
+          b.classList.toggle("selezionato", sel);
+          b.setAttribute("aria-checked", sel ? "true" : "false");
+        }
+      };
+      el.disattiva = (si) => {
+        el.classList.toggle("disattivo", !!si);
+        for (const b of pulsanti) b.disabled = !!si;
+      };
+      el.imposta(valore);
+      return el;
+    },
+
+    selettore(opzioni, valore, cambia, etichetta) {
+      const s = h("select", { class: "imp-select", "aria-label": etichetta || "" },
+        opzioni.map(([v, testo]) => h("option", { value: v }, testo)));
+      s.value = String(valore);
+      s.addEventListener("change", () => cambia(s.value));
+      return s;
+    },
+
+    // Campo di testo salvato quando esci dal campo o premi Invio (non a ogni lettera).
+    campo({ etichetta, valore, segnaposto, max, tipo = "text", righe, salva, autocomplete }) {
+      const id = "imp-campo-" + Math.random().toString(36).slice(2, 8);
+      const attr = { id, class: "imp-input", placeholder: segnaposto || "", maxlength: max, autocomplete: autocomplete || "off", value: valore || "" };
+      const input = righe ? h("textarea", { ...attr, rows: righe }) : h("input", { ...attr, type: tipo });
+      let ultimo = input.value;
+      const contatore = max && righe ? h("span", { class: "imp-contatore" }) : null;
+      const aggiornaContatore = () => contatore && (contatore.textContent = `${input.value.length}/${max}`);
+      aggiornaContatore();
+      input.addEventListener("input", aggiornaContatore);
+      if (salva) {
+        input.addEventListener("change", async () => {
+          if (input.value === ultimo) return;
+          const valoreNuovo = input.value;
+          if ((await salva(valoreNuovo)) === false) input.value = ultimo;
+          else ultimo = valoreNuovo;
+          aggiornaContatore();
+        });
+        if (!righe) input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+      }
+      const el = h("div", { class: "imp-campo" },
+        etichetta && h("label", { class: "imp-etichetta", for: id }, etichetta), input, contatore);
+      el.input = input;
+      return el;
+    },
+
+    bottone(testo, onClick, variante = "secondario", extra = {}) {
+      const b = h("button", { type: "button", class: "imp-btn imp-btn-" + variante, ...extra }, testo);
+      b.addEventListener("click", async () => {
+        if (b.disabled) return;
+        b.disabled = true;
+        try { await onClick(b); } finally { b.disabled = false; }
+      });
+      return b;
+    },
+
+    // Elenco di "pillole" rimovibili (siti, cartelle).
+    pillole(elementi, rimuovi, vuoto) {
+      if (!elementi.length) return h("p", { class: "imp-vuoto" }, vuoto);
+      return h("div", { class: "imp-pillole" }, elementi.map((testo) =>
+        h("span", { class: "imp-pillola" },
+          h("span", { class: "imp-pillola-testo", title: testo }, testo),
+          h("button", { type: "button", class: "imp-pillola-x", "aria-label": "Togli " + testo, html: IC.chiudi, onclick: () => rimuovi(testo) }))));
+    },
+
+    // Campo + pulsante "Aggiungi" con errore sotto.
+    aggiungi({ segnaposto, testoBtn = "Aggiungi", aggiungi, extra }) {
+      const input = h("input", { class: "imp-input", type: "text", placeholder: segnaposto, autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+      const errore = h("p", { class: "imp-errore", hidden: true });
+      const invia = async () => {
+        const v = input.value.trim();
+        if (!v) return;
+        errore.hidden = true;
+        const err = await aggiungi(v);
+        if (err) { errore.textContent = err; errore.hidden = false; } else input.value = "";
+      };
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); invia(); } });
+      return h("div", { class: "imp-aggiungi" },
+        h("div", { class: "imp-aggiungi-riga" }, input, ui.bottone(testoBtn, invia), extra),
+        errore);
+    },
+
+    caricamento() {
+      return h("div", { class: "imp-scheletro", "aria-label": "Caricamento" }, h("span"), h("span"), h("span"));
+    },
+
+    errore(testo, riprova) {
+      return h("div", { class: "imp-stato-errore" }, h("p", {}, testo), riprova && ui.bottone("Riprova", riprova));
+    },
+  };
+
+  // Mostra lo scheletro finche' i dati non arrivano, poi disegna (solo se la sezione e' ancora aperta).
+  async function conDati(el, viva, carica, disegna) {
+    const segnaposto = ui.caricamento();
+    const timer = setTimeout(() => el.append(segnaposto), 120); // niente lampo per risposte veloci
+    const dati = await carica();
+    clearTimeout(timer);
+    segnaposto.remove();
+    if (!viva()) return;
+    if (dati === null || dati === undefined) {
+      el.append(ui.errore("Non riesco a caricare queste impostazioni.", () => { el.replaceChildren(); return conDati(el, viva, carica, disegna); }));
+      return;
+    }
+    disegna(dati);
+  }
+
+  // ================================================================ SEZIONI
+
+  // ---------------------------------------------------------------- Profilo
+  function sezioneProfilo(el, viva) {
+    const utente = (statoAccount && statoAccount.username) || "";
+    const avatar = h("button", { type: "button", class: "imp-avatar", "aria-label": "Cambia la foto del profilo" });
+    const inputFoto = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+    const nome = h("div", { class: "imp-profilo-nome" });
+    const sotto = h("div", { class: "imp-profilo-sotto" }, "@" + utente);
+    const uso = h("div", { class: "imp-profilo-sotto" });
+    const togliFoto = h("button", { type: "button", class: "imp-link", hidden: true }, "Rimuovi foto");
+
+    function aggiornaTesta() {
+      const d = preferenze.dati || {};
+      const iniziale = (d.nome_preferito || utente || "J").trim()[0].toUpperCase();
+      avatar.replaceChildren(
+        d.foto_profilo ? h("img", { src: d.foto_profilo, alt: "" }) : h("span", { class: "imp-avatar-iniziale" }, iniziale),
+        h("span", { class: "imp-avatar-modifica", html: IC.fotocamera })
+      );
+      nome.textContent = d.nome_preferito || d.nome_completo || utente;
+      togliFoto.hidden = !d.foto_profilo;
+      impostaAvatarGlobale(d.foto_profilo || "");
+      impostaSaluto(utente, d.nome_preferito);
+    }
+
+    avatar.addEventListener("click", () => inputFoto.click());
+    inputFoto.addEventListener("change", async () => {
+      const file = inputFoto.files[0];
+      inputFoto.value = "";
+      if (!file) return;
+      let dataUrl;
+      try { dataUrl = await ridimensionaFoto(file); } catch { return avviso("Non riesco a leggere questa immagine."); }
+      if (await preferenze.salva({ foto_profilo: dataUrl })) aggiornaTesta();
+    });
+    togliFoto.addEventListener("click", async () => {
+      if (await preferenze.salva({ foto_profilo: "" })) aggiornaTesta();
+    });
+
+    el.append(h("div", { class: "imp-profilo" }, avatar, inputFoto,
+      h("div", { class: "imp-profilo-testo" }, nome, sotto, uso, togliFoto)));
+    aggiornaTesta();
+
+    leggi("/api/mio-utilizzo").then((r) => {
+      if (!r.ok || !viva()) return;
+      uso.textContent = testoUtilizzo(r.dati);
+      campoEmail.input.value = r.dati.email || "";
+    });
+
+    const campoEmail = ui.campo({ tipo: "email", segnaposto: "nome@esempio.it", autocomplete: "email" });
+    const erroreEmail = h("p", { class: "imp-errore", hidden: true });
+    const pw = {
+      attuale: ui.campo({ tipo: "password", etichetta: "Password attuale", autocomplete: "current-password" }),
+      nuova: ui.campo({ tipo: "password", etichetta: "Nuova password", segnaposto: "Almeno 4 caratteri", autocomplete: "new-password" }),
+    };
+    const errorePw = h("p", { class: "imp-errore", hidden: true });
+    const formPw = h("div", { class: "imp-sottoform", hidden: true }, pw.attuale, pw.nuova, errorePw,
+      h("div", { class: "imp-azioni" },
+        ui.bottone("Annulla", () => { formPw.hidden = true; btnPw.hidden = false; }, "testo"),
+        ui.bottone("Cambia password", async () => {
+          errorePw.hidden = true;
+          const r = await chiama("/api/cambia-password", { json: { attuale: pw.attuale.input.value, nuova: pw.nuova.input.value } });
+          if (!r.ok) { errorePw.textContent = r.errore; errorePw.hidden = false; return; }
+          pw.attuale.input.value = pw.nuova.input.value = "";
+          formPw.hidden = true; btnPw.hidden = false;
+          avviso("Password cambiata.");
+        }, "primario")));
+    const btnPw = ui.bottone("Cambia", () => { formPw.hidden = false; btnPw.hidden = true; pw.attuale.input.focus(); });
+    const btnPin = ui.bottone(statoPin.impostato ? "Cambia" : "Imposta", async () => {
+      await impostaOCambiaPin();
+      btnPin.textContent = statoPin.impostato ? "Cambia" : "Imposta";
+    });
+
+    const sezNome = h("div");
+    el.append(sezNome);
+    conDati(sezNome, viva, () => preferenze.carica(), (d) => {
+      sezNome.append(ui.gruppo("Il tuo nome", { nota: "Jack ti conosce già dalle chat: questi campi servono solo se vuoi dirgli esplicitamente come chiamarti." },
+        h("div", { class: "imp-riga imp-riga-campi" },
+          ui.campo({ etichetta: "Nome completo", valore: d.nome_completo, segnaposto: "Facoltativo", max: 80,
+            salva: async (v) => { const ok = await preferenze.salva({ nome_completo: v }); if (ok) aggiornaTesta(); return ok; } }),
+          ui.campo({ etichetta: "Come vuoi che Jack ti chiami", valore: d.nome_preferito, segnaposto: "Es. Lollo", max: 40,
+            salva: async (v) => { const ok = await preferenze.salva({ nome_preferito: v }); if (ok) aggiornaTesta(); return ok; } }))));
+      aggiornaTesta();
+    });
+
+    el.append(
+      ui.gruppo("Accesso e sicurezza",
+        h("div", { class: "imp-riga imp-riga-colonna" },
+          ui.testo("Email di recupero", "Serve solo per reimpostare la password se la dimentichi."),
+          h("div", { class: "imp-aggiungi-riga" }, campoEmail, ui.bottone("Salva", async () => {
+            erroreEmail.hidden = true;
+            const email = campoEmail.input.value.trim();
+            const r = await chiama("/api/mia-email", { json: { email } });
+            if (!r.ok) { erroreEmail.textContent = r.errore; erroreEmail.hidden = false; return; }
+            statoAccount.email = email;
+            segnalaSalvato();
+          })),
+          erroreEmail),
+        h("div", { class: "imp-riga imp-riga-colonna" },
+          h("div", { class: "imp-riga-interna" }, ui.testo("Password", "Cambiala quando vuoi: ti serve quella attuale."), btnPw),
+          formPw),
+        ui.riga("PIN per chat e progetti", "Nasconde le chat e i progetti protetti finché non lo inserisci (poi restano aperti 30 minuti). Vale su tutti i dispositivi.", btnPin)),
+      ui.gruppo(null,
+        h("a", { href: "/logout", class: "imp-riga imp-riga-tocca imp-riga-pericolo" }, ui.testo("Esci da Jack"), h("span", { class: "imp-chevron", html: IC.freccia })))
+    );
+  }
+
+  function testoUtilizzo(d) {
+    const minuti = Math.round((d.secondi_oggi || 0) / 60);
+    const tempo = minuti < 1 ? "meno di un minuto" : minuti < 60 ? `${minuti} min` : `${Math.floor(minuti / 60)} h ${minuti % 60} min`;
+    const msg = d.limite_messaggi_giorno ? `${d.messaggi_oggi}/${d.limite_messaggi_giorno} messaggi` : `${d.messaggi_oggi} messaggi`;
+    return `Oggi: ${tempo} · ${msg}`;
+  }
+
   function ridimensionaFoto(file) {
     return new Promise((resolve, reject) => {
       const img = new Image();
+      const url = URL.createObjectURL(file);
       img.onload = () => {
         const lato = 160;
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = lato;
         const scala = Math.max(lato / img.width, lato / img.height);
-        const w = img.width * scala, h = img.height * scala;
-        canvas.getContext("2d").drawImage(img, (lato - w) / 2, (lato - h) / 2, w, h);
+        const w = img.width * scala, hh = img.height * scala;
+        canvas.getContext("2d").drawImage(img, (lato - w) / 2, (lato - hh) / 2, w, hh);
+        URL.revokeObjectURL(url);
         resolve(canvas.toDataURL("image/jpeg", 0.85));
-        URL.revokeObjectURL(img.src);
       };
-      img.onerror = () => {
-        URL.revokeObjectURL(img.src);
-        reject();
-      };
-      img.src = URL.createObjectURL(file);
-    });
-  }
-  for (const b of $("pref-stile_risposte").children) {
-    b.addEventListener("click", async () => {
-      const errore = await salvaPref({ stile_risposte: b.dataset.val });
-      if (errore) avviso(errore);
-    });
-  }
-  async function aggiungiSito() {
-    const campo = $("sito-nuovo");
-    const valore = campo.value.trim();
-    const errEl = $("sito-errore");
-    errEl.hidden = true;
-    if (!valore) return;
-    const errore = await salvaPref({ siti_consentiti: [...(prefs ? prefs.siti_consentiti : []), valore] });
-    if (errore) {
-      errEl.textContent = errore;
-      errEl.hidden = false;
-    } else {
-      campo.value = "";
-    }
-  }
-  $("btn-aggiungi-sito").addEventListener("click", aggiungiSito);
-  $("sito-nuovo").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      aggiungiSito();
-    }
-  });
-
-  // --- Account ---
-  function formattaDurataImpostazioni(secondi) {
-    const minuti = Math.round(secondi / 60);
-    if (minuti < 1) return "meno di un minuto";
-    if (minuti < 60) return `${minuti} min`;
-    return `${Math.floor(minuti / 60)}h ${minuti % 60}min`;
-  }
-  async function caricaAccount() {
-    $("account-utente").textContent = (statoAccount && statoAccount.username) || "—";
-    const r = await fetch("/api/mio-utilizzo");
-    if (!r.ok) return;
-    const d = await r.json();
-    const limite = d.limite_messaggi_giorno ? ` · ${d.messaggi_oggi}/${d.limite_messaggi_giorno} messaggi` : ` · ${d.messaggi_oggi} messaggi`;
-    const testo = `Oggi hai usato Jack per ${formattaDurataImpostazioni(d.secondi_oggi)}${limite}`;
-    $("utilizzo-oggi").textContent = testo;
-    $("benessere-oggi").textContent = testo;
-    $("account-email").value = d.email || "";
-  }
-  $("btn-salva-email").addEventListener("click", async () => {
-    const errEl = $("account-email-errore");
-    errEl.hidden = true;
-    const email = $("account-email").value.trim();
-    const r = await api("/api/mia-email", { json: { email } });
-    if (!r.ok) {
-      errEl.textContent = await erroreDa(r);
-      errEl.hidden = false;
-      return;
-    }
-    statoAccount.email = email;
-    salvato();
-  });
-  $("btn-cambia-password").addEventListener("click", async () => {
-    const errEl = $("pw-errore");
-    errEl.hidden = true;
-    const r = await api("/api/cambia-password", { json: { attuale: $("pw-attuale").value, nuova: $("pw-nuova").value } });
-    if (!r.ok) {
-      errEl.textContent = await erroreDa(r);
-      errEl.hidden = false;
-      return;
-    }
-    $("pw-attuale").value = "";
-    $("pw-nuova").value = "";
-    avviso("Password cambiata.");
-  });
-  $("btn-gestisci-pin").addEventListener("click", async () => {
-    await impostaOCambiaPin();
-    $("btn-gestisci-pin").textContent = statoPin.impostato ? "Cambia PIN" : "Imposta PIN";
-  });
-
-  // --- Richiesta della password per le azioni delicate ---
-  const ovPw = $("overlay-password");
-  function modalePassword({ titolo, testo, azione }) {
-    return new Promise((risolvi) => {
-      $("password-titolo").textContent = titolo;
-      $("password-testo").textContent = testo;
-      const campo = $("password-campo");
-      const errEl = $("password-errore");
-      campo.value = "";
-      errEl.hidden = true;
-      ovPw.hidden = false;
-      campo.focus();
-      const ok = $("btn-password-ok");
-      const chiudiPw = (esito) => {
-        ovPw.hidden = true;
-        ok.onclick = $("btn-password-annulla").onclick = campo.onkeydown = null;
-        risolvi(esito);
-      };
-      ok.onclick = async () => {
-        if (!campo.value) return;
-        ok.disabled = true;
-        const err = await azione(campo.value);
-        ok.disabled = false;
-        if (err) {
-          errEl.textContent = err;
-          errEl.hidden = false;
-          campo.value = "";
-          campo.focus();
-        } else {
-          chiudiPw(true);
-        }
-      };
-      $("btn-password-annulla").onclick = () => chiudiPw(false);
-      campo.onkeydown = (e) => {
-        if (e.key === "Enter") ok.click();
-        if (e.key === "Escape") chiudiPw(false);
-      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(); };
+      img.src = url;
     });
   }
 
-  // --- Privacy e dati ---
-  async function caricaMemoria() {
-    const cont = $("elenco-memoria");
-    const r = await api("/api/memoria");
-    if (!r.ok) return;
-    const fatti = (await r.json()).fatti;
-    cont.innerHTML = "";
-    $("btn-cancella-memoria").hidden = fatti.length === 0;
-    if (!fatti.length) {
-      const v = document.createElement("p");
-      v.className = "nota";
-      v.textContent = "Jack non ricorda ancora nulla di te.";
-      cont.appendChild(v);
-      return;
-    }
-    for (const f of fatti) {
-      const riga = document.createElement("div");
-      riga.className = "voce-memoria";
-      riga.dataset.id = f.id;
-      const t = document.createElement("span");
-      t.textContent = f.testo;
-      const x = document.createElement("button");
-      x.type = "button";
-      x.title = "Dimentica questa informazione";
-      x.setAttribute("aria-label", "Dimentica questa informazione");
-      x.textContent = "×";
-      x.addEventListener("click", async () => {
-        const rr = await api(`/api/memoria/${f.id}`, { method: "DELETE" });
-        if (!rr.ok) avviso(await erroreDa(rr));
-        caricaMemoria();
+  // ---------------------------------------------------------------- Aspetto (salvato nel browser)
+  let aspetto = caricaAspetto();
+  let fotogramma = 0;
+  // Al massimo un salvataggio per fotogramma: trascinando colore o dimensione arrivano decine di eventi.
+  function aggiornaAspetto() {
+    applicaAspetto(aspetto);
+    if (fotogramma) return;
+    fotogramma = requestAnimationFrame(() => {
+      fotogramma = 0;
+      salvaAspetto(aspetto);
+      segnalaSalvato();
+    });
+  }
+  let sincronizzaAspetto = () => {};
+  window.addEventListener("jack-aspetto-esterno", () => {
+    aspetto = caricaAspetto();
+    sincronizzaAspetto();
+  });
+
+  const FONT = [["moderno", "Moderno"], ["elegante", "Elegante"], ["leggibile", "Molto leggibile"], ["monospazio", "Monospazio"]];
+
+  function sezioneAspetto(el) {
+    const schede = Object.entries(TEMI_PRESET).map(([chiave, tema]) => {
+      const scuro = luminanza(tema.sfondo) < 0.5;
+      const anteprima = h("span", { class: "imp-tema-anteprima", style: `background:${tema.sfondo}` },
+        h("span", { class: "imp-tema-bolla", style: `background:${tema.accento}` }),
+        h("span", { class: "imp-tema-riga", style: `background:${scuro ? "rgba(255,255,255,.22)" : "rgba(0,0,0,.12)"}` }),
+        h("span", { class: "imp-tema-riga corta", style: `background:${scuro ? "rgba(255,255,255,.14)" : "rgba(0,0,0,.08)"}` }),
+        tema.stile === "gemini" && h("span", { class: "imp-tema-gradiente" }));
+      return h("button", {
+        type: "button", class: "imp-tema", dataset: { tema: chiave }, "aria-label": "Tema " + tema.nome,
+        onclick: () => {
+          aspetto.preset = chiave;
+          aspetto.accento = tema.accento;
+          aspetto.sfondo = tema.sfondo;
+          aspetto.stile = tema.stile || "classico";
+          aggiornaAspetto();
+          sincronizzaAspetto();
+        },
+      }, anteprima, h("span", { class: "imp-tema-nome" }, tema.nome), h("span", { class: "imp-tema-spunta", html: IC.spunta }));
+    });
+
+    const colore = (chiave) => {
+      const input = h("input", { type: "color", class: "imp-colore", value: aspetto[chiave] });
+      input.addEventListener("input", () => {
+        aspetto[chiave] = input.value;
+        aspetto.preset = "";
+        aggiornaAspetto();
+        for (const s of schede) s.classList.remove("selezionato");
       });
-      riga.append(t, x);
-      cont.appendChild(riga);
-    }
-  }
-  $("btn-cancella-memoria").addEventListener("click", async () => {
-    const ok = await modalePassword({
-      titolo: "Cancellare tutta la memoria?",
-      testo: "Jack dimenticherà tutto quello che sa di te. Per sicurezza inserisci la password.",
-      azione: async (password) => {
-        const r = await api("/api/memoria/cancella-tutto", { json: { password } });
-        return r.ok ? null : await erroreDa(r);
-      },
-    });
-    if (ok) {
-      avviso("Memoria cancellata.");
-      caricaMemoria();
-    }
-  });
-  $("btn-cancella-chat").addEventListener("click", async () => {
-    let esito = null;
-    const ok = await modalePassword({
-      titolo: "Cancellare tutte le chat?",
-      testo: "Verranno eliminate tutte le tue conversazioni (i progetti restano). Non si può annullare. Inserisci la password.",
-      azione: async (password) => {
-        const r = await api("/api/cancella-chat", { json: { password } });
-        if (!r.ok) return await erroreDa(r);
-        esito = await r.json();
-        return null;
-      },
-    });
-    if (ok && esito) {
-      conversazioneAttivaId = null;
-      await caricaElencoConversazioni();
-      await apriLaPrimaDisponibile();
-      avviso(
-        `Chat eliminate: ${esito.eliminate}.` +
-          (esito.saltate ? ` ${esito.saltate} protette dal PIN non sono state toccate.` : "")
-      );
-    }
-  });
+      return input;
+    };
+    const coloreAccento = colore("accento");
+    const coloreSfondo = colore("sfondo");
 
-  // --- Notifiche ---
-  const CH_NOTIFICHE = "jack_notifiche";
-  function notificheDisponibili() {
-    return "Notification" in window;
+    const valoreDim = h("span", { class: "imp-valore" });
+    const dimensione = h("input", { type: "range", class: "imp-range", min: 13, max: 19, step: 0.5, value: aspetto.dimensione, "aria-label": "Dimensione del testo" });
+    const mostraDim = () => (valoreDim.textContent = String(aspetto.dimensione).replace(".", ",") + " px");
+    dimensione.addEventListener("input", () => {
+      aspetto.dimensione = parseFloat(dimensione.value);
+      mostraDim();
+      aggiornaAspetto();
+    });
+
+    const scelta = (chiave) => (v) => { aspetto[chiave] = v; aggiornaAspetto(); sincronizzaAspetto(); };
+    const larghezza = ui.segmenti([["stretta", "Stretta"], ["media", "Media"], ["ampia", "Ampia"], ["piena", "Piena"]], aspetto.larghezza, scelta("larghezza"), "Larghezza della chat");
+    const densita = ui.segmenti([["compatta", "Compatta"], ["comoda", "Comoda"], ["ampia", "Ampia"]], aspetto.densita, scelta("densita"), "Spaziatura");
+    const forma = ui.segmenti([["arrotondate", "Arrotondate"], ["squadrate", "Squadrate"]], aspetto.forma, scelta("forma"), "Forma delle bolle");
+    const descrForma = h("span", { class: "imp-riga-descr" });
+    const font = ui.selettore(FONT, aspetto.font, scelta("font"), "Carattere dell'interfaccia");
+    const fontRisposte = ui.selettore([["uguale", "Come l'interfaccia"], ...FONT], aspetto.fontRisposte, scelta("fontRisposte"), "Carattere delle risposte");
+    const animazioni = ui.interruttore("Animazioni", "Movimenti e transizioni. Spegnile se ti danno fastidio o su un dispositivo lento.",
+      aspetto.animazioni !== false, (v) => { aspetto.animazioni = v; aggiornaAspetto(); return true; });
+
+    sincronizzaAspetto = () => {
+      for (const s of schede) s.classList.toggle("selezionato", s.dataset.tema === aspetto.preset);
+      coloreAccento.value = aspetto.accento;
+      coloreSfondo.value = aspetto.sfondo;
+      dimensione.value = aspetto.dimensione;
+      mostraDim();
+      larghezza.imposta(aspetto.larghezza);
+      densita.imposta(aspetto.densita);
+      forma.imposta(aspetto.forma);
+      const gemini = (aspetto.stile || "classico") === "gemini";
+      forma.disattiva(gemini);
+      descrForma.textContent = gemini ? "Nei temi Gemini le risposte non stanno in una bolla." : "Per i tuoi messaggi e le risposte.";
+      font.value = aspetto.font;
+      fontRisposte.value = aspetto.fontRisposte;
+      animazioni.imposta(aspetto.animazioni !== false);
+    };
+
+    el.append(
+      ui.gruppo("Tema", h("div", { class: "imp-temi" }, schede)),
+      ui.gruppo("Colori personalizzati",
+        ui.riga("Colore principale", "Pulsanti, link e dettagli.", coloreAccento),
+        ui.riga("Sfondo", "Il testo si adatta da solo per restare leggibile.", coloreSfondo)),
+      ui.gruppo("Testo",
+        ui.riga("Dimensione", null, h("div", { class: "imp-range-box" }, dimensione, valoreDim)),
+        ui.riga("Carattere dell'interfaccia", null, font),
+        ui.riga("Carattere delle risposte", null, fontRisposte)),
+      ui.gruppo("Impaginazione",
+        h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo("Larghezza della chat"), larghezza),
+        h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo("Spaziatura"), densita),
+        h("div", { class: "imp-riga imp-riga-colonna" }, h("div", { class: "imp-riga-testo" }, h("span", { class: "imp-riga-titolo" }, "Forma delle bolle"), descrForma), forma),
+        animazioni),
+      h("div", { class: "imp-fondo" }, ui.bottone("Ripristina l'aspetto predefinito", () => {
+        aspetto = { ...PREDEFINITI };
+        aggiornaAspetto();
+        sincronizzaAspetto();
+      }, "testo"))
+    );
+    sincronizzaAspetto();
   }
-  function renderNotifiche() {
-    const attive = localStorage.getItem(CH_NOTIFICHE) === "1" && notificheDisponibili() && Notification.permission === "granted";
-    $("opt-notifiche").checked = attive;
-    $("notifiche-stato").textContent = !notificheDisponibili()
+
+  // ---------------------------------------------------------------- Personalizzazione
+  const pref = (chiave) => (v) => preferenze.salva({ [chiave]: v });
+
+  function sezionePersonalizza(el, viva) {
+    conDati(el, viva, () => preferenze.carica(), (d) => {
+      el.append(
+        ui.gruppo("Istruzioni personali", { nota: "Valgono in tutte le chat, su tutti i tuoi dispositivi." },
+          h("div", { class: "imp-riga imp-riga-colonna" },
+            ui.testo("Come vuoi che Jack ti risponda", "Tono, lingua, cose da evitare."),
+            ui.campo({ righe: 4, max: 1500, valore: d.istruzioni_personali, segnaposto: "Es. Dammi del tu, spiegami con esempi pratici e niente elenchi lunghi.", salva: pref("istruzioni_personali") }))),
+        ui.gruppo("Stile delle risposte",
+          h("div", { class: "imp-riga imp-riga-colonna" },
+            ui.segmenti([["breve", "Brevi"], ["equilibrato", "Equilibrate"], ["dettagliato", "Dettagliate"]], d.stile_risposte, pref("stile_risposte"), "Stile delle risposte"))),
+        ui.gruppo("Cosa può fare Jack", { nota: "Una funzione spenta non viene usata nemmeno se gliela chiedi." },
+          ui.interruttore("Immagini e video", "Crea immagini e brevi video quando glielo chiedi.", d.immagini_video, pref("immagini_video")),
+          ui.interruttore("Memoria", "Ricorda cose su di te da una chat all'altra. Le vedi e le cancelli in Privacy e dati.", d.memoria, pref("memoria")),
+          ui.interruttore("Cerca nelle chat passate", "Può rileggere le tue conversazioni precedenti (mai quelle protette dal PIN).", d.cerca_chat, pref("cerca_chat")))
+      );
+    });
+  }
+
+  // ---------------------------------------------------------------- Internet
+  function sezioneInternet(el, viva) {
+    conDati(el, viva, () => preferenze.carica(), (d) => {
+      const elenco = h("div");
+      const disegnaSiti = () => elenco.replaceChildren(ui.pillole(preferenze.dati.siti_consentiti || [],
+        async (sito) => { if (await preferenze.salva({ siti_consentiti: preferenze.dati.siti_consentiti.filter((s) => s !== sito) })) disegnaSiti(); },
+        "Nessun limite: Jack può leggere qualsiasi sito."));
+      disegnaSiti();
+      el.append(
+        ui.gruppo("Web",
+          ui.interruttore("Cerca su Internet", "Fa ricerche sul web per darti informazioni aggiornate.", d.ricerca_web, pref("ricerca_web")),
+          ui.interruttore("Leggi i link", "Apre e legge le pagine e i PDF di cui gli dai l'indirizzo.", d.leggi_link, pref("leggi_link"))),
+        ui.gruppo("Siti consentiti", { nota: "Con l'elenco vuoto Jack legge qualsiasi sito; se aggiungi dei siti, legge solo quelli (e i loro sottodomini)." },
+          h("div", { class: "imp-riga imp-riga-colonna" },
+            ui.aggiungi({
+              segnaposto: "es. wikipedia.org",
+              aggiungi: async (sito) => {
+                const r = await chiama("/api/preferenze", { method: "PATCH", json: { siti_consentiti: [...(preferenze.dati.siti_consentiti || []), sito] } });
+                if (!r.ok) return r.errore;
+                preferenze.dati = r.dati.preferenze;
+                segnalaSalvato();
+                disegnaSiti();
+                return null;
+              },
+            }),
+            elenco))
+      );
+    });
+  }
+
+  // ---------------------------------------------------------------- Notifiche
+  const CH_NOTIFICHE = "jack_notifiche";
+  const notificheDisponibili = () => "Notification" in window;
+
+  function sezioneNotifiche(el, viva) {
+    const descrRisposta = () => !notificheDisponibili()
       ? "Questo browser non supporta le notifiche."
       : Notification.permission === "denied"
-      ? "Le notifiche sono bloccate per questo sito: abilitale dalle impostazioni del browser."
-      : Notification.permission === "default"
-      ? "Attiva la casella per ricevere una notifica quando Jack risponde (il browser ti chiederà il permesso)."
-      : "";
-  }
-  $("opt-notifiche").addEventListener("change", async (e) => {
-    if (!e.target.checked) {
-      localStorage.setItem(CH_NOTIFICHE, "0");
-      return salvato();
+        ? "Bloccate per questo sito: riattivale dalle impostazioni del browser."
+        : "Se stai guardando un'altra scheda o app, ti avvisa quando la risposta è pronta.";
+    const attiveRisposta = () => localStorage.getItem(CH_NOTIFICHE) === "1" && notificheDisponibili() && Notification.permission === "granted";
+    const risposta = ui.interruttore("Quando Jack risponde", descrRisposta(), attiveRisposta(), async (v) => {
+      if (!v) { localStorage.setItem(CH_NOTIFICHE, "0"); segnalaSalvato(); return true; }
+      if (!notificheDisponibili()) return false;
+      const permesso = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      localStorage.setItem(CH_NOTIFICHE, permesso === "granted" ? "1" : "0");
+      if (permesso !== "granted") { avviso("Permesso negato: puoi cambiarlo dalle impostazioni del browser."); return false; }
+      segnalaSalvato();
+      return true;
+    });
+    if (!notificheDisponibili() || Notification.permission === "denied") risposta.querySelector("input").disabled = true;
+
+    const promemoria = h("div");
+    el.append(ui.gruppo("Avvisi", risposta, promemoria));
+
+    if (!("serviceWorker" in navigator && "PushManager" in window)) {
+      promemoria.append(ui.riga("Promemoria", "Questo browser non supporta le notifiche dei promemoria."));
+      return;
     }
-    if (!notificheDisponibili()) return renderNotifiche();
-    const permesso = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-    localStorage.setItem(CH_NOTIFICHE, permesso === "granted" ? "1" : "0");
-    renderNotifiche();
-    if (permesso === "granted") salvato();
-  });
+    leggi("/api/push/stato").then(async (r) => {
+      if (!viva()) return;
+      if (!r.ok || !r.dati.disponibile) {
+        promemoria.append(ui.riga("Promemoria", "Non ancora disponibili su questo server."));
+        return;
+      }
+      let iscritto = false;
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        iscritto = !!(await reg.pushManager.getSubscription()) && Notification.permission === "granted";
+      } catch { /* resta spento */ }
+      if (!viva()) return;
+      promemoria.append(ui.interruttore("Promemoria", "Quando chiedi a Jack di ricordarti qualcosa, ti arriva una notifica su questo dispositivo anche a Jack chiuso.",
+        iscritto, (v) => (v ? attivaPush(r.dati.chiave_pubblica) : disattivaPush())));
+    });
+  }
+
+  function base64UrlABuffer(base64Url) {
+    const base64 = (base64Url + "=".repeat((4 - (base64Url.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+    return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  }
+  async function attivaPush(chiave) {
+    try {
+      if ((await Notification.requestPermission()) !== "granted") {
+        avviso("Permesso negato: puoi cambiarlo dalle impostazioni del browser.");
+        return false;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlABuffer(chiave) });
+      // Se il server non la registra, si annulla anche nel browser: niente iscrizioni "fantasma".
+      const r = await chiama("/api/push/sottoscrivi", { json: sub.toJSON() });
+      if (!r.ok) {
+        try { await sub.unsubscribe(); } catch { /* gia' annullata */ }
+        avviso(r.errore);
+        return false;
+      }
+      segnalaSalvato();
+      return true;
+    } catch (e) {
+      avviso("Non riesco ad attivare i promemoria: " + (e?.message || e));
+      return false;
+    }
+  }
+  async function disattivaPush() {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        // Prima il server, poi il browser: cosi' il server non continua a mandare a un indirizzo morto.
+        await chiama("/api/push/annulla", { json: { endpoint: sub.endpoint } });
+        await sub.unsubscribe();
+      }
+    } catch { /* se fallisce, la prossima notifica fallira' e il server la togliera' da solo */ }
+    segnalaSalvato();
+    return true;
+  }
+
   window.notificaRisposta = function (testo) {
     if (localStorage.getItem(CH_NOTIFICHE) !== "1" || !notificheDisponibili()) return;
     if (Notification.permission !== "granted" || !document.hidden) return;
@@ -495,334 +664,434 @@
         body: window.markdownInTesto(testo || "").replace(/\s+/g, " ").trim().slice(0, 120),
         icon: "/static/icons/icon-192.png",
       });
-    } catch {
-      /* alcuni browser mobili vogliono un service worker: nessun danno */
-    }
+    } catch { /* alcuni browser mobili accettano notifiche solo dal service worker */ }
   };
 
-  // --- Benessere: promemoria per le pause ---
+  // ---------------------------------------------------------------- Privacy e dati
+  function sezionePrivacy(el, viva) {
+    const memoria = h("div", { class: "imp-memoria" });
+    const btnCancellaMemoria = ui.bottone("Cancella tutta la memoria", async () => {
+      const ok = await modalePassword({
+        titolo: "Cancellare tutta la memoria?",
+        testo: "Jack dimenticherà tutto quello che sa di te. Per sicurezza inserisci la password.",
+        azione: async (password) => { const r = await chiama("/api/memoria/cancella-tutto", { json: { password } }); return r.ok ? null : r.errore; },
+      });
+      if (ok) { avviso("Memoria cancellata."); caricaMemoria(); }
+    }, "pericolo");
+
+    async function caricaMemoria() {
+      memoria.replaceChildren(ui.caricamento());
+      const r = await chiama("/api/memoria");
+      if (!viva()) return;
+      if (!r.ok) { memoria.replaceChildren(ui.errore(r.errore, caricaMemoria)); return; }
+      const fatti = r.dati.fatti || [];
+      btnCancellaMemoria.hidden = !fatti.length;
+      memoria.replaceChildren(fatti.length
+        ? h("ul", { class: "imp-elenco-memoria" }, fatti.map((f) => h("li", {},
+          h("span", {}, f.testo),
+          h("button", {
+            type: "button", class: "imp-pillola-x", "aria-label": "Dimentica: " + f.testo, title: "Dimentica", html: IC.chiudi,
+            onclick: async (e) => {
+              const li = e.currentTarget.closest("li");
+              li.classList.add("in-uscita");
+              const rr = await chiama(`/api/memoria/${encodeURIComponent(f.id)}`, { method: "DELETE" });
+              if (!rr.ok) { li.classList.remove("in-uscita"); avviso(rr.errore); return; }
+              li.remove();
+              if (!memoria.querySelector("li")) caricaMemoria();
+            },
+          }))))
+        : h("p", { class: "imp-vuoto" }, "Jack non ricorda ancora nulla di te."));
+    }
+
+    el.append(
+      ui.gruppo("Cosa ricorda Jack di te", h("div", { class: "imp-riga imp-riga-colonna" }, memoria, h("div", { class: "imp-azioni" }, btnCancellaMemoria))),
+      ui.gruppo("I tuoi dati",
+        ui.riga("Scarica i miei dati", "Un file con account, preferenze, memoria, progetti e chat (quelle col PIN solo se l'hai inserito).",
+          h("a", { href: "/api/esporta", class: "imp-btn imp-btn-secondario", download: "" }, "Scarica")),
+        ui.riga("Cancella tutte le chat", "Elimina tutte le conversazioni; i progetti restano. Non si può annullare.",
+          ui.bottone("Cancella", async () => {
+            let esito = null;
+            const ok = await modalePassword({
+              titolo: "Cancellare tutte le chat?",
+              testo: "Verranno eliminate tutte le tue conversazioni (i progetti restano). Non si può annullare. Inserisci la password.",
+              azione: async (password) => {
+                const r = await chiama("/api/cancella-chat", { json: { password } });
+                if (!r.ok) return r.errore;
+                esito = r.dati;
+                return null;
+              },
+            });
+            if (!ok || !esito) return;
+            conversazioneAttivaId = null;
+            await caricaElencoConversazioni();
+            await apriLaPrimaDisponibile();
+            avviso(`Chat eliminate: ${esito.eliminate}.` + (esito.saltate ? ` ${esito.saltate} protette dal PIN non sono state toccate.` : ""));
+          }, "pericolo")))
+    );
+    caricaMemoria();
+  }
+
+  // Chiede la password per le azioni delicate (usa la finestra overlay-password di chat.html).
+  function modalePassword({ titolo, testo, azione }) {
+    return new Promise((risolvi) => {
+      const ov = $("overlay-password");
+      const campo = $("password-campo");
+      const errEl = $("password-errore");
+      const ok = $("btn-password-ok");
+      const annulla = $("btn-password-annulla");
+      $("password-titolo").textContent = titolo;
+      $("password-testo").textContent = testo;
+      campo.value = "";
+      errEl.hidden = true;
+      ov.hidden = false;
+      campo.focus();
+      const chiudiPw = (esito) => {
+        ov.hidden = true;
+        ok.onclick = annulla.onclick = campo.onkeydown = null;
+        risolvi(esito);
+      };
+      ok.onclick = async () => {
+        if (!campo.value || ok.disabled) return;
+        ok.disabled = true;
+        const err = await azione(campo.value);
+        ok.disabled = false;
+        if (err) { errEl.textContent = err; errEl.hidden = false; campo.value = ""; campo.focus(); }
+        else chiudiPw(true);
+      };
+      annulla.onclick = () => chiudiPw(false);
+      campo.onkeydown = (e) => {
+        if (e.key === "Enter") ok.click();
+        if (e.key === "Escape") { e.stopPropagation(); chiudiPw(false); }
+      };
+    });
+  }
+
+  // ---------------------------------------------------------------- Benessere
   const CH_PAUSA = "jack_pausa";
   let secondiAttivi = 0;
-  $("opt-pausa").value = localStorage.getItem(CH_PAUSA) || "0";
-  $("opt-pausa").addEventListener("change", (e) => {
-    localStorage.setItem(CH_PAUSA, e.target.value);
-    secondiAttivi = 0;
-    salvato();
-  });
-  // Chiamata ogni 30 secondi mentre la pagina e' in primo piano (esposta per i test).
+
+  function sezioneBenessere(el, viva) {
+    const uso = h("p", { class: "imp-uso-oggi" }, "…");
+    el.append(
+      ui.gruppo("Pause", { nota: "Conta solo il tempo in cui Jack è aperto e in primo piano." },
+        ui.riga("Ricordami di fare una pausa", null, ui.selettore(
+          [["0", "Mai"], ["30", "Ogni 30 minuti"], ["45", "Ogni 45 minuti"], ["60", "Ogni ora"], ["90", "Ogni 90 minuti"]],
+          localStorage.getItem(CH_PAUSA) || "0",
+          (v) => { localStorage.setItem(CH_PAUSA, v); secondiAttivi = 0; segnalaSalvato(); },
+          "Promemoria pausa"))),
+      ui.gruppo("Oggi", h("div", { class: "imp-riga" }, uso))
+    );
+    leggi("/api/mio-utilizzo").then((r) => {
+      if (viva()) uso.textContent = r.ok ? testoUtilizzo(r.dati) : "Non disponibile al momento.";
+    });
+  }
+
   window.contaPausaSecondi = function (secondi) {
     const minuti = parseInt(localStorage.getItem(CH_PAUSA) || "0", 10);
     if (!minuti) return;
     secondiAttivi += secondi;
     if (secondiAttivi >= minuti * 60) {
       secondiAttivi = 0;
-      avviso(`Stai usando Jack da un po': fai una pausa, stiracchiati e bevi un bicchiere d'acqua. 🙂`, 14000);
+      avviso("Stai usando Jack da un po': fai una pausa, stiracchiati e bevi un bicchiere d'acqua. 🙂", 14000);
     }
   };
-  setInterval(() => {
-    if (!document.hidden) window.contaPausaSecondi(30);
-  }, 30000);
+  setInterval(() => { if (!document.hidden) window.contaPausaSecondi(30); }, 30000);
 
-  // --- Computer e app ---
+  // ---------------------------------------------------------------- Dispositivi
   let promptInstalla = null;
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault();
-    promptInstalla = e;
-    renderApp();
-  });
-  window.addEventListener("appinstalled", () => {
-    promptInstalla = null;
-    renderApp();
-  });
-  $("btn-installa-app").addEventListener("click", async () => {
-    if (!promptInstalla) return;
-    promptInstalla.prompt();
-    await promptInstalla.userChoice;
-    promptInstalla = null;
-    renderApp();
-  });
-  // Jack sul telefono (solo app installata sul PC, dalla finestra locale)
-  let statoTel = null;
-  async function caricaTel() {
-    const r = await api("/api/telefono/stato");
-    if (!r.ok) return;
-    statoTel = await r.json();
-    renderTel();
-  }
-  function renderTel() {
-    if (!statoTel) return;
-    $("tel-blocco").hidden = !statoTel.disponibile;
-    $("tel-nota").textContent = statoTel.disponibile ? "Disponibile su questo computer." : "Non disponibile qui. " + (statoTel.motivo || "");
-    if (!statoTel.disponibile) return;
-    $("pref-telefono").checked = !!statoTel.richiesto;
-    const det = $("tel-dettagli"), qr = $("tel-qr");
-    det.hidden = false;
-    qr.hidden = true;
-    qr.innerHTML = "";
-    if (statoTel.richiesto && !statoTel.attivo) {
-      det.textContent = "Attivato. Chiudi e riapri Jack: poi qui compariranno l'indirizzo e il codice QR da aprire sul telefono. La prima volta Windows chiede se consentire Jack sulla rete: scegli «Reti private».";
-    } else if (statoTel.richiesto && statoTel.attivo) {
-      if (statoTel.url) {
-        det.textContent = "Sul telefono (collegato alla stessa Wi-Fi) apri " + statoTel.url + " oppure inquadra il codice. Dal telefono Jack non può toccare questo computer. Usalo solo sulla Wi-Fi di casa.";
-        if (statoTel.qr) { qr.innerHTML = statoTel.qr; qr.hidden = false; }
-      } else {
-        det.textContent = "Attivo, ma non trovo l'indirizzo del computer sulla rete: controlla di essere collegato al Wi-Fi.";
-      }
-    } else if (!statoTel.richiesto && statoTel.attivo) {
-      det.textContent = "Spento: al prossimo riavvio Jack non sarà più visibile in rete.";
-    } else {
-      det.hidden = true;
-    }
-  }
-  $("pref-telefono").addEventListener("change", async (e) => {
-    const r = await api("/api/telefono/imposta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attivo: e.target.checked }) });
-    if (!r.ok) {
-      e.target.checked = !e.target.checked;
-      // Prima dicevamo solo "no": ora diciamo anche perche', come per "schermo-remoto".
-      avviso(await erroreDa(r));
-    }
-    await caricaTel();
-  });
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalla = e; });
+  window.addEventListener("appinstalled", () => (promptInstalla = null));
 
-  // Controllo remoto del PC (video in diretta dal telefono, solo app installata sul PC)
-  async function caricaSchermo() {
-    const r = await api("/api/schermo/stato");
-    if (!r.ok) return;
-    const stato = await r.json();
-    $("schermo-blocco").hidden = !stato.disponibile;
-    $("schermo-nota").textContent = stato.disponibile ? "Disponibile su questo computer." : "Non disponibile qui. " + (stato.motivo || "");
-    if (!stato.disponibile) return;
-    $("pref-schermo-remoto").checked = !!stato.attivo;
-    const linkNota = $("schermo-link-nota"), qr = $("schermo-qr");
-    if (stato.attivo && !stato.telefono_attivo) {
-      linkNota.hidden = false;
-      linkNota.textContent = 'Accendi anche "Usa Jack dal telefono" qui sopra (e riapri Jack) per potertici collegare.';
-      qr.hidden = true;
-    } else if (stato.attivo && stato.qr) {
-      linkNota.hidden = false;
-      linkNota.textContent = "Sul telefono (stessa Wi-Fi), accedi a Jack e apri /schermo-remoto, oppure inquadra il codice:";
-      qr.innerHTML = stato.qr;
-      qr.hidden = false;
-    } else {
-      linkNota.hidden = true;
-      qr.hidden = true;
-    }
-  }
-  $("pref-schermo-remoto").addEventListener("change", async (e) => {
-    const r = await api("/api/schermo/imposta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attivo: e.target.checked }) });
-    if (!r.ok) { e.target.checked = !e.target.checked; avviso(await erroreDa(r)); }
-    await caricaSchermo();
-  });
-
-  // Promemoria/notifiche push (disponibili su qualsiasi dispositivo col browser aperto almeno una volta)
-  function base64UrlABuffer(base64Url) {
-    const padding = "=".repeat((4 - (base64Url.length % 4)) % 4);
-    const base64 = (base64Url + padding).replace(/-/g, "+").replace(/_/g, "/");
-    const raw = atob(base64);
-    const buffer = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) buffer[i] = raw.charCodeAt(i);
-    return buffer;
-  }
-  async function caricaPush() {
-    const disponibile = "serviceWorker" in navigator && "PushManager" in window;
-    $("push-blocco").hidden = !disponibile;
-    if (!disponibile) {
-      $("push-nota").textContent = "Il tuo browser non supporta le notifiche push.";
-      return;
-    }
-    const r = await api("/api/push/stato");
-    const stato = r.ok ? await r.json() : { disponibile: false };
-    if (!stato.disponibile) {
-      $("push-blocco").hidden = true;
-      $("push-nota").textContent = "Non ancora configurate su questo server.";
-      return;
-    }
-    $("push-nota").textContent = "Puoi avere promemoria anche quando Jack è chiuso.";
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      $("pref-notifiche-push").checked = !!sub && Notification.permission === "granted";
-    } catch {
-      $("pref-notifiche-push").checked = false;
-    }
-  }
-  $("pref-notifiche-push").addEventListener("change", async (e) => {
-    const checkbox = e.target;
-    if (checkbox.checked) {
-      try {
-        const permesso = await Notification.requestPermission();
-        if (permesso !== "granted") {
-          checkbox.checked = false;
-          avviso("Permesso negato: puoi cambiarlo nelle impostazioni del browser.");
-          return;
-        }
-        const r = await api("/api/push/stato");
-        const stato = await r.json();
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: base64UrlABuffer(stato.chiave_pubblica),
-        });
-        // Se il server non riesce a registrare la sub, rollback locale: altrimenti
-        // il browser resta iscritto a push "fantasma" che nessuno gli manderà mai,
-        // e il checkbox mostrerebbe "attivo" al prossimo giro senza esserlo davvero.
-        const rSub = await api("/api/push/sottoscrivi", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(sub.toJSON()),
-        });
-        if (!rSub.ok) {
-          try { await sub.unsubscribe(); } catch {}
-          throw new Error(await erroreDa(rSub));
-        }
-      } catch (err) {
-        checkbox.checked = false;
-        avviso("Non sono riuscito ad attivare le notifiche: " + (err?.message || err));
-      }
-    } else {
-      try {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          // Avviso prima il server: se non avvisassi il server e unsubscribe locale
-          // riuscisse, mi troverei notifiche fantasma che il server continua a
-          // provare a consegnare, finche' non falliscono e lui le toglie da solo.
-          await api("/api/push/annulla", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ endpoint: sub.endpoint }),
-          });
-          await sub.unsubscribe();
-        }
-      } catch {
-        /* se non riesce a disiscriversi dal lato browser, va bene: la prossima notifica fallirà e verrà rimossa da sola */
-      }
-    }
-  });
-
-  // Controllo del computer (solo app installata sul PC, account sviluppatore)
-  let statoPc = null;
   const NOTE_CONFERMA = {
-    rischiose: "Jack apre siti, cartelle, legge e cerca file senza chiedere. Ti chiede conferma prima di modificare o creare file e di avviare programmi.",
-    sempre: "Jack ti chiede conferma prima di ogni azione che compie sul computer (tranne leggere e cercare file).",
-    mai: "Jack agisce subito, senza chiedere. Le modifiche ai file hanno comunque una copia di sicurezza.",
+    rischiose: "Apre siti e cartelle, legge e cerca file senza chiedere; chiede prima di modificare o creare file e di avviare programmi.",
+    sempre: "Chiede conferma prima di ogni azione (tranne leggere e cercare file).",
+    mai: "Agisce subito senza chiedere. I file modificati hanno comunque una copia di sicurezza.",
   };
-  async function caricaPc() {
-    const r = await api("/api/pc/stato");
-    if (!r.ok) return;
-    statoPc = await r.json();
-    renderPc();
-  }
-  function renderPc() {
-    if (!statoPc) return;
-    $("pc-blocco").hidden = !statoPc.disponibile;
-    $("pc-nota").textContent = statoPc.disponibile
-      ? "Disponibile su questo computer."
-      : "Non disponibile qui. " + (statoPc.motivo || "");
-    if (!statoPc.disponibile || !prefs) return;
-    $("pref-controllo_pc").checked = !!prefs.controllo_pc;
-    $("automodifica-blocco").hidden = !statoPc.proprietario;
-    $("pref-jack_modifica_se_stesso").checked = !!prefs.jack_modifica_se_stesso;
-    mostraSegmenti("pref-pc_conferma", prefs.pc_conferma);
-    $("pc-conferma-nota").textContent = NOTE_CONFERMA[prefs.pc_conferma] || "";
-    $("pc-cartelle-nota").textContent = statoPc.cartelle_predefinite
-      ? "Per ora sono quelle di sempre (Desktop, Documenti, Download). Aggiungine una e diventa l'elenco che decidi tu."
-      : "Jack può leggere e modificare file solo qui dentro.";
-    const cont = $("elenco-cartelle-pc");
-    cont.innerHTML = "";
-    for (const c of statoPc.cartelle) {
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      chip.dataset.cartella = c;
-      const t = document.createElement("span");
-      t.textContent = c;
-      chip.appendChild(t);
-      const x = document.createElement("button");
-      x.type = "button";
-      x.title = "Togli " + c;
-      x.setAttribute("aria-label", "Togli " + c);
-      x.textContent = "×";
-      x.addEventListener("click", () => salvaCartelle(statoPc.cartelle.filter((q) => q !== c)));
-      chip.appendChild(x);
-      cont.appendChild(chip);
-    }
-    const br = $("pc-browser");
-    br.innerHTML = "";
-    if (!statoPc.browser.length) br.textContent = "Nessun browser noto trovato: userò quello predefinito.";
-    for (const b of statoPc.browser) {
-      const riga = document.createElement("div");
-      const profili = b.profili.map((p) => p.nome + (p.email ? ` (${p.email})` : "")).join(", ");
-      riga.textContent = b.nome + (profili ? ": " + profili : "");
-      br.appendChild(riga);
-    }
-  }
-  async function salvaCartelle(elenco) {
-    const err = $("cartella-errore");
-    err.hidden = true;
-    const errore = await salvaPref({ cartelle_pc: elenco });
-    if (errore) {
-      err.textContent = errore;
-      err.hidden = false;
-      return false;
-    }
-    await caricaPc();
-    return true;
-  }
-  $("pref-controllo_pc").addEventListener("change", async (e) => {
-    const errore = await salvaPref({ controllo_pc: e.target.checked });
-    if (errore) avviso(errore);
-    renderPc();
-  });
-  $("pref-jack_modifica_se_stesso").addEventListener("change", async (e) => {
-    const errore = await salvaPref({ jack_modifica_se_stesso: e.target.checked });
-    if (errore) avviso(errore);
-    renderPc();
-  });
-  for (const b of $("pref-pc_conferma").children) {
-    b.addEventListener("click", async () => {
-      const errore = await salvaPref({ pc_conferma: b.dataset.val });
-      if (errore) avviso(errore);
-      renderPc();
-    });
-  }
-  async function aggiungiCartella(valore) {
-    valore = (valore || "").trim();
-    if (!valore) return;
-    if (await salvaCartelle([...statoPc.cartelle, valore])) $("cartella-nuova").value = "";
-  }
-  $("btn-aggiungi-cartella").addEventListener("click", () => aggiungiCartella($("cartella-nuova").value));
-  $("cartella-nuova").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      aggiungiCartella($("cartella-nuova").value);
-    }
-  });
-  $("btn-scegli-cartella").addEventListener("click", async () => {
-    const r = await api("/api/pc/scegli-cartella", { method: "POST" });
-    if (!r.ok) {
-      const err = $("cartella-errore");
-      err.textContent = await erroreDa(r);
-      err.hidden = false;
-      return;
-    }
-    const { percorso } = await r.json();
-    if (percorso) aggiungiCartella(percorso);
-  });
-  caricaPc();
 
-  function renderApp() {
+  function sezioneDispositivi(el, viva) {
     const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     const suQuestoPc = ["127.0.0.1", "localhost"].includes(location.hostname);
-    $("app-stato").textContent = suQuestoPc
-      ? "Su questo computer Jack si apre dall'icona «Jack» sul desktop (creata da installa_jack.bat): una finestra tutta sua, senza barra del browser."
-      : standalone
-      ? "Stai già usando Jack come app."
-      : promptInstalla
-      ? "Puoi installarlo con un tocco: avrai l'icona e una finestra tutta sua."
-      : "Dal menu del browser scegli «Installa app» (oppure «Aggiungi alla schermata Home»). Su Windows, con installa_jack.bat, trovi l'icona sul desktop.";
-    $("btn-installa-app").hidden = !(promptInstalla && !standalone) || suQuestoPc;
-    $("app-dati").textContent = memoriaPersistente
-      ? "In modo permanente: chat, account e memoria restano anche dopo aver chiuso o riavviato Jack."
-      : "Attenzione: Jack non ha un database né il salvataggio locale attivo, quindi chat e account si perdono quando il programma si riavvia.";
+    const descrApp = suQuestoPc
+      ? "Su questo computer Jack si apre dall'icona «Jack» sul desktop, in una finestra tutta sua."
+      : standalone ? "Stai già usando Jack come app."
+        : promptInstalla ? "Avrai l'icona e una finestra tutta sua."
+          : "Dal menu del browser scegli «Installa app» o «Aggiungi alla schermata Home».";
+    const btnInstalla = promptInstalla && !standalone && !suQuestoPc
+      ? ui.bottone("Installa", async (b) => {
+        promptInstalla.prompt();
+        await promptInstalla.userChoice;
+        promptInstalla = null;
+        b.remove();
+      }, "primario")
+      : null;
+
+    el.append(ui.gruppo("App",
+      ui.riga("Installa Jack come app", descrApp, btnInstalla),
+      ui.riga("Dove sono salvati i tuoi dati", memoriaPersistente
+        ? "In modo permanente: chat, account e memoria restano anche dopo un riavvio."
+        : "Attenzione: nessun salvataggio permanente attivo, chat e account si perdono al riavvio.")));
+
+    const resto = h("div");
+    el.append(resto);
+    conDati(resto, viva, async () => {
+      const [tel, schermo, pc] = await Promise.all([leggi("/api/telefono/stato"), leggi("/api/schermo/stato"), leggi("/api/pc/stato")]);
+      if (pc.ok && pc.dati.disponibile) await preferenze.carica();
+      return { tel: tel.ok ? tel.dati : null, schermo: schermo.ok ? schermo.dati : null, pc: pc.ok ? pc.dati : null };
+    }, (stato) => {
+      const qualcuno = [stato.tel, stato.schermo, stato.pc].some((s) => s && s.disponibile);
+      if (!qualcuno) {
+        resto.append(ui.gruppo("Computer e telefono", ui.riga("Non disponibili qui",
+          "Usare Jack dal telefono di casa e fargli usare il computer si può solo dall'app Jack installata sul PC.")));
+        return;
+      }
+      if (stato.tel && stato.tel.disponibile) resto.append(gruppoTelefono(stato.tel, viva));
+      if (stato.schermo && stato.schermo.disponibile) resto.append(gruppoSchermo(stato.schermo, viva));
+      if (stato.pc && stato.pc.disponibile && preferenze.dati) resto.append(gruppoPc(stato.pc, viva));
+    });
   }
+
+  function gruppoTelefono(stato, viva) {
+    const dettagli = h("div", { class: "imp-dettagli" });
+    const disegna = (s) => {
+      dettagli.replaceChildren();
+      if (s.richiesto && !s.attivo) {
+        dettagli.append(h("p", { class: "imp-nota" }, "Attivato. Chiudi e riapri Jack: qui compariranno indirizzo e codice QR. La prima volta Windows chiede se consentire Jack sulla rete: scegli «Reti private»."));
+      } else if (s.richiesto && s.attivo) {
+        dettagli.append(h("p", { class: "imp-nota" }, s.url
+          ? `Sul telefono (stessa Wi-Fi) apri ${s.url} oppure inquadra il codice. Dal telefono Jack non può toccare questo computer.`
+          : "Attivo, ma non trovo l'indirizzo del computer sulla rete: controlla il Wi-Fi."));
+        if (s.qr) dettagli.append(h("div", { class: "imp-qr", html: s.qr }));
+      } else if (!s.richiesto && s.attivo) {
+        dettagli.append(h("p", { class: "imp-nota" }, "Spento: dal prossimo riavvio Jack non sarà più visibile in rete."));
+      }
+    };
+    disegna(stato);
+    return ui.gruppo("Jack sul telefono",
+      ui.interruttore("Usa Jack dal telefono", "Dal telefono collegato alla stessa Wi-Fi di casa, con lo stesso nome utente e password.", stato.richiesto, async (v) => {
+        const r = await chiama("/api/telefono/imposta", { json: { attivo: v } });
+        if (!r.ok) { avviso(r.errore); return false; }
+        segnalaSalvato();
+        const nuovo = await leggi("/api/telefono/stato");
+        if (nuovo.ok && viva()) disegna(nuovo.dati);
+        return true;
+      }),
+      h("div", { class: "imp-riga imp-riga-colonna imp-solo-se-pieno" }, dettagli));
+  }
+
+  function gruppoSchermo(stato, viva) {
+    const dettagli = h("div", { class: "imp-dettagli" });
+    const disegna = (s) => {
+      dettagli.replaceChildren();
+      if (s.attivo && !s.telefono_attivo) {
+        dettagli.append(h("p", { class: "imp-nota" }, "Accendi anche «Usa Jack dal telefono» (e riapri Jack) per collegarti."));
+      } else if (s.attivo && s.qr) {
+        dettagli.append(h("p", { class: "imp-nota" }, "Sul telefono (stessa Wi-Fi) accedi a Jack e apri /schermo-remoto, oppure inquadra il codice:"), h("div", { class: "imp-qr", html: s.qr }));
+      }
+    };
+    disegna(stato);
+    return ui.gruppo("Schermo remoto",
+      ui.interruttore("Vedi e controlla questo PC dal telefono", "Schermo in diretta: tocchi per cliccare, scorrere e scrivere. Chi si collega può fare tutto ciò che vede: attivalo solo se ti serve.", stato.attivo, async (v) => {
+        const r = await chiama("/api/schermo/imposta", { json: { attivo: v } });
+        if (!r.ok) { avviso(r.errore); return false; }
+        segnalaSalvato();
+        const nuovo = await leggi("/api/schermo/stato");
+        if (nuovo.ok && viva()) disegna(nuovo.dati);
+        return true;
+      }),
+      h("div", { class: "imp-riga imp-riga-colonna imp-solo-se-pieno" }, dettagli));
+  }
+
+  function gruppoPc(statoIniziale, viva) {
+    let stato = statoIniziale;
+    const d = preferenze.dati;
+    const opzioni = h("div", { hidden: !d.controllo_pc });
+    const notaConferma = h("p", { class: "imp-nota" }, NOTE_CONFERMA[d.pc_conferma] || "");
+    const cartelle = h("div");
+
+    const salvaCartelle = async (elenco) => {
+      const r = await chiama("/api/preferenze", { method: "PATCH", json: { cartelle_pc: elenco } });
+      if (!r.ok) return r.errore;
+      preferenze.dati = r.dati.preferenze;
+      segnalaSalvato();
+      const nuovo = await chiama("/api/pc/stato");
+      if (nuovo.ok) stato = nuovo.dati;
+      if (viva()) disegnaCartelle();
+      return null;
+    };
+    const disegnaCartelle = () => cartelle.replaceChildren(
+      h("p", { class: "imp-nota" }, stato.cartelle_predefinite
+        ? "Per ora quelle di sempre (Desktop, Documenti, Download). Aggiungine una e l'elenco diventa quello che decidi tu."
+        : "Jack legge e modifica file solo qui dentro."),
+      ui.pillole(stato.cartelle || [], async (c) => { const err = await salvaCartelle(stato.cartelle.filter((x) => x !== c)); if (err) avviso(err); }, "Nessuna cartella."));
+    disegnaCartelle();
+
+    const btnScegli = ui.bottone("Scegli…", async () => {
+      const r = await chiama("/api/pc/scegli-cartella", { method: "POST" });
+      if (!r.ok) { avviso(r.errore); return; }
+      if (r.dati.percorso) { const err = await salvaCartelle([...(stato.cartelle || []), r.dati.percorso]); if (err) avviso(err); }
+    });
+
+    opzioni.append(
+      h("div", { class: "imp-riga imp-riga-colonna" },
+        ui.testo("Quando chiedere conferma"),
+        ui.segmenti([["rischiose", "Solo se modifica"], ["sempre", "Sempre"], ["mai", "Mai"]], d.pc_conferma, async (v) => {
+          const ok = await preferenze.salva({ pc_conferma: v });
+          if (ok) notaConferma.textContent = NOTE_CONFERMA[v] || "";
+          return ok;
+        }, "Quando chiedere conferma"),
+        notaConferma),
+      h("div", { class: "imp-riga imp-riga-colonna" },
+        ui.testo("Cartelle in cui può lavorare"),
+        ui.aggiungi({ segnaposto: "Percorso, es. C:\\Users\\…\\Documenti\\Scuola", aggiungi: (v) => salvaCartelle([...(stato.cartelle || []), v]), extra: btnScegli }),
+        cartelle),
+      stato.proprietario && ui.interruttore("Può modificare anche il proprio codice",
+        "Rischioso: Jack potrà cambiare i file di Jack stesso senza che qualcuno li controlli prima. Restano protetti .git, .env e le credenziali; ogni file modificato ha una copia di sicurezza.",
+        d.jack_modifica_se_stesso, pref("jack_modifica_se_stesso")),
+      h("div", { class: "imp-riga imp-riga-colonna" },
+        ui.testo("Browser e account trovati", (stato.browser || []).length ? null : "Nessun browser noto: userò quello predefinito."),
+        (stato.browser || []).map((b) => h("p", { class: "imp-nota" }, b.nome + (b.profili.length ? ": " + b.profili.map((p) => p.nome + (p.email ? ` (${p.email})` : "")).join(", ") : ""))))
+    );
+
+    return ui.gruppo("Controllo del computer", { nota: "I file modificati vengono prima copiati in dati_locali/backup_pc: puoi sempre tornare indietro." },
+      ui.interruttore("Lascia che Jack usi questo computer", "Aprire siti, cartelle e programmi, leggere e modificare file nelle cartelle scelte. Niente comandi liberi, chiavi o credenziali.", d.controllo_pc, async (v) => {
+        const ok = await preferenze.salva({ controllo_pc: v });
+        if (ok) opzioni.hidden = !v;
+        return ok;
+      }),
+      opzioni);
+  }
+
+  // ================================================================ FINESTRA
+
+  const SEZIONI = [
+    { id: "profilo", titolo: "Profilo", descr: "Nome, foto, password e PIN", disegna: sezioneProfilo },
+    { id: "aspetto", titolo: "Aspetto", descr: "Tema, colori e testo", disegna: sezioneAspetto },
+    { id: "personalizza", titolo: "Personalizzazione", descr: "Come ti risponde Jack", disegna: sezionePersonalizza },
+    { id: "internet", titolo: "Internet", descr: "Ricerca web e siti", disegna: sezioneInternet },
+    { id: "notifiche", titolo: "Notifiche", descr: "Risposte e promemoria", disegna: sezioneNotifiche },
+    { id: "privacy", titolo: "Privacy e dati", descr: "Memoria, esporta, cancella", disegna: sezionePrivacy },
+    { id: "benessere", titolo: "Benessere", descr: "Pause e tempo di oggi", disegna: sezioneBenessere },
+    { id: "dispositivi", titolo: "Dispositivi", descr: "App, telefono e computer", disegna: sezioneDispositivi },
+  ];
+
+  const radice = $("imp");
+  const nav = $("imp-nav");
+  const contenuto = $("imp-contenuto");
+  const titoloPagina = $("imp-pagina-titolo");
+  const mobile = window.matchMedia("(max-width: 760px)");
+  let attuale = null;
+  let giro = 0;
+  let livelliStoria = 0;
+  let chiusuraInCorso = false;
+
+  const vociNav = SEZIONI.map((s) => h("button", {
+    type: "button", class: "imp-voce", dataset: { sezione: s.id },
+    onclick: () => mostra(s.id, true),
+  },
+    h("span", { class: "imp-voce-icona", html: IC[s.id] }),
+    h("span", { class: "imp-voce-testo" }, h("span", { class: "imp-voce-titolo" }, s.titolo), h("span", { class: "imp-voce-descr" }, s.descr)),
+    h("span", { class: "imp-voce-chevron", html: IC.freccia })));
+  nav.append(...vociNav);
+
+  function mostra(id, daUtente) {
+    const sez = SEZIONI.find((s) => s.id === id) || SEZIONI[0];
+    const stessa = attuale === sez.id && contenuto.childElementCount;
+    attuale = sez.id;
+    for (const v of vociNav) {
+      const sel = v.dataset.sezione === sez.id;
+      v.classList.toggle("attiva", sel);
+      if (sel) v.setAttribute("aria-current", "page"); else v.removeAttribute("aria-current");
+    }
+    if (mobile.matches) {
+      if (!radice.classList.contains("in-pagina") && daUtente) spingiStoria();
+      radice.classList.add("in-pagina");
+    }
+    if (stessa) return;
+    titoloPagina.textContent = sez.titolo;
+    const mio = ++giro;
+    const viva = () => mio === giro && !radice.hidden;
+    sincronizzaAspetto = () => {};
+    contenuto.replaceChildren();
+    contenuto.scrollTop = 0;
+    sez.disegna(contenuto, viva);
+  }
+
+  function tornaAllElenco() {
+    radice.classList.remove("in-pagina");
+  }
+
+  function spingiStoria() {
+    history.pushState({ jackImpostazioni: true }, "");
+    livelliStoria++;
+  }
+
+  function apri(sezione) {
+    if (!radice.hidden) { if (sezione) mostra(sezione, true); return; }
+    aspetto = caricaAspetto();
+    radice.hidden = false;
+    document.body.classList.add("imp-aperte");
+    radice.classList.remove("in-pagina");
+    spingiStoria();
+    if (mobile.matches && !sezione) {
+      attuale = null;
+      contenuto.replaceChildren();
+      for (const v of vociNav) v.classList.remove("attiva");
+      (vociNav[0]).focus({ preventScroll: true });
+    } else {
+      mostra(sezione || attuale || "profilo", false);
+      if (mobile.matches) { radice.classList.add("in-pagina"); spingiStoria(); }
+      (vociNav.find((v) => v.classList.contains("attiva")) || vociNav[0]).focus({ preventScroll: true });
+    }
+    preferenze.aggiorna(); // in sottofondo: le sezioni che ne hanno bisogno la trovano gia' pronta
+  }
+
+  function chiudiDavvero() {
+    radice.hidden = true;
+    document.body.classList.remove("imp-aperte");
+    radice.classList.remove("in-pagina");
+    giro++;
+    livelliStoria = 0;
+    chiusuraInCorso = false;
+  }
+
+  function chiudi() {
+    if (radice.hidden) return;
+    if (livelliStoria > 0) {
+      chiusuraInCorso = true;
+      history.go(-livelliStoria); // il popstate qui sotto chiude davvero
+    } else {
+      chiudiDavvero();
+    }
+  }
+
+  window.addEventListener("popstate", () => {
+    if (radice.hidden) return;
+    if (chiusuraInCorso) { chiudiDavvero(); return; }
+    livelliStoria = Math.max(0, livelliStoria - 1);
+    if (mobile.matches && radice.classList.contains("in-pagina") && livelliStoria > 0) { tornaAllElenco(); return; }
+    chiudiDavvero();
+  });
+
+  $("imp-indietro").addEventListener("click", () => {
+    if (livelliStoria > 1) history.back(); else tornaAllElenco();
+  });
+  for (const b of radice.querySelectorAll("[data-imp-chiudi]")) b.addEventListener("click", chiudi);
+  radice.addEventListener("mousedown", (e) => { if (e.target === radice) chiudi(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || radice.hidden) return;
+    if (document.querySelector(".overlay-conferma:not([hidden])")) return;
+    chiudi();
+  });
+  // Passando da telefono a computer (rotazione, finestra allargata) la pagina resta coerente.
+  mobile.addEventListener("change", () => {
+    if (radice.hidden) return;
+    if (!mobile.matches && !attuale) mostra("profilo", false);
+  });
+
+  $("btn-impostazioni").addEventListener("click", () => apri());
+  window.apriImpostazioni = apri;
+
+  // Pre-carica le preferenze quando il browser e' libero: aprire le Impostazioni e' immediato.
+  if (window.requestIdleCallback) window.requestIdleCallback(() => preferenze.carica(), { timeout: 5000 });
+  else setTimeout(() => preferenze.carica(), 2500);
 })();
