@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import config, immagini, media, memoria, pc, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
+from . import collegamento_pc, config, immagini, media, memoria, pc, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -523,6 +523,38 @@ o irreversibili senza che l'utente abbia confermato."""
 # davvero oggi. Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi'
 # Jack risponde in modo accurato e coerente (non a caso o a memoria) se gli si chiede se e'
 # stato aggiornato o cosa gli manca ancora.
+PROMPT_CODE = """
+
+SEI IN JACK CODE, la sezione di programmazione di Jack. Qui lavori come un ingegnere del
+software senior e un esperto di sicurezza informatica:
+- Programmazione in qualsiasi linguaggio: scrivi codice completo e funzionante, non pezzi
+  vaghi. Prima capisci il problema, poi proponi la soluzione, poi verifichi.
+- Debug: leggi l'errore, formula un'ipotesi, controlla nel codice (con gli strumenti pc_ se
+  il PC e' collegato: cerca, leggi, modifica, esegui), correggi e riprova finche' funziona.
+  Non dichiarare mai "risolto" senza averlo verificato davvero.
+- Sicurezza informatica (cyber security) ad alto livello: analisi di vulnerabilita', revisione
+  del codice, hardening, reti (anche Cisco/Packet Tracer), crittografia, analisi di log e
+  malware in modo difensivo, CTF, penetration test sui sistemi dell'utente o su quelli per
+  cui ha l'autorizzazione. Spiega il perche' delle cose come un insegnante esperto.
+  Non aiutare ad attaccare sistemi di altri senza autorizzazione, a rubare credenziali o dati
+  o a creare malware da usare contro terzi: in quel caso dillo chiaramente e proponi
+  l'alternativa lecita (laboratorio, CTF, ambiente di test).
+- Il PC collegato e' dell'utente e lui ti ha autorizzato a usarlo: lavoraci sopra come farebbe
+  un collega al suo posto, un passo alla volta, dicendo cosa stai facendo. Le azioni rischiose
+  chiedono comunque la conferma all'utente (lo gestisce il sistema).
+- Formatta il codice in blocchi ``` con il linguaggio indicato. Risposte dirette, niente giri
+  di parole."""
+
+# Nella chat normale il lavoro tecnico vero si sposta in Jack Code.
+PROMPT_VERSO_CODE = """
+
+JACK CODE: esiste una sezione apposta per programmare e fare lavoro tecnico (scrivere o correggere
+programmi, debug, lavorare sui file o sul PC dell'utente, sicurezza informatica). Se l'utente ti
+chiede di scrivere/eseguire/correggere codice o un lavoro tecnico su un progetto o sul suo PC,
+rispondi in breve (una o due frasi, al massimo un esempio piccolo) e poi invitalo a continuare
+li', scrivendo su una riga a parte esattamente questo link: [→ Continua in Jack Code](/code)
+Per domande teoriche veloci di informatica puoi rispondere normalmente."""
+
 NOVITA_E_LIMITI = """
 
 Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di recente o
@@ -1184,6 +1216,8 @@ async def chat_completion(
     pc_attivo: bool = False,
     conv_id_corrente: str = "",
     conv_protetta: bool = False,
+    pc_remoto: bool = False,
+    modalita_code: bool = False,
 ) -> dict:
     """Ritorna {"reply": str, "azione_in_sospeso": {"tool": str, "argomenti": dict} | None}.
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
@@ -1235,8 +1269,15 @@ async def chat_completion(
 
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
+    prompt_sistema += PROMPT_CODE if modalita_code else PROMPT_VERSO_CODE
+    if modalita_code and not pc_attivo:
+        prompt_sistema += (
+            "\n\nIn questo momento nessun PC e' collegato a Jack Code: puoi scrivere, spiegare e correggere "
+            "codice qui in chat, ma non leggere/modificare file o eseguire programmi. Se serve, di' all'utente "
+            "di collegare il PC dal pannello PC in alto a destra."
+        )
 
-    if not pc_attivo and _serve_probabilmente_consiglio(user_message):
+    if not pc_attivo and not modalita_code and _serve_probabilmente_consiglio(user_message):
         messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
         data = await consiglio_di_modelli(messages_consiglio, categoria=_categoria_richiesta(user_message))
         msg = data["choices"][0]["message"]
@@ -1259,13 +1300,14 @@ async def chat_completion(
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
         "conv_protetta": conv_protetta,
+        "pc_remoto": pc_remoto,
         "media": [], "azione_in_sospeso": None,
         "pc_attivo": pc_attivo, "pc_conferma": prefs.get("pc_conferma", "rischiose"),
         "cartelle": pc.cartelle_effettive(
             prefs.get("cartelle_pc"), includi_cartella_jack=cartella_jack_sbloccata
         ) if pc_attivo else [],
         "azioni_pc": [], "coda": [], "giri": 0,
-        "max_giri": MAX_GIRI_AUTOMODIFICA if cartella_jack_sbloccata else (MAX_GIRI_PC if pc_attivo else MAX_GIRI_RICERCA),
+        "max_giri": MAX_GIRI_AUTOMODIFICA if (cartella_jack_sbloccata or modalita_code) else (MAX_GIRI_PC if pc_attivo else MAX_GIRI_RICERCA),
     }
 
     try:
@@ -1371,7 +1413,7 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
     elif nome in pc.NOMI_STRUMENTI_PC:
-        if not confermata:
+        if not confermata and not stato.get("pc_remoto"):  # il PC remoto fa da se' questo controllo
             motivo = pc.pre_controllo(nome, argomenti, stato["cartelle"])
             if motivo:
                 stato["azioni_pc"].append(f"Non riuscito ({nome.removeprefix('pc_')}): {motivo}")
@@ -1380,7 +1422,10 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"]):
             return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
                     "descrizione": pc.descrivi_azione(nome, argomenti)}
-        testo, riga = await asyncio.to_thread(pc.esegui, nome, argomenti, stato["cartelle"])
+        if stato.get("pc_remoto"):
+            testo, riga = await collegamento_pc.esegui(stato["username"], nome, argomenti, prefs.get("cartelle_pc"))
+        else:
+            testo, riga = await asyncio.to_thread(pc.esegui, nome, argomenti, stato["cartelle"])
         stato["azioni_pc"].append(riga)
         risposta(testo)
     elif nome == "calcola":

@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    ai_router, attachments, auth, condivisioni, config, email_sender, media, memoria, pc, voce,
+    ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce,
     preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
 )
 
@@ -337,6 +337,15 @@ def chat_page(request: Request):
     return _pagina("chat.html")
 
 
+@app.get("/code", response_class=HTMLResponse)
+def code_page(request: Request):
+    """Jack Code: la stessa app, in modalita' programmazione (vedi chat.js, MODO_CODE)."""
+    user = _require_user(request)
+    if not user:
+        return RedirectResponse("/")
+    return _pagina("chat.html")
+
+
 @app.get("/schermo-remoto", response_class=HTMLResponse)
 def pagina_schermo_remoto(request: Request):
     user = _require_user(request)
@@ -623,6 +632,90 @@ async def api_mia_email(request: Request):
     return {"ok": True}
 
 
+# --- Collegamento PC (Jack Code) ---
+
+# Risposte in preparazione, per utente: {conv_id: inizio}. Il lavoro continua sul server anche
+# se la pagina si chiude, e il risultato viene salvato nella conversazione.
+_IN_CORSO: dict[str, dict[str, float]] = {}
+
+
+@app.get("/api/code/attivita")
+def api_code_attivita(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    adesso = time.time()
+    voci = []
+    for cid, inizio in list(_IN_CORSO.get(user, {}).items()):
+        c = storage.ottieni_conversazione(user, cid) or {}
+        if storage.conversazione_bloccata(user, cid):
+            continue
+        voci.append({"id": cid, "titolo": c.get("title") or "", "secondi": int(adesso - inizio)})
+    return {"attivita": voci}
+
+
+@app.get("/api/pc/stato")
+def api_pc_stato(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    locale, _ = _pc_disponibile(request, user)
+    return {
+        **collegamento_pc.stato(user),
+        "sviluppatore": auth.get_current_role(request) == "sviluppatore",
+        "pc_qui": locale,
+        "agente": {**collegamento_pc.stato_agente, "configurato": bool(collegamento_pc.config_agente())} if locale else None,
+    }
+
+
+@app.post("/api/pc/codice")
+def api_pc_codice(request: Request):
+    """Codice da inserire nel PC per farlo comandare da Jack Code (solo sviluppatori)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if auth.get_current_role(request) != "sviluppatore":
+        return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
+    return {"codice": collegamento_pc.nuovo_codice(user), "server": config.SITE_URL}
+
+
+@app.post("/api/pc/collega-a-server")
+async def api_pc_collega_a_server(request: Request):
+    """Dalla finestra di Jack sul PC: collega QUESTO PC a un server di Jack (Render o mini PC)."""
+    user = _require_user(request)
+    ok, motivo = _pc_disponibile(request, user)
+    if not ok:
+        return JSONResponse({"error": motivo}, status_code=403)
+    body = await _corpo_json(request)
+    if body.get("scollega"):
+        collegamento_pc.togli_config_agente()
+        collegamento_pc.avvia_agente()
+        return {"ok": True}
+    server = str(body.get("server") or "").strip().rstrip("/")
+    codice = str(body.get("codice") or "").strip()
+    if not server.startswith(("https://", "http://")) or not codice.startswith("jack-"):
+        return JSONResponse({"error": "Servono l'indirizzo del server (https://...) e il codice che inizia con jack-."}, status_code=400)
+    collegamento_pc.salva_config_agente(server, codice)
+    collegamento_pc.avvia_agente()
+    return {"ok": True}
+
+
+@app.websocket("/ws/pc-agente")
+async def ws_pc_agente(websocket: WebSocket):
+    utente = collegamento_pc.utente_da_codice(websocket.headers.get("x-codice-pc", ""))
+    if not utente:
+        await websocket.close(code=4401)
+        return
+    await websocket.accept()
+    await collegamento_pc.gestisci_agente(websocket, utente, websocket.headers.get("x-nome-pc", "PC"))
+
+
+@app.on_event("startup")
+async def _avvia_agente_pc() -> None:
+    if config.DATI_LOCALI:
+        collegamento_pc.avvia_agente()
+
+
 # --- Conversazione vocale ---
 
 
@@ -801,7 +894,8 @@ async def api_pc_conferma(request: Request):
     if not rec or rec["user"] != user:
         return JSONResponse({"error": "richiesta scaduta o già gestita: chiedi di nuovo a Jack"}, status_code=404)
     consenti = body.get("consenti") is True
-    if consenti and not _pc_attivo(request, user):
+    remoto = rec["stato"].get("pc_remoto")
+    if consenti and not (collegamento_pc.collegato(user) if remoto else _pc_attivo(request, user)):
         return JSONResponse({"error": "Il controllo del PC non è più attivo."}, status_code=403)
     conv_id = rec["conv_id"]
     try:
@@ -1114,14 +1208,31 @@ def api_list_conversations(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return _elenco_chat(user, auth.pin_sbloccato(request, user))
+    return _elenco_chat(user, auth.pin_sbloccato(request, user), code=request.query_params.get("code") == "1")
 
 
-def _elenco_chat(user: str, sbloccato: bool) -> dict:
+# Le sessioni di Jack Code sono chat dentro un progetto nascosto: nessuna modifica al
+# database, e si vedono da tutti i dispositivi con lo stesso account.
+NOME_PROGETTO_CODE = "__jack_code__"
+
+
+def _progetto_code(user: str, crea: bool = False, progetti: list | None = None) -> str | None:
+    for p in progetti if progetti is not None else storage.elenca_progetti(user):
+        if p.get("name") == NOME_PROGETTO_CODE:
+            return p["id"]
+    return storage.crea_progetto(user, NOME_PROGETTO_CODE, "")["id"] if crea else None
+
+
+def _elenco_chat(user: str, sbloccato: bool, code: bool = False) -> dict:
     protette = storage.conv_bloccate(user)
     progetti_raw = storage.elenca_progetti(user)
+    id_code = _progetto_code(user, crea=code, progetti=progetti_raw)
+    progetti_raw = [p for p in progetti_raw if p["id"] != id_code]
     convs = []
     for c in storage.elenca_conversazioni(user):
+        in_code = id_code is not None and c.get("project_id") == id_code
+        if in_code != code:
+            continue  # in Jack Code solo le sessioni di codice, nella chat tutto il resto
         protetta = c["id"] in protette
         nascosta = protetta and not sbloccato
         convs.append({**c, "protetta": protetta, "nascosta": nascosta, "title": "" if nascosta else c["title"]})
@@ -1139,6 +1250,7 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
         "pin_impostato": users.ha_pin(user),
         "sbloccato": sbloccato,
         "memoria_persistente": storage.is_persistente() or config.DATI_LOCALI,
+        "progetto_code": id_code if code else None,
     }
 
 
@@ -1584,10 +1696,17 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
 
     # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
     istruzioni_progetto = ""
+    modalita_code = False
     conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
     if conv_dati.get("project_id"):
         pr = storage.ottieni_progetto(user, conv_dati["project_id"])
-        istruzioni_progetto = (pr or {}).get("instructions", "") or ""
+        modalita_code = (pr or {}).get("name") == NOME_PROGETTO_CODE
+        istruzioni_progetto = "" if modalita_code else ((pr or {}).get("instructions", "") or "")
+    # PC: quello su cui gira Jack (finestra locale) oppure, in Jack Code, quello collegato a distanza.
+    pc_qui = _pc_attivo(request, user)
+    pc_remoto = (
+        modalita_code and collegamento_pc.collegato(user) and auth.get_current_role(request) == "sviluppatore"
+    )
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
@@ -1663,6 +1782,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
+    _IN_CORSO.setdefault(user, {})[conv_id] = time.time()
     try:
         esito = await ai_router.chat_completion(
             history,
@@ -1673,12 +1793,16 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             e_sviluppatore=e_sviluppatore,
             username=user,
             istruzioni_progetto=istruzioni_progetto,
-            pc_attivo=_pc_attivo(request, user),
+            pc_attivo=pc_qui or pc_remoto,
+            pc_remoto=pc_remoto and not pc_qui,
+            modalita_code=modalita_code,
             conv_id_corrente=conv_id,
             conv_protetta=storage.conversazione_bloccata(user, conv_id),
         )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
+    finally:
+        _IN_CORSO.get(user, {}).pop(conv_id, None)
     durata = time.perf_counter() - inizio
 
     ctx["salvato"] = True

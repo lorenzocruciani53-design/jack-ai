@@ -8,7 +8,7 @@
       "(`[^`\\n]+`)", // 1: codice
       "(\\*\\*[^*\\n]+?\\*\\*)", // 2: grassetto
       "(\\*(?!\\s)[^*\\n]+?(?<!\\s)\\*)", // 3: corsivo
-      "(\\[[^\\]\\n]+\\]\\(https?:\\/\\/[^)\\s]+\\))", // 4: link [testo](url)
+      "(\\[[^\\]\\n]+\\]\\((?:https?:\\/\\/|\\/(?!\\/))[^)\\s]+\\))", // 4: link [testo](url o /pagina di Jack)
       "(https?:\\/\\/[^\\s<>()]+[^\\s<>().,;:!?'\"])", // 5: indirizzo nudo
     ].join("|"),
     "g"
@@ -17,8 +17,12 @@
   function creaLink(testo, url) {
     const a = document.createElement("a");
     a.href = url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
+    if (url.startsWith("/")) {
+      a.className = "link-interno"; // pagina di Jack (es. /code): si apre qui, come un pulsante
+    } else {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
     a.textContent = testo;
     return a;
   }

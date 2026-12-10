@@ -1932,3 +1932,62 @@ html[data-animazioni="off"] .imp-foglio-pannello { animation: none; }
 .voce-scelta span { color: var(--muto); font-size: 0.88em; }
 .voce-scelta.selezionata { background: color-mix(in srgb, var(--accento) 14%, transparent); }
 .voce-scelta.selezionata strong { color: var(--accento); }
+
+/* --- Jack Code --- */
+#btn-torna-chat, .solo-code { display: none; }
+body.modo-code #btn-torna-chat { display: flex; }
+body.modo-code .solo-code { display: inline-flex; }
+body.modo-code #btn-jack-code, body.modo-code #btn-progetti, body.modo-code #gruppo-progetti,
+body.modo-code #btn-bloccati, body.modo-code #btn-voce { display: none !important; }
+a.voce-sidebar { text-decoration: none; color: inherit; }
+body.modo-code header .marchio { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; letter-spacing: -0.02em; }
+a.link-interno {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; margin: 4px 0; border-radius: 999px;
+  background: var(--accento); color: var(--accento-testo) !important; text-decoration: none !important; font-weight: 600;
+}
+.pannello-code {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: 400; display: flex; flex-direction: column;
+  background: var(--bg); border-left: 1px solid var(--bordo); box-shadow: var(--ombra);
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+}
+@media (min-width: 901px) {
+  body.pannello-code-aperto .area-principale { margin-right: 440px; }
+  .pannello-code { box-shadow: none; }
+}
+.pc-testa { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--bordo); }
+.pc-tab { flex: 1; }
+.pc-tab button.attivo { background: var(--bolla-utente); border-color: var(--accento); color: var(--accento); font-weight: 600; }
+.pc-vista { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.pc-vista[hidden] { display: none; }
+.pc-vista[data-vista="browser"] { padding: 0; gap: 0; overflow: hidden; }
+.pc-stato { display: flex; align-items: center; gap: 10px; }
+.pc-pallino { width: 10px; height: 10px; border-radius: 50%; background: #9aa0a6; flex: none; }
+.pc-stato.ok .pc-pallino { background: #2fb36d; box-shadow: 0 0 0 4px rgba(47,179,109,.18); }
+.pc-testo { margin: 0; color: var(--muto); line-height: 1.5; font-size: .94em; }
+.pc-errore { margin: 0; color: #e2574c; font-size: .86em; word-break: break-word; }
+.pc-passi { margin: 0; padding-left: 20px; line-height: 1.7; }
+.pc-box { border: 1px solid var(--bordo); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg-card); }
+.pc-form { display: flex; flex-direction: column; gap: 8px; }
+.pc-form input, .pc-barra-url input {
+  font: inherit; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--bordo); background: var(--bg); color: var(--testo); min-width: 0;
+}
+.pc-btn {
+  font: inherit; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--bordo); background: var(--bg-card); color: var(--testo);
+  cursor: pointer; text-decoration: none; text-align: center;
+}
+.pc-btn.primario { background: var(--accento); color: var(--accento-testo); border-color: var(--accento); font-weight: 600; }
+.pc-codice { display: flex; flex-direction: column; gap: 8px; }
+.pc-codice code { padding: 10px; border-radius: 10px; background: var(--bg-card); border: 1px dashed var(--bordo); word-break: break-all; user-select: all; }
+.pc-codice small { color: var(--muto); }
+.pc-barra-url { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--bordo); }
+.pc-barra-url input { flex: 1; }
+#pc-iframe { flex: 1; width: 100%; border: none; background: #fff; }
+.pc-nota { margin: 0; padding: 8px 12px; font-size: .8em; color: var(--muto); border-top: 1px solid var(--bordo); }
+.pc-attivita {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 12px; border-radius: 12px;
+  border: 1px solid var(--bordo); background: var(--bg-card); color: var(--testo); font: inherit; text-align: left; cursor: pointer;
+}
+.pc-attivita small { color: var(--muto); }
+.pc-rotella { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--bordo); border-top-color: var(--accento); animation: pc-gira .9s linear infinite; }
+@keyframes pc-gira { to { transform: rotate(360deg); } }
+.pc-tab button { flex: 1; min-width: 0; }

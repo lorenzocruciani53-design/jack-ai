@@ -47,6 +47,14 @@ let conversazioneAttivaId = null;
 let numMessaggi = 0;
 let conversazioni = [];
 let progetti = [];
+// Jack Code: stessa app su /code, con le sole sessioni di programmazione (vedi code.js).
+const MODO_CODE = location.pathname.startsWith("/code");
+let progettoCode = null;
+if (MODO_CODE) {
+  document.body.classList.add("modo-code");
+  document.querySelector("header .marchio").textContent = "Jack Code";
+  document.title = "Jack Code";
+}
 let statoPin = { impostato: false, sbloccato: false };
 let memoriaPersistente = false;
 const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
@@ -950,13 +958,17 @@ async function eliminaConversazione(convId) {
 // --- Caricamento e apertura ---
 
 async function caricaElencoConversazioni() {
-  const r = await fetch("/api/conversations");
+  const r = await fetch(MODO_CODE ? "/api/conversations?code=1" : "/api/conversations");
   if (!r.ok) return;
   applicaElenco(await r.json());
 }
 
 function applicaElenco(dati) {
   conversazioni = dati.conversations || [];
+  if (MODO_CODE) {
+    progettoCode = dati.progetto_code || progettoCode;
+    conversazioni = conversazioni.map((c) => ({ ...c, project_id: null })); // le sessioni sono un elenco semplice
+  }
   progetti = dati.projects || [];
   statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
   memoriaPersistente = !!dati.memoria_persistente;
@@ -1070,6 +1082,7 @@ async function nuovaConversazione(projectId) {
     return;
   }
   const corpo = progetto ? { project_id: progetto } : {};
+  if (MODO_CODE && progettoCode) corpo.project_id = progettoCode;
   if (protetta) corpo.protetta = true;
   const r = await api("/api/conversations", { json: corpo });
   if (!r.ok) {
@@ -1509,6 +1522,8 @@ function avviaModificaMessaggio(riga) {
 // Legge un testo ad alta voce a comando (pulsante su un singolo messaggio).
 // Molti WebView (es. l'app Android) non hanno un motore di sintesi vocale installato:
 // in quel caso avvisa invece di restare in silenzio senza spiegazioni.
+window.apriSessioneCode = (id) => apriConversazione(id);
+
 // Usato dalla conversazione vocale (voce.js): passa dallo stesso invio della casella di testo.
 window.inviaMessaggioJack = (testo) => {
   inputEl.value = testo;
@@ -1980,11 +1995,16 @@ document.addEventListener("drop", (e) => {
 });
 
 // Suggerimenti nella chat vuota
-const SUGGERIMENTI = [
+const SUGGERIMENTI = MODO_CODE ? [
+  "Trova e correggi il bug in questo codice",
+  "Crea un'app web semplice con FastAPI",
+  "Spiegami come mettere in sicurezza un server Linux",
+  "Analizza la sicurezza del mio progetto",
+] : [
   "Spiegami in modo semplice come funzionano gli interessi composti",
   "Aiutami a scrivere una email formale",
   "Che tempo farà domani a Roma?",
-  "Scrivi una funzione Python che ordina una lista di dizionari",
+  "Organizzami la settimana di studio",
 ];
 (function creaSuggerimenti() {
   const box = document.getElementById("suggerimenti");
