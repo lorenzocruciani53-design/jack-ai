@@ -55,11 +55,13 @@
         <div id="elenco-progetti"></div>
         <button type="button" id="btn-nuovo-progetto" class="voce-sidebar voce-piccola"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Nuovo progetto</span></button>
       </div>
-      <button type="button" id="btn-bloccati" class="voce-sidebar" aria-expanded="false" hidden><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Chat e progetti bloccati</span><span class="freccia-gruppo"><svg viewBox="0 0 24 24" class="icona"><polyline points="9 18 15 12 9 6"/></svg></span></button>
-      <div id="gruppo-bloccati" class="gruppo-progetti" hidden>
-        <div class="segmenti" id="bloccati-tab"><button type="button" data-val="chat">Chat</button><button type="button" data-val="progetti">Progetti</button></div>
-        <div id="elenco-bloccati"></div>
-      </div>
+      <button type="button" id="btn-bloccati" class="voce-sidebar" hidden><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Chat e progetti bloccati</span></button>
+    </div>
+    <div id="sidebar-protetta" class="sidebar-protetta" hidden>
+      <button type="button" class="voce-sidebar btn-esci-protetta"><svg viewBox="0 0 24 24" class="icona"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Esci dall'area protetta</span></button>
+      <button type="button" class="voce-sidebar btn-nuova-protetta"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Nuova chat protetta</span></button>
+      <div class="segmenti tab-protetta"><button type="button" data-val="tutti">Tutti</button><button type="button" data-val="chat">Chat</button><button type="button" data-val="progetti">Progetti</button></div>
+      <div class="elenco-protetto"></div>
     </div>
     <nav id="elenco-conversazioni" class="elenco-conversazioni"></nav>
     <div class="sidebar-piede">
@@ -117,11 +119,24 @@
       <div class="benvenuto-testo">Come posso aiutarti oggi?</div>
       <div class="suggerimenti" id="suggerimenti"></div>
     </div>
+    <section id="area-protetta" class="area-protetta" hidden aria-label="Area protetta">
+      <div class="ap-contenuto">
+        <div class="ap-testa">
+          <button type="button" class="ap-esci btn-esci-protetta" title="Esci e richiudi"><svg viewBox="0 0 24 24" class="icona"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Esci</span></button>
+          <button type="button" class="ap-nuova btn-nuova-protetta"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Nuova chat</span></button>
+        </div>
+        <div class="ap-titolo"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Area protetta</span></div>
+        <p class="ap-sotto">Qui stanno le chat e i progetti bloccati col PIN. Quando esci si richiude da sola.</p>
+        <div class="segmenti tab-protetta"><button type="button" data-val="tutti">Tutti</button><button type="button" data-val="chat">Chat</button><button type="button" data-val="progetti">Progetti</button></div>
+        <div class="elenco-protetto ap-elenco"></div>
+      </div>
+    </section>
     <header>
       <button type="button" id="btn-menu" class="icona-azione" title="Menu">
         <svg viewBox="0 0 24 24" class="icona"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
       <span class="marchio">Jack</span>
+      <button type="button" id="pill-protetta" class="pill-protetta" title="Torna all'area protetta"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Area protetta</span></button>
       <div class="header-azioni">
         <button type="button" id="btn-nuova-chat-header" class="icona-azione" title="Nuova chat">
           <svg viewBox="0 0 24 24" class="icona"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>

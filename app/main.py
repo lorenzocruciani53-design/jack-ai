@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -1045,7 +1046,10 @@ def api_list_conversations(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    sbloccato = auth.pin_sbloccato(request, user)
+    return _elenco_chat(user, auth.pin_sbloccato(request, user))
+
+
+def _elenco_chat(user: str, sbloccato: bool) -> dict:
     protette = storage.conv_bloccate(user)
     progetti_raw = storage.elenca_progetti(user)
     convs = []
@@ -1095,7 +1099,11 @@ async def api_create_conversation(request: Request):
         if p.get("locked") and not auth.pin_sbloccato(request, user):
             return JSONResponse(_ERRORE_PIN, status_code=423)
     conv = storage.crea_conversazione(user, project_id)
-    return {"id": conv["id"], "title": conv["title"], "project_id": project_id}
+    # Creata da dentro l'area protetta: nasce gia' bloccata col PIN.
+    protetta = bool((body or {}).get("protetta")) and users.ha_pin(user) and auth.pin_sbloccato(request, user)
+    if protetta and not project_id:
+        storage.aggiorna_conversazione(user, conv["id"], {"locked": True})
+    return {"id": conv["id"], "title": conv["title"], "project_id": project_id, "locked": protetta and not project_id}
 
 
 @app.get("/api/conversations/{conv_id}/messages")
@@ -1312,11 +1320,11 @@ async def api_pin_imposta(request: Request):
         attesa = _pin_in_pausa(user)
         if attesa:
             return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
-        if not users.verifica_pin(user, str(body.get("attuale") or "")):
+        if not await run_in_threadpool(users.verifica_pin, user, str(body.get("attuale") or "")):
             _pin_errato(user)
             return JSONResponse({"error": "PIN attuale errato."}, status_code=401)
         _TENTATIVI_PIN.pop(user, None)
-    users.imposta_pin(user, nuovo)
+    await run_in_threadpool(users.imposta_pin, user, nuovo)
     risposta = JSONResponse({"ok": True})
     risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
     return risposta
@@ -1333,11 +1341,13 @@ async def api_pin_sblocca(request: Request):
     if attesa:
         return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
     body = await _corpo_json(request)
-    if not users.verifica_pin(user, str(body.get("pin") or "")):
+    # bcrypt è lento apposta: in un thread a parte, così il server non si blocca intanto.
+    if not await run_in_threadpool(users.verifica_pin, user, str(body.get("pin") or "")):
         _pin_errato(user)
         return JSONResponse({"error": "PIN errato."}, status_code=401)
     _TENTATIVI_PIN.pop(user, None)
-    risposta = JSONResponse({"ok": True})
+    # L'elenco sbloccato viaggia già nella risposta: il telefono non deve fare un altro giro.
+    risposta = JSONResponse({"ok": True, "elenco": await run_in_threadpool(_elenco_chat, user, True)})
     risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
     return risposta
 
@@ -1597,6 +1607,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             istruzioni_progetto=istruzioni_progetto,
             pc_attivo=_pc_attivo(request, user),
             conv_id_corrente=conv_id,
+            conv_protetta=storage.conversazione_bloccata(user, conv_id),
         )
     except ai_router.AIRouterError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)

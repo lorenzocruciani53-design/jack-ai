@@ -1064,10 +1064,18 @@ async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | 
     return r.json()
 
 
-def _prompt_memoria(username: str) -> str:
+def _chiave_protetta(chiave: str) -> str:
+    """Profilo di memoria separato per le chat bloccate col PIN: quello che si salva da
+    li' dentro non deve mai comparire nelle chat normali."""
+    return f"{chiave}#protetta"
+
+
+def _prompt_memoria(username: str, protetta: bool = False) -> str:
     if not username:
         return ""
     fatti = memoria.elenca_fatti(username)
+    if protetta:
+        fatti = fatti + memoria.elenca_fatti(_chiave_protetta(username))
     if not fatti:
         return ""
     righe = "\n".join(f"- {f['testo']}" for f in fatti)
@@ -1105,7 +1113,7 @@ def _parole_chiave_ricerca(testo: str, massimo: int = 5) -> list[str]:
     return viste[:massimo]
 
 
-def _ricerca_automatica_passato(username: str, testo: str, conv_id_corrente: str = "") -> str:
+def _ricerca_automatica_passato(username: str, testo: str, conv_id_corrente: str = "", protetta: bool = False) -> str:
     """Controllo di sistema automatico, non una scelta del modello: prima di rispondere,
     cerca da sola (per parola chiave, non leggendo tutto) se ci sono messaggi di
     conversazioni passate di questo utente rilevanti per questo messaggio - come fanno
@@ -1120,7 +1128,7 @@ def _ricerca_automatica_passato(username: str, testo: str, conv_id_corrente: str
     trovati: list[dict] = []
     for parola in parole:
         try:
-            risultati = storage.cerca_messaggi(username, parola, limit=3)
+            risultati = storage.cerca_messaggi(username, parola, limit=3, includi_bloccate=protetta)
         except Exception:
             continue  # la ricerca automatica non deve mai far fallire la risposta
         for r in risultati:
@@ -1175,16 +1183,18 @@ async def chat_completion(
     istruzioni_progetto: str = "",
     pc_attivo: bool = False,
     conv_id_corrente: str = "",
+    conv_protetta: bool = False,
 ) -> dict:
     """Ritorna {"reply": str, "azione_in_sospeso": {"tool": str, "argomenti": dict} | None}.
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
     richiamare uno strumento di gestione account: l'azione NON viene eseguita qui, va
     confermata con la password (vedi app/main.py, /api/conferma-azione)."""
     prefs = preferenze.ottieni(username)
-    prompt_memoria = _prompt_memoria(_chiave_memoria(username)) if prefs["memoria"] else ""
+    # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
+    prompt_memoria = _prompt_memoria(_chiave_memoria(username), conv_protetta) if prefs["memoria"] else ""
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     if prefs.get("cerca_chat", True):
-        prompt_memoria += _ricerca_automatica_passato(_chiave_memoria(username), user_message, conv_id_corrente)
+        prompt_memoria += _ricerca_automatica_passato(_chiave_memoria(username), user_message, conv_id_corrente, conv_protetta)
     if (prefs.get("istruzioni_personali") or "").strip():
         prompt_memoria += (
             "\n\nIstruzioni personali scritte dall'utente su come vuole che tu risponda (seguile sempre, "
@@ -1248,6 +1258,7 @@ async def chat_completion(
         "messages": messages, "model": model, "tools": tools,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
+        "conv_protetta": conv_protetta,
         "media": [], "azione_in_sospeso": None,
         "pc_attivo": pc_attivo, "pc_conferma": prefs.get("pc_conferma", "rischiose"),
         "cartelle": pc.cartelle_effettive(
@@ -1401,12 +1412,15 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     elif nome == "ricorda_informazione" and username:
         testo_fatto = (argomenti.get("testo") or "").strip()
         if testo_fatto:
-            memoria.salva_fatto(_chiave_memoria(username), testo_fatto)
+            chiave = _chiave_memoria(username)
+            memoria.salva_fatto(_chiave_protetta(chiave) if stato.get("conv_protetta") else chiave, testo_fatto)
             risposta("Fatto salvato nel profilo a lungo termine.")
         else:
             risposta("Niente da salvare: testo vuoto.")
     elif nome == "elenca_informazioni_salvate" and username:
         elenco_fatti = memoria.elenca_fatti(_chiave_memoria(username))
+        if stato.get("conv_protetta"):
+            elenco_fatti = elenco_fatti + memoria.elenca_fatti(_chiave_protetta(_chiave_memoria(username)))
         risposta(
             "\n".join(f"- {f['testo']}" for f in elenco_fatti)
             if elenco_fatti
@@ -1415,10 +1429,15 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     elif nome == "dimentica_informazione" and username:
         indizio = (argomenti.get("indizio") or "").strip()
         rimossi = memoria.dimentica_fatto(_chiave_memoria(username), indizio) if indizio else []
+        if indizio and stato.get("conv_protetta"):
+            rimossi += memoria.dimentica_fatto(_chiave_protetta(_chiave_memoria(username)), indizio)
         risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
     elif nome == "cerca_nelle_conversazioni_passate" and username:
         query_ricerca = (argomenti.get("query") or "").strip()
-        risultati_ricerca = storage.cerca_messaggi(username, query_ricerca) if query_ricerca else []
+        risultati_ricerca = (
+            storage.cerca_messaggi(username, query_ricerca, includi_bloccate=bool(stato.get("conv_protetta")))
+            if query_ricerca else []
+        )
         risposta(
             "\n".join(f"- [{r['titolo']}] {r['estratto']}" for r in risultati_ricerca)
             if risultati_ricerca

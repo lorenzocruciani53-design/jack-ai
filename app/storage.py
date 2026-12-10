@@ -185,9 +185,10 @@ class _BackendMemoria:
                     totale += m["durata_secondi"]
         return totale
 
-    def cerca_messaggi(self, username: str, query: str, limit: int = 5) -> list[dict]:
+    def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
         query = query.lower()
-        escluse = self.conv_bloccate(username)  # le chat bloccate col PIN non si cercano
+        # le chat bloccate col PIN si cercano solo da dentro una chat bloccata
+        escluse = set() if includi_bloccate else self.conv_bloccate(username)
         convs = {c["id"]: c for c in self._conversazioni.values() if c["username"] == username and c["id"] not in escluse}
         trovati = []
         for conv_id, conv in convs.items():
@@ -402,8 +403,9 @@ class _BackendSupabase:
         )
         return sum(r["durata_secondi"] or 0 for r in (resp.data or []))
 
-    def cerca_messaggi(self, username: str, query: str, limit: int = 5) -> list[dict]:
-        escluse = self.conv_bloccate(username)  # le chat bloccate col PIN non si cercano
+    def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
+        # le chat bloccate col PIN si cercano solo da dentro una chat bloccata
+        escluse = set() if includi_bloccate else self.conv_bloccate(username)
         resp = self.client.table("conversations").select("id, title").eq("username", username).execute()
         righe_conv = [c for c in (resp.data or []) if c["id"] not in escluse]
         conv_ids = [c["id"] for c in righe_conv]
@@ -535,5 +537,5 @@ def tempo_utilizzo_oggi(username: str) -> float:
     return _ottieni_backend().tempo_utilizzo_oggi(username)
 
 
-def cerca_messaggi(username: str, query: str, limit: int = 5) -> list[dict]:
-    return _ottieni_backend().cerca_messaggi(username, query, limit=limit)
+def cerca_messaggi(username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
+    return _ottieni_backend().cerca_messaggi(username, query, limit=limit, includi_bloccate=includi_bloccate)

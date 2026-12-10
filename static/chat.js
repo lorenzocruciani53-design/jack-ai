@@ -35,9 +35,9 @@ const elencoProgettiEl = document.getElementById("elenco-progetti");
 const gruppoProgettiEl = document.getElementById("gruppo-progetti");
 const btnProgetti = document.getElementById("btn-progetti");
 const btnBloccati = document.getElementById("btn-bloccati");
-const gruppoBloccatiEl = document.getElementById("gruppo-bloccati");
-const elencoBloccatiEl = document.getElementById("elenco-bloccati");
-const bloccatiTabEl = document.getElementById("bloccati-tab");
+const areaProtettaEl = document.getElementById("area-protetta");
+const sidebarProtettaEl = document.getElementById("sidebar-protetta");
+const pillProtetta = document.getElementById("pill-protetta");
 const btnCerca = document.getElementById("btn-cerca");
 const btnUtente = document.getElementById("btn-utente");
 
@@ -264,6 +264,8 @@ function confermaDecidi(testo, { titolo = "Confermi?", testoOk = "Elimina" } = {
   });
 }
 
+let elencoSbloccato = null;
+
 // Chiede il PIN per aprire ciò che è protetto. true = sbloccato.
 async function chiediPin() {
   if (!statoPin.impostato) return false;
@@ -277,12 +279,18 @@ async function chiediPin() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin }),
       });
-      return r.ok ? null : await erroreDa(r);
+      if (!r.ok) return await erroreDa(r);
+      elencoSbloccato = (await r.json()).elenco || null;
+      return null;
     },
   });
   if (ok) {
-    statoPin.sbloccato = true;
-    await ricaricaElenco();
+    // Sbloccare = entrare nell'area protetta; si richiude appena se ne esce.
+    attivaModoProtetto();
+    if (elencoSbloccato) applicaElenco(elencoSbloccato);
+    else await caricaElencoConversazioni();
+    elencoSbloccato = null;
+    renderizzaConversazioni();
   }
   return ok;
 }
@@ -450,56 +458,108 @@ function renderizzaConversazioni() {
   }
   impostaGruppoProgetti(gruppoProgettiAperto);
 
-  // Chat e progetti bloccati col PIN: sezione separata, mai mischiati con quelli normali.
+  // Chat e progetti bloccati col PIN: un'area a parte, mai mischiati con quelli normali.
   bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
-  btnBloccati.hidden = !(chatBloccateSciolte.length || progettiBloccati.length);
-  if (btnBloccati.hidden) impostaGruppoBloccati(false);
-  else renderizzaBloccati();
+  btnBloccati.hidden = !(statoPin.impostato || chatBloccateSciolte.length || progettiBloccati.length);
+  if (modoProtetto) renderizzaProtetta();
 }
 
 let bloccatiAttuali = { chat: [], progetti: [], perProgetto: new Map() };
-let tabBloccati = localStorage.getItem("jack_tab_bloccati") || "chat";
 
-function renderizzaBloccati() {
-  for (const b of bloccatiTabEl.children) b.classList.toggle("selezionato", b.dataset.val === tabBloccati);
-  elencoBloccatiEl.innerHTML = "";
+// --- Area protetta: una sezione a parte con chat e progetti bloccati ---
+// Ci si entra col PIN; uscendo (o aprendo una chat normale) si richiude da sola e per
+// rientrare serve di nuovo il PIN. Le chat dei progetti stanno solo dentro i loro progetti.
+
+let modoProtetto = false;
+let tabProtetta = localStorage.getItem("jack_tab_protetta") || "tutti";
+
+function vociProtette() {
   const { chat, progetti: pBloccati, perProgetto } = bloccatiAttuali;
-  const voci =
-    tabBloccati === "chat"
-      ? chat.map((c) => nodoConv(c))
-      : pBloccati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || []));
-  if (!voci.length) {
-    const v = document.createElement("div");
-    v.className = "lista-vuota";
-    v.textContent = tabBloccati === "chat" ? "Nessuna chat bloccata." : "Nessun progetto bloccato.";
-    elencoBloccatiEl.appendChild(v);
-  } else {
-    voci.forEach((n) => elencoBloccatiEl.appendChild(n));
+  const nodiProgetti = () => pBloccati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || []));
+  const nodiChat = () => chat.map((c) => nodoConv(c));
+  if (tabProtetta === "chat") return nodiChat();
+  if (tabProtetta === "progetti") return nodiProgetti();
+  return [...nodiProgetti(), ...nodiChat()];
+}
+
+function renderizzaProtetta() {
+  for (const b of document.querySelectorAll(".tab-protetta button")) {
+    b.classList.toggle("selezionato", b.dataset.val === tabProtetta);
+  }
+  for (const cont of document.querySelectorAll(".elenco-protetto")) {
+    cont.replaceChildren();
+    const voci = vociProtette();
+    if (voci.length) {
+      cont.append(...voci);
+    } else {
+      const v = document.createElement("div");
+      v.className = "lista-vuota";
+      v.textContent = {
+        tutti: "Ancora niente qui. Premi \u201cNuova chat\u201d per iniziarne una protetta.",
+        chat: "Nessuna chat bloccata.",
+        progetti: "Nessun progetto bloccato.",
+      }[tabProtetta];
+      cont.appendChild(v);
+    }
   }
 }
 
-for (const b of bloccatiTabEl.children) {
+for (const b of document.querySelectorAll(".tab-protetta button")) {
   b.addEventListener("click", () => {
-    tabBloccati = b.dataset.val;
-    localStorage.setItem("jack_tab_bloccati", tabBloccati);
-    renderizzaBloccati();
+    tabProtetta = b.dataset.val;
+    localStorage.setItem("jack_tab_protetta", tabProtetta);
+    renderizzaProtetta();
   });
 }
 
-let gruppoBloccatiAperto = false;
-function impostaGruppoBloccati(aperto) {
-  gruppoBloccatiAperto = aperto;
-  gruppoBloccatiEl.hidden = !aperto;
-  btnBloccati.setAttribute("aria-expanded", String(aperto));
-  btnBloccati.classList.toggle("aperta", aperto);
+function attivaModoProtetto() {
+  modoProtetto = true;
+  statoPin.sbloccato = true;
+  document.body.classList.add("modo-protetto");
+  sidebarProtettaEl.hidden = false;
 }
 
-btnBloccati.addEventListener("click", async () => {
-  if (gruppoBloccatiAperto) { impostaGruppoBloccati(false); return; }
-  if (!statoPin.sbloccato && !(await chiediPin())) return;
-  renderizzaBloccati();
-  impostaGruppoBloccati(true);
-});
+function mostraAreaProtetta(si) {
+  areaProtettaEl.hidden = !si;
+  if (si) {
+    renderizzaProtetta();
+    if (isMobile()) chiudiSidebar();
+  }
+}
+
+async function entraAreaProtetta() {
+  if (!modoProtetto && !(await chiediPin())) return;
+  attivaModoProtetto();
+  renderizzaConversazioni();
+  mostraAreaProtetta(true);
+}
+
+// Esce e richiude subito (senza aspettare il server): le chat protette tornano nascoste.
+async function esciAreaProtetta({ naviga = true } = {}) {
+  if (!modoProtetto) return;
+  modoProtetto = false;
+  statoPin.sbloccato = false;
+  document.body.classList.remove("modo-protetto");
+  sidebarProtettaEl.hidden = true;
+  areaProtettaEl.hidden = true;
+  conversazioni = conversazioni.map((c) => (c.protetta ? { ...c, nascosta: true, title: "" } : c));
+  progetti = progetti.map((p) => (p.locked ? { ...p, nascosto: true, name: "", instructions: "" } : p));
+  fetch("/api/pin/blocca", { method: "POST" }).catch(() => {});
+  const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  if (naviga && attiva?.nascosta) {
+    conversazioneAttivaId = null;
+    numMessaggi = 0;
+    messaggiEl.innerHTML = "";
+    await apriLaPrimaDisponibile();
+  } else {
+    renderizzaConversazioni();
+  }
+}
+
+btnBloccati.addEventListener("click", entraAreaProtetta);
+pillProtetta.addEventListener("click", () => mostraAreaProtetta(true));
+for (const b of document.querySelectorAll(".btn-esci-protetta")) b.addEventListener("click", () => esciAreaProtetta());
+for (const b of document.querySelectorAll(".btn-nuova-protetta")) b.addEventListener("click", () => nuovaConversazione());
 
 let gruppoProgettiAperto = localStorage.getItem("jack_gruppo_progetti") === "1";
 function impostaGruppoProgetti(aperto, salva = false) {
@@ -892,11 +952,21 @@ async function eliminaConversazione(convId) {
 async function caricaElencoConversazioni() {
   const r = await fetch("/api/conversations");
   if (!r.ok) return;
-  const dati = await r.json();
+  applicaElenco(await r.json());
+}
+
+function applicaElenco(dati) {
   conversazioni = dati.conversations || [];
   progetti = dati.projects || [];
   statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
   memoriaPersistente = !!dati.memoria_persistente;
+  // Sbloccato ma fuori dall'area protetta (es. dopo aver riaperto l'app): si richiude.
+  if (statoPin.sbloccato && !modoProtetto) {
+    statoPin.sbloccato = false;
+    conversazioni = conversazioni.map((c) => (c.protetta ? { ...c, nascosta: true, title: "" } : c));
+    progetti = progetti.map((p) => (p.locked ? { ...p, nascosto: true, name: "", instructions: "" } : p));
+    fetch("/api/pin/blocca", { method: "POST" }).catch(() => {});
+  }
   aggiornaPiede();
 }
 
@@ -923,16 +993,8 @@ async function apriLaPrimaDisponibile() {
 }
 
 function aggiornaPiede() {
-  const haProtetti = conversazioni.some((c) => c.protetta) || progetti.some((p) => p.locked);
-  btnBloccaOra.hidden = !(statoPin.impostato && statoPin.sbloccato && haProtetti);
+  btnBloccaOra.hidden = true; // si richiude uscendo dall'area protetta
 }
-
-btnBloccaOra.addEventListener("click", async () => {
-  await fetch("/api/pin/blocca", { method: "POST" });
-  statoPin.sbloccato = false;
-  await ricaricaElenco();
-  avviso("Chat e progetti protetti richiusi.");
-});
 
 async function apriDaElenco(conv) {
   if (conv.nascosta) {
@@ -959,6 +1021,9 @@ async function scartaVuotaAttiva(dopoId) {
 }
 
 async function apriConversazione(convId) {
+  const scelta = conversazioni.find((c) => c.id === convId);
+  if (modoProtetto && scelta && !scelta.protetta) await esciAreaProtetta({ naviga: false });
+  if (scelta?.protetta) areaProtettaEl.hidden = true;
   // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
   // del server: altrimenti, con una rete lenta, restano visibili per un momento i
   // messaggi della chat precedente, come se Jack "si ricordasse" ancora di quella.
@@ -996,20 +1061,24 @@ async function apriConversazione(convId) {
 async function nuovaConversazione(projectId) {
   const progetto = typeof projectId === "string" ? projectId : null;
   const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
+  areaProtettaEl.hidden = true;
   // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
-  if (attiva && numMessaggi === 0 && (attiva.project_id || null) === progetto) {
+  if (attiva && numMessaggi === 0 && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return;
   }
-  const r = await api("/api/conversations", { json: progetto ? { project_id: progetto } : {} });
+  const corpo = progetto ? { project_id: progetto } : {};
+  if (protetta) corpo.protetta = true;
+  const r = await api("/api/conversations", { json: corpo });
   if (!r.ok) {
     avviso(await erroreDa(r));
     return;
   }
   const conv = await r.json();
   await scartaVuotaAttiva(conv.id);
-  conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: false });
+  conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: !!conv.locked, protetta, nascosta: false });
   if (progetto) {
     progettiAperti.add(progetto);
     salvaProgettiAperti();

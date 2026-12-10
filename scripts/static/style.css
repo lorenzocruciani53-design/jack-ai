@@ -28,6 +28,12 @@
    scelti qui, nascondendo anche l'icona dentro. */
 button { -webkit-appearance: none; appearance: none; }
 
+/* Niente riquadro blu/grigio quando si tocca qualcosa sul telefono: il tocco si vede già
+   dal cambio di sfondo dei pulsanti. Il contorno resta solo per chi usa la tastiera. */
+html { -webkit-tap-highlight-color: transparent; }
+:focus:not(:focus-visible) { outline: none; }
+button, a, [role="button"], .voce-conversazione, .voce-progetto { -webkit-touch-callout: none; touch-action: manipulation; }
+
 /* Jack gestisce da solo chiaro/scuro con le sue variabili (vedi aspetto.js, che imposta
    anche color-scheme): impedisce al browser di sovrapporre un suo stile nativo scuro su
    pulsanti/campi, a volte in conflitto con i colori scelti dall'utente. */
@@ -1809,3 +1815,36 @@ html[data-stile="gemini"] .imp-avatar { background: var(--gradiente-accento); co
   .imp-icona-app .imp-tema-spunta { right: calc(50% - 38px); }
 }
 @media (max-width: 360px) { .imp-icone-app { grid-template-columns: repeat(3, 1fr); } }
+
+
+/* --- Area protetta (chat e progetti bloccati col PIN) --- */
+.area-protetta {
+  position: absolute; inset: 0; z-index: 30;
+  background: var(--bg); overflow-y: auto; overscroll-behavior: contain;
+}
+.ap-contenuto { max-width: 720px; margin: 0 auto; padding: 18px 20px 40px; }
+.ap-testa { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 22px; }
+.ap-esci, .ap-nuova {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px;
+  border: 1px solid var(--bordo); background: var(--bg-card); color: var(--testo); font: inherit; font-size: 0.95em; cursor: pointer;
+}
+.ap-nuova { background: var(--accento); border-color: var(--accento); color: var(--accento-testo); font-weight: 600; }
+.ap-esci:active, .ap-nuova:active { transform: scale(0.97); }
+.ap-titolo { display: flex; align-items: center; gap: 10px; font-size: 1.6em; font-weight: 700; color: var(--testo); }
+.ap-titolo .icona { width: 26px; height: 26px; color: var(--accento); }
+.ap-sotto { color: var(--muto); margin: 6px 0 18px; line-height: 1.45; }
+.ap-elenco { margin-top: 16px; display: flex; flex-direction: column; gap: 4px; }
+.ap-elenco .voce-conversazione, .ap-elenco .voce-progetto { padding-top: 13px; padding-bottom: 13px; font-size: 1.02em; border-radius: 12px; }
+.ap-elenco .progetto { background: var(--bg-card); border: 1px solid var(--bordo); border-radius: 14px; }
+.ap-elenco > .voce-conversazione { background: var(--bg-card); border: 1px solid var(--bordo); }
+.tab-protetta { margin-top: 4px; }
+.tab-protetta button { flex: 1; }
+.sidebar-protetta { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px 8px; overflow-y: auto; flex: 1; min-height: 0; }
+.sidebar-protetta .tab-protetta { margin: 6px 0 4px; }
+body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { display: none; }
+.pill-protetta { display: none; }
+body.modo-protetto .pill-protetta {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--bordo); background: var(--bg-card); color: var(--accento); font: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer;
+}
+.pill-protetta .icona { width: 15px; height: 15px; }
