@@ -1,6 +1,17 @@
 const messaggiEl = document.getElementById("messaggi");
 const formEl = document.getElementById("form-invio");
 const inputEl = document.getElementById("input-messaggio");
+const ALTEZZA_MAX_INPUT = 160; // deve restare uguale a max-height di #input-messaggio in style.css
+
+// La casella di testo cresce con il contenuto (fino al massimo) invece di restare alta
+// una riga sola con lo scorrimento interno: altrimenti scrivendo più di 2 righe non si
+// riesce più a tornare su con il click a modificare quello che si era scritto prima,
+// perché la parte sopra resta nascosta fuori dall'area visibile alta una riga.
+function ridimensionaInputMessaggio() {
+  inputEl.style.height = "auto";
+  inputEl.style.height = Math.min(inputEl.scrollHeight, ALTEZZA_MAX_INPUT) + "px";
+}
+inputEl.addEventListener("input", ridimensionaInputMessaggio);
 const btnMic = document.getElementById("btn-mic");
 const btnAllega = document.getElementById("btn-allega");
 const menuPiu = document.getElementById("menu-piu");
@@ -997,11 +1008,16 @@ btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
 
 // --- Messaggi ---
 
-// Marker dei media generati da Jack: ![media](/media/<id>.<ext>)
-const RE_MEDIA = /!\[[^\]]*\]\((\/media\/[A-Za-z0-9._-]+)\)/g;
+// Marker dei media generati da Jack o caricati dall'utente: ![nome](/media/<id>.<ext>)
+// Il testo tra [] (nome) e' usato come etichetta per gli allegati che non sono immagini
+// (audio, documenti) e come alt per le immagini; per i media generati da Jack e' vuoto.
+const RE_MEDIA = /!\[([^\]]*)\]\((\/media\/[A-Za-z0-9._-]+)\)/g;
+const ESTENSIONI_VIDEO = ["mp4", "webm", "mov"];
+const ESTENSIONI_AUDIO = ["mp3", "wav", "ogg", "m4a", "weba"];
+const ESTENSIONI_IMMAGINE = ["jpg", "jpeg", "png", "webp", "gif"];
 
 function aggiungiContenutoTesto(div, testo, markdown) {
-  // Inserisce il testo mostrando come <img>/<video> i marker /media/...,
+  // Inserisce il testo mostrando come <img>/<video>/<audio>/link i marker /media/...,
   // e tutto il resto come testo semplice (niente HTML, per sicurezza).
   let ultimo = 0;
   let m;
@@ -1011,20 +1027,38 @@ function aggiungiContenutoTesto(div, testo, markdown) {
     haMedia = true;
     const prima = testo.slice(ultimo, m.index).trim();
     if (prima) div.appendChild(creaBloccoTesto(prima, markdown));
-    const url = m[1];
+    const nome = m[1];
+    const url = m[2];
     const estensione = url.split(".").pop().toLowerCase();
-    if (["mp4", "webm"].includes(estensione)) {
+    if (ESTENSIONI_VIDEO.includes(estensione)) {
       const v = document.createElement("video");
       v.src = url;
       v.controls = true;
       v.className = "media-generato";
       div.appendChild(v);
-    } else {
+    } else if (ESTENSIONI_AUDIO.includes(estensione)) {
+      const a = document.createElement("audio");
+      a.src = url;
+      a.controls = true;
+      a.className = "media-generato media-audio";
+      div.appendChild(a);
+    } else if (ESTENSIONI_IMMAGINE.includes(estensione)) {
       const img = document.createElement("img");
       img.src = url;
+      img.alt = nome || "";
       img.className = "media-generato";
       img.loading = "lazy";
       div.appendChild(img);
+    } else {
+      // Documento (PDF, Word, Excel, PowerPoint, testo, o tipo sconosciuto): link
+      // cliccabile per aprirlo/scaricarlo, invece di mostrare solo il nome come testo morto.
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "allegato-file";
+      link.textContent = "📄 " + (nome || "file allegato");
+      div.appendChild(link);
     }
     ultimo = m.index + m[0].length;
   }
@@ -1044,9 +1078,11 @@ function creaBloccoTesto(testo, markdown) {
   return p;
 }
 
-// Un messaggio con un allegato (foto, PDF, vocale...) non si può modificare né
-// rigenerare: il file non viene conservato, quindi non si potrebbe rimandare.
-const RE_CON_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|📎)/;
+// Un messaggio con un allegato (foto, PDF, audio...) non si può modificare né
+// rigenerare: il file originale non viene rimandato all'AI, quindi non si potrebbe
+// davvero "rifare" la stessa richiesta (il marker ![nome](/media/...) resterebbe,
+// ma senza il contenuto che l'AI aveva letto la prima volta).
+const RE_CON_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|!\[|📎)/;
 
 // etichetta: testo (per i pochi pulsanti ancora testuali, es. "✎") oppure, se inizia
 // con "<svg", un'icona (da IC.xxx) mostrata al posto del testo; il titolo resta sempre
@@ -1312,6 +1348,7 @@ function aggiornaCodaMessaggio() {
 
 document.getElementById("btn-annulla-coda").addEventListener("click", () => {
   if (codaMessaggio && !codaMessaggio.file) inputEl.value = codaMessaggio.testo;
+  ridimensionaInputMessaggio();
   codaMessaggio = null;
   aggiornaCodaMessaggio();
 });
@@ -1454,6 +1491,7 @@ async function inviaMessaggio(testo, file, troncaDa) {
         const righe = messaggiEl.querySelectorAll(".riga.utente");
         if (righe.length) righe[righe.length - 1].remove();
         inputEl.value = testo;
+        ridimensionaInputMessaggio();
       }
     } else {
       if (riscrittura) await apriConversazione(conversazioneAttivaId);
@@ -1664,12 +1702,14 @@ formEl.addEventListener("submit", (e) => {
     if (!testo && !file) { if (fermaRisposta) fermaRisposta(); return; }
     codaMessaggio = { testo, file };
     inputEl.value = "";
+    ridimensionaInputMessaggio();
     rimuoviAllegato();
     aggiornaCodaMessaggio();
     return;
   }
   if (!testo && !file) return;
   inputEl.value = "";
+  ridimensionaInputMessaggio();
   inviaMessaggio(testo, file);
   rimuoviAllegato();
 });
@@ -1694,6 +1734,7 @@ if (SpeechRecognitionImpl) {
   riconoscimento.onresult = (event) => {
     const testo = event.results[0][0].transcript;
     inputEl.value = testo;
+    ridimensionaInputMessaggio();
   };
   riconoscimento.onend = () => {
     ascoltoAttivo = false;

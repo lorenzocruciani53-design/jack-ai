@@ -204,6 +204,23 @@ main {
   border-radius: 12px;
   margin-top: 6px;
 }
+.media-audio { width: 100%; max-width: 320px; height: 40px; }
+.allegato-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bolla-assistente, rgba(127, 127, 127, 0.12));
+  text-decoration: none;
+  color: inherit;
+  font-size: 0.95em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .riga.utente .msg {
   max-width: 85%;

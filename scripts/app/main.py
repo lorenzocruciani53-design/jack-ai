@@ -1416,42 +1416,48 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         if len(dati) > attachments.MAX_FILE_SIZE:
             return JSONResponse({"error": "file troppo grande (max 20 MB)"}, status_code=400)
         tipo = file.content_type or ""
+        nome_file = file.filename or "file"
         try:
+            # Oltre a passare il contenuto all'AI (sotto), l'allegato viene anche salvato
+            # nell'archivio media (vedi app/media.py): cosi' nel messaggio resta un link
+            # reale (non solo il nome del file), e riaprendo la conversazione l'immagine/
+            # video/audio/documento restano visibili e riproducibili, non solo quella volta.
+            url_media = media.salva_media(user, tipo or "application/octet-stream", dati)
             if tipo.startswith("image/"):
                 image_data_url = attachments.image_to_data_url(dati, tipo)
-                nota_allegato = f"[immagine allegata: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             elif tipo.startswith("audio/"):
                 trascritto = await attachments.transcribe_audio(dati, file.filename or "audio")
                 testo_per_ai = f"{message}\n{trascritto}".strip()
-                nota_allegato = f"[vocale trascritto: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             elif tipo == "application/pdf":
                 testo_pdf = attachments.extract_pdf_text(dati)
                 testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_pdf}".strip()
-                nota_allegato = f"[documento allegato: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             elif tipo.startswith("text/"):
                 testo_file = dati.decode("utf-8", errors="ignore")
                 testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_file[:12000]}".strip()
-                nota_allegato = f"[documento allegato: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             elif tipo == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
                 testo_doc = attachments.extract_docx_text(dati)
                 testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
-                nota_allegato = f"[documento allegato: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             elif tipo == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
                 testo_doc = attachments.extract_xlsx_text(dati)
                 testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
-                nota_allegato = f"[documento allegato: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             elif tipo == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
                 testo_doc = attachments.extract_pptx_text(dati)
                 testo_per_ai = f"{message}\n\nContenuto del file allegato ({file.filename}):\n{testo_doc}".strip()
-                nota_allegato = f"[documento allegato: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             elif tipo.startswith("video/"):
                 analisi = await attachments.analizza_video(dati, file.filename or "video")
                 video_frames = analisi["frames"]
                 video_transcript = analisi["trascrizione"]
-                nota_allegato = f"[video allegato: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
             else:
                 testo_per_ai = f"{message}\n\n(L'utente ha allegato un file di tipo non riconosciuto: {file.filename})".strip()
-                nota_allegato = f"[file allegato: {file.filename}] "
+                nota_allegato = f"![{nome_file}]({url_media}) "
         except attachments.AttachmentError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 

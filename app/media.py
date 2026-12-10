@@ -1,5 +1,9 @@
-"""Archivio dei media generati da Jack (immagini e brevi video) e loro accesso
-per id tramite l'endpoint /media/{nome}.
+"""Archivio dei media generati da Jack (immagini e brevi video) E degli allegati che
+l'utente carica in chat (foto, video, audio, documenti): stesso archivio per entrambi,
+così anche un allegato caricato resta visibile/riproducibile riaprendo la conversazione,
+invece di sparire dopo quella singola risposta (vedi main.py, _chat_core).
+
+Accesso per id tramite l'endpoint /media/{nome}.
 
 Come per il resto dell'app: se Supabase è configurato i media sono persistenti
 (tabella 'media', salvati in base64), altrimenti restano in memoria e si perdono
@@ -19,7 +23,21 @@ ESTENSIONE = {
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/webp": "webp",
+    "image/gif": "gif",
     "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/quicktime": "mov",
+    "audio/mpeg": "mp3",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/ogg": "ogg",
+    "audio/mp4": "m4a",
+    "audio/webm": "weba",
+    "application/pdf": "pdf",
+    "text/plain": "txt",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
 }
 
 

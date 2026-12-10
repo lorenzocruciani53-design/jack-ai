@@ -10,6 +10,7 @@ fallire la ricerca, a differenza di quanto si potrebbe pensare dal nome del pacc
 from __future__ import annotations
 
 import re
+from urllib.parse import urlparse
 
 from ddgs import DDGS
 
@@ -17,6 +18,41 @@ from ddgs import DDGS
 # con il server su Render (più lento a volte) un margine maggiore evita fallimenti
 # spuri quando i motori sono solo un po' lenti a rispondere, non davvero irraggiungibili.
 _TIMEOUT_SECONDI = 12
+
+# Domini tenuti fuori dai risultati: non per forza inaffidabili in assoluto, ma scartati su
+# richiesta esplicita dell'utente (10/12/2026) o perché il contenuto è scritto da chiunque
+# (wiki collaborative) senza controllo editoriale, oppure noti per essere spesso spam/clickbait.
+# Non blocca comunque leggi_pagina_web: se l'utente manda lui stesso un link a uno di questi
+# siti, Jack lo legge comunque (la scelta è dell'utente in quel caso, non della ricerca).
+DOMINI_ESCLUSI = {
+    "wikipedia.org", "quora.com", "pinterest.com", "pinterest.it", "answers.com",
+}
+
+# Domini messi per primi quando compaiono tra i risultati (a parità di quello che la ricerca
+# stessa considera pertinente): fonti istituzionali, scientifiche o giornalistiche consolidate,
+# non un sito qualsiasi che tratta lo stesso argomento.
+DOMINI_AUTOREVOLI = {
+    "ansa.it", "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "corriere.it",
+    "repubblica.it", "ilsole24ore.com", "gazzettaufficiale.it", "treccani.it",
+    "who.int", "nih.gov", "cdc.gov", "nature.com", "sciencedirect.com",
+}
+_SUFFISSI_AUTOREVOLI = (".gov", ".gov.it", ".edu", ".int")
+
+
+def _dominio(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _escluso(url: str) -> bool:
+    host = _dominio(url)
+    return any(host == d or host.endswith("." + d) for d in DOMINI_ESCLUSI)
+
+
+def _autorevole(url: str) -> bool:
+    host = _dominio(url)
+    return any(host == d or host.endswith("." + d) for d in DOMINI_AUTOREVOLI) or host.endswith(_SUFFISSI_AUTOREVOLI)
+
 
 # Parole che segnalano una richiesta sull'attualità molto recente: in quel caso si chiede
 # alla ricerca di preferire risultati freschi (ultima settimana) invece che di qualsiasi
@@ -31,14 +67,23 @@ _PAROLE_RECENTI = re.compile(
 def web_search(query: str, max_results: int = 5) -> str:
     timelimit = "w" if _PAROLE_RECENTI.search(query or "") else None
     try:
-        results = list(
-            DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results, timelimit=timelimit)
+        # Si chiedono più risultati di quelli finali (fino al doppio) perché una parte
+        # verrà scartata dal filtro sui domini esclusi: altrimenti su alcune query si
+        # rischia di restare con pochi risultati utili dopo il filtro.
+        grezzi = list(
+            DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2, timelimit=timelimit)
         )
     except Exception as exc:
         return f"(ricerca web non riuscita: {exc})"
-    if not results:
+    if not grezzi:
         return "(nessun risultato trovato)"
+    risultati = [r for r in grezzi if not _escluso(r.get("href") or "")]
+    if not risultati:
+        risultati = grezzi  # meglio risultati "sfavoriti" che nessun risultato
+    # Stabile: a parità di autorevolezza resta l'ordine di pertinenza dato dal motore.
+    risultati.sort(key=lambda r: not _autorevole(r.get("href") or ""))
+    risultati = risultati[:max_results]
     lines = []
-    for r in results:
+    for r in risultati:
         lines.append(f"- {r.get('title')}: {r.get('body')} ({r.get('href')})")
     return "\n".join(lines)
