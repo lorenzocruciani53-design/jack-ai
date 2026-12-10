@@ -232,7 +232,7 @@ async def agente() -> None:
                     async for grezzo in ws:
                         msg = json.loads(grezzo)
                         testo, riga = await asyncio.to_thread(_esegui_locale, msg.get("nome", ""), msg.get("argomenti") or {}, msg.get("cartelle") or [])
-                        await ws.send(json.dumps({"id": msg.get("id"), "testo": testo[:200_000], "riga": riga}))
+                        await ws.send(json.dumps({"id": msg.get("id"), "testo": testo[:3_000_000], "riga": riga}))
                 finally:
                     guardia.cancel()
         except Exception as exc:  # rete assente, server che dorme, codice non piu' valido...

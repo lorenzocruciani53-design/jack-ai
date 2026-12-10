@@ -942,7 +942,7 @@
   window.addEventListener("appinstalled", () => (promptInstalla = null));
 
   const NOTE_CONFERMA = {
-    rischiose: "Apre siti e cartelle, legge e cerca file senza chiedere; chiede prima di modificare o creare file e di avviare programmi.",
+    rischiose: "Apre siti e cartelle, legge file e guarda lo schermo senza chiedere; chiede prima di modificare file, eseguire comandi, avviare programmi e usare mouse e tastiera.",
     sempre: "Chiede conferma prima di ogni azione (tranne leggere e cercare file).",
     mai: "Agisce subito senza chiedere. I file modificati hanno comunque una copia di sicurezza.",
   };
@@ -1071,6 +1071,12 @@
       if (r.dati.percorso) { const err = await salvaCartelle([...(stato.cartelle || []), r.dati.percorso]); if (err) avviso(err); }
     });
 
+    const sceltaCartelle = h("div", { class: "imp-riga imp-riga-colonna" },
+      ui.testo("Cartelle in cui può lavorare"),
+      ui.aggiungi({ segnaposto: "Percorso, es. C:\\Users\\…\\Documenti\\Scuola", aggiungi: (v) => salvaCartelle([...(stato.cartelle || []).filter(() => (preferenze.dati.cartelle_pc || [])[0] !== "*"), v]), extra: btnScegli }),
+      cartelle);
+    sceltaCartelle.hidden = (d.cartelle_pc || [])[0] === "*";
+
     opzioni.append(
       h("div", { class: "imp-riga imp-riga-colonna" },
         ui.testo("Quando chiedere conferma"),
@@ -1080,10 +1086,15 @@
           return ok;
         }, "Quando chiedere conferma"),
         notaConferma),
-      h("div", { class: "imp-riga imp-riga-colonna" },
-        ui.testo("Cartelle in cui può lavorare"),
-        ui.aggiungi({ segnaposto: "Percorso, es. C:\\Users\\…\\Documenti\\Scuola", aggiungi: (v) => salvaCartelle([...(stato.cartelle || []), v]), extra: btnScegli }),
-        cartelle),
+      ui.interruttore("Tutto il computer",
+        "Jack può lavorare in qualsiasi cartella e disco. Restano sempre esclusi Windows, Programmi, AppData, la cartella di Jack, chiavi e password.",
+        (d.cartelle_pc || [])[0] === "*", async (v) => {
+          const err = await salvaCartelle(v ? ["*"] : []);
+          if (err) { avviso(err); return false; }
+          sceltaCartelle.hidden = v;
+          return true;
+        }),
+      sceltaCartelle,
       stato.proprietario && ui.interruttore("Può modificare anche il proprio codice",
         "Rischioso: Jack potrà cambiare i file di Jack stesso senza che qualcuno li controlli prima. Restano protetti .git, .env e le credenziali; ogni file modificato ha una copia di sicurezza.",
         d.jack_modifica_se_stesso, pref("jack_modifica_se_stesso")),
@@ -1093,7 +1104,7 @@
     );
 
     return ui.gruppo("Controllo del computer", { nota: "I file modificati vengono prima copiati in dati_locali/backup_pc: puoi sempre tornare indietro." },
-      ui.interruttore("Lascia che Jack usi questo computer", "Aprire siti, cartelle e programmi, leggere e modificare file nelle cartelle scelte. Niente comandi liberi, chiavi o credenziali.", d.controllo_pc, async (v) => {
+      ui.interruttore("Lascia che Jack usi questo computer", "Vedere lo schermo e usare mouse e tastiera, aprire siti e programmi, eseguire comandi nel terminale, leggere e modificare file e documenti Word/Excel/PDF. Mai chiavi o password. Per fermare mouse e tastiera all'istante: sposta il mouse nell'angolo in alto a sinistra.", d.controllo_pc, async (v) => {
         const ok = await preferenze.salva({ controllo_pc: v });
         if (ok) opzioni.hidden = !v;
         return ok;

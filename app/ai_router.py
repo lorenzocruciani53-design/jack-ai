@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import collegamento_pc, config, immagini, media, memoria, pc, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
+from . import collegamento_pc, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -1128,6 +1128,46 @@ async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | 
     return r.json()
 
 
+async def _descrivi_schermo(grezzo: str) -> str:
+    """Lo screenshot del PC lo guarda un modello che vede le immagini e lo descrive a parole,
+    con le coordinate dei pulsanti: cosi' anche il modello che sta lavorando (che spesso non
+    vede immagini) sa dove cliccare."""
+    try:
+        dati = json.loads(grezzo)
+    except ValueError:
+        return "ERRORE: screenshot non leggibile."
+    w, h = dati.get("larghezza"), dati.get("altezza")
+    finestre = "\n".join(f"- {f}" for f in dati.get("finestre") or []) or "(non disponibile)"
+    richiesta = [{"role": "user", "content": [
+        {"type": "text", "text": (
+            "Questo è lo screenshot dello schermo di un PC. Descrivilo in italiano per qualcuno che deve usare "
+            "il PC senza vederlo:\n"
+            "1. Quale programma/finestra è in primo piano e cosa mostra (testi importanti, messaggi, errori).\n"
+            "2. ELEMENTI: elenca i pulsanti, campi di testo, link, schede, menu e icone utili, uno per riga, nel "
+            "formato  - [x,y] descrizione  dove x,y è il CENTRO dell'elemento in coordinate NORMALIZZATE da 0 a "
+            "1000 (0,0 = angolo in alto a sinistra, 1000,1000 = angolo in basso a destra). Sii preciso. "
+            "Massimo 40 elementi, i più utili."
+        )},
+        {"type": "image_url", "image_url": {"url": dati.get("immagine", "")}},
+    ]}]
+    try:
+        risposta = await _chiama_con_riserve(richiesta, MODELLO_VISIONE, None)
+        descrizione = provider_ai.testo_risposta(risposta).strip() or "(il modello non ha descritto niente)"
+    except AIRouterError as exc:
+        descrizione = f"(non sono riuscito a far descrivere lo screenshot: {exc})"
+    if isinstance(w, int) and isinstance(h, int):
+        # Da 0-1000 ai pixel dell'immagine: sono quelli che pc_clicca si aspetta.
+        def in_pixel(m: re.Match) -> str:
+            x, y = float(m.group(1)), float(m.group(2))
+            return f"[{round(min(x, 1000) * w / 1000)},{round(min(y, 1000) * h / 1000)}]"
+
+        descrizione = re.sub(r"\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]", in_pixel, descrizione)
+    return (
+        f"SCHERMO ({w}x{h}; usa queste coordinate con pc_clicca/pc_scorri).\n"
+        f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}"
+    )
+
+
 def _chiave_protetta(chiave: str) -> str:
     """Profilo di memoria separato per le chat bloccate col PIN: quello che si salva da
     li' dentro non deve mai comparire nelle chat normali."""
@@ -1367,7 +1407,7 @@ async def chat_completion(
     return await _finale(stato, msg)
 
 
-MAX_GIRI_PC = 12
+MAX_GIRI_PC = 25
 # Senza controllo del PC, i giri servono solo per la ricerca web (cerca, apri un paio di
 # pagine per leggerle davvero, magari ricerca di nuovo): bastano pochi giri, non quanti
 # ne servono per una sessione di lavoro sul PC.
@@ -1458,6 +1498,9 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             testo, riga = await collegamento_pc.esegui(stato["username"], nome, argomenti, prefs.get("cartelle_pc"))
         else:
             testo, riga = await asyncio.to_thread(pc.esegui, nome, argomenti, stato["cartelle"])
+        if testo.startswith(pc_avanzato.PREFISSO_SCHERMO):
+            _evento("stato", "Guardo lo schermo…")
+            testo = await _descrivi_schermo(testo[len(pc_avanzato.PREFISSO_SCHERMO):])
         stato["azioni_pc"].append(riga)
         risposta(testo)
     elif nome == "calcola":

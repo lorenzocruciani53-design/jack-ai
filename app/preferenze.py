@@ -115,6 +115,9 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         elenco = parziale["cartelle_pc"]
         if not isinstance(elenco, list) or len(elenco) > 20:
             return {}, "Elenco delle cartelle non valido (massimo 20)."
+        if elenco == [pc.TUTTO_IL_PC]:  # tutto il PC (sempre senza le cartelle protette)
+            puliti["cartelle_pc"] = elenco
+            elenco = []
         cartelle = []
         for voce in elenco:
             c = pc.normalizza_cartella(str(voce))
@@ -122,7 +125,7 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
                 return {}, f"'{voce}' non è una cartella valida di questo computer (deve esistere, non può essere la cartella utente intera, il disco o la cartella di Jack)."
             if c not in cartelle:
                 cartelle.append(c)
-        puliti["cartelle_pc"] = cartelle
+        puliti.setdefault("cartelle_pc", cartelle)
     if "siti_consentiti" in parziale:
         elenco = parziale["siti_consentiti"]
         if not isinstance(elenco, list) or len(elenco) > 50:

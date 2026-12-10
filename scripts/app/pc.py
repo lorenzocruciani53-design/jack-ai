@@ -8,8 +8,11 @@ Sicurezza (tutto verificato qui, non nell'AI):
   Download; l'utente puo' cambiarle). Mai la cartella di Jack stessa, ne' cartelle di
   chiavi/credenziali (.ssh, AppData...), ne' file come .env o *.pem;
 - prima di modificare un file se ne salva una copia in dati_locali/backup_pc;
-- niente comandi liberi: i programmi si aprono per nome (voci del menu Start), il browser
-  con un elenco fisso di opzioni; nessuna shell, nessun argomento scelto dall'AI.
+- poteri in piu' (pc_avanzato.py): vedere lo schermo, mouse e tastiera, comandi del terminale
+  (senza quelli distruttivi o che toccano credenziali), documenti Word/Excel/PDF. Quelli che
+  cambiano qualcosa passano dalla conferma come tutti gli altri;
+- "tutto il PC" (cartelle_pc = ["*"]): la cartella utente e i dischi, sempre senza le
+  cartelle protette qui sotto.
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
 from . import config
+from . import pc_avanzato as av
 
 RADICE_JACK = Path(__file__).resolve().parent.parent
 IN_WINDOWS = os.name == "nt"
@@ -39,8 +43,15 @@ PATTERN_FILE_PROTETTI = (".env", ".env.*", "id_rsa*", "id_ed25519*", "*.pem", "*
 CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "$recycle.bin"}
 
 # Strumenti che modificano qualcosa o lanciano programmi: con "rischiose" chiedono conferma.
-STRUMENTI_RISCHIOSI = {"pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice"}
-STRUMENTI_SOLO_LETTURA = {"pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice"}
+STRUMENTI_RISCHIOSI = {
+    "pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice",
+    "pc_esegui_comando", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scrivi_celle_excel",
+}
+STRUMENTI_SOLO_LETTURA = {
+    "pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice",
+    "pc_guarda_schermo", "pc_scorri",
+}
+TUTTO_IL_PC = "*"
 MODI_CONFERMA = ("rischiose", "sempre", "mai")
 
 
@@ -95,7 +106,25 @@ def normalizza_cartella(testo: str) -> str:
     return str(p)
 
 
+def _tutto_il_pc() -> list[Path]:
+    """La cartella utente (per prima: i percorsi relativi si cercano li') e tutti i dischi."""
+    out = [_casa().resolve()]
+    if IN_WINDOWS:
+        for lettera in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+            radice = Path(f"{lettera}:\\")
+            if radice.exists():
+                out.append(radice)
+    else:
+        out.append(Path("/"))
+    return out
+
+
 def cartelle_effettive(scelte: list[str] | None, includi_cartella_jack: bool = False) -> list[Path]:
+    if scelte and TUTTO_IL_PC in scelte:
+        out = _tutto_il_pc()
+        if includi_cartella_jack and RADICE_JACK.resolve() not in out:
+            out.append(RADICE_JACK.resolve())
+        return out
     elenco = scelte or cartelle_predefinite()
     out: list[Path] = []
     for c in elenco:
@@ -180,6 +209,13 @@ def risolvi(percorso: str, cartelle: list[Path], deve_esistere: bool = True) -> 
     return reale
 
 
+def _radici_ricerca(cartelle: list[Path]) -> list[Path]:
+    """Con "tutto il PC" una ricerca senza cartella guarda la cartella utente, non i dischi
+    interi (sarebbe lentissima): per il resto del disco si indica la cartella."""
+    senza_dischi = [c for c in cartelle if c != Path(c.anchor)]
+    return senza_dischi or list(cartelle)
+
+
 def _dentro(p: Path, base: Path) -> bool:
     try:
         p.relative_to(base.resolve())
@@ -240,6 +276,14 @@ def _leggi_testo(p: Path) -> str:
 
 def leggi_file(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
     p = risolvi(percorso, cartelle)
+    if p.suffix.lower() in av.ESTENSIONI_DOCUMENTI:
+        if p.stat().st_size > 30 * MAX_FILE_BYTE:
+            raise PCError("Documento troppo grande (oltre 30 MB).")
+        try:
+            testo = av.leggi_documento(p, MAX_LETTURA_CARATTERI)
+        except av.Errore as e:
+            raise PCError(str(e))
+        return f"Contenuto di {p} (testo estratto dal documento):\n{testo}", f"Letto {p.name}"
     testo = _leggi_testo(p)
     extra = ""
     if len(testo) > MAX_LETTURA_CARATTERI:
@@ -292,6 +336,17 @@ def scrivi_file(percorso: str, contenuto: str, cartelle: list[Path]) -> tuple[st
     if len(contenuto.encode("utf-8")) > MAX_FILE_BYTE:
         raise PCError("Contenuto troppo grande (massimo 1 MB).")
     esisteva = p.exists()
+    est = p.suffix.lower()
+    if est in (".docx", ".xlsx"):
+        backup = _salva_backup(p) if esisteva else None
+        p.parent.mkdir(parents=True, exist_ok=True)
+        (av.crea_word if est == ".docx" else av.crea_excel)(p, contenuto.replace("\r\n", "\n"))
+        msg = f"{'Sovrascritto' if esisteva else 'Creato'} {p}."
+        if backup:
+            msg += f" Copia di sicurezza della versione precedente: {backup}"
+        return msg, f"{'Sovrascritto' if esisteva else 'Creato'} {p.name}"
+    if est in av.ESTENSIONI_DOCUMENTI:
+        raise PCError("Questo tipo di documento non lo posso creare: posso creare .docx, .xlsx e file di testo.")
     crlf = False
     if esisteva:
         try:
@@ -310,6 +365,16 @@ def modifica_file(percorso: str, cerca: str, sostituisci: str, tutte: bool, cart
     p = risolvi(percorso, cartelle)
     if not cerca:
         raise PCError("Dimmi quale testo sostituire (parametro 'cerca').")
+    if p.suffix.lower() == ".docx":
+        backup = _salva_backup(p)
+        n = av.modifica_word(p, cerca, sostituisci, tutte)
+        if not n:
+            raise PCError("Il testo da sostituire non c'è nel documento (deve coincidere esattamente). Rileggilo con pc_leggi_file.")
+        return f"Modificato {p} ({n} sostituzione/i). Copia di sicurezza: {backup}", f"Modificato {p.name}"
+    if p.suffix.lower() in (".xlsx", ".xlsm"):
+        raise PCError("Per Excel usa pc_scrivi_celle_excel (scrive valori o formule nelle celle).")
+    if p.suffix.lower() in av.ESTENSIONI_DOCUMENTI:
+        raise PCError("Questo documento si può solo leggere, non modificare.")
     testo = _leggi_testo(p)
     crlf = "\r\n" in testo
     base = testo.replace("\r\n", "\n")
@@ -333,7 +398,7 @@ def cerca_file(nome: str, cartella: str | None, cartelle: list[Path]) -> tuple[s
     nome = (nome or "").strip().lower()
     if not nome:
         raise PCError("Manca il nome (o parte del nome) del file.")
-    radici = [risolvi(cartella, cartelle)] if cartella else list(cartelle)
+    radici = [risolvi(cartella, cartelle)] if cartella else _radici_ricerca(cartelle)
     trovati: list[tuple[float, Path]] = []
     visitate = 0
     inizio = time.monotonic()
@@ -376,7 +441,7 @@ def cerca_nel_codice(testo: str, cartella: str | None, estensione: str | None, c
     if not testo:
         raise PCError("Manca il testo da cercare.")
     ago = testo.lower()
-    radici = [risolvi(cartella, cartelle)] if cartella else list(cartelle)
+    radici = [risolvi(cartella, cartelle)] if cartella else _radici_ricerca(cartelle)
     ext = (estensione or "").strip().lstrip(".").lower() or None
     righe: list[str] = []
     visitati = 0
@@ -716,7 +781,7 @@ TOOLS_PC = [
         "estensione": {"type": "string", "description": "limita ai file con questa estensione, es. 'py' (opzionale)"}},
        ["testo"]),
     _f("pc_elenca_cartella", "Mostra il contenuto di una cartella consentita.", {"percorso": {"type": "string"}}, ["percorso"]),
-    _f("pc_leggi_file", "Legge un file di testo (codice, .txt, .md, .csv, .json...). Non legge Word/PDF/immagini.",
+    _f("pc_leggi_file", "Legge un file: testo e codice (.txt, .py, .json...), Word (.docx), Excel (.xlsx, con i nomi delle celle), PowerPoint (.pptx) e PDF.",
        {"percorso": {"type": "string"}}, ["percorso"]),
     _f("pc_modifica_file",
        "Sostituisce un pezzo di testo in un file esistente (prima rileggilo con pc_leggi_file per copiare il testo esatto). "
@@ -724,7 +789,7 @@ TOOLS_PC = [
        {"percorso": {"type": "string"}, "cerca": {"type": "string", "description": "testo esatto da sostituire"},
         "sostituisci": {"type": "string", "description": "nuovo testo"}, "tutte": {"type": "boolean", "description": "sostituisci tutte le occorrenze"}},
        ["percorso", "cerca", "sostituisci"]),
-    _f("pc_scrivi_file", "Crea un file di testo o ne sostituisce TUTTO il contenuto (con copia di sicurezza). Per cambiare solo una parte usa pc_modifica_file.",
+    _f("pc_scrivi_file", "Crea un file o ne sostituisce TUTTO il contenuto (con copia di sicurezza). Per .docx: una riga = un paragrafo ('# ' titolo, '- ' elenco). Per .xlsx: una riga = una riga del foglio, celle separate da ';'. Per cambiare solo una parte usa pc_modifica_file.",
        {"percorso": {"type": "string"}, "contenuto": {"type": "string"}}, ["percorso", "contenuto"]),
     _f("pc_esegui_codice",
        "Esegue davvero del codice Python (processo separato, cartella temporanea, max 60 secondi) e ritorna "
@@ -733,6 +798,36 @@ TOOLS_PC = [
        "ha senso riprovare. Non è un sandbox isolato (stessi permessi del processo di Jack sul PC vero): solo per "
        "codice di cui ci si fida, non per codice di provenienza sconosciuta.",
        {"codice": {"type": "string", "description": "codice Python completo da eseguire"}}, ["codice"]),
+    _f("pc_esegui_comando",
+       "Esegue un comando nel terminale del PC (PowerShell su Windows): git, pip, npm, python, avviare o fermare server, "
+       "installare pacchetti, compilare, eseguire test... Ritorna output e codice di uscita. Per un programma che deve "
+       "restare acceso (un server, un watcher) usa sottofondo=true. Non usarlo per leggere/scrivere file: per quello "
+       "ci sono pc_leggi_file e pc_modifica_file.",
+       {"comando": {"type": "string", "description": "il comando completo"},
+        "cartella": {"type": "string", "description": "cartella in cui eseguirlo (opzionale)"},
+        "attesa": {"type": "integer", "description": "secondi massimi di attesa, 5-300 (predefinito 60)"},
+        "sottofondo": {"type": "boolean", "description": "true per lasciarlo acceso e non aspettarne la fine"}},
+       ["comando"]),
+    _f("pc_guarda_schermo",
+       "Fa uno screenshot dello schermo del PC e ti dice cosa c'è (finestre, testi, pulsanti con le loro coordinate x,y). "
+       "Usalo PRIMA di cliccare o scrivere, e di nuovo DOPO per controllare che sia andata come volevi.", {}, []),
+    _f("pc_clicca", "Clicca in un punto dello schermo. Le coordinate sono quelle dell'ultimo pc_guarda_schermo.",
+       {"x": {"type": "number"}, "y": {"type": "number"},
+        "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
+        "doppio": {"type": "boolean", "description": "doppio clic"}}, ["x", "y"]),
+    _f("pc_scrivi_testo", "Scrive del testo con la tastiera dove si trova il cursore (prima clicca nel campo giusto).",
+       {"testo": {"type": "string"}, "invio": {"type": "boolean", "description": "premi Invio alla fine"}}, ["testo"]),
+    _f("pc_premi_tasti", "Preme un tasto o una combinazione: 'invio', 'esc', 'tab', 'ctrl+s', 'alt+tab', 'win+r', 'ctrl+shift+t'...",
+       {"tasti": {"type": "string"}}, ["tasti"]),
+    _f("pc_scorri", "Scorre la pagina o la finestra su o giù (opzionale: sopra il punto x,y).",
+       {"direzione": {"type": "string", "description": "su o giu"}, "quantita": {"type": "integer", "description": "1-30, predefinito 5"},
+        "x": {"type": "number"}, "y": {"type": "number"}}, ["direzione"]),
+    _f("pc_scrivi_celle_excel",
+       "Scrive valori o formule nelle celle di un file Excel esistente (con copia di sicurezza). Prima leggilo con pc_leggi_file per vedere i nomi delle celle.",
+       {"percorso": {"type": "string"},
+        "celle": {"type": "object", "description": "es. {\"B2\": 30, \"C5\": \"=SUM(B1:B4)\"}"},
+        "foglio": {"type": "string", "description": "nome del foglio (opzionale: quello attivo)"}},
+       ["percorso", "celle"]),
 ]
 NOMI_STRUMENTI_PC = {t["function"]["name"] for t in TOOLS_PC}
 
@@ -748,7 +843,13 @@ Quando scrivi del codice Python e ha senso verificarlo (non per una riga banale)
 davvero: leggi l'output e l'eventuale errore, correggi il codice e rilancialo finché non funziona, proprio come
 farebbe un programmatore che testa il proprio script, prima di consegnare la risposta finale. Non fermarti al primo
 errore se puoi capirlo e risolverlo da solo.
-Puoi agire solo nelle cartelle consentite e non puoi eseguire comandi liberi, né toccare chiavi o credenziali. Di
+Hai anche: il terminale (pc_esegui_comando: git, pip, npm, server, test...), lo schermo (pc_guarda_schermo poi
+pc_clicca / pc_scrivi_testo / pc_premi_tasti / pc_scorri, per usare i programmi come farebbe una persona: guarda
+sempre lo schermo prima di cliccare e dopo per controllare) e i documenti Word/Excel/PDF (pc_leggi_file,
+pc_modifica_file per Word, pc_scrivi_celle_excel per Excel, pc_scrivi_file per crearne di nuovi).
+Preferisci sempre gli strumenti diretti (file, comandi) a mouse e tastiera: sono più veloci e affidabili. Usa lo
+schermo solo per i programmi che non si possono comandare in altro modo.
+Puoi toccare i file solo nelle cartelle consentite, e mai chiavi o credenziali. Di
 default non puoi toccare la cartella di Jack stessa (questo sito/app): lo puoi fare solo se l'utente ha acceso
 apposta "Lascia che Jack modifichi anche il proprio codice" nelle impostazioni."""
 
@@ -814,6 +915,20 @@ def descrivi_azione(nome: str, a: dict) -> str:
         return f"Modificare «{corto(a.get('percorso'), 120)}»: sostituire «{corto(a.get('cerca'), 90)}» con «{corto(a.get('sostituisci'), 90)}»"
     if nome == "pc_esegui_codice":
         return f"Eseguire del codice Python ({len(str(a.get('codice') or ''))} caratteri)"
+    if nome == "pc_esegui_comando":
+        dove = f" in «{corto(a.get('cartella'), 80)}»" if a.get("cartella") else ""
+        return f"Eseguire nel terminale{dove}{' (in sottofondo)' if a.get('sottofondo') else ''}: {corto(a.get('comando'), 200)}"
+    if nome == "pc_clicca":
+        tipo = "Doppio clic" if a.get("doppio") else ("Clic destro" if str(a.get("tasto", "")).lower().startswith(("d", "r")) else "Clic")
+        return f"{tipo} sullo schermo nel punto ({a.get('x')}, {a.get('y')})"
+    if nome == "pc_scrivi_testo":
+        return f"Scrivere con la tastiera: «{corto(a.get('testo'), 120)}»{' e premere Invio' if a.get('invio') else ''}"
+    if nome == "pc_premi_tasti":
+        return f"Premere {corto(a.get('tasti'), 40)}"
+    if nome == "pc_scrivi_celle_excel":
+        celle = a.get("celle") or {}
+        anteprima = ", ".join(f"{k}={corto(v, 30)}" for k, v in list(celle.items())[:6]) if isinstance(celle, dict) else ""
+        return f"Scrivere in «{corto(a.get('percorso'), 100)}»: {anteprima}{'…' if isinstance(celle, dict) and len(celle) > 6 else ''}"
     return f"Eseguire {nome}"
 
 
@@ -835,6 +950,17 @@ def pre_controllo(nome: str, a: dict, cartelle: list[Path]) -> str | None:
             elif not a.get("cerca"):
                 raise PCError("Serve un indirizzo (url) oppure un testo da cercare (cerca).")
             _normalizza_browser(a.get("browser"))
+        elif nome == "pc_esegui_comando":
+            motivo = av.controlla_comando(str(a.get("comando", "")))
+            if motivo:
+                raise PCError(motivo)
+            if a.get("cartella"):
+                if not risolvi(a["cartella"], cartelle).is_dir():
+                    raise PCError("La cartella indicata non è una cartella.")
+        elif nome == "pc_scrivi_celle_excel":
+            p = risolvi(a.get("percorso", ""), cartelle)
+            if p.suffix.lower() not in (".xlsx", ".xlsm"):
+                raise PCError("Funziona solo con file Excel (.xlsx).")
         elif nome == "pc_avvia_programma":
             n = str(a.get("nome", "")).strip()
             if not n or any(c in n for c in "\\/:;|&<>\"'`$%") or len(n) > 60:
@@ -868,13 +994,38 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return modifica_file(a.get("percorso", ""), str(a.get("cerca", "")), str(a.get("sostituisci", "")), bool(a.get("tutte")), cartelle)
         if nome == "pc_scrivi_file":
             return scrivi_file(a.get("percorso", ""), str(a.get("contenuto", "")), cartelle)
+        if nome == "pc_esegui_comando":
+            cartella = risolvi(a["cartella"], cartelle) if a.get("cartella") else (cartelle[0] if cartelle else _casa())
+            return av.esegui_comando(str(a.get("comando", "")), cartella, a.get("attesa") or 60, bool(a.get("sottofondo")))
+        if nome == "pc_guarda_schermo":
+            return av.guarda_schermo()
+        if nome == "pc_clicca":
+            return av.clicca(a.get("x"), a.get("y"), str(a.get("tasto") or "sinistro"), bool(a.get("doppio")))
+        if nome == "pc_scrivi_testo":
+            return av.scrivi_testo(str(a.get("testo", "")), bool(a.get("invio")))
+        if nome == "pc_premi_tasti":
+            return av.premi_tasti(str(a.get("tasti", "")))
+        if nome == "pc_scorri":
+            return av.scorri(str(a.get("direzione") or "giu"), a.get("quantita") or 5, a.get("x"), a.get("y"))
+        if nome == "pc_scrivi_celle_excel":
+            p = risolvi(a.get("percorso", ""), cartelle)
+            backup = _salva_backup(p)
+            n = av.scrivi_celle_excel(p, a.get("celle") or {}, a.get("foglio") or None)
+            return f"Scritte {n} celle in {p}. Copia di sicurezza: {backup}", f"Modificato {p.name}"
         if nome == "pc_esegui_codice":
             r = esegui_python(str(a.get("codice", "")), timeout=60)
             testo = f"Codice di uscita: {r['codice_uscita']}.\nOutput:\n{r['stdout'] or '(vuoto)'}"
             if r["stderr"]:
                 testo += f"\nErrore:\n{r['stderr']}"
             return testo, "Eseguito codice Python"
-    except PCError as e:
+    except (PCError, av.Errore) as e:
+        return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
+    except Exception as e:  # pyautogui (freno di emergenza), documenti rovinati...
+        if type(e).__name__ == "FailSafeException":
+            return ("ERRORE: l'utente ha fermato mouse e tastiera (mouse nell'angolo in alto a sinistra). Non riprovare "
+                    "senza che te lo chieda."), "Fermato dall'utente"
+        if not isinstance(e, OSError):
+            return f"ERRORE: {type(e).__name__}: {e}", f"Non riuscito ({nome.removeprefix('pc_')})"
         return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
     except OSError as e:
         return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
