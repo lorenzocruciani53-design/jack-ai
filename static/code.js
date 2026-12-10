@@ -52,7 +52,7 @@
   async function aggiornaPc() {
     let s;
     try {
-      s = await (await fetch("/api/pc/stato")).json();
+      s = await (await fetch("/api/pc/collegamento")).json();
     } catch {
       return;
     }

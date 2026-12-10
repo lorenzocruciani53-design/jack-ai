@@ -654,8 +654,8 @@ def api_code_attivita(request: Request):
     return {"attivita": voci}
 
 
-@app.get("/api/pc/stato")
-def api_pc_stato(request: Request):
+@app.get("/api/pc/collegamento")
+def api_pc_collegamento(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)

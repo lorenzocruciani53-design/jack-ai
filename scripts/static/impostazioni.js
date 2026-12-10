@@ -644,10 +644,15 @@
   }
 
   // ---------------------------------------------------------------- Personalizzazione
+  let voci = [];
   const pref = (chiave) => (v) => preferenze.salva({ [chiave]: v });
 
   function sezionePersonalizza(el, viva) {
-    conDati(el, viva, () => preferenze.carica(), (d) => {
+    conDati(el, viva, async () => {
+      const [d, v] = await Promise.all([preferenze.carica(), leggi("/api/voce/voci")]);
+      voci = v.ok ? v.dati.voci : [];
+      return d;
+    }, (d) => {
       el.append(
         ui.gruppo("Istruzioni personali", { nota: "Valgono in tutte le chat, su tutti i tuoi dispositivi." },
           h("div", { class: "imp-riga imp-riga-colonna" },
@@ -659,7 +664,17 @@
         ui.gruppo("Cosa può fare Jack", { nota: "Una funzione spenta non viene usata nemmeno se gliela chiedi." },
           ui.interruttore("Immagini e video", "Crea immagini e brevi video quando glielo chiedi.", d.immagini_video, pref("immagini_video")),
           ui.interruttore("Memoria", "Ricorda cose su di te da una chat all'altra. Le vedi e le cancelli in Privacy e dati.", d.memoria, pref("memoria")),
-          ui.interruttore("Cerca nelle chat passate", "Può rileggere le tue conversazioni precedenti (mai quelle protette dal PIN).", d.cerca_chat, pref("cerca_chat")))
+          ui.interruttore("Cerca nelle chat passate", "Può rileggere le tue conversazioni precedenti (mai quelle protette dal PIN).", d.cerca_chat, pref("cerca_chat"))),
+        ui.gruppo("Voce", { nota: "Per parlare con Jack tocca il pulsante con le onde accanto al microfono, nella barra dei messaggi." },
+          ui.riga("Voce di Jack", "Con quale voce ti risponde nella conversazione vocale. Puoi cambiarla anche lì, toccando il nome in alto.",
+            ui.selettore(voci.map((x) => [x.id, `${x.nome} · ${x.descr}`]), d.voce, async (v) => {
+              await preferenze.salva({ voce: v });
+              const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo: "Ciao, ti piace questa voce?", voce: v }) });
+              if (r.ok) new Audio(URL.createObjectURL(await r.blob())).play().catch(() => {});
+            }, "Voce di Jack")),
+          h("div", { class: "imp-riga imp-riga-colonna" },
+            ui.testo("Velocità", "Quanto veloce parla Jack."),
+            ui.segmenti([["lenta", "Lenta"], ["normale", "Normale"], ["veloce", "Veloce"]], d.velocita_voce || "normale", pref("velocita_voce"), "Velocità della voce")))
       );
     });
   }
@@ -898,7 +913,7 @@
     const uso = h("p", { class: "imp-uso-oggi" }, "…");
     el.append(
       ui.gruppo("Pause", { nota: "Conta solo il tempo in cui Jack è aperto e in primo piano." },
-        ui.riga("Ricordami di fare una pausa", null, ui.selettore(
+        ui.riga("Ricordami di fare una pausa", "Un piccolo avviso per staccare gli occhi dallo schermo.", ui.selettore(
           [["0", "Mai"], ["30", "Ogni 30 minuti"], ["45", "Ogni 45 minuti"], ["60", "Ogni ora"], ["90", "Ogni 90 minuti"]],
           localStorage.getItem(CH_PAUSA) || "0",
           (v) => { localStorage.setItem(CH_PAUSA, v); secondiAttivi = 0; segnalaSalvato(); },
@@ -964,8 +979,9 @@
     }, (stato) => {
       const qualcuno = [stato.tel, stato.schermo, stato.pc].some((s) => s && s.disponibile);
       if (!qualcuno) {
-        resto.append(ui.gruppo("Computer e telefono", ui.riga("Non disponibili qui",
-          "Usare Jack dal telefono di casa e fargli usare il computer si può solo dall'app Jack installata sul PC.")));
+        resto.append(ui.gruppo("Computer", ui.riga("Lavorare sul tuo PC da qui",
+          "Apri Jack Code (nella barra laterale) → pannello PC: da lì colleghi il computer e Jack può lavorarci sopra anche da questo dispositivo.",
+          h("a", { class: "imp-link", href: "/code" }, "Apri Jack Code"))));
         return;
       }
       if (stato.tel && stato.tel.disponibile) resto.append(gruppoTelefono(stato.tel, viva));
@@ -1090,12 +1106,12 @@
   const SEZIONI = [
     { id: "profilo", titolo: "Profilo", descr: "Nome, foto, password e PIN", disegna: sezioneProfilo },
     { id: "aspetto", titolo: "Aspetto", descr: "Tema, colori e testo", disegna: sezioneAspetto },
-    { id: "personalizza", titolo: "Personalizzazione", descr: "Come ti risponde Jack", disegna: sezionePersonalizza },
+    { id: "personalizza", titolo: "Personalizzazione", descr: "Come ti risponde Jack e la sua voce", disegna: sezionePersonalizza },
     { id: "internet", titolo: "Internet", descr: "Ricerca web e siti", disegna: sezioneInternet },
     { id: "notifiche", titolo: "Notifiche", descr: "Risposte e promemoria", disegna: sezioneNotifiche },
     { id: "privacy", titolo: "Privacy e dati", descr: "Memoria, esporta, cancella", disegna: sezionePrivacy },
     { id: "benessere", titolo: "Benessere", descr: "Pause e tempo di oggi", disegna: sezioneBenessere },
-    { id: "dispositivi", titolo: "Dispositivi", descr: "App, telefono e computer", disegna: sezioneDispositivi },
+    { id: "dispositivi", titolo: "Dispositivi", descr: "App, telefono e PC", disegna: sezioneDispositivi },
   ];
 
   const radice = $("imp");
