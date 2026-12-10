@@ -291,6 +291,14 @@ main {
   color: var(--muto);
 }
 .allegato-anteprima[hidden] { display: none; }
+.allegato-miniatura {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.allegato-miniatura[hidden] { display: none; }
 .allegato-anteprima button {
   background: none;
   border: none;

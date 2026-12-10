@@ -17,6 +17,8 @@ const btnAllega = document.getElementById("btn-allega");
 const menuPiu = document.getElementById("menu-piu");
 const inputFile = document.getElementById("input-file");
 const allegatoAnteprima = document.getElementById("allegato-anteprima");
+const allegatoMiniatura = document.getElementById("allegato-miniatura");
+const allegatoIconaGenerica = document.getElementById("allegato-icona-generica");
 const allegatoNome = document.getElementById("allegato-nome");
 const btnRimuoviAllegato = document.getElementById("btn-rimuovi-allegato");
 const btnInvia = document.getElementById("btn-invia");
@@ -1329,6 +1331,16 @@ function parlaTesto(testo) {
 function rimuoviAllegato() {
   inputFile.value = "";
   allegatoAnteprima.hidden = true;
+  svuotaMiniaturaAllegato();
+}
+
+// L'URL della miniatura (foto/video scelto) va liberato quando non serve più,
+// altrimenti ogni file scelto resta in memoria finché non si ricarica la pagina.
+function svuotaMiniaturaAllegato() {
+  if (allegatoMiniatura.src) URL.revokeObjectURL(allegatoMiniatura.src);
+  allegatoMiniatura.src = "";
+  allegatoMiniatura.hidden = true;
+  allegatoIconaGenerica.hidden = false;
 }
 
 function mostraCaricamento() {
@@ -1652,8 +1664,32 @@ for (const voce of menuPiu.querySelectorAll("[data-tipo]")) {
 inputFile.addEventListener("change", () => {
   const file = inputFile.files[0];
   if (!file) return;
+  svuotaMiniaturaAllegato();
   allegatoNome.textContent = file.name;
   allegatoAnteprima.hidden = false;
+  // Per foto e video si mostra la vera miniatura (come su WhatsApp/ChatGPT), non solo
+  // il nome del file: audio e documenti restano con l'icona generica, non si possono
+  // "mostrare" in piccolo allo stesso modo.
+  if (file.type.startsWith("image/")) {
+    allegatoMiniatura.src = URL.createObjectURL(file);
+    allegatoMiniatura.hidden = false;
+    allegatoIconaGenerica.hidden = true;
+  } else if (file.type.startsWith("video/")) {
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.src = URL.createObjectURL(file);
+    video.addEventListener("loadeddata", () => {
+      const tela = document.createElement("canvas");
+      tela.width = 32;
+      tela.height = 32;
+      const ctx = tela.getContext("2d");
+      ctx.drawImage(video, 0, 0, tela.width, tela.height);
+      URL.revokeObjectURL(video.src);
+      allegatoMiniatura.src = tela.toDataURL("image/jpeg");
+      allegatoMiniatura.hidden = false;
+      allegatoIconaGenerica.hidden = true;
+    }, { once: true });
+  }
 });
 
 btnRimuoviAllegato.addEventListener("click", rimuoviAllegato);
