@@ -1043,11 +1043,17 @@ function aggiungiContenutoTesto(div, testo, markdown) {
     const url = m[2];
     const estensione = estensioneDi(nome, url);
     if (ESTENSIONI_VIDEO.includes(estensione)) {
+      const contenitore = document.createElement("div");
+      contenitore.className = "video-wrap";
       const v = document.createElement("video");
       v.src = url;
       v.controls = true;
       v.className = "media-generato";
-      div.appendChild(v);
+      contenitore.appendChild(v);
+      contenitore.appendChild(
+        creaPulsanteEspandi(() => apriOverlayMedia(nome, url, "video"))
+      );
+      div.appendChild(contenitore);
     } else if (ESTENSIONI_AUDIO.includes(estensione)) {
       const a = document.createElement("audio");
       a.src = url;
@@ -1060,6 +1066,8 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       img.alt = nome || "";
       img.className = "media-generato";
       img.loading = "lazy";
+      img.dataset.ingrandibile = "1";
+      img.addEventListener("click", () => apriOverlayMedia(nome, url, "immagine"));
       div.appendChild(img);
     } else {
       // Documento (PDF, Word, Excel, PowerPoint, testo, o tipo sconosciuto): link
@@ -1070,6 +1078,14 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       link.rel = "noopener noreferrer";
       link.className = "allegato-file";
       link.textContent = "📄 " + (nome || "file allegato");
+      // Il PDF il browser lo sa mostrare da solo (a differenza di Word/Excel/PowerPoint):
+      // si apre ingrandito qui invece di scaricarlo o saltare in una scheda nuova.
+      if (estensione === "pdf") {
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          apriOverlayMedia(nome, url, "pdf");
+        });
+      }
       div.appendChild(link);
     }
     ultimo = m.index + m[0].length;
@@ -1080,6 +1096,67 @@ function aggiungiContenutoTesto(div, testo, markdown) {
     if (contenuto) div.appendChild(creaBloccoTesto(contenuto, markdown));
   }
 }
+
+// Piccolo pulsante "↗" sopra un video per aprirlo ingrandito (il video ha già i suoi
+// controlli nativi, quindi non si può usare il click sul video stesso per questo).
+function creaPulsanteEspandi(onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-espandi-video";
+  b.title = "Ingrandisci";
+  b.setAttribute("aria-label", "Ingrandisci");
+  b.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+const overlayMedia = document.getElementById("overlay-media");
+const overlayMediaNome = document.getElementById("overlay-media-nome");
+const overlayMediaContenuto = document.getElementById("overlay-media-contenuto");
+const overlayMediaScarica = document.getElementById("overlay-media-scarica");
+const overlayMediaApri = document.getElementById("overlay-media-apri");
+
+// Apre un allegato (foto, video o PDF) ingrandito sopra tutta la chat, con i pulsanti
+// per scaricarlo o aprirlo in una scheda a parte — come quando si clicca un allegato qui su Claude.
+function apriOverlayMedia(nome, url, tipo) {
+  overlayMediaNome.textContent = nome || "";
+  overlayMediaScarica.href = url;
+  overlayMediaScarica.download = nome || "";
+  overlayMediaApri.onclick = () => window.open(url, "_blank", "noopener,noreferrer");
+  overlayMediaContenuto.innerHTML = "";
+  if (tipo === "immagine") {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = nome || "";
+    overlayMediaContenuto.appendChild(img);
+  } else if (tipo === "video") {
+    const v = document.createElement("video");
+    v.src = url;
+    v.controls = true;
+    v.autoplay = true;
+    overlayMediaContenuto.appendChild(v);
+  } else if (tipo === "pdf") {
+    const iframe = document.createElement("iframe");
+    iframe.src = url;
+    overlayMediaContenuto.appendChild(iframe);
+  }
+  overlayMedia.hidden = false;
+}
+
+function chiudiOverlayMedia() {
+  overlayMedia.hidden = true;
+  overlayMediaContenuto.innerHTML = ""; // ferma video/audio in riproduzione e scarica il PDF dalla memoria
+}
+document.getElementById("overlay-media-chiudi").addEventListener("click", chiudiOverlayMedia);
+overlayMedia.addEventListener("click", (e) => {
+  if (e.target === overlayMedia) chiudiOverlayMedia();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !overlayMedia.hidden) chiudiOverlayMedia();
+});
 
 // Testo di un messaggio: le risposte di Jack sono formattate (markdown), quelle dell'utente no.
 function creaBloccoTesto(testo, markdown) {
