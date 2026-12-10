@@ -1465,3 +1465,70 @@ html[data-stile="gemini"] .elenco-conversazioni {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
+
+/* ========================================================================
+   LOGO JACK (atomo con 6 nodi su 3 orbite, gradiente blu->viola).
+   - Rotazione continua lenta delle orbite (18s) e in verso opposto dei nodi (24s),
+     cosi' il simbolo "respira" invece di stare fermo come una immagine statica.
+   - I nodi hanno un leggero pulse (opacity) sfasato tra loro, cosi' sembra che
+     le particelle si "accendano" una alla volta mentre girano.
+   - Quando il <body> ha la classe "scrivendo" (Jack sta rispondendo), il logo
+     accelera: orbite a 5s e nodi che pulsano piu' forte. Stop automatico a fine
+     risposta: zero codice aggiuntivo, solo la classe che si toglie.
+   - Trasformate GPU (translateZ) per non scatenare ridisegni pesanti su mobile.
+   ======================================================================== */
+.logo-jack {
+  display: inline-block;
+  vertical-align: middle;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.logo-jack-piccolo { width: 26px; height: 26px; margin-right: 6px; }
+.logo-jack-grande { width: 96px; height: 96px; margin-bottom: 14px; filter: drop-shadow(0 4px 24px rgba(107, 109, 255, 0.25)); }
+
+.logo-jack-orbite {
+  transform-origin: 50px 50px;
+  animation: logo-jack-ruota 18s linear infinite;
+  will-change: transform;
+}
+.logo-jack-nodi {
+  transform-origin: 50px 50px;
+  animation: logo-jack-ruota-indietro 24s linear infinite;
+  will-change: transform;
+}
+.logo-jack-nodi circle {
+  transform-origin: 50px 50px;
+  animation: logo-jack-pulse 2.6s ease-in-out infinite;
+}
+/* Ogni nodo parte sfasato: sembra una "scintilla" che gira attorno. */
+.logo-jack-nodi circle:nth-child(1) { animation-delay: 0s; }
+.logo-jack-nodi circle:nth-child(2) { animation-delay: 1.3s; }
+.logo-jack-nodi circle:nth-child(3) { animation-delay: 0.43s; }
+.logo-jack-nodi circle:nth-child(4) { animation-delay: 1.73s; }
+.logo-jack-nodi circle:nth-child(5) { animation-delay: 0.86s; }
+.logo-jack-nodi circle:nth-child(6) { animation-delay: 2.16s; }
+
+@keyframes logo-jack-ruota { to { transform: rotate(360deg) translateZ(0); } }
+@keyframes logo-jack-ruota-indietro { to { transform: rotate(-360deg) translateZ(0); } }
+@keyframes logo-jack-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50%      { opacity: 1;    transform: scale(1.35); }
+}
+
+/* Quando Jack sta rispondendo (streaming), il logo accelera e brilla di piu'. */
+body.scrivendo .logo-jack-orbite { animation-duration: 5s; }
+body.scrivendo .logo-jack-nodi   { animation-duration: 7s; }
+body.scrivendo .logo-jack-nodi circle { animation-duration: 1.2s; }
+body.scrivendo .logo-jack-grande { filter: drop-shadow(0 4px 30px rgba(155, 109, 255, 0.55)); }
+
+/* Rispetta le preferenze di sistema: niente movimento se l'utente lo chiede. */
+@media (prefers-reduced-motion: reduce) {
+  .logo-jack-orbite, .logo-jack-nodi, .logo-jack-nodi circle { animation: none; }
+}
+/* Se nelle Impostazioni l'utente ha spento le animazioni, idem. */
+html[data-animazioni="off"] .logo-jack-orbite,
+html[data-animazioni="off"] .logo-jack-nodi,
+html[data-animazioni="off"] .logo-jack-nodi circle { animation: none; }
+
+/* Il marchio "Jack" con logo accanto: allineati verticalmente. */
+.marchio { display: inline-flex; align-items: center; gap: 2px; }

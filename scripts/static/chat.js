@@ -1499,6 +1499,8 @@ function impostaInvioOccupato(occupato, fermabile) {
   btnInvia.classList.toggle("stop", !!(occupato && fermabile));
   btnInvia.title = occupato && fermabile ? "Ferma la risposta (o scrivi e invia: si accoda)" : "Invia";
   btnAllega.disabled = occupato;
+  // Accende le animazioni "accelerate" del logo (vedi style.css: body.scrivendo).
+  document.body.classList.toggle("scrivendo", !!occupato);
 }
 
 // Messaggio scritto mentre Jack sta ancora rispondendo: si invia da solo a fine risposta.

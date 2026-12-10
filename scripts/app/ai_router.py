@@ -529,6 +529,16 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 10 dicembre 2026 (sesta modifica della giornata): nuovo logo di Jack, un simbolo ad atomo
+  con 6 nodi su 3 orbite incrociate col gradiente blu->viola. Lo si vede in sidebar accanto
+  al nome e grande sopra il saluto "Ciao". Non è fermo: le orbite ruotano piano in verso
+  opposto rispetto ai nodi, e i nodi "scintillano" sfalsati fra loro; quando Jack sta
+  rispondendo il logo accelera (orbite da 18s a 5s) e il glow diventa più forte, stop
+  automatico a fine risposta. Fix anche di tre bug trovati rileggendo le Impostazioni:
+  (1) cambiare preset da Gemini a un altro tema non riportava indietro lo stile delle bolle;
+  (2) nella sezione "Forma delle bolle" non si capiva perché nel tema Gemini l'opzione non
+  avesse effetto (ora c'è una nota chiara); (3) nel pannello Notifiche, quando il browser
+  non aveva mai chiesto il permesso, non si vedeva nessuna spiegazione (ora dice cosa fare).
 - 10 dicembre 2026 (quinta modifica della giornata): nuovo tema predefinito "Gemini" - fondi quasi
   bianchi (o grigio molto scuro in versione scura), accento blu Google, un gradiente blu->viola->rosa
   sul pulsante invia, sul saluto "Ciao" e sul loader. Via le bolle sui messaggi: il testo appare

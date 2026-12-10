@@ -85,6 +85,10 @@
         aspetto.preset = chiave;
         aspetto.accento = tema.accento;
         aspetto.sfondo = tema.sfondo;
+        // Ogni preset porta con se' lo stile (gemini / classico): se cambi preset,
+        // deve cambiare anche lo stile, altrimenti scegli "Caldo" e ti ritrovi
+        // ancora senza bolle perche' il preset precedente era "Gemini".
+        aspetto.stile = tema.stile || "classico";
         aggiornaAspetto();
       });
       cont.appendChild(btn);
@@ -98,6 +102,10 @@
     mostraSegmenti("scelta-densita", aspetto.densita);
     mostraSegmenti("scelta-forma", aspetto.forma);
     mostraSegmenti("scelta-larghezza", aspetto.larghezza);
+    // Nel tema Gemini le bolle non ci sono: dillo chiaro per evitare che l'utente
+    // tocchi "Forma delle bolle" e non veda nulla cambiare.
+    const nota = $("nota-bolle-nascoste");
+    if (nota) nota.hidden = (aspetto.stile || "classico") !== "gemini";
   }
   $("colore-accento").addEventListener("input", (e) => {
     aspetto.accento = e.target.value;
@@ -453,6 +461,8 @@
       ? "Questo browser non supporta le notifiche."
       : Notification.permission === "denied"
       ? "Le notifiche sono bloccate per questo sito: abilitale dalle impostazioni del browser."
+      : Notification.permission === "default"
+      ? "Attiva la casella per ricevere una notifica quando Jack risponde (il browser ti chiederà il permesso)."
       : "";
   }
   $("opt-notifiche").addEventListener("change", async (e) => {
