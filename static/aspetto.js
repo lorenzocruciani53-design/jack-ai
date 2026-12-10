@@ -94,7 +94,8 @@ function derivaPalette(accento, sfondo) {
     bg: sfondo,
     bgCard: scuro ? mix(sfondo, "#ffffff", 0.12) : "#ffffff",
     testo,
-    muto: mix(testo, sfondo, 0.45),
+    // 0.35 tiene il testo secondario sopra il contrasto 4.5:1 (con 0.45 era ~3.4:1, poco leggibile).
+    muto: mix(testo, sfondo, 0.35),
     bordo: mix(sfondo, testo, 0.12),
     accento,
     accentoHover: scuro ? mix(accento, "#ffffff", 0.18) : mix(accento, "#000000", 0.18),
@@ -105,17 +106,40 @@ function derivaPalette(accento, sfondo) {
 
 // --- Caricamento / salvataggio ---
 
+const RE_HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
 function caricaAspetto() {
+  let salvato;
   try {
-    const salvato = JSON.parse(localStorage.getItem(CHIAVE_ASPETTO) || "{}");
-    return { ...PREDEFINITI, ...salvato };
+    salvato = JSON.parse(localStorage.getItem(CHIAVE_ASPETTO) || "{}");
   } catch {
-    return { ...PREDEFINITI };
+    salvato = {};
   }
+  if (!salvato || typeof salvato !== "object") salvato = {};
+  // Aspetti salvati prima che esistesse lo "stile": senza questo, il default "gemini"
+  // toglieva le bolle anche a chi aveva scelto Caldo/Scuro/Chiaro/Natura.
+  if (salvato.preset !== undefined && !salvato.stile) {
+    salvato.stile = (TEMI_PRESET[salvato.preset] && TEMI_PRESET[salvato.preset].stile) || "classico";
+  }
+  const a = { ...PREDEFINITI, ...salvato };
+  // Valori corrotti (modificati a mano o da una versione vecchia) non devono rompere il CSS.
+  if (!RE_HEX.test(a.accento) || !RE_HEX.test(a.sfondo)) {
+    a.accento = PREDEFINITI.accento;
+    a.sfondo = PREDEFINITI.sfondo;
+    a.preset = PREDEFINITI.preset;
+    a.stile = PREDEFINITI.stile;
+  }
+  const dim = Number(a.dimensione);
+  a.dimensione = Number.isFinite(dim) ? Math.min(19, Math.max(13, dim)) : PREDEFINITI.dimensione;
+  return a;
 }
 
 function salvaAspetto(impostazioni) {
-  localStorage.setItem(CHIAVE_ASPETTO, JSON.stringify(impostazioni));
+  try {
+    localStorage.setItem(CHIAVE_ASPETTO, JSON.stringify(impostazioni));
+  } catch {
+    /* navigazione privata o spazio pieno: l'aspetto vale comunque per questa sessione */
+  }
 }
 
 function applicaAspetto(impostazioni) {
@@ -158,3 +182,11 @@ function applicaAspetto(impostazioni) {
 
 // Applica subito, appena il file è letto (prima ancora del resto della pagina).
 applicaAspetto(caricaAspetto());
+
+// Cambi il tema in una scheda: le altre schede di Jack aperte lo seguono subito.
+window.addEventListener("storage", (e) => {
+  if (e.key === CHIAVE_ASPETTO) {
+    applicaAspetto(caricaAspetto());
+    window.dispatchEvent(new Event("jack-aspetto-esterno"));
+  }
+});

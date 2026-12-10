@@ -67,12 +67,23 @@
   function mostraSegmenti(idContenitore, valore) {
     for (const b of $(idContenitore).children) b.classList.toggle("selezionato", b.dataset.val === valore);
   }
+  // Al massimo un aggiornamento per fotogramma: trascinando il selettore colore o la
+  // dimensione arrivano decine di eventi al secondo, e ridisegnare/salvare a ognuno scattava.
+  let fotogrammaAspetto = 0;
   function aggiornaAspetto() {
-    applicaAspetto(aspetto);
-    salvaAspetto(aspetto);
-    renderAspetto();
-    salvato();
+    if (fotogrammaAspetto) return;
+    fotogrammaAspetto = requestAnimationFrame(() => {
+      fotogrammaAspetto = 0;
+      applicaAspetto(aspetto);
+      salvaAspetto(aspetto);
+      renderAspetto();
+      salvato();
+    });
   }
+  window.addEventListener("jack-aspetto-esterno", () => {
+    aspetto = caricaAspetto();
+    renderAspetto();
+  });
   function renderAspetto() {
     const cont = $("temi-preset");
     cont.innerHTML = "";

@@ -25,6 +25,29 @@ app = FastAPI(title="Jack")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+class _CorpoNonValido(Exception):
+    pass
+
+
+async def _corpo_json(request: Request) -> dict:
+    """Corpo JSON della richiesta come dict ({} se vuoto); se malformato o non oggetto → 400, mai un 500."""
+    grezzo = await request.body()
+    if not grezzo:
+        return {}
+    try:
+        dati = json.loads(grezzo)
+    except ValueError:
+        raise _CorpoNonValido from None
+    if not isinstance(dati, dict):
+        raise _CorpoNonValido
+    return dati
+
+
+@app.exception_handler(_CorpoNonValido)
+async def _gestisci_corpo_non_valido(request: Request, exc: _CorpoNonValido):
+    return JSONResponse({"error": "Richiesta non valida."}, status_code=400)
+
+
 @app.middleware("http")
 async def _intestazioni_sicurezza(request: Request, call_next):
     risposta = await call_next(request)
@@ -58,12 +81,23 @@ async def _ciclo_promemoria() -> None:
     normali (e' un task separato); un errore qui non deve mai far cadere il server."""
     while True:
         try:
-            for p in promemoria.scaduti():
-                push.manda(p["username"], "Jack", p["testo"], url="/chat")
-                promemoria.segna_notificato(p["id"])
-        except Exception:
-            pass  # un giro andato male non deve fermare i successivi
+            # In un thread: push e database sono chiamate bloccanti e qui dentro
+            # fermerebbero tutte le richieste degli utenti mentre partono le notifiche.
+            await asyncio.to_thread(_manda_promemoria_scaduti)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[promemoria] giro fallito: {exc!r}", file=sys.stderr)
         await asyncio.sleep(_INTERVALLO_PROMEMORIA_SECONDI)
+
+
+def _manda_promemoria_scaduti() -> None:
+    for p in promemoria.scaduti():
+        # Ogni promemoria per conto suo: uno che fallisce non deve bloccare gli altri
+        # (prima tornava primo in coda ogni minuto e fermava tutti quelli dopo).
+        try:
+            push.manda(p["username"], "Jack", p["testo"], url="/chat")
+            promemoria.segna_notificato(p["id"])
+        except Exception as exc:  # noqa: BLE001
+            print(f"[promemoria] invio di {p.get('id')} fallito: {exc!r}", file=sys.stderr)
 
 
 @app.on_event("startup")
@@ -278,7 +312,7 @@ async def api_admin_blocca(request: Request, username: str):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
     if _target_e_sviluppatore(username):
         return JSONResponse({"error": "non puoi bloccare un account sviluppatore"}, status_code=403)
-    body = await request.json() if await request.body() else {}
+    body = await _corpo_json(request)
     durata_ore = body.get("durata_ore") or 0
     fino = datetime.now(timezone.utc) + timedelta(hours=int(durata_ore)) if durata_ore else None
     if not users.blocca_utente(username, fino):
@@ -313,7 +347,7 @@ async def api_admin_limite(request: Request, username: str):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
     if _target_e_sviluppatore(username):
         return JSONResponse({"error": "non puoi limitare un account sviluppatore"}, status_code=403)
-    body = await request.json()
+    body = await _corpo_json(request)
     limite = body.get("limite_messaggi_giorno")
     limite = None if not limite else int(limite)
     if not users.imposta_limite(username, limite):
@@ -337,8 +371,8 @@ async def api_imposta_password(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
-    password = (body.get("password") or "").strip()
+    body = await _corpo_json(request)
+    password = str(body.get("password") or "").strip()
     if len(password) < 4:
         return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
     # Senza password attuale e' ammesso solo per la scelta obbligatoria della prima volta
@@ -367,8 +401,8 @@ async def api_cambia_password(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
-    nuova = (body.get("nuova") or "").strip()
+    body = await _corpo_json(request)
+    nuova = str(body.get("nuova") or "").strip()
     if len(nuova) < 4:
         return JSONResponse({"error": "La nuova password è troppo corta (minimo 4 caratteri)."}, status_code=400)
     errore = _controlla_password(user, body.get("attuale") or "")
@@ -393,7 +427,7 @@ async def api_aggiorna_preferenze(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
+    body = await _corpo_json(request)
     if not isinstance(body, dict):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
     nuove, errore = preferenze.imposta(user, body)
@@ -425,7 +459,7 @@ async def api_cancella_memoria(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
+    body = await _corpo_json(request)
     errore = _controlla_password(user, body.get("password") or "")
     if errore:
         return errore
@@ -474,7 +508,7 @@ async def api_cancella_chat(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
+    body = await _corpo_json(request)
     errore = _controlla_password(user, body.get("password") or "")
     if errore:
         return errore
@@ -495,8 +529,8 @@ async def api_mia_email(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
-    email = (body.get("email") or "").strip()
+    body = await _corpo_json(request)
+    email = str(body.get("email") or "").strip()
     if "@" not in email or "." not in email.split("@")[-1]:
         return JSONResponse({"error": "indirizzo email non valido"}, status_code=400)
     users.imposta_email(user, email)
@@ -510,8 +544,8 @@ def pagina_password_dimenticata():
 
 @app.post("/api/password-dimenticata")
 async def api_password_dimenticata(request: Request):
-    body = await request.json()
-    email = (body.get("email") or "").strip()
+    body = await _corpo_json(request)
+    email = str(body.get("email") or "").strip()
     messaggio_generico = "Se l'indirizzo è collegato a un account, riceverai un'email con le istruzioni."
     utente = users.trova_da_email(email) if email else None
     if utente:
@@ -531,9 +565,9 @@ def pagina_reset_password(token: str):
 
 @app.post("/api/reset-password")
 async def api_reset_password(request: Request):
-    body = await request.json()
+    body = await _corpo_json(request)
     token = body.get("token", "")
-    password = (body.get("password") or "").strip()
+    password = str(body.get("password") or "").strip()
     if len(password) < 4:
         return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
     username = users.consuma_reset(token)
@@ -579,7 +613,7 @@ async def api_conferma_azione(request: Request):
     user = _require_sviluppatore(request)
     if not user:
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
-    body = await request.json()
+    body = await _corpo_json(request)
     azione_id = body.get("id", "")
     password = body.get("password", "")
 
@@ -608,7 +642,7 @@ async def api_pc_conferma(request: Request):
     user = _require_sviluppatore(request)
     if not user:
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
-    body = await request.json()
+    body = await _corpo_json(request)
     _pulisci_pc_scaduti()
     rec = _PC_IN_SOSPESO.pop(str(body.get("id", "")), None)
     if not rec or rec["user"] != user:
@@ -660,7 +694,7 @@ async def api_telefono_imposta(request: Request):
     if not ok:  # stesse regole del controllo del PC: solo dalla finestra locale e da uno sviluppatore
         return JSONResponse({"error": motivo}, status_code=403)
     try:
-        dati = await request.json()
+        dati = await _corpo_json(request)
     except Exception:  # noqa: BLE001
         dati = {}
     telefono.imposta(bool(dati.get("attivo")))
@@ -703,7 +737,7 @@ async def api_schermo_imposta(request: Request):
     if not ok:
         return JSONResponse({"error": motivo}, status_code=403)
     try:
-        dati = await request.json()
+        dati = await _corpo_json(request)
     except Exception:  # noqa: BLE001
         dati = {}
     _, errore = preferenze.imposta(user, {"controllo_remoto_video": bool(dati.get("attivo"))})
@@ -791,7 +825,7 @@ async def api_push_sottoscrivi(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     try:
-        dati = await request.json()
+        dati = await _corpo_json(request)
         chiavi = dati["keys"]
         endpoint, p256dh, auth = dati["endpoint"], chiavi["p256dh"], chiavi["auth"]
     except (KeyError, TypeError, json.JSONDecodeError):
@@ -806,7 +840,7 @@ async def api_push_annulla(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     try:
-        dati = await request.json()
+        dati = await _corpo_json(request)
         endpoint = dati["endpoint"]
     except (KeyError, TypeError, json.JSONDecodeError):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
@@ -965,7 +999,7 @@ async def api_create_conversation(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     try:
-        body = await request.json()
+        body = await _corpo_json(request)
     except Exception:
         body = {}
     project_id = (body or {}).get("project_id") or None
@@ -1061,7 +1095,7 @@ async def api_update_conversation(request: Request, conv_id: str):
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
     if _bloccata_e_chiusa(request, user, conv_id):
         return JSONResponse(_ERRORE_PIN, status_code=423)
-    body = await request.json()
+    body = await _corpo_json(request)
     campi: dict = {}
     if "pinned" in body:
         campi["pinned"] = bool(body["pinned"])
@@ -1072,7 +1106,7 @@ async def api_update_conversation(request: Request, conv_id: str):
     if "project_id" in body:
         campi["project_id"] = body["project_id"] or None
     if "title" in body:
-        titolo = (body.get("title") or "").strip()
+        titolo = str(body.get("title") or "").strip()
         if not titolo:
             return JSONResponse({"error": "titolo vuoto"}, status_code=400)
         if not storage.rinomina_conversazione(user, conv_id, titolo[:60]):
@@ -1102,11 +1136,11 @@ async def api_create_project(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
-    nome = (body.get("name") or "").strip()
+    body = await _corpo_json(request)
+    nome = str(body.get("name") or "").strip()
     if not nome:
         return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
-    p = storage.crea_progetto(user, nome[:60], (body.get("instructions") or "").strip()[:4000])
+    p = storage.crea_progetto(user, nome[:60], str(body.get("instructions") or "").strip()[:4000])
     return {"id": p["id"], "name": p["name"]}
 
 
@@ -1120,15 +1154,15 @@ async def api_update_project(request: Request, pid: str):
         return JSONResponse({"error": "progetto non trovato"}, status_code=404)
     if p.get("locked") and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
-    body = await request.json()
+    body = await _corpo_json(request)
     campi: dict = {}
     if "name" in body:
-        nome = (body.get("name") or "").strip()
+        nome = str(body.get("name") or "").strip()
         if not nome:
             return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
         campi["name"] = nome[:60]
     if "instructions" in body:
-        campi["instructions"] = (body.get("instructions") or "").strip()[:4000]
+        campi["instructions"] = str(body.get("instructions") or "").strip()[:4000]
     if "pinned" in body:
         campi["pinned"] = bool(body["pinned"])
     if "locked" in body:
@@ -1185,7 +1219,7 @@ async def api_pin_imposta(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await request.json()
+    body = await _corpo_json(request)
     nuovo = str(body.get("pin") or "")
     if not _pin_valido(nuovo):
         return JSONResponse({"error": "Il PIN deve essere di 4-8 cifre."}, status_code=400)
@@ -1213,7 +1247,7 @@ async def api_pin_sblocca(request: Request):
     attesa = _pin_in_pausa(user)
     if attesa:
         return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
-    body = await request.json()
+    body = await _corpo_json(request)
     if not users.verifica_pin(user, str(body.get("pin") or "")):
         _pin_errato(user)
         return JSONResponse({"error": "PIN errato."}, status_code=401)
