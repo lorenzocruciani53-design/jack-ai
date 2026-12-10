@@ -15,6 +15,7 @@
   const urlEl = document.getElementById("pc-url");
   const esterno = document.getElementById("pc-url-esterno");
   let timer = null;
+  let browserPronto = false;
 
   document.querySelector(".benvenuto-testo").textContent = "Cosa programmiamo oggi?";
 
@@ -24,6 +25,10 @@
     localStorage.setItem("jack_code_tab", nome);
     if (nome === "pc") aggiornaPc();
     if (nome === "attivita") aggiornaAttivita();
+    if (nome === "browser" && !iframe.srcdoc && !browserPronto) {
+      browserPronto = true;
+      vaiA(localStorage.getItem("jack_code_url") || "https://it.wikipedia.org", { storia: false });
+    }
   }
   function apri(si) {
     pannello.hidden = !si;
@@ -49,7 +54,11 @@
     return e;
   }
 
+  const postJson = (url, corpo) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+
   async function aggiornaPc() {
+    // Non ridisegnare mentre si sta scrivendo nel modulo (nome e password).
+    if (vistaPc.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
     let s;
     try {
       s = await (await fetch("/api/pc/collegamento")).json();
@@ -57,82 +66,136 @@
       return;
     }
     const pezzi = [];
-    const stato = el("div", "pc-stato " + (s.collegato || s.pc_qui ? "ok" : "no"));
+    const ag = s.agente || {};
+    const ok = s.pc_qui ? ag.attivo : s.collegato;
+    const stato = el("div", "pc-stato " + (ok ? "ok" : "no"));
     stato.append(el("span", "pc-pallino"), el("strong", "", s.pc_qui
-      ? "Stai usando Jack sul tuo PC"
-      : s.collegato ? `PC collegato: ${s.nome}` : "Nessun PC collegato"));
+      ? (ag.attivo ? "Questo PC è collegato al tuo account" : ag.configurato ? "Mi sto collegando…" : "Questo PC non è ancora collegato")
+      : s.collegato ? `PC collegato: ${s.nome}` : "Nessun PC acceso e collegato"));
     pezzi.push(stato);
 
     if (s.pc_qui) {
-      pezzi.push(el("p", "pc-testo", "Jack può già lavorare su questo computer (se il controllo del PC è attivo in Impostazioni → Dispositivi)."));
-      const ag = s.agente || {};
-      const box = el("div", "pc-box");
-      box.append(el("strong", "", "Comandalo anche dal telefono"));
-      box.append(el("p", "pc-testo", ag.attivo
-        ? `Questo PC è collegato a ${ag.server}: da qualsiasi dispositivo, in Jack Code, Jack può lavorarci sopra.`
-        : "Sul telefono apri Jack Code → PC → «Crea codice», poi incolla qui indirizzo e codice."));
-      if (ag.errore && !ag.attivo) box.append(el("p", "pc-errore", "Ultimo errore: " + ag.errore));
       if (ag.configurato) {
-        const b = el("button", "pc-btn", "Scollega da quel server");
-        b.onclick = async () => { await fetch("/api/pc/collega-a-server", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scollega: true }) }); aggiornaPc(); };
-        box.append(b);
+        pezzi.push(el("p", "pc-testo", `Collegato all'account «${ag.utente}». Da telefono o da un altro computer, in Jack Code, Jack può lavorare su questo PC. Resta collegato anche se chiudi questa finestra, e si ricollega da solo quando accendi il PC.`));
+        if (ag.errore && !ag.attivo) pezzi.push(el("p", "pc-errore", "Ultimo problema: " + ag.errore + " (riprovo da solo)"));
+        const b = el("button", "pc-btn", "Scollega questo PC");
+        b.onclick = async () => { await postJson("/api/pc/collega-a-server", { scollega: true }); aggiornaPc(); };
+        pezzi.push(b);
       } else {
+        pezzi.push(el("p", "pc-testo", "Entra una volta con il tuo account Jack: poi questo PC resta collegato da solo, anche a finestra chiusa e dopo un riavvio. Nome e password servono solo adesso, non vengono salvati."));
         const f = el("form", "pc-form");
-        const srv = el("input"); srv.placeholder = "https://jack-ai-koka.onrender.com"; srv.value = "https://jack-ai-koka.onrender.com";
-        const cod = el("input"); cod.placeholder = "jack-…"; cod.autocomplete = "off";
-        const ok = el("button", "pc-btn primario", "Collega questo PC");
-        f.append(srv, cod, ok);
+        const srv = el("input"); srv.value = "https://jack-ai-koka.onrender.com"; srv.setAttribute("aria-label", "Indirizzo di Jack online");
+        const nome = el("input"); nome.placeholder = "Nome utente"; nome.autocomplete = "username";
+        const pw = el("input"); pw.type = "password"; pw.placeholder = "Password"; pw.autocomplete = "current-password";
+        const err = el("p", "pc-errore"); err.hidden = true;
+        const vai = el("button", "pc-btn primario", "Collega questo PC");
+        f.append(nome, pw, err, vai, el("small", "pc-testo", "Jack online: "), srv);
         f.onsubmit = async (e) => {
           e.preventDefault();
-          const r = await fetch("/api/pc/collega-a-server", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ server: srv.value, codice: cod.value }) });
-          if (!r.ok) alert((await r.json()).error || "Non riuscito");
-          setTimeout(aggiornaPc, 1500);
+          vai.disabled = true;
+          vai.textContent = "Mi collego… (può volerci un minuto)";
+          const r = await postJson("/api/pc/collega-a-server", { server: srv.value, username: nome.value, password: pw.value });
+          pw.value = "";
+          vai.disabled = false;
+          vai.textContent = "Collega questo PC";
+          if (!r.ok) { err.textContent = (await r.json()).error || "Non riuscito"; err.hidden = false; return; }
+          document.activeElement?.blur();
+          setTimeout(aggiornaPc, 2500);
         };
-        box.append(f);
+        pezzi.push(f);
       }
-      pezzi.push(box);
+      pezzi.push(el("p", "pc-testo", "Da questa finestra Jack lavora già su questo PC, se il controllo del PC è attivo in Impostazioni → Dispositivi."));
     } else if (!s.sviluppatore) {
       pezzi.push(el("p", "pc-testo", "Il controllo del PC è riservato agli account sviluppatore. Puoi comunque scrivere e correggere codice qui in chat."));
+    } else if (s.collegato) {
+      pezzi.push(el("p", "pc-testo", "Jack può leggere e modificare i file del PC (solo nelle cartelle consentite), eseguire codice e aprire programmi. Le azioni rischiose ti chiedono sempre conferma."));
     } else {
-      pezzi.push(el("p", "pc-testo", s.collegato
-        ? "Jack può leggere e modificare i file del PC (solo nelle cartelle consentite), eseguire codice e aprire programmi. Le azioni rischiose ti chiedono sempre conferma."
-        : "Per far lavorare Jack sul tuo computer da qui:"));
-      if (!s.collegato) {
-        const ol = el("ol", "pc-passi");
-        ["Sul PC apri l'app Jack (quella installata su Windows).", "Lì vai in Jack Code → PC.", "Tocca qui sotto «Crea codice» e incollalo sul PC."].forEach((t) => ol.append(el("li", "", t)));
-        pezzi.push(ol);
-      }
-      const b = el("button", "pc-btn" + (s.collegato ? "" : " primario"), s.collegato ? "Crea un nuovo codice (scollega il PC attuale)" : "Crea codice");
-      const out = el("div", "pc-codice");
-      b.onclick = async () => {
-        const r = await fetch("/api/pc/codice", { method: "POST" });
-        const d = await r.json();
-        if (!r.ok) { out.textContent = d.error; return; }
-        out.replaceChildren(el("code", "", d.codice), el("small", "", "Indirizzo del server: " + (d.server || location.origin)));
-        const copia = el("button", "pc-btn", "Copia codice");
-        copia.onclick = () => navigator.clipboard?.writeText(d.codice).then(() => (copia.textContent = "Copiato ✓"));
-        out.append(copia);
-      };
-      pezzi.push(b, out);
+      pezzi.push(el("p", "pc-testo", "Il tuo PC non risponde: deve essere acceso e collegato a Internet. Se non l'hai mai collegato:"));
+      const ol = el("ol", "pc-passi");
+      ["Sul PC apri l'app Jack.", "Vai in Jack Code → pannello → PC.", "Entra con il tuo nome e password: da lì in poi si collega da solo, sempre."].forEach((t) => ol.append(el("li", "", t)));
+      pezzi.push(ol);
     }
-    // Non ridisegnare mentre si sta scrivendo nel modulo.
-    if (vistaPc.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
     vistaPc.replaceChildren(...pezzi);
   }
 
   // --- Browser ---------------------------------------------------------------------------
-  function vaiA(testo) {
+  // La pagina la scarica il server (/api/code/pagina) e arriva senza script: cosi' si aprono
+  // anche i siti che vietano di essere mostrati dentro un'altra app. Link e ricerche dentro
+  // la pagina ripassano da qui.
+  const caricamento = document.getElementById("pc-caricamento");
+  const cronologia = [];
+  let richiesta = 0;
+
+  function normalizza(testo) {
     let url = (testo || "").trim();
-    if (!url) return;
-    if (!/^https?:\/\//i.test(url)) {
-      url = /^[\w-]+(\.[\w-]+)+(\/|$)/.test(url) ? "https://" + url : "https://duckduckgo.com/?q=" + encodeURIComponent(url);
-    }
-    urlEl.value = url;
-    esterno.href = url;
-    iframe.src = url;
-    localStorage.setItem("jack_code_url", url);
+    if (!url) return "";
+    if (/^https?:\/\//i.test(url) || url.startsWith("cerca:")) return url;
+    if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$)/.test(url)) return "https://" + url;
+    return "cerca:" + url;
   }
+
+  async function vaiA(testo, { storia = true } = {}) {
+    const url = normalizza(testo);
+    if (!url) return;
+    const mia = ++richiesta;
+    const ricerca = url.startsWith("cerca:") ? url.slice(6) : "";
+    const esternoUrl = ricerca ? "https://duckduckgo.com/?q=" + encodeURIComponent(ricerca) : url;
+    urlEl.value = ricerca || url;
+    esterno.href = esternoUrl;
+    caricamento.hidden = false;
+    caricamento.textContent = "Carico la pagina…";
+    try {
+      const r = await fetch("/api/code/pagina?" + (ricerca ? "q=" + encodeURIComponent(ricerca) : "url=" + encodeURIComponent(url)));
+      const d = await r.json();
+      if (mia !== richiesta) return;
+      if (!r.ok) throw new Error(d.error || "Pagina non disponibile.");
+      const dove = d.url || url;
+      if (storia && localStorage.getItem("jack_code_url") && localStorage.getItem("jack_code_url") !== dove) {
+        cronologia.push(localStorage.getItem("jack_code_url"));
+      }
+      urlEl.value = d.url || ricerca;
+      esterno.href = d.url || esternoUrl;
+      localStorage.setItem("jack_code_url", dove);
+      iframe.srcdoc = d.html;
+      caricamento.hidden = true;
+    } catch (e) {
+      if (mia !== richiesta) return;
+      caricamento.textContent = e.message + " Puoi aprirla con ↗.";
+    }
+  }
+
+  iframe.addEventListener("load", () => {
+    const doc = iframe.contentDocument;
+    if (!doc) return;
+    doc.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest("a[href]");
+      if (!a) return;
+      e.preventDefault();
+      const href = a.href;
+      if (/^https?:/i.test(href)) {
+        if (href.split("#")[0] === (localStorage.getItem("jack_code_url") || "").split("#")[0] && href.includes("#")) {
+          doc.getElementById(decodeURIComponent(href.split("#")[1]))?.scrollIntoView();
+        } else vaiA(href);
+      }
+    });
+    doc.addEventListener("submit", (e) => {
+      const f = e.target;
+      e.preventDefault();
+      if ((f.method || "get").toLowerCase() !== "get") {
+        caricamento.hidden = false;
+        caricamento.textContent = "Questo modulo funziona solo sul sito vero: aprilo con ↗.";
+        return;
+      }
+      const dest = new URL(f.action || doc.baseURI, doc.baseURI);
+      new FormData(f).forEach((v, k) => typeof v === "string" && dest.searchParams.set(k, v));
+      vaiA(dest.href);
+    });
+  });
   pannello.querySelector(".pc-barra-url").addEventListener("submit", (e) => { e.preventDefault(); vaiA(urlEl.value); });
+  document.getElementById("pc-indietro").addEventListener("click", () => {
+    const prima = cronologia.pop();
+    if (prima) vaiA(prima, { storia: false });
+  });
   // I link nelle risposte di Jack Code si aprono nel browser laterale (tenendo premuto Ctrl: nuova scheda).
   document.getElementById("messaggi").addEventListener("click", (e) => {
     const a = e.target.closest("a[target=_blank]");
@@ -167,8 +230,6 @@
   tab.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) mostra(b.dataset.val); });
   document.getElementById("btn-pannello-code").addEventListener("click", () => apri(pannello.hidden));
   document.getElementById("pc-chiudi").addEventListener("click", () => apri(false));
-  const ultimo = localStorage.getItem("jack_code_url");
-  if (ultimo) { urlEl.value = ultimo; esterno.href = ultimo; iframe.src = ultimo; }
-  else esterno.href = "https://duckduckgo.com";
+
   if (localStorage.getItem("jack_code_pannello") === "1" && window.innerWidth > 900) apri(true);
 })();

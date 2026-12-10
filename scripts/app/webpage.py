@@ -193,3 +193,68 @@ async def leggi_pagina(url: str) -> str:
     if not testo:
         raise LetturaLinkError("la pagina non contiene testo leggibile.")
     return testo[:MAX_CHARS]
+
+
+# ------------------------------------------------------------------ browser di Jack Code
+MAX_PAGINA_BROWSER = 4 * 1024 * 1024
+# Nome onesto: siti come Wikipedia rifiutano chi si finge un browser da un server.
+_UA_BROWSER = "Mozilla/5.0 (compatible; JackBrowser/1.0; +https://jack-ai-koka.onrender.com)"
+
+
+async def pagina_per_browser(url: str) -> tuple[str, str]:
+    """Scarica una pagina per il browser del pannello di Jack Code e la restituisce ripulita:
+    niente script ne' iframe (si vede com'e', ma non esegue codice), con <base> per far
+    funzionare immagini, stili e link. Quasi tutti i siti vietano di essere aperti dentro
+    un'altra app (X-Frame-Options): cosi' invece si vedono. Ritorna (url finale, html)."""
+    _host_consentito(url)
+    url_corrente = url
+    contenuto = b""
+    content_type = ""
+    async with httpx.AsyncClient(follow_redirects=False, timeout=20) as client:
+        for _ in range(MAX_REDIRECT + 1):
+            async with client.stream("GET", url_corrente, headers={
+                "User-Agent": _UA_BROWSER, "Accept-Language": "it-IT,it;q=0.9,en;q=0.7",
+                "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+            }) as r:
+                if r.status_code in (301, 302, 303, 307, 308) and "location" in r.headers:
+                    url_corrente = urljoin(str(r.url), r.headers["location"])
+                    _host_consentito(url_corrente)
+                    continue
+                content_type = r.headers.get("content-type", "")
+                if "html" not in content_type and "text" not in content_type:
+                    raise LetturaLinkError("questo indirizzo non è una pagina web: aprilo con ↗.")
+                async for chunk in r.aiter_bytes():
+                    contenuto += chunk
+                    if len(contenuto) > MAX_PAGINA_BROWSER:
+                        raise LetturaLinkError("la pagina è troppo grande: aprila con ↗.")
+                if r.status_code >= 400 and not contenuto:
+                    raise LetturaLinkError(f"la pagina ha risposto con errore {r.status_code}.")
+            break
+        else:
+            raise LetturaLinkError("troppi redirect.")
+
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(contenuto, "html.parser")
+    for tag in soup(["script", "noscript", "iframe", "frame", "frameset", "object", "embed", "base", "applet"]):
+        tag.decompose()
+    for tag in soup.find_all("meta"):
+        if (tag.get("http-equiv") or "").lower() in ("refresh", "content-security-policy"):
+            tag.decompose()
+    for tag in soup.find_all(True):
+        for attr in list(tag.attrs):
+            valore = tag.attrs[attr]
+            if attr.lower().startswith("on") or (
+                isinstance(valore, str) and valore.strip().lower().startswith("javascript:")
+            ):
+                del tag.attrs[attr]
+        if tag.name == "img" and tag.get("data-src") and not tag.get("src"):
+            tag["src"] = tag["data-src"]  # immagini "pigre" che senza script non comparirebbero
+    if not soup.head:
+        soup.insert(0, soup.new_tag("head"))
+    base = soup.new_tag("base", href=url_corrente)
+    soup.head.insert(0, base)
+    stile = soup.new_tag("style")
+    stile.string = "html{scroll-behavior:auto}body{max-width:100%;overflow-x:auto}img{max-width:100%;height:auto}"
+    soup.head.append(stile)
+    return url_corrente, str(soup)

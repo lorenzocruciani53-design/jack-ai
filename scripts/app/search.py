@@ -87,3 +87,20 @@ def web_search(query: str, max_results: int = 5) -> str:
     for r in risultati:
         lines.append(f"- {r.get('title')}: {r.get('body')} ({r.get('href')})")
     return "\n".join(lines)
+
+
+def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
+    """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
+    Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
+    grezzi: list = []
+    for _ in range(2):  # i motori ogni tanto falliscono per un attimo: un secondo tentativo
+        try:
+            grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results))
+        except Exception:
+            grezzi = []
+        if grezzi:
+            break
+    return [
+        {"titolo": r.get("title") or r.get("href"), "url": r.get("href"), "testo": r.get("body") or ""}
+        for r in grezzi if (r.get("href") or "").startswith(("http://", "https://"))
+    ]

@@ -1991,3 +1991,5 @@ a.link-interno {
 .pc-rotella { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--bordo); border-top-color: var(--accento); animation: pc-gira .9s linear infinite; }
 @keyframes pc-gira { to { transform: rotate(360deg); } }
 .pc-tab button { flex: 1; min-width: 0; }
+.pc-caricamento { padding: 10px 12px; font-size: .9em; color: var(--muto); border-bottom: 1px solid var(--bordo); }
+#pc-indietro { padding: 9px 11px; }

@@ -8,8 +8,11 @@ import secrets
 import subprocess
 import sys
 import time
+
+import httpx
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from starlette.concurrency import run_in_threadpool
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
@@ -18,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce,
+    ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
     preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
 )
 
@@ -639,6 +642,44 @@ async def api_mia_email(request: Request):
 _IN_CORSO: dict[str, dict[str, float]] = {}
 
 
+def _pagina_risultati(query: str, risultati: list[dict]) -> str:
+    from html import escape
+
+    voci = "".join(
+        f'<li><a href="{escape(r["url"])}">{escape(r["titolo"])}</a>'
+        f'<small>{escape(urlparse(r["url"]).hostname or "")}</small><p>{escape(r["testo"])}</p></li>'
+        for r in risultati
+    ) or "<p>Nessun risultato: prova con altre parole.</p>"
+    return (
+        "<!DOCTYPE html><html lang=it><head><meta charset=utf-8>"
+        "<style>body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:14px 16px;color:#1f1f1f;background:#fff}"
+        "h1{font-size:15px;color:#666;font-weight:500;margin:0 0 12px}ol{list-style:none;padding:0;margin:0}"
+        "li{margin:0 0 18px}a{color:#1a56db;font-size:16px;text-decoration:none}a:hover{text-decoration:underline}"
+        "small{display:block;color:#188038;margin:2px 0}p{margin:0;color:#444}</style></head><body>"
+        f"<h1>Risultati per «{escape(query)}»</h1><ol>{voci}</ol></body></html>"
+    )
+
+
+@app.get("/api/code/pagina")
+async def api_code_pagina(request: Request, url: str = "", q: str = ""):
+    """Browser del pannello di Jack Code: la pagina scaricata dal server e ripulita,
+    oppure (con q) una pagina di risultati di ricerca."""
+    if not _require_user(request):
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if q.strip():
+        from . import search
+
+        risultati = await asyncio.to_thread(search.risultati_per_browser, q.strip()[:300])
+        return {"url": "", "ricerca": q.strip(), "html": _pagina_risultati(q.strip(), risultati)}
+    try:
+        finale, html = await webpage.pagina_per_browser(url.strip())
+    except webpage.LetturaLinkError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except httpx.HTTPError:
+        return JSONResponse({"error": "Il sito non risponde: riprova o aprilo con ↗."}, status_code=502)
+    return {"url": finale, "html": html}
+
+
 @app.get("/api/code/attivita")
 def api_code_attivita(request: Request):
     user = _require_user(request)
@@ -664,24 +705,37 @@ def api_pc_collegamento(request: Request):
         **collegamento_pc.stato(user),
         "sviluppatore": auth.get_current_role(request) == "sviluppatore",
         "pc_qui": locale,
-        "agente": {**collegamento_pc.stato_agente, "configurato": bool(collegamento_pc.config_agente())} if locale else None,
+        "agente": collegamento_pc.stato_agente() if locale else None,
     }
 
 
-@app.post("/api/pc/codice")
-def api_pc_codice(request: Request):
-    """Codice da inserire nel PC per farlo comandare da Jack Code (solo sviluppatori)."""
-    user = _require_user(request)
-    if not user:
-        return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if auth.get_current_role(request) != "sviluppatore":
+@app.post("/api/pc/accedi-agente")
+async def api_pc_accedi_agente(request: Request):
+    """Il PC entra con l'account Jack (nome e password scritti dall'utente sul PC, una volta)
+    e riceve il codice segreto del collegamento, che resta salvato solo sul PC."""
+    body = await _corpo_json(request)
+    username = str(body.get("username") or "").strip()
+    password = str(body.get("password") or "")
+    ip = _indirizzo_client(request)
+    attesa = auth.secondi_di_blocco(ip, username)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+    try:
+        ruolo = await run_in_threadpool(auth.verifica_login, username, password)
+    except auth.LoginError as exc:
+        auth.registra_fallimento(ip, username)
+        return JSONResponse({"error": str(exc)}, status_code=401)
+    auth.azzera_fallimenti(ip, username)
+    if ruolo != "sviluppatore":
         return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
-    return {"codice": collegamento_pc.nuovo_codice(user), "server": config.SITE_URL}
+    return {"codice": collegamento_pc.nuovo_codice(username)}
 
 
 @app.post("/api/pc/collega-a-server")
 async def api_pc_collega_a_server(request: Request):
-    """Dalla finestra di Jack sul PC: collega QUESTO PC a un server di Jack (Render o mini PC)."""
+    """Dalla finestra di Jack sul PC: collega QUESTO PC al tuo account Jack online (Render o
+    mini PC), con nome e password una volta sola. Poi resta collegato da solo, anche a
+    finestra chiusa e dopo un riavvio."""
     user = _require_user(request)
     ok, motivo = _pc_disponibile(request, user)
     if not ok:
@@ -689,13 +743,19 @@ async def api_pc_collega_a_server(request: Request):
     body = await _corpo_json(request)
     if body.get("scollega"):
         collegamento_pc.togli_config_agente()
-        collegamento_pc.avvia_agente()
+        await run_in_threadpool(collegamento_pc.imposta_avvio_automatico, False)
         return {"ok": True}
     server = str(body.get("server") or "").strip().rstrip("/")
-    codice = str(body.get("codice") or "").strip()
-    if not server.startswith(("https://", "http://")) or not codice.startswith("jack-"):
-        return JSONResponse({"error": "Servono l'indirizzo del server (https://...) e il codice che inizia con jack-."}, status_code=400)
-    collegamento_pc.salva_config_agente(server, codice)
+    username = str(body.get("username") or "").strip()
+    password = str(body.get("password") or "")
+    if not server.startswith(("https://", "http://")) or not username or not password:
+        return JSONResponse({"error": "Servono l'indirizzo di Jack online, il tuo nome utente e la password."}, status_code=400)
+    try:
+        codice = await collegamento_pc.chiedi_codice(server, username, password)
+    except (ValueError, httpx.HTTPError) as exc:
+        return JSONResponse({"error": f"Collegamento non riuscito: {exc}"}, status_code=400)
+    collegamento_pc.salva_config_agente(server, codice, username)
+    await run_in_threadpool(collegamento_pc.imposta_avvio_automatico, True)
     collegamento_pc.avvia_agente()
     return {"ok": True}
 

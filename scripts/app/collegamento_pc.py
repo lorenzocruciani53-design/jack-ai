@@ -15,8 +15,11 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import secrets
 import socket
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -119,10 +122,16 @@ async def esegui(utente: str, nome: str, argomenti: dict, cartelle_scelte: list 
 
 
 # ------------------------------------------------------------------ lato PC
+#
+# Il collegamento lo tiene un piccolo programma a parte (python -m app.agente_pc), non la
+# finestra di Jack: cosi' resta attivo anche a finestra chiusa e parte da solo con Windows.
+# Ne gira uno solo per volta (vedi agente_pc.py). Lo stato lo scrive su file, e la finestra
+# di Jack lo legge da li'.
 
 _FILE_CONFIG = Path(config.DATI_LOCALI_DIR) / "collegamento_pc.json"
-_compito: asyncio.Task | None = None
-stato_agente = {"attivo": False, "server": "", "errore": ""}
+_FILE_STATO = Path(config.DATI_LOCALI_DIR) / "collegamento_pc_stato.json"
+RADICE = Path(__file__).resolve().parent.parent
+NOME_AVVIO = "Jack - collegamento PC.lnk"
 
 
 def config_agente() -> dict | None:
@@ -132,9 +141,9 @@ def config_agente() -> dict | None:
         return None
 
 
-def salva_config_agente(server: str, codice: str) -> None:
+def salva_config_agente(server: str, codice: str, utente: str = "") -> None:
     _FILE_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    _FILE_CONFIG.write_text(json.dumps({"server": server.rstrip("/"), "codice": codice}), encoding="utf-8")
+    _FILE_CONFIG.write_text(json.dumps({"server": server.rstrip("/"), "codice": codice, "utente": utente}), encoding="utf-8")
 
 
 def togli_config_agente() -> None:
@@ -142,6 +151,47 @@ def togli_config_agente() -> None:
         _FILE_CONFIG.unlink()
     except OSError:
         pass
+    _scrivi_stato(attivo=False, errore="")
+
+
+def _scrivi_stato(**valori) -> None:
+    try:
+        _FILE_STATO.parent.mkdir(parents=True, exist_ok=True)
+        _FILE_STATO.write_text(json.dumps({**valori, "quando": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def stato_agente() -> dict:
+    cfg = config_agente() or {}
+    try:
+        st = json.loads(_FILE_STATO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        st = {}
+    return {
+        "configurato": bool(cfg),
+        "utente": cfg.get("utente", ""),
+        "server": cfg.get("server", ""),
+        "attivo": bool(cfg) and bool(st.get("attivo")),
+        "errore": st.get("errore", "") if cfg else "",
+        "avvio_automatico": avvio_automatico_presente(),
+    }
+
+
+async def chiedi_codice(server: str, utente: str, password: str) -> str:
+    """Entra con l'account Jack online e si fa dare il codice del PC (resta solo sul PC)."""
+    import httpx
+
+    async with httpx.AsyncClient(timeout=90) as client:  # Render gratis puo' metterci a svegliarsi
+        r = await client.post(server.rstrip("/") + "/api/pc/accedi-agente",
+                              json={"username": utente, "password": password, "nome_pc": socket.gethostname()})
+    try:
+        dati = r.json()
+    except ValueError:
+        dati = {}
+    if r.status_code >= 400 or not dati.get("codice"):
+        raise ValueError(dati.get("error") or f"Il server ha risposto {r.status_code}.")
+    return dati["codice"]
 
 
 def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[str, str]:
@@ -155,35 +205,99 @@ def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[s
 
 
 async def agente() -> None:
-    """Resta collegato al server e esegue i comandi che arrivano. Si ricollega da solo."""
+    """Resta collegato al server e esegue i comandi che arrivano. Si ricollega da solo;
+    se il collegamento viene tolto dalla finestra di Jack, si ferma e aspetta."""
     import websockets
 
     attesa = 2
     while True:
         cfg = config_agente()
         if not cfg:
-            stato_agente.update(attivo=False, errore="")
-            return
+            await asyncio.sleep(10)
+            continue
         url = cfg["server"].replace("https://", "wss://").replace("http://", "ws://") + "/ws/pc-agente"
-        stato_agente["server"] = cfg["server"]
         try:
             async with websockets.connect(url, additional_headers={"X-Codice-Pc": cfg["codice"], "X-Nome-Pc": socket.gethostname()},
-                                          ping_interval=25, max_size=20 * 1024 * 1024) as ws:
-                stato_agente.update(attivo=True, errore="")
+                                          ping_interval=25, open_timeout=90, max_size=20 * 1024 * 1024) as ws:
+                _scrivi_stato(attivo=True, errore="")
                 attesa = 2
-                async for grezzo in ws:
-                    msg = json.loads(grezzo)
-                    testo, riga = await asyncio.to_thread(_esegui_locale, msg.get("nome", ""), msg.get("argomenti") or {}, msg.get("cartelle") or [])
-                    await ws.send(json.dumps({"id": msg.get("id"), "testo": testo[:200_000], "riga": riga}))
-        except Exception as exc:  # rete assente, server che dorme, codice sbagliato...
-            stato_agente.update(attivo=False, errore=str(exc)[:200])
+
+                async def controlla_config():
+                    while config_agente() == cfg:
+                        await asyncio.sleep(5)
+                    await ws.close()
+
+                guardia = asyncio.create_task(controlla_config())
+                try:
+                    async for grezzo in ws:
+                        msg = json.loads(grezzo)
+                        testo, riga = await asyncio.to_thread(_esegui_locale, msg.get("nome", ""), msg.get("argomenti") or {}, msg.get("cartelle") or [])
+                        await ws.send(json.dumps({"id": msg.get("id"), "testo": testo[:200_000], "riga": riga}))
+                finally:
+                    guardia.cancel()
+        except Exception as exc:  # rete assente, server che dorme, codice non piu' valido...
+            testo = str(exc)
+            if "4401" in testo or "403" in testo:
+                testo = "Accesso non valido: ricollega il PC con il tuo account."
+            _scrivi_stato(attivo=False, errore=testo[:200])
+        else:
+            _scrivi_stato(attivo=False, errore="")
         await asyncio.sleep(attesa)
         attesa = min(attesa * 2, 60)
 
 
+def _pythonw() -> str:
+    eseguibile = Path(sys.executable)
+    senza_finestra = eseguibile.with_name("pythonw.exe")
+    return str(senza_finestra if senza_finestra.exists() else eseguibile)
+
+
 def avvia_agente() -> None:
-    global _compito
-    if _compito and not _compito.done():
-        _compito.cancel()
-    if config_agente():
-        _compito = asyncio.get_running_loop().create_task(agente())
+    """Fa partire il programma del collegamento, se non e' gia' acceso (ne gira uno solo)."""
+    if not config_agente():
+        return
+    opzioni: dict = {}
+    if os.name == "nt":
+        opzioni["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
+    else:
+        opzioni["start_new_session"] = True
+    try:
+        subprocess.Popen([_pythonw(), "-m", "app.agente_pc"], cwd=RADICE, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **opzioni)
+    except OSError:
+        pass
+
+
+def _cartella_esecuzione_automatica() -> Path | None:
+    appdata = os.environ.get("APPDATA")
+    if os.name != "nt" or not appdata:
+        return None
+    return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+
+
+def avvio_automatico_presente() -> bool:
+    cartella = _cartella_esecuzione_automatica()
+    return bool(cartella and (cartella / NOME_AVVIO).exists())
+
+
+def imposta_avvio_automatico(attivo: bool) -> None:
+    """Collegamento in Esecuzione automatica di Windows: il PC si ricollega a ogni accensione."""
+    cartella = _cartella_esecuzione_automatica()
+    if not cartella:
+        return
+    file = cartella / NOME_AVVIO
+    if not attivo:
+        try:
+            file.unlink()
+        except OSError:
+            pass
+        return
+    def q(t: str) -> str:
+        return t.replace("'", "''")
+    script = (
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('" + q(str(file)) + "');"
+        "$s.TargetPath='" + q(_pythonw()) + "';$s.Arguments='-m app.agente_pc';"
+        "$s.WorkingDirectory='" + q(str(RADICE)) + "';$s.WindowStyle=7;$s.Save()"
+    )
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                   capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)

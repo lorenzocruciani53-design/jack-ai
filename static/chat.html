@@ -203,9 +203,10 @@
     </div>
     <section class="pc-vista" data-vista="pc"></section>
     <section class="pc-vista" data-vista="browser" hidden>
-      <form class="pc-barra-url"><input type="text" id="pc-url" placeholder="Indirizzo o ricerca" autocomplete="off" /><button type="submit" class="pc-btn">Vai</button><a id="pc-url-esterno" class="pc-btn" target="_blank" rel="noopener noreferrer" title="Apri in una nuova scheda">↗</a></form>
-      <iframe id="pc-iframe" title="Browser di Jack Code" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe>
-      <p class="pc-nota">Alcuni siti (Google, banche, social) non si lasciano aprire qui dentro: usa ↗ per aprirli in una scheda.</p>
+      <form class="pc-barra-url"><button type="button" id="pc-indietro" class="pc-btn" title="Indietro" aria-label="Indietro">←</button><input type="text" id="pc-url" placeholder="Indirizzo o ricerca" autocomplete="off" enterkeyhint="go" /><button type="submit" class="pc-btn">Vai</button><a id="pc-url-esterno" class="pc-btn" target="_blank" rel="noopener noreferrer" title="Apri il sito vero in una nuova scheda">↗</a></form>
+      <div class="pc-caricamento" id="pc-caricamento" hidden></div>
+      <iframe id="pc-iframe" title="Browser di Jack Code" sandbox="allow-same-origin"></iframe>
+      <p class="pc-nota">Le pagine si vedono senza animazioni e senza accessi. Per entrare in un sito o usare le sue funzioni aprilo con ↗.</p>
     </section>
     <section class="pc-vista" data-vista="attivita" hidden></section>
   </aside>

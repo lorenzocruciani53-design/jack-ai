@@ -8,6 +8,7 @@ import asyncio
 import contextvars
 import json
 import re
+import time
 
 from urllib.parse import urlparse
 
@@ -873,8 +874,16 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
             "Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova.",
             puo_cambiare_modello=True,
         )
+    if status == 402:
+        return AIRouterError(
+            "Il credito gratuito di OpenRouter è finito e gli altri servizi AI non hanno risposto: riprova tra poco.",
+            puo_cambiare_servizio=True,
+        )
     if status in (401, 403):
-        return AIRouterError("La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala.")
+        return AIRouterError(
+            "La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala.",
+            puo_cambiare_servizio=True,
+        )
     if status >= 500:
         return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.", puo_cambiare_modello=True)
     # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza.
@@ -973,29 +982,44 @@ def _modello_ragionevole(
     return (grandi or pool)[0]
 
 
+# Quando OpenRouter ha finito il gratuito (o la chiave non va) lo si salta per un po':
+# niente tentativi inutili, si passa subito agli altri servizi e la risposta arriva prima.
+PAUSA_OPENROUTER = 30 * 60
+_openrouter_fermo_fino = 0.0
+
+
+def openrouter_in_pausa() -> bool:
+    return time.monotonic() < _openrouter_fermo_fino
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
-    """Come _chiama_openrouter, ma se OpenRouter ha esaurito il limite GIORNALIERO gratuito
-    (non un sovraccarico temporaneo, quello lo gestisce già _chiama_openrouter da solo),
-    prova in automatico gli altri servizi AI gratuiti configurati (Groq, NVIDIA NIM, Google
-    Gemini, Cloudflare Workers AI - vedi provider_ai.py), cosi' Jack continua a rispondere
-    invece di fermarsi. Niente streaming "a pezzi" su questi: arriva la risposta intera."""
-    try:
-        return await _chiama_openrouter(messages, model, tools)
-    except AIRouterError as esaurito:
-        if not esaurito.puo_cambiare_servizio:
-            raise
-        categoria = _categoria_per_modello(model)
-        for provider in provider_ai.provider_configurati():
-            if provider.id == "openrouter":
-                continue
-            modelli = await provider_ai.modelli_disponibili(provider)
-            scelto = _modello_ragionevole(modelli, categoria=categoria)
-            if not scelto:
-                continue
+    """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
+    non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
+    configurati (Groq, NVIDIA NIM, Google Gemini, Cloudflare Workers AI - vedi provider_ai.py),
+    cosi' Jack continua a rispondere invece di fermarsi. Su questi niente streaming "a pezzi":
+    arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza."""
+    global _openrouter_fermo_fino
+    errore: AIRouterError | None = None
+    if config.OPENROUTER_API_KEY and not openrouter_in_pausa():
+        try:
+            return await _chiama_openrouter(messages, model, tools)
+        except AIRouterError as exc:
+            errore = exc
+            if exc.puo_cambiare_servizio:
+                _openrouter_fermo_fino = time.monotonic() + PAUSA_OPENROUTER
+            _evento("reset")
+    altri = [p for p in provider_ai.provider_configurati() if p.id != "openrouter"]
+    categoria = _categoria_per_modello(model)
+    for provider in altri:
+        modelli = await provider_ai.modelli_disponibili(provider)
+        scelto = _modello_ragionevole(modelli, categoria=categoria)
+        if not scelto:
+            continue
+        for con_strumenti in ((tools, None) if tools else (None,)):
             try:
                 # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
                 # passare in fretta al successivo configurato che aspettare fino a 120s.
-                risultato = await provider_ai.chiama(provider, messages, scelto, tools, timeout=30)
+                risultato = await provider_ai.chiama(provider, messages, scelto, con_strumenti, timeout=40)
             except Exception:
                 continue
             if _EVENTI.get():
@@ -1004,7 +1028,13 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                     _evento("testo", testo)
                     _evento("reset")
             return risultato
-        raise esaurito
+    if errore:
+        raise errore
+    raise AIRouterError(
+        "Nessun servizio AI risponde in questo momento: riprova tra poco."
+        if altri or config.OPENROUTER_API_KEY else
+        "Nessun servizio AI configurato: serve almeno una chiave (OpenRouter, Groq, Gemini...)."
+    )
 
 
 NUM_CONSIGLIO_MODELLI = 4  # quante bozze indipendenti raccogliere (in parallelo) prima della sintesi
@@ -1023,6 +1053,8 @@ async def consiglio_di_modelli(messages: list[dict], categoria: str = provider_a
     OpenRouter resta pertinente invece di essere un modello generico a caso."""
     candidati: list[tuple[provider_ai.Provider, str]] = []
     for provider in provider_ai.provider_configurati():
+        if provider.id == "openrouter" and openrouter_in_pausa():
+            continue
         modelli = await provider_ai.modelli_disponibili(provider)
         scelto = _modello_ragionevole(modelli, preferisci_piccolo=(provider.id != "openrouter"), categoria=categoria)
         if scelto:
