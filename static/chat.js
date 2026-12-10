@@ -1562,8 +1562,10 @@ async function inviaMessaggio(testo, files, troncaDa) {
   const posizioneUtente = riscrittura ? troncaDa : numMessaggi;
   // Anteprima locale immediata (prima ancora che il server risponda e lo salvi per davvero):
   // usa l'URL temporaneo dei file scelti, cosi' si vedono subito le foto/video veri invece
-  // di un testo "📎 nomefile".
-  const marker = lista.map((f) => `![${f.name}](${URL.createObjectURL(f)})`).join(" ");
+  // di un testo "📎 nomefile". I blob URL vengono revocati nel finally: se non lo facciamo
+  // ogni invio con allegati lascia byte dentro al browser (memory leak).
+  const blobTemporanei = lista.map((f) => URL.createObjectURL(f));
+  const marker = lista.map((f, i) => `![${f.name}](${blobTemporanei[i]})`).join(" ");
   aggiungiMessaggio(
     "user",
     lista.length ? `${marker}${testo ? " " + testo : ""}` : testo,
@@ -1707,6 +1709,9 @@ async function inviaMessaggio(testo, files, troncaDa) {
     fermaRisposta = null;
     inviandoOra = false;
     impostaInvioOccupato(false);
+    // Rilascio i blob URL dell'anteprima locale: a questo punto il messaggio e'
+    // stato o salvato dal server (quindi mostrato con /media/<id>) o rimosso.
+    for (const u of blobTemporanei) URL.revokeObjectURL(u);
     // Rimette il cursore sulla casella di testo solo se chi scrive stava già seguendo
     // il fondo della chat: altrimenti, se ha scorso su per rileggere un messaggio
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.

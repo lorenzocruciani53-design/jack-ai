@@ -1,8 +1,12 @@
-const CACHE = "jack-v2";
+// Cambiare questo nome appena si modifica l'ASSET_SHELL: il service worker
+// elimina le cache con nome diverso in "activate", garantendo che un browser
+// offline carichi gli asset nuovi al primo giro online successivo.
+const CACHE = "jack-v3";
 const ASSET_SHELL = [
   "/static/style.css",
   "/static/chat.js",
   "/static/aspetto.js",
+  "/static/impostazioni.js",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
 ];
@@ -22,11 +26,14 @@ self.addEventListener("activate", (event) => {
 });
 
 // Rete prima di tutto (le pagine/API sono dinamiche); se offline, usa la cache
-// solo per gli asset statici dell'app shell.
+// solo per gli asset statici dell'app shell. ignoreSearch=true: per far trovare
+// "/static/chat.js" anche quando il browser lo chiede con "?v=..." di cache-busting.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(() =>
+      caches.match(event.request, { ignoreSearch: true }).then((r) => r || Response.error())
+    )
   );
 });
 
