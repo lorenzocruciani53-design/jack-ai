@@ -8,6 +8,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from . import config, pc, persistenza_locale
 
@@ -32,7 +33,9 @@ PREDEFINITE: dict = {
 }
 STILI = ("breve", "equilibrato", "dettagliato")
 # Devono esistere in static/icons/app/ (le crea scripts/crea_icone_app.py).
-ICONE_APP = ("atomo", "aurora", "notte", "tramonto", "oceano", "scintilla", "pianeta", "voce", "natura", "prisma")
+# Le icone sono quelle generate da scripts/crea_icone_app.py: valida se il file esiste.
+_CARTELLA_ICONE = Path(__file__).resolve().parent.parent / "static" / "icons" / "app"
+ICONE_APP = tuple(sorted(f.name[:-8] for f in _CARTELLA_ICONE.glob("*-192.png"))) or ("atomo",)
 MAX_ISTRUZIONI = 1500
 MAX_NOME = 80
 MAX_NOME_PREFERITO = 40

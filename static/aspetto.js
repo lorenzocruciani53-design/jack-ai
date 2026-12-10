@@ -4,17 +4,23 @@
 
 const CHIAVE_ASPETTO = "jack_aspetto";
 
+// stile "gemini" (nome interno storico) = "arioso": niente bolla attorno alle risposte,
+// tipografia piu' grande e gradiente sugli accenti. "classico" = bolle per tutti.
 const TEMI_PRESET = {
-  // "gemini" e' il nuovo tema predefinito: fondi quasi bianchi (o grigio molto scuro in
-  // modalita' scura), accento blu Google, piu' un gradiente blu->viola->rosa usato sui
-  // pulsanti chiave e sul saluto. Le bolle dei messaggi scompaiono: il testo appare
-  // direttamente sul fondo con spaziatura e tipografia piu' grande.
-  gemini: { nome: "Gemini", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
-  "gemini-scuro": { nome: "Gemini scuro", sfondo: "#1a1b1e", accento: "#89a6ff", stile: "gemini" },
-  caldo: { nome: "Caldo", sfondo: "#f7f4ee", accento: "#c2683d" },
-  scuro: { nome: "Scuro", sfondo: "#1e1c17", accento: "#d98a5e" },
-  chiaro: { nome: "Chiaro neutro", sfondo: "#f5f6f8", accento: "#3b6fd6" },
-  natura: { nome: "Natura", sfondo: "#f3f6ef", accento: "#4f7a52" },
+  gemini: { nome: "Aurora", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
+  "gemini-scuro": { nome: "Notte", sfondo: "#1a1b1e", accento: "#89a6ff", stile: "gemini" },
+  inchiostro: { nome: "Inchiostro", sfondo: "#000000", accento: "#8ab4ff", stile: "gemini" },
+  grafite: { nome: "Grafite", sfondo: "#202124", accento: "#a8c7fa", stile: "gemini" },
+  mezzanotte: { nome: "Mezzanotte", sfondo: "#0f1623", accento: "#5aa9ff", stile: "gemini" },
+  smeraldo: { nome: "Smeraldo", sfondo: "#0f1a16", accento: "#3ecf8e", stile: "gemini" },
+  lavanda: { nome: "Lavanda", sfondo: "#f6f4fb", accento: "#7c5cd6", stile: "gemini" },
+  oceano: { nome: "Oceano", sfondo: "#f1f6f9", accento: "#0f7c9c", stile: "gemini" },
+  caldo: { nome: "Terracotta", sfondo: "#f7f4ee", accento: "#c2683d" },
+  scuro: { nome: "Brace", sfondo: "#1e1c17", accento: "#d98a5e" },
+  sabbia: { nome: "Sabbia", sfondo: "#f8f3ea", accento: "#b07a2a" },
+  rosa: { nome: "Cipria", sfondo: "#fbf3f3", accento: "#c2577a" },
+  chiaro: { nome: "Nuvola", sfondo: "#f5f6f8", accento: "#3b6fd6" },
+  natura: { nome: "Bosco", sfondo: "#f3f6ef", accento: "#4f7a52" },
 };
 
 const PREDEFINITI = {
@@ -26,7 +32,7 @@ const PREDEFINITI = {
   dimensione: 15.5,
   densita: "comoda",
   forma: "arrotondate",
-  fontRisposte: "uguale", // "uguale" = come il carattere dell'interfaccia
+  fontRisposte: "elegante", // "uguale" = come il carattere dell'interfaccia
   larghezza: "media",
   animazioni: true,
 };
@@ -104,6 +110,19 @@ function derivaPalette(accento, sfondo) {
   };
 }
 
+// Dispositivo vecchio o lento: pochi core, poca memoria, o "riduci movimento" attivo.
+const DISPOSITIVO_LEGGERO = (() => {
+  try {
+    const core = navigator.hardwareConcurrency || 8;
+    const memoria = navigator.deviceMemory || 8;
+    const ridotto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return ridotto || core <= 4 || memoria <= 3;
+  } catch {
+    return false;
+  }
+})();
+window.JACK_DISPOSITIVO_LEGGERO = DISPOSITIVO_LEGGERO;
+
 // --- Caricamento / salvataggio ---
 
 const RE_HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -164,7 +183,9 @@ function applicaAspetto(impostazioni) {
   const fontRisposte = FONT_STACK[impostazioni.fontRisposte];
   radice.setProperty("--font-risposte", fontRisposte || "var(--font-corpo)");
   radice.setProperty("--larghezza-chat", LARGHEZZE[impostazioni.larghezza] || LARGHEZZE.media);
-  document.documentElement.dataset.animazioni = impostazioni.animazioni === false ? "off" : "on";
+  // Animazioni decise dal dispositivo, non dall'utente: piene sui telefoni recenti,
+  // ridotte su quelli vecchi o lenti (e per chi ha chiesto meno movimento al sistema).
+  document.documentElement.dataset.animazioni = DISPOSITIVO_LEGGERO ? "off" : "on";
 
   const d = DENSITA_VALORI[impostazioni.densita] || DENSITA_VALORI.comoda;
   radice.setProperty("--spazio-righe", d.righe);
@@ -195,7 +216,7 @@ window.addEventListener("storage", (e) => {
 // La scelta vive nelle preferenze dell'account; qui se ne tiene una copia per mostrarla
 // subito, prima che arrivi la risposta del server.
 const CHIAVE_ICONA = "jack_icona_app";
-const ICONE_VALIDE = /^[a-z]{3,20}$/;
+const ICONE_VALIDE = /^[a-z]{3,30}$/;
 
 function applicaIconaApp(id) {
   const scelta = ICONE_VALIDE.test(id || "") ? id : "atomo";
@@ -205,6 +226,8 @@ function applicaIconaApp(id) {
   const home = predefinita ? "/static/icons/jack-apple-180.png" : `/static/icons/app/${scelta}-180.png`;
   document.querySelectorAll('link[rel="icon"]').forEach((l) => { if (!l.href.includes(favicon)) l.href = favicon; });
   document.querySelectorAll('link[rel="apple-touch-icon"]').forEach((l) => { if (!l.href.includes(home)) l.href = home; });
+  // App Android: l'icona sulla schermata Home cambia quando esci dall'app.
+  try { window.Capacitor?.Plugins?.IconaApp?.imposta({ id: scelta }); } catch { /* app vecchia senza plugin */ }
 }
 window.applicaIconaApp = applicaIconaApp;
 

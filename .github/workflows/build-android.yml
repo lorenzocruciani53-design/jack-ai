@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "mobile/**"
+      - "static/icons/app/**"
       - ".github/workflows/build-android.yml"
   workflow_dispatch: {}
 
@@ -40,6 +41,11 @@ jobs:
       - name: Sincronizza
         working-directory: mobile
         run: npx cap sync android
+
+      - name: Icone di Jack e cambio icona dalle Impostazioni
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 mobile/prepara_android.py
 
       - name: Compila APK
         working-directory: mobile/android

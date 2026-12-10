@@ -426,14 +426,50 @@
 
   const FONT = [["moderno", "Moderno"], ["elegante", "Elegante"], ["leggibile", "Molto leggibile"], ["monospazio", "Monospazio"]];
 
+  // Colori pronti al posto del selettore di sistema (diverso e scomodo su ogni telefono).
+  const ACCENTI = ["#4285F4", "#3b6fd6", "#5aa9ff", "#0f7c9c", "#10a37f", "#3ecf8e", "#4f7a52", "#b07a2a",
+    "#c2683d", "#e2574c", "#c2577a", "#d946ef", "#7c5cd6", "#9b6dff", "#64748b", "#111111"];
+  const SFONDI = ["#000000", "#0f1623", "#1a1b1e", "#202124", "#1e1c17", "#0f1a16",
+    "#ffffff", "#fbfbfe", "#f5f6f8", "#f7f4ee", "#f8f3ea", "#f3f6ef", "#f1f6f9", "#f6f4fb", "#fbf3f3", "#eef0f3"];
+
+  const hsl = (tono, sat, luce) => {
+    sat /= 100; luce /= 100;
+    const k = (n) => (n + tono / 30) % 12;
+    const a = sat * Math.min(luce, 1 - luce);
+    const f = (n) => luce - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return "#" + [f(0), f(8), f(4)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+  };
+
+  // Tavolozza: tondini toccabili + una barra per una sfumatura qualsiasi.
+  function tavolozza(chiave, colori, barra) {
+    const tondi = colori.map((c) => h("button", {
+      type: "button", class: "imp-tondo", style: `--c:${c}`, dataset: { c }, "aria-label": "Colore " + c,
+      onclick: () => scegli(c),
+    }));
+    const cursore = h("input", { type: "range", class: "imp-range imp-range-colore " + barra.classe, min: 0, max: barra.max, step: 1, value: 0, "aria-label": barra.etichetta });
+    cursore.addEventListener("input", () => scegli(barra.colore(Number(cursore.value)), true));
+    function scegli(c, daBarra) {
+      aspetto[chiave] = c;
+      aspetto.preset = "";
+      aggiornaAspetto();
+      if (!daBarra) sincronizzaAspetto(); else segna();
+    }
+    const segna = () => {
+      for (const t of tondi) t.classList.toggle("selezionato", t.dataset.c.toLowerCase() === String(aspetto[chiave]).toLowerCase());
+    };
+    const el = h("div", { class: "imp-tavolozza" }, h("div", { class: "imp-tondi" }, tondi),
+      h("div", { class: "imp-barra-colore" }, h("span", { class: "imp-barra-etichetta" }, barra.etichetta), cursore));
+    el.segna = segna;
+    return el;
+  }
+
   function sezioneAspetto(el, viva) {
     const schede = Object.entries(TEMI_PRESET).map(([chiave, tema]) => {
       const scuro = luminanza(tema.sfondo) < 0.5;
       const anteprima = h("span", { class: "imp-tema-anteprima", style: `background:${tema.sfondo}` },
         h("span", { class: "imp-tema-bolla", style: `background:${tema.accento}` }),
         h("span", { class: "imp-tema-riga", style: `background:${scuro ? "rgba(255,255,255,.22)" : "rgba(0,0,0,.12)"}` }),
-        h("span", { class: "imp-tema-riga corta", style: `background:${scuro ? "rgba(255,255,255,.14)" : "rgba(0,0,0,.08)"}` }),
-        tema.stile === "gemini" && h("span", { class: "imp-tema-gradiente" }));
+        h("span", { class: "imp-tema-riga corta", style: `background:${scuro ? "rgba(255,255,255,.14)" : "rgba(0,0,0,.08)"}` }));
       return h("button", {
         type: "button", class: "imp-tema", dataset: { tema: chiave }, "aria-label": "Tema " + tema.nome,
         onclick: () => {
@@ -447,18 +483,12 @@
       }, anteprima, h("span", { class: "imp-tema-nome" }, tema.nome), h("span", { class: "imp-tema-spunta", html: IC.spunta }));
     });
 
-    const colore = (chiave) => {
-      const input = h("input", { type: "color", class: "imp-colore", value: aspetto[chiave] });
-      input.addEventListener("input", () => {
-        aspetto[chiave] = input.value;
-        aspetto.preset = "";
-        aggiornaAspetto();
-        for (const s of schede) s.classList.remove("selezionato");
-      });
-      return input;
-    };
-    const coloreAccento = colore("accento");
-    const coloreSfondo = colore("sfondo");
+    const accenti = tavolozza("accento", ACCENTI, {
+      etichetta: "Sfumatura", classe: "arcobaleno", max: 359, colore: (v) => hsl(v, 72, 52),
+    });
+    const sfondi = tavolozza("sfondo", SFONDI, {
+      etichetta: "Luminosità", classe: "luminosita", max: 100, colore: (v) => hsl(225, 12, v),
+    });
 
     const valoreDim = h("span", { class: "imp-valore" });
     const dimensione = h("input", { type: "range", class: "imp-range", min: 13, max: 19, step: 0.5, value: aspetto.dimensione, "aria-label": "Dimensione del testo" });
@@ -468,49 +498,52 @@
       mostraDim();
       aggiornaAspetto();
     });
+    const ripristinaDim = h("button", {
+      type: "button", class: "imp-link", onclick: () => {
+        aspetto.dimensione = PREDEFINITI.dimensione;
+        aggiornaAspetto();
+        sincronizzaAspetto();
+      },
+    }, "Ripristina");
 
     const scelta = (chiave) => (v) => { aspetto[chiave] = v; aggiornaAspetto(); sincronizzaAspetto(); };
     const larghezza = ui.segmenti([["stretta", "Stretta"], ["media", "Media"], ["ampia", "Ampia"], ["piena", "Piena"]], aspetto.larghezza, scelta("larghezza"), "Larghezza della chat");
     const densita = ui.segmenti([["compatta", "Compatta"], ["comoda", "Comoda"], ["ampia", "Ampia"]], aspetto.densita, scelta("densita"), "Spaziatura");
-    const forma = ui.segmenti([["arrotondate", "Arrotondate"], ["squadrate", "Squadrate"]], aspetto.forma, scelta("forma"), "Forma delle bolle");
-    const descrForma = h("span", { class: "imp-riga-descr" });
+    const forma = ui.segmenti([["arrotondate", "Arrotondati"], ["squadrate", "Squadrati"]], aspetto.forma, scelta("forma"), "Angoli dei messaggi");
     const font = ui.selettore(FONT, aspetto.font, scelta("font"), "Carattere dell'interfaccia");
     const fontRisposte = ui.selettore([["uguale", "Come l'interfaccia"], ...FONT], aspetto.fontRisposte, scelta("fontRisposte"), "Carattere delle risposte");
-    const animazioni = ui.interruttore("Animazioni", "Movimenti e transizioni. Spegnile se ti danno fastidio o su un dispositivo lento.",
-      aspetto.animazioni !== false, (v) => { aspetto.animazioni = v; aggiornaAspetto(); return true; });
+    const colonna = (titolo, descr, controllo) => h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo(titolo, descr), controllo);
 
     sincronizzaAspetto = () => {
       for (const s of schede) s.classList.toggle("selezionato", s.dataset.tema === aspetto.preset);
-      coloreAccento.value = aspetto.accento;
-      coloreSfondo.value = aspetto.sfondo;
+      accenti.segna();
+      sfondi.segna();
       dimensione.value = aspetto.dimensione;
       mostraDim();
+      ripristinaDim.hidden = aspetto.dimensione === PREDEFINITI.dimensione;
       larghezza.imposta(aspetto.larghezza);
       densita.imposta(aspetto.densita);
       forma.imposta(aspetto.forma);
-      const gemini = (aspetto.stile || "classico") === "gemini";
-      forma.disattiva(gemini);
-      descrForma.textContent = gemini ? "Nei temi Gemini le risposte non stanno in una bolla." : "Per i tuoi messaggi e le risposte.";
       font.value = aspetto.font;
       fontRisposte.value = aspetto.fontRisposte;
-      animazioni.imposta(aspetto.animazioni !== false);
     };
 
     el.append(
-      ui.gruppo("Tema", h("div", { class: "imp-temi" }, schede)),
-      gruppoIconaApp(viva),
+      ui.gruppo("Tema", { nota: "Ogni dispositivo può avere il suo tema." }, h("div", { class: "imp-temi" }, schede)),
       ui.gruppo("Colori personalizzati",
-        ui.riga("Colore principale", "Pulsanti, link e dettagli.", coloreAccento),
-        ui.riga("Sfondo", "Il testo si adatta da solo per restare leggibile.", coloreSfondo)),
+        colonna("Colore principale", "Pulsanti, link e dettagli.", accenti),
+        colonna("Sfondo", "Il testo cambia colore da solo per restare leggibile.", sfondi)),
+      rigaIconaApp(viva),
       ui.gruppo("Testo",
-        ui.riga("Dimensione", null, h("div", { class: "imp-range-box" }, dimensione, valoreDim)),
-        ui.riga("Carattere dell'interfaccia", null, font),
-        ui.riga("Carattere delle risposte", null, fontRisposte)),
+        h("div", { class: "imp-riga imp-riga-colonna" },
+          h("div", { class: "imp-riga-testa" }, ui.testo("Dimensione", "Quanto è grande il testo in tutta l'app."), ripristinaDim),
+          h("div", { class: "imp-range-box" }, h("span", { class: "imp-a-piccola" }, "A"), dimensione, h("span", { class: "imp-a-grande" }, "A"), valoreDim)),
+        ui.riga("Carattere dell'interfaccia", "Menu, pulsanti e i tuoi messaggi.", font),
+        ui.riga("Carattere delle risposte", "Il testo delle risposte di Jack.", fontRisposte)),
       ui.gruppo("Impaginazione",
-        h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo("Larghezza della chat"), larghezza),
-        h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo("Spaziatura"), densita),
-        h("div", { class: "imp-riga imp-riga-colonna" }, h("div", { class: "imp-riga-testo" }, h("span", { class: "imp-riga-titolo" }, "Forma delle bolle"), descrForma), forma),
-        animazioni),
+        colonna("Larghezza della chat", "Quanto si allargano i messaggi sugli schermi grandi. Sul telefono non cambia nulla.", larghezza),
+        colonna("Spaziatura", "Lo spazio tra un messaggio e l'altro.", densita),
+        colonna("Angoli dei messaggi", "La forma dei riquadri attorno ai messaggi.", forma)),
       h("div", { class: "imp-fondo" }, ui.bottone("Ripristina l'aspetto predefinito", () => {
         aspetto = { ...PREDEFINITI };
         aggiornaAspetto();
@@ -536,42 +569,64 @@
     return promessaIcone;
   }
 
-  function gruppoIconaApp(viva) {
-    const corpo = h("div");
-    const gruppo = ui.gruppo("Icona dell'app", {
-      nota: "Nella scheda del browser cambia subito. Su Windows al prossimo avvio di Jack. Sul telefono l'app installata si aggiorna da sola, oppure reinstallala per vederla subito.",
-    }, corpo);
-    conDati(corpo, viva, async () => {
-      const [icone, prefs] = await Promise.all([caricaIcone(), preferenze.carica()]);
-      return icone && prefs ? { icone, attuale: prefs.icona_app || "atomo" } : null;
-    }, ({ icone, attuale }) => {
+  // Riga con l'icona attuale: toccandola si apre la raccolta, si sceglie e si preme Applica.
+  function rigaIconaApp(viva) {
+    const anteprima = h("span", { class: "imp-icona-mini" });
+    const nome = h("span", { class: "imp-riga-descr" }, "Atomo");
+    let attuale = "atomo";
+    const mostra = async (id) => {
+      attuale = id;
+      const icone = await caricaIcone();
+      const ic = icone && (icone.find((i) => i.id === id) || icone[0]);
+      if (ic) { anteprima.innerHTML = ic.svg; nome.textContent = ic.nome; }
+    };
+    const riga = h("button", { type: "button", class: "imp-riga imp-riga-tocca imp-riga-icona", onclick: () => apriRaccolta() },
+      anteprima,
+      h("div", { class: "imp-riga-testo" }, h("span", { class: "imp-riga-titolo" }, "Cambia icona"), nome),
+      h("span", { class: "imp-freccia", html: IC.freccia }));
+    preferenze.carica().then((p) => { if (viva()) mostra((p && p.icona_app) || "atomo"); });
+
+    async function apriRaccolta() {
+      const icone = await caricaIcone();
+      if (!icone) { avviso("Non riesco a caricare le icone: riprova."); return; }
+      let scelta = attuale;
+      const applica = h("button", { type: "button", class: "imp-btn imp-btn-primario", disabled: true }, "Applica");
       const bottoni = icone.map((ic) => h("button", {
-        type: "button", class: "imp-icona-app", dataset: { icona: ic.id }, "aria-label": "Icona " + ic.nome,
-        onclick: async () => {
-          if (ic.id === corrente) return;
-          const prima = corrente;
-          segna(ic.id);
-          window.applicaIconaApp?.(ic.id);
-          if (!(await preferenze.salva({ icona_app: ic.id }))) {
-            segna(prima);
-            window.applicaIconaApp?.(prima);
-          }
-        },
-      }, h("span", { class: "icona-app", html: ic.svg }), h("span", { class: "imp-icona-app-nome" }, ic.nome),
-        h("span", { class: "imp-tema-spunta", html: IC.spunta })));
-      let corrente = attuale;
-      const segna = (id) => {
-        corrente = id;
-        for (const b of bottoni) {
-          const si = b.dataset.icona === id;
-          b.classList.toggle("selezionato", si);
-          b.setAttribute("aria-pressed", String(si));
-        }
+        type: "button", class: "imp-icona-app", dataset: { icona: ic.id }, "aria-label": ic.nome, title: ic.nome,
+        onclick: () => { scelta = ic.id; segna(); },
+      }, h("span", { class: "icona-app", html: ic.svg }), h("span", { class: "imp-tema-spunta", html: IC.spunta })));
+      const segna = () => {
+        for (const b of bottoni) b.classList.toggle("selezionato", b.dataset.icona === scelta);
+        applica.disabled = scelta === attuale;
       };
-      segna(attuale);
-      corpo.append(h("div", { class: "imp-icone-app" }, bottoni));
-    });
-    return gruppo;
+      const chiudi = () => foglio.remove();
+      const foglio = h("div", { class: "imp-foglio", role: "dialog", "aria-label": "Scegli l'icona dell'app" },
+        h("div", { class: "imp-foglio-pannello" },
+          h("div", { class: "imp-foglio-testa" },
+            h("strong", null, "Icona dell'app"),
+            h("button", { type: "button", class: "imp-foglio-x", "aria-label": "Chiudi", html: IC.chiudi, onclick: chiudi })),
+          h("p", { class: "imp-nota" }, "Scegli, premi Applica ed esci dall'app: la nuova icona compare sulla schermata Home."),
+          h("div", { class: "imp-icone-app" }, bottoni),
+          h("div", { class: "imp-foglio-piede" }, applica)));
+      foglio.addEventListener("click", (e) => { if (e.target === foglio) chiudi(); });
+      applica.addEventListener("click", async () => {
+        applica.disabled = true;
+        const prima = attuale;
+        window.applicaIconaApp?.(scelta);
+        if (await preferenze.salva({ icona_app: scelta })) {
+          mostra(scelta);
+          chiudi();
+          avviso("Icona applicata: esci dall'app per vederla sulla schermata Home.");
+        } else {
+          window.applicaIconaApp?.(prima);
+          applica.disabled = false;
+        }
+      });
+      segna();
+      document.body.append(foglio);
+    }
+
+    return ui.gruppo("Icona dell'app", riga);
   }
 
   // ---------------------------------------------------------------- Personalizzazione

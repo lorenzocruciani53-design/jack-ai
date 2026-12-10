@@ -143,6 +143,49 @@ ICONE: list[dict] = [
 ]
 
 
+# --- Collezione: 6 simboli x 8 sfondi, ferme (niente animazioni) ---------------------------
+
+def _simbolo(tipo: str, c: str) -> str:
+    if tipo == "atomo":
+        return atomo(c, classe="")
+    if tipo == "scintilla":
+        return f'<path d="{QUATTRO_PUNTE}" fill="{c}"/>'
+    if tipo == "anello":
+        return (f'<circle cx="50" cy="50" r="15" fill="{c}"/>'
+                f'<ellipse cx="50" cy="50" rx="31" ry="9" transform="rotate(-22 50 50)" fill="none" stroke="{c}" stroke-width="3.6"/>')
+    if tipo == "onde":
+        barre = zip((26, 38, 50, 62, 74), (18, 34, 46, 34, 18))
+        return "".join(f'<rect x="{x - 3.5}" y="{50 - h / 2}" width="7" height="{h}" rx="3.5" fill="{c}"/>' for x, h in barre)
+    if tipo == "esagono":
+        punti = " ".join(f"{50 + 27 * math.cos(math.radians(30 + 60 * k)):.2f},{50 + 27 * math.sin(math.radians(30 + 60 * k)):.2f}" for k in range(6))
+        return (f'<polygon points="{punti}" fill="none" stroke="{c}" stroke-width="4.5" stroke-linejoin="round"/>'
+                f'<circle cx="50" cy="50" r="7" fill="{c}"/>')
+    if tipo == "lettera":
+        return (f'<path d="M60 25 V58 A13 13 0 0 1 34 58" fill="none" stroke="{c}" stroke-width="9" stroke-linecap="round"/>'
+                f'<circle cx="60" cy="25" r="0.1" fill="{c}"/>')
+    raise ValueError(tipo)
+
+
+SIMBOLI = {"atomo": "Atomo", "scintilla": "Scintilla", "anello": "Anello", "onde": "Onde", "esagono": "Esagono", "lettera": "Lettera J"}
+SFONDI = {
+    "mezzanotte": ("Mezzanotte", "#0b1026", "#1d2b64", "#ffffff"),
+    "corallo": ("Corallo", "#ff7e5f", "#feb47b", "#ffffff"),
+    "menta": ("Menta", "#d4fc79", "#96e6a1", "#1f4d3a"),
+    "viola": ("Viola", "#7f00ff", "#e100ff", "#ffffff"),
+    "carbone": ("Carbone", "#1c1d1f", "#414345", "#e8e8e8"),
+    "oro": ("Oro", "#f7971e", "#ffd200", "#3a2a00"),
+    "ghiaccio": ("Ghiaccio", "#e0eafc", "#cfdef3", "#2b4c7e"),
+    "ciliegia": ("Ciliegia", "#eb3349", "#f45c43", "#ffffff"),
+}
+for _s, _nome_s in SIMBOLI.items():
+    for _f, (_nome_f, _da, _a, _col) in SFONDI.items():
+        _id = _s + _f
+        ICONE.append({"id": _id, "nome": f"{_nome_s} {_nome_f}", "svg": (
+            f'<defs><linearGradient id="{_id}-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{_da}"/>'
+            f'<stop offset="1" stop-color="{_a}"/></linearGradient></defs>'
+            f'<rect width="100" height="100" fill="url(#{_id}-g)"/>' + _simbolo(_s, _col))})
+
+
 def svg_completo(icona: dict) -> str:
     return APERTURA + icona["svg"] + "</svg>"
 
