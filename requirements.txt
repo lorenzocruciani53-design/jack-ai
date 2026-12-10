@@ -18,3 +18,4 @@ tzdata
 pywebpush==2.5.0
 mss==10.2.0
 PyAutoGUI==0.9.54
+yt-dlp

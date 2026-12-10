@@ -1008,13 +1008,23 @@ btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
 
 // --- Messaggi ---
 
-// Marker dei media generati da Jack o caricati dall'utente: ![nome](/media/<id>.<ext>)
+// Marker dei media generati da Jack o caricati dall'utente: ![nome](/media/<id>.<ext>).
+// Accetta anche un blob: locale (object URL), usato SOLO per l'anteprima immediata di un
+// allegato appena scelto, prima ancora che il server risponda e lo salvi per davvero.
 // Il testo tra [] (nome) e' usato come etichetta per gli allegati che non sono immagini
 // (audio, documenti) e come alt per le immagini; per i media generati da Jack e' vuoto.
-const RE_MEDIA = /!\[([^\]]*)\]\((\/media\/[A-Za-z0-9._-]+)\)/g;
+const RE_MEDIA = /!\[([^\]]*)\]\((\/media\/[A-Za-z0-9._-]+|blob:[^\s)]+)\)/g;
 const ESTENSIONI_VIDEO = ["mp4", "webm", "mov"];
 const ESTENSIONI_AUDIO = ["mp3", "wav", "ogg", "m4a", "weba"];
 const ESTENSIONI_IMMAGINE = ["jpg", "jpeg", "png", "webp", "gif"];
+
+// Un blob: locale non ha un'estensione leggibile nell'URL: si usa quella del nome del file
+// originale (messo tra [] nel marker), se c'e'.
+function estensioneDi(nome, url) {
+  const daNome = (nome || "").split(".").pop().toLowerCase();
+  if (daNome && daNome.length <= 4 && daNome !== (nome || "").toLowerCase()) return daNome;
+  return url.split(".").pop().toLowerCase().split("?")[0];
+}
 
 function aggiungiContenutoTesto(div, testo, markdown) {
   // Inserisce il testo mostrando come <img>/<video>/<audio>/link i marker /media/...,
@@ -1029,7 +1039,7 @@ function aggiungiContenutoTesto(div, testo, markdown) {
     if (prima) div.appendChild(creaBloccoTesto(prima, markdown));
     const nome = m[1];
     const url = m[2];
-    const estensione = url.split(".").pop().toLowerCase();
+    const estensione = estensioneDi(nome, url);
     if (ESTENSIONI_VIDEO.includes(estensione)) {
       const v = document.createElement("video");
       v.src = url;
@@ -1364,7 +1374,10 @@ async function inviaMessaggio(testo, file, troncaDa) {
   const posizioneUtente = riscrittura ? troncaDa : numMessaggi;
   aggiungiMessaggio(
     "user",
-    file ? `📎 ${file.name}${testo ? " — " + testo : ""}` : testo,
+    // Anteprima locale immediata (prima ancora che il server risponda e lo salvi per
+    // davvero): usa l'URL temporaneo del file scelto, cosi' si vede subito l'immagine/
+    // video/audio vero invece di un testo "📎 nomefile" che non si poteva nemmeno aprire.
+    file ? `![${file.name}](${URL.createObjectURL(file)})${testo ? " " + testo : ""}` : testo,
     file ? undefined : posizioneUtente
   );
   aggiornaPulsantiRigenera();
