@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    ai_router, attachments, auth, condivisioni, config, email_sender, media, memoria, pc,
+    ai_router, attachments, auth, condivisioni, config, email_sender, media, memoria, pc, voce,
     preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
 )
 
@@ -621,6 +621,50 @@ async def api_mia_email(request: Request):
         return JSONResponse({"error": "indirizzo email non valido"}, status_code=400)
     users.imposta_email(user, email)
     return {"ok": True}
+
+
+# --- Conversazione vocale ---
+
+
+@app.get("/api/voce/voci")
+def api_voci(request: Request):
+    if not _require_user(request):
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"voci": voce.VOCI}
+
+
+@app.post("/api/voce/parla")
+async def api_voce_parla(request: Request):
+    """Mp3 con la voce scelta dall'utente (o quella indicata, per l'anteprima)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    prefs = preferenze.ottieni(user)
+    try:
+        audio = await voce.parla(
+            str(body.get("testo") or "")[:6000],
+            str(body.get("voce") or prefs.get("voce") or voce.VOCE_PREDEFINITA),
+            str(body.get("velocita") or prefs.get("velocita_voce") or "normale"),
+        )
+    except voce.VoceError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/voce/trascrivi")
+async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...)):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    dati = await audio.read()
+    if not dati or len(dati) > 15 * 1024 * 1024:
+        return JSONResponse({"error": "Audio vuoto o troppo lungo."}, status_code=400)
+    try:
+        testo = await voce.trascrivi(dati, audio.filename or "voce.webm")
+    except (voce.VoceError, attachments.AttachmentError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    return {"testo": testo}
 
 
 _ULTIMA_PROVA_EMAIL: dict[str, float] = {}

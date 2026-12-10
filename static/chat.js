@@ -1509,6 +1509,13 @@ function avviaModificaMessaggio(riga) {
 // Legge un testo ad alta voce a comando (pulsante su un singolo messaggio).
 // Molti WebView (es. l'app Android) non hanno un motore di sintesi vocale installato:
 // in quel caso avvisa invece di restare in silenzio senza spiegazioni.
+// Usato dalla conversazione vocale (voce.js): passa dallo stesso invio della casella di testo.
+window.inviaMessaggioJack = (testo) => {
+  inputEl.value = testo;
+  ridimensionaInputMessaggio();
+  formEl.requestSubmit();
+};
+
 function parlaTesto(testo) {
   if (!("speechSynthesis" in window)) {
     avviso("Lettura a voce non disponibile in questa app. Provala nel sito da un browser (Chrome/Edge).");
@@ -1772,6 +1779,7 @@ async function inviaMessaggio(testo, files, troncaDa) {
     aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
+    window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
     if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
     const scritto = vista.testo;
@@ -1797,6 +1805,7 @@ async function inviaMessaggio(testo, files, troncaDa) {
       aggiungiMessaggio("errore", "Errore di rete: " + e.message);
     }
   } finally {
+    window.dispatchEvent(new Event("jack-invio-finito"));
     fermaRisposta = null;
     inviandoOra = false;
     impostaInvioOccupato(false);

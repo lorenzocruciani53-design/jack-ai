@@ -25,6 +25,8 @@ PREDEFINITE: dict = {
     "nome_preferito": "",       # come vuoi che Jack ti chiami in chat (se vuoto, usa il nome utente)
     "foto_profilo": "",         # foto del profilo, come immagine data-URL (jpeg/png/webp), vuota se non impostata
     "icona_app": "atomo",       # icona dell'app (scheda del browser, app installata, Windows): vedi ICONE_APP
+    "voce": "it-IT-IsabellaNeural",  # voce con cui Jack parla nella conversazione vocale (vedi app/voce.py)
+    "velocita_voce": "normale",  # lenta | normale | veloce
     "controllo_pc": False,      # Jack puo' agire su questo computer (solo uso locale, solo sviluppatori)
     "pc_conferma": "rischiose", # quando chiedere conferma: rischiose | sempre | mai
     "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
@@ -32,7 +34,6 @@ PREDEFINITE: dict = {
     "controllo_remoto_video": False,  # video live dello schermo + click/testo dal telefono (rischioso, solo sviluppatore, rete locale)
 }
 STILI = ("breve", "equilibrato", "dettagliato")
-# Devono esistere in static/icons/app/ (le crea scripts/crea_icone_app.py).
 # Le icone sono quelle generate da scripts/crea_icone_app.py: valida se il file esiste.
 _CARTELLA_ICONE = Path(__file__).resolve().parent.parent / "static" / "icons" / "app"
 ICONE_APP = tuple(sorted(f.name[:-8] for f in _CARTELLA_ICONE.glob("*-192.png"))) or ("atomo",)
@@ -92,6 +93,16 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if t and (len(t) > MAX_FOTO_PROFILO or not _RE_FOTO_PROFILO.match(t)):
             return {}, "La foto deve essere un'immagine (jpeg/png/webp) piccola (meno di circa 300 KB)."
         puliti["foto_profilo"] = t
+    if "voce" in parziale:
+        from .voce import VOCI_VALIDE
+
+        if parziale["voce"] not in VOCI_VALIDE:
+            return {}, "Voce non valida."
+        puliti["voce"] = parziale["voce"]
+    if "velocita_voce" in parziale:
+        if parziale["velocita_voce"] not in ("lenta", "normale", "veloce"):
+            return {}, "Velocità della voce non valida."
+        puliti["velocita_voce"] = parziale["velocita_voce"]
     if "icona_app" in parziale:
         if parziale["icona_app"] not in ICONE_APP:
             return {}, "Icona dell'app non valida."
