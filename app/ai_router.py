@@ -529,6 +529,14 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 10 dicembre 2026 (quinta modifica della giornata): nuovo tema predefinito "Gemini" - fondi quasi
+  bianchi (o grigio molto scuro in versione scura), accento blu Google, un gradiente blu->viola->rosa
+  sul pulsante invia, sul saluto "Ciao" e sul loader. Via le bolle sui messaggi: il testo appare
+  diretto sul fondo con tipografia più grande e spaziatura larga, come su Gemini (l'utente a
+  destra ha solo un fondino azzurrino leggerissimo, Jack a sinistra è testo puro). Risolto anche
+  il "testo a scatti" quando scrivo una risposta lunga: durante lo streaming adesso non parso più
+  il markdown a ogni token (era quadratico sul testo in crescita), la versione formattata viene
+  applicata una volta sola alla fine - lo streaming scorre fluido.
 - 10 dicembre 2026 (quarta modifica della giornata): l'utente può allegare più file insieme nello
   stesso messaggio (più foto, mix di foto e documenti, ecc.), non uno solo. Ognuno appare come un
   chip piccolo con la miniatura reale e una X nell'angolo in alto per toglierlo, in stile

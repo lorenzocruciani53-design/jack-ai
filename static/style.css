@@ -1372,3 +1372,96 @@ body.trascinando .area-principale::after {
 .intestazione-condivisa { display: flex; flex-direction: column; gap: 4px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--bordo); }
 .intestazione-condivisa strong { font-size: 1.2em; }
 .pagina-condivisa .messaggi { display: flex; flex-direction: column; gap: 18px; }
+
+/* ========================================================================
+   STILE GEMINI (data-stile="gemini" sul <html>, impostato da aspetto.js).
+   Niente bolle colorate sui messaggi, tipografia piu' grande, gradiente
+   blu->viola->rosa sui punti chiave (saluto, pulsante invia, loader).
+   ======================================================================== */
+
+html[data-stile="gemini"] {
+  --gradiente-accento: linear-gradient(135deg, #4285F4 0%, #9B6DFF 50%, #FF6D9B 100%);
+  --gradiente-testo: linear-gradient(135deg, #4285F4 0%, #9B6DFF 55%, #FF6D9B 100%);
+}
+
+/* Messaggi: niente fumetti. Testo diretto sul fondo, piu' aria. L'utente si distingue
+   solo dall'allineamento a destra (e da un piccolo bordo laterale leggero). */
+html[data-stile="gemini"] .riga { padding: 2px 0; }
+html[data-stile="gemini"] .riga.utente .msg,
+html[data-stile="gemini"] .riga.jack .msg {
+  background: none !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  max-width: 100%;
+  font-size: 1.02em;
+  line-height: 1.7;
+}
+html[data-stile="gemini"] .riga.utente .msg {
+  text-align: left;
+  padding: 10px 14px !important;
+  background: color-mix(in srgb, var(--accento) 10%, transparent) !important;
+  border-radius: 16px !important;
+  max-width: 85%;
+}
+html[data-stile="gemini"] .riga.jack .msg { padding: 2px 0 !important; }
+html[data-stile="gemini"] .messaggi,
+html[data-stile="gemini"] #messaggi { gap: 22px; }
+
+/* Saluto "Ciao" col gradiente, carattere piu' grande (come su Gemini). */
+html[data-stile="gemini"] #benvenuto-titolo,
+html[data-stile="gemini"] .benvenuto-titolo {
+  background: var(--gradiente-testo);
+  -webkit-background-clip: text;
+          background-clip: text;
+  color: transparent;
+  font-weight: 600;
+  font-size: 2.6em;
+  letter-spacing: -0.5px;
+}
+
+/* Pulsante invia col gradiente. */
+html[data-stile="gemini"] #btn-invia {
+  background: var(--gradiente-accento) !important;
+  color: #fff !important;
+  border: none !important;
+  box-shadow: 0 2px 10px rgba(66, 133, 244, 0.25);
+}
+html[data-stile="gemini"] #btn-invia:hover { filter: brightness(1.05); }
+
+/* Loader "Sto pensando" piu' discreto con punto centrale colorato. */
+html[data-stile="gemini"] .caricamento span { background: var(--gradiente-accento); }
+
+/* Barra laterale piu' pulita: via i bordi marcati, sfondo leggero. */
+html[data-stile="gemini"] .sidebar {
+  background: color-mix(in srgb, var(--bg) 60%, var(--bg-card) 40%);
+  border-right: 1px solid color-mix(in srgb, var(--bordo) 50%, transparent);
+}
+html[data-stile="gemini"] .voce-nuova-chat {
+  background: var(--gradiente-accento);
+  color: #fff !important;
+  border: none;
+}
+
+/* Scheda scuro: regola il bordo e lo sfondo input. */
+html[data-stile="gemini"][style*="color-scheme: dark"] #btn-invia,
+html[data-stile="gemini"] #form-invio {
+  border-color: color-mix(in srgb, var(--bordo) 60%, transparent);
+}
+
+/* Scroll piu' fluido sui contenitori scorrevoli (hint al browser). */
+html[data-stile="gemini"] .messaggi,
+html[data-stile="gemini"] #messaggi,
+html[data-stile="gemini"] .elenco-conversazioni {
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+}
+
+/* Animazioni ingresso messaggio: brevi dissolvenze, non salti. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-stile="gemini"][data-animazioni="on"] .riga { animation: gemini-msg-entra 220ms ease-out; }
+}
+@keyframes gemini-msg-entra {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}

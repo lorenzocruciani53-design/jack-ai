@@ -1565,8 +1565,12 @@ async function inviaMessaggio(testo, files, troncaDa) {
     // Segue il fondo mentre Jack scrive solo se l'utente era già vicino al fondo:
     // altrimenti, se ha scorso su per rileggere, non lo strappa giù ad ogni pezzo di testo.
     const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
-    vista.div.textContent = "";
-    aggiungiContenutoTesto(vista.div, vista.testo, true);
+    // Durante lo streaming scriviamo il testo "puro" (textContent) per essere velocissimi:
+    // fare il parsing markdown + ricostruire il DOM a ogni token era quadratico sul testo
+    // e produceva lo scatto di risposta. Appena arriva il messaggio "fine", il blocco
+    // viene sostituito dalla versione finale con markdown formattato (vedi
+    // aggiungiMessaggio("assistant", ...) piu' sotto).
+    vista.div.textContent = vista.testo;
     if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
   };
   const suEvento = (e) => {

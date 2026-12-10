@@ -5,6 +5,12 @@
 const CHIAVE_ASPETTO = "jack_aspetto";
 
 const TEMI_PRESET = {
+  // "gemini" e' il nuovo tema predefinito: fondi quasi bianchi (o grigio molto scuro in
+  // modalita' scura), accento blu Google, piu' un gradiente blu->viola->rosa usato sui
+  // pulsanti chiave e sul saluto. Le bolle dei messaggi scompaiono: il testo appare
+  // direttamente sul fondo con spaziatura e tipografia piu' grande.
+  gemini: { nome: "Gemini", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
+  "gemini-scuro": { nome: "Gemini scuro", sfondo: "#1a1b1e", accento: "#89a6ff", stile: "gemini" },
   caldo: { nome: "Caldo", sfondo: "#f7f4ee", accento: "#c2683d" },
   scuro: { nome: "Scuro", sfondo: "#1e1c17", accento: "#d98a5e" },
   chiaro: { nome: "Chiaro neutro", sfondo: "#f5f6f8", accento: "#3b6fd6" },
@@ -12,9 +18,10 @@ const TEMI_PRESET = {
 };
 
 const PREDEFINITI = {
-  preset: "caldo",
-  sfondo: TEMI_PRESET.caldo.sfondo,
-  accento: TEMI_PRESET.caldo.accento,
+  preset: "gemini",
+  sfondo: TEMI_PRESET.gemini.sfondo,
+  accento: TEMI_PRESET.gemini.accento,
+  stile: "gemini",
   font: "moderno",
   dimensione: 15.5,
   densita: "comoda",
@@ -141,6 +148,12 @@ function applicaAspetto(impostazioni) {
   radice.setProperty("--padding-bolla", d.bolla);
 
   radice.setProperty("--raggio-bolla", FORMA_VALORI[impostazioni.forma] || FORMA_VALORI.arrotondate);
+
+  // Stile visivo globale (gemini / classico): condiziona la presenza delle bolle,
+  // la tipografia dei messaggi e l'uso del gradiente sugli accenti.
+  const presetScelto = TEMI_PRESET[impostazioni.preset];
+  const stile = impostazioni.stile || (presetScelto && presetScelto.stile) || "classico";
+  document.documentElement.dataset.stile = stile;
 }
 
 // Applica subito, appena il file è letto (prima ancora del resto della pagina).
