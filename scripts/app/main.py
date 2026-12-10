@@ -623,6 +623,29 @@ async def api_mia_email(request: Request):
     return {"ok": True}
 
 
+_ULTIMA_PROVA_EMAIL: dict[str, float] = {}
+
+
+@app.post("/api/email-prova")
+async def api_email_prova(request: Request):
+    """Manda un'email di prova all'indirizzo di recupero: cosi' si vede subito se arriva."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    email = ((users.ottieni_utente(user) or {}).get("email") or "").strip()
+    if not email:
+        return JSONResponse({"error": "Prima salva la tua email di recupero."}, status_code=400)
+    adesso = time.time()
+    if adesso - _ULTIMA_PROVA_EMAIL.get(user, 0) < 60:
+        return JSONResponse({"error": "Aspetta un minuto prima di mandarne un'altra."}, status_code=429)
+    _ULTIMA_PROVA_EMAIL[user] = adesso
+    try:
+        await email_sender.invia_email_prova(email)
+    except email_sender.EmailError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    return {"ok": True, "messaggio": f"Email di prova inviata a {email}: controlla anche lo spam."}
+
+
 @app.get("/password-dimenticata", response_class=HTMLResponse)
 def pagina_password_dimenticata():
     return _pagina("password-dimenticata.html")
@@ -1038,6 +1061,7 @@ def api_whoami(request: Request):
         "ruolo": auth.get_current_role(request),
         "deve_cambiare_password": profilo.get("deve_cambiare_password", False),
         "email": profilo.get("email"),
+        "email_attiva": bool(email_sender.servizio_configurato()),
     }
 
 

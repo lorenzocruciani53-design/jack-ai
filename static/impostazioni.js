@@ -323,6 +323,19 @@
 
     const campoEmail = ui.campo({ tipo: "email", segnaposto: "nome@esempio.it", autocomplete: "email" });
     const erroreEmail = h("p", { class: "imp-errore", hidden: true });
+    const statoEmail = h("p", { class: "imp-nota imp-nota-dentro" });
+    const btnProvaEmail = ui.bottone("Invia email di prova", async () => {
+      const r = await chiama("/api/email-prova", { json: {} });
+      statoEmail.textContent = r.ok ? r.dati.messaggio : r.errore;
+      statoEmail.classList.toggle("imp-errore", !r.ok);
+    }, "testo");
+    leggi("/api/whoami").then((r) => {
+      if (!r.ok || !viva()) return;
+      if (!r.dati.email_attiva) {
+        statoEmail.textContent = "L'invio delle email sul server non è ancora attivo: l'indirizzo viene salvato, ma il messaggio di recupero non partirebbe.";
+        btnProvaEmail.hidden = true;
+      }
+    });
     const pw = {
       attuale: ui.campo({ tipo: "password", etichetta: "Password attuale", autocomplete: "current-password" }),
       nuova: ui.campo({ tipo: "password", etichetta: "Nuova password", segnaposto: "Almeno 4 caratteri", autocomplete: "new-password" }),
@@ -369,11 +382,12 @@
             statoAccount.email = email;
             segnalaSalvato();
           })),
-          erroreEmail),
+          erroreEmail,
+          h("div", { class: "imp-riga-interna" }, statoEmail, btnProvaEmail)),
         h("div", { class: "imp-riga imp-riga-colonna" },
           h("div", { class: "imp-riga-interna" }, ui.testo("Password", "Cambiala quando vuoi: ti serve quella attuale."), btnPw),
           formPw),
-        ui.riga("PIN per chat e progetti", "Nasconde le chat e i progetti protetti finché non lo inserisci (poi restano aperti 30 minuti). Vale su tutti i dispositivi.", btnPin)),
+        ui.riga("PIN per chat e progetti", "Apre l'area con le chat e i progetti bloccati. Uscendo si richiude da sola. Vale su tutti i dispositivi.", btnPin)),
       ui.gruppo(null,
         h("a", { href: "/logout", class: "imp-riga imp-riga-tocca imp-riga-pericolo" }, ui.testo("Esci da Jack"), h("span", { class: "imp-chevron", html: IC.freccia })))
     );

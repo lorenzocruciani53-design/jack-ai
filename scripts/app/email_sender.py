@@ -1,46 +1,135 @@
-"""Invio email per il recupero password, tramite l'API REST di Resend
-(https://resend.com, gratis fino a 100 email al giorno / 3000 al mese).
+"""Invio email (recupero password e prova), con il primo servizio gratuito configurato:
 
-Se RESEND_API_KEY non è impostata, invia_email solleva EmailError: il chiamante deve
-mostrare un messaggio chiaro ("funzione non ancora configurata") invece di far
-crashare la richiesta, come per gli altri servizi opzionali di questa app.
+1. Brevo (https://www.brevo.com, gratis 300 email al giorno): basta verificare il proprio
+   indirizzo come mittente, NON serve un dominio. Funziona anche su Render gratuito.
+   Variabili: BREVO_API_KEY, EMAIL_MITTENTE (l'indirizzo verificato su Brevo).
+2. SMTP (es. Gmail con una "password per le app"): SMTP_HOST, SMTP_PORT, SMTP_USER,
+   SMTP_PASSWORD, EMAIL_MITTENTE. Non va su Render gratuito (blocca le porte SMTP), va
+   benissimo sul mini PC o sul PC.
+3. Resend (RESEND_API_KEY): senza un dominio verificato consegna solo all'indirizzo di
+   chi ha creato l'account Resend.
+
+Se nessuno è configurato, invia_email solleva EmailError con un messaggio chiaro.
 """
 from __future__ import annotations
+
+import asyncio
+import os
+import smtplib
+from email.message import EmailMessage
 
 import httpx
 
 from . import config
 
 RESEND_URL = "https://api.resend.com/emails"
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 
 
 class EmailError(Exception):
     pass
 
 
-async def invia_email(destinatario: str, oggetto: str, corpo_html: str) -> None:
-    if not config.RESEND_API_KEY:
-        raise EmailError(
-            "L'invio email non è configurato: serve una API key gratuita su resend.com "
-            "nella variabile d'ambiente RESEND_API_KEY."
-        )
+def _env(nome: str) -> str:
+    return os.environ.get(nome, "").strip()
+
+
+def servizio_configurato() -> str:
+    """Nome del servizio che verra' usato, oppure "" se l'invio email non e' attivo."""
+    if _env("BREVO_API_KEY") and _env("EMAIL_MITTENTE"):
+        return "brevo"
+    if _env("SMTP_HOST") and _env("SMTP_USER") and _env("SMTP_PASSWORD"):
+        return "smtp"
+    if config.RESEND_API_KEY:
+        return "resend"
+    return ""
+
+
+async def _brevo(destinatario: str, oggetto: str, corpo_html: str) -> None:
     payload = {
-        "from": config.RESEND_FROM_EMAIL,
-        "to": [destinatario],
+        "sender": {"name": config.SITE_NAME or "Jack", "email": _env("EMAIL_MITTENTE")},
+        "to": [{"email": destinatario}],
         "subject": oggetto,
-        "html": corpo_html,
+        "htmlContent": corpo_html,
     }
-    headers = {"Authorization": f"Bearer {config.RESEND_API_KEY}"}
     async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.post(RESEND_URL, json=payload, headers=headers)
+        r = await client.post(BREVO_URL, json=payload, headers={"api-key": _env("BREVO_API_KEY"), "accept": "application/json"})
     if r.status_code >= 400:
         raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}")
 
 
-async def invia_email_reset(destinatario: str, link: str) -> None:
-    corpo_html = (
-        f"<p>Hai chiesto di reimpostare la password del tuo account Jack.</p>"
-        f'<p><a href="{link}">Clicca qui per scegliere una nuova password</a></p>'
-        f"<p>Il link è valido per un'ora. Se non sei stato tu, ignora questa email.</p>"
+def _smtp_sincrono(destinatario: str, oggetto: str, corpo_html: str) -> None:
+    msg = EmailMessage()
+    msg["From"] = f"{config.SITE_NAME or 'Jack'} <{_env('EMAIL_MITTENTE') or _env('SMTP_USER')}>"
+    msg["To"] = destinatario
+    msg["Subject"] = oggetto
+    msg.set_content("Apri questa email con un programma che mostra l'HTML.")
+    msg.add_alternative(corpo_html, subtype="html")
+    porta = int(_env("SMTP_PORT") or "587")
+    try:
+        if porta == 465:
+            with smtplib.SMTP_SSL(_env("SMTP_HOST"), porta, timeout=20) as s:
+                s.login(_env("SMTP_USER"), _env("SMTP_PASSWORD"))
+                s.send_message(msg)
+        else:
+            with smtplib.SMTP(_env("SMTP_HOST"), porta, timeout=20) as s:
+                s.starttls()
+                s.login(_env("SMTP_USER"), _env("SMTP_PASSWORD"))
+                s.send_message(msg)
+    except (smtplib.SMTPException, OSError) as exc:
+        raise EmailError(f"Invio email fallito: {exc}") from exc
+
+
+async def _resend(destinatario: str, oggetto: str, corpo_html: str) -> None:
+    payload = {"from": config.RESEND_FROM_EMAIL, "to": [destinatario], "subject": oggetto, "html": corpo_html}
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.post(RESEND_URL, json=payload, headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"})
+    if r.status_code >= 400:
+        raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}")
+
+
+async def invia_email(destinatario: str, oggetto: str, corpo_html: str) -> None:
+    servizio = servizio_configurato()
+    if servizio == "brevo":
+        await _brevo(destinatario, oggetto, corpo_html)
+    elif servizio == "smtp":
+        await asyncio.to_thread(_smtp_sincrono, destinatario, oggetto, corpo_html)
+    elif servizio == "resend":
+        await _resend(destinatario, oggetto, corpo_html)
+    else:
+        raise EmailError(
+            "L'invio delle email non è ancora attivo: serve una chiave gratuita di Brevo "
+            "(BREVO_API_KEY ed EMAIL_MITTENTE nelle impostazioni del server)."
+        )
+
+
+def _pagina(titolo: str, testo: str, link: str = "", testo_link: str = "") -> str:
+    bottone = (
+        f'<p style="margin:28px 0"><a href="{link}" style="background:#4285F4;color:#fff;text-decoration:none;'
+        f'padding:12px 22px;border-radius:999px;font-weight:600;display:inline-block">{testo_link}</a></p>'
+        if link else ""
     )
-    await invia_email(destinatario, "Reimposta la tua password — Jack", corpo_html)
+    return (
+        '<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;'
+        'padding:28px;color:#1f1f1f;line-height:1.5">'
+        f'<h2 style="margin:0 0 12px">{titolo}</h2><p>{testo}</p>{bottone}'
+        '<p style="color:#777;font-size:13px">Jack</p></div>'
+    )
+
+
+async def invia_email_reset(destinatario: str, link: str) -> None:
+    corpo = _pagina(
+        "Reimposta la password",
+        "Hai chiesto di reimpostare la password del tuo account Jack. Il link vale un'ora; "
+        "se non sei stato tu, ignora questa email.",
+        link, "Scegli una nuova password",
+    )
+    await invia_email(destinatario, "Reimposta la tua password — Jack", corpo)
+
+
+async def invia_email_prova(destinatario: str) -> None:
+    corpo = _pagina(
+        "L'email di recupero funziona",
+        "Questa è una prova: se un giorno dimentichi la password, il link per reimpostarla arriverà qui.",
+    )
+    await invia_email(destinatario, "Prova email di recupero — Jack", corpo)

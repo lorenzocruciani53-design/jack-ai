@@ -27,6 +27,11 @@ services:
         sync: false
       - key: SUPABASE_KEY
         sync: false
+      # Email di recupero password: chiave gratuita su https://www.brevo.com (nessun dominio richiesto).
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_MITTENTE
+        sync: false
       - key: SITE_NAME
         value: Jack
       - key: PYTHON_VERSION
