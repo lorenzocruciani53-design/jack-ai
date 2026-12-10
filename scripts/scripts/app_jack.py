@@ -22,6 +22,11 @@ PORTA = int(os.environ.get("JACK_PORT", "8000"))
 INDIRIZZO = f"http://127.0.0.1:{PORTA}"
 DATI = RADICE / "dati_locali"
 IN_WINDOWS = os.name == "nt"
+ICONA = RADICE / "static" / "icons" / "jack.ico"
+# Identita' dell'app per Windows: la stessa e' scritta nel collegamento (crea_collegamenti.ps1),
+# cosi' la finestra si raggruppa sotto l'icona di Jack nella barra e non sotto quella di Python.
+ID_APP = "Jack.Assistente"
+VERSIONE_COLLEGAMENTI = "2"  # aumentala quando cambiano icona o collegamenti
 
 
 def messaggio(testo: str) -> None:
@@ -122,6 +127,45 @@ def aggiorna_se_serve() -> None:
         pass  # un problema negli aggiornamenti non deve mai impedire di aprire Jack
 
 
+def identita_windows() -> None:
+    """Fa riconoscere a Windows questa finestra come "Jack" (non come Python)."""
+    if not IN_WINDOWS:
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ID_APP)
+    except Exception:
+        pass
+
+
+def aggiorna_collegamenti() -> None:
+    """Dopo un aggiornamento che cambia icona o collegamenti, li riscrive una volta sola
+    (solo quelli che esistono gia') e svuota la cache delle icone di Windows."""
+    if not IN_WINDOWS:
+        return
+    segno = DATI / "collegamenti.versione"
+    try:
+        if segno.read_text(encoding="utf-8").strip() == VERSIONE_COLLEGAMENTI:
+            return
+    except OSError:
+        pass
+    script = RADICE / "scripts" / "crea_collegamenti.ps1"
+    if not script.exists():
+        return
+    try:
+        DATI.mkdir(exist_ok=True)
+        subprocess.Popen(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
+             "-Radice", str(RADICE), "-SoloEsistenti"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        segno.write_text(VERSIONE_COLLEGAMENTI, encoding="utf-8")
+    except Exception:
+        pass  # al peggio resta l'icona vecchia: Jack si apre comunque
+
+
 def apri_finestra_nativa() -> bool:
     """Finestra di Jack senza nessun elemento del browser. Ritorna False se non si puo' usare
     (pywebview non installato, WebView2 assente...): in quel caso si ripiega su Edge/Chrome."""
@@ -142,7 +186,14 @@ def apri_finestra_nativa() -> bool:
         profilo.mkdir(parents=True, exist_ok=True)
         # gui="edgechromium": se WebView2 manca NON si ripiega sul vecchio motore di Internet Explorer.
         opzioni = {"gui": "edgechromium"} if IN_WINDOWS else {}
-        webview.start(private_mode=False, storage_path=str(profilo), **opzioni)
+        if ICONA.exists():
+            opzioni["icon"] = str(ICONA)  # icona della finestra e della barra delle applicazioni
+        try:
+            webview.start(private_mode=False, storage_path=str(profilo), **opzioni)
+        except TypeError:
+            # pywebview troppo vecchio per l'opzione "icon": si apre lo stesso, con l'icona di Python
+            opzioni.pop("icon", None)
+            webview.start(private_mode=False, storage_path=str(profilo), **opzioni)
         return True
     except Exception as e:
         try:
@@ -154,12 +205,14 @@ def apri_finestra_nativa() -> bool:
 
 
 def main() -> int:
+    identita_windows()
     server = None
     if not porta_aperta():
         aggiorna_se_serve()
         server = avvia_server()
         if server is None:
             return 1
+    aggiorna_collegamenti()
     if apri_finestra_nativa():
         spegni_server(server)
         return 0
