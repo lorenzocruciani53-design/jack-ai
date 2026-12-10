@@ -13,3 +13,6 @@ versione.txt
 mobile/node_modules/
 mobile/android/
 mobile/ios/
+
+# Chiavi da compilare a mano (mai su GitHub)
+chiavi_nuove.env
