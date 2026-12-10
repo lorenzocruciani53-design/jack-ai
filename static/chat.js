@@ -1742,11 +1742,13 @@ inputFile.addEventListener("change", () => {
   const file = inputFile.files[0];
   if (!file) return;
   svuotaMiniaturaAllegato();
-  allegatoNome.textContent = file.name;
+  // Il nome resta leggibile al passaggio del mouse (title), ma quando c'è una vera
+  // miniatura (foto/video) non si scrive anche il nome accanto: si vede solo l'immagine,
+  // come quando alleghi una foto qui su Claude.
+  allegatoNome.title = file.name;
+  const haMiniatura = file.type.startsWith("image/") || file.type.startsWith("video/");
+  allegatoNome.textContent = haMiniatura ? "" : file.name;
   allegatoAnteprima.hidden = false;
-  // Per foto e video si mostra la vera miniatura (come su WhatsApp/ChatGPT), non solo
-  // il nome del file: audio e documenti restano con l'icona generica, non si possono
-  // "mostrare" in piccolo allo stesso modo.
   if (file.type.startsWith("image/")) {
     allegatoMiniatura.src = URL.createObjectURL(file);
     allegatoMiniatura.hidden = false;
@@ -1757,8 +1759,8 @@ inputFile.addEventListener("change", () => {
     video.src = URL.createObjectURL(file);
     video.addEventListener("loadeddata", () => {
       const tela = document.createElement("canvas");
-      tela.width = 32;
-      tela.height = 32;
+      tela.width = 88;
+      tela.height = 88;
       const ctx = tela.getContext("2d");
       ctx.drawImage(video, 0, 0, tela.width, tela.height);
       URL.revokeObjectURL(video.src);
