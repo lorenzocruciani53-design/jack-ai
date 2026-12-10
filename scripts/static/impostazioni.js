@@ -565,7 +565,11 @@
   }
   $("pref-telefono").addEventListener("change", async (e) => {
     const r = await api("/api/telefono/imposta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attivo: e.target.checked }) });
-    if (!r.ok) e.target.checked = !e.target.checked;
+    if (!r.ok) {
+      e.target.checked = !e.target.checked;
+      // Prima dicevamo solo "no": ora diciamo anche perche', come per "schermo-remoto".
+      avviso(await erroreDa(r));
+    }
     await caricaTel();
   });
 
@@ -648,11 +652,18 @@
           userVisibleOnly: true,
           applicationServerKey: base64UrlABuffer(stato.chiave_pubblica),
         });
-        await api("/api/push/sottoscrivi", {
+        // Se il server non riesce a registrare la sub, rollback locale: altrimenti
+        // il browser resta iscritto a push "fantasma" che nessuno gli manderà mai,
+        // e il checkbox mostrerebbe "attivo" al prossimo giro senza esserlo davvero.
+        const rSub = await api("/api/push/sottoscrivi", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(sub.toJSON()),
         });
+        if (!rSub.ok) {
+          try { await sub.unsubscribe(); } catch {}
+          throw new Error(await erroreDa(rSub));
+        }
       } catch (err) {
         checkbox.checked = false;
         avviso("Non sono riuscito ad attivare le notifiche: " + (err?.message || err));
@@ -662,6 +673,9 @@
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
+          // Avviso prima il server: se non avvisassi il server e unsubscribe locale
+          // riuscisse, mi troverei notifiche fantasma che il server continua a
+          // provare a consegnare, finche' non falliscono e lui le toglie da solo.
           await api("/api/push/annulla", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
