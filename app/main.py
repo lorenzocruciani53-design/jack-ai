@@ -490,7 +490,35 @@ async def api_aggiorna_preferenze(request: Request):
     nuove, errore = preferenze.imposta(user, body)
     if errore:
         return JSONResponse({"error": errore}, status_code=400)
+    if "icona_app" in body and config.DATI_LOCALI:
+        _segna_icona_windows(nuove["icona_app"])
     return {"preferenze": nuove}
+
+
+def _segna_icona_windows(icona: str) -> None:
+    """Jack su Windows: app_jack.py legge questo file all'avvio per l'icona della finestra,
+    della barra delle applicazioni e dei collegamenti."""
+    try:
+        cartella = Path(config.DATI_LOCALI_DIR)
+        cartella.mkdir(exist_ok=True)
+        (cartella / "icona_app.txt").write_text(icona, encoding="utf-8")
+    except OSError:
+        pass
+
+
+@app.get("/manifest.webmanifest")
+def manifest_app(request: Request):
+    """Il manifest dell'app installabile, con l'icona scelta dall'utente nelle impostazioni
+    (la pagina lo chiede con crossorigin="use-credentials", quindi arriva il cookie)."""
+    dati = json.loads((STATIC / "manifest.json").read_text(encoding="utf-8"))
+    user = _require_user(request)
+    icona = preferenze.ottieni(user).get("icona_app", "atomo") if user else "atomo"
+    if icona in preferenze.ICONE_APP and icona != "atomo":
+        dati["icons"] = [
+            {"src": f"/static/icons/app/{icona}-{lato}.png", "sizes": f"{lato}x{lato}", "type": "image/png", "purpose": uso}
+            for uso in ("any", "maskable") for lato in (192, 512)
+        ]
+    return JSONResponse(dati, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/memoria")

@@ -2301,6 +2301,7 @@ let statoAccount = {};
           const prefs = (await rp.json()).preferenze;
           impostaSaluto(statoAccount.username, prefs.nome_preferito);
           impostaAvatarGlobale(prefs.foto_profilo);
+          window.applicaIconaApp?.(prefs.icona_app);
         }
       } catch {
         /* preferenze non disponibili: va bene usare solo il nome utente */

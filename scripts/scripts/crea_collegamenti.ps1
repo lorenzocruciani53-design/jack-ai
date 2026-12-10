@@ -3,6 +3,7 @@
 # aggiornamento che cambia l'icona), senza ricrearne uno che hai cancellato.
 param(
   [Parameter(Mandatory = $true)][string]$Radice,
+  [string]$Icona = '',
   [switch]$SoloEsistenti
 )
 
@@ -55,6 +56,7 @@ public static class JackCollegamento {
 }
 '@
 
+if (-not $Icona -or -not (Test-Path $Icona)) { $Icona = Join-Path $Radice 'static\icons\jack.ico' }
 $ws = New-Object -ComObject WScript.Shell
 $pyw = Join-Path $Radice ".venv\Scripts\pythonw.exe"
 $cartelle = @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))
@@ -66,7 +68,7 @@ foreach ($cartella in $cartelle) {
   $l.TargetPath = $pyw
   $l.Arguments = '"' + (Join-Path $Radice 'scripts\app_jack.py') + '"'
   $l.WorkingDirectory = $Radice
-  $l.IconLocation = (Join-Path $Radice 'static\icons\jack.ico')
+  $l.IconLocation = $Icona
   $l.Description = 'Jack'
   $l.Save()
   try { [JackCollegamento]::ImpostaId($percorso, $IdApp) } catch { Write-Host "Identificativo non impostato: $_" }

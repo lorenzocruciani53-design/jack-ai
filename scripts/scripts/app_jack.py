@@ -10,6 +10,7 @@ ripiega su Microsoft Edge / Google Chrome in modalita' "app" (finestra senza sch
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -139,14 +140,29 @@ def identita_windows() -> None:
         pass
 
 
+def icona_scelta() -> Path:
+    """L'icona scelta in Impostazioni > Aspetto (il server la scrive in dati_locali)."""
+    try:
+        nome = (DATI / "icona_app.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        nome = ""
+    if nome and nome != "atomo" and re.fullmatch(r"[a-z]+", nome):
+        file = RADICE / "static" / "icons" / "app" / f"{nome}.ico"
+        if file.exists():
+            return file
+    return ICONA
+
+
 def aggiorna_collegamenti() -> None:
-    """Dopo un aggiornamento che cambia icona o collegamenti, li riscrive una volta sola
+    """Quando cambiano i collegamenti o l'icona scelta, li riscrive una volta sola
     (solo quelli che esistono gia') e svuota la cache delle icone di Windows."""
     if not IN_WINDOWS:
         return
+    icona = icona_scelta()
+    stato = f"{VERSIONE_COLLEGAMENTI}:{icona.name}"  # cambia se cambiano collegamenti o icona scelta
     segno = DATI / "collegamenti.versione"
     try:
-        if segno.read_text(encoding="utf-8").strip() == VERSIONE_COLLEGAMENTI:
+        if segno.read_text(encoding="utf-8").strip() == stato:
             return
     except OSError:
         pass
@@ -157,11 +173,11 @@ def aggiorna_collegamenti() -> None:
         DATI.mkdir(exist_ok=True)
         subprocess.Popen(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
-             "-Radice", str(RADICE), "-SoloEsistenti"],
+             "-Radice", str(RADICE), "-Icona", str(icona), "-SoloEsistenti"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-        segno.write_text(VERSIONE_COLLEGAMENTI, encoding="utf-8")
+        segno.write_text(stato, encoding="utf-8")
     except Exception:
         pass  # al peggio resta l'icona vecchia: Jack si apre comunque
 
@@ -186,8 +202,9 @@ def apri_finestra_nativa() -> bool:
         profilo.mkdir(parents=True, exist_ok=True)
         # gui="edgechromium": se WebView2 manca NON si ripiega sul vecchio motore di Internet Explorer.
         opzioni = {"gui": "edgechromium"} if IN_WINDOWS else {}
-        if ICONA.exists():
-            opzioni["icon"] = str(ICONA)  # icona della finestra e della barra delle applicazioni
+        icona = icona_scelta()
+        if icona.exists():
+            opzioni["icon"] = str(icona)  # icona della finestra e della barra delle applicazioni
         try:
             webview.start(private_mode=False, storage_path=str(profilo), **opzioni)
         except TypeError:

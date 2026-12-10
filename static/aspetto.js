@@ -190,3 +190,25 @@ window.addEventListener("storage", (e) => {
     window.dispatchEvent(new Event("jack-aspetto-esterno"));
   }
 });
+
+// --- Icona dell'app (scheda del browser e schermata Home) ---------------------------------
+// La scelta vive nelle preferenze dell'account; qui se ne tiene una copia per mostrarla
+// subito, prima che arrivi la risposta del server.
+const CHIAVE_ICONA = "jack_icona_app";
+const ICONE_VALIDE = /^[a-z]{3,20}$/;
+
+function applicaIconaApp(id) {
+  const scelta = ICONE_VALIDE.test(id || "") ? id : "atomo";
+  try { localStorage.setItem(CHIAVE_ICONA, scelta); } catch { /* modalita' privata */ }
+  const predefinita = scelta === "atomo";
+  const favicon = predefinita ? "/static/icons/jack-favicon.png" : `/static/icons/app/${scelta}-64.png`;
+  const home = predefinita ? "/static/icons/jack-apple-180.png" : `/static/icons/app/${scelta}-180.png`;
+  document.querySelectorAll('link[rel="icon"]').forEach((l) => { if (!l.href.includes(favicon)) l.href = favicon; });
+  document.querySelectorAll('link[rel="apple-touch-icon"]').forEach((l) => { if (!l.href.includes(home)) l.href = home; });
+}
+window.applicaIconaApp = applicaIconaApp;
+
+try {
+  const salvata = localStorage.getItem(CHIAVE_ICONA);
+  if (salvata && salvata !== "atomo") applicaIconaApp(salvata);
+} catch { /* niente */ }

@@ -426,7 +426,7 @@
 
   const FONT = [["moderno", "Moderno"], ["elegante", "Elegante"], ["leggibile", "Molto leggibile"], ["monospazio", "Monospazio"]];
 
-  function sezioneAspetto(el) {
+  function sezioneAspetto(el, viva) {
     const schede = Object.entries(TEMI_PRESET).map(([chiave, tema]) => {
       const scuro = luminanza(tema.sfondo) < 0.5;
       const anteprima = h("span", { class: "imp-tema-anteprima", style: `background:${tema.sfondo}` },
@@ -498,6 +498,7 @@
 
     el.append(
       ui.gruppo("Tema", h("div", { class: "imp-temi" }, schede)),
+      gruppoIconaApp(viva),
       ui.gruppo("Colori personalizzati",
         ui.riga("Colore principale", "Pulsanti, link e dettagli.", coloreAccento),
         ui.riga("Sfondo", "Il testo si adatta da solo per restare leggibile.", coloreSfondo)),
@@ -517,6 +518,60 @@
       }, "testo"))
     );
     sincronizzaAspetto();
+  }
+
+  // ---------------------------------------------------------------- Icona dell'app
+  let promessaIcone = null;
+  function caricaIcone() {
+    if (window.ICONE_APP) return Promise.resolve(window.ICONE_APP);
+    if (!promessaIcone) {
+      promessaIcone = new Promise((ok) => {
+        const s = document.createElement("script");
+        s.src = "/static/icone-app.js";
+        s.onload = () => ok(window.ICONE_APP || null);
+        s.onerror = () => { promessaIcone = null; ok(null); };
+        document.head.append(s);
+      });
+    }
+    return promessaIcone;
+  }
+
+  function gruppoIconaApp(viva) {
+    const corpo = h("div");
+    const gruppo = ui.gruppo("Icona dell'app", {
+      nota: "Nella scheda del browser cambia subito. Su Windows al prossimo avvio di Jack. Sul telefono l'app installata si aggiorna da sola, oppure reinstallala per vederla subito.",
+    }, corpo);
+    conDati(corpo, viva, async () => {
+      const [icone, prefs] = await Promise.all([caricaIcone(), preferenze.carica()]);
+      return icone && prefs ? { icone, attuale: prefs.icona_app || "atomo" } : null;
+    }, ({ icone, attuale }) => {
+      const bottoni = icone.map((ic) => h("button", {
+        type: "button", class: "imp-icona-app", dataset: { icona: ic.id }, "aria-label": "Icona " + ic.nome,
+        onclick: async () => {
+          if (ic.id === corrente) return;
+          const prima = corrente;
+          segna(ic.id);
+          window.applicaIconaApp?.(ic.id);
+          if (!(await preferenze.salva({ icona_app: ic.id }))) {
+            segna(prima);
+            window.applicaIconaApp?.(prima);
+          }
+        },
+      }, h("span", { class: "icona-app", html: ic.svg }), h("span", { class: "imp-icona-app-nome" }, ic.nome),
+        h("span", { class: "imp-tema-spunta", html: IC.spunta })));
+      let corrente = attuale;
+      const segna = (id) => {
+        corrente = id;
+        for (const b of bottoni) {
+          const si = b.dataset.icona === id;
+          b.classList.toggle("selezionato", si);
+          b.setAttribute("aria-pressed", String(si));
+        }
+      };
+      segna(attuale);
+      corpo.append(h("div", { class: "imp-icone-app" }, bottoni));
+    });
+    return gruppo;
   }
 
   // ---------------------------------------------------------------- Personalizzazione
