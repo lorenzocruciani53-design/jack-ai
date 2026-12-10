@@ -185,10 +185,17 @@ function modalePin({ titolo, testo, campi, azione }) {
     pinErrore.hidden = true;
     overlayPin.hidden = false;
     pinInput[0].focus();
+    // Escape chiude anche se il focus e' fuori dai campi (p.es. hai cliccato altrove
+    // dopo aver sbagliato): prima c'era un bug per cui Esc non chiudeva nulla.
+    const suEscDocumento = (e) => {
+      if (e.key === "Escape" && !overlayPin.hidden) { e.preventDefault(); btnPinAnnulla.click(); }
+    };
+    document.addEventListener("keydown", suEscDocumento);
     const chiudi = (esito) => {
       overlayPin.hidden = true;
       btnPinOk.onclick = btnPinAnnulla.onclick = null;
       pinInput.forEach((inp) => (inp.onkeydown = null));
+      document.removeEventListener("keydown", suEscDocumento);
       risolvi(esito);
     };
     btnPinOk.onclick = async () => {
@@ -196,6 +203,14 @@ function modalePin({ titolo, testo, campi, azione }) {
       if (valori.some((v) => !v)) {
         pinErrore.textContent = "Compila tutti i campi.";
         pinErrore.hidden = false;
+        return;
+      }
+      // Validazione client-side: evita un roundtrip al server per un errore ovvio.
+      if (valori.some((v) => !/^\d{4,8}$/.test(v))) {
+        pinErrore.textContent = "Il PIN dev'essere di 4-8 cifre (solo numeri).";
+        pinErrore.hidden = false;
+        pinInput.forEach((inp) => (inp.value = ""));
+        pinInput[0].focus();
         return;
       }
       btnPinOk.disabled = true;
@@ -214,6 +229,8 @@ function modalePin({ titolo, testo, campi, azione }) {
     pinInput.forEach((inp) => {
       inp.onkeydown = (e) => {
         if (e.key === "Enter") btnPinOk.click();
+        // L'Esc qui dentro non serve piu' (lo gestisce suEscDocumento), ma lo teniamo
+        // per compatibilita' con chi preferisce premere Esc nel campo.
         if (e.key === "Escape") btnPinAnnulla.click();
       };
     });
@@ -1373,9 +1390,20 @@ function avviaModificaMessaggio(riga) {
     riga.classList.remove("in-modifica");
   }
   annulla.addEventListener("click", chiudi);
+  // Il pulsante "Salva e invia" e' disabilitato quando il testo e' vuoto o uguale
+  // all'originale (nessun motivo di rifare chiedere la stessa risposta all'AI).
+  const aggiornaStatoInvia = () => {
+    const nuovo = area.value.trim();
+    invia.disabled = !nuovo || nuovo === (originale || "").trim();
+  };
+  area.addEventListener("input", aggiornaStatoInvia);
+  aggiornaStatoInvia();
   const conferma = () => {
     const nuovo = area.value.trim();
-    if (!nuovo) return;
+    if (!nuovo || nuovo === (originale || "").trim()) {
+      chiudi();
+      return;
+    }
     const indice = Number(riga.dataset.indice);
     rimuoviRigheDa(riga);
     inviaMessaggio(nuovo, null, indice);
