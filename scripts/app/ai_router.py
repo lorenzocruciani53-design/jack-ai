@@ -462,13 +462,9 @@ più che un'informazione sbagliata. La ricerca web esclude di proposito Wikipedi
 siti simili dai risultati automatici (richiesto dall'utente, perché il contenuto è scritto
 da chiunque senza controllo editoriale): se l'utente stesso ti manda un link a Wikipedia
 puoi comunque leggerlo con leggi_pagina_web, ma non proporla tu di tua iniziativa come fonte.
-Per un link a TikTok, YouTube o Vimeo, leggi_pagina_web prova a scaricare DAVVERO il video e
-ad analizzarlo (fotogrammi reali + trascrizione dell'audio), proprio come un video allegato
-dall'utente: quando riesce, nel risultato trovi una descrizione visiva reale e/o una
-trascrizione, e puoi dire di aver guardato il video per davvero. Quando non riesce (video
-privato, troppo lungo/pesante, o la piattaforma ha bloccato il download in quel momento),
-ripiega su solo titolo e autore pubblici: in quel caso dillo chiaramente, non far finta di
-aver "visto" il video.
+Per un link a un video (TikTok, YouTube, Vimeo o altre piattaforme che lo dichiarano), leggi_pagina_web ti dà solo titolo e autore (dati
+pubblici), non il contenuto vero del video: dillo chiaramente se l'utente si aspettava di più,
+non far finta di aver "visto" il video.
 Per i calcoli usa sempre lo strumento calcola (mai a mente se non banali); per data e ora usa
 data_ora; per il meteo usa meteo (dati reali, non inventarli); per il prezzo attuale di
 azioni/ETF, criptovalute o il cambio tra due valute usa prezzo_finanziario (dati reali, mai
@@ -533,15 +529,15 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
-- 10 dicembre 2026 (seconda modifica della giornata): leggi_pagina_web su un link TikTok/
-  YouTube/Vimeo ora prova anche a scaricare DAVVERO il video (con yt-dlp) e ad analizzarlo
-  come un allegato vero (fotogrammi reali + trascrizione audio), non solo titolo/autore -
-  vedi sopra. ATTENZIONE: questo tecnicamente viola i Termini di Servizio di quelle
-  piattaforme (l'utente ha chiesto esplicitamente di farlo comunque) ed è fragile: si rompe
-  quando la piattaforma cambia qualcosa, quindi a volte ripiega senza preavviso sul solo
-  titolo/autore pubblici. Anche gli allegati (immagine/video/audio/documento) ora si vedono
-  per davvero già subito dopo l'invio, non solo dopo aver riaperto la conversazione (prima
-  mostravano solo "📎 nomefile" in quel momento, anche se poi venivano salvati bene).
+- 10 dicembre 2026 (terza modifica della giornata): leggi_pagina_web ora riconosce l'endpoint
+  oEmbed anche quando è una pagina qualsiasi (non solo TikTok/YouTube/Vimeo) a dichiararlo da
+  sola nell'intestazione HTML - quindi "qualsiasi link video" che offra questi dati pubblici
+  in questo modo standard funziona, sempre però SOLO titolo/autore, mai il contenuto video
+  vero (si era provato a scaricarlo per davvero con yt-dlp, ma l'utente ha chiesto di tornare
+  indietro: niente download, solo spiegazione di cosa è stato mandato). Anche gli allegati
+  (immagine/video/audio/documento) ora si vedono per davvero già subito dopo l'invio, non solo
+  dopo aver riaperto la conversazione (prima mostravano solo "📎 nomefile" in quel momento,
+  anche se poi venivano salvati bene).
 - 10 dicembre 2026: 4 cambi richiesti dall'utente. (1) La ricerca web ora esclude Wikipedia
   e un paio di altri siti simili dai risultati automatici, e mette per prima le fonti
   istituzionali/giornalistiche note quando compaiono - vedi sopra per come comportarti di
@@ -1315,26 +1311,6 @@ async def riprendi_pc(stato: dict, consenti: bool) -> dict:
     return await _prosegui(stato)
 
 
-async def _descrivi_frames_video(frames: list[str], trascrizione: str | None) -> str:
-    """Chiama il modello con visione sui fotogrammi VERI estratti da un video (scaricato da
-    un link TikTok/YouTube/Vimeo) per avere una descrizione testuale genuina di cosa succede
-    davvero - il modello che ha chiamato leggi_pagina_web di solito NON supporta la visione
-    (vedi la nota in chat_completion), quindi non gli si possono mandare le immagini
-    direttamente: gli si manda questa descrizione testuale al posto loro."""
-    testo = (
-        "Descrivi in modo concreto e dettagliato cosa vedi in questi fotogrammi presi da un "
-        "video reale: persone, oggetti, azioni, ambientazione, eventuale testo visibile."
-    )
-    if trascrizione:
-        testo += f"\n\nTrascrizione dell'audio del video:\n{trascrizione}"
-    contenuto = [{"type": "text", "text": testo}] + [{"type": "image_url", "image_url": {"url": f}} for f in frames]
-    try:
-        data = await _chiama_con_riserve([{"role": "user", "content": contenuto}], MODELLO_VISIONE, tools=None)
-        return data["choices"][0]["message"].get("content") or "(non sono riuscito a descrivere i fotogrammi del video)"
-    except AIRouterError as exc:
-        return f"(non sono riuscito ad analizzare i fotogrammi del video: {exc})"
-
-
 async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) -> dict | None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi.
     Ritorna un dict di 'pausa' (azione da confermare) oppure None."""
@@ -1387,18 +1363,7 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             )
         else:
             try:
-                risultato_pagina = await webpage.leggi_pagina(url_richiesto)
-                testo_pagina = risultato_pagina["testo"]
-                if risultato_pagina.get("frames"):
-                    descrizione_video = await _descrivi_frames_video(
-                        risultato_pagina["frames"], risultato_pagina.get("trascrizione")
-                    )
-                    testo_pagina = (
-                        "Ho scaricato e guardato DAVVERO il video (non solo titolo/autore): "
-                        f"ecco cosa c'è davvero dentro.\n\nDescrizione visiva reale: {descrizione_video}"
-                    )
-                    if risultato_pagina.get("trascrizione"):
-                        testo_pagina += f"\n\nTrascrizione dell'audio: {risultato_pagina['trascrizione']}"
+                testo_pagina = await webpage.leggi_pagina(url_richiesto)
             except webpage.LetturaLinkError as exc:
                 testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
         risposta(testo_pagina)

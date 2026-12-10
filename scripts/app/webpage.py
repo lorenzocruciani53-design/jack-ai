@@ -11,11 +11,8 @@ di qualcuno che chiede a Jack di leggere un indirizzo della rete interna.
 """
 from __future__ import annotations
 
-import asyncio
 import ipaddress
 import socket
-import tempfile
-from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -53,14 +50,12 @@ def _host_consentito(url: str) -> None:
             raise LetturaLinkError("questo link punta a un indirizzo di rete privato/interno: non posso leggerlo.")
 
 
-# Piattaforme per cui, oltre al titolo/autore pubblico (oEmbed), si prova anche a scaricare
-# DAVVERO il video con yt-dlp e analizzarlo con la stessa pipeline usata per i video allegati
-# (fotogrammi reali + trascrizione audio): vedi _scarica_e_analizza_video più sotto.
-# ATTENZIONE (disclosure esplicita, voluta dall'utente nonostante il rischio): scaricare video
-# da queste piattaforme con yt-dlp viola i loro Termini di Servizio, ed è fragile perché si
-# rompe ogni volta che la piattaforma cambia qualcosa lato suo - per questo si ripiega sempre,
-# senza errori visibili all'utente, sulle sole informazioni pubbliche (oEmbed) se il download
-# vero non riesce (video privato/troppo lungo/troppo pesante/yt-dlp bloccato in quel momento).
+# Piattaforme con un endpoint oEmbed pubblico GIA' NOTO in anticipo (standard aperto, pensato
+# per chi vuole incorporare il contenuto altrove): niente scraping del sito (che per TikTok è
+# una SPA in JavaScript, illeggibile con un semplice download HTML) - solo titolo/autore/
+# miniatura, dati che la piattaforma offre pubblicamente apposta per questo. NON è il video
+# vero: Jack non scarica né analizza il contenuto video in sé da un link esterno, solo da un
+# video che l'utente carica come allegato (vedi SYSTEM_PROMPT in ai_router.py).
 _OEMBED = {
     "tiktok.com": "https://www.tiktok.com/oembed",
     "youtube.com": "https://www.youtube.com/oembed",
@@ -77,108 +72,66 @@ def _host_oembed(host: str) -> str | None:
     return None
 
 
-async def _leggi_oembed(url: str, endpoint: str) -> str:
+_NOTA_OEMBED = (
+    "(Nota: queste sono solo le informazioni pubbliche del video - titolo e autore - non "
+    "il contenuto video vero e proprio: non posso guardare o analizzare i fotogrammi di un "
+    "video da un link esterno come questo, solo di un video che l'utente carica come allegato.)"
+)
+
+
+async def _oembed_da_endpoint(url: str, endpoint: str) -> str | None:
     async with httpx.AsyncClient(timeout=15) as client:
         r = await client.get(endpoint, params={"url": url}, headers={"User-Agent": "Mozilla/5.0 (compatible; JackBot/1.0)"})
     if r.status_code >= 400:
-        raise LetturaLinkError(
-            "non riesco a leggere questo link (il video potrebbe essere privato, rimosso, o il "
-            "link non è quello di un singolo video/pagina)."
-        )
-    dati = r.json()
+        return None
+    try:
+        dati = r.json()
+    except ValueError:
+        return None
     pezzi = [f"Titolo: {dati['title']}"] if dati.get("title") else []
     if dati.get("author_name"):
         pezzi.append(f"Autore/canale: {dati['author_name']}")
     if not pezzi:
-        raise LetturaLinkError("il link non contiene informazioni leggibili (titolo/autore).")
-    pezzi.append(
-        "(Nota: queste sono solo le informazioni pubbliche del video - titolo e autore - non "
-        "il contenuto video vero e proprio: non posso guardare o analizzare i fotogrammi di un "
-        "video da un link esterno come questo, solo di un video che l'utente carica come allegato.)"
-    )
+        return None
+    pezzi.append(_NOTA_OEMBED)
     return "\n".join(pezzi)
 
 
-# Durata massima del video che si prova a scaricare davvero (secondi): oltre questa soglia
-# si ripiega su oEmbed senza nemmeno provare, per non appesantire il server gratuito con un
-# download/transcodifica lunghi (va bene per quasi tutti i TikTok e per clip corte di YouTube).
-_DURATA_MASSIMA_VIDEO = 240
-_PESO_MASSIMO_VIDEO = 25 * 1024 * 1024  # 25 MB
+def _scopri_oembed_generico(html: bytes, url_pagina: str) -> str | None:
+    """Per qualsiasi altro sito (non tra quelli già noti sopra): molte piattaforme che
+    pubblicano video/contenuti multimediali dichiarano da sole, nell'intestazione della
+    pagina, un endpoint oEmbed con <link type="application/json+oembed">: è lo stesso
+    standard aperto di sopra, solo "scoperto" dalla pagina stessa invece che da un elenco
+    fisso - così "qualsiasi link video" funziona, non solo i 3 siti elencati a mano."""
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "html.parser")
+    tag = soup.find("link", attrs={"type": "application/json+oembed"})
+    href = tag.get("href") if tag else None
+    if not href:
+        return None
+    if not urlparse(href).netloc:
+        href = urljoin(url_pagina, href)
+    return href
 
 
-def _scarica_video_sync(url: str, cartella: str) -> str | None:
-    import imageio_ffmpeg
-    import yt_dlp
-
-    opzioni = {
-        "outtmpl": str(Path(cartella) / "video.%(ext)s"),
-        # Limite di risoluzione (480p) perché per i fotogrammi non serve altro, e di peso
-        # (filesize<...): va messo DENTRO il selettore di formato, non solo in max_filesize
-        # più sotto, altrimenti yt-dlp può comunque scegliere e scaricare per intero un
-        # formato enorme (es. 4K) prima di scartarlo - inutile e pesante sul server gratuito.
-        "format": (
-            f"best[height<=480][filesize<{_PESO_MASSIMO_VIDEO}]/"
-            f"bestvideo[height<=480][filesize<{_PESO_MASSIMO_VIDEO}]+bestaudio[filesize<{_PESO_MASSIMO_VIDEO}]/"
-            "worst"
-        ),
-        "merge_output_format": "mp4",
-        "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "noprogress": True,
-        "socket_timeout": 20,
-        "max_filesize": _PESO_MASSIMO_VIDEO,
-    }
-    with yt_dlp.YoutubeDL(opzioni) as ydl:
-        info = ydl.extract_info(url, download=False)
-        if (info or {}).get("duration") and info["duration"] > _DURATA_MASSIMA_VIDEO:
-            return None
-        ydl.download([url])
-    trovati = list(Path(cartella).glob("video.*"))
-    return str(trovati[0]) if trovati else None
-
-
-async def _scarica_e_analizza_video(url: str) -> dict | None:
-    """Scarica DAVVERO il video (con yt-dlp) e lo analizza con la stessa pipeline usata per i
-    video allegati dall'utente (fotogrammi reali + trascrizione audio con Groq Whisper).
-    Ritorna None - senza alzare errori - se qualcosa non va (video privato/troppo lungo/troppo
-    pesante, yt-dlp bloccato dalla piattaforma in quel momento, nessun ffmpeg, ecc.): in quel
-    caso chi chiama ripiega sulle sole informazioni pubbliche (oEmbed)."""
-    from . import attachments
-
-    with tempfile.TemporaryDirectory() as tmp:
-        try:
-            percorso = await asyncio.wait_for(asyncio.to_thread(_scarica_video_sync, url, tmp), timeout=45)
-        except Exception:
-            return None
-        if not percorso:
-            return None
-        dati = Path(percorso).read_bytes()
-        if not dati or len(dati) > _PESO_MASSIMO_VIDEO:
-            return None
-        try:
-            return await attachments.analizza_video(dati, Path(percorso).name)
-        except attachments.AttachmentError:
-            return None
-
-
-async def leggi_pagina(url: str) -> dict:
-    """Scarica e restituisce il contenuto leggibile di una pagina web o di un PDF, come
-    {"testo": str, "frames": list[str] | None, "trascrizione": str | None}. "frames" e'
-    non-None SOLO quando per un link a una piattaforma video (TikTok/YouTube/Vimeo) si e'
-    anche riusciti a scaricare e analizzare DAVVERO il video (vedi _scarica_e_analizza_video):
-    altrimenti (pagina normale, o download video non riuscito) e' sempre None e si usa solo
-    "testo" (contenuto della pagina, o solo titolo/autore pubblici via oEmbed)."""
+async def leggi_pagina(url: str) -> str:
+    """Scarica e restituisce il testo leggibile di una pagina web o di un PDF. Per link a
+    piattaforme video che offrono un endpoint oEmbed pubblico (noto in anticipo, come TikTok/
+    YouTube/Vimeo, o scoperto dalla pagina stessa per altri siti), usa quello invece di provare
+    a leggere la pagina come testo - restituendo solo titolo/autore pubblici, MAI il contenuto
+    video vero (Jack non scarica video da link esterni, solo dagli allegati caricati)."""
     _host_consentito(url)
     host_iniziale = urlparse(url).hostname or ""
     endpoint_oembed = _host_oembed(host_iniziale)
     if endpoint_oembed:
-        analisi = await _scarica_e_analizza_video(url)
-        if analisi and analisi.get("frames"):
-            return {"testo": "", "frames": analisi["frames"], "trascrizione": analisi.get("trascrizione")}
-        # Download reale non riuscito: solo informazioni pubbliche, come prima.
-        return {"testo": await _leggi_oembed(url, endpoint_oembed), "frames": None, "trascrizione": None}
+        risultato = await _oembed_da_endpoint(url, endpoint_oembed)
+        if risultato:
+            return risultato
+        raise LetturaLinkError(
+            "non riesco a leggere questo link (il video potrebbe essere privato, rimosso, o il "
+            "link non è quello di un singolo video/pagina)."
+        )
     url_corrente = url
     contenuto = b""
     content_type = ""
@@ -209,7 +162,7 @@ async def leggi_pagina(url: str) -> dict:
     if "application/pdf" in content_type:
         from . import attachments
 
-        return {"testo": attachments.extract_pdf_text(contenuto, max_chars=MAX_CHARS), "frames": None, "trascrizione": None}
+        return attachments.extract_pdf_text(contenuto, max_chars=MAX_CHARS)
 
     if content_type.startswith(("image/", "video/", "audio/")):
         raise LetturaLinkError(
@@ -220,6 +173,17 @@ async def leggi_pagina(url: str) -> dict:
     if "html" not in content_type and "text" not in content_type:
         raise LetturaLinkError(f"non so leggere questo tipo di contenuto ({content_type or 'sconosciuto'}).")
 
+    if "html" in content_type:
+        href_oembed = _scopri_oembed_generico(contenuto, url_corrente)
+        if href_oembed:
+            try:
+                _host_consentito(href_oembed)
+                risultato = await _oembed_da_endpoint(url_corrente, href_oembed)
+            except LetturaLinkError:
+                risultato = None
+            if risultato:
+                return risultato
+
     from bs4 import BeautifulSoup
 
     soup = BeautifulSoup(contenuto, "html.parser")
@@ -228,4 +192,4 @@ async def leggi_pagina(url: str) -> dict:
     testo = soup.get_text("\n", strip=True)
     if not testo:
         raise LetturaLinkError("la pagina non contiene testo leggibile.")
-    return {"testo": testo[:MAX_CHARS], "frames": None, "trascrizione": None}
+    return testo[:MAX_CHARS]
