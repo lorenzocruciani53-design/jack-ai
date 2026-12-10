@@ -61,7 +61,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(dati.titolo, {
       body: dati.corpo,
-      icon: "/static/icons/icon-192.png",
+      icon: "/static/icons/jack-192.png",
       data: { url: dati.url },
     })
   );

@@ -662,7 +662,7 @@
     try {
       new Notification("Jack ha risposto", {
         body: window.markdownInTesto(testo || "").replace(/\s+/g, " ").trim().slice(0, 120),
-        icon: "/static/icons/icon-192.png",
+        icon: "/static/icons/jack-192.png",
       });
     } catch { /* alcuni browser mobili accettano notifiche solo dal service worker */ }
   };
