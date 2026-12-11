@@ -91,7 +91,7 @@ httpx.get("http://127.0.0.1:8130/log/reset")
 ct, ev = stream("ratelimit sul principale", conv)
 r_ = ev[-1]["d"]
 chk("429 al minuto: risponde un modello alternativo", r_["status"] == 200 and "gemma-4-31b" in r_["corpo"]["reply"], str(r_)[:200])
-chk("provati prima il principale poi l'alternativo", modelli()[:2] == ["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free"], str(modelli()))
+chk("provati prima il principale poi l'alternativo", modelli()[:2] == ["meta/muse-ember-1.1:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], str(modelli()))
 httpx.get("http://127.0.0.1:8130/log/reset")
 ct, ev = stream("giu503 adesso", conv)
 chk("errore server 503: ripiego", ev[-1]["d"]["status"] == 200 and "gemma" in ev[-1]["d"]["corpo"]["reply"], str(ev[-1])[:200])
