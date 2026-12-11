@@ -303,8 +303,29 @@ def main() -> int:
         "--no-first-run", "--no-default-browser-check", "--window-size=1200,820",
     ])
     finestra.wait()  # resta qui finche' la finestra e' aperta
+    # Se una finestra di Jack era gia' aperta, Edge/Chrome le passano il compito e il processo
+    # lanciato esce subito: il server deve restare acceso finche' quella finestra e' aperta.
+    while finestra_aperta(profilo):
+        time.sleep(4)
     spegni_server(server)
     return 0
+
+
+def finestra_aperta(profilo: Path) -> bool:
+    """C'e' ancora un processo del browser che usa il profilo della finestra di Jack?"""
+    if not IN_WINDOWS:
+        return False
+    comando = (
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
+        f"Where-Object {{ $_.CommandLine -like '*{str(profilo)}*' }} | Select-Object -First 1 | "
+        "ForEach-Object { 'si' }"
+    )
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", comando], capture_output=True, text=True,
+                           timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
+        return "si" in r.stdout
+    except Exception:
+        return False
 
 
 if __name__ == "__main__":
