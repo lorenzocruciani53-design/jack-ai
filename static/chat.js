@@ -80,6 +80,7 @@ const IC = {
   utente: svg('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
   esci: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'),
   cerca: svg('<circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>'),
+  seleziona: svg('<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>'),
   copia: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
   rigenera: svg('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/>'),
   controlla: svg('<polyline points="20 6 9 17 4 12"/>'),
@@ -1443,6 +1444,7 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
     });
     copia.classList.add("btn-copia-risposta");
     azioni.appendChild(copia);
+    azioni.appendChild(creaPulsanteAzione(IC.seleziona, "Seleziona testo", () => apriSelezioneTesto(testoMostrato)));
     const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", () => parlaTesto(testoMostrato));
     azioni.appendChild(altaVoce);
     if (interrotta) {
@@ -1761,6 +1763,95 @@ let inviandoOra = false;
 // troncaDa: se presente, è la posizione del messaggio dell'utente che si sta
 // modificando (o di cui si rigenera la risposta): da lì in poi la conversazione
 // viene riscritta.
+// "Seleziona testo": la risposta in un foglio dove si sceglie solo il pezzo che serve
+// (sul telefono, tenere premuto dentro una risposta lunga e formattata e' scomodo).
+function testoSenzaSimboli(testo) {
+  return testo
+    .replace(/^```[\w+#.-]*\s*$/gm, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^\s*\|?\s*:?-{2,}[-|:\s]*$/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/(^|[^*])\*([^*\s][^*\n]*?)\*/g, "$1$2")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, "$1 ($2)")
+    .replace(/^\s*[-*+]\s+/gm, "• ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function apriSelezioneTesto(testo) {
+  const vecchio = document.getElementById("foglio-selezione");
+  if (vecchio) vecchio.remove();
+  const sfondo = document.createElement("div");
+  sfondo.id = "foglio-selezione";
+  sfondo.className = "foglio-selezione";
+  const foglio = document.createElement("div");
+  foglio.className = "foglio-selezione-box";
+  foglio.setAttribute("role", "dialog");
+  foglio.setAttribute("aria-label", "Seleziona testo");
+  const testa = document.createElement("div");
+  testa.className = "foglio-selezione-testa";
+  const titolo = document.createElement("strong");
+  titolo.textContent = "Seleziona testo";
+  const tuttoBtn = document.createElement("button");
+  tuttoBtn.type = "button";
+  tuttoBtn.className = "foglio-selezione-btn";
+  tuttoBtn.textContent = "Copia tutto";
+  const chiudi = document.createElement("button");
+  chiudi.type = "button";
+  chiudi.className = "foglio-selezione-btn primario";
+  chiudi.textContent = "Fatto";
+  testa.append(titolo, tuttoBtn, chiudi);
+  const corpo = document.createElement("div");
+  corpo.className = "foglio-selezione-testo";
+  corpo.textContent = testoSenzaSimboli(testo);
+  const nota = document.createElement("p");
+  nota.className = "foglio-selezione-nota";
+  nota.textContent = "Tieni premuto su una parola e trascina le maniglie per scegliere il pezzo, poi Copia.";
+  foglio.append(testa, nota, corpo);
+  sfondo.appendChild(foglio);
+  document.body.appendChild(sfondo);
+  const via = () => sfondo.remove();
+  chiudi.addEventListener("click", via);
+  sfondo.addEventListener("click", (e) => { if (e.target === sfondo) via(); });
+  tuttoBtn.addEventListener("click", async () => {
+    await window.copiaNegliAppunti(corpo.textContent);
+    tuttoBtn.textContent = "Copiato ✓";
+    setTimeout(() => { tuttoBtn.textContent = "Copia tutto"; }, 1500);
+  });
+  document.addEventListener("keydown", function esc(e) {
+    if (e.key === "Escape" || !sfondo.isConnected) { via(); document.removeEventListener("keydown", esc); }
+  });
+}
+
+// Fin dove il testo in arrivo e' "finito": l'ultima riga vuota fuori da un blocco di codice.
+function confineStabile(testo, da) {
+  let pos = testo.lastIndexOf("\n\n");
+  while (pos > da) {
+    if (((testo.slice(0, pos).match(/```/g) || []).length % 2) === 0) return pos + 2;
+    pos = testo.lastIndexOf("\n\n", pos - 1);
+  }
+  return da;
+}
+
+// L'ultimo pezzo senza i simboli lasciati a meta': una riga fatta solo di "##" o "- ",
+// una tabella di cui non e' ancora arrivata la riga "|---|", un grassetto non ancora chiuso.
+function codaPulita(pezzo) {
+  const righe = pezzo.split("\n");
+  const ultima = righe[righe.length - 1];
+  if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>|`{1,3}[\w+#.-]*|\|)?\s*$/.test(ultima) && righe.length > 1) righe.pop();
+  else if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>)\s*$/.test(ultima)) righe.pop();
+  // Tabella appena iniziata: si mostra quando arriva la riga di separazione.
+  const inizioTab = righe.findIndex((r, i) => r.trim().startsWith("|") && !righe.slice(i + 1).some((x) => /^\s*\|?\s*:?-{2,}/.test(x)));
+  if (inizioTab >= 0 && righe.slice(inizioTab).every((r) => r.trim().startsWith("|") || !r.trim())) righe.length = inizioTab;
+  let t = righe.join("\n");
+  const coda = righe[righe.length - 1] || "";
+  if (((coda.match(/\*\*/g) || []).length % 2) === 1) t += "**";
+  else if (((coda.replace(/\*\*/g, "").match(/\*/g) || []).length % 2) === 1 && !/^\s*\*\s/.test(coda)) t += "*";
+  if (((coda.replace(/```/g, "").match(/`/g) || []).length % 2) === 1) t += "`";
+  return t;
+}
+
 async function inviaMessaggio(testo, files, troncaDa) {
   // Accetta sia la vecchia firma (un singolo File) sia la nuova (lista di File), cosi'
   // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
@@ -1807,12 +1898,27 @@ async function inviaMessaggio(testo, files, troncaDa) {
     // Segue il fondo mentre Jack scrive solo se l'utente era già vicino al fondo:
     // altrimenti, se ha scorso su per rileggere, non lo strappa giù ad ogni pezzo di testo.
     const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
-    // Durante lo streaming scriviamo il testo "puro" (textContent) per essere velocissimi:
-    // fare il parsing markdown + ricostruire il DOM a ogni token era quadratico sul testo
-    // e produceva lo scatto di risposta. Appena arriva il messaggio "fine", il blocco
-    // viene sostituito dalla versione finale con markdown formattato (vedi
-    // aggiungiMessaggio("assistant", ...) piu' sotto).
-    vista.div.textContent = vista.testo;
+    // Si vede gia' formattata mentre arriva (titoli, elenchi, grassetti, tabelle), non coi
+    // simboli. Per restare fluidi: i blocchi finiti (fino all'ultima riga vuota) si
+    // formattano una volta sola e restano; a ogni aggiornamento si riformatta solo l'ultimo
+    // pezzo, che e' corto. Alla fine il messaggio viene sostituito dalla versione definitiva.
+    if (!vista.stabileEl) {
+      vista.div.textContent = "";
+      const corpo = document.createElement("div");
+      corpo.className = "testo-msg markdown";
+      vista.stabileEl = document.createElement("div");
+      vista.codaEl = document.createElement("div");
+      vista.stabileEl.className = vista.codaEl.className = "md-pezzo";
+      corpo.append(vista.stabileEl, vista.codaEl);
+      vista.div.appendChild(corpo);
+      vista.fine = 0;
+    }
+    const confine = confineStabile(vista.testo, vista.fine);
+    if (confine > vista.fine) {
+      vista.stabileEl.appendChild(window.renderizzaMarkdown(vista.testo.slice(vista.fine, confine)));
+      vista.fine = confine;
+    }
+    vista.codaEl.replaceChildren(window.renderizzaMarkdown(codaPulita(vista.testo.slice(vista.fine))));
     if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
   };
   const suEvento = (e) => {
@@ -1835,6 +1941,7 @@ async function inviaMessaggio(testo, files, troncaDa) {
         vista.riga.className = "riga jack";
         vista.div = document.createElement("div");
         vista.div.className = "msg in-streaming";
+        vista.stabileEl = null;
         vista.riga.appendChild(vista.div);
         messaggiEl.appendChild(vista.riga);
       }

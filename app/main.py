@@ -389,7 +389,36 @@ def _target_e_sviluppatore(username: str) -> bool:
 def api_admin_lista_utenti(request: Request):
     if not _require_sviluppatore(request):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
-    return {"utenti": users.elenca_utenti()}
+    utenti = users.elenca_utenti()
+    adesso = datetime.now(timezone.utc)
+
+    def scheda(u: dict) -> dict:
+        # Solo quello che serve alla pagina: mai hash della password o token di invito.
+        try:
+            oggi = storage.conta_messaggi_oggi(u["username"])
+        except Exception:  # noqa: BLE001
+            oggi = None
+        scade = u.get("invito_scade")
+        try:
+            invito_valido = bool(u.get("invito_token")) and datetime.fromisoformat(str(scade)) > adesso
+        except (TypeError, ValueError):
+            invito_valido = False
+        return {
+            "username": u["username"],
+            "stato": u.get("stato", "attivo"),
+            "bloccato_fino": u.get("bloccato_fino"),
+            "limite_messaggi_giorno": u.get("limite_messaggi_giorno"),
+            "creato_da": u.get("creato_da"),
+            "created_at": u.get("created_at"),
+            "attivato": bool(u.get("password_hash")),
+            "invito_valido": invito_valido,
+            "messaggi_oggi": oggi,
+        }
+
+    if not utenti:
+        return {"utenti": []}
+    with ThreadPoolExecutor(max_workers=min(8, len(utenti))) as pool:
+        return {"utenti": list(pool.map(scheda, utenti))}
 
 
 @app.post("/api/admin/utenti")
@@ -425,7 +454,10 @@ async def api_admin_blocca(request: Request, username: str):
     if _target_e_sviluppatore(username):
         return JSONResponse({"error": "non puoi bloccare un account sviluppatore"}, status_code=403)
     body = await _corpo_json(request)
-    durata_ore = body.get("durata_ore") or 0
+    try:
+        durata_ore = int(body.get("durata_ore") or 0)
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "Durata non valida."}, status_code=400)
     fino = datetime.now(timezone.utc) + timedelta(hours=int(durata_ore)) if durata_ore else None
     if not users.blocca_utente(username, fino):
         return JSONResponse({"error": "utente non trovato"}, status_code=404)
@@ -450,7 +482,7 @@ def api_admin_nuovo_invito(request: Request, username: str):
     token = users.genera_invito(username)
     if not token:
         return JSONResponse({"error": "utente non trovato"}, status_code=404)
-    return {"link": f"{config.SITE_URL}/invito/{token}"}
+    return {"link": f"{config.SITE_URL}/invito/{token}", "giorni": users.INVITO_VALIDO_GIORNI}
 
 
 @app.patch("/api/admin/utenti/{username}")
@@ -460,9 +492,13 @@ async def api_admin_limite(request: Request, username: str):
     if _target_e_sviluppatore(username):
         return JSONResponse({"error": "non puoi limitare un account sviluppatore"}, status_code=403)
     body = await _corpo_json(request)
-    limite = body.get("limite_messaggi_giorno")
-    limite = None if not limite else int(limite)
-    if not users.imposta_limite(username, limite):
+    try:
+        limite = int(body.get("limite_messaggi_giorno") or 0)
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "Il limite deve essere un numero."}, status_code=400)
+    if limite < 0 or limite > 100000:
+        return JSONResponse({"error": "Limite non valido."}, status_code=400)
+    if not users.imposta_limite(username, limite or None):
         return JSONResponse({"error": "utente non trovato"}, status_code=404)
     return {"ok": True}
 

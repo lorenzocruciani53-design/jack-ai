@@ -119,6 +119,37 @@
     }
   }
 
+  // Un link da solo sulla sua riga (es. invito di un account): riquadro con Copia e Condividi.
+  function bloccoLink(url) {
+    const box = document.createElement("div");
+    box.className = "md-link-box";
+    const testo = document.createElement("div");
+    testo.className = "md-link-box-url";
+    testo.appendChild(creaLink(url, url));
+    const azioni = document.createElement("div");
+    azioni.className = "md-link-box-azioni";
+    const copia = document.createElement("button");
+    copia.type = "button";
+    copia.className = "md-link-box-btn primario";
+    copia.textContent = "Copia link";
+    copia.addEventListener("click", async () => {
+      await copiaTesto(url);
+      copia.textContent = "Copiato ✓";
+      setTimeout(() => (copia.textContent = "Copia link"), 1800);
+    });
+    azioni.appendChild(copia);
+    if (navigator.share) {
+      const condividi = document.createElement("button");
+      condividi.type = "button";
+      condividi.className = "md-link-box-btn";
+      condividi.textContent = "Condividi";
+      condividi.addEventListener("click", () => navigator.share({ url }).catch(() => {}));
+      azioni.appendChild(condividi);
+    }
+    box.append(testo, azioni);
+    return box;
+  }
+
   function bloccoCodice(linguaggio, codice) {
     const box = document.createElement("div");
     box.className = "blocco-codice";
@@ -272,6 +303,11 @@
       const para = [];
       while (i < righe.length && righe[i].trim() && !inizioBlocco(righe[i], righe[i + 1])) para.push(righe[i++]);
       if (!para.length) para.push(righe[i++]);
+      const soloLink = para.length === 1 && /^\s*<?(https?:\/\/[^\s<>]+?)>?[.,;]?\s*$/.exec(para[0]);
+      if (soloLink) {
+        frammento.appendChild(bloccoLink(soloLink[1]));
+        continue;
+      }
       const p = document.createElement("p");
       para.forEach((r, k) => {
         if (k > 0) p.appendChild(document.createElement("br"));

@@ -2,8 +2,8 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Jack — Gestione degli account</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Jack — Account</title>
 <link rel="stylesheet" href="/static/style.css" />
 <link rel="icon" type="image/png" href="/static/icons/jack-favicon.png" />
 <meta name="theme-color" content="#f7f4ee" />
@@ -12,48 +12,57 @@
 <body class="pagina-admin">
   <div class="area-principale">
     <header>
-      <a href="/chat" class="icona-azione" title="Torna alla chat">
+      <a href="/chat" class="icona-azione" title="Torna alla chat" aria-label="Torna alla chat">
         <svg viewBox="0 0 24 24" class="icona"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
       </a>
-      <span class="marchio">Gestione degli account</span>
-      <div class="header-azioni">
-        <a href="/logout" class="link-esci">Esci</a>
-      </div>
+      <span class="marchio">Account</span>
     </header>
 
-    <main class="admin-corpo">
-      <p class="admin-intro">
-        Puoi creare e gestire gli account da qui oppure chiedendolo a Jack in chat
-        (es. "crea un account per Mario").
-      </p>
-      <form id="admin-crea" class="admin-crea" autocomplete="off">
-        <h2>Crea account</h2>
-        <div class="admin-crea-campi">
-          <label>Nome utente
-            <input id="crea-nome" type="text" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}"
-                   placeholder="es. mario" autocapitalize="none" spellcheck="false" />
+    <main class="acc-corpo">
+      <!-- Nuovo account -->
+      <section class="acc-card" id="acc-nuovo">
+        <h2>Nuovo account</h2>
+        <p class="acc-sotto">Scegli il nome: Jack ti dà un link da mandare alla persona, che lo apre e sceglie la sua password.</p>
+        <form id="acc-form" autocomplete="off" novalidate>
+          <label class="acc-campo">
+            <span>Nome utente</span>
+            <input id="acc-nome" type="text" maxlength="30" placeholder="es. mario" autocapitalize="none" autocorrect="off" spellcheck="false" />
+            <small>Lettere, numeri, punto o trattino. Da 3 a 30 caratteri, senza spazi.</small>
           </label>
-          <label>Messaggi al giorno
-            <input id="crea-limite" type="number" min="0" max="100000" value="40" inputmode="numeric" />
-            <small>0 = nessun limite</small>
-          </label>
-        </div>
-        <button type="submit" class="admin-crea-btn">Crea account</button>
-        <p id="crea-errore" class="admin-errore" hidden></p>
-        <div id="crea-esito" class="admin-esito" hidden>
-          <p>Account <strong id="esito-nome"></strong> creato. Manda questo link alla persona: aprendolo entra
-            già nel suo account e sceglie la password (vale <span id="esito-giorni">7</span> giorni, una volta sola).</p>
-          <div class="admin-link">
-            <input id="esito-link" type="text" readonly />
-            <button type="button" id="esito-copia">Copia</button>
-            <button type="button" id="esito-condividi" hidden>Condividi</button>
+          <div class="acc-campo">
+            <span>Messaggi al giorno</span>
+            <div class="acc-scelte" id="acc-limite-scelte"></div>
+          </div>
+          <p class="acc-errore" id="acc-errore" hidden></p>
+          <button type="submit" class="acc-btn primario acc-btn-largo" id="acc-crea">Crea account</button>
+        </form>
+      </section>
+
+      <!-- Account creato: link da mandare -->
+      <section class="acc-card acc-fatto" id="acc-fatto" hidden>
+        <div class="acc-fatto-testa">
+          <span class="acc-spunta" aria-hidden="true">✓</span>
+          <div>
+            <h2>Account <span id="acc-fatto-nome"></span> pronto</h2>
+            <p class="acc-sotto">Manda questo link alla persona.</p>
           </div>
         </div>
-      </form>
-      <h2 class="admin-titolo-elenco">Account</h2>
-      <div id="admin-elenco" class="admin-elenco"></div>
+        <div id="acc-fatto-link"></div>
+        <button type="button" class="acc-btn acc-btn-largo" id="acc-altro">Crea un altro account</button>
+      </section>
+
+      <!-- Elenco -->
+      <div class="acc-titolo-elenco">
+        <h2>I tuoi account</h2>
+        <span id="acc-conteggio"></span>
+      </div>
+      <div id="acc-elenco" class="acc-elenco">
+        <div class="acc-scheletro"></div><div class="acc-scheletro"></div>
+      </div>
+      <p class="acc-sotto acc-piede">Puoi anche chiederlo a Jack in chat, per esempio: «crea un account per Mario con 30 messaggi al giorno».</p>
     </main>
   </div>
+  <div id="acc-avviso" class="acc-avviso" role="status" hidden></div>
 
   <script src="/static/admin.js"></script>
 </body>

@@ -577,6 +577,12 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 11 dicembre 2026 (notte): le risposte si vedono già formattate mentre le scrivi (titoli,
+  elenchi, grassetti, tabelle: niente più simboli ** o ## a metà). Sotto ogni risposta c'è
+  "Seleziona testo" per copiarne solo un pezzo dal telefono. I link da soli su una riga
+  (per esempio gli inviti) compaiono in un riquadro con "Copia link" e "Condividi". La pagina
+  Account (Gestione degli account) è stata rifatta: crea account con limite a scelta, link di
+  invito da copiare, e per ogni account messaggi usati oggi, nuovo link, blocco ed eliminazione.
 - 11 dicembre 2026 (sera): più veloce e più pulito. All'apertura chat ed elenco compaiono
   subito (copia salvata sul dispositivo, poi aggiornata in silenzio); le chat lunghe mostrano
   gli ultimi 40 messaggi (gli altri con un tocco); il server online viene tenuto sveglio;
@@ -1744,9 +1750,9 @@ async def esegui_azione_admin(tool: str, argomenti: dict, creato_da: str) -> str
         link = f"{config.SITE_URL}/invito/{token}"
         limite_testo = "nessun limite" if limite is None else f"{limite} messaggi al giorno"
         return (
-            f"Fatto! Account '{username}' creato ({limite_testo}). Manda questo link alla "
-            f"persona: {link}\nCliccandolo entra già loggata e può scegliere la sua password "
-            f"(valido {users_mod.INVITO_VALIDO_GIORNI} giorni, un solo utilizzo)."
+            f"Fatto! Account **{username}** creato ({limite_testo}).\n\nManda questo link alla persona:"
+            f"\n\n{link}\n\nAprendolo sceglie la sua password ed entra. Vale "
+            f"{users_mod.INVITO_VALIDO_GIORNI} giorni e funziona una volta sola."
         )
 
     utente = users_mod.ottieni_utente(username)
