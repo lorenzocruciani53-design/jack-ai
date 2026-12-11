@@ -23,10 +23,34 @@
 
     <main class="admin-corpo">
       <p class="admin-intro">
-        Gli account creati qui li puoi gestire anche parlando direttamente con Jack in chat
-        (es. "crea un account per Mario"): questa pagina serve per avere una visione d'insieme
-        e per le azioni rapide.
+        Puoi creare e gestire gli account da qui oppure chiedendolo a Jack in chat
+        (es. "crea un account per Mario").
       </p>
+      <form id="admin-crea" class="admin-crea" autocomplete="off">
+        <h2>Crea account</h2>
+        <div class="admin-crea-campi">
+          <label>Nome utente
+            <input id="crea-nome" type="text" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}"
+                   placeholder="es. mario" autocapitalize="none" spellcheck="false" />
+          </label>
+          <label>Messaggi al giorno
+            <input id="crea-limite" type="number" min="0" max="100000" value="40" inputmode="numeric" />
+            <small>0 = nessun limite</small>
+          </label>
+        </div>
+        <button type="submit" class="admin-crea-btn">Crea account</button>
+        <p id="crea-errore" class="admin-errore" hidden></p>
+        <div id="crea-esito" class="admin-esito" hidden>
+          <p>Account <strong id="esito-nome"></strong> creato. Manda questo link alla persona: aprendolo entra
+            già nel suo account e sceglie la password (vale <span id="esito-giorni">7</span> giorni, una volta sola).</p>
+          <div class="admin-link">
+            <input id="esito-link" type="text" readonly />
+            <button type="button" id="esito-copia">Copia</button>
+            <button type="button" id="esito-condividi" hidden>Condividi</button>
+          </div>
+        </div>
+      </form>
+      <h2 class="admin-titolo-elenco">Account</h2>
       <div id="admin-elenco" class="admin-elenco"></div>
     </main>
   </div>

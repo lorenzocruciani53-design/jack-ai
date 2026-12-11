@@ -74,7 +74,8 @@ def trova_browser() -> str | None:
     return None
 
 
-def avvia_server() -> subprocess.Popen | None:
+def lancia_server() -> subprocess.Popen:
+    """Fa partire il server senza aspettarlo (la finestra si apre subito, con un caricamento)."""
     DATI.mkdir(exist_ok=True)
     log = open(DATI / "jack.log", "ab")
     exe = Path(sys.executable)
@@ -87,10 +88,35 @@ def avvia_server() -> subprocess.Popen | None:
     # attivato "Usa Jack dal telefono", ascolta anche sulla rete di casa (Wi-Fi).
     ascolto = "0.0.0.0" if (DATI / "rete_locale.flag").exists() else "127.0.0.1"
     ambiente = {**os.environ, "JACK_ASCOLTO": ascolto, "JACK_PORTA": str(PORTA)}
-    processo = subprocess.Popen(
+    return subprocess.Popen(
         [str(exe), "-m", "uvicorn", "app.main:app", "--host", ascolto, "--port", str(PORTA)],
         cwd=RADICE, stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=ambiente, **opzioni,
     )
+
+
+def attendi_server(processo: subprocess.Popen, avvisa: bool = True) -> bool:
+    for _ in range(400):  # fino a ~40 secondi
+        if porta_aperta():
+            return True
+        if processo.poll() is not None:
+            break
+        time.sleep(0.1)
+    if avvisa:
+        messaggio("Jack non e' riuscito ad avviarsi.\n\n" + ultime_righe_log())
+    if processo.poll() is None:
+        processo.terminate()
+    return False
+
+
+def ultime_righe_log() -> str:
+    try:
+        return (DATI / "jack.log").read_text(encoding="utf-8", errors="replace")[-600:]
+    except OSError:
+        return "Controlla dati_locali\\jack.log"
+
+
+def avvia_server() -> subprocess.Popen | None:
+    processo = lancia_server()
     for _ in range(80):  # fino a ~40 secondi
         if porta_aperta():
             return processo
@@ -182,7 +208,15 @@ def aggiorna_collegamenti() -> None:
         pass  # al peggio resta l'icona vecchia: Jack si apre comunque
 
 
-def apri_finestra_nativa() -> bool:
+CARICAMENTO = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{height:100%;margin:0;background:#f8f9fc;font-family:Segoe UI,system-ui,sans-serif;color:#5f6368}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+.o{width:46px;height:46px;border-radius:50%;border:4px solid #dfe3eb;border-top-color:#4285f4;animation:g .8s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}@media(prefers-color-scheme:dark){html,body{background:#131314;color:#9aa0a6}.o{border-color:#2a2b2e;border-top-color:#8ab4f8}}
+</style></head><body><div class="o"></div><div>Jack si sta avviando…</div></body></html>"""
+
+
+def apri_finestra_nativa(server_in_avvio: subprocess.Popen | None = None) -> bool:
     """Finestra di Jack senza nessun elemento del browser. Ritorna False se non si puo' usare
     (pywebview non installato, WebView2 assente...): in quel caso si ripiega su Edge/Chrome."""
     if os.environ.get("JACK_FINESTRA", "").lower() == "browser":
@@ -197,7 +231,21 @@ def apri_finestra_nativa() -> bool:
             webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # i link esterni si aprono nel browser vero
         except Exception:
             pass
-        webview.create_window("Jack", f"{INDIRIZZO}/chat", width=1200, height=820, min_size=(420, 560))
+        if server_in_avvio is None:
+            finestra = webview.create_window("Jack", f"{INDIRIZZO}/chat", width=1200, height=820, min_size=(420, 560))
+        else:
+            # La finestra compare subito con un caricamento; appena il server risponde si apre Jack.
+            finestra = webview.create_window("Jack", html=CARICAMENTO, width=1200, height=820, min_size=(420, 560))
+
+        def quando_pronta():
+            if server_in_avvio is None:
+                return
+            if attendi_server(server_in_avvio, avvisa=False):
+                finestra.load_url(f"{INDIRIZZO}/chat")
+                aggiorna_in_sottofondo()
+            else:
+                testo = ultime_righe_log().replace("&", "&amp;").replace("<", "&lt;")
+                finestra.load_html(f"<body style='font-family:Segoe UI;padding:24px'><h3>Jack non e' riuscito ad avviarsi</h3><pre style='white-space:pre-wrap'>{testo}</pre></body>")
         profilo = DATI / "finestra_nativa"
         profilo.mkdir(parents=True, exist_ok=True)
         # gui="edgechromium": se WebView2 manca NON si ripiega sul vecchio motore di Internet Explorer.
@@ -206,11 +254,11 @@ def apri_finestra_nativa() -> bool:
         if icona.exists():
             opzioni["icon"] = str(icona)  # icona della finestra e della barra delle applicazioni
         try:
-            webview.start(private_mode=False, storage_path=str(profilo), **opzioni)
+            webview.start(quando_pronta, private_mode=False, storage_path=str(profilo), **opzioni)
         except TypeError:
             # pywebview troppo vecchio per l'opzione "icon": si apre lo stesso, con l'icona di Python
             opzioni.pop("icon", None)
-            webview.start(private_mode=False, storage_path=str(profilo), **opzioni)
+            webview.start(quando_pronta, private_mode=False, storage_path=str(profilo), **opzioni)
         return True
     except Exception as e:
         try:
@@ -221,18 +269,26 @@ def apri_finestra_nativa() -> bool:
         return False
 
 
+def aggiorna_in_sottofondo() -> None:
+    """Gli aggiornamenti da GitHub si scaricano mentre usi Jack (prima si aspettavano fino a
+    8 secondi prima di aprire la finestra): valgono dalla prossima apertura."""
+    import threading
+
+    threading.Thread(target=aggiorna_se_serve, daemon=True).start()
+
+
 def main() -> int:
     identita_windows()
     server = None
+    in_avvio = None
     if not porta_aperta():
-        aggiorna_se_serve()
-        server = avvia_server()
-        if server is None:
-            return 1
+        server = in_avvio = lancia_server()
     aggiorna_collegamenti()
-    if apri_finestra_nativa():
+    if apri_finestra_nativa(in_avvio):
         spegni_server(server)
         return 0
+    if in_avvio is not None and not attendi_server(in_avvio):
+        return 1
     browser = trova_browser()
     if not browser:
         messaggio("Non trovo Microsoft Edge ne' Google Chrome per aprire la finestra di Jack.\n"

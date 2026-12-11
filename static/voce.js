@@ -1,10 +1,14 @@
 // Conversazione vocale con Jack: parli, Jack risponde a voce, e si ricomincia da solo.
 //
-// - Ascolto: riconoscimento del browser se c'è (Chrome/Edge sul PC), altrimenti registra
-//   e trascrive sul server (/api/voce/trascrivi). Si ferma da solo dopo un attimo di silenzio.
-// - Voce: mp3 generato dal server con la voce scelta (/api/voce/parla).
+// - Ascolto: sul PC (Chrome/Edge) il riconoscimento del browser, veloce; su telefono, o se
+//   quello non funziona, registra e trascrive sul server (/api/voce/trascrivi). Si ferma da
+//   solo quando smetti di parlare (soglia calcolata sul rumore della stanza).
+// - Voce: Jack comincia a parlare mentre sta ancora scrivendo. La risposta arriva a pezzi
+//   (evento "jack-pezzo" da chat.js), si divide in frasi e ogni frase diventa un mp3
+//   (/api/voce/parla) preparato mentre suona la precedente.
+// - Un solo lettore audio, sbloccato al primo tocco: su iPhone l'audio che non parte da
+//   un tocco viene bloccato, ed era per questo che Jack a volte non parlava.
 // - Tutto passa dalla chat normale: domande e risposte restano scritte nella conversazione.
-// - Sui dispositivi lenti la sfera non si anima (vedi JACK_DISPOSITIVO_LEGGERO in aspetto.js).
 
 (function () {
   "use strict";
@@ -13,17 +17,29 @@
   if (!btn) return;
 
   const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SU_TELEFONO = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  let usaRiconoscimentoBrowser = !!Riconoscimento && !SU_TELEFONO;
   const leggero = !!window.JACK_DISPOSITIVO_LEGGERO;
+  // Un decimo di secondo di silenzio (WAV costruito qui): serve solo a sbloccare l'audio.
+  const SILENZIO = (() => {
+    const campioni = 800, b = new DataView(new ArrayBuffer(44 + campioni * 2));
+    const scrivi = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    scrivi(0, "RIFF"); b.setUint32(4, 36 + campioni * 2, true); scrivi(8, "WAVEfmt ");
+    b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, 8000, true); b.setUint32(28, 16000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true);
+    scrivi(36, "data"); b.setUint32(40, campioni * 2, true);
+    return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+  })();
 
-  let stato = "spento"; // spento | ascolto | pensa | parla
-  let audio = null;
+  let stato = "spento"; // spento | ascolto | pensa | parla | pausa
+  let turno = 0; // ogni domanda ha il suo numero: l'audio di un turno vecchio non parla piu'
+  let lettore = null;
   let registratore = null;
   let flusso = null;
   let contesto = null;
   let analizzatore = null;
   let ric = null;
   let fotogramma = 0;
-  let attesaRisposta = null;
   let voci = null;
   let vocePref = null;
 
@@ -98,79 +114,210 @@
       b.innerHTML = `<strong></strong><span></span>`;
       b.querySelector("strong").textContent = v.nome;
       b.querySelector("span").textContent = v.descr;
-      b.addEventListener("click", async () => {
+      b.addEventListener("click", () => {
         vocePref = v.id;
         aggiornaPill();
         for (const x of elenco.children) x.classList.toggle("selezionata", x === b);
         fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) });
-        fermaAudio();
-        parla(`Ciao, sono ${v.nome}. Ti piace questa voce?`, { anteprima: true });
+        anteprima(`Ciao, sono ${v.nome}. Ti piace questa voce?`);
       });
       return b;
     }));
     elenco.hidden = !elenco.hidden;
   }
 
-  // --- Parlare ----------------------------------------------------------------------------
-  function fermaAudio() {
-    if (audio) {
-      audio.pause();
-      URL.revokeObjectURL(audio.src);
-      audio = null;
+  // --- Audio ------------------------------------------------------------------------------
+  function sbloccaAudio() {
+    // Chiamata dentro un tocco: da qui in poi questo lettore puo' suonare anche da solo.
+    if (!lettore) {
+      lettore = new Audio();
+      lettore.setAttribute("playsinline", "");
     }
+    lettore.src = SILENZIO;
+    lettore.play().catch(() => {});
   }
 
-  async function parla(testo, { anteprima = false } = {}) {
-    fermaAudio();
-    if (!anteprima) imposta("pensa", "Preparo la voce…");
-    try {
-      const r = await fetch("/api/voce/parla", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ testo, voce: vocePref }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Voce non disponibile.");
-      const blob = await r.blob();
-      if (stato === "spento") return;
-      const mio = new Audio(URL.createObjectURL(blob));
-      audio = mio;
-      if (!anteprima) imposta("parla");
-      await mio.play();
-      await new Promise((ok) => { mio.onended = ok; mio.onpause = ok; });
-      if (audio !== mio) return; // interrotta: chi l'ha fermata decide cosa fare dopo
-    } catch (e) {
-      if (!anteprima) sottotitolo.textContent = e.message;
-    }
-    if (!anteprima && stato !== "spento") ascolta();
+  function fermaAudio() {
+    if (!lettore) return;
+    lettore.onended = lettore.onerror = lettore.onpause = null;
+    lettore.pause();
+    if (lettore.src.startsWith("blob:") && lettore.src !== SILENZIO) URL.revokeObjectURL(lettore.src);
   }
+
+  async function mp3(testo) {
+    const r = await fetch("/api/voce/parla", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ testo, voce: vocePref }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Voce non disponibile.");
+    return r.blob();
+  }
+
+  function suona(blob) {
+    return new Promise((fatto) => {
+      fermaAudio();
+      lettore.src = URL.createObjectURL(blob);
+      const fine = () => { lettore.onended = lettore.onerror = null; fatto(); };
+      lettore.onended = fine;
+      lettore.onerror = fine;
+      lettore.play().catch(fine);
+    });
+  }
+
+  async function anteprima(testo) {
+    fermaAudio();
+    try { await suona(await mp3(testo)); } catch { /* anteprima: pazienza */ }
+  }
+
+  // --- Risposta letta a frasi --------------------------------------------------------------
+  // tutto: il testo arrivato finora; letto: fin dove e' gia' stato diviso in frasi.
+  let risposta = null;
+
+  function nuovaRisposta() {
+    risposta = { turno, tutto: "", letto: 0, codice: false, frasi: [], finita: false, inCorso: false, avvisa: null, detto: false };
+  }
+
+  // Divide il testo in frasi da leggere, saltando i blocchi di codice.
+  function estraiFrasi(finale) {
+    const r = risposta;
+    let resto = r.tutto.slice(r.letto);
+    const nuove = [];
+    while (resto) {
+      if (r.codice) {
+        const chiusura = resto.indexOf("```");
+        if (chiusura < 0) { if (finale) { r.letto += resto.length; resto = ""; } break; }
+        r.codice = false;
+        r.letto += chiusura + 3;
+        resto = resto.slice(chiusura + 3);
+        continue;
+      }
+      const apertura = resto.indexOf("```");
+      const zona = apertura >= 0 ? resto.slice(0, apertura) : resto;
+      // Fine frase: punto, ! ? … seguiti da spazio, oppure un a capo. La prima frase puo'
+      // essere corta (per partire subito), le altre si raggruppano un po' (meno richieste).
+      const minimo = r.frasi.length || r.detto ? 60 : 18;
+      let taglio = -1;
+      const re = /[.!?…:;](?=\s)|\n+/g;
+      let m;
+      while ((m = re.exec(zona))) {
+        const fine = m.index + m[0].length;
+        if (fine >= minimo) { taglio = fine; break; }
+      }
+      if (taglio < 0 && apertura >= 0) taglio = apertura;
+      if (taglio < 0 && finale) taglio = zona.length;
+      if (taglio < 0) break;
+      const frase = zona.slice(0, taglio).trim();
+      if (frase) nuove.push(frase);
+      r.letto += taglio;
+      resto = resto.slice(taglio);
+      if (apertura >= 0 && taglio === apertura) {
+        r.codice = true;
+        r.letto += 3;
+        resto = resto.slice(3);
+        nuove.push("Il codice te l'ho scritto in chat.");
+      }
+    }
+    for (const f of nuove) if (/[\p{L}\p{N}]/u.test(f)) r.frasi.push({ testo: f, audio: null });
+    if (finale) r.finita = true;
+    if (r.avvisa) { const a = r.avvisa; r.avvisa = null; a(); }
+    if (!r.inCorso && r.frasi.length) leggiRisposta(r);
+  }
+
+  async function leggiRisposta(r) {
+    r.inCorso = true;
+    const prepara = (f) => { if (f && !f.audio) f.audio = mp3(f.testo).catch((e) => e); };
+    while (r.turno === turno && stato !== "spento") {
+      if (!r.frasi.length) {
+        if (r.finita) break;
+        await new Promise((ok) => { r.avvisa = ok; });
+        continue;
+      }
+      const frase = r.frasi.shift();
+      prepara(frase);
+      prepara(r.frasi[0]); // la prossima si prepara mentre suona questa
+      const audio = await frase.audio;
+      if (r.turno !== turno || stato === "spento") return;
+      if (audio instanceof Error) { sottotitolo.textContent = audio.message; continue; }
+      imposta("parla");
+      sottotitolo.textContent = frase.testo;
+      r.detto = true;
+      await suona(audio);
+    }
+    r.inCorso = false;
+    if (r.turno !== turno || stato === "spento") return;
+    if (!r.detto) {
+      imposta("pausa", "Non sono riuscito a risponderti a voce: tocca la sfera e riprova.");
+      return;
+    }
+    ascolta();
+  }
+
+  window.addEventListener("jack-pezzo", (e) => {
+    if (!risposta || stato === "spento" || risposta.turno !== turno) return;
+    risposta.tutto += e.detail || "";
+    estraiFrasi(false);
+  });
+  window.addEventListener("jack-pezzo-reset", () => {
+    // Jack ricomincia la risposta (ha cambiato servizio AI): si riparte da capo, in silenzio.
+    if (!risposta || risposta.turno !== turno) return;
+    fermaAudio();
+    turno += 1;
+    nuovaRisposta();
+    imposta("pensa");
+  });
+  window.addEventListener("jack-risposta", (e) => {
+    if (!risposta || stato === "spento" || risposta.turno !== turno) return;
+    // Se il testo non e' arrivato a pezzi (o era diverso), si legge quello finale.
+    if (!risposta.tutto.trim()) risposta.tutto = e.detail || "";
+    estraiFrasi(true);
+  });
+  window.addEventListener("jack-invio-finito", () => {
+    setTimeout(() => {
+      if (!risposta || stato === "spento" || risposta.turno !== turno || risposta.finita) return;
+      // Nessuna risposta normale (errore, conferma da dare, Stop): si legge quello che c'e'.
+      estraiFrasi(true);
+      if (!risposta.frasi.length && !risposta.inCorso && !risposta.detto) {
+        imposta("pausa", "Qualcosa non ha funzionato: guarda la chat, poi tocca la sfera.");
+      }
+    }, 400);
+  });
 
   // --- Ascoltare --------------------------------------------------------------------------
   function animaSfera() {
     cancelAnimationFrame(fotogramma);
     if (leggero || !analizzatore) return;
-    const dati = new Uint8Array(analizzatore.frequencyBinCount);
+    const dati = new Uint8Array(analizzatore.fftSize);
     const giro = () => {
-      analizzatore.getByteFrequencyData(dati);
-      let somma = 0;
-      for (const v of dati) somma += v;
-      el.style.setProperty("--livello", Math.min(1, somma / dati.length / 90).toFixed(3));
+      el.style.setProperty("--livello", Math.min(1, volume(dati) * 6).toFixed(3));
       fotogramma = requestAnimationFrame(giro);
     };
     giro();
   }
 
+  // Volume (0-1) dal segnale del microfono.
+  function volume(dati) {
+    analizzatore.getByteTimeDomainData(dati);
+    let somma = 0;
+    for (const v of dati) { const x = (v - 128) / 128; somma += x * x; }
+    return Math.sqrt(somma / dati.length);
+  }
+
   async function microfono() {
-    if (flusso) return flusso;
-    flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    contesto = new (window.AudioContext || window.webkitAudioContext)();
+    if (flusso && flusso.getAudioTracks().some((t) => t.readyState === "live")) return flusso;
+    flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (!contesto) contesto = new (window.AudioContext || window.webkitAudioContext)();
+    if (contesto.state === "suspended") await contesto.resume().catch(() => {});
     analizzatore = contesto.createAnalyser();
-    analizzatore.fftSize = 512;
+    analizzatore.fftSize = 1024;
     contesto.createMediaStreamSource(flusso).connect(analizzatore);
     return flusso;
   }
 
   async function ascolta() {
     fermaAudio();
+    turno += 1;
+    risposta = null;
     sottotitolo.textContent = "";
     imposta("ascolto");
     try {
@@ -179,55 +326,81 @@
       imposta("pausa", "Serve il permesso del microfono: consentilo e tocca la sfera.");
       return;
     }
+    if (stato !== "ascolto") return;
     animaSfera();
-    if (Riconoscimento) ascoltaConBrowser();
+    if (usaRiconoscimentoBrowser) ascoltaConBrowser();
     else ascoltaRegistrando();
   }
 
   function ascoltaConBrowser() {
-    ric = new Riconoscimento();
-    ric.lang = "it-IT";
-    ric.interimResults = true;
+    const mio = new Riconoscimento();
+    ric = mio;
+    mio.lang = "it-IT";
+    mio.interimResults = true;
+    mio.continuous = false;
     let finale = "";
-    ric.onresult = (e) => {
+    let guasto = false;
+    mio.onresult = (e) => {
       let parziale = "";
-      for (const r of e.results) (r.isFinal ? (finale = r[0].transcript) : (parziale += r[0].transcript));
+      finale = "";
+      for (const r of e.results) (r.isFinal ? (finale += r[0].transcript) : (parziale += r[0].transcript));
       sottotitolo.textContent = finale || parziale;
     };
-    ric.onerror = () => {};
-    ric.onend = () => {
+    mio.onerror = (e) => {
+      // "no-speech" e "aborted" sono normali; il resto vuol dire che qui non funziona:
+      // si passa alla registrazione e non ci si riprova piu'.
+      if (e.error !== "no-speech" && e.error !== "aborted") { guasto = true; usaRiconoscimentoBrowser = false; }
+    };
+    mio.onend = () => {
+      if (ric !== mio) return;
       ric = null;
       if (stato !== "ascolto") return;
+      if (guasto) { ascoltaRegistrando(); return; }
       if (finale.trim()) invia(finale.trim());
       else imposta("pausa");
     };
-    ric.start();
+    try {
+      mio.start();
+    } catch {
+      ric = null;
+      usaRiconoscimentoBrowser = false;
+      ascoltaRegistrando();
+    }
   }
 
   function ascoltaRegistrando() {
     const pezzi = [];
     const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || "";
-    registratore = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined);
-    registratore.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
+    try {
+      registratore = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined);
+    } catch {
+      imposta("pausa", "Questo dispositivo non riesce a registrare l'audio.");
+      return;
+    }
+    const mio = registratore;
+    mio.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
     const inizio = performance.now();
+    const dati = new Uint8Array(analizzatore.fftSize);
+    let rumore = 0.01; // rumore di fondo stimato nel primo mezzo secondo
+    let campioni = 0;
     let parlato = false;
     let ultimoSuono = inizio;
-    const dati = new Uint8Array(analizzatore.frequencyBinCount);
     const controlla = setInterval(() => {
-      analizzatore.getByteFrequencyData(dati);
-      let somma = 0;
-      for (const v of dati) somma += v;
+      const v = volume(dati);
       const ora = performance.now();
-      if (somma / dati.length > 18) { parlato = true; ultimoSuono = ora; }
+      if (ora - inizio < 450) { rumore = (rumore * campioni + v) / (campioni + 1); campioni += 1; return; }
+      const soglia = Math.max(0.025, rumore * 2.6);
+      if (v > soglia) { parlato = true; ultimoSuono = ora; }
+      else if (!parlato) rumore = rumore * 0.97 + v * 0.03;
       const silenzio = ora - ultimoSuono;
-      if ((parlato && silenzio > 1300) || ora - inizio > 30000 || (!parlato && ora - inizio > 9000)) {
+      if ((parlato && silenzio > 1100) || ora - inizio > 30000 || (!parlato && ora - inizio > 8000)) {
         clearInterval(controlla);
-        if (registratore?.state === "recording") registratore.stop();
+        if (mio.state === "recording") mio.stop();
       }
-    }, 120);
-    registratore.onstop = async () => {
+    }, 80);
+    mio.onstop = async () => {
       clearInterval(controlla);
-      registratore = null;
+      if (registratore === mio) registratore = null;
       if (stato !== "ascolto") return;
       if (!parlato) { imposta("pausa"); return; }
       imposta("pensa", "Ti ho sentito, un attimo…");
@@ -237,6 +410,7 @@
         const r = await fetch("/api/voce/trascrivi", { method: "POST", body: fd });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || "Non ho capito.");
+        if (stato !== "pensa") return;
         if (!d.testo) { imposta("pausa", "Non ho capito: tocca la sfera e riprova."); return; }
         sottotitolo.textContent = d.testo;
         invia(d.testo);
@@ -244,36 +418,24 @@
         imposta("pausa", e.message);
       }
     };
-    registratore.start(250);
+    mio.start(250);
   }
 
   function smettiDiAscoltare() {
     cancelAnimationFrame(fotogramma);
     el.style.setProperty("--livello", "0");
-    if (ric) { const r = ric; ric = null; r.onend = null; r.abort(); }
-    if (registratore?.state === "recording") { registratore.onstop = null; registratore.stop(); registratore = null; }
+    if (ric) { const r = ric; ric = null; r.onend = null; try { r.abort(); } catch { /* gia' fermo */ } }
+    if (registratore?.state === "recording") { registratore.onstop = null; registratore.stop(); }
+    registratore = null;
   }
 
   // --- Domanda e risposta ------------------------------------------------------------------
   function invia(testo) {
     smettiDiAscoltare();
+    turno += 1;
+    nuovaRisposta();
     imposta("pensa");
-    attesaRisposta = (e) => {
-      attesaRisposta = null;
-      if (stato === "spento") return;
-      parla(e.detail || "");
-    };
-    window.addEventListener("jack-risposta", attesaRisposta, { once: true });
-    window.addEventListener("jack-invio-finito", () => {
-      setTimeout(() => {
-        if (attesaRisposta && stato === "pensa") {
-          window.removeEventListener("jack-risposta", attesaRisposta);
-          attesaRisposta = null;
-          imposta("pausa", "Qualcosa non ha funzionato: tocca la sfera e riprova.");
-        }
-      }, 300);
-    }, { once: true });
-    window.inviaMessaggioJack(testo);
+    window.inviaMessaggioJack(testo, { vocale: true });
   }
 
   // --- Apri / chiudi -----------------------------------------------------------------------
@@ -281,19 +443,23 @@
     el.hidden = false;
     elenco.hidden = true;
     document.body.classList.add("voce-attiva");
+    window.JACK_VOCE_ATTIVA = true;
+    sbloccaAudio();
     caricaVoci();
     ascolta();
   }
 
   function chiudi() {
+    turno += 1;
+    risposta = null;
     imposta("spento", "");
     smettiDiAscoltare();
     fermaAudio();
-    if (attesaRisposta) { window.removeEventListener("jack-risposta", attesaRisposta); attesaRisposta = null; }
     if (flusso) { flusso.getTracks().forEach((t) => t.stop()); flusso = null; }
     if (contesto) { contesto.close().catch(() => {}); contesto = null; analizzatore = null; }
     el.hidden = true;
     document.body.classList.remove("voce-attiva");
+    window.JACK_VOCE_ATTIVA = false;
   }
 
   el.addEventListener("click", (e) => {
@@ -301,12 +467,18 @@
     if (azione === "chiudi") chiudi();
     else if (azione === "voci") apriElencoVoci();
     else if (azione === "muto") {
-      if (stato === "ascolto") { smettiDiAscoltare(); imposta("pausa"); } else if (stato === "pausa") ascolta();
+      if (stato === "ascolto") { smettiDiAscoltare(); imposta("pausa"); }
+      else if (stato === "parla" || stato === "pensa") { turno += 1; fermaAudio(); imposta("pausa"); }
+      else if (stato === "pausa") { sbloccaAudio(); ascolta(); }
     } else if (azione === "sfera") {
       elenco.hidden = true;
-      if (stato === "parla") { fermaAudio(); ascolta(); }
-      else if (stato === "ascolto") { if (ric) ric.stop(); else if (registratore?.state === "recording") registratore.stop(); }
-      else if (stato === "pausa") ascolta();
+      sbloccaAudio();
+      if (stato === "parla") ascolta(); // interrompi Jack e parla tu
+      else if (stato === "ascolto") {
+        // Tocco mentre ascolto: "ho finito di parlare".
+        if (ric) ric.stop();
+        else if (registratore?.state === "recording") registratore.stop();
+      } else if (stato === "pausa") ascolta();
     }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) chiudi(); });

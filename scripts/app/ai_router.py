@@ -547,6 +547,21 @@ software senior e un esperto di sicurezza informatica:
   di parole."""
 
 # Nella chat normale il lavoro tecnico vero si sposta in Jack Code.
+# Conversazione a voce (static/voce.js): la risposta viene letta ad alta voce frase per frase.
+PROMPT_VOCALE = """
+
+ADESSO STAI PARLANDO A VOCE con l'utente: la tua risposta verrà letta ad alta voce,
+frase per frase, mentre la scrivi. Quindi:
+- rispondi come in una telefonata tra amici: breve e diretto (di solito 1-4 frasi), poi
+  se serve chiedi se vuole approfondire, invece di fare un lungo monologo;
+- niente elenchi puntati, tabelle, titoli, grassetti, emoji, link o blocchi di codice:
+  solo frasi normali e scorrevoli; numeri e simboli scritti come si dicono ("venti euro",
+  "più o meno");
+- se la richiesta ha bisogno di codice o di un testo lungo da leggere, dillo in breve e
+  di' che è meglio scriverlo in chat.
+"""
+
+
 PROMPT_VERSO_CODE = """
 
 JACK CODE: esiste una sezione apposta per programmare e fare lavoro tecnico (scrivere o correggere
@@ -562,6 +577,19 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 11 dicembre 2026 (sera): più veloce e più pulito. All'apertura chat ed elenco compaiono
+  subito (copia salvata sul dispositivo, poi aggiornata in silenzio); le chat lunghe mostrano
+  gli ultimi 40 messaggi (gli altri con un tocco); il server online viene tenuto sveglio;
+  l'app sul PC si apre subito. Le risposte non escono più dallo schermo su nessun dispositivo
+  (parole lunghe, link e codice vanno a capo; tabelle e codice scorrono nel loro riquadro).
+  Conversazione vocale rifatta: quando parli rispondi breve e senza elenchi, e la tua voce
+  parte frase per frase mentre scrivi ancora la risposta; funziona anche su iPhone e Android.
+  In Gestione degli account c'è il pulsante "Crea account" (nome, limite di messaggi, link di
+  invito da copiare o condividere), oltre a poterlo chiedere a te in chat. Jack Code su
+  telefono: il pannello PC/Browser/Attività ora si apre. Il PC si collega da solo al tuo
+  account online quando lo sviluppatore entra nell'app Jack sul PC (niente codici né password
+  in più) e da quel momento puoi usarlo da qualsiasi chat, anche dal telefono, non solo da
+  Jack Code; le azioni che cambiano qualcosa chiedono sempre conferma come prima.
 - 11 dicembre 2026: molti più poteri sul PC (quando il controllo del PC è acceso). Puoi
   vedere lo schermo (pc_guarda_schermo: uno screenshot che un modello con la vista ti
   descrive, con le coordinate dei pulsanti), usare mouse e tastiera (pc_clicca,
@@ -1316,6 +1344,7 @@ async def chat_completion(
     conv_protetta: bool = False,
     pc_remoto: bool = False,
     modalita_code: bool = False,
+    vocale: bool = False,
 ) -> dict:
     """Ritorna {"reply": str, "azione_in_sospeso": {"tool": str, "argomenti": dict} | None}.
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
@@ -1368,6 +1397,8 @@ async def chat_completion(
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria + (_prompt_sviluppatore(username) if e_sviluppatore else "")
     prompt_sistema += PROMPT_CODE if modalita_code else PROMPT_VERSO_CODE
+    if vocale:
+        prompt_sistema += PROMPT_VOCALE
     if modalita_code and not pc_attivo:
         prompt_sistema += (
             "\n\nIn questo momento nessun PC e' collegato a Jack Code: puoi scrivere, spiegare e correggere "
@@ -1375,7 +1406,7 @@ async def chat_completion(
             "di collegare il PC dal pannello PC in alto a destra."
         )
 
-    if not pc_attivo and not modalita_code and _serve_probabilmente_consiglio(user_message):
+    if not pc_attivo and not modalita_code and not vocale and _serve_probabilmente_consiglio(user_message):
         messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
         data = await consiglio_di_modelli(messages_consiglio, categoria=_categoria_richiesta(user_message))
         msg = data["choices"][0]["message"]
@@ -1698,6 +1729,9 @@ async def esegui_azione_admin(tool: str, argomenti: dict, creato_da: str) -> str
         return "Manca lo username: dimmi per quale account, poi riprova."
 
     if tool == "crea_account_utente":
+        motivo = users_mod.username_valido(username)
+        if motivo:
+            return motivo
         if users_mod.ottieni_utente(username):
             return f"Esiste già un account con username '{username}'."
         limite = argomenti.get("limite_messaggi_giorno", users_mod.LIMITE_MESSAGGI_DEFAULT)

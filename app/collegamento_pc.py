@@ -194,6 +194,29 @@ async def chiedi_codice(server: str, utente: str, password: str) -> str:
     return dati["codice"]
 
 
+async def collega_in_automatico(server: str, utente: str, password: str) -> None:
+    """Chiamata quando entri nell'app Jack sul PC: collega questo PC al tuo account online
+    con lo stesso accesso, senza chiederti niente. Se e' gia' collegato a te, non tocca nulla."""
+    cfg = config_agente() or {}
+    if cfg.get("server") == server.rstrip("/") and cfg.get("utente") == utente:
+        avvia_agente()  # gia' collegato: si assicura solo che sia acceso
+        return
+    try:
+        codice = await chiedi_codice(server, utente, password)
+    except Exception as exc:  # noqa: BLE001 - password online diversa, server irraggiungibile...
+        if not cfg:
+            _scrivi_stato(attivo=False, errore=f"Collegamento automatico non riuscito ({exc}). Collegalo dal pannello PC di Jack Code.")
+        return
+    salva_config_agente(server, codice, utente)
+    import asyncio
+
+    try:
+        await asyncio.to_thread(imposta_avvio_automatico, True)
+    except Exception:  # noqa: BLE001 - senza avvio automatico si collega lo stesso ora
+        pass
+    avvia_agente()
+
+
 def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[str, str]:
     from . import pc
 

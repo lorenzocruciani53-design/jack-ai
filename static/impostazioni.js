@@ -68,11 +68,22 @@
 
   const inCorso = new Map();
   // Una sola richiesta alla volta per lo stesso indirizzo (aprire e richiudere in fretta non le moltiplica).
+  // Ultima risposta buona per ogni indirizzo: riaprendo una sezione si vede subito,
+  // e intanto si rinfresca in sottofondo (online ogni richiesta puo' costare un secondo).
+  const ultime = new Map();
   function leggi(url) {
     if (!inCorso.has(url)) {
-      inCorso.set(url, chiama(url).finally(() => inCorso.delete(url)));
+      inCorso.set(url, chiama(url).then((r) => { if (r.ok) ultime.set(url, r); return r; }).finally(() => inCorso.delete(url)));
     }
     return inCorso.get(url);
+  }
+  function leggiSubito(url) {
+    if (ultime.has(url)) { leggi(url); return Promise.resolve(ultime.get(url)); }
+    return leggi(url);
+  }
+  // Appena si aprono le impostazioni si chiede tutto insieme, in parallelo.
+  function precarica() {
+    for (const u of ["/api/voce/voci", "/api/memoria", "/api/pc/stato", "/api/telefono/stato", "/api/schermo/stato"]) leggi(u);
   }
 
   const preferenze = {
@@ -389,7 +400,7 @@
           formPw),
         ui.riga("PIN per chat e progetti", "Apre l'area con le chat e i progetti bloccati. Uscendo si richiude da sola. Vale su tutti i dispositivi.", btnPin)),
       ui.gruppo(null,
-        h("a", { href: "/logout", class: "imp-riga imp-riga-tocca imp-riga-pericolo" }, ui.testo("Esci da Jack"), h("span", { class: "imp-chevron", html: IC.freccia })))
+        h("a", { href: "/logout", class: "imp-riga imp-riga-tocca imp-riga-pericolo", onclick: () => window.svuotaCacheJack?.() }, ui.testo("Esci da Jack"), h("span", { class: "imp-chevron", html: IC.freccia })))
     );
   }
 
@@ -649,7 +660,7 @@
 
   function sezionePersonalizza(el, viva) {
     conDati(el, viva, async () => {
-      const [d, v] = await Promise.all([preferenze.carica(), leggi("/api/voce/voci")]);
+      const [d, v] = await Promise.all([preferenze.carica(), leggiSubito("/api/voce/voci")]);
       voci = v.ok ? v.dati.voci : [];
       return d;
     }, (d) => {
@@ -668,9 +679,13 @@
         ui.gruppo("Voce", { nota: "Per parlare con Jack tocca il pulsante con le onde accanto al microfono, nella barra dei messaggi." },
           ui.riga("Voce di Jack", "Con quale voce ti risponde nella conversazione vocale. Puoi cambiarla anche lì, toccando il nome in alto.",
             ui.selettore(voci.map((x) => [x.id, `${x.nome} · ${x.descr}`]), d.voce, async (v) => {
-              await preferenze.salva({ voce: v });
+              // Un solo lettore: cambiando voce in fretta le anteprime non si sovrappongono.
+              const lettore = sezionePersonalizza.lettore || (sezionePersonalizza.lettore = new Audio());
+              lettore.pause();
+              const salvato = preferenze.salva({ voce: v });
               const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo: "Ciao, ti piace questa voce?", voce: v }) });
-              if (r.ok) new Audio(URL.createObjectURL(await r.blob())).play().catch(() => {});
+              if (r.ok && preferenze.dati.voce === v) { lettore.src = URL.createObjectURL(await r.blob()); lettore.play().catch(() => {}); }
+              return salvato;
             }, "Voce di Jack")),
           h("div", { class: "imp-riga imp-riga-colonna" },
             ui.testo("Velocità", "Quanto veloce parla Jack."),
@@ -815,13 +830,20 @@
         testo: "Jack dimenticherà tutto quello che sa di te. Per sicurezza inserisci la password.",
         azione: async (password) => { const r = await chiama("/api/memoria/cancella-tutto", { json: { password } }); return r.ok ? null : r.errore; },
       });
-      if (ok) { avviso("Memoria cancellata."); caricaMemoria(); }
+      if (ok) { avviso("Memoria cancellata."); ultime.delete("/api/memoria"); caricaMemoria(); }
     }, "pericolo");
 
+    // Si mostra subito l'ultima copia (se c'e') e si ridisegna solo se il server ha di nuovo.
     async function caricaMemoria() {
-      memoria.replaceChildren(ui.caricamento());
-      const r = await chiama("/api/memoria");
+      const r0 = ultime.get("/api/memoria");
+      if (r0) disegnaMemoria(r0);
+      else memoria.replaceChildren(ui.caricamento());
+      const r = await leggi("/api/memoria");
       if (!viva()) return;
+      if (r0 && r.ok && JSON.stringify(r.dati) === JSON.stringify(r0.dati)) return;
+      disegnaMemoria(r);
+    }
+    function disegnaMemoria(r) {
       if (!r.ok) { memoria.replaceChildren(ui.errore(r.errore, caricaMemoria)); return; }
       const fatti = r.dati.fatti || [];
       btnCancellaMemoria.hidden = !fatti.length;
@@ -836,6 +858,7 @@
               const rr = await chiama(`/api/memoria/${encodeURIComponent(f.id)}`, { method: "DELETE" });
               if (!rr.ok) { li.classList.remove("in-uscita"); avviso(rr.errore); return; }
               li.remove();
+              ultime.delete("/api/memoria");
               if (!memoria.querySelector("li")) caricaMemoria();
             },
           }))))
@@ -973,10 +996,15 @@
     const resto = h("div");
     el.append(resto);
     conDati(resto, viva, async () => {
-      const [tel, schermo, pc] = await Promise.all([leggi("/api/telefono/stato"), leggi("/api/schermo/stato"), leggi("/api/pc/stato")]);
-      if (pc.ok && pc.dati.disponibile) await preferenze.carica();
+      const [tel, schermo, pc] = await Promise.all([leggiSubito("/api/telefono/stato"), leggiSubito("/api/schermo/stato"), leggiSubito("/api/pc/stato")]);
+      if (pc.ok && (pc.dati.disponibile || pc.dati.remoto?.collegato)) await preferenze.carica();
       return { tel: tel.ok ? tel.dati : null, schermo: schermo.ok ? schermo.dati : null, pc: pc.ok ? pc.dati : null };
     }, (stato) => {
+      const remoto = stato.pc && !stato.pc.disponibile && stato.pc.remoto;
+      if (remoto && remoto.collegato && preferenze.dati) {
+        resto.append(gruppoPcRemoto(remoto));
+        return;
+      }
       const qualcuno = [stato.tel, stato.schermo, stato.pc].some((s) => s && s.disponibile);
       if (!qualcuno) {
         resto.append(ui.gruppo("Computer", ui.riga("Lavorare sul tuo PC da qui",
@@ -1041,6 +1069,25 @@
       h("div", { class: "imp-riga imp-riga-colonna imp-solo-se-pieno" }, dettagli));
   }
 
+  // Da telefono (o da un altro computer): il PC collegato al tuo account.
+  function gruppoPcRemoto(remoto) {
+    const d = preferenze.dati;
+    const nota = h("p", { class: "imp-nota" }, NOTE_CONFERMA[d.pc_conferma] || "");
+    return ui.gruppo(`PC collegato: ${remoto.nome || "il tuo computer"}`,
+      { nota: "Jack lo usa quando glielo chiedi, in qualsiasi chat. Per scollegarlo: Jack Code → pannello PC, oppure dall'app sul PC." },
+      h("div", { class: "imp-riga imp-riga-colonna" },
+        ui.testo("Quando chiedere conferma"),
+        ui.segmenti([["rischiose", "Solo se modifica"], ["sempre", "Sempre"], ["mai", "Mai"]], d.pc_conferma, async (v) => {
+          const ok = await preferenze.salva({ pc_conferma: v });
+          if (ok) nota.textContent = NOTE_CONFERMA[v] || "";
+          return ok;
+        }, "Quando chiedere conferma"),
+        nota),
+      ui.interruttore("Tutto il computer",
+        "Jack può lavorare in qualsiasi cartella e disco del PC. Senza, solo in Desktop, Documenti e Download. Restano sempre esclusi Windows, Programmi, AppData, chiavi e password.",
+        (d.cartelle_pc || [])[0] === "*", (v) => preferenze.salva({ cartelle_pc: v ? ["*"] : [] })));
+  }
+
   function gruppoPc(statoIniziale, viva) {
     let stato = statoIniziale;
     const d = preferenze.dati;
@@ -1053,7 +1100,7 @@
       if (!r.ok) return r.errore;
       preferenze.dati = r.dati.preferenze;
       segnalaSalvato();
-      const nuovo = await chiama("/api/pc/stato");
+      const nuovo = await leggi("/api/pc/stato");
       if (nuovo.ok) stato = nuovo.dati;
       if (viva()) disegnaCartelle();
       return null;
@@ -1194,6 +1241,7 @@
       (vociNav.find((v) => v.classList.contains("attiva")) || vociNav[0]).focus({ preventScroll: true });
     }
     preferenze.aggiorna(); // in sottofondo: le sezioni che ne hanno bisogno la trovano gia' pronta
+    precarica();
   }
 
   function chiudiDavvero() {

@@ -1153,7 +1153,7 @@ html[data-stile="gemini"] {
 
 /* Messaggi: niente fumetti. Testo diretto sul fondo, piu' aria. L'utente si distingue
    solo dall'allineamento a destra (e da un piccolo bordo laterale leggero). */
-html[data-stile="gemini"] .riga { padding: 2px 0; }
+html[data-stile="gemini"] .riga { padding: 2px var(--spazio-laterale); }
 html[data-stile="gemini"] .riga.utente .msg,
 html[data-stile="gemini"] .riga.jack .msg {
   background: none !important;
@@ -1993,3 +1993,74 @@ a.link-interno {
 .pc-tab button { flex: 1; min-width: 0; }
 .pc-caricamento { padding: 10px 12px; font-size: .9em; color: var(--muto); border-bottom: 1px solid var(--bordo); }
 #pc-indietro { padding: 9px 11px; }
+
+/* ========================================================================
+   Risposte sempre dentro lo schermo, su qualsiasi dispositivo.
+   Prima parole lunghissime, link e `codice in riga` non andavano a capo e
+   allargavano tutta la chat (su telefono il testo usciva dallo schermo).
+   Tabelle e blocchi di codice restano interi ma scorrono dentro il loro riquadro. */
+.riga > .msg { min-width: 0; }
+.riga.jack .msg { width: 100%; }
+.msg, .testo-msg, .markdown p, .markdown li, .markdown blockquote, .md-titolo { overflow-wrap: anywhere; }
+.markdown :not(pre) > code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.markdown img, .msg img, .msg video, .msg iframe, .markdown svg { max-width: 100%; height: auto; }
+.md-tabella { max-width: 100%; -webkit-overflow-scrolling: touch; }
+.markdown td, .markdown th { overflow-wrap: break-word; }
+.blocco-codice { max-width: 100%; }
+.blocco-codice pre { max-width: 100%; -webkit-overflow-scrolling: touch; }
+.azioni-risposta { flex-wrap: wrap; max-width: 100%; }
+#messaggi { overflow-x: hidden; }
+
+/* Chat lunghe: i messaggi vecchi si mostrano con un tocco (vedi disegnaMessaggiInBlocco). */
+.btn-messaggi-precedenti {
+  align-self: center;
+  margin: 4px auto 0;
+  padding: 7px 14px;
+  border: 1px solid var(--bordo);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--muto);
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+}
+.btn-messaggi-precedenti:hover { color: var(--testo); }
+/* Telefoni: un po' meno margine ai lati, ma mai il testo attaccato al bordo. */
+@media (max-width: 600px) {
+  :root { --spazio-laterale: 16px !important; }
+}
+
+/* Jack Code: il pulsante del pannello (PC, browser, attivita') si vede sempre, anche a
+   chat vuota e su telefono: prima su iPhone non c'era nessun modo di aprire il pannello. */
+body.modo-code.chat-vuota .header-azioni { display: flex; }
+body.modo-code.chat-vuota #btn-nuova-chat-header { display: none; }
+body.modo-code #btn-pannello-code { color: var(--accento); }
+@media (max-width: 900px) {
+  .pannello-code { width: 100vw; border-left: none; height: 100dvh; }
+  .pc-testa { padding-top: 12px; }
+}
+
+/* Gestione account: riquadro "Crea account". */
+.admin-crea { display: flex; flex-direction: column; gap: 12px; padding: 16px; margin: 0 0 22px; border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); }
+.admin-crea h2, .admin-titolo-elenco { margin: 0; font-size: 1.05em; font-weight: 600; }
+.admin-titolo-elenco { margin: 0 0 10px; }
+.admin-crea-campi { display: flex; gap: 12px; flex-wrap: wrap; }
+.admin-crea-campi label { display: flex; flex-direction: column; gap: 5px; font-size: 0.88em; color: var(--muto); flex: 1 1 180px; }
+.admin-crea-campi input, .admin-link input {
+  font: inherit; font-size: max(16px, 1em); padding: 9px 12px; border: 1px solid var(--bordo); border-radius: 10px;
+  background: var(--bg); color: var(--testo); min-width: 0;
+}
+.admin-crea-campi small { font-size: 0.85em; }
+.admin-crea-btn, .admin-link button {
+  align-self: flex-start; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--accento);
+  background: var(--accento); color: var(--accento-testo); font: inherit; font-weight: 600; cursor: pointer;
+}
+.admin-crea-btn:disabled { opacity: 0.6; cursor: default; }
+.admin-link { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-link input { flex: 1 1 200px; }
+.admin-link button { align-self: auto; }
+.admin-errore { margin: 0; color: #e2574c; font-size: 0.9em; }
+.admin-esito { padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--accento) 10%, transparent); }
+.admin-esito p { margin: 0 0 10px; line-height: 1.5; font-size: 0.92em; }
+.admin-riga { flex-wrap: wrap; }
+.admin-riga-info { min-width: 0; overflow-wrap: anywhere; }

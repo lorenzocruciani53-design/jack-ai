@@ -1,0 +1,19 @@
+# Render (piano gratuito) spegne il server dopo 15 minuti senza visite e la prima apertura
+# dopo ci mette 30-60 secondi. Questo lo "tocca" ogni 10 minuti, cosi' resta sveglio.
+# Gratis: per un repository pubblico le GitHub Actions non costano niente.
+name: Tieni sveglio Jack
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sveglia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Tocca il server
+        run: curl -fsS --max-time 90 --retry 2 https://jack-ai-koka.onrender.com/salute || true

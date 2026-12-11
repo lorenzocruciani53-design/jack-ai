@@ -82,7 +82,7 @@
         b.onclick = async () => { await postJson("/api/pc/collega-a-server", { scollega: true }); aggiornaPc(); };
         pezzi.push(b);
       } else {
-        pezzi.push(el("p", "pc-testo", "Entra una volta con il tuo account Jack: poi questo PC resta collegato da solo, anche a finestra chiusa e dopo un riavvio. Nome e password servono solo adesso, non vengono salvati."));
+        pezzi.push(el("p", "pc-testo", "Di solito si collega da solo quando entri nell'app con il tuo account. Se non è successo (per esempio perché online hai una password diversa), collegalo qui una volta: poi resta collegato sempre, anche a finestra chiusa e dopo un riavvio. Nome e password non vengono salvati."));
         const f = el("form", "pc-form");
         const srv = el("input"); srv.value = "https://jack-ai-koka.onrender.com"; srv.setAttribute("aria-label", "Indirizzo di Jack online");
         const nome = el("input"); nome.placeholder = "Nome utente"; nome.autocomplete = "username";
@@ -108,11 +108,11 @@
     } else if (!s.sviluppatore) {
       pezzi.push(el("p", "pc-testo", "Il controllo del PC è riservato agli account sviluppatore. Puoi comunque scrivere e correggere codice qui in chat."));
     } else if (s.collegato) {
-      pezzi.push(el("p", "pc-testo", "Jack può leggere e modificare i file del PC (solo nelle cartelle consentite), eseguire codice e aprire programmi. Le azioni rischiose ti chiedono sempre conferma."));
+      pezzi.push(el("p", "pc-testo", "Chiedi a Jack quello che vuoi fare sul PC, qui o in qualsiasi chat: file, documenti, comandi, programmi, schermo. Le azioni che cambiano qualcosa ti chiedono conferma (lo scegli in Impostazioni → Dispositivi)."));
     } else {
       pezzi.push(el("p", "pc-testo", "Il tuo PC non risponde: deve essere acceso e collegato a Internet. Se non l'hai mai collegato:"));
       const ol = el("ol", "pc-passi");
-      ["Sul PC apri l'app Jack.", "Vai in Jack Code → pannello → PC.", "Entra con il tuo nome e password: da lì in poi si collega da solo, sempre."].forEach((t) => ol.append(el("li", "", t)));
+      ["Sul PC apri l'app Jack ed entra con il tuo account: si collega da solo.", "Da lì in poi resta collegato sempre, anche ad app chiusa e dopo un riavvio."].forEach((t) => ol.append(el("li", "", t)));
       pezzi.push(ol);
     }
     vistaPc.replaceChildren(...pezzi);

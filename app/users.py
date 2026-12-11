@@ -402,6 +402,15 @@ def _ottieni_backend():
     return _backend
 
 
+def username_valido(username: str) -> str | None:
+    """None se va bene, altrimenti il motivo (detto in modo semplice)."""
+    import re
+
+    if not re.fullmatch(r"[A-Za-z0-9._-]{3,30}", username or ""):
+        return "Il nome utente deve avere da 3 a 30 caratteri: lettere, numeri, punto, trattino o trattino basso (niente spazi)."
+    return None
+
+
 def crea_utente(username: str, creato_da: str, limite_messaggi_giorno: int | None = LIMITE_MESSAGGI_DEFAULT) -> dict:
     return _ottieni_backend().crea_utente(username, creato_da, limite_messaggi_giorno)
 

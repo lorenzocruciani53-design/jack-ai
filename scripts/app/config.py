@@ -54,6 +54,9 @@ SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 # scripts/configura.py. Ignorato se Supabase è configurato.
 DATI_LOCALI = os.environ.get("DATI_LOCALI", "").strip().lower() in ("1", "true", "si", "sì", "yes")
 DATI_LOCALI_DIR = os.environ.get("DATI_LOCALI_DIR", "dati_locali")
+# Jack online (quello del telefono): l'app sul PC ci collega il computer da sola quando entri.
+# Quando il server sara' il mini PC di casa basta cambiare questo indirizzo.
+SERVER_ONLINE = (os.environ.get("JACK_SERVER_ONLINE") or "https://jack-ai-koka.onrender.com").rstrip("/")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")

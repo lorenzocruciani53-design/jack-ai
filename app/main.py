@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import re
@@ -30,6 +31,12 @@ STATIC = ROOT / "static"
 
 app = FastAPI(title="Jack")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/salute")
+def salute():
+    """Per il risveglio automatico (.github/workflows/sveglia.yml): tiene acceso il server."""
+    return {"ok": True}
 
 
 class _GzipSenzaStreaming:
@@ -211,6 +218,11 @@ def _nome_host(request: Request) -> str:
 _INTESTAZIONI_PROXY = ("x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded", "cf-connecting-ip", "cf-ray")
 
 
+def _richiesta_dal_pc_stesso(request: Request) -> bool:
+    host = request.client.host if request.client else ""
+    return host in _LOCALI and _nome_host(request) in _HOST_LOCALI and not any(h in request.headers for h in _INTESTAZIONI_PROXY)
+
+
 def _pc_disponibile(request: Request, user: str | None) -> tuple[bool, str]:
     """Il controllo del PC esiste solo se: uso locale sul PC dell'utente, richiesta fatta dalla
     finestra locale (non dal telefono o da altri computer in rete), account sviluppatore."""
@@ -282,7 +294,7 @@ def index(request: Request):
 
 
 @app.post("/login")
-async def login_submit(request: Request, username: str = Form(...), password: str = Form(...)):
+async def login_submit(request: Request, background_tasks: BackgroundTasks, username: str = Form(...), password: str = Form(...)):
     ip = _indirizzo_client(request)
     attesa = auth.secondi_di_blocco(ip, username)
     if attesa:
@@ -304,6 +316,10 @@ async def login_submit(request: Request, username: str = Form(...), password: st
         )
     auth.azzera_fallimenti(ip, username)
     token = auth.create_session_token(username, ruolo)
+    # App sul PC: entrando con il tuo account, il PC si collega da solo a Jack online (stesso
+    # accesso), cosi' dal telefono Jack puo' lavorarci. Solo dalla finestra sul PC stesso.
+    if config.DATI_LOCALI and ruolo == "sviluppatore" and _richiesta_dal_pc_stesso(request):
+        background_tasks.add_task(collegamento_pc.collega_in_automatico, config.SERVER_ONLINE, username, password)
     resp = RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return resp
@@ -374,6 +390,32 @@ def api_admin_lista_utenti(request: Request):
     if not _require_sviluppatore(request):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
     return {"utenti": users.elenca_utenti()}
+
+
+@app.post("/api/admin/utenti")
+async def api_admin_crea_utente(request: Request):
+    """Pulsante "Crea account" della gestione account: come chiederlo a Jack in chat."""
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    body = await _corpo_json(request)
+    username = str(body.get("username") or "").strip()
+    motivo = users.username_valido(username)
+    if motivo:
+        return JSONResponse({"error": motivo}, status_code=400)
+    if users.ottieni_utente(username):
+        return JSONResponse({"error": f"Esiste già un account «{username}»."}, status_code=409)
+    limite = body.get("limite_messaggi_giorno", users.LIMITE_MESSAGGI_DEFAULT)
+    try:
+        limite = int(limite) if limite not in (None, "") else 0
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "Il limite deve essere un numero (0 = nessun limite)."}, status_code=400)
+    if limite < 0 or limite > 100000:
+        return JSONResponse({"error": "Limite non valido."}, status_code=400)
+    users.crea_utente(username, user, limite or None)
+    token = users.genera_invito(username)
+    return {"ok": True, "username": username, "link": f"{config.SITE_URL}/invito/{token}",
+            "giorni": users.INVITO_VALIDO_GIORNI}
 
 
 @app.post("/api/admin/utenti/{username}/blocca")
@@ -1162,6 +1204,8 @@ def api_pc_stato(request: Request):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     ok, motivo = _pc_disponibile(request, user)
     risposta: dict = {"disponibile": ok, "motivo": motivo, "proprietario": config.e_proprietario(user)}
+    if not ok and auth.get_current_role(request) == "sviluppatore":
+        risposta["remoto"] = collegamento_pc.stato(user)  # PC collegato a distanza (telefono, altro PC)
     if ok:
         prefs_pc = preferenze.ottieni(user)
         scelte = prefs_pc["cartelle_pc"]
@@ -1283,13 +1327,24 @@ def _progetto_code(user: str, crea: bool = False, progetti: list | None = None) 
     return storage.crea_progetto(user, NOME_PROGETTO_CODE, "")["id"] if crea else None
 
 
+def _in_parallelo(*funzioni):
+    """Esegue insieme letture indipendenti dal database: con Supabase ognuna e' una
+    richiesta in rete, una dopo l'altra sommavano i tempi (l'elenco chat ci metteva 1-2 s)."""
+    with ThreadPoolExecutor(max_workers=len(funzioni)) as ex:
+        return [f.result() for f in [ex.submit(fn) for fn in funzioni]]
+
+
 def _elenco_chat(user: str, sbloccato: bool, code: bool = False) -> dict:
-    protette = storage.conv_bloccate(user)
-    progetti_raw = storage.elenca_progetti(user)
+    protette, progetti_raw, tutte, pin = _in_parallelo(
+        lambda: storage.conv_bloccate(user),
+        lambda: storage.elenca_progetti(user),
+        lambda: storage.elenca_conversazioni(user),
+        lambda: users.ha_pin(user),
+    )
     id_code = _progetto_code(user, crea=code, progetti=progetti_raw)
     progetti_raw = [p for p in progetti_raw if p["id"] != id_code]
     convs = []
-    for c in storage.elenca_conversazioni(user):
+    for c in tutte:
         in_code = id_code is not None and c.get("project_id") == id_code
         if in_code != code:
             continue  # in Jack Code solo le sessioni di codice, nella chat tutto il resto
@@ -1307,7 +1362,7 @@ def _elenco_chat(user: str, sbloccato: bool, code: bool = False) -> dict:
     return {
         "conversations": convs,
         "projects": progetti,
-        "pin_impostato": users.ha_pin(user),
+        "pin_impostato": pin,
         "sbloccato": sbloccato,
         "memoria_persistente": storage.is_persistente() or config.DATI_LOCALI,
         "progetto_code": id_code if code else None,
@@ -1351,11 +1406,16 @@ def api_conversation_messages(request: Request, conv_id: str):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if not storage.ottieni_conversazione(user, conv_id):
+    conv, bloccata, messaggi = _in_parallelo(
+        lambda: storage.ottieni_conversazione(user, conv_id),
+        lambda: storage.conversazione_bloccata(user, conv_id),
+        lambda: storage.tutti_messaggi(conv_id),
+    )
+    if not conv:
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
-    if _bloccata_e_chiusa(request, user, conv_id):
+    if bloccata and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
-    return {"messages": storage.tutti_messaggi(conv_id)}
+    return {"messages": messaggi}
 
 
 @app.get("/api/conversations/{conv_id}/condividi")
@@ -1632,6 +1692,7 @@ async def api_chat(
     project_id: str = Form(""),
     tronca_da: str = Form(""),
     stream: str = Form(""),
+    vocale: str = Form(""),
     file: list[UploadFile] | None = File(None),
 ):
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
@@ -1641,14 +1702,14 @@ async def api_chat(
     if file is not None:
         files = file if isinstance(file, list) else [file]
     if not stream:
-        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, {})
+        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, {"vocale": bool(vocale)})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se il browser chiude la connessione
     # (pulsante Stop) la parte di risposta gia' scritta viene salvata.
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
-    ctx: dict = {"parziale": []}
+    ctx: dict = {"parziale": [], "vocale": bool(vocale)}
     bt = BackgroundTasks()
 
     def evento(tipo: str, dato: str = "") -> None:
@@ -1764,9 +1825,9 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         istruzioni_progetto = "" if modalita_code else ((pr or {}).get("instructions", "") or "")
     # PC: quello su cui gira Jack (finestra locale) oppure, in Jack Code, quello collegato a distanza.
     pc_qui = _pc_attivo(request, user)
-    pc_remoto = (
-        modalita_code and collegamento_pc.collegato(user) and auth.get_current_role(request) == "sviluppatore"
-    )
+    # Il PC collegato si usa da qualsiasi dispositivo (anche dalla chat normale, non solo in
+    # Jack Code): le azioni che cambiano qualcosa chiedono comunque conferma.
+    pc_remoto = collegamento_pc.collegato(user) and auth.get_current_role(request) == "sviluppatore"
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
@@ -1856,6 +1917,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             pc_attivo=pc_qui or pc_remoto,
             pc_remoto=pc_remoto and not pc_qui,
             modalita_code=modalita_code,
+            vocale=bool(ctx.get("vocale")),
             conv_id_corrente=conv_id,
             conv_protetta=storage.conversazione_bloccata(user, conv_id),
         )

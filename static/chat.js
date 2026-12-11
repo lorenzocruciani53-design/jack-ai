@@ -957,10 +957,68 @@ async function eliminaConversazione(convId) {
 
 // --- Caricamento e apertura ---
 
+// --- Copia sul dispositivo (apertura istantanea) ---
+// Elenco delle chat e ultime chat aperte restano salvati qui: all'avvio si vedono subito,
+// mentre il server (che su Render puo' metterci qualche secondo) li aggiorna in silenzio.
+// Mai le chat protette dal PIN. Si cancella uscendo dall'account.
+const CHIAVE_CACHE = MODO_CODE ? "jack-cache-code" : "jack-cache-chat";
+const MAX_CHAT_IN_CACHE = 6;
+
+function leggiCache() {
+  try {
+    return JSON.parse(localStorage.getItem(CHIAVE_CACHE) || "null") || {};
+  } catch {
+    return {};
+  }
+}
+
+function scriviCache(c) {
+  try {
+    localStorage.setItem(CHIAVE_CACHE, JSON.stringify(c));
+  } catch {
+    /* spazio finito: pazienza, si carica dalla rete come prima */
+    try { localStorage.removeItem(CHIAVE_CACHE); } catch { /* niente */ }
+  }
+}
+
+function salvaElencoInCache(dati) {
+  const c = leggiCache();
+  c.elenco = {
+    ...dati,
+    sbloccato: false,
+    conversations: (dati.conversations || []).filter((x) => !x.protetta),
+    projects: (dati.projects || []).filter((p) => !p.locked),
+  };
+  scriviCache(c);
+}
+
+function salvaMessaggiInCache(convId, messaggi) {
+  const conv = conversazioni.find((x) => x.id === convId);
+  if (!conv || conv.protetta || modoProtetto) return;
+  const c = leggiCache();
+  c.messaggi = (c.messaggi || []).filter((m) => m.id !== convId);
+  c.messaggi.unshift({ id: convId, messaggi: messaggi.slice(-80) });
+  c.messaggi = c.messaggi.slice(0, MAX_CHAT_IN_CACHE);
+  scriviCache(c);
+}
+
+function messaggiDallaCache(convId) {
+  return (leggiCache().messaggi || []).find((m) => m.id === convId)?.messaggi || null;
+}
+
+window.svuotaCacheJack = () => {
+  try {
+    localStorage.removeItem("jack-cache-chat");
+    localStorage.removeItem("jack-cache-code");
+  } catch { /* niente */ }
+};
+
 async function caricaElencoConversazioni() {
   const r = await fetch(MODO_CODE ? "/api/conversations?code=1" : "/api/conversations");
   if (!r.ok) return;
-  applicaElenco(await r.json());
+  const dati = await r.json();
+  applicaElenco(dati);
+  salvaElencoInCache(dati);
 }
 
 function applicaElenco(dati) {
@@ -1039,15 +1097,25 @@ async function apriConversazione(convId) {
   // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
   // del server: altrimenti, con una rete lenta, restano visibili per un momento i
   // messaggi della chat precedente, come se Jack "si ricordasse" ancora di quella.
+  // Se la chat e' gia' salvata sul dispositivo si mostra subito, e si aggiorna solo se
+  // il server ha qualcosa di diverso (es. messaggi scritti da un altro dispositivo).
+  const salvati = scelta?.protetta ? null : messaggiDallaCache(convId);
+  let mostrati = null;
   if (convId !== conversazioneAttivaId) {
     messaggiEl.innerHTML = "";
-    const caricamento = document.createElement("div");
-    caricamento.className = "caricamento-conversazione";
-    caricamento.textContent = "Caricamento…";
-    messaggiEl.appendChild(caricamento);
+    if (salvati) {
+      disegnaMessaggiInBlocco(salvati);
+      mostrati = JSON.stringify(salvati);
+    } else {
+      const caricamento = document.createElement("div");
+      caricamento.className = "caricamento-conversazione";
+      caricamento.textContent = "Caricamento…";
+      messaggiEl.appendChild(caricamento);
+    }
   }
   const r = await api(`/api/conversations/${convId}/messages`);
   if (!r.ok) {
+    if (mostrati) messaggiEl.innerHTML = "";
     if (r.status !== 423) avviso(await erroreDa(r));
     return;
   }
@@ -1055,8 +1123,12 @@ async function apriConversazione(convId) {
   if (convId !== conversazioneAttivaId) await scartaVuotaAttiva(convId);
   conversazioneAttivaId = convId;
   numMessaggi = 0;
-  messaggiEl.innerHTML = "";
-  disegnaMessaggiInBlocco(dati.messages);
+  const recenti = dati.messages.slice(-80);
+  if (mostrati !== JSON.stringify(recenti) || dati.messages.length > 80) {
+    messaggiEl.innerHTML = "";
+    disegnaMessaggiInBlocco(dati.messages);
+  }
+  salvaMessaggiInCache(convId, dati.messages);
   numMessaggi = dati.messages.length;
   aggiornaPulsantiRigenera();
   const conv = conversazioni.find((c) => c.id === convId);
@@ -1402,10 +1474,29 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
 // insieme: prima ogni messaggio forzava il ricalcolo dell'intera chat per scorrere in
 // fondo (100 messaggi = 100 ricalcoli sempre piu' pesanti) ed era lo scatto all'apertura.
 let bloccoMessaggi = null;
-function disegnaMessaggiInBlocco(messaggi) {
+// Nelle chat lunghe si disegnano subito solo gli ultimi messaggi (formattarli tutti
+// bloccava la pagina per un attimo); i precedenti compaiono con un tocco.
+const MESSAGGI_VISIBILI = 40;
+
+function disegnaMessaggiInBlocco(messaggi, tutti = false) {
   bloccoMessaggi = document.createDocumentFragment();
+  const da = tutti ? 0 : Math.max(0, messaggi.length - MESSAGGI_VISIBILI);
+  if (da > 0) {
+    const altri = document.createElement("button");
+    altri.type = "button";
+    altri.className = "btn-messaggi-precedenti";
+    altri.textContent = `Mostra i ${da} messaggi precedenti`;
+    altri.addEventListener("click", () => {
+      const scroll = messaggiEl.scrollHeight - messaggiEl.scrollTop;
+      messaggiEl.innerHTML = "";
+      disegnaMessaggiInBlocco(messaggi, true);
+      aggiornaPulsantiRigenera();
+      messaggiEl.scrollTop = messaggiEl.scrollHeight - scroll;
+    });
+    bloccoMessaggi.appendChild(altri);
+  }
   try {
-    messaggi.forEach((m, i) => aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti));
+    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti); });
   } finally {
     const blocco = bloccoMessaggi;
     bloccoMessaggi = null;
@@ -1525,7 +1616,11 @@ function avviaModificaMessaggio(riga) {
 window.apriSessioneCode = (id) => apriConversazione(id);
 
 // Usato dalla conversazione vocale (voce.js): passa dallo stesso invio della casella di testo.
-window.inviaMessaggioJack = (testo) => {
+// Con { vocale: true } Jack sa che la risposta sara' letta ad alta voce (risponde breve,
+// senza elenchi) e manda il testo a pezzi a voce.js mentre lo scrive.
+let prossimoVocale = false;
+window.inviaMessaggioJack = (testo, opzioni = {}) => {
+  prossimoVocale = !!opzioni.vocale;
   inputEl.value = testo;
   ridimensionaInputMessaggio();
   formEl.requestSubmit();
@@ -1692,6 +1787,8 @@ async function inviaMessaggio(testo, files, troncaDa) {
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
   corpo.append("stream", "1");
+  if (prossimoVocale) corpo.append("vocale", "1");
+  prossimoVocale = false;
   if (riscrittura) corpo.append("tronca_da", String(troncaDa));
   for (const f of lista) corpo.append("file", f);
   const controllo = new AbortController();
@@ -1742,8 +1839,10 @@ async function inviaMessaggio(testo, files, troncaDa) {
         messaggiEl.appendChild(vista.riga);
       }
       vista.testo += e.d;
+      if (window.JACK_VOCE_ATTIVA) window.dispatchEvent(new CustomEvent("jack-pezzo", { detail: e.d }));
       if (!vista.pronto) { vista.pronto = true; requestAnimationFrame(disegna); }
     } else if (e.t === "reset") {
+      if (window.JACK_VOCE_ATTIVA) window.dispatchEvent(new Event("jack-pezzo-reset"));
       if (vista.riga) vista.riga.remove();
       vista.riga = vista.div = null; vista.testo = "";
       passiRagionamento = [];
@@ -2216,7 +2315,7 @@ btnUtente.addEventListener("click", (e) => {
   const admin = document.getElementById("link-admin");
   if (!admin.hidden) voci.push({ testo: "Gestione degli account", icona: IC.utente, azione: () => (location.href = "/admin") });
   voci.push({ separatore: true });
-  voci.push({ testo: "Esci", icona: IC.esci, azione: () => (location.href = "/logout") });
+  voci.push({ testo: "Esci", icona: IC.esci, azione: () => { window.svuotaCacheJack(); location.href = "/logout"; } });
   mostraMenu(r.left, r.top, voci);
   const m = document.getElementById("menu-contestuale");
   m.classList.add("menu-utente");
@@ -2384,6 +2483,21 @@ let statoAccount = {};
   const pWhoami = fetch("/api/whoami").catch(() => null);
   const pPrefs = fetch("/api/preferenze").catch(() => null);
   const pPc = fetch("/api/pc/stato").catch(() => null);
+  // Prima di tutto quello che e' gia' sul dispositivo: elenco e ultima chat compaiono subito.
+  const salvato = leggiCache().elenco;
+  let apertaDallaCache = null;
+  if (salvato) {
+    applicaElenco(salvato);
+    renderizzaConversazioni();
+    const prima = conversazioni.find((c) => !c.nascosta && !c.project_id) || conversazioni.find((c) => !c.nascosta);
+    const msg = prima && messaggiDallaCache(prima.id);
+    if (msg) {
+      disegnaMessaggiInBlocco(msg);
+      conversazioneAttivaId = prima.id; // se scrivi subito, il messaggio va in questa chat
+      numMessaggi = msg.length;
+      apertaDallaCache = { id: prima.id, json: JSON.stringify(msg) };
+    }
+  }
   const pConv = caricaElencoConversazioni();
 
   try {
@@ -2424,6 +2538,31 @@ let statoAccount = {};
   }
 
   await pConv;
+  if (apertaDallaCache) {
+    // Gia' sullo schermo: si chiede al server solo se e' cambiato qualcosa.
+    const ancora = conversazioni.find((c) => c.id === apertaDallaCache.id && !c.nascosta);
+    if (ancora) {
+      conversazioneAttivaId = ancora.id;
+      const r = await api(`/api/conversations/${ancora.id}/messages`);
+      if (r.ok) {
+        const dati = await r.json();
+        if (inviandoOra || conversazioneAttivaId !== ancora.id) return; // nel frattempo hai gia' scritto o cambiato chat
+        if (JSON.stringify(dati.messages.slice(-80)) !== apertaDallaCache.json || dati.messages.length > 80) {
+          messaggiEl.innerHTML = "";
+          disegnaMessaggiInBlocco(dati.messages);
+        }
+        numMessaggi = dati.messages.length;
+        aggiornaPulsantiRigenera();
+        salvaMessaggiInCache(ancora.id, dati.messages);
+        renderizzaConversazioni();
+        return;
+      }
+    }
+    conversazioneAttivaId = null;
+    numMessaggi = 0;
+    messaggiEl.innerHTML = "";
+  }
+  renderizzaConversazioni();
   await apriLaPrimaDisponibile();
 })();
 

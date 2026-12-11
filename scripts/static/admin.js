@@ -34,7 +34,7 @@ async function caricaUtenti() {
 
 function renderizza(utenti) {
   if (utenti.length === 0) {
-    elencoEl.innerHTML = '<p class="admin-vuoto">Nessun account creato finora. Chiedi a Jack in chat di crearne uno.</p>';
+    elencoEl.innerHTML = '<p class="admin-vuoto">Nessun account creato finora: creane uno qui sopra.</p>';
     return;
   }
   elencoEl.innerHTML = "";
@@ -44,9 +44,9 @@ function renderizza(utenti) {
     const limiteTesto = u.limite_messaggi_giorno ? `${u.limite_messaggi_giorno} messaggi/giorno` : "nessun limite";
     riga.innerHTML = `
       <div class="admin-riga-info">
-        <strong>${u.username}</strong>
+        <strong class="admin-nome"></strong>
         ${badgeStato(u)}
-        <span class="admin-dettaglio">${limiteTesto} · creato da ${u.creato_da} il ${formattaData(u.created_at)}</span>
+        <span class="admin-dettaglio"></span>
       </div>
       <div class="admin-riga-azioni">
         ${
@@ -66,6 +66,9 @@ function renderizza(utenti) {
         <button type="button" data-azione="elimina" title="Elimina account">${ICONA_ELIMINA}</button>
       </div>
     `;
+    // Testi messi come testo, mai come HTML: un nome strano non puo' rompere la pagina.
+    riga.querySelector(".admin-nome").textContent = u.username;
+    riga.querySelector(".admin-dettaglio").textContent = `${limiteTesto} · creato da ${u.creato_da || "?"} il ${formattaData(u.created_at)}`;
     riga.querySelector('[data-azione="blocca"]')?.addEventListener("click", () => blocca(u.username, riga));
     riga.querySelector('[data-azione="sblocca"]')?.addEventListener("click", () => sblocca(u.username));
     riga.querySelector('[data-azione="limite"]').addEventListener("click", () => salvaLimite(u.username, riga));
@@ -82,12 +85,112 @@ async function blocca(username, riga) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ durata_ore: ore }),
   });
-  caricaUtenti();
+  // --- Crea account ---
+const formCrea = document.getElementById("admin-crea");
+const erroreCrea = document.getElementById("crea-errore");
+const esito = document.getElementById("crea-esito");
+const campoLink = document.getElementById("esito-link");
+const btnCondividi = document.getElementById("esito-condividi");
+btnCondividi.hidden = !navigator.share;
+
+formCrea.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  erroreCrea.hidden = true;
+  const btn = formCrea.querySelector(".admin-crea-btn");
+  btn.disabled = true;
+  btn.textContent = "Creo…";
+  try {
+    const r = await fetch("/api/admin/utenti", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("crea-nome").value.trim(),
+        limite_messaggi_giorno: document.getElementById("crea-limite").value,
+      }),
+    });
+    const dati = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(dati.error || "Non sono riuscito a creare l'account.");
+    document.getElementById("esito-nome").textContent = dati.username;
+    document.getElementById("esito-giorni").textContent = dati.giorni;
+    campoLink.value = dati.link;
+    esito.hidden = false;
+    document.getElementById("crea-nome").value = "";
+    caricaUtenti();
+  } catch (err) {
+    erroreCrea.textContent = err.message;
+    erroreCrea.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Crea account";
+  }
+});
+
+document.getElementById("esito-copia").addEventListener("click", async (e) => {
+  campoLink.select();
+  try { await navigator.clipboard.writeText(campoLink.value); } catch { document.execCommand?.("copy"); }
+  e.target.textContent = "Copiato!";
+  setTimeout(() => (e.target.textContent = "Copia"), 1500);
+});
+btnCondividi.addEventListener("click", () => {
+  navigator.share({ title: "Invito a Jack", text: "Ecco il tuo accesso a Jack:", url: campoLink.value }).catch(() => {});
+});
+
+caricaUtenti();
 }
 
 async function sblocca(username) {
   await fetch(`/api/admin/utenti/${encodeURIComponent(username)}/sblocca`, { method: "POST" });
-  caricaUtenti();
+  // --- Crea account ---
+const formCrea = document.getElementById("admin-crea");
+const erroreCrea = document.getElementById("crea-errore");
+const esito = document.getElementById("crea-esito");
+const campoLink = document.getElementById("esito-link");
+const btnCondividi = document.getElementById("esito-condividi");
+btnCondividi.hidden = !navigator.share;
+
+formCrea.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  erroreCrea.hidden = true;
+  const btn = formCrea.querySelector(".admin-crea-btn");
+  btn.disabled = true;
+  btn.textContent = "Creo…";
+  try {
+    const r = await fetch("/api/admin/utenti", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("crea-nome").value.trim(),
+        limite_messaggi_giorno: document.getElementById("crea-limite").value,
+      }),
+    });
+    const dati = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(dati.error || "Non sono riuscito a creare l'account.");
+    document.getElementById("esito-nome").textContent = dati.username;
+    document.getElementById("esito-giorni").textContent = dati.giorni;
+    campoLink.value = dati.link;
+    esito.hidden = false;
+    document.getElementById("crea-nome").value = "";
+    caricaUtenti();
+  } catch (err) {
+    erroreCrea.textContent = err.message;
+    erroreCrea.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Crea account";
+  }
+});
+
+document.getElementById("esito-copia").addEventListener("click", async (e) => {
+  campoLink.select();
+  try { await navigator.clipboard.writeText(campoLink.value); } catch { document.execCommand?.("copy"); }
+  e.target.textContent = "Copiato!";
+  setTimeout(() => (e.target.textContent = "Copia"), 1500);
+});
+btnCondividi.addEventListener("click", () => {
+  navigator.share({ title: "Invito a Jack", text: "Ecco il tuo accesso a Jack:", url: campoLink.value }).catch(() => {});
+});
+
+caricaUtenti();
 }
 
 async function salvaLimite(username, riga) {
@@ -98,7 +201,57 @@ async function salvaLimite(username, riga) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ limite_messaggi_giorno: limite || null }),
   });
-  caricaUtenti();
+  // --- Crea account ---
+const formCrea = document.getElementById("admin-crea");
+const erroreCrea = document.getElementById("crea-errore");
+const esito = document.getElementById("crea-esito");
+const campoLink = document.getElementById("esito-link");
+const btnCondividi = document.getElementById("esito-condividi");
+btnCondividi.hidden = !navigator.share;
+
+formCrea.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  erroreCrea.hidden = true;
+  const btn = formCrea.querySelector(".admin-crea-btn");
+  btn.disabled = true;
+  btn.textContent = "Creo…";
+  try {
+    const r = await fetch("/api/admin/utenti", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("crea-nome").value.trim(),
+        limite_messaggi_giorno: document.getElementById("crea-limite").value,
+      }),
+    });
+    const dati = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(dati.error || "Non sono riuscito a creare l'account.");
+    document.getElementById("esito-nome").textContent = dati.username;
+    document.getElementById("esito-giorni").textContent = dati.giorni;
+    campoLink.value = dati.link;
+    esito.hidden = false;
+    document.getElementById("crea-nome").value = "";
+    caricaUtenti();
+  } catch (err) {
+    erroreCrea.textContent = err.message;
+    erroreCrea.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Crea account";
+  }
+});
+
+document.getElementById("esito-copia").addEventListener("click", async (e) => {
+  campoLink.select();
+  try { await navigator.clipboard.writeText(campoLink.value); } catch { document.execCommand?.("copy"); }
+  e.target.textContent = "Copiato!";
+  setTimeout(() => (e.target.textContent = "Copia"), 1500);
+});
+btnCondividi.addEventListener("click", () => {
+  navigator.share({ title: "Invito a Jack", text: "Ecco il tuo accesso a Jack:", url: campoLink.value }).catch(() => {});
+});
+
+caricaUtenti();
 }
 
 async function nuovoInvito(username) {
@@ -113,7 +266,107 @@ async function nuovoInvito(username) {
 async function elimina(username) {
   if (!confirm(`Eliminare definitivamente l'account '${username}'?`)) return;
   await fetch(`/api/admin/utenti/${encodeURIComponent(username)}`, { method: "DELETE" });
-  caricaUtenti();
+  // --- Crea account ---
+const formCrea = document.getElementById("admin-crea");
+const erroreCrea = document.getElementById("crea-errore");
+const esito = document.getElementById("crea-esito");
+const campoLink = document.getElementById("esito-link");
+const btnCondividi = document.getElementById("esito-condividi");
+btnCondividi.hidden = !navigator.share;
+
+formCrea.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  erroreCrea.hidden = true;
+  const btn = formCrea.querySelector(".admin-crea-btn");
+  btn.disabled = true;
+  btn.textContent = "Creo…";
+  try {
+    const r = await fetch("/api/admin/utenti", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("crea-nome").value.trim(),
+        limite_messaggi_giorno: document.getElementById("crea-limite").value,
+      }),
+    });
+    const dati = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(dati.error || "Non sono riuscito a creare l'account.");
+    document.getElementById("esito-nome").textContent = dati.username;
+    document.getElementById("esito-giorni").textContent = dati.giorni;
+    campoLink.value = dati.link;
+    esito.hidden = false;
+    document.getElementById("crea-nome").value = "";
+    caricaUtenti();
+  } catch (err) {
+    erroreCrea.textContent = err.message;
+    erroreCrea.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Crea account";
+  }
+});
+
+document.getElementById("esito-copia").addEventListener("click", async (e) => {
+  campoLink.select();
+  try { await navigator.clipboard.writeText(campoLink.value); } catch { document.execCommand?.("copy"); }
+  e.target.textContent = "Copiato!";
+  setTimeout(() => (e.target.textContent = "Copia"), 1500);
+});
+btnCondividi.addEventListener("click", () => {
+  navigator.share({ title: "Invito a Jack", text: "Ecco il tuo accesso a Jack:", url: campoLink.value }).catch(() => {});
+});
+
+caricaUtenti();
 }
+
+// --- Crea account ---
+const formCrea = document.getElementById("admin-crea");
+const erroreCrea = document.getElementById("crea-errore");
+const esito = document.getElementById("crea-esito");
+const campoLink = document.getElementById("esito-link");
+const btnCondividi = document.getElementById("esito-condividi");
+btnCondividi.hidden = !navigator.share;
+
+formCrea.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  erroreCrea.hidden = true;
+  const btn = formCrea.querySelector(".admin-crea-btn");
+  btn.disabled = true;
+  btn.textContent = "Creo…";
+  try {
+    const r = await fetch("/api/admin/utenti", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("crea-nome").value.trim(),
+        limite_messaggi_giorno: document.getElementById("crea-limite").value,
+      }),
+    });
+    const dati = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(dati.error || "Non sono riuscito a creare l'account.");
+    document.getElementById("esito-nome").textContent = dati.username;
+    document.getElementById("esito-giorni").textContent = dati.giorni;
+    campoLink.value = dati.link;
+    esito.hidden = false;
+    document.getElementById("crea-nome").value = "";
+    caricaUtenti();
+  } catch (err) {
+    erroreCrea.textContent = err.message;
+    erroreCrea.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Crea account";
+  }
+});
+
+document.getElementById("esito-copia").addEventListener("click", async (e) => {
+  campoLink.select();
+  try { await navigator.clipboard.writeText(campoLink.value); } catch { document.execCommand?.("copy"); }
+  e.target.textContent = "Copiato!";
+  setTimeout(() => (e.target.textContent = "Copia"), 1500);
+});
+btnCondividi.addEventListener("click", () => {
+  navigator.share({ title: "Invito a Jack", text: "Ecco il tuo accesso a Jack:", url: campoLink.value }).catch(() => {});
+});
 
 caricaUtenti();
