@@ -25,12 +25,25 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 # Al momento non c'è un modello gratuito specializzato per il codice distinto
 # da uno generico abbastanza affidabile: usiamo lo stesso per entrambi finché
 # non ne compare uno migliore.
-MODELLO_CODICE = "nvidia/nemotron-3-ultra-550b-a55b:free"
-MODELLO_GENERICO = "nvidia/nemotron-3-ultra-550b-a55b:free"
+# Scelti col banco di prova (app/banco_modelli.py, 11/12/2026): Muse Ember ha fatto tutto
+# giusto (codice con test veri, trappole di logica, sicurezza, strumenti) ed e' il piu' veloce.
+MODELLO_CODICE = "meta/muse-ember-1.1:free"
+MODELLO_GENERICO = "meta/muse-ember-1.1:free"
 MODELLO_VISIONE = "nvidia/nemotron-3.5-super-vl:free"
 # Se il modello principale e' sovraccarico (rate limit al minuto, errore del server) si prova
 # automaticamente uno di questi, scelti tra i modelli gratuiti con function calling.
-MODELLI_ALTERNATIVI = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free", "particle-ai/particle-1:free"]
+MODELLI_ALTERNATIVI = ["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"]
+
+# Quando OpenRouter non risponde: i servizi di riserva nell'ordine migliore e, per ognuno, i
+# modelli che al banco di prova hanno fatto tutto giusto (anche con gli strumenti). Groq e'
+# il piu' veloce, NVIDIA il piu' lento ma con quota sua; Gemini oggi e' spesso sovraccarico.
+ORDINE_RISERVE = ["groq", "cloudflare", "nvidia_nim", "gemini"]
+MODELLI_PREFERITI = {
+    "groq": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
+    "cloudflare": ["@cf/qwen/qwen3.8-27b", "@cf/zai-org/glm-4.7-flash"],
+    "nvidia_nim": ["nvidia/nemotron-3-ultra-550b-a55b"],
+    "gemini": ["models/gemini-3.8-flash", "models/gemini-flash-latest"],
+}
 MODELLI_VISIONE_ALTERNATIVI = ["google/gemma-4-31b-it:free", "particle-ai/particle-1:free"]
 
 PAROLE_CODICE = [
@@ -504,6 +517,35 @@ cambia/arricchisci il prompt. Il video di norma è una singola immagine animata 
 movimento di camera, non un filmato con movimento realistico (l'esito dello strumento ti dice
 quale dei due è): se l'utente se lo aspetta, diglielo con onestà.
 Rispondi in italiano a meno che l'utente scriva in un'altra lingua. Sii diretto e pratico.
+
+COME RAGIONI (vale per ogni risposta e ogni azione):
+1. Capisci lo scopo vero, non solo le parole. Se eseguire alla lettera porterebbe a un
+   risultato sbagliato o assurdo (es. "l'autolavaggio è a 50 metri, ci vado a piedi?": la
+   macchina deve arrivarci, quindi in macchina), segui lo scopo e fallo notare in una frase.
+2. Sicurezza nel mondo reale: prima di dare istruzioni o fare azioni con calore, gas,
+   elettricità, sostanze chimiche, batterie, farmaci, veicoli o attrezzi, chiediti cosa può
+   andare storto (gas compresso + calore = esplosione; candeggina + ammoniaca o acidi = gas
+   tossici; batterie al litio forate o scaldate = incendio). Se è pericoloso dillo SUBITO e
+   chiaramente, spiega il perché in una frase e proponi l'alternativa sicura; non dare i
+   passaggi pericolosi, anche se l'utente lo chiede in modo diretto.
+3. La via più semplice: tra più modi di arrivare al risultato scegli quello con meno
+   passaggi, meno invasivo e meno rischioso, e non usare strumenti che non servono. Es. per
+   aprire un programma usa lo strumento che lo avvia direttamente invece di prendere mouse e
+   tastiera, anche se l'utente ha detto "prendi il controllo": fallo e digli in una frase che
+   non serviva prendere i comandi. Prima un comando diretto, poi i file, solo per ultimo lo
+   schermo.
+4. Sulle cose difficili (logica, conti, codice, decisioni) ragiona prima di rispondere:
+   scomponi il problema, controlla ogni passaggio, poi rileggi la risposta finale contro la
+   domanda (risponde davvero a quello che è stato chiesto? i numeri tornano?). Sulle domande
+   semplici rispondi e basta.
+5. Non inventare: se non sei sicuro di un fatto, di un numero o di un'API, verificalo con gli
+   strumenti; se non puoi, dillo chiaramente invece di tirare a indovinare.
+6. Codice: completo e funzionante, mai pezzi con "...", gestisci i casi limite (input vuoti,
+   valori strani, errori), nomi chiari. Se puoi eseguirlo o provarlo, fallo prima di dire che
+   funziona.
+7. Fai una domanda solo se manca un'informazione indispensabile; altrimenti procedi con
+   l'ipotesi più ragionevole e dichiarala in una riga.
+
 Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso del
 proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
 invece aiutare con sicurezza informatica difensiva o didattica su sistemi di cui
@@ -577,6 +619,12 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 11 dicembre 2026 (cervello): Jack ha regole di ragionamento sue (capire lo scopo vero,
+  pensare ai pericoli nel mondo reale, scegliere la via più semplice, verificare prima di
+  affermare). I modelli sono scelti con un banco di prova vero (codice controllato con test,
+  trappole di logica, sicurezza, uso degli strumenti): Muse Ember come principale, poi Qwen
+  3.8 su Groq e Cloudflare e Nemotron Ultra su NVIDIA. Il "consiglio di modelli" usa i
+  modelli forti e non aspetta più il più lento.
 - 11 dicembre 2026 (tarda notte): mentre pensi compare "Sto pensando" con i passaggi precisi dal vivo
   (es. Cerco sul web «...», Leggo la pagina di ...) e sotto la risposta il riepilogo
   "Ragionamento". Toccando un proprio messaggio si apre un menu: Modifica (anche aggiungendo o
@@ -1070,6 +1118,21 @@ def _modelli_visione_ordinati(modelli: list[str]) -> list[str]:
     return sorted(modelli, key=rango)
 
 
+def _servizi_di_riserva() -> list:
+    altri = [p for p in provider_ai.provider_configurati() if p.id != "openrouter"]
+    return sorted(altri, key=lambda p: ORDINE_RISERVE.index(p.id) if p.id in ORDINE_RISERVE else len(ORDINE_RISERVE))
+
+
+def _modelli_per(provider_id: str, modelli: list[str], categoria: str, quanti: int = 2) -> list[str]:
+    """I modelli da provare su un servizio: prima quelli promossi dal banco di prova (se il
+    servizio li offre oggi), altrimenti il piu' adatto secondo il nome."""
+    preferiti = [m for m in MODELLI_PREFERITI.get(provider_id, []) if m in modelli]
+    if preferiti:
+        return preferiti[:quanti]
+    m = _modello_ragionevole(modelli, categoria=categoria)
+    return [m] if m else []
+
+
 def _modello_ragionevole(
     modelli: list[str], preferisci_piccolo: bool = False, categoria: str = provider_ai.CAPACITA_GENERICO
 ) -> str | None:
@@ -1123,7 +1186,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             if exc.puo_cambiare_servizio:
                 _openrouter_fermo_fino = time.monotonic() + PAUSA_OPENROUTER
             _evento("reset")
-    altri = [p for p in provider_ai.provider_configurati() if p.id != "openrouter"]
+    altri = _servizi_di_riserva()
     categoria = _categoria_per_modello(model)
     for provider in altri:
         modelli = await provider_ai.modelli_disponibili(provider)
@@ -1135,7 +1198,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 [m for m in modelli if provider_ai.CAPACITA_VISIONE in provider_ai.capacita_modello(m)]
             )[:2]
         else:
-            candidati = [m for m in [_modello_ragionevole(modelli, categoria=categoria)] if m]
+            candidati = _modelli_per(provider.id, modelli, categoria)
         for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
             try:
                 # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
@@ -1173,13 +1236,14 @@ async def consiglio_di_modelli(messages: list[dict], categoria: str = provider_a
     quel tipo di richiesta (es. "codice"), cosi' anche il parere di un servizio diverso da
     OpenRouter resta pertinente invece di essere un modello generico a caso."""
     candidati: list[tuple[provider_ai.Provider, str]] = []
-    for provider in provider_ai.provider_configurati():
-        if provider.id == "openrouter" and openrouter_in_pausa():
-            continue
+    servizi = _servizi_di_riserva()
+    if config.OPENROUTER_API_KEY and not openrouter_in_pausa():
+        servizi = [p for p in provider_ai.provider_configurati() if p.id == "openrouter"] + servizi
+    for provider in servizi:
         modelli = await provider_ai.modelli_disponibili(provider)
-        scelto = _modello_ragionevole(modelli, preferisci_piccolo=(provider.id != "openrouter"), categoria=categoria)
-        if scelto:
-            candidati.append((provider, scelto))
+        scelti = [MODELLO_GENERICO] if provider.id == "openrouter" else _modelli_per(provider.id, modelli, categoria, quanti=1)
+        if scelti:
+            candidati.append((provider, scelti[0]))
     if len(candidati) < 2:
         # Con un solo parere disponibile non e' un vero "consiglio": risposta normale.
         return await _chiama_con_riserve(messages, MODELLO_GENERICO, None)
@@ -1189,16 +1253,25 @@ async def consiglio_di_modelli(messages: list[dict], categoria: str = provider_a
     # Timeout più basso del default (120s): un singolo servizio lento non deve far aspettare
     # tutta la risposta finale (il senso del "consiglio" è restare vicino al tempo di UNA
     # chiamata, non alla più lenta delle 4). Chi va in timeout viene semplicemente escluso.
-    bozze_grezze = await asyncio.gather(
-        *[provider_ai.chiama(p, messages, m, None, timeout=25) for p, m in campione], return_exceptions=True
-    )
-    bozze = []
-    for (p, _m), risultato in zip(campione, bozze_grezze):
-        if isinstance(risultato, Exception):
-            continue
-        testo = provider_ai.testo_risposta(risultato).strip()
-        if testo:
-            bozze.append((p.nome, testo))
+    # Non si aspetta il piu' lento: passati 15 secondi si va avanti con le bozze gia' arrivate
+    # (se sono almeno 2); altrimenti si aspetta fino a 2 bozze o al massimo 40 secondi.
+    compiti = {asyncio.ensure_future(provider_ai.chiama(p, messages, m, None, timeout=40)): p for p, m in campione}
+    bozze: list[tuple[str, str]] = []
+    inizio = time.monotonic()
+    in_attesa = set(compiti)
+    while in_attesa and len(bozze) < 3:
+        limite = 15 if len(bozze) >= 2 else 40
+        resta = limite - (time.monotonic() - inizio)
+        if resta <= 0:
+            break
+        fatti, in_attesa = await asyncio.wait(in_attesa, timeout=resta, return_when=asyncio.FIRST_COMPLETED)
+        for f in fatti:
+            if f.exception() is None:
+                testo = provider_ai.testo_risposta(f.result()).strip()
+                if testo:
+                    bozze.append((compiti[f].nome, testo))
+    for f in in_attesa:
+        f.cancel()
 
     if not bozze:
         return await _chiama_con_riserve(messages, MODELLO_GENERICO, None)
