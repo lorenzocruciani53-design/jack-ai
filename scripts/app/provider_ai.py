@@ -63,7 +63,12 @@ CAPACITA_VELOCE = "veloce"  # modelli piccoli: risposta rapida, adatti a chat se
 CAPACITA_GENERICO = "generico"  # nessuna specializzazione individuata: va bene per conversazione normale
 
 _INDIZI_CAPACITA = {
-    CAPACITA_VISIONE: ("vl", "vision", "-v-", "multimodal", "omni"),
+    CAPACITA_VISIONE: (
+        "vl", "vision", "-v-", "multimodal", "omni",
+        # modelli che vedono le immagini anche se il nome non lo dice
+        "llama-4", "scout", "maverick", "gemma-3", "gemma3", "pixtral", "llava", "gemini-",
+        "gpt-4o", "mistral-small-3.1", "mistral-small-3.2", "kimi-vl", "phi-4-multimodal",
+    ),
     CAPACITA_CODICE: ("coder", "-code", "code-", "codestral", "devstral"),
     CAPACITA_RAGIONAMENTO: (
         "think", "reasoner", "reasoning", "r1", "qwq", "o1", "o3", "ultra", "large", "max",

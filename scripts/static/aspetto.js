@@ -122,6 +122,7 @@ const DISPOSITIVO_LEGGERO = (() => {
   }
 })();
 window.JACK_DISPOSITIVO_LEGGERO = DISPOSITIVO_LEGGERO;
+if (DISPOSITIVO_LEGGERO) document.documentElement.classList.add("leggero");
 
 // --- Caricamento / salvataggio ---
 

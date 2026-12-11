@@ -577,6 +577,12 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 11 dicembre 2026 (tarda notte): mentre pensi compare "Sto pensando" con i passaggi precisi dal vivo
+  (es. Cerco sul web «...», Leggo la pagina di ...) e sotto la risposta il riepilogo
+  "Ragionamento". Toccando un proprio messaggio si apre un menu: Modifica (anche aggiungendo o
+  togliendo foto, video e documenti), Reinvia (nuova risposta) e Copia. Nella conversazione a
+  voce si vede scritto quello che dici e quello che rispondi, come una chat. Le foto funzionano
+  anche quando OpenRouter è al limite. L'app è più leggera: il logo si anima solo mentre rispondi.
 - 11 dicembre 2026 (notte): le risposte si vedono già formattate mentre le scrivi (titoli,
   elenchi, grassetti, tabelle: niente più simboli ** o ## a metà). Sotto ogni risposta c'è
   "Seleziona testo" per copiarne solo un pezzo dal telefono. I link da soli su una riga
@@ -905,6 +911,39 @@ def _passo(stato: dict, testo: str) -> None:
     stato.setdefault("passi", []).append(testo)
 
 
+def _etichetta_passo(nome: str, argomenti: dict) -> str:
+    """Cosa sta facendo Jack, detto in modo preciso ("Cerco sul web «meteo Roma»"),
+    per l'indicatore mentre pensa e per il riepilogo "Ragionamento" sotto la risposta."""
+    def corto(t, n=60):
+        t = " ".join(str(t or "").split())
+        return t if len(t) <= n else t[:n].rstrip() + "…"
+    try:
+        if nome == "ricerca_web" and argomenti.get("query"):
+            return f"Cerco sul web «{corto(argomenti['query'])}»"
+        if nome == "leggi_pagina_web" and argomenti.get("url"):
+            host = (urlparse(argomenti["url"]).hostname or "").removeprefix("www.")
+            return f"Leggo la pagina di {host}" if host else _STATO_STRUMENTI[nome]
+        if nome == "prezzo_finanziario" and argomenti.get("simbolo"):
+            return f"Controllo il prezzo di {corto(argomenti['simbolo'], 30).upper()}"
+        if nome == "cerca_nelle_conversazioni_passate" and argomenti.get("query"):
+            return f"Cerco nelle chat passate «{corto(argomenti['query'], 40)}»"
+        if nome == "meteo" and argomenti.get("luogo"):
+            return f"Controllo il meteo a {corto(argomenti['luogo'], 40)}"
+        if nome in pc.NOMI_STRUMENTI_PC:
+            d = pc.descrivi_azione(nome, argomenti)
+            verbo, _, resto = d.partition(" ")
+            irregolari = {"fare": "faccio", "dire": "dico", "andare": "vado"}
+            v = verbo.lower()
+            if v in irregolari:
+                v = irregolari[v]
+            elif v.endswith(("are", "ere", "ire")):
+                v = v[:-3] + "o"
+            return (v[:1].upper() + v[1:] + (" " + resto if resto else "")) if v else "Lavoro sul PC"
+    except Exception:
+        pass
+    return _STATO_STRUMENTI.get(nome, "Lavoro sul PC…" if nome in pc.NOMI_STRUMENTI_PC else "Un attimo…")
+
+
 def _emetti_fonti(stato: dict, testo_risultati: str) -> None:
     """Estrae titolo+indirizzo dai risultati di ricerca_web, li manda come evento
     separato "fonte" (cosi' l'interfaccia puo' elencarli in fondo alla risposta invece
@@ -1018,6 +1057,19 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     raise ultimo  # non raggiungibile, ma rende chiaro il flusso
 
 
+# Modelli provati (11/12/2026) che leggono bene le foto, in ordine di preferenza.
+_VISIONE_PROVATI = (
+    "gemini-flash-latest", "gemini-flash-lite-latest", "llama-4-scout", "mistral-small-3.1",
+    "super-vl", "llama-3.2-11b-vision",
+)
+
+
+def _modelli_visione_ordinati(modelli: list[str]) -> list[str]:
+    def rango(m: str) -> int:
+        return next((i for i, p in enumerate(_VISIONE_PROVATI) if m.lower().endswith(p) or f"/{p}" in m.lower() or p in m.lower()), len(_VISIONE_PROVATI))
+    return sorted(modelli, key=rango)
+
+
 def _modello_ragionevole(
     modelli: list[str], preferisci_piccolo: bool = False, categoria: str = provider_ai.CAPACITA_GENERICO
 ) -> str | None:
@@ -1035,6 +1087,9 @@ def _modello_ragionevole(
         if categoria != provider_ai.CAPACITA_GENERICO else []
     )
     pool = specializzati or buoni
+    if categoria == provider_ai.CAPACITA_VISIONE and specializzati:
+        # Per le foto prima i modelli provati che le leggono bene.
+        return _modelli_visione_ordinati(pool)[0]
     veloci = [m for m in pool if provider_ai.CAPACITA_VELOCE in provider_ai.capacita_modello(m)]
     if preferisci_piccolo and veloci:
         return sorted(veloci, key=len)[0]
@@ -1072,10 +1127,16 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     categoria = _categoria_per_modello(model)
     for provider in altri:
         modelli = await provider_ai.modelli_disponibili(provider)
-        scelto = _modello_ragionevole(modelli, categoria=categoria)
-        if not scelto:
-            continue
-        for con_strumenti in ((tools, None) if tools else (None,)):
+        if categoria == provider_ai.CAPACITA_VISIONE:
+            # Con una foto servono modelli che la vedono: un modello solo testo
+            # risponderebbe errore (o peggio inventerebbe). Se il servizio non ne ha si
+            # salta; se ne ha, si provano i due migliori (uno puo' essere sovraccarico).
+            candidati = _modelli_visione_ordinati(
+                [m for m in modelli if provider_ai.CAPACITA_VISIONE in provider_ai.capacita_modello(m)]
+            )[:2]
+        else:
+            candidati = [m for m in [_modello_ragionevole(modelli, categoria=categoria)] if m]
+        for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
             try:
                 # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
                 # passare in fretta al successivo configurato che aspettare fino a 120s.
@@ -1539,7 +1600,7 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]
-    _passo(stato, _STATO_STRUMENTI.get(nome, "Agisco sul PC…" if nome in pc.NOMI_STRUMENTI_PC else "Un attimo…"))
+    _passo(stato, _etichetta_passo(nome, argomenti))
 
     def risposta(testo: str) -> None:
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})

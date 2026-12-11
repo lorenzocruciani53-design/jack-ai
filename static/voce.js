@@ -60,6 +60,7 @@
     </button>
     <p class="voce-stato" aria-live="polite">Tocca la sfera e parla</p>
     <p class="voce-sottotitolo"></p>
+    <div class="voce-dialogo" aria-live="polite"></div>
     <div class="voce-basso">
       <button type="button" class="voce-tasto" data-azione="muto" aria-label="Pausa">
         <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
@@ -76,6 +77,52 @@
   const testoStato = $(".voce-stato");
   const sottotitolo = $(".voce-sottotitolo");
   const elenco = $(".voce-elenco");
+  const dialogo = $(".voce-dialogo");
+
+  // --- Quello che dici e quello che Jack scrive, visibile mentre succede -----------------
+  let bollaTu = null;
+  let bollaJack = null;
+  let disegnoJack = 0;
+
+  function nuovaBolla(chi, testo = "") {
+    const d = document.createElement("div");
+    d.className = "voce-bolla " + chi;
+    d.textContent = testo;
+    dialogo.appendChild(d);
+    while (dialogo.children.length > 12) dialogo.firstChild.remove();
+    el.classList.add("con-dialogo");
+    dialogo.scrollTop = dialogo.scrollHeight;
+    return d;
+  }
+
+  function scrivi(bolla, testo, classe) {
+    if (!bolla) return;
+    bolla.textContent = testo;
+    bolla.className = "voce-bolla " + (bolla.classList.contains("tu") ? "tu" : "jack") + (classe ? " " + classe : "");
+    dialogo.scrollTop = dialogo.scrollHeight;
+  }
+
+  // Testo leggibile, senza simboli di formattazione.
+  function semplice(t) {
+    return String(t || "")
+      .replace(/```[\s\S]*?(```|$)/g, "\n[codice in chat]\n")
+      .replace(/^#{1,6}\s+/gm, "")
+      .replace(/^\s*\|?\s*:?-{2,}[-|:\s]*$/gm, "")
+      .replace(/\*\*|__|`/g, "")
+      .replace(/(^|\s)\*(\S)/g, "$1$2")
+      .replace(/^\s*[-*+]\s+/gm, "• ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function aggiornaJack() {
+    disegnoJack = 0;
+    if (!bollaJack || !risposta) return;
+    const t = semplice(risposta.tutto);
+    if (t) scrivi(bollaJack, t);
+  }
 
   function imposta(nuovo, messaggio) {
     stato = nuovo;
@@ -240,7 +287,6 @@
       if (r.turno !== turno || stato === "spento") return;
       if (audio instanceof Error) { sottotitolo.textContent = audio.message; continue; }
       imposta("parla");
-      sottotitolo.textContent = frase.testo;
       r.detto = true;
       await suona(audio);
     }
@@ -256,6 +302,7 @@
   window.addEventListener("jack-pezzo", (e) => {
     if (!risposta || stato === "spento" || risposta.turno !== turno) return;
     risposta.tutto += e.detail || "";
+    if (!disegnoJack) disegnoJack = requestAnimationFrame(aggiornaJack);
     estraiFrasi(false);
   });
   window.addEventListener("jack-pezzo-reset", () => {
@@ -264,16 +311,22 @@
     fermaAudio();
     turno += 1;
     nuovaRisposta();
+    scrivi(bollaJack, "", "attesa");
     imposta("pensa");
   });
   window.addEventListener("jack-risposta", (e) => {
     if (!risposta || stato === "spento" || risposta.turno !== turno) return;
     // Se il testo non e' arrivato a pezzi (o era diverso), si legge quello finale.
     if (!risposta.tutto.trim()) risposta.tutto = e.detail || "";
+    aggiornaJack();
     estraiFrasi(true);
   });
   window.addEventListener("jack-invio-finito", () => {
     setTimeout(() => {
+      if (bollaJack && stato !== "spento" && !bollaJack.textContent.trim()) {
+        aggiornaJack();
+        if (!bollaJack.textContent.trim()) { bollaJack.remove(); bollaJack = null; }
+      }
       if (!risposta || stato === "spento" || risposta.turno !== turno || risposta.finita) return;
       // Nessuna risposta normale (errore, conferma da dare, Stop): si legge quello che c'e'.
       estraiFrasi(true);
@@ -319,6 +372,8 @@
     turno += 1;
     risposta = null;
     sottotitolo.textContent = "";
+    bollaTu = null;
+    bollaJack = null;
     imposta("ascolto");
     try {
       await microfono();
@@ -344,7 +399,8 @@
       let parziale = "";
       finale = "";
       for (const r of e.results) (r.isFinal ? (finale += r[0].transcript) : (parziale += r[0].transcript));
-      sottotitolo.textContent = finale || parziale;
+      if (!bollaTu) bollaTu = nuovaBolla("tu");
+      scrivi(bollaTu, (finale + " " + parziale).trim(), parziale ? "parziale" : "");
     };
     mio.onerror = (e) => {
       // "no-speech" e "aborted" sono normali; il resto vuol dire che qui non funziona:
@@ -357,7 +413,7 @@
       if (stato !== "ascolto") return;
       if (guasto) { ascoltaRegistrando(); return; }
       if (finale.trim()) invia(finale.trim());
-      else imposta("pausa");
+      else { togliBollaTuVuota(); imposta("pausa"); }
     };
     try {
       mio.start();
@@ -390,7 +446,11 @@
       const ora = performance.now();
       if (ora - inizio < 450) { rumore = (rumore * campioni + v) / (campioni + 1); campioni += 1; return; }
       const soglia = Math.max(0.025, rumore * 2.6);
-      if (v > soglia) { parlato = true; ultimoSuono = ora; }
+      if (v > soglia) {
+        if (!parlato && !bollaTu) bollaTu = nuovaBolla("tu", "Sto ascoltando…");
+        if (bollaTu && !parlato) scrivi(bollaTu, "Sto ascoltando…", "attesa");
+        parlato = true; ultimoSuono = ora;
+      }
       else if (!parlato) rumore = rumore * 0.97 + v * 0.03;
       const silenzio = ora - ultimoSuono;
       if ((parlato && silenzio > 1100) || ora - inizio > 30000 || (!parlato && ora - inizio > 8000)) {
@@ -402,7 +462,8 @@
       clearInterval(controlla);
       if (registratore === mio) registratore = null;
       if (stato !== "ascolto") return;
-      if (!parlato) { imposta("pausa"); return; }
+      if (!parlato) { togliBollaTuVuota(); imposta("pausa"); return; }
+      scrivi(bollaTu, "Scrivo quello che hai detto…", "attesa");
       imposta("pensa", "Ti ho sentito, un attimo…");
       const fd = new FormData();
       fd.append("audio", new Blob(pezzi, { type: tipo || "audio/webm" }), tipo.includes("mp4") ? "voce.m4a" : "voce.webm");
@@ -411,10 +472,10 @@
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || "Non ho capito.");
         if (stato !== "pensa") return;
-        if (!d.testo) { imposta("pausa", "Non ho capito: tocca la sfera e riprova."); return; }
-        sottotitolo.textContent = d.testo;
+        if (!d.testo) { togliBollaTuVuota(true); imposta("pausa", "Non ho capito: tocca la sfera e riprova."); return; }
         invia(d.testo);
       } catch (e) {
+        togliBollaTuVuota(true);
         imposta("pausa", e.message);
       }
     };
@@ -430,10 +491,20 @@
   }
 
   // --- Domanda e risposta ------------------------------------------------------------------
+  function togliBollaTuVuota(sempre) {
+    if (bollaTu && (sempre || !bollaTu.textContent.trim() || bollaTu.classList.contains("attesa"))) bollaTu.remove();
+    bollaTu = null;
+    if (!dialogo.children.length) el.classList.remove("con-dialogo");
+  }
+
   function invia(testo) {
     smettiDiAscoltare();
     turno += 1;
     nuovaRisposta();
+    if (!bollaTu) bollaTu = nuovaBolla("tu");
+    scrivi(bollaTu, testo);
+    bollaJack = nuovaBolla("jack");
+    scrivi(bollaJack, "", "attesa");
     imposta("pensa");
     window.inviaMessaggioJack(testo, { vocale: true });
   }
@@ -442,6 +513,8 @@
   function apri() {
     el.hidden = false;
     elenco.hidden = true;
+    dialogo.textContent = "";
+    el.classList.remove("con-dialogo");
     document.body.classList.add("voce-attiva");
     window.JACK_VOCE_ATTIVA = true;
     sbloccaAudio();

@@ -1339,11 +1339,20 @@ function creaBloccoTesto(testo, markdown) {
   return p;
 }
 
-// Un messaggio con un allegato (foto, PDF, audio...) non si può modificare né
-// rigenerare: il file originale non viene rimandato all'AI, quindi non si potrebbe
-// davvero "rifare" la stessa richiesta (il marker ![nome](/media/...) resterebbe,
-// ma senza il contenuto che l'AI aveva letto la prima volta).
-const RE_CON_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|!\[|📎)/;
+// Messaggi salvati nel vecchio formato ("[Audio allegato]", "📎 file"): il file non c'e'
+// piu', quindi si possono solo copiare. Quelli con ![nome](/media/...) invece si possono
+// modificare e reinviare: il file viene ripreso dal server e rimandato.
+const RE_VECCHIO_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|📎)/;
+
+// Divide un messaggio dell'utente in testo + allegati (foto, video, documenti).
+function separaAllegati(testo) {
+  const allegati = [];
+  const pulito = String(testo || "").replace(RE_MEDIA, (_, nome, url) => {
+    allegati.push({ nome: nome || "file", url });
+    return "";
+  }).trim();
+  return { testo: pulito, allegati };
+}
 
 // etichetta: testo (per i pochi pulsanti ancora testuali, es. "✎") oppure, se inizia
 // con "<svg", un'icona (da IC.xxx) mostrata al posto del testo; il titolo resta sempre
@@ -1378,21 +1387,29 @@ function creaTracciaRagionamento(passi) {
   const intestazione = document.createElement("button");
   intestazione.type = "button";
   intestazione.className = "traccia-intestazione";
-  intestazione.innerHTML =
-    `<span class="traccia-freccia">${IC.freccia}</span><span>` +
-    (passi.length === 1 ? "Ho fatto un passaggio" : `Ho fatto ${passi.length} passaggi`) +
-    `</span>`;
-  const elenco = document.createElement("ul");
+  intestazione.setAttribute("aria-expanded", "false");
+  const etichetta = document.createElement("span");
+  etichetta.className = "traccia-etichetta";
+  etichetta.textContent = "Ragionamento";
+  const conta = document.createElement("span");
+  conta.className = "traccia-conta";
+  conta.textContent = passi.length === 1 ? senzaPuntini(passi[0]) : `${passi.length} passaggi`;
+  const freccia = document.createElement("span");
+  freccia.className = "traccia-freccia";
+  freccia.innerHTML = IC.freccia;
+  intestazione.append(etichetta, conta, freccia);
+  const elenco = document.createElement("ol");
   elenco.className = "traccia-elenco";
   elenco.hidden = true;
   passi.forEach((p) => {
     const li = document.createElement("li");
-    li.textContent = p.replace(/…$/, "");
+    li.textContent = senzaPuntini(p);
     elenco.appendChild(li);
   });
   intestazione.addEventListener("click", () => {
     elenco.hidden = !elenco.hidden;
     cont.classList.toggle("aperta", !elenco.hidden);
+    intestazione.setAttribute("aria-expanded", String(!elenco.hidden));
   });
   cont.appendChild(intestazione);
   cont.appendChild(elenco);
@@ -1458,9 +1475,21 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
     div.appendChild(azioni);
   }
   if (ruolo === "assistant" && fonti && fonti.length) div.appendChild(creaBloccoFonti(fonti));
-  if (ruolo === "user" && indice !== undefined && !RE_CON_ALLEGATO.test(testo || "")) {
-    riga.dataset.testo = testo;
-    riga.appendChild(creaPulsanteAzione("✎", "Modifica il messaggio", () => avviaModificaMessaggio(riga)));
+  if (ruolo === "user") {
+    const vecchio = RE_VECCHIO_ALLEGATO.test(testo || "");
+    if (!vecchio) {
+      const parti = separaAllegati(testo);
+      riga.dataset.testo = parti.testo;
+      riga._allegati = parti.allegati;
+    }
+    riga._testoCompleto = testo || "";
+    div.classList.add("toccabile");
+    div.addEventListener("click", (e) => {
+      if (e.target.closest("a, img, video, audio, button")) return;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed && div.contains(sel.anchorNode)) return;
+      apriMenuMessaggio(riga, div);
+    });
   }
   riga.appendChild(div);
   if (bloccoMessaggi) {
@@ -1537,12 +1566,111 @@ function rimuoviRigheDa(riga) {
   }
 }
 
-function rigeneraRisposta(rigaUtente) {
+async function rigeneraRisposta(rigaUtente) {
   if (inviandoOra) return;
-  const testo = rigaUtente.dataset.testo;
-  const indice = Number(rigaUtente.dataset.indice);
-  rimuoviRigheDa(rigaUtente);
-  inviaMessaggio(testo, null, indice);
+  await rimandaMessaggio(rigaUtente, rigaUtente.dataset.testo || "", rigaUtente._allegati || []);
+}
+
+// Riprende i file degli allegati (dal server, o quelli appena scelti) per rimandarli.
+async function fileDegliAllegati(allegati) {
+  return Promise.all(allegati.map(async (a) => {
+    if (a.file) return a.file;
+    const r = await fetch(a.url);
+    if (!r.ok) throw new Error(`non riesco a riprendere ${a.nome}`);
+    const blob = await r.blob();
+    // "text/plain; charset=utf-8" -> "text/plain": il server riconosce il tipo senza extra.
+    const tipo = (blob.type || "application/octet-stream").split(";")[0].trim();
+    return new File([blob], a.nome, { type: tipo });
+  }));
+}
+
+// Riscrive la conversazione da questo messaggio in poi, con il testo e gli allegati dati.
+async function rimandaMessaggio(riga, testo, allegati) {
+  if (inviandoOra || riga.dataset.indice === undefined) return;
+  let files = [];
+  try {
+    files = await fileDegliAllegati(allegati);
+  } catch (e) {
+    mostraAvvisoBreve("Non riesco a riprendere un allegato: " + e.message);
+    return;
+  }
+  if (!testo.trim() && !files.length) return;
+  const indice = Number(riga.dataset.indice);
+  rimuoviRigheDa(riga);
+  inviaMessaggio(testo.trim(), files, indice);
+}
+
+function mostraAvvisoBreve(testo) {
+  const a = document.createElement("div");
+  a.className = "avviso-breve";
+  a.textContent = testo;
+  document.body.appendChild(a);
+  setTimeout(() => a.remove(), 2600);
+}
+
+// Tocco su un mio messaggio: piccolo menu con Modifica, Reinvia, Copia.
+function chiudiMenuMessaggio() {
+  const m = document.getElementById("menu-msg");
+  if (m) { m._chiudi?.(); }
+}
+
+function apriMenuMessaggio(riga, bolla) {
+  const giaAperto = document.getElementById("menu-msg");
+  chiudiMenuMessaggio();
+  if (giaAperto && giaAperto._riga === riga) return;
+  const menu = document.createElement("div");
+  menu.id = "menu-msg";
+  menu.className = "menu-msg";
+  menu.setAttribute("role", "menu");
+  menu._riga = riga;
+  const modificabile = riga.dataset.testo !== undefined && riga.dataset.indice !== undefined;
+  const voci = [];
+  if (modificabile) {
+    voci.push({ testo: "Modifica", icona: IC.matita, azione: () => avviaModificaMessaggio(riga), spento: inviandoOra });
+    voci.push({ testo: "Reinvia", sotto: "Nuova risposta", icona: IC.rigenera, azione: () => rimandaMessaggio(riga, riga.dataset.testo, riga._allegati || []), spento: inviandoOra });
+  }
+  voci.push({
+    testo: "Copia", icona: IC.copia,
+    azione: () => window.copiaNegliAppunti(riga.dataset.testo ?? riga._testoCompleto).then(() => mostraAvvisoBreve("Copiato")),
+  });
+  for (const v of voci) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "menu-msg-voce";
+    b.setAttribute("role", "menuitem");
+    b.disabled = !!v.spento;
+    b.innerHTML = v.icona;
+    const t = document.createElement("span");
+    t.textContent = v.testo;
+    b.appendChild(t);
+    b.addEventListener("click", (e) => { e.stopPropagation(); chiudiMenuMessaggio(); v.azione(); });
+    menu.appendChild(b);
+  }
+  document.body.appendChild(menu);
+  bolla.classList.add("selezionata");
+  // Sotto la bolla, allineato a destra; se non c'e' spazio, sopra.
+  const r = bolla.getBoundingClientRect();
+  const h = menu.offsetHeight, w = menu.offsetWidth;
+  const sotto = r.bottom + 8 + h < window.innerHeight - 70;
+  menu.style.top = Math.max(8, sotto ? r.bottom + 8 : r.top - h - 8) + "px";
+  menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px";
+  menu.classList.add(sotto ? "da-sopra" : "da-sotto");
+  const fuori = (e) => { if (!menu.contains(e.target) && !bolla.contains(e.target)) chiudi(); };
+  const tasto = (e) => { if (e.key === "Escape") chiudi(); };
+  function chiudi() {
+    menu.remove();
+    bolla.classList.remove("selezionata");
+    document.removeEventListener("pointerdown", fuori, true);
+    document.removeEventListener("keydown", tasto);
+    messaggiEl.removeEventListener("scroll", chiudi);
+  }
+  menu._chiudi = chiudi;
+  setTimeout(() => {
+    document.addEventListener("pointerdown", fuori, true);
+    document.addEventListener("keydown", tasto);
+    messaggiEl.addEventListener("scroll", chiudi, { passive: true });
+  }, 0);
+  if (!window.matchMedia("(pointer: coarse)").matches) menu.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
 }
 
 // Pulsante "Riprendi" su una risposta che era stata fermata a metà (Stop): invece di
@@ -1552,62 +1680,135 @@ function riprendiRisposta() {
   inviaMessaggio("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto.", null);
 }
 
+function tipoAllegato(a) {
+  const mime = a.file?.type || "";
+  const est = estensioneDi(a.nome, a.url || "");
+  if (mime.startsWith("image/") || ESTENSIONI_IMMAGINE.includes(est)) return "immagine";
+  if (mime.startsWith("video/") || ESTENSIONI_VIDEO.includes(est)) return "video";
+  return "documento";
+}
+
+// Modifica: la bolla diventa una casella con il testo, gli allegati (che si possono
+// togliere) e "+" per aggiungerne altri (foto, video, documenti). Invia riscrive la
+// conversazione da qui e Jack risponde di nuovo.
 function avviaModificaMessaggio(riga) {
   if (inviandoOra || riga.classList.contains("in-modifica")) return;
   riga.classList.add("in-modifica");
   const msg = riga.querySelector(".msg");
-  const originale = riga.dataset.testo;
+  const originale = riga.dataset.testo || "";
+  const allegati = (riga._allegati || []).slice();
+  const anteprime = [];
   msg.style.display = "none";
-  riga.querySelector(".btn-azione-msg").style.display = "none";
 
   const box = document.createElement("div");
   box.className = "box-modifica";
+  const griglia = document.createElement("div");
+  griglia.className = "box-modifica-allegati";
   const area = document.createElement("textarea");
   area.value = originale;
+  area.placeholder = "Scrivi il messaggio…";
   area.rows = Math.min(8, Math.max(2, originale.split("\n").length + 1));
+  const scegli = document.createElement("input");
+  scegli.type = "file";
+  scegli.multiple = true;
+  scegli.hidden = true;
+  scegli.accept = document.getElementById("input-file")?.accept || "";
   const azioni = document.createElement("div");
   azioni.className = "azioni-modifica";
+  const aggiungi = document.createElement("button");
+  aggiungi.type = "button";
+  aggiungi.className = "btn-aggiungi-modifica";
+  aggiungi.title = "Aggiungi foto, video o file";
+  aggiungi.setAttribute("aria-label", "Aggiungi foto, video o file");
+  aggiungi.innerHTML = IC.piu;
+  const spazio = document.createElement("span");
+  spazio.className = "spazio";
   const annulla = document.createElement("button");
   annulla.type = "button";
   annulla.textContent = "Annulla";
   const invia = document.createElement("button");
   invia.type = "button";
   invia.className = "primario";
-  invia.textContent = "Salva e invia";
-  azioni.append(annulla, invia);
-  box.append(area, azioni);
+  invia.textContent = "Invia";
+  azioni.append(aggiungi, spazio, annulla, invia);
+  box.append(griglia, area, azioni, scegli);
   riga.appendChild(box);
   area.focus();
   area.setSelectionRange(area.value.length, area.value.length);
 
+  const aggiornaStatoInvia = () => { invia.disabled = !area.value.trim() && !allegati.length; };
+  function disegna() {
+    griglia.textContent = "";
+    griglia.hidden = !allegati.length;
+    allegati.forEach((a, i) => {
+      const chip = document.createElement("div");
+      const tipo = tipoAllegato(a);
+      chip.className = "chip-allegato" + (tipo === "documento" ? " documento" : "");
+      chip.title = a.nome;
+      let src = a.url;
+      if (a.file) {
+        if (!a.anteprima) { a.anteprima = URL.createObjectURL(a.file); anteprime.push(a.anteprima); }
+        src = a.anteprima;
+      }
+      if (tipo === "immagine") {
+        const img = document.createElement("img");
+        img.src = src; img.alt = a.nome;
+        chip.appendChild(img);
+      } else if (tipo === "video") {
+        const v = document.createElement("video");
+        v.src = src; v.muted = true; v.playsInline = true; v.preload = "metadata";
+        chip.appendChild(v);
+      } else {
+        const icona = document.createElement("span");
+        icona.className = "icona-doc";
+        icona.innerHTML = IC_FILE;
+        const nome = document.createElement("span");
+        nome.className = "nome-doc";
+        nome.textContent = a.nome;
+        chip.append(icona, nome);
+      }
+      const togli = document.createElement("button");
+      togli.type = "button";
+      togli.className = "btn-chiudi-chip";
+      togli.title = "Togli";
+      togli.setAttribute("aria-label", "Togli " + a.nome);
+      togli.innerHTML = IC_CHIUDI;
+      togli.addEventListener("click", () => { allegati.splice(i, 1); disegna(); });
+      chip.appendChild(togli);
+      griglia.appendChild(chip);
+    });
+    aggiornaStatoInvia();
+  }
+  disegna();
+
   function chiudi() {
     box.remove();
+    anteprime.forEach((u) => URL.revokeObjectURL(u));
     msg.style.display = "";
-    riga.querySelector(".btn-azione-msg").style.display = "";
     riga.classList.remove("in-modifica");
   }
+  aggiungi.addEventListener("click", () => scegli.click());
+  scegli.addEventListener("change", () => {
+    for (const f of scegli.files) allegati.push({ nome: f.name, file: f });
+    scegli.value = "";
+    disegna();
+  });
   annulla.addEventListener("click", chiudi);
-  // Il pulsante "Salva e invia" e' disabilitato quando il testo e' vuoto o uguale
-  // all'originale (nessun motivo di rifare chiedere la stessa risposta all'AI).
-  const aggiornaStatoInvia = () => {
-    const nuovo = area.value.trim();
-    invia.disabled = !nuovo || nuovo === (originale || "").trim();
-  };
   area.addEventListener("input", aggiornaStatoInvia);
-  aggiornaStatoInvia();
-  const conferma = () => {
-    const nuovo = area.value.trim();
-    if (!nuovo || nuovo === (originale || "").trim()) {
-      chiudi();
-      return;
-    }
-    const indice = Number(riga.dataset.indice);
-    rimuoviRigheDa(riga);
-    inviaMessaggio(nuovo, null, indice);
+  const conferma = async () => {
+    if (invia.disabled) return;
+    invia.disabled = true;
+    invia.textContent = "Invio…";
+    const testo = area.value;
+    const lista = allegati.slice();
+    anteprime.forEach((u) => URL.revokeObjectURL(u));
+    await rimandaMessaggio(riga, testo, lista);
+    if (riga.isConnected) { invia.textContent = "Invia"; aggiornaStatoInvia(); }
   };
   invia.addEventListener("click", conferma);
   area.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); conferma(); }
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    if (e.key === "Enter" && !e.shiftKey && !touch) { e.preventDefault(); conferma(); }
     if (e.key === "Escape") chiudi();
   });
 }
@@ -1724,13 +1925,57 @@ function aggiungiFiles(elenco) {
   disegnaAllegati();
 }
 
+// "Sto pensando": una riga sola, allineata, con il testo che luccica; sotto compaiono
+// dal vivo i passaggi che Jack sta facendo (ricerche, pagine lette, azioni sul PC).
 function mostraCaricamento() {
   const riga = document.createElement("div");
   riga.className = "riga jack";
-  riga.innerHTML = '<div class="msg caricamento"><span></span><span></span><span></span><span class="stato-testo">Sto pensando…</span></div>';
+  riga.innerHTML =
+    '<div class="msg pensiero"><div class="pensiero-testa"><span class="pensiero-punto"></span>' +
+    '<span class="pensiero-testo">Sto pensando</span></div><ol class="pensiero-passi"></ol></div>';
   messaggiEl.appendChild(riga);
   messaggiEl.scrollTop = messaggiEl.scrollHeight;
   return riga;
+}
+
+function senzaPuntini(t) {
+  return String(t || "").replace(/\s*(…|\.\.\.)\s*$/, "");
+}
+
+// Un nuovo passaggio: quello in corso sta in alto (al posto di "Sto pensando"), quelli
+// gia' fatti scendono nell'elenco sotto, con la spunta.
+function aggiungiPassoPensiero(rigaCaricamento, testo) {
+  const passi = rigaCaricamento.querySelector(".pensiero-passi");
+  const testa = rigaCaricamento.querySelector(".pensiero-testo");
+  if (!passi || !testa) return;
+  const nuovo = senzaPuntini(testo);
+  const attuale = testa.dataset.passo;
+  if (attuale === nuovo) return;
+  if (attuale) {
+    const li = document.createElement("li");
+    li.className = "fatto";
+    li.textContent = attuale;
+    passi.appendChild(li);
+  }
+  testa.dataset.passo = nuovo;
+  testa.textContent = nuovo;
+  const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 160;
+  if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
+}
+
+// Jack riparte col testo (ha cambiato servizio AI): il passaggio in corso diventa fatto.
+function riprendiPensiero(rigaCaricamento) {
+  const passi = rigaCaricamento.querySelector(".pensiero-passi");
+  const t = rigaCaricamento.querySelector(".pensiero-testo");
+  if (!passi || !t) return;
+  if (t.dataset.passo) {
+    const li = document.createElement("li");
+    li.className = "fatto";
+    li.textContent = t.dataset.passo;
+    passi.appendChild(li);
+    delete t.dataset.passo;
+  }
+  t.textContent = "Sto pensando";
 }
 
 function impostaInvioOccupato(occupato, fermabile) {
@@ -1865,11 +2110,15 @@ async function inviaMessaggio(testo, files, troncaDa) {
   // ogni invio con allegati lascia byte dentro al browser (memory leak).
   const blobTemporanei = lista.map((f) => URL.createObjectURL(f));
   const marker = lista.map((f, i) => `![${f.name}](${blobTemporanei[i]})`).join(" ");
-  aggiungiMessaggio(
+  const bollaUtente = aggiungiMessaggio(
     "user",
     lista.length ? `${marker}${testo ? " " + testo : ""}` : testo,
-    lista.length ? undefined : posizioneUtente
+    posizioneUtente
   );
+  const rigaUtente = bollaUtente.parentElement;
+  if (lista.length && rigaUtente) {
+    rigaUtente._allegati = lista.map((f, i) => ({ nome: f.name, file: f, url: blobTemporanei[i] }));
+  }
   aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
   impostaInvioOccupato(true);
@@ -1925,10 +2174,8 @@ async function inviaMessaggio(testo, files, troncaDa) {
     if (e.t === "conv") {
       if (!conversazioneAttivaId) conversazioneAttivaId = e.d;
     } else if (e.t === "stato") {
-      passiRagionamento.push(e.d);
-      let s = rigaCaricamento.querySelector(".stato-testo");
-      if (!s) { s = document.createElement("span"); s.className = "stato-testo"; rigaCaricamento.querySelector(".msg").appendChild(s); }
-      s.textContent = e.d;
+      if (!passiRagionamento.includes(e.d)) passiRagionamento.push(e.d);
+      aggiungiPassoPensiero(rigaCaricamento, e.d);
     } else if (e.t === "fonte") {
       try {
         const f = JSON.parse(e.d);
@@ -1952,10 +2199,8 @@ async function inviaMessaggio(testo, files, troncaDa) {
       if (window.JACK_VOCE_ATTIVA) window.dispatchEvent(new Event("jack-pezzo-reset"));
       if (vista.riga) vista.riga.remove();
       vista.riga = vista.div = null; vista.testo = "";
-      passiRagionamento = [];
-      fontiRaccolte = [];
-      const s = rigaCaricamento.querySelector(".stato-testo");
-      if (s) s.textContent = "Sto pensando…";
+      // I passaggi gia' fatti (ricerche, pagine lette) restano validi: si riparte solo col testo.
+      riprendiPensiero(rigaCaricamento);
       rigaCaricamento.hidden = false;
     }
   };

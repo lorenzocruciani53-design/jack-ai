@@ -1893,7 +1893,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         dati = await file.read()
         if len(dati) > attachments.MAX_FILE_SIZE:
             return JSONResponse({"error": f"file troppo grande (max 20 MB): {file.filename}"}, status_code=400)
-        tipo = file.content_type or ""
+        tipo = (file.content_type or "").split(";")[0].strip().lower()
         nome_file = file.filename or "file"
         try:
             url_media = media.salva_media(user, tipo or "application/octet-stream", dati)
