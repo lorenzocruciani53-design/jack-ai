@@ -124,7 +124,16 @@ async function erroreDa(r) {
 
 function chiudiMenu() {
   const m = document.getElementById("menu-contestuale");
-  if (m) m.remove();
+  if (!m) return;
+  m.removeAttribute("id"); // per il resto del codice e' gia' chiuso: resta solo la dissolvenza
+  m.classList.add("esce");
+  setTimeout(() => m.remove(), 160);
+}
+
+// Passando a un'altra chat i messaggi compaiono in dissolvenza invece che di scatto.
+function sfumaMessaggi() {
+  if (document.documentElement.dataset.animazioni === "off") return;
+  document.getElementById("messaggi").animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
 
 function mostraMenu(x, y, voci) {
@@ -1103,6 +1112,7 @@ async function apriConversazione(convId) {
   const salvati = scelta?.protetta ? null : messaggiDallaCache(convId);
   let mostrati = null;
   if (convId !== conversazioneAttivaId) {
+    sfumaMessaggi();
     messaggiEl.innerHTML = "";
     if (salvati) {
       disegnaMessaggiInBlocco(salvati);
@@ -1174,6 +1184,7 @@ async function nuovaConversazione(projectId) {
   conversazioneAttivaId = conv.id;
   numMessaggi = 0;
   messaggiEl.innerHTML = "";
+  sfumaMessaggi();
   renderizzaConversazioni();
   if (isMobile()) chiudiSidebar();
   inputEl.focus();
@@ -3105,3 +3116,49 @@ async function mostraPermessiPc(pPc, pPrefs) {
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/static/sw.js").catch(() => {});
 }
+
+// --- Tasto Indietro: chiude il riquadro aperto invece di uscire dalla pagina ---
+// Le Impostazioni se la gestiscono da sole (impostazioni.js).
+(() => {
+  const perId = (id) => document.getElementById(id);
+  const visibile = (id) => !!perId(id) && !perId(id).hidden;
+  const riquadri = [ // prima quello che sta sopra
+    { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
+    { aperto: () => !!perId("menu-contestuale"), chiudi: () => chiudiMenu() },
+    { aperto: () => visibile("menu-piu"), chiudi: () => { perId("menu-piu").hidden = true; } },
+    { aperto: () => visibile("menu-permessi"), chiudi: () => { perId("menu-permessi").hidden = true; perId("btn-permessi").setAttribute("aria-expanded", "false"); } },
+    { aperto: () => visibile("overlay-cerca"), chiudi: () => chiudiCerca() },
+    { aperto: () => isMobile() && !perId("sidebar").classList.contains("chiusa"), chiudi: () => chiudiSidebar() },
+  ];
+  let guardia = false; // abbiamo aggiunto un passo alla cronologia da "consumare" con Indietro
+  let tornando = false;
+  let timer = null;
+  const allinea = () => {
+    if (tornando) return;
+    const aperto = riquadri.some((r) => r.aperto());
+    if (aperto && !guardia) {
+      history.pushState({ jackRiquadro: true }, "");
+      guardia = true;
+    } else if (!aperto && guardia && history.state?.jackRiquadro) {
+      guardia = false;
+      tornando = true;
+      history.back();
+    }
+  };
+  const programma = () => { clearTimeout(timer); timer = setTimeout(allinea, 0); };
+  window.addEventListener("popstate", () => {
+    if (tornando) { tornando = false; programma(); return; }
+    if (history.state?.jackImpostazioni) return;
+    if (history.state?.jackRiquadro) { guardia = true; programma(); return; } // usciti dalle Impostazioni
+    if (!guardia) return;
+    guardia = false;
+    riquadri.find((r) => r.aperto())?.chiudi();
+    programma();
+  });
+  const osserva = new MutationObserver(programma);
+  for (const id of ["overlay-media", "menu-piu", "menu-permessi", "overlay-cerca", "sidebar"]) {
+    if (perId(id)) osserva.observe(perId(id), { attributes: true, attributeFilter: ["hidden", "class"] });
+  }
+  osserva.observe(document.body, { childList: true, attributes: false }); // il menu account si aggiunge e si toglie da qui
+
+})();

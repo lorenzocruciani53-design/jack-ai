@@ -2229,3 +2229,18 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 .coda-voce .coda-testo { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.86rem; padding: 4px 0; }
 .coda-voce .coda-ora { color: var(--accento); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 .coda-voce .coda-via { color: var(--muto); padding: 4px 8px; }
+
+/* Entrata e uscita dei riquadri: solo opacita' e un piccolo spostamento, per restare fluidi.
+   Dove il browser non sa animare "display" compaiono di colpo, come prima. */
+.menu-popup, .overlay-cerca, .overlay-media, .overlay-conferma, .overlay-sidebar, .imp, .traccia-elenco {
+  transition: opacity 150ms ease, transform 150ms ease, display 150ms allow-discrete;
+}
+.menu-popup[hidden], .overlay-cerca[hidden], .overlay-media[hidden], .overlay-conferma[hidden],
+.overlay-sidebar[hidden], .imp[hidden], .traccia-elenco[hidden] { opacity: 0; pointer-events: none; }
+.menu-popup[hidden], .traccia-elenco[hidden] { transform: translateY(5px); }
+@starting-style {
+  .menu-popup:not([hidden]), .overlay-cerca:not([hidden]), .overlay-media:not([hidden]), .overlay-conferma:not([hidden]),
+  .overlay-sidebar:not([hidden]), .imp:not([hidden]), .traccia-elenco:not([hidden]) { opacity: 0; }
+  .menu-popup:not([hidden]), .traccia-elenco:not([hidden]) { transform: translateY(5px); }
+}
+.menu-popup.esce { opacity: 0; transform: translateY(5px); pointer-events: none; }
