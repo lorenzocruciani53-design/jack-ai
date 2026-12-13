@@ -987,6 +987,11 @@ quale segnaposto corrisponde a quale nome, non inventarne e non scriverli in com
 Per guardare qualcosa (un programma e' acceso? cosa c'e' in una cartella?) usa pochi comandi di sola lettura, per esempio
 Get-CimInstance Win32_Process | Select-Object Name,ProcessId,CommandLine, non del codice Python.
 Nei lavori lunghi vai avanti fino in fondo, un passo verificato alla volta.
+QUANDO PROGRAMMI: cambia solo quello che ti e' stato chiesto. Se trovi un altro errore nel codice o nei dati (un bug, una
+riga mancante o rotta, un calcolo che usa informazioni future) NON correggerlo e non nasconderlo di tua iniziativa: dillo
+e chiedi se vuoi sistemarlo. Se per andare avanti sei costretto a una scelta, dichiarala. Ogni regola nuova ha la sua prova
+(un file di test) che esegui. La risposta finale comincia da cio' che l'utente deve sapere (errori incontrati, problemi
+trovati, scelte fatte), poi il risultato. Quello che consigli deve corrispondere a come lasci i file.
 Puoi toccare i file solo nelle cartelle consentite. Di
 default non puoi toccare la cartella di Jack stessa (questo sito/app): lo puoi fare solo se l'utente ha acceso
 apposta "Lascia che Jack modifichi anche il proprio codice" nelle impostazioni."""
@@ -1085,6 +1090,15 @@ def descrivi_azione(nome: str, a: dict) -> str:
         return f"Scrivere con la tastiera «{_corto(a.get('testo'), 120)}»{' e premere Invio' if a.get('invio') else ''}"
     if nome == "pc_premi_tasti":
         return f"Premere i tasti {_corto(a.get('tasti'), 40)}"
+    if nome == "pc_leggi_file":
+        return f"Leggere il file «{_nome_file(a.get('percorso'))}»"
+    if nome == "pc_elenca_cartella":
+        return f"Guardare la cartella «{_nome_file(a.get('percorso'))}»"
+    if nome in ("pc_cerca_file", "pc_cerca_nel_codice"):
+        cosa = a.get("nome") or a.get("testo") or a.get("cerca") or a.get("query")
+        return f"Cercare «{_corto(cosa, 50)}»" if cosa else "Cercare tra i file"
+    if nome == "pc_guarda_schermo":
+        return "Guardare lo schermo"
     return "Fare un'azione sul computer"
 
 

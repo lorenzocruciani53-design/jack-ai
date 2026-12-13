@@ -8,6 +8,7 @@ import asyncio
 import contextvars
 import json
 import re
+from pathlib import Path
 import time
 
 from urllib.parse import urlparse
@@ -967,8 +968,11 @@ def _passo(stato: dict, testo: str) -> None:
     """Manda lo stato "sto facendo X" all'interfaccia (per i 3 puntini animati) E lo
     registra in stato["passi"], cosi' finisce anche nel riepilogo "Procedimenti" salvato
     col messaggio (vedi storage.salva_messaggio, campo extra)."""
+    passi = stato.setdefault("passi", [])
+    if passi and passi[-1] == testo:  # lo stesso passo ripetuto non si elenca due volte
+        return
     _evento("stato", testo)
-    stato.setdefault("passi", []).append(testo)
+    passi.append(testo)
 
 
 def _etichetta_passo(nome: str, argomenti: dict) -> str:
@@ -987,6 +991,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return f"Controllo il prezzo di {corto(argomenti['simbolo'], 30).upper()}"
         if nome == "cerca_nelle_conversazioni_passate" and argomenti.get("query"):
             return f"Cerco nelle chat passate «{corto(argomenti['query'], 40)}»"
+        if nome == "calcola" and argomenti.get("espressione"):
+            return f"Calcolo {corto(argomenti['espressione'], 40)}"
         if nome == "meteo" and argomenti.get("luogo"):
             return f"Controllo il meteo a {corto(argomenti['luogo'], 40)}"
         if nome in pc.NOMI_STRUMENTI_PC:
@@ -1664,6 +1670,41 @@ def _json_argomenti(call: dict) -> dict:
         return {}
 
 
+_ESTENSIONI_CODICE = {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".kt", ".c", ".h", ".cpp", ".cs", ".php", ".go",
+                      ".rs", ".rb", ".swift", ".sh", ".ps1", ".bat", ".html", ".css", ".sql", ".mq4", ".mq5", ".pine"}
+
+CONTROLLO_FINALE = """CONTROLLO FINALE (messaggio automatico dell'app, non dell'utente). Hai modificato del codice: prima di
+rispondere fai davvero queste verifiche con gli strumenti, non a memoria.
+1. Rileggi i file che hai modificato.
+2. Ogni regola nuova ha una prova in un file di test? Se no scrivila, con un piccolo esempio di cui conosci il risultato
+   giusto, ed eseguila insieme alle prove che c'erano gia'. Se fallisce, correggi e riesegui.
+3. Se e' trading o un backtest controlla uno per uno, anche nel codice che c'era gia': il segnale calcolato con la
+   chiusura di un giorno viene applicato al rendimento di quello stesso giorno (dati del futuro)? commissioni e costi
+   contati all'acquisto e alla vendita? righe mancanti o rotte nei dati, e il programma le salta in silenzio?
+4. Rileggi il codice che hai scritto TU cercando errori che abbelliscono il risultato. Una regola di uscita (stop loss,
+   take profit) decisa alla chiusura non puo' cancellare la perdita o il guadagno di quel giorno: la posizione era gia'
+   aperta, l'uscita vale dal giorno dopo. Fai i conti a mano sul giorno in cui scatta: la prova deve controllare il
+   capitale di quel giorno, non solo la posizione. Gli errori nel codice scritto da te li correggi tu, senza chiedere.
+5. I file sono coerenti con quello che stai per consigliare?
+Poi dai la risposta finale, che comincia con «Da sapere:» e dice in parole semplici: errori incontrati, problemi trovati
+(anche quelli che non ti erano stati chiesti: segnalali e chiedi, non correggerli) e scelte fatte da solo. Se non c'e'
+niente, scrivi «Da sapere: niente di particolare». Dopo, il risultato."""
+
+
+def _errore_del_comando(testo: str) -> str:
+    """L'ultima riga dell'errore di un comando fallito, per ricordarla nella risposta finale."""
+    uscita = re.search(r"Codice di uscita: (-?\d+)", testo)
+    if "Traceback (most recent call last)" not in testo and (not uscita or uscita.group(1) == "0"):
+        return ""
+    righe = [r.strip() for r in testo.splitlines() if r.strip()]
+    return righe[-1][:200] if righe else ""
+
+
+def _serve_controllo(stato: dict) -> bool:
+    """Una sola revisione, se si e' toccato del codice e restano abbastanza passaggi per farla."""
+    return bool(stato.get("codice_toccato")) and not stato.get("controllato") and stato["giri"] < stato["max_giri"] - 4
+
+
 def _commento(stato: dict, msg: dict) -> None:
     testo = " ".join((msg.get("content") or "").split())
     if testo:
@@ -1721,6 +1762,17 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
+        if usa_tools and msg.get("content") and _serve_controllo(stato):
+            # La bozza non va ancora data all'utente: prima la revisione.
+            stato["controllato"] = True
+            _evento("reset")
+            _passo(stato, "Ricontrollo il lavoro prima di rispondere")
+            testo = CONTROLLO_FINALE
+            if stato.get("errori_visti"):
+                testo += "\nDurante il lavoro questi comandi sono andati in errore (dillo all'utente): " + " | ".join(stato["errori_visti"][-4:])
+            messages.append({"role": "assistant", "content": msg["content"]})
+            messages.append({"role": "user", "content": testo})
+            continue
         return await _finale(stato, msg)
 
 
@@ -1777,6 +1829,11 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             _evento("stato", "Guardo lo schermo…")
             testo = await _descrivi_schermo(testo[len(pc_avanzato.PREFISSO_SCHERMO):])
         stato["azioni_pc"].append(riga)
+        if nome in ("pc_scrivi_file", "pc_modifica_file") and not testo.startswith("ERRORE"):
+            if Path(str(argomenti.get("percorso", ""))).suffix.lower() in _ESTENSIONI_CODICE:
+                stato["codice_toccato"] = True
+        elif nome in ("pc_esegui_comando", "pc_esegui_codice") and _errore_del_comando(testo):
+            stato.setdefault("errori_visti", []).append(_errore_del_comando(testo))
         perche = pc.spiegazione(argomenti)
         # l'esito si vede dal vivo, non solo cio' che sta per fare; in italiano, non il comando
         _passo(stato, f"Fatto: {perche}" if perche and riga.startswith("Eseguito") else riga)
