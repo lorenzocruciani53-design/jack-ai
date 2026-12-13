@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce, cornice
+from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce, cornice
 from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -287,6 +287,12 @@ TOOLS = [
                 "properties": {
                     "testo": {"type": "string", "description": "cosa ricordare, breve e chiaro"},
                     "quando": {"type": "string", "description": "data e ora nel futuro, ISO 8601, es. 2026-12-10T09:00:00"},
+                    "ripeti": {"type": "string", "enum": ["", "giorno", "settimana", "lavorativi"],
+                               "description": "solo se deve ripetersi: ogni giorno, ogni settimana o dal lunedi' al venerdi'"},
+                    "esegui": {"type": "boolean",
+                               "description": "true se a quell'ora devi FARE tu il lavoro (cercare notizie, preparare un "
+                                              "riassunto...) e far trovare il risultato, non solo ricordarlo. Allora in "
+                                              "testo scrivi la richiesta completa. Non puoi agire sul computer."},
                 },
                 "required": ["testo", "quando"],
             },
@@ -309,6 +315,34 @@ TOOLS = [
                 "type": "object",
                 "properties": {"id": {"type": "string", "description": "id del promemoria da eliminare"}},
                 "required": ["id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crea_presentazione",
+            "description": (
+                "Crea un file PowerPoint vero, da scaricare. Usala quando l'utente chiede una presentazione, delle "
+                "slide o un PowerPoint (e non ti sta chiedendo di lavorare dentro un sito o un programma sul suo "
+                "computer). Scrivi tu tutti i contenuti, completi: non lasciare segnaposto."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titolo": {"type": "string"},
+                    "sottotitolo": {"type": "string"},
+                    "diapositive": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {"titolo": {"type": "string"},
+                                           "punti": {"type": "array", "items": {"type": "string"}}},
+                            "required": ["titolo", "punti"],
+                        },
+                    },
+                },
+                "required": ["titolo", "diapositive"],
             },
         },
     },
@@ -818,7 +852,7 @@ _SOLO_VELOCE: contextvars.ContextVar = contextvars.ContextVar("jack_veloce", def
 
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…",
-    "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
+    "crea_presentazione": "Preparo le diapositive…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
     "ricorda_informazione": "Mi segno questa informazione…", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -1981,7 +2015,8 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         )
     elif nome == "crea_promemoria" and username:
         try:
-            p = promemoria.crea(username, argomenti.get("testo", ""), argomenti.get("quando", ""))
+            p = promemoria.crea(username, argomenti.get("testo", ""), argomenti.get("quando", ""),
+                                ripeti=str(argomenti.get("ripeti") or ""), esegui=argomenti.get("esegui") in (True, "true"))
             avviso = "" if push.disponibile() and push.sottoscrizioni_di(username) else (
                 " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "
                 "apre (diglielo, e che puo' attivarle in Impostazioni > Notifiche)."
@@ -2008,6 +2043,14 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             risposta("Immagine generata e già mostrata all'utente.")
         except immagini.ImmagineError as exc:
             risposta(f"Non sono riuscito a generare l'immagine: {exc}")
+    elif nome == "crea_presentazione":
+        try:
+            dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
+                                           argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))
+            stato["media"].append(media.salva_media(username or "anonimo", presentazioni.TIPO, dati))
+            risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
+        except ValueError as exc:
+            risposta(f"Non sono riuscito a creare la presentazione: {exc}")
     elif nome == "genera_video":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
@@ -2044,7 +2087,10 @@ def _chiudi(stato: dict, testo: str) -> dict:
     cornice.fine()
     content = testo + _riepilogo_pc(stato["azioni_pc"])
     for percorso in stato["media"]:
-        content += f"\n\n![media]({percorso})"
+        if percorso.endswith(".pptx"):
+            content += f"\n\n[📎 Scarica la presentazione]({percorso})"
+        else:
+            content += f"\n\n![media]({percorso})"
     return {
         "reply": content, "azione_in_sospeso": stato["azione_in_sospeso"], "azioni_pc": list(stato["azioni_pc"]),
         "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),

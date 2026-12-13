@@ -153,22 +153,46 @@ async def _ciclo_promemoria() -> None:
         try:
             # In un thread: push e database sono chiamate bloccanti e qui dentro
             # fermerebbero tutte le richieste degli utenti mentre partono le notifiche.
-            await asyncio.to_thread(_manda_promemoria_scaduti)
+            for attivita in await asyncio.to_thread(_manda_promemoria_scaduti):
+                lavoro = asyncio.create_task(_esegui_attivita(attivita))
+                _LAVORI_IN_CORSO.add(lavoro)
+                lavoro.add_done_callback(_LAVORI_IN_CORSO.discard)
         except Exception as exc:  # noqa: BLE001
             print(f"[promemoria] giro fallito: {exc!r}", file=sys.stderr)
         await asyncio.sleep(_INTERVALLO_PROMEMORIA_SECONDI)
 
 
-def _manda_promemoria_scaduti() -> None:
+async def _esegui_attivita(p: dict) -> None:
+    """All'ora stabilita Jack fa il lavoro richiesto e lo lascia in una chat nuova (mai sul computer)."""
+    user, richiesta = p["username"], promemoria.da_eseguire(p)
+    try:
+        conv = await asyncio.to_thread(storage.crea_conversazione, user, None)
+        await asyncio.to_thread(storage.salva_messaggio, conv["id"], "user", f"⏰ {richiesta}")
+        esito = await ai_router.chat_completion(
+            [], f"E' l'ora di un'attività che ti avevo chiesto di fare: falla adesso e scrivi il risultato.\n{richiesta}",
+            username=user, conv_id_corrente=conv["id"])
+        await asyncio.to_thread(storage.salva_messaggio, conv["id"], "assistant", esito["reply"])
+        await asyncio.to_thread(push.manda, user, "Jack", f"Ho fatto: {richiesta[:80]}", "/chat")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[attivita] {p.get('id')} fallita: {exc!r}", file=sys.stderr)
+        await asyncio.to_thread(push.manda, user, "Jack", f"Non sono riuscito a fare: {richiesta[:80]}", "/chat")
+
+
+def _manda_promemoria_scaduti() -> list[dict]:
+    attivita = []
     for p in promemoria.scaduti():
         # Ogni promemoria per conto suo: uno che fallisce non deve bloccare gli altri
         # (prima tornava primo in coda ogni minuto e fermava tutti quelli dopo).
         try:
+            if promemoria.da_eseguire(p):
+                if promemoria.completa(p):  # prima la prenotazione: non si esegue due volte
+                    attivita.append(p)
             # Se nessun dispositivo l'ha ricevuta resta in attesa: la mostra l'app.
-            if push.manda(p["username"], "Jack", p["testo"], url="/chat"):
-                promemoria.segna_notificato(p["id"])
+            elif push.manda(p["username"], "Jack", p["testo"], url="/chat"):
+                promemoria.completa(p)
         except Exception as exc:  # noqa: BLE001
             print(f"[promemoria] invio di {p.get('id')} fallito: {exc!r}", file=sys.stderr)
+    return attivita
 
 
 @app.on_event("startup")
@@ -585,7 +609,7 @@ def api_promemoria_futuri(request: Request):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     dovuti = {p["id"] for p in promemoria.dovuti(user)}
     return {"promemoria": [{"id": p["id"], "testo": p["testo"], "quando": p["quando"]}
-                           for p in promemoria.elenca(user) if p["id"] not in dovuti]}
+                           for p in promemoria.elenca(user) if p["id"] not in dovuti and not promemoria.da_eseguire(p)]}
 
 
 @app.get("/api/promemoria/dovuti")
@@ -601,8 +625,9 @@ def api_promemoria_visto(pid: str, request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if any(str(p["id"]) == pid for p in promemoria.dovuti(user)):
-        promemoria.segna_notificato(pid)
+    for p in promemoria.dovuti(user):
+        if str(p["id"]) == pid:
+            promemoria.completa(p)
     return {"ok": True}
 
 

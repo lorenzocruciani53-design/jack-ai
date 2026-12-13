@@ -39,6 +39,7 @@
       a.rel = "noopener noreferrer";
     }
     a.textContent = testo;
+    if (url.startsWith("/media/")) a.download = testo.replace(/[^\p{L}\p{N} ]/gu, "").trim() || "file"; // un file si salva
     return a;
   }
 

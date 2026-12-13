@@ -9,7 +9,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from . import config, persistenza_locale
@@ -58,6 +58,13 @@ class _BackendMemoria:
         if pid in self._promemoria:
             self._promemoria[pid]["notificato"] = True
 
+    def prenota(self, pid: str, vecchio: str, nuovo: str | None) -> bool:
+        p = self._promemoria.get(pid)
+        if not p or p["notificato"] or p["quando"] != vecchio:
+            return False
+        p.update({"quando": nuovo} if nuovo else {"notificato": True})
+        return True
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -88,6 +95,12 @@ class _BackendSupabase:
     def segna_notificato(self, pid: str) -> None:
         self.client.table("promemoria").update({"notificato": True}).eq("id", pid).execute()
 
+    def prenota(self, pid: str, vecchio: str, nuovo: str | None) -> bool:
+        # Una sola istruzione: se il PC e il server online controllano insieme, ne passa uno.
+        resp = (self.client.table("promemoria").update({"quando": nuovo} if nuovo else {"notificato": True})
+                .eq("id", pid).eq("notificato", False).eq("quando", vecchio).execute())
+        return bool(resp.data)
+
 
 FUSO = ZoneInfo("Europe/Rome")
 
@@ -107,7 +120,40 @@ def _ottieni_backend():
     return _backend
 
 
-def crea(username: str, testo: str, quando_iso: str) -> dict:
+# La ripetizione e il «fallo tu» stanno scritti in testa al testo, leggibili anche in elenco:
+# cosi' non serve cambiare la tabella.
+_PREFISSI = {"giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] "}
+_DA_FARE = "[da fare] "
+MAX_ATTIVITA = 10
+
+
+def ripetizione(p: dict) -> str:
+    return next((k for k, v in _PREFISSI.items() if p["testo"].startswith(v)), "")
+
+
+def da_eseguire(p: dict) -> str:
+    """La richiesta che Jack deve eseguire all'ora stabilita, o "" se e' un semplice promemoria."""
+    resto = p["testo"].removeprefix(_PREFISSI.get(ripetizione(p), ""))
+    return resto.removeprefix(_DA_FARE) if resto.startswith(_DA_FARE) else ""
+
+
+def _prossima(quando_iso: str, ogni: str) -> str:
+    """La prossima volta, alla stessa ora italiana (anche attraverso il cambio dell'ora legale)."""
+    q = datetime.fromisoformat(quando_iso).astimezone(FUSO)
+    adesso = datetime.now(FUSO)
+    while True:
+        q += timedelta(days=7 if ogni == "settimana" else 1)
+        if q > adesso and not (ogni == "lavorativi" and q.weekday() >= 5):
+            return q.astimezone(timezone.utc).isoformat()
+
+
+def completa(p: dict) -> bool:
+    """Segna un promemoria come fatto (o lo sposta alla volta dopo). False se l'ha gia' preso qualcun altro."""
+    ogni = ripetizione(p)
+    return _ottieni_backend().prenota(p["id"], p["quando"], _prossima(p["quando"], ogni) if ogni else None)
+
+
+def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: bool = False) -> dict:
     testo = (testo or "").strip()[:MAX_TESTO]
     if not testo:
         raise ValueError("Manca il testo del promemoria.")
@@ -123,6 +169,9 @@ def crea(username: str, testo: str, quando_iso: str) -> dict:
         raise ValueError("La data/ora deve essere nel futuro.")
     if len(_ottieni_backend().elenca(username)) >= MAX_PROMEMORIA_PER_UTENTE:
         raise ValueError(f"Hai già {MAX_PROMEMORIA_PER_UTENTE} promemoria in attesa: elimina qualcuno prima di aggiungerne altri.")
+    if esegui and sum(1 for x in _ottieni_backend().elenca(username) if da_eseguire(x)) >= MAX_ATTIVITA:
+        raise ValueError(f"Hai già {MAX_ATTIVITA} attività programmate: elimina qualcuna prima.")
+    testo = _PREFISSI.get(ripeti, "") + (_DA_FARE if esegui else "") + testo
     return _ottieni_backend().crea(username, testo, quando.isoformat())
 
 
@@ -145,7 +194,7 @@ def segna_notificato(pid: str) -> None:
 def dovuti(username: str) -> list[dict]:
     """Scaduti e non ancora consegnati (nessuna notifica partita): li mostra l'app."""
     adesso = datetime.now(timezone.utc)
-    return [p for p in elenca(username) if datetime.fromisoformat(p["quando"]) <= adesso]
+    return [p for p in elenca(username) if not da_eseguire(p) and datetime.fromisoformat(p["quando"]) <= adesso]
 
 
 def ora_locale(quando_iso: str) -> str:
