@@ -76,6 +76,89 @@
       parla: "Tocca per interrompere",
       pausa: "In pausa: tocca per parlare",
     }[nuovo] || "";
+    if (nuovo === "parla") ascoltaSeMiInterrompe();
+    else smettiDiControllare();
+    aggiornaRichiamo();
+  }
+
+  // --- Interrompere Jack parlandogli sopra (si accende in Impostazioni) -----------------------
+  const CH_INTERROMPI = "jack_voce_interrompi";
+  const CH_CHIAMA = "jack_voce_chiama";
+  let controlloVoce = null; // {annulla()}
+
+  function smettiDiControllare() {
+    controlloVoce?.annulla();
+    controlloVoce = null;
+  }
+
+  async function ascoltaSeMiInterrompe() {
+    if (localStorage.getItem(CH_INTERROMPI) !== "1" || controlloVoce) return;
+    let annullato = false;
+    let flusso = null;
+    let contesto = null;
+    let timer = null;
+    const mio = (controlloVoce = {
+      annulla() {
+        annullato = true;
+        clearInterval(timer);
+        flusso?.getTracks().forEach((t) => t.stop());
+        contesto?.close().catch(() => {});
+      },
+    });
+    try {
+      // La cancellazione dell'eco toglie (quasi tutta) la voce di Jack da quello che si sente.
+      flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+    } catch {
+      return;
+    }
+    if (annullato || controlloVoce !== mio) { flusso.getTracks().forEach((t) => t.stop()); return; }
+    contesto = new (window.AudioContext || window.webkitAudioContext)();
+    const analisi = contesto.createAnalyser();
+    analisi.fftSize = 1024;
+    contesto.createMediaStreamSource(flusso).connect(analisi);
+    const campioni = new Uint8Array(analisi.fftSize);
+    let fondo = 0.01;
+    let giri = 0;
+    let sopra = 0;
+    timer = setInterval(() => {
+      analisi.getByteTimeDomainData(campioni);
+      let somma = 0;
+      for (const v of campioni) { const x = (v - 128) / 128; somma += x * x; }
+      const v = Math.sqrt(somma / campioni.length);
+      // I primi 600 ms servono a misurare quanto resta dell'eco di Jack e del rumore di casa.
+      if (++giri <= 10) { fondo = Math.max(fondo, v); return; }
+      sopra = v > Math.max(0.07, fondo * 2.5) ? sopra + 1 : 0;
+      if (sopra >= 5 && stato === "parla") { smettiDiControllare(); ascolta(); } // circa 0,3 s di voce continua
+    }, 60);
+  }
+
+  // --- «Ehi Jack» per aprire la voce senza toccare (solo sul computer) ---------------------------
+  const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SU_TELEFONO = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  let richiamo = null;
+  let microfonoOccupato = false;
+
+  function richiamoServe() {
+    return !!Riconoscimento && !SU_TELEFONO && localStorage.getItem(CH_CHIAMA) === "1" && stato === "spento" && !document.hidden && !microfonoOccupato;
+  }
+
+  function aggiornaRichiamo() {
+    if (!richiamoServe()) {
+      if (richiamo) { const r = richiamo; richiamo = null; r.onend = r.onresult = null; try { r.abort(); } catch { /* gia' fermo */ } }
+      return;
+    }
+    if (richiamo) return;
+    const r = (richiamo = new Riconoscimento());
+    r.lang = "it-IT";
+    r.continuous = true;
+    r.interimResults = true;
+    r.onresult = (e) => {
+      const detto = [...e.results].slice(e.resultIndex).map((x) => x[0].transcript).join(" ");
+      if (/\b(ehi|hey|ei|ok|okay)[\s,]+(jack|jeff|giac|gek)\b/i.test(detto)) apri();
+    };
+    r.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") localStorage.setItem(CH_CHIAMA, "0"); };
+    r.onend = () => { richiamo = null; setTimeout(aggiornaRichiamo, 800); }; // il browser lo chiude ogni tanto
+    try { r.start(); } catch { richiamo = null; }
   }
 
   // --- Voci -----------------------------------------------------------------------------
@@ -393,4 +476,8 @@
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) chiudi(); });
   btn.addEventListener("click", apri);
+  window.addEventListener("jack-microfono", (e) => { microfonoOccupato = !!e.detail; aggiornaRichiamo(); });
+  window.addEventListener("jack-voce-opzioni", aggiornaRichiamo);
+  document.addEventListener("visibilitychange", aggiornaRichiamo);
+  aggiornaRichiamo();
 })();

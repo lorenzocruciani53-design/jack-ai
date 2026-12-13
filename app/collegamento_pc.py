@@ -267,13 +267,13 @@ def stato_agente() -> dict:
     }
 
 
-async def chiedi_codice(server: str, utente: str, password: str) -> str:
+async def chiedi_codice(server: str, utente: str, password: str, otp: str = "") -> str:
     """Entra con l'account Jack online e si fa dare il codice del PC (resta solo sul PC)."""
     import httpx
 
     async with httpx.AsyncClient(timeout=90) as client:  # Render gratis puo' metterci a svegliarsi
         r = await client.post(server.rstrip("/") + "/api/pc/accedi-agente",
-                              json={"username": utente, "password": password, "nome_pc": socket.gethostname()})
+                              json={"username": utente, "password": password, "codice": otp, "nome_pc": socket.gethostname()})
     try:
         dati = r.json()
     except ValueError:
@@ -283,7 +283,7 @@ async def chiedi_codice(server: str, utente: str, password: str) -> str:
     return dati["codice"]
 
 
-async def collega_in_automatico(server: str, utente: str, password: str) -> None:
+async def collega_in_automatico(server: str, utente: str, password: str, otp: str = "") -> None:
     """Chiamata quando entri nell'app Jack sul PC: collega questo PC al tuo account online
     con lo stesso accesso, senza chiederti niente. Se e' gia' collegato a te, non tocca nulla."""
     cfg = config_agente() or {}
@@ -291,7 +291,7 @@ async def collega_in_automatico(server: str, utente: str, password: str) -> None
     if stesso:
         avvia_agente()  # intanto si accende col codice che ha; sotto lo si rinnova
     try:
-        codice = await chiedi_codice(server, utente, password)
+        codice = await chiedi_codice(server, utente, password, otp)
     except Exception as exc:  # noqa: BLE001 - password online diversa, server irraggiungibile...
         if not cfg:
             _scrivi_stato(attivo=False, errore=f"Collegamento automatico non riuscito ({exc}). Collegalo dal pannello PC di Jack Code.")

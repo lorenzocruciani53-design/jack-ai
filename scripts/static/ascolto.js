@@ -82,7 +82,9 @@
       if (ric) { const r = ric; ric = null; r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch { /* gia' fermo */ } }
       flusso?.getTracks().forEach((t) => t.stop());
       livello(0);
+      window.dispatchEvent(new CustomEvent("jack-microfono", { detail: false }));
     };
+    window.dispatchEvent(new CustomEvent("jack-microfono", { detail: true })); // chi aspetta «Ehi Jack» si fa da parte
 
     const comando = {
       stop() {

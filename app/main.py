@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -25,7 +26,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from . import copia
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
-    dispositivi, preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
+    dispositivi, due_passaggi, preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -322,7 +323,8 @@ def index(request: Request):
 
 
 @app.post("/login")
-async def login_submit(request: Request, background_tasks: BackgroundTasks, username: str = Form(...), password: str = Form(...)):
+async def login_submit(request: Request, background_tasks: BackgroundTasks, username: str = Form(...), password: str = Form(...),
+                       codice: str = Form("")):
     ip = _indirizzo_client(request)
     attesa = auth.secondi_di_blocco(ip, username)
     if attesa:
@@ -342,12 +344,25 @@ async def login_submit(request: Request, background_tasks: BackgroundTasks, user
             ),
             status_code=401,
         )
+    if not due_passaggi.verifica(username, codice):
+        if codice:
+            auth.registra_fallimento(ip, username)
+        messaggio = ("Codice sbagliato o già usato: aspetta quello nuovo." if codice
+                     else "Serve anche il codice a sei cifre: riscrivi la password e aggiungi il codice.")
+        campo = ('<input type="text" name="codice" placeholder="Codice (o codice di riserva)" inputmode="numeric" '
+                 'autocomplete="one-time-code" autofocus required />')
+        return HTMLResponse(
+            (STATIC / "login.html").read_text(encoding="utf-8")
+            .replace("<!--ERRORE-->", f'<p class="errore">{messaggio}</p>{campo}')
+            .replace('placeholder="Utente"', f'placeholder="Utente" value="{html.escape(username)}"'),
+            status_code=401,
+        )
     auth.azzera_fallimenti(ip, username)
     token = auth.create_session_token(username, ruolo)
     # App sul PC: entrando con il tuo account, il PC si collega da solo a Jack online (stesso
     # accesso), cosi' dal telefono Jack puo' lavorarci. Solo dalla finestra sul PC stesso.
     if config.DATI_LOCALI and ruolo == "sviluppatore" and _richiesta_dal_pc_stesso(request):
-        background_tasks.add_task(collegamento_pc.collega_in_automatico, config.SERVER_ONLINE, username, password)
+        background_tasks.add_task(collegamento_pc.collega_in_automatico, config.SERVER_ONLINE, username, password, codice)
     resp = RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return resp
@@ -581,6 +596,42 @@ def _controlla_password(user: str, password: str) -> JSONResponse | None:
         return JSONResponse({"error": "Password errata."}, status_code=401)
     _TENTATIVI_PIN.pop(chiave, None)
     return None
+
+
+@app.get("/api/due-passaggi")
+def api_due_passaggi(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"attivo": due_passaggi.attivo(user)}
+
+
+@app.post("/api/due-passaggi/{azione}")
+async def api_due_passaggi_azione(azione: str, request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    codice = str(body.get("codice") or "")
+    if azione == "conferma":
+        recuperi = due_passaggi.conferma(user, codice)
+        if recuperi is None:
+            return JSONResponse({"error": "Codice sbagliato: controlla che l'ora del telefono sia giusta."}, status_code=400)
+        return {"ok": True, "recuperi": recuperi}
+    if azione not in ("inizia", "spegni"):
+        return JSONResponse({"error": "azione sconosciuta"}, status_code=404)
+    errore = _controlla_password(user, str(body.get("password") or ""))
+    if errore:
+        return errore
+    if azione == "inizia":
+        if due_passaggi.attivo(user):
+            return JSONResponse({"error": "È già acceso."}, status_code=400)
+        segreto, link = due_passaggi.inizia(user)
+        return {"segreto": segreto, "link": link}
+    if not due_passaggi.verifica(user, codice):
+        return JSONResponse({"error": "Codice sbagliato o già usato."}, status_code=400)
+    due_passaggi.spegni(user)
+    return {"ok": True}
 
 
 @app.post("/api/cambia-password")
@@ -956,6 +1007,10 @@ async def api_pc_accedi_agente(request: Request):
     except auth.LoginError as exc:
         auth.registra_fallimento(ip, username)
         return JSONResponse({"error": str(exc)}, status_code=401)
+    # Il codice e' appena stato usato per entrare nell'app sul PC: qui vale ancora per i suoi 30 secondi.
+    if not due_passaggi.verifica(username, str(body.get("codice") or ""), consuma=False):
+        return JSONResponse({"error": "Hai l'accesso in due passaggi: esci e rientra in Jack sul PC, si collega da solo."},
+                            status_code=401)
     auth.azzera_fallimenti(ip, username)
     if ruolo != "sviluppatore":
         return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
@@ -1132,6 +1187,8 @@ async def api_reset_password(request: Request):
     if not username:
         return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)
     users.imposta_password(username, password)
+    if due_passaggi.attivo(username):  # il link via email non salta il secondo passaggio: si rientra dal modulo
+        return JSONResponse({"ok": True})
     utente = users.ottieni_utente(username)
     sess_token = auth.create_session_token(username, utente["ruolo"])
     resp = JSONResponse({"ok": True})

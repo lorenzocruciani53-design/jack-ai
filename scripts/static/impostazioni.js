@@ -349,7 +349,7 @@
     });
     const pw = {
       attuale: ui.campo({ tipo: "password", etichetta: "Password attuale", autocomplete: "current-password" }),
-      nuova: ui.campo({ tipo: "password", etichetta: "Nuova password", segnaposto: "Almeno 4 caratteri", autocomplete: "new-password" }),
+      nuova: ui.campo({ tipo: "password", etichetta: "Nuova password", segnaposto: "Almeno 8 caratteri", autocomplete: "new-password" }),
     };
     const errorePw = h("p", { class: "imp-errore", hidden: true });
     const formPw = h("div", { class: "imp-sottoform", hidden: true }, pw.attuale, pw.nuova, errorePw,
@@ -413,10 +413,61 @@
         h("div", { class: "imp-riga imp-riga-colonna" },
           h("div", { class: "imp-riga-interna" }, ui.testo("Password", "Cambiala quando vuoi: ti serve quella attuale."), btnPw),
           formPw),
+        riquadroDuePassaggi(),
         ui.riga("PIN per chat e progetti", "Apre l'area con le chat e i progetti bloccati. Uscendo si richiude da sola. Vale su tutti i dispositivi.", btnPin)),
       ui.gruppo(null,
         h("a", { href: "/logout", class: "imp-riga imp-riga-tocca imp-riga-pericolo", onclick: () => window.svuotaCacheJack?.() }, ui.testo("Esci da Jack"), h("span", { class: "imp-chevron", html: IC.freccia })))
     );
+  }
+
+  // Accesso in due passaggi: oltre alla password, il codice di un'app come Google Authenticator.
+  function riquadroDuePassaggi() {
+    const corpo = h("div", { class: "imp-sottoform", hidden: true });
+    const errore = h("p", { class: "imp-errore", hidden: true });
+    const tasto = ui.bottone("…", () => {});
+    let acceso = false;
+    const password = ui.campo({ tipo: "password", etichetta: "La tua password", autocomplete: "current-password" });
+    const codice = ui.campo({ etichetta: "Codice a sei cifre", autocomplete: "one-time-code" });
+    const azioni = (testo, fai) => h("div", { class: "imp-azioni" }, ui.bottone("Annulla", chiudi, "testo"), ui.bottone(testo, fai, "primario"));
+    const mostra = (...cose) => { errore.hidden = true; corpo.replaceChildren(...cose, errore); corpo.hidden = false; tasto.hidden = true; };
+    const sbaglio = (r) => { errore.textContent = r.errore; errore.hidden = false; };
+
+    function segna(si) { acceso = si; tasto.textContent = si ? "Spegni" : "Attiva"; }
+    function chiudi() {
+      corpo.hidden = true; tasto.hidden = false; corpo.replaceChildren();
+      password.input.value = codice.input.value = "";
+    }
+    async function inizia() {
+      const r = await chiama("/api/due-passaggi/inizia", { json: { password: password.input.value } });
+      if (!r.ok) return sbaglio(r);
+      codice.input.value = "";
+      mostra(
+        h("p", {}, "Nell'app dei codici (Google Authenticator, Microsoft Authenticator…) aggiungi un account con questa chiave:"),
+        h("p", { class: "imp-chiave" }, r.dati.segreto.match(/.{1,4}/g).join(" ")),
+        h("p", {}, h("a", { href: r.dati.link }, "Sei sul telefono? Tocca qui per aggiungerla da sola")),
+        codice, azioni("Conferma", conferma));
+    }
+    async function conferma() {
+      const r = await chiama("/api/due-passaggi/conferma", { json: { codice: codice.input.value } });
+      if (!r.ok) return sbaglio(r);
+      segna(true);
+      mostra(
+        h("p", {}, "Acceso. Salva questi codici di riserva in un posto sicuro: servono se perdi il telefono, ognuno vale una volta e non li rivedrai."),
+        h("p", { class: "imp-chiave" }, r.dati.recuperi.join("   ")),
+        h("div", { class: "imp-azioni" }, ui.bottone("Li ho salvati", chiudi, "primario")));
+    }
+    async function spegni() {
+      const r = await chiama("/api/due-passaggi/spegni", { json: { password: password.input.value, codice: codice.input.value } });
+      if (!r.ok) return sbaglio(r);
+      segna(false);
+      chiudi();
+      avviso("Due passaggi spenti.");
+    }
+    tasto.addEventListener("click", () => (acceso ? mostra(password, codice, azioni("Spegni", spegni)) : mostra(password, azioni("Continua", inizia))));
+    leggi("/api/due-passaggi").then((r) => segna(!!(r.ok && r.dati.attivo)));
+    return h("div", { class: "imp-riga imp-riga-colonna" },
+      h("div", { class: "imp-riga-interna" }, ui.testo("Accesso in due passaggi", "Oltre alla password chiede il codice del telefono: chi scopre la password non entra."), tasto),
+      corpo);
   }
 
   function ridimensionaFoto(file) {
@@ -678,6 +729,14 @@
           ui.interruttore("Cerca nelle chat passate", "Può rileggere le tue conversazioni precedenti (mai quelle protette dal PIN).", d.cerca_chat, pref("cerca_chat"))),
         ui.gruppo("Voce di Jack", { nota: "Tocca ▶ per sentirla. Per parlare con Jack usa il pulsante con le onde accanto al microfono." },
           elencoVoci(d)),
+        ui.gruppo("A voce senza toccare", { nota: "Valgono solo su questo dispositivo." },
+          ui.interruttore("Interrompimi parlando", "Se parli mentre Jack legge, si zittisce e ti ascolta. Con casse alte può scattare da solo.",
+            localStorage.getItem("jack_voce_interrompi") === "1", (v) => localStorage.setItem("jack_voce_interrompi", v ? "1" : "0")),
+          ui.interruttore("«Ehi Jack»", "Sul computer: con Jack aperto, dillo e parte la voce. Il microfono resta in ascolto (tramite il browser).",
+            localStorage.getItem("jack_voce_chiama") === "1", (v) => {
+              localStorage.setItem("jack_voce_chiama", v ? "1" : "0");
+              window.dispatchEvent(new Event("jack-voce-opzioni"));
+            })),
         ui.gruppo("Velocità della voce",
           h("div", { class: "imp-riga imp-riga-colonna" },
             ui.segmenti([["lenta", "Piano"], ["normale", "Normale"], ["veloce", "Veloce"]], d.velocita_voce || "normale", pref("velocita_voce"), "Velocità della voce")))

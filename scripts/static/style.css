@@ -2367,3 +2367,6 @@ form.in-dettatura { display: none !important; }
 /* Senza rete o server che si sveglia: una riga discreta in alto. */
 .striscia-rete { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 90; max-width: calc(100vw - 24px); padding: 7px 14px; border-radius: 999px; background: var(--testo); color: var(--bg); font-size: 0.85em; text-align: center; pointer-events: none; }
 .striscia-rete[hidden] { display: none; }
+
+/* Chiave e codici di riserva dei due passaggi: si devono poter copiare. */
+.imp-chiave { font-family: ui-monospace, Consolas, monospace; font-size: 1.05em; letter-spacing: 0.04em; user-select: all; word-break: break-word; }
