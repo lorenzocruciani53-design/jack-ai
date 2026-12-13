@@ -22,6 +22,7 @@ import json
 import os
 import shutil
 import subprocess
+import re
 import sys
 import tempfile
 import time
@@ -59,12 +60,50 @@ class PCError(Exception):
     """Errore comprensibile: il testo viene mostrato a Jack (e quindi all'utente)."""
 
 
-def richiede_conferma(strumento: str, modo: str) -> bool:
+# Comandi che leggono soltanto: un solo comando, al piu' seguito da filtri di visualizzazione.
+_COMANDO_INNOCUO = re.compile(
+    r"^\s*(get-[a-z]+|dir|ls|pwd|whoami|hostname|ipconfig|systeminfo|tasklist|where\.exe|test-path|test-connection|ping|"
+    r"git\s+(status|log|diff|show|branch)|(python|py|pip|node|npm|git)\s+--version|pip\s+(list|show))"
+    r"(\s[^;&|<>`$(){}\r\n]*)?"
+    r"(\s*\|\s*(select-object|sort-object|measure-object|format-list|format-table)(\s[^;&|<>`$(){}\r\n]*)?)*\s*$", re.I)
+# Cancellare, spegnere programmi, toccare il sistema, scaricare ed eseguire, spedire: qui si chiede sempre.
+_COMANDO_DELICATO = re.compile(
+    r"\b(remove-item|rm|del|erase|rmdir|rd|ri|rmtree|clear-content|clear-recyclebin|stop-process|taskkill|kill|stop-service|"
+    r"set-itemproperty|new-itemproperty|remove-itemproperty|reg|schtasks|register-scheduledtask|new-service|sc\.exe|net\s+user|"
+    r"net\s+localgroup|iex|invoke-expression|invoke-webrequest|invoke-restmethod|iwr|irm|curl|wget|send-mailmessage|"
+    r"start-bitstransfer|uninstall|git\s+(push|reset|clean|checkout|restore))\b|-encodedcommand|downloadstring", re.I)
+_CODICE_DELICATO = re.compile(
+    r"\b(remove|unlink|rmtree|rmdir|removedirs|subprocess|system|popen|smtplib|ctypes|winreg|eval|exec|__import__)\b|"
+    r"\.(post|put|delete)\(", re.I)
+
+
+def azione_delicata(strumento: str, a: dict) -> bool:
+    """Azioni per cui si chiede conferma anche se l'utente ne ha gia' approvata una."""
+    if strumento == "pc_esegui_comando":
+        return bool(_COMANDO_DELICATO.search(str(a.get("comando", ""))))
+    if strumento == "pc_esegui_codice":
+        return bool(_CODICE_DELICATO.search(str(a.get("codice", ""))))
+    if strumento == "pc_scrivi_testo":
+        return bool(a.get("invio"))  # Invio puo' spedire un messaggio o un ordine
+    if strumento == "pc_premi_tasti":
+        return bool(re.search(r"canc|delete|del\b|invio|enter|return", str(a.get("tasti", "")), re.I))
+    return False
+
+
+def richiede_conferma(strumento: str, modo: str, argomenti: dict | None = None, gia_approvato: bool = False) -> bool:
+    a = argomenti or {}
     if modo == "mai" or strumento in STRUMENTI_SOLO_LETTURA:
         return False
     if modo == "sempre":
         return True
-    return strumento in STRUMENTI_RISCHIOSI
+    if strumento not in STRUMENTI_RISCHIOSI or strumento == "pc_avvia_programma":
+        return False  # aprire un programma per nome non modifica niente
+    if strumento == "pc_esegui_comando" and _COMANDO_INNOCUO.match(str(a.get("comando", ""))) \
+            and not _COMANDO_DELICATO.search(str(a.get("comando", ""))):
+        return False
+    if azione_delicata(strumento, a):
+        return True
+    return not gia_approvato  # un solo "Consenti" vale per tutto il lavoro di questa richiesta
 
 
 # ---------------------------------------------------------------------------
@@ -764,6 +803,9 @@ TOOLS_PC = [
         "cerca": {"type": "string", "description": "testo da cercare su Google, in alternativa a url"},
         "browser": {"type": "string", "description": "chrome, edge, brave o firefox; vuoto = predefinito"},
         "profilo": {"type": "string", "description": "nome o email del profilo/account del browser"}}, []),
+    _f("pc_imposta", "Regola subito la luminosita' dello schermo o il volume del PC (0-100). Usalo al posto di comandi, "
+       "mouse o tastiera.",
+       {"cosa": {"type": "string", "enum": ["luminosita", "volume"]}, "valore": {"type": "integer"}}, ["cosa", "valore"]),
     _f("pc_elenca_browser", "Elenca i browser installati e i loro profili/account (nome, email).", {}, []),
     _f("pc_avvia_programma", "Avvia un programma installato sul PC dal nome (es. 'Spotify', 'Word', 'Calcolatrice').",
        {"nome": {"type": "string"}}, ["nome"]),
@@ -847,6 +889,10 @@ Hai anche: il terminale (pc_esegui_comando: git, pip, npm, server, test...), lo 
 pc_clicca / pc_scrivi_testo / pc_premi_tasti / pc_scorri, per usare i programmi come farebbe una persona: guarda
 sempre lo schermo prima di cliccare e dopo per controllare) e i documenti Word/Excel/PDF (pc_leggi_file,
 pc_modifica_file per Word, pc_scrivi_celle_excel per Excel, pc_scrivi_file per crearne di nuovi).
+Luminosita' e volume: pc_imposta, un passo solo. Prima di ogni strumento scrivi una riga breve in italiano su
+cosa hai capito e cosa fai adesso (l'utente la legge dal vivo). Se scrivi o modifichi un programma, eseguilo e correggilo
+finche' funziona: non dire mai che funziona se non l'hai provato. Raggruppa il lavoro in poche azioni grandi invece di
+tante piccole.
 Preferisci sempre gli strumenti diretti (file, comandi) a mouse e tastiera: sono più veloci e affidabili. Usa lo
 schermo solo per i programmi che non si possono comandare in altro modo.
 Puoi toccare i file solo nelle cartelle consentite, e mai chiavi o credenziali. Di
@@ -905,6 +951,8 @@ def descrivi_azione(nome: str, a: dict) -> str:
         if a.get("browser") or a.get("profilo"):
             extra = f" con {a.get('browser') or 'il browser'}" + (f", profilo «{a['profilo']}»" if a.get("profilo") else "")
         return f"Aprire {dove}{extra}"
+    if nome == "pc_imposta":
+        return f"Mettere {'il volume' if a.get('cosa') == 'volume' else 'la luminosità'} a {corto(a.get('valore'), 4)}%"
     if nome == "pc_avvia_programma":
         return f"Avviare il programma «{corto(a.get('nome'), 60)}»"
     if nome == "pc_apri_percorso":
@@ -976,6 +1024,8 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
     try:
         if nome == "pc_apri_url":
             return apri_url(a.get("url"), a.get("cerca"), a.get("browser"), a.get("profilo"))
+        if nome == "pc_imposta":
+            return av.imposta(str(a.get("cosa", "")), a.get("valore"))
         if nome == "pc_elenca_browser":
             return elenca_browser()
         if nome == "pc_avvia_programma":

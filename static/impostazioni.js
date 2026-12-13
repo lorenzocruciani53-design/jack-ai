@@ -965,7 +965,7 @@
   window.addEventListener("appinstalled", () => (promptInstalla = null));
 
   const NOTE_CONFERMA = {
-    rischiose: "Apre siti e cartelle, legge file e guarda lo schermo senza chiedere; chiede prima di modificare file, eseguire comandi, avviare programmi e usare mouse e tastiera.",
+    rischiose: "Luminosità, volume, programmi, siti e letture: subito. Per modifiche e comandi chiede una volta sola a richiesta. Chiede sempre prima di cancellare, spedire o toccare il sistema.",
     sempre: "Chiede conferma prima di ogni azione (tranne leggere e cercare file).",
     mai: "Agisce subito senza chiedere. I file modificati hanno comunque una copia di sicurezza.",
   };
@@ -1077,7 +1077,7 @@
       { nota: "Jack lo usa quando glielo chiedi, in qualsiasi chat. Per scollegarlo: Jack Code → pannello PC, oppure dall'app sul PC." },
       h("div", { class: "imp-riga imp-riga-colonna" },
         ui.testo("Quando chiedere conferma"),
-        ui.segmenti([["rischiose", "Solo se modifica"], ["sempre", "Sempre"], ["mai", "Mai"]], d.pc_conferma, async (v) => {
+        ui.segmenti([["rischiose", "Solo le delicate"], ["sempre", "Sempre"], ["mai", "Mai"]], d.pc_conferma, async (v) => {
           const ok = await preferenze.salva({ pc_conferma: v });
           if (ok) nota.textContent = NOTE_CONFERMA[v] || "";
           return ok;
@@ -1127,7 +1127,7 @@
     opzioni.append(
       h("div", { class: "imp-riga imp-riga-colonna" },
         ui.testo("Quando chiedere conferma"),
-        ui.segmenti([["rischiose", "Solo se modifica"], ["sempre", "Sempre"], ["mai", "Mai"]], d.pc_conferma, async (v) => {
+        ui.segmenti([["rischiose", "Solo le delicate"], ["sempre", "Sempre"], ["mai", "Mai"]], d.pc_conferma, async (v) => {
           const ok = await preferenze.salva({ pc_conferma: v });
           if (ok) notaConferma.textContent = NOTE_CONFERMA[v] || "";
           return ok;

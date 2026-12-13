@@ -1,3 +1,4 @@
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
 import json, os, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, "/home/user/jack-ai")

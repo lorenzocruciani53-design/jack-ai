@@ -8,7 +8,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from . import config, users
 
 COOKIE_NAME = "jack_session"
-COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 giorni
+COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # un anno, rinnovato a ogni apertura
 
 
 class LoginError(Exception):

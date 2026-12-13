@@ -1,3 +1,4 @@
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
 import asyncio, json, os, sys, tempfile
 from pathlib import Path
 tmp = Path(tempfile.mkdtemp()).resolve(); os.chdir(tmp)

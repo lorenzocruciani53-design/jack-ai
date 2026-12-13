@@ -1,3 +1,4 @@
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
 import os, sys, shutil
 os.environ["DATI_LOCALI_DIR"] = "/tmp/jacklan/dati"
 sys.path.insert(0, "/home/user/jack-ai")

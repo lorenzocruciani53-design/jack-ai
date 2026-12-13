@@ -1,3 +1,4 @@
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
 import asyncio, sys
 sys.path.insert(0, "/home/user/jack-ai")
 import os; os.environ.setdefault("SECRET_KEY", "t")

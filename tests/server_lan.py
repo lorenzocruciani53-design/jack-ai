@@ -1,3 +1,4 @@
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
 import os, sys
 sys.path.insert(0, "/home/user/jack-ai")
 os.makedirs("/tmp/jacklan", exist_ok=True); os.chdir("/tmp/jacklan")

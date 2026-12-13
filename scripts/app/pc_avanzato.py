@@ -174,6 +174,39 @@ def scorri(direzione: str = "giu", quantita: int = 5, x=None, y=None) -> tuple[s
     return "Pagina scorsa.", "Scorso lo schermo"
 
 
+# ------------------------------------------------------------------ luminosita' e volume
+
+
+def imposta(cosa: str, valore) -> tuple[str, str]:
+    try:
+        v = max(0, min(int(valore), 100))
+    except (TypeError, ValueError):
+        raise Errore("Serve un numero da 0 a 100.") from None
+    if os.name != "nt":
+        raise Errore("Funziona solo sul PC Windows.")
+    if cosa == "volume":
+        import ctypes
+
+        # Tasti multimediali: ogni pressione vale 2. Si scende a zero e si risale.
+        def premi(tasto: int, volte: int) -> None:
+            for _ in range(volte):
+                ctypes.windll.user32.keybd_event(tasto, 0, 0, 0)
+                ctypes.windll.user32.keybd_event(tasto, 0, 2, 0)
+
+        premi(0xAE, 50)
+        premi(0xAF, round(v / 2))
+        return f"Volume impostato a circa {v}%.", f"Volume a {v}%"
+    if cosa == "luminosita":
+        script = ("$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop; "
+                  f"$m | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout=[uint32]0; Brightness=[byte]{v}}} | Out-Null")
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                           timeout=30, stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if r.returncode != 0:
+            raise Errore("Questo schermo non permette di cambiare la luminosità da programma (succede coi monitor esterni).")
+        return f"Luminosità impostata a {v}%.", f"Luminosità a {v}%"
+    raise Errore("Posso regolare solo luminosità o volume.")
+
+
 # ------------------------------------------------------------------ terminale
 
 _VIETATI = [

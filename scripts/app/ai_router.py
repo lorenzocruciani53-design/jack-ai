@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import collegamento_pc, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
+from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -619,6 +619,11 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 13 dicembre 2026: il PC resta collegato anche dopo i riavvii del server, senza rifare
+  niente (stesso account = collegato). Luminosità, volume e apertura dei programmi si fanno
+  subito, senza conferme. Per modifiche e comandi Jack chiede una volta sola a richiesta;
+  chiede sempre prima di cancellare, spedire o toccare il sistema. Mentre lavora si vede cosa
+  ha capito, cosa fa e com'è andata.
 - 11 dicembre 2026 (cervello): Jack ha regole di ragionamento sue (capire lo scopo vero,
   pensare ai pericoli nel mondo reale, scegliere la via più semplice, verificare prima di
   affermare). I modelli sono scelti con un banco di prova vero (codice controllato con test,
@@ -1546,6 +1551,11 @@ async def chat_completion(
             "di collegare il PC dal pannello PC in alto a destra."
         )
 
+    if pc_attivo:
+        rapido = await _comando_rapido(user_message, username, prefs, pc_remoto)
+        if rapido:
+            return rapido
+
     if not pc_attivo and not modalita_code and not vocale and _serve_probabilmente_consiglio(user_message):
         messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
         data = await consiglio_di_modelli(messages_consiglio, categoria=_categoria_richiesta(user_message))
@@ -1598,6 +1608,7 @@ async def chat_completion(
 
     msg = data["choices"][0]["message"]
     if supporta_tool and msg.get("tool_calls"):
+        _commento(stato, msg)
         messages.append(msg)
         stato["coda"] = list(msg["tool_calls"])
         return await _prosegui(stato)
@@ -1620,6 +1631,32 @@ def _json_argomenti(call: dict) -> dict:
         return a if isinstance(a, dict) else {}
     except (json.JSONDecodeError, TypeError):
         return {}
+
+
+def _commento(stato: dict, msg: dict) -> None:
+    testo = " ".join((msg.get("content") or "").split())
+    if testo:
+        _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
+
+
+async def _comando_rapido(user_message: str, username: str, prefs: dict, pc_remoto: bool) -> dict | None:
+    """Ordine semplice sul PC: eseguito subito, senza interpellare il modello."""
+    trovato = comandi_rapidi.riconosci(user_message)
+    if not trovato or prefs.get("pc_conferma") == "sempre":
+        return None
+    nome, argomenti = trovato
+    stato = {"passi": []}
+    _passo(stato, _etichetta_passo(nome, argomenti))
+    if pc_remoto:
+        testo, riga = await collegamento_pc.esegui(username, nome, argomenti, prefs.get("cartelle_pc"))
+    else:
+        cartelle = pc.cartelle_effettive(prefs.get("cartelle_pc"))
+        testo, riga = await asyncio.to_thread(pc.esegui, nome, argomenti, cartelle)
+    riuscito = not testo.startswith("ERRORE")
+    return {
+        "reply": f"Fatto: {testo[0].lower()}{testo[1:]}" if riuscito else testo.removeprefix("ERRORE: "),
+        "azione_in_sospeso": None, "azioni_pc": [riga], "passi": stato["passi"], "fonti": [],
+    }
 
 
 async def _prosegui(stato: dict) -> dict:
@@ -1646,6 +1683,7 @@ async def _prosegui(stato: dict) -> dict:
             return _chiudi(stato, f"Ho eseguito alcune azioni ma poi ho avuto un problema con l'intelligenza artificiale: {exc}")
         msg = data["choices"][0]["message"]
         if usa_tools and msg.get("tool_calls"):
+            _commento(stato, msg)
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
@@ -1656,6 +1694,7 @@ async def riprendi_pc(stato: dict, consenti: bool) -> dict:
     """Riprende dopo la risposta dell'utente al riquadro di conferma di un'azione sul PC."""
     call = stato["coda"].pop(0)
     if consenti:
+        stato["pc_approvato"] = True
         await _esegui_chiamata(stato, call, confermata=True)
     else:
         stato["messages"].append({"role": "tool", "tool_call_id": call["id"],
@@ -1688,7 +1727,8 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
                 stato["azioni_pc"].append(f"Non riuscito ({nome.removeprefix('pc_')}): {motivo}")
                 risposta(f"ERRORE: {motivo}")
                 return None
-        if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"]):
+        approvato = stato.get("pc_approvato", False) and not stato.get("letto_web")
+        if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"], argomenti, approvato):
             return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
                     "descrizione": pc.descrivi_azione(nome, argomenti)}
         if stato.get("pc_remoto"):
@@ -1699,6 +1739,7 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             _evento("stato", "Guardo lo schermo…")
             testo = await _descrivi_schermo(testo[len(pc_avanzato.PREFISSO_SCHERMO):])
         stato["azioni_pc"].append(riga)
+        _passo(stato, riga)  # l'esito si vede dal vivo, non solo cio' che sta per fare
         risposta(testo)
     elif nome == "calcola":
         risposta(strumenti.calcola(str(argomenti.get("espressione", ""))))
@@ -1709,10 +1750,12 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     elif nome == "prezzo_finanziario":
         risposta(await strumenti.prezzo_finanziario(str(argomenti.get("tipo", "")), str(argomenti.get("simbolo", ""))))
     elif nome == "ricerca_web":
+        stato["letto_web"] = True
         testo_ricerca = search.web_search(argomenti.get("query", user_message))
         risposta(testo_ricerca)
         _emetti_fonti(stato, testo_ricerca)
     elif nome == "leggi_pagina_web":
+        stato["letto_web"] = True
         url_richiesto = argomenti.get("url", "")
         host = urlparse(url_richiesto).hostname or ""
         if not preferenze.dominio_consentito(host, prefs["siti_consentiti"]):

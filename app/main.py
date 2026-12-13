@@ -353,7 +353,12 @@ def chat_page(request: Request):
     user = _require_user(request)
     if not user:
         return RedirectResponse("/")
-    return _pagina("chat.html")
+    risposta = _pagina("chat.html")
+    # L'accesso si rinnova a ogni apertura: chi usa Jack non viene mai buttato fuori.
+    sessione = auth.get_session(request)
+    risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione["r"]),
+                        max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return risposta
 
 
 @app.get("/code", response_class=HTMLResponse)
@@ -806,7 +811,10 @@ async def api_pc_accedi_agente(request: Request):
     auth.azzera_fallimenti(ip, username)
     if ruolo != "sviluppatore":
         return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
-    return {"codice": collegamento_pc.nuovo_codice(username)}
+    try:
+        return {"codice": collegamento_pc.nuovo_codice(username)}
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=403)
 
 
 @app.post("/api/pc/collega-a-server")

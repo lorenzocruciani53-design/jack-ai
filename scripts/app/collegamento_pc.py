@@ -7,13 +7,15 @@ aprire il browser...) il server gli manda il comando e aspetta il risultato.
 Lato PC (app di Windows / server locale): agente() si collega al server, riceve i comandi
 e li esegue con app/pc.py, nelle cartelle consentite su QUEL PC. Si ricollega da solo.
 
-Il codice di collegamento e' un segreto lungo e casuale legato all'account: sul server se ne
-tiene solo l'impronta (sha256). Le conferme per le azioni rischiose restano quelle di Jack.
+Il codice di collegamento e' un segreto firmato dal server e legato all'account: il server non
+deve ricordarselo. Le conferme per le azioni rischiose restano quelle di Jack.
 """
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -23,50 +25,45 @@ import sys
 import time
 from pathlib import Path
 
-from . import config
+from . import config, storage, users
 
 # ------------------------------------------------------------------ lato server
 
 _AGENTI: dict[str, dict] = {}          # utente -> {"ws", "nome", "da", "attese": {id: Future}}
-_CODICI: dict[str, str] = {}           # impronta del codice -> utente
-_FILE_CODICI = Path(config.DATI_LOCALI_DIR) / "codici_pc.json"
 ATTESA_MASSIMA = 180
 
 
-def _impronta(codice: str) -> str:
-    return hashlib.sha256(codice.encode()).hexdigest()
-
-
-def _carica_codici() -> None:
-    try:
-        _CODICI.update(json.loads(_FILE_CODICI.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        pass
-
-
-def _salva_codici() -> None:
-    try:
-        _FILE_CODICI.parent.mkdir(parents=True, exist_ok=True)
-        _FILE_CODICI.write_text(json.dumps(_CODICI), encoding="utf-8")
-    except OSError:
-        pass  # su Render il disco non e' permanente: al riavvio si rigenera il codice
-
-
-_carica_codici()
+# Il codice non si salva da nessuna parte: e' la firma (con SECRET_KEY) del nome utente, quindi
+# vale anche dopo che il server si riavvia o viene ripubblicato (su Render il disco si azzera:
+# con i codici su file il PC risultava "scollegato" a ogni riavvio). Con un database vero entra
+# nella firma anche l'impronta della password: cambiarla scollega i PC.
+def _firma(utente: str) -> str | None:
+    u = users.ottieni_utente(utente)
+    if not u or not users.e_sviluppatore(u) or users.e_bloccato(u) or not config.SECRET_KEY:
+        return None
+    versione = (u.get("password_hash") or "") if storage.is_persistente() else ""
+    testo = f"pc|{utente}|{versione}".encode()
+    return hmac.new(config.SECRET_KEY.encode(), testo, hashlib.sha256).hexdigest()
 
 
 def nuovo_codice(utente: str) -> str:
-    """Un nuovo codice sostituisce i precedenti dello stesso utente."""
-    for imp in [i for i, u in _CODICI.items() if u == utente]:
-        _CODICI.pop(imp, None)
-    codice = "jack-" + secrets.token_urlsafe(24)
-    _CODICI[_impronta(codice)] = utente
-    _salva_codici()
-    return codice
+    firma = _firma(utente)
+    if not firma:
+        raise ValueError("Questo account non può collegare un PC.")
+    nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
+    return f"jack2.{nome}.{firma}"
 
 
 def utente_da_codice(codice: str) -> str | None:
-    return _CODICI.get(_impronta(codice or ""))
+    parti = (codice or "").split(".")
+    if len(parti) != 3 or parti[0] != "jack2":
+        return None
+    try:
+        utente = base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    firma = _firma(utente)
+    return utente if firma and hmac.compare_digest(firma, parti[2]) else None
 
 
 def stato(utente: str) -> dict:
@@ -198,9 +195,9 @@ async def collega_in_automatico(server: str, utente: str, password: str) -> None
     """Chiamata quando entri nell'app Jack sul PC: collega questo PC al tuo account online
     con lo stesso accesso, senza chiederti niente. Se e' gia' collegato a te, non tocca nulla."""
     cfg = config_agente() or {}
-    if cfg.get("server") == server.rstrip("/") and cfg.get("utente") == utente:
-        avvia_agente()  # gia' collegato: si assicura solo che sia acceso
-        return
+    stesso = cfg.get("server") == server.rstrip("/") and cfg.get("utente") == utente
+    if stesso:
+        avvia_agente()  # intanto si accende col codice che ha; sotto lo si rinnova
     try:
         codice = await chiedi_codice(server, utente, password)
     except Exception as exc:  # noqa: BLE001 - password online diversa, server irraggiungibile...
@@ -227,12 +224,29 @@ def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[s
     return pc.esegui(nome, argomenti, cartelle)
 
 
+async def _tieni_sveglio() -> None:
+    """Render gratis spegne il server dopo 15 minuti senza richieste: dal telefono il PC
+    sembrerebbe scollegato e la prima risposta arriverebbe dopo un minuto."""
+    import httpx
+
+    while True:
+        cfg = config_agente()
+        if cfg and cfg["server"].startswith("https://"):
+            try:
+                async with httpx.AsyncClient(timeout=90) as client:
+                    await client.get(cfg["server"] + "/salute")
+            except httpx.HTTPError:
+                pass
+        await asyncio.sleep(9 * 60)
+
+
 async def agente() -> None:
     """Resta collegato al server e esegue i comandi che arrivano. Si ricollega da solo;
     se il collegamento viene tolto dalla finestra di Jack, si ferma e aspetta."""
     import websockets
 
     attesa = 2
+    sveglia = asyncio.create_task(_tieni_sveglio())  # noqa: F841 - va avanti finche' gira l'agente
     while True:
         cfg = config_agente()
         if not cfg:
@@ -266,7 +280,7 @@ async def agente() -> None:
         else:
             _scrivi_stato(attivo=False, errore="")
         await asyncio.sleep(attesa)
-        attesa = min(attesa * 2, 60)
+        attesa = min(attesa * 2, 20)
 
 
 def _pythonw() -> str:
