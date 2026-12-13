@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
+from . import copia
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
     dispositivi, preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
@@ -975,6 +976,23 @@ async def ws_pc_agente(websocket: WebSocket):
         return
     await websocket.accept()
     await collegamento_pc.gestisci_agente(websocket, utente, websocket.headers.get("x-nome-pc", "PC"))
+
+
+async def _ciclo_copie() -> None:
+    """Sul PC di casa: una copia del database al giorno, senza rallentare niente."""
+    await asyncio.sleep(90)
+    while True:
+        try:
+            await asyncio.to_thread(copia.fai)
+        except Exception:
+            pass  # si riprova al giro dopo
+        await asyncio.sleep(6 * 3600)
+
+
+@app.on_event("startup")
+async def _avvia_copie() -> None:
+    if copia.serve():
+        asyncio.create_task(_ciclo_copie())
 
 
 @app.on_event("startup")

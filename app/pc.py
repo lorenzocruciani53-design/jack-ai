@@ -964,6 +964,8 @@ for _t in TOOLS_PC:
 NOMI_STRUMENTI_PC = {t["function"]["name"] for t in TOOLS_PC}
 
 SYSTEM_PROMPT_PC = """
+Se il lavoro richiede piu' di tre azioni, prima della prima scrivi in una riga sola il piano («Faccio cosi': 1... 2... 3...»):
+l'utente lo legge sullo schermo. Poi seguilo un passo alla volta, senza ripeterlo.
 CONTROLLO DEL PC ATTIVO: l'utente (sviluppatore) ha acceso il controllo di questo computer e puoi agire davvero con gli
 strumenti pc_*. Fai direttamente quello che chiede, senza giri di parole e senza chiedere conferma in chat: se l'azione
 è delicata sarà l'app a mostrare un riquadro di conferma all'utente. Procedi per passi: se non conosci il percorso di un

@@ -1754,6 +1754,14 @@ async def _prosegui(stato: dict) -> dict:
             messages.append({"role": "assistant", "content": msg["content"]})
             messages.append({"role": "user", "content": NON_RIFIUTARE})
             continue
+        if usa_tools and msg.get("content") and stato.get("da_verificare") and not stato.get("verificato"):
+            # Ha agito sullo schermo e sta per dire «fatto» senza aver guardato: prima guarda.
+            stato["verificato"] = True
+            _evento("reset")
+            _passo(stato, "Controllo che sia venuto bene")
+            messages.append({"role": "assistant", "content": msg["content"]})
+            messages.append({"role": "user", "content": VERIFICA_SCHERMO})
+            continue
         if usa_tools and msg.get("content") and _serve_controllo(stato):
             # La bozza non va ancora data all'utente: prima la revisione.
             stato["controllato"] = True
@@ -1781,6 +1789,14 @@ NON_RIFIUTARE = (
     "browser ci lavori dallo schermo, senza password: aprili tu e fai quello che ti ho chiesto, adesso. Fermati solo "
     "se compare una richiesta di password o codice, oppure se la richiesta danneggia qualcuno: in quel caso dillo."
 )
+
+
+VERIFICA_SCHERMO = (
+    "Prima di rispondere controlla il risultato: chiama pc_guarda_schermo. Se quello che ho chiesto non e' riuscito, "
+    "correggi; poi dimmi in poche righe cosa hai fatto davvero e cosa no."
+)
+# Gli strumenti dopo i quali lo schermo va riguardato prima di dire che e' andato tutto bene.
+_AGISCE_SULLO_SCHERMO = {"pc_clicca", "pc_scrivi_testo", "pc_premi_tasti"}
 
 
 def _rifiuta_senza_provare(stato: dict, testo: str) -> bool:
@@ -1843,6 +1859,10 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             _evento("stato", "Guardo lo schermo…")
             testo = await _descrivi_schermo(testo[len(pc_avanzato.PREFISSO_SCHERMO):])
         stato["azioni_pc"].append(riga)
+        if nome in _AGISCE_SULLO_SCHERMO and not testo.startswith(("ERRORE", "PAUSA")):
+            stato["da_verificare"] = True
+        elif nome == "pc_guarda_schermo":
+            stato["da_verificare"] = False
         if nome in ("pc_scrivi_file", "pc_modifica_file") and not testo.startswith("ERRORE"):
             if Path(str(argomenti.get("percorso", ""))).suffix.lower() in _ESTENSIONI_CODICE:
                 stato["codice_toccato"] = True
