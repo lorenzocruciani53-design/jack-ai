@@ -8,16 +8,14 @@
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const NOVITA = {
-    id: "2026-12-13-i",
+    id: "2026-12-13-l",
     passi: [
-      { dove: "#btn-jack-code",
-        titolo: "Il controllo del PC si vede", testo: "Se sul computer il controllo è spento, il pannello PC di Jack Code ora lo dice e c'è il pulsante Attiva." },
+      { dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,
+        titolo: "PC sempre pronto", testo: "I tuoi computer si collegano e si usano da soli. Dal telefono, in alto, vedi un piccolo monitor col nome del PC acceso." },
       { dove: "#btn-voce",
         titolo: "Risponde molto prima", testo: "Parla e Jack ti risponde in un paio di secondi. Le voci hanno nomi nuovi: Miele, Brezza, Vulcano..." },
       { dove: "#btn-mic",
         titolo: "Dettatura nella casella", testo: "Le parole e le onde compaiono qui in basso, al posto della casella." },
-      { dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,
-        titolo: "I tuoi computer", testo: "Danne il nome e dì a Jack «su PC2» o «su tutti i PC»." },
     ],
   };
   const CHIAVE = "jack_novita_vista";

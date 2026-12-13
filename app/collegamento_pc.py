@@ -358,6 +358,9 @@ REPO_ZIP = "https://github.com/lorenzocruciani53-design/jack-ai/archive/refs/hea
 def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[str, str]:
     from . import pc
 
+    utente = (config_agente() or {}).get("utente")
+    if utente and not preferenze.ottieni(utente)["controllo_pc"]:
+        return ("ERRORE: su questo PC il controllo e' spento (Impostazioni → Dispositivi).", "Controllo del PC spento")
     cartelle = pc.cartelle_effettive(cartelle_scelte)
     motivo = pc.pre_controllo(nome, argomenti, cartelle)
     if motivo:

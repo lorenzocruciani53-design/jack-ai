@@ -28,7 +28,7 @@ PREDEFINITE: dict = {
     "icona_app": "atomo",       # icona dell'app (scheda del browser, app installata, Windows): vedi ICONE_APP
     "voce": "it-IT-IsabellaNeural",  # voce con cui Jack parla nella conversazione vocale (vedi app/voce.py)
     "velocita_voce": "normale",  # lenta | normale | veloce
-    "controllo_pc": False,      # Jack puo' agire su questo computer (solo uso locale, solo sviluppatori)
+    "controllo_pc": True,       # acceso di partenza: i PC collegati si usano subito (solo sviluppatori)
     "pc_conferma": "rischiose", # quando chiedere conferma: rischiose | sempre | mai
     "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
     "jack_modifica_se_stesso": False,  # Jack puo' leggere/modificare anche la propria cartella di codice (rischioso, solo sviluppatore)

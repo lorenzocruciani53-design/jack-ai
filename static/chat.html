@@ -140,7 +140,8 @@
       <span class="marchio">Jack</span>
       <button type="button" id="pill-protetta" class="pill-protetta" title="Torna all'area protetta"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Area protetta</span></button>
       <div class="header-azioni">
-        <button type="button" id="btn-pannello-code" class="icona-azione solo-code" title="PC, browser e attività" aria-label="Apri il pannello laterale">
+        <button type="button" id="badge-pc" class="badge-pc" hidden><span class="badge-pc-schermo"><span class="badge-pc-punto"></span><span class="badge-pc-nome"></span></span></button>
+        <button type="button" id="btn-pannello-code" class="icona-azione solo-code" title="Browser e attività" aria-label="Apri il pannello laterale">
           <svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="14" y1="4" x2="14" y2="20"/></svg>
         </button>
         <button type="button" id="btn-nuova-chat-header" class="icona-azione" title="Nuova chat">
@@ -213,7 +214,7 @@
 
   <aside id="pannello-code" class="pannello-code" hidden aria-label="Pannello di Jack Code">
     <div class="pc-testa">
-      <div class="segmenti pc-tab"><button type="button" data-val="pc">PC</button><button type="button" data-val="browser">Browser</button><button type="button" data-val="attivita">Attività</button></div>
+      <div class="segmenti pc-tab"><button type="button" data-val="pc">Collega</button><button type="button" data-val="browser">Browser</button><button type="button" data-val="attivita">Attività</button></div>
       <button type="button" class="icona-azione" id="pc-chiudi" aria-label="Chiudi il pannello"><svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <section class="pc-vista" data-vista="pc"></section>

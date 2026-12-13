@@ -42,7 +42,9 @@ async def run():
         await login(c, "lorenzo", "pw1234")
         r = await c.get("/api/pc/stato"); d = r.json()
         ok(d["disponibile"] and d["cartelle"] is not None, "stato: disponibile in locale per lo sviluppatore")
-        # senza interruttore: nessuno strumento pc
+        # interruttore spento (di partenza e' acceso): nessuno strumento pc
+        ok(d["preferenze"]["controllo_pc"] if "preferenze" in d else (await c.get("/api/preferenze")).json()["preferenze"]["controllo_pc"], "di partenza il controllo e' acceso")
+        await c.patch("/api/preferenze", json={"controllo_pc": False})
         copione[:] = [testo("ok")]; viste.clear()
         await chat(c, "ciao")
         ok(viste and not any(n.startswith("pc_") for n in viste[0]), "interruttore spento: nessuno strumento pc_ offerto")

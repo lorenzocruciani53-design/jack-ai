@@ -3064,6 +3064,28 @@ async function mostraPermessiPc() {
 }
 if (MODO_CODE) setInterval(() => { if (!document.hidden) mostraPermessiPc(); }, 15000);
 
+// Il computerino in alto: solo se stai usando Jack da un altro dispositivo (telefono, altro PC) e
+// un tuo computer e' collegato. Sul computer stesso non serve.
+async function mostraComputerCollegato() {
+  try {
+    const r = await fetch("/api/pc/stato");
+    if (!r.ok) return;
+    const stato = await r.json();
+    const accesi = (stato.remoto?.computer || []).filter((c) => c.acceso);
+    const badge = document.getElementById("badge-pc");
+    badge.hidden = stato.disponibile || !accesi.length;
+    if (badge.hidden) return;
+    badge.querySelector(".badge-pc-nome").textContent = accesi.length > 1 ? `${accesi.length} PC` : accesi[0].nome;
+    badge.title = `Collegato: ${accesi.map((c) => c.nome).join(", ")}`;
+    badge.setAttribute("aria-label", badge.title);
+  } catch {
+    /* senza rete si riprova al prossimo giro */
+  }
+}
+document.getElementById("badge-pc").addEventListener("click", () => window.apriImpostazioni?.("dispositivi"));
+mostraComputerCollegato();
+setInterval(() => { if (!document.hidden) mostraComputerCollegato(); }, 20000);
+
 (async function avvio() {
   // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece
   // che una dopo l'altra, altrimenti con il server lento a svegliarsi (Render) la lista

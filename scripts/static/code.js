@@ -1,5 +1,5 @@
-// Jack Code: pannello laterale con tre schede.
-// - PC: collega il tuo computer a Jack (anche da telefono o da un altro PC con lo stesso account).
+// Jack Code: pannello laterale.
+// - PC: compare SOLO se su questo computer il collegamento automatico non e' riuscito.
 // - Browser: un browser dentro l'app, accanto alla chat.
 // - Attività: le sessioni di codice su cui Jack sta lavorando (continuano anche se chiudi l'app).
 (function () {
@@ -16,6 +16,23 @@
   const esterno = document.getElementById("pc-url-esterno");
   let timer = null;
   let browserPronto = false;
+  let serveCollegare = false;
+  const tabPc = tab.querySelector('[data-val="pc"]');
+  tabPc.hidden = true;
+  const schedaScelta = () => {
+    const t = localStorage.getItem("jack_code_tab") || "browser";
+    return t === "pc" && !serveCollegare ? "browser" : t;
+  };
+  async function controllaCollegamento() {
+    try {
+      const s = await (await fetch("/api/pc/collegamento")).json();
+      serveCollegare = Boolean(s.pc_qui && !s.agente?.configurato);
+    } catch {
+      return;
+    }
+    tabPc.hidden = !serveCollegare;
+    if (!pannello.hidden && serveCollegare) mostra("pc");
+  }
 
   document.querySelector(".benvenuto-testo").textContent = "Cosa programmiamo oggi?";
 
@@ -36,10 +53,10 @@
     localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     clearInterval(timer);
     if (si) {
-      mostra(localStorage.getItem("jack_code_tab") || "pc");
+      mostra(schedaScelta());
       timer = setInterval(() => {
         if (document.hidden) return;
-        const t = localStorage.getItem("jack_code_tab");
+        const t = schedaScelta();
         if (t === "pc") aggiornaPc();
         else if (t === "attivita") aggiornaAttivita();
       }, 8000);
@@ -65,67 +82,34 @@
     } catch {
       return;
     }
-    const pezzi = [];
-    const ag = s.agente || {};
-    const ok = s.pc_qui ? s.controllo : s.collegato;
-    const stato = el("div", "pc-stato " + (ok ? "ok" : "no"));
-    stato.append(el("span", "pc-pallino"), el("strong", "", s.pc_qui
-      ? (s.controllo ? "Jack può usare questo PC" : "Il controllo di questo PC è spento")
-      : s.collegato ? `PC collegato: ${s.nome}` : "Nessun PC acceso e collegato"));
-    pezzi.push(stato);
-
-    if (s.pc_qui) {
-      if (!s.controllo) {
-        pezzi.push(el("p", "pc-testo", "Finché è spento, da qui Jack non vede lo schermo e non può toccare niente. Accendilo solo se vuoi che lo usi: le azioni che cambiano qualcosa ti chiedono conferma."));
-        const acceso = el("button", "pc-btn primario", "Attiva");
-        acceso.onclick = async () => {
-          acceso.disabled = true;
-          await fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ controllo_pc: true }) });
-          aggiornaPc();
-        };
-        pezzi.push(acceso);
-      }
-      if (ag.configurato) {
-        pezzi.push(el("p", "pc-testo", `Collegato all'account «${ag.utente}». Da telefono o da un altro computer, in Jack Code, Jack può lavorare su questo PC. Resta collegato anche se chiudi questa finestra, e si ricollega da solo quando accendi il PC.`));
-        if (ag.errore && !ag.attivo) pezzi.push(el("p", "pc-errore", "Ultimo problema: " + ag.errore + " (riprovo da solo)"));
-        const b = el("button", "pc-btn", "Scollega questo PC");
-        b.onclick = async () => { await postJson("/api/pc/collega-a-server", { scollega: true }); aggiornaPc(); };
-        pezzi.push(b);
-      } else {
-        pezzi.push(el("p", "pc-testo", "Di solito si collega da solo quando entri nell'app con il tuo account. Se non è successo (per esempio perché online hai una password diversa), collegalo qui una volta: poi resta collegato sempre, anche a finestra chiusa e dopo un riavvio. Nome e password non vengono salvati."));
-        const f = el("form", "pc-form");
-        const srv = el("input"); srv.value = "https://jack-ai-koka.onrender.com"; srv.setAttribute("aria-label", "Indirizzo di Jack online");
-        const nome = el("input"); nome.placeholder = "Nome utente"; nome.autocomplete = "username";
-        const pw = el("input"); pw.type = "password"; pw.placeholder = "Password"; pw.autocomplete = "current-password";
-        const err = el("p", "pc-errore"); err.hidden = true;
-        const vai = el("button", "pc-btn primario", "Collega questo PC");
-        f.append(nome, pw, err, vai, el("small", "pc-testo", "Jack online: "), srv);
-        f.onsubmit = async (e) => {
-          e.preventDefault();
-          vai.disabled = true;
-          vai.textContent = "Mi collego… (può volerci un minuto)";
-          const r = await postJson("/api/pc/collega-a-server", { server: srv.value, username: nome.value, password: pw.value });
-          pw.value = "";
-          vai.disabled = false;
-          vai.textContent = "Collega questo PC";
-          if (!r.ok) { err.textContent = (await r.json()).error || "Non riuscito"; err.hidden = false; return; }
-          document.activeElement?.blur();
-          setTimeout(aggiornaPc, 2500);
-        };
-        pezzi.push(f);
-      }
-      pezzi.push(el("p", "pc-testo", "Il controllo si accende e si spegne anche in Impostazioni → Dispositivi."));
-    } else if (!s.sviluppatore) {
-      pezzi.push(el("p", "pc-testo", "Il controllo del PC è riservato agli account sviluppatore. Puoi comunque scrivere e correggere codice qui in chat."));
-    } else if (s.collegato) {
-      pezzi.push(el("p", "pc-testo", "Chiedi a Jack quello che vuoi fare sul PC, qui o in qualsiasi chat: file, documenti, comandi, programmi, schermo. Le azioni che cambiano qualcosa ti chiedono conferma (lo scegli in Impostazioni → Dispositivi)."));
-    } else {
-      pezzi.push(el("p", "pc-testo", "Il tuo PC non risponde: deve essere acceso e collegato a Internet. Se non l'hai mai collegato:"));
-      const ol = el("ol", "pc-passi");
-      ["Sul PC apri l'app Jack ed entra con il tuo account: si collega da solo.", "Da lì in poi resta collegato sempre, anche ad app chiusa e dopo un riavvio."].forEach((t) => ol.append(el("li", "", t)));
-      pezzi.push(ol);
+    if (!s.pc_qui || s.agente?.configurato) {
+      serveCollegare = false;
+      tabPc.hidden = true;
+      return mostra("browser");
     }
-    vistaPc.replaceChildren(...pezzi);
+    const f = el("form", "pc-form");
+    const srv = el("input"); srv.value = "https://jack-ai-koka.onrender.com"; srv.setAttribute("aria-label", "Indirizzo di Jack online");
+    const nome = el("input"); nome.placeholder = "Nome utente"; nome.autocomplete = "username";
+    const pw = el("input"); pw.type = "password"; pw.placeholder = "Password"; pw.autocomplete = "current-password";
+    const err = el("p", "pc-errore"); err.hidden = true;
+    const vai = el("button", "pc-btn primario", "Collega questo PC");
+    f.append(nome, pw, err, vai, el("small", "pc-testo", "Jack online: "), srv);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      vai.disabled = true;
+      vai.textContent = "Mi collego… (può volerci un minuto)";
+      const r = await postJson("/api/pc/collega-a-server", { server: srv.value, username: nome.value, password: pw.value });
+      pw.value = "";
+      vai.disabled = false;
+      vai.textContent = "Collega questo PC";
+      if (!r.ok) { err.textContent = (await r.json()).error || "Non riuscito"; err.hidden = false; return; }
+      document.activeElement?.blur();
+      setTimeout(controllaCollegamento, 2500);
+    };
+    vistaPc.replaceChildren(
+      el("p", "pc-testo", "Di solito questo PC si collega da solo quando entri. Stavolta non è riuscito (per esempio perché online hai una password diversa): collegalo qui una volta sola. Nome e password non vengono salvati."),
+      f,
+    );
   }
 
   // --- Browser ---------------------------------------------------------------------------
@@ -242,4 +226,5 @@
   document.getElementById("pc-chiudi").addEventListener("click", () => apri(false));
 
   if (localStorage.getItem("jack_code_pannello") === "1" && window.innerWidth > 900) apri(true);
+  controllaCollegamento();
 })();

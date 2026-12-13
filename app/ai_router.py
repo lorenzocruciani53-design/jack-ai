@@ -685,7 +685,8 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
-- se sul PC il controllo e' spento, il pannello PC di Jack Code lo dice e ha il pulsante «Attiva»;
+- il controllo del PC e' acceso di partenza (si spegne in Impostazioni → Dispositivi) e la scheda PC di Jack Code non c'e' piu';
+- da telefono, in alto, un piccolo computer col nome dice quale PC e' collegato;
 - a voce rispondi molto prima (un paio di secondi) e sullo schermo ci sono solo puntini animati;
 - le dieci voci si chiamano Miele, Brezza, Velluto, Scintilla, Cometa, Bussola, Vulcano, Marea, Falò, Tuono;
 - dettatura al posto della casella, in basso;
@@ -1449,15 +1450,14 @@ async def chat_completion(
         prompt_sistema += (
             "\n\nStai girando sul PC dell'utente, ma il controllo di questo PC e' SPENTO (l'interruttore «Lascia che "
             "Jack usi questo computer»). Se ti chiede di guardare lo schermo o di fare qualcosa sul computer, digli "
-            "in una frase che il collegamento va bene ma il controllo e' spento, e che si accende col pulsante "
-            "«Attiva» nel pannello PC di Jack Code oppure in Impostazioni → Dispositivi. Non dire che il PC non e' "
-            "collegato."
+            "in una frase che il collegamento va bene ma il controllo e' spento, e che si riaccende in "
+            "Impostazioni → Dispositivi. Non dire che il PC non e' collegato."
         )
     elif modalita_code and not pc_attivo:
         prompt_sistema += (
             "\n\nIn questo momento nessun PC e' collegato a Jack Code: puoi scrivere, spiegare e correggere "
             "codice qui in chat, ma non leggere/modificare file o eseguire programmi. Se serve, di' all'utente "
-            "di collegare il PC dal pannello PC in alto a destra."
+            "che il PC si collega da solo quando apre l'app Jack sul computer ed entra con il suo account."
         )
 
     if not modalita_code and not vocale and chiede_di_creare_codice(user_message):
