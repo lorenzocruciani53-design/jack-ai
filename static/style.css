@@ -2302,3 +2302,20 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
   border: none; border-radius: 10px; padding: 9px 18px; font: inherit; font-weight: 600; cursor: pointer;
   background: var(--accento); color: var(--accento-testo);
 }
+
+/* Ascolto: onde che seguono la voce */
+.onde { display: flex; align-items: center; justify-content: center; gap: 3px; height: 36px; flex: 1; min-width: 0; overflow: hidden; }
+.onde i {
+  width: 3px; height: 100%; border-radius: 3px; background: var(--accento);
+  transform: scaleY(0.12); transition: transform 90ms linear;
+}
+.barra-dettatura {
+  display: flex; align-items: center; gap: 10px; width: min(var(--larghezza-chat, 720px), calc(100% - 24px));
+  margin: 0 auto 8px; padding: 6px; border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card);
+}
+.barra-dettatura[hidden] { display: none; }
+.barra-dettatura button { width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 50%; font-size: 17px; cursor: pointer; }
+.dettatura-no { background: color-mix(in srgb, var(--muto) 16%, transparent); color: var(--testo); }
+.dettatura-ok { background: var(--accento); color: var(--accento-testo); }
+.voce-schermo .onde { flex: 0 0 36px; width: min(280px, 80vw); margin: 8px auto 0; }
+.voce-schermo:not([data-stato="ascolto"]) .onde { visibility: hidden; }

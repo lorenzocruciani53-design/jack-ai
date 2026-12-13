@@ -1,8 +1,6 @@
 // Conversazione vocale con Jack: parli, Jack risponde a voce, e si ricomincia da solo.
 //
-// - Ascolto: sul PC (Chrome/Edge) il riconoscimento del browser, veloce; su telefono, o se
-//   quello non funziona, registra e trascrive sul server (/api/voce/trascrivi). Si ferma da
-//   solo quando smetti di parlare (soglia calcolata sul rumore della stanza).
+// - Ascolto: vedi ascolto.js (parole mentre parli, si ferma quando smetti).
 // - Voce: Jack comincia a parlare mentre sta ancora scrivendo. La risposta arriva a pezzi
 //   (evento "jack-pezzo" da chat.js), si divide in frasi e ogni frase diventa un mp3
 //   (/api/voce/parla) preparato mentre suona la precedente.
@@ -16,9 +14,6 @@
   const btn = document.getElementById("btn-voce");
   if (!btn) return;
 
-  const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const SU_TELEFONO = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  let usaRiconoscimentoBrowser = !!Riconoscimento && !SU_TELEFONO;
   const leggero = !!window.JACK_DISPOSITIVO_LEGGERO;
   // Un decimo di secondo di silenzio (WAV costruito qui): serve solo a sbloccare l'audio.
   const SILENZIO = (() => {
@@ -34,12 +29,7 @@
   let stato = "spento"; // spento | ascolto | pensa | parla | pausa
   let turno = 0; // ogni domanda ha il suo numero: l'audio di un turno vecchio non parla piu'
   let lettore = null;
-  let registratore = null;
-  let flusso = null;
-  let contesto = null;
-  let analizzatore = null;
-  let ric = null;
-  let fotogramma = 0;
+  let ascolto = null;
   let voci = null;
   let vocePref = null;
 
@@ -72,6 +62,8 @@
     <div class="voce-elenco" hidden></div>`;
   document.body.appendChild(el);
   if (leggero) el.classList.add("statica");
+  const onde = window.JackAscolto.onde();
+  el.querySelector(".voce-stato").before(onde.el);
 
   const $ = (sel) => el.querySelector(sel);
   const testoStato = $(".voce-stato");
@@ -336,158 +328,48 @@
     }, 400);
   });
 
-  // --- Ascoltare --------------------------------------------------------------------------
-  function animaSfera() {
-    cancelAnimationFrame(fotogramma);
-    if (leggero || !analizzatore) return;
-    const dati = new Uint8Array(analizzatore.fftSize);
-    const giro = () => {
-      el.style.setProperty("--livello", Math.min(1, volume(dati) * 6).toFixed(3));
-      fotogramma = requestAnimationFrame(giro);
-    };
-    giro();
-  }
-
-  // Volume (0-1) dal segnale del microfono.
-  function volume(dati) {
-    analizzatore.getByteTimeDomainData(dati);
-    let somma = 0;
-    for (const v of dati) { const x = (v - 128) / 128; somma += x * x; }
-    return Math.sqrt(somma / dati.length);
-  }
-
-  async function microfono() {
-    if (flusso && flusso.getAudioTracks().some((t) => t.readyState === "live")) return flusso;
-    flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    if (!contesto) contesto = new (window.AudioContext || window.webkitAudioContext)();
-    if (contesto.state === "suspended") await contesto.resume().catch(() => {});
-    analizzatore = contesto.createAnalyser();
-    analizzatore.fftSize = 1024;
-    contesto.createMediaStreamSource(flusso).connect(analizzatore);
-    return flusso;
-  }
-
+  // --- Ascoltare (vedi ascolto.js) ----------------------------------------------------------
   async function ascolta() {
     fermaAudio();
+    smettiDiAscoltare();
     turno += 1;
+    const mio = turno;
     risposta = null;
     sottotitolo.textContent = "";
     bollaTu = null;
     bollaJack = null;
     imposta("ascolto");
-    try {
-      await microfono();
-    } catch {
-      imposta("pausa", "Serve il permesso del microfono: consentilo e tocca la sfera.");
-      return;
-    }
-    if (stato !== "ascolto") return;
-    animaSfera();
-    if (usaRiconoscimentoBrowser) ascoltaConBrowser();
-    else ascoltaRegistrando();
-  }
-
-  function ascoltaConBrowser() {
-    const mio = new Riconoscimento();
-    ric = mio;
-    mio.lang = "it-IT";
-    mio.interimResults = true;
-    mio.continuous = false;
-    let finale = "";
-    let guasto = false;
-    mio.onresult = (e) => {
-      let parziale = "";
-      finale = "";
-      for (const r of e.results) (r.isFinal ? (finale += r[0].transcript) : (parziale += r[0].transcript));
-      if (!bollaTu) bollaTu = nuovaBolla("tu");
-      scrivi(bollaTu, (finale + " " + parziale).trim(), parziale ? "parziale" : "");
-    };
-    mio.onerror = (e) => {
-      // "no-speech" e "aborted" sono normali; il resto vuol dire che qui non funziona:
-      // si passa alla registrazione e non ci si riprova piu'.
-      if (e.error !== "no-speech" && e.error !== "aborted") { guasto = true; usaRiconoscimentoBrowser = false; }
-    };
-    mio.onend = () => {
-      if (ric !== mio) return;
-      ric = null;
-      if (stato !== "ascolto") return;
-      if (guasto) { ascoltaRegistrando(); return; }
-      if (finale.trim()) invia(finale.trim());
-      else { togliBollaTuVuota(); imposta("pausa"); }
-    };
-    try {
-      mio.start();
-    } catch {
-      ric = null;
-      usaRiconoscimentoBrowser = false;
-      ascoltaRegistrando();
-    }
-  }
-
-  function ascoltaRegistrando() {
-    const pezzi = [];
-    const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || "";
-    try {
-      registratore = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined);
-    } catch {
-      imposta("pausa", "Questo dispositivo non riesce a registrare l'audio.");
-      return;
-    }
-    const mio = registratore;
-    mio.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
-    const inizio = performance.now();
-    const dati = new Uint8Array(analizzatore.fftSize);
-    let rumore = 0.01; // rumore di fondo stimato nel primo mezzo secondo
-    let campioni = 0;
-    let parlato = false;
-    let ultimoSuono = inizio;
-    const controlla = setInterval(() => {
-      const v = volume(dati);
-      const ora = performance.now();
-      if (ora - inizio < 450) { rumore = (rumore * campioni + v) / (campioni + 1); campioni += 1; return; }
-      const soglia = Math.max(0.025, rumore * 2.6);
-      if (v > soglia) {
-        if (!parlato && !bollaTu) bollaTu = nuovaBolla("tu", "Sto ascoltando…");
-        if (bollaTu && !parlato) scrivi(bollaTu, "Sto ascoltando…", "attesa");
-        parlato = true; ultimoSuono = ora;
-      }
-      else if (!parlato) rumore = rumore * 0.97 + v * 0.03;
-      const silenzio = ora - ultimoSuono;
-      if ((parlato && silenzio > 1100) || ora - inizio > 30000 || (!parlato && ora - inizio > 8000)) {
-        clearInterval(controlla);
-        if (mio.state === "recording") mio.stop();
-      }
-    }, 80);
-    mio.onstop = async () => {
-      clearInterval(controlla);
-      if (registratore === mio) registratore = null;
-      if (stato !== "ascolto") return;
-      if (!parlato) { togliBollaTuVuota(); imposta("pausa"); return; }
-      scrivi(bollaTu, "Scrivo quello che hai detto…", "attesa");
-      imposta("pensa", "Ti ho sentito, un attimo…");
-      const fd = new FormData();
-      fd.append("audio", new Blob(pezzi, { type: tipo || "audio/webm" }), tipo.includes("mp4") ? "voce.m4a" : "voce.webm");
-      try {
-        const r = await fetch("/api/voce/trascrivi", { method: "POST", body: fd });
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.error || "Non ho capito.");
-        if (stato !== "pensa") return;
-        if (!d.testo) { togliBollaTuVuota(true); imposta("pausa", "Non ho capito: tocca la sfera e riprova."); return; }
-        invia(d.testo);
-      } catch (e) {
+    window.JackAscolto.suono(true);
+    ascolto = window.JackAscolto.avvia({
+      livello(v) {
+        onde.livello(v);
+        if (!leggero) el.style.setProperty("--livello", v.toFixed(3));
+      },
+      parole(testo) {
+        if (mio !== turno || stato !== "ascolto") return;
+        if (!bollaTu) bollaTu = nuovaBolla("tu");
+        scrivi(bollaTu, testo, "parziale");
+      },
+      fine(testo) {
+        if (mio !== turno || stato !== "ascolto") return;
+        ascolto = null;
+        window.JackAscolto.suono(false);
+        if (testo) invia(testo);
+        else { togliBollaTuVuota(true); imposta("pausa", "Non ti ho sentito: tocca la sfera e riprova."); }
+      },
+      errore(messaggio) {
+        if (mio !== turno) return;
+        ascolto = null;
         togliBollaTuVuota(true);
-        imposta("pausa", e.message);
-      }
-    };
-    mio.start(250);
+        imposta("pausa", messaggio);
+      },
+    });
   }
 
   function smettiDiAscoltare() {
-    cancelAnimationFrame(fotogramma);
     el.style.setProperty("--livello", "0");
-    if (ric) { const r = ric; ric = null; r.onend = null; try { r.abort(); } catch { /* gia' fermo */ } }
-    if (registratore?.state === "recording") { registratore.onstop = null; registratore.stop(); }
-    registratore = null;
+    ascolto?.annulla();
+    ascolto = null;
   }
 
   // --- Domanda e risposta ------------------------------------------------------------------
@@ -518,6 +400,7 @@
     document.body.classList.add("voce-attiva");
     window.JACK_VOCE_ATTIVA = true;
     sbloccaAudio();
+    window.JackAscolto.sblocca();
     caricaVoci();
     ascolta();
   }
@@ -528,8 +411,6 @@
     imposta("spento", "");
     smettiDiAscoltare();
     fermaAudio();
-    if (flusso) { flusso.getTracks().forEach((t) => t.stop()); flusso = null; }
-    if (contesto) { contesto.close().catch(() => {}); contesto = null; analizzatore = null; }
     el.hidden = true;
     document.body.classList.remove("voce-attiva");
     window.JACK_VOCE_ATTIVA = false;
@@ -549,8 +430,7 @@
       if (stato === "parla") ascolta(); // interrompi Jack e parla tu
       else if (stato === "ascolto") {
         // Tocco mentre ascolto: "ho finito di parlare".
-        if (ric) ric.stop();
-        else if (registratore?.state === "recording") registratore.stop();
+        ascolto?.stop();
       } else if (stato === "pausa") ascolta();
     }
   });

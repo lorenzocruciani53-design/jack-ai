@@ -2641,43 +2641,74 @@ inputEl.addEventListener("keydown", (e) => {
   }
 });
 
-// Riconoscimento vocale (microfono) - Web Speech API, gratis, lato browser.
-const SpeechRecognitionImpl = window.SpeechRecognition || window.webkitSpeechRecognition;
-let riconoscimento = null;
-let ascoltoAttivo = false;
+// Microfono: detta nella casella. Suono d'avvio, onde che si muovono e parole mentre parli.
+let dettatura = null;
+const barraDettatura = document.createElement("div");
+barraDettatura.className = "barra-dettatura";
+barraDettatura.hidden = true;
+const ondeDettatura = window.JackAscolto.onde(36);
+const bottoneDettatura = (testo, classe, etichetta) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = classe;
+  b.textContent = testo;
+  b.setAttribute("aria-label", etichetta);
+  b.title = etichetta;
+  return b;
+};
+const annullaDettatura = bottoneDettatura("✕", "dettatura-no", "Annulla");
+const fineDettatura = bottoneDettatura("✓", "dettatura-ok", "Ho finito");
+barraDettatura.append(annullaDettatura, ondeDettatura.el, fineDettatura);
+formEl.before(barraDettatura);
 
-if (SpeechRecognitionImpl) {
-  riconoscimento = new SpeechRecognitionImpl();
-  riconoscimento.lang = "it-IT";
-  riconoscimento.interimResults = false;
-
-  riconoscimento.onresult = (event) => {
-    const testo = event.results[0][0].transcript;
-    inputEl.value = testo;
+function avviaDettatura() {
+  const prima = inputEl.value.trim();
+  const unisci = (testo) => {
+    inputEl.value = [prima, testo].filter(Boolean).join(" ");
     ridimensionaInputMessaggio();
+    inputEl.scrollTop = inputEl.scrollHeight;
   };
-  riconoscimento.onend = () => {
-    ascoltoAttivo = false;
+  const chiudi = () => {
+    dettatura = null;
+    barraDettatura.hidden = true;
     btnMic.classList.remove("attivo");
   };
-  riconoscimento.onerror = () => {
-    ascoltoAttivo = false;
-    btnMic.classList.remove("attivo");
-  };
-
-  btnMic.addEventListener("click", () => {
-    if (ascoltoAttivo) {
-      riconoscimento.stop();
-      return;
-    }
-    ascoltoAttivo = true;
-    btnMic.classList.add("attivo");
-    riconoscimento.start();
+  barraDettatura.hidden = false;
+  btnMic.classList.add("attivo");
+  window.JackAscolto.suono(true);
+  dettatura = window.JackAscolto.avvia({
+    silenzio: 4000, // dettando si fanno pause piu' lunghe
+    livello: (v) => ondeDettatura.livello(v),
+    parole: unisci,
+    fine(testo) {
+      if (testo) unisci(testo);
+      else avviso("Non ti ho sentito: controlla il microfono e riprova.");
+      window.JackAscolto.suono(false);
+      chiudi();
+    },
+    errore(messaggio) {
+      avviso(messaggio, 6000);
+      chiudi();
+    },
   });
-} else {
-  btnMic.disabled = true;
-  btnMic.title = "Riconoscimento vocale non supportato da questo browser (prova Chrome/Edge)";
+  dettatura.annullaTutto = () => {
+    dettatura.annulla();
+    unisci("");
+    chiudi();
+  };
 }
+
+btnMic.addEventListener("click", () => (dettatura ? dettatura.stop() : avviaDettatura()));
+fineDettatura.addEventListener("click", () => dettatura?.stop());
+annullaDettatura.addEventListener("click", () => dettatura?.annullaTutto());
+// Inviare mentre detti chiude l'ascolto: quello che vedi e' quello che parte.
+formEl.addEventListener("submit", () => {
+  if (!dettatura) return;
+  dettatura.annulla();
+  dettatura = null;
+  barraDettatura.hidden = true;
+  btnMic.classList.remove("attivo");
+}, true);
 
 // --- Conferma di un'azione di gestione account (password dello sviluppatore) ---
 
