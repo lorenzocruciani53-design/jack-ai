@@ -619,6 +619,8 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 13 dicembre 2026 (permessi): tre modi per il PC, scelti sopra la casella di scrittura:
+  Chiedi sempre, Automatico (chiede solo per le cose delicate) e Libero.
 - 13 dicembre 2026 (PC): Jack lavora in tutto il computer; usa password e chiavi senza
   leggerle (le copia con dei segnaposto); copia, sposta, rinomina e butta nel Cestino;
   spegne, riavvia, sospende e blocca il PC (chiedendo conferma); usa l'amministratore se
@@ -1759,7 +1761,9 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
                 stato["azioni_pc"].append(f"Non riuscito ({nome.removeprefix('pc_')}): {motivo}")
                 risposta(f"ERRORE: {motivo}")
                 return None
-        approvato = stato.get("pc_approvato", False) and not stato.get("letto_web")
+        # In Automatico si chiede solo per le azioni delicate. Fa eccezione chi ha appena letto pagine
+        # web: un testo trovato online non deve poter far partire comandi senza un "Consenti".
+        approvato = stato.get("pc_approvato", False) or not stato.get("letto_web")
         if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"], argomenti, approvato):
             return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
                     "descrizione": pc.descrivi_azione(nome, argomenti),

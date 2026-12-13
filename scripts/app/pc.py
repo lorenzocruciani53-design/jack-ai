@@ -71,12 +71,12 @@ _COMANDO_INNOCUO = re.compile(
 # Cancellare, spegnere programmi, toccare il sistema, scaricare ed eseguire, spedire: qui si chiede sempre.
 _COMANDO_DELICATO = re.compile(
     r"\b(remove-item|rm|del|erase|rmdir|rd|ri|rmtree|clear-content|clear-recyclebin|stop-process|taskkill|kill|stop-service|"
-    r"set-itemproperty|new-itemproperty|remove-itemproperty|reg|schtasks|register-scheduledtask|new-service|sc\.exe|net\s+user|"
+    r"set-itemproperty|new-itemproperty|remove-itemproperty|reg\s+(add|delete|import)|schtasks\s+/(create|delete|change)|register-scheduledtask|new-service|sc\.exe|net\s+user|"
     r"net\s+localgroup|iex|invoke-expression|invoke-webrequest|invoke-restmethod|iwr|irm|curl|wget|send-mailmessage|"
     r"start-bitstransfer|uninstall|git\s+(push|reset|clean|checkout|restore))\b|-encodedcommand|downloadstring", re.I)
 _CODICE_DELICATO = re.compile(
-    r"\b(remove|unlink|rmtree|rmdir|removedirs|subprocess|system|popen|smtplib|ctypes|winreg|eval|exec|__import__)\b|"
-    r"\.(post|put|delete)\(", re.I)
+    r"\b(os\.remove|os\.unlink|os\.rmdir|os\.removedirs|rmtree|unlink|smtplib|winreg|send2trash)\b|"
+    r"\b(requests|httpx)\.(post|put|delete)\(|\b(taskkill|stop-process|remove-item|shutdown|rmdir)\b", re.I)
 
 
 def azione_delicata(strumento: str, a: dict) -> bool:
@@ -86,7 +86,7 @@ def azione_delicata(strumento: str, a: dict) -> bool:
     if serve_sempre_consenso(strumento, a):
         return True
     if strumento == "pc_gestisci_file":
-        return a.get("operazione") in ("sposta", "cestino", "rinomina")
+        return a.get("operazione") == "cestino"  # spostare e rinominare non sovrascrivono mai
     if strumento == "pc_esegui_comando":
         comando = str(a.get("comando", ""))
         return bool(_COMANDO_DELICATO.search(comando) or _TOCCA_SEGRETI.search(comando))
@@ -99,7 +99,7 @@ def azione_delicata(strumento: str, a: dict) -> bool:
     return False
 
 
-_TOCCA_SEGRETI = re.compile(r"\.env\b|\.ssh\b|id_rsa|id_ed25519|jack_minipc|\.pem\b|\.kdbx\b|credential|password|secret", re.I)
+_TOCCA_SEGRETI = re.compile(r"\.env\b|\.ssh\b|id_rsa|id_ed25519|jack_minipc|\.pem\b|\.kdbx\b", re.I)
 
 
 def serve_sempre_consenso(strumento: str, a: dict) -> bool:
@@ -126,7 +126,7 @@ def richiede_conferma(strumento: str, modo: str, argomenti: dict | None = None, 
         return False
     if azione_delicata(strumento, a):
         return True
-    return not gia_approvato  # un solo "Consenti" vale per tutto il lavoro di questa richiesta
+    return not gia_approvato  # in Automatico: di norma si va avanti senza chiedere
 
 
 # ---------------------------------------------------------------------------
@@ -984,6 +984,8 @@ leggilo; se un nome e' ambiguo cerca e controlla di aver preso quello giusto.
 Password e chiavi: al loro posto vedi segnaposto come [[SEGRETO_1a2b3c4d]]. Non le puoi leggere ma le puoi usare:
 ricopia il segnaposto identico dentro pc_scrivi_file o pc_modifica_file e il PC ci mette il valore vero. Controlla bene
 quale segnaposto corrisponde a quale nome, non inventarne e non scriverli in comandi, siti o tastiera.
+Per guardare qualcosa (un programma e' acceso? cosa c'e' in una cartella?) usa pochi comandi di sola lettura, per esempio
+Get-CimInstance Win32_Process | Select-Object Name,ProcessId,CommandLine, non del codice Python.
 Nei lavori lunghi vai avanti fino in fondo, un passo verificato alla volta.
 Puoi toccare i file solo nelle cartelle consentite. Di
 default non puoi toccare la cartella di Jack stessa (questo sito/app): lo puoi fare solo se l'utente ha acceso

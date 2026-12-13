@@ -82,9 +82,7 @@ async def giro():
     controlla("rapido senza modello", eseguiti == ["pc_avvia_programma"] and len(copione) == 4 and rapido["reply"].startswith("Fatto"))
     eseguiti.clear()
     r = await ai_router.chat_completion([], "sistema il progetto", **argomenti)
-    controlla("prima conferma", r["pausa_pc"]["argomenti"]["comando"] == "npm install")
-    r = await ai_router.riprendi_pc(r["stato"], True)
-    controlla("il secondo comando va da solo, il cancellare no",
+    controlla("in automatico va da solo, si ferma solo per cancellare",
               eseguiti == ["pc_esegui_comando"] * 2 and r["pausa_pc"]["argomenti"]["comando"] == "Remove-Item a.txt")
     r = await ai_router.riprendi_pc(r["stato"], True)
     controlla("finito", r["reply"].startswith("Finito") and "Installo le librerie." in r["passi"])
@@ -143,4 +141,13 @@ controlla("bloccare no", not q("pc_alimentazione", "rischiose", {"azione": "bloc
 controlla("amministratore chiede sempre", q(cmd, "mai", {"comando": "dir", "amministratore": True}))
 controlla("scrivere un segreto chiede", q("pc_scrivi_file", "rischiose", {"contenuto": segno}, True))
 controlla("cestino chiede", q("pc_gestisci_file", "rischiose", {"operazione": "cestino"}, True))
+from app import pc_avanzato as av  # noqa: E402
+
+for buono in ("Get-Process | Format-List", "Get-Service | Format-Table -AutoSize", 'tasklist /FO LIST'):
+    controlla("non e' una formattazione: " + buono, av.controlla_comando(buono) is None)
+for cattivo in ("format c:", "format.com d: /q", "Format-Volume -DriveLetter D"):
+    controlla("formattazione bloccata: " + cattivo, av.controlla_comando(cattivo) is not None)
+controlla("codice che guarda i processi", not pc.azione_delicata("pc_esegui_codice", {"codice": "import subprocess; subprocess.run(['tasklist'])"}))
+controlla("codice che cancella", pc.azione_delicata("pc_esegui_codice", {"codice": "import os; os.remove('a')"}))
+controlla("reg query libero", not pc.azione_delicata(cmd, {"comando": "reg query HKCU"}))
 print(f"{ok} controlli OK con i file")

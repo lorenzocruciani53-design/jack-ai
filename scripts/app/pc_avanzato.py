@@ -276,7 +276,7 @@ def comando_amministratore(comando: str, cartella: Path, attesa: int = 120) -> t
 # ------------------------------------------------------------------ terminale
 
 _VIETATI = [
-    r"\bformat(-volume)?\b", r"\bdiskpart\b", r"\bbcdedit\b", r"\bcipher\s+/w", r"vssadmin\s+delete",
+    r"\bformat-volume\b", r"(?<![-\w])format(\.com)?\s+[a-z]:", r"\bdiskpart\b", r"\bbcdedit\b", r"\bcipher\s+/w", r"vssadmin\s+delete",
     r"clear-disk", r"initialize-disk",
     r"remove-item\b.*\s[a-z]:\\?\s*(-|$)", r"\brm\s+-rf\s+/", r"\brd\s+/s\s+/q\s+[a-z]:\\?\s*$",
     r"reg\s+delete\s+hk(lm|ey_local_machine)", r"set-executionpolicy\s+unrestricted",

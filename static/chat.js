@@ -2849,6 +2849,33 @@ window.impostaAvatarGlobale = impostaAvatarGlobale;
 // --- Avvio ---
 let statoAccount = {};
 
+// Quanto Jack puo' fare sul PC senza chiedere: si cambia da qui, sopra la casella (se un PC c'e').
+async function mostraPermessiPc(pPc, pPrefs) {
+  try {
+    const [rs, rp] = await Promise.all([pPc, pPrefs]);
+    if (!rs || !rs.ok || !rp || !rp.ok) return;
+    const stato = await rs.clone().json();
+    if (!stato.disponibile && !(stato.remoto && stato.remoto.collegato)) return;
+    const prefs = (await rp.clone().json()).preferenze;
+    const scelta = document.getElementById("sel-permessi");
+    scelta.value = prefs.pc_conferma || "rischiose";
+    let prima = scelta.value;
+    scelta.addEventListener("change", async () => {
+      const r = await api("/api/preferenze", { method: "PATCH", json: { pc_conferma: scelta.value } });
+      if (r.ok) prima = scelta.value;
+      else scelta.value = prima;
+    });
+    // le impostazioni possono cambiarlo: si rilegge quando si torna alla casella
+    scelta.addEventListener("focus", async () => {
+      const r = await fetch("/api/preferenze").catch(() => null);
+      if (r && r.ok) scelta.value = prima = (await r.json()).preferenze.pc_conferma;
+    });
+    document.getElementById("barra-permessi").hidden = false;
+  } catch {
+    /* senza PC o senza rete il selettore resta nascosto */
+  }
+}
+
 (async function avvio() {
   // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece
   // che una dopo l'altra, altrimenti con il server lento a svegliarsi (Render) la lista
@@ -2857,6 +2884,7 @@ let statoAccount = {};
   const pWhoami = fetch("/api/whoami").catch(() => null);
   const pPrefs = fetch("/api/preferenze").catch(() => null);
   const pPc = fetch("/api/pc/stato").catch(() => null);
+  mostraPermessiPc(pPc, pPrefs);
   // Prima di tutto quello che e' gia' sul dispositivo: elenco e ultima chat compaiono subito.
   const salvato = leggiCache().elenco;
   let apertaDallaCache = null;

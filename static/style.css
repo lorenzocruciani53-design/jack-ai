@@ -2206,3 +2206,8 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 
 .card-pc-dettagli summary { cursor: pointer; font-size: 0.85em; opacity: 0.7; }
 .card-pc-dettagli pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78em; }
+
+.barra-permessi { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 4px 6px; font-size: 0.8rem; opacity: 0.85; }
+.barra-permessi[hidden] { display: none; }
+.barra-permessi select { font: inherit; color: inherit; background: transparent; border: 1px solid rgba(128,128,128,0.35); border-radius: 999px; padding: 3px 8px; }
+.barra-permessi option { color: initial; }
