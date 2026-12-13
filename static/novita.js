@@ -5,17 +5,17 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   // Le Impostazioni si aprono per il giro e si richiudono dopo.
-  const apriImpostazioni = () => $("#btn-impostazioni")?.click();
+  const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const NOVITA = {
-    id: "2026-12-13-f",
+    id: "2026-12-13-g",
     passi: [
-      { dove: "#btn-mic",
-        titolo: "Detta e vedi le parole", testo: "Senti un suono, le onde si muovono e il testo compare mentre parli." },
       { dove: "#btn-voce",
-        titolo: "Ora ti sente e risponde", testo: "La conversazione a voce è stata rifatta: parla pure subito." },
-      { dove: "#imp-nav", apri: apriImpostazioni, chiudi: chiudiImpostazioni,
-        titolo: "Impostazioni rifatte", testo: "Temi e voci più chiari, notifiche, ore di utilizzo e i dispositivi collegati da scollegare. Il tuo nome si compila da solo. Sul telefono, per le notifiche, reinstalla l'app." },
+        titolo: "Voce più pulita", testo: "Solo puntini che si muovono, niente testo. Le voci ora hanno nomi veri." },
+      { dove: "#btn-mic",
+        titolo: "Dettatura nella casella", testo: "Le parole e le onde compaiono qui in basso, al posto della casella." },
+      { dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,
+        titolo: "I tuoi computer", testo: "Danne il nome e dì a Jack «su PC2» o «su tutti i PC»." },
     ],
   };
   const CHIAVE = "jack_novita_vista";

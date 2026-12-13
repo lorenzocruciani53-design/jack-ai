@@ -20,9 +20,11 @@
     a.href = "/code";
     a.className = "invito-code";
     a.innerHTML = `
-      <span class="invito-icona" aria-hidden="true">&lt;/&gt;</span>
-      <span class="invito-testo"><strong>Continua in Jack Code</strong><small>La tua richiesta viene con te e parte da sola</small></span>
-      <span class="invito-freccia" aria-hidden="true">›</span>`;
+      <span class="invito-testa">
+        <span class="invito-icona" aria-hidden="true">&lt;/&gt;</span>
+        <span class="invito-testo"><strong>Si fa in Jack Code</strong><small>Il messaggio viene con te e parte da solo</small></span>
+      </span>
+      <span class="invito-apri">Apri Jack Code →</span>`;
     return a;
   }
 

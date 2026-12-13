@@ -25,11 +25,13 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, storage, users
+from . import config, preferenze, storage, users
 
 # ------------------------------------------------------------------ lato server
 
-_AGENTI: dict[str, dict] = {}          # utente -> {"ws", "nome", "da", "attese": {id: Future}}
+# utente -> {computer (nome di Windows): {"ws", "da", "attese": {id: Future}}}. Un account puo' avere
+# piu' PC accesi insieme; ognuno ha un nome scelto dall'utente (PC1, PC2... di partenza).
+_AGENTI: dict[str, dict[str, dict]] = {}
 ATTESA_MASSIMA = 360  # un comando lungo arriva a 300 secondi
 
 
@@ -66,27 +68,87 @@ def utente_da_codice(codice: str) -> str | None:
     return utente if firma and hmac.compare_digest(firma, parti[2]) else None
 
 
+def nomi_pc(utente: str) -> dict[str, str]:
+    """Computer mai collegati a questo account -> nome scelto."""
+    return preferenze.interni(utente).get("_pc") or {}
+
+
+def _registra(utente: str, host: str) -> None:
+    def aggiorna(dati: dict) -> None:
+        nomi = dati.get("_pc") or {}
+        if host not in nomi:
+            n = 1
+            while f"PC{n}" in nomi.values():
+                n += 1
+            nomi[host] = f"PC{n}"
+        dati["_pc"] = nomi
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+
+
+def _chiave(nome: str) -> str:
+    return "".join((nome or "").lower().split())  # "pc 1" e "PC1" sono lo stesso
+
+
+def rinomina(utente: str, host: str, nome: str) -> None:
+    nome = " ".join((nome or "").split())[:30]
+    nomi = nomi_pc(utente)
+    if host not in nomi:
+        raise ValueError("Computer non trovato.")
+    if not nome or _chiave(nome) in ("tutti", "tutte"):
+        raise ValueError("Scegli un nome.")
+    if any(h != host and _chiave(n) == _chiave(nome) for h, n in nomi.items()):
+        raise ValueError("Hai già un computer con questo nome.")
+
+    def aggiorna(dati: dict) -> None:
+        dati.setdefault("_pc", {})[host] = nome
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+
+
+def dimentica(utente: str, host: str) -> None:
+    """Toglie dall'elenco un computer spento (se si ricollega, ricompare)."""
+    def aggiorna(dati: dict) -> None:
+        (dati.get("_pc") or {}).pop(host, None)
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+
+
+def computer(utente: str) -> list[dict]:
+    accesi = _AGENTI.get(utente, {})
+    nomi = nomi_pc(utente)
+    voci = [{"host": h, "nome": nomi.get(h, h), "acceso": h in accesi} for h in {*nomi, *accesi}]
+    return sorted(voci, key=lambda v: v["nome"].lower())
+
+
 def stato(utente: str) -> dict:
-    a = _AGENTI.get(utente)
-    if not a:
-        return {"collegato": False}
-    return {"collegato": True, "nome": a["nome"], "da_secondi": int(time.time() - a["da"])}
+    accesi = _AGENTI.get(utente)
+    if not accesi:
+        return {"collegato": False, "computer": computer(utente)}
+    elenco = computer(utente)
+    return {"collegato": True, "nome": ", ".join(c["nome"] for c in elenco if c["acceso"]),
+            "da_secondi": int(time.time() - min(a["da"] for a in accesi.values())), "computer": elenco}
 
 
 def collegato(utente: str) -> bool:
-    return utente in _AGENTI
+    return bool(_AGENTI.get(utente))
 
 
 async def gestisci_agente(ws, utente: str, nome_pc: str) -> None:
     """Tiene aperto il canale con un PC finche' non si scollega."""
-    vecchio = _AGENTI.get(utente)
+    host = (nome_pc or "PC")[:60]
+    vecchio = _AGENTI.get(utente, {}).get(host)
     if vecchio:
         try:
             await vecchio["ws"].close()
         except Exception:
             pass
-    agente = {"ws": ws, "nome": (nome_pc or "PC")[:60], "da": time.time(), "attese": {}}
-    _AGENTI[utente] = agente
+    agente = {"ws": ws, "da": time.time(), "attese": {}}
+    _AGENTI.setdefault(utente, {})[host] = agente
+    try:
+        await asyncio.to_thread(_registra, utente, host)
+    except Exception:  # database irraggiungibile: il PC funziona lo stesso, col suo nome di Windows
+        pass
     try:
         while True:
             msg = json.loads(await ws.receive_text())
@@ -96,26 +158,56 @@ async def gestisci_agente(ws, utente: str, nome_pc: str) -> None:
     except Exception:
         pass
     finally:
-        if _AGENTI.get(utente) is agente:
-            _AGENTI.pop(utente, None)
+        accesi = _AGENTI.get(utente, {})
+        if accesi.get(host) is agente:
+            accesi.pop(host)
+            if not accesi:
+                _AGENTI.pop(utente, None)
         for f in agente["attese"].values():
             if not f.done():
                 f.set_result(("ERRORE: il PC si è scollegato.", "PC scollegato"))
 
 
-async def esegui(utente: str, nome: str, argomenti: dict, cartelle_scelte: list | None) -> tuple[str, str]:
-    agente = _AGENTI.get(utente)
-    if not agente:
-        return "ERRORE: nessun PC collegato.", "Nessun PC collegato"
+async def _esegui_su(agente: dict, nome: str, argomenti: dict, cartelle_scelte: list | None) -> tuple[str, str]:
     id_ = secrets.token_hex(8)
     futuro = asyncio.get_running_loop().create_future()
     agente["attese"][id_] = futuro
-    await agente["ws"].send_text(json.dumps({"id": id_, "nome": nome, "argomenti": argomenti, "cartelle": cartelle_scelte or []}))
     try:
+        await agente["ws"].send_text(json.dumps({"id": id_, "nome": nome, "argomenti": argomenti, "cartelle": cartelle_scelte or []}))
         return await asyncio.wait_for(futuro, ATTESA_MASSIMA)
     except asyncio.TimeoutError:
         agente["attese"].pop(id_, None)
         return "ERRORE: il PC non ha risposto in tempo.", "Il PC non ha risposto"
+    except Exception:
+        return "ERRORE: il PC si è scollegato.", "PC scollegato"
+
+
+async def esegui(utente: str, nome: str, argomenti: dict, cartelle_scelte: list | None) -> tuple[str, str]:
+    """`argomenti["pc"]` dice su quale computer: il suo nome, oppure "tutti"."""
+    argomenti = dict(argomenti)
+    quale = str(argomenti.pop("pc", "") or "")
+    accesi = _AGENTI.get(utente)
+    if not accesi:
+        return "ERRORE: nessun PC collegato.", "Nessun PC collegato"
+    nomi = nomi_pc(utente)
+    elenco = {nomi.get(h, h): a for h, a in accesi.items()}
+    if _chiave(quale) in ("tutti", "tutte"):
+        esiti = await asyncio.gather(*(_esegui_su(a, nome, argomenti, cartelle_scelte) for a in elenco.values()))
+        testo = "\n".join(f"{n}: {t}" for n, (t, _) in zip(elenco, esiti))
+        if all(t.startswith("ERRORE") for t, _ in esiti):
+            testo = "ERRORE: " + testo
+        return testo, "; ".join(f"{n}: {r}" for n, (_, r) in zip(elenco, esiti))
+    if quale:
+        scelto = next((n for n in elenco if _chiave(n) == _chiave(quale)), None)
+        if not scelto:
+            return (f"ERRORE: «{quale}» non è tra i computer accesi ({', '.join(elenco)}).", f"{quale} non è acceso")
+    elif len(elenco) == 1:
+        scelto = next(iter(elenco))
+    else:
+        return (f"ERRORE: ci sono più computer accesi ({', '.join(elenco)}): chiedi all'utente su quale, oppure usa pc=\"tutti\".",
+                "Su quale computer?")
+    testo, riga = await _esegui_su(elenco[scelto], nome, argomenti, cartelle_scelte)
+    return testo, (f"{scelto}: {riga}" if len(elenco) > 1 else riga)
 
 
 # ------------------------------------------------------------------ lato PC
@@ -212,6 +304,55 @@ async def collega_in_automatico(server: str, utente: str, password: str) -> None
     except Exception:  # noqa: BLE001 - senza avvio automatico si collega lo stesso ora
         pass
     avvia_agente()
+
+
+def installatore(server: str, utente: str, codice: str) -> str:
+    """File .bat: scarica Jack, prepara Python e collega il computer all'account. Chiede conferma:
+    chi lo apre deve sapere che da quel momento Jack puo' comandare quel computer."""
+    pulito = "".join(c for c in utente if c.isalnum() or c in " ._-")
+    righe = f"""@echo off
+chcp 65001 >nul
+title Collega questo PC a Jack
+echo.
+echo  Questo collega il computer all'account Jack "{pulito}".
+echo  Da quel momento Jack puo' comandarlo: file, programmi, schermo.
+echo  Fallo solo se il computer e' tuo.
+echo.
+choice /c SN /m "Continuare"
+if errorlevel 2 exit /b
+set "DIR=%LOCALAPPDATA%\\Jack"
+set "PY="
+where py >nul 2>nul && set "PY=py -3"
+if not defined PY where python >nul 2>nul && set "PY=python"
+if not defined PY (
+  echo Installo Python, ci vuole qualche minuto...
+  winget install -e --id Python.Python.3.12 --scope user --silent --accept-source-agreements --accept-package-agreements
+  set PY="%LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe"
+)
+echo Scarico Jack...
+if not exist "%DIR%" mkdir "%DIR%"
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $z=Join-Path $env:TEMP 'jack.zip'; Invoke-WebRequest '{REPO_ZIP}' -OutFile $z -UseBasicParsing; $t=Join-Path $env:TEMP 'jack-nuovo'; if(Test-Path $t){{Remove-Item $t -Recurse -Force}}; Expand-Archive $z $t; Copy-Item (Join-Path $t 'jack-ai-main\\*') '%DIR%' -Recurse -Force"
+if errorlevel 1 goto errore
+cd /d "%DIR%"
+if not exist ".venv\\Scripts\\python.exe" %PY% -m venv .venv
+echo Preparo i componenti...
+.venv\\Scripts\\python.exe -m pip install --quiet --disable-pip-version-check -r requirements.txt
+if errorlevel 1 goto errore
+.venv\\Scripts\\python.exe -m app.collega_pc "{server}" "{codice}" "{pulito}"
+if errorlevel 1 goto errore
+echo.
+echo  Fatto: il computer e' collegato e si ricollega da solo a ogni accensione.
+pause
+exit /b
+:errore
+echo.
+echo  Qualcosa non ha funzionato: controlla Internet e riapri questo file.
+pause
+"""
+    return righe.replace("\n", "\r\n")
+
+
+REPO_ZIP = "https://github.com/lorenzocruciani53-design/jack-ai/archive/refs/heads/main.zip"
 
 
 def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[str, str]:

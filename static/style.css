@@ -1923,54 +1923,23 @@ html[data-animazioni="off"] .imp-foglio-pannello { animation: none; }
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font: inherit;
   border: 1px solid var(--bordo); background: var(--bg-card); color: var(--testo); cursor: pointer;
 }
-.voce-sfera {
-  position: relative; width: min(58vw, 260px); aspect-ratio: 1; border: none; background: none; cursor: pointer; padding: 0;
-  margin-top: 6vh;
-}
-.voce-nucleo, .voce-anello { position: absolute; inset: 0; border-radius: 50%; }
-.voce-nucleo {
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, color-mix(in srgb, var(--accento) 55%, #9b6dff) 38%, color-mix(in srgb, var(--accento) 85%, #000) 100%);
-  box-shadow: 0 20px 60px color-mix(in srgb, var(--accento) 45%, transparent);
-  transform: scale(calc(0.86 + var(--livello) * 0.22)); transition: transform 90ms linear;
-}
-.voce-anello { border: 2px solid color-mix(in srgb, var(--accento) 50%, transparent); opacity: 0; }
-.voce-schermo[data-stato="ascolto"] .voce-anello { animation: voce-onda 1.8s ease-out infinite; }
-.voce-schermo[data-stato="pensa"] .voce-nucleo { animation: voce-pensa 1.4s ease-in-out infinite; }
-.voce-schermo[data-stato="parla"] .voce-nucleo { animation: voce-parla 0.9s ease-in-out infinite alternate; }
-.voce-schermo[data-stato="pausa"] .voce-nucleo { filter: grayscale(0.6); opacity: 0.75; }
-@keyframes voce-onda { from { transform: scale(0.9); opacity: 0.8; } to { transform: scale(1.35); opacity: 0; } }
-@keyframes voce-pensa { 0%, 100% { transform: scale(0.84) rotate(0); } 50% { transform: scale(0.9) rotate(8deg); } }
-@keyframes voce-parla { from { transform: scale(0.88); } to { transform: scale(1.02); } }
-.voce-schermo.statica .voce-nucleo, .voce-schermo.statica .voce-anello { animation: none !important; transition: none; }
+.voce-sfera { display: flex; align-items: center; justify-content: center; gap: 14px; width: 260px; height: 170px; flex-shrink: 0; border: none; background: none; cursor: pointer; }
+.voce-sfera i { width: 30px; height: 30px; border-radius: 999px; background: var(--testo); transition: height 90ms linear, opacity 200ms ease; }
+.voce-schermo[data-stato="ascolto"] .voce-sfera i { height: calc(30px + var(--livello, 0) * 80px); }
+.voce-schermo[data-stato="ascolto"] .voce-sfera i:nth-child(2), .voce-schermo[data-stato="ascolto"] .voce-sfera i:nth-child(3) { height: calc(30px + var(--livello, 0) * 130px); }
+.voce-schermo[data-stato="pensa"] .voce-sfera i { width: 18px; height: 18px; animation: voce-salta 1s ease-in-out infinite; }
+.voce-schermo[data-stato="parla"] .voce-sfera i { animation: voce-onda 1s ease-in-out infinite; }
+.voce-sfera i:nth-child(2) { animation-delay: 0.14s !important; }
+.voce-sfera i:nth-child(3) { animation-delay: 0.28s !important; }
+.voce-sfera i:nth-child(4) { animation-delay: 0.42s !important; }
+.voce-schermo[data-stato="pausa"] .voce-sfera i { width: 14px; height: 14px; opacity: 0.4; }
+@keyframes voce-onda { 0%, 100% { height: 30px; } 50% { height: 100px; } }
+@keyframes voce-salta { 0%, 100% { transform: translateY(8px); opacity: 0.4; } 50% { transform: translateY(-10px); opacity: 1; } }
 .voce-stato { font-size: 1.15em; font-weight: 600; margin: 26px 0 4px; text-align: center; }
 .voce-sottotitolo { color: var(--muto); text-align: center; max-width: 560px; min-height: 3em; margin: 0; line-height: 1.45; }
 .voce-basso { display: flex; gap: 26px; flex-shrink: 0; }
 .voce-sottotitolo:empty { display: none; }
 /* Dialogo dal vivo: quello che dici (destra) e quello che Jack scrive (sinistra). */
-.voce-dialogo {
-  width: min(100%, 620px); flex: 0 1 auto; min-height: 0; overflow-y: auto; display: none;
-  flex-direction: column; gap: 10px; padding: 6px 2px 14px; overscroll-behavior: contain;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
-}
-.voce-schermo.con-dialogo .voce-dialogo { display: flex; flex: 1 1 auto; }
-.voce-schermo.con-dialogo { justify-content: flex-start; gap: 10px; }
-.voce-schermo.con-dialogo .voce-sfera { width: min(30vw, 120px); margin-top: 2vh; flex-shrink: 0; transition: width 0.25s ease; }
-.voce-schermo.con-dialogo .voce-stato { margin: 6px 0 0; font-size: 1em; }
-.voce-bolla {
-  max-width: 88%; padding: 10px 14px; border-radius: 18px; line-height: 1.45; white-space: pre-wrap;
-  overflow-wrap: anywhere; font-size: 1em; animation: menu-msg-entra 0.16s ease-out;
-}
-.voce-bolla.tu { align-self: flex-end; background: var(--bolla-utente); border-bottom-right-radius: 6px; }
-.voce-bolla.jack { align-self: flex-start; background: var(--bg-card); border: 1px solid var(--bordo); border-bottom-left-radius: 6px; }
-.voce-bolla.parziale { opacity: 0.7; }
-.voce-bolla.attesa { color: var(--muto); font-style: italic; }
-.voce-bolla.jack.attesa:empty { min-width: 54px; min-height: 22px; position: relative; }
-.voce-bolla.jack.attesa:empty::after {
-  content: ""; position: absolute; left: 16px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
-  background: var(--muto); box-shadow: 12px 0 0 var(--muto), 24px 0 0 var(--muto); animation: voce-attesa 1.2s ease-in-out infinite;
-}
-@keyframes voce-attesa { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 .voce-tasto {
   width: 62px; height: 62px; border-radius: 50%; border: 1px solid var(--bordo); background: var(--bg-card); color: var(--testo);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
@@ -2311,31 +2280,33 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
   transform: scaleY(0.12); transition: transform 90ms linear;
 }
 .barra-dettatura {
-  display: flex; align-items: center; gap: 10px; width: min(var(--larghezza-chat, 720px), calc(100% - 24px));
-  margin: 0 auto 8px; padding: 6px; border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card);
+  display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: var(--larghezza-chat, 720px); box-sizing: border-box;
+  margin: 0 auto; padding: 12px 10px 8px; border: 1px solid var(--bordo); border-radius: 26px; background: var(--bg-card);
 }
 .barra-dettatura[hidden] { display: none; }
+.dettatura-testo { max-height: 7.5em; overflow-y: auto; padding: 0 8px; line-height: 1.5; white-space: pre-wrap; }
+.dettatura-testo:empty::before { content: "Parla pure…"; color: var(--muto); }
+.dettatura-riga { display: flex; align-items: center; gap: 10px; }
 .barra-dettatura button { width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 50%; font-size: 17px; cursor: pointer; }
 .dettatura-no { background: color-mix(in srgb, var(--muto) 16%, transparent); color: var(--testo); }
 .dettatura-ok { background: var(--accento); color: var(--accento-testo); }
-.voce-schermo .onde { flex: 0 0 36px; width: min(280px, 80vw); margin: 8px auto 0; }
-.voce-schermo:not([data-stato="ascolto"]) .onde { visibility: hidden; }
+form.in-dettatura { display: none !important; }
 
 /* Invito a Jack Code */
 .markdown a.invito-code {
-  position: relative; display: flex; align-items: center; gap: 12px; max-width: 420px; margin: 6px 0; padding: 12px 14px; overflow: hidden;
-  border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); color: var(--testo); text-decoration: none;
-  white-space: normal; transition: border-color 150ms ease, transform 100ms ease;
+  position: relative; display: block; max-width: 380px; margin: 10px 0 4px; font-family: var(--font-corpo); padding: 16px; overflow: hidden;
+  border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); color: var(--testo); text-decoration: none;
+  white-space: normal; transition: border-color 150ms ease;
 }
 .markdown a.invito-code:hover { border-color: var(--accento); }
-.markdown a.invito-code:active { transform: scale(0.98); }
+.invito-testa { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .invito-icona {
-  display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px;
+  display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px;
   font: 700 14px ui-monospace, "Cascadia Code", Consolas, monospace; color: #fff; background: linear-gradient(135deg, var(--accento), #9b72cb);
 }
-.invito-testo { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
-.invito-testo small { color: var(--muto); font-size: 0.82em; }
-.invito-freccia { font-size: 1.5em; color: var(--muto); }
+.invito-testo { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.invito-testo small { color: var(--muto); }
+.invito-apri { display: block; padding: 10px; border-radius: 10px; text-align: center; font-weight: 600; background: var(--accento); color: var(--accento-testo); }
 .invito-code.in-partenza::after {
   content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accento);
   transform-origin: left; animation: invito-conto var(--attesa) linear forwards;
@@ -2372,3 +2343,8 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 .imp-barra { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
 .imp-barra-piena { width: 100%; max-width: 34px; min-height: 3px; border-radius: 6px 6px 0 0; background: var(--accento); }
 .imp-barra-giorno { font-size: 0.72em; color: var(--muto); }
+
+.imp-computer { gap: 12px; }
+.imp-computer .imp-input { padding: 6px 10px; font-weight: 600; }
+.imp-pallino { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: var(--muto); opacity: 0.5; }
+.imp-pallino.acceso { background: #3ecf8e; opacity: 1; }

@@ -846,6 +846,42 @@ def api_pc_collegamento(request: Request):
     }
 
 
+@app.patch("/api/pc/computer/{host}")
+async def api_pc_rinomina(host: str, request: Request):
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    try:
+        await run_in_threadpool(collegamento_pc.rinomina, user, host, str((await _corpo_json(request)).get("nome") or ""))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"computer": collegamento_pc.computer(user)}
+
+
+@app.delete("/api/pc/computer/{host}")
+def api_pc_dimentica(host: str, request: Request):
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "non autorizzato"}, status_code=403)
+    collegamento_pc.dimentica(user, host)
+    return {"computer": collegamento_pc.computer(user)}
+
+
+@app.get("/api/pc/installa")
+def api_pc_installa(request: Request):
+    """Il programmino che collega un computer Windows nuovo con un doppio clic."""
+    user = _require_sviluppatore(request)
+    if not user:
+        return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
+    server = str(request.base_url).rstrip("/") if config.SITE_URL.endswith(".local") else config.SITE_URL.rstrip("/")
+    try:
+        testo = collegamento_pc.installatore(server, user, collegamento_pc.nuovo_codice(user))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return Response(testo, media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="Collega-questo-PC.bat"', "Cache-Control": "no-store"})
+
+
 @app.post("/api/pc/accedi-agente")
 async def api_pc_accedi_agente(request: Request):
     """Il PC entra con l'account Jack (nome e password scritti dall'utente sul PC, una volta)

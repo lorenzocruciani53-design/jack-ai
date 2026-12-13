@@ -1053,7 +1053,13 @@ def _nome_file(percorso) -> str:
     return _corto(re.split(r"[\\/]", str(percorso or "").rstrip("\\/"))[-1], 60)
 
 
-def descrivi_azione(nome: str, a: dict) -> str:
+def descrivi_azione(nome: str, argomenti: dict) -> str:
+    quale = str((argomenti or {}).get("pc") or "")
+    dove = " (su tutti i PC)" if quale.lower() in ("tutti", "tutte") else f" (su {quale})" if quale else ""
+    return _descrivi_azione(nome, argomenti) + dove
+
+
+def _descrivi_azione(nome: str, a: dict) -> str:
     """Una frase che capisce anche chi non programma. Inizia sempre con un verbo all'infinito
     (serve anche per i passi dal vivo). I dettagli tecnici stanno in dettagli_azione()."""
     if nome == "pc_apri_url":

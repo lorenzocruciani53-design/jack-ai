@@ -687,21 +687,12 @@
 
   // Un solo lettore: toccando un'altra voce la prova precedente si ferma.
   let lettoreProva = null;
-  async function prova(voce, bottone) {
+  async function prova(voce) {
     lettoreProva = lettoreProva || new Audio();
     lettoreProva.pause();
-    bottone.disabled = true;
-    try {
-      const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ testo: "Ciao, sono Jack. Ti piace questa voce?", voce }) });
-      if (!r.ok) throw new Error();
-      lettoreProva.src = URL.createObjectURL(await r.blob());
-      await lettoreProva.play();
-    } catch {
-      avviso("La prova della voce non è disponibile adesso: riprova tra poco.");
-    } finally {
-      bottone.disabled = false;
-    }
+    // File gia' pronti: la voce si sente subito.
+    lettoreProva.src = `/static/voci/${voce}.mp3`;
+    try { await lettoreProva.play(); } catch { /* toccata un'altra voce nel frattempo */ }
   }
 
   function elencoVoci(d) {
@@ -710,10 +701,10 @@
       const scegli = h("button", { type: "button", class: "imp-voce-scegli", role: "radio" },
         h("span", { class: "imp-riga-titolo" }, v.nome), h("span", { class: "imp-riga-descr" }, v.descr));
       const riga = h("div", { class: "imp-riga imp-voce-riga", dataset: { voce: v.id } }, ascolta, scegli, h("span", { class: "imp-voce-spunta", html: IC.spunta }));
-      ascolta.addEventListener("click", () => prova(v.id, ascolta));
+      ascolta.addEventListener("click", () => prova(v.id));
       scegli.addEventListener("click", async () => {
         segna(v.id);
-        prova(v.id, ascolta);
+        prova(v.id);
         if ((await preferenze.salva({ voce: v.id })) === false) segna(d.voce);
         else d.voce = v.id;
       });
@@ -1119,8 +1110,9 @@
       return { tel: tel.ok ? tel.dati : null, schermo: schermo.ok ? schermo.dati : null, pc: pc.ok ? pc.dati : null };
     }, (stato) => {
       const remoto = stato.pc && !stato.pc.disponibile && stato.pc.remoto;
-      if (remoto && remoto.collegato && preferenze.dati) {
-        resto.append(gruppoPcRemoto(remoto));
+      if (remoto) { // account sviluppatore, su Jack online
+        resto.append(gruppoComputer(remoto.computer || []));
+        if (remoto.collegato && preferenze.dati) resto.append(gruppoPcRemoto(remoto));
         return;
       }
       const qualcuno = [stato.tel, stato.schermo, stato.pc].some((s) => s && s.disponibile);
@@ -1188,11 +1180,46 @@
   }
 
   // Da telefono (o da un altro computer): il PC collegato al tuo account.
+  // I computer dell'account, ognuno con un nome da usare parlando con Jack.
+  function gruppoComputer(iniziali) {
+    const corpo = h("div");
+    const disegna = (elenco) => {
+      corpo.replaceChildren(...elenco.map((c) => {
+        const indirizzo = "/api/pc/computer/" + encodeURIComponent(c.host);
+        const campo = ui.campo({ valore: c.nome, max: 30, salva: async (nome) => {
+          const r = await chiama(indirizzo, { method: "PATCH", json: { nome } });
+          if (!r.ok) { avviso(r.errore); return false; }
+          segnalaSalvato();
+          return true;
+        } });
+        campo.input.setAttribute("aria-label", "Nome del computer " + c.host);
+        return h("div", { class: "imp-riga imp-computer" },
+          h("span", { class: "imp-pallino" + (c.acceso ? " acceso" : "") }),
+          h("div", { class: "imp-riga-testo" }, campo,
+            h("span", { class: "imp-riga-descr" }, `${c.host} · ${c.acceso ? "acceso" : "spento"}`)),
+          c.acceso ? null : ui.bottone("Togli", async () => {
+            const r = await chiama(indirizzo, { method: "DELETE" });
+            if (r.ok) disegna(r.dati.computer);
+          }, "testo"));
+      }));
+      if (/Windows/.test(navigator.userAgent)) {
+        corpo.append(ui.riga("Collega questo computer",
+          "Scarica il file e aprilo: fa tutto da solo, una volta sola. Non darlo a nessuno.",
+          h("a", { class: "imp-btn imp-btn-primario", href: "/api/pc/installa" }, "Scarica")));
+      } else if (!elenco.length) {
+        corpo.append(ui.riga("Nessun computer collegato", "Apri Jack dal computer che vuoi collegare e torna qui."));
+      }
+    };
+    disegna(iniziali);
+    return ui.gruppo("I tuoi computer",
+      { nota: "Il nome serve per dire a Jack dove agire: «alza il volume su PC2», «chiudi Chrome su tutti i PC»." }, corpo);
+  }
+
   function gruppoPcRemoto(remoto) {
     const d = preferenze.dati;
     const nota = h("p", { class: "imp-nota" }, NOTE_CONFERMA[d.pc_conferma] || "");
-    return ui.gruppo(`PC collegato: ${remoto.nome || "il tuo computer"}`,
-      { nota: "Jack lo usa quando glielo chiedi, in qualsiasi chat. Per scollegarlo: Jack Code → pannello PC, oppure dall'app sul PC." },
+    return ui.gruppo("Permessi sui tuoi computer",
+      { nota: "Valgono per tutti i computer. Per scollegarne uno: Jack Code → pannello PC, oppure dall'app su quel computer." },
       h("div", { class: "imp-riga imp-riga-colonna" },
         ui.testo("Quando chiedere conferma"),
         ui.segmenti([["sempre", "Chiedi sempre"], ["rischiose", "Automatico"], ["mai", "Libero"]], d.pc_conferma, async (v) => {

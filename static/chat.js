@@ -2648,6 +2648,11 @@ const barraDettatura = document.createElement("div");
 barraDettatura.className = "barra-dettatura";
 barraDettatura.hidden = true;
 const ondeDettatura = window.JackAscolto.onde(36);
+const testoDettatura = document.createElement("div");
+testoDettatura.className = "dettatura-testo";
+testoDettatura.setAttribute("aria-live", "polite");
+const rigaDettatura = document.createElement("div");
+rigaDettatura.className = "dettatura-riga";
 const bottoneDettatura = (testo, classe, etichetta) => {
   const b = document.createElement("button");
   b.type = "button";
@@ -2659,7 +2664,8 @@ const bottoneDettatura = (testo, classe, etichetta) => {
 };
 const annullaDettatura = bottoneDettatura("✕", "dettatura-no", "Annulla");
 const fineDettatura = bottoneDettatura("✓", "dettatura-ok", "Ho finito");
-barraDettatura.append(annullaDettatura, ondeDettatura.el, fineDettatura);
+rigaDettatura.append(annullaDettatura, ondeDettatura.el, fineDettatura);
+barraDettatura.append(testoDettatura, rigaDettatura);
 formEl.before(barraDettatura);
 
 function avviaDettatura() {
@@ -2667,13 +2673,18 @@ function avviaDettatura() {
   const unisci = (testo) => {
     inputEl.value = [prima, testo].filter(Boolean).join(" ");
     ridimensionaInputMessaggio();
-    inputEl.scrollTop = inputEl.scrollHeight;
+    testoDettatura.textContent = inputEl.value;
+    testoDettatura.scrollTop = testoDettatura.scrollHeight;
   };
+  testoDettatura.textContent = prima;
   const chiudi = () => {
     dettatura = null;
     barraDettatura.hidden = true;
+    formEl.classList.remove("in-dettatura");
     btnMic.classList.remove("attivo");
+    ridimensionaInputMessaggio(); // con la casella di nuovo visibile
   };
+  formEl.classList.add("in-dettatura");
   barraDettatura.hidden = false;
   btnMic.classList.add("attivo");
   window.JackAscolto.suono(true);
@@ -2708,6 +2719,7 @@ formEl.addEventListener("submit", () => {
   dettatura.annulla();
   dettatura = null;
   barraDettatura.hidden = true;
+  formEl.classList.remove("in-dettatura");
   btnMic.classList.remove("attivo");
 }, true);
 
@@ -3028,20 +3040,29 @@ function collegaMenuPermessi(iniziale) {
   disegna();
 }
 
-// Quanto Jack puo' fare sul PC senza chiedere: si cambia da qui, sopra la casella (se un PC c'e').
-async function mostraPermessiPc(pPc, pPrefs) {
+// Quanto Jack puo' fare sul PC senza chiedere: solo in Jack Code, e solo se un PC e' collegato.
+// Compare da sola appena il PC si collega.
+let permessiPronti = false;
+async function mostraPermessiPc() {
+  if (!MODO_CODE) return;
   try {
-    const [rs, rp] = await Promise.all([pPc, pPrefs]);
-    if (!rs || !rs.ok || !rp || !rp.ok) return;
-    const stato = await rs.clone().json();
-    if (!stato.disponibile && !(stato.remoto && stato.remoto.collegato)) return;
-    const prefs = (await rp.clone().json()).preferenze;
-    collegaMenuPermessi(prefs.pc_conferma || "rischiose");
-    document.getElementById("barra-permessi").hidden = false;
+    const r = await fetch("/api/pc/stato");
+    if (!r.ok) return;
+    const stato = await r.json();
+    const barra = document.getElementById("barra-permessi");
+    if (!stato.disponibile && !stato.remoto?.collegato) { barra.hidden = true; return; }
+    if (!permessiPronti) {
+      const p = await (await fetch("/api/preferenze")).json();
+      if (permessiPronti) return;
+      permessiPronti = true;
+      collegaMenuPermessi(p.preferenze.pc_conferma || "rischiose");
+    }
+    barra.hidden = false;
   } catch {
-    /* senza PC o senza rete il selettore resta nascosto */
+    /* senza rete si riprova al prossimo giro */
   }
 }
+if (MODO_CODE) setInterval(() => { if (!document.hidden) mostraPermessiPc(); }, 15000);
 
 (async function avvio() {
   // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece

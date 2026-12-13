@@ -16,16 +16,16 @@ from . import attachments, config
 
 # Voci tra cui scegliere: le italiane + alcune "multilingue" che parlano bene anche italiano.
 VOCI = [
-    {"id": "it-IT-IsabellaNeural", "nome": "Donna calda", "descr": "Italiana, naturale"},
-    {"id": "it-IT-ElsaNeural", "nome": "Donna tranquilla", "descr": "Italiana, chiara"},
-    {"id": "en-US-AvaMultilingualNeural", "nome": "Donna morbida", "descr": "Con un leggero accento"},
-    {"id": "en-US-EmmaMultilingualNeural", "nome": "Donna allegra", "descr": "Con un leggero accento"},
-    {"id": "pt-BR-ThalitaMultilingualNeural", "nome": "Donna squillante", "descr": "Con un leggero accento"},
-    {"id": "it-IT-DiegoNeural", "nome": "Uomo deciso", "descr": "Italiano, chiaro"},
-    {"id": "it-IT-GiuseppeMultilingualNeural", "nome": "Uomo espressivo", "descr": "Italiano, vivace"},
-    {"id": "en-US-AndrewMultilingualNeural", "nome": "Uomo rilassato", "descr": "Con un leggero accento"},
-    {"id": "en-US-BrianMultilingualNeural", "nome": "Uomo amichevole", "descr": "Con un leggero accento"},
-    {"id": "en-AU-WilliamMultilingualNeural", "nome": "Uomo profondo", "descr": "Con un leggero accento"},
+    {"id": "it-IT-IsabellaNeural", "nome": "Giulia", "descr": "Italiana, calda"},
+    {"id": "it-IT-ElsaNeural", "nome": "Sara", "descr": "Italiana, tranquilla"},
+    {"id": "en-US-AvaMultilingualNeural", "nome": "Chiara", "descr": "Morbida, leggero accento"},
+    {"id": "en-US-EmmaMultilingualNeural", "nome": "Martina", "descr": "Allegra, leggero accento"},
+    {"id": "pt-BR-ThalitaMultilingualNeural", "nome": "Sofia", "descr": "Vivace, leggero accento"},
+    {"id": "it-IT-DiegoNeural", "nome": "Marco", "descr": "Italiano, deciso"},
+    {"id": "it-IT-GiuseppeMultilingualNeural", "nome": "Luca", "descr": "Italiano, espressivo"},
+    {"id": "en-US-AndrewMultilingualNeural", "nome": "Matteo", "descr": "Rilassato, leggero accento"},
+    {"id": "en-US-BrianMultilingualNeural", "nome": "Davide", "descr": "Amichevole, leggero accento"},
+    {"id": "en-AU-WilliamMultilingualNeural", "nome": "Andrea", "descr": "Profondo, leggero accento"},
 ]
 VOCI_VALIDE = {v["id"] for v in VOCI}
 VOCE_PREDEFINITA = "it-IT-IsabellaNeural"

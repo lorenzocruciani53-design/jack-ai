@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import copy
 import json
 import re
 from pathlib import Path
@@ -610,10 +611,10 @@ PROMPT_VERSO_CODE = """
 
 JACK CODE: esiste una sezione apposta per programmare e fare lavoro tecnico (scrivere o correggere
 programmi, debug, lavorare sui file o sul PC dell'utente, sicurezza informatica).
-Codice piccolo (una funzione, un esempio, un errore da correggere): scrivilo subito qui, completo,
-senza rimandare. Lavori veri (piu' file, un'app, un progetto, azioni sul PC): rispondi in una o due
-frasi e scrivi su una riga a parte esattamente questo link: [→ Continua in Jack Code](/code)
-(toccandolo, l'ultima richiesta dell'utente viene ripresa li' da sola).
+In questa chat NON creare programmi, funzioni, script, siti o app: nemmeno piccoli. Rispondi in una
+frase e scrivi su una riga a parte esattamente questo link: [→ Continua in Jack Code](/code)
+(toccandolo, l'ultima richiesta dell'utente viene ripresa li' da sola). Lo stesso per i lavori sul PC
+che richiedono di scrivere codice. Spiegare o correggere del codice che l'utente ha incollato puoi farlo qui.
 Per domande teoriche veloci di informatica puoi rispondere normalmente."""
 
 NOVITA_E_LIMITI = """
@@ -635,6 +636,10 @@ In chat, sempre:
 Impostazioni (menu in basso a sinistra):
 - Profilo: nome e soprannome ricavati dall'account (correggibili), foto, email di recupero
   obbligatoria, password, PIN;
+- Dispositivi, «I tuoi computer» (sviluppatori, su Jack online): piu' PC, ognuno con un nome
+  (PC1, PC2... o quello scelto); si puo' dire «su PC2» o «su tutti i PC». Un computer nuovo si
+  collega scaricando e aprendo una volta il file «Collega-questo-PC»;
+- i permessi (Chiedi sempre, Automatico, Libero) stanno sopra la casella solo in Jack Code;
 - Aspetto: temi chiari e scuri chiamati col loro colore, quattro grandezze del testo, caratteri,
   «Colori su misura»; Personalizzazione: istruzioni, stile, voce (dieci, con ▶ per provarle) e velocita';
 - Notifiche: risposte e promemoria, con notifica di prova; nell'app del telefono serve la versione
@@ -650,7 +655,8 @@ L'app:
   riquadro aperto (nell'app Android serve la versione reinstallata);
 - toccando un proprio messaggio si puo' modificarlo, rimandarlo o copiarlo;
 - il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;
-- dopo un aggiornamento un giro guidato «Novita'» mostra i punti nuovi.
+- dopo un aggiornamento un giro guidato «Novita'» mostra i punti nuovi;
+- programmi, funzioni, script e siti si creano solo in Jack Code: in chat compare il riquadro.
 
 Sul computer (solo account sviluppatore, con il PC acceso e collegato; va anche dal telefono):
 - lavorare sui file di tutto il computer, anche Word, Excel e PDF; copiare, spostare,
@@ -660,7 +666,7 @@ Sul computer (solo account sviluppatore, con il PC acceso e collegato; va anche 
 - spegnere, riavviare, sospendere, bloccare; comandi da amministratore se accettano la
   richiesta di Windows sul PC; lavori lunghi;
 - usare password e chiavi copiandole con dei segnaposto, senza poterle leggere;
-- tre modi scelti sopra la casella: Chiedi sempre, Automatico (chiede solo per le cose
+- tre modi scelti sopra la casella in Jack Code: Chiedi sempre, Automatico (chiede solo per le cose
   delicate), Libero; spegnimento e amministratore chiedono sempre;
 - Jack Code (pagina /code) e' la modalita' per programmare: dopo aver modificato del codice
   ti ricontrolli, dici per primi errori e problemi trovati e chiedi prima di cambiare cio'
@@ -679,12 +685,14 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
+- conversazione a voce solo con puntini animati; voci con nomi veri (Giulia, Sara, Marco, Luca...);
+- dettatura al posto della casella, in basso;
+- piu' computer collegati, con un nome ciascuno;
 - voce rifatta: ti sente anche se parli subito; dettatura con le parole dal vivo, suono e onde;
 - «Continua in Jack Code» e' un riquadro che ti ci porta da solo (si puo' restare con «Resta qui»);
 - Impostazioni risistemate: nome automatico, email obbligatoria, temi e voci con nomi chiari,
   notifiche anche sul telefono, ore di utilizzo, dispositivi da scollegare;
-- «Continua in Jack Code» porta di la' la richiesta, che parte da sola; il codice piccolo lo
-  scrivi subito in chat;
+- «Continua in Jack Code» porta di la' la richiesta, che parte da sola;
 - promemoria: ora italiana, e con le notifiche spente compare un avviso dentro Jack;
 - si possono allegare CSV e file di codice;
 - riquadri del codice colorati, con le righe lunghe che vanno a capo;
@@ -1424,6 +1432,9 @@ async def chat_completion(
             "di collegare il PC dal pannello PC in alto a destra."
         )
 
+    if not modalita_code and not vocale and chiede_di_creare_codice(user_message):
+        return {"reply": RISPOSTA_VAI_A_CODE, "azione_in_sospeso": None}
+
     if pc_attivo:
         rapido = await _comando_rapido(user_message, username, prefs, pc_remoto)
         if rapido:
@@ -1444,7 +1455,18 @@ async def chat_completion(
         prompt_sistema += pc.SYSTEM_PROMPT_PC
         if cartella_jack_sbloccata:
             prompt_sistema += pc.PROMPT_CARTELLA_JACK_SBLOCCATA
-        tools_base = tools_base + pc.TOOLS_PC
+        strumenti_pc = pc.TOOLS_PC
+        accesi = [c["nome"] for c in collegamento_pc.computer(username) if c["acceso"]] if pc_remoto else []
+        if len(accesi) > 1:
+            strumenti_pc = _con_scelta_pc(strumenti_pc)
+            prompt_sistema += (
+                f"\n\nSono accesi {len(accesi)} computer dell'utente: {', '.join(accesi)}. In ogni strumento pc_ "
+                "metti in «pc» il nome di quello giusto, oppure «tutti» se vuole la stessa cosa su tutti. Per cose "
+                "diverse su computer diversi fai una chiamata per ciascuno. Se non dice quale, chiediglielo."
+            )
+        elif accesi:
+            prompt_sistema += f"\n\nIl computer collegato si chiama {accesi[0]}."
+        tools_base = tools_base + strumenti_pc
     tools = _strumenti_attivi(tools_base, prefs)
     messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
     stato = {
@@ -1573,10 +1595,18 @@ def _commento(stato: dict, msg: dict) -> None:
 
 async def _comando_rapido(user_message: str, username: str, prefs: dict, pc_remoto: bool) -> dict | None:
     """Ordine semplice sul PC: eseguito subito, senza interpellare il modello."""
+    quale = ""
+    if pc_remoto:
+        nomi = [c["nome"] for c in collegamento_pc.computer(username) if c["acceso"]]
+        user_message, quale = _estrai_pc(user_message, nomi)
+        if len(nomi) > 1 and not quale:
+            return None  # quale computer? lo chiede il modello
     trovato = comandi_rapidi.riconosci(user_message)
     if not trovato or prefs.get("pc_conferma") == "sempre":
         return None
     nome, argomenti = trovato
+    if quale:
+        argomenti = {**argomenti, "pc": quale}
     stato = {"passi": []}
     _passo(stato, _etichetta_passo(nome, argomenti))
     if pc_remoto:
@@ -1589,6 +1619,49 @@ async def _comando_rapido(user_message: str, username: str, prefs: dict, pc_remo
         "reply": f"Fatto: {testo[0].lower()}{testo[1:]}" if riuscito else testo.removeprefix("ERRORE: "),
         "azione_in_sospeso": None, "azioni_pc": [riga], "passi": stato["passi"], "fonti": [],
     }
+
+
+def _con_scelta_pc(strumenti: list[dict]) -> list[dict]:
+    """Gli strumenti del PC con in piu' la scelta del computer."""
+    nuovi = copy.deepcopy(strumenti)
+    for s in nuovi:
+        parametri = s["function"].setdefault("parameters", {"type": "object", "properties": {}})
+        parametri.setdefault("properties", {})["pc"] = {
+            "type": "string", "description": "Nome del computer su cui agire, oppure \"tutti\".",
+        }
+    return nuovi
+
+
+def _estrai_pc(messaggio: str, nomi: list[str]) -> tuple[str, str]:
+    """Toglie "sul PC1" / "su tutti i computer" dal messaggio: (resto, computer)."""
+    alternative = [r"tutti(?:\s+quanti)?\s+i\s+(?:pc|computer)"] + [
+        r"\s*".join(map(re.escape, re.findall(r"\d+|[^\d\s]+", n))) for n in sorted(nomi, key=len, reverse=True)]
+    m = re.search(rf"\s*\b(?:(?:su|sul|sullo|sulla|nel|nello|al|allo|in)\s+)?({'|'.join(alternative)})(?!\w)", messaggio, re.IGNORECASE)
+    if not m:
+        return messaggio, ""
+    quale = "tutti" if m.group(1).lower().startswith("tutti") else m.group(1)
+    return (messaggio[:m.start()] + messaggio[m.end():]).strip(), quale
+
+
+# Richiesta di creare del codice: in chat non si scrive, si passa a Jack Code (senza modello:
+# risposta immediata e sempre uguale).
+_VERBO_CREA = (r"(?:crea(?:mi)?|crei|scrivi(?:mi)?|fa(?:i|mmi)|genera(?:mi)?|programma(?:mi)?|realizza(?:mi)?|"
+               r"sviluppa(?:mi)?|costruisci(?:mi)?|(?:puoi|potresti|riesci a|devi|vorrei che tu)\s+(?:mi\s+)?"
+               r"(?:creare|scrivere|fare|generare|programmare|realizzare|sviluppare)(?:mi)?|(?:vorrei|voglio|mi serve))")
+_RE_CREA_CODICE = re.compile(
+    rf"\b{_VERBO_CREA}\s+(?:mi\s+)?(?:(?:uno|una?|un'|il|la|lo)\s*)?(?:(?:piccol[oa]|semplice|nuov[oa]|bel(?:la)?)\s+)?"
+    r"(?:funzione|script|codice|sito|pagina\s+(?:web|html)|app|applicazione|bot|videogioco|programmino|"
+    r"programma(?!\s+(?:di|per)\s+(?:allenamento|studio|lavoro|viaggio|la\s+(?:settimana|palestra)))|"
+    r"(?:classe|algoritmo|gioco)\s+(?:in|di\s+snake|html|python))\b"
+    rf"|\b{_VERBO_CREA}\b[^.?!\n]{{0,60}}\b(?:in|con)\s+(?:python|javascript|java|html|c\+\+|c#|php)(?![\w+#])",
+    re.IGNORECASE,
+)
+RISPOSTA_VAI_A_CODE = ("Qui in chat non creo programmi: lo facciamo in Jack Code, la tua richiesta viene con te."
+                       "\n\n[→ Continua in Jack Code](/code)")
+
+
+def chiede_di_creare_codice(messaggio: str) -> bool:
+    return bool(_RE_CREA_CODICE.search(messaggio or ""))
 
 
 async def _prosegui(stato: dict) -> dict:
