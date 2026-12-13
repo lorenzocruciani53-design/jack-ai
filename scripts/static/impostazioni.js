@@ -768,35 +768,70 @@
   }
 
   // ---------------------------------------------------------------- Notifiche
-  const CH_NOTIFICHE = "jack_notifiche";
-  const notificheDisponibili = () => "Notification" in window;
+  const LINK_APK = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/app-debug.apk";
 
   function sezioneNotifiche(el, viva) {
-    const descrRisposta = () => !notificheDisponibili()
-      ? "Questo browser non supporta le notifiche."
-      : Notification.permission === "denied"
-        ? "Bloccate per questo sito: riattivale dalle impostazioni del browser."
-        : "Se stai guardando un'altra scheda o app, ti avvisa quando la risposta è pronta.";
-    const attiveRisposta = () => localStorage.getItem(CH_NOTIFICHE) === "1" && notificheDisponibili() && Notification.permission === "granted";
-    const risposta = ui.interruttore("Quando Jack risponde", descrRisposta(), attiveRisposta(), async (v) => {
-      if (!v) { localStorage.setItem(CH_NOTIFICHE, "0"); segnalaSalvato(); return true; }
-      if (!notificheDisponibili()) return false;
-      const permesso = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-      localStorage.setItem(CH_NOTIFICHE, permesso === "granted" ? "1" : "0");
-      if (permesso !== "granted") { avviso("Permesso negato: puoi cambiarlo dalle impostazioni del browser."); return false; }
-      segnalaSalvato();
-      return true;
-    });
-    if (!notificheDisponibili() || Notification.permission === "denied") risposta.querySelector("input").disabled = true;
+    const A = window.JackAvvisi;
+    const gruppo = h("div");
+    el.append(gruppo);
+    const disegna = async () => {
+      const stato = await A.stato();
+      if (!viva()) return;
+      gruppo.replaceChildren();
+      if (stato === "vecchia") {
+        gruppo.append(ui.gruppo("Avvisi", ui.riga("Aggiorna l'app per avere le notifiche",
+          "Disinstalla Jack dal telefono, poi scarica e installa la versione nuova.",
+          h("a", { class: "imp-btn imp-btn-primario", href: LINK_APK }, "Scarica"))));
+        return;
+      }
+      if (stato === "no") {
+        gruppo.append(ui.gruppo("Avvisi", ui.riga("Questo browser non supporta le notifiche", "Usa Chrome, Edge o l'app di Jack sul telefono.")));
+        return;
+      }
+      if (stato === "bloccate") {
+        gruppo.append(ui.gruppo("Avvisi", ui.riga("Le notifiche sono bloccate", A.nellApp()
+          ? "Sul telefono apri Impostazioni › App › Jack › Notifiche e accendile, poi torna qui."
+          : "Clicca il lucchetto accanto all'indirizzo in alto, metti Notifiche su Consenti e ricarica la pagina.",
+          ui.bottone("Ho fatto", disegna))));
+        return;
+      }
+      // Chiede il permesso la prima volta che si accende un avviso.
+      const permesso = async () => {
+        const ok = await A.chiedi();
+        if (!ok) { avviso("Permesso negato."); setTimeout(disegna, 0); }
+        return ok;
+      };
+      const risposte = ui.interruttore("Quando Jack risponde", "Ti avvisa se intanto sei in un'altra app o scheda.",
+        stato === "si" && localStorage.getItem(A.CH_RISPOSTE) === "1", async (v) => {
+          if (v && !(await permesso())) return false;
+          localStorage.setItem(A.CH_RISPOSTE, v ? "1" : "0");
+          segnalaSalvato();
+          return true;
+        });
+      const promemoria = h("div");
+      gruppo.append(ui.gruppo("Avvisi", risposte, promemoria));
+      gruppo.append(h("div", { class: "imp-fondo" }, ui.bottone("Mandami una notifica di prova", async () => {
+        if (!(await permesso())) return;
+        if (!(await A.mostra("Jack", "Le notifiche funzionano."))) avviso("La notifica non è partita.");
+        disegna();
+      })));
+      const spiega = "Quando chiedi a Jack di ricordarti qualcosa, ti arriva una notifica anche a Jack chiuso.";
 
-    const promemoria = h("div");
-    el.append(ui.gruppo("Avvisi", risposta, promemoria));
-
-    if (!("serviceWorker" in navigator && "PushManager" in window)) {
-      promemoria.append(ui.riga("Promemoria", "Questo browser non supporta le notifiche dei promemoria."));
-      return;
-    }
-    leggi("/api/push/stato").then(async (r) => {
+      if (A.nellApp()) {
+        promemoria.append(ui.interruttore("Promemoria", spiega, stato === "si" && localStorage.getItem(A.CH_PROMEMORIA) === "1", async (v) => {
+          if (v && !(await permesso())) return false;
+          localStorage.setItem(A.CH_PROMEMORIA, v ? "1" : "0");
+          await A.programma();
+          segnalaSalvato();
+          return true;
+        }));
+        return;
+      }
+      if (!("serviceWorker" in navigator && "PushManager" in window)) {
+        promemoria.append(ui.riga("Promemoria", "Questo browser non supporta le notifiche dei promemoria."));
+        return;
+      }
+      const r = await leggi("/api/push/stato");
       if (!viva()) return;
       if (!r.ok || !r.dati.disponibile) {
         promemoria.append(ui.riga("Promemoria", "Non ancora disponibili su questo server."));
@@ -805,12 +840,12 @@
       let iscritto = false;
       try {
         const reg = await navigator.serviceWorker.ready;
-        iscritto = !!(await reg.pushManager.getSubscription()) && Notification.permission === "granted";
+        iscritto = !!(await reg.pushManager.getSubscription()) && stato === "si";
       } catch { /* resta spento */ }
       if (!viva()) return;
-      promemoria.append(ui.interruttore("Promemoria", "Quando chiedi a Jack di ricordarti qualcosa, ti arriva una notifica su questo dispositivo anche a Jack chiuso.",
-        iscritto, (v) => (v ? attivaPush(r.dati.chiave_pubblica) : disattivaPush())));
-    });
+      promemoria.append(ui.interruttore("Promemoria", spiega, iscritto, (v) => (v ? attivaPush(r.dati.chiave_pubblica) : disattivaPush())));
+    };
+    disegna();
   }
 
   function base64UrlABuffer(base64Url) {
@@ -854,14 +889,9 @@
   }
 
   window.notificaRisposta = function (testo) {
-    if (localStorage.getItem(CH_NOTIFICHE) !== "1" || !notificheDisponibili()) return;
-    if (Notification.permission !== "granted" || !document.hidden) return;
-    try {
-      new Notification("Jack ha risposto", {
-        body: window.markdownInTesto(testo || "").replace(/\s+/g, " ").trim().slice(0, 120),
-        icon: "/static/icons/jack-192.png",
-      });
-    } catch { /* alcuni browser mobili accettano notifiche solo dal service worker */ }
+    window.JackAvvisi.programma(); // nella risposta puo' essere nato un promemoria
+    if (localStorage.getItem(window.JackAvvisi.CH_RISPOSTE) !== "1" || !document.hidden) return;
+    window.JackAvvisi.mostra("Jack ha risposto", window.markdownInTesto(testo || "").replace(/\s+/g, " ").trim().slice(0, 120));
   };
 
   // ---------------------------------------------------------------- Privacy e dati

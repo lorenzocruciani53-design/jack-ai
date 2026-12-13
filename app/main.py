@@ -569,6 +569,17 @@ async def api_cambia_password(request: Request):
 
 # --- Preferenze, memoria e dati personali (Impostazioni) -----------------------------
 
+@app.get("/api/promemoria/futuri")
+def api_promemoria_futuri(request: Request):
+    """Promemoria ancora da suonare: l'app del telefono li mette nella sua sveglia."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    dovuti = {p["id"] for p in promemoria.dovuti(user)}
+    return {"promemoria": [{"id": p["id"], "testo": p["testo"], "quando": p["quando"]}
+                           for p in promemoria.elenca(user) if p["id"] not in dovuti]}
+
+
 @app.get("/api/promemoria/dovuti")
 def api_promemoria_dovuti(request: Request):
     user = _require_user(request)

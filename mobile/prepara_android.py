@@ -74,8 +74,8 @@ def patch_manifest(ids: list[str]) -> None:
         for id_ in ids
     )
     testo = testo.replace("</application>", alias + "\n    </application>", 1)
-    # Microfono per la conversazione vocale.
-    for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"):
+    # Microfono per la conversazione vocale, orario preciso per i promemoria.
+    for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM"):
         riga = f'<uses-permission android:name="android.permission.{permesso}" />'
         if f"android.permission.{permesso}" not in testo:
             testo = testo.replace("<application", riga + "\n    <application", 1)
