@@ -1194,7 +1194,8 @@ html[data-stile="gemini"] .riga.utente .msg {
   text-align: left;
   padding: 10px 14px !important;
   background: color-mix(in srgb, var(--accento) 10%, transparent) !important;
-  border-radius: 16px !important;
+  padding: var(--padding-bolla, 10px 14px) !important;
+  border-radius: var(--raggio-bolla, 18px) !important;
   max-width: 85%;
 }
 html[data-stile="gemini"] .riga.jack .msg { padding: 2px 0 !important; }
@@ -2341,3 +2342,23 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 }
 @keyframes invito-conto { from { transform: scaleX(0); } }
 .invito-resta { border: none; background: none; color: var(--muto); font: inherit; font-size: 0.85em; padding: 4px 6px; cursor: pointer; text-decoration: underline; }
+
+/* Impostazioni: anteprima del testo, colori su misura, voci */
+.imp-anteprima-testo { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: var(--bg); }
+.imp-anteprima-tu { align-self: flex-end; padding: var(--padding-bolla, 10px 14px); border-radius: var(--raggio-bolla, 18px); background: color-mix(in srgb, var(--accento) 14%, transparent); }
+.imp-anteprima-jack { font-family: var(--font-risposte, var(--font-corpo)); }
+.imp-piu { margin: 0 0 24px; }
+.imp-piu > summary { cursor: pointer; padding: 6px 4px 10px; color: var(--accento); font-weight: 600; font-size: 0.93em; }
+.imp-piu > .imp-gruppo { margin: 0; }
+@media (max-width: 720px) { .imp-solo-grande { display: none; } }
+.imp-voce-riga { gap: 12px; }
+.imp-voce-prova {
+  width: 36px; height: 36px; flex-shrink: 0; border: none; border-radius: 50%; cursor: pointer; font-size: 12px;
+  background: color-mix(in srgb, var(--accento) 14%, transparent); color: var(--accento);
+}
+.imp-voce-prova:disabled { opacity: 0.5; }
+.imp-voce-scegli { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: none; background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.imp-voce-spunta { color: var(--accento); visibility: hidden; display: inline-grid; }
+.imp-voce-spunta .icona { width: 18px; height: 18px; }
+.imp-voce-riga.selezionata .imp-voce-spunta { visibility: visible; }
+.imp-voce-riga.selezionata .imp-riga-titolo { color: var(--accento); font-weight: 600; }

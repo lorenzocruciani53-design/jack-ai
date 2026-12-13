@@ -1944,7 +1944,8 @@ async def indovina_nome(username: str, parte_email: str) -> dict:
         "Ti do il nome utente di una persona e l'inizio del suo indirizzo email. Ricava il suo nome "
         "e cognome veri (maiuscole giuste, senza numeri) e il soprannome affettuoso con cui lo "
         "chiamerebbe un amico italiano (esempi: Gianluca -> Gianlu, Christian -> Cri, Lorenzo -> Lollo, "
-        "Francesca -> Fra, Alessandro -> Ale). Se ci sono solo parole che non sono nomi di persona, "
+        "Francesca -> Fra, Alessandro -> Ale; se non c'e' un diminutivo che si usa davvero, tieni il nome "
+        "intero, es. Mario -> Mario). Se ci sono solo parole che non sono nomi di persona, "
         "lascia vuoto: non inventare. Rispondi SOLO con JSON: "
         '{"nome_completo": "", "nome_preferito": ""}'
     )

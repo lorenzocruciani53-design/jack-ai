@@ -7,20 +7,17 @@ const CHIAVE_ASPETTO = "jack_aspetto";
 // stile "gemini" (nome interno storico) = "arioso": niente bolla attorno alle risposte,
 // tipografia piu' grande e gradiente sugli accenti. "classico" = bolle per tutti.
 const TEMI_PRESET = {
-  gemini: { nome: "Aurora", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
-  "gemini-scuro": { nome: "Notte", sfondo: "#1a1b1e", accento: "#89a6ff", stile: "gemini" },
-  inchiostro: { nome: "Inchiostro", sfondo: "#000000", accento: "#8ab4ff", stile: "gemini" },
-  grafite: { nome: "Grafite", sfondo: "#202124", accento: "#a8c7fa", stile: "gemini" },
-  mezzanotte: { nome: "Mezzanotte", sfondo: "#0f1623", accento: "#5aa9ff", stile: "gemini" },
-  smeraldo: { nome: "Smeraldo", sfondo: "#0f1a16", accento: "#3ecf8e", stile: "gemini" },
-  lavanda: { nome: "Lavanda", sfondo: "#f6f4fb", accento: "#7c5cd6", stile: "gemini" },
-  oceano: { nome: "Oceano", sfondo: "#f1f6f9", accento: "#0f7c9c", stile: "gemini" },
-  caldo: { nome: "Terracotta", sfondo: "#f7f4ee", accento: "#c2683d" },
-  scuro: { nome: "Brace", sfondo: "#1e1c17", accento: "#d98a5e" },
-  sabbia: { nome: "Sabbia", sfondo: "#f8f3ea", accento: "#b07a2a" },
-  rosa: { nome: "Cipria", sfondo: "#fbf3f3", accento: "#c2577a" },
-  chiaro: { nome: "Nuvola", sfondo: "#f5f6f8", accento: "#3b6fd6" },
-  natura: { nome: "Bosco", sfondo: "#f3f6ef", accento: "#4f7a52" },
+  gemini: { nome: "Chiaro", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
+  oceano: { nome: "Azzurro", sfondo: "#f1f6f9", accento: "#0f7c9c", stile: "gemini" },
+  natura: { nome: "Verde", sfondo: "#f3f6ef", accento: "#4f7a52" },
+  lavanda: { nome: "Viola", sfondo: "#f6f4fb", accento: "#7c5cd6", stile: "gemini" },
+  rosa: { nome: "Rosa", sfondo: "#fbf3f3", accento: "#c2577a" },
+  caldo: { nome: "Arancione", sfondo: "#f7f4ee", accento: "#c2683d" },
+  "gemini-scuro": { nome: "Scuro", sfondo: "#1a1b1e", accento: "#89a6ff", stile: "gemini" },
+  inchiostro: { nome: "Nero", sfondo: "#000000", accento: "#8ab4ff", stile: "gemini" },
+  mezzanotte: { nome: "Blu notte", sfondo: "#0f1623", accento: "#5aa9ff", stile: "gemini" },
+  smeraldo: { nome: "Verde notte", sfondo: "#0f1a16", accento: "#3ecf8e", stile: "gemini" },
+  scuro: { nome: "Marrone", sfondo: "#1e1c17", accento: "#d98a5e" },
 };
 
 const PREDEFINITI = {

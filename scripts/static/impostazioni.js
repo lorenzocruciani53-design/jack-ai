@@ -464,13 +464,12 @@
     sincronizzaAspetto();
   });
 
-  const FONT = [["moderno", "Moderno"], ["elegante", "Elegante"], ["leggibile", "Molto leggibile"], ["monospazio", "Monospazio"]];
+  const FONT = [["moderno", "Semplice"], ["elegante", "Da libro"], ["leggibile", "Più leggibile"], ["monospazio", "Da programmatore"]];
+  const GRANDEZZE = [["14", "Piccolo"], ["15.5", "Normale"], ["17", "Grande"], ["19", "Enorme"]];
 
   // Colori pronti al posto del selettore di sistema (diverso e scomodo su ogni telefono).
-  const ACCENTI = ["#4285F4", "#3b6fd6", "#5aa9ff", "#0f7c9c", "#10a37f", "#3ecf8e", "#4f7a52", "#b07a2a",
-    "#c2683d", "#e2574c", "#c2577a", "#d946ef", "#7c5cd6", "#9b6dff", "#64748b", "#111111"];
-  const SFONDI = ["#000000", "#0f1623", "#1a1b1e", "#202124", "#1e1c17", "#0f1a16",
-    "#ffffff", "#fbfbfe", "#f5f6f8", "#f7f4ee", "#f8f3ea", "#f3f6ef", "#f1f6f9", "#f6f4fb", "#fbf3f3", "#eef0f3"];
+  const ACCENTI = ["#4285F4", "#0f7c9c", "#10a37f", "#b07a2a", "#e2574c", "#c2577a", "#7c5cd6", "#64748b"];
+  const SFONDI = ["#ffffff", "#f1f6f9", "#f7f4ee", "#f6f4fb", "#000000", "#0f1623", "#1a1b1e", "#1e1c17"];
 
   const hsl = (tono, sat, luce) => {
     sat /= 100; luce /= 100;
@@ -530,21 +529,14 @@
       etichetta: "Luminosità", classe: "luminosita", max: 100, colore: (v) => hsl(225, 12, v),
     });
 
-    const valoreDim = h("span", { class: "imp-valore" });
-    const dimensione = h("input", { type: "range", class: "imp-range", min: 13, max: 19, step: 0.5, value: aspetto.dimensione, "aria-label": "Dimensione del testo" });
-    const mostraDim = () => (valoreDim.textContent = String(aspetto.dimensione).replace(".", ",") + " px");
-    dimensione.addEventListener("input", () => {
-      aspetto.dimensione = parseFloat(dimensione.value);
-      mostraDim();
+    const grandezza = ui.segmenti(GRANDEZZE, "15.5", (v) => {
+      aspetto.dimensione = Number(v);
       aggiornaAspetto();
-    });
-    const ripristinaDim = h("button", {
-      type: "button", class: "imp-link", onclick: () => {
-        aspetto.dimensione = PREDEFINITI.dimensione;
-        aggiornaAspetto();
-        sincronizzaAspetto();
-      },
-    }, "Ripristina");
+    }, "Dimensione del testo");
+    const vicina = () => GRANDEZZE.map(([v]) => v).reduce((m, v) => (Math.abs(v - aspetto.dimensione) < Math.abs(m - aspetto.dimensione) ? v : m));
+    const anteprimaTesto = h("div", { class: "imp-anteprima-testo", "aria-hidden": "true" },
+      h("span", { class: "imp-anteprima-tu" }, "Che tempo fa domani?"),
+      h("span", { class: "imp-anteprima-jack" }, "Sole, con 14 gradi a mezzogiorno."));
 
     const scelta = (chiave) => (v) => { aspetto[chiave] = v; aggiornaAspetto(); sincronizzaAspetto(); };
     const larghezza = ui.segmenti([["stretta", "Stretta"], ["media", "Media"], ["ampia", "Ampia"], ["piena", "Piena"]], aspetto.larghezza, scelta("larghezza"), "Larghezza della chat");
@@ -558,9 +550,7 @@
       for (const s of schede) s.classList.toggle("selezionato", s.dataset.tema === aspetto.preset);
       accenti.segna();
       sfondi.segna();
-      dimensione.value = aspetto.dimensione;
-      mostraDim();
-      ripristinaDim.hidden = aspetto.dimensione === PREDEFINITI.dimensione;
+      grandezza.imposta(vicina());
       larghezza.imposta(aspetto.larghezza);
       densita.imposta(aspetto.densita);
       forma.imposta(aspetto.forma);
@@ -568,22 +558,24 @@
       fontRisposte.value = aspetto.fontRisposte;
     };
 
+    const temiDi = (scuri) => h("div", { class: "imp-temi" },
+      schede.filter((s) => (luminanza(TEMI_PRESET[s.dataset.tema].sfondo) < 0.5) === scuri));
     el.append(
-      ui.gruppo("Tema", { nota: "Ogni dispositivo può avere il suo tema." }, h("div", { class: "imp-temi" }, schede)),
-      ui.gruppo("Colori personalizzati",
-        colonna("Colore principale", "Pulsanti, link e dettagli.", accenti),
-        colonna("Sfondo", "Il testo cambia colore da solo per restare leggibile.", sfondi)),
-      rigaIconaApp(viva),
+      ui.gruppo("Temi chiari", temiDi(false)),
+      ui.gruppo("Temi scuri", { nota: "Ogni dispositivo può avere il suo tema." }, temiDi(true)),
       ui.gruppo("Testo",
-        h("div", { class: "imp-riga imp-riga-colonna" },
-          h("div", { class: "imp-riga-testa" }, ui.testo("Dimensione", "Quanto è grande il testo in tutta l'app."), ripristinaDim),
-          h("div", { class: "imp-range-box" }, h("span", { class: "imp-a-piccola" }, "A"), dimensione, h("span", { class: "imp-a-grande" }, "A"), valoreDim)),
-        ui.riga("Carattere dell'interfaccia", "Menu, pulsanti e i tuoi messaggi.", font),
-        ui.riga("Carattere delle risposte", "Il testo delle risposte di Jack.", fontRisposte)),
-      ui.gruppo("Impaginazione",
-        colonna("Larghezza della chat", "Quanto si allargano i messaggi sugli schermi grandi. Sul telefono non cambia nulla.", larghezza),
-        colonna("Spaziatura", "Lo spazio tra un messaggio e l'altro.", densita),
-        colonna("Angoli dei messaggi", "La forma dei riquadri attorno ai messaggi.", forma)),
+        h("div", { class: "imp-riga imp-riga-colonna" }, anteprimaTesto, ui.testo("Dimensione", null), grandezza),
+        ui.riga("Carattere dei menu", null, font),
+        ui.riga("Carattere delle risposte", null, fontRisposte)),
+      ui.gruppo("Chat",
+        colonna("Spazio tra i messaggi", null, densita),
+        colonna("Angoli dei messaggi", null, forma),
+        h("div", { class: "imp-solo-grande" }, colonna("Larghezza", null, larghezza))),
+      h("details", { class: "imp-piu" }, h("summary", {}, "Colori su misura"),
+        ui.gruppo(null,
+          colonna("Colore principale", "Pulsanti, link e dettagli.", accenti),
+          colonna("Sfondo", "Il testo cambia colore da solo per restare leggibile.", sfondi))),
+      rigaIconaApp(viva),
       h("div", { class: "imp-fondo" }, ui.bottone("Ripristina l'aspetto predefinito", () => {
         aspetto = { ...PREDEFINITI };
         aggiornaAspetto();
@@ -691,22 +683,58 @@
           ui.interruttore("Immagini e video", "Crea immagini e brevi video quando glielo chiedi.", d.immagini_video, pref("immagini_video")),
           ui.interruttore("Memoria", "Ricorda cose su di te da una chat all'altra. Le vedi e le cancelli in Privacy e dati.", d.memoria, pref("memoria")),
           ui.interruttore("Cerca nelle chat passate", "Può rileggere le tue conversazioni precedenti (mai quelle protette dal PIN).", d.cerca_chat, pref("cerca_chat"))),
-        ui.gruppo("Voce", { nota: "Per parlare con Jack tocca il pulsante con le onde accanto al microfono, nella barra dei messaggi." },
-          ui.riga("Voce di Jack", "Con quale voce ti risponde nella conversazione vocale. Puoi cambiarla anche lì, toccando il nome in alto.",
-            ui.selettore(voci.map((x) => [x.id, `${x.nome} · ${x.descr}`]), d.voce, async (v) => {
-              // Un solo lettore: cambiando voce in fretta le anteprime non si sovrappongono.
-              const lettore = sezionePersonalizza.lettore || (sezionePersonalizza.lettore = new Audio());
-              lettore.pause();
-              const salvato = preferenze.salva({ voce: v });
-              const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo: "Ciao, ti piace questa voce?", voce: v }) });
-              if (r.ok && preferenze.dati.voce === v) { lettore.src = URL.createObjectURL(await r.blob()); lettore.play().catch(() => {}); }
-              return salvato;
-            }, "Voce di Jack")),
+        ui.gruppo("Voce di Jack", { nota: "Tocca ▶ per sentirla. Per parlare con Jack usa il pulsante con le onde accanto al microfono." },
+          elencoVoci(d)),
+        ui.gruppo("Velocità della voce",
           h("div", { class: "imp-riga imp-riga-colonna" },
-            ui.testo("Velocità", "Quanto veloce parla Jack."),
-            ui.segmenti([["lenta", "Lenta"], ["normale", "Normale"], ["veloce", "Veloce"]], d.velocita_voce || "normale", pref("velocita_voce"), "Velocità della voce")))
+            ui.segmenti([["lenta", "Piano"], ["normale", "Normale"], ["veloce", "Veloce"]], d.velocita_voce || "normale", pref("velocita_voce"), "Velocità della voce")))
       );
     });
+  }
+
+  // Un solo lettore: toccando un'altra voce la prova precedente si ferma.
+  let lettoreProva = null;
+  async function prova(voce, bottone) {
+    lettoreProva = lettoreProva || new Audio();
+    lettoreProva.pause();
+    bottone.disabled = true;
+    try {
+      const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ testo: "Ciao, sono Jack. Ti piace questa voce?", voce }) });
+      if (!r.ok) throw new Error();
+      lettoreProva.src = URL.createObjectURL(await r.blob());
+      await lettoreProva.play();
+    } catch {
+      avviso("La prova della voce non è disponibile adesso: riprova tra poco.");
+    } finally {
+      bottone.disabled = false;
+    }
+  }
+
+  function elencoVoci(d) {
+    const righe = voci.map((v) => {
+      const ascolta = h("button", { type: "button", class: "imp-voce-prova", "aria-label": "Ascolta " + v.nome }, "▶");
+      const scegli = h("button", { type: "button", class: "imp-voce-scegli", role: "radio" },
+        h("span", { class: "imp-riga-titolo" }, v.nome), h("span", { class: "imp-riga-descr" }, v.descr));
+      const riga = h("div", { class: "imp-riga imp-voce-riga", dataset: { voce: v.id } }, ascolta, scegli, h("span", { class: "imp-voce-spunta", html: IC.spunta }));
+      ascolta.addEventListener("click", () => prova(v.id, ascolta));
+      scegli.addEventListener("click", async () => {
+        segna(v.id);
+        prova(v.id, ascolta);
+        if ((await preferenze.salva({ voce: v.id })) === false) segna(d.voce);
+        else d.voce = v.id;
+      });
+      return riga;
+    });
+    const segna = (id) => {
+      for (const r of righe) {
+        const si = r.dataset.voce === id;
+        r.classList.toggle("selezionata", si);
+        r.querySelector(".imp-voce-scegli").setAttribute("aria-checked", si ? "true" : "false");
+      }
+    };
+    segna(d.voce);
+    return h("div", { role: "radiogroup", "aria-label": "Voce di Jack" }, righe);
   }
 
   // ---------------------------------------------------------------- Internet
