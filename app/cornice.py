@@ -24,6 +24,8 @@ _AZIONE = _CARTELLA / "cornice_azione"
 _FINE = _CARTELLA / "cornice_fine"
 _FERMA = _CARTELLA / "cornice_ferma"
 _PASSI = _CARTELLA / "cornice_passi.json"
+_PAUSA = _CARTELLA / "cornice_pausa"  # "fino a quando|quanti secondi mancano": il cursore ce l'ha l'utente
+_MUOVE = _CARTELLA / "cornice_muove"  # c'e' mentre Jack sta usando mouse o tastiera
 FERMO_PER = 60  # secondi in cui, dopo «Ferma», Jack non puo' fare niente
 SENZA_AZIONI = 90  # la cornice se ne va da sola
 # Strumenti che muovono qualcosa sullo schermo: con questi compare la cornice.
@@ -67,13 +69,41 @@ def passo(frase: str, stato: int = 0) -> float:
     return ora
 
 
-def esito(segno: float, riuscito: bool) -> None:
+def esito(segno: float, stato: int) -> None:
     passi = _leggi_passi()
     for p in passi:
         if p[0] == segno:
-            p[2] = 1 if riuscito else 2
+            p[2] = int(stato)
             _scrivi_passi(passi)
             return
+
+
+def pausa(restano: float) -> None:
+    """Jack aspetta che l'utente lasci mouse e tastiera (0 = riparte)."""
+    if os.environ.get("JACK_SENZA_CORNICE"):
+        return
+    if restano > 0:
+        _segna(_PAUSA, f"{restano:.1f}")
+    else:
+        _PAUSA.unlink(missing_ok=True)
+
+
+def muove(si: bool) -> None:
+    if os.environ.get("JACK_SENZA_CORNICE"):
+        return
+    if si:
+        _segna(_MUOVE)
+    else:
+        _MUOVE.unlink(missing_ok=True)
+
+
+def _in_pausa() -> float:
+    """Secondi che mancano alla ripartenza, 0 se non e' in pausa."""
+    try:
+        quando, _, restano = _PAUSA.read_text(encoding="ascii").partition("|")
+        return float(restano) if time.time() - float(quando) < 0.6 else 0.0
+    except (OSError, ValueError):
+        return 0.0
 
 
 def pensiero(frase: str) -> None:
@@ -144,6 +174,8 @@ def nuova_richiesta() -> None:
         _FERMA.unlink()
     except OSError:
         pass
+    for f in (_PAUSA, _MUOVE):
+        f.unlink(missing_ok=True)
 
 
 def fine() -> None:
@@ -179,6 +211,7 @@ def azione(cosa: str = "") -> None:
 
 COLORI = [(62, 122, 255), (123, 92, 255), (198, 104, 255), (64, 190, 255)]
 ROSSI = [(255, 72, 96), (255, 130, 80), (255, 72, 140), (255, 90, 90)]
+AMBRA = [(255, 176, 46), (255, 214, 90), (255, 148, 60), (255, 196, 60)]
 class Disegni:
     """Le immagini della cornice. Quello che non cambia si calcola una volta sola."""
 
@@ -223,7 +256,7 @@ class Disegni:
         # Un nastro di colori lungo tutto il perimetro: farlo scorrere muove la cornice.
         # Gli angoli hanno un colore solo, cosi' i quattro lati si uniscono senza stacchi.
         self.giro = 2 * (larghezza + altezza - 4 * t)
-        self.nastri = {False: self._nastro(COLORI), True: self._nastro(ROSSI)}
+        self.nastri = {False: self._nastro(COLORI), True: self._nastro(ROSSI), "pausa": self._nastro(AMBRA)}
         self._pillole: dict[str, tuple] = {}
         self._cursori = None
         self._righe: dict = {}
@@ -287,18 +320,19 @@ class Disegni:
         disegna(self.ImageDraw.Draw(im), 3)
         return im.resize((w, h), self.Image.LANCZOS)
 
-    def pillola(self, secondi: float, rosso: bool = False, finito: bool = False):
-        frase = "Fermato" if rosso else "Jack ha finito" if finito else "Jack sta usando il tuo PC"
+    def pillola(self, secondi: float, rosso=False, finito: bool = False):
+        pausa = rosso == "pausa"
+        frase = "Cursore tuo: Jack aspetta" if pausa else "Fermato" if rosso else "Jack ha finito" if finito else "Jack sta usando il tuo PC"
         if frase not in self._pillole:
             f = self.carattere(self.px(16) * 3)
             piccolo = self.carattere(self.px(12) * 3)
-            w = int(f.getlength(frase) / 3) + self.px(70) + (0 if rosso or finito else self.px(50))
+            w = int(f.getlength(frase) / 3) + self.px(70) + (0 if (rosso and not pausa) or finito else self.px(50))
             h = self.px(46)
 
             def fondo(g, k):
                 g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=h * k // 2, fill=(14, 18, 34, 240))
                 g.text((self.px(46) * k, h * k // 2), frase, font=f, fill=(255, 255, 255, 255), anchor="lm")
-                if not (rosso or finito):  # il tasto Esc, disegnato come un tasto
+                if not ((rosso and not pausa) or finito):  # il tasto Esc, disegnato come un tasto
                     x = (w - self.px(52)) * k
                     g.rounded_rectangle((x, self.px(12) * k, x + self.px(38) * k, (h - self.px(12)) * k),
                                         radius=self.px(6) * k, fill=(48, 55, 84, 255), outline=(130, 140, 180, 255), width=k)
@@ -450,7 +484,7 @@ class Disegni:
                 self._rotelle.append(self._liscio(lato, lato, disegna))
         return self._rotelle[int(secondi * 14) % 12]
 
-    def pannello(self, voci: list, secondi: float, durata: float, titolo: str, rosso: bool = False):
+    def pannello(self, voci: list, secondi: float, durata: float, titolo: str, rosso=False):
         """voci: [(testo, stato, eta' in secondi)]; le righe nuove entrano scivolando da destra."""
         w = self.px(self.PANNELLO)
         righe = [(self.riga_passo(t, s), s, eta) for t, s, eta in voci]
@@ -459,7 +493,7 @@ class Disegni:
         if (h, rosso) not in self._fondi:
             def fondo(g, k):
                 g.rounded_rectangle((1, 1, w * k - 2, h * k - 2), radius=self.px(16) * k, fill=(12, 16, 32, 188),
-                                    outline=(255, 96, 118, 200) if rosso else (122, 140, 255, 150),
+                                    outline=(255, 186, 70, 215) if rosso == "pausa" else (255, 96, 118, 200) if rosso else (122, 140, 255, 150),
                                     width=max(1, int(1.3 * self.s * k)))
                 g.line((self.px(14) * k, testa * k, (w - self.px(14)) * k, testa * k), fill=(255, 255, 255, 30), width=k)
             if len(self._fondi) > 40:
@@ -632,6 +666,10 @@ def main() -> int:
     passi: list = []
     testo_ora, testo_da, chiave_fumetto, fumetto_dim = "", 0.0, None, (0, 0)
     bx = by = None
+    pausa = 0.0              # secondi che mancano alla ripartenza
+    tuo_fino = 0.0           # l'utente ha appena mosso il mouse mentre Jack non lo usava
+    mosso, ultimo_punto, opacita_mia = 0.0, None, 1.0
+    muove_jack, fermo_da = False, 0.0
     ultimo_pannello = 0.0
     chiave_pannello = posto_fumetto = None
     fx, fy = (larghezza - ferma.w) // 2, altezza - ferma.h - disegni.px(70)
@@ -666,9 +704,28 @@ def main() -> int:
             azione_t = max(_quando(_AZIONE), avvio_ora)
             cosa, finito = _cosa(), _quando(_FINE)
             passi = _leggi_passi()
+            pausa = _in_pausa()
+            if pausa:
+                azione_t = ora  # aspettare l'utente non e' stare senza far niente
             if cosa == "pc_guarda_schermo" and _quando(_AZIONE) - vista_azione > 0.6 and scansione is None:
                 scansione = adesso
             vista_azione = _quando(_AZIONE)
+
+        # Se il mouse si muove e non e' Jack a muoverlo, ce l'ha l'utente. (Il segno si legge a ogni
+        # fotogramma: in ritardo, i movimenti di Jack sembrerebbero dell'utente.)
+        muoveva, muove_jack = muove_jack, _MUOVE.exists()
+        if muoveva and not muove_jack:
+            fermo_da = adesso
+        if ultimo_punto and not muove_jack and adesso - fermo_da > 0.15:
+            mosso = mosso * 0.9 + abs(punto.x - ultimo_punto[0]) + abs(punto.y - ultimo_punto[1])
+            if mosso > disegni.px(24):
+                tuo_fino = adesso + 2.0
+        else:
+            mosso = 0.0
+        ultimo_punto = (punto.x, punto.y)
+        restano = pausa or max(0.0, tuo_fino - adesso)
+        if muove_jack and not pausa:
+            tuo_fino = restano = 0.0
 
         stato_tasto = u.GetAsyncKeyState(0x01)
         giu = bool(stato_tasto & 0x8000)
@@ -693,6 +750,8 @@ def main() -> int:
         # Entrata e uscita: dissolvenza, la scritta scende, il pulsante sale.
         entra = _morbido(t_ / 0.55)
         rosso = bool(uscita and uscita[1])
+        tuo = restano > 0 and not uscita
+        tema = "pausa" if tuo else rosso
         via = 0.0
         if uscita:
             via = max(0.0, (adesso - uscita[0] - (0.7 if rosso else 1.6)) / 0.4)
@@ -707,9 +766,9 @@ def main() -> int:
             ultimo_bordo = adesso
             respiro = 0.88 + 0.12 * math.sin(t_ * 2.6)
             alfa = int(255 * forza * (1 if rosso else respiro))
-            for strato, zona, striscia in zip(bordi, disegni.zone, disegni.bordo(t_, rosso)):
+            for strato, zona, striscia in zip(bordi, disegni.zone, disegni.bordo(t_, tema)):
                 strato.mostra(zona[0], zona[1], alfa, striscia)
-            immagine = disegni.pillola(t_, rosso, concluso)
+            immagine = disegni.pillola(t_, tema, concluso)
             chiave = immagine.size
             if chiave not in pillole:
                 pillole[chiave] = Strato(*chiave)
@@ -725,12 +784,16 @@ def main() -> int:
                 else:
                     ferma.mostra(fx, int(fy + (1 - forza) * disegni.px(90)), int(255 * forza), tasti_img[sopra])
 
+        # Quando il cursore e' dell'utente, la freccia di Jack sfuma via: resta il suo.
+        opacita_mia += ((0.0 if tuo else 1.0) - opacita_mia) * 0.2
+        opacita_mia = 1.0 if opacita_mia > 0.98 else opacita_mia
+
         # Spostare la finestra costa quasi niente: si ridisegna solo quando l'alone cambia davvero.
         nuovo = disegni.cursore(t_)
         xc, yc = punto.x - disegni.punta, punto.y - disegni.punta
-        if nuovo is not disegno_cursore or mio < 1:
+        if nuovo is not disegno_cursore or mio < 1 or opacita_mia < 1:
             disegno_cursore = nuovo
-            freccia.mostra(xc, yc, int(255 * mio), nuovo)
+            freccia.mostra(xc, yc, int(255 * mio * opacita_mia), nuovo)
         else:
             u.SetWindowPos(W.HWND(freccia.hwnd), W.HWND(-1), xc, yc, 0, 0, 0x0001 | 0x0010)
 
@@ -738,8 +801,12 @@ def main() -> int:
         ultimo = passi[-1] if passi else None
         pensa = not ultimo or (ultimo[2] in (1, 2) and ora - ultimo[0] > 3.5)
         testo = "Sto pensando" if pensa else ultimo[1]
+        if tuo:
+            pensa, testo = False, f"Il cursore è tuo · riparto tra {math.ceil(restano)} s"
         if testo != testo_ora:
-            testo_ora, testo_da = testo, adesso
+            # il conto alla rovescia non si riscrive da capo ogni secondo
+            testo_da = adesso - 9 if tuo and testo_ora.startswith("Il cursore è tuo") else adesso
+            testo_ora = testo
         quanti = int((adesso - testo_da) * 55)
         chiave = (testo, min(quanti, len(testo)), int(t_ * 3) % 3 if pensa else -1)
         if chiave != chiave_fumetto:
@@ -771,14 +838,14 @@ def main() -> int:
                 voci = [(a, 2 if s == 0 else s, e) for a, s, e in voci]
             if concluso:
                 voci = [(a, 1 if s == 0 else s, e) for a, s, e in voci]
-            titolo = "Fermato da te" if rosso else "Ho finito" if concluso else "Jack al lavoro"
+            titolo = "In pausa: tocca a te" if tuo else "Fermato da te" if rosso else "Ho finito" if concluso else "Jack al lavoro"
             durata = (uscita[0] - avvio) if uscita else t_
             gira = any(s == 0 or e < 0.4 for _, s, e in voci)
-            chiave = ([(a, s, min(e, 0.4)) for a, s, e in voci], int(durata), titolo, int(t_ * 10) if gira else 0)
+            chiave = ([(a, s, min(e, 0.4)) for a, s, e in voci], int(durata), titolo, int(t_ * 10) if gira and not tuo else 0)
             quadro = None
             if chiave != chiave_pannello or forza < 1:
                 chiave_pannello = chiave
-                quadro = disegni.pannello(voci, t_, durata, titolo, rosso)
+                quadro = disegni.pannello(voci, t_, durata, titolo, tema)
             px_ = larghezza - pannello.w - disegni.px(20) + int((1 - forza) * disegni.px(90))
             pannello.mostra(px_, disegni.px(62), int(255 * forza), quadro)
 

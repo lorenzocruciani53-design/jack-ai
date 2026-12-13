@@ -10,8 +10,8 @@
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const PASSI = [
-    { id: "pannello-pc", dove: "#btn-jack-code",
-      titolo: "Segui Jack passo passo", testo: "Mentre usa il PC: accanto al suo cursore leggi cosa sta facendo, e in alto a destra c'è l'elenco dei passaggi. «Ferma Jack» o Esc per bloccarlo." },
+    { id: "cursore-condiviso", dove: "#btn-jack-code",
+      titolo: "Il cursore è anche tuo", testo: "Mentre Jack usa il PC muovi pure il mouse: lui si ferma, aspetta 2 secondi e riprende. Se hai chiuso o abbassato la finestra, la riapre. Accanto al cursore e in alto a destra leggi cosa sta facendo." },
     { id: "voce-italiano", dove: "#btn-voce",
       titolo: "Ti capisce in italiano", testo: "Quando parli ora scrive sempre in italiano, con più precisione, e aspetta un attimo in più prima di risponderti." },
     { id: "siti-aperti", dove: "#btn-jack-code",

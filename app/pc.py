@@ -30,7 +30,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-from . import config, segreti, cornice
+from . import config, segreti, cornice, mano
 from . import pc_avanzato as av
 
 RADICE_JACK = Path(__file__).resolve().parent.parent
@@ -1209,11 +1209,32 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
         return ("ERRORE: l'utente ha premuto «Ferma». Non fare altro: di' solo che ti sei fermato.", "Fermato da te")
     si_vede = nome in cornice.SI_VEDE
     segno = cornice.passo(segreti.maschera(cornice.frase(nome, a)))  # nel pannello sullo schermo
+    try:
+        if si_vede:
+            cornice.azione(nome)
+            mano.aspetta()  # se l'utente sta usando il PC, prima lo lascia finire
+            cornice.azione(nome)
+            cornice.muove(True)
+        testo, riga = _esegui(nome, a, cartelle)
+        cornice.esito(segno, 2 if testo.startswith("ERRORE") else 1)
+    except mano.Fermato:
+        cornice.esito(segno, 2)
+        return ("ERRORE: l'utente ha premuto «Ferma». Non fare altro: di' solo che ti sei fermato.", "Fermato da te")
+    except mano.Cambiato:
+        cornice.esito(segno, 3)
+        return ("PAUSA: l'utente ha usato il PC e intanto lo schermo e' cambiato (forse ha chiuso, ridotto o spostato "
+                "la finestra). Non chiedergli niente: chiama pc_guarda_schermo; se quello che ti serve non c'e' piu' "
+                "riaprilo (o ripristinalo dalla barra in basso), poi riprendi da dove eri.",
+                "Ti ho lasciato il PC, poi ricontrollo lo schermo")
+    except mano.Occupato:
+        cornice.esito(segno, 3)
+        return ("PAUSA: l'utente sta ancora usando il PC. Riprova tra poco con pc_guarda_schermo e poi continua.",
+                "Aspetto che tu finisca")
+    finally:
+        cornice.muove(False)
     if si_vede:
-        cornice.azione(nome)
-    testo, riga = _esegui(nome, a, cartelle)
-    cornice.esito(segno, not testo.startswith("ERRORE"))
-    if si_vede:
+        if nome == "pc_guarda_schermo":
+            mano.guardato()
         cornice.azione(nome)
     if testo.startswith(av.PREFISSO_SCHERMO):
         return testo, riga
@@ -1277,6 +1298,8 @@ def _esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             if r["stderr"]:
                 testo += f"\nErrore:\n{r['stderr']}"
             return testo, "Eseguito codice Python"
+    except (mano.Fermato, mano.Cambiato, mano.Occupato):
+        raise  # non sono errori: li gestisce esegui()
     except (PCError, av.Errore) as e:
         return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
     except Exception as e:  # pyautogui (freno di emergenza), documenti rovinati...

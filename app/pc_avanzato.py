@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 
 LARGHEZZA_SCREENSHOT = 1280
+from . import mano
+
 PREFISSO_SCHERMO = "IMMAGINE_SCHERMO:"
 MAX_OUTPUT = 12000
 
@@ -106,10 +108,12 @@ def _punto_reale(x, y) -> tuple[int, int]:
 
 def clicca(x, y, tasto: str = "sinistro", doppio: bool = False) -> tuple[str, str]:
     pg = _pyautogui()
+    mano.prima_di_agire()
     xr, yr = _punto_reale(x, y)
     bottone = "right" if str(tasto).lower().startswith(("d", "r")) else "left"
-    pg.moveTo(xr, yr, duration=0.55, tween=pg.easeInOutQuad)  # si vede il cursore andare
+    mano.muovi(xr, yr, 0.55)  # si vede il cursore andare; se lo prendi tu, aspetta
     pg.click(xr, yr, clicks=2 if doppio else 1, interval=0.12, button=bottone)
+    mano.mio()
     time.sleep(0.5)
     tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")
     return f"{tipo} fatto in ({x}, {y}). Se serve controllare il risultato, guarda di nuovo lo schermo.", f"{tipo} sullo schermo"
@@ -126,6 +130,7 @@ def _negli_appunti(testo: str) -> None:
 
 def scrivi_testo(testo: str, invio: bool = False) -> tuple[str, str]:
     pg = _pyautogui()
+    mano.prima_di_agire(tastiera=True)
     testo = str(testo or "")
     if not testo and not invio:
         raise Errore("Manca il testo da scrivere.")
@@ -133,12 +138,22 @@ def scrivi_testo(testo: str, invio: bool = False) -> tuple[str, str]:
         raise Errore("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per file lunghi usa pc_scrivi_file.")
     if testo:
         if testo.isascii() and len(testo) <= 200:
-            pg.write(testo, interval=0.01)
+            for i in range(0, len(testo), 8):
+                pg.write(testo[i:i + 8], interval=0.01)
+                mano.mio()
+                time.sleep(0.1)
+                if mano.toccato():  # ha preso il mouse o la tastiera mentre scrivevo
+                    mano.aspetta()
+                    mano.mio()
+                    return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + 8]}». Guarda lo "
+                            "schermo, controlla dove sei e scrivi il resto.", "Interrotto mentre scrivevo")
         else:  # lettere accentate e testi lunghi: si incolla, che e' anche piu' veloce
             _negli_appunti(testo)
             pg.hotkey("ctrl", "v")
+            mano.mio()
     if invio:
         pg.press("enter")
+        mano.mio()
     time.sleep(0.4)
     return f"Scritto ({len(testo)} caratteri){' e premuto Invio' if invio else ''}.", "Scritto con la tastiera"
 
@@ -162,17 +177,21 @@ def premi_tasti(tasti: str) -> tuple[str, str]:
         raise Errore(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
     if set(reali) >= {"ctrl", "alt", "delete"}:
         raise Errore("Ctrl+Alt+Canc non lo premo.")
+    mano.prima_di_agire(tastiera=True)
     pg.hotkey(*reali)
+    mano.mio()
     time.sleep(0.5)
     return f"Premuto {'+'.join(reali)}.", f"Premuto {'+'.join(reali)}"
 
 
 def scorri(direzione: str = "giu", quantita: int = 5, x=None, y=None) -> tuple[str, str]:
     pg = _pyautogui()
+    mano.prima_di_agire()
     passi = max(1, min(int(quantita or 5), 30)) * 120
     if x is not None and y is not None:
-        pg.moveTo(*_punto_reale(x, y), duration=0.35, tween=pg.easeInOutQuad)
+        mano.muovi(*_punto_reale(x, y), 0.35)
     pg.scroll(passi if str(direzione).lower().startswith("s") else -passi)
+    mano.mio()
     time.sleep(0.4)
     return "Pagina scorsa.", "Scorso lo schermo"
 

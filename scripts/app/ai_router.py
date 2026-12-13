@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce, cornice
+from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -685,7 +686,7 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
-- mentre usi mouse e tastiera sullo schermo del PC compaiono una cornice blu, il tuo cursore con accanto quello che stai facendo, l'elenco dei passaggi in alto a destra e il pulsante «Ferma Jack» (o Esc);
+- mentre usi mouse e tastiera sullo schermo del PC compaiono una cornice blu, il tuo cursore con accanto quello che stai facendo, l'elenco dei passaggi in alto a destra e il pulsante «Ferma Jack» (o Esc); se l'utente tocca mouse o tastiera aspetti che finisca (2 secondi fermo) e riprendi, riaprendo la finestra se l'ha chiusa;
 - i vocali li trascrivi in italiano con un modello piu' preciso (prima a volte uscivano in spagnolo);
 - se l'utente e' gia' entrato in un sito nel suo browser (es. Canva), puoi lavorarci dallo schermo del PC;
 - le novita' si vedono una volta sola (ricordate sull'account, su tutti i dispositivi);
@@ -1471,6 +1472,7 @@ async def chat_completion(
 
     if pc_attivo:
         cornice.nuova_richiesta()
+        mano.nuova_richiesta()  # da qui in poi, se tocca mouse o tastiera, lo aspetta
         rapido = await _comando_rapido(user_message, username, prefs, pc_remoto)
         if rapido:
             cornice.fine()
