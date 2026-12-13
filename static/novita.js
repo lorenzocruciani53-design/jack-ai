@@ -8,8 +8,10 @@
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const NOVITA = {
-    id: "2026-12-13-h",
+    id: "2026-12-13-i",
     passi: [
+      { dove: "#btn-jack-code",
+        titolo: "Il controllo del PC si vede", testo: "Se sul computer il controllo è spento, il pannello PC di Jack Code ora lo dice e c'è il pulsante Attiva." },
       { dove: "#btn-voce",
         titolo: "Risponde molto prima", testo: "Parla e Jack ti risponde in un paio di secondi. Le voci hanno nomi nuovi: Miele, Brezza, Vulcano..." },
       { dove: "#btn-mic",

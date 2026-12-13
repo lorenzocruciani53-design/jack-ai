@@ -67,14 +67,24 @@
     }
     const pezzi = [];
     const ag = s.agente || {};
-    const ok = s.pc_qui ? ag.attivo : s.collegato;
+    const ok = s.pc_qui ? s.controllo : s.collegato;
     const stato = el("div", "pc-stato " + (ok ? "ok" : "no"));
     stato.append(el("span", "pc-pallino"), el("strong", "", s.pc_qui
-      ? (ag.attivo ? "Questo PC è collegato al tuo account" : ag.configurato ? "Mi sto collegando…" : "Questo PC non è ancora collegato")
+      ? (s.controllo ? "Jack può usare questo PC" : "Il controllo di questo PC è spento")
       : s.collegato ? `PC collegato: ${s.nome}` : "Nessun PC acceso e collegato"));
     pezzi.push(stato);
 
     if (s.pc_qui) {
+      if (!s.controllo) {
+        pezzi.push(el("p", "pc-testo", "Finché è spento, da qui Jack non vede lo schermo e non può toccare niente. Accendilo solo se vuoi che lo usi: le azioni che cambiano qualcosa ti chiedono conferma."));
+        const acceso = el("button", "pc-btn primario", "Attiva");
+        acceso.onclick = async () => {
+          acceso.disabled = true;
+          await fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ controllo_pc: true }) });
+          aggiornaPc();
+        };
+        pezzi.push(acceso);
+      }
       if (ag.configurato) {
         pezzi.push(el("p", "pc-testo", `Collegato all'account «${ag.utente}». Da telefono o da un altro computer, in Jack Code, Jack può lavorare su questo PC. Resta collegato anche se chiudi questa finestra, e si ricollega da solo quando accendi il PC.`));
         if (ag.errore && !ag.attivo) pezzi.push(el("p", "pc-errore", "Ultimo problema: " + ag.errore + " (riprovo da solo)"));
@@ -104,7 +114,7 @@
         };
         pezzi.push(f);
       }
-      pezzi.push(el("p", "pc-testo", "Da questa finestra Jack lavora già su questo PC, se il controllo del PC è attivo in Impostazioni → Dispositivi."));
+      pezzi.push(el("p", "pc-testo", "Il controllo si accende e si spegne anche in Impostazioni → Dispositivi."));
     } else if (!s.sviluppatore) {
       pezzi.push(el("p", "pc-testo", "Il controllo del PC è riservato agli account sviluppatore. Puoi comunque scrivere e correggere codice qui in chat."));
     } else if (s.collegato) {

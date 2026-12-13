@@ -842,6 +842,7 @@ def api_pc_collegamento(request: Request):
         **collegamento_pc.stato(user),
         "sviluppatore": auth.get_current_role(request) == "sviluppatore",
         "pc_qui": locale,
+        "controllo": locale and preferenze.ottieni(user)["controllo_pc"],
         "agente": collegamento_pc.stato_agente() if locale else None,
     }
 
@@ -2174,6 +2175,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             istruzioni_progetto=istruzioni_progetto,
             pc_attivo=pc_qui or pc_remoto,
             pc_remoto=pc_remoto and not pc_qui,
+            pc_spento=not pc_qui and _pc_disponibile(request, user)[0],
             modalita_code=modalita_code,
             vocale=bool(ctx.get("vocale")),
             conv_id_corrente=conv_id,
