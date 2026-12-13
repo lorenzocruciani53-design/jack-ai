@@ -10,6 +10,8 @@
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const PASSI = [
+    { id: "siti-aperti", dove: "#btn-jack-code",
+      titolo: "Lavora nei tuoi siti", testo: "Se in un sito sei già entrato (per esempio Canva), Jack ci prova direttamente dallo schermo del PC." },
     { id: "novita-una-volta", dove: "#btn-impostazioni",
       titolo: "Novità una volta sola", testo: "Quello che hai già visto non ricompare, su nessuno dei tuoi dispositivi." },
     { id: "pc-pronto", dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,
