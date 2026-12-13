@@ -2244,3 +2244,45 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
   .menu-popup:not([hidden]), .traccia-elenco:not([hidden]) { transform: translateY(5px); }
 }
 .menu-popup.esce { opacity: 0; transform: translateY(5px); pointer-events: none; }
+
+/* Riquadro «Novità» (static/novita.js) */
+.novita {
+  position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(0, 0, 0, 0.45); animation: novita-velo 220ms ease-out both;
+}
+.novita-scheda {
+  position: relative; width: min(400px, 100%); max-height: 100%; display: flex; flex-direction: column; text-align: center;
+  background: var(--bg-card); color: var(--testo); border: 1px solid var(--bordo); border-radius: 24px; padding: 26px 22px 20px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28); animation: novita-su 420ms cubic-bezier(0.2, 1.25, 0.35, 1) both;
+}
+.novita-x {
+  position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border: none; border-radius: 50%;
+  background: none; color: var(--muto); font-size: 17px; cursor: pointer;
+}
+.novita-x:active { background: var(--bolla-utente); }
+.novita-stella {
+  width: 56px; height: 56px; margin: 0 auto 10px; flex-shrink: 0; display: grid; place-items: center; border-radius: 18px;
+  font-size: 28px; color: var(--accento-testo); background: linear-gradient(135deg, var(--accento), #9b72cb);
+  animation: novita-stella 600ms 120ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.novita h2 { margin: 0 0 12px; font-size: 1.35em; }
+.novita ul { list-style: none; margin: 0 0 16px; padding: 0; overflow-y: auto; min-height: 0; text-align: left; }
+.novita li {
+  display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-top: 1px solid var(--bordo);
+  animation: novita-voce 280ms calc(160ms + var(--n) * 60ms) ease-out both;
+}
+.novita li:first-child { border-top: none; }
+.novita li span { color: var(--muto); font-size: 0.9em; line-height: 1.4; }
+.novita-ok {
+  flex-shrink: 0; width: 100%; padding: 13px; border: none; border-radius: 14px; font: inherit; font-weight: 600; cursor: pointer;
+  color: var(--accento-testo); background: linear-gradient(135deg, var(--accento), #9b72cb); transition: transform 100ms ease;
+}
+.novita-ok:active { transform: scale(0.96); }
+.novita.esce { opacity: 0; pointer-events: none; transition: opacity 200ms ease; animation: none; }
+.novita.esce .novita-scheda { animation: novita-giu 200ms ease-in both; }
+@keyframes novita-velo { from { opacity: 0; } }
+@keyframes novita-su { from { opacity: 0; transform: translateY(28px) scale(0.92); } }
+@keyframes novita-giu { to { opacity: 0; transform: translateY(16px) scale(0.96); } }
+@keyframes novita-stella { from { opacity: 0; transform: scale(0.3) rotate(-70deg); } }
+@keyframes novita-voce { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .novita, .novita * { animation: none !important; } }

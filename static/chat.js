@@ -3123,6 +3123,7 @@ if ("serviceWorker" in navigator) {
   const perId = (id) => document.getElementById(id);
   const visibile = (id) => !!perId(id) && !perId(id).hidden;
   const riquadri = [ // prima quello che sta sopra
+    { aperto: () => !!perId("novita"), chiudi: () => perId("novita").chiudi() },
     { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
     { aperto: () => !!perId("menu-contestuale"), chiudi: () => chiudiMenu() },
     { aperto: () => visibile("menu-piu"), chiudi: () => { perId("menu-piu").hidden = true; } },
