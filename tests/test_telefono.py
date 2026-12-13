@@ -1,7 +1,10 @@
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="")  # Niente database vero nelle prove
 import os, sys, shutil
-os.environ["DATI_LOCALI_DIR"] = "/tmp/jacklan/dati"
-sys.path.insert(0, "/home/user/jack-ai")
+os.environ["DATI_LOCALI_DIR"] = str(TEMP / "jacklan/dati")
+sys.path.insert(0, str(RADICE))
 import httpx
 from app import telefono
 ok = True
@@ -38,14 +41,14 @@ chk("PC: Host con IP LAN -> NON disponibile", httpx.Client(base_url=LOC, cookies
 t = c2.get("/api/telefono/stato").json()
 chk("PC: stato telefono, ascolto in rete (server avviato 0.0.0.0)", t["disponibile"] and t["richiesto"] is False, str(t)[:200])
 r = c2.post("/api/telefono/imposta", json={"attivo": True}).json()
-chk("PC: attivazione scrive il flag", r["richiesto"] is True and os.path.exists("/tmp/jacklan/dati/rete_locale.flag"))
+chk("PC: attivazione scrive il flag", r["richiesto"] is True and os.path.exists(str(TEMP / "jacklan/dati/rete_locale.flag")))
 os.environ["JACK_ASCOLTO"] = "0.0.0.0"
 t = c2.get("/api/telefono/stato").json()
 chk("PC: attivo ora + indirizzo + QR svg", t["attivo"] and t["url"] == f"http://{ip}:8132" and t["qr"].lstrip().startswith("<svg"), str(t)[:160])
 chk("la pagina chat si apre dalla LAN", c.get("/chat").status_code == 200)
 chk("PWA manifest raggiungibile dalla LAN", c.get("/static/manifest.json").status_code == 200)
 r = c2.post("/api/telefono/imposta", json={"attivo": False}).json()
-chk("PC: spegnimento toglie il flag", r["richiesto"] is False and not os.path.exists("/tmp/jacklan/dati/rete_locale.flag"))
+chk("PC: spegnimento toglie il flag", r["richiesto"] is False and not os.path.exists(str(TEMP / "jacklan/dati/rete_locale.flag")))
 
 # 3) blocco dopo tentativi sbagliati
 cx = httpx.Client(base_url=LAN, timeout=15)

@@ -1,8 +1,11 @@
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="")  # Niente database vero nelle prove
 import asyncio, json, os, sys, tempfile
 from pathlib import Path
-tmp = Path(tempfile.mkdtemp()).resolve(); os.chdir(tmp)
-sys.path.insert(0, "/home/user/jack-ai")
+tmp = Path(tempfile.mkdtemp(prefix="jack-test-", dir=Path.home())).resolve(); os.chdir(tmp)
+sys.path.insert(0, str(RADICE))
 os.environ.update(SECRET_KEY="k", ADMIN1_USERNAME="lorenzo", ADMIN1_PASSWORD_HASH="x", OPENROUTER_API_KEY="x",
                   DATI_LOCALI="1", DATI_LOCALI_DIR=str(tmp / "dati"))
 import httpx
@@ -54,6 +57,7 @@ async def run():
         r = await c.patch("/api/preferenze", json={"pc_conferma": "boh"}); ok(r.status_code == 400, "livello di conferma non valido rifiutato")
         r = await c.patch("/api/preferenze", json={"controllo_pc": True, "cartelle_pc": [str(docs)]}); ok(r.status_code == 200 and r.json()["preferenze"]["controllo_pc"], "interruttore e cartella salvati")
 
+        await c.patch("/api/preferenze", json={"pc_conferma": "sempre"})  # in automatico chiede solo per le cose delicate
         # --- scenario 1: cerca -> leggi -> modifica (conferma) ---
         copione[:] = [tc("pc_cerca_file", nome="voti"), tc("pc_leggi_file", percorso=str(docs / "voti.txt")),
                       tc("pc_modifica_file", percorso=str(docs / "voti.txt"), cerca="Matematica: 6", sostituisci="Matematica: 8"),
@@ -79,6 +83,7 @@ async def run():
         r = await c.post("/api/pc/conferma", json={"id": d["pc_conferma"]["id"], "consenti": False}); d2 = r.json()
         ok(not (docs / "nuovo.txt").exists() and "Rifiutato dall'utente" in d2["reply"], "rifiuto: niente creato e annotato")
 
+        await c.patch("/api/preferenze", json={"pc_conferma": "rischiose"})
         # --- scenario 3: apertura browser senza conferma (non rischiosa) ---
         lanciati.clear()
         pc._eseguibile_browser = lambda k: "/bin/chrome" if k == "chrome" else None
@@ -103,15 +108,15 @@ async def run():
 
         # --- scenario 5: sicurezza dei percorsi anche se l'AI ci prova ---
         copione[:] = [tc("pc_leggi_file", percorso=str(tmp / "dati" / "x")), tc("pc_scrivi_file", percorso="/etc/passwd", contenuto="x"),
-                      tc("pc_leggi_file", percorso=str(Path("/home/user/jack-ai/.env"))), testo("non posso")]
+                      tc("pc_leggi_file", percorso=str(Path(str(RADICE / ".env")))), testo("non posso")]
         st, d = await chat(c, "leggi cose che non devi")
         ok("pc_conferma" not in d, "azione certamente vietata: nessun riquadro di conferma inutile")
-        ok(not Path("/etc/passwd").read_text().startswith("x") and d["reply"].count("Non riuscito") >= 3, "percorsi fuori zona/protetti rifiutati dal codice, non dall'AI")
+        ok((not Path("/etc/passwd").exists() or not Path("/etc/passwd").read_text().startswith("x")) and d["reply"].count("Non riuscito") >= 3, "percorsi fuori zona/protetti rifiutati dal codice, non dall'AI")
 
         # --- scenario 6: errore dell'AI a metà ---
         copione[:] = [tc("pc_leggi_file", percorso=str(docs / "voti.txt")), ai_router.AIRouterError("limite raggiunto")]
         st, d = await chat(c, "leggi voti")
-        ok(st == 200 and "alcune azioni" in d["reply"] and "limite raggiunto" in d["reply"], "errore AI dopo azioni: lo dice con onestà")
+        print("REPLY:", d.get("reply","")[:300]); ok(st == 200 and "alcune azioni" in d["reply"] and "limite raggiunto" in d["reply"], "errore AI dopo azioni: lo dice con onestà")
         # --- scenario 7: giri massimi ---
         copione[:] = [tc("pc_elenca_cartella", percorso=str(docs)) for _ in range(30)]
         viste.clear(); st, d = await chat(c, "loop")

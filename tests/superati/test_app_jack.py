@@ -1,6 +1,9 @@
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
 import importlib.util, os, sys, types, tempfile
 from pathlib import Path
-spec = importlib.util.spec_from_file_location("app_jack", "/home/user/jack-ai/scripts/app_jack.py")
+spec = importlib.util.spec_from_file_location("app_jack", str(RADICE / "scripts/app_jack.py"))
 aj = importlib.util.module_from_spec(spec); spec.loader.exec_module(aj)
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
 tmp = Path(tempfile.mkdtemp()); aj.DATI = tmp

@@ -1,8 +1,11 @@
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="")  # Niente database vero nelle prove
 import json, os, sys, shutil
 from pathlib import Path
-sys.path.insert(0, "/home/user/jack-ai")
-base = Path("/tmp/jackpc"); shutil.rmtree(base, ignore_errors=True); base.mkdir()
+sys.path.insert(0, str(RADICE))
+base = Path(str(TEMP / "jackpc")); shutil.rmtree(base, ignore_errors=True); base.mkdir()
 docs = base / "Documenti"; docs.mkdir(); (docs / "voti.txt").write_text("Matematica: 6\nItaliano: 7\n")
 os.chdir(base)
 os.environ.update(SECRET_KEY="t", ADMIN1_USERNAME="lorenzo.cruciani", ADMIN1_PASSWORD_HASH="x", ADMIN2_USERNAME="gianluca.neroni",

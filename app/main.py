@@ -524,6 +524,9 @@ def api_admin_elimina(request: Request, username: str):
     return {"ok": True}
 
 
+MINIMO_PASSWORD = 8  # vale per le password nuove: quelle gia' scelte restano buone
+
+
 @app.post("/api/imposta-password")
 async def api_imposta_password(request: Request):
     user = _require_user(request)
@@ -531,8 +534,8 @@ async def api_imposta_password(request: Request):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
     password = str(body.get("password") or "").strip()
-    if len(password) < 4:
-        return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
+    if len(password) < MINIMO_PASSWORD:
+        return JSONResponse({"error": "password troppo corta (minimo 8 caratteri)"}, status_code=400)
     # Senza password attuale e' ammesso solo per la scelta obbligatoria della prima volta
     # (password provvisoria): per cambiarla dopo c'e' /api/cambia-password.
     if not (users.ottieni_utente(user) or {}).get("deve_cambiare_password"):
@@ -561,8 +564,8 @@ async def api_cambia_password(request: Request):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
     nuova = str(body.get("nuova") or "").strip()
-    if len(nuova) < 4:
-        return JSONResponse({"error": "La nuova password è troppo corta (minimo 4 caratteri)."}, status_code=400)
+    if len(nuova) < MINIMO_PASSWORD:
+        return JSONResponse({"error": "La nuova password è troppo corta (minimo 8 caratteri)."}, status_code=400)
     errore = _controlla_password(user, body.get("attuale") or "")
     if errore:
         return errore
@@ -702,7 +705,7 @@ def api_memoria(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"fatti": [{"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")} for f in memoria.elenca_fatti(user)]}
+    return {"fatti": [{"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")} for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))]}
 
 
 @app.delete("/api/memoria/{fatto_id}")
@@ -710,7 +713,7 @@ def api_elimina_fatto(request: Request, fatto_id: str):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if not memoria.elimina_fatto(user, fatto_id):
+    if not memoria.elimina_fatto(ai_router._chiave_memoria(user), fatto_id):
         return JSONResponse({"error": "informazione non trovata"}, status_code=404)
     return {"ok": True}
 
@@ -724,7 +727,7 @@ async def api_cancella_memoria(request: Request):
     errore = _controlla_password(user, body.get("password") or "")
     if errore:
         return errore
-    return {"eliminate": memoria.elimina_tutti(user)}
+    return {"eliminate": memoria.elimina_tutti(ai_router._chiave_memoria(user))}
 
 
 @app.get("/api/esporta")
@@ -754,7 +757,7 @@ def api_esporta(request: Request):
         "esportato_il": datetime.now(timezone.utc).isoformat(),
         "account": {"utente": user, "email": profilo.get("email")},
         "preferenze": preferenze.ottieni(user),
-        "memoria": [f["testo"] for f in memoria.elenca_fatti(user)],
+        "memoria": [f["testo"] for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))],
         "progetti": progetti,
         "conversazioni": chat,
         "conversazioni_protette_escluse": escluse,
@@ -1079,8 +1082,8 @@ async def api_reset_password(request: Request):
     body = await _corpo_json(request)
     token = body.get("token", "")
     password = str(body.get("password") or "").strip()
-    if len(password) < 4:
-        return JSONResponse({"error": "password troppo corta (minimo 4 caratteri)"}, status_code=400)
+    if len(password) < MINIMO_PASSWORD:
+        return JSONResponse({"error": "password troppo corta (minimo 8 caratteri)"}, status_code=400)
     username = users.consuma_reset(token)
     if not username:
         return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)

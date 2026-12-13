@@ -1,6 +1,9 @@
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="")  # Niente database vero nelle prove
 import asyncio, sys
-sys.path.insert(0, "/home/user/jack-ai")
+sys.path.insert(0, str(RADICE))
 import os; os.environ.setdefault("SECRET_KEY", "t")
 from app import ai_router, preferenze
 ok = True

@@ -2356,3 +2356,10 @@ form.in-dettatura { display: none !important; }
 .badge-pc-schermo::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 14px; height: 4px; transform: translateX(-50%); border-bottom: 1.6px solid currentColor; background: linear-gradient(currentColor, currentColor) center top / 1.6px 100% no-repeat; }
 .badge-pc-punto { width: 6px; height: 6px; border-radius: 50%; background: #34c77b; }
 .badge-pc-nome { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Telefono: ogni comando si tocca bene (almeno 40px). */
+@media (max-width: 760px) {
+  #btn-menu, #btn-allega, #btn-voce, #btn-mic, #btn-invia, header button { min-width: 40px; min-height: 40px; }
+  .btn-azione-msg { min-width: 40px; min-height: 40px; }
+  .suggerimento, .suggerimenti button, #btn-nuova-password-ok { min-height: 40px; }
+}

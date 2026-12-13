@@ -1,5 +1,8 @@
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
 import sys, os, importlib.util, tempfile, pathlib
-spec = importlib.util.spec_from_file_location("agg", "/home/user/jack-ai/scripts/aggiorna.py")
+spec = importlib.util.spec_from_file_location("agg", str(RADICE / "scripts/aggiorna.py"))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 d = pathlib.Path(tempfile.mkdtemp()); m.RADICE = d
 ok = True

@@ -1,6 +1,9 @@
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="")  # Niente database vero nelle prove
 import asyncio, os, sys, json
-sys.path.insert(0, "/home/user/jack-ai")
+sys.path.insert(0, str(RADICE))
 os.environ.update(SECRET_KEY="k", ADMIN1_USERNAME="lorenzo", ADMIN1_PASSWORD_HASH="x", OPENROUTER_API_KEY="proxy-injected", DATI_LOCALI="")
 import httpx
 from app import ai_router, main, users, storage, memoria
@@ -53,7 +56,7 @@ async def run():
         ok("disattivata" in (cattura["tool_result"] or ""), "uno strumento spento non si esegue lo stesso")
         cattura["chiama_tool"] = None
         # stile e memoria nel prompt
-        memoria.salva_fatto("lorenzo", "ama il rosso")
+        from app import ai_router as _ar; memoria.salva_fatto(_ar._chiave_memoria("lorenzo"), "ama il rosso")
         await c.patch("/api/preferenze", json={"stile_risposte": "breve"})
         await c.post("/api/chat", data={"message": "tre"})
         ok("BREVI" in cattura["sistema"], "stile 'breve' arriva nel prompt")
@@ -75,7 +78,7 @@ async def run():
         F = (await c.get("/api/memoria")).json()["fatti"]; ok(len(F) == 1 and F[0]["testo"] == "ama il rosso", "memoria visibile")
         ok((await c.delete("/api/memoria/inesistente")).status_code == 404, "elimina fatto inesistente -> 404")
         ok((await c.delete(f"/api/memoria/{F[0]['id']}")).status_code == 200 and (await c.get("/api/memoria")).json()["fatti"] == [], "singolo ricordo eliminato")
-        memoria.salva_fatto("lorenzo", "uno"); memoria.salva_fatto("lorenzo", "due")
+        memoria.salva_fatto(_ar._chiave_memoria("lorenzo"), "uno"); memoria.salva_fatto(_ar._chiave_memoria("lorenzo"), "due")
         ok((await c.post("/api/memoria/cancella-tutto", json={"password": "sbagliata"})).status_code == 401, "cancella memoria: password errata rifiutata")
         r = await c.post("/api/memoria/cancella-tutto", json={"password": "pw1234"}); ok(r.json()["eliminate"] == 2, "cancella memoria con password")
 

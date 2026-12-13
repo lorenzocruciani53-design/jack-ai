@@ -2816,7 +2816,7 @@ btnNuovaPasswordOk.addEventListener("click", async () => {
     nuovaPasswordErrore.textContent = testo;
     nuovaPasswordErrore.hidden = false;
   };
-  if (!soloEmail && password.length < 4) return sbaglio("La password deve avere almeno 4 caratteri.");
+  if (!soloEmail && password.length < 8) return sbaglio("La password deve avere almeno 8 caratteri.");
   if (!email || !campoEmail.checkValidity()) return sbaglio("Scrivi un indirizzo email valido.");
   const invia = (url, corpo) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
   const re = await invia("/api/mia-email", { email });

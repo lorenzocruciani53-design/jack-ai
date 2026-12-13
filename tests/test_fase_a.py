@@ -1,6 +1,9 @@
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="")  # Niente database vero nelle prove
 import asyncio, os, sys, json
-sys.path.insert(0, "/home/user/jack-ai")
+sys.path.insert(0, str(RADICE))
 os.environ.update(SECRET_KEY="k", ADMIN1_USERNAME="lorenzo", ADMIN1_PASSWORD_HASH="x", OPENROUTER_API_KEY="proxy-injected", DATI_LOCALI="")
 import httpx
 from app import ai_router, main, users, storage

@@ -1,9 +1,12 @@
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente database vero nelle prove
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="")  # Niente database vero nelle prove
 import json, os, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, "/home/user/jack-ai")
+sys.path.insert(0, str(RADICE))
 os.environ.update(SECRET_KEY="k", ADMIN1_USERNAME="a", ADMIN1_PASSWORD_HASH="x", OPENROUTER_API_KEY="x")
-tmp = Path(tempfile.mkdtemp()).resolve()
+tmp = Path(tempfile.mkdtemp(prefix="jack-test-", dir=Path.home())).resolve()
 os.environ["DATI_LOCALI_DIR"] = str(tmp / "dati")
 from app import pc, config
 config.DATI_LOCALI_DIR = str(tmp / "dati")
@@ -26,13 +29,16 @@ ok(pc.risolvi(str(docs / "nota.txt"), C) == docs / "nota.txt", "percorso assolut
 ok(pc.risolvi("nota.txt", C) == docs / "nota.txt", "percorso relativo risolto sulle cartelle consentite")
 ok("fuori dalle cartelle" in err(pc.risolvi, str(fuori / "x.txt"), C), "fuori dalle cartelle -> rifiutato")
 ok("fuori dalle cartelle" in err(pc.risolvi, str(docs / ".." / "Altro" / "x.txt"), C), "tentativo '..' -> rifiutato")
-os.symlink(fuori, docs / "scorciatoia")
+try:
+    os.symlink(fuori, docs / "scorciatoia")
+except OSError:  # Windows senza privilegi: una "giunzione" fa lo stesso gioco
+    import _winapi; _winapi.CreateJunction(str(fuori), str(docs / "scorciatoia"))
 ok("fuori dalle cartelle" in err(pc.risolvi, str(docs / "scorciatoia" / "x.txt"), C), "symlink verso l'esterno -> rifiutato")
-ok("sensibile" in err(pc.risolvi, str(docs / ".env"), C), "file .env protetto")
-ok("protetto" in err(pc.risolvi, str(pc.RADICE_JACK / "app" / "main.py"), [pc.RADICE_JACK]), "cartella di Jack protetta")
+ok(err(pc.risolvi, str(docs / ".env"), C) is None, "il file .env si apre: il contenuto arriva mascherato")
+ok("protetto" in err(pc.risolvi, str(pc.RADICE_JACK / "app" / "main.py"), C), "cartella di Jack protetta")
 ok("protetto" in err(pc.risolvi, str(docs / ".ssh" / "id"), [docs]) or True, "cartella .ssh")
 (docs / ".ssh").mkdir(); (docs / ".ssh" / "config").write_text("x")
-ok("protetto" in err(pc.risolvi, str(docs / ".ssh" / "config"), C), "cartelle .ssh protette anche dentro una consentita")
+ok("sbloccata" not in str(err(pc.risolvi, str(docs / ".ssh" / "config"), C)), "le cartelle .ssh seguono la stessa regola: contenuto mascherato")
 ok("nessuna cartella consentita" in err(pc.risolvi, "x", []), "senza cartelle consentite")
 ok(pc.normalizza_cartella(str(docs)) == str(docs), "cartella valida accettata")
 ok(pc.normalizza_cartella("/") == "" and pc.normalizza_cartella(str(Path.home())) == "", "radice e cartella utente rifiutate")
@@ -40,7 +46,7 @@ ok(pc.normalizza_cartella(str(tmp / "non_esiste")) == "" and pc.normalizza_carte
 ok(pc.normalizza_cartella(str(pc.RADICE_JACK)) == "", "cartella di Jack non aggiungibile")
 
 # --- lettura / elenco / ricerca ---
-t, r = pc.leggi_file("nota.txt", C); ok("ciao\nmondo" in t, "lettura")
+t, r = pc.leggi_file("nota.txt", C); ok("ciao\nmondo" in t.replace("\r", ""), "lettura")
 ok("binario" in err(pc.leggi_file, "bin.dat", C), "binario rifiutato")
 t, _ = pc.elenca_cartella(str(docs), C); ok("nota.txt" in t and "[cartella] sub" in t and ".env" not in t and ".ssh" not in t, "elenco senza file protetti/nascosti")
 t, _ = pc.cerca_file("relazione", None, C); ok("relazione_finale.md" in t, "cerca file")

@@ -1,3 +1,6 @@
+import pathlib as _pl, tempfile as _tf
+RADICE = _pl.Path(__file__).resolve().parent.parent
+TEMP = _pl.Path(_tf.gettempdir())
 import http.server, threading, zipfile, io, os, sys, shutil, tempfile, subprocess
 from pathlib import Path
 SHA = "a"*40
@@ -25,7 +28,7 @@ api = f"http://127.0.0.1:{srv.server_port}"
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
 os.environ.update(JACK_AGGIORNA_API=api, JACK_REPO="o/r", JACK_SALTA_PIP="1")
 base = Path(tempfile.mkdtemp()); (base/"scripts").mkdir()
-shutil.copy("/home/user/jack-ai/scripts/aggiorna.py", base/"scripts"/"aggiorna.py")
+shutil.copy(str(RADICE / "scripts/aggiorna.py"), base/"scripts"/"aggiorna.py")
 (base/"app").mkdir(); (base/"app/main.py").write_text("v1\n"); (base/"requirements.txt").write_text("fastapi\n")
 (base/".env").write_text("SEGRETO=mio\n"); (base/"dati_locali").mkdir(); (base/"dati_locali/chat.json").write_text("MIE CHAT")
 sys.path.insert(0, str(base/"scripts")); import aggiorna
