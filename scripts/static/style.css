@@ -2220,3 +2220,12 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 .permesso-testi small { color: var(--muto); font-size: 0.76rem; }
 .permesso-spunta { color: var(--accento); visibility: hidden; }
 .voce-permesso[aria-checked="true"] .permesso-spunta { visibility: visible; }
+
+/* Messaggi in fila mentre Jack risponde */
+.coda-messaggi { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: var(--larghezza-chat, 720px); margin: 0 auto 6px; max-height: 132px; overflow-y: auto; box-sizing: border-box; }
+.coda-messaggi[hidden] { display: none; }
+.coda-voce { display: flex; align-items: center; gap: 6px; background: var(--bg-card); border: 1px dashed var(--bordo); border-radius: 12px; padding: 4px 6px 4px 12px; flex-shrink: 0; }
+.coda-voce button { background: none; border: none; font: inherit; cursor: pointer; color: var(--testo); }
+.coda-voce .coda-testo { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.86rem; padding: 4px 0; }
+.coda-voce .coda-ora { color: var(--accento); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.coda-voce .coda-via { color: var(--muto); padding: 4px 8px; }

@@ -2046,7 +2046,14 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     scambio = [{"role": "user", "content": messaggio_utente_salvato}, {"role": "assistant", "content": reply}]
     if e_primo_messaggio:
         # Sul primo scambio generiamo il titolo subito, così appare immediatamente in barra laterale.
-        titolo_aggiornato = await _genera_e_salva_titolo(conv_id, scambio)
+        # ...ma senza far aspettare: se il modello e' lento il titolo arriva dopo, e intanto puoi
+        # gia' scrivere il messaggio successivo senza che finisca in coda.
+        lavoro_titolo = asyncio.create_task(_genera_e_salva_titolo(conv_id, scambio))
+        _LAVORI_IN_CORSO.add(lavoro_titolo)
+        lavoro_titolo.add_done_callback(_LAVORI_IN_CORSO.discard)
+        pronti, _ = await asyncio.wait({lavoro_titolo}, timeout=2.5)
+        if pronti and not lavoro_titolo.exception():
+            titolo_aggiornato = lavoro_titolo.result()
     else:
         # Sui messaggi successivi lo rigeneriamo in background (non deve rallentare la risposta);
         # aggiorna_titolo_automatico non lo cambia se il nuovo titolo non è diverso da quello attuale.

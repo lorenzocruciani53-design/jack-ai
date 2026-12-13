@@ -1986,22 +1986,69 @@ function impostaInvioOccupato(occupato, fermabile) {
   document.body.classList.toggle("scrivendo", !!occupato);
 }
 
-// Messaggio scritto mentre Jack sta ancora rispondendo: si invia da solo a fine risposta.
-let codaMessaggio = null;
+// Messaggi scritti mentre Jack sta ancora rispondendo: aspettano in fila, si vedono uno per uno
+// sopra la casella e partono da soli appena finisce. Ognuno si puo' mandare subito, riprendere o togliere.
+let codaMessaggi = [];
 
 function aggiornaCodaMessaggio() {
   const box = document.getElementById("coda-messaggio");
-  const testoEl = document.getElementById("coda-messaggio-testo");
-  box.hidden = !codaMessaggio;
-  if (codaMessaggio) testoEl.textContent = codaMessaggio.file ? `📎 ${codaMessaggio.file.name}` : codaMessaggio.testo;
+  box.hidden = !codaMessaggi.length;
+  box.replaceChildren(...codaMessaggi.map((m) => {
+    const riga = document.createElement("div");
+    riga.className = "coda-voce";
+    const testo = document.createElement("button");
+    testo.type = "button";
+    testo.className = "coda-testo";
+    testo.title = "Tocca per modificarlo";
+    testo.textContent = (m.files.length ? `📎 ${m.files.length} · ` : "") + (m.testo || m.files[0].name);
+    testo.addEventListener("click", () => riprendiDallaCoda(m));
+    const ora = document.createElement("button");
+    ora.type = "button";
+    ora.className = "coda-ora";
+    ora.textContent = "Invia ora";
+    ora.hidden = !fermaRisposta;
+    ora.addEventListener("click", () => {
+      codaMessaggi = [m, ...codaMessaggi.filter((x) => x !== m)];
+      if (fermaRisposta) fermaRisposta(); // ferma la risposta: a chiusura parte questo
+    });
+    const via = document.createElement("button");
+    via.type = "button";
+    via.className = "coda-via";
+    via.setAttribute("aria-label", "Togli dalla fila");
+    via.textContent = "✕";
+    via.addEventListener("click", () => {
+      codaMessaggi = codaMessaggi.filter((x) => x !== m);
+      aggiornaCodaMessaggio();
+    });
+    riga.append(testo, ora, via);
+    return riga;
+  }));
 }
 
-document.getElementById("btn-annulla-coda").addEventListener("click", () => {
-  if (codaMessaggio && !codaMessaggio.file) inputEl.value = codaMessaggio.testo;
+// Torna nella casella (con i suoi allegati) per correggerlo.
+function riprendiDallaCoda(m) {
+  codaMessaggi = codaMessaggi.filter((x) => x !== m);
+  inputEl.value = [m.testo, inputEl.value].filter(Boolean).join("\n");
+  if (m.files.length && !inviandoOra) aggiungiFiles(m.files);
+  else if (m.files.length) { codaMessaggi.push({ ...m, testo: "" }); }
   ridimensionaInputMessaggio();
-  codaMessaggio = null;
   aggiornaCodaMessaggio();
-});
+  inputEl.focus();
+}
+
+// Chiamata ogni volta che Jack finisce (risposta normale o dopo un "Consenti").
+function svuotaCodaMessaggi() {
+  if (inviandoOra || !codaMessaggi.length) return;
+  const prossimo = codaMessaggi.shift();
+  aggiornaCodaMessaggio();
+  if (prossimo.chat && conversazioneAttivaId !== prossimo.chat) {
+    // nel frattempo hai cambiato chat: non lo mando in quella sbagliata
+    inputEl.value = prossimo.testo;
+    ridimensionaInputMessaggio();
+    return;
+  }
+  inviaMessaggio(prossimo.testo, prossimo.files);
+}
 
 let inviandoOra = false;
 
@@ -2283,12 +2330,7 @@ async function inviaMessaggio(testo, files, troncaDa) {
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
     const vicinoAlFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
     if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
-    if (codaMessaggio) {
-      const prossimo = codaMessaggio;
-      codaMessaggio = null;
-      aggiornaCodaMessaggio();
-      inviaMessaggio(prossimo.testo, prossimo.files || (prossimo.file ? [prossimo.file] : []));
-    }
+    svuotaCodaMessaggi();
   }
 }
 
@@ -2411,6 +2453,7 @@ function mostraConfermaPc(info) {
       aggiungiMessaggio("errore", "Errore di rete: " + e.message);
     } finally {
       inviandoOra = false;
+      svuotaCodaMessaggi(); // senza, cio' che scrivevi durante il lavoro restava fermo in coda
     }
   };
   ok.addEventListener("click", () => rispondi(true));
@@ -2500,7 +2543,7 @@ formEl.addEventListener("submit", (e) => {
   const files = fileInAttesa.map((f) => f.file);
   if (inviandoOra) {
     if (!testo && !files.length) { if (fermaRisposta) fermaRisposta(); return; }
-    codaMessaggio = { testo, files };
+    codaMessaggi.push({ testo, files, chat: conversazioneAttivaId });
     inputEl.value = "";
     ridimensionaInputMessaggio();
     rimuoviAllegato();
@@ -2514,8 +2557,11 @@ formEl.addEventListener("submit", (e) => {
   rimuoviAllegato();
 });
 
+// Sul telefono Invio va a capo (si invia col pulsante); al computer Invio invia e Maiusc+Invio va a capo.
+const TASTIERA_TOUCH = window.matchMedia("(pointer: coarse)").matches;
+inputEl.setAttribute("enterkeyhint", TASTIERA_TOUCH ? "enter" : "send");
 inputEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !TASTIERA_TOUCH) {
     e.preventDefault();
     formEl.requestSubmit();
   }
