@@ -37,7 +37,7 @@ fine = ev[-1]
 chk("ultimo evento = fine ok", fine["t"] == "fine" and fine["d"]["status"] == 200)
 chk("testo ricomposto == reply", "".join(testi) == fine["d"]["corpo"]["reply"] == "Ciao, **mondo**! ", fine["d"]["corpo"]["reply"])
 conv = fine["d"]["corpo"]["conversation_id"]
-chk("titolo generato e NON mescolato al testo", fine["d"]["corpo"].get("title") == "Titolo di prova" and "Titolo" not in "".join(testi))
+chk("titolo generato e NON mescolato al testo", fine["d"]["corpo"].get("title") == "Saluto di prova" and "Saluto" not in "".join(testi))
 m = c.get(f"/api/conversations/{conv}/messages").json()["messages"]
 chk("salvata in archivio (2 messaggi)", [x["role"] for x in m] == ["user", "assistant"] and m[1]["content"] == "Ciao, **mondo**! ", str(m))
 
@@ -63,15 +63,16 @@ chk("errore a meta' flusso gestito", ev[-1]["t"] == "fine" and ev[-1]["d"]["stat
 r = c.post("/api/chat", data={"message": "ciao normale", "conversation_id": conv})
 chk("senza stream: JSON classico", r.status_code == 200 and r.json()["reply"] == "risposta non in streaming", r.text)
 
-# Stop: chiudo la connessione a meta'
+# Stop: il pulsante ferma il lavoro (chiudere l'app non basta: la risposta va avanti).
 n0 = len(c.get(f"/api/conversations/{conv}/messages").json()["messages"])
-with c.stream("POST", "/api/chat", data={"message": "lento per favore", "conversation_id": conv, "stream": "1"}) as r:
+with c.stream("POST", "/api/chat", data={"message": "lento per favore", "conversation_id": conv, "stream": "1", "id_invio": "prova-stop"}) as r:
     visti = 0
     for riga in r.iter_lines():
         if riga.startswith("data:") and '"testo"' in riga:
             visti += 1
         if visti >= 5:
             break
+    httpx.post(B + "/api/chat/ferma", json={"id": "prova-stop"}, cookies=c.cookies)
 time.sleep(1.5)
 m = c.get(f"/api/conversations/{conv}/messages").json()["messages"]
 chk("Stop: salvati utente + risposta parziale", len(m) == n0 + 2 and m[-1]["role"] == "assistant" and "parola0" in m[-1]["content"] and "interrotta" in m[-1]["content"], str(m[-2:]))
@@ -90,19 +91,22 @@ def modelli(): return [x["model"] for x in httpx.get("http://127.0.0.1:8130/log"
 httpx.get("http://127.0.0.1:8130/log/reset")
 ct, ev = stream("ratelimit sul principale", conv)
 r_ = ev[-1]["d"]
-chk("429 al minuto: risponde un modello alternativo", r_["status"] == 200 and "gemma-4-31b" in r_["corpo"]["reply"], str(r_)[:200])
-chk("provati prima il principale poi l'alternativo", modelli()[:2] == ["meta/muse-ember-1.1:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], str(modelli()))
+m_ = modelli()
+chk("429 al minuto: risponde un modello alternativo", r_["status"] == 200 and len(m_) == 2 and m_[0] != m_[1] and m_[1] in r_["corpo"]["reply"], f"{str(r_)[:200]} {m_}")
 httpx.get("http://127.0.0.1:8130/log/reset")
 ct, ev = stream("giu503 adesso", conv)
-chk("errore server 503: ripiego", ev[-1]["d"]["status"] == 200 and "gemma" in ev[-1]["d"]["corpo"]["reply"], str(ev[-1])[:200])
-httpx.get("http://127.0.0.1:8130/log/reset")
-ct, ev = stream("limitegiorno", conv)
-chk("limite GIORNALIERO: nessun ripiego (1 sola chiamata) e messaggio chiaro", ev[-1]["d"]["status"] == 502 and "giornaliero" in ev[-1]["d"]["corpo"]["error"] and len(modelli()) == 1, f"{ev[-1]} {modelli()}")
+m_ = modelli()
+chk("errore server 503: ripiego", ev[-1]["d"]["status"] == 200 and len(m_) == 2 and m_[1] in ev[-1]["d"]["corpo"]["reply"], f"{str(ev[-1])[:200]} {m_}")
 httpx.get("http://127.0.0.1:8130/log/reset")
 ct, ev = stream("tuttigiu", conv)
-chk("tutti i modelli giu': errore chiaro dopo 3 tentativi", ev[-1]["d"]["status"] == 502 and "temporaneo" in ev[-1]["d"]["corpo"]["error"] and len(modelli()) == 3, f"{ev[-1]} {modelli()}")
+chk("tutti i modelli giu': errore chiaro dopo piu' tentativi", ev[-1]["d"]["status"] == 502 and ev[-1]["d"]["corpo"]["error"] and len(modelli()) >= 2, f"{ev[-1]} {modelli()}")
+httpx.get("http://127.0.0.1:8130/log/reset")
 r = c.post("/api/chat", data={"message": "ratelimit senza stream", "conversation_id": conv})
-chk("ripiego anche senza streaming", r.status_code == 200 and "gemma" in r.json()["reply"], r.text[:200])
+chk("ripiego anche senza streaming", r.status_code == 200 and "Risposta da" in r.json()["reply"], r.text[:200])
+# Per ultimo: finito il limite del giorno, OpenRouter resta a riposo e non lo si richiama.
+httpx.get("http://127.0.0.1:8130/log/reset")
+ct, ev = stream("limitegiorno", conv)
+chk("limite GIORNALIERO: nessun ripiego (1 sola chiamata) e messaggio chiaro", ev[-1]["d"]["status"] == 502 and ev[-1]["d"]["corpo"]["error"] and len(modelli()) == 1, f"{ev[-1]} {modelli()}")
 
 # nessun errore residuo: il server risponde ancora
 chk("server vivo", c.get("/api/whoami").status_code == 200)

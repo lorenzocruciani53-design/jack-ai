@@ -114,14 +114,15 @@ async def run():
         ok((not Path("/etc/passwd").exists() or not Path("/etc/passwd").read_text().startswith("x")) and d["reply"].count("Non riuscito") >= 3, "percorsi fuori zona/protetti rifiutati dal codice, non dall'AI")
 
         # --- scenario 6: errore dell'AI a metà ---
-        copione[:] = [tc("pc_leggi_file", percorso=str(docs / "voti.txt")), ai_router.AIRouterError("limite raggiunto")]
+        copione[:] = [tc("pc_leggi_file", percorso=str(docs / "voti.txt")), *[ai_router.AIRouterError("limite raggiunto")] * 30]  # anche i modelli di riserva non rispondono
         st, d = await chat(c, "leggi voti")
-        print("REPLY:", d.get("reply","")[:300]); ok(st == 200 and "alcune azioni" in d["reply"] and "limite raggiunto" in d["reply"], "errore AI dopo azioni: lo dice con onestà")
+        ok(st == 200 and "alcune azioni" in d["reply"] and "limite raggiunto" in d["reply"], "errore AI dopo azioni: lo dice con onestà")
         # --- scenario 7: giri massimi ---
         copione[:] = [tc("pc_elenca_cartella", percorso=str(docs)) for _ in range(30)]
         viste.clear(); st, d = await chat(c, "loop")
         ok(st == 200 and len(viste) <= ai_router.MAX_GIRI_PC + 3 and viste[-1] is None, "numero di passaggi limitato; l'ultimo senza strumenti")
         # --- scenario 8: scadenza / altri utenti ---
+        await c.patch("/api/preferenze", json={"pc_conferma": "sempre"})
         copione[:] = [tc("pc_scrivi_file", percorso=str(docs / "z.txt"), contenuto="z"), testo("ok")]
         st, d = await chat(c, "scrivi z")
         pid = d["pc_conferma"]["id"]

@@ -7,23 +7,25 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   // Le Impostazioni si aprono per il giro e si richiudono dopo.
-  const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
+  const apriSezione = (id) => () => { $("#btn-impostazioni")?.click(); setTimeout(() => $(`[data-sezione="${id}"]`)?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
+  // Il menu a scomparsa si apre il tempo di indicarne una voce (senza cambiare la scelta salvata).
+  let menuAperto = false;
+  const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
+  const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "cursore-condiviso", dove: "#btn-jack-code",
+    { id: "cursore-condiviso", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Il cursore è anche tuo", testo: "Mentre Jack usa il PC muovi pure il mouse: lui si ferma, aspetta 2 secondi e riprende. Se hai chiuso o abbassato la finestra, la riapre. Accanto al cursore e in alto a destra leggi cosa sta facendo." },
-    { id: "voce-italiano", dove: "#btn-voce",
-      titolo: "Ti capisce in italiano", testo: "Quando parli ora scrive sempre in italiano, con più precisione, e aspetta un attimo in più prima di risponderti." },
-    { id: "siti-aperti", dove: "#btn-jack-code",
-      titolo: "Lavora nei tuoi siti", testo: "Se in un sito sei già entrato (per esempio Canva), Jack ci prova direttamente dallo schermo del PC." },
-    { id: "novita-una-volta", dove: "#btn-impostazioni",
-      titolo: "Novità una volta sola", testo: "Quello che hai già visto non ricompare, su nessuno dei tuoi dispositivi." },
-    { id: "pc-pronto", dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,
-      titolo: "PC sempre pronto", testo: "I tuoi computer si collegano e si usano da soli. Dal telefono, in alto, vedi un piccolo monitor col nome del PC acceso." },
-    { id: "voce-veloce", dove: "#btn-voce",
-      titolo: "Risponde molto prima", testo: "Parla e Jack ti risponde in un paio di secondi. Le voci hanno nomi nuovi: Miele, Brezza, Vulcano..." },
-    { id: "dettatura-casella", dove: "#btn-mic",
-      titolo: "Dettatura nella casella", testo: "Le parole e le onde compaiono qui in basso, al posto della casella." },
+    { id: "pc-controlla", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Controlla il suo lavoro", testo: "Sul PC ora dice il piano, riguarda lo schermo prima di dire che ha fatto e sa annullare una modifica a un file. La cornice si vede su tutti gli schermi." },
+    { id: "file-e-orari", dove: "#input-messaggio",
+      titolo: "PowerPoint e lavori a orario", testo: "Prova: «fammi un PowerPoint sul mare» oppure «ogni mattina alle 8 preparami le notizie». Lo trovi pronto." },
+    { id: "due-passaggi", dove: '[data-sezione="profilo"]', apri: apriSezione("profilo"), chiudi: chiudiImpostazioni,
+      titolo: "Accesso in due passaggi", testo: "Se vuoi, oltre alla password Jack chiede il codice del telefono. Le password nuove hanno almeno 8 caratteri." },
+    { id: "voce-mani-libere", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
+      titolo: "A voce senza toccare", testo: "Qui puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi." },
+    { id: "risposta-pronta", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Ti avvisa lui", testo: "Se chiudi Jack mentre risponde, con le notifiche attive ti avvisa quando ha finito. E in alto ti dice se manca la rete." },
   ];
   const CHIAVE = "jack_novita_viste";
   const viste = new Set();

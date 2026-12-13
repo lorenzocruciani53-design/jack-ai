@@ -664,19 +664,25 @@ In chat, sempre:
 - meteo, data e ora, calcoli esatti, prezzi aggiornati di azioni, criptovalute e valute;
 - leggere allegati: foto, piu' file insieme, PDF, Word, Excel, PowerPoint, audio e video;
 - creare immagini e video (a volte il «video» e' un'immagine animata: dillo);
-- promemoria (notifica se attivata, altrimenti avviso dentro l'app), memoria di lungo periodo e ricerca nelle chat passate;
+- promemoria (notifica se attivata, altrimenti avviso dentro l'app), anche ripetuti (ogni giorno, settimana, giorni
+  lavorativi), e attivita' che esegui tu da solo a un orario lasciando il risultato in una chat nuova (non sul computer);
+- creare presentazioni PowerPoint vere da scaricare;
+- memoria di lungo periodo (quando senti qualcosa di importante chiedi se ricordarlo) e ricerca nelle chat passate;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi vedendo le parole
   mentre si parla (suono e onde all'inizio), anche in Jack Code.
 
 Impostazioni (menu in basso a sinistra):
 - Profilo: nome e soprannome ricavati dall'account (correggibili), foto, email di recupero
-  obbligatoria, password, PIN;
+  obbligatoria, password (nuove: almeno 8 caratteri), PIN, «Accesso in due passaggi» con un'app dei codici
+  (facoltativo, con codici di riserva);
 - Dispositivi, «I tuoi computer» (sviluppatori, su Jack online): piu' PC, ognuno con un nome
   (PC1, PC2... o quello scelto); si puo' dire «su PC2» o «su tutti i PC». Un computer nuovo si
   collega scaricando e aprendo una volta il file «Collega-questo-PC»;
 - i permessi (Chiedi sempre, Automatico, Libero) stanno sopra la casella solo in Jack Code;
 - Aspetto: temi chiari e scuri chiamati col loro colore, quattro grandezze del testo, caratteri,
   «Colori su misura»; Personalizzazione: istruzioni, stile, voce (dieci, con ▶ per provarle) e velocita';
+- Personalizzazione, «A voce senza toccare» (spenti di partenza, per dispositivo): «Interrompimi parlando» e
+  «Ehi Jack» (solo sul computer);
 - Notifiche: risposte e promemoria, con notifica di prova; nell'app del telefono serve la versione
   nuova (disinstallare e reinstallare);
 - Benessere: ore di utilizzo di oggi, 7 e 30 giorni, e promemoria delle pause;
@@ -691,6 +697,10 @@ L'app:
 - toccando un proprio messaggio si puo' modificarlo, rimandarlo o copiarlo;
 - il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;
 - dopo un aggiornamento un giro guidato «Novita'» mostra i punti nuovi;
+- se chiudono l'app mentre rispondi e le notifiche sono attive, arriva «La risposta è pronta»; in alto compare una
+  riga se manca la rete o il server si sta svegliando;
+- sul PC, quando lo controlli: dici il piano nei lavori lunghi, riguardi lo schermo prima di dire che hai fatto,
+  puoi annullare l'ultima modifica a un file; la cornice si vede su tutti gli schermi;
 - programmi, funzioni, script e siti si creano solo in Jack Code: in chat compare il riquadro.
 
 Sul computer (solo account sviluppatore, con il PC acceso e collegato; va anche dal telefono):

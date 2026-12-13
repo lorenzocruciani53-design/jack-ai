@@ -21,4 +21,3 @@ Playwright (`NODE_PATH=$(npm root -g) node test_xxx.js`). Se cambi cartella, cor
 | test_telefono.py, test_telefono_ui.js | 8132 | telefono, blocco login, intestazioni |
 | test_strumenti.py | — | calcolatrice (anche tentativi di abuso), data/ora, meteo simulato |
 
-**Da aggiornare (13/12/2026):** `test_pc.py` e `test_pc_api.py` si aspettano ancora le regole di prima (file riservati vietati, conferma per ogni modifica): ora i file si aprono con i valori nascosti e in automatico si chiede solo per le azioni delicate.

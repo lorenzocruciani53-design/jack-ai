@@ -38,17 +38,21 @@ async def log():
 async def completions(req: Request):
     body = await req.json()
     msgs = body["messages"]
-    LOG.append({"model": body["model"], "stream": bool(body.get("stream")), "tools": bool(body.get("tools"))})
+    ultimo_utente = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
+    LOG.append({"model": body["model"], "stream": bool(body.get("stream")), "tools": bool(body.get("tools")),
+                "detto": str(ultimo_utente)})
+    # Il primo modello provato per un messaggio: quello che i casi di ripiego fanno fallire.
+    primo = sum(x["detto"] == str(ultimo_utente) for x in LOG) == 1
     sistema = msgs[0].get("content", "") if msgs else ""
     ultimo = next((m["content"] for m in reversed(msgs) if m.get("role") == "user"), "")
     ultimo = ultimo if isinstance(ultimo, str) else ""
-    if "titolo" in str(sistema).lower() and not body.get("stream"):
-        return {"choices": [{"message": {"role": "assistant", "content": "Titolo di prova"}}]}
+    if "genera un titolo" in str(sistema).lower() and not body.get("stream"):
+        return {"choices": [{"message": {"role": "assistant", "content": "Saluto di prova"}}]}
     if "limitegiorno" in ultimo:
         return JSONResponse({"error": {"message": "free-models-per-day limit"}}, status_code=429)
     if "tuttigiu" in ultimo:
         return JSONResponse({"error": {"message": "boom"}}, status_code=503)
-    if ("ratelimit" in ultimo and "ultra" in body["model"]) or ("giu503" in ultimo and "ultra" in body["model"]):
+    if ("ratelimit" in ultimo or "giu503" in ultimo) and primo:
         return JSONResponse({"error": {"message": "rate"}}, status_code=429 if "ratelimit" in ultimo else 503)
     if "provamodello" in ultimo or "ratelimit" in ultimo or "giu503" in ultimo:
         if body.get("stream"):

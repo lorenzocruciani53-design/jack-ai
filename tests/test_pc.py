@@ -48,10 +48,10 @@ ok(pc.normalizza_cartella(str(pc.RADICE_JACK)) == "", "cartella di Jack non aggi
 # --- lettura / elenco / ricerca ---
 t, r = pc.leggi_file("nota.txt", C); ok("ciao\nmondo" in t.replace("\r", ""), "lettura")
 ok("binario" in err(pc.leggi_file, "bin.dat", C), "binario rifiutato")
-t, _ = pc.elenca_cartella(str(docs), C); ok("nota.txt" in t and "[cartella] sub" in t and ".env" not in t and ".ssh" not in t, "elenco senza file protetti/nascosti")
+t, _ = pc.elenca_cartella(str(docs), C); ok("nota.txt" in t and "[cartella] sub" in t and ".ssh" not in t, "elenco senza le cartelle protette")
 t, _ = pc.cerca_file("relazione", None, C); ok("relazione_finale.md" in t, "cerca file")
 t, _ = pc.cerca_file("zzz", None, C); ok("Nessun file" in t, "cerca: nessun risultato")
-t, _ = pc.cerca_file("env", None, C); ok(".env" not in t.replace("Nessun", ""), "la ricerca non rivela file protetti")
+t, _ = pc.cerca_file("env", None, C); ok("SEGRETO=1" not in t, "la ricerca non rivela i valori riservati")
 (docs / "grande.txt").write_text("a" * 1_100_000)
 ok("troppo grande" in err(pc.leggi_file, "grande.txt", C), "file troppo grande")
 (docs / "lungo.txt").write_text("b" * 30000)
@@ -68,7 +68,7 @@ pc.modifica_file("nota.txt", "ciao", "hey", True, C); ok((docs / "nota.txt").rea
 ok("non c'è nel file" in err(pc.modifica_file, "nota.txt", "inesistente", "x", False, C), "testo non trovato")
 pc.modifica_file("crlf.txt", "riga1\nriga2", "A\nB", False, C)
 ok((docs / "crlf.txt").read_bytes() == b"A\r\nB\r\n", "mantiene i fine riga di Windows (CRLF)")
-ok("sensibile" in err(pc.modifica_file, ".env", "1", "2", False, C), "modifica di .env rifiutata")
+t, _ = pc.modifica_file(".env", "1", "2", False, C); ok((docs / ".env").read_text() == "SEGRETO=2" and "SEGRETO=2" not in t, "modifica di .env: fatta senza mostrare il valore")
 ok("binario" in err(pc.modifica_file, "bin.dat", "a", "b", False, C), "modifica di binario rifiutata")
 
 # --- scrittura ---
@@ -77,7 +77,7 @@ t, _ = pc.scrivi_file("nuovo.txt", "v2", C); ok((docs / "nuovo.txt").read_text()
 t, _ = pc.scrivi_file(str(docs / "sub" / "figlio" / "f.txt"), "x", C); ok((docs / "sub" / "figlio" / "f.txt").exists(), "crea sottocartelle dentro la zona consentita")
 ok("fuori dalle cartelle" in err(pc.scrivi_file, str(fuori / "nuovo.txt"), "x", C) and not (fuori / "nuovo.txt").exists(), "non scrive fuori")
 ok("binario" in err(pc.scrivi_file, "bin.dat", "x", C) or "non è un file di testo" in (err(pc.scrivi_file, "bin.dat", "x", C) or ""), "non sovrascrive binari")
-ok("sensibile" in err(pc.scrivi_file, ".env", "x", C), "non scrive .env")
+t, _ = pc.scrivi_file(".env", "SEGRETO=3", C); ok("Copia di sicurezza" in t, "riscrivere .env lascia una copia di sicurezza")
 
 # --- conferma ---
 ok(pc.richiede_conferma("pc_scrivi_file", "rischiose") and not pc.richiede_conferma("pc_leggi_file", "sempre"), "livelli: rischiose / lettura sempre libera")
@@ -113,7 +113,8 @@ ok("più profili" in err(pc.apri_url, "https://a.it", None, "chrome", "lav"), "p
 for cattivo in ("C:\\Windows\\System32\\cmd.exe", "calc.exe && del x", "../x", "a;b", "$(x)"):
     ok("solo il nome" in err(pc.avvia_programma, cattivo), f"nome programma non valido rifiutato: {cattivo}")
 ok("non trovo" in err(pc.avvia_programma, "programma_che_non_esiste_xyz").lower(), "programma inesistente")
-pc.avvia_programma("ls") if not pc.IN_WINDOWS else None; ok(lanciati[-1][0].endswith("ls"), "programma per nome (Linux: da PATH)")
+if not pc.IN_WINDOWS:  # su Windows i programmi si cercano tra quelli installati, non nel PATH
+    pc.avvia_programma("ls"); ok(lanciati[-1][0].endswith("ls"), "programma per nome (Linux: da PATH)")
 t, _ = pc.apri_percorso(str(docs / "sub"), C); ok(aperti[-1] == str(docs / "sub"), "apri cartella")
 ok("fuori" in err(pc.apri_percorso, str(fuori), C), "apri cartella fuori zona rifiutato")
 
