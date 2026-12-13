@@ -310,7 +310,7 @@
     imposta("ascolto");
     window.JackAscolto.suono(true);
     ascolto = window.JackAscolto.avvia({
-      silenzio: 750,
+      silenzio: 950, // con meno ti tagliava la frase a meta'
       chiuso() {
         if (mio !== turno || stato !== "ascolto") return;
         window.JackAscolto.suono(false);

@@ -68,7 +68,7 @@
   // opzioni: silenzio (ms di pausa dopo cui si ferma), attesa (ms senza sentire nulla),
   // parole(testo), livello(v), fine(testo), errore(messaggio).
   function avvia(opzioni) {
-    const { silenzio = 1300, attesa = 9000, parole = () => {}, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
+    const { silenzio = 1300, attesa = 9000, parole, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
     let flusso = null;
     let registratore = null;
     let ric = null;
@@ -131,7 +131,7 @@
           ric.continuous = true;
           ric.onresult = (e) => {
             dalBrowser = [...e.results].map((r) => r[0].transcript).join(" ").replace(/\s+/g, " ").trim();
-            if (dalBrowser && !fermato) parole(dalBrowser);
+            if (dalBrowser && !fermato) parole?.(dalBrowser);
           };
           ric.onerror = () => {};
           ric.start();
@@ -160,7 +160,7 @@
         if (v > soglia) { parlato = true; ultimoSuono = ora; }
         else rumore = rumore * 0.95 + v * 0.05;
         // Parole dal server, se il browser non ne sta dando.
-        if (parlato && !dalBrowser && !inVolo && ora - ultimaRichiesta > OGNI_QUANTO && ora - ultimoGiro < 1000 && pezzi.length) {
+        if (parole && parlato && !dalBrowser && !inVolo && ora - ultimaRichiesta > OGNI_QUANTO && ora - ultimoGiro < 1000 && pezzi.length) {
           inVolo = true;
           ultimaRichiesta = ora;
           trascrivi(pezzi.slice(), tipo)

@@ -129,6 +129,21 @@ def extract_pptx_text(data: bytes, max_chars: int = 12000) -> str:
     return testo[:max_chars]
 
 
+# Il primo e' il piu' preciso; il secondo prende il suo posto se e' al limite delle richieste.
+_MODELLI_VOCE = ("whisper-large-v3", "whisper-large-v3-turbo")
+# Parole che aiutano a scriverle giuste ("Apri WhatsApp" diventava "Apri un sacco").
+_SUGGERIMENTO_VOCE = (
+    "Conversazione in italiano con l'assistente Jack: WhatsApp, Chrome, Canva, PowerPoint, computer, promemoria."
+)
+# Frasi che il modello si inventa quando nell'audio non parla nessuno.
+_FRASI_INVENTATE = ("grazie a tutti", "grazie per la visione", "grazie per aver guardato", "sottotitoli")
+
+
+def _solo_inventata(testo: str) -> bool:
+    pulito = testo.lower().strip(" .!?…")
+    return len(pulito) < 80 and pulito.startswith(_FRASI_INVENTATE)
+
+
 async def transcribe_audio(data: bytes, filename: str) -> str:
     if not config.GROQ_API_KEY:
         raise AttachmentError(
@@ -136,13 +151,19 @@ async def transcribe_audio(data: bytes, filename: str) -> str:
             "trascrivere i messaggi vocali, poi metti la chiave nelle variabili d'ambiente."
         )
     files = {"file": (filename or "audio.ogg", data)}
-    payload = {"model": "whisper-large-v3-turbo", "response_format": "text"}
     headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}"}
     async with httpx.AsyncClient(timeout=120) as client:
-        r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers)
+        for modello in _MODELLI_VOCE:
+            # La lingua va detta: indovinandola, le frasi corte uscivano in spagnolo.
+            payload = {"model": modello, "response_format": "text", "language": "it", "temperature": "0",
+                       "prompt": _SUGGERIMENTO_VOCE}
+            r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers)
+            if r.status_code != 429:
+                break
     if r.status_code >= 400:
         raise AttachmentError(f"trascrizione audio non riuscita ({r.status_code}): {r.text[:300]}")
-    return r.text.strip()
+    testo = r.text.strip()
+    return "" if _solo_inventata(testo) else testo
 
 
 def _ffmpeg_exe() -> str:

@@ -10,6 +10,8 @@
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const PASSI = [
+    { id: "voce-italiano", dove: "#btn-voce",
+      titolo: "Ti capisce in italiano", testo: "Quando parli ora scrive sempre in italiano, con più precisione, e aspetta un attimo in più prima di risponderti." },
     { id: "siti-aperti", dove: "#btn-jack-code",
       titolo: "Lavora nei tuoi siti", testo: "Se in un sito sei già entrato (per esempio Canva), Jack ci prova direttamente dallo schermo del PC." },
     { id: "novita-una-volta", dove: "#btn-impostazioni",

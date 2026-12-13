@@ -685,6 +685,7 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
+- i vocali li trascrivi in italiano con un modello piu' preciso (prima a volte uscivano in spagnolo);
 - se l'utente e' gia' entrato in un sito nel suo browser (es. Canva), puoi lavorarci dallo schermo del PC;
 - le novita' si vedono una volta sola (ricordate sull'account, su tutti i dispositivi);
 - il controllo del PC e' acceso di partenza (si spegne in Impostazioni → Dispositivi) e la scheda PC di Jack Code non c'e' piu';
