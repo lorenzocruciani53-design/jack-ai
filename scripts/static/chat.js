@@ -1140,6 +1140,7 @@ async function apriConversazione(convId) {
   }
   renderizzaConversazioni();
   if (isMobile()) chiudiSidebar();
+  if (!inviandoOra) seguiRispostaInCorso(convId);
 }
 
 // projectId: se presente la chat nasce dentro quel progetto.
@@ -1596,8 +1597,9 @@ async function rimandaMessaggio(riga, testo, allegati) {
   }
   if (!testo.trim() && !files.length) return;
   const indice = Number(riga.dataset.indice);
+  const comEra = riga.dataset.testo || "";
   rimuoviRigheDa(riga);
-  inviaMessaggio(testo.trim(), files, indice);
+  inviaMessaggio(testo.trim(), files, indice, comEra.trim());
 }
 
 function mostraAvvisoBreve(testo) {
@@ -2144,7 +2146,7 @@ function codaPulita(pezzo) {
   return t;
 }
 
-async function inviaMessaggio(testo, files, troncaDa) {
+async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   // Accetta sia la vecchia firma (un singolo File) sia la nuova (lista di File), cosi'
   // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
   const lista = Array.isArray(files) ? files : (files ? [files] : []);
@@ -2176,10 +2178,21 @@ async function inviaMessaggio(testo, files, troncaDa) {
   corpo.append("stream", "1");
   if (prossimoVocale) corpo.append("vocale", "1");
   prossimoVocale = false;
-  if (riscrittura) corpo.append("tronca_da", String(troncaDa));
+  if (riscrittura) {
+    corpo.append("tronca_da", String(troncaDa));
+    corpo.append("tronca_testo", testoOriginale ?? testo);
+  }
+  const idInvio = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  corpo.append("id_invio", idInvio);
+  let riaggancia = false;
   for (const f of lista) corpo.append("file", f);
   const controllo = new AbortController();
-  fermaRisposta = () => controllo.abort();
+  fermaRisposta = () => {
+    // Stop vero: lo si dice al server (chiudere l'app invece lascia che Jack finisca)
+    fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: idInvio }) })
+      .catch(() => {})
+      .finally(() => controllo.abort());
+  };
   impostaInvioOccupato(true, true);
   const vista = { riga: null, div: null, testo: "", pronto: false };
   // Ogni "stato" ricevuto durante questa risposta (es. "Cerco sul web…"): usato per
@@ -2268,7 +2281,12 @@ async function inviaMessaggio(testo, files, troncaDa) {
         // Il server non ha toccato nulla: ripristina la conversazione com'era.
         await apriConversazione(conversazioneAttivaId);
       }
-      aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
+      if (dati.salvato) {
+        conversazioneAttivaId = dati.conversation_id;
+        await apriConversazione(conversazioneAttivaId);
+      } else {
+        aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
+      }
       if (r.status === 423) chiediPin();
       return;
     }
@@ -2313,8 +2331,9 @@ async function inviaMessaggio(testo, files, troncaDa) {
         inputEl.value = testo;
         ridimensionaInputMessaggio();
       }
+    } else if (conversazioneAttivaId) {
+      riaggancia = true; // connessione caduta (app in secondo piano): Jack sta andando avanti lo stesso
     } else {
-      if (riscrittura) await apriConversazione(conversazioneAttivaId);
       aggiungiMessaggio("errore", "Errore di rete: " + e.message);
     }
   } finally {
@@ -2330,9 +2349,53 @@ async function inviaMessaggio(testo, files, troncaDa) {
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
     const vicinoAlFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
     if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
+    if (riaggancia) seguiRispostaInCorso(conversazioneAttivaId, testo);
+    else svuotaCodaMessaggi();
+  }
+}
+
+// Jack sta rispondendo senza che questa pagina riceva il testo (app chiusa e riaperta, rete
+// caduta): si aspetta che finisca e si ricarica la chat.
+let chatSeguita = null;
+async function seguiRispostaInCorso(convId, testoInviato) {
+  if (!convId || chatSeguita === convId) return;
+  const chiedi = () => fetch(`/api/chat/in-corso?conv=${encodeURIComponent(convId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const pausa = () => new Promise((ok) => setTimeout(ok, 2500));
+  chatSeguita = convId;
+  let riga = null;
+  try {
+    let stato = await chiedi();
+    // senza rete si riprova finche' torna
+    for (let n = 0; !stato && testoInviato !== undefined && n < 120; n++) { await pausa(); stato = await chiedi(); }
+    if (!stato) return;
+    if (stato.in_corso && conversazioneAttivaId === convId && !inviandoOra) {
+      inviandoOra = true;
+      if (stato.testo && !messaggiEl.querySelector(".riga.utente:last-of-type .msg")?.textContent.includes(stato.testo.slice(0, 40))) {
+        aggiungiMessaggio("user", stato.testo, numMessaggi);
+      }
+      riga = mostraCaricamento();
+      impostaInvioOccupato(true, true);
+      fermaRisposta = () => fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conv_id: convId }) }).catch(() => {});
+      while (stato?.in_corso && conversazioneAttivaId === convId) {
+        await pausa();
+        stato = (await chiedi()) || stato;
+      }
+      riga.remove();
+      fermaRisposta = null;
+      inviandoOra = false;
+      impostaInvioOccupato(false);
+    } else if (testoInviato === undefined) {
+      return; // nessun lavoro in corso: la chat mostrata e' gia' giusta
+    }
+    if (conversazioneAttivaId === convId) await apriConversazione(convId);
+  } finally {
+    chatSeguita = null;
     svuotaCodaMessaggi();
   }
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !inviandoOra) seguiRispostaInCorso(conversazioneAttivaId);
+});
 
 let fermaRisposta = null;
 
@@ -3027,6 +3090,7 @@ async function mostraPermessiPc(pPc, pPrefs) {
         aggiornaPulsantiRigenera();
         salvaMessaggiInCache(ancora.id, dati.messages);
         renderizzaConversazioni();
+        seguiRispostaInCorso(ancora.id);
         return;
       }
     }

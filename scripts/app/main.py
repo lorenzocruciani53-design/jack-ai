@@ -724,6 +724,7 @@ async def api_mia_email(request: Request):
 # Risposte in preparazione, per utente: {conv_id: inizio}. Il lavoro continua sul server anche
 # se la pagina si chiude, e il risultato viene salvato nella conversazione.
 _IN_CORSO: dict[str, dict[str, float]] = {}
+_TESTI_IN_CORSO: dict[tuple, str] = {}
 
 
 def _pagina_risultati(query: str, risultati: list[dict]) -> str:
@@ -1778,6 +1779,8 @@ async def api_chat(
     message: str = Form(""),
     project_id: str = Form(""),
     tronca_da: str = Form(""),
+    tronca_testo: str = Form(""),
+    id_invio: str = Form(""),
     stream: str = Form(""),
     vocale: str = Form(""),
     file: list[UploadFile] | None = File(None),
@@ -1789,14 +1792,16 @@ async def api_chat(
     if file is not None:
         files = file if isinstance(file, list) else [file]
     if not stream:
-        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, {"vocale": bool(vocale)})
+        return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
+                                {"vocale": bool(vocale), "tronca_testo": tronca_testo})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
-    # identico a quello della modalita' normale. Se il browser chiude la connessione
-    # (pulsante Stop) la parte di risposta gia' scritta viene salvata.
+    # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
+    # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
-    ctx: dict = {"parziale": [], "vocale": bool(vocale)}
+    ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo}
+    utente = _require_user(request)
     bt = BackgroundTasks()
 
     def evento(tipo: str, dato: str = "") -> None:
@@ -1818,34 +1823,71 @@ async def api_chat(
             raise
         except Exception as exc:  # noqa: BLE001
             coda.put_nowait(("fine", {"status": 500, "corpo": {"error": f"Errore interno: {exc}"}}))
+        await bt()  # qui e non nella connessione: vale anche se l'app e' gia' chiusa
 
     async def generatore():
         task = asyncio.create_task(lavoro())
-        concluso = False
-        try:
-            while True:
-                try:
-                    tipo, dato = await asyncio.wait_for(coda.get(), timeout=15)
-                except asyncio.TimeoutError:
-                    yield b": ping\n\n"
-                    continue
-                if tipo == "fine":
-                    concluso = True  # prima di inviare: se il browser si disconnette ora, niente e' da annullare
-                    try:
-                        yield _sse(tipo, dato)
-                    finally:
-                        await bt()
-                    return
-                yield _sse(tipo, dato)
-        finally:
-            if not concluso:
-                task.cancel()
-                _salva_interrotta(ctx)
+        _LAVORI_IN_CORSO.add(task)
+        task.add_done_callback(_LAVORI_IN_CORSO.discard)
+        if id_invio and utente:
+            _INVII[id_invio] = (utente, task, ctx)
+            task.add_done_callback(lambda _: _INVII.pop(id_invio, None))
+        while True:
+            try:
+                tipo, dato = await asyncio.wait_for(coda.get(), timeout=15)
+            except asyncio.TimeoutError:
+                yield b": ping\n\n"
+                continue
+            yield _sse(tipo, dato)
+            if tipo == "fine":
+                return
 
     return StreamingResponse(
         generatore(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+_INVII: dict[str, tuple] = {}  # id_invio -> (utente, lavoro, contesto): serve al pulsante Stop
+
+
+@app.post("/api/chat/ferma")
+async def api_chat_ferma(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    for chiave, (utente, task, ctx) in list(_INVII.items()):
+        mio = chiave == body.get("id") or (body.get("conv_id") and ctx.get("conv_id") == body.get("conv_id"))
+        if utente == user and mio and not task.done() and not ctx.get("salvato"):
+            task.cancel()
+            _salva_interrotta(ctx)
+    return {"ok": True}
+
+
+@app.get("/api/chat/in-corso")
+def api_chat_in_corso(request: Request, conv: str = ""):
+    """L'app riaperta chiede se Jack sta ancora rispondendo in questa chat."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    in_corso = conv in _IN_CORSO.get(user, {})
+    return {"in_corso": in_corso, "testo": _TESTI_IN_CORSO.get((user, conv), "") if in_corso else ""}
+
+
+def _posizione_da_riscrivere(tutti: list[dict], indice: int, testo: str) -> int | None:
+    """Il messaggio da modificare o rimandare. Se lo schermo del telefono e il server non
+    combaciano (un invio fallito) si cerca per testo; se non c'e', e' un messaggio nuovo."""
+    def e_lui(i: int) -> bool:
+        return 0 <= i < len(tutti) and tutti[i]["role"] == "user" and (not testo or tutti[i]["content"].strip().endswith(testo))
+
+    if e_lui(indice):
+        return indice
+    if testo:
+        for i in range(len(tutti) - 1, -1, -1):
+            if e_lui(i):
+                return i
+    return None
 
 
 def _salva_interrotta(ctx: dict) -> None:
@@ -1927,8 +1969,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             indice_troncamento = int(tronca_da)
         except ValueError:
             return JSONResponse({"error": "posizione del messaggio non valida"}, status_code=400)
-        if not (0 <= indice_troncamento < len(tutti)) or tutti[indice_troncamento]["role"] != "user":
-            return JSONResponse({"error": "messaggio da modificare non trovato"}, status_code=400)
+        indice_troncamento = _posizione_da_riscrivere(tutti, indice_troncamento, str(ctx.get("tronca_testo") or "").strip())
         history = tutti[:indice_troncamento][-config.HISTORY_LIMIT:]
     else:
         history = storage.messaggi(conv_id)
@@ -1991,6 +2032,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
     _IN_CORSO.setdefault(user, {})[conv_id] = time.time()
+    _TESTI_IN_CORSO[(user, conv_id)] = messaggio_utente_salvato
     try:
         esito = await ai_router.chat_completion(
             history,
@@ -2009,9 +2051,17 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             conv_protetta=storage.conversazione_bloccata(user, conv_id),
         )
     except ai_router.AIRouterError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=502)
+        corpo_errore = {"error": str(exc), "conversation_id": conv_id}
+        if indice_troncamento is None:
+            # il messaggio resta nella chat (si puo' rimandare), non sparisce
+            ctx["salvato"] = True
+            storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+            storage.salva_messaggio(conv_id, "assistant", f"_Non sono riuscito a rispondere: {exc}_")
+            corpo_errore["salvato"] = True
+        return JSONResponse(corpo_errore, status_code=502)
     finally:
         _IN_CORSO.get(user, {}).pop(conv_id, None)
+        _TESTI_IN_CORSO.pop((user, conv_id), None)
     durata = time.perf_counter() - inizio
 
     ctx["salvato"] = True
