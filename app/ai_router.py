@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce, cornice
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -685,6 +685,7 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
+- mentre usi mouse e tastiera sullo schermo del PC compaiono una cornice blu, il tuo cursore e il pulsante «Ferma Jack» (o Esc);
 - i vocali li trascrivi in italiano con un modello piu' preciso (prima a volte uscivano in spagnolo);
 - se l'utente e' gia' entrato in un sito nel suo browser (es. Canva), puoi lavorarci dallo schermo del PC;
 - le novita' si vedono una volta sola (ricordate sull'account, su tutti i dispositivi);
@@ -1467,8 +1468,10 @@ async def chat_completion(
         return {"reply": RISPOSTA_VAI_A_CODE, "azione_in_sospeso": None}
 
     if pc_attivo:
+        cornice.nuova_richiesta()
         rapido = await _comando_rapido(user_message, username, prefs, pc_remoto)
         if rapido:
+            cornice.fine()
             return rapido
 
     if vocale and not modalita_code:
@@ -1713,6 +1716,8 @@ async def _prosegui(stato: dict) -> dict:
     un'azione sul PC richiede conferma: lo stato resta valido per riprendere."""
     messages = stato["messages"]
     while True:
+        if stato.get("pc_attivo") and cornice.fermato():
+            return _chiudi(stato, "Mi hai fermato, quindi non faccio altro. Dimmi tu quando riprendere.")
         while stato["coda"]:
             call = stato["coda"][0]
             pausa = await _esegui_chiamata(stato, call)
@@ -1737,6 +1742,12 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
+        if usa_tools and _rifiuta_senza_provare(stato, msg.get("content") or ""):
+            stato["insistito"] = True
+            _evento("reset")
+            messages.append({"role": "assistant", "content": msg["content"]})
+            messages.append({"role": "user", "content": NON_RIFIUTARE})
+            continue
         if usa_tools and msg.get("content") and _serve_controllo(stato):
             # La bozza non va ancora data all'utente: prima la revisione.
             stato["controllato"] = True
@@ -1749,6 +1760,26 @@ async def _prosegui(stato: dict) -> dict:
             messages.append({"role": "user", "content": testo})
             continue
         return await _finale(stato, msg)
+
+
+# Coi modelli gratuiti capita che Jack dica «non posso accedere» pur avendo gli strumenti: quella
+# risposta non arriva all'utente, gli si ricorda cosa puo' fare e riprova (una volta sola).
+_RE_NON_POSSO = re.compile(
+    r"non (posso|riesco a|sono in grado di|ho (la possibilit[àa]|modo) di) (\w+ ){0,3}?"
+    r"(acceder|accedere|entrare|aprire|modificare|controllare|usare|utilizzare|completare|interagire|farl)"
+    r"|non ho (l'|alcun )?accesso",
+    re.IGNORECASE,
+)
+NON_RIFIUTARE = (
+    "Hai il controllo di questo computer (strumenti pc_*) e il computer e' mio. Nei siti in cui sono gia' entrato nel "
+    "browser ci lavori dallo schermo, senza password: aprili tu e fai quello che ti ho chiesto, adesso. Fermati solo "
+    "se compare una richiesta di password o codice, oppure se la richiesta danneggia qualcuno: in quel caso dillo."
+)
+
+
+def _rifiuta_senza_provare(stato: dict, testo: str) -> bool:
+    return bool(stato.get("pc_attivo") and not stato.get("insistito") and not stato["azioni_pc"]
+                and _RE_NON_POSSO.search(testo[:600]))
 
 
 async def riprendi_pc(stato: dict, consenti: bool) -> dict:
@@ -1939,6 +1970,7 @@ def _riepilogo_pc(azioni: list[str]) -> str:
 
 
 def _chiudi(stato: dict, testo: str) -> dict:
+    cornice.fine()
     content = testo + _riepilogo_pc(stato["azioni_pc"])
     for percorso in stato["media"]:
         content += f"\n\n![media]({percorso})"
@@ -1949,6 +1981,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
 
 
 async def _finale(stato: dict, msg: dict) -> dict:
+    cornice.fine()
     messages = stato["messages"]
     azione_in_sospeso = stato["azione_in_sospeso"]
     content = msg.get("content")

@@ -107,6 +107,7 @@ def clicca(x, y, tasto: str = "sinistro", doppio: bool = False) -> tuple[str, st
     pg = _pyautogui()
     xr, yr = _punto_reale(x, y)
     bottone = "right" if str(tasto).lower().startswith(("d", "r")) else "left"
+    pg.moveTo(xr, yr, duration=0.45, tween=pg.easeInOutQuad)  # si vede il cursore andare
     pg.click(xr, yr, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     time.sleep(0.5)
     tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")
@@ -169,7 +170,7 @@ def scorri(direzione: str = "giu", quantita: int = 5, x=None, y=None) -> tuple[s
     pg = _pyautogui()
     passi = max(1, min(int(quantita or 5), 30)) * 120
     if x is not None and y is not None:
-        pg.moveTo(*_punto_reale(x, y))
+        pg.moveTo(*_punto_reale(x, y), duration=0.35, tween=pg.easeInOutQuad)
     pg.scroll(passi if str(direzione).lower().startswith("s") else -passi)
     time.sleep(0.4)
     return "Pagina scorsa.", "Scorso lo schermo"

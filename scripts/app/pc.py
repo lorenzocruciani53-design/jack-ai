@@ -30,7 +30,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-from . import config, segreti
+from . import config, segreti, cornice
 from . import pc_avanzato as av
 
 RADICE_JACK = Path(__file__).resolve().parent.parent
@@ -1199,7 +1199,14 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
                          if isinstance(valore, dict) else segreti.ripristina(str(valore)))
     except (PCError, ValueError) as e:
         return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')})"
+    if cornice.fermato():
+        return ("ERRORE: l'utente ha premuto «Ferma». Non fare altro: di' solo che ti sei fermato.", "Fermato da te")
+    si_vede = nome in cornice.SI_VEDE
+    if si_vede:
+        cornice.azione()
     testo, riga = _esegui(nome, a, cartelle)
+    if si_vede:
+        cornice.azione()
     if testo.startswith(av.PREFISSO_SCHERMO):
         return testo, riga
     riservato = bool(_TOCCA_SEGRETI.search(str(a.get("comando", "")) + str(a.get("codice", ""))))
