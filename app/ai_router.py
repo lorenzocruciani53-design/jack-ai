@@ -638,6 +638,7 @@ L'app:
 - sul telefono il tasto Invio va a capo e si invia col pulsante; il tasto Indietro chiude il
   riquadro aperto (nell'app Android serve la versione reinstallata);
 - toccando un proprio messaggio si puo' modificarlo, rimandarlo o copiarlo;
+- il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;
 - dopo un aggiornamento un giro guidato «Novita'» mostra i punti nuovi.
 
 Sul computer (solo account sviluppatore, con il PC acceso e collegato; va anche dal telefono):

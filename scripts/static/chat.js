@@ -2759,40 +2759,22 @@ btnNuovaPasswordOk.addEventListener("click", async () => {
     nuovaPasswordErrore.hidden = false;
     return;
   }
-  overlayNuovaPassword.hidden = true;
-  if (!statoAccount.email) apriPromptEmail();
-});
-
-// --- Email di recupero (chiesta una volta sola, subito dopo il cambio password) ---
-
-const overlayEmail = document.getElementById("overlay-email");
-const inputEmailRecupero = document.getElementById("input-email-recupero");
-const emailRecuperoErrore = document.getElementById("email-recupero-errore");
-const btnEmailDopo = document.getElementById("btn-email-dopo");
-const btnEmailOk = document.getElementById("btn-email-ok");
-
-function apriPromptEmail() {
-  inputEmailRecupero.value = "";
-  emailRecuperoErrore.hidden = true;
-  overlayEmail.hidden = false;
-}
-
-btnEmailDopo.addEventListener("click", () => (overlayEmail.hidden = true));
-btnEmailOk.addEventListener("click", async () => {
-  const email = inputEmailRecupero.value.trim();
-  const r = await fetch("/api/mia-email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  const dati = await r.json();
-  if (!r.ok) {
-    emailRecuperoErrore.textContent = dati.error || "Errore";
-    emailRecuperoErrore.hidden = false;
-    return;
+  // L'email e' facoltativa: se e' scritta male lo dice e la finestra resta aperta.
+  const email = document.getElementById("input-email-recupero").value.trim();
+  if (email) {
+    const re = await fetch("/api/mia-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!re.ok) {
+      nuovaPasswordErrore.textContent = (await re.json()).error || "Email non valida.";
+      nuovaPasswordErrore.hidden = false;
+      return;
+    }
+    statoAccount.email = email;
   }
-  statoAccount.email = email;
-  overlayEmail.hidden = true;
+  overlayNuovaPassword.hidden = true;
 });
 
 // --- Menu utente (in basso a sinistra) ---
@@ -3065,6 +3047,7 @@ async function mostraPermessiPc(pPc, pPrefs) {
         /* preferenze non disponibili: va bene usare solo il nome utente */
       }
       if (statoAccount.deve_cambiare_password) {
+        window.saltaNovita?.(); // chi entra la prima volta non ha "novita'" da vedere
         inputNuovaPassword.value = "";
         nuovaPasswordErrore.hidden = true;
         overlayNuovaPassword.hidden = false;

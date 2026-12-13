@@ -284,6 +284,7 @@
       <h3>Benvenuto</h3>
       <p>Hai una password provvisoria: impostane una nuova per continuare (obbligatorio solo la prima volta).</p>
       <input type="password" id="nuova-password" placeholder="Nuova password (minimo 4 caratteri)" autocomplete="new-password" />
+      <input type="email" id="input-email-recupero" placeholder="Email per recuperarla (facoltativa)" autocomplete="email" />
       <p class="errore-conferma" id="nuova-password-errore" hidden></p>
       <div class="pannello-conferma-azioni">
         <button type="button" id="btn-nuova-password-ok" class="btn-confermo">Salva e continua</button>
@@ -291,18 +292,6 @@
     </div>
   </div>
 
-  <div id="overlay-email" class="overlay-conferma" hidden>
-    <div class="pannello-conferma">
-      <h3>Email di recupero</h3>
-      <p>Se un giorno dimentichi la password, ti servirà per reimpostarla. Puoi farlo anche più tardi dal pannello Aspetto.</p>
-      <input type="email" id="input-email-recupero" placeholder="La tua email" autocomplete="email" />
-      <p class="errore-conferma" id="email-recupero-errore" hidden></p>
-      <div class="pannello-conferma-azioni">
-        <button type="button" id="btn-email-dopo" class="btn-annulla">Più tardi</button>
-        <button type="button" id="btn-email-ok" class="btn-confermo">Salva</button>
-      </div>
-    </div>
-  </div>
 
   <div id="overlay-decidi" class="overlay-conferma" hidden>
     <div class="pannello-conferma">

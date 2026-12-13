@@ -150,6 +150,37 @@
     return box;
   }
 
+  // Colori del codice: commenti, testi, numeri e parole chiave. Solo nodi di testo, niente HTML.
+  const PAROLE = "and|as|assert|async|await|break|case|catch|class|const|continue|def|del|do|elif|else|except|export|extends|false|False|finally|fn|for|from|func|function|if|import|in|is|lambda|let|new|None|not|null|or|pass|public|private|raise|return|static|struct|switch|then|this|throw|true|True|try|type|undefined|var|void|while|with|yield";
+  const COMMENTI = [
+    [/^(py|python|sh|bash|shell|powershell|ps1|yaml|yml|toml|ruby|rb)$/, "#.*"],
+    [/^(js|javascript|jsx|ts|tsx|typescript|java|c|cpp|c\+\+|cs|csharp|go|rust|rs|php|json|css|kotlin|swift)$/, "\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/"],
+    [/^sql$/, "--.*"],
+  ];
+
+  function colora(c, linguaggio, codice) {
+    const lingua = (linguaggio || "").toLowerCase();
+    const commento = COMMENTI.find(([re]) => re.test(lingua))?.[1];
+    // Blocchi enormi restano senza colori: la chat deve restare fluida.
+    if (!commento || codice.length > 20000) {
+      c.textContent = codice;
+      return;
+    }
+    const testi = "\"\"\"[\\s\\S]*?\"\"\"|'''[\\s\\S]*?'''|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'|`(?:\\\\.|[^`\\\\])*`";
+    const re = new RegExp(`(${commento})|(${testi})|(\\b\\d+(?:\\.\\d+)?\\b)|(\\b(?:${PAROLE})\\b)`, lingua === "sql" ? "gi" : "g");
+    let ultimo = 0;
+    let m;
+    while ((m = re.exec(codice))) {
+      c.append(codice.slice(ultimo, m.index));
+      const pezzo = document.createElement("span");
+      pezzo.className = m[1] ? "tk-c" : m[2] ? "tk-s" : m[3] ? "tk-n" : "tk-k";
+      pezzo.textContent = m[0];
+      c.append(pezzo);
+      ultimo = re.lastIndex;
+    }
+    c.append(codice.slice(ultimo));
+  }
+
   function bloccoCodice(linguaggio, codice) {
     const box = document.createElement("div");
     box.className = "blocco-codice";
@@ -177,7 +208,7 @@
     }
     const pre = document.createElement("pre");
     const c = document.createElement("code");
-    c.textContent = codice;
+    colora(c, linguaggio, codice);
     pre.appendChild(c);
     box.append(testa, pre);
     return box;

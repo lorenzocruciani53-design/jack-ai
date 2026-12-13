@@ -4,16 +4,15 @@
    `dove` = cosa illuminare, `apri` = cosa mostrare prima, `chiudi` = come rimetterlo a posto. */
 (() => {
   const $ = (s) => document.querySelector(s);
-  const menu = (aperto) => { if (isMobile()) (aperto ? apriSidebar : chiudiSidebar)(); };
   const NOVITA = {
-    id: "2026-12-13-d",
+    id: "2026-12-13-e",
     passi: [
-      { dove: 'a[href="/code"]', apri: () => menu(true), chiudi: () => menu(false),
-        titolo: "La richiesta ti segue", testo: "Da «Continua in Jack Code» la tua domanda arriva qui e parte da sola." },
-      { dove: "#btn-allega",
-        titolo: "Allega anche CSV e codice", testo: "Dal più ora puoi scegliere tabelle CSV e file di programmazione." },
-      { dove: "#form-invio",
-        titolo: "Promemoria sicuri", testo: "Se le notifiche sono spente, l'avviso compare dentro Jack. E gli orari sono quelli italiani." },
+      { dove: "#messaggi .blocco-codice",
+        titolo: "Codice più leggibile", testo: "I riquadri del codice ora sono colorati e le righe lunghe vanno a capo." },
+      { dove: "#messaggi .media-generato",
+        titolo: "Immagini a misura", testo: "Stanno tutte nello schermo. Toccale per vederle grandi." },
+      { dove: "#btn-menu",
+        titolo: "Meno spazio vuoto", testo: "La distanza tra i messaggi la scegli tu in Impostazioni, Aspetto." },
     ],
   };
   const CHIAVE = "jack_novita_vista";
@@ -24,10 +23,18 @@
   const visibile = (el) => {
     if (!el) return false;
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth;
+    return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
+  };
+
+  let saltata = false;
+  window.saltaNovita = () => {
+    saltata = true;
+    try { localStorage.setItem(CHIAVE, NOVITA.id); } catch {}
+    $("#novita")?.chiudi();
   };
 
   function mostra() {
+    if (saltata) return;
     // Prima vengono le richieste obbligatorie (password, email, PIN): si aspetta.
     if ($(".overlay-conferma:not([hidden])")) return setTimeout(mostra, 1500);
     const giro = document.createElement("div");
@@ -54,7 +61,8 @@
       const el = $(NOVITA.passi[n].dove);
       const r = visibile(el) ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
       const m = r.width ? 6 : 0;
-      Object.assign(luce.style, { left: r.left - m + "px", top: r.top - m + "px", width: r.width + m * 2 + "px", height: r.height + m * 2 + "px" });
+      // Se il punto non e' sullo schermo, niente alone: solo la scheda al centro.
+      Object.assign(luce.style, { left: r.left - m + "px", top: (r.width ? r.top - m : -200) + "px", width: r.width + m * 2 + "px", height: r.height + m * 2 + "px" });
       // La scheda va dalla parte dove c'e' piu' spazio, senza uscire dallo schermo.
       const alta = scheda.offsetHeight, larga = scheda.offsetWidth;
       const sotto = r.top + r.height / 2 < innerHeight / 2;
