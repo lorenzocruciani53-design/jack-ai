@@ -628,6 +628,33 @@ def api_preferenze(request: Request):
     return {"preferenze": preferenze.ottieni(user), "predefinite": preferenze.PREDEFINITE}
 
 
+@app.get("/api/novita")
+def api_novita(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"viste": preferenze.interni(user).get("_novita") or []}
+
+
+@app.post("/api/novita")
+async def api_novita_viste(request: Request):
+    """Le novità già mostrate: restano sull'account, così non ricompaiono su un altro dispositivo."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    nuove = body.get("viste") if isinstance(body, dict) else None
+    if not isinstance(nuove, list):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    nuove = [v for v in nuove[:100] if isinstance(v, str) and 0 < len(v) <= 40]
+
+    def aggiorna(dati: dict) -> None:
+        dati["_novita"] = list(dict.fromkeys([*(dati.get("_novita") or []), *nuove]))[-100:]
+
+    await run_in_threadpool(preferenze.aggiorna_interni, user, aggiorna)
+    return {"ok": True}
+
+
 @app.patch("/api/preferenze")
 async def api_aggiorna_preferenze(request: Request):
     user = _require_user(request)

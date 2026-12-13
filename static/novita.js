@@ -1,27 +1,41 @@
 /* «Novità»: dopo un aggiornamento Jack fa un piccolo giro guidato. Illumina il punto preciso,
-   apre quello che c'e' di nuovo e lo spiega. Compare una volta.
-   A OGNI MODIFICA CHE SI VEDE: cambia `id` e riscrivi `passi` (frasi brevi, parole semplici).
+   apre quello che c'e' di nuovo e lo spiega. Ogni novità compare UNA volta sola: quelle viste
+   sono ricordate sull'account (vale per PC, telefono e sito).
+   A OGNI MODIFICA CHE SI VEDE: aggiungi un passo con un `id` NUOVO (frasi brevi, parole semplici)
+   e togli quelli vecchi. Non riusare un id e non cambiarlo: ricomparirebbe.
    `dove` = cosa illuminare, `apri` = cosa mostrare prima, `chiudi` = come rimetterlo a posto. */
 (() => {
   const $ = (s) => document.querySelector(s);
   // Le Impostazioni si aprono per il giro e si richiudono dopo.
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
-  const NOVITA = {
-    id: "2026-12-13-l",
-    passi: [
-      { dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,
-        titolo: "PC sempre pronto", testo: "I tuoi computer si collegano e si usano da soli. Dal telefono, in alto, vedi un piccolo monitor col nome del PC acceso." },
-      { dove: "#btn-voce",
-        titolo: "Risponde molto prima", testo: "Parla e Jack ti risponde in un paio di secondi. Le voci hanno nomi nuovi: Miele, Brezza, Vulcano..." },
-      { dove: "#btn-mic",
-        titolo: "Dettatura nella casella", testo: "Le parole e le onde compaiono qui in basso, al posto della casella." },
-    ],
-  };
-  const CHIAVE = "jack_novita_vista";
-  let visto = null;
-  try { visto = localStorage.getItem(CHIAVE); } catch {}
-  if (visto === NOVITA.id) return;
+  const PASSI = [
+    { id: "novita-una-volta", dove: "#btn-impostazioni",
+      titolo: "Novità una volta sola", testo: "Quello che hai già visto non ricompare, su nessuno dei tuoi dispositivi." },
+    { id: "pc-pronto", dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,
+      titolo: "PC sempre pronto", testo: "I tuoi computer si collegano e si usano da soli. Dal telefono, in alto, vedi un piccolo monitor col nome del PC acceso." },
+    { id: "voce-veloce", dove: "#btn-voce",
+      titolo: "Risponde molto prima", testo: "Parla e Jack ti risponde in un paio di secondi. Le voci hanno nomi nuovi: Miele, Brezza, Vulcano..." },
+    { id: "dettatura-casella", dove: "#btn-mic",
+      titolo: "Dettatura nella casella", testo: "Le parole e le onde compaiono qui in basso, al posto della casella." },
+  ];
+  const CHIAVE = "jack_novita_viste";
+  const viste = new Set();
+  try {
+    JSON.parse(localStorage.getItem(CHIAVE) || "[]").forEach((id) => viste.add(id));
+    // Il modo vecchio di ricordarle (un solo codice per tutto il giro).
+    const vecchio = localStorage.getItem("jack_novita_vista") || "";
+    if (vecchio === "2026-12-13-l") viste.add("pc-pronto");
+    if (/^2026-12-13-[hil]$/.test(vecchio)) ["voce-veloce", "dettatura-casella"].forEach((id) => viste.add(id));
+  } catch {}
+  let daVedere = [];
+
+  // Segnate appena il giro compare: chiudere Jack a meta' non lo fa tornare.
+  function segna(ids) {
+    ids.forEach((id) => viste.add(id));
+    try { localStorage.setItem(CHIAVE, JSON.stringify([...viste])); } catch {}
+    fetch("/api/novita", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viste: [...viste] }) }).catch(() => {});
+  }
 
   const visibile = (el) => {
     if (!el) return false;
@@ -32,7 +46,7 @@
   let saltata = false;
   window.saltaNovita = () => {
     saltata = true;
-    try { localStorage.setItem(CHIAVE, NOVITA.id); } catch {}
+    segna(PASSI.map((p) => p.id));
     $("#novita")?.chiudi();
   };
 
@@ -40,6 +54,7 @@
     if (saltata) return;
     // Prima vengono le richieste obbligatorie (password, email, PIN): si aspetta.
     if ($(".overlay-conferma:not([hidden])")) return setTimeout(mostra, 1500);
+    segna(daVedere.map((p) => p.id));
     const giro = document.createElement("div");
     giro.id = "novita";
     giro.className = "novita";
@@ -61,7 +76,7 @@
     let timer = null;
 
     function posiziona() {
-      const el = $(NOVITA.passi[n].dove);
+      const el = $(daVedere[n].dove);
       const r = visibile(el) ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
       const m = r.width ? 6 : 0;
       // Se il punto non e' sullo schermo, niente alone: solo la scheda al centro.
@@ -77,17 +92,17 @@
     }
 
     function vai(i) {
-      NOVITA.passi[n]?.chiudi?.();
+      daVedere[n]?.chiudi?.();
       n = i;
-      const p = NOVITA.passi[n];
+      const p = daVedere[n];
       p.apri?.();
       scheda.classList.remove("pronta");
       clearTimeout(timer);
       timer = setTimeout(() => { // si aspetta che menu e barra abbiano finito di aprirsi
-        giro.querySelector(".novita-etichetta span").textContent = `${n + 1} di ${NOVITA.passi.length}`;
+        giro.querySelector(".novita-etichetta span").textContent = `${n + 1} di ${daVedere.length}`;
         giro.querySelector("h2").textContent = p.titolo;
         giro.querySelector("p").textContent = p.testo;
-        ok.textContent = n === NOVITA.passi.length - 1 ? "OK" : "Avanti";
+        ok.textContent = n === daVedere.length - 1 ? "OK" : "Avanti";
         posiziona();
         scheda.classList.add("pronta");
         ok.focus({ preventScroll: true });
@@ -101,19 +116,27 @@
       giro.removeAttribute("id"); // gia' chiuso: resta solo l'uscita animata
       giro.classList.add("esce");
       clearTimeout(timer);
-      NOVITA.passi[n]?.chiudi?.();
+      daVedere[n]?.chiudi?.();
       document.removeEventListener("keydown", esc);
       window.removeEventListener("resize", rimisura);
-      try { localStorage.setItem(CHIAVE, NOVITA.id); } catch {}
       setTimeout(() => giro.remove(), 220);
     }
     giro.chiudi = chiudi; // per il tasto Indietro
     giro.querySelector(".novita-x").addEventListener("click", chiudi);
-    ok.addEventListener("click", () => (n < NOVITA.passi.length - 1 ? vai(n + 1) : chiudi()));
+    ok.addEventListener("click", () => (n < daVedere.length - 1 ? vai(n + 1) : chiudi()));
     document.addEventListener("keydown", esc);
     window.addEventListener("resize", rimisura);
     document.body.appendChild(giro);
     vai(0);
   }
-  setTimeout(mostra, 900);
+  // Prima si chiede all'account cosa e' gia' stato visto (su un altro dispositivo, o qui).
+  async function avvia() {
+    try {
+      const r = await fetch("/api/novita");
+      if (r.ok) (await r.json()).viste.forEach((id) => viste.add(id));
+    } catch {}
+    daVedere = PASSI.filter((p) => !viste.has(p.id));
+    if (daVedere.length && !saltata) mostra();
+  }
+  setTimeout(avvia, 900);
 })();

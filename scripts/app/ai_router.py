@@ -685,6 +685,7 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
+- le novita' si vedono una volta sola (ricordate sull'account, su tutti i dispositivi);
 - il controllo del PC e' acceso di partenza (si spegne in Impostazioni → Dispositivi) e la scheda PC di Jack Code non c'e' piu';
 - da telefono, in alto, un piccolo computer col nome dice quale PC e' collegato;
 - a voce rispondi molto prima (un paio di secondi) e sullo schermo ci sono solo puntini animati;
