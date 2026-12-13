@@ -87,6 +87,7 @@ def _pyautogui():
         raise Errore("Manca il componente per mouse e tastiera (pyautogui).") from exc
     pyautogui.FAILSAFE = True  # mouse nell'angolo in alto a sinistra = stop
     pyautogui.PAUSE = 0.08
+    pyautogui.MINIMUM_SLEEP = 0.01  # di suo si muove a 20 scatti al secondo: cosi' scorre liscio
     return pyautogui
 
 
@@ -107,7 +108,7 @@ def clicca(x, y, tasto: str = "sinistro", doppio: bool = False) -> tuple[str, st
     pg = _pyautogui()
     xr, yr = _punto_reale(x, y)
     bottone = "right" if str(tasto).lower().startswith(("d", "r")) else "left"
-    pg.moveTo(xr, yr, duration=0.45, tween=pg.easeInOutQuad)  # si vede il cursore andare
+    pg.moveTo(xr, yr, duration=0.55, tween=pg.easeInOutQuad)  # si vede il cursore andare
     pg.click(xr, yr, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     time.sleep(0.5)
     tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")

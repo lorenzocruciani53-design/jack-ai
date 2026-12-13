@@ -1203,10 +1203,10 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
         return ("ERRORE: l'utente ha premuto «Ferma». Non fare altro: di' solo che ti sei fermato.", "Fermato da te")
     si_vede = nome in cornice.SI_VEDE
     if si_vede:
-        cornice.azione()
+        cornice.azione(nome)
     testo, riga = _esegui(nome, a, cartelle)
     if si_vede:
-        cornice.azione()
+        cornice.azione(nome)
     if testo.startswith(av.PREFISSO_SCHERMO):
         return testo, riga
     riservato = bool(_TOCCA_SEGRETI.search(str(a.get("comando", "")) + str(a.get("codice", ""))))
