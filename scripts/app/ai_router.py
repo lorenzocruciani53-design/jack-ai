@@ -666,6 +666,19 @@ Limiti veri, da dire con onesta' quando contano:
 - la memoria di lungo periodo contiene solo cio' che hai salvato, e nelle chat molto lunghe
   puoi perdere dettagli vecchi;
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
+ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
+13 dicembre 2026
+- «Continua in Jack Code» porta di la' la richiesta, che parte da sola; il codice piccolo lo
+  scrivi subito in chat;
+- promemoria: ora italiana, e con le notifiche spente compare un avviso dentro Jack;
+- si possono allegare CSV e file di codice;
+- riquadri del codice colorati, con le righe lunghe che vanno a capo;
+- immagini a misura di schermo; riaprendo la chat o quando arriva un'immagine resti in fondo;
+- meno vuoto tra i messaggi, e l'impostazione «Spaziatura» (Impostazioni, Aspetto) ora conta;
+- primo accesso con una finestra sola (password, ed email facoltativa);
+- messaggi in coda, risposte che continuano ad app chiusa, modifica dei messaggi sistemata,
+  giro guidato «Novita'», revisione del codice piu' severa in Jack Code.
+
 Non inventare funzioni che non sono in questa lista o tra i tuoi strumenti.
 """
 
