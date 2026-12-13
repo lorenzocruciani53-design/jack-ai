@@ -1,14 +1,22 @@
-/* Riquadro «Novità»: compare una volta, la prima volta che si apre Jack dopo un aggiornamento.
-   A OGNI MODIFICA CHE SI VEDE: cambia `id` e riscrivi `voci` (frasi brevi, parole semplici). */
+/* «Novità»: dopo un aggiornamento Jack fa un piccolo giro guidato. Illumina il punto preciso,
+   apre quello che c'e' di nuovo e lo spiega. Compare una volta.
+   A OGNI MODIFICA CHE SI VEDE: cambia `id` e riscrivi `passi` (frasi brevi, parole semplici).
+   `dove` = cosa illuminare, `apri` = cosa mostrare prima, `chiudi` = come rimetterlo a posto. */
 (() => {
+  const $ = (s) => document.querySelector(s);
+  const piu = (aperto) => { const m = $("#menu-piu"); if (m && m.hidden === aperto) $("#btn-allega").click(); };
+  const menu = (aperto) => { if (isMobile()) (aperto ? apriSidebar : chiudiSidebar)(); };
   const NOVITA = {
-    id: "2026-12-13-b",
-    voci: [
-      ["Animazioni più morbide", "Menu e riquadri si aprono e si chiudono in dissolvenza."],
-      ["Tasto Indietro", "Chiude il riquadro aperto. Sull'app Android serve reinstallarla."],
-      ["Niente più errori dopo un invio fallito", "Puoi sempre modificare o rimandare il messaggio."],
-      ["Risposte anche ad app chiusa", "Jack finisce e le ritrovi quando riapri."],
-      ["Programmazione più attenta", "Si ricontrolla e ti dice subito cosa non va."],
+    id: "2026-12-13-c",
+    passi: [
+      { dove: "#menu-piu", apri: () => piu(true), chiudi: () => piu(false),
+        titolo: "Menu più morbidi", testo: "Guarda: il menu del più ora si apre e si chiude in dissolvenza, come gli altri riquadri." },
+      { dove: "#form-invio",
+        titolo: "Scrivi quando vuoi", testo: "Se Jack sta rispondendo, il messaggio si mette in coda qui sopra. E anche se chiudi l'app, lui finisce di rispondere." },
+      { dove: 'a[href="/code"]', apri: () => menu(true), chiudi: () => menu(false),
+        titolo: "Programmazione più attenta", testo: "In Jack Code ora si ricontrolla da solo e ti dice subito cosa non va." },
+      { dove: "#btn-menu",
+        titolo: "Tasto Indietro", testo: "Con un riquadro aperto, Indietro chiude quello. Sull'app Android serve reinstallarla." },
     ],
   };
   const CHIAVE = "jack_novita_vista";
@@ -16,47 +24,88 @@
   try { visto = localStorage.getItem(CHIAVE); } catch {}
   if (visto === NOVITA.id) return;
 
+  const visibile = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth;
+  };
+
   function mostra() {
     // Prima vengono le richieste obbligatorie (password, email, PIN): si aspetta.
-    if (document.querySelector(".overlay-conferma:not([hidden])")) return setTimeout(mostra, 1500);
-    const velo = document.createElement("div");
-    velo.id = "novita";
-    velo.className = "novita";
-    velo.innerHTML = `
+    if ($(".overlay-conferma:not([hidden])")) return setTimeout(mostra, 1500);
+    const giro = document.createElement("div");
+    giro.id = "novita";
+    giro.className = "novita";
+    giro.innerHTML = `
+      <div class="novita-luce"></div>
       <div class="novita-scheda" role="dialog" aria-modal="true" aria-labelledby="novita-titolo">
         <button type="button" class="novita-x" aria-label="Chiudi">✕</button>
-        <div class="novita-stella" aria-hidden="true">✦</div>
-        <h2 id="novita-titolo">Novità</h2>
-        <ul></ul>
-        <button type="button" class="novita-ok">OK</button>
+        <div class="novita-etichetta">✦ Novità <span></span></div>
+        <h2 id="novita-titolo"></h2>
+        <p></p>
+        <button type="button" class="novita-ok"></button>
       </div>`;
-    const elenco = velo.querySelector("ul");
-    NOVITA.voci.forEach(([titolo, testo], i) => {
-      const li = document.createElement("li");
-      li.style.setProperty("--n", i);
-      const b = document.createElement("strong");
-      b.textContent = titolo;
-      const s = document.createElement("span");
-      s.textContent = testo;
-      li.append(b, s);
-      elenco.appendChild(li);
-    });
-    const esc = (e) => { if (e.key === "Escape") chiudi(); };
-    function chiudi() {
-      if (!velo.id) return;
-      velo.removeAttribute("id"); // gia' chiuso: resta solo l'uscita animata
-      velo.classList.add("esce");
-      document.removeEventListener("keydown", esc);
-      try { localStorage.setItem(CHIAVE, NOVITA.id); } catch {}
-      setTimeout(() => velo.remove(), 220);
+    // I tocchi sul giro non devono arrivare alla pagina (chiuderebbero il menu che sto mostrando).
+    for (const tipo of ["pointerdown", "mousedown", "click"]) giro.addEventListener(tipo, (e) => e.stopPropagation());
+    const luce = giro.querySelector(".novita-luce");
+    const scheda = giro.querySelector(".novita-scheda");
+    const ok = giro.querySelector(".novita-ok");
+    let n = -1;
+    let timer = null;
+
+    function posiziona() {
+      const el = $(NOVITA.passi[n].dove);
+      const r = visibile(el) ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+      const m = r.width ? 6 : 0;
+      Object.assign(luce.style, { left: r.left - m + "px", top: r.top - m + "px", width: r.width + m * 2 + "px", height: r.height + m * 2 + "px" });
+      // La scheda va dalla parte dove c'e' piu' spazio, senza uscire dallo schermo.
+      const alta = scheda.offsetHeight, larga = scheda.offsetWidth;
+      const sotto = r.top + r.height / 2 < innerHeight / 2;
+      let y = sotto ? r.top + r.height + m + 14 : r.top - m - 14 - alta;
+      y = Math.max(12, Math.min(y, innerHeight - alta - 12));
+      const x = Math.max(12, Math.min(r.left + r.width / 2 - larga / 2, innerWidth - larga - 12));
+      scheda.style.left = x + "px";
+      scheda.style.top = y + "px";
     }
-    velo.chiudi = chiudi; // per il tasto Indietro
-    velo.querySelector(".novita-x").addEventListener("click", chiudi);
-    velo.querySelector(".novita-ok").addEventListener("click", chiudi);
-    velo.addEventListener("click", (e) => { if (e.target === velo) chiudi(); });
+
+    function vai(i) {
+      NOVITA.passi[n]?.chiudi?.();
+      n = i;
+      const p = NOVITA.passi[n];
+      p.apri?.();
+      scheda.classList.remove("pronta");
+      clearTimeout(timer);
+      timer = setTimeout(() => { // si aspetta che menu e barra abbiano finito di aprirsi
+        giro.querySelector(".novita-etichetta span").textContent = `${n + 1} di ${NOVITA.passi.length}`;
+        giro.querySelector("h2").textContent = p.titolo;
+        giro.querySelector("p").textContent = p.testo;
+        ok.textContent = n === NOVITA.passi.length - 1 ? "OK" : "Avanti";
+        posiziona();
+        scheda.classList.add("pronta");
+        ok.focus({ preventScroll: true });
+      }, 280);
+    }
+
+    const esc = (e) => { if (e.key === "Escape") chiudi(); };
+    const rimisura = () => posiziona();
+    function chiudi() {
+      if (!giro.id) return;
+      giro.removeAttribute("id"); // gia' chiuso: resta solo l'uscita animata
+      giro.classList.add("esce");
+      clearTimeout(timer);
+      NOVITA.passi[n]?.chiudi?.();
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("resize", rimisura);
+      try { localStorage.setItem(CHIAVE, NOVITA.id); } catch {}
+      setTimeout(() => giro.remove(), 220);
+    }
+    giro.chiudi = chiudi; // per il tasto Indietro
+    giro.querySelector(".novita-x").addEventListener("click", chiudi);
+    ok.addEventListener("click", () => (n < NOVITA.passi.length - 1 ? vai(n + 1) : chiudi()));
     document.addEventListener("keydown", esc);
-    document.body.appendChild(velo);
-    velo.querySelector(".novita-ok").focus({ preventScroll: true });
+    window.addEventListener("resize", rimisura);
+    document.body.appendChild(giro);
+    vai(0);
   }
-  setTimeout(mostra, 700);
+  setTimeout(mostra, 900);
 })();
