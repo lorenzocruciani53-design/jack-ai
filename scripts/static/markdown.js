@@ -14,7 +14,20 @@
     "g"
   );
 
+  // L'invito a Jack Code e' un riquadro, non un link qualunque.
+  function invitoCode() {
+    const a = document.createElement("a");
+    a.href = "/code";
+    a.className = "invito-code";
+    a.innerHTML = `
+      <span class="invito-icona" aria-hidden="true">&lt;/&gt;</span>
+      <span class="invito-testo"><strong>Continua in Jack Code</strong><small>La tua richiesta viene con te e parte da sola</small></span>
+      <span class="invito-freccia" aria-hidden="true">›</span>`;
+    return a;
+  }
+
   function creaLink(testo, url) {
+    if (url === "/code") return invitoCode();
     const a = document.createElement("a");
     a.href = url;
     if (url.startsWith("/")) {

@@ -1953,7 +1953,10 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
         testo = data["choices"][0]["message"].get("content")
         if not testo:
             return ""
-        titolo = testo.strip().strip('"').strip("'").strip(".")
+        titolo = testo.strip().splitlines()[-1].strip().strip('*#"\'«».: ')
+        # Alcuni modelli gratuiti scrivono il loro ragionamento al posto del titolo: si scarta.
+        if len(titolo.split()) > 8 or re.search(r"\b(utente|titolo|conversazione)\b", titolo, re.I):
+            return ""
         return titolo[:60]
     except (AIRouterError, KeyError, IndexError):
         return ""

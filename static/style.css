@@ -2319,3 +2319,25 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 .dettatura-ok { background: var(--accento); color: var(--accento-testo); }
 .voce-schermo .onde { flex: 0 0 36px; width: min(280px, 80vw); margin: 8px auto 0; }
 .voce-schermo:not([data-stato="ascolto"]) .onde { visibility: hidden; }
+
+/* Invito a Jack Code */
+.markdown a.invito-code {
+  position: relative; display: flex; align-items: center; gap: 12px; max-width: 420px; margin: 6px 0; padding: 12px 14px; overflow: hidden;
+  border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); color: var(--testo); text-decoration: none;
+  white-space: normal; transition: border-color 150ms ease, transform 100ms ease;
+}
+.markdown a.invito-code:hover { border-color: var(--accento); }
+.markdown a.invito-code:active { transform: scale(0.98); }
+.invito-icona {
+  display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px;
+  font: 700 14px ui-monospace, "Cascadia Code", Consolas, monospace; color: #fff; background: linear-gradient(135deg, var(--accento), #9b72cb);
+}
+.invito-testo { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
+.invito-testo small { color: var(--muto); font-size: 0.82em; }
+.invito-freccia { font-size: 1.5em; color: var(--muto); }
+.invito-code.in-partenza::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accento);
+  transform-origin: left; animation: invito-conto var(--attesa) linear forwards;
+}
+@keyframes invito-conto { from { transform: scaleX(0); } }
+.invito-resta { border: none; background: none; color: var(--muto); font: inherit; font-size: 0.85em; padding: 4px 6px; cursor: pointer; text-decoration: underline; }

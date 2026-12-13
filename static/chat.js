@@ -2322,6 +2322,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
+    if (!MODO_CODE && !window.JACK_VOCE_ATTIVA && dati.reply.includes("](/code)")) portaInCode();
     if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
     const scritto = vista.testo;
@@ -3145,6 +3146,33 @@ async function riprendiRichiesta() {
   await nuovaConversazione();
   inputEl.value = testo;
   formEl.requestSubmit();
+}
+
+// Appena arriva l'invito ci si va da soli, con il tempo di dire di no.
+const ATTESA_CODE = 4000;
+function portaInCode() {
+  const invito = [...messaggiEl.querySelectorAll(".invito-code")].pop();
+  if (!invito) return;
+  const resta = document.createElement("button");
+  resta.type = "button";
+  resta.className = "invito-resta";
+  resta.textContent = "Resta qui";
+  invito.classList.add("in-partenza");
+  invito.style.setProperty("--attesa", ATTESA_CODE + "ms");
+  invito.after(resta);
+  const annulla = () => {
+    clearTimeout(timer);
+    invito.classList.remove("in-partenza");
+    resta.remove();
+    inputEl.removeEventListener("input", annulla);
+  };
+  const timer = setTimeout(() => {
+    const ancora = invito.isConnected && !document.hidden && !inviandoOra;
+    annulla();
+    if (ancora) invito.click();
+  }, ATTESA_CODE);
+  resta.addEventListener("click", annulla);
+  inputEl.addEventListener("input", annulla); // se ricominci a scrivere, resti
 }
 
 // Immagini e video arrivano dopo il testo e allungano la chat: se eri in fondo, ci resti.
