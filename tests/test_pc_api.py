@@ -60,7 +60,7 @@ async def run():
         st, d = await chat(c, "alza il voto di matematica nel file voti")
         ok(st == 200 and "pc_conferma" in d, "la modifica chiede conferma (modo 'rischiose')")
         ok("pc_modifica_file" in viste[0], "strumenti pc offerti con interruttore acceso")
-        ok("Matematica: 8" in d["pc_conferma"]["descrizione"] and (docs / "voti.txt").read_text().startswith("Matematica: 6"), "descrizione chiara e file ancora intatto")
+        ok("Matematica: 8" in d["pc_conferma"]["dettagli"] and (docs / "voti.txt").read_text().startswith("Matematica: 6"), "descrizione chiara e file ancora intatto")
         ok(len(d["pc_conferma"]["azioni_fatte"]) == 2, "le 2 azioni di sola lettura sono già state fatte senza chiedere")
         conv = d["conversation_id"]
         r = await c.post("/api/pc/conferma", json={"id": d["pc_conferma"]["id"], "consenti": True}); d2 = r.json()

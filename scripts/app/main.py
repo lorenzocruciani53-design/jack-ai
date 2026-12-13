@@ -260,6 +260,7 @@ def _registra_pausa_pc(esito: dict, user: str, conv_id: str, msg_utente: str, e_
     }
     return {"conversation_id": conv_id, "reply": "", "pc_conferma": {
         "id": pid, "descrizione": pausa["descrizione"], "strumento": pausa["strumento"],
+        "dettagli": pausa.get("dettagli", ""), "delicata": bool(pausa.get("delicata")),
         "azioni_fatte": esito.get("azioni_pc", []),
     }}
 

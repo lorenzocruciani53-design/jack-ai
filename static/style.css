@@ -2203,3 +2203,6 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 .acc-avviso { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #222; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: .9rem; z-index: 1000; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .md-link-box-btn, .foglio-selezione-btn { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; opacity: 1; }
 .md-link-box-btn.primario { background: var(--accento) !important; color: #fff !important; }
+
+.card-pc-dettagli summary { cursor: pointer; font-size: 0.85em; opacity: 0.7; }
+.card-pc-dettagli pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78em; }

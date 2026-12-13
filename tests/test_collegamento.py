@@ -92,3 +92,10 @@ async def giro():
 
 asyncio.run(giro())
 print(f"{ok} controlli OK in tutto")
+
+# --- la richiesta di consenso si legge in italiano; il tecnico sta a parte ---
+a = {"comando": "Get-ChildItem | Where-Object {$_.Length}", "spiegazione": "Trovare i file più grandi."}
+controlla("frase semplice", pc.descrivi_azione("pc_esegui_comando", a) == "Eseguire un comando per trovare i file più grandi")
+controlla("comando nei dettagli", pc.dettagli_azione("pc_esegui_comando", a) == a["comando"])
+controlla("file senza percorso", pc.descrivi_azione("pc_modifica_file", {"percorso": r"C:\x\y\note.txt"}).startswith("Modificare il file «note.txt»"))
+print(f"{ok} controlli OK con le descrizioni")

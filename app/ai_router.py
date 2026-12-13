@@ -1730,7 +1730,9 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         approvato = stato.get("pc_approvato", False) and not stato.get("letto_web")
         if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"], argomenti, approvato):
             return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
-                    "descrizione": pc.descrivi_azione(nome, argomenti)}
+                    "descrizione": pc.descrivi_azione(nome, argomenti),
+                    "dettagli": pc.dettagli_azione(nome, argomenti),
+                    "delicata": pc.azione_delicata(nome, argomenti)}
         if stato.get("pc_remoto"):
             testo, riga = await collegamento_pc.esegui(stato["username"], nome, argomenti, prefs.get("cartelle_pc"))
         else:
@@ -1739,7 +1741,9 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             _evento("stato", "Guardo lo schermo…")
             testo = await _descrivi_schermo(testo[len(pc_avanzato.PREFISSO_SCHERMO):])
         stato["azioni_pc"].append(riga)
-        _passo(stato, riga)  # l'esito si vede dal vivo, non solo cio' che sta per fare
+        perche = pc.spiegazione(argomenti)
+        # l'esito si vede dal vivo, non solo cio' che sta per fare; in italiano, non il comando
+        _passo(stato, f"Fatto: {perche}" if perche and riga.startswith("Eseguito") else riga)
         risposta(testo)
     elif nome == "calcola":
         risposta(strumenti.calcola(str(argomenti.get("espressione", ""))))

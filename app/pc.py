@@ -839,17 +839,19 @@ TOOLS_PC = [
        "per buono: eseguilo, leggi l'errore se c'è, correggi il codice e rilancialo, finché non funziona o finché "
        "ha senso riprovare. Non è un sandbox isolato (stessi permessi del processo di Jack sul PC vero): solo per "
        "codice di cui ci si fida, non per codice di provenienza sconosciuta.",
-       {"codice": {"type": "string", "description": "codice Python completo da eseguire"}}, ["codice"]),
+       {"codice": {"type": "string", "description": "codice Python completo da eseguire"},
+        "spiegazione": {"type": "string", "description": "una frase breve in italiano semplice, senza termini tecnici, che dice cosa fa e perche' (la legge l'utente prima di consentire), es. 'installare le librerie del progetto'"}}, ["codice", "spiegazione"]),
     _f("pc_esegui_comando",
        "Esegue un comando nel terminale del PC (PowerShell su Windows): git, pip, npm, python, avviare o fermare server, "
        "installare pacchetti, compilare, eseguire test... Ritorna output e codice di uscita. Per un programma che deve "
        "restare acceso (un server, un watcher) usa sottofondo=true. Non usarlo per leggere/scrivere file: per quello "
        "ci sono pc_leggi_file e pc_modifica_file.",
        {"comando": {"type": "string", "description": "il comando completo"},
+        "spiegazione": {"type": "string", "description": "una frase breve in italiano semplice, senza termini tecnici, che dice cosa fa e perche' (la legge l'utente prima di consentire), es. 'installare le librerie del progetto'"},
         "cartella": {"type": "string", "description": "cartella in cui eseguirlo (opzionale)"},
         "attesa": {"type": "integer", "description": "secondi massimi di attesa, 5-300 (predefinito 60)"},
         "sottofondo": {"type": "boolean", "description": "true per lasciarlo acceso e non aspettarne la fine"}},
-       ["comando"]),
+       ["comando", "spiegazione"]),
     _f("pc_guarda_schermo",
        "Fa uno screenshot dello schermo del PC e ti dice cosa c'è (finestre, testi, pulsanti con le loro coordinate x,y). "
        "Usalo PRIMA di cliccare o scrivere, e di nuovo DOPO per controllare che sia andata come volevi.", {}, []),
@@ -941,43 +943,73 @@ con calma, un passo alla volta. Se a metà ti accorgi che il compito è troppo a
 di importante, fermati e chiedi conferma invece di tirare a indovinare."""
 
 
+def _corto(t, n=160) -> str:
+    t = " ".join(str(t or "").split())
+    return t if len(t) <= n else t[:n] + "…"
+
+
+def spiegazione(a: dict) -> str:
+    """La frase in italiano scritta da Jack per un comando o del codice (senza punto finale)."""
+    s = _corto(a.get("spiegazione"), 160).rstrip(" .")
+    return s[:1].lower() + s[1:]
+
+
+def _nome_file(percorso) -> str:
+    return _corto(re.split(r"[\\/]", str(percorso or "").rstrip("\\/"))[-1], 60)
+
+
 def descrivi_azione(nome: str, a: dict) -> str:
-    def corto(t, n=160):
-        t = str(t or "")
-        return t if len(t) <= n else t[:n] + "…"
+    """Una frase che capisce anche chi non programma. Inizia sempre con un verbo all'infinito
+    (serve anche per i passi dal vivo). I dettagli tecnici stanno in dettagli_azione()."""
     if nome == "pc_apri_url":
-        dove = a.get("url") or f"una ricerca Google per «{corto(a.get('cerca'), 80)}»"
-        extra = ""
-        if a.get("browser") or a.get("profilo"):
-            extra = f" con {a.get('browser') or 'il browser'}" + (f", profilo «{a['profilo']}»" if a.get("profilo") else "")
-        return f"Aprire {dove}{extra}"
+        if a.get("url"):
+            host = urlparse(a["url"] if "://" in a["url"] else "https://" + a["url"]).hostname
+            return f"Aprire il sito {host or _corto(a['url'], 80)}"
+        return f"Cercare su Google «{_corto(a.get('cerca'), 80)}»"
     if nome == "pc_imposta":
-        return f"Mettere {'il volume' if a.get('cosa') == 'volume' else 'la luminosità'} a {corto(a.get('valore'), 4)}%"
+        return f"Mettere {'il volume' if a.get('cosa') == 'volume' else 'la luminosità'} a {_corto(a.get('valore'), 4)}%"
     if nome == "pc_avvia_programma":
-        return f"Avviare il programma «{corto(a.get('nome'), 60)}»"
+        return f"Avviare il programma «{_corto(a.get('nome'), 60)}»"
     if nome == "pc_apri_percorso":
-        return f"Aprire «{corto(a.get('percorso'), 120)}»"
+        return f"Aprire «{_nome_file(a.get('percorso'))}»"
     if nome == "pc_scrivi_file":
-        return f"Scrivere il file «{corto(a.get('percorso'), 120)}» ({len(str(a.get('contenuto') or ''))} caratteri)"
-    if nome == "pc_modifica_file":
-        return f"Modificare «{corto(a.get('percorso'), 120)}»: sostituire «{corto(a.get('cerca'), 90)}» con «{corto(a.get('sostituisci'), 90)}»"
-    if nome == "pc_esegui_codice":
-        return f"Eseguire del codice Python ({len(str(a.get('codice') or ''))} caratteri)"
-    if nome == "pc_esegui_comando":
-        dove = f" in «{corto(a.get('cartella'), 80)}»" if a.get("cartella") else ""
-        return f"Eseguire nel terminale{dove}{' (in sottofondo)' if a.get('sottofondo') else ''}: {corto(a.get('comando'), 200)}"
+        return f"Scrivere il file «{_nome_file(a.get('percorso'))}»"
+    if nome in ("pc_modifica_file", "pc_scrivi_celle_excel"):
+        return f"Modificare il file «{_nome_file(a.get('percorso'))}» (prima ne salvo una copia)"
+    if nome in ("pc_esegui_codice", "pc_esegui_comando"):
+        cosa = "un piccolo programma" if nome == "pc_esegui_codice" else "un comando"
+        perche = spiegazione(a)
+        return f"Eseguire {cosa} per {perche}" if perche else f"Eseguire {cosa} sul computer"
     if nome == "pc_clicca":
-        tipo = "Doppio clic" if a.get("doppio") else ("Clic destro" if str(a.get("tasto", "")).lower().startswith(("d", "r")) else "Clic")
-        return f"{tipo} sullo schermo nel punto ({a.get('x')}, {a.get('y')})"
+        return "Fare un clic con il mouse sullo schermo"
     if nome == "pc_scrivi_testo":
-        return f"Scrivere con la tastiera: «{corto(a.get('testo'), 120)}»{' e premere Invio' if a.get('invio') else ''}"
+        return f"Scrivere con la tastiera «{_corto(a.get('testo'), 120)}»{' e premere Invio' if a.get('invio') else ''}"
     if nome == "pc_premi_tasti":
-        return f"Premere {corto(a.get('tasti'), 40)}"
+        return f"Premere i tasti {_corto(a.get('tasti'), 40)}"
+    return "Fare un'azione sul computer"
+
+
+def dettagli_azione(nome: str, a: dict) -> str:
+    """La parte tecnica, mostrata solo a chi la apre."""
+    if nome == "pc_esegui_comando":
+        dove = f"Cartella: {a['cartella']}\n" if a.get("cartella") else ""
+        return dove + str(a.get("comando") or "")[:2000]
+    if nome == "pc_esegui_codice":
+        return str(a.get("codice") or "")[:2000]
+    if nome == "pc_apri_url":
+        return str(a.get("url") or "")[:500]
+    if nome == "pc_modifica_file":
+        return f"{a.get('percorso')}\nPrima: {_corto(a.get('cerca'), 300)}\nDopo: {_corto(a.get('sostituisci'), 300)}"
+    if nome == "pc_scrivi_file":
+        return f"{a.get('percorso')}\n\n{str(a.get('contenuto') or '')[:1000]}"
     if nome == "pc_scrivi_celle_excel":
-        celle = a.get("celle") or {}
-        anteprima = ", ".join(f"{k}={corto(v, 30)}" for k, v in list(celle.items())[:6]) if isinstance(celle, dict) else ""
-        return f"Scrivere in «{corto(a.get('percorso'), 100)}»: {anteprima}{'…' if isinstance(celle, dict) and len(celle) > 6 else ''}"
-    return f"Eseguire {nome}"
+        celle = a.get("celle") if isinstance(a.get("celle"), dict) else {}
+        return f"{a.get('percorso')}\n" + "\n".join(f"{k} = {_corto(v, 60)}" for k, v in list(celle.items())[:20])
+    if nome == "pc_apri_percorso":
+        return str(a.get("percorso") or "")
+    if nome == "pc_clicca":
+        return f"Punto ({a.get('x')}, {a.get('y')}), tasto {a.get('tasto') or 'sinistro'}{', doppio' if a.get('doppio') else ''}"
+    return ""
 
 
 def pre_controllo(nome: str, a: dict, cartelle: list[Path]) -> str | None:

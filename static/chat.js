@@ -2326,16 +2326,29 @@ function mostraConfermaPc(info) {
   card.className = "card-pc";
   const titolo = document.createElement("div");
   titolo.className = "card-pc-titolo";
-  titolo.textContent = "Jack vuole agire sul tuo computer";
+  titolo.textContent = "Jack chiede il permesso di:";
   const testo = document.createElement("div");
   testo.className = "card-pc-testo";
   testo.textContent = info.descrizione;
   card.append(titolo, testo);
-  if (info.azioni_fatte && info.azioni_fatte.length) {
-    const gia = document.createElement("div");
-    gia.className = "card-pc-gia";
-    gia.textContent = "Già fatto: " + info.azioni_fatte.join(" · ");
-    card.appendChild(gia);
+  const nota = document.createElement("div");
+  nota.className = "card-pc-gia";
+  nota.textContent = info.delicata
+    ? "Attenzione: può cancellare, spedire o cambiare il computer. Se non te lo aspettavi, premi Non ora."
+    : "Prima di cancellare o spedire qualcosa te lo richiedo sempre.";
+  card.appendChild(nota);
+  // La parte tecnica (comandi, percorsi) resta chiusa: si apre solo se la si vuole leggere.
+  const tecnico = [info.dettagli, (info.azioni_fatte || []).length ? "Già fatto:\n" + info.azioni_fatte.join("\n") : ""]
+    .filter(Boolean).join("\n\n");
+  if (tecnico) {
+    const dettagli = document.createElement("details");
+    dettagli.className = "card-pc-dettagli";
+    const apri = document.createElement("summary");
+    apri.textContent = "Dettagli tecnici";
+    const pre = document.createElement("pre");
+    pre.textContent = tecnico;
+    dettagli.append(apri, pre);
+    card.appendChild(dettagli);
   }
   const azioni = document.createElement("div");
   azioni.className = "card-pc-azioni";
