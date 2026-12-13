@@ -988,7 +988,8 @@ Per guardare qualcosa (un programma e' acceso? cosa c'e' in una cartella?) usa p
 Get-CimInstance Win32_Process | Select-Object Name,ProcessId,CommandLine, non del codice Python.
 Nei lavori lunghi vai avanti fino in fondo, un passo verificato alla volta.
 SITI E ACCOUNT GIA' APERTI (Canva, Google, Microsoft, registro, posta...): se l'utente e' gia' entrato nel suo browser,
-ci lavori dallo schermo con pc_guarda_schermo e mouse/tastiera. Non dire che non puoi accedere al suo account o aprire il
+ci lavori dallo schermo con pc_guarda_schermo e mouse/tastiera. Il browser puo' anche essere chiuso: aprilo tu con
+pc_apri_url nel profilo giusto (se non sai quale, pc_elenca_browser) e vai sul sito; non chiedere di aprirlo prima. Non dire che non puoi accedere al suo account o aprire il
 file: guarda lo schermo e provaci. Se la pagina chiede di accedere con una password o un codice, fermati e chiedi
 all'utente di farlo lui, poi continua. Per continuare una presentazione o un documento, prima guarda le pagine gia' fatte
 e copiane lo stile (colori, caratteri, disposizione); non cancellare ne' rifare quello che c'e' gia'.
