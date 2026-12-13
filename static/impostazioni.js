@@ -372,19 +372,34 @@
     const sezNome = h("div");
     el.append(sezNome);
     conDati(sezNome, viva, () => preferenze.carica(), (d) => {
-      sezNome.append(ui.gruppo("Il tuo nome", { nota: "Jack ti conosce già dalle chat: questi campi servono solo se vuoi dirgli esplicitamente come chiamarti." },
+      const rifai = ui.bottone("Compila di nuovo da solo", async () => {
+        rifai.disabled = true;
+        rifai.textContent = "Ci penso…";
+        const r = await chiama("/api/profilo/compila", { json: { rifai: true } });
+        rifai.disabled = false;
+        rifai.textContent = "Compila di nuovo da solo";
+        if (!r.ok || !r.dati.trovato) return avviso("Dal tuo account non riesco a capire il nome: scrivilo tu.");
+        const campi = sezNome.querySelectorAll("input");
+        campi[0].value = d.nome_completo = r.dati.preferenze.nome_completo;
+        campi[1].value = d.nome_preferito = r.dati.preferenze.nome_preferito;
+        Object.assign(preferenze.dati, r.dati.preferenze);
+        aggiornaTesta();
+        segnalaSalvato();
+      }, "testo");
+      sezNome.append(ui.gruppo("Il tuo nome", { nota: "Jack li ricava dal tuo account: puoi correggerli quando vuoi." },
         h("div", { class: "imp-riga imp-riga-campi" },
           ui.campo({ etichetta: "Nome completo", valore: d.nome_completo, segnaposto: "Facoltativo", max: 80,
             salva: async (v) => { const ok = await preferenze.salva({ nome_completo: v }); if (ok) aggiornaTesta(); return ok; } }),
           ui.campo({ etichetta: "Come vuoi che Jack ti chiami", valore: d.nome_preferito, segnaposto: "Es. Lollo", max: 40,
-            salva: async (v) => { const ok = await preferenze.salva({ nome_preferito: v }); if (ok) aggiornaTesta(); return ok; } }))));
+            salva: async (v) => { const ok = await preferenze.salva({ nome_preferito: v }); if (ok) aggiornaTesta(); return ok; } })),
+        h("div", { class: "imp-riga" }, rifai)));
       aggiornaTesta();
     });
 
     el.append(
       ui.gruppo("Accesso e sicurezza",
         h("div", { class: "imp-riga imp-riga-colonna" },
-          ui.testo("Email di recupero", "Serve solo per reimpostare la password se la dimentichi."),
+          ui.testo("Email di recupero", "Serve per rientrare in Jack se dimentichi la password."),
           h("div", { class: "imp-aggiungi-riga" }, campoEmail, ui.bottone("Salva", async () => {
             erroreEmail.hidden = true;
             const email = campoEmail.input.value.trim();

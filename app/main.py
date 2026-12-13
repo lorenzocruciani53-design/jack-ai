@@ -587,6 +587,25 @@ def api_promemoria_visto(pid: str, request: Request):
     return {"ok": True}
 
 
+@app.post("/api/profilo/compila")
+async def api_profilo_compila(request: Request):
+    """Nome completo e «come chiamarti» ricavati dall'account. Non sovrascrive quello
+    che hai scritto tu, a meno che non chieda di rifarlo."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    rifai = bool((await _corpo_json(request)).get("rifai"))
+    prefs = preferenze.ottieni(user)
+    mancanti = [k for k in ("nome_completo", "nome_preferito") if rifai or not prefs[k]]
+    if mancanti:
+        email = ((users.ottieni_utente(user) or {}).get("email") or "").split("@")[0]
+        trovato = await ai_router.indovina_nome(user, email)
+        nuovi = {k: trovato[k] for k in mancanti if trovato.get(k)}
+        if nuovi:
+            prefs, _ = preferenze.imposta(user, nuovi)
+    return {"preferenze": prefs, "trovato": bool(prefs["nome_completo"] or prefs["nome_preferito"])}
+
+
 @app.get("/api/preferenze")
 def api_preferenze(request: Request):
     user = _require_user(request)

@@ -2773,40 +2773,49 @@ const inputNuovaPassword = document.getElementById("nuova-password");
 const nuovaPasswordErrore = document.getElementById("nuova-password-errore");
 const btnNuovaPasswordOk = document.getElementById("btn-nuova-password-ok");
 
+// Chi ha gia' la sua password ma nessuna email: si chiede solo quella.
+let soloEmail = false;
+function chiediEmail() {
+  soloEmail = true;
+  inputNuovaPassword.hidden = true;
+  overlayNuovaPassword.querySelector("h3").textContent = "La tua email";
+  overlayNuovaPassword.querySelector("p").textContent = "Serve per rientrare in Jack se dimentichi la password.";
+  nuovaPasswordErrore.hidden = true;
+  overlayNuovaPassword.hidden = false;
+}
+
+// Nome completo e soprannome si compilano da soli, una volta.
+async function compilaProfilo() {
+  try {
+    const r = await fetch("/api/profilo/compila", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok) return;
+    const { preferenze: p } = await r.json();
+    impostaSaluto(statoAccount.username, p.nome_preferito);
+  } catch {
+    /* si riprova alla prossima apertura */
+  }
+}
+
 btnNuovaPasswordOk.addEventListener("click", async () => {
   const password = inputNuovaPassword.value;
-  if (password.length < 4) {
-    nuovaPasswordErrore.textContent = "Minimo 4 caratteri.";
+  const campoEmail = document.getElementById("input-email-recupero");
+  const email = campoEmail.value.trim();
+  const sbaglio = (testo) => {
+    nuovaPasswordErrore.textContent = testo;
     nuovaPasswordErrore.hidden = false;
-    return;
-  }
-  const r = await fetch("/api/imposta-password", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password }),
-  });
-  if (!r.ok) {
-    const dati = await r.json();
-    nuovaPasswordErrore.textContent = dati.error || "Errore";
-    nuovaPasswordErrore.hidden = false;
-    return;
-  }
-  // L'email e' facoltativa: se e' scritta male lo dice e la finestra resta aperta.
-  const email = document.getElementById("input-email-recupero").value.trim();
-  if (email) {
-    const re = await fetch("/api/mia-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    if (!re.ok) {
-      nuovaPasswordErrore.textContent = (await re.json()).error || "Email non valida.";
-      nuovaPasswordErrore.hidden = false;
-      return;
-    }
-    statoAccount.email = email;
+  };
+  if (!soloEmail && password.length < 4) return sbaglio("La password deve avere almeno 4 caratteri.");
+  if (!email || !campoEmail.checkValidity()) return sbaglio("Scrivi un indirizzo email valido.");
+  const invia = (url, corpo) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+  const re = await invia("/api/mia-email", { email });
+  if (!re.ok) return sbaglio((await re.json()).error || "Email non valida.");
+  statoAccount.email = email;
+  if (!soloEmail) {
+    const r = await invia("/api/imposta-password", { password });
+    if (!r.ok) return sbaglio((await r.json()).error || "Errore");
   }
   overlayNuovaPassword.hidden = true;
+  compilaProfilo();
 });
 
 // --- Menu utente (in basso a sinistra) ---
@@ -3083,6 +3092,10 @@ async function mostraPermessiPc(pPc, pPrefs) {
         inputNuovaPassword.value = "";
         nuovaPasswordErrore.hidden = true;
         overlayNuovaPassword.hidden = false;
+      } else if (!statoAccount.email) {
+        chiediEmail();
+      } else {
+        compilaProfilo();
       }
     }
   } catch {

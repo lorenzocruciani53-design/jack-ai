@@ -1937,6 +1937,29 @@ def _elenca_utenti_per_jack() -> str:
     return "\n".join(righe)
 
 
+async def indovina_nome(username: str, parte_email: str) -> dict:
+    """Dal nome utente e dalla parte prima della @ prova a ricavare nome completo e soprannome.
+    Ritorna {} se non riesce o se non sembrano il nome di una persona."""
+    istruzioni = (
+        "Ti do il nome utente di una persona e l'inizio del suo indirizzo email. Ricava il suo nome "
+        "e cognome veri (maiuscole giuste, senza numeri) e il soprannome affettuoso con cui lo "
+        "chiamerebbe un amico italiano (esempi: Gianluca -> Gianlu, Christian -> Cri, Lorenzo -> Lollo, "
+        "Francesca -> Fra, Alessandro -> Ale). Se ci sono solo parole che non sono nomi di persona, "
+        "lascia vuoto: non inventare. Rispondi SOLO con JSON: "
+        '{"nome_completo": "", "nome_preferito": ""}'
+    )
+    try:
+        data = await _chiama_con_riserve(
+            [{"role": "system", "content": istruzioni},
+             {"role": "user", "content": f"nome utente: {username}\nemail: {parte_email}"}],
+            MODELLO_GENERICO, tools=None)
+        testo = data["choices"][0]["message"].get("content") or ""
+        dati = json.loads(re.search(r"\{[^{}]*\}", testo).group(0))
+        return {k: str(dati.get(k) or "").strip()[:40] for k in ("nome_completo", "nome_preferito")}
+    except (AIRouterError, KeyError, IndexError, AttributeError, ValueError):
+        return {}
+
+
 async def genera_titolo(messaggi_recenti: list[dict]) -> str:
     """Genera un titolo breve per la conversazione, guardando gli ultimi scambi.
     Ritorna '' se non riesce (va bene, significa che il titolo non cambia)."""
