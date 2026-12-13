@@ -5,7 +5,7 @@ import time
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import config, users
+from . import config, users, dispositivi
 
 COOKIE_NAME = "jack_session"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # un anno, rinnovato a ogni apertura
@@ -97,15 +97,19 @@ def verifica_login(username: str, password: str) -> str:
     return utente["ruolo"]
 
 
-def create_session_token(username: str, ruolo: str) -> str:
-    return _serializer().dumps({"u": username, "r": ruolo})
+def create_session_token(username: str, ruolo: str, sid: str | None = None) -> str:
+    # "s" distingue un dispositivo dall'altro, per poterlo scollegare.
+    return _serializer().dumps({"u": username, "r": ruolo, "s": sid or dispositivi.nuovo_id()})
 
 
 def read_session(token: str) -> dict | None:
     try:
-        return _serializer().loads(token, max_age=COOKIE_MAX_AGE)
+        sessione = _serializer().loads(token, max_age=COOKIE_MAX_AGE)
     except (BadSignature, SignatureExpired):
         return None
+    if sessione.get("s") and dispositivi.revocato(sessione.get("u", ""), sessione["s"]):
+        return None
+    return sessione
 
 
 def get_session(request: Request) -> dict | None:

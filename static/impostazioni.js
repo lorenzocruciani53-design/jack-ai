@@ -328,7 +328,7 @@
 
     leggi("/api/mio-utilizzo").then((r) => {
       if (!r.ok || !viva()) return;
-      uso.textContent = testoUtilizzo(r.dati);
+      uso.textContent = `Oggi: ${durata(r.dati.uso.oggi)} · ${r.dati.messaggi_oggi} messaggi`;
       campoEmail.input.value = r.dati.email || "";
     });
 
@@ -417,13 +417,6 @@
       ui.gruppo(null,
         h("a", { href: "/logout", class: "imp-riga imp-riga-tocca imp-riga-pericolo", onclick: () => window.svuotaCacheJack?.() }, ui.testo("Esci da Jack"), h("span", { class: "imp-chevron", html: IC.freccia })))
     );
-  }
-
-  function testoUtilizzo(d) {
-    const minuti = Math.round((d.secondi_oggi || 0) / 60);
-    const tempo = minuti < 1 ? "meno di un minuto" : minuti < 60 ? `${minuti} min` : `${Math.floor(minuti / 60)} h ${minuti % 60} min`;
-    const msg = d.limite_messaggi_giorno ? `${d.messaggi_oggi}/${d.limite_messaggi_giorno} messaggi` : `${d.messaggi_oggi} messaggi`;
-    return `Oggi: ${tempo} · ${msg}`;
   }
 
   function ridimensionaFoto(file) {
@@ -681,7 +674,7 @@
             ui.segmenti([["breve", "Brevi"], ["equilibrato", "Equilibrate"], ["dettagliato", "Dettagliate"]], d.stile_risposte, pref("stile_risposte"), "Stile delle risposte"))),
         ui.gruppo("Cosa può fare Jack", { nota: "Una funzione spenta non viene usata nemmeno se gliela chiedi." },
           ui.interruttore("Immagini e video", "Crea immagini e brevi video quando glielo chiedi.", d.immagini_video, pref("immagini_video")),
-          ui.interruttore("Memoria", "Ricorda cose su di te da una chat all'altra. Le vedi e le cancelli in Privacy e dati.", d.memoria, pref("memoria")),
+          ui.interruttore("Memoria", "Ricorda cose su di te da una chat all'altra. Le vedi e le cancelli in «I miei dati».", d.memoria, pref("memoria")),
           ui.interruttore("Cerca nelle chat passate", "Può rileggere le tue conversazioni precedenti (mai quelle protette dal PIN).", d.cerca_chat, pref("cerca_chat"))),
         ui.gruppo("Voce di Jack", { nota: "Tocca ▶ per sentirla. Per parlare con Jack usa il pulsante con le onde accanto al microfono." },
           elencoVoci(d)),
@@ -1005,20 +998,72 @@
   const CH_PAUSA = "jack_pausa";
   let secondiAttivi = 0;
 
+  const durata = (secondi) => {
+    const minuti = Math.round((secondi || 0) / 60);
+    return minuti < 1 ? "0 min" : minuti < 60 ? `${minuti} min` : `${Math.floor(minuti / 60)} h ${minuti % 60} min`;
+  };
+
+  function graficoUtilizzo(uso, messaggiOggi) {
+    const massimo = Math.max(60, ...uso.giorni.map((g) => g.secondi));
+    const cifra = (nome, secondi) => h("div", { class: "imp-cifra" }, h("strong", {}, durata(secondi)), h("span", {}, nome));
+    return h("div", { class: "imp-riga imp-riga-colonna" },
+      h("div", { class: "imp-cifre" }, cifra("Oggi", uso.oggi), cifra("Ultimi 7 giorni", uso.settimana), cifra("Ultimi 30 giorni", uso.mese)),
+      h("div", { class: "imp-grafico" }, uso.giorni.map((g) => h("div", { class: "imp-barra", title: durata(g.secondi) },
+        h("span", { class: "imp-barra-piena", style: `height:${Math.round((g.secondi / massimo) * 100)}%` }),
+        h("span", { class: "imp-barra-giorno" }, new Date(g.data + "T12:00").toLocaleDateString("it-IT", { weekday: "short" }))))),
+      h("span", { class: "imp-riga-descr" }, `Oggi hai scritto ${messaggiOggi} messaggi.`));
+  }
+
   function sezioneBenessere(el, viva) {
-    const uso = h("p", { class: "imp-uso-oggi" }, "…");
+    const uso = h("div", {}, ui.caricamento());
     el.append(
-      ui.gruppo("Pause", { nota: "Conta solo il tempo in cui Jack è aperto e in primo piano." },
+      ui.gruppo("Ore di utilizzo", { nota: "Conta il tempo in cui stai usando Jack, su tutti i tuoi dispositivi, a partire da oggi." }, uso),
+      ui.gruppo("Pause",
         ui.riga("Ricordami di fare una pausa", "Un piccolo avviso per staccare gli occhi dallo schermo.", ui.selettore(
           [["0", "Mai"], ["30", "Ogni 30 minuti"], ["45", "Ogni 45 minuti"], ["60", "Ogni ora"], ["90", "Ogni 90 minuti"]],
           localStorage.getItem(CH_PAUSA) || "0",
           (v) => { localStorage.setItem(CH_PAUSA, v); secondiAttivi = 0; segnalaSalvato(); },
-          "Promemoria pausa"))),
-      ui.gruppo("Oggi", h("div", { class: "imp-riga" }, uso))
+          "Promemoria pausa")))
     );
     leggi("/api/mio-utilizzo").then((r) => {
-      if (viva()) uso.textContent = r.ok ? testoUtilizzo(r.dati) : "Non disponibile al momento.";
+      if (!viva()) return;
+      uso.replaceChildren(r.ok ? graficoUtilizzo(r.dati.uso, r.dati.messaggi_oggi)
+        : ui.riga("Non disponibile al momento", null));
     });
+  }
+
+  // Battito: conta il tempo solo se Jack e' in primo piano e lo stai davvero usando.
+  let ultimaMossa = Date.now();
+  for (const evento of ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"]) {
+    window.addEventListener(evento, () => (ultimaMossa = Date.now()), { passive: true, capture: true });
+  }
+  async function presenza(secondi) {
+    try {
+      const r = await fetch("/api/presenza", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secondi }) });
+      if (r.status === 401) location.href = "/"; // dispositivo scollegato da un altro
+    } catch { /* senza rete: si riprova al prossimo giro */ }
+  }
+  presenza(0);
+  setInterval(() => { if (!document.hidden && Date.now() - ultimaMossa < 5 * 60000) presenza(60); }, 60000);
+
+  function gruppoCollegati(viva) {
+    const corpo = h("div", {}, ui.caricamento());
+    const quando = (iso) => new Date(iso).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    const disegna = async () => {
+      const r = await leggi("/api/dispositivi");
+      if (!viva()) return;
+      if (!r.ok) return corpo.replaceChildren(ui.riga("Elenco non disponibile al momento", null));
+      corpo.replaceChildren(...r.dati.dispositivi.map((d) => ui.riga(d.nome,
+        d.questo ? "Questo dispositivo" : "Ultimo uso: " + quando(d.ultimo),
+        d.questo ? null : ui.bottone("Scollega", async () => {
+          const x = await chiama("/api/dispositivi/" + encodeURIComponent(d.id), { method: "DELETE" });
+          if (!x.ok) return avviso(x.errore);
+          disegna();
+        }))));
+    };
+    disegna();
+    return ui.gruppo("Dove sei collegato",
+      { nota: "Se non riconosci un dispositivo, scollegalo e cambia la password in Profilo." }, corpo);
   }
 
   window.contaPausaSecondi = function (secondi) {
@@ -1060,7 +1105,7 @@
       }, "primario")
       : null;
 
-    el.append(ui.gruppo("App",
+    el.append(gruppoCollegati(viva), ui.gruppo("App",
       ui.riga("Installa Jack come app", descrApp, btnInstalla),
       ui.riga("Dove sono salvati i tuoi dati", memoriaPersistente
         ? "In modo permanente: chat, account e memoria restano anche dopo un riavvio."
@@ -1243,9 +1288,9 @@
     { id: "personalizza", titolo: "Personalizzazione", descr: "Come ti risponde Jack e la sua voce", disegna: sezionePersonalizza },
     { id: "internet", titolo: "Internet", descr: "Ricerca web e siti", disegna: sezioneInternet },
     { id: "notifiche", titolo: "Notifiche", descr: "Risposte e promemoria", disegna: sezioneNotifiche },
-    { id: "privacy", titolo: "Privacy e dati", descr: "Memoria, esporta, cancella", disegna: sezionePrivacy },
-    { id: "benessere", titolo: "Benessere", descr: "Pause e tempo di oggi", disegna: sezioneBenessere },
-    { id: "dispositivi", titolo: "Dispositivi", descr: "App, telefono e PC", disegna: sezioneDispositivi },
+    { id: "privacy", titolo: "I miei dati", descr: "Cosa ricorda Jack, scaricare, cancellare", disegna: sezionePrivacy },
+    { id: "benessere", titolo: "Benessere", descr: "Ore di utilizzo e pause", disegna: sezioneBenessere },
+    { id: "dispositivi", titolo: "Dispositivi", descr: "Dove sei collegato, app e PC", disegna: sezioneDispositivi },
   ];
 
   const radice = $("imp");

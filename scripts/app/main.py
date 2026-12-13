@@ -23,7 +23,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
-    preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
+    dispositivi, preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -344,7 +344,10 @@ def apri_invito(token: str):
 
 
 @app.get("/logout")
-def logout():
+def logout(request: Request):
+    sessione = auth.get_session(request)
+    if sessione and sessione.get("s"):
+        dispositivi.rimuovi(sessione["u"], sessione["s"])
     resp = RedirectResponse("/", status_code=303)
     resp.delete_cookie(auth.COOKIE_NAME)
     return resp
@@ -358,7 +361,7 @@ def chat_page(request: Request):
     risposta = _pagina("chat.html")
     # L'accesso si rinnova a ogni apertura: chi usa Jack non viene mai buttato fuori.
     sessione = auth.get_session(request)
-    risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione["r"]),
+    risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione["r"], sessione.get("s")),
                         max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return risposta
 
@@ -1046,9 +1049,45 @@ def api_mio_utilizzo(request: Request):
     return {
         "secondi_oggi": storage.tempo_utilizzo_oggi(user),
         "messaggi_oggi": storage.conta_messaggi_oggi(user),
+        "uso": dispositivi.utilizzo(user),
         "limite_messaggi_giorno": profilo.get("limite_messaggi_giorno"),
         "email": profilo.get("email"),
     }
+
+
+@app.post("/api/presenza")
+async def api_presenza(request: Request):
+    """Battito dell'app aperta: registra il dispositivo e il tempo di utilizzo."""
+    sessione = auth.get_session(request)
+    if not sessione:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        secondi = max(0, min(60, int((await _corpo_json(request)).get("secondi") or 0)))
+    except (TypeError, ValueError):
+        secondi = 0
+    if sessione.get("s"):
+        await asyncio.to_thread(dispositivi.segna, sessione["u"], sessione["s"],
+                                request.headers.get("user-agent", ""), secondi)
+    return {"ok": True}
+
+
+@app.get("/api/dispositivi")
+def api_dispositivi(request: Request):
+    sessione = auth.get_session(request)
+    if not sessione:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"dispositivi": dispositivi.elenco(sessione["u"], sessione.get("s"))}
+
+
+@app.delete("/api/dispositivi/{sid}")
+def api_scollega_dispositivo(sid: str, request: Request):
+    sessione = auth.get_session(request)
+    if not sessione:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if sid == sessione.get("s"):
+        return JSONResponse({"error": "Per scollegare questo dispositivo usa «Esci da Jack»."}, status_code=400)
+    dispositivi.rimuovi(sessione["u"], sid)
+    return {"ok": True}
 
 
 @app.post("/api/conferma-azione")

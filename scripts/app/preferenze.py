@@ -7,6 +7,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 """
 from __future__ import annotations
 
+import threading
 import re
 from pathlib import Path
 
@@ -204,15 +205,36 @@ def ottieni(username: str) -> dict:
     return completa
 
 
+# Una sola scrittura alla volta: la riga e' unica, due salvataggi insieme si cancellerebbero.
+_serratura = threading.Lock()
+
+
+def interni(username: str) -> dict:
+    """I dati di servizio salvati accanto alle preferenze (chiavi che iniziano per "_")."""
+    return {k: v for k, v in _ottieni_backend().leggi(username).items() if k.startswith("_")}
+
+
+def aggiorna_interni(username: str, funzione) -> None:
+    with _serratura:
+        dati = dict(_ottieni_backend().leggi(username))
+        funzione(dati)
+        _ottieni_backend().scrivi(username, dati)
+
+
 def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
     puliti, errore = valida(parziale)
     if errore:
         return ottieni(username), errore
-    attuali = _ottieni_backend().leggi(username)
-    attuali.update(puliti)
-    _ottieni_backend().scrivi(username, attuali)
+    with _serratura:
+        attuali = dict(_ottieni_backend().leggi(username))
+        attuali.update(puliti)
+        _ottieni_backend().scrivi(username, attuali)
     return ottieni(username), None
 
 
 def azzera(username: str) -> None:
+    """Torna alle preferenze predefinite; dispositivi e ore di utilizzo restano."""
+    tenuti = interni(username)
     _ottieni_backend().elimina(username)
+    if tenuti:
+        _ottieni_backend().scrivi(username, tenuti)

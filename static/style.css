@@ -2362,3 +2362,13 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 .imp-voce-spunta .icona { width: 18px; height: 18px; }
 .imp-voce-riga.selezionata .imp-voce-spunta { visibility: visible; }
 .imp-voce-riga.selezionata .imp-riga-titolo { color: var(--accento); font-weight: 600; }
+
+/* Ore di utilizzo */
+.imp-cifre { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.imp-cifra { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; background: var(--bg); text-align: center; }
+.imp-cifra strong { font-size: 1.15em; font-weight: 600; white-space: nowrap; }
+.imp-cifra span { font-size: 0.76em; color: var(--muto); }
+.imp-grafico { display: flex; align-items: stretch; gap: 8px; height: 120px; }
+.imp-barra { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
+.imp-barra-piena { width: 100%; max-width: 34px; min-height: 3px; border-radius: 6px 6px 0 0; background: var(--accento); }
+.imp-barra-giorno { font-size: 0.72em; color: var(--muto); }
