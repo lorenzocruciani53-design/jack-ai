@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, search, storage, strumenti, webpage
+from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, push, search, storage, strumenti, webpage
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -277,7 +277,8 @@ TOOLS = [
                 "(se l'ha attivata nelle impostazioni), anche se non ha la chat aperta. Usala "
                 "quando l'utente chiede di essere avvisato/ricordato di qualcosa in futuro. "
                 "Calcola tu la data/ora esatta a partire da quello che dice (es. 'domani alle 9') "
-                "usando come riferimento data_ora, e scrivila in ISO 8601."
+                "usando come riferimento data_ora, e scrivila in ISO 8601 con l'ora italiana e SENZA "
+                "fuso (niente Z ne' +00:00)."
             ),
             "parameters": {
                 "type": "object",
@@ -608,10 +609,11 @@ frase per frase, mentre la scrivi. Quindi:
 PROMPT_VERSO_CODE = """
 
 JACK CODE: esiste una sezione apposta per programmare e fare lavoro tecnico (scrivere o correggere
-programmi, debug, lavorare sui file o sul PC dell'utente, sicurezza informatica). Se l'utente ti
-chiede di scrivere/eseguire/correggere codice o un lavoro tecnico su un progetto o sul suo PC,
-rispondi in breve (una o due frasi, al massimo un esempio piccolo) e poi invitalo a continuare
-li', scrivendo su una riga a parte esattamente questo link: [→ Continua in Jack Code](/code)
+programmi, debug, lavorare sui file o sul PC dell'utente, sicurezza informatica).
+Codice piccolo (una funzione, un esempio, un errore da correggere): scrivilo subito qui, completo,
+senza rimandare. Lavori veri (piu' file, un'app, un progetto, azioni sul PC): rispondi in una o due
+frasi e scrivi su una riga a parte esattamente questo link: [→ Continua in Jack Code](/code)
+(toccandolo, l'ultima richiesta dell'utente viene ripresa li' da sola).
 Per domande teoriche veloci di informatica puoi rispondere normalmente."""
 
 NOVITA_E_LIMITI = """
@@ -626,7 +628,7 @@ In chat, sempre:
 - meteo, data e ora, calcoli esatti, prezzi aggiornati di azioni, criptovalute e valute;
 - leggere allegati: foto, piu' file insieme, PDF, Word, Excel, PowerPoint, audio e video;
 - creare immagini e video (a volte il «video» e' un'immagine animata: dillo);
-- promemoria con notifica, memoria di lungo periodo e ricerca nelle chat passate;
+- promemoria (notifica se attivata, altrimenti avviso dentro l'app), memoria di lungo periodo e ricerca nelle chat passate;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi.
 
 L'app:
@@ -1732,13 +1734,17 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     elif nome == "crea_promemoria" and username:
         try:
             p = promemoria.crea(username, argomenti.get("testo", ""), argomenti.get("quando", ""))
-            risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {p['quando']}.")
+            avviso = "" if push.disponibile() and push.sottoscrizioni_di(username) else (
+                " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "
+                "apre (diglielo, e che puo' attivarle in Impostazioni > Notifiche)."
+            )
+            risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {promemoria.ora_locale(p['quando'])}.{avviso}")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il promemoria: {exc}")
     elif nome == "elenca_promemoria" and username:
         elenco_promemoria = promemoria.elenca(username)
         risposta(
-            "\n".join(f"- [{p['id']}] {p['testo']} - {p['quando']}" for p in elenco_promemoria)
+            "\n".join(f"- [{p['id']}] {p['testo']} - {promemoria.ora_locale(p['quando'])}" for p in elenco_promemoria)
             if elenco_promemoria
             else "Non hai promemoria in attesa."
         )

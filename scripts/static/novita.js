@@ -4,19 +4,16 @@
    `dove` = cosa illuminare, `apri` = cosa mostrare prima, `chiudi` = come rimetterlo a posto. */
 (() => {
   const $ = (s) => document.querySelector(s);
-  const piu = (aperto) => { const m = $("#menu-piu"); if (m && m.hidden === aperto) $("#btn-allega").click(); };
   const menu = (aperto) => { if (isMobile()) (aperto ? apriSidebar : chiudiSidebar)(); };
   const NOVITA = {
-    id: "2026-12-13-c",
+    id: "2026-12-13-d",
     passi: [
-      { dove: "#menu-piu", apri: () => piu(true), chiudi: () => piu(false),
-        titolo: "Menu più morbidi", testo: "Guarda: il menu del più ora si apre e si chiude in dissolvenza, come gli altri riquadri." },
-      { dove: "#form-invio",
-        titolo: "Scrivi quando vuoi", testo: "Se Jack sta rispondendo, il messaggio si mette in coda qui sopra. E anche se chiudi l'app, lui finisce di rispondere." },
       { dove: 'a[href="/code"]', apri: () => menu(true), chiudi: () => menu(false),
-        titolo: "Programmazione più attenta", testo: "In Jack Code ora si ricontrolla da solo e ti dice subito cosa non va." },
-      { dove: "#btn-menu",
-        titolo: "Tasto Indietro", testo: "Con un riquadro aperto, Indietro chiude quello. Sull'app Android serve reinstallarla." },
+        titolo: "La richiesta ti segue", testo: "Da «Continua in Jack Code» la tua domanda arriva qui e parte da sola." },
+      { dove: "#btn-allega",
+        titolo: "Allega anche CSV e codice", testo: "Dal più ora puoi scegliere tabelle CSV e file di programmazione." },
+      { dove: "#form-invio",
+        titolo: "Promemoria sicuri", testo: "Se le notifiche sono spente, l'avviso compare dentro Jack. E gli orari sono quelli italiani." },
     ],
   };
   const CHIAVE = "jack_novita_vista";

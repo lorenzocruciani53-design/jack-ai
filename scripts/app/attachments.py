@@ -33,6 +33,11 @@ class AttachmentError(Exception):
     pass
 
 
+ESTENSIONI_TESTO = {
+    ".csv", ".tsv", ".txt", ".md", ".json", ".xml", ".yml", ".yaml", ".ini", ".toml", ".log", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".php", ".rb", ".sh", ".bat", ".ps1", ".sql",
+}
+
+
 def image_to_data_url(data: bytes, content_type: str) -> str:
     b64 = base64.b64encode(data).decode("ascii")
     return f"data:{content_type};base64,{b64}"

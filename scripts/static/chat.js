@@ -2539,7 +2539,7 @@ btnAllega.addEventListener("click", () => {
   menuPiu.hidden = !menuPiu.hidden;
 });
 const ACCEPT_ALLEGATI = {
-  file: "image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.pptx",
+  file: document.getElementById("input-file").accept,
   foto: "image/*",
   video: "video/*",
   audio: "audio/*",
@@ -3111,7 +3111,69 @@ async function mostraPermessiPc(pPc, pPrefs) {
   }
   renderizzaConversazioni();
   await apriLaPrimaDisponibile();
-})();
+})().then(riprendiRichiesta);
+
+// «Continua in Jack Code»: la richiesta fatta in chat passa di la' e parte da sola.
+const CHIAVE_PASSAGGIO = "jack_passa_a_code";
+messaggiEl.addEventListener("click", (e) => {
+  const link = e.target.closest('a[href="/code"]');
+  if (!link) return;
+  let riga = link.closest(".riga");
+  while (riga && !riga._testoCompleto) riga = riga.previousElementSibling;
+  if (riga) sessionStorage.setItem(CHIAVE_PASSAGGIO, riga._testoCompleto);
+});
+
+async function riprendiRichiesta() {
+  if (!MODO_CODE) return;
+  const testo = sessionStorage.getItem(CHIAVE_PASSAGGIO);
+  if (!testo) return;
+  sessionStorage.removeItem(CHIAVE_PASSAGGIO);
+  await nuovaConversazione();
+  inputEl.value = testo;
+  formEl.requestSubmit();
+}
+
+// Immagini e video arrivano dopo il testo e allungano la chat: se eri in fondo, ci resti.
+let inFondo = true;
+messaggiEl.addEventListener("scroll", () => {
+  inFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 80;
+}, { passive: true });
+for (const evento of ["load", "loadedmetadata"]) {
+  messaggiEl.addEventListener(evento, () => { if (inFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight; }, true);
+}
+
+// Promemoria scaduti senza notifica: compaiono qui, finche' non si tocca OK.
+async function controllaPromemoria() {
+  if (document.visibilityState !== "visible" || document.getElementById("avviso-promemoria")) return;
+  try {
+    const r = await fetch("/api/promemoria/dovuti");
+    if (!r.ok) return;
+    const [p] = (await r.json()).promemoria;
+    if (!p || document.getElementById("avviso-promemoria")) return;
+    const box = document.createElement("div");
+    box.id = "avviso-promemoria";
+    box.className = "avviso-promemoria";
+    box.setAttribute("role", "alert");
+    const testo = document.createElement("span");
+    testo.textContent = `⏰ ${p.testo}`;
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      await fetch(`/api/promemoria/${p.id}/visto`, { method: "POST" }).catch(() => {});
+      box.remove();
+      controllaPromemoria();
+    });
+    box.append(testo, ok);
+    document.body.appendChild(box);
+  } catch {
+    /* senza rete si riprova al giro dopo */
+  }
+}
+controllaPromemoria();
+setInterval(controllaPromemoria, 30000);
+document.addEventListener("visibilitychange", controllaPromemoria);
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/static/sw.js").catch(() => {});

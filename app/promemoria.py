@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from . import config, persistenza_locale
 
@@ -88,6 +89,8 @@ class _BackendSupabase:
         self.client.table("promemoria").update({"notificato": True}).eq("id", pid).execute()
 
 
+FUSO = ZoneInfo("Europe/Rome")
+
 _backend = None
 
 
@@ -113,7 +116,9 @@ def crea(username: str, testo: str, quando_iso: str) -> dict:
     except (TypeError, ValueError) as exc:
         raise ValueError("Data/ora non valida: usa il formato AAAA-MM-GGTHH:MM (es. 2026-12-10T09:00).") from exc
     if quando.tzinfo is None:
-        quando = quando.replace(tzinfo=timezone.utc)
+        quando = quando.replace(tzinfo=FUSO)  # "alle 19:05" detto in Italia vuol dire ora italiana
+    # In archivio sempre in UTC: la scadenza si controlla confrontando le stringhe.
+    quando = quando.astimezone(timezone.utc)
     if quando <= datetime.now(timezone.utc):
         raise ValueError("La data/ora deve essere nel futuro.")
     if len(_ottieni_backend().elenca(username)) >= MAX_PROMEMORIA_PER_UTENTE:
@@ -135,3 +140,13 @@ def scaduti() -> list[dict]:
 
 def segna_notificato(pid: str) -> None:
     _ottieni_backend().segna_notificato(pid)
+
+
+def dovuti(username: str) -> list[dict]:
+    """Scaduti e non ancora consegnati (nessuna notifica partita): li mostra l'app."""
+    adesso = datetime.now(timezone.utc)
+    return [p for p in elenca(username) if datetime.fromisoformat(p["quando"]) <= adesso]
+
+
+def ora_locale(quando_iso: str) -> str:
+    return datetime.fromisoformat(quando_iso).astimezone(FUSO).strftime("%d/%m/%Y alle %H:%M (ora italiana)")

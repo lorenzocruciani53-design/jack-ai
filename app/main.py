@@ -162,8 +162,9 @@ def _manda_promemoria_scaduti() -> None:
         # Ogni promemoria per conto suo: uno che fallisce non deve bloccare gli altri
         # (prima tornava primo in coda ogni minuto e fermava tutti quelli dopo).
         try:
-            push.manda(p["username"], "Jack", p["testo"], url="/chat")
-            promemoria.segna_notificato(p["id"])
+            # Se nessun dispositivo l'ha ricevuta resta in attesa: la mostra l'app.
+            if push.manda(p["username"], "Jack", p["testo"], url="/chat"):
+                promemoria.segna_notificato(p["id"])
         except Exception as exc:  # noqa: BLE001
             print(f"[promemoria] invio di {p.get('id')} fallito: {exc!r}", file=sys.stderr)
 
@@ -567,6 +568,24 @@ async def api_cambia_password(request: Request):
 
 
 # --- Preferenze, memoria e dati personali (Impostazioni) -----------------------------
+
+@app.get("/api/promemoria/dovuti")
+def api_promemoria_dovuti(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"promemoria": [{"id": p["id"], "testo": p["testo"]} for p in promemoria.dovuti(user)]}
+
+
+@app.post("/api/promemoria/{pid}/visto")
+def api_promemoria_visto(pid: str, request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if any(str(p["id"]) == pid for p in promemoria.dovuti(user)):
+        promemoria.segna_notificato(pid)
+    return {"ok": True}
+
 
 @app.get("/api/preferenze")
 def api_preferenze(request: Request):
@@ -1988,6 +2007,10 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         tipo = (file.content_type or "").split(";")[0].strip().lower()
         nome_file = file.filename or "file"
         try:
+            # CSV e codice arrivano con tipi strani (o nessuno): decide l'estensione. Salvati
+            # come testo semplice, cosi' riaprendoli il browser non li esegue mai.
+            if Path(nome_file).suffix.lower() in attachments.ESTENSIONI_TESTO:
+                tipo = "text/plain"
             url_media = media.salva_media(user, tipo or "application/octet-stream", dati)
             marker = f"![{nome_file}]({url_media})"
             note_allegato.append(marker)
