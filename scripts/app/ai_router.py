@@ -619,6 +619,11 @@ Cosa sai di te stesso, da usare se ti viene chiesto se sei stato aggiornato di r
 cosa ti manda in difficoltà (rispondi sempre su questa base, non a intuito):
 
 Novità recenti (più recenti prima):
+- 13 dicembre 2026 (PC): Jack lavora in tutto il computer; usa password e chiavi senza
+  leggerle (le copia con dei segnaposto); copia, sposta, rinomina e butta nel Cestino;
+  spegne, riavvia, sospende e blocca il PC (chiedendo conferma); usa l'amministratore se
+  l'utente accetta la richiesta di Windows sul PC; regge lavori lunghi; finché è in carica
+  il PC non va in sospensione da solo. Non può accendere un PC spento o sospeso.
 - 13 dicembre 2026: il PC resta collegato anche dopo i riavvii del server, senza rifare
   niente (stesso account = collegato). Luminosità, volume e apertura dei programmi si fanno
   subito, senza conferme. Per modifiche e comandi Jack chiede una volta sola a richiesta;
@@ -1615,14 +1620,38 @@ async def chat_completion(
     return await _finale(stato, msg)
 
 
-MAX_GIRI_PC = 25
+MAX_GIRI_PC = 80
 # Senza controllo del PC, i giri servono solo per la ricerca web (cerca, apri un paio di
 # pagine per leggerle davvero, magari ricerca di nuovo): bastano pochi giri, non quanti
 # ne servono per una sessione di lavoro sul PC.
 MAX_GIRI_RICERCA = 5
 # Implementare una funzionalità intera (esplorare più file, leggerli, scrivere, verificare)
 # richiede più passaggi di una normale sessione di controllo del PC.
-MAX_GIRI_AUTOMODIFICA = 30
+MAX_GIRI_AUTOMODIFICA = 80
+# Nei lavori lunghi i risultati vecchi si accorciano: i modelli gratuiti hanno memoria limitata.
+RISULTATI_INTERI = 8
+RISULTATO_ACCORCIATO = 700
+ATTESE_RIPROVA = (15, 45)  # secondi, se i servizi AI sono tutti occupati a meta' lavoro
+
+
+def _alleggerisci(messages: list[dict]) -> None:
+    risultati = [m for m in messages if m.get("role") == "tool"]
+    for m in risultati[:-RISULTATI_INTERI]:
+        testo = m.get("content") or ""
+        if len(testo) > RISULTATO_ACCORCIATO:
+            m["content"] = testo[:RISULTATO_ACCORCIATO] + "\n[… risultato vecchio accorciato: se ti serve, rileggilo]"
+
+
+async def _chiama_con_pazienza(stato: dict, tools: list[dict] | None) -> dict:
+    _alleggerisci(stato["messages"])
+    for attesa in (*ATTESE_RIPROVA, None):
+        try:
+            return await _chiama_con_riserve(stato["messages"], stato["model"], tools=tools)
+        except AIRouterError:
+            if attesa is None or not stato["azioni_pc"]:
+                raise
+            _passo(stato, "I servizi AI sono occupati: aspetto un momento e riprovo")
+            await asyncio.sleep(attesa)
 
 
 def _json_argomenti(call: dict) -> dict:
@@ -1675,8 +1704,11 @@ async def _prosegui(stato: dict) -> dict:
         stato["giri"] += 1
         ultimo = stato["giri"] >= stato["max_giri"]
         usa_tools = not ultimo
+        if ultimo and stato.get("pc_attivo"):
+            messages.append({"role": "user", "content": "Hai finito i passaggi per questa richiesta. Riassumi cosa e' fatto "
+                             "e cosa manca, e di' all'utente di scrivere «continua» per andare avanti."})
         try:
-            data = await _chiama_con_riserve(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
+            data = await _chiama_con_pazienza(stato, stato["tools"] if usa_tools else None)
         except AIRouterError as exc:
             if not stato["azioni_pc"]:
                 raise

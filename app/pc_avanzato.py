@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -207,17 +208,79 @@ def imposta(cosa: str, valore) -> tuple[str, str]:
     raise Errore("Posso regolare solo luminosità o volume.")
 
 
+# ------------------------------------------------------------------ spegnimento e amministratore
+
+
+def alimentazione(azione: str) -> tuple[str, str]:
+    if os.name != "nt":
+        raise Errore("Funziona solo sul PC Windows.")
+    senza = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0), "stdin": subprocess.DEVNULL}
+    if azione in ("spegni", "riavvia"):
+        r = subprocess.run(["shutdown", "/s" if azione == "spegni" else "/r", "/t", "30"], capture_output=True, timeout=20, **senza)
+        if r.returncode != 0:
+            raise Errore("Windows non ha accettato il comando (forse c'è già uno spegnimento in attesa).")
+        verbo = "spegne" if azione == "spegni" else "riavvia"
+        return (f"Il computer si {verbo} tra 30 secondi. Per fermarlo: pc_alimentazione con azione 'annulla'.",
+                f"Il computer si {verbo} tra 30 secondi")
+    if azione == "annulla":
+        r = subprocess.run(["shutdown", "/a"], capture_output=True, timeout=20, **senza)
+        if r.returncode != 0:
+            raise Errore("Non c'era nessuno spegnimento in attesa.")
+        return "Spegnimento annullato.", "Spegnimento annullato"
+    if azione == "blocca":
+        subprocess.run(["rundll32.exe", "user32.dll,LockWorkStation"], timeout=20, **senza)
+        return "Schermo bloccato.", "Schermo bloccato"
+    if azione == "sospendi":
+        # Parte tra qualche secondo, cosi' la risposta fa in tempo a tornare.
+        subprocess.Popen(["powershell", "-NoProfile", "-Command", "Start-Sleep 8; Add-Type -AssemblyName System.Windows.Forms; "
+                          "[System.Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)"], **senza)
+        return ("Il computer va in sospensione tra pochi secondi. Da sospeso non lo posso più raggiungere: va risvegliato a mano.",
+                "Computer in sospensione")
+    raise Errore("Azioni possibili: spegni, riavvia, sospendi, blocca, annulla.")
+
+
+def comando_amministratore(comando: str, cartella: Path, attesa: int = 120) -> tuple[str, str]:
+    """Esegue un comando come amministratore: Windows mostra la sua richiesta sullo schermo del
+    PC e va accettata li'. Jack non puo' premerla al posto dell'utente."""
+    motivo = controlla_comando(comando)
+    if motivo:
+        raise Errore(motivo)
+    if os.name != "nt":
+        raise Errore("Funziona solo sul PC Windows.")
+    fd, uscita = tempfile.mkstemp(suffix=".txt")
+    os.close(fd)
+
+    def q(t: str) -> str:
+        return str(t).replace("'", "''")
+
+    interno = (f"Set-Location -LiteralPath '{q(cartella)}'; $ProgressPreference='SilentlyContinue'; "
+               f"& {{ {comando} }} *>&1 | Out-File -LiteralPath '{q(uscita)}' -Encoding utf8")
+    codificato = base64.b64encode(interno.encode("utf-16-le")).decode("ascii")
+    esterno = ("$ErrorActionPreference='Stop'; Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait "
+               f"-ArgumentList '-NoProfile','-EncodedCommand','{codificato}'")
+    attesa = max(60, min(int(attesa or 120), 300))
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", esterno], capture_output=True,
+                           timeout=attesa, stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        testo = Path(uscita).read_text(encoding="utf-8-sig", errors="replace")[-MAX_OUTPUT:]
+    except subprocess.TimeoutExpired:
+        raise Errore("Nessuno ha risposto alla richiesta di amministratore sul PC (o il comando è troppo lungo).") from None
+    finally:
+        Path(uscita).unlink(missing_ok=True)
+    if r.returncode != 0:
+        raise Errore("Richiesta di amministratore rifiutata o non accettata sullo schermo del PC.")
+    corto = comando if len(comando) <= 70 else comando[:70] + "…"
+    return f"Eseguito come amministratore.\nOutput:\n{testo or '(vuoto)'}", f"Eseguito da amministratore: {corto}"
+
+
 # ------------------------------------------------------------------ terminale
 
 _VIETATI = [
     r"\bformat(-volume)?\b", r"\bdiskpart\b", r"\bbcdedit\b", r"\bcipher\s+/w", r"vssadmin\s+delete",
-    r"\bshutdown\b", r"stop-computer", r"restart-computer", r"clear-disk", r"initialize-disk",
+    r"clear-disk", r"initialize-disk",
     r"remove-item\b.*\s[a-z]:\\?\s*(-|$)", r"\brm\s+-rf\s+/", r"\brd\s+/s\s+/q\s+[a-z]:\\?\s*$",
     r"reg\s+delete\s+hk(lm|ey_local_machine)", r"set-executionpolicy\s+unrestricted",
 ]
-_CREDENZIALI = [r"\.env\b", r"\.ssh\b", r"id_rsa", r"id_ed25519", r"jack_minipc", r"\.pem\b", r"\.kdbx\b", r"credential"]
-
-
 def controlla_comando(comando: str) -> str | None:
     c = (comando or "").strip()
     if not c:
@@ -227,10 +290,7 @@ def controlla_comando(comando: str) -> str | None:
     basso = c.lower()
     for pat in _VIETATI:
         if re.search(pat, basso):
-            return "Questo comando può fare danni gravi al sistema (dischi, avvio, spegnimento): non lo eseguo. Se ti serve davvero, eseguilo tu a mano."
-    for pat in _CREDENZIALI:
-        if re.search(pat, basso):
-            return "Il comando tocca chiavi o credenziali (.env, .ssh, password...): non lo eseguo."
+            return "Questo comando può cancellare dischi o rompere l'avvio di Windows: non lo eseguo. Per spegnere o riavviare usa pc_alimentazione."
     return None
 
 

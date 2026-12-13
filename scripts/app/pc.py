@@ -4,7 +4,7 @@ aprire cartelle e programmi, leggere e modificare file.
 Sicurezza (tutto verificato qui, non nell'AI):
 - si usa solo in locale: DATI_LOCALI attivo, richiesta dalla finestra dello stesso PC,
   account sviluppatore e interruttore acceso nelle impostazioni (vedi main.py);
-- i file si toccano solo dentro le cartelle consentite (predefinite: Desktop, Documenti,
+- i file si toccano solo dentro le cartelle consentite (predefinito: tutto il PC; prima Desktop, Documenti,
   Download; l'utente puo' cambiarle). Mai la cartella di Jack stessa, ne' cartelle di
   chiavi/credenziali (.ssh, AppData...), ne' file come .env o *.pem;
 - prima di modificare un file se ne salva una copia in dati_locali/backup_pc;
@@ -30,7 +30,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-from . import config
+from . import config, segreti
 from . import pc_avanzato as av
 
 RADICE_JACK = Path(__file__).resolve().parent.parent
@@ -39,7 +39,8 @@ MAX_LETTURA_CARATTERI = 20000
 MAX_FILE_BYTE = 1_000_000
 MAX_VOCI_ELENCO = 200
 
-NOMI_CARTELLE_PROTETTE = {".ssh", ".gnupg", ".aws", ".azure", ".kube", "appdata", ".git", "$recycle.bin", "system volume information"}
+# AppData resta chiusa: ci sono le password e i cookie salvati dal browser.
+NOMI_CARTELLE_PROTETTE = {"appdata", ".git", "$recycle.bin", "system volume information"}
 PATTERN_FILE_PROTETTI = (".env", ".env.*", "id_rsa*", "id_ed25519*", "*.pem", "*.pfx", "*.p12", "*.key", "*.kdbx", "*.ppk")
 CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "$recycle.bin"}
 
@@ -47,6 +48,7 @@ CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "
 STRUMENTI_RISCHIOSI = {
     "pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice",
     "pc_esegui_comando", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scrivi_celle_excel",
+    "pc_gestisci_file", "pc_alimentazione",
 }
 STRUMENTI_SOLO_LETTURA = {
     "pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice",
@@ -79,8 +81,15 @@ _CODICE_DELICATO = re.compile(
 
 def azione_delicata(strumento: str, a: dict) -> bool:
     """Azioni per cui si chiede conferma anche se l'utente ne ha gia' approvata una."""
+    if segreti.SEGNAPOSTO.search(json.dumps(a, ensure_ascii=False)):
+        return True  # sta per scrivere da qualche parte una password o una chiave
+    if serve_sempre_consenso(strumento, a):
+        return True
+    if strumento == "pc_gestisci_file":
+        return a.get("operazione") in ("sposta", "cestino", "rinomina")
     if strumento == "pc_esegui_comando":
-        return bool(_COMANDO_DELICATO.search(str(a.get("comando", ""))))
+        comando = str(a.get("comando", ""))
+        return bool(_COMANDO_DELICATO.search(comando) or _TOCCA_SEGRETI.search(comando))
     if strumento == "pc_esegui_codice":
         return bool(_CODICE_DELICATO.search(str(a.get("codice", ""))))
     if strumento == "pc_scrivi_testo":
@@ -90,16 +99,30 @@ def azione_delicata(strumento: str, a: dict) -> bool:
     return False
 
 
+_TOCCA_SEGRETI = re.compile(r"\.env\b|\.ssh\b|id_rsa|id_ed25519|jack_minipc|\.pem\b|\.kdbx\b|credential|password|secret", re.I)
+
+
+def serve_sempre_consenso(strumento: str, a: dict) -> bool:
+    """Spegnere, riavviare e usare l'amministratore: si chiede anche se le conferme sono spente."""
+    if strumento == "pc_alimentazione":
+        return a.get("azione") in ("spegni", "riavvia", "sospendi")
+    return strumento == "pc_esegui_comando" and bool(a.get("amministratore"))
+
+
 def richiede_conferma(strumento: str, modo: str, argomenti: dict | None = None, gia_approvato: bool = False) -> bool:
     a = argomenti or {}
+    if serve_sempre_consenso(strumento, a):
+        return True
     if modo == "mai" or strumento in STRUMENTI_SOLO_LETTURA:
         return False
     if modo == "sempre":
         return True
+    if strumento == "pc_alimentazione":
+        return False  # bloccare lo schermo o annullare uno spegnimento non fa danni
     if strumento not in STRUMENTI_RISCHIOSI or strumento == "pc_avvia_programma":
         return False  # aprire un programma per nome non modifica niente
     if strumento == "pc_esegui_comando" and _COMANDO_INNOCUO.match(str(a.get("comando", ""))) \
-            and not _COMANDO_DELICATO.search(str(a.get("comando", ""))):
+            and not _COMANDO_DELICATO.search(str(a.get("comando", ""))) and not _TOCCA_SEGRETI.search(str(a.get("comando", ""))):
         return False
     if azione_delicata(strumento, a):
         return True
@@ -164,7 +187,13 @@ def cartelle_effettive(scelte: list[str] | None, includi_cartella_jack: bool = F
         if includi_cartella_jack and RADICE_JACK.resolve() not in out:
             out.append(RADICE_JACK.resolve())
         return out
-    elenco = scelte or cartelle_predefinite()
+    if not scelte:  # nessuna scelta: tutto il PC (prima le cartelle solite, per i nomi senza percorso)
+        out = [Path(c) for c in cartelle_predefinite()]
+        out += [c for c in _tutto_il_pc() if c not in out]
+        if includi_cartella_jack and RADICE_JACK.resolve() not in out:
+            out.append(RADICE_JACK.resolve())
+        return out
+    elenco = scelte
     out: list[Path] = []
     for c in elenco:
         n = normalizza_cartella(c)
@@ -241,8 +270,6 @@ def risolvi(percorso: str, cartelle: list[Path], deve_esistere: bool = True) -> 
     if not any(_dentro(reale, c) for c in cartelle):
         elenco = ", ".join(str(c) for c in cartelle)
         raise PCError(f"'{reale}' è fuori dalle cartelle consentite ({elenco}). L'utente può aggiungere una cartella in Impostazioni → Computer e app.")
-    if _nome_protetto(reale.name):
-        raise PCError(f"'{reale.name}' è un file sensibile (chiavi/credenziali): non lo tocco.")
     if deve_esistere and not reale.exists():
         raise PCError(f"'{reale}' non esiste.")
     return reale
@@ -281,7 +308,7 @@ def elenca_cartella(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
         raise PCError(f"'{p}' non è una cartella.")
     voci = []
     for e in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        if e.name.startswith(".") or _nome_protetto(e.name):
+        if e.name.startswith(".") and not segreti.e_file_segreto(e.name):
             continue
         if e.is_dir():
             voci.append(f"[cartella] {e.name}")
@@ -325,6 +352,7 @@ def leggi_file(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
         return f"Contenuto di {p} (testo estratto dal documento):\n{testo}", f"Letto {p.name}"
     testo = _leggi_testo(p)
     extra = ""
+    testo = segreti.maschera(testo, segreti.e_file_segreto(p.name))
     if len(testo) > MAX_LETTURA_CARATTERI:
         extra = f"\n\n[… file lungo: mostrati i primi {MAX_LETTURA_CARATTERI} caratteri su {len(testo)}]"
         testo = testo[:MAX_LETTURA_CARATTERI]
@@ -366,6 +394,51 @@ def _scrivi_atomico(p: Path, testo: str, crlf: bool) -> None:
     except OSError:
         pass
     os.replace(tmp.name, p)
+
+
+def gestisci_file(operazione: str, percorso: str, destinazione: str, cartelle: list[Path]) -> tuple[str, str]:
+    """Copia, sposta, rinomina, crea cartelle e butta nel cestino. Non sovrascrive mai."""
+    if operazione == "crea_cartella":
+        p = risolvi(percorso, cartelle, deve_esistere=False)
+        p.mkdir(parents=True, exist_ok=True)
+        return f"Cartella pronta: {p}.", f"Creata la cartella {p.name}"
+    p = risolvi(percorso, cartelle)
+    if p == Path(p.anchor) or p == _casa().resolve() or str(p) in cartelle_predefinite():
+        raise PCError("È una cartella principale del computer: non la sposto né la cancello.")
+    if operazione == "cestino":
+        _cestina(p)
+        return f"Spostato nel Cestino: {p}. Si può ripristinare da lì.", f"Nel Cestino: {p.name}"
+    if operazione not in ("copia", "sposta", "rinomina"):
+        raise PCError("Operazioni possibili: copia, sposta, rinomina, crea_cartella, cestino.")
+    d = str(destinazione or "").strip()
+    if not d:
+        raise PCError("Manca la destinazione.")
+    if operazione == "rinomina":
+        d = str(p.parent / Path(d).name)
+    dest = risolvi(d, cartelle, deve_esistere=False)
+    if dest.is_dir() and operazione != "rinomina":
+        dest = risolvi(str(dest / p.name), cartelle, deve_esistere=False)
+    if dest.exists():
+        raise PCError(f"'{dest}' esiste già: non sovrascrivo. Scegli un altro nome.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if operazione == "copia":
+        (shutil.copytree if p.is_dir() else shutil.copy2)(p, dest)
+        return f"Copiato {p} in {dest}.", f"Copiato {p.name}"
+    shutil.move(str(p), str(dest))
+    return f"Spostato {p} in {dest}.", f"Spostato {p.name}"
+
+
+def _cestina(p: Path) -> None:
+    if not IN_WINDOWS:
+        raise PCError("Il Cestino funziona solo su Windows.")
+    metodo = "DeleteDirectory" if p.is_dir() else "DeleteFile"
+    script = ("Add-Type -AssemblyName Microsoft.VisualBasic; "
+              f"[Microsoft.VisualBasic.FileIO.FileSystem]::{metodo}($env:JACK_DA_CESTINARE,'OnlyErrorDialogs','SendToRecycleBin')")
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, timeout=60,
+                       stdin=subprocess.DEVNULL, env={**os.environ, "JACK_DA_CESTINARE": str(p)},
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0 or p.exists():
+        raise PCError("Non sono riuscito a spostarlo nel Cestino (forse è aperto in un programma).")
 
 
 def scrivi_file(percorso: str, contenuto: str, cartelle: list[Path]) -> tuple[str, str]:
@@ -428,7 +501,7 @@ def modifica_file(percorso: str, cerca: str, sostituisci: str, tutte: bool, cart
     backup = _salva_backup(p)
     _scrivi_atomico(p, risultato, crlf)
     diff = list(difflib.unified_diff(base.splitlines(), risultato.splitlines(), "prima", "dopo", lineterm="", n=1))
-    anteprima = "\n".join(diff[:40])
+    anteprima = "" if segreti.e_file_segreto(p.name) else "\n".join(diff[:40])
     msg = f"Modificato {p} ({n if tutte else 1} sostituzione/i). Copia di sicurezza: {backup}\n{anteprima}"
     return msg, f"Modificato {p.name}"
 
@@ -453,7 +526,7 @@ def cerca_file(nome: str, cartella: str | None, cartelle: list[Path]) -> tuple[s
             ]
             for f in files + dirs:
                 visitate += 1
-                if nome in f.lower() and not _nome_protetto(f):
+                if nome in f.lower():
                     q = Path(corrente) / f
                     try:
                         trovati.append((q.stat().st_mtime, q))
@@ -806,6 +879,14 @@ TOOLS_PC = [
     _f("pc_imposta", "Regola subito la luminosita' dello schermo o il volume del PC (0-100). Usalo al posto di comandi, "
        "mouse o tastiera.",
        {"cosa": {"type": "string", "enum": ["luminosita", "volume"]}, "valore": {"type": "integer"}}, ["cosa", "valore"]),
+    _f("pc_gestisci_file",
+       "Copia, sposta, rinomina, crea cartelle o butta nel Cestino file e cartelle di qualsiasi tipo (anche foto, video, "
+       "chiavi), senza aprirli. Non sovrascrive mai.",
+       {"operazione": {"type": "string", "enum": ["copia", "sposta", "rinomina", "crea_cartella", "cestino"]},
+        "percorso": {"type": "string"}, "destinazione": {"type": "string", "description": "per copia, sposta, rinomina"}},
+       ["operazione", "percorso"]),
+    _f("pc_alimentazione", "Spegne, riavvia, mette in sospensione o blocca il PC. 'annulla' ferma uno spegnimento in attesa.",
+       {"azione": {"type": "string", "enum": ["spegni", "riavvia", "sospendi", "blocca", "annulla"]}}, ["azione"]),
     _f("pc_elenca_browser", "Elenca i browser installati e i loro profili/account (nome, email).", {}, []),
     _f("pc_avvia_programma", "Avvia un programma installato sul PC dal nome (es. 'Spotify', 'Word', 'Calcolatrice').",
        {"nome": {"type": "string"}}, ["nome"]),
@@ -850,7 +931,8 @@ TOOLS_PC = [
         "spiegazione": {"type": "string", "description": "una frase breve in italiano semplice, senza termini tecnici, che dice cosa fa e perche' (la legge l'utente prima di consentire), es. 'installare le librerie del progetto'"},
         "cartella": {"type": "string", "description": "cartella in cui eseguirlo (opzionale)"},
         "attesa": {"type": "integer", "description": "secondi massimi di attesa, 5-300 (predefinito 60)"},
-        "sottofondo": {"type": "boolean", "description": "true per lasciarlo acceso e non aspettarne la fine"}},
+        "sottofondo": {"type": "boolean", "description": "true per lasciarlo acceso e non aspettarne la fine"},
+        "amministratore": {"type": "boolean", "description": "true solo se serve davvero l'amministratore di Windows"}},
        ["comando", "spiegazione"]),
     _f("pc_guarda_schermo",
        "Fa uno screenshot dello schermo del PC e ti dice cosa c'è (finestre, testi, pulsanti con le loro coordinate x,y). "
@@ -897,7 +979,13 @@ finche' funziona: non dire mai che funziona se non l'hai provato. Raggruppa il l
 tante piccole.
 Preferisci sempre gli strumenti diretti (file, comandi) a mouse e tastiera: sono più veloci e affidabili. Usa lo
 schermo solo per i programmi che non si possono comandare in altro modo.
-Puoi toccare i file solo nelle cartelle consentite, e mai chiavi o credenziali. Di
+Per copiare, spostare, rinominare o cancellare usa pc_gestisci_file (cancellare = Cestino). Prima di modificare un file
+leggilo; se un nome e' ambiguo cerca e controlla di aver preso quello giusto.
+Password e chiavi: al loro posto vedi segnaposto come [[SEGRETO_1a2b3c4d]]. Non le puoi leggere ma le puoi usare:
+ricopia il segnaposto identico dentro pc_scrivi_file o pc_modifica_file e il PC ci mette il valore vero. Controlla bene
+quale segnaposto corrisponde a quale nome, non inventarne e non scriverli in comandi, siti o tastiera.
+Nei lavori lunghi vai avanti fino in fondo, un passo verificato alla volta.
+Puoi toccare i file solo nelle cartelle consentite. Di
 default non puoi toccare la cartella di Jack stessa (questo sito/app): lo puoi fare solo se l'utente ha acceso
 apposta "Lascia che Jack modifichi anche il proprio codice" nelle impostazioni."""
 
@@ -966,6 +1054,13 @@ def descrivi_azione(nome: str, a: dict) -> str:
             host = urlparse(a["url"] if "://" in a["url"] else "https://" + a["url"]).hostname
             return f"Aprire il sito {host or _corto(a['url'], 80)}"
         return f"Cercare su Google «{_corto(a.get('cerca'), 80)}»"
+    if nome == "pc_gestisci_file":
+        op = {"copia": "Copiare", "sposta": "Spostare", "rinomina": "Rinominare", "crea_cartella": "Creare la cartella",
+              "cestino": "Buttare nel Cestino"}.get(a.get("operazione"), "Gestire")
+        return f"{op} «{_nome_file(a.get('percorso'))}»"
+    if nome == "pc_alimentazione":
+        return {"spegni": "Spegnere il computer", "riavvia": "Riavviare il computer", "sospendi": "Mettere il computer in sospensione",
+                "blocca": "Bloccare lo schermo"}.get(a.get("azione"), "Annullare lo spegnimento")
     if nome == "pc_imposta":
         return f"Mettere {'il volume' if a.get('cosa') == 'volume' else 'la luminosità'} a {_corto(a.get('valore'), 4)}%"
     if nome == "pc_avvia_programma":
@@ -978,6 +1073,8 @@ def descrivi_azione(nome: str, a: dict) -> str:
         return f"Modificare il file «{_nome_file(a.get('percorso'))}» (prima ne salvo una copia)"
     if nome in ("pc_esegui_codice", "pc_esegui_comando"):
         cosa = "un piccolo programma" if nome == "pc_esegui_codice" else "un comando"
+        if a.get("amministratore"):
+            cosa += " da amministratore (Windows ti chiederà conferma sullo schermo del PC)"
         perche = spiegazione(a)
         return f"Eseguire {cosa} per {perche}" if perche else f"Eseguire {cosa} sul computer"
     if nome == "pc_clicca":
@@ -1007,6 +1104,8 @@ def dettagli_azione(nome: str, a: dict) -> str:
         return f"{a.get('percorso')}\n" + "\n".join(f"{k} = {_corto(v, 60)}" for k, v in list(celle.items())[:20])
     if nome == "pc_apri_percorso":
         return str(a.get("percorso") or "")
+    if nome == "pc_gestisci_file":
+        return f"{a.get('percorso')}" + (f"\n→ {a.get('destinazione')}" if a.get("destinazione") else "")
     if nome == "pc_clicca":
         return f"Punto ({a.get('x')}, {a.get('y')}), tasto {a.get('tasto') or 'sinistro'}{', doppio' if a.get('doppio') else ''}"
     return ""
@@ -1050,12 +1149,45 @@ def pre_controllo(nome: str, a: dict, cartelle: list[Path]) -> str | None:
     return None
 
 
+_ARGOMENTI_CON_SEGRETI = {"pc_scrivi_file": ("contenuto",), "pc_modifica_file": ("cerca", "sostituisci"),
+                          "pc_scrivi_celle_excel": ("celle",)}
+
+
 def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
+    """Esegue uno strumento tenendo i segreti sul PC: i segnaposto diventano valori veri solo
+    dentro i file, e tutto cio' che torna indietro viene mascherato."""
+    try:
+        permessi = _ARGOMENTI_CON_SEGRETI.get(nome, ())
+        a = dict(a)
+        for chiave, valore in list(a.items()):
+            testo = json.dumps(valore, ensure_ascii=False)
+            if not segreti.SEGNAPOSTO.search(testo):
+                continue
+            if chiave == "spiegazione":
+                continue
+            if chiave not in permessi:
+                raise PCError("Password e chiavi le posso solo copiare dentro dei file, non usarle in comandi, siti o tastiera.")
+            a[chiave] = ({k: segreti.ripristina(v) if isinstance(v, str) else v for k, v in valore.items()}
+                         if isinstance(valore, dict) else segreti.ripristina(str(valore)))
+    except (PCError, ValueError) as e:
+        return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')})"
+    testo, riga = _esegui(nome, a, cartelle)
+    if testo.startswith(av.PREFISSO_SCHERMO):
+        return testo, riga
+    riservato = bool(_TOCCA_SEGRETI.search(str(a.get("comando", "")) + str(a.get("codice", ""))))
+    return segreti.maschera(testo, riservato), segreti.maschera(riga)
+
+
+def _esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
     """Esegue uno strumento. Ritorna (testo per l'AI, riga breve per l'utente).
     Gli errori previsti diventano un testo per l'AI (cosi' puo' spiegarli o correggersi)."""
     try:
         if nome == "pc_apri_url":
             return apri_url(a.get("url"), a.get("cerca"), a.get("browser"), a.get("profilo"))
+        if nome == "pc_gestisci_file":
+            return gestisci_file(str(a.get("operazione", "")), a.get("percorso", ""), str(a.get("destinazione") or ""), cartelle)
+        if nome == "pc_alimentazione":
+            return av.alimentazione(str(a.get("azione", "")))
         if nome == "pc_imposta":
             return av.imposta(str(a.get("cosa", "")), a.get("valore"))
         if nome == "pc_elenca_browser":
@@ -1078,6 +1210,8 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return scrivi_file(a.get("percorso", ""), str(a.get("contenuto", "")), cartelle)
         if nome == "pc_esegui_comando":
             cartella = risolvi(a["cartella"], cartelle) if a.get("cartella") else (cartelle[0] if cartelle else _casa())
+            if a.get("amministratore"):
+                return av.comando_amministratore(str(a.get("comando", "")), cartella, a.get("attesa") or 120)
             return av.esegui_comando(str(a.get("comando", "")), cartella, a.get("attesa") or 60, bool(a.get("sottofondo")))
         if nome == "pc_guarda_schermo":
             return av.guarda_schermo()

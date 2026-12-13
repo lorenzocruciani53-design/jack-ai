@@ -21,7 +21,9 @@ def main() -> int:
     try:
         asyncio.run(collegamento_pc.agente())
     except KeyboardInterrupt:
-        pass
+        return 0
+    segnaposto.close()  # libera il posto, poi riparte col codice aggiornato
+    collegamento_pc.avvia_agente()
     return 0
 
 

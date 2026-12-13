@@ -30,7 +30,7 @@ from . import config, storage, users
 # ------------------------------------------------------------------ lato server
 
 _AGENTI: dict[str, dict] = {}          # utente -> {"ws", "nome", "da", "attese": {id: Future}}
-ATTESA_MASSIMA = 180
+ATTESA_MASSIMA = 360  # un comando lungo arriva a 300 secondi
 
 
 # Il codice non si salva da nessuna parte: e' la firma (con SECRET_KEY) del nome utente, quindi
@@ -240,6 +240,26 @@ async def _tieni_sveglio() -> None:
         await asyncio.sleep(9 * 60)
 
 
+def _tieni_acceso() -> None:
+    """Finche' il PC e' attaccato alla corrente non va in sospensione da solo, altrimenti Jack
+    non lo raggiungerebbe piu'. A batteria decide Windows come sempre."""
+    if os.name != "nt":
+        return
+    import ctypes
+
+    class Alimentazione(ctypes.Structure):
+        _fields_ = [("linea", ctypes.c_byte), ("resto", ctypes.c_byte * 11)]
+
+    st = Alimentazione()
+    in_carica = bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))) and st.linea == 1
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+    ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if in_carica else 0))
+
+
+def _versione_codice() -> float:
+    return max((f.stat().st_mtime for f in Path(__file__).parent.glob("*.py")), default=0.0)
+
+
 async def agente() -> None:
     """Resta collegato al server e esegue i comandi che arrivano. Si ricollega da solo;
     se il collegamento viene tolto dalla finestra di Jack, si ferma e aspetta."""
@@ -247,7 +267,11 @@ async def agente() -> None:
 
     attesa = 2
     sveglia = asyncio.create_task(_tieni_sveglio())  # noqa: F841 - va avanti finche' gira l'agente
+    versione = _versione_codice()
     while True:
+        if _versione_codice() != versione:
+            return  # Jack si e' aggiornato: il programma riparte col codice nuovo
+        _tieni_acceso()
         cfg = config_agente()
         if not cfg:
             await asyncio.sleep(10)
@@ -260,16 +284,20 @@ async def agente() -> None:
                 attesa = 2
 
                 async def controlla_config():
-                    while config_agente() == cfg:
+                    while config_agente() == cfg and (occupato or _versione_codice() == versione):
+                        _tieni_acceso()
                         await asyncio.sleep(5)
                     await ws.close()
 
+                occupato = False
                 guardia = asyncio.create_task(controlla_config())
                 try:
                     async for grezzo in ws:
                         msg = json.loads(grezzo)
+                        occupato = True
                         testo, riga = await asyncio.to_thread(_esegui_locale, msg.get("nome", ""), msg.get("argomenti") or {}, msg.get("cartelle") or [])
                         await ws.send(json.dumps({"id": msg.get("id"), "testo": testo[:3_000_000], "riga": riga}))
+                        occupato = False
                 finally:
                     guardia.cancel()
         except Exception as exc:  # rete assente, server che dorme, codice non piu' valido...

@@ -99,3 +99,48 @@ controlla("frase semplice", pc.descrivi_azione("pc_esegui_comando", a) == "Esegu
 controlla("comando nei dettagli", pc.dettagli_azione("pc_esegui_comando", a) == a["comando"])
 controlla("file senza percorso", pc.descrivi_azione("pc_modifica_file", {"percorso": r"C:\x\y\note.txt"}).startswith("Modificare il file «note.txt»"))
 print(f"{ok} controlli OK con le descrizioni")
+
+# --- segreti, file, spegnimento (file veri in una cartella di prova) ---
+import importlib  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from app import segreti  # noqa: E402
+
+importlib.reload(pc)  # toglie le finzioni messe sopra
+prova = tempfile.TemporaryDirectory(dir=Path.home(), prefix="jack-prova-")
+base = Path(prova.name).resolve()
+C = [base]
+CHIAVE = "gsk_" + "a1B2" * 8
+(base / ".env").write_text(f"ADMIN_PASSWORD=ciao-mondo-99\nGROQ_API_KEY={CHIAVE}\nSITO=jack\n", encoding="utf-8")
+letto, _ = pc.esegui("pc_leggi_file", {"percorso": str(base / ".env")}, C)
+controlla("il .env si apre", "GROQ_API_KEY=[[SEGRETO_" in letto)
+controlla("i valori non escono", CHIAVE not in letto and "ciao-mondo-99" not in letto)
+segno = segreti.SEGNAPOSTO.findall(letto.split("GROQ_API_KEY=")[1])[0]
+esito, _ = pc.esegui("pc_scrivi_file", {"percorso": str(base / "nuovo.env"), "contenuto": f"K={segno}\n"}, C)
+controlla("copia la chiave senza leggerla", (base / "nuovo.env").read_text(encoding="utf-8") == f"K={CHIAVE}\n" and CHIAVE not in esito)
+esito, _ = pc.esegui("pc_modifica_file", {"percorso": str(base / ".env"), "cerca": "SITO=jack", "sostituisci": "SITO=jack2"}, C)
+controlla("modifica senza mostrare", "ciao-mondo-99" not in esito and "SITO=jack2" in (base / ".env").read_text(encoding="utf-8"))
+esito, _ = pc.esegui("pc_scrivi_file", {"percorso": str(base / "x.txt"), "contenuto": "[[SEGRETO_deadbeef]]"}, C)
+controlla("segnaposto sconosciuto non si scrive", esito.startswith("ERRORE") and not (base / "x.txt").exists())
+esito, _ = pc.esegui("pc_esegui_comando", {"comando": f"echo {segno}"}, C)
+controlla("mai nei comandi", esito.startswith("ERRORE"))
+esito, _ = pc.esegui("pc_esegui_comando", {"comando": "Get-Content .env", "cartella": str(base)}, C)
+controlla("nemmeno dal terminale", CHIAVE not in esito and "ciao-mondo-99" not in esito and "SEGRETO" in esito)
+controlla("codice normale intatto", segreti.maschera('key = item.id\nif x == 1: pass') == 'key = item.id\nif x == 1: pass')
+
+g = lambda **a: pc.esegui("pc_gestisci_file", a, C)[0]
+g(operazione="copia", percorso=str(base / "nuovo.env"), destinazione=str(base / "sub" / "copia.env"))
+controlla("copia", (base / "sub" / "copia.env").exists())
+controlla("non sovrascrive", g(operazione="copia", percorso=str(base / "nuovo.env"), destinazione=str(base / "sub" / "copia.env")).startswith("ERRORE"))
+g(operazione="rinomina", percorso=str(base / "sub" / "copia.env"), destinazione="altro.env")
+controlla("rinomina", (base / "sub" / "altro.env").exists())
+g(operazione="cestino", percorso=str(base / "sub" / "altro.env"))
+controlla("cestino", not (base / "sub" / "altro.env").exists())
+controlla("tutto il PC se non scegli", Path("C:\\") in pc.cartelle_effettive([]) or os.name != "nt")
+
+controlla("spegnere chiede anche con 'mai'", q("pc_alimentazione", "mai", {"azione": "spegni"}))
+controlla("bloccare no", not q("pc_alimentazione", "rischiose", {"azione": "blocca"}))
+controlla("amministratore chiede sempre", q(cmd, "mai", {"comando": "dir", "amministratore": True}))
+controlla("scrivere un segreto chiede", q("pc_scrivi_file", "rischiose", {"contenuto": segno}, True))
+controlla("cestino chiede", q("pc_gestisci_file", "rischiose", {"operazione": "cestino"}, True))
+print(f"{ok} controlli OK con i file")

@@ -1084,8 +1084,11 @@
         }, "Quando chiedere conferma"),
         nota),
       ui.interruttore("Tutto il computer",
-        "Jack può lavorare in qualsiasi cartella e disco del PC. Senza, solo in Desktop, Documenti e Download. Restano sempre esclusi Windows, Programmi, AppData, chiavi e password.",
-        (d.cartelle_pc || [])[0] === "*", (v) => preferenze.salva({ cartelle_pc: v ? ["*"] : [] })));
+        "Jack lavora in tutto il computer. Restano esclusi Windows, Programmi, AppData e la sua cartella. Password e chiavi le usa senza leggerle.",
+        !(d.cartelle_pc || []).length || d.cartelle_pc[0] === "*", async (v) => {
+          const c = v ? null : (await leggi("/api/pc/stato")).dati;
+          return preferenze.salva({ cartelle_pc: v ? [] : (c && c.cartelle_solite) || [] });
+        }));
   }
 
   function gruppoPc(statoIniziale, viva) {
@@ -1107,7 +1110,7 @@
     };
     const disegnaCartelle = () => cartelle.replaceChildren(
       h("p", { class: "imp-nota" }, stato.cartelle_predefinite
-        ? "Per ora quelle di sempre (Desktop, Documenti, Download). Aggiungine una e l'elenco diventa quello che decidi tu."
+        ? "Per ora tutto il computer."
         : "Jack legge e modifica file solo qui dentro."),
       ui.pillole(stato.cartelle || [], async (c) => { const err = await salvaCartelle(stato.cartelle.filter((x) => x !== c)); if (err) avviso(err); }, "Nessuna cartella."));
     disegnaCartelle();
@@ -1122,7 +1125,7 @@
       ui.testo("Cartelle in cui può lavorare"),
       ui.aggiungi({ segnaposto: "Percorso, es. C:\\Users\\…\\Documenti\\Scuola", aggiungi: (v) => salvaCartelle([...(stato.cartelle || []).filter(() => (preferenze.dati.cartelle_pc || [])[0] !== "*"), v]), extra: btnScegli }),
       cartelle);
-    sceltaCartelle.hidden = (d.cartelle_pc || [])[0] === "*";
+    sceltaCartelle.hidden = !(d.cartelle_pc || []).length || d.cartelle_pc[0] === "*";
 
     opzioni.append(
       h("div", { class: "imp-riga imp-riga-colonna" },
@@ -1134,9 +1137,9 @@
         }, "Quando chiedere conferma"),
         notaConferma),
       ui.interruttore("Tutto il computer",
-        "Jack può lavorare in qualsiasi cartella e disco. Restano sempre esclusi Windows, Programmi, AppData, la cartella di Jack, chiavi e password.",
-        (d.cartelle_pc || [])[0] === "*", async (v) => {
-          const err = await salvaCartelle(v ? ["*"] : []);
+        "Jack lavora in tutto il computer. Restano esclusi Windows, Programmi, AppData e la sua cartella. Password e chiavi le usa senza leggerle.",
+        !(d.cartelle_pc || []).length || d.cartelle_pc[0] === "*", async (v) => {
+          const err = await salvaCartelle(v ? [] : stato.cartelle_solite || []);
           if (err) { avviso(err); return false; }
           sceltaCartelle.hidden = v;
           return true;

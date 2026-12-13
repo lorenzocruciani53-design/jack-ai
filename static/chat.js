@@ -2376,10 +2376,19 @@ function mostraConfermaPc(info) {
     const caricamento = mostraCaricamento();
     inviandoOra = true;
     try {
-      const r = await api("/api/pc/conferma", { json: { id: info.id, consenti } });
-      const dati = await r.json().catch(() => ({}));
+      const r = await api("/api/pc/conferma", { json: { id: info.id, consenti, stream: true } });
+      let dati, riuscito = r.ok;
+      if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
+        const fine = await leggiFlussoSse(r, (e) => {
+          if (e.t === "stato") aggiungiPassoPensiero(caricamento, e.d);
+        });
+        dati = fine.corpo;
+        riuscito = fine.status < 400;
+      } else {
+        dati = await r.json().catch(() => ({}));
+      }
       caricamento.remove();
-      if (!r.ok) {
+      if (!riuscito) {
         aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
         return;
       }

@@ -1044,6 +1044,47 @@ async def api_pc_conferma(request: Request):
     remoto = rec["stato"].get("pc_remoto")
     if consenti and not (collegamento_pc.collegato(user) if remoto else _pc_attivo(request, user)):
         return JSONResponse({"error": "Il controllo del PC non è più attivo."}, status_code=403)
+    if body.get("stream") is True:
+        return _flusso_conferma(rec, user, consenti)
+    return await _concludi_conferma(rec, user, consenti)
+
+
+_LAVORI_IN_CORSO: set = set()  # un lavoro lungo va avanti anche se il telefono si spegne
+
+
+def _flusso_conferma(rec: dict, user: str, consenti: bool) -> StreamingResponse:
+    coda: asyncio.Queue = asyncio.Queue()
+
+    async def lavoro():
+        ai_router._EVENTI.set(lambda tipo, dato="": coda.put_nowait((tipo, dato)))
+        try:
+            esito = await _concludi_conferma(rec, user, consenti)
+            if isinstance(esito, JSONResponse):
+                coda.put_nowait(("fine", {"status": esito.status_code, "corpo": json.loads(esito.body)}))
+            else:
+                coda.put_nowait(("fine", {"status": 200, "corpo": esito}))
+        except Exception as exc:  # noqa: BLE001
+            coda.put_nowait(("fine", {"status": 500, "corpo": {"error": f"Errore interno: {exc}"}}))
+
+    async def generatore():
+        task = asyncio.create_task(lavoro())
+        _LAVORI_IN_CORSO.add(task)
+        task.add_done_callback(_LAVORI_IN_CORSO.discard)
+        while True:
+            try:
+                tipo, dato = await asyncio.wait_for(coda.get(), timeout=15)
+            except asyncio.TimeoutError:
+                yield b": ping\n\n"
+                continue
+            yield _sse(tipo, dato)
+            if tipo == "fine":
+                return
+
+    return StreamingResponse(generatore(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+async def _concludi_conferma(rec: dict, user: str, consenti: bool):
     conv_id = rec["conv_id"]
     try:
         esito = await ai_router.riprendi_pc(rec["stato"], consenti)
@@ -1259,6 +1300,7 @@ def api_pc_stato(request: Request):
         )
         risposta["cartelle"] = [str(c) for c in pc.cartelle_effettive(scelte, includi_cartella_jack=includi_jack)]
         risposta["cartelle_predefinite"] = not scelte
+        risposta["cartelle_solite"] = pc.cartelle_predefinite()
         risposta["browser"] = [
             {"id": b["id"], "nome": b["nome"], "profili": [{"nome": p["nome"], "email": p["email"]} for p in b["profili"]]}
             for b in pc.browser_disponibili()
