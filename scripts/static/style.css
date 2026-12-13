@@ -2207,7 +2207,16 @@ body.modo-code #btn-pannello-code { color: var(--accento); }
 .card-pc-dettagli summary { cursor: pointer; font-size: 0.85em; opacity: 0.7; }
 .card-pc-dettagli pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78em; }
 
-.barra-permessi { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 4px 6px; font-size: 0.8rem; opacity: 0.85; }
+/* Permessi sul PC: una pastiglia discreta sotto la casella, con il suo menu */
+.barra-permessi { position: relative; width: 100%; max-width: var(--larghezza-chat, 720px); margin: 6px auto 0; box-sizing: border-box; padding: 0 6px; }
 .barra-permessi[hidden] { display: none; }
-.barra-permessi select { font: inherit; color: inherit; background: transparent; border: 1px solid rgba(128,128,128,0.35); border-radius: 999px; padding: 3px 8px; }
-.barra-permessi option { color: initial; }
+.chip-permessi { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; border-radius: 999px; padding: 4px 10px; color: var(--muto); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.chip-permessi:hover, .chip-permessi[aria-expanded="true"] { background: var(--bg-card); color: var(--testo); }
+.chip-permessi .icona { width: 14px; height: 14px; }
+.menu-permessi { position: absolute; bottom: calc(100% + 6px); left: 6px; width: min(300px, calc(100% - 12px)); padding: 6px; box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.16); box-sizing: border-box; }
+.voce-permesso { justify-content: space-between; text-align: left; }
+.permesso-testi { display: flex; flex-direction: column; gap: 1px; }
+.permesso-testi strong { font-weight: 600; font-size: 0.9rem; }
+.permesso-testi small { color: var(--muto); font-size: 0.76rem; }
+.permesso-spunta { color: var(--accento); visibility: hidden; }
+.voce-permesso[aria-checked="true"] .permesso-spunta { visibility: visible; }

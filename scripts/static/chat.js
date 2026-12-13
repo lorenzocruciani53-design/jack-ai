@@ -2849,6 +2849,42 @@ window.impostaAvatarGlobale = impostaAvatarGlobale;
 // --- Avvio ---
 let statoAccount = {};
 
+function collegaMenuPermessi(iniziale) {
+  const chip = document.getElementById("btn-permessi");
+  const menu = document.getElementById("menu-permessi");
+  const voci = [...menu.querySelectorAll("[data-modo]")];
+  let attuale = iniziale;
+  const disegna = () => {
+    voci.forEach((v) => v.setAttribute("aria-checked", String(v.dataset.modo === attuale)));
+    const voce = voci.find((v) => v.dataset.modo === attuale);
+    if (voce) document.getElementById("nome-permesso").textContent = voce.querySelector("strong").textContent;
+  };
+  const mostra = (aperto) => {
+    menu.hidden = !aperto;
+    chip.setAttribute("aria-expanded", String(aperto));
+  };
+  chip.addEventListener("click", async () => {
+    mostra(menu.hidden);
+    if (menu.hidden) return;
+    // puo' essere stato cambiato dalle Impostazioni
+    const r = await fetch("/api/preferenze").catch(() => null);
+    if (r && r.ok) { attuale = (await r.json()).preferenze.pc_conferma; disegna(); }
+  });
+  voci.forEach((v) => v.addEventListener("click", async () => {
+    const prima = attuale;
+    attuale = v.dataset.modo;
+    disegna();
+    mostra(false);
+    const r = await api("/api/preferenze", { method: "PATCH", json: { pc_conferma: attuale } }).catch(() => null);
+    if (!r || !r.ok) { attuale = prima; disegna(); }
+  }));
+  document.addEventListener("pointerdown", (e) => {
+    if (!menu.hidden && !e.target.closest("#barra-permessi")) mostra(false);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") mostra(false); });
+  disegna();
+}
+
 // Quanto Jack puo' fare sul PC senza chiedere: si cambia da qui, sopra la casella (se un PC c'e').
 async function mostraPermessiPc(pPc, pPrefs) {
   try {
@@ -2857,19 +2893,7 @@ async function mostraPermessiPc(pPc, pPrefs) {
     const stato = await rs.clone().json();
     if (!stato.disponibile && !(stato.remoto && stato.remoto.collegato)) return;
     const prefs = (await rp.clone().json()).preferenze;
-    const scelta = document.getElementById("sel-permessi");
-    scelta.value = prefs.pc_conferma || "rischiose";
-    let prima = scelta.value;
-    scelta.addEventListener("change", async () => {
-      const r = await api("/api/preferenze", { method: "PATCH", json: { pc_conferma: scelta.value } });
-      if (r.ok) prima = scelta.value;
-      else scelta.value = prima;
-    });
-    // le impostazioni possono cambiarlo: si rilegge quando si torna alla casella
-    scelta.addEventListener("focus", async () => {
-      const r = await fetch("/api/preferenze").catch(() => null);
-      if (r && r.ok) scelta.value = prima = (await r.json()).preferenze.pc_conferma;
-    });
+    collegaMenuPermessi(prefs.pc_conferma || "rischiose");
     document.getElementById("barra-permessi").hidden = false;
   } catch {
     /* senza PC o senza rete il selettore resta nascosto */
