@@ -10,8 +10,8 @@
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const PASSI = [
-    { id: "cornice-animata", dove: "#btn-jack-code",
-      titolo: "Vedi Jack al lavoro", testo: "Quando usa il PC: colori che scorrono, il suo cursore, un fascio di luce quando guarda lo schermo e il pulsante «Ferma Jack» (o Esc)." },
+    { id: "pannello-pc", dove: "#btn-jack-code",
+      titolo: "Segui Jack passo passo", testo: "Mentre usa il PC: accanto al suo cursore leggi cosa sta facendo, e in alto a destra c'è l'elenco dei passaggi. «Ferma Jack» o Esc per bloccarlo." },
     { id: "voce-italiano", dove: "#btn-voce",
       titolo: "Ti capisce in italiano", testo: "Quando parli ora scrive sempre in italiano, con più precisione, e aspetta un attimo in più prima di risponderti." },
     { id: "siti-aperti", dove: "#btn-jack-code",

@@ -7,6 +7,7 @@ negli screenshot che Jack guarda.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import socket
@@ -22,11 +23,92 @@ _CARTELLA = Path(config.DATI_LOCALI_DIR)
 _AZIONE = _CARTELLA / "cornice_azione"
 _FINE = _CARTELLA / "cornice_fine"
 _FERMA = _CARTELLA / "cornice_ferma"
+_PASSI = _CARTELLA / "cornice_passi.json"
 FERMO_PER = 60  # secondi in cui, dopo «Ferma», Jack non puo' fare niente
 SENZA_AZIONI = 90  # la cornice se ne va da sola
 # Strumenti che muovono qualcosa sullo schermo: con questi compare la cornice.
 SI_VEDE = {"pc_guarda_schermo", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri",
            "pc_apri_url", "pc_avvia_programma", "pc_apri_percorso"}
+
+
+def _leggi_passi() -> list:
+    """Il diario dei passaggi: [[quando, frase, stato]], stato 0 in corso, 1 fatto, 2 non riuscito, 3 pensiero."""
+    try:
+        return json.loads(_PASSI.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _scrivi_passi(passi: list) -> None:
+    try:
+        _CARTELLA.mkdir(parents=True, exist_ok=True)
+        nuovo = _PASSI.with_suffix(".tmp")
+        nuovo.write_text(json.dumps(passi[-12:], ensure_ascii=False), encoding="utf-8")
+        for _ in range(5):
+            try:
+                os.replace(nuovo, _PASSI)
+                return
+            except OSError:  # la cornice lo sta leggendo proprio adesso
+                time.sleep(0.02)
+    except OSError:
+        pass
+
+
+def passo(frase: str, stato: int = 0) -> float:
+    """Scrive un passaggio nel diario; ritorna il suo segno, per chiuderlo con esito()."""
+    frase = " ".join(str(frase or "").split())[:160]
+    if not frase or os.environ.get("JACK_SENZA_CORNICE"):
+        return 0.0
+    passi = _leggi_passi()
+    ora = time.time()
+    if passi and ora - passi[-1][0] > 180:  # roba di un lavoro vecchio
+        passi = []
+    _scrivi_passi(passi + [[ora, frase, stato]])
+    return ora
+
+
+def esito(segno: float, riuscito: bool) -> None:
+    passi = _leggi_passi()
+    for p in passi:
+        if p[0] == segno:
+            p[2] = 1 if riuscito else 2
+            _scrivi_passi(passi)
+            return
+
+
+def pensiero(frase: str) -> None:
+    """Quello che Jack dice tra un'azione e l'altra (solo se sta gia' usando il PC)."""
+    if _leggi_passi():
+        passo(frase, 3)
+
+
+def frase(nome: str, a: dict) -> str:
+    """Cosa sta facendo, in prima persona: la sua spiegazione se c'e', altrimenti una frase fatta."""
+    detta = " ".join(str(a.get("spiegazione") or "").split()).rstrip(" .")
+    if detta:
+        return detta[:1].upper() + detta[1:]
+
+    def corto(chiave: str, n: int = 40) -> str:
+        v = " ".join(str(a.get(chiave) or "").split())
+        return v if len(v) <= n else v[:n].rstrip() + "…"
+
+    if nome == "pc_scrivi_testo":
+        return f"Scrivo «{corto('testo')}»"
+    if nome == "pc_premi_tasti":
+        return f"Premo {corto('tasti', 30)}"
+    if nome == "pc_scorri":
+        return "Scorro in su" if str(a.get("direzione", "")).lower().startswith("su") else "Scorro in giù"
+    if nome == "pc_apri_url":
+        return f"Apro {corto('url')}" if a.get("url") else f"Cerco «{corto('cerca')}»"
+    if nome == "pc_avvia_programma":
+        return f"Apro {corto('nome') or corto('programma') or 'un programma'}"
+    percorso = str(a.get("percorso") or "").rstrip("\\/").replace("\\", "/").rsplit("/", 1)[-1][:40]
+    fisse = {"pc_guarda_schermo": "Guardo lo schermo", "pc_clicca": "Clicco", "pc_apri_percorso": "Apro",
+             "pc_leggi_file": "Leggo", "pc_elenca_cartella": "Guardo nella cartella", "pc_cerca_file": "Cerco un file",
+             "pc_scrivi_file": "Scrivo il file", "pc_modifica_file": "Modifico", "pc_esegui_comando": "Eseguo un comando",
+             "pc_esegui_codice": "Eseguo del codice"}
+    base = fisse.get(nome, "Lavoro sul PC")
+    return f"{base} {percorso}".strip() if percorso else base
 
 
 def _segna(file: Path, cosa: str = "") -> None:
@@ -97,18 +179,6 @@ def azione(cosa: str = "") -> None:
 
 COLORI = [(62, 122, 255), (123, 92, 255), (198, 104, 255), (64, 190, 255)]
 ROSSI = [(255, 72, 96), (255, 130, 80), (255, 72, 140), (255, 90, 90)]
-FRASI = {
-    "pc_guarda_schermo": "sta guardando lo schermo",
-    "pc_clicca": "sta cliccando",
-    "pc_scrivi_testo": "sta scrivendo",
-    "pc_premi_tasti": "preme dei tasti",
-    "pc_scorri": "sta scorrendo",
-    "pc_apri_url": "sta aprendo una pagina",
-    "pc_avvia_programma": "sta aprendo un programma",
-    "pc_apri_percorso": "sta aprendo un file",
-}
-
-
 class Disegni:
     """Le immagini della cornice. Quello che non cambia si calcola una volta sola."""
 
@@ -118,7 +188,7 @@ class Disegni:
         self.Image, self.ImageChops, self.ImageDraw = Image, ImageChops, ImageDraw
         self.ImageFilter, self.ImageFont = ImageFilter, ImageFont
         self.w, self.h, self.s = larghezza, altezza, scala
-        self.spessore = t = self.px(46)
+        self.spessore = t = self.px(40)
 
         # Forma del bordo: filo pieno sul margine piu' un alone morbido, angoli interni tondi.
         def cornice(rientro: int, raggio: int):
@@ -129,7 +199,24 @@ class Disegni:
 
         alone = cornice(self.px(7), self.px(30)).filter(ImageFilter.GaussianBlur(self.px(13)))
         alone = alone.point(lambda v: min(255, int(v * 1.25)))
-        forma = ImageChops.lighter(alone, cornice(self.px(4), self.px(16)))
+        forma = ImageChops.lighter(alone.point(lambda v: v * 3 // 4), cornice(self.px(3), self.px(14)))
+        # Gli angoli da mirino: quattro squadrette staccate dal bordo, lisce e con le punte tonde.
+        lato, dentro, grosso, raggio = self.px(40), self.px(11), self.px(4), self.px(16)
+        k = 3
+        angolo = Image.new("L", (lato * k, lato * k), 0)
+        g = ImageDraw.Draw(angolo)
+        a, b, sp, r = dentro * k, (lato - grosso) * k, grosso * k, raggio * k
+        g.arc((a, a, a + 2 * r, a + 2 * r), start=180, end=270, fill=255, width=sp)
+        g.line((a + r, a + sp // 2, b, a + sp // 2), fill=255, width=sp)
+        g.line((a + sp // 2, a + r, a + sp // 2, b), fill=255, width=sp)
+        for x, y in ((b, a + sp // 2), (a + sp // 2, b)):
+            g.ellipse((x - sp // 2, y - sp // 2, x + sp // 2, y + sp // 2), fill=255)
+        angolo = angolo.resize((lato, lato), Image.LANCZOS)
+        for pezzo, x, y in ((angolo, 0, 0), (angolo.transpose(Image.FLIP_LEFT_RIGHT), larghezza - lato, 0),
+                            (angolo.transpose(Image.FLIP_TOP_BOTTOM), 0, altezza - lato),
+                            (angolo.transpose(Image.ROTATE_180), larghezza - lato, altezza - lato)):
+            zona = (x, y, x + lato, y + lato)
+            forma.paste(ImageChops.lighter(forma.crop(zona), pezzo), zona)
         self.zone = [(0, 0, larghezza, t), (larghezza - t, t, larghezza, altezza - t),
                      (0, altezza - t, larghezza, altezza), (0, t, t, altezza - t)]
         self.forme = [forma.crop(z) for z in self.zone]
@@ -139,6 +226,10 @@ class Disegni:
         self.nastri = {False: self._nastro(COLORI), True: self._nastro(ROSSI)}
         self._pillole: dict[str, tuple] = {}
         self._cursori = None
+        self._righe: dict = {}
+        self._fondi: dict = {}
+        self._rotelle: list = []
+        self._testata: tuple = (None, None)
 
     def px(self, v: float) -> int:
         return int(round(v * self.s))
@@ -157,7 +248,8 @@ class Disegni:
         for i in range(meta):
             q = i / meta * len(colori)
             a, b, f = colori[int(q) % len(colori)], colori[(int(q) + 1) % len(colori)], q % 1
-            punti.append(tuple(round(x + (y - x) * f) for x, y in zip(a, b)))
+            scia = 0.85 * math.exp(-(((i / meta) - 0.5) / 0.035) ** 2)  # la cometa che gira
+            punti.append(tuple(round((x + (y - x) * f) * (1 - scia) + 255 * scia) for x, y in zip(a, b)))
         uno = self.Image.new("RGB", (meta, 1))
         uno.putdata(punti)
         # Ripetuto, per poter tagliare un lato intero partendo da qualsiasi punto.
@@ -195,18 +287,18 @@ class Disegni:
         disegna(self.ImageDraw.Draw(im), 3)
         return im.resize((w, h), self.Image.LANCZOS)
 
-    def pillola(self, cosa: str, secondi: float, rosso: bool = False):
-        frase = "Fermato" if rosso else "Jack " + FRASI.get(cosa, "sta usando il tuo PC")
+    def pillola(self, secondi: float, rosso: bool = False, finito: bool = False):
+        frase = "Fermato" if rosso else "Jack ha finito" if finito else "Jack sta usando il tuo PC"
         if frase not in self._pillole:
             f = self.carattere(self.px(16) * 3)
             piccolo = self.carattere(self.px(12) * 3)
-            w = int(f.getlength(frase) / 3) + self.px(70) + (0 if rosso else self.px(50))
+            w = int(f.getlength(frase) / 3) + self.px(70) + (0 if rosso or finito else self.px(50))
             h = self.px(46)
 
             def fondo(g, k):
                 g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=h * k // 2, fill=(14, 18, 34, 240))
                 g.text((self.px(46) * k, h * k // 2), frase, font=f, fill=(255, 255, 255, 255), anchor="lm")
-                if not rosso:  # il tasto Esc, disegnato come un tasto
+                if not (rosso or finito):  # il tasto Esc, disegnato come un tasto
                     x = (w - self.px(52)) * k
                     g.rounded_rectangle((x, self.px(12) * k, x + self.px(38) * k, (h - self.px(12)) * k),
                                         radius=self.px(6) * k, fill=(48, 55, 84, 255), outline=(130, 140, 180, 255), width=k)
@@ -240,40 +332,166 @@ class Disegni:
         return im
 
     def cursore(self, secondi: float):
-        """La freccia di Jack, con il suo nome e un alone che pulsa (un ciclo di 24 disegni)."""
+        """La freccia di Jack, grande quanto quella di Windows, con un alone che pulsa."""
         if self._cursori is None:
-            w, h = self.px(112), self.px(86)
-            freccia = [(0, 0), (0, 30), (7.5, 23), (12.5, 35), (19, 32), (14, 21), (24.5, 21)]
+            lato = self.px(44)
+            freccia = [(0, 0), (0, 17), (4.2, 13.2), (7.1, 19.6), (10.6, 18), (7.6, 11.8), (13.4, 11.8)]
             self._cursori = []
             for i in range(24):
                 respiro = 0.5 + 0.5 * math.sin(i / 24 * 2 * math.pi)
 
                 def alone(g, k, respiro=respiro):
-                    r = self.px(11 + 5 * respiro) * k
-                    c = self.px(28) * k
-                    g.ellipse((c - r, c - r, c + r, c + r), fill=(96, 120, 255, int(120 - 50 * respiro)))
+                    r = self.px(7 + 3 * respiro) * k
+                    c = self.px(14) * k
+                    g.ellipse((c - r, c - r, c + r, c + r), fill=(96, 130, 255, int(140 - 55 * respiro)))
 
                 def forma(g, k):
-                    o = self.px(28)
+                    o = self.px(14)
                     punti = [((o + x * self.s) * k, (o + y * self.s) * k) for x, y in freccia]
                     g.polygon(punti, fill=(84, 108, 255, 255))
-                    g.line(punti + punti[:2], fill=(255, 255, 255, 255), width=int(2.2 * self.s * k), joint="curve")
-                    g.rounded_rectangle((self.px(48) * k, self.px(57) * k, self.px(98) * k, self.px(79) * k),
-                                        radius=self.px(11) * k, fill=(84, 108, 255, 255), outline=(255, 255, 255, 230), width=int(1.4 * self.s * k))
-                    g.text((self.px(73) * k, self.px(68) * k), "Jack", font=self.carattere(self.px(13) * k), fill=(255, 255, 255, 255), anchor="mm")
+                    g.line(punti + punti[:2], fill=(255, 255, 255, 255), width=int(1.5 * self.s * k), joint="curve")
 
-                im = self._liscio(w, h, alone).filter(self.ImageFilter.GaussianBlur(self.px(4)))
-                ombra = self._liscio(w, h, forma)
-                scura = self.Image.new("RGBA", (w, h), (0, 0, 20, 0))
-                scura.putalpha(ombra.getchannel("A").point(lambda v: v * 2 // 5))
-                im.alpha_composite(scura.filter(self.ImageFilter.GaussianBlur(self.px(3))), (self.px(1), self.px(3)))
-                im.alpha_composite(ombra)
+                im = self._liscio(lato, lato, alone).filter(self.ImageFilter.GaussianBlur(self.px(3)))
+                sopra = self._liscio(lato, lato, forma)
+                scura = self.Image.new("RGBA", (lato, lato), (0, 0, 20, 0))
+                scura.putalpha(sopra.getchannel("A").point(lambda v: v * 2 // 5))
+                im.alpha_composite(scura.filter(self.ImageFilter.GaussianBlur(self.px(2))), (self.px(1), self.px(2)))
+                im.alpha_composite(sopra)
                 self._cursori.append(im)
         return self._cursori[int(secondi * 12) % 24]
 
     @property
     def punta(self) -> int:
-        return self.px(28)  # dove sta la punta della freccia dentro il disegno
+        return self.px(14)  # dove sta la punta della freccia dentro il disegno
+
+    # ---- il fumetto sotto il cursore e il pannello dei passaggi
+
+    def a_capo(self, testo: str, font, largo: float, righe: int) -> list[str]:
+        out, riga = [], ""
+        for parola in testo.split():
+            while font.getlength(parola) > largo and len(parola) > 4:  # un indirizzo lunghissimo
+                parola = parola[: int(len(parola) * 0.85)].rstrip("…") + "…"
+            prova = f"{riga} {parola}".strip()
+            if font.getlength(prova) <= largo:
+                riga = prova
+                continue
+            out.append(riga)
+            riga = parola
+            if len(out) == righe:
+                out[-1] = out[-1][:-2].rstrip() + "…"
+                return out
+        return out + [riga] if riga else out
+
+    def fumetto(self, testo: str, quanti: int, puntini: int = -1):
+        """Il pensiero di Jack: le lettere compaiono man mano, la misura e' gia' quella finale."""
+        f = self.carattere(self.px(12.5) * 2)
+        righe = self.a_capo(testo, f, self.px(230) * 2, 2)
+        larga = max(f.getlength(r) for r in righe) / 2 + (self.px(20) if puntini >= 0 else 0)
+        alta_riga = self.px(17)
+        w, h = int(larga) + self.px(24), len(righe) * alta_riga + self.px(13)
+
+        def disegna(g, k):
+            g.rounded_rectangle((1, 1, w * k - 2, h * k - 2), radius=self.px(12) * k, fill=(14, 18, 36, 225),
+                                outline=(122, 140, 255, 235), width=max(1, int(1.4 * self.s * k)))
+            restano = quanti
+            for n, riga in enumerate(righe):
+                y = (self.px(6.5) + n * alta_riga + alta_riga / 2) * k
+                g.text((self.px(12) * k, y), riga[:max(0, restano)], font=f, fill=(238, 241, 255, 255), anchor="lm")
+                restano -= len(riga)
+            if puntini >= 0:
+                for i in range(3):
+                    x = self.px(12) * k + f.getlength(righe[-1]) + self.px(5 + i * 6) * k
+                    y = (self.px(6.5) + (len(righe) - 0.5) * alta_riga) * k
+                    r = self.px(1.8 if i == puntini % 3 else 1.1) * k
+                    g.ellipse((x - r, y - r, x + r, y + r), fill=(170, 184, 255, 255))
+
+        im = self.Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
+        disegna(self.ImageDraw.Draw(im), 2)
+        return im.resize((w, h), self.Image.LANCZOS)
+
+    PANNELLO = 292  # larghezza del pannello
+
+    def riga_passo(self, testo: str, stato: int):
+        """Una riga del pannello: il segno a sinistra e la frase (il segno 'in corso' si aggiunge dopo)."""
+        chiave = (testo, stato)
+        if chiave not in self._righe:
+            f = self.carattere(self.px(12.5) * 2)
+            righe = self.a_capo(testo, f, self.px(self.PANNELLO - 58) * 2, 2)
+            alta = self.px(17)
+            w, h = self.px(self.PANNELLO), len(righe) * alta + self.px(11)
+            im = self.Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
+            g = self.ImageDraw.Draw(im)
+            tinta = {0: (255, 255, 255, 255), 1: (176, 184, 214, 255), 2: (255, 160, 170, 255), 3: (190, 176, 255, 255)}[stato]
+            for n, riga in enumerate(righe):
+                g.text((self.px(38) * 2, (self.px(5.5) + n * alta + alta / 2) * 2), riga, font=f, fill=tinta, anchor="lm")
+            cx, cy, s = self.px(22) * 2, (self.px(5.5) + alta / 2) * 2, self.s * 2
+            if stato == 1:
+                g.ellipse((cx - 7 * s, cy - 7 * s, cx + 7 * s, cy + 7 * s), fill=(52, 199, 123, 255))
+                g.line((cx - 3.4 * s, cy + 0.2 * s, cx - 0.8 * s, cy + 2.8 * s, cx + 3.6 * s, cy - 2.4 * s),
+                       fill=(255, 255, 255, 255), width=int(1.8 * s), joint="curve")
+            elif stato == 2:
+                g.ellipse((cx - 7 * s, cy - 7 * s, cx + 7 * s, cy + 7 * s), fill=(226, 70, 92, 255))
+                for a, b in ((-1, -1), (-1, 1)):
+                    g.line((cx + a * 2.8 * s, cy + b * 2.8 * s, cx - a * 2.8 * s, cy - b * 2.8 * s), fill=(255, 255, 255, 255), width=int(1.8 * s))
+            elif stato == 3:
+                for i in (-1, 0, 1):
+                    g.ellipse((cx + i * 5 * s - 1.7 * s, cy - 1.7 * s, cx + i * 5 * s + 1.7 * s, cy + 1.7 * s), fill=(170, 150, 255, 255))
+            self._righe[chiave] = im.resize((w, h), self.Image.LANCZOS)
+        return self._righe[chiave]
+
+    def rotella(self, secondi: float):
+        if not self._rotelle:
+            lato = self.px(18)
+            for i in range(12):
+                def disegna(g, k, a=i * 30):
+                    m = self.px(2) * k
+                    g.arc((m, m, lato * k - m, lato * k - m), 0, 360, fill=(255, 255, 255, 40), width=int(2.2 * self.s * k))
+                    g.arc((m, m, lato * k - m, lato * k - m), a, a + 110, fill=(140, 160, 255, 255), width=int(2.2 * self.s * k))
+                self._rotelle.append(self._liscio(lato, lato, disegna))
+        return self._rotelle[int(secondi * 14) % 12]
+
+    def pannello(self, voci: list, secondi: float, durata: float, titolo: str, rosso: bool = False):
+        """voci: [(testo, stato, eta' in secondi)]; le righe nuove entrano scivolando da destra."""
+        w = self.px(self.PANNELLO)
+        righe = [(self.riga_passo(t, s), s, eta) for t, s, eta in voci]
+        testa = self.px(44)
+        h = testa + sum(int(r.height * _morbido(eta / 0.3)) for r, _, eta in righe) + self.px(8)
+        if (h, rosso) not in self._fondi:
+            def fondo(g, k):
+                g.rounded_rectangle((1, 1, w * k - 2, h * k - 2), radius=self.px(16) * k, fill=(12, 16, 32, 188),
+                                    outline=(255, 96, 118, 200) if rosso else (122, 140, 255, 150),
+                                    width=max(1, int(1.3 * self.s * k)))
+                g.line((self.px(14) * k, testa * k, (w - self.px(14)) * k, testa * k), fill=(255, 255, 255, 30), width=k)
+            if len(self._fondi) > 40:
+                self._fondi.clear()
+            self._fondi[(h, rosso)] = self._liscio(w, h, fondo)
+        im = self.Image.new("RGBA", (w, self.px(440)), (0, 0, 0, 0))
+        im.paste(self._fondi[(h, rosso)], (0, 0))
+        chiave = (titolo, int(durata))
+        if chiave != self._testata[0]:
+            def scritte(g, k):
+                g.text((self.px(38) * k, testa * k // 2), titolo, font=self.carattere(self.px(13.5) * k), fill=(255, 255, 255, 255), anchor="lm")
+                g.text(((w - self.px(16)) * k, testa * k // 2), f"{int(durata) // 60}:{int(durata) % 60:02d}",
+                       font=self.carattere(self.px(11.5) * k), fill=(150, 160, 195, 255), anchor="rm")
+            self._testata = (chiave, self._liscio(w, testa, scritte))
+        im.alpha_composite(self._testata[1])
+        pallino = self.px(9)
+        tinta = self.nastri[rosso].getpixel((int(secondi * 420) % (self.giro // 2), 0))
+        im.alpha_composite(self._liscio(pallino, pallino, lambda g, k: g.ellipse((0, 0, pallino * k - 1, pallino * k - 1), fill=(*tinta, 255))),
+                           (self.px(18), (testa - pallino) // 2))
+        y = testa + self.px(3)
+        for riga, stato, eta in righe:
+            q = _morbido(eta / 0.3)
+            if q < 1:
+                pezzo = riga.copy()
+                pezzo.putalpha(pezzo.getchannel("A").point(lambda v, q=q: int(v * q)))
+                im.alpha_composite(pezzo, (int((1 - q) * self.px(40)), y))
+            else:
+                im.alpha_composite(riga, (0, y))
+                if stato == 0:
+                    im.alpha_composite(self.rotella(secondi), (self.px(13), y + self.px(5)))
+            y += int(riga.height * q)
+        return im
 
     def onde(self) -> list:
         """L'onda del clic: due cerchi che si allargano e svaniscono."""
@@ -409,6 +627,13 @@ def main() -> int:
     tasti_img = {False: disegni.bottone(False), True: disegni.bottone(True)}
     ferma = Strato(*tasti_img[False].size, cliccabile=True)
     freccia = Strato(*disegni.cursore(0).size)
+    fumetto = Strato(disegni.px(270), disegni.px(62))
+    pannello = Strato(disegni.px(disegni.PANNELLO), disegni.px(440))
+    passi: list = []
+    testo_ora, testo_da, chiave_fumetto, fumetto_dim = "", 0.0, None, (0, 0)
+    bx = by = None
+    ultimo_pannello = 0.0
+    chiave_pannello = posto_fumetto = None
     fx, fy = (larghezza - ferma.w) // 2, altezza - ferma.h - disegni.px(70)
 
     ctypes.windll.winmm.timeBeginPeriod(1)  # pause precise: senza, l'animazione va a scatti
@@ -440,6 +665,7 @@ def main() -> int:
             ultimo_file = adesso
             azione_t = max(_quando(_AZIONE), avvio_ora)
             cosa, finito = _cosa(), _quando(_FINE)
+            passi = _leggi_passi()
             if cosa == "pc_guarda_schermo" and _quando(_AZIONE) - vista_azione > 0.6 and scansione is None:
                 scansione = adesso
             vista_azione = _quando(_AZIONE)
@@ -449,6 +675,10 @@ def main() -> int:
         cliccato = giu and not premuto  # solo la pressione di adesso, mai una vecchia
         premuto = giu
         sul_bottone = fx <= punto.x <= fx + ferma.w and fy <= punto.y <= fy + ferma.h
+        if uscita and not uscita[1] and _quando(_AZIONE) > avvio_ora + (uscita[0] - avvio):
+            uscita = None  # e' ripartito mentre stava salutando
+            azione_t = _quando(_AZIONE)
+            ferma.nascondi()
         if uscita is None:
             esc = u.GetAsyncKeyState(tasto) & 0x8000
             # Subito dopo un'azione di Jack, Esc o il clic sono suoi, non dell'utente.
@@ -465,18 +695,21 @@ def main() -> int:
         rosso = bool(uscita and uscita[1])
         via = 0.0
         if uscita:
-            via = max(0.0, (adesso - uscita[0] - (0.7 if rosso else 0.0)) / 0.35)
+            via = max(0.0, (adesso - uscita[0] - (0.7 if rosso else 1.6)) / 0.4)
             if via >= 1:
                 return 0
         forza = entra * (1 - via)
+        concluso = bool(uscita) and not rosso
+        # Cursore e fumetto se ne vanno subito; cornice e pannello restano un attimo a dire com'e' finita.
+        mio = forza if not uscita else forza * max(0.0, 1 - (adesso - uscita[0]) / 0.25)
 
-        if adesso - ultimo_bordo > 1 / 24:
+        if adesso - ultimo_bordo > 1 / 20:
             ultimo_bordo = adesso
             respiro = 0.88 + 0.12 * math.sin(t_ * 2.6)
             alfa = int(255 * forza * (1 if rosso else respiro))
             for strato, zona, striscia in zip(bordi, disegni.zone, disegni.bordo(t_, rosso)):
                 strato.mostra(zona[0], zona[1], alfa, striscia)
-            immagine = disegni.pillola(cosa, t_, rosso)
+            immagine = disegni.pillola(t_, rosso, concluso)
             chiave = immagine.size
             if chiave not in pillole:
                 pillole[chiave] = Strato(*chiave)
@@ -487,7 +720,7 @@ def main() -> int:
                                int(disegni.px(14) - (1 - forza) * disegni.px(70)), int(255 * forza), immagine)
             if sul_bottone != sopra or not ferma.visibile or forza < 1:
                 sopra = sul_bottone
-                if rosso:
+                if uscita:
                     ferma.nascondi()
                 else:
                     ferma.mostra(fx, int(fy + (1 - forza) * disegni.px(90)), int(255 * forza), tasti_img[sopra])
@@ -495,11 +728,59 @@ def main() -> int:
         # Spostare la finestra costa quasi niente: si ridisegna solo quando l'alone cambia davvero.
         nuovo = disegni.cursore(t_)
         xc, yc = punto.x - disegni.punta, punto.y - disegni.punta
-        if nuovo is not disegno_cursore or forza < 1:
+        if nuovo is not disegno_cursore or mio < 1:
             disegno_cursore = nuovo
-            freccia.mostra(xc, yc, int(255 * forza), nuovo)
+            freccia.mostra(xc, yc, int(255 * mio), nuovo)
         else:
             u.SetWindowPos(W.HWND(freccia.hwnd), W.HWND(-1), xc, yc, 0, 0, 0x0001 | 0x0010)
+
+        # Il fumetto: l'ultima cosa che ha detto o sta facendo; se tace da un po', sta pensando.
+        ultimo = passi[-1] if passi else None
+        pensa = not ultimo or (ultimo[2] in (1, 2) and ora - ultimo[0] > 3.5)
+        testo = "Sto pensando" if pensa else ultimo[1]
+        if testo != testo_ora:
+            testo_ora, testo_da = testo, adesso
+        quanti = int((adesso - testo_da) * 55)
+        chiave = (testo, min(quanti, len(testo)), int(t_ * 3) % 3 if pensa else -1)
+        if chiave != chiave_fumetto:
+            chiave_fumetto = chiave
+            immagine = disegni.fumetto(testo, chiave[1], chiave[2])
+            fumetto_dim = immagine.size
+            tela = disegni.Image.new("RGBA", (fumetto.w, fumetto.h), (0, 0, 0, 0))
+            tela.paste(immagine, (0, 0))
+        else:
+            tela = None
+        # Sotto a destra della punta; vicino ai bordi passa dall'altra parte.
+        mx = punto.x + disegni.px(14)
+        if mx + fumetto_dim[0] > larghezza - disegni.px(10):
+            mx = punto.x - fumetto_dim[0] - disegni.px(8)
+        my = punto.y + disegni.px(24)
+        if my + fumetto_dim[1] > altezza - disegni.px(10):
+            my = punto.y - fumetto_dim[1] - disegni.px(10)
+        bx, by = (mx, my) if bx is None else (bx + (mx - bx) * 0.3, by + (my - by) * 0.3)
+        posto = (int(round(bx)), int(round(by)), int(255 * mio))
+        if tela is not None or posto != posto_fumetto:
+            posto_fumetto = posto
+            fumetto.mostra(*posto, tela)
+
+        # Il pannello in alto a destra con gli ultimi passaggi.
+        if adesso - ultimo_pannello > 1 / 15:
+            ultimo_pannello = adesso
+            voci = [(p[1], p[2], ora - p[0]) for p in passi[-5:]]
+            if rosso:  # quello che stava facendo non l'ha finito
+                voci = [(a, 2 if s == 0 else s, e) for a, s, e in voci]
+            if concluso:
+                voci = [(a, 1 if s == 0 else s, e) for a, s, e in voci]
+            titolo = "Fermato da te" if rosso else "Ho finito" if concluso else "Jack al lavoro"
+            durata = (uscita[0] - avvio) if uscita else t_
+            gira = any(s == 0 or e < 0.4 for _, s, e in voci)
+            chiave = ([(a, s, min(e, 0.4)) for a, s, e in voci], int(durata), titolo, int(t_ * 10) if gira else 0)
+            quadro = None
+            if chiave != chiave_pannello or forza < 1:
+                chiave_pannello = chiave
+                quadro = disegni.pannello(voci, t_, durata, titolo, rosso)
+            px_ = larghezza - pannello.w - disegni.px(20) + int((1 - forza) * disegni.px(90))
+            pannello.mostra(px_, disegni.px(62), int(255 * forza), quadro)
 
         if scansione is not None:
             q = (adesso - scansione) / 1.1
@@ -518,7 +799,7 @@ def main() -> int:
             else:
                 onda.mostra(clic_dove[0] - onda.w // 2, clic_dove[1] - onda.h // 2, int(255 * forza),
                             onde[int(q * len(onde))])
-        time.sleep(max(0.0, 1 / 60 - (time.perf_counter() - adesso)))
+        time.sleep(max(0.0, 1 / 50 - (time.perf_counter() - adesso)))
 
 
 if __name__ == "__main__":

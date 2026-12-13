@@ -685,7 +685,7 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
-- mentre usi mouse e tastiera sullo schermo del PC compaiono una cornice blu, il tuo cursore e il pulsante «Ferma Jack» (o Esc);
+- mentre usi mouse e tastiera sullo schermo del PC compaiono una cornice blu, il tuo cursore con accanto quello che stai facendo, l'elenco dei passaggi in alto a destra e il pulsante «Ferma Jack» (o Esc);
 - i vocali li trascrivi in italiano con un modello piu' preciso (prima a volte uscivano in spagnolo);
 - se l'utente e' gia' entrato in un sito nel suo browser (es. Canva), puoi lavorarci dallo schermo del PC;
 - le novita' si vedono una volta sola (ricordate sull'account, su tutti i dispositivi);
@@ -871,6 +871,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return f"Calcolo {corto(argomenti['espressione'], 40)}"
         if nome == "meteo" and argomenti.get("luogo"):
             return f"Controllo il meteo a {corto(argomenti['luogo'], 40)}"
+        if nome in cornice.SI_VEDE and argomenti.get("spiegazione"):
+            return corto(cornice.frase(nome, argomenti), 90)
         if nome in pc.NOMI_STRUMENTI_PC:
             d = pc.descrivi_azione(nome, argomenti)
             verbo, _, resto = d.partition(" ")
@@ -1636,6 +1638,8 @@ def _commento(stato: dict, msg: dict) -> None:
     testo = " ".join((msg.get("content") or "").split())
     if testo:
         _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
+        if stato.get("pc_attivo"):
+            cornice.pensiero(testo if len(testo) <= 110 else testo[:109] + "…")
 
 
 async def _comando_rapido(user_message: str, username: str, prefs: dict, pc_remoto: bool) -> dict | None:

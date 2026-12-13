@@ -955,6 +955,12 @@ TOOLS_PC = [
         "foglio": {"type": "string", "description": "nome del foglio (opzionale: quello attivo)"}},
        ["percorso", "celle"]),
 ]
+# Jack dice cosa sta per fare: l'utente lo legge accanto al cursore mentre lavora.
+for _t in TOOLS_PC:
+    if _t["function"]["name"] in cornice.SI_VEDE:
+        _t["function"]["parameters"]["properties"]["spiegazione"] = {
+            "type": "string", "description": "cosa stai facendo, in prima persona e in italiano semplice, max 8 parole "
+                                             "(l'utente lo legge sullo schermo), es. 'Apro il menu per una nuova diapositiva'"}
 NOMI_STRUMENTI_PC = {t["function"]["name"] for t in TOOLS_PC}
 
 SYSTEM_PROMPT_PC = """
@@ -1202,9 +1208,11 @@ def esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
     if cornice.fermato():
         return ("ERRORE: l'utente ha premuto «Ferma». Non fare altro: di' solo che ti sei fermato.", "Fermato da te")
     si_vede = nome in cornice.SI_VEDE
+    segno = cornice.passo(segreti.maschera(cornice.frase(nome, a)))  # nel pannello sullo schermo
     if si_vede:
         cornice.azione(nome)
     testo, riga = _esegui(nome, a, cartelle)
+    cornice.esito(segno, not testo.startswith("ERRORE"))
     if si_vede:
         cornice.azione(nome)
     if testo.startswith(av.PREFISSO_SCHERMO):
