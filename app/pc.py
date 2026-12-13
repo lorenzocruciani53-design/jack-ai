@@ -47,7 +47,7 @@ CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "
 # Strumenti che modificano qualcosa o lanciano programmi: con "rischiose" chiedono conferma.
 STRUMENTI_RISCHIOSI = {
     "pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice",
-    "pc_esegui_comando", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scrivi_celle_excel",
+    "pc_esegui_comando", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scrivi_celle_excel", "pc_annulla_modifica",
     "pc_gestisci_file", "pc_alimentazione",
 }
 STRUMENTI_SOLO_LETTURA = {
@@ -363,6 +363,28 @@ def _cartella_backup() -> Path:
     return Path(config.DATI_LOCALI_DIR) / "backup_pc"
 
 
+def _registro_modifiche() -> Path:
+    return Path(config.DATI_LOCALI_DIR) / "backup_pc_registro.jsonl"
+
+
+def ripristina(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
+    """Rimette un file com'era prima dell'ultima modifica di Jack (l'ultimo modificato, se non si dice quale)."""
+    try:
+        righe = _registro_modifiche().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        raise PCError("Non ho modifiche da annullare.") from None
+    cercato = str(risolvi(percorso, cartelle)) if percorso else ""
+    for riga in reversed(righe):
+        voce = json.loads(riga)
+        if (not cercato or voce["file"] == cercato) and Path(voce["copia"]).exists():
+            p = risolvi(voce["file"], cartelle, deve_esistere=False)
+            prima = Path(voce["copia"]).read_bytes()
+            _salva_backup(p)  # anche l'annullo si puo' annullare
+            p.write_bytes(prima)
+            return f"Ripristinato {p} com'era prima dell'ultima modifica.", f"Annullata la modifica di {p.name}"
+    raise PCError("Per questo file non ho una copia da ripristinare.")
+
+
 def _salva_backup(p: Path) -> Path | None:
     if not p.exists():
         return None
@@ -374,6 +396,8 @@ def _salva_backup(p: Path) -> Path | None:
         n += 1
         dest = cartella / f"{time.strftime('%Y%m%d-%H%M%S')}_{n}_{p.name}"
     shutil.copy2(p, dest)
+    with open(_registro_modifiche(), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"file": str(p), "copia": str(dest)}) + "\n")
     vecchi = sorted(cartella.iterdir(), key=lambda x: x.stat().st_mtime)
     for v in vecchi[:-200]:
         try:
@@ -948,6 +972,8 @@ TOOLS_PC = [
     _f("pc_scorri", "Scorre la pagina o la finestra su o giù (opzionale: sopra il punto x,y).",
        {"direzione": {"type": "string", "description": "su o giu"}, "quantita": {"type": "integer", "description": "1-30, predefinito 5"},
         "x": {"type": "number"}, "y": {"type": "number"}}, ["direzione"]),
+    _f("pc_annulla_modifica", "Annulla l'ultima modifica fatta a un file: lo rimette com'era prima. Senza percorso, l'ultimo file modificato.",
+       {"percorso": {"type": "string"}}, []),
     _f("pc_scrivi_celle_excel",
        "Scrive valori o formule nelle celle di un file Excel esistente (con copia di sicurezza). Prima leggilo con pc_leggi_file per vedere i nomi delle celle.",
        {"percorso": {"type": "string"},
@@ -1076,6 +1102,8 @@ def descrivi_azione(nome: str, argomenti: dict) -> str:
 def _descrivi_azione(nome: str, a: dict) -> str:
     """Una frase che capisce anche chi non programma. Inizia sempre con un verbo all'infinito
     (serve anche per i passi dal vivo). I dettagli tecnici stanno in dettagli_azione()."""
+    if nome == "pc_annulla_modifica":
+        return f"Annullare l'ultima modifica a «{_nome_file(a.get('percorso'))}»" if a.get("percorso") else "Annullare l'ultima modifica a un file"
     if nome == "pc_apri_url":
         if a.get("url"):
             host = urlparse(a["url"] if "://" in a["url"] else "https://" + a["url"]).hostname
@@ -1281,6 +1309,8 @@ def _esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return av.esegui_comando(str(a.get("comando", "")), cartella, a.get("attesa") or 60, bool(a.get("sottofondo")))
         if nome == "pc_guarda_schermo":
             return av.guarda_schermo()
+        if nome == "pc_annulla_modifica":
+            return ripristina(str(a.get("percorso") or ""), cartelle)
         if nome == "pc_clicca":
             return av.clicca(a.get("x"), a.get("y"), str(a.get("tasto") or "sinistro"), bool(a.get("doppio")))
         if nome == "pc_scrivi_testo":

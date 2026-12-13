@@ -135,7 +135,7 @@ def frase(nome: str, a: dict) -> str:
     percorso = str(a.get("percorso") or "").rstrip("\\/").replace("\\", "/").rsplit("/", 1)[-1][:40]
     fisse = {"pc_guarda_schermo": "Guardo lo schermo", "pc_clicca": "Clicco", "pc_apri_percorso": "Apro",
              "pc_leggi_file": "Leggo", "pc_elenca_cartella": "Guardo nella cartella", "pc_cerca_file": "Cerco un file",
-             "pc_scrivi_file": "Scrivo il file", "pc_modifica_file": "Modifico", "pc_esegui_comando": "Eseguo un comando",
+             "pc_scrivi_file": "Scrivo il file", "pc_annulla_modifica": "Annullo la modifica", "pc_modifica_file": "Modifico", "pc_esegui_comando": "Eseguo un comando",
              "pc_esegui_codice": "Eseguo del codice"}
     base = fisse.get(nome, "Lavoro sul PC")
     return f"{base} {percorso}".strip() if percorso else base
@@ -578,6 +578,26 @@ def _morbido(q: float) -> float:
     return 1 - (1 - q) ** 3
 
 
+def _schermi(u, principale: tuple) -> list:
+    """(x, y, larghezza, altezza) di ogni schermo, il principale per primo."""
+    finti = os.environ.get("JACK_CORNICE_SCHERMI")  # per le prove con un solo monitor: "x,y,w,h;x,y,w,h"
+    if finti:
+        return [tuple(int(v) for v in s.split(",")) for s in finti.split(";")]
+    import ctypes
+    from ctypes import wintypes
+    trovati: list = []
+    tipo = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+    def uno(_m, _dc, r, _d):
+        q = r.contents
+        trovati.append((q.left, q.top, q.right - q.left, q.bottom - q.top))
+        return True
+
+    u.EnumDisplayMonitors(None, None, tipo(uno), 0)
+    altri = [s for s in trovati if s[:2] != (0, 0)]
+    return [principale, *altri]
+
+
 def main() -> int:
     if os.name != "nt":
         return 0
@@ -654,6 +674,11 @@ def main() -> int:
     scala = max(1.0, u.GetDpiForSystem() / 96)
     disegni = Disegni(larghezza, altezza, scala)
     bordi = [Strato(z[2] - z[0], z[3] - z[1]) for z in disegni.zone]
+    schermi = _schermi(u, (0, 0, larghezza, altezza))
+    altri = []  # la cornice anche sugli schermi oltre il principale (scritte e pannello restano li')
+    for sx, sy, sw, sh in schermi[1:]:
+        d = Disegni(sw, sh, scala)
+        altri.append((sx, sy, d, [Strato(z[2] - z[0], z[3] - z[1]) for z in d.zone]))
     fascio_img, onde = disegni.fascio(), disegni.onde()
     fascio = Strato(*fascio_img.size)
     onda = Strato(*onde[0].size)
@@ -768,6 +793,9 @@ def main() -> int:
             alfa = int(255 * forza * (1 if rosso else respiro))
             for strato, zona, striscia in zip(bordi, disegni.zone, disegni.bordo(t_, tema)):
                 strato.mostra(zona[0], zona[1], alfa, striscia)
+            for sx, sy, d, strati in altri:
+                for strato, zona, striscia in zip(strati, d.zone, d.bordo(t_, tema)):
+                    strato.mostra(sx + zona[0], sy + zona[1], alfa, striscia)
             immagine = disegni.pillola(t_, tema, concluso)
             chiave = immagine.size
             if chiave not in pillole:
@@ -818,11 +846,13 @@ def main() -> int:
         else:
             tela = None
         # Sotto a destra della punta; vicino ai bordi passa dall'altra parte.
+        destra, basso = next(((sx + sw, sy + sh) for sx, sy, sw, sh in schermi
+                              if sx <= punto.x < sx + sw and sy <= punto.y < sy + sh), (larghezza, altezza))
         mx = punto.x + disegni.px(14)
-        if mx + fumetto_dim[0] > larghezza - disegni.px(10):
+        if mx + fumetto_dim[0] > destra - disegni.px(10):
             mx = punto.x - fumetto_dim[0] - disegni.px(8)
         my = punto.y + disegni.px(24)
-        if my + fumetto_dim[1] > altezza - disegni.px(10):
+        if my + fumetto_dim[1] > basso - disegni.px(10):
             my = punto.y - fumetto_dim[1] - disegni.px(10)
         bx, by = (mx, my) if bx is None else (bx + (mx - bx) * 0.3, by + (my - by) * 0.3)
         posto = (int(round(bx)), int(round(by)), int(255 * mio))
