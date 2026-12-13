@@ -969,7 +969,8 @@ async def api_voce_parla(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    prefs = preferenze.ottieni(user)
+    # Voce e velocita' arrivano dall'app: leggere le preferenze a ogni frase rallentava.
+    prefs = {} if body.get("voce") and body.get("velocita") else preferenze.ottieni(user)
     try:
         audio = await voce.parla(
             str(body.get("testo") or "")[:6000],

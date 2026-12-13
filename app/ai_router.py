@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, push, search, storage, strumenti, webpage
+from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -685,7 +685,8 @@ Limiti veri, da dire con onesta' quando contano:
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
 ULTIMI AGGIORNAMENTI (se ti chiedono cosa c'e' di nuovo, rispondi con questi):
 13 dicembre 2026
-- conversazione a voce solo con puntini animati; voci con nomi veri (Giulia, Sara, Marco, Luca...);
+- a voce rispondi molto prima (un paio di secondi) e sullo schermo ci sono solo puntini animati;
+- le dieci voci si chiamano Miele, Brezza, Velluto, Scintilla, Cometa, Bussola, Vulcano, Marea, Falò, Tuono;
 - dettatura al posto della casella, in basso;
 - piu' computer collegati, con un nome ciascuno;
 - voce rifatta: ti sente anche se parli subito; dettatura con le parole dal vivo, suono e onde;
@@ -806,6 +807,7 @@ def _serve_probabilmente_ricerca(messaggio: str) -> bool:
 #   "testo" -> un pezzo di risposta, "reset" -> scarta il testo mostrato finora
 #   (il modello ha poi chiesto uno strumento), "stato" -> cosa sta facendo Jack.
 _EVENTI: contextvars.ContextVar = contextvars.ContextVar("jack_eventi", default=None)
+_SOLO_VELOCE: contextvars.ContextVar = contextvars.ContextVar("jack_veloce", default=False)
 
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…",
@@ -1064,7 +1066,9 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza."""
     global _openrouter_fermo_fino
     errore: AIRouterError | None = None
-    if config.OPENROUTER_API_KEY and not openrouter_in_pausa():
+    # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
+    veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
+    if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and not veloce:
         try:
             return await _chiama_openrouter(messages, model, tools)
         except AIRouterError as exc:
@@ -1085,11 +1089,21 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             )[:2]
         else:
             candidati = _modelli_per(provider.id, modelli, categoria)
+        if tools and _SOLO_VELOCE.get():  # con gli strumenti gpt-oss sbaglia meno
+            candidati = sorted(candidati, key=lambda m: "gpt-oss" not in m)
+        pieni: set[str] = set()  # al limite: riprovarli senza strumenti farebbe dire "non posso farlo"
         for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
+            if scelto in pieni:
+                continue
             try:
                 # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
                 # passare in fretta al successivo configurato che aspettare fino a 120s.
-                risultato = await provider_ai.chiama(provider, messages, scelto, con_strumenti, timeout=40)
+                risultato = await provider_ai.chiama(provider, messages, scelto, con_strumenti,
+                                                     timeout=12 if _SOLO_VELOCE.get() else 40)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in (413, 429):
+                    pieni.add(scelto)
+                continue
             except Exception:
                 continue
             if _EVENTI.get():
@@ -1098,6 +1112,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                     _evento("testo", testo)
                     _evento("reset")
             return risultato
+    if veloce and config.OPENROUTER_API_KEY and not openrouter_in_pausa():
+        return await _chiama_openrouter(messages, model, tools)
     if errore:
         raise errore
     raise AIRouterError(
@@ -1376,6 +1392,7 @@ async def chat_completion(
     azione_in_sospeso è impostata solo se chi scrive è sviluppatore e Jack ha deciso di
     richiamare uno strumento di gestione account: l'azione NON viene eseguita qui, va
     confermata con la password (vedi app/main.py, /api/conferma-azione)."""
+    _SOLO_VELOCE.set(False)
     prefs = preferenze.ottieni(username)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
     prompt_memoria = _prompt_memoria(_chiave_memoria(username), conv_protetta) if prefs["memoria"] else ""
@@ -1440,6 +1457,12 @@ async def chat_completion(
         if rapido:
             return rapido
 
+    if vocale and not modalita_code:
+        detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t))
+        if detto:
+            return {"reply": detto, "azione_in_sospeso": None}
+        _SOLO_VELOCE.set(True)
+
     if not pc_attivo and not modalita_code and not vocale and _serve_probabilmente_consiglio(user_message):
         messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
         data = await consiglio_di_modelli(messages_consiglio, categoria=_categoria_richiesta(user_message))
@@ -1451,6 +1474,10 @@ async def chat_completion(
     cartella_jack_sbloccata = (
         e_sviluppatore and bool(prefs.get("jack_modifica_se_stesso")) and config.e_proprietario(username)
     )
+    if vocale and not modalita_code:
+        # A voce le istruzioni sono brevi: quelle complete superano i limiti dei servizi rapidi.
+        prompt_sistema = (voce_veloce.ISTRUZIONI_STRUMENTI + voce_veloce.adesso() + prompt_memoria[:2500]
+                          + PROMPT_VOCALE)
     if pc_attivo:
         prompt_sistema += pc.SYSTEM_PROMPT_PC
         if cartella_jack_sbloccata:
@@ -1475,6 +1502,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
         "conv_protetta": conv_protetta,
         "pc_remoto": pc_remoto,
+        "vocale": vocale,
         "media": [], "azione_in_sospeso": None,
         "pc_attivo": pc_attivo, "pc_conferma": prefs.get("pc_conferma", "rischiose"),
         "cartelle": pc.cartelle_effettive(
@@ -1734,6 +1762,8 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     _passo(stato, _etichetta_passo(nome, argomenti))
 
     def risposta(testo: str) -> None:
+        if stato.get("vocale"):
+            testo = testo[:2500]  # i servizi rapidi hanno poco spazio
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})
 
     if nome not in stato["nomi_attivi"]:

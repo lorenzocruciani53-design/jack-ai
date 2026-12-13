@@ -691,7 +691,7 @@
     lettoreProva = lettoreProva || new Audio();
     lettoreProva.pause();
     // File gia' pronti: la voce si sente subito.
-    lettoreProva.src = `/static/voci/${voce}.mp3`;
+    lettoreProva.src = `/static/voci/${voce}.mp3?v=2`;
     try { await lettoreProva.play(); } catch { /* toccata un'altra voce nel frattempo */ }
   }
 

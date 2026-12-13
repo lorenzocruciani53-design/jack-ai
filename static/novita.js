@@ -8,10 +8,10 @@
   const apriDispositivi = () => { $("#btn-impostazioni")?.click(); setTimeout(() => $('[data-sezione="dispositivi"]')?.click(), 60); };
   const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const NOVITA = {
-    id: "2026-12-13-g",
+    id: "2026-12-13-h",
     passi: [
       { dove: "#btn-voce",
-        titolo: "Voce più pulita", testo: "Solo puntini che si muovono, niente testo. Le voci ora hanno nomi veri." },
+        titolo: "Risponde molto prima", testo: "Parla e Jack ti risponde in un paio di secondi. Le voci hanno nomi nuovi: Miele, Brezza, Vulcano..." },
       { dove: "#btn-mic",
         titolo: "Dettatura nella casella", testo: "Le parole e le onde compaiono qui in basso, al posto della casella." },
       { dove: '[data-sezione="dispositivi"]', apri: apriDispositivi, chiudi: chiudiImpostazioni,

@@ -68,7 +68,7 @@
   // opzioni: silenzio (ms di pausa dopo cui si ferma), attesa (ms senza sentire nulla),
   // parole(testo), livello(v), fine(testo), errore(messaggio).
   function avvia(opzioni) {
-    const { silenzio = 1300, attesa = 9000, parole = () => {}, livello = () => {}, fine = () => {}, errore = () => {} } = opzioni;
+    const { silenzio = 1300, attesa = 9000, parole = () => {}, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
     let flusso = null;
     let registratore = null;
     let ric = null;
@@ -147,6 +147,7 @@
       let ultimaRichiesta = inizio - OGNI_QUANTO + 1500; // le prime parole arrivano presto
       let inVolo = false;
       let ultimoGiro = inizio;
+      let anticipo = null; // trascrizione avviata alla prima pausa: {da, testo}
       controllo = setInterval(() => {
         analizzatore.getByteTimeDomainData(campioni);
         let somma = 0;
@@ -168,6 +169,16 @@
             .finally(() => { inVolo = false; });
         }
         ultimoGiro = ora;
+        // Appena fai una pausa si comincia a trascrivere: se hai finito, il testo e' gia' pronto.
+        if (parlato && ora - ultimoSuono > 200) {
+          if (!anticipo || anticipo.da !== ultimoSuono) {
+            anticipo = { da: ultimoSuono, testo: null };
+            if (registratore.state === "recording") registratore.requestData();
+          } else if (!anticipo.testo && pezzi.length) {
+            anticipo.testo = trascrivi(pezzi.slice(), tipo);
+            anticipo.testo.catch(() => {});
+          }
+        }
         if ((parlato && ora - ultimoSuono > silenzio) || (!parlato && !dalBrowser && ora - inizio > attesa) || ora - inizio > 90000) comando.stop();
       }, 70);
 
@@ -175,8 +186,10 @@
         pulisci();
         if (annullato) return;
         if (!parlato && !dalBrowser) { fine(""); return; }
+        chiuso();
         try {
-          const testo = await trascrivi(pezzi, tipo);
+          const pronto = anticipo?.da === ultimoSuono && anticipo.testo;
+          const testo = await (pronto ? pronto.catch(() => trascrivi(pezzi, tipo)) : trascrivi(pezzi, tipo));
           if (!annullato) fine(testo || dalBrowser);
         } catch (e) {
           if (annullato) return;

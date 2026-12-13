@@ -32,6 +32,7 @@
   let ascolto = null;
   let voci = null;
   let vocePref = null;
+  let velocitaPref = "normale";
 
   const el = document.createElement("div");
   el.className = "voce-schermo";
@@ -83,7 +84,9 @@
     try {
       const [rv, rp] = await Promise.all([fetch("/api/voce/voci"), fetch("/api/preferenze")]);
       voci = (await rv.json()).voci || [];
-      vocePref = (await rp.json()).preferenze?.voce || voci[0]?.id;
+      const prefs = (await rp.json()).preferenze || {};
+      vocePref = prefs.voce || voci[0]?.id;
+      velocitaPref = prefs.velocita_voce || "normale";
     } catch {
       voci = [];
     }
@@ -137,7 +140,7 @@
     const r = await fetch("/api/voce/parla", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ testo, voce: vocePref }),
+      body: JSON.stringify({ testo, voce: vocePref, velocita: velocitaPref }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Voce non disponibile.");
     return r.blob();
@@ -155,15 +158,34 @@
   }
 
   // La prova di una voce e' un file gia' pronto: parte subito.
+  function suonaFile(indirizzo) {
+    return new Promise((fatto) => {
+      fermaAudio();
+      lettore.src = indirizzo;
+      const fine = () => { lettore.onended = lettore.onerror = null; fatto(); };
+      lettore.onended = lettore.onerror = fine;
+      lettore.play().catch(fine);
+    });
+  }
+
   async function anteprima(voce) {
     fermaAudio();
-    lettore.src = `/static/voci/${voce}.mp3`;
+    lettore.src = `/static/voci/${voce}.mp3?v=2`;
     lettore.play().catch(() => {});
   }
 
   // --- Risposta letta a frasi --------------------------------------------------------------
   // tutto: il testo arrivato finora; letto: fin dove e' gia' stato diviso in frasi.
   let risposta = null;
+
+  // Se Jack deve cercare qualcosa lo dice subito, invece di restare muto.
+  const ATTESA_PRIMA_DI_AVVISARE = 1800;
+  function avvisaSeTarda(r) {
+    setTimeout(() => {
+      if (r !== risposta || r.turno !== turno || stato !== "pensa" || r.detto || r.frasi.length) return;
+      r.avviso = suonaFile(`/static/voci/${vocePref}-attimo.mp3?v=2`);
+    }, ATTESA_PRIMA_DI_AVVISARE);
+  }
 
   function nuovaRisposta() {
     risposta = { turno, tutto: "", letto: 0, codice: false, frasi: [], finita: false, inCorso: false, avvisa: null, detto: false };
@@ -185,11 +207,12 @@
       }
       const apertura = resto.indexOf("```");
       const zona = apertura >= 0 ? resto.slice(0, apertura) : resto;
-      // Fine frase: punto, ! ? … seguiti da spazio, oppure un a capo. La prima frase puo'
-      // essere corta (per partire subito), le altre si raggruppano un po' (meno richieste).
-      const minimo = r.frasi.length || r.detto ? 60 : 18;
+      // Fine frase: punto, ! ? … seguiti da spazio, oppure un a capo. Il primo pezzo si taglia
+      // anche alla virgola (per parlare subito), i successivi si raggruppano (meno richieste).
+      const primo = !r.frasi.length && !r.detto && !nuove.length;
+      const minimo = primo ? 6 : 60;
       let taglio = -1;
-      const re = /[.!?…:;](?=\s)|\n+/g;
+      const re = primo ? /[.!?…:;,](?=\s)|\n+/g : /[.!?…:;](?=\s)|\n+/g;
       let m;
       while ((m = re.exec(zona))) {
         const fine = m.index + m[0].length;
@@ -230,6 +253,8 @@
       const audio = await frase.audio;
       if (r.turno !== turno || stato === "spento") return;
       if (audio instanceof Error) { sottotitolo.textContent = audio.message; continue; }
+      await r.avviso; // non si parla sopra «un attimo»
+      if (r.turno !== turno || stato === "spento") return;
       imposta("parla");
       r.detto = true;
       await suona(audio);
@@ -251,6 +276,7 @@
   window.addEventListener("jack-pezzo-reset", () => {
     // Jack ricomincia la risposta (ha cambiato servizio AI): si riparte da capo, in silenzio.
     if (!risposta || risposta.turno !== turno) return;
+    if (!risposta.detto && !risposta.letto) { risposta.tutto = ""; return; } // non aveva ancora detto niente
     fermaAudio();
     turno += 1;
     nuovaRisposta();
@@ -284,13 +310,19 @@
     imposta("ascolto");
     window.JackAscolto.suono(true);
     ascolto = window.JackAscolto.avvia({
+      silenzio: 750,
+      chiuso() {
+        if (mio !== turno || stato !== "ascolto") return;
+        window.JackAscolto.suono(false);
+        el.style.setProperty("--livello", "0");
+        imposta("pensa");
+      },
       livello(v) {
         el.style.setProperty("--livello", v.toFixed(3));
       },
       fine(testo) {
-        if (mio !== turno || stato !== "ascolto") return;
+        if (mio !== turno || (stato !== "ascolto" && stato !== "pensa")) return;
         ascolto = null;
-        window.JackAscolto.suono(false);
         if (testo) invia(testo);
         else imposta("pausa", "Non ti ho sentito: tocca e riprova.");
       },
@@ -314,6 +346,7 @@
     turno += 1;
     nuovaRisposta();
     imposta("pensa");
+    avvisaSeTarda(risposta);
     window.inviaMessaggioJack(testo, { vocale: true });
   }
 

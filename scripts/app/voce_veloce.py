@@ -1,0 +1,110 @@
+"""Risposta a voce: deve partire subito. Un modello rapido su Groq, a pezzi, con istruzioni
+brevi e senza strumenti. Se per rispondere servono strumenti (web, meteo, promemoria, PC...)
+il modello lo dice con un segnale e si passa al percorso normale di Jack."""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+
+import httpx
+
+from . import config, promemoria
+
+MODELLI = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")  # il primo scrive un italiano migliore
+SEGNALE = "[STRUMENTI]"
+_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+ISTRUZIONI = (
+    "Sei Jack, un assistente AI italiano, gratuito, creato da Lorenzo Cruciani e Gianluca Neroni. "
+    "Stai parlando a voce: rispondi in italiano corretto e naturale, come in una telefonata tra amici, "
+    "in 1-3 frasi brevi, cominciando subito dalla risposta. Niente elenchi, simboli, emoji, link o codice. "
+    "Non inventare: se non sei sicuro dillo.\n"
+    "Se per rispondere servono informazioni aggiornate o da Internet (notizie, meteo, prezzi, risultati, "
+    "orari), oppure bisogna fare un'azione (promemoria, ricordare qualcosa, creare un'immagine, agire sul "
+    f"computer, gestire account), scrivi soltanto {SEGNALE} e nient'altro."
+)
+
+# Quando servono gli strumenti (percorso normale di Jack, ma sempre a voce).
+ISTRUZIONI_STRUMENTI = (
+    "Sei Jack, un assistente AI italiano. Usa gli strumenti quando servono (una sola ricerca se "
+    "basta) e rispondi con quello che hanno trovato, senza inventare. Non dire MAI di aver fatto "
+    "un'azione (promemoria, ricordare, creare, agire sul computer) se non hai chiamato in questa risposta lo "
+    "strumento che la fa: per un promemoria chiama subito crea_promemoria, con data e ora in formato "
+    "AAAA-MM-GGTHH:MM. Sai gia' che ore sono.\n"
+)
+
+# Azioni e notizie fresche: mai dalla scorciatoia, o Jack direbbe "fatto" senza aver fatto niente.
+_SERVE_STRUMENTO = re.compile(
+    r"ricord|promemoria|avvis|svegli|appuntament|segna|annota|memorizz|dimentic|salva|cerc|notizi|ultim|"
+    r"meteo|che tempo|piov|nevic|temperatur|prezzo|quanto cost|quanto val|quotazion|bitcoin|borsa|azion[ie]|"
+    r"risultat|partita|classifica|orari|apert[oi]|immagine|foto|disegn|video|crea|genera|apri|chiudi|spegni|"
+    r"accendi|riavvia|volume|luminosit|schermo|computer|\bpc\b|file|cartella|manda|invia|scrivi|elimina|cancella|"
+    r"blocca|account|internet|online|chat|abbiamo (detto|parlato)",
+    re.IGNORECASE,
+)
+
+
+def serve_strumento(messaggio: str) -> bool:
+    return bool(_SERVE_STRUMENTO.search(messaggio or ""))
+
+
+_GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+
+
+def adesso() -> str:
+    ora = datetime.now(promemoria.FUSO)
+    return f"Adesso: {_GIORNI[ora.weekday()]} {ora:%d/%m/%Y}, ore {ora:%H:%M} (Italia).\n"
+
+
+_client: httpx.AsyncClient | None = None
+
+
+def _rete() -> httpx.AsyncClient:
+    global _client
+    if _client is None:  # connessione tenuta aperta: risparmia il saluto iniziale a ogni frase
+        _client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=5))
+    return _client
+
+
+async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo) -> str | None:
+    """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
+    percorso normale."""
+    if not config.GROQ_API_KEY or serve_strumento(messaggio):
+        return None
+    messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso()}{contesto[:3000]}"}]
+    messaggi += [{"role": m["role"], "content": str(m.get("content") or "")[:600]}
+                 for m in storia[-8:] if m.get("role") in ("user", "assistant")]
+    messaggi.append({"role": "user", "content": messaggio})
+    for modello in MODELLI:
+        testo, emesso = "", 0
+        corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 500}
+        if "gpt-oss" in modello:
+            corpo["reasoning_effort"] = "low"
+        try:
+            async with _rete().stream("POST", _URL, json=corpo,
+                                      headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"}) as r:
+                if r.status_code >= 400:
+                    continue
+                async for riga in r.aiter_lines():
+                    if not riga.startswith("data: {"):
+                        continue
+                    scelte = json.loads(riga[6:]).get("choices") or [{}]
+                    testo += scelte[0].get("delta", {}).get("content") or ""
+                    inizio = testo.lstrip()
+                    # Finche' potrebbe essere il segnale non si dice niente.
+                    if SEGNALE.startswith(inizio[: len(SEGNALE)]):
+                        continue
+                    if "<think>" in testo:
+                        break
+                    pezzo(testo[emesso:])
+                    emesso = len(testo)
+        except (httpx.HTTPError, ValueError):
+            if emesso:
+                return testo.strip()  # gia' detto a meta': non si ricomincia
+            continue
+        if SEGNALE in testo:
+            return None
+        if emesso:
+            return testo.strip()
+    return None

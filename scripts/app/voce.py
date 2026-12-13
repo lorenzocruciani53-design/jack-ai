@@ -16,16 +16,16 @@ from . import attachments, config
 
 # Voci tra cui scegliere: le italiane + alcune "multilingue" che parlano bene anche italiano.
 VOCI = [
-    {"id": "it-IT-IsabellaNeural", "nome": "Giulia", "descr": "Italiana, calda"},
-    {"id": "it-IT-ElsaNeural", "nome": "Sara", "descr": "Italiana, tranquilla"},
-    {"id": "en-US-AvaMultilingualNeural", "nome": "Chiara", "descr": "Morbida, leggero accento"},
-    {"id": "en-US-EmmaMultilingualNeural", "nome": "Martina", "descr": "Allegra, leggero accento"},
-    {"id": "pt-BR-ThalitaMultilingualNeural", "nome": "Sofia", "descr": "Vivace, leggero accento"},
-    {"id": "it-IT-DiegoNeural", "nome": "Marco", "descr": "Italiano, deciso"},
-    {"id": "it-IT-GiuseppeMultilingualNeural", "nome": "Luca", "descr": "Italiano, espressivo"},
-    {"id": "en-US-AndrewMultilingualNeural", "nome": "Matteo", "descr": "Rilassato, leggero accento"},
-    {"id": "en-US-BrianMultilingualNeural", "nome": "Davide", "descr": "Amichevole, leggero accento"},
-    {"id": "en-AU-WilliamMultilingualNeural", "nome": "Andrea", "descr": "Profondo, leggero accento"},
+    {"id": "it-IT-IsabellaNeural", "nome": "Miele", "descr": "Femminile, calda e avvolgente"},
+    {"id": "it-IT-ElsaNeural", "nome": "Brezza", "descr": "Femminile, leggera e tranquilla"},
+    {"id": "en-US-AvaMultilingualNeural", "nome": "Velluto", "descr": "Femminile, morbida (leggero accento)"},
+    {"id": "en-US-EmmaMultilingualNeural", "nome": "Scintilla", "descr": "Femminile, allegra (leggero accento)"},
+    {"id": "pt-BR-ThalitaMultilingualNeural", "nome": "Cometa", "descr": "Femminile, vivace (leggero accento)"},
+    {"id": "it-IT-DiegoNeural", "nome": "Bussola", "descr": "Maschile, chiara e decisa"},
+    {"id": "it-IT-GiuseppeMultilingualNeural", "nome": "Vulcano", "descr": "Maschile, piena di energia"},
+    {"id": "en-US-AndrewMultilingualNeural", "nome": "Marea", "descr": "Maschile, rilassata (leggero accento)"},
+    {"id": "en-US-BrianMultilingualNeural", "nome": "Falò", "descr": "Maschile, amichevole (leggero accento)"},
+    {"id": "en-AU-WilliamMultilingualNeural", "nome": "Tuono", "descr": "Maschile, profonda (leggero accento)"},
 ]
 VOCI_VALIDE = {v["id"] for v in VOCI}
 VOCE_PREDEFINITA = "it-IT-IsabellaNeural"

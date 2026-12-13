@@ -190,12 +190,21 @@ async def modelli_disponibili(provider: Provider) -> list[str]:
     return nomi
 
 
+# I campi in piu' che un modello aggiunge alla sua risposta (annotations, reasoning...) fanno
+# rifiutare il messaggio quando lo si rimanda, e dopo uno strumento si finiva sui servizi lenti.
+_CAMPI_MESSAGGIO = ("role", "content", "tool_calls", "tool_call_id", "name")
+
+
+def _pulito(messaggio: dict) -> dict:
+    return {k: v for k, v in messaggio.items() if k in _CAMPI_MESSAGGIO}
+
+
 async def chiama(provider: Provider, messages: list[dict], model: str, tools: list[dict] | None,
                   timeout: int = 120) -> dict:
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o
     httpx.RequestError in caso di problema: chi chiama decide come reagire (qui restiamo
     generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
-    payload: dict = {"model": model, "messages": messages}
+    payload: dict = {"model": model, "messages": [_pulito(m) for m in messages]}
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
