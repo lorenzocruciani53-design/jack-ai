@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -1993,6 +1994,10 @@ async def api_chat(
                 coda.put_nowait(("fine", {"status": esito.status_code, "corpo": json.loads(esito.body)}))
             else:
                 coda.put_nowait(("fine", {"status": 200, "corpo": esito}))
+                if ctx.get("chiusa") and utente:  # ha chiuso l'app mentre scrivevo: lo avviso
+                    with contextlib.suppress(Exception):
+                        # Senza il testo: la chat puo' essere bloccata col PIN.
+                        await asyncio.to_thread(push.manda, utente, "Jack", "La risposta è pronta.", "/chat")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -2006,15 +2011,21 @@ async def api_chat(
         if id_invio and utente:
             _INVII[id_invio] = (utente, task, ctx)
             task.add_done_callback(lambda _: _INVII.pop(id_invio, None))
-        while True:
-            try:
-                tipo, dato = await asyncio.wait_for(coda.get(), timeout=15)
-            except asyncio.TimeoutError:
-                yield b": ping\n\n"
-                continue
-            yield _sse(tipo, dato)
-            if tipo == "fine":
-                return
+        consegnata = False
+        try:
+            while True:
+                try:
+                    tipo, dato = await asyncio.wait_for(coda.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield b": ping\n\n"
+                    continue
+                yield _sse(tipo, dato)
+                if tipo == "fine":
+                    consegnata = True
+                    return
+        finally:
+            if not consegnata:
+                ctx["chiusa"] = True
 
     return StreamingResponse(
         generatore(), media_type="text/event-stream",

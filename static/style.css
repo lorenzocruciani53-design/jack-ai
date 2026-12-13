@@ -2363,3 +2363,7 @@ form.in-dettatura { display: none !important; }
   .btn-azione-msg { min-width: 40px; min-height: 40px; }
   .suggerimento, .suggerimenti button, #btn-nuova-password-ok { min-height: 40px; }
 }
+
+/* Senza rete o server che si sveglia: una riga discreta in alto. */
+.striscia-rete { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 90; max-width: calc(100vw - 24px); padding: 7px 14px; border-radius: 999px; background: var(--testo); color: var(--bg); font-size: 0.85em; text-align: center; pointer-events: none; }
+.striscia-rete[hidden] { display: none; }
