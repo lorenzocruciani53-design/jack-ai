@@ -1067,6 +1067,39 @@ def openrouter_in_pausa() -> bool:
     return time.monotonic() < _openrouter_fermo_fino
 
 
+STORIA_MASSIMA = 60_000   # caratteri di conversazione passati al modello
+_INTERI = 16              # gli ultimi messaggi restano sempre per intero
+
+
+def compatta_storia(history: list[dict]) -> list[dict]:
+    """Nelle chat molto lunghe i servizi gratuiti rifiutano la richiesta o tagliano a caso.
+    Gli ultimi messaggi restano interi; dei piu' vecchi resta l'inizio di ciascuno (quello
+    che l'utente ha chiesto conta piu' delle risposte), e oltre il limite cadono i piu' remoti."""
+    def lungo(m: dict) -> int:
+        return len(m["content"]) if isinstance(m.get("content"), str) else 500
+
+    if sum(map(lungo, history)) <= STORIA_MASSIMA:
+        return history
+    vecchi, recenti = history[:-_INTERI], history[-_INTERI:]
+    spazio = STORIA_MASSIMA - sum(map(lungo, recenti))
+    tenuti: list[dict] = []
+    for m in reversed(vecchi):
+        tetto = 500 if m.get("role") == "user" else 200
+        testo = m.get("content")
+        if isinstance(testo, str) and len(testo) > tetto:
+            m = {**m, "content": testo[:tetto] + " […]"}
+        if lungo(m) > spazio:
+            break
+        spazio -= lungo(m)
+        tenuti.append(m)
+    return [*reversed(tenuti), *recenti]
+
+
+# 6: un modello che ha appena detto «troppe richieste» si lascia riposare invece di richiederglielo.
+_RIPOSA: dict[tuple, float] = {}
+RIPOSO_MODELLO = 90
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
@@ -1100,6 +1133,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             candidati = _modelli_per(provider.id, modelli, categoria)
         if tools and _SOLO_VELOCE.get():  # con gli strumenti gpt-oss sbaglia meno
             candidati = sorted(candidati, key=lambda m: "gpt-oss" not in m)
+        svegli = [m for m in candidati if _RIPOSA.get((provider.id, m), 0) < time.monotonic()]
+        candidati = svegli or candidati  # se riposano tutti, si prova lo stesso
         pieni: set[str] = set()  # al limite: riprovarli senza strumenti farebbe dire "non posso farlo"
         for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
             if scelto in pieni:
@@ -1112,6 +1147,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code in (413, 429):
                     pieni.add(scelto)
+                if exc.response.status_code == 429:
+                    _RIPOSA[(provider.id, scelto)] = time.monotonic() + RIPOSO_MODELLO
                 continue
             except Exception:
                 continue
@@ -1279,6 +1316,13 @@ def _chiave_protetta(chiave: str) -> str:
     return f"{chiave}#protetta"
 
 
+PROPONI_MEMORIA = (
+    "\n\nSe l'utente dice qualcosa di stabile su di se' che ti servira' anche in futuro (lavoro, studi, gusti, persone "
+    "care, progetti) e non lo sai gia', alla fine della risposta chiedi in una riga «Vuoi che me lo ricordi?» e salvalo "
+    "solo se dice di si'. Al massimo una volta per conversazione, mai per password o dati sanitari."
+)
+
+
 def _prompt_memoria(username: str, protetta: bool = False) -> str:
     if not username:
         return ""
@@ -1405,7 +1449,7 @@ async def chat_completion(
     _SOLO_VELOCE.set(False)
     prefs = preferenze.ottieni(username)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
-    prompt_memoria = _prompt_memoria(_chiave_memoria(username), conv_protetta) if prefs["memoria"] else ""
+    prompt_memoria = (_prompt_memoria(_chiave_memoria(username), conv_protetta) + PROPONI_MEMORIA) if prefs["memoria"] else ""
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     if prefs.get("cerca_chat", True):
         prompt_memoria += _ricerca_automatica_passato(_chiave_memoria(username), user_message, conv_id_corrente, conv_protetta)
@@ -1516,6 +1560,7 @@ async def chat_completion(
             prompt_sistema += f"\n\nIl computer collegato si chiama {accesi[0]}."
         tools_base = tools_base + strumenti_pc
     tools = _strumenti_attivi(tools_base, prefs)
+    history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
     stato = {
         "messages": messages, "model": model, "tools": tools,

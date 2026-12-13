@@ -73,10 +73,15 @@ def web_search(query: str, max_results: int = 5) -> str:
         grezzi = list(
             DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2, timelimit=timelimit)
         )
-    except Exception as exc:
-        return f"(ricerca web non riuscita: {exc})"
+    except Exception:
+        grezzi = []
+    if not grezzi:  # i motori gratuiti ogni tanto falliscono: un secondo giro, senza limiti di data
+        try:
+            grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2))
+        except Exception as exc:
+            return f"(ricerca web non riuscita: {exc})"
     if not grezzi:
-        return "(nessun risultato trovato)"
+        return "(nessun risultato trovato: riprova con parole diverse o piu' generiche, anche in inglese)"
     risultati = [r for r in grezzi if not _escluso(r.get("href") or "")]
     if not risultati:
         risultati = grezzi  # meglio risultati "sfavoriti" che nessun risultato
