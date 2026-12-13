@@ -4,15 +4,18 @@
    `dove` = cosa illuminare, `apri` = cosa mostrare prima, `chiudi` = come rimetterlo a posto. */
 (() => {
   const $ = (s) => document.querySelector(s);
+  // Le Impostazioni si aprono per il giro e si richiudono dopo.
+  const apriImpostazioni = () => $("#btn-impostazioni")?.click();
+  const chiudiImpostazioni = () => $('[aria-label="Chiudi le impostazioni"]')?.click();
   const NOVITA = {
-    id: "2026-12-13-e",
+    id: "2026-12-13-f",
     passi: [
-      { dove: "#messaggi .blocco-codice",
-        titolo: "Codice più leggibile", testo: "I riquadri del codice ora sono colorati e le righe lunghe vanno a capo." },
-      { dove: "#messaggi .media-generato",
-        titolo: "Immagini a misura", testo: "Stanno tutte nello schermo. Toccale per vederle grandi." },
-      { dove: "#btn-menu",
-        titolo: "Meno spazio vuoto", testo: "La distanza tra i messaggi la scegli tu in Impostazioni, Aspetto." },
+      { dove: "#btn-mic",
+        titolo: "Detta e vedi le parole", testo: "Senti un suono, le onde si muovono e il testo compare mentre parli." },
+      { dove: "#btn-voce",
+        titolo: "Ora ti sente e risponde", testo: "La conversazione a voce è stata rifatta: parla pure subito." },
+      { dove: "#imp-nav", apri: apriImpostazioni, chiudi: chiudiImpostazioni,
+        titolo: "Impostazioni rifatte", testo: "Temi e voci più chiari, notifiche, ore di utilizzo e i dispositivi collegati da scollegare. Il tuo nome si compila da solo. Sul telefono, per le notifiche, reinstalla l'app." },
     ],
   };
   const CHIAVE = "jack_novita_vista";
