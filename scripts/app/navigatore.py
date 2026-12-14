@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import os
 import shutil
@@ -90,7 +91,7 @@ def porta() -> int:
 
 def schede() -> list[dict]:
     return [
-        {"id": t["id"], "titolo": t.get("title") or "", "url": t.get("url") or "", "ws": t.get("webSocketDebuggerUrl", "")}
+        {"id": t["id"], "titolo": html.unescape(t.get("title") or ""), "url": t.get("url") or "", "ws": t.get("webSocketDebuggerUrl", "")}
         for t in _http(porta(), "/json/list") if t.get("type") == "page"
     ]
 
@@ -144,6 +145,7 @@ class _Scheda:
         self.ws = connect(indirizzo, max_size=None, open_timeout=5, proxy=None)
         self.n = 0
         self.misura: tuple | None = None
+        self.scuro: bool | None = None
         self.blocco = threading.RLock()
         self.manda("Page.enable")
 
@@ -268,16 +270,53 @@ def _fotogramma(a: dict) -> dict:
             c.manda("Emulation.setDeviceMetricsOverride", width=largo, height=alto, deviceScaleFactor=nitido, mobile=False)
             c.manda("Emulation.setScrollbarsHidden", hidden=True)
             c.misura = (largo, alto, nitido)
+        scuro = bool(a.get("scuro"))
+        if c.scuro != scuro:  # i siti seguono il tema di Jack: niente pagine bianche di notte
+            c.manda("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "dark" if scuro else "light"}])
+            c.manda("Emulation.setAutoDarkModeOverride", enabled=scuro)
+            c.scuro = scuro
         dati = base64.b64decode(c.manda("Page.captureScreenshot", format="jpeg", quality=72)["data"])
         impronta = hashlib.md5(dati).hexdigest()
         elenco = schede()
         ora = next((x for x in elenco if x["id"] == s["id"]), s)
         return {
             "h": impronta, "w": largo, "h_px": alto, "attiva": s["id"], "url": ora["url"], "titolo": ora["titolo"],
+            "mossa": _ultima_mossa(s["id"]),
             "schede": [{"id": x["id"], "titolo": x["titolo"], "url": x["url"]} for x in elenco],
             **({} if impronta == a.get("impronta") else {"img": base64.b64encode(dati).decode("ascii")}),
         }
+    # Mentre cambia pagina il browser per un attimo rifiuta i comandi: si aspetta, non e' un guasto.
+    for _ in range(12):
+        try:
+            return _con(str(a.get("scheda") or ""), lavoro)
+        except Errore:
+            time.sleep(0.25)
     return _con(str(a.get("scheda") or ""), lavoro)
+
+
+# Dove Jack sta mettendo le mani: il pannello ci disegna sopra il suo puntatore. Jack e il
+# pannello possono stare in due programmi diversi, quindi passa da un file nel profilo.
+def _segna_mossa(scheda_id: str, x: float, y: float, cosa: str) -> None:
+    try:
+        (profilo() / "ultima_mossa").write_text(
+            json.dumps({"s": scheda_id, "x": x, "y": y, "cosa": cosa, "t": time.time()}), encoding="utf-8")
+    except OSError:
+        pass  # il puntatore e' solo da vedere
+
+
+def _ultima_mossa(scheda_id: str) -> dict | None:
+    try:
+        m = json.loads((profilo() / "ultima_mossa").read_text(encoding="utf-8"))
+        if m["s"] != scheda_id or time.time() - m["t"] > 6:
+            return None
+        return {"x": m["x"], "y": m["y"], "cosa": m["cosa"], "t": m["t"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _mostra_mossa(s: dict, x: float, y: float, cosa: str) -> None:
+    _segna_mossa(s["id"], x, y, cosa)
+    time.sleep(0.8)  # il tempo di vedere il puntatore arrivare
 
 
 def suggerimenti(testo: str) -> list[str]:
@@ -375,21 +414,33 @@ def _punto(c: _Scheda, numero: int) -> dict:
 
 
 def clicca(numero: int, nome: str = "") -> None:
-    def lavoro(_, c):
+    def lavoro(s, c):
         p = _punto(c, numero)
         atteso = " ".join(nome.split()).lower()[:30]
         if atteso and atteso not in p["nome"]:  # la conferma si chiede sul nome: deve essere quello vero
             raise Errore(f"Il numero {numero} non è «{nome}»: rileggi la pagina.")
+        _mostra_mossa(s, p["x"], p["y"], f"Clicco {nome}".strip()[:40])
         _click(c, p["x"], p["y"])
         _aspetta_pagina(c)
     _con("", lavoro)
 
 
 def scrivi(numero: int, testo: str, invio: bool) -> None:
-    def lavoro(_, c):
+    def lavoro(s, c):
         p = _punto(c, numero)
         if p["tipo"] == "password":
             raise Errore("La password la scrive l'utente, nel pannello: chiedigli di farlo lui.")
+        _mostra_mossa(s, p["x"], p["y"], "Scrivo")
+        if p["tipo"].startswith("select"):  # un menu a tendina: si sceglie la voce, non si digita
+            scelto = _valuta(c, f"""(() => {{ const e = document.querySelector('[data-jack="{int(numero)}"]');
+                const v = {json.dumps(testo.strip().lower())};
+                const o = [...e.options].find((x) => x.text.trim().toLowerCase() === v) || [...e.options].find((x) => x.text.toLowerCase().includes(v));
+                if (!o) return [...e.options].slice(0, 30).map((x) => x.text.trim()).join(' | ');
+                e.value = o.value; e.dispatchEvent(new Event('input', {{ bubbles: true }})); e.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                return ''; }})()""")
+            if scelto:
+                raise Errore(f"In quel menu non c'è «{testo}». Le voci sono: {scelto}")
+            return
         _click(c, p["x"], p["y"])
         _valuta(c, "document.activeElement?.select?.()")
         c.manda("Input.insertText", text=testo)
@@ -397,6 +448,53 @@ def scrivi(numero: int, testo: str, invio: bool) -> None:
             _tasto(c, "Enter")
             _aspetta_pagina(c)
     _con("", lavoro)
+
+
+MOSSE = ("su", "giu", "indietro", "avanti", "ricarica", "tab", "esc", "nuova_scheda", "chiudi_scheda", "passa_scheda")
+
+
+def muovi(cosa: str, numero: int = 0) -> str:
+    """Scorrere, tornare indietro, le schede: il resto di quello che si fa in un browser.
+    Niente Invio: manderebbe un modulo senza passare dalla conferma sul nome del pulsante."""
+    if cosa not in MOSSE:
+        raise Errore("Mossa sconosciuta: " + ", ".join(MOSSE))
+    if cosa == "nuova_scheda":
+        nuova("")
+    elif cosa == "chiudi_scheda":
+        chiudi(scheda("")["id"])
+    elif cosa == "passa_scheda":
+        elenco = schede()
+        if not 1 <= numero <= len(elenco):
+            raise Errore(f"Le schede aperte sono {len(elenco)}.")
+        _attiva(elenco[numero - 1]["id"])
+    elif cosa in ("indietro", "avanti"):
+        storia(-1 if cosa == "indietro" else 1)
+        _con("", lambda _, c: _aspetta_pagina(c))
+    else:
+        def lavoro(s, c):
+            if cosa in ("su", "giu"):
+                largo, alto = _valuta(c, "[innerWidth, innerHeight]") or (900, 700)
+                _segna_mossa(s["id"], largo / 2, alto / 2, "Scorro")
+                c.manda("Input.dispatchMouseEvent", type="mouseWheel", x=largo / 2, y=alto / 2,
+                        deltaX=0, deltaY=(alto * 0.8) * (-1 if cosa == "su" else 1))
+                time.sleep(0.6)
+            elif cosa == "ricarica":
+                c.manda("Page.reload")
+                _aspetta_pagina(c)
+            else:
+                _tasto(c, "Tab" if cosa == "tab" else "Escape")
+        _con("", lavoro)
+    return "\n".join(f"Scheda {i}{' (in vista)' if t['id'] == scheda('')['id'] else ''}: {t['titolo'] or t['url']}"
+                     for i, t in enumerate(schede(), 1))
+
+
+def fotografia() -> str:
+    """La pagina com'e' a video (per immagini, grafici, mappe che il testo non racconta)."""
+    def lavoro(_, c):
+        largo, alto = _valuta(c, "[innerWidth, innerHeight]") or (900, 700)
+        foto = c.manda("Page.captureScreenshot", format="jpeg", quality=70)["data"]
+        return {"immagine": foto, "larghezza": largo, "altezza": alto, "finestre": ["la pagina nel browser di Jack"]}
+    return json.dumps(_con("", lavoro))
 
 
 def spegni() -> None:

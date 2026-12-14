@@ -52,7 +52,7 @@ STRUMENTI_RISCHIOSI = {
 }
 STRUMENTI_SOLO_LETTURA = {
     "pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice",
-    "pc_guarda_schermo", "pc_scorri", "pc_elementi", "pc_browser_apri", "pc_browser_leggi",
+    "pc_guarda_schermo", "pc_scorri", "pc_elementi", "pc_browser_apri", "pc_browser_leggi", "pc_browser_muovi", "pc_browser_guarda",
 }
 TUTTO_IL_PC = "*"
 MODI_CONFERMA = ("rischiose", "sempre", "mai")
@@ -989,6 +989,10 @@ TOOLS_PC = [
     _f("pc_browser_scrivi", "Scrive in un campo della pagina del browser. Mai le password: quelle le scrive l'utente.",
        {"numero": {"type": "integer"}, "testo": {"type": "string"}, "invio": {"type": "boolean", "description": "premi Invio dopo"}},
        ["numero", "testo"]),
+    _f("pc_browser_muovi", "Muove il browser di Jack Code: su/giu (scorre), indietro, avanti, ricarica, tab, esc, "
+       "nuova_scheda, chiudi_scheda, passa_scheda (con numero). Ti ritorna la pagina e le schede aperte.",
+       {"mossa": {"type": "string", "enum": list(navigatore.MOSSE)}, "numero": {"type": "integer"}}, ["mossa"]),
+    _f("pc_browser_guarda", "Guarda la pagina del browser di Jack Code come immagine: foto, grafici, mappe, impaginazione.", {}, []),
     _f("pc_clicca_elemento", "Clicca un comando dell'ultimo pc_elementi, indicando numero E nome come nell'elenco.",
        {"numero": {"type": "integer"}, "nome": {"type": "string", "description": "il nome esatto; \"\" se senza nome"},
         "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
@@ -1031,7 +1035,8 @@ Quando scrivi del codice Python e ha senso verificarlo (non per una riga banale)
 davvero: leggi l'output e l'eventuale errore, correggi il codice e rilancialo finché non funziona, proprio come
 farebbe un programmatore che testa il proprio script, prima di consegnare la risposta finale. Non fermarti al primo
 errore se puoi capirlo e risolverlo da solo.
-Per i siti usa il browser di Jack Code (pc_browser_apri, pc_browser_leggi, pc_browser_clicca, pc_browser_scrivi): l'utente
+Per i siti usa il browser di Jack Code (pc_browser_apri, pc_browser_leggi, pc_browser_clicca, pc_browser_scrivi,
+pc_browser_muovi per scorrere, tornare indietro e usare le schede, pc_browser_guarda per vedere la pagina): l'utente
 lo vede nel pannello accanto alla chat, gli accessi restano e non gli occupi il mouse. Quando crei un sito o una pagina,
 mostrala con pc_browser_apri sul file .html. Le password le scrive lui nel pannello. Usa invece pc_apri_url e il mouse solo
 se chiede esplicitamente il suo browser o un programma.
@@ -1142,6 +1147,10 @@ def _descrivi_azione(nome: str, a: dict) -> str:
         return "Leggere la pagina nel browser di Jack"
     if nome == "pc_browser_clicca":
         return f"Cliccare «{_corto(a.get('nome'), 60)}» nel browser di Jack"
+    if nome == "pc_browser_muovi":
+        return f"Muoversi nel browser di Jack ({_corto(a.get('mossa'), 20)})"
+    if nome == "pc_browser_guarda":
+        return "Guardare la pagina nel browser di Jack"
     if nome == "pc_browser_scrivi":
         return f"Scrivere «{_corto(a.get('testo'), 60)}» nel browser di Jack"
     if nome == "pc_annulla_modifica":
@@ -1425,6 +1434,11 @@ def _browser(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
         if nome == "pc_browser_clicca":
             navigatore.clicca(int(a.get("numero")), str(a.get("nome") or ""))
             return navigatore.leggi(), f"Cliccato «{_corto(a.get('nome'), 40)}» nel browser"
+        if nome == "pc_browser_muovi":
+            aperte = navigatore.muovi(str(a.get("mossa") or ""), int(a.get("numero") or 0))
+            return f"{aperte}\n\n{navigatore.leggi()}", "Mi sono mosso nel browser"
+        if nome == "pc_browser_guarda":
+            return av.PREFISSO_SCHERMO + navigatore.fotografia(), "Guardata la pagina"
         navigatore.scrivi(int(a.get("numero")), str(a.get("testo") or ""), a.get("invio") in (True, "true"))
         return navigatore.leggi(), "Ho scritto nel browser"
     except (navigatore.Errore, PCError, ValueError, TypeError) as e:

@@ -2640,7 +2640,7 @@ html[data-tema="aurora"] .login-box { border-radius: 26px; }
 .nav-avanzamento { height: 2px; flex: none; background: var(--bg-card); overflow: hidden; position: relative; }
 .nav-avanzamento.attivo::after { content: ""; position: absolute; inset: 0; width: 40%; background: var(--gradiente-accento, var(--accento)); animation: nav-corre 1s ease-in-out infinite; }
 @keyframes nav-corre { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
-.nav-vista { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #fff; }
+.nav-vista { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--bg); }
 .nav-vista[hidden], #pc-iframe[hidden] { display: none; }
 #nav-img { display: block; width: 100%; height: 100%; object-fit: fill; touch-action: none; user-select: none; cursor: default; }
 #nav-tastiera { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
@@ -2732,3 +2732,25 @@ html[data-tema="aurora"] .login-box { border-radius: 26px; }
   body.modo-code.pannello-code-aperto #btn-pannello-code { display: none; }
 }
 .spazio-testi strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* ---- Il browser vivo: pagina iniziale che si muove e puntatore di Jack ---- */
+#nav-tema.scuro { color: var(--accento); }
+.nav-inizio { overflow: hidden; gap: 20px; }
+.nav-inizio > * { position: relative; }
+.nav-inizio::before, .nav-inizio::after { content: ""; position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(91, 140, 255, 0.28), transparent); left: -18%; top: -10%; animation: nav-luce 14s ease-in-out infinite alternate; }
+.nav-inizio::after { background: radial-gradient(closest-side, rgba(196, 92, 245, 0.24), transparent); left: auto; right: -18%; top: auto; bottom: -14%; animation-duration: 19s; animation-direction: alternate-reverse; }
+@keyframes nav-luce { to { transform: translate(26%, 18%) scale(1.15); } }
+.nav-inizio .logo-jack-vivo { width: 104px; height: 104px; margin: 0; }
+body .nav-inizio .logo-jack-vivo .logo-jack-orbite, body .nav-inizio .logo-jack-vivo .logo-jack-nodi, body .nav-inizio .logo-jack-vivo .logo-jack-nodi circle { animation-play-state: running; }
+.nav-inizio-titolo { min-height: 34px; font-size: 22px; font-weight: 700; text-align: center; background: linear-gradient(100deg, #5b8cff, #c45cf5, #5b8cff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: nav-scorre 6s linear infinite; }
+.nav-inizio-titolo span::after { content: "|"; margin-left: 2px; color: #9b6dff; animation: nav-battito 1s steps(1) infinite; }
+@keyframes nav-scorre { to { background-position: -200% 0; } }
+@keyframes nav-battito { 50% { opacity: 0; } }
+.nav-jack { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; transition: transform 0.6s cubic-bezier(0.3, 0.8, 0.25, 1); }
+.nav-jack[hidden] { display: none; }
+.nav-jack svg { position: absolute; left: -4px; top: -3px; width: 26px; height: 26px; fill: #8b6dff; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.45)); }
+.nav-jack span { position: absolute; left: 16px; top: 20px; max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 4px 9px; border-radius: 999px; background: linear-gradient(135deg, #5b8cff, #a855f7); color: #fff; font-size: 12px; font-weight: 700; }
+.nav-jack.a-sinistra span { left: auto; right: -6px; }
+.nav-jack::after { content: ""; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #9b6dff; opacity: 0; }
+.nav-jack.preme::after { animation: nav-onda 0.6s ease-out 0.55s 2; }
+html[data-animazioni="off"] .nav-inizio::before, html[data-animazioni="off"] .nav-inizio::after, html[data-animazioni="off"] .nav-inizio-titolo { animation: none; }
+@media (prefers-reduced-motion: reduce) { .nav-inizio::before, .nav-inizio::after, .nav-inizio-titolo, .nav-jack { animation: none; transition: none; } }

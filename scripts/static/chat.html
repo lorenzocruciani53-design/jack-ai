@@ -254,6 +254,7 @@
         <button type="button" id="pc-indietro" class="nav-tasto" title="Indietro" aria-label="Indietro"><svg viewBox="0 0 24 24" class="icona"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
         <button type="button" id="nav-avanti" class="nav-tasto" title="Avanti" aria-label="Avanti"><svg viewBox="0 0 24 24" class="icona"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
         <button type="button" id="nav-ricarica" class="nav-tasto" title="Ricarica" aria-label="Ricarica"><svg viewBox="0 0 24 24" class="icona"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><polyline points="20 4 20 11 13 11"/></svg></button>
+        <button type="button" id="nav-tema" class="nav-tasto" title="Pagine scure" aria-label="Pagine scure"><svg viewBox="0 0 24 24" class="icona"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg></button>
         <div class="nav-campo">
           <span class="nav-segno" id="nav-segno" aria-hidden="true"></span>
           <input type="text" id="pc-url" placeholder="Cerca o scrivi un indirizzo" aria-label="Cerca o scrivi un indirizzo" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
@@ -268,9 +269,29 @@
         <img id="nav-img" alt="Pagina aperta nel browser del PC" draggable="false" />
         <input type="text" id="nav-tastiera" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Scrivi nella pagina" />
         <div class="nav-inizio" id="nav-inizio" hidden>
-          <svg class="nav-inizio-segno" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3"><ellipse cx="50" cy="50" rx="34" ry="13"/><ellipse cx="50" cy="50" rx="34" ry="13" transform="rotate(60 50 50)"/><ellipse cx="50" cy="50" rx="34" ry="13" transform="rotate(120 50 50)"/></g><circle cx="50" cy="50" r="6" fill="currentColor"/></svg>
+          <svg class="logo-jack logo-jack-grande logo-jack-vivo" viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <linearGradient id="logo-jack-grad-nav" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#4285F4"/>
+            <stop offset="55%" stop-color="#6C8CFF"/>
+            <stop offset="100%" stop-color="#9B6DFF"/>
+          </linearGradient>
+        </defs>
+        <g class="logo-jack-orbite">
+          <ellipse cx="50" cy="50" rx="34" ry="13" stroke="url(#logo-jack-grad-nav)" stroke-width="2.6" fill="none"/>
+          <ellipse cx="50" cy="50" rx="34" ry="13" transform="rotate(60 50 50)" stroke="url(#logo-jack-grad-nav)" stroke-width="2.6" fill="none"/>
+          <ellipse cx="50" cy="50" rx="34" ry="13" transform="rotate(120 50 50)" stroke="url(#logo-jack-grad-nav)" stroke-width="2.6" fill="none"/>
+        </g>
+        <g class="logo-jack-nodi" fill="url(#logo-jack-grad-nav)">
+          <circle cx="84" cy="50" r="4.5"/><circle cx="16" cy="50" r="4.5"/>
+          <circle cx="67" cy="21" r="4.5"/><circle cx="33" cy="79" r="4.5"/>
+          <circle cx="33" cy="21" r="4.5"/><circle cx="67" cy="79" r="4.5"/>
+        </g>
+      </svg>
+          <div class="nav-inizio-titolo" aria-hidden="true"><span id="nav-inizio-scritta"></span></div>
           <button type="button" id="nav-inizio-cerca"><svg viewBox="0 0 24 24" class="icona"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Cerca sul web o scrivi un indirizzo</span></button>
         </div>
+        <div class="nav-jack" id="nav-jack" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 3l16 7-7 2-3 7z"/></svg><span></span></div>
         <button type="button" id="nav-scrivi" class="nav-scrivi" aria-label="Apri la tastiera">⌨</button>
         <div class="diretta-azione" id="nav-azione" hidden><span class="pc-rotella" aria-hidden="true"></span><span></span></div>
       </div>

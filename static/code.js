@@ -289,9 +289,48 @@
     if (!si && !iframe.srcdoc) vaiSemplice(localStorage.getItem("jack_code_url") || "https://it.wikipedia.org", { storia: false });
   }
 
+  // Di sera le pagine si vedono scure come il resto di Jack; il tasto in alto le rimette chiare.
+  const temaNav = document.getElementById("nav-tema");
+  function pagineScure() {
+    const scelta = localStorage.getItem("jack_nav_scuro");
+    const si = scelta ? scelta === "1" : !getComputedStyle(document.documentElement).colorScheme.includes("light");
+    temaNav.classList.toggle("scuro", si);
+    temaNav.title = temaNav.ariaLabel = si ? "Pagine scure: tocca per vederle come sono" : "Rendi scure le pagine";
+    return si;
+  }
+  temaNav.addEventListener("click", () => {
+    localStorage.setItem("jack_nav_scuro", pagineScure() ? "0" : "1");
+    pagineScure();
+    foto.h = ""; // la prossima immagine va ridisegnata
+    svelto = Date.now() + 4000;
+    sveglia();
+  });
+
+  // Il puntatore di Jack: si vede dove sta cliccando e cosa sta facendo.
+  const manoJack = document.getElementById("nav-jack");
+  let ultimaMossa = 0;
+  let viaMano = 0;
+  function mostraJack(m) {
+    if (!m || m.t === ultimaMossa) return;
+    ultimaMossa = m.t;
+    const r = navImg.getBoundingClientRect(), v = vistaNav.getBoundingClientRect();
+    const x = r.left - v.left + (m.x / foto.w) * r.width, y = r.top - v.top + (m.y / foto.h_px) * r.height;
+    manoJack.hidden = false;
+    manoJack.querySelector("span").textContent = m.cosa;
+    manoJack.classList.toggle("a-sinistra", x > r.width - 170);
+    requestAnimationFrame(() => { manoJack.style.transform = `translate(${x}px, ${y}px)`; });
+    manoJack.classList.remove("preme");
+    void manoJack.offsetWidth; // fa ripartire il cerchio del clic
+    manoJack.classList.add("preme");
+    svelto = Date.now() + 5000;
+    clearTimeout(viaMano);
+    viaMano = setTimeout(() => { manoJack.hidden = true; }, 4500);
+  }
+
   async function avviaBrowser() {
     fermaBrowser();
     const mio = giroNav;
+    let guasti = 0; // un intoppo solo non basta per passare alla vista semplice
     if (!foto.h) { caricamento.hidden = false; caricamento.textContent = "Accendo il browser sul PC…"; }
     // Una richiesta alla volta: la prossima parte solo quando questa e' arrivata.
     while (mio === giroNav) {
@@ -300,11 +339,13 @@
       else {
         try {
           const zona = vero && !vistaNav.hidden ? vistaNav : pannello.querySelector('[data-vista="browser"]');
-          const d = await chiama({ azione: "guarda", w: Math.round(zona.clientWidth), h_px: Math.round(vistaNav.hidden ? zona.clientHeight - 90 : zona.clientHeight), impronta: foto.h, nitido: Math.min(window.devicePixelRatio || 1, TOCCO ? 1.6 : 2) });
+          const d = await chiama({ azione: "guarda", w: Math.round(zona.clientWidth), h_px: Math.round(vistaNav.hidden ? zona.clientHeight - 90 : zona.clientHeight), impronta: foto.h, scuro: pagineScure(), nitido: Math.min(window.devicePixelRatio || 1, TOCCO ? 1.6 : 2) });
           if (mio !== giroNav) return;
+          guasti = 0;
           const cambiata = d.attiva !== foto.attiva || d.url !== foto.url;
           foto = { ...foto, ...d };
           if (d.img) navImg.src = "data:image/jpeg;base64," + d.img;
+          mostraJack(d.mossa);
           if (Date.now() > svelto - 3200) caricaPagina(false);
           if (!vero) modoVero(true);
           vistaNav.hidden = false;
@@ -319,9 +360,13 @@
           disegnaInizio(d.url === "about:blank");
         } catch (e) {
           if (mio !== giroNav) return;
-          caricamento.hidden = true;
-          if (vero) modoVero(false, e.message);
-          pausa = 6000;
+          guasti += 1;
+          if (guasti < 3 && vero) pausa = 700;
+          else {
+            caricamento.hidden = true;
+            if (vero) modoVero(false, e.message);
+            pausa = 6000;
+          }
         }
       }
       await new Promise((ok) => { const t = setTimeout(ok, pausa); sveglia = () => { clearTimeout(t); ok(); }; });
@@ -474,7 +519,23 @@
     }, 180);
   }
   const inizio = document.getElementById("nav-inizio");
-  function disegnaInizio(si) { inizio.hidden = !si; }
+  const scrittaInizio = document.getElementById("nav-inizio-scritta");
+  const FRASI = ["Dove andiamo?", "Cerco io, o cerchi tu?", "Apriamo un sito insieme?", "Dimmi cosa ti serve.", "Guardiamo qualcosa di nuovo?"];
+  let frase = 0;
+  let battuta = 0;
+  // La frase si scrive da sola, resta un attimo, poi ne arriva un'altra. Gira solo quando si vede.
+  function scriviFrase(lettere = 0) {
+    const testo = FRASI[frase];
+    scrittaInizio.textContent = testo.slice(0, lettere);
+    if (lettere < testo.length) battuta = setTimeout(() => scriviFrase(lettere + 1), 45);
+    else battuta = setTimeout(() => { frase = (frase + 1) % FRASI.length; scriviFrase(1); }, 2800);
+  }
+  function disegnaInizio(si) {
+    if (inizio.hidden !== si) return;
+    inizio.hidden = !si;
+    clearTimeout(battuta);
+    if (si) scriviFrase(1);
+  }
   function vaiDa(testo) {
     suggerimenti.hidden = true;
     proposte = [];

@@ -712,6 +712,9 @@ L'app:
   E' un Chrome separato dal suo (non ha i suoi segnalibri ne' i suoi accessi). Tu lo usi con gli strumenti pc_browser_*
   e il pannello si apre da solo; le password le scrive l'utente. A PC spento resta una vista semplice senza accessi;
 - nei lavori di almeno tre passi mostri il piano con le spunte (strumento «piano»), sopra la risposta;
+- nel browser di Jack Code le pagine sono scure come Jack (il tasto con la luna le rimette chiare), e l'utente vede
+  un tuo puntatore dove clicchi o scrivi; sai anche scorrere, tornare indietro, usare le schede, scegliere dai menu
+  a tendina (pc_browser_scrivi) e guardare la pagina come immagine (pc_browser_guarda);
 - in Jack Code le sessioni si raggruppano in progetti («+» accanto a «Progetti»), ognuno col suo «+» e il posto
   sul PC facoltativo in cui lavori; le sessioni fuori dai progetti stanno tra le «Recenti». Sul computer, a menu
   chiuso, resta una colonna di icone (nuova sessione, progetti, nuovo progetto). Nella chat normale la chat nuova si apre

@@ -14,7 +14,7 @@ except n.Errore as e:
 PAGINA = """<!doctype html><meta charset=utf-8><title>Scuola di prova</title><body style="margin:0;font:18px sans-serif">
 <h1>Registro di prova</h1><form onsubmit="document.querySelector('#esito').textContent='Ciao '+nome.value;return false">
 <input id=nome placeholder="Nome"><input type=password placeholder="Password"><button>Entra</button></form><p id=esito></p>
-<a href="/voti">Vai ai voti</a><button onclick="alert('x')">Avviso</button>"""
+<select><option>Primo</option><option>Secondo trimestre</option></select><a href="/voti">Vai ai voti</a><button onclick="alert('x')">Avviso</button>"""
 class Sito(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         corpo = ("<meta charset=utf-8><title>Voti</title><p>Matematica 8" if self.path == "/voti" else PAGINA).encode()
@@ -74,4 +74,24 @@ n.comando({"azione": "chiudi", "scheda": seconda})
 ok(len(n.comando({"azione": "guarda"})["schede"]) == 1, "scheda chiusa")
 n.vai("http://127.0.0.1:8152/voti", attendi=True); n.comando({"azione": "indietro"}); time.sleep(0.8)
 ok("Registro di prova" in n.leggi(), "indietro")
+# come Jack: menu a tendina, scorrere e tornare, puntatore visibile, pagine scure
+n.vai("http://127.0.0.1:8152/", attendi=True)
+testo = n.leggi()
+scelta = int(next(r for r in testo.splitlines() if "campo «" in r and "Nome" not in r and "Password" not in r).split(".")[0])
+n.scrivi(scelta, "secondo", False)
+ok(n._con("", lambda _, c: n._valuta(c, "document.querySelector('select').value")) == "Secondo trimestre", "sceglie dal menu a tendina")
+ok(n.comando({"azione": "guarda"})["mossa"]["cosa"] == "Scrivo", "il pannello sa dove Jack ha le mani")
+ok("Scheda 2" in n.muovi("nuova_scheda") and "Scheda 2" not in n.muovi("chiudi_scheda"), "apre e chiude schede")
+n.vai("http://127.0.0.1:8152/voti", attendi=True); n.muovi("indietro")
+ok("Registro di prova" in n.leggi(), "Jack torna indietro")
+try:
+    n.muovi("invio"); ok(False, "invio")
+except n.Errore:
+    ok(True, "niente Invio di nascosto")
+ok(base64.b64decode(__import__("json").loads(n.fotografia())["immagine"])[:2] == b"\xff\xd8", "Jack guarda la pagina")
+scuro = lambda: n._con("", lambda _, c: n._valuta(c, "matchMedia('(prefers-color-scheme: dark)').matches"))
+n.comando({"azione": "guarda", "scuro": True})
+ok(scuro() is True, "i siti vedono il tema scuro")
+n.comando({"azione": "guarda", "scuro": False})
+ok(scuro() is False, "e tornano chiari")
 n.spegni(); srv.shutdown()

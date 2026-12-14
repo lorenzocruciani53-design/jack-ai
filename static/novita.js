@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "browser-vivo", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Il browser si muove", testo: "In Jack Code le pagine ora sono scure come Jack (la luna nella barra le rimette chiare), la nuova scheda è animata e quando Jack clicca vedi il suo puntatore. Sa anche scorrere, tornare indietro, usare le schede e i menu a tendina." },
     { id: "barra-icone", dove: "#btn-fissa-sidebar", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Menu chiuso: le icone", testo: "In Jack Code sul computer, chiudendo il menu resta una colonna di icone: nuova sessione, i tuoi progetti (toccane uno per le sue sessioni) e «nuovo progetto». A menu aperto i progetti sono righe pulite col «+»." },
     { id: "cartelle-code", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
