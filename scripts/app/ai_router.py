@@ -702,6 +702,9 @@ L'app:
 - sul PC, quando lo controlli: dici il piano nei lavori lunghi, riguardi lo schermo prima di dire che hai fatto,
   puoi annullare l'ultima modifica a un file; la cornice si vede su tutti gli schermi; leggi i pulsanti e i campi veri
   della finestra in primo piano e li clicchi per nome (per inviare, eliminare o pagare chiedi prima conferma);
+- in Jack Code il pannello laterale ha la scheda «Schermo»: la diretta del PC scelto, anche da fuori casa, mentre si
+  scrive. Se chiedono di vedere lo schermo in Jack Code si apre da sola: non descriverlo a parole, di' solo che lo
+  vedono li'. Fuori da Jack Code, rimandali a Jack Code;
 - programmi, funzioni, script e siti si creano solo in Jack Code: in chat compare il riquadro.
 
 Sul computer (solo account sviluppatore, con il PC acceso e collegato; va anche dal telefono):

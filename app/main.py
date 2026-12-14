@@ -26,7 +26,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from . import copia
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
-    dispositivi, due_passaggi, preferenze, promemoria, push, schermo_remoto, storage, telefono, users,
+    dispositivi, due_passaggi, preferenze, promemoria, push, schermo_live, schermo_remoto, storage, telefono, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1539,6 +1539,29 @@ async def api_push_annulla(request: Request):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
     push.annulla_sottoscrizione(endpoint)
     return {"ok": True}
+
+
+@app.get("/api/pc/diretta")
+async def api_pc_diretta(request: Request, pc_nome: str = "", h: str = ""):
+    """Un fotogramma dello schermo del PC per il pannello di Jack Code (mai salvato)."""
+    user = _require_user(request)
+    if not user or auth.get_current_role(request) != "sviluppatore":
+        return JSONResponse({"error": "La diretta è riservata agli account sviluppatore."}, status_code=403)
+    try:
+        if not (await asyncio.to_thread(preferenze.ottieni, user))["controllo_pc"]:
+            raise ValueError("Il controllo del PC è spento (Impostazioni → Dispositivi).")
+        if _pc_disponibile(request, user)[0]:  # la finestra di Jack su questo stesso PC
+            impronta, dati = await asyncio.to_thread(schermo_live.cattura, h)
+        else:
+            impronta, dati = await collegamento_pc.fotogramma(user, pc_nome, h)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    except Exception:  # noqa: BLE001 - schermo bloccato o non catturabile
+        return JSONResponse({"error": "Non riesco a vedere lo schermo adesso."}, status_code=503)
+    intestazioni = {"Cache-Control": "no-store", "X-Impronta": impronta}
+    if not dati:
+        return Response(status_code=204, headers=intestazioni)
+    return Response(content=dati, media_type="image/jpeg", headers=intestazioni)
 
 
 @app.get("/api/pc/stato")

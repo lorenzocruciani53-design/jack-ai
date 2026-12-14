@@ -36,7 +36,84 @@
 
   document.querySelector(".benvenuto-testo").textContent = "Cosa programmiamo oggi?";
 
+  // --- Schermo in diretta ---------------------------------------------------------------
+  const img = document.getElementById("diretta-img");
+  const statoDiretta = document.getElementById("diretta-stato");
+  const sceltaPc = document.getElementById("diretta-pc");
+  let diretta = 0; // il giro in corso: cambiarlo ferma quello vecchio
+  let impronta = "";
+
+  async function elencoPc() {
+    try {
+      const s = await (await fetch("/api/pc/stato")).json();
+      const accesi = (s.remoto?.computer || []).filter((c) => c.acceso).map((c) => c.nome);
+      const prima = sceltaPc.value;
+      sceltaPc.replaceChildren(...accesi.map((n) => new Option(n, n)));
+      if (accesi.includes(prima)) sceltaPc.value = prima;
+      sceltaPc.hidden = accesi.length < 2;
+    } catch { /* lo dira' il primo fotogramma */ }
+  }
+
+  function fermaDiretta() {
+    diretta += 1;
+    document.body.classList.remove("diretta-aperta");
+  }
+
+  async function avviaDiretta() {
+    fermaDiretta();
+    const mia = diretta;
+    document.body.classList.add("diretta-aperta");
+    impronta = "";
+    statoDiretta.textContent = "Mi collego…";
+    await elencoPc();
+    // Un fotogramma alla volta: il prossimo si chiede solo quando questo e' arrivato.
+    while (mia === diretta) {
+      let pausa = 450;
+      if (document.hidden) pausa = 1000;
+      else {
+        try {
+          const q = new URLSearchParams({ pc_nome: sceltaPc.value || "", h: impronta });
+          const r = await fetch("/api/pc/diretta?" + q);
+          if (mia !== diretta) return;
+          if (r.status === 200) {
+            const dati = await r.blob();
+            const vecchio = img.src;
+            img.src = URL.createObjectURL(dati);
+            if (vecchio.startsWith("blob:")) URL.revokeObjectURL(vecchio);
+            img.hidden = false;
+          }
+          if (r.ok) {
+            impronta = r.headers.get("X-Impronta") || "";
+            statoDiretta.textContent = `● In diretta${sceltaPc.value ? " · " + sceltaPc.value : ""}`;
+          } else {
+            statoDiretta.textContent = (await r.json().catch(() => ({}))).error || "Schermo non disponibile.";
+            img.hidden = true;
+            impronta = "";
+            pausa = 4000;
+            elencoPc();
+          }
+        } catch {
+          statoDiretta.textContent = "Senza rete: riprovo…";
+          pausa = 3000;
+        }
+      }
+      await new Promise((ok) => setTimeout(ok, pausa));
+    }
+  }
+  sceltaPc.addEventListener("change", () => { impronta = ""; img.hidden = true; });
+  document.getElementById("diretta-grande").addEventListener("click", () => document.body.classList.toggle("diretta-grande"));
+  // «Mostrami lo schermo»: il pannello si apre da solo, mentre Jack risponde.
+  document.addEventListener("submit", (e) => {
+    const casella = e.target.querySelector?.("#input-messaggio");
+    if (casella && /(mostra|fammi vedere|visualizza|apri|guardare|vedere)[^.?!]{0,25}schermo/i.test(casella.value)) {
+      apri(true);
+      mostra("schermo");
+    }
+  }, true);
+
   function mostra(nome) {
+    if (nome === "schermo") avviaDiretta();
+    else fermaDiretta();
     for (const v of viste) v.hidden = v.dataset.vista !== nome;
     for (const b of tab.children) b.classList.toggle("attivo", b.dataset.val === nome);
     localStorage.setItem("jack_code_tab", nome);
@@ -52,6 +129,7 @@
     document.body.classList.toggle("pannello-code-aperto", si);
     localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     clearInterval(timer);
+    if (!si) fermaDiretta();
     if (si) {
       mostra(schedaScelta());
       timer = setInterval(() => {

@@ -25,7 +25,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, preferenze, storage, users
+from . import config, preferenze, schermo_live, storage, users
 
 # ------------------------------------------------------------------ lato server
 
@@ -168,13 +168,14 @@ async def gestisci_agente(ws, utente: str, nome_pc: str) -> None:
                 f.set_result(("ERRORE: il PC si è scollegato.", "PC scollegato"))
 
 
-async def _esegui_su(agente: dict, nome: str, argomenti: dict, cartelle_scelte: list | None) -> tuple[str, str]:
+async def _esegui_su(agente: dict, nome: str, argomenti: dict, cartelle_scelte: list | None,
+                     attesa: float = ATTESA_MASSIMA) -> tuple[str, str]:
     id_ = secrets.token_hex(8)
     futuro = asyncio.get_running_loop().create_future()
     agente["attese"][id_] = futuro
     try:
         await agente["ws"].send_text(json.dumps({"id": id_, "nome": nome, "argomenti": argomenti, "cartelle": cartelle_scelte or []}))
-        return await asyncio.wait_for(futuro, ATTESA_MASSIMA)
+        return await asyncio.wait_for(futuro, attesa)
     except asyncio.TimeoutError:
         agente["attese"].pop(id_, None)
         return "ERRORE: il PC non ha risposto in tempo.", "Il PC non ha risposto"
@@ -208,6 +209,26 @@ async def esegui(utente: str, nome: str, argomenti: dict, cartelle_scelte: list 
                 "Su quale computer?")
     testo, riga = await _esegui_su(elenco[scelto], nome, argomenti, cartelle_scelte)
     return testo, (f"{scelto}: {riga}" if len(elenco) > 1 else riga)
+
+
+async def fotogramma(utente: str, quale: str, precedente: str) -> tuple[str, bytes]:
+    """La diretta dello schermo di un PC collegato: (impronta, jpeg). Solleva ValueError se non si puo'."""
+    accesi = _AGENTI.get(utente) or {}
+    nomi = nomi_pc(utente)
+    elenco = {nomi.get(h, h): a for h, a in accesi.items()}
+    scelto = next((a for n, a in elenco.items() if _chiave(n) == _chiave(quale)), None)
+    if not scelto and not quale and len(elenco) == 1:
+        scelto = next(iter(elenco.values()))
+    if not scelto:
+        raise ValueError(f"{quale} non è acceso." if quale and elenco else "Nessun PC collegato e acceso.")
+    testo, _ = await _esegui_su(scelto, "_fotogramma", {"h": precedente}, None, attesa=15)
+    try:
+        dati = json.loads(testo)
+        return str(dati["h"]), base64.b64decode(dati["img"])
+    except (ValueError, KeyError, TypeError):
+        if "spento" in testo or "schermo" in testo:
+            raise ValueError(testo.removeprefix("ERRORE: ")) from None
+        raise ValueError("Quel PC non manda ancora la diretta: riapri Jack su quel computer per aggiornarlo.") from None
 
 
 # ------------------------------------------------------------------ lato PC
@@ -361,6 +382,8 @@ def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[s
     utente = (config_agente() or {}).get("utente")
     if utente and not preferenze.ottieni(utente)["controllo_pc"]:
         return ("ERRORE: su questo PC il controllo e' spento (Impostazioni → Dispositivi).", "Controllo del PC spento")
+    if nome == "_fotogramma":  # la diretta in Jack Code, non e' uno strumento di Jack
+        return schermo_live.per_il_server(str(argomenti.get("h") or ""))
     cartelle = pc.cartelle_effettive(cartelle_scelte)
     motivo = pc.pre_controllo(nome, argomenti, cartelle)
     if motivo:
@@ -434,15 +457,35 @@ async def agente() -> None:
                     await ws.close()
 
                 occupato = False
+                dirette: set = set()
+
+                async def rispondi(msg):
+                    testo, riga = await asyncio.to_thread(_esegui_locale, msg.get("nome", ""), msg.get("argomenti") or {}, msg.get("cartelle") or [])
+                    await ws.send(json.dumps({"id": msg.get("id"), "testo": testo[:3_000_000], "riga": riga}))
+
+                coda: asyncio.Queue = asyncio.Queue()  # i comandi, uno alla volta e in ordine
+
+                async def esecutore():
+                    nonlocal occupato
+                    while True:
+                        msg = await coda.get()
+                        occupato = True
+                        await rispondi(msg)
+                        occupato = not coda.empty()
+
+                lavoratore = asyncio.create_task(esecutore())
                 guardia = asyncio.create_task(controlla_config())
                 try:
                     async for grezzo in ws:
                         msg = json.loads(grezzo)
-                        occupato = True
-                        testo, riga = await asyncio.to_thread(_esegui_locale, msg.get("nome", ""), msg.get("argomenti") or {}, msg.get("cartelle") or [])
-                        await ws.send(json.dumps({"id": msg.get("id"), "testo": testo[:3_000_000], "riga": riga}))
-                        occupato = False
+                        if msg.get("nome") == "_fotogramma":  # a parte: la diretta va anche mentre Jack lavora
+                            compito = asyncio.create_task(rispondi(msg))
+                            dirette.add(compito)
+                            compito.add_done_callback(dirette.discard)
+                            continue
+                        coda.put_nowait(msg)  # chi riceve non si ferma mai, cosi' la diretta passa
                 finally:
+                    lavoratore.cancel()
                     guardia.cancel()
         except Exception as exc:  # rete assente, server che dorme, codice non piu' valido...
             testo = str(exc)

@@ -2370,3 +2370,23 @@ form.in-dettatura { display: none !important; }
 
 /* Chiave e codici di riserva dei due passaggi: si devono poter copiare. */
 .imp-chiave { font-family: ui-monospace, Consolas, monospace; font-size: 1.05em; letter-spacing: 0.04em; user-select: all; word-break: break-word; }
+
+/* Schermo del PC in diretta, nel pannello di Jack Code. */
+.diretta-barra { display: flex; align-items: center; gap: 8px; font-size: 0.85em; }
+.diretta-barra #diretta-stato { flex: 1; min-width: 0; }
+#diretta-img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--bordo); }
+#diretta-img[hidden] { display: none; }
+@media (min-width: 901px) {
+  body.diretta-aperta.diretta-grande .pannello-code { width: 62vw; }
+  body.diretta-aperta.diretta-grande.pannello-code-aperto .area-principale { margin-right: 62vw; }
+}
+/* Sul telefono la diretta sta sopra e la chat sotto, cosi si scrive guardando. */
+@media (max-width: 900px) {
+  body.diretta-aperta .pannello-code { height: 42dvh; bottom: auto; border-bottom: 1px solid var(--bordo); }
+  body.diretta-aperta .pannello-code .pc-vista { padding: 6px 8px; gap: 6px; }
+  body.diretta-aperta .pannello-code .pc-nota { display: none; }
+  body.diretta-aperta .pannello-code #diretta-img { flex: 1; min-height: 0; object-fit: contain; }
+  body.diretta-aperta.diretta-grande .pannello-code { height: 62dvh; }
+  body.diretta-aperta .area-principale { padding-top: 42dvh; box-sizing: border-box; }
+  body.diretta-aperta.diretta-grande .area-principale { padding-top: 62dvh; }
+}

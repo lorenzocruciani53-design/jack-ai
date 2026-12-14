@@ -214,10 +214,19 @@
 
   <aside id="pannello-code" class="pannello-code" hidden aria-label="Pannello di Jack Code">
     <div class="pc-testa">
-      <div class="segmenti pc-tab"><button type="button" data-val="pc">Collega</button><button type="button" data-val="browser">Browser</button><button type="button" data-val="attivita">Attività</button></div>
+      <div class="segmenti pc-tab"><button type="button" data-val="pc">Collega</button><button type="button" data-val="schermo">Schermo</button><button type="button" data-val="browser">Browser</button><button type="button" data-val="attivita">Attività</button></div>
       <button type="button" class="icona-azione" id="pc-chiudi" aria-label="Chiudi il pannello"><svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <section class="pc-vista" data-vista="pc"></section>
+    <section class="pc-vista" data-vista="schermo" hidden>
+      <div class="diretta-barra">
+        <select id="diretta-pc" aria-label="Quale computer" hidden></select>
+        <span id="diretta-stato" aria-live="polite">Mi collego…</span>
+        <button type="button" class="pc-btn" id="diretta-grande" title="Ingrandisci" aria-label="Ingrandisci lo schermo">⤢</button>
+      </div>
+      <img id="diretta-img" alt="Schermo del computer in diretta" hidden />
+      <p class="pc-nota">Scrivi in chat cosa fare: lo vedi succedere qui. L'immagine non viene salvata.</p>
+    </section>
     <section class="pc-vista" data-vista="browser" hidden>
       <form class="pc-barra-url"><button type="button" id="pc-indietro" class="pc-btn" title="Indietro" aria-label="Indietro">←</button><input type="text" id="pc-url" placeholder="Indirizzo o ricerca" autocomplete="off" enterkeyhint="go" /><button type="submit" class="pc-btn">Vai</button><a id="pc-url-esterno" class="pc-btn" target="_blank" rel="noopener noreferrer" title="Apri il sito vero in una nuova scheda">↗</a></form>
       <div class="pc-caricamento" id="pc-caricamento" hidden></div>
