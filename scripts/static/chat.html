@@ -50,13 +50,13 @@
     <div class="sidebar-nav">
       <button type="button" id="btn-nuova-chat" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Nuova chat</span></button>
       <button type="button" id="btn-cerca" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Cerca</span><kbd>Ctrl K</kbd></button>
-      <button type="button" id="btn-progetti" class="voce-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" class="icona"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>Progetti</span><span class="freccia-gruppo"><svg viewBox="0 0 24 24" class="icona"><polyline points="9 18 15 12 9 6"/></svg></span></button>
+      <button type="button" id="btn-progetti" class="voce-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><circle cx="17.25" cy="17.25" r="3.75"/></svg><span>Progetti</span><span class="freccia-gruppo"><svg viewBox="0 0 24 24" class="icona"><polyline points="9 18 15 12 9 6"/></svg></span></button>
       <div id="gruppo-progetti" class="gruppo-progetti" hidden>
         <div id="elenco-progetti"></div>
         <button type="button" id="btn-nuovo-progetto" class="voce-sidebar voce-piccola"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Nuovo progetto</span></button>
       </div>
-      <a href="/code" id="btn-jack-code" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg><span>Jack Code</span></a>
-      <a href="/chat" id="btn-torna-chat" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Torna alla chat</span></a>
+      <a href="/code" id="btn-jack-code" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="16" rx="4.5"/><path d="M7.5 9.5l3 2.5-3 2.5M13 15h3.5"/></svg><span>Jack Code</span></a>
+      <a href="/chat" id="btn-torna-chat" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><path d="M20 12H5"/><path d="M11 5.5L4.5 12l6.5 6.5"/></svg><span>Torna alla chat</span></a>
       <button type="button" id="btn-bloccati" class="voce-sidebar" hidden><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Chat e progetti bloccati</span></button>
     </div>
     <div id="sidebar-protetta" class="sidebar-protetta" hidden>
@@ -142,7 +142,9 @@
       <div class="header-azioni">
         <button type="button" id="badge-pc" class="badge-pc" hidden><svg viewBox="0 0 24 24" class="icona-pc" aria-hidden="true"><rect class="pc-vetro" x="4" y="4.5" width="16" height="11.5" rx="2.6"/><path d="M2 19.5h20"/><path class="pc-freccia" d="M9.8 7.3l5.6 3.2-2.5.6-1.3 2.3z"/></svg><span class="badge-pc-nome"></span><span class="badge-pc-punto"></span></button>
         <button type="button" id="btn-pannello-code" class="icona-azione solo-code" title="Browser e attività" aria-label="Apri il pannello laterale">
-          <svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="14" y1="4" x2="14" y2="20"/></svg>
+          <svg viewBox="0 0 24 24" class="icona">
+          <circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>
+        </svg>
         </button>
         <button type="button" id="btn-nuova-chat-header" class="icona-azione" title="Nuova chat">
           <svg viewBox="0 0 24 24" class="icona"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -261,7 +263,6 @@
           <button type="button" id="nav-svuota" class="nav-svuota" aria-label="Cancella" hidden>✕</button>
           <div id="nav-suggerimenti" class="nav-suggerimenti" role="listbox" hidden></div>
         </div>
-        <a id="pc-url-esterno" class="nav-tasto" target="_blank" rel="noopener noreferrer" title="Apri sul tuo dispositivo" aria-label="Apri sul tuo dispositivo"><svg viewBox="0 0 24 24" class="icona"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
       </form>
       <div class="nav-avanzamento" id="nav-avanzamento" aria-hidden="true"></div>
       <div class="pc-caricamento" id="pc-caricamento" hidden></div>

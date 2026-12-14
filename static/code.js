@@ -12,7 +12,6 @@
   const vistaPc = pannello.querySelector('[data-vista="pc"]');
   const iframe = document.getElementById("pc-iframe");
   const urlEl = document.getElementById("pc-url");
-  const esterno = document.getElementById("pc-url-esterno");
   let timer = null;
   let serveCollegare = false;
   let vista = "browser"; // browser | schermo | pc
@@ -353,7 +352,6 @@
           if (cambiata || !elencoSchede.children.length) {
             if (document.activeElement !== urlEl) urlEl.value = d.url === "about:blank" ? "" : d.url;
             mostraSegno(d.url);
-            esterno.href = /^https?:/.test(d.url) ? d.url : "#";
             if (cambiata) ricorda(d.url, d.titolo);
           }
           disegnaSchede();
@@ -465,7 +463,6 @@
   document.getElementById("nav-inizio-cerca").addEventListener("click", () => urlEl.focus());
 
   // --- Barra degli indirizzi: ultime ricerche e proposte mentre scrivi ---------------------
-  const NOTI = [["Classeviva", "web.spaggiari.eu"]]; // il nome non somiglia all'indirizzo
   const recenti = () => { try { return JSON.parse(localStorage.getItem("jack_nav_recenti")) || []; } catch { return []; } };
   function ricorda(url, titolo) {
     if (!/^https?:/.test(url || "")) return;
@@ -491,7 +488,7 @@
     const testo = urlEl.value.trim();
     const q = /^https?:/.test(testo) && testo === foto.url ? "" : testo.toLowerCase(); // appena toccata: le ultime
     const visti = new Set();
-    const siti = [...recenti(), ...(q ? NOTI : [])]
+    const siti = recenti()
       .filter(([n, u]) => (!q || n.toLowerCase().includes(q) || u.toLowerCase().includes(q)) && !visti.has(u) && visti.add(u))
       .slice(0, q ? 3 : 6);
     const voci = [];
@@ -667,7 +664,6 @@
     const ricerca = url.startsWith("cerca:") ? url.slice(6) : "";
     const esternoUrl = ricerca ? "https://duckduckgo.com/?q=" + encodeURIComponent(ricerca) : url;
     urlEl.value = ricerca || url;
-    esterno.href = esternoUrl;
     caricamento.hidden = false;
     caricamento.textContent = "Carico la pagina…";
     try {
@@ -680,7 +676,6 @@
         cronologia.push(localStorage.getItem("jack_code_url"));
       }
       urlEl.value = d.url || ricerca;
-      esterno.href = d.url || esternoUrl;
       localStorage.setItem("jack_code_url", dove);
       iframe.srcdoc = d.html;
       caricamento.hidden = true;

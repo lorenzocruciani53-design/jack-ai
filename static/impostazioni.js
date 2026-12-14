@@ -390,7 +390,7 @@
         h("div", { class: "imp-riga imp-riga-campi" },
           ui.campo({ etichetta: "Nome completo", valore: d.nome_completo, segnaposto: "Facoltativo", max: 80,
             salva: async (v) => { const ok = await preferenze.salva({ nome_completo: v }); if (ok) aggiornaTesta(); return ok; } }),
-          ui.campo({ etichetta: "Come vuoi che Jack ti chiami", valore: d.nome_preferito, segnaposto: "Es. Lollo", max: 40,
+          ui.campo({ etichetta: "Come vuoi che Jack ti chiami", valore: d.nome_preferito, segnaposto: "Facoltativo", max: 40,
             salva: async (v) => { const ok = await preferenze.salva({ nome_preferito: v }); if (ok) aggiornaTesta(); return ok; } })),
         h("div", { class: "imp-riga" }, rifai)));
       aggiornaTesta();

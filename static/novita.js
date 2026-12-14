@@ -14,16 +14,18 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "icone-nuove", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Icone nuove", testo: "Nuove icone per progetti, nuova sessione, Jack Code e pannello del browser. Ho tolto il tasto che non serviva e gli esempi dentro le caselle." },
     { id: "browser-vivo", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Il browser si muove", testo: "In Jack Code le pagine ora sono scure come Jack (la luna nella barra le rimette chiare), la nuova scheda è animata e quando Jack clicca vedi il suo puntatore. Sa anche scorrere, tornare indietro, usare le schede e i menu a tendina." },
     { id: "barra-icone", dove: "#btn-fissa-sidebar", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Menu chiuso: le icone", testo: "In Jack Code sul computer, chiudendo il menu resta una colonna di icone: nuova sessione, i tuoi progetti (toccane uno per le sue sessioni) e «nuovo progetto». A menu aperto i progetti sono righe pulite col «+»." },
     { id: "cartelle-code", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Progetti e «+»", testo: "In Jack Code le sessioni si dividono in progetti (es. «sito G7»), ognuno col suo colore, il suo «+» e, se vuoi, il posto sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
+      titolo: "Progetti e «+»", testo: "In Jack Code le sessioni si dividono in progetti, ognuno col suo colore, il suo «+» e, se vuoi, il posto sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
     { id: "browser-rifatto", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Il browser, rifatto", testo: "In Jack Code: schede con la X, il «+» subito accanto e il tasto «PC» per vedere lo schermo. Barra con ricerche recenti e proposte, pagine più nitide." },
     { id: "browser-vero", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Un browser vero in Jack Code", testo: "Il pannello laterale ora è un browser a schede sul tuo PC: cerchi, entri nei siti (gli accessi restano) e Jack usa le stesse schede. Prova «apri Classeviva»: la password la scrivi tu. Lo schermo del PC è nel tasto «PC»." },
+      titolo: "Un browser vero in Jack Code", testo: "Il pannello laterale ora è un browser a schede sul tuo PC: cerchi, entri nei siti (gli accessi restano) e Jack usa le stesse schede. Le password le scrivi tu. Lo schermo del PC è nel tasto «PC»." },
     { id: "piano-spunte", dove: "#form-invio", titolo: "Il piano con le spunte",
       testo: "Nei lavori sul PC o di codice più lunghi vedi in chat l'elenco dei passi, che si spuntano man mano." },
     { id: "cursore-condiviso", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,

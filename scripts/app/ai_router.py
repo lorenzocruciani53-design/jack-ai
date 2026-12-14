@@ -809,7 +809,7 @@ def _prompt_sviluppatore(username: str) -> str:
         "l'esecuzione verrà comunque sottoposta a una riconferma della password dello sviluppatore\n"
         "tramite un modulo dedicato, quindi non chiedere tu stesso la password in chat. Dopo aver\n"
         "richiamato lo strumento, se non hai già scritto nulla, scrivi una breve riga che riassume\n"
-        "cosa stai per fare (es. \"Creo l'account 'mario' con limite 40 messaggi/giorno, confermalo\n"
+        "cosa stai per fare (es. \"Creo l'account con il limite di 40 messaggi al giorno, confermalo\n"
         "con la tua password.\")."
     )
     if chi_scrive:

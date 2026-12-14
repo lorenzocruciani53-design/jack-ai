@@ -64,10 +64,11 @@ function svg(contenuto) {
   return `<svg viewBox="0 0 24 24" class="icona">${contenuto}</svg>`;
 }
 const IC = {
-  nuovaCartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>'),
+  nuovoProgetto: svg('<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><path d="M17.25 13.5v7.5M13.5 17.25H21"/>'),
+  nuovaSessione: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   pin: svg('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>'),
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
-  cartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
+  progetto: svg('<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><circle cx="17.25" cy="17.25" r="3.75"/>'),
   freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
   piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
   altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
@@ -537,7 +538,7 @@ function disegnaBarraIcone(perProgetto, tinte, qui) {
       const r = e.currentTarget.getBoundingClientRect();
       mostraMenu(r.right + 10, r.top, [
         { testo: `Nuova sessione in ${p.name}`, icona: IC.piu, azione: () => nuovaConversazione(p.id) },
-        ...(perProgetto.get(p.id) || []).slice(0, 12).map((c) => ({ testo: titoloConv(c), icona: IC.testo, azione: () => apriDaElenco(c) })),
+        ...(perProgetto.get(p.id) || []).slice(0, 12).map((c) => ({ testo: titoloConv(c), azione: () => apriDaElenco(c) })),
       ]);
     });
     b.textContent = siglaProgetto(p.name);
@@ -550,10 +551,10 @@ function disegnaBarraIcone(perProgetto, tinte, qui) {
   linea.className = "bi-linea";
   barraIcone.replaceChildren(
     tasto("", "Apri il menu", document.getElementById("btn-fissa-sidebar").innerHTML, () => apriSidebar()),
-    tasto("bi-nuova", "Nuova sessione", IC.piu, () => nuovaConversazione(null, true)),
+    tasto("bi-nuova", "Nuova sessione", IC.nuovaSessione, () => nuovaConversazione(null, true)),
     linea,
     ...progettiNodi,
-    tasto("bi-crea", "Nuovo progetto", IC.nuovaCartella, () => creaProgetto()),
+    tasto("bi-crea", "Nuovo progetto", IC.nuovoProgetto, () => creaProgetto()),
   );
 }
 
@@ -809,7 +810,7 @@ function nodoProgetto(p, chat) {
   freccia.innerHTML = IC.freccia;
   const cart = document.createElement("span");
   cart.className = "icona-cartella";
-  cart.innerHTML = IC.cartella;
+  cart.innerHTML = IC.progetto;
   const nome = document.createElement("span");
   nome.className = "titolo-conv";
   nome.textContent = nomeProgetto(p);
@@ -963,7 +964,7 @@ function menuSposta(conv, x, y) {
     .filter((p) => !p.nascosto && p.id !== conv.project_id)
     .map((p) => ({
       testo: p.name,
-      icona: IC.cartella,
+      icona: IC.progetto,
       azione: async () => {
         progettiAperti.add(p.id);
         salvaProgettiAperti();
@@ -1061,8 +1062,8 @@ btnNuovoProgetto.addEventListener("click", creaProgetto);
 if (MODO_CODE) { // la stessa finestrella, con le parole delle cartelle
   const riquadro = document.getElementById("overlay-progetto");
   riquadro.querySelector("p").textContent = "Tiene insieme le sessioni di un lavoro. Se indichi dove sta sul PC, Jack lavora lì dentro.";
-  Object.assign(document.getElementById("progetto-nome"), { placeholder: "Nome, es. sito G7", maxLength: 45 });
-  Object.assign(document.getElementById("progetto-istruzioni"), { placeholder: "Dove sta sul PC (facoltativo), es. C:\\Users\\Utente\\Desktop\\sito-g7", rows: 2 });
+  Object.assign(document.getElementById("progetto-nome"), { placeholder: "Nome del progetto", maxLength: 45 });
+  Object.assign(document.getElementById("progetto-istruzioni"), { placeholder: "Dove sta sul PC (facoltativo)", rows: 2 });
 }
 
 async function modificaProgetto(p) {
