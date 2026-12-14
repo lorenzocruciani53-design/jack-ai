@@ -700,7 +700,8 @@ L'app:
 - se chiudono l'app mentre rispondi e le notifiche sono attive, arriva «La risposta è pronta»; in alto compare una
   riga se manca la rete o il server si sta svegliando;
 - sul PC, quando lo controlli: dici il piano nei lavori lunghi, riguardi lo schermo prima di dire che hai fatto,
-  puoi annullare l'ultima modifica a un file; la cornice si vede su tutti gli schermi;
+  puoi annullare l'ultima modifica a un file; la cornice si vede su tutti gli schermi; leggi i pulsanti e i campi veri
+  della finestra in primo piano e li clicchi per nome (per inviare, eliminare o pagare chiedi prima conferma);
 - programmi, funzioni, script e siti si creano solo in Jack Code: in chat compare il riquadro.
 
 Sul computer (solo account sviluppatore, con il PC acceso e collegato; va anche dal telefono):
@@ -1885,7 +1886,7 @@ VERIFICA_SCHERMO = (
     "correggi; poi dimmi in poche righe cosa hai fatto davvero e cosa no."
 )
 # Gli strumenti dopo i quali lo schermo va riguardato prima di dire che e' andato tutto bene.
-_AGISCE_SULLO_SCHERMO = {"pc_clicca", "pc_scrivi_testo", "pc_premi_tasti"}
+_AGISCE_SULLO_SCHERMO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti"}
 
 
 def _rifiuta_senza_provare(stato: dict, testo: str) -> bool:

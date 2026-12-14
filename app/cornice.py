@@ -30,7 +30,8 @@ FERMO_PER = 60  # secondi in cui, dopo «Ferma», Jack non puo' fare niente
 SENZA_AZIONI = 90  # la cornice se ne va da sola
 # Strumenti che muovono qualcosa sullo schermo: con questi compare la cornice.
 SI_VEDE = {"pc_guarda_schermo", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri",
-           "pc_apri_url", "pc_avvia_programma", "pc_apri_percorso"}
+           "pc_apri_url", "pc_avvia_programma", "pc_apri_percorso",
+           "pc_elementi", "pc_clicca_elemento"}
 
 
 def _leggi_passi() -> list:
@@ -133,7 +134,9 @@ def frase(nome: str, a: dict) -> str:
     if nome == "pc_avvia_programma":
         return f"Apro {corto('nome') or corto('programma') or 'un programma'}"
     percorso = str(a.get("percorso") or "").rstrip("\\/").replace("\\", "/").rsplit("/", 1)[-1][:40]
-    fisse = {"pc_guarda_schermo": "Guardo lo schermo", "pc_clicca": "Clicco", "pc_apri_percorso": "Apro",
+    if nome == "pc_clicca_elemento" and a.get("nome"):
+        return f"Clicco {str(a['nome'])[:40]}"
+    fisse = {"pc_guarda_schermo": "Guardo lo schermo", "pc_clicca": "Clicco", "pc_elementi": "Leggo i pulsanti", "pc_apri_percorso": "Apro",
              "pc_leggi_file": "Leggo", "pc_elenca_cartella": "Guardo nella cartella", "pc_cerca_file": "Cerco un file",
              "pc_scrivi_file": "Scrivo il file", "pc_annulla_modifica": "Annullo la modifica", "pc_modifica_file": "Modifico", "pc_esegui_comando": "Eseguo un comando",
              "pc_esegui_codice": "Eseguo del codice"}

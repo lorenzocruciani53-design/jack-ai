@@ -18,6 +18,8 @@
       titolo: "Il cursore è anche tuo", testo: "Mentre Jack usa il PC muovi pure il mouse: lui si ferma, aspetta 2 secondi e riprende. Se hai chiuso o abbassato la finestra, la riapre. Accanto al cursore e in alto a destra leggi cosa sta facendo." },
     { id: "pc-controlla", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Controlla il suo lavoro", testo: "Sul PC ora dice il piano, riguarda lo schermo prima di dire che ha fatto e sa annullare una modifica a un file. La cornice si vede su tutti gli schermi." },
+    { id: "pulsanti-veri", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Clicca senza sbagliare mira", testo: "Sul PC ora Jack legge i nomi veri di pulsanti e campi invece di indovinarli dalla foto dello schermo. Per inviare o eliminare ti chiede prima." },
     { id: "file-e-orari", dove: "#input-messaggio",
       titolo: "PowerPoint e lavori a orario", testo: "Prova: «fammi un PowerPoint sul mare» oppure «ogni mattina alle 8 preparami le notizie». Lo trovi pronto." },
     { id: "due-passaggi", dove: '[data-sezione="profilo"]', apri: apriSezione("profilo"), chiudi: chiudiImpostazioni,

@@ -48,11 +48,11 @@ CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "
 STRUMENTI_RISCHIOSI = {
     "pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice",
     "pc_esegui_comando", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scrivi_celle_excel", "pc_annulla_modifica",
-    "pc_gestisci_file", "pc_alimentazione",
+    "pc_gestisci_file", "pc_alimentazione", "pc_clicca_elemento",
 }
 STRUMENTI_SOLO_LETTURA = {
     "pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice",
-    "pc_guarda_schermo", "pc_scorri",
+    "pc_guarda_schermo", "pc_scorri", "pc_elementi",
 }
 TUTTO_IL_PC = "*"
 MODI_CONFERMA = ("rischiose", "sempre", "mai")
@@ -94,11 +94,16 @@ def azione_delicata(strumento: str, a: dict) -> bool:
         return bool(_CODICE_DELICATO.search(str(a.get("codice", ""))))
     if strumento == "pc_scrivi_testo":
         return bool(a.get("invio"))  # Invio puo' spedire un messaggio o un ordine
+    if strumento == "pc_clicca_elemento":  # qui il nome del pulsante si sa: certi si chiedono prima
+        return bool(_PULSANTE_DELICATO.search(str(a.get("nome", ""))))
     if strumento == "pc_premi_tasti":
         return bool(re.search(r"canc|delete|del\b|invio|enter|return", str(a.get("tasti", "")), re.I))
     return False
 
 
+_PULSANTE_DELICATO = re.compile(
+    r"\b(invia|send|spedisci|pubblica|publish|post|elimina|cancella|delete|remove|rimuovi|svuota|paga|pay|compra|acquista|"
+    r"buy|ordina|conferma|confirm|trasferisci|disinstalla|formatta|esci|log ?out|disconnetti)", re.I)
 _TOCCA_SEGRETI = re.compile(r"\.env\b|\.ssh\b|id_rsa|id_ed25519|jack_minipc|\.pem\b|\.kdbx\b", re.I)
 
 
@@ -965,6 +970,14 @@ TOOLS_PC = [
        {"x": {"type": "number"}, "y": {"type": "number"},
         "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
         "doppio": {"type": "boolean", "description": "doppio clic"}}, ["x", "y"]),
+    _f("pc_elementi",
+       "Elenca i pulsanti, i campi, le voci e i link VERI della finestra in primo piano, numerati. Per cliccare e' meglio "
+       "di pc_guarda_schermo: piu' veloce e senza sbagliare la mira. Se non trova quello che cerchi, guarda lo schermo.",
+       {"cerca": {"type": "string", "description": "solo quelli con queste parole nel nome (opzionale)"}}, []),
+    _f("pc_clicca_elemento", "Clicca un comando dell'ultimo pc_elementi, indicando numero E nome come nell'elenco.",
+       {"numero": {"type": "integer"}, "nome": {"type": "string", "description": "il nome esatto; \"\" se senza nome"},
+        "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
+        "doppio": {"type": "boolean"}}, ["numero", "nome"]),
     _f("pc_scrivi_testo", "Scrive del testo con la tastiera dove si trova il cursore (prima clicca nel campo giusto).",
        {"testo": {"type": "string"}, "invio": {"type": "boolean", "description": "premi Invio alla fine"}}, ["testo"]),
     _f("pc_premi_tasti", "Preme un tasto o una combinazione: 'invio', 'esc', 'tab', 'ctrl+s', 'alt+tab', 'win+r', 'ctrl+shift+t'...",
@@ -1003,6 +1016,8 @@ Quando scrivi del codice Python e ha senso verificarlo (non per una riga banale)
 davvero: leggi l'output e l'eventuale errore, correggi il codice e rilancialo finché non funziona, proprio come
 farebbe un programmatore che testa il proprio script, prima di consegnare la risposta finale. Non fermarti al primo
 errore se puoi capirlo e risolverlo da solo.
+Per cliccare nei programmi e nelle pagine usa prima pc_elementi e poi pc_clicca_elemento; pc_guarda_schermo serve per
+capire cosa si vede, per controllare il risultato e quando l'elenco non ha quello che cerchi.
 Hai anche: il terminale (pc_esegui_comando: git, pip, npm, server, test...), lo schermo (pc_guarda_schermo poi
 pc_clicca / pc_scrivi_testo / pc_premi_tasti / pc_scorri, per usare i programmi come farebbe una persona: guarda
 sempre lo schermo prima di cliccare e dopo per controllare) e i documenti Word/Excel/PDF (pc_leggi_file,
@@ -1134,6 +1149,10 @@ def _descrivi_azione(nome: str, a: dict) -> str:
         return f"Eseguire {cosa} per {perche}" if perche else f"Eseguire {cosa} sul computer"
     if nome == "pc_clicca":
         return "Fare un clic con il mouse sullo schermo"
+    if nome == "pc_clicca_elemento":
+        return f"Cliccare «{_corto(a.get('nome'), 60) or 'un campo senza nome'}»"
+    if nome == "pc_elementi":
+        return "Leggere i pulsanti della finestra"
     if nome == "pc_scrivi_testo":
         return f"Scrivere con la tastiera «{_corto(a.get('testo'), 120)}»{' e premere Invio' if a.get('invio') else ''}"
     if nome == "pc_premi_tasti":
@@ -1170,6 +1189,8 @@ def dettagli_azione(nome: str, a: dict) -> str:
         return str(a.get("percorso") or "")
     if nome == "pc_gestisci_file":
         return f"{a.get('percorso')}" + (f"\n→ {a.get('destinazione')}" if a.get("destinazione") else "")
+    if nome == "pc_clicca_elemento":
+        return f"Comando «{a.get('nome') or 'senza nome'}» nella finestra in primo piano"
     if nome == "pc_clicca":
         return f"Punto ({a.get('x')}, {a.get('y')}), tasto {a.get('tasto') or 'sinistro'}{', doppio' if a.get('doppio') else ''}"
     return ""
@@ -1313,6 +1334,11 @@ def _esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return ripristina(str(a.get("percorso") or ""), cartelle)
         if nome == "pc_clicca":
             return av.clicca(a.get("x"), a.get("y"), str(a.get("tasto") or "sinistro"), bool(a.get("doppio")))
+        if nome == "pc_elementi":
+            return av.guarda_elementi(str(a.get("cerca") or ""))
+        if nome == "pc_clicca_elemento":
+            return av.clicca_elemento(a.get("numero"), str(a.get("nome") or ""), str(a.get("tasto") or "sinistro"),
+                                      a.get("doppio") in (True, "true"))
         if nome == "pc_scrivi_testo":
             return av.scrivi_testo(str(a.get("testo", "")), bool(a.get("invio")))
         if nome == "pc_premi_tasti":

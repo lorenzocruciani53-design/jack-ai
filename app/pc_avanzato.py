@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 LARGHEZZA_SCREENSHOT = 1280
-from . import mano
+from . import elementi, mano
 
 PREFISSO_SCHERMO = "IMMAGINE_SCHERMO:"
 MAX_OUTPUT = 12000
@@ -117,6 +117,30 @@ def clicca(x, y, tasto: str = "sinistro", doppio: bool = False) -> tuple[str, st
     time.sleep(0.5)
     tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")
     return f"{tipo} fatto in ({x}, {y}). Se serve controllare il risultato, guarda di nuovo lo schermo.", f"{tipo} sullo schermo"
+
+
+def clicca_elemento(numero, nome: str, tasto: str = "sinistro", doppio: bool = False) -> tuple[str, str]:
+    """Clic su un comando scelto per nome dall'elenco di pc_elementi (vedi elementi.py)."""
+    pg = _pyautogui()
+    mano.prima_di_agire()
+    try:
+        e = elementi.elemento(numero, nome)
+    except elementi.Errore as exc:
+        raise Errore(str(exc)) from exc
+    bottone = "right" if str(tasto).lower().startswith(("d", "r")) else "left"
+    mano.muovi(e["x"], e["y"], 0.35)
+    pg.click(e["x"], e["y"], clicks=2 if doppio else 1, interval=0.12, button=bottone)
+    mano.mio()
+    time.sleep(0.4)
+    detto = (e["n"] or "campo senza nome")[:50]
+    return f"Cliccato «{detto}». Se serve controllare il risultato, guarda lo schermo.", f"Clic su «{detto}»"
+
+
+def guarda_elementi(cerca: str = "") -> tuple[str, str]:
+    try:
+        return elementi.leggi(cerca)
+    except elementi.Errore as exc:
+        raise Errore(str(exc)) from exc
 
 
 def _negli_appunti(testo: str) -> None:
