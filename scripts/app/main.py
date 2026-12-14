@@ -2293,7 +2293,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         modalita_code = _e_code(pr)
         istruzioni_progetto = "" if modalita_code else ((pr or {}).get("instructions", "") or "")
         if modalita_code and pr.get("name") != NOME_PROGETTO_CODE:
-            istruzioni_progetto = f"Questa sessione di Jack Code è nel gruppo «{pr['name'].split('/', 1)[1]}»."
+            istruzioni_progetto = f"Questa sessione di Jack Code è nel progetto «{pr['name'].split('/', 1)[1]}»."
             if pr.get("instructions"):
                 istruzioni_progetto += (f" La cartella di lavoro sul PC è {pr['instructions']}: lavora lì dentro "
                                         "(percorsi, comandi e file nuovi) se l'utente non dice altro.")

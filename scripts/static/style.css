@@ -2350,11 +2350,15 @@ form.in-dettatura { display: none !important; }
 .imp-pallino.acceso { background: #3ecf8e; opacity: 1; }
 
 /* Computer collegato: un piccolo monitor col nome dentro. */
-.badge-pc { display: inline-flex; background: none; border: 0; padding: 4px 2px 7px; cursor: pointer; color: inherit; align-self: center; }
+.icona-pc { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icona-pc .pc-vetro { fill: currentColor; fill-opacity: 0.16; }
+.icona-pc .pc-freccia { fill: currentColor; stroke-width: 1; }
+.badge-pc { display: inline-flex; align-items: center; align-self: center; gap: 7px; height: 34px; padding: 0 12px 0 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accento) 35%, transparent); background: color-mix(in srgb, var(--accento) 12%, transparent); color: var(--testo); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background 0.15s, transform 0.12s; }
 .badge-pc[hidden] { display: none; }
-.badge-pc-schermo { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border: 1.6px solid currentColor; border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 1; opacity: 0.85; white-space: nowrap; }
-.badge-pc-schermo::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 14px; height: 4px; transform: translateX(-50%); border-bottom: 1.6px solid currentColor; background: linear-gradient(currentColor, currentColor) center top / 1.6px 100% no-repeat; }
-.badge-pc-punto { width: 6px; height: 6px; border-radius: 50%; background: #34c77b; }
+.badge-pc:hover { background: color-mix(in srgb, var(--accento) 24%, transparent); }
+.badge-pc:active { transform: scale(0.95); }
+.badge-pc .icona-pc { color: var(--accento); }
+.badge-pc-punto { width: 7px; height: 7px; border-radius: 50%; background: #34c77b; box-shadow: 0 0 0 3px rgba(52, 199, 123, 0.22); }
 .badge-pc-nome { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
 
 /* Telefono: ogni comando si tocca bene (almeno 40px). */
@@ -2683,3 +2687,40 @@ html[data-tema="aurora"] .login-box { border-radius: 26px; }
   .sezione-con-piu .btn-piu, .voce-progetto .azioni-conversazione .btn-piu { width: 36px; height: 36px; }
 }
 .progetto.in-uso > .voce-progetto { background: color-mix(in srgb, var(--accento) 14%, transparent); }
+
+/* ---- Jack Code: i progetti come schede colorate ---- */
+.spazio { margin: 0 2px 8px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--testo) 8%, transparent); background: color-mix(in srgb, var(--testo) 4%, transparent); transition: border-color 0.18s, background 0.18s; }
+.spazio:hover { border-color: color-mix(in srgb, var(--t1) 45%, transparent); }
+.spazio.in-uso { border-color: color-mix(in srgb, var(--t1) 65%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--t1) 16%, transparent), color-mix(in srgb, var(--t2) 6%, transparent)); }
+.spazio-testa { display: flex; align-items: center; gap: 10px; padding: 9px 8px 9px 9px; cursor: pointer; border-radius: 16px; -webkit-touch-callout: none; touch-action: manipulation; }
+.spazio-sigla { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; font-weight: 800; letter-spacing: 0.02em; color: #fff; background: linear-gradient(135deg, var(--t1), var(--t2)); box-shadow: 0 6px 14px color-mix(in srgb, var(--t1) 35%, transparent); transition: transform 0.18s; }
+.spazio-testa:hover .spazio-sigla { transform: rotate(-6deg) scale(1.05); }
+.spazio-testi { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.spazio-testi strong { font-size: 13.5px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.spazio-testi small { font-size: 11.5px; color: var(--muto); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.spazio-testa button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 9px; background: none; color: var(--muto); cursor: pointer; transition: background 0.15s, color 0.15s, opacity 0.15s; }
+.spazio-testa button .icona { width: 15px; height: 15px; }
+.spazio-testa .spazio-altro { display: none; width: 24px; }
+.spazio-testa:hover .spazio-altro, .spazio-testa:focus-within .spazio-altro { display: grid; }
+.spazio-testa .spazio-piu { background: color-mix(in srgb, var(--t1) 18%, transparent); color: var(--testo); }
+.spazio-testa .spazio-piu:hover { background: linear-gradient(135deg, var(--t1), var(--t2)); color: #fff; }
+.spazio-sessioni { margin: 0 8px 8px 25px; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--t1) 55%, transparent); animation: nav-entra 0.16s ease-out; }
+.spazio-inizia, .spazio-nuovo { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 1.5px dashed color-mix(in srgb, var(--testo) 18%, transparent); border-radius: 12px; background: none; color: var(--muto); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.spazio-inizia { padding: 7px; }
+.spazio-nuovo { width: calc(100% - 4px); margin: 0 2px; padding: 11px; border-radius: 16px; }
+.spazio-inizia:hover, .spazio-nuovo:hover { border-color: var(--accento); color: var(--testo); background: color-mix(in srgb, var(--accento) 10%, transparent); }
+.spazio-inizia .icona, .spazio-nuovo .icona { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  .spazio-testa .spazio-altro { display: grid; opacity: 0.7; width: 32px; }
+  .spazio-testa button { width: 36px; height: 36px; }
+  .spazio-sigla { width: 38px; height: 38px; }
+}
+/* In Jack Code sul computer, col menu aperto, la testata era nascosta: con lei sparivano il
+   computerino e il tasto per riaprire il pannello. Restano, da soli, in alto a destra. */
+@media (min-width: 761px) {
+  body.modo-code .area-principale { position: relative; }
+  body.modo-code .sidebar:not(.chiusa) ~ .area-principale header { display: flex; position: absolute; top: 0; right: 0; z-index: 20; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; border: none; }
+  body.modo-code .sidebar:not(.chiusa) ~ .area-principale header > :not(.header-azioni) { display: none; }
+  body.modo-code.pannello-code-aperto #btn-pannello-code { display: none; }
+}
+.spazio-testi strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

@@ -14,8 +14,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "progetti-schede", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Progetti a schede", testo: "In Jack Code ogni progetto ha la sua scheda colorata col «+»; il resto sta in «Generale». Nuova anche l'icona del PC: toccala per vederne lo schermo o le impostazioni." },
     { id: "cartelle-code", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Cartelle e «+»", testo: "In Jack Code le sessioni si dividono in cartelle (es. «sito G7»), ognuna col suo «+» e, se vuoi, il percorso sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
+      titolo: "Progetti e «+»", testo: "In Jack Code le sessioni si dividono in progetti (es. «sito G7»), ognuno col suo colore, il suo «+» e, se vuoi, il posto sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
     { id: "browser-rifatto", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Il browser, rifatto", testo: "In Jack Code: schede con la X, il «+» subito accanto e il tasto «PC» per vedere lo schermo. Barra con ricerche recenti e proposte, pagine più nitide." },
     { id: "browser-vero", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
