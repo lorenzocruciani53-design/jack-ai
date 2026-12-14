@@ -101,18 +101,19 @@ _PUBBLICITA = re.compile(r"bing\.com/(aclick|aclk)|duckduckgo\.com/y\.js|googlea
 def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
     Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
-    grezzi: list = []
-    for _ in range(2):  # i motori ogni tanto falliscono per un attimo: un secondo tentativo
+    buoni: dict[str, dict] = {}
+    for tentativo in range(3):  # i motori ogni tanto falliscono o danno solo annunci: si riprova
         try:
             grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results))
         except Exception:
             grezzi = []
-        if grezzi:
+        for r in grezzi:
+            url = r.get("href") or ""
+            if url.startswith(("http://", "https://")) and not _PUBBLICITA.search(url):
+                buoni.setdefault(url, {"titolo": r.get("title") or url, "url": url, "testo": r.get("body") or ""})
+        if len(buoni) >= min(4, max_results):
             break
-    return [
-        {"titolo": r.get("title") or r.get("href"), "url": r.get("href"), "testo": r.get("body") or ""}
-        for r in grezzi if (r.get("href") or "").startswith(("http://", "https://")) and not _PUBBLICITA.search(r["href"])
-    ]
+    return list(buoni.values())[:max_results]
 
 
 def pagina_risultati(query: str, risultati: list[dict]) -> str:
