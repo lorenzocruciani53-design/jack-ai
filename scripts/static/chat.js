@@ -1960,6 +1960,7 @@ function senzaPuntini(t) {
 function aggiungiPassoPensiero(rigaCaricamento, testo) {
   const passi = rigaCaricamento.querySelector(".pensiero-passi");
   const testa = rigaCaricamento.querySelector(".pensiero-testo");
+  window.dispatchEvent(new CustomEvent("jack-passo", { detail: testo })); // la diretta in Jack Code lo mostra
   if (!passi || !testa) return;
   const nuovo = senzaPuntini(testo);
   const attuale = testa.dataset.passo;

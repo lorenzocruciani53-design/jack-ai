@@ -39,23 +39,48 @@
   // --- Schermo in diretta ---------------------------------------------------------------
   const img = document.getElementById("diretta-img");
   const statoDiretta = document.getElementById("diretta-stato");
-  const sceltaPc = document.getElementById("diretta-pc");
+  const live = document.getElementById("diretta-live");
+  const monitor = document.getElementById("diretta-monitor");
+  const vetro = document.getElementById("diretta-vetro");
+  const attesa = document.getElementById("diretta-attesa");
+  const azione = document.getElementById("diretta-azione");
+  const elencoSchermi = document.getElementById("diretta-pcs");
   let diretta = 0; // il giro in corso: cambiarlo ferma quello vecchio
   let impronta = "";
+  let pcScelto = "";
+
+  function segnaPc() {
+    for (const b of elencoSchermi.children) b.setAttribute("aria-checked", String(b.textContent === pcScelto));
+  }
+  function scollegato(testo) {
+    live.classList.remove("acceso");
+    statoDiretta.textContent = "";
+    img.hidden = true;
+    attesa.hidden = false;
+    attesa.lastElementChild.textContent = testo;
+    impronta = "";
+  }
 
   async function elencoPc() {
     try {
       const s = await (await fetch("/api/pc/stato")).json();
       const accesi = (s.remoto?.computer || []).filter((c) => c.acceso).map((c) => c.nome);
-      const prima = sceltaPc.value;
-      sceltaPc.replaceChildren(...accesi.map((n) => new Option(n, n)));
-      if (accesi.includes(prima)) sceltaPc.value = prima;
-      sceltaPc.hidden = accesi.length < 2;
+      if (!accesi.includes(pcScelto)) pcScelto = accesi[0] || "";
+      elencoSchermi.replaceChildren(...accesi.map((n) => {
+        const b = el("button", "", n);
+        b.type = "button";
+        b.setAttribute("role", "radio");
+        b.onclick = () => { if (n === pcScelto) return; pcScelto = n; segnaPc(); togliZoom(); scollegato(`Passo a ${n}…`); };
+        return b;
+      }));
+      elencoSchermi.hidden = accesi.length < 2;
+      segnaPc();
     } catch { /* lo dira' il primo fotogramma */ }
   }
 
   function fermaDiretta() {
     diretta += 1;
+    togliZoom();
     document.body.classList.remove("diretta-aperta");
   }
 
@@ -63,45 +88,79 @@
     fermaDiretta();
     const mia = diretta;
     document.body.classList.add("diretta-aperta");
-    impronta = "";
-    statoDiretta.textContent = "Mi collego…";
+    scollegato("Cerco il tuo PC…");
     await elencoPc();
     // Un fotogramma alla volta: il prossimo si chiede solo quando questo e' arrivato.
     while (mia === diretta) {
-      let pausa = 450;
+      let pausa = monitor.classList.contains("lavora") ? 250 : 500; // piu' fluida mentre Jack agisce
       if (document.hidden) pausa = 1000;
       else {
         try {
-          const q = new URLSearchParams({ pc_nome: sceltaPc.value || "", h: impronta });
-          const r = await fetch("/api/pc/diretta?" + q);
+          const chiesto = pcScelto;
+          const r = await fetch("/api/pc/diretta?" + new URLSearchParams({ pc_nome: chiesto, h: impronta }));
           if (mia !== diretta) return;
+          if (chiesto !== pcScelto) continue; // nel frattempo ha cambiato computer
           if (r.status === 200) {
             const dati = await r.blob();
             const vecchio = img.src;
             img.src = URL.createObjectURL(dati);
             if (vecchio.startsWith("blob:")) URL.revokeObjectURL(vecchio);
             img.hidden = false;
+            attesa.hidden = true;
           }
           if (r.ok) {
             impronta = r.headers.get("X-Impronta") || "";
-            statoDiretta.textContent = `● In diretta${sceltaPc.value ? " · " + sceltaPc.value : ""}`;
+            live.classList.add("acceso");
+            statoDiretta.textContent = pcScelto || "Questo PC";
           } else {
-            statoDiretta.textContent = (await r.json().catch(() => ({}))).error || "Schermo non disponibile.";
-            img.hidden = true;
-            impronta = "";
+            scollegato((await r.json().catch(() => ({}))).error || "Schermo non disponibile.");
             pausa = 4000;
             elencoPc();
           }
         } catch {
-          statoDiretta.textContent = "Senza rete: riprovo…";
+          scollegato("Senza rete: riprovo…");
           pausa = 3000;
         }
       }
       await new Promise((ok) => setTimeout(ok, pausa));
     }
   }
-  sceltaPc.addEventListener("change", () => { impronta = ""; img.hidden = true; });
+
+  // Cosa sta facendo Jack, scritto sopra lo schermo mentre lo fa; la cornice si anima.
+  window.addEventListener("jack-passo", (e) => {
+    monitor.classList.add("lavora");
+    azione.hidden = false;
+    azione.lastElementChild.textContent = String(e.detail || "").replace(/…$/, "");
+    azione.style.animation = "none";
+    void azione.offsetWidth; // riparte l'entrata a ogni passo
+    azione.style.animation = "";
+  });
+  window.addEventListener("jack-invio-finito", () => { monitor.classList.remove("lavora"); azione.hidden = true; });
+
+  // Tocco sullo schermo: ingrandisce quel punto, un altro tocco torna intero.
+  function togliZoom() { vetro.classList.remove("zoom"); img.style.transform = ""; }
+  img.addEventListener("click", (e) => {
+    if (vetro.classList.contains("zoom")) return togliZoom();
+    const r = img.getBoundingClientRect();
+    img.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`;
+    img.style.transform = "scale(2.4)";
+    vetro.classList.add("zoom");
+  });
   document.getElementById("diretta-grande").addEventListener("click", () => document.body.classList.toggle("diretta-grande"));
+  document.getElementById("diretta-intero").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (monitor.requestFullscreen) monitor.requestFullscreen().catch(() => {});
+    else document.body.classList.toggle("diretta-grande");
+  });
+  // Le idee pronte riempiono la casella: si inviano solo se lo decide chi scrive.
+  document.getElementById("diretta-idee").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    const casella = document.getElementById("input-messaggio");
+    if (!b || !casella) return;
+    casella.value = (pcScelto && !elencoSchermi.hidden ? `Su ${pcScelto}: ` : "") + b.textContent;
+    casella.dispatchEvent(new Event("input", { bubbles: true }));
+    casella.focus();
+  });
   // «Mostrami lo schermo»: il pannello si apre da solo, mentre Jack risponde.
   document.addEventListener("submit", (e) => {
     const casella = e.target.querySelector?.("#input-messaggio");

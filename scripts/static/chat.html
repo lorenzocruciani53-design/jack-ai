@@ -220,12 +220,25 @@
     <section class="pc-vista" data-vista="pc"></section>
     <section class="pc-vista" data-vista="schermo" hidden>
       <div class="diretta-barra">
-        <select id="diretta-pc" aria-label="Quale computer" hidden></select>
+        <span class="diretta-live" id="diretta-live"><i></i><b>LIVE</b></span>
         <span id="diretta-stato" aria-live="polite">Mi collego…</span>
-        <button type="button" class="pc-btn" id="diretta-grande" title="Ingrandisci" aria-label="Ingrandisci lo schermo">⤢</button>
+        <button type="button" class="diretta-tasto" id="diretta-intero" title="Schermo intero" aria-label="Schermo intero"><svg viewBox="0 0 24 24" class="icona"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+        <button type="button" class="diretta-tasto" id="diretta-grande" title="Ingrandisci il pannello" aria-label="Ingrandisci il pannello">⤢</button>
       </div>
-      <img id="diretta-img" alt="Schermo del computer in diretta" hidden />
-      <p class="pc-nota">Scrivi in chat cosa fare: lo vedi succedere qui. L'immagine non viene salvata.</p>
+      <div class="diretta-pcs" id="diretta-pcs" role="radiogroup" aria-label="Quale computer" hidden></div>
+      <div class="diretta-monitor" id="diretta-monitor">
+        <div class="diretta-vetro" id="diretta-vetro">
+          <img id="diretta-img" alt="Schermo del computer in diretta" hidden />
+          <div class="diretta-attesa" id="diretta-attesa"><span class="diretta-radar" aria-hidden="true"></span><span>Cerco il tuo PC…</span></div>
+          <div class="diretta-azione" id="diretta-azione" hidden><span class="pc-rotella" aria-hidden="true"></span><span></span></div>
+        </div>
+      </div>
+      <div class="diretta-idee" id="diretta-idee">
+        <button type="button">Cosa c'è aperto?</button>
+        <button type="button">Apri il browser</button>
+        <button type="button">Chiudi la finestra davanti</button>
+      </div>
+      <p class="pc-nota">Tocca lo schermo per ingrandire un punto. L'immagine non viene salvata.</p>
     </section>
     <section class="pc-vista" data-vista="browser" hidden>
       <form class="pc-barra-url"><button type="button" id="pc-indietro" class="pc-btn" title="Indietro" aria-label="Indietro">←</button><input type="text" id="pc-url" placeholder="Indirizzo o ricerca" autocomplete="off" enterkeyhint="go" /><button type="submit" class="pc-btn">Vai</button><a id="pc-url-esterno" class="pc-btn" target="_blank" rel="noopener noreferrer" title="Apri il sito vero in una nuova scheda">↗</a></form>
