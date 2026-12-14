@@ -102,9 +102,9 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
     Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
     buoni: dict[str, dict] = {}
-    for tentativo in range(3):  # i motori ogni tanto falliscono o danno solo annunci: si riprova
+    for motore in ("auto", "yahoo", "auto"):  # ogni tanto uno fallisce o da' solo annunci: si passa a un altro
         try:
-            grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results))
+            grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results, backend=motore, region="it-it"))
         except Exception:
             grezzi = []
         for r in grezzi:
@@ -127,7 +127,7 @@ def pagina_risultati(query: str, risultati: list[dict]) -> str:
         return (f'<li><a class="t" href="{escape(r["url"])}"><small><b>{escape(sito[:1].upper())}</b>{escape(sito)}</small>'
                 f'{escape(r["titolo"])}</a><p>{escape(r["testo"])}</p></li>')
 
-    voci = "".join(map(voce, risultati)) or "<li><p>Nessun risultato: prova con altre parole.</p></li>"
+    voci = "".join(map(voce, risultati)) or "<li><p>I motori di ricerca non hanno risposto: premi Invio per riprovare.</p></li>"
     return (
         "<!DOCTYPE html><html lang=it><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'><meta name=color-scheme content='light dark'>"
