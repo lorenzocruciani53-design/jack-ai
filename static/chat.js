@@ -2732,8 +2732,33 @@ async function leggiFlussoSse(r, suEvento) {
 
 // --- Azioni di Jack sul PC: riquadro "Consenti / Non ora" ---
 
+// Se stai guardando altro (Jack sta usando il PC), la richiesta si fa sentire: suono, notifica e titolo che batte.
+function chiamaConsenso(info) {
+  navigator.vibrate?.([120, 80, 120]);
+  try {
+    const audio = new (window.AudioContext || window.webkitAudioContext)();
+    [660, 880].forEach((nota, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = nota;
+      g.gain.setValueAtTime(0.12, audio.currentTime + i * 0.18);
+      g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + i * 0.18 + 0.16);
+      o.connect(g).connect(audio.destination);
+      o.start(audio.currentTime + i * 0.18);
+      o.stop(audio.currentTime + i * 0.18 + 0.17);
+    });
+    setTimeout(() => audio.close(), 800);
+  } catch { /* senza suono resta il riquadro */ }
+  if (document.hasFocus() && !document.hidden) return;
+  window.JackAvvisi?.mostra("Jack aspetta il tuo «Consenti»", info.descrizione || "");
+  const titolo = document.title;
+  let acceso = false;
+  const battito = setInterval(() => { acceso = !acceso; document.title = acceso ? "● Serve il tuo Consenti" : titolo; }, 900);
+  window.addEventListener("focus", () => { clearInterval(battito); document.title = titolo; }, { once: true });
+}
+
 function mostraConfermaPc(info) {
   window.dispatchEvent(new Event("jack-conferma"));
+  chiamaConsenso(info);
   const riga = document.createElement("div");
   riga.className = "riga jack riga-pc";
   const card = document.createElement("div");

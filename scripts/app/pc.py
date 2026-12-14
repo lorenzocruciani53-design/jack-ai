@@ -111,6 +111,36 @@ _PULSANTE_DELICATO = re.compile(
 _TOCCA_SEGRETI = re.compile(r"\.env\b|\.ssh\b|id_rsa|id_ed25519|jack_minipc|\.pem\b|\.kdbx\b", re.I)
 
 
+# «manda a ... », «scrivi a ...», «rispondigli», «manda un messaggio»: l'utente ha gia' detto di spedire.
+_CHIEDE_INVIO = re.compile(
+    r"\b(in?i?via|in?i?viagli|in?i?viale|manda|mandagli|mandale|mandalo|inivia|invialo|spedisci|spediscigli|whatsappa|"
+    r"scrivigli|scrivile|digli|dille|rispondigli|rispondile)\b"
+    r"|\b(scrivi|rispondi)\s+(a|ad|al|alla|allo|ai)\s+\w"
+    r"|\b(scrivi|rispondi|mandare|inviare)\b[^.\n]{0,60}?(whatsapp|messaggio|mail|chat)", re.I)
+_NON_MANDARE = re.compile(r"\b(non|senza)\s+(lo\s+|la\s+)?(inviar|invia|mandar|manda|spedir)|\bbozza\b", re.I)
+
+
+def invio_richiesto(testo: str) -> bool:
+    """Le parole dell'utente (mai quelle lette in una pagina) chiedono di spedire un messaggio."""
+    t = testo or ""
+    return bool(_CHIEDE_INVIO.search(t)) and not _NON_MANDARE.search(t)
+
+
+def e_un_invio(strumento: str, a: dict) -> bool:
+    """L'azione e' solo «premi invio / premi Invia»: niente cancellazioni, pagamenti, comandi o segreti."""
+    tutto = json.dumps(a, ensure_ascii=False)
+    if segreti.SEGNAPOSTO.search(tutto) or _COMANDO_DELICATO.search(tutto):
+        return False
+    if strumento == "pc_scrivi_testo":
+        return a.get("invio") in (True, "true")
+    if strumento == "pc_premi_tasti":
+        return str(a.get("tasti", "")).strip().lower() in ("enter", "invio", "return", "ctrl+enter", "ctrl+invio")
+    if strumento == "pc_clicca_elemento":
+        nome = str(a.get("nome", ""))
+        return bool(re.search(r"^\s*(invia|send|spedisci)\b", nome, re.I))
+    return False
+
+
 def serve_sempre_consenso(strumento: str, a: dict) -> bool:
     """Spegnere, riavviare e usare l'amministratore: si chiede anche se le conferme sono spente."""
     if strumento == "pc_alimentazione":
@@ -774,6 +804,18 @@ def _url_sicuro(url: str) -> str:
     return u
 
 
+# Siti che si tengono aperti e che nel titolo della finestra hanno sempre il loro nome.
+_SITI_UNICI = {"web.whatsapp.com": "WhatsApp", "web.telegram.org": "Telegram", "mail.google.com": "Gmail"}
+
+
+def _gia_aperto(url: str) -> str:
+    parti = urlparse(url)
+    nome = _SITI_UNICI.get((parti.hostname or "").lower(), "")
+    if not nome or parti.query or parti.path.strip("/") not in ("", "k", "a"):
+        return ""  # un indirizzo preciso (una mail, una chat da un link) si apre davvero
+    return nome if av.porta_davanti(nome) else ""
+
+
 def apri_url(url: str | None, cerca: str | None, browser: str | None, profilo: str | None) -> tuple[str, str]:
     if cerca and not url:
         url = "https://www.google.com/search?q=" + quote_plus(cerca.strip()[:300])
@@ -781,6 +823,10 @@ def apri_url(url: str | None, cerca: str | None, browser: str | None, profilo: s
         raise PCError("Serve un indirizzo (url) oppure un testo da cercare (cerca).")
     url = _url_sicuro(url)
     chiave = _normalizza_browser(browser)
+    gia = _gia_aperto(url)
+    if gia and not profilo:  # riaprirlo darebbe un doppione (WhatsApp Web si lamenta): si usa quello
+        return (f"{gia} era gia' aperto: ho portato davanti quella finestra. Guarda lo schermo e continua li'.",
+                f"Ho portato davanti {gia}")
     if chiave is None and not profilo:
         _apri_con_sistema(url)
         return f"Aperto {url} nel browser predefinito.", f"Aperto {urlparse(url).netloc}"
@@ -1060,6 +1106,12 @@ quale segnaposto corrisponde a quale nome, non inventarne e non scriverli in com
 Per guardare qualcosa (un programma e' acceso? cosa c'e' in una cartella?) usa pochi comandi di sola lettura, per esempio
 Get-CimInstance Win32_Process | Select-Object Name,ProcessId,CommandLine, non del codice Python.
 Nei lavori lunghi vai avanti fino in fondo, un passo verificato alla volta.
+MANDARE MESSAGGI (WhatsApp, Telegram, mail, social): se te lo chiede e' un ordine, portalo fino in fondo senza chiedere
+«vuoi che lo mandi?». Porta davanti l'app o il sito (pc_apri_url con https://web.whatsapp.com riusa la finestra se c'e'
+gia'; se WhatsApp dice che e' aperto in un'altra finestra clicca «Usa qui», non riaprirlo), cerca il contatto nella sua
+casella di ricerca, controlla in alto che il nome della chat sia quello giusto, scrivi il testo esatto che ti ha detto,
+invia e guarda che sia partito. Se dice «la mia ragazza», «mamma» e simili e non sai che contatto e', chiedilo una volta
+sola e salvalo con ricorda_informazione.
 SITI E ACCOUNT GIA' APERTI (Canva, Google, Microsoft, registro, posta...): se l'utente e' gia' entrato nel suo browser,
 ci lavori dallo schermo con pc_guarda_schermo e mouse/tastiera. Il browser puo' anche essere chiuso: aprilo tu con
 pc_apri_url nel profilo giusto (se non sai quale, pc_elenca_browser) e vai sul sito; non chiedere di aprirlo prima. Non dire che non puoi accedere al suo account o aprire il

@@ -10,6 +10,7 @@ import re
 import secrets
 import subprocess
 import sys
+import threading
 import time
 
 import httpx
@@ -25,6 +26,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import immagini
 from . import navigatore
+from . import cornice, pc_avanzato
 from . import copia
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
@@ -280,10 +282,21 @@ def _pulisci_pc_scaduti() -> None:
         _PC_IN_SOSPESO.pop(t, None)
 
 
+def _richiama_attenzione(user: str, remoto: bool) -> None:
+    with contextlib.suppress(Exception):
+        if not remoto:
+            cornice.pensiero("Aspetto il tuo «Consenti» nella finestra di Jack")
+            pc_avanzato.porta_davanti("Jack")
+    with contextlib.suppress(Exception):  # sul telefono: una notifica, senza il testo dell'azione
+        push.manda(user, "Jack aspetta il tuo «Consenti»", "Apri Jack per rispondere.", "/chat")
+
+
 def _registra_pausa_pc(esito: dict, user: str, conv_id: str, msg_utente: str, e_primo: bool) -> dict:
     _pulisci_pc_scaduti()
     pid = secrets.token_urlsafe(16)
     pausa = esito["pausa_pc"]
+    # Mentre Jack usa il PC la sua finestra sta dietro: la domanda va fatta vedere, non aspettata.
+    threading.Thread(target=_richiama_attenzione, args=(user, bool(esito["stato"].get("pc_remoto"))), daemon=True).start()
     _PC_IN_SOSPESO[pid] = {
         "stato": esito["stato"], "user": user, "conv_id": conv_id, "msg_utente": msg_utente,
         "e_primo": e_primo, "scade": datetime.now(timezone.utc) + timedelta(minutes=_PC_TTL_MINUTI),

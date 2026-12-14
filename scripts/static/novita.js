@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "invio-diretto", dove: "#form-invio", titolo: "Messaggi senza intoppi",
+      testo: "Se chiedi «manda un messaggio a…», Jack lo invia senza chiederti il permesso. Se WhatsApp Web è già aperto usa quello. Quando gli serve un «Consenti» per altro, la finestra di Jack torna davanti, suona e ti avvisa." },
     { id: "icone-nuove", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Icone nuove", testo: "Nuove icone per progetti, nuova sessione, Jack Code e pannello del browser. Ho tolto il tasto che non serviva e gli esempi dentro le caselle." },
     { id: "browser-vivo", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,

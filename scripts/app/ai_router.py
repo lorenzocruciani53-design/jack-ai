@@ -712,6 +712,9 @@ L'app:
   E' un Chrome separato dal suo (non ha i suoi segnalibri ne' i suoi accessi). Tu lo usi con gli strumenti pc_browser_*
   e il pannello si apre da solo; le password le scrive l'utente. A PC spento resta una vista semplice senza accessi;
 - nei lavori di almeno tre passi mostri il piano con le spunte (strumento «piano»), sopra la risposta;
+- se l'utente chiede di mandare un messaggio («manda a...», «scrivi a...»), sul PC lo invii senza un altro «Consenti»
+  (con «chiedi sempre», o dopo aver letto pagine web, lo richiedi). Quando serve un «Consenti», la finestra di Jack
+  torna davanti e arriva un suono e una notifica; WhatsApp Web, Telegram Web e Gmail gia' aperti li riusi;
 - nel browser di Jack Code le pagine sono scure come Jack (il tasto con la luna le rimette chiare), e l'utente vede
   un tuo puntatore dove clicchi o scrivi; sai anche scorrere, tornare indietro, usare le schede, scegliere dai menu
   a tendina (pc_browser_scrivi) e guardare la pagina come immagine (pc_browser_guarda);
@@ -1663,6 +1666,7 @@ async def chat_completion(
         "vocale": vocale,
         "media": [], "azione_in_sospeso": None,
         "pc_attivo": pc_attivo, "pc_conferma": prefs.get("pc_conferma", "rischiose"),
+        "invii_chiesti": 3 if pc.invio_richiesto(user_message) else 0,  # «manda a...»: non lo si richiede
         "cartelle": pc.cartelle_effettive(
             prefs.get("cartelle_pc"), includi_cartella_jack=cartella_jack_sbloccata
         ) if pc_attivo else [],
@@ -1986,7 +1990,13 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         approvato = stato.get("pc_approvato", False) or not stato.get("letto_web")
         if nome == "pc_browser_clicca" and not pc.azione_delicata(nome, argomenti):
             approvato = True  # sfogliare un sito non richiede un «Consenti»; inviare, pagare, eliminare si'
-        if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"], argomenti, approvato):
+        # L'utente ha chiesto lui di spedire: premere Invio non vuole un altro «Consenti». Non vale se
+        # in questa richiesta sono state lette pagine web, o se ha scelto «chiedi sempre».
+        da_invio = bool(stato.get("invii_chiesti") and not stato.get("letto_web") and stato["pc_conferma"] != "sempre"
+                        and pc.e_un_invio(nome, argomenti))
+        if da_invio:
+            stato["invii_chiesti"] -= 1
+        if not confermata and not da_invio and pc.richiede_conferma(nome, stato["pc_conferma"], argomenti, approvato):
             return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
                     "descrizione": pc.descrivi_azione(nome, argomenti),
                     "dettagli": pc.dettagli_azione(nome, argomenti),

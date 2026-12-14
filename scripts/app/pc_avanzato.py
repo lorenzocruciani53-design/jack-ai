@@ -54,6 +54,32 @@ def finestre_aperte() -> list[str]:
     return out[:25]
 
 
+def porta_davanti(*pezzi: str) -> bool:
+    """La prima finestra col titolo che contiene uno di quei nomi torna davanti (anche se abbassata)."""
+    if os.name != "nt" or os.environ.get("JACK_SENZA_CORNICE"):  # nelle prove non si toccano le finestre vere
+        return False
+    try:
+        import ctypes
+
+        import pygetwindow
+
+        for pezzo in pezzi:
+            for f in pygetwindow.getAllWindows():
+                if pezzo.lower() not in (f.title or "").lower():
+                    continue
+                u = ctypes.windll.user32
+                if u.IsIconic(f._hWnd):
+                    u.ShowWindow(f._hWnd, 9)  # ripristina
+                u.keybd_event(0x12, 0, 0, 0)  # un tocco di Alt: senza, Windows non lascia cambiare finestra
+                u.SetForegroundWindow(f._hWnd)
+                u.keybd_event(0x12, 0, 2, 0)
+                time.sleep(0.4)
+                return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
 def guarda_schermo() -> tuple[str, str]:
     """Screenshot dello schermo principale, rimpicciolito: lo descrive poi un modello che vede
     le immagini (vedi ai_router). Le coordinate restano quelle dell'immagine: pc_clicca le
