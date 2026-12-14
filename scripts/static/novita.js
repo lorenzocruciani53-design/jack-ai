@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pc-per-tutti", dove: "#btn-impostazioni", titolo: "Il computer, per tutti",
+      testo: "Ogni account può collegare il proprio Windows o Mac e farlo usare a Jack, anche dal telefono: Impostazioni → Dispositivi, dal computer. Nessuno vede i computer degli altri." },
     { id: "mac-e-iphone", dove: "#btn-impostazioni", titolo: "Ora anche su Mac",
       testo: "Puoi collegare un Mac: apri Jack da lì, Impostazioni → Dispositivi → Scarica. Su iPhone la pagina non si ingrandisce più quando scrivi e la barra in alto segue il tema." },
     { id: "finisce-il-lavoro", dove: "#form-invio", titolo: "Più svelto, e finisce",

@@ -257,7 +257,7 @@ def _richiesta_dal_pc_stesso(request: Request) -> bool:
 
 def _pc_disponibile(request: Request, user: str | None) -> tuple[bool, str]:
     """Il controllo del PC esiste solo se: uso locale sul PC dell'utente, richiesta fatta dalla
-    finestra locale (non dal telefono o da altri computer in rete), account sviluppatore."""
+    finestra locale (non dal telefono o da altri computer in rete), computer non di un altro account."""
     if not config.DATI_LOCALI:
         return False, "Il controllo del PC funziona solo nell'app installata sul tuo computer."
     host = request.client.host if request.client else ""
@@ -266,9 +266,15 @@ def _pc_disponibile(request: Request, user: str | None) -> tuple[bool, str]:
     # tunnel (internet) o un altro computer in rete non usano mai 127.0.0.1/localhost.
     if host not in _LOCALI or nome_host not in _HOST_LOCALI or any(h in request.headers for h in _INTESTAZIONI_PROXY):
         return False, "Il controllo del PC si può usare solo dalla finestra di Jack sul computer stesso."
-    if not user or auth.get_current_role(request) != "sviluppatore":
-        return False, "Il controllo del PC è riservato agli account sviluppatore."
+    if not _computer_suo(user, auth.get_current_role(request)):
+        return False, "Questo computer è collegato a un altro account."
     return True, ""
+
+
+def _computer_suo(user: str | None, ruolo: str | None) -> bool:
+    """Per il computer su cui gira Jack: gli sviluppatori come prima, gli altri account solo se
+    non e' gia' collegato a qualcun altro."""
+    return collegamento_pc.permesso(user) and (ruolo == "sviluppatore" or not collegamento_pc.di_un_altro(user))
 
 
 def _pc_attivo(request: Request, user: str | None) -> bool:
@@ -376,8 +382,9 @@ async def login_submit(request: Request, background_tasks: BackgroundTasks, user
     token = auth.create_session_token(username, ruolo)
     # App sul PC: entrando con il tuo account, il PC si collega da solo a Jack online (stesso
     # accesso), cosi' dal telefono Jack puo' lavorarci. Solo dalla finestra sul PC stesso.
-    if config.DATI_LOCALI and ruolo == "sviluppatore" and _richiesta_dal_pc_stesso(request):
-        background_tasks.add_task(collegamento_pc.collega_in_automatico, config.SERVER_ONLINE, username, password, codice)
+    if config.DATI_LOCALI and _richiesta_dal_pc_stesso(request):
+        background_tasks.add_task(collegamento_pc.collega_in_automatico, config.SERVER_ONLINE, username, password, codice,
+                                  ruolo != "sviluppatore")
     resp = RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return resp
@@ -972,8 +979,8 @@ def api_pc_collegamento(request: Request):
 
 @app.patch("/api/pc/computer/{host}")
 async def api_pc_rinomina(host: str, request: Request):
-    user = _require_sviluppatore(request)
-    if not user:
+    user = _require_user(request)
+    if not collegamento_pc.permesso(user):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
     try:
         await run_in_threadpool(collegamento_pc.rinomina, user, host, str((await _corpo_json(request)).get("nome") or ""))
@@ -984,8 +991,8 @@ async def api_pc_rinomina(host: str, request: Request):
 
 @app.delete("/api/pc/computer/{host}")
 def api_pc_dimentica(host: str, request: Request):
-    user = _require_sviluppatore(request)
-    if not user:
+    user = _require_user(request)
+    if not collegamento_pc.permesso(user):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
     collegamento_pc.dimentica(user, host)
     return {"computer": collegamento_pc.computer(user)}
@@ -994,9 +1001,9 @@ def api_pc_dimentica(host: str, request: Request):
 @app.get("/api/pc/installa")
 def api_pc_installa(request: Request, sistema: str = ""):
     """Il programmino che collega un computer nuovo (Windows o Mac) con un doppio clic."""
-    user = _require_sviluppatore(request)
-    if not user:
-        return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
+    user = _require_user(request)
+    if not collegamento_pc.permesso(user):
+        return JSONResponse({"error": "Accedi con un account attivo per collegare un computer."}, status_code=403)
     server = str(request.base_url).rstrip("/") if config.SITE_URL.endswith(".local") else config.SITE_URL.rstrip("/")
     mac = sistema == "mac" or (not sistema and "Macintosh" in request.headers.get("user-agent", ""))
     try:
@@ -1021,7 +1028,7 @@ async def api_pc_accedi_agente(request: Request):
     if attesa:
         return JSONResponse({"error": f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
     try:
-        ruolo = await run_in_threadpool(auth.verifica_login, username, password)
+        await run_in_threadpool(auth.verifica_login, username, password)
     except auth.LoginError as exc:
         auth.registra_fallimento(ip, username)
         return JSONResponse({"error": str(exc)}, status_code=401)
@@ -1030,8 +1037,6 @@ async def api_pc_accedi_agente(request: Request):
         return JSONResponse({"error": "Hai l'accesso in due passaggi: esci e rientra in Jack sul PC, si collega da solo."},
                             status_code=401)
     auth.azzera_fallimenti(ip, username)
-    if ruolo != "sviluppatore":
-        return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
     try:
         return {"codice": collegamento_pc.nuovo_codice(username)}
     except ValueError as exc:
@@ -1309,8 +1314,8 @@ async def api_conferma_azione(request: Request):
 
 @app.post("/api/pc/conferma")
 async def api_pc_conferma(request: Request):
-    user = _require_sviluppatore(request)
-    if not user:
+    user = _require_user(request)
+    if not collegamento_pc.permesso(user):
         return JSONResponse({"error": "non autorizzato"}, status_code=403)
     body = await _corpo_json(request)
     _pulisci_pc_scaduti()
@@ -1466,7 +1471,7 @@ def _schermo_ws_autorizzato(websocket: WebSocket) -> str | None:
     if not config.DATI_LOCALI or not telefono.attivo_ora():
         return None
     sessione = auth.read_session(websocket.cookies.get(auth.COOKIE_NAME, ""))
-    if not sessione or sessione.get("r") != "sviluppatore":
+    if not sessione or not _computer_suo(sessione.get("u"), sessione.get("r")):
         return None
     user = sessione.get("u")
     if not user or not preferenze.ottieni(user).get("controllo_remoto_video"):
@@ -1564,8 +1569,8 @@ async def api_push_annulla(request: Request):
 async def api_pc_diretta(request: Request, pc_nome: str = "", h: str = ""):
     """Un fotogramma dello schermo del PC per il pannello di Jack Code (mai salvato)."""
     user = _require_user(request)
-    if not user or auth.get_current_role(request) != "sviluppatore":
-        return JSONResponse({"error": "La diretta è riservata agli account sviluppatore."}, status_code=403)
+    if not collegamento_pc.permesso(user):
+        return JSONResponse({"error": "Accedi con un account attivo."}, status_code=403)
     try:
         if not (await asyncio.to_thread(preferenze.ottieni, user))["controllo_pc"]:
             raise ValueError("Il controllo del PC è spento (Impostazioni → Dispositivi).")
@@ -1588,8 +1593,8 @@ async def api_navigatore(request: Request):
     """Il browser vero del pannello di Jack Code, sul PC. Le richieste non si registrano:
     dentro possono esserci password digitate dall'utente in un sito."""
     user = _require_user(request)
-    if not user or auth.get_current_role(request) != "sviluppatore":
-        return JSONResponse({"error": "Il browser del PC è riservato agli account sviluppatore."}, status_code=403)
+    if not collegamento_pc.permesso(user):
+        return JSONResponse({"error": "Accedi con un account attivo."}, status_code=403)
     corpo = await _corpo_json(request)
     try:
         if not (await asyncio.to_thread(preferenze.ottieni, user))["controllo_pc"]:
@@ -1612,7 +1617,7 @@ def api_pc_stato(request: Request):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     ok, motivo = _pc_disponibile(request, user)
     risposta: dict = {"disponibile": ok, "motivo": motivo, "proprietario": config.e_proprietario(user)}
-    if not ok and auth.get_current_role(request) == "sviluppatore":
+    if not ok and collegamento_pc.permesso(user):
         risposta["remoto"] = collegamento_pc.stato(user)  # PC collegato a distanza (telefono, altro PC)
     if ok:
         prefs_pc = preferenze.ottieni(user)
@@ -1658,7 +1663,7 @@ _CODICE_SCEGLI_CARTELLA = (
 @app.post("/api/pc/scegli-cartella")
 async def api_pc_scegli_cartella(request: Request):
     """Apre sul PC la finestra di Windows per scegliere una cartella (si usa solo in locale)."""
-    user = _require_sviluppatore(request)
+    user = _require_user(request)
     ok, motivo = _pc_disponibile(request, user)
     if not ok:
         return JSONResponse({"error": motivo}, status_code=403)
@@ -2318,7 +2323,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     pc_qui = _pc_attivo(request, user)
     # Il PC collegato si usa da qualsiasi dispositivo (anche dalla chat normale, non solo in
     # Jack Code): le azioni che cambiano qualcosa chiedono comunque conferma.
-    pc_remoto = collegamento_pc.collegato(user) and auth.get_current_role(request) == "sviluppatore"
+    pc_remoto = collegamento_pc.collegato(user) and collegamento_pc.permesso(user)
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno

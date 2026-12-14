@@ -29,6 +29,10 @@ async def finto(messages, model, tools):
     if isinstance(r, Exception): raise r
     return r
 ai_router._chiama_openrouter = finto
+from app import collegamento_pc
+automatici = []  # nelle prove non si va al server vero
+async def finto_collega(server, utente, password, otp="", solo_se_libero=False): automatici.append((utente, solo_se_libero))
+collegamento_pc.collega_in_automatico = finto_collega
 
 async def run():
     main._semina_sviluppatori(); users.imposta_password("lorenzo", "pw1234")
@@ -141,14 +145,31 @@ async def run():
         await login(c3, "lorenzo", "pw1234")
         c3.headers["x-forwarded-for"] = "1.2.3.4"
         ok(not (await c3.get("/api/pc/stato")).json()["disponibile"], "dietro un proxy (x-forwarded-for): non disponibile")
-    # utente normale
+    # utente normale: comanda il SUO computer, non quello di un altro
+    collegamento_pc.salva_config_agente("https://jack.example", "codice", "lorenzo")
     async with await client() as c4:
         await login(c4, "mario", "pw5678")
+        ok(("mario", True) in automatici, "un ospite che entra non si porta via il computer gia' collegato")
         await c4.patch("/api/preferenze", json={"controllo_pc": True})
         copione[:] = [testo("ok")]; viste.clear(); await chat(c4, "ciao")
-        ok(not any(n.startswith("pc_") for n in viste[0]), "utente normale: mai strumenti pc_")
-        ok(not (await c4.get("/api/pc/stato")).json()["disponibile"], "utente normale: stato non disponibile")
-        r = await c4.post("/api/pc/conferma", json={"id": "x", "consenti": True}); ok(r.status_code == 403, "utente normale non può confermare")
+        ok(not any(n.startswith("pc_") for n in viste[0]), "computer di un altro: nessuno strumento pc_")
+        ok(not (await c4.get("/api/pc/stato")).json()["disponibile"], "computer di un altro: non disponibile")
+        r = await c4.post("/api/pc/conferma", json={"id": "x", "consenti": True}); ok(r.status_code == 404, "non conferma richieste non sue")
+        r = await c4.post("/api/conferma-azione", json={"id": "x", "password": "y"}); ok(r.status_code == 403, "la gestione account resta agli sviluppatori")
+        collegamento_pc.togli_config_agente()
+        ok((await c4.get("/api/pc/stato")).json()["disponibile"], "computer libero: l'account normale comanda il suo")
+        copione[:] = [testo("ok")]; viste.clear(); await chat(c4, "ciao")
+        ok(any(n.startswith("pc_") for n in viste[0]) and "elenca_utenti" not in viste[0], "strumenti del PC si', gestione account no")
+        r = await c4.get("/api/pc/installa?sistema=mac"); ok(r.status_code == 200 and "Mac" in r.headers["content-disposition"], "puo' scaricare il collegamento")
+        codice = (await c4.post("/api/pc/accedi-agente", json={"username": "mario", "password": "pw5678"})).json()["codice"]
+        ok(collegamento_pc.utente_da_codice(codice) == "mario", "il suo codice vale solo per lui")
+        from app import users as u
+        u.ottieni_utente("mario")["stato"] = "attivo"
+        vero = u.e_bloccato; u.e_bloccato = lambda x: x.get("username") == "mario" or vero(x)
+        ok(collegamento_pc.utente_da_codice(codice) is None, "bloccato: il codice non vale piu'")
+        for metodo, via in (("get", "/api/pc/installa"), ("get", "/api/pc/diretta"), ("post", "/api/navigatore"), ("post", "/api/pc/conferma")):
+            r = await getattr(c4, metodo)(via); ok(r.status_code == 403, "bloccato: " + via)
+        u.e_bloccato = vero
     # modalità non locale
     config.DATI_LOCALI = False
     async with await client() as c5:

@@ -41,11 +41,17 @@ ATTESA_MASSIMA = 360  # un comando lungo arriva a 300 secondi
 # nella firma anche l'impronta della password: cambiarla scollega i PC.
 def _firma(utente: str) -> str | None:
     u = users.ottieni_utente(utente)
-    if not u or not users.e_sviluppatore(u) or users.e_bloccato(u) or not config.SECRET_KEY:
+    if not u or users.e_bloccato(u) or not config.SECRET_KEY:
         return None
     versione = (u.get("password_hash") or "") if storage.is_persistente() else ""
     testo = f"pc|{utente}|{versione}".encode()
     return hmac.new(config.SECRET_KEY.encode(), testo, hashlib.sha256).hexdigest()
+
+
+def permesso(utente: str | None) -> bool:
+    """Ogni account puo' comandare i propri computer; bloccato o eliminato, no."""
+    u = users.ottieni_utente(utente) if utente else None
+    return bool(u) and not users.e_bloccato(u)
 
 
 def nuovo_codice(utente: str) -> str:
@@ -323,9 +329,18 @@ async def chiedi_codice(server: str, utente: str, password: str, otp: str = "") 
     return dati["codice"]
 
 
-async def collega_in_automatico(server: str, utente: str, password: str, otp: str = "") -> None:
+def di_un_altro(utente: str) -> bool:
+    """Questo computer e' gia' collegato a un altro account: chi entra qui non lo comanda."""
+    cfg = config_agente() or {}
+    return bool(cfg.get("utente")) and cfg.get("utente") != utente
+
+
+async def collega_in_automatico(server: str, utente: str, password: str, otp: str = "",
+                                solo_se_libero: bool = False) -> None:
     """Chiamata quando entri nell'app Jack sul PC: collega questo PC al tuo account online
     con lo stesso accesso, senza chiederti niente. Se e' gia' collegato a te, non tocca nulla."""
+    if solo_se_libero and di_un_altro(utente):
+        return  # un ospite che entra non si porta via il computer di un altro
     cfg = config_agente() or {}
     stesso = cfg.get("server") == server.rstrip("/") and cfg.get("utente") == utente
     if stesso:
