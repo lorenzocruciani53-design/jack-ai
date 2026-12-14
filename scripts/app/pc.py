@@ -30,7 +30,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-from . import navigatore, config, segreti, cornice, mano
+from . import navigatore, config, segreti, cornice, mano, elementi, whatsapp
 from . import pc_avanzato as av
 
 RADICE_JACK = Path(__file__).resolve().parent.parent
@@ -48,7 +48,7 @@ CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "
 STRUMENTI_RISCHIOSI = {
     "pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice",
     "pc_esegui_comando", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scrivi_celle_excel", "pc_annulla_modifica",
-    "pc_gestisci_file", "pc_alimentazione", "pc_clicca_elemento", "pc_browser_clicca", "pc_browser_scrivi",
+    "pc_gestisci_file", "pc_alimentazione", "pc_clicca_elemento", "pc_browser_clicca", "pc_browser_scrivi", "pc_whatsapp",
 }
 STRUMENTI_SOLO_LETTURA = {
     "pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice",
@@ -92,6 +92,8 @@ def azione_delicata(strumento: str, a: dict) -> bool:
         return bool(_COMANDO_DELICATO.search(comando) or _TOCCA_SEGRETI.search(comando))
     if strumento == "pc_esegui_codice":
         return bool(_CODICE_DELICATO.search(str(a.get("codice", ""))))
+    if strumento == "pc_whatsapp":
+        return True  # spedisce: senza chiedere solo se l'ha chiesto l'utente
     if strumento == "pc_scrivi_testo":
         return bool(a.get("invio"))  # Invio puo' spedire un messaggio o un ordine
     if strumento == "pc_clicca_elemento":  # qui il nome del pulsante si sa: certi si chiedono prima
@@ -131,6 +133,8 @@ def e_un_invio(strumento: str, a: dict) -> bool:
     tutto = json.dumps(a, ensure_ascii=False)
     if segreti.SEGNAPOSTO.search(tutto) or _COMANDO_DELICATO.search(tutto):
         return False
+    if strumento == "pc_whatsapp":
+        return True
     if strumento == "pc_scrivi_testo":
         return a.get("invio") in (True, "true")
     if strumento == "pc_premi_tasti":
@@ -955,6 +959,10 @@ TOOLS_PC = [
         "cerca": {"type": "string", "description": "testo da cercare su Google, in alternativa a url"},
         "browser": {"type": "string", "description": "chrome, edge, brave o firefox; vuoto = predefinito"},
         "profilo": {"type": "string", "description": "nome o email del profilo/account del browser"}}, []),
+    _f("pc_whatsapp", "Manda un messaggio di testo su WhatsApp in un passo solo (apre la chat, controlla il nome e invia). "
+       "Usa SEMPRE questo per WhatsApp: niente schermo, niente clic.",
+       {"contatto": {"type": "string", "description": "il nome del contatto come appare in WhatsApp"},
+        "testo": {"type": "string"}}, ["contatto", "testo"]),
     _f("pc_imposta", "Regola subito la luminosita' dello schermo o il volume del PC (0-100). Usalo al posto di comandi, "
        "mouse o tastiera.",
        {"cosa": {"type": "string", "enum": ["luminosita", "volume"]}, "valore": {"type": "integer"}}, ["cosa", "valore"]),
@@ -1106,7 +1114,8 @@ quale segnaposto corrisponde a quale nome, non inventarne e non scriverli in com
 Per guardare qualcosa (un programma e' acceso? cosa c'e' in una cartella?) usa pochi comandi di sola lettura, per esempio
 Get-CimInstance Win32_Process | Select-Object Name,ProcessId,CommandLine, non del codice Python.
 Nei lavori lunghi vai avanti fino in fondo, un passo verificato alla volta.
-MANDARE MESSAGGI (WhatsApp, Telegram, mail, social): se te lo chiede e' un ordine, portalo fino in fondo senza chiedere
+WHATSAPP: per mandare un testo usa pc_whatsapp, un passo solo; non guardare lo schermo e non cliccare.
+MANDARE MESSAGGI (Telegram, mail, social, foto e file): se te lo chiede e' un ordine, portalo fino in fondo senza chiedere
 «vuoi che lo mandi?». Porta davanti l'app o il sito (pc_apri_url con https://web.whatsapp.com riusa la finestra se c'e'
 gia'; se WhatsApp dice che e' aperto in un'altra finestra clicca «Usa qui», non riaprirlo), cerca il contatto nella sua
 casella di ricerca, controlla in alto che il nome della chat sia quello giusto, scrivi il testo esatto che ti ha detto,
@@ -1193,6 +1202,8 @@ def descrivi_azione(nome: str, argomenti: dict) -> str:
 def _descrivi_azione(nome: str, a: dict) -> str:
     """Una frase che capisce anche chi non programma. Inizia sempre con un verbo all'infinito
     (serve anche per i passi dal vivo). I dettagli tecnici stanno in dettagli_azione()."""
+    if nome == "pc_whatsapp":
+        return f"Mandare su WhatsApp a {_corto(a.get('contatto'), 30)}: «{_corto(a.get('testo'), 60)}»"
     if nome == "pc_browser_apri":
         return f"Aprire nel browser di Jack «{_corto(a.get('cosa'), 60)}»"
     if nome == "pc_browser_leggi":
@@ -1393,6 +1404,12 @@ def _esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return av.alimentazione(str(a.get("azione", "")))
         if nome == "pc_imposta":
             return av.imposta(str(a.get("cosa", "")), a.get("valore"))
+        if nome == "pc_whatsapp":
+            try:
+                fatto = whatsapp.manda(str(a.get("contatto") or ""), str(a.get("testo") or ""))
+            except (whatsapp.Errore, elementi.Errore) as e:
+                return f"ERRORE: {e}", f"WhatsApp: {e}"
+            return fatto, f"Inviato su WhatsApp a {_corto(a.get('contatto'), 30)}"
         if nome.startswith("pc_browser_"):
             return _browser(nome, a, cartelle)
         if nome == "pc_elenca_browser":

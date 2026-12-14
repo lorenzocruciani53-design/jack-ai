@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "whatsapp-lampo", dove: "#form-invio", titolo: "WhatsApp in un colpo",
+      testo: "Scrivi «manda a mamma: arrivo» e Jack apre la chat, controlla il nome e invia in pochi secondi, senza permessi. La prima volta per «la mia ragazza» ti chiede come si chiama su WhatsApp." },
     { id: "invio-diretto", dove: "#form-invio", titolo: "Messaggi senza intoppi",
       testo: "Se chiedi «manda un messaggio a…», Jack lo invia senza chiederti il permesso. Se WhatsApp Web è già aperto usa quello. Quando gli serve un «Consenti» per altro, la finestra di Jack torna davanti, suona e ti avvisa." },
     { id: "icone-nuove", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,

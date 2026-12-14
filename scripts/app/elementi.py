@@ -21,7 +21,7 @@ class Errore(Exception):
     pass
 
 
-def _interroga() -> dict:
+def _interroga(altri: tuple = (), limite: int = 600) -> dict:
     """Separata per le prove: qui si parla davvero con Windows."""
     if os.name != "nt":
         raise Errore("Funziona solo su Windows: usa pc_guarda_schermo.")
@@ -44,14 +44,14 @@ def _interroga() -> dict:
                       U.UIA_IsPasswordPropertyId):
         cache.AddProperty(proprieta)
     condizione = None
-    for nome in TIPI:
+    for nome in (*TIPI, *altri):
         c = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{nome}ControlTypeId"))
         condizione = c if condizione is None else auto.CreateOrCondition(condizione, c)
     visibili = auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)
     trovati = radice.FindAllBuildCache(U.TreeScope_Descendants, auto.CreateAndCondition(condizione, visibili), cache)
-    tipi = {getattr(U, f"UIA_{nome}ControlTypeId"): nome for nome in TIPI}
+    tipi = {getattr(U, f"UIA_{nome}ControlTypeId"): nome for nome in (*TIPI, *altri)}
     elementi = []
-    for i in range(min(trovati.Length, 600)):
+    for i in range(min(trovati.Length, limite)):
         e = trovati.GetElement(i)
         r = e.CachedBoundingRectangle
         if r.right - r.left >= 4 and r.bottom - r.top >= 4:

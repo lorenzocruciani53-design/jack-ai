@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce, cornice
+from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, whatsapp, voce_veloce, cornice
 from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -712,6 +712,9 @@ L'app:
   E' un Chrome separato dal suo (non ha i suoi segnalibri ne' i suoi accessi). Tu lo usi con gli strumenti pc_browser_*
   e il pannello si apre da solo; le password le scrive l'utente. A PC spento resta una vista semplice senza accessi;
 - nei lavori di almeno tre passi mostri il piano con le spunte (strumento «piano»), sopra la risposta;
+- i messaggi WhatsApp di testo li mandi in un passo solo e senza «Consenti» («manda a NOME: testo»); controlli il nome
+  in cima alla chat e se non combacia non spedisci. La prima volta che dicono «la mia ragazza», «mamma» ecc. chiedi il
+  nome del contatto e poi lo ricordi. Il resto del lavoro sul PC con i modelli gratuiti puo' richiedere minuti;
 - se l'utente chiede di mandare un messaggio («manda a...», «scrivi a...»), sul PC lo invii senza un altro «Consenti»
   (con «chiedi sempre», o dopo aver letto pagine web, lo richiedi). Quando serve un «Consenti», la finestra di Jack
   torna davanti e arriva un suono e una notifica; WhatsApp Web, Telegram Web e Gmail gia' aperti li riusi;
@@ -1610,7 +1613,8 @@ async def chat_completion(
     if pc_attivo:
         cornice.nuova_richiesta()
         mano.nuova_richiesta()  # da qui in poi, se tocca mouse o tastiera, lo aspetta
-        rapido = await _comando_rapido(user_message, username, prefs, pc_remoto)
+        rapido = (await _whatsapp_rapido(user_message, username, prefs, pc_remoto)
+                  or await _comando_rapido(user_message, username, prefs, pc_remoto))
         if rapido:
             cornice.fine()
             return rapido
@@ -1783,6 +1787,49 @@ def _commento(stato: dict, msg: dict) -> None:
         _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
         if stato.get("pc_attivo"):
             cornice.pensiero(testo if len(testo) <= 110 else testo[:109] + "…")
+
+
+_CHI_E: dict[str, tuple[str, str, float]] = {}  # utente -> (legame, testo, scadenza) in attesa del nome
+
+
+async def _whatsapp_rapido(user_message: str, username: str, prefs: dict, pc_remoto: bool) -> dict | None:
+    """«manda a ... ciao» spedito subito: le parole sono dell'utente, quindi niente «Consenti» e niente modello."""
+    def detto(reply: str, riga: str = "") -> dict:
+        return {"reply": reply, "azione_in_sospeso": None, "azioni_pc": [riga] if riga else [], "passi": [], "fonti": []}
+
+    chiave = _chiave_memoria(username)
+    attesa = _CHI_E.pop(username, None)
+    chiesto = whatsapp.riconosci(user_message)
+    if not chiesto and attesa and time.time() < attesa[2]:
+        nome = " ".join(user_message.split()).strip(" .!\"«»")
+        nome = re.sub(r"^(?:si chiama|è|e'|il contatto è)\s+", "", nome, flags=re.I)
+        if not nome or len(nome.split()) > 4 or "?" in nome or nome.lower() in ("no", "annulla", "lascia stare", "niente"):
+            return None
+        memoria.salva_fatto(chiave, whatsapp.ricordo(attesa[0], nome))
+        chiesto = (nome, attesa[1])
+    if not chiesto or prefs.get("pc_conferma") == "sempre":
+        return None
+    chi, testo = chiesto
+    quale = ""
+    if pc_remoto:
+        accesi = [c["nome"] for c in collegamento_pc.computer(username) if c["acceso"]]
+        testo, quale = _estrai_pc(testo, accesi)
+        if len(accesi) > 1 and not quale:
+            return None
+    if whatsapp.e_un_legame(chi):
+        saputo = whatsapp.nome_ricordato(chi, memoria.elenca_fatti(chiave))
+        if not saputo:
+            _CHI_E[username] = (chi, testo, time.time() + 300)
+            tua = re.sub(r"^mi([ao])\b", r"tu\1", chi.lower())
+            return detto(f"Come si chiama {'la tua ' + tua[4:] if tua.startswith('tua ') else tua} su WhatsApp? Scrivimi solo il nome del contatto: lo ricordo e mando subito.")
+        chi = saputo
+    argomenti = {"contatto": chi, "testo": testo, **({"pc": quale} if quale else {})}
+    cornice.pensiero(f"Mando il messaggio a {chi}")
+    if pc_remoto:
+        esito, riga = await collegamento_pc.esegui(username, "pc_whatsapp", argomenti, prefs.get("cartelle_pc"))
+    else:
+        esito, riga = await asyncio.to_thread(pc.esegui, "pc_whatsapp", argomenti, pc.cartelle_effettive(prefs.get("cartelle_pc")))
+    return detto(esito.removeprefix("ERRORE: "), riga)
 
 
 async def _comando_rapido(user_message: str, username: str, prefs: dict, pc_remoto: bool) -> dict | None:
@@ -1990,6 +2037,9 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         approvato = stato.get("pc_approvato", False) or not stato.get("letto_web")
         if nome == "pc_browser_clicca" and not pc.azione_delicata(nome, argomenti):
             approvato = True  # sfogliare un sito non richiede un «Consenti»; inviare, pagare, eliminare si'
+        # Dopo una pagina web si chiede conferma per comandi e file; cliccare e scorrere no.
+        if nome in ("pc_clicca", "pc_clicca_elemento", "pc_scorri", "pc_browser_scrivi") and not pc.azione_delicata(nome, argomenti):
+            approvato = True
         # L'utente ha chiesto lui di spedire: premere Invio non vuole un altro «Consenti». Non vale se
         # in questa richiesta sono state lette pagine web, o se ha scelto «chiedi sempre».
         da_invio = bool(stato.get("invii_chiesti") and not stato.get("letto_web") and stato["pc_conferma"] != "sempre"
