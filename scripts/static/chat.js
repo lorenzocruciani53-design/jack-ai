@@ -64,6 +64,7 @@ function svg(contenuto) {
   return `<svg viewBox="0 0 24 24" class="icona">${contenuto}</svg>`;
 }
 const IC = {
+  nuovaCartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>'),
   pin: svg('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>'),
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   cartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
@@ -382,7 +383,8 @@ function modaleProgetto({ titolo, nome = "", istruzioni = "" }) {
 // --- Barra laterale (a scomparsa; sul PC si riapre passando il mouse sul bordo sinistro) ---
 
 function aggiornaZonaHover() {
-  zonaHover.hidden = !(sidebar.classList.contains("chiusa") && !isMobile());
+  // In Jack Code a menu chiuso c'e' la colonna di icone: niente anteprima al passaggio del mouse.
+  zonaHover.hidden = !(sidebar.classList.contains("chiusa") && !isMobile() && !MODO_CODE);
 }
 function apriSidebar() {
   sidebar.classList.remove("chiusa", "anteprima");
@@ -466,35 +468,28 @@ function tinteProgetti(elenco) {
   }));
 }
 
-// Una scheda per progetto: tessera colorata, nome, quante sessioni e il «+».
+// Un progetto a menu aperto: una riga (tessera, nome, «+») e sotto le sue sessioni.
 function nodoSpazio(p, chat, inUso, tinta) {
   const aperto = progettiAperti.has(p.id);
   const box = document.createElement("div");
   box.className = "spazio" + (aperto ? " aperto" : "") + (inUso ? " in-uso" : "");
   box.dataset.id = p.id;
-  const [a, b] = tinta;
-  box.style.setProperty("--t1", a);
-  box.style.setProperty("--t2", b);
+  box.style.setProperty("--t1", tinta[0]);
+  box.style.setProperty("--t2", tinta[1]);
 
   const testa = document.createElement("div");
   testa.className = "spazio-testa";
   testa.setAttribute("role", "button");
   testa.tabIndex = 0;
   testa.setAttribute("aria-expanded", String(aperto));
-  testa.title = p.instructions || p.name;
+  testa.title = p.instructions ? `${p.name} — ${p.instructions}` : p.name;
   const sigla = document.createElement("span");
   sigla.className = "spazio-sigla";
   sigla.textContent = siglaProgetto(p.name);
-  const testi = document.createElement("span");
-  testi.className = "spazio-testi";
-  const nome = document.createElement("strong");
+  const nome = document.createElement("span");
+  nome.className = "spazio-nome";
   nome.textContent = p.name;
-  const sotto = document.createElement("small");
-  const quante = !chat.length ? "Vuoto" : chat.length === 1 ? "1 sessione" : `${chat.length} sessioni`;
-  const coda = (p.instructions || "").split(/[\\/]/).filter(Boolean).pop();
-  sotto.textContent = coda ? `${quante} · ${coda}` : quante;
-  testi.append(nome, sotto);
-  testa.append(sigla, testi,
+  testa.append(sigla, nome,
     bottoneVoce(IC.altro, "Altro", (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       menuProgetto(p, r.left, r.bottom + 4);
@@ -518,41 +513,61 @@ function nodoSpazio(p, chat, inUso, tinta) {
   });
   box.appendChild(testa);
 
-  if (aperto) {
+  if (aperto && chat.length) {
     const dentro = document.createElement("div");
     dentro.className = "spazio-sessioni";
     [...chat].sort((x, y) => Number(!!y.pinned) - Number(!!x.pinned)).forEach((c) => dentro.appendChild(nodoConv(c)));
-    if (!chat.length) {
-      const inizia = document.createElement("button");
-      inizia.type = "button";
-      inizia.className = "spazio-inizia";
-      inizia.innerHTML = IC.piu + "<span>Inizia una sessione</span>";
-      inizia.addEventListener("click", () => nuovaConversazione(p.id));
-      dentro.appendChild(inizia);
-    }
     box.appendChild(dentro);
   }
   return box;
 }
 
-// L'elenco di Jack Code: i progetti, poi le sessioni generali sul PC.
+// A menu chiuso resta una colonna di icone: un tocco su un progetto apre le sue sessioni.
+let barraIcone = null;
+function disegnaBarraIcone(perProgetto, tinte, qui) {
+  if (!barraIcone) {
+    barraIcone = document.createElement("nav");
+    barraIcone.className = "barra-icone";
+    barraIcone.setAttribute("aria-label", "Progetti");
+    document.getElementById("sidebar").after(barraIcone);
+  }
+  const tasto = (classe, titolo, html, alClic) => bottoneVoce(html, titolo, alClic, "bi " + classe);
+  const progettiNodi = progetti.map((p) => {
+    const b = tasto("bi-progetto" + (p.id === qui ? " in-uso" : ""), p.name, "", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      mostraMenu(r.right + 10, r.top, [
+        { testo: `Nuova sessione in ${p.name}`, icona: IC.piu, azione: () => nuovaConversazione(p.id) },
+        ...(perProgetto.get(p.id) || []).slice(0, 12).map((c) => ({ testo: titoloConv(c), icona: IC.testo, azione: () => apriDaElenco(c) })),
+      ]);
+    });
+    b.textContent = siglaProgetto(p.name);
+    b.style.setProperty("--t1", tinte.get(p.id)[0]);
+    b.style.setProperty("--t2", tinte.get(p.id)[1]);
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); menuProgetto(p, e.clientX, e.clientY); });
+    return b;
+  });
+  const linea = document.createElement("span");
+  linea.className = "bi-linea";
+  barraIcone.replaceChildren(
+    tasto("", "Apri il menu", document.getElementById("btn-fissa-sidebar").innerHTML, () => apriSidebar()),
+    tasto("bi-nuova", "Nuova sessione", IC.piu, () => nuovaConversazione(null, true)),
+    linea,
+    ...progettiNodi,
+    tasto("bi-crea", "Nuovo progetto", IC.nuovaCartella, () => creaProgetto()),
+  );
+}
+
+// L'elenco di Jack Code: i progetti e poi le sessioni recenti.
 function renderizzaCode(perProgetto, libere) {
   const el = elencoConversazioniEl;
   const qui = cartellaAttiva();
-  const nuovo = document.createElement("button");
-  nuovo.type = "button";
-  nuovo.className = "spazio-nuovo";
-  nuovo.innerHTML = IC.piu + "<span>Nuovo progetto</span>";
-  nuovo.addEventListener("click", () => creaProgetto());
-  const testa = document.createElement("div");
-  testa.className = "sezione-titolo";
-  testa.textContent = "Progetti";
   const tinte = tinteProgetti(progetti);
-  el.appendChild(sezioneLista(testa, [...progetti.map((p) => nodoSpazio(p, perProgetto.get(p.id) || [], p.id === qui, tinte.get(p.id))), nuovo]));
+  el.appendChild(sezioneLista(intestazione("Progetti", "Nuovo progetto", () => creaProgetto()),
+    progetti.map((p) => nodoSpazio(p, perProgetto.get(p.id) || [], p.id === qui, tinte.get(p.id)))));
   const ordinate = [...libere].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
-  el.appendChild(sezioneLista(
-    intestazione("Generale", "Nuova sessione generale", () => nuovaConversazione(null, true)),
-    ordinate.map((c) => nodoConv(c)), "Sessioni sul PC, fuori dai progetti."));
+  el.appendChild(sezioneLista(intestazione("Recenti", "Nuova sessione", () => nuovaConversazione(null, true)),
+    ordinate.map((c) => nodoConv(c))));
+  disegnaBarraIcone(perProgetto, tinte, qui);
   const benvenuto = document.querySelector(".benvenuto-testo");
   const progetto = progetti.find((p) => p.id === qui);
   if (benvenuto) benvenuto.textContent = progetto ? `Cosa facciamo in «${progetto.name}»?` : "Cosa programmiamo oggi?";
@@ -956,7 +971,7 @@ function menuSposta(conv, x, y) {
       },
     }));
   if (conv.project_id) {
-    voci.push({ testo: MODO_CODE ? "Sposta in Generale" : "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
+    voci.push({ testo: MODO_CODE ? "Togli dal progetto" : "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
   }
   if (!voci.length) voci.push({ testo: "Nessun progetto: creane uno", icona: IC.piu, azione: creaProgetto });
   mostraMenu(x, y, voci);
@@ -1059,7 +1074,7 @@ async function modificaProgetto(p) {
 async function eliminaProgetto(p, conChat) {
   const msg = MODO_CODE
     ? conChat ? `Eliminare il progetto "${p.name}" e le sue sessioni? I file sul PC non vengono toccati.`
-      : `Togliere il progetto "${p.name}"? Le sessioni passano in Generale. I file sul PC non vengono toccati.`
+      : `Togliere il progetto "${p.name}"? Le sessioni passano tra le recenti. I file sul PC non vengono toccati.`
     : conChat
     ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
     : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;

@@ -14,8 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "progetti-schede", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Progetti a schede", testo: "In Jack Code ogni progetto ha la sua scheda colorata col «+»; il resto sta in «Generale». Nuova anche l'icona del PC: toccala per vederne lo schermo o le impostazioni." },
+    { id: "barra-icone", dove: "#btn-fissa-sidebar", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Menu chiuso: le icone", testo: "In Jack Code sul computer, chiudendo il menu resta una colonna di icone: nuova sessione, i tuoi progetti (toccane uno per le sue sessioni) e «nuovo progetto». A menu aperto i progetti sono righe pulite col «+»." },
     { id: "cartelle-code", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Progetti e «+»", testo: "In Jack Code le sessioni si dividono in progetti (es. «sito G7»), ognuno col suo colore, il suo «+» e, se vuoi, il posto sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
     { id: "browser-rifatto", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,

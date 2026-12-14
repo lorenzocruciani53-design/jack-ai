@@ -2688,33 +2688,41 @@ html[data-tema="aurora"] .login-box { border-radius: 26px; }
 }
 .progetto.in-uso > .voce-progetto { background: color-mix(in srgb, var(--accento) 14%, transparent); }
 
-/* ---- Jack Code: i progetti come schede colorate ---- */
-.spazio { margin: 0 2px 8px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--testo) 8%, transparent); background: color-mix(in srgb, var(--testo) 4%, transparent); transition: border-color 0.18s, background 0.18s; }
-.spazio:hover { border-color: color-mix(in srgb, var(--t1) 45%, transparent); }
-.spazio.in-uso { border-color: color-mix(in srgb, var(--t1) 65%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--t1) 16%, transparent), color-mix(in srgb, var(--t2) 6%, transparent)); }
-.spazio-testa { display: flex; align-items: center; gap: 10px; padding: 9px 8px 9px 9px; cursor: pointer; border-radius: 16px; -webkit-touch-callout: none; touch-action: manipulation; }
-.spazio-sigla { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; font-weight: 800; letter-spacing: 0.02em; color: #fff; background: linear-gradient(135deg, var(--t1), var(--t2)); box-shadow: 0 6px 14px color-mix(in srgb, var(--t1) 35%, transparent); transition: transform 0.18s; }
-.spazio-testa:hover .spazio-sigla { transform: rotate(-6deg) scale(1.05); }
-.spazio-testi { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.spazio-testi strong { font-size: 13.5px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.spazio-testi small { font-size: 11.5px; color: var(--muto); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.spazio-testa button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 9px; background: none; color: var(--muto); cursor: pointer; transition: background 0.15s, color 0.15s, opacity 0.15s; }
+/* ---- Jack Code: progetti a menu aperto, colonna di icone a menu chiuso ---- */
+.spazio { margin: 1px 0; }
+.spazio-testa { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; border-radius: 12px; cursor: pointer; -webkit-touch-callout: none; touch-action: manipulation; transition: background 0.16s; }
+.spazio-testa:hover { background: color-mix(in srgb, var(--testo) 7%, transparent); }
+.spazio.in-uso > .spazio-testa { background: linear-gradient(90deg, color-mix(in srgb, var(--t1) 24%, transparent), transparent); }
+.spazio-sigla { flex: none; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--t1), var(--t2)); transition: transform 0.18s, border-radius 0.18s; }
+.spazio-testa:hover .spazio-sigla, .spazio.aperto .spazio-sigla { border-radius: 50%; }
+.spazio-testa:hover .spazio-sigla { transform: scale(1.08); }
+.spazio-nome { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.spazio-testa button { flex: none; display: none; place-items: center; width: 26px; height: 26px; padding: 0; border: none; border-radius: 8px; background: none; color: var(--muto); cursor: pointer; }
 .spazio-testa button .icona { width: 15px; height: 15px; }
-.spazio-testa .spazio-altro { display: none; width: 24px; }
-.spazio-testa:hover .spazio-altro, .spazio-testa:focus-within .spazio-altro { display: grid; }
-.spazio-testa .spazio-piu { background: color-mix(in srgb, var(--t1) 18%, transparent); color: var(--testo); }
-.spazio-testa .spazio-piu:hover { background: linear-gradient(135deg, var(--t1), var(--t2)); color: #fff; }
-.spazio-sessioni { margin: 0 8px 8px 25px; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--t1) 55%, transparent); animation: nav-entra 0.16s ease-out; }
-.spazio-inizia, .spazio-nuovo { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 1.5px dashed color-mix(in srgb, var(--testo) 18%, transparent); border-radius: 12px; background: none; color: var(--muto); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color 0.15s, color 0.15s, background 0.15s; }
-.spazio-inizia { padding: 7px; }
-.spazio-nuovo { width: calc(100% - 4px); margin: 0 2px; padding: 11px; border-radius: 16px; }
-.spazio-inizia:hover, .spazio-nuovo:hover { border-color: var(--accento); color: var(--testo); background: color-mix(in srgb, var(--accento) 10%, transparent); }
-.spazio-inizia .icona, .spazio-nuovo .icona { width: 14px; height: 14px; }
+.spazio-testa:hover button, .spazio-testa:focus-within button, .spazio.in-uso .spazio-piu { display: grid; }
+.spazio-testa button:hover { background: linear-gradient(135deg, var(--t1), var(--t2)); color: #fff; }
+.spazio-sessioni { margin: 2px 0 6px 20px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--t1) 50%, transparent); animation: nav-entra 0.16s ease-out; }
 @media (pointer: coarse) {
-  .spazio-testa .spazio-altro { display: grid; opacity: 0.7; width: 32px; }
-  .spazio-testa button { width: 36px; height: 36px; }
-  .spazio-sigla { width: 38px; height: 38px; }
+  .spazio-testa button { display: grid; width: 34px; height: 34px; }
+  .spazio-sigla { width: 30px; height: 30px; }
 }
+.barra-icone { display: none; }
+@media (min-width: 761px) {
+  body.modo-code .sidebar.chiusa:not(.anteprima) ~ .barra-icone { display: flex; }
+  body.modo-code .sidebar.chiusa ~ .area-principale #btn-menu { display: none; }
+}
+.barra-icone { flex: none; width: 60px; margin: 10px 0 10px 10px; padding: 8px 0; flex-direction: column; align-items: center; gap: 9px; overflow-y: auto; scrollbar-width: none; border-radius: 20px; background: color-mix(in srgb, var(--testo) 5%, transparent); border: 1px solid color-mix(in srgb, var(--testo) 8%, transparent); animation: bi-entra 0.22s ease-out; }
+@keyframes bi-entra { from { opacity: 0; transform: translateX(-14px); } }
+.barra-icone .bi { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: none; border-radius: 13px; background: none; color: var(--muto); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: transform 0.15s, border-radius 0.18s, background 0.15s, color 0.15s; }
+.barra-icone .bi .icona { width: 19px; height: 19px; }
+.barra-icone .bi:hover { background: color-mix(in srgb, var(--testo) 10%, transparent); color: var(--testo); transform: translateY(-2px); }
+.barra-icone .bi-nuova, .barra-icone .bi-nuova:hover { background: var(--gradiente-accento, var(--accento)); color: #fff; }
+.barra-icone .bi-progetto, .barra-icone .bi-progetto:hover { background: linear-gradient(135deg, var(--t1), var(--t2)); color: #fff; }
+.barra-icone .bi-progetto:hover, .barra-icone .bi-progetto.in-uso { border-radius: 50%; }
+.barra-icone .bi-progetto.in-uso { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--t1); }
+.barra-icone .bi-crea { border: 1.5px dashed color-mix(in srgb, var(--testo) 24%, transparent); }
+.bi-linea { flex: none; width: 26px; height: 1px; background: color-mix(in srgb, var(--testo) 16%, transparent); }
+#menu-contestuale .voce-menu span { max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* In Jack Code sul computer, col menu aperto, la testata era nascosta: con lei sparivano il
    computerino e il tasto per riaprire il pannello. Restano, da soli, in alto a destra. */
 @media (min-width: 761px) {
