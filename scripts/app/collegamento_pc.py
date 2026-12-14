@@ -25,7 +25,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, preferenze, schermo_live, storage, users
+from . import config, preferenze, navigatore, schermo_live, storage, users
 
 # ------------------------------------------------------------------ lato server
 
@@ -211,16 +211,35 @@ async def esegui(utente: str, nome: str, argomenti: dict, cartelle_scelte: list 
     return testo, (f"{scelto}: {riga}" if len(elenco) > 1 else riga)
 
 
-async def fotogramma(utente: str, quale: str, precedente: str) -> tuple[str, bytes]:
-    """La diretta dello schermo di un PC collegato: (impronta, jpeg). Solleva ValueError se non si puo'."""
+def _scegli(utente: str, quale: str):
     accesi = _AGENTI.get(utente) or {}
     nomi = nomi_pc(utente)
     elenco = {nomi.get(h, h): a for h, a in accesi.items()}
     scelto = next((a for n, a in elenco.items() if _chiave(n) == _chiave(quale)), None)
-    if not scelto and not quale and len(elenco) == 1:
+    if not scelto and not quale and elenco:
         scelto = next(iter(elenco.values()))
     if not scelto:
         raise ValueError(f"{quale} non è acceso." if quale and elenco else "Nessun PC collegato e acceso.")
+    return scelto
+
+
+async def navigatore_remoto(utente: str, quale: str, comando: dict) -> dict:
+    """Un'azione sul browser di un PC collegato (vedi navigatore.py)."""
+    testo, _ = await _esegui_su(_scegli(utente, quale), "_navigatore", comando, None, attesa=30)
+    try:
+        dati = json.loads(testo)
+        if isinstance(dati, dict):
+            return dati
+    except ValueError:
+        pass
+    if "spento" in testo:
+        return {"errore": testo.removeprefix("ERRORE: ")}
+    return {"errore": "Quel PC non ha ancora il browser nuovo: riapri Jack su quel computer per aggiornarlo."}
+
+
+async def fotogramma(utente: str, quale: str, precedente: str) -> tuple[str, bytes]:
+    """La diretta dello schermo di un PC collegato: (impronta, jpeg). Solleva ValueError se non si puo'."""
+    scelto = _scegli(utente, quale)
     testo, _ = await _esegui_su(scelto, "_fotogramma", {"h": precedente}, None, attesa=15)
     try:
         dati = json.loads(testo)
@@ -384,6 +403,8 @@ def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[s
         return ("ERRORE: su questo PC il controllo e' spento (Impostazioni → Dispositivi).", "Controllo del PC spento")
     if nome == "_fotogramma":  # la diretta in Jack Code, non e' uno strumento di Jack
         return schermo_live.per_il_server(str(argomenti.get("h") or ""))
+    if nome == "_navigatore":  # il browser del pannello di Jack Code
+        return json.dumps(navigatore.comando(argomenti), ensure_ascii=False), ""
     cartelle = pc.cartelle_effettive(cartelle_scelte)
     motivo = pc.pre_controllo(nome, argomenti, cartelle)
     if motivo:
@@ -478,7 +499,7 @@ async def agente() -> None:
                 try:
                     async for grezzo in ws:
                         msg = json.loads(grezzo)
-                        if msg.get("nome") == "_fotogramma":  # a parte: la diretta va anche mentre Jack lavora
+                        if msg.get("nome") in ("_fotogramma", "_navigatore"):  # a parte: vanno anche mentre Jack lavora
                             compito = asyncio.create_task(rispondi(msg))
                             dirette.add(compito)
                             compito.add_done_callback(dirette.discard)

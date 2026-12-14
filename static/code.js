@@ -1,28 +1,22 @@
 // Jack Code: pannello laterale.
+// - Browser: quello vero, sul PC, a schede (vedi navigatore.py). Se il PC non c'e' resta la
+//   vista semplice scaricata dal server.
+// - Schermo del PC: si apre dal «+».
 // - PC: compare SOLO se su questo computer il collegamento automatico non e' riuscito.
-// - Browser: un browser dentro l'app, accanto alla chat.
-// - Attività: le sessioni di codice su cui Jack sta lavorando (continuano anche se chiudi l'app).
 (function () {
   "use strict";
   if (!document.body.classList.contains("modo-code")) return;
 
   const pannello = document.getElementById("pannello-code");
   const viste = pannello.querySelectorAll(".pc-vista");
-  const tab = pannello.querySelector(".pc-tab");
   const vistaPc = pannello.querySelector('[data-vista="pc"]');
-  const vistaAtt = pannello.querySelector('[data-vista="attivita"]');
   const iframe = document.getElementById("pc-iframe");
   const urlEl = document.getElementById("pc-url");
   const esterno = document.getElementById("pc-url-esterno");
   let timer = null;
-  let browserPronto = false;
   let serveCollegare = false;
-  const tabPc = tab.querySelector('[data-val="pc"]');
-  tabPc.hidden = true;
-  const schedaScelta = () => {
-    const t = localStorage.getItem("jack_code_tab") || "browser";
-    return t === "pc" && !serveCollegare ? "browser" : t;
-  };
+  let vista = "browser"; // browser | schermo | pc
+  let schermoAperto = false; // la scheda «Schermo» resta finche' non la chiudi
   async function controllaCollegamento() {
     try {
       const s = await (await fetch("/api/pc/collegamento")).json();
@@ -30,7 +24,6 @@
     } catch {
       return;
     }
-    tabPc.hidden = !serveCollegare;
     if (!pannello.hidden && serveCollegare) mostra("pc");
   }
 
@@ -171,33 +164,23 @@
   }, true);
 
   function mostra(nome) {
-    if (nome === "schermo") avviaDiretta();
+    vista = nome;
+    if (nome === "schermo") { schermoAperto = true; avviaDiretta(); }
     else fermaDiretta();
     for (const v of viste) v.hidden = v.dataset.vista !== nome;
-    for (const b of tab.children) b.classList.toggle("attivo", b.dataset.val === nome);
-    localStorage.setItem("jack_code_tab", nome);
+    disegnaSchede();
     if (nome === "pc") aggiornaPc();
-    if (nome === "attivita") aggiornaAttivita();
-    if (nome === "browser" && !iframe.srcdoc && !browserPronto) {
-      browserPronto = true;
-      vaiA(localStorage.getItem("jack_code_url") || "https://it.wikipedia.org", { storia: false });
-    }
+    if (nome === "browser") avviaBrowser();
+    else fermaBrowser();
   }
   function apri(si) {
     pannello.hidden = !si;
     document.body.classList.toggle("pannello-code-aperto", si);
     localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     clearInterval(timer);
-    if (!si) fermaDiretta();
-    if (si) {
-      mostra(schedaScelta());
-      timer = setInterval(() => {
-        if (document.hidden) return;
-        const t = schedaScelta();
-        if (t === "pc") aggiornaPc();
-        else if (t === "attivita") aggiornaAttivita();
-      }, 8000);
-    }
+    if (!si) { fermaDiretta(); fermaBrowser(); return; }
+    mostra(serveCollegare ? "pc" : vista === "pc" ? "browser" : vista);
+    timer = setInterval(() => { if (!document.hidden && vista === "pc") aggiornaPc(); }, 8000);
   }
 
   // --- PC -------------------------------------------------------------------------------
@@ -221,7 +204,6 @@
     }
     if (!s.pc_qui || s.agente?.configurato) {
       serveCollegare = false;
-      tabPc.hidden = true;
       return mostra("browser");
     }
     const f = el("form", "pc-form");
@@ -250,10 +232,285 @@
   }
 
   // --- Browser ---------------------------------------------------------------------------
-  // La pagina la scarica il server (/api/code/pagina) e arriva senza script: cosi' si aprono
-  // anche i siti che vietano di essere mostrati dentro un'altra app. Link e ricerche dentro
-  // la pagina ripassano da qui.
+  const barra = pannello.querySelector(".pc-barra-url");
+  const vistaNav = document.getElementById("nav-vista");
+  const navImg = document.getElementById("nav-img");
+  const tastiera = document.getElementById("nav-tastiera");
+  const btnScrivi = document.getElementById("nav-scrivi");
+  const nota = document.getElementById("nav-nota");
   const caricamento = document.getElementById("pc-caricamento");
+  const elencoSchede = document.getElementById("nav-schede");
+  const suggerimenti = document.getElementById("nav-suggerimenti");
+  const navAzione = document.getElementById("nav-azione");
+  const menuPiuNav = document.getElementById("nav-menu");
+  const TOCCO = window.matchMedia("(pointer: coarse)").matches;
+
+  let vero = true; // il browser del PC risponde; altrimenti vista semplice
+  let giroNav = 0;
+  let sveglia = () => {};
+  let foto = { h: "", w: 900, h_px: 700, attiva: "", url: "", schede: [] };
+  let svelto = 0; // dopo un tocco si guarda piu' spesso
+  let fila = Promise.resolve(); // le azioni partono una alla volta, nell'ordine in cui le fai
+
+  async function chiama(corpo) {
+    const r = await postJson("/api/navigatore", { ...corpo, pc_nome: pcScelto });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "Il browser del PC non risponde.");
+    return d;
+  }
+  function azioneNav(corpo) {
+    const esito = fila.then(() => chiama({ scheda: foto.attiva, ...corpo })).then((d) => {
+      svelto = Date.now() + 4000;
+      sveglia();
+      return d;
+    }).catch((e) => { nota.textContent = e.message; return null; });
+    fila = esito;
+    return esito;
+  }
+
+  function fermaBrowser() { giroNav += 1; sveglia(); }
+
+  function modoVero(si, perche) {
+    vero = si;
+    vistaNav.hidden = !si || !foto.h;
+    iframe.hidden = si;
+    for (const id of ["nav-avanti", "nav-ricarica"]) document.getElementById(id).hidden = !si;
+    nota.textContent = si ? "" : `${perche} Intanto vedi le pagine in modo semplice (senza accessi).`;
+    disegnaSchede();
+    if (!si && !iframe.srcdoc) vaiSemplice(localStorage.getItem("jack_code_url") || "https://it.wikipedia.org", { storia: false });
+  }
+
+  async function avviaBrowser() {
+    fermaBrowser();
+    const mio = giroNav;
+    if (!foto.h) { caricamento.hidden = false; caricamento.textContent = "Accendo il browser sul PC…"; }
+    // Una richiesta alla volta: la prossima parte solo quando questa e' arrivata.
+    while (mio === giroNav) {
+      let pausa = Date.now() < svelto ? 150 : 700;
+      if (document.hidden) pausa = 1500;
+      else {
+        try {
+          const zona = vero && !vistaNav.hidden ? vistaNav : pannello.querySelector('[data-vista="browser"]');
+          const d = await chiama({ azione: "guarda", w: Math.round(zona.clientWidth), h_px: Math.round(vistaNav.hidden ? zona.clientHeight - 90 : zona.clientHeight), impronta: foto.h });
+          if (mio !== giroNav) return;
+          const cambiata = d.attiva !== foto.attiva || d.url !== foto.url;
+          foto = { ...foto, ...d };
+          if (d.img) navImg.src = "data:image/jpeg;base64," + d.img;
+          if (!vero) modoVero(true);
+          vistaNav.hidden = false;
+          caricamento.hidden = true;
+          if (cambiata || !elencoSchede.children.length) {
+            if (document.activeElement !== urlEl) urlEl.value = d.url === "about:blank" ? "" : d.url;
+            esterno.href = /^https?:/.test(d.url) ? d.url : "#";
+            if (cambiata) ricorda(d.url, d.titolo);
+          }
+          disegnaSchede();
+          disegnaInizio(d.url === "about:blank");
+        } catch (e) {
+          if (mio !== giroNav) return;
+          caricamento.hidden = true;
+          if (vero) modoVero(false, e.message);
+          pausa = 6000;
+        }
+      }
+      await new Promise((ok) => { const t = setTimeout(ok, pausa); sveglia = () => { clearTimeout(t); ok(); }; });
+    }
+  }
+
+  // Le schede in alto: quelle del browser del PC, piu' «Schermo» se l'hai aperto.
+  let firmaSchede = "";
+  function disegnaSchede() {
+    const voci = (vero && foto.schede.length ? foto.schede : [{ id: "", titolo: "Browser", url: "" }]).map((s) => ({
+      id: s.id, nome: s.titolo && s.titolo !== "about:blank" ? s.titolo : s.url && s.url !== "about:blank" ? s.url.replace(/^https?:\/\/(www\.)?/, "") : "Nuova scheda",
+      attiva: vista === "browser" && (s.id === foto.attiva || !s.id), chiudi: vero && foto.schede.length > 1,
+    }));
+    if (schermoAperto) voci.push({ id: "schermo", nome: "Schermo", attiva: vista === "schermo", chiudi: true });
+    const firma = JSON.stringify(voci);
+    if (firma === firmaSchede) return;
+    firmaSchede = firma;
+    elencoSchede.replaceChildren(...voci.map((v) => {
+      const s = el("div", "nav-scheda" + (v.attiva ? " attiva" : ""));
+      const b = el("button", "nav-scheda-nome", v.nome);
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(v.attiva));
+      b.title = v.nome;
+      b.onclick = () => {
+        if (v.id === "schermo") return mostra("schermo");
+        if (v.id && v.id !== foto.attiva) { foto = { ...foto, attiva: v.id, h: "" }; azioneNav({ azione: "attiva", scheda: v.id }); }
+        mostra("browser");
+      };
+      s.append(b);
+      if (v.chiudi) {
+        const x = el("button", "nav-scheda-chiudi", "✕");
+        x.type = "button";
+        x.setAttribute("aria-label", "Chiudi " + v.nome);
+        x.onclick = () => {
+          if (v.id === "schermo") { schermoAperto = false; return mostra("browser"); }
+          foto = { ...foto, schede: foto.schede.filter((t) => t.id !== v.id), attiva: v.id === foto.attiva ? "" : foto.attiva, h: "" };
+          azioneNav({ azione: "chiudi", scheda: v.id });
+          disegnaSchede();
+        };
+        s.append(x);
+      }
+      return s;
+    }));
+    elencoSchede.querySelector(".attiva")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  async function nuovaScheda(url) {
+    mostra("browser");
+    if (!vero) return url ? vaiSemplice(url) : urlEl.focus();
+    const d = await azioneNav({ azione: "nuova", url });
+    if (d) { foto = { ...foto, attiva: d.attiva, h: "" }; if (!url) { urlEl.value = ""; urlEl.focus(); } }
+  }
+  document.getElementById("nav-piu").addEventListener("click", (e) => { e.stopPropagation(); menuPiuNav.hidden = !menuPiuNav.hidden; });
+  document.addEventListener("click", () => { menuPiuNav.hidden = true; });
+  menuPiuNav.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-apri]");
+    if (!b) return;
+    if (b.dataset.apri === "schermo") mostra("schermo");
+    else nuovaScheda("");
+  });
+
+  // --- Barra degli indirizzi, con le ultime ricerche e qualche suggerimento ---------------
+  const PREFERITI = [["Classeviva", "web.spaggiari.eu"], ["Google", "google.com"], ["YouTube", "youtube.com"], ["Wikipedia", "it.wikipedia.org"]];
+  const recenti = () => { try { return JSON.parse(localStorage.getItem("jack_nav_recenti")) || []; } catch { return []; } };
+  function ricorda(url, titolo) {
+    if (!/^https?:/.test(url || "")) return;
+    localStorage.setItem("jack_nav_recenti", JSON.stringify([[titolo || url, url], ...recenti().filter((r) => r[1] !== url)].slice(0, 12)));
+  }
+  function disegnaSuggerimenti() {
+    const q = urlEl.value.trim().toLowerCase();
+    const tutti = [...recenti(), ...PREFERITI];
+    const visti = new Set();
+    const voci = tutti.filter(([n, u]) => (!q || n.toLowerCase().includes(q) || u.toLowerCase().includes(q)) && !visti.has(u) && visti.add(u)).slice(0, 6);
+    if (q) voci.unshift([`Cerca «${urlEl.value.trim()}»`, urlEl.value.trim()]);
+    suggerimenti.replaceChildren(...voci.map(([nome, dove]) => {
+      const b = el("button");
+      b.type = "button";
+      b.setAttribute("role", "option");
+      b.append(el("strong", "", nome), el("small", "", dove.replace(/^https?:\/\//, "")));
+      b.addEventListener("pointerdown", (e) => e.preventDefault()); // la barra non perde il fuoco prima del clic
+      b.onclick = () => { urlEl.value = dove; vaiDa(dove); };
+      return b;
+    }));
+    suggerimenti.hidden = !voci.length;
+  }
+  // Scheda nuova: invece del foglio vuoto, le scorciatoie per i siti di sempre.
+  const inizio = document.getElementById("nav-inizio");
+  function disegnaInizio(si) {
+    if (inizio.hidden === !si) return;
+    inizio.hidden = !si;
+    if (!si) return;
+    const visti = new Set();
+    const voci = [...PREFERITI, ...recenti()].filter(([, u]) => !visti.has(u.replace(/^https?:\/\/|\/$/g, "")) && visti.add(u.replace(/^https?:\/\/|\/$/g, ""))).slice(0, 8);
+    inizio.replaceChildren(el("p", "", "Dove andiamo?"), ...voci.map(([nome, dove]) => {
+      const b = el("button");
+      b.type = "button";
+      b.append(el("i", "", nome.slice(0, 1).toUpperCase()), el("span", "", nome));
+      b.onclick = () => { urlEl.value = dove; disegnaInizio(false); vaiDa(dove); };
+      return b;
+    }));
+  }
+  function vaiDa(testo) {
+    suggerimenti.hidden = true;
+    urlEl.blur();
+    if (!testo.trim()) return;
+    if (vero) { nota.textContent = ""; azioneNav({ azione: "vai", url: testo }); }
+    else vaiSemplice(testo);
+  }
+  urlEl.addEventListener("focus", () => { urlEl.select(); disegnaSuggerimenti(); });
+  urlEl.addEventListener("input", disegnaSuggerimenti);
+  urlEl.addEventListener("blur", () => { suggerimenti.hidden = true; });
+  barra.addEventListener("submit", (e) => { e.preventDefault(); vaiDa(urlEl.value); });
+  document.getElementById("nav-avanti").addEventListener("click", () => azioneNav({ azione: "avanti" }));
+  document.getElementById("nav-ricarica").addEventListener("click", () => azioneNav({ azione: "ricarica" }));
+  document.getElementById("pc-indietro").addEventListener("click", () => {
+    if (vero) return azioneNav({ azione: "indietro" });
+    const prima = cronologia.pop();
+    if (prima) vaiSemplice(prima, { storia: false });
+  });
+
+  // --- Toccare, scorrere e scrivere nella pagina ------------------------------------------
+  function punto(e) {
+    const r = navImg.getBoundingClientRect();
+    return { x: Math.round(((e.clientX - r.left) / r.width) * foto.w), y: Math.round(((e.clientY - r.top) / r.height) * foto.h_px), r };
+  }
+  navImg.addEventListener("click", (e) => {
+    const { x, y, r } = punto(e);
+    const onda = el("span", "nav-onda");
+    onda.style.left = `${e.clientX - r.left}px`;
+    onda.style.top = `${e.clientY - r.top}px`;
+    vistaNav.appendChild(onda);
+    setTimeout(() => onda.remove(), 500);
+    azzeraTastiera();
+    if (!TOCCO) tastiera.focus({ preventScroll: true });
+    tastiera.type = "text";
+    azioneNav({ azione: "tocco", x, y }).then((d) => { if (d?.segreto) tastiera.type = "password"; });
+  });
+  let rotella = 0;
+  let rotellaDove = null;
+  function scorri(dy, x, y) {
+    rotella += dy;
+    rotellaDove = { x, y };
+    if (scorri.inCorso) return;
+    scorri.inCorso = true;
+    setTimeout(() => {
+      const quanto = Math.round(rotella);
+      rotella = 0;
+      scorri.inCorso = false;
+      if (quanto) azioneNav({ azione: "rotella", dy: quanto, ...rotellaDove });
+    }, 90);
+  }
+  navImg.addEventListener("wheel", (e) => { e.preventDefault(); const p = punto(e); scorri(e.deltaY, p.x, p.y); }, { passive: false });
+  let dito = null;
+  navImg.addEventListener("touchstart", (e) => { dito = e.touches[0].clientY; }, { passive: true });
+  navImg.addEventListener("touchmove", (e) => {
+    if (dito === null) return;
+    e.preventDefault();
+    const p = punto(e.touches[0]);
+    scorri((dito - e.touches[0].clientY) * (foto.h_px / p.r.height), p.x, p.y);
+    dito = e.touches[0].clientY;
+  }, { passive: false });
+
+  // La casella nascosta: si manda solo la differenza, cosi' funziona anche col correttore del telefono.
+  let scritto = " ";
+  function azzeraTastiera() { tastiera.value = scritto = " "; }
+  azzeraTastiera();
+  tastiera.addEventListener("input", () => {
+    const ora = tastiera.value;
+    let comune = 0;
+    while (comune < scritto.length && comune < ora.length && scritto[comune] === ora[comune]) comune++;
+    for (let i = comune; i < scritto.length; i++) azioneNav({ azione: "tasto", tasto: "Backspace" });
+    if (ora.length > comune) azioneNav({ azione: "scrivi", testo: ora.slice(comune).replace(/\n/g, "") });
+    scritto = ora;
+    if (!ora) azzeraTastiera();
+  });
+  tastiera.addEventListener("keydown", (e) => {
+    if (!["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Delete"].includes(e.key)) return;
+    e.preventDefault();
+    azioneNav({ azione: "tasto", tasto: e.key });
+    azzeraTastiera();
+  });
+  btnScrivi.addEventListener("click", () => { azzeraTastiera(); tastiera.focus({ preventScroll: true }); });
+
+  // Jack usa il browser: il pannello si apre da solo e scrive sopra cosa sta facendo.
+  window.addEventListener("jack-passo", (e) => {
+    const passo = String(e.detail || "");
+    if (!/browser di Jack/i.test(passo)) return;
+    if (pannello.hidden) { vista = "browser"; apri(true); } else mostra("browser");
+    svelto = Date.now() + 15000;
+    sveglia();
+    navAzione.hidden = false;
+    navAzione.lastElementChild.textContent = passo.replace(/…$/, "");
+  });
+  // Sul telefono il pannello copre la chat: se Jack chiede un permesso, si toglie di mezzo.
+  window.addEventListener("jack-conferma", () => { if (!pannello.hidden && window.innerWidth <= 900) apri(false); });
+  window.addEventListener("jack-invio-finito", () => { navAzione.hidden = true; svelto = Date.now() + 2000; sveglia(); });
+
+  // --- Vista semplice (PC spento) ----------------------------------------------------------
+  // La pagina la scarica il server (/api/code/pagina) e arriva senza script.
   const cronologia = [];
   let richiesta = 0;
 
@@ -265,7 +522,7 @@
     return "cerca:" + url;
   }
 
-  async function vaiA(testo, { storia = true } = {}) {
+  async function vaiSemplice(testo, { storia = true } = {}) {
     const url = normalizza(testo);
     if (!url) return;
     const mia = ++richiesta;
@@ -306,7 +563,7 @@
       if (/^https?:/i.test(href)) {
         if (href.split("#")[0] === (localStorage.getItem("jack_code_url") || "").split("#")[0] && href.includes("#")) {
           doc.getElementById(decodeURIComponent(href.split("#")[1]))?.scrollIntoView();
-        } else vaiA(href);
+        } else vaiSemplice(href);
       }
     });
     doc.addEventListener("submit", (e) => {
@@ -319,46 +576,18 @@
       }
       const dest = new URL(f.action || doc.baseURI, doc.baseURI);
       new FormData(f).forEach((v, k) => typeof v === "string" && dest.searchParams.set(k, v));
-      vaiA(dest.href);
+      vaiSemplice(dest.href);
     });
   });
-  pannello.querySelector(".pc-barra-url").addEventListener("submit", (e) => { e.preventDefault(); vaiA(urlEl.value); });
-  document.getElementById("pc-indietro").addEventListener("click", () => {
-    const prima = cronologia.pop();
-    if (prima) vaiA(prima, { storia: false });
-  });
-  // I link nelle risposte di Jack Code si aprono nel browser laterale (tenendo premuto Ctrl: nuova scheda).
+  // I link nelle risposte di Jack Code si aprono in una scheda del pannello (con Ctrl: fuori).
   document.getElementById("messaggi").addEventListener("click", (e) => {
     const a = e.target.closest("a[target=_blank]");
-    if (!a || e.ctrlKey || e.metaKey) return;
+    if (!a || e.ctrlKey || e.metaKey || !/^https?:/.test(a.href)) return;
     e.preventDefault();
-    apri(true);
-    mostra("browser");
-    vaiA(a.href);
+    if (pannello.hidden) { vista = "browser"; apri(true); }
+    nuovaScheda(a.href);
   });
 
-  // --- Attività --------------------------------------------------------------------------
-  async function aggiornaAttivita() {
-    let d;
-    try {
-      d = await (await fetch("/api/code/attivita")).json();
-    } catch {
-      return;
-    }
-    const voci = d.attivita || [];
-    if (!voci.length) {
-      vistaAtt.replaceChildren(el("p", "pc-testo", "Nessun lavoro in corso. Quando chiedi qualcosa a Jack, il lavoro continua sul server anche se chiudi l'app o cambi dispositivo: lo ritrovi qui e nella sessione."));
-      return;
-    }
-    vistaAtt.replaceChildren(...voci.map((v) => {
-      const b = el("button", "pc-attivita");
-      b.append(el("span", "pc-rotella"), el("strong", "", v.titolo || "Sessione senza titolo"), el("small", "", `da ${Math.max(1, Math.round(v.secondi / 60))} min`));
-      b.onclick = () => window.apriSessioneCode?.(v.id);
-      return b;
-    }));
-  }
-
-  tab.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) mostra(b.dataset.val); });
   document.getElementById("btn-pannello-code").addEventListener("click", () => apri(pannello.hidden));
   document.getElementById("pc-chiudi").addEventListener("click", () => apri(false));
 

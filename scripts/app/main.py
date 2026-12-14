@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import immagini
+from . import navigatore
 from . import copia
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
@@ -1563,6 +1564,28 @@ async def api_pc_diretta(request: Request, pc_nome: str = "", h: str = ""):
     if not dati:
         return Response(status_code=204, headers=intestazioni)
     return Response(content=dati, media_type="image/jpeg", headers=intestazioni)
+
+
+@app.post("/api/navigatore")
+async def api_navigatore(request: Request):
+    """Il browser vero del pannello di Jack Code, sul PC. Le richieste non si registrano:
+    dentro possono esserci password digitate dall'utente in un sito."""
+    user = _require_user(request)
+    if not user or auth.get_current_role(request) != "sviluppatore":
+        return JSONResponse({"error": "Il browser del PC è riservato agli account sviluppatore."}, status_code=403)
+    corpo = await _corpo_json(request)
+    try:
+        if not (await asyncio.to_thread(preferenze.ottieni, user))["controllo_pc"]:
+            raise ValueError("Il controllo del PC è spento (Impostazioni → Dispositivi).")
+        if _pc_disponibile(request, user)[0]:
+            esito = await asyncio.to_thread(navigatore.comando, corpo)
+        else:
+            esito = await collegamento_pc.navigatore_remoto(user, str(corpo.get("pc_nome") or ""), corpo)
+    except ValueError as exc:
+        esito = {"errore": str(exc)}
+    if esito.get("errore"):
+        return JSONResponse({"error": esito["errore"]}, status_code=503)
+    return JSONResponse(esito, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/pc/stato")

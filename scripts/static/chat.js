@@ -2019,6 +2019,26 @@ function mostraCaricamento() {
   return riga;
 }
 
+// Il piano del lavoro, con le spunte: sta sopra i passaggi mentre Jack lavora e resta sopra la risposta.
+function disegnaPiano(rigaCaricamento, dato) {
+  let p;
+  try { p = JSON.parse(dato); } catch { return null; }
+  let scheda = rigaCaricamento.querySelector(".piano-lavoro");
+  if (!scheda) {
+    scheda = document.createElement("ol");
+    scheda.className = "piano-lavoro";
+    scheda.setAttribute("aria-label", "Piano del lavoro");
+    rigaCaricamento.querySelector(".pensiero").prepend(scheda);
+  }
+  scheda.replaceChildren(...p.passi.map((testo, i) => {
+    const li = document.createElement("li");
+    li.className = i < p.fatti ? "fatto" : i === p.fatti ? "ora" : "";
+    li.textContent = testo;
+    return li;
+  }));
+  return scheda;
+}
+
 function senzaPuntini(t) {
   return String(t || "").replace(/\s*(…|\.\.\.)\s*$/, "");
 }
@@ -2292,6 +2312,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   // Fonti raccolte dalle ricerche web fatte durante questa risposta (titolo+indirizzo),
   // da mostrare in fondo al messaggio invece di sperare che siano citate nel testo.
   let fontiRaccolte = [];
+  let pianoScheda = null;
   const disegna = () => {
     vista.pronto = false;
     if (!vista.div) return;
@@ -2327,6 +2348,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     } else if (e.t === "stato") {
       if (!passiRagionamento.includes(e.d)) passiRagionamento.push(e.d);
       aggiungiPassoPensiero(rigaCaricamento, e.d);
+    } else if (e.t === "piano") {
+      pianoScheda = disegnaPiano(rigaCaricamento, e.d) || pianoScheda;
+      if (vista.riga) { vista.riga.remove(); vista.riga = vista.div = null; vista.testo = ""; }
+      rigaCaricamento.hidden = false;
     } else if (e.t === "fonte") {
       try {
         const f = JSON.parse(e.d);
@@ -2400,6 +2425,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       renderizzaConversazioni();
     }
     aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
+    if (pianoScheda) {
+      const ultima = messaggiEl.querySelectorAll(".riga.jack");
+      ultima[ultima.length - 1]?.querySelector(".msg")?.prepend(pianoScheda);
+    }
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
@@ -2522,6 +2551,7 @@ async function leggiFlussoSse(r, suEvento) {
 // --- Azioni di Jack sul PC: riquadro "Consenti / Non ora" ---
 
 function mostraConfermaPc(info) {
+  window.dispatchEvent(new Event("jack-conferma"));
   const riga = document.createElement("div");
   riga.className = "riga jack riga-pc";
   const card = document.createElement("div");
@@ -2583,6 +2613,7 @@ function mostraConfermaPc(info) {
       if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
         const fine = await leggiFlussoSse(r, (e) => {
           if (e.t === "stato") aggiungiPassoPensiero(caricamento, e.d);
+          else if (e.t === "piano") disegnaPiano(caricamento, e.d);
         });
         dati = fine.corpo;
         riuscito = fine.status < 400;

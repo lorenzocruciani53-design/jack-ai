@@ -30,7 +30,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-from . import config, segreti, cornice, mano
+from . import navigatore, config, segreti, cornice, mano
 from . import pc_avanzato as av
 
 RADICE_JACK = Path(__file__).resolve().parent.parent
@@ -48,11 +48,11 @@ CARTELLE_DA_SALTARE = {"node_modules", ".git", ".venv", "venv", "__pycache__", "
 STRUMENTI_RISCHIOSI = {
     "pc_scrivi_file", "pc_modifica_file", "pc_avvia_programma", "pc_esegui_codice",
     "pc_esegui_comando", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scrivi_celle_excel", "pc_annulla_modifica",
-    "pc_gestisci_file", "pc_alimentazione", "pc_clicca_elemento",
+    "pc_gestisci_file", "pc_alimentazione", "pc_clicca_elemento", "pc_browser_clicca", "pc_browser_scrivi",
 }
 STRUMENTI_SOLO_LETTURA = {
     "pc_elenca_cartella", "pc_leggi_file", "pc_cerca_file", "pc_elenca_browser", "pc_cerca_nel_codice",
-    "pc_guarda_schermo", "pc_scorri", "pc_elementi",
+    "pc_guarda_schermo", "pc_scorri", "pc_elementi", "pc_browser_apri", "pc_browser_leggi",
 }
 TUTTO_IL_PC = "*"
 MODI_CONFERMA = ("rischiose", "sempre", "mai")
@@ -95,6 +95,10 @@ def azione_delicata(strumento: str, a: dict) -> bool:
     if strumento == "pc_scrivi_testo":
         return bool(a.get("invio"))  # Invio puo' spedire un messaggio o un ordine
     if strumento == "pc_clicca_elemento":  # qui il nome del pulsante si sa: certi si chiedono prima
+        return bool(_PULSANTE_DELICATO.search(str(a.get("nome", ""))))
+    if strumento == "pc_browser_scrivi":
+        return bool(a.get("invio"))
+    if strumento == "pc_browser_clicca":
         return bool(_PULSANTE_DELICATO.search(str(a.get("nome", ""))))
     if strumento == "pc_premi_tasti":
         return bool(re.search(r"canc|delete|del\b|invio|enter|return", str(a.get("tasti", "")), re.I))
@@ -974,6 +978,17 @@ TOOLS_PC = [
        "Elenca i pulsanti, i campi, le voci e i link VERI della finestra in primo piano, numerati. Per cliccare e' meglio "
        "di pc_guarda_schermo: piu' veloce e senza sbagliare la mira. Se non trova quello che cerchi, guarda lo schermo.",
        {"cerca": {"type": "string", "description": "solo quelli con queste parole nel nome (opzionale)"}}, []),
+    _f("pc_browser_apri", "Apre una pagina nel browser di Jack Code, che l'utente vede nel pannello accanto alla chat. "
+       "Vale un indirizzo, parole da cercare, oppure il percorso di un file del PC (es. il sito .html che hai appena creato). "
+       "Ti ritorna testo e comandi della pagina.",
+       {"cosa": {"type": "string", "description": "indirizzo, ricerca o percorso di un file"},
+        "nuova_scheda": {"type": "boolean"}}, ["cosa"]),
+    _f("pc_browser_leggi", "Rilegge la pagina aperta nel browser di Jack Code: testo, comandi e campi numerati.", {}, []),
+    _f("pc_browser_clicca", "Clicca un comando della pagina del browser, con numero E nome come nell'elenco.",
+       {"numero": {"type": "integer"}, "nome": {"type": "string"}}, ["numero", "nome"]),
+    _f("pc_browser_scrivi", "Scrive in un campo della pagina del browser. Mai le password: quelle le scrive l'utente.",
+       {"numero": {"type": "integer"}, "testo": {"type": "string"}, "invio": {"type": "boolean", "description": "premi Invio dopo"}},
+       ["numero", "testo"]),
     _f("pc_clicca_elemento", "Clicca un comando dell'ultimo pc_elementi, indicando numero E nome come nell'elenco.",
        {"numero": {"type": "integer"}, "nome": {"type": "string", "description": "il nome esatto; \"\" se senza nome"},
         "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
@@ -1016,6 +1031,10 @@ Quando scrivi del codice Python e ha senso verificarlo (non per una riga banale)
 davvero: leggi l'output e l'eventuale errore, correggi il codice e rilancialo finché non funziona, proprio come
 farebbe un programmatore che testa il proprio script, prima di consegnare la risposta finale. Non fermarti al primo
 errore se puoi capirlo e risolverlo da solo.
+Per i siti usa il browser di Jack Code (pc_browser_apri, pc_browser_leggi, pc_browser_clicca, pc_browser_scrivi): l'utente
+lo vede nel pannello accanto alla chat, gli accessi restano e non gli occupi il mouse. Quando crei un sito o una pagina,
+mostrala con pc_browser_apri sul file .html. Le password le scrive lui nel pannello. Usa invece pc_apri_url e il mouse solo
+se chiede esplicitamente il suo browser o un programma.
 Per cliccare nei programmi e nelle pagine usa prima pc_elementi e poi pc_clicca_elemento; pc_guarda_schermo serve per
 capire cosa si vede, per controllare il risultato e quando l'elenco non ha quello che cerchi.
 Hai anche: il terminale (pc_esegui_comando: git, pip, npm, server, test...), lo schermo (pc_guarda_schermo poi
@@ -1117,6 +1136,14 @@ def descrivi_azione(nome: str, argomenti: dict) -> str:
 def _descrivi_azione(nome: str, a: dict) -> str:
     """Una frase che capisce anche chi non programma. Inizia sempre con un verbo all'infinito
     (serve anche per i passi dal vivo). I dettagli tecnici stanno in dettagli_azione()."""
+    if nome == "pc_browser_apri":
+        return f"Aprire nel browser di Jack «{_corto(a.get('cosa'), 60)}»"
+    if nome == "pc_browser_leggi":
+        return "Leggere la pagina nel browser di Jack"
+    if nome == "pc_browser_clicca":
+        return f"Cliccare «{_corto(a.get('nome'), 60)}» nel browser di Jack"
+    if nome == "pc_browser_scrivi":
+        return f"Scrivere «{_corto(a.get('testo'), 60)}» nel browser di Jack"
     if nome == "pc_annulla_modifica":
         return f"Annullare l'ultima modifica a «{_nome_file(a.get('percorso'))}»" if a.get("percorso") else "Annullare l'ultima modifica a un file"
     if nome == "pc_apri_url":
@@ -1305,6 +1332,8 @@ def _esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
             return av.alimentazione(str(a.get("azione", "")))
         if nome == "pc_imposta":
             return av.imposta(str(a.get("cosa", "")), a.get("valore"))
+        if nome.startswith("pc_browser_"):
+            return _browser(nome, a, cartelle)
         if nome == "pc_elenca_browser":
             return elenca_browser()
         if nome == "pc_avvia_programma":
@@ -1370,6 +1399,36 @@ def _esegui(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
     except OSError as e:
         return f"ERRORE: {e}", f"Non riuscito ({nome.removeprefix('pc_')}): {e}"
     return "ERRORE: strumento sconosciuto", "Strumento sconosciuto"
+
+
+def _browser(nome: str, a: dict, cartelle: list[Path]) -> tuple[str, str]:
+    """Il browser di Jack Code (navigatore.py): lo stesso che l'utente vede nel pannello."""
+    try:
+        if nome == "pc_browser_apri":
+            cosa = str(a.get("cosa") or "").strip()
+            locale = re.match(r"^([a-zA-Z]:[\\/]|[\\/~]|file:)", cosa) or (
+                cosa.lower().endswith((".html", ".htm", ".pdf", ".svg")) and "://" not in cosa and " " not in cosa
+                and any((c / cosa).is_file() for c in cartelle))
+            if locale:  # un file del PC: solo nelle cartelle permesse
+                percorso = risolvi(cosa.removeprefix("file:///").removeprefix("file://"), cartelle)
+                url = percorso.as_uri()
+            else:
+                url = navigatore.indirizzo(cosa)
+                if url.startswith("http"):
+                    url = _url_sicuro(url) or url
+            if a.get("nuova_scheda") in (True, "true"):
+                navigatore.nuova("")
+            navigatore.vai(url, attendi=True)
+            return navigatore.leggi(), f"Aperto nel browser: {_corto(cosa, 60)}"
+        if nome == "pc_browser_leggi":
+            return navigatore.leggi(), "Ho letto la pagina"
+        if nome == "pc_browser_clicca":
+            navigatore.clicca(int(a.get("numero")), str(a.get("nome") or ""))
+            return navigatore.leggi(), f"Cliccato «{_corto(a.get('nome'), 40)}» nel browser"
+        navigatore.scrivi(int(a.get("numero")), str(a.get("testo") or ""), a.get("invio") in (True, "true"))
+        return navigatore.leggi(), "Ho scritto nel browser"
+    except (navigatore.Errore, PCError, ValueError, TypeError) as e:
+        return f"ERRORE: {e}", f"Browser: {e}"
 
 
 def esegui_python(codice: str, timeout: int = 10) -> dict:

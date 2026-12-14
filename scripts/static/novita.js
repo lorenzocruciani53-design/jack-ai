@@ -14,12 +14,16 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "browser-vero", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Un browser vero in Jack Code", testo: "Il pannello laterale ora è un browser a schede sul tuo PC: cerchi, entri nei siti (gli accessi restano) e Jack usa le stesse schede. Prova «apri Classeviva»: la password la scrivi tu. Lo schermo del PC è nel «+»." },
+    { id: "piano-spunte", dove: "#form-invio", titolo: "Il piano con le spunte",
+      testo: "Nei lavori sul PC o di codice più lunghi vedi in chat l'elenco dei passi, che si spuntano man mano." },
     { id: "cursore-condiviso", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Il cursore è anche tuo", testo: "Mentre Jack usa il PC muovi pure il mouse: lui si ferma, aspetta 2 secondi e riprende. Se hai chiuso o abbassato la finestra, la riapre. Accanto al cursore e in alto a destra leggi cosa sta facendo." },
     { id: "pc-controlla", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Controlla il suo lavoro", testo: "Sul PC ora dice il piano, riguarda lo schermo prima di dire che ha fatto e sa annullare una modifica a un file. La cornice si vede su tutti gli schermi." },
     { id: "schermo-diretta-2", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Lo schermo in diretta", testo: "In Jack Code apri il pannello, scheda «Schermo» (o scrivi «mostrami lo schermo»): vedi il PC dal vivo, con scritto cosa sta facendo Jack. Tocca per ingrandire un punto." },
+      titolo: "Lo schermo in diretta", testo: "In Jack Code apri il pannello, «+» → «Schermo del PC» (o scrivi «mostrami lo schermo»): vedi il PC dal vivo, con scritto cosa sta facendo Jack. Tocca per ingrandire un punto." },
     { id: "grafica-aurora", dove: "#form-invio", titolo: "Jack ha una grafica nuova",
       testo: "Si chiama Aurora: luci che si muovono, pannelli di vetro e messaggi colorati. Se preferivi prima, è in Impostazioni → Aspetto." },
     { id: "fotocamera-e-modifica", dove: "#btn-allega", titolo: "Scatta e registra da qui",

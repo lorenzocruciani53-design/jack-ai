@@ -220,7 +220,14 @@
 
   <aside id="pannello-code" class="pannello-code" hidden aria-label="Pannello di Jack Code">
     <div class="pc-testa">
-      <div class="segmenti pc-tab"><button type="button" data-val="pc">Collega</button><button type="button" data-val="schermo">Schermo</button><button type="button" data-val="browser">Browser</button><button type="button" data-val="attivita">Attività</button></div>
+      <div class="nav-schede" id="nav-schede" role="tablist"></div>
+      <div class="nav-piu-wrap">
+        <button type="button" class="icona-azione" id="nav-piu" title="Nuova scheda" aria-label="Nuova scheda" aria-haspopup="true"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+        <div id="nav-menu" class="menu-popup nav-menu" hidden>
+          <button type="button" class="voce-menu" data-apri="scheda"><span>Nuova scheda</span></button>
+          <button type="button" class="voce-menu" data-apri="schermo"><span>Schermo del PC</span></button>
+        </div>
+      </div>
       <button type="button" class="icona-azione" id="pc-chiudi" aria-label="Chiudi il pannello"><svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <section class="pc-vista" data-vista="pc"></section>
@@ -247,12 +254,27 @@
       <p class="pc-nota">Tocca lo schermo per ingrandire un punto. L'immagine non viene salvata.</p>
     </section>
     <section class="pc-vista" data-vista="browser" hidden>
-      <form class="pc-barra-url"><button type="button" id="pc-indietro" class="pc-btn" title="Indietro" aria-label="Indietro">←</button><input type="text" id="pc-url" placeholder="Indirizzo o ricerca" autocomplete="off" enterkeyhint="go" /><button type="submit" class="pc-btn">Vai</button><a id="pc-url-esterno" class="pc-btn" target="_blank" rel="noopener noreferrer" title="Apri il sito vero in una nuova scheda">↗</a></form>
+      <form class="pc-barra-url nav-barra">
+        <button type="button" id="pc-indietro" class="pc-btn" title="Indietro" aria-label="Indietro">←</button>
+        <button type="button" id="nav-avanti" class="pc-btn" title="Avanti" aria-label="Avanti">→</button>
+        <button type="button" id="nav-ricarica" class="pc-btn" title="Ricarica" aria-label="Ricarica">⟳</button>
+        <div class="nav-campo">
+          <input type="text" id="pc-url" placeholder="Cerca o scrivi un indirizzo" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+          <div id="nav-suggerimenti" class="nav-suggerimenti" role="listbox" hidden></div>
+        </div>
+        <a id="pc-url-esterno" class="pc-btn" target="_blank" rel="noopener noreferrer" title="Apri in una scheda del tuo dispositivo">↗</a>
+      </form>
       <div class="pc-caricamento" id="pc-caricamento" hidden></div>
-      <iframe id="pc-iframe" title="Browser di Jack Code" sandbox="allow-same-origin"></iframe>
-      <p class="pc-nota">Le pagine si vedono senza animazioni e senza accessi. Per entrare in un sito o usare le sue funzioni aprilo con ↗.</p>
+      <div id="nav-vista" class="nav-vista" hidden>
+        <img id="nav-img" alt="Pagina aperta nel browser del PC" draggable="false" />
+        <input type="text" id="nav-tastiera" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Scrivi nella pagina" />
+        <div class="nav-inizio" id="nav-inizio" hidden></div>
+        <button type="button" id="nav-scrivi" class="nav-scrivi" aria-label="Apri la tastiera">⌨</button>
+        <div class="diretta-azione" id="nav-azione" hidden><span class="pc-rotella" aria-hidden="true"></span><span></span></div>
+      </div>
+      <iframe id="pc-iframe" title="Browser di Jack Code" sandbox="allow-same-origin" hidden></iframe>
+      <p class="pc-nota" id="nav-nota"></p>
     </section>
-    <section class="pc-vista" data-vista="attivita" hidden></section>
   </aside>
 
   <div id="imp" class="imp" hidden>

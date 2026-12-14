@@ -707,7 +707,12 @@ L'app:
 - sul PC, quando lo controlli: dici il piano nei lavori lunghi, riguardi lo schermo prima di dire che hai fatto,
   puoi annullare l'ultima modifica a un file; la cornice si vede su tutti gli schermi; leggi i pulsanti e i campi veri
   della finestra in primo piano e li clicchi per nome (per inviare, eliminare o pagare chiedi prima conferma);
-- in Jack Code il pannello laterale ha la scheda «Schermo»: la diretta del PC scelto, anche da fuori casa, mentre si
+- in Jack Code il pannello laterale e' un browser vero a schede che gira sul PC dell'utente: «+» per una scheda nuova,
+  barra con ultime ricerche e suggerimenti, clic, scorrimento e tastiera dentro la pagina; gli accessi ai siti restano.
+  E' un Chrome separato dal suo (non ha i suoi segnalibri ne' i suoi accessi). Tu lo usi con gli strumenti pc_browser_*
+  e il pannello si apre da solo; le password le scrive l'utente. A PC spento resta una vista semplice senza accessi;
+- nei lavori di almeno tre passi mostri il piano con le spunte (strumento «piano»), sopra la risposta;
+- in Jack Code dal «+» del pannello si apre «Schermo del PC»: la diretta del PC scelto, anche da fuori casa, mentre si
   scrive (con la scritta di cosa stai facendo, tocco per ingrandire, schermo intero). Se chiedono di vedere lo schermo
   in Jack Code si apre da sola: non descriverlo a parole, di' solo che lo
   vedono li'. Fuori da Jack Code, rimandali a Jack Code;
@@ -893,6 +898,30 @@ def _evento(tipo: str, dato: str = "") -> None:
 
 
 _RE_RISULTATO_RICERCA = re.compile(r"^- (.+?): .*\((https?://[^\s)]+)\)\s*$")
+
+
+TOOL_PIANO = {"type": "function", "function": {
+    "name": "piano",
+    "description": "Mostra all'utente, in chat, l'elenco dei passi del lavoro con le spunte. Usalo quando il lavoro ha almeno "
+                   "tre passi: all'inizio con fatti=0, poi richiamalo ogni volta che ne finisci uno.",
+    "parameters": {"type": "object", "properties": {
+        "passi": {"type": "array", "items": {"type": "string"}, "description": "passi brevi, in ordine"},
+        "fatti": {"type": "integer", "description": "quanti passi sono già finiti"},
+    }, "required": ["passi", "fatti"]},
+}}
+
+
+def _mostra_piano(argomenti: dict) -> str:
+    passi = argomenti.get("passi")
+    passi = [" ".join(str(x).split())[:90] for x in passi if str(x).strip()][:12] if isinstance(passi, list) else []
+    if not passi:
+        return "ERRORE: serve l'elenco dei passi."
+    try:
+        fatti = max(0, min(len(passi), int(argomenti.get("fatti") or 0)))
+    except (TypeError, ValueError):
+        fatti = 0
+    _evento("piano", json.dumps({"passi": passi, "fatti": fatti}, ensure_ascii=False))
+    return "Piano mostrato. Vai avanti con il lavoro."
 
 
 def _passo(stato: dict, testo: str) -> None:
@@ -1613,6 +1642,8 @@ async def chat_completion(
         elif accesi:
             prompt_sistema += f"\n\nIl computer collegato si chiama {accesi[0]}."
         tools_base = tools_base + strumenti_pc
+    if (modalita_code or pc_attivo) and not vocale:
+        tools_base = tools_base + [TOOL_PIANO]
     tools = _strumenti_attivi(tools_base, prefs)
     history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
@@ -1925,7 +1956,8 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]
-    _passo(stato, _etichetta_passo(nome, argomenti))
+    if nome != "piano":  # il piano ha il suo riquadro
+        _passo(stato, _etichetta_passo(nome, argomenti))
 
     def risposta(testo: str) -> None:
         if stato.get("vocale"):
@@ -1945,6 +1977,8 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         # In Automatico si chiede solo per le azioni delicate. Fa eccezione chi ha appena letto pagine
         # web: un testo trovato online non deve poter far partire comandi senza un "Consenti".
         approvato = stato.get("pc_approvato", False) or not stato.get("letto_web")
+        if nome == "pc_browser_clicca" and not pc.azione_delicata(nome, argomenti):
+            approvato = True  # sfogliare un sito non richiede un «Consenti»; inviare, pagare, eliminare si'
         if not confermata and pc.richiede_conferma(nome, stato["pc_conferma"], argomenti, approvato):
             return {"id_chiamata": call["id"], "strumento": nome, "argomenti": argomenti,
                     "descrizione": pc.descrivi_azione(nome, argomenti),
@@ -1957,6 +1991,8 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         if testo.startswith(pc_avanzato.PREFISSO_SCHERMO):
             _evento("stato", "Guardo lo schermo…")
             testo = await _descrivi_schermo(testo[len(pc_avanzato.PREFISSO_SCHERMO):])
+        if nome.startswith("pc_browser_"):
+            stato["letto_web"] = True  # testo di un sito: da qui i comandi sul PC chiedono «Consenti»
         stato["azioni_pc"].append(riga)
         if nome in _AGISCE_SULLO_SCHERMO and not testo.startswith(("ERRORE", "PAUSA")):
             stato["da_verificare"] = True
@@ -1971,6 +2007,8 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         # l'esito si vede dal vivo, non solo cio' che sta per fare; in italiano, non il comando
         _passo(stato, f"Fatto: {perche}" if perche and riga.startswith("Eseguito") else riga)
         risposta(testo)
+    elif nome == "piano":
+        risposta(_mostra_piano(argomenti))
     elif nome == "calcola":
         risposta(strumenti.calcola(str(argomenti.get("espressione", ""))))
     elif nome == "data_ora":
