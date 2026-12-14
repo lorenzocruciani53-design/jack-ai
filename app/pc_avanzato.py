@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -169,7 +170,14 @@ def guarda_elementi(cerca: str = "") -> tuple[str, str]:
         raise Errore(str(exc)) from exc
 
 
+MAC = sys.platform == "darwin"
+
+
 def _negli_appunti(testo: str) -> None:
+    if MAC:
+        subprocess.run(["pbcopy"], input=testo.encode("utf-8"), capture_output=True, timeout=20,
+                       env={**os.environ, "LANG": "it_IT.UTF-8"})
+        return
     subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command",
          "[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"],
@@ -199,7 +207,7 @@ def scrivi_testo(testo: str, invio: bool = False) -> tuple[str, str]:
                             "schermo, controlla dove sei e scrivi il resto.", "Interrotto mentre scrivevo")
         else:  # lettere accentate e testi lunghi: si incolla, che e' anche piu' veloce
             _negli_appunti(testo)
-            pg.hotkey("ctrl", "v")
+            pg.hotkey("command" if MAC else "ctrl", "v")
             mano.mio()
     if invio:
         pg.press("enter")
@@ -222,6 +230,8 @@ def premi_tasti(tasti: str) -> tuple[str, str]:
     if not combinazione or len(combinazione) > 4:
         raise Errore("Dimmi i tasti come 'ctrl+s', 'alt+tab', 'invio' o 'win+r'.")
     reali = [_NOMI_TASTI.get(t, t) for t in combinazione]
+    if MAC:  # sul Mac le scorciatoie usano Comando, anche quando vengono dette «ctrl+s»
+        reali = [{"win": "command", "ctrl": "command", "alt": "option"}.get(t, t) for t in reali]
     sconosciuti = [t for t in reali if t not in pg.KEY_NAMES]
     if sconosciuti:
         raise Errore(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
@@ -254,6 +264,9 @@ def imposta(cosa: str, valore) -> tuple[str, str]:
         v = max(0, min(int(valore), 100))
     except (TypeError, ValueError):
         raise Errore("Serve un numero da 0 a 100.") from None
+    if MAC and cosa == "volume":
+        subprocess.run(["osascript", "-e", f"set volume output volume {v}"], capture_output=True, timeout=20)
+        return f"Volume impostato a {v}%.", f"Volume a {v}%"
     if os.name != "nt":
         raise Errore("Funziona solo sul PC Windows.")
     if cosa == "volume":

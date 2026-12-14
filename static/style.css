@@ -2754,3 +2754,12 @@ body .nav-inizio .logo-jack-vivo .logo-jack-orbite, body .nav-inizio .logo-jack-
 .nav-jack.preme::after { animation: nav-onda 0.6s ease-out 0.55s 2; }
 html[data-animazioni="off"] .nav-inizio::before, html[data-animazioni="off"] .nav-inizio::after, html[data-animazioni="off"] .nav-inizio-titolo { animation: none; }
 @media (prefers-reduced-motion: reduce) { .nav-inizio::before, .nav-inizio::after, .nav-inizio-titolo, .nav-jack { animation: none; transition: none; } }
+
+/* iPhone e iPad: un campo con scritte sotto i 16px fa ingrandire tutta la pagina appena lo tocchi. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: max(16px, 1em) !important; }
+}
+/* La ✕ delle schede si deve prendere col dito. */
+@media (pointer: coarse) {
+  .nav-scheda-chiudi { min-width: 32px; min-height: 32px; }
+}

@@ -1145,7 +1145,9 @@
       ? "Su questo computer Jack si apre dall'icona «Jack» sul desktop, in una finestra tutta sua."
       : standalone ? "Stai già usando Jack come app."
         : promptInstalla ? "Avrai l'icona e una finestra tutta sua."
-          : "Dal menu del browser scegli «Installa app» o «Aggiungi alla schermata Home».";
+          : /iPhone|iPad/.test(navigator.userAgent) ? "Tocca il tasto Condividi di Safari, poi «Aggiungi alla schermata Home»."
+          : /Macintosh/.test(navigator.userAgent) ? "In Safari: menu File → «Aggiungi al Dock»."
+            : "Dal menu del browser scegli «Installa app» o «Aggiungi alla schermata Home».";
     const btnInstalla = promptInstalla && !standalone && !suQuestoPc
       ? ui.bottone("Installa", async (b) => {
         promptInstalla.prompt();
@@ -1261,12 +1263,19 @@
             if (r.ok) disegna(r.dati.computer);
           }, "testo"));
       }));
+      // L'iPad si presenta come un Mac: lo distingue il tocco.
+      const mac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
       if (/Windows/.test(navigator.userAgent)) {
         corpo.append(ui.riga("Collega questo computer",
           "Scarica il file e aprilo: fa tutto da solo, una volta sola. Non darlo a nessuno.",
-          h("a", { class: "imp-btn imp-btn-primario", href: "/api/pc/installa" }, "Scarica")));
+          h("a", { class: "imp-btn imp-btn-primario", href: "/api/pc/installa?sistema=windows" }, "Scarica")));
+      } else if (mac) {
+        corpo.append(ui.riga("Collega questo Mac",
+          "Scarica, apri lo zip, poi clic destro su «Collega-questo-Mac» → Apri. Se il Mac lo blocca: Impostazioni di Sistema → Privacy e sicurezza → Apri comunque. Non darlo a nessuno.",
+          h("a", { class: "imp-btn imp-btn-primario", href: "/api/pc/installa?sistema=mac" }, "Scarica")));
       } else if (!elenco.length) {
-        corpo.append(ui.riga("Nessun computer collegato", "Apri Jack dal computer che vuoi collegare e torna qui."));
+        corpo.append(ui.riga("Nessun computer collegato",
+          "Il collegamento si fa dal computer: apri Jack su quel Mac o PC, poi Impostazioni → Dispositivi → Scarica."));
       }
     };
     disegna(iniziali);

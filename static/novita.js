@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "mac-e-iphone", dove: "#btn-impostazioni", titolo: "Ora anche su Mac",
+      testo: "Puoi collegare un Mac: apri Jack da lì, Impostazioni → Dispositivi → Scarica. Su iPhone la pagina non si ingrandisce più quando scrivi e la barra in alto segue il tema." },
     { id: "finisce-il-lavoro", dove: "#form-invio", titolo: "Più svelto, e finisce",
       testo: "Sul PC Jack usa prima i servizi rapidi, non si ferma a chiedere «vuoi che proceda?» e se una strada non va ne prova un'altra. Quello che gli dici di mandare, pubblicare o buttare nel Cestino non te lo richiede." },
     { id: "whatsapp-lampo", dove: "#form-invio", titolo: "WhatsApp in un colpo",

@@ -3656,3 +3656,9 @@ if ("serviceWorker" in navigator) {
   osserva.observe(document.body, { childList: true, attributes: false }); // il menu account si aggiunge e si toglie da qui
 
 })();
+
+// Sul Mac la scorciatoia e' con Comando; su iPhone e iPad la tastiera non c'e'.
+if (/Macintosh|iPhone|iPad/.test(navigator.userAgent)) {
+  const tasto = document.querySelector("#btn-cerca kbd");
+  if (tasto) tasto.textContent = "⌘ K";
+}

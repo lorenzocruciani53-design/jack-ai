@@ -174,6 +174,10 @@ function applicaAspetto(impostazioni) {
   // nativo scuro su pulsanti/campi che non segue i colori scelti qui.
   radice.setProperty("color-scheme", luminanza(impostazioni.sfondo) < 0.5 ? "dark" : "light");
   radice.setProperty("--bg", p.bg);
+  // La barra in alto del telefono (iPhone, Android) prende il colore del tema, non sempre il crema.
+  const barra = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", p.bg);
+  barra();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", barra, { once: true });
   radice.setProperty("--bg-card", p.bgCard);
   radice.setProperty("--bg-input", p.bgCard);
   radice.setProperty("--testo", p.testo);

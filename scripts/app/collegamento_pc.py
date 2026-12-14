@@ -134,7 +134,7 @@ def collegato(utente: str) -> bool:
     return bool(_AGENTI.get(utente))
 
 
-async def gestisci_agente(ws, utente: str, nome_pc: str) -> None:
+async def gestisci_agente(ws, utente: str, nome_pc: str, sistema_pc: str = "") -> None:
     """Tiene aperto il canale con un PC finche' non si scollega."""
     host = (nome_pc or "PC")[:60]
     vecchio = _AGENTI.get(utente, {}).get(host)
@@ -143,7 +143,7 @@ async def gestisci_agente(ws, utente: str, nome_pc: str) -> None:
             await vecchio["ws"].close()
         except Exception:
             pass
-    agente = {"ws": ws, "da": time.time(), "attese": {}}
+    agente = {"ws": ws, "da": time.time(), "attese": {}, "sistema": sistema_pc}
     _AGENTI.setdefault(utente, {})[host] = agente
     try:
         await asyncio.to_thread(_registra, utente, host)
@@ -395,6 +395,60 @@ pause
 REPO_ZIP = "https://github.com/lorenzocruciani53-design/jack-ai/archive/refs/heads/main.zip"
 
 
+def installatore_mac(server: str, utente: str, codice: str) -> bytes:
+    """Lo stesso per il Mac: uno zip con dentro un file «.command» gia' eseguibile (scaricato da solo
+    perderebbe il permesso di essere aperto). Python lo porta `uv`: su un Mac nuovo non c'e'."""
+    import io
+    import zipfile
+
+    pulito = "".join(c for c in utente if c.isalnum() or c in " ._-")
+    righe = f"""#!/bin/bash
+clear
+echo
+echo " Questo collega il Mac all'account Jack \\"{pulito}\\"."
+echo " Da quel momento Jack puo' comandarlo: file, programmi, schermo."
+echo " Fallo solo se il computer e' tuo."
+echo
+read -r -p "Continuare? (s/n) " R
+case "$R" in [sS]*) ;; *) exit 0 ;; esac
+errore() {{ echo; echo " Qualcosa non ha funzionato: controlla Internet e riapri questo file."; read -r -p "Premi Invio per chiudere"; exit 1; }}
+DIR="$HOME/Library/Application Support/Jack"
+mkdir -p "$DIR" || errore
+TMP="$(mktemp -d)" || errore
+echo "Scarico Jack..."
+curl -fsSL "{REPO_ZIP}" -o "$TMP/jack.zip" && unzip -q "$TMP/jack.zip" -d "$TMP" && cp -R "$TMP/jack-ai-main/." "$DIR/" || errore
+cd "$DIR" || errore
+if [ ! -x uv/uv ]; then
+  echo "Preparo Python, ci vuole qualche minuto..."
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$DIR/uv" sh || errore
+fi
+[ -x .venv/bin/python ] || uv/uv venv --python 3.12 .venv || errore
+echo "Preparo i componenti..."
+uv/uv pip install --quiet --python .venv/bin/python -r requirements.txt || errore
+.venv/bin/python -m app.collega_pc "{server}" "{codice}" "{pulito}" || errore
+echo
+echo " Fatto: il Mac e' collegato e si ricollega da solo a ogni accensione."
+echo
+echo " Ultimo passo, perche' Jack veda lo schermo e usi mouse e tastiera:"
+echo " Impostazioni di Sistema > Privacy e sicurezza > «Accessibilita'» e «Registrazione schermo»:"
+echo " attiva Terminale (e python, se compare)."
+read -r -p "Premi Invio per chiudere"
+"""
+    fuori = io.BytesIO()
+    with zipfile.ZipFile(fuori, "w", zipfile.ZIP_DEFLATED) as z:
+        voce = zipfile.ZipInfo("Collega-questo-Mac.command", time.localtime()[:6])
+        voce.create_system = 3  # Unix: cosi' il Mac legge il permesso di esecuzione
+        voce.external_attr = 0o100755 << 16
+        z.writestr(voce, righe)
+    return fuori.getvalue()
+
+
+def sistema(utente: str) -> str:
+    """"mac" se i computer accesi di questo account sono tutti Mac."""
+    accesi = _AGENTI.get(utente) or {}
+    return "mac" if accesi and all(a.get("sistema") == "darwin" for a in accesi.values()) else ""
+
+
 def _esegui_locale(nome: str, argomenti: dict, cartelle_scelte: list) -> tuple[str, str]:
     from . import pc
 
@@ -428,9 +482,20 @@ async def _tieni_sveglio() -> None:
         await asyncio.sleep(9 * 60)
 
 
+_CAFFE: subprocess.Popen | None = None
+
+
 def _tieni_acceso() -> None:
     """Finche' il PC e' attaccato alla corrente non va in sospensione da solo, altrimenti Jack
     non lo raggiungerebbe piu'. A batteria decide Windows come sempre."""
+    global _CAFFE
+    if sys.platform == "darwin":
+        if _CAFFE is None or _CAFFE.poll() is not None:  # -s vale solo attaccato alla corrente
+            try:
+                _CAFFE = subprocess.Popen(["caffeinate", "-s", "-w", str(os.getpid())])
+            except OSError:
+                pass
+        return
     if os.name != "nt":
         return
     import ctypes
@@ -466,7 +531,8 @@ async def agente() -> None:
             continue
         url = cfg["server"].replace("https://", "wss://").replace("http://", "ws://") + "/ws/pc-agente"
         try:
-            async with websockets.connect(url, additional_headers={"X-Codice-Pc": cfg["codice"], "X-Nome-Pc": socket.gethostname()},
+            async with websockets.connect(url, additional_headers={"X-Codice-Pc": cfg["codice"], "X-Nome-Pc": socket.gethostname(),
+                                                              "X-Sistema-Pc": sys.platform},
                                           ping_interval=25, open_timeout=90, max_size=20 * 1024 * 1024) as ws:
                 _scrivi_stato(attivo=True, errore="")
                 attesa = 2
@@ -541,6 +607,22 @@ def avvia_agente() -> None:
         pass
 
 
+def _file_avvio_mac() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / "com.jack.agente.plist"
+
+
+def _avvio_automatico_mac(attivo: bool) -> None:
+    file = _file_avvio_mac()
+    if not attivo:
+        file.unlink(missing_ok=True)
+        return
+    import plistlib
+
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(plistlib.dumps({"Label": "com.jack.agente", "ProgramArguments": [_pythonw(), "-m", "app.agente_pc"],
+                                     "WorkingDirectory": str(RADICE), "RunAtLoad": True, "AbandonProcessGroup": True}))
+
+
 def _cartella_esecuzione_automatica() -> Path | None:
     appdata = os.environ.get("APPDATA")
     if os.name != "nt" or not appdata:
@@ -549,12 +631,17 @@ def _cartella_esecuzione_automatica() -> Path | None:
 
 
 def avvio_automatico_presente() -> bool:
+    if sys.platform == "darwin":
+        return _file_avvio_mac().exists()
     cartella = _cartella_esecuzione_automatica()
     return bool(cartella and (cartella / NOME_AVVIO).exists())
 
 
 def imposta_avvio_automatico(attivo: bool) -> None:
-    """Collegamento in Esecuzione automatica di Windows: il PC si ricollega a ogni accensione."""
+    """Collegamento in Esecuzione automatica: il computer si ricollega a ogni accensione."""
+    if sys.platform == "darwin":
+        _avvio_automatico_mac(attivo)
+        return
     cartella = _cartella_esecuzione_automatica()
     if not cartella:
         return

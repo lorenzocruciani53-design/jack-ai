@@ -992,18 +992,21 @@ def api_pc_dimentica(host: str, request: Request):
 
 
 @app.get("/api/pc/installa")
-def api_pc_installa(request: Request):
-    """Il programmino che collega un computer Windows nuovo con un doppio clic."""
+def api_pc_installa(request: Request, sistema: str = ""):
+    """Il programmino che collega un computer nuovo (Windows o Mac) con un doppio clic."""
     user = _require_sviluppatore(request)
     if not user:
         return JSONResponse({"error": "Il controllo del PC è riservato agli account sviluppatore."}, status_code=403)
     server = str(request.base_url).rstrip("/") if config.SITE_URL.endswith(".local") else config.SITE_URL.rstrip("/")
+    mac = sistema == "mac" or (not sistema and "Macintosh" in request.headers.get("user-agent", ""))
     try:
-        testo = collegamento_pc.installatore(server, user, collegamento_pc.nuovo_codice(user))
+        fa = collegamento_pc.installatore_mac if mac else collegamento_pc.installatore
+        testo = fa(server, user, collegamento_pc.nuovo_codice(user))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return Response(testo, media_type="application/octet-stream",
-                    headers={"Content-Disposition": 'attachment; filename="Collega-questo-PC.bat"', "Cache-Control": "no-store"})
+                    headers={"Content-Disposition": f'attachment; filename="{"Collega-questo-Mac.zip" if mac else "Collega-questo-PC.bat"}"',
+                             "Cache-Control": "no-store"})
 
 
 @app.post("/api/pc/accedi-agente")
@@ -1071,7 +1074,8 @@ async def ws_pc_agente(websocket: WebSocket):
         await websocket.close(code=4401)
         return
     await websocket.accept()
-    await collegamento_pc.gestisci_agente(websocket, utente, websocket.headers.get("x-nome-pc", "PC"))
+    await collegamento_pc.gestisci_agente(websocket, utente, websocket.headers.get("x-nome-pc", "PC"),
+                                          websocket.headers.get("x-sistema-pc", ""))
 
 
 async def _ciclo_copie() -> None:

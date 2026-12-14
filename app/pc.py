@@ -523,8 +523,18 @@ def gestisci_file(operazione: str, percorso: str, destinazione: str, cartelle: l
 
 
 def _cestina(p: Path) -> None:
+    if sys.platform == "darwin":
+        cestino = _casa() / ".Trash"
+        meta = cestino / p.name
+        if meta.exists():
+            meta = cestino / f"{p.stem} {int(time.time())}{p.suffix}"
+        try:
+            shutil.move(str(p), str(meta))
+        except OSError as e:
+            raise PCError(f"Non sono riuscito a spostarlo nel Cestino: {e}")
+        return
     if not IN_WINDOWS:
-        raise PCError("Il Cestino funziona solo su Windows.")
+        raise PCError("Il Cestino funziona solo su Windows e Mac.")
     metodo = "DeleteDirectory" if p.is_dir() else "DeleteFile"
     script = ("Add-Type -AssemblyName Microsoft.VisualBasic; "
               f"[Microsoft.VisualBasic.FileIO.FileSystem]::{metodo}($env:JACK_DA_CESTINARE,'OnlyErrorDialogs','SendToRecycleBin')")

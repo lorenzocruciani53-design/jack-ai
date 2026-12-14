@@ -40,6 +40,8 @@ def _eseguibile() -> str:
     for radice in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
         if radice:
             candidati += [f"{radice}/Google/Chrome/Application/chrome.exe", f"{radice}/Microsoft/Edge/Application/msedge.exe"]
+    for app in ("Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium"):  # Mac
+        candidati.append(f"/Applications/{app}.app/Contents/MacOS/{app}")
     candidati += [shutil.which(n) or "" for n in ("chrome", "msedge", "google-chrome", "chromium")]
     for c in candidati:
         if c and Path(c).is_file():
