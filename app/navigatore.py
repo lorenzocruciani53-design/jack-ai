@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.server
 import html
 import json
 import os
@@ -24,6 +25,7 @@ class Errore(Exception):
 
 _connessioni: dict[str, "_Scheda"] = {}
 _blocco = threading.RLock()
+_blocco_ricerca = threading.Lock()
 _AGENTE = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # sempre in locale, mai via proxy
 
 
@@ -201,7 +203,56 @@ def indirizzo(testo: str) -> str:
     primo = t.split("/")[0]
     if " " not in t and ("." in primo or primo.startswith("localhost")) and not t.endswith("."):
         return ("http://" if primo.startswith(("localhost", "127.")) else "https://") + t
-    return "https://duckduckgo.com/?q=" + urllib.parse.quote(t)
+    return f"http://127.0.0.1:{_porta_ricerca()}/cerca?q=" + urllib.parse.quote(t)
+
+
+# La pagina dei risultati la fa Jack: Google, Bing, Brave e gli altri chiedono «sei un robot?» al
+# suo browser o non entrano nel pannello. La serve un piccolo sito solo su questo PC.
+PORTA_RICERCA = 8798
+_sito_ricerca = None
+
+
+def _porta_ricerca() -> int:
+    global _sito_ricerca
+    with _blocco_ricerca:
+        if _sito_ricerca is None:
+            class Ricerca(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    from . import search
+
+                    pezzi = urllib.parse.urlsplit(self.path)
+                    q = (urllib.parse.parse_qs(pezzi.query).get("q") or [""])[0].strip()[:300]
+                    if pezzi.path != "/cerca" or not q:
+                        self.send_error(404)
+                        return
+                    corpo = search.pagina_risultati(q, search.risultati_per_browser(q)).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(corpo)))
+                    self.end_headers()
+                    self.wfile.write(corpo)
+
+                def log_message(self, *a):  # le ricerche non si registrano
+                    pass
+
+            class Sito(http.server.ThreadingHTTPServer):
+                allow_reuse_address = False  # porta gia' presa (un'altra istanza): se ne usa un'altra
+                daemon_threads = True
+
+            try:
+                _sito_ricerca = Sito(("127.0.0.1", PORTA_RICERCA), Ricerca)
+            except OSError:
+                _sito_ricerca = Sito(("127.0.0.1", 0), Ricerca)
+            threading.Thread(target=_sito_ricerca.serve_forever, daemon=True).start()
+        return _sito_ricerca.server_address[1]
+
+
+def _mostrato(url: str) -> str:
+    """Nella barra, al posto dell'indirizzo interno dei risultati, le parole cercate."""
+    u = urllib.parse.urlsplit(url or "")
+    if u.hostname == "127.0.0.1" and u.path == "/cerca":
+        return (urllib.parse.parse_qs(u.query).get("q") or [url])[0]
+    return url
 
 
 def _valuta(c: _Scheda, js: str):
@@ -294,9 +345,9 @@ def _fotogramma(a: dict) -> dict:
         elenco = schede()
         ora = next((x for x in elenco if x["id"] == s["id"]), s)
         return {
-            "h": impronta, "w": largo, "h_px": alto, "attiva": s["id"], "url": ora["url"], "titolo": ora["titolo"],
+            "h": impronta, "w": largo, "h_px": alto, "attiva": s["id"], "url": _mostrato(ora["url"]), "titolo": ora["titolo"],
             "mossa": _ultima_mossa(s["id"]),
-            "schede": [{"id": x["id"], "titolo": x["titolo"], "url": x["url"]} for x in elenco],
+            "schede": [{"id": x["id"], "titolo": x["titolo"], "url": _mostrato(x["url"])} for x in elenco],
             **({} if impronta == a.get("impronta") else {"img": base64.b64encode(dati).decode("ascii")}),
         }
     # Mentre cambia pagina il browser per un attimo rifiuta i comandi: si aspetta, non e' un guasto.

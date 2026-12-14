@@ -29,7 +29,14 @@ class Sito(http.server.BaseHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8152), Sito)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
-ok(n.indirizzo("classe viva").startswith("https://duckduckgo.com/?q=classe%20viva"), "parole nella barra: ricerca")
+from app import search
+search.risultati_per_browser = lambda q, x=15: [{"titolo": f"Risultato su {q}", "url": "http://127.0.0.1:8152/voti", "testo": "<b>testo</b> " + "lunghissimo" * 30}]
+ricerca = n.indirizzo("classe viva")
+ok(ricerca.startswith("http://127.0.0.1:") and ricerca.endswith("/cerca?q=classe%20viva"), "parole nella barra: la ricerca di Jack")
+n.vai(ricerca, attendi=True)
+f = n.comando({"azione": "guarda", "w": 340, "h_px": 600})
+ok(f["url"] == "classe viva" and "Risultato su classe viva" in n.leggi() and "<b>testo</b>" in n.leggi(), "risultati nella barra con le parole, testo dei siti senza HTML")
+ok(n._con("", lambda _, c: n._valuta(c, "document.documentElement.scrollWidth <= innerWidth")), "stanno nel pannello stretto, niente tagli")
 ok(n.indirizzo("web.spaggiari.eu/home") == "https://web.spaggiari.eu/home" and n.indirizzo("localhost:8000") == "http://localhost:8000", "indirizzi riconosciuti")
 n.vai("http://127.0.0.1:8152/", attendi=True)
 f = n.comando({"azione": "guarda", "w": 800, "h_px": 600})

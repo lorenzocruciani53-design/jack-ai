@@ -909,24 +909,6 @@ _IN_CORSO: dict[str, dict[str, float]] = {}
 _TESTI_IN_CORSO: dict[tuple, str] = {}
 
 
-def _pagina_risultati(query: str, risultati: list[dict]) -> str:
-    from html import escape
-
-    voci = "".join(
-        f'<li><a href="{escape(r["url"])}">{escape(r["titolo"])}</a>'
-        f'<small>{escape(urlparse(r["url"]).hostname or "")}</small><p>{escape(r["testo"])}</p></li>'
-        for r in risultati
-    ) or "<p>Nessun risultato: prova con altre parole.</p>"
-    return (
-        "<!DOCTYPE html><html lang=it><head><meta charset=utf-8>"
-        "<style>body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:14px 16px;color:#1f1f1f;background:#fff}"
-        "h1{font-size:15px;color:#666;font-weight:500;margin:0 0 12px}ol{list-style:none;padding:0;margin:0}"
-        "li{margin:0 0 18px}a{color:#1a56db;font-size:16px;text-decoration:none}a:hover{text-decoration:underline}"
-        "small{display:block;color:#188038;margin:2px 0}p{margin:0;color:#444}</style></head><body>"
-        f"<h1>Risultati per «{escape(query)}»</h1><ol>{voci}</ol></body></html>"
-    )
-
-
 @app.get("/api/code/pagina")
 async def api_code_pagina(request: Request, url: str = "", q: str = ""):
     """Browser del pannello di Jack Code: la pagina scaricata dal server e ripulita,
@@ -937,7 +919,7 @@ async def api_code_pagina(request: Request, url: str = "", q: str = ""):
         from . import search
 
         risultati = await asyncio.to_thread(search.risultati_per_browser, q.strip()[:300])
-        return {"url": "", "ricerca": q.strip(), "html": _pagina_risultati(q.strip(), risultati)}
+        return {"url": "", "ricerca": q.strip(), "html": search.pagina_risultati(q.strip(), risultati)}
     try:
         finale, html = await webpage.pagina_per_browser(url.strip())
     except webpage.LetturaLinkError as exc:

@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "ricerca-su-misura", dove: "#form-invio", titolo: "Ricerche più ordinate",
+      testo: "Quando cerchi nel browser di Jack la pagina dei risultati è sua: sta nel pannello senza tagli, segue il tema e non chiede «sei un robot?»." },
     { id: "cerca-nel-browser", dove: "#form-invio", titolo: "Cerca come si deve",
       testo: "Jack legge più fonti tutte insieme e ti dice da dove viene la risposta. Nel browser legge pagine lunghe e PDF, ci cerca dentro e rifiuta da solo i cookie." },
     { id: "pc-per-tutti", dove: "#btn-impostazioni", titolo: "Il computer, per tutti",

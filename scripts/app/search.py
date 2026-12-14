@@ -94,6 +94,10 @@ def web_search(query: str, max_results: int = 5) -> str:
     return "\n".join(lines)
 
 
+# Gli annunci che i motori mettono in cima, riconoscibili dal loro indirizzo di rimbalzo.
+_PUBBLICITA = re.compile(r"bing\.com/(aclick|aclk)|duckduckgo\.com/y\.js|googleadservices\.com|/aclk\?", re.I)
+
+
 def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
     Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
@@ -107,5 +111,39 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
             break
     return [
         {"titolo": r.get("title") or r.get("href"), "url": r.get("href"), "testo": r.get("body") or ""}
-        for r in grezzi if (r.get("href") or "").startswith(("http://", "https://"))
+        for r in grezzi if (r.get("href") or "").startswith(("http://", "https://")) and not _PUBBLICITA.search(r["href"])
     ]
+
+
+def pagina_risultati(query: str, risultati: list[dict]) -> str:
+    """La pagina dei risultati di Jack: si adatta a qualunque larghezza, segue il tema chiaro o
+    scuro, senza pubblicita' e senza «sei un robot?»."""
+    from html import escape
+    from urllib.parse import quote_plus, urlparse
+
+    def voce(r: dict) -> str:
+        sito = (urlparse(r["url"]).hostname or "").removeprefix("www.")
+        return (f'<li><a class="t" href="{escape(r["url"])}"><small><b>{escape(sito[:1].upper())}</b>{escape(sito)}</small>'
+                f'{escape(r["titolo"])}</a><p>{escape(r["testo"])}</p></li>')
+
+    voci = "".join(map(voce, risultati)) or "<li><p>Nessun risultato: prova con altre parole.</p></li>"
+    return (
+        "<!DOCTYPE html><html lang=it><head><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'><meta name=color-scheme content='light dark'>"
+        f"<title>{escape(query)} – Cerca</title><style>"
+        ":root{--bg:#fff;--card:#f6f7fb;--testo:#1b1d28;--muto:#5b6072;--link:#3b4cca;--bordo:#e6e8f0}"
+        "@media(prefers-color-scheme:dark){:root{--bg:#0d0f1c;--card:#171a2b;--testo:#eceefa;--muto:#a3a8c3;--link:#9aa8ff;--bordo:#262a42}}"
+        "*{box-sizing:border-box}body{margin:0;padding:14px;background:var(--bg);color:var(--testo);"
+        "font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}main{max-width:680px;margin:0 auto}"
+        "form{margin:0 0 14px}input{width:100%;padding:12px 18px;border-radius:999px;border:1px solid var(--bordo);"
+        "background:var(--card);color:var(--testo);font:inherit;outline:none}input:focus{border-color:var(--link)}"
+        "ol{list-style:none;margin:0;padding:0}li{background:var(--card);border:1px solid var(--bordo);border-radius:14px;"
+        "padding:12px 14px;margin:0 0 10px}a.t{display:block;color:var(--link);font-size:16px;font-weight:600;text-decoration:none}"
+        "small{display:flex;align-items:center;gap:8px;color:var(--muto);font-weight:400;font-size:12.5px;margin:0 0 4px}"
+        "small b{width:20px;height:20px;border-radius:50%;background:var(--bordo);color:var(--testo);display:grid;place-items:center;font-size:11px}"
+        "p{margin:4px 0 0;color:var(--muto)}footer{text-align:center;padding:6px 0 18px;font-size:13px}footer a{color:var(--muto)}"
+        "</style></head><body><main>"
+        f"<form action='/cerca'><input name=q value=\"{escape(query)}\" aria-label='Cerca' autocomplete=off></form>"
+        f"<ol>{voci}</ol><footer><a href='https://www.google.com/search?q={quote_plus(query)}'>Prova su Google "
+        "(può chiederti «Non sono un robot»)</a></footer></main></body></html>"
+    )
