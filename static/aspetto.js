@@ -23,7 +23,7 @@ const TEMI_PRESET = {
 };
 
 const PREDEFINITI = {
-  v: 2,
+  v: 3,
   preset: "aurora",
   sfondo: TEMI_PRESET.aurora.sfondo,
   accento: TEMI_PRESET.aurora.accento,
@@ -141,12 +141,12 @@ function caricaAspetto() {
   if (salvato.preset !== undefined && !salvato.stile) {
     salvato.stile = (TEMI_PRESET[salvato.preset] && TEMI_PRESET[salvato.preset].stile) || "classico";
   }
-  // Chi aveva il tema di partenza (chiaro o scuro) passa una volta ad Aurora; chi aveva
-  // scelto un colore suo lo tiene.
-  if (salvato.v !== 2 && (salvato.preset === "gemini" || salvato.preset === "gemini-scuro")) {
+  // La grafica nuova si vede una volta su ogni dispositivo, anche dove era salvato un altro
+  // tema; chi preferiva il suo lo rimette in Impostazioni → Aspetto.
+  if (salvato.preset !== undefined && (salvato.v || 0) < 3) {
     salvato = { ...salvato, preset: "aurora", sfondo: PREDEFINITI.sfondo, accento: PREDEFINITI.accento, stile: "gemini" };
   }
-  const a = { ...PREDEFINITI, ...salvato, v: 2 };
+  const a = { ...PREDEFINITI, ...salvato, v: 3 };
   // Valori corrotti (modificati a mano o da una versione vecchia) non devono rompere il CSS.
   if (!RE_HEX.test(a.accento) || !RE_HEX.test(a.sfondo)) {
     a.accento = PREDEFINITI.accento;

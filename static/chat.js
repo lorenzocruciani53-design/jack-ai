@@ -64,6 +64,7 @@ function svg(contenuto) {
   return `<svg viewBox="0 0 24 24" class="icona">${contenuto}</svg>`;
 }
 const IC = {
+  nuovaCartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>'),
   pin: svg('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>'),
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   cartella: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
@@ -416,6 +417,56 @@ if (isMobile() || localStorage.getItem("jack_sidebar") === "chiusa") {
 
 // --- Elenco: chat fissate, progetti, chat recenti ---
 
+// In Jack Code i «progetti» sono cartelle di lavoro: sul server hanno il nome preceduto da questo.
+const PREFISSO_CARTELLA = "__jack_code__/";
+
+// Titolo di una sezione dell'elenco, col «+» per aprire una chat proprio li'.
+function intestazione(nome, titoloPiu, alClic, icona = IC.piu) {
+  const h = document.createElement("div");
+  h.className = "sezione-titolo sezione-con-piu";
+  const t = document.createElement("span");
+  t.textContent = nome;
+  h.append(t, bottoneVoce(icona, titoloPiu, alClic, "btn-piu"));
+  return h;
+}
+
+function sezioneLista(testa, nodi, vuoto) {
+  const s = document.createElement("div");
+  s.className = "sezione-lista";
+  s.appendChild(testa);
+  nodi.forEach((n) => s.appendChild(n));
+  if (!nodi.length && vuoto) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = vuoto;
+    s.appendChild(v);
+  }
+  return s;
+}
+
+const cartellaAttiva = () => conversazioni.find((c) => c.id === conversazioneAttivaId)?.project_id || null;
+
+// L'elenco di Jack Code: una sezione per cartella, poi le sessioni senza cartella.
+function renderizzaCode(perProgetto, libere) {
+  const el = elencoConversazioniEl;
+  const qui = cartellaAttiva();
+  el.appendChild(sezioneLista(
+    intestazione("Cartelle", "Nuova cartella", () => creaProgetto(), IC.nuovaCartella),
+    progetti.map((p) => {
+      const nodo = nodoProgetto(p, perProgetto.get(p.id) || []);
+      nodo.classList.toggle("in-uso", p.id === qui);
+      return nodo;
+    }),
+    "Premi il + per creare la prima cartella (es. «sito G7»)."));
+  const ordinate = [...libere].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+  el.appendChild(sezioneLista(
+    intestazione("Senza cartella", "Nuova sessione senza cartella", () => nuovaConversazione(null, true)),
+    ordinate.map((c) => nodoConv(c)), "Nessuna sessione."));
+  const benvenuto = document.querySelector(".benvenuto-testo");
+  const cartella = progetti.find((p) => p.id === qui);
+  if (benvenuto) benvenuto.textContent = cartella ? `Cosa facciamo in «${cartella.name}»?` : "Cosa programmiamo oggi?";
+}
+
 const titoloConv = (c) => (c.nascosta ? "Chat bloccata" : c.title || "Nuova chat");
 const nomeProgetto = (p) => (p.nascosto ? "Progetto bloccato" : p.name);
 
@@ -450,6 +501,11 @@ function renderizzaConversazioni() {
     contenuto.forEach((n) => s.appendChild(n));
     el.appendChild(s);
   };
+  if (MODO_CODE) {
+    renderizzaCode(perProgetto, libere);
+    btnBloccati.hidden = true;
+    return;
+  }
   const progettiVisibili = progetti.filter((p) => !p.locked);
   const progettiBloccati = progetti.filter((p) => p.locked);
   const fissati = [
@@ -457,13 +513,8 @@ function renderizzaConversazioni() {
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati);
-  sezione("Recenti", libere.filter((c) => !c.pinned).map((c) => nodoConv(c)));
-  if (!el.children.length) {
-    const v = document.createElement("div");
-    v.className = "lista-vuota";
-    v.textContent = "Nessuna chat per ora.";
-    el.appendChild(v);
-  }
+  el.appendChild(sezioneLista(intestazione("Recenti", "Nuova chat", () => nuovaConversazione(null, true)),
+    libere.filter((c) => !c.pinned).map((c) => nodoConv(c)), "Nessuna chat per ora."));
   // I progetti stanno nel gruppo "Progetti" (chiuso o aperto con il clic sulla voce).
   elencoProgettiEl.innerHTML = "";
   const nonFissati = progettiVisibili.filter((p) => !p.pinned);
@@ -665,15 +716,15 @@ function nodoProgetto(p, chat) {
   }
   const azioni = document.createElement("div");
   azioni.className = "azioni-conversazione";
-  if (!p.nascosto) {
-    azioni.appendChild(bottoneVoce(IC.piu, "Nuova chat nel progetto", () => nuovaConversazione(p.id)));
-  }
   azioni.appendChild(
     bottoneVoce(IC.altro, "Altro", (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       menuProgetto(p, r.left, r.bottom + 4);
     }, "btn-altro")
   );
+  if (!p.nascosto) {
+    azioni.appendChild(bottoneVoce(IC.piu, "Nuova chat qui dentro", () => nuovaConversazione(p.id), "btn-piu"));
+  }
   riga.appendChild(azioni);
   riga.addEventListener("click", async () => {
     if (p.nascosto) {
@@ -814,15 +865,25 @@ function menuSposta(conv, x, y) {
       },
     }));
   if (conv.project_id) {
-    voci.push({ testo: "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
+    voci.push({ testo: MODO_CODE ? "Senza cartella" : "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
   }
-  if (!voci.length) voci.push({ testo: "Nessun progetto: creane uno", icona: IC.piu, azione: creaProgetto });
+  if (!voci.length) voci.push({ testo: MODO_CODE ? "Nessuna cartella: creane una" : "Nessun progetto: creane uno", icona: IC.piu, azione: creaProgetto });
   mostraMenu(x, y, voci);
 }
 
 function menuProgetto(p, x, y) {
   if (p.nascosto) {
     mostraMenu(x, y, [{ testo: "Sblocca con il PIN", icona: IC.sblocca, azione: () => chiediPin() }]);
+    return;
+  }
+  if (MODO_CODE) {
+    mostraMenu(x, y, [
+      { testo: "Nuova sessione qui", icona: IC.piu, azione: () => nuovaConversazione(p.id) },
+      { testo: "Nome e percorso", icona: IC.matita, azione: () => modificaProgetto(p) },
+      { separatore: true },
+      { testo: "Togli la cartella (le sessioni restano)", icona: IC.cestino, pericolo: true, azione: () => eliminaProgetto(p, false) },
+      { testo: "Elimina cartella e sessioni", icona: IC.cestino, pericolo: true, azione: () => eliminaProgetto(p, true) },
+    ]);
     return;
   }
   mostraMenu(x, y, [
@@ -855,6 +916,8 @@ function menuProgetto(p, x, y) {
 }
 
 async function aggiornaConv(conv, campi) {
+  // In Jack Code «senza cartella» e' comunque Jack Code, non la chat normale.
+  if (MODO_CODE && "project_id" in campi && !campi.project_id) campi = { ...campi, project_id: progettoCode };
   const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: campi });
   if (!r.ok) avviso(await erroreDa(r));
   await ricaricaElenco();
@@ -874,9 +937,9 @@ async function impostaBlocco(tipo, id, blocca) {
 }
 
 async function creaProgetto() {
-  const dati = await modaleProgetto({ titolo: "Nuovo progetto" });
+  const dati = await modaleProgetto({ titolo: MODO_CODE ? "Nuova cartella" : "Nuovo progetto" });
   if (!dati) return;
-  const r = await api("/api/projects", { json: { name: dati.nome, instructions: dati.istruzioni } });
+  const r = await api("/api/projects", { json: { name: (MODO_CODE ? PREFISSO_CARTELLA : "") + dati.nome, instructions: dati.istruzioni } });
   if (!r.ok) {
     avviso(await erroreDa(r));
     return;
@@ -889,15 +952,24 @@ async function creaProgetto() {
   if (isMobile()) chiudiSidebar();
 }
 btnNuovoProgetto.addEventListener("click", creaProgetto);
+if (MODO_CODE) { // la stessa finestrella, con le parole delle cartelle
+  const riquadro = document.getElementById("overlay-progetto");
+  riquadro.querySelector("p").textContent = "Raggruppa le sessioni di un lavoro. Se indichi la cartella sul PC, Jack lavora lì dentro.";
+  Object.assign(document.getElementById("progetto-nome"), { placeholder: "Nome, es. sito G7", maxLength: 45 });
+  Object.assign(document.getElementById("progetto-istruzioni"), { placeholder: "Percorso sul PC (facoltativo), es. C:\\Users\\Utente\\Desktop\\sito-g7", rows: 2 });
+}
 
 async function modificaProgetto(p) {
-  const dati = await modaleProgetto({ titolo: "Modifica progetto", nome: p.name, istruzioni: p.instructions || "" });
+  const dati = await modaleProgetto({ titolo: MODO_CODE ? "Modifica cartella" : "Modifica progetto", nome: p.name, istruzioni: p.instructions || "" });
   if (!dati) return;
-  await aggiornaProgetto(p, { name: dati.nome, instructions: dati.istruzioni });
+  await aggiornaProgetto(p, { name: (MODO_CODE ? PREFISSO_CARTELLA : "") + dati.nome, instructions: dati.istruzioni });
 }
 
 async function eliminaProgetto(p, conChat) {
-  const msg = conChat
+  const msg = MODO_CODE
+    ? conChat ? `Eliminare la cartella "${p.name}" e le sue sessioni? I file sul PC non vengono toccati.`
+      : `Togliere la cartella "${p.name}"? Le sessioni restano, senza cartella. I file sul PC non vengono toccati.`
+    : conChat
     ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
     : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;
   if (!(await confermaDecidi(msg, { titolo: "Eliminare il progetto?" }))) return;
@@ -1035,9 +1107,11 @@ function applicaElenco(dati) {
   conversazioni = dati.conversations || [];
   if (MODO_CODE) {
     progettoCode = dati.progetto_code || progettoCode;
-    conversazioni = conversazioni.map((c) => ({ ...c, project_id: null })); // le sessioni sono un elenco semplice
+    conversazioni = conversazioni.map((c) => ({ ...c, project_id: c.project_id === progettoCode ? null : c.project_id }));
   }
-  progetti = dati.projects || [];
+  progetti = MODO_CODE
+    ? (dati.cartelle_code || []).map((x) => ({ id: x.id, name: x.name, instructions: x.percorso, pinned: false, locked: false, nascosto: false }))
+    : dati.projects || [];
   statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
   memoriaPersistente = !!dati.memoria_persistente;
   // Sbloccato ma fuori dall'area protetta (es. dopo aver riaperto l'app): si richiude.
@@ -1155,8 +1229,9 @@ async function apriConversazione(convId) {
 }
 
 // projectId: se presente la chat nasce dentro quel progetto.
-async function nuovaConversazione(projectId) {
-  const progetto = typeof projectId === "string" ? projectId : null;
+async function nuovaConversazione(projectId, fuori = false) {
+  // In Jack Code, «nuova sessione» dall'alto nasce nella cartella in cui stai lavorando.
+  const progetto = typeof projectId === "string" ? projectId : MODO_CODE && !fuori ? cartellaAttiva() : null;
   const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
   const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
   areaProtettaEl.hidden = true;
@@ -1167,7 +1242,7 @@ async function nuovaConversazione(projectId) {
     return;
   }
   const corpo = progetto ? { project_id: progetto } : {};
-  if (MODO_CODE && progettoCode) corpo.project_id = progettoCode;
+  if (MODO_CODE && progettoCode && !progetto) corpo.project_id = progettoCode;
   if (protetta) corpo.protetta = true;
   const r = await api("/api/conversations", { json: corpo });
   if (!r.ok) {
@@ -3199,7 +3274,7 @@ async function mostraComputerCollegato() {
     const stato = await r.json();
     const accesi = (stato.remoto?.computer || []).filter((c) => c.acceso);
     const badge = document.getElementById("badge-pc");
-    badge.hidden = stato.disponibile || !accesi.length;
+    badge.hidden = !MODO_CODE || stato.disponibile || !accesi.length;
     if (badge.hidden) return;
     badge.querySelector(".badge-pc-nome").textContent = accesi.length > 1 ? `${accesi.length} PC` : accesi[0].nome;
     badge.title = `Collegato: ${accesi.map((c) => c.nome).join(", ")}`;

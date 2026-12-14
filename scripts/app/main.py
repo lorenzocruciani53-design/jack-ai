@@ -1712,6 +1712,12 @@ def api_list_conversations(request: Request):
 NOME_PROGETTO_CODE = "__jack_code__"
 
 
+def _e_code(progetto: dict | None) -> bool:
+    """Il gruppo di Jack Code: quello senza cartella, o una delle cartelle («__jack_code__/sito G7»)."""
+    nome = str((progetto or {}).get("name") or "")
+    return nome == NOME_PROGETTO_CODE or nome.startswith(NOME_PROGETTO_CODE + "/")
+
+
 def _progetto_code(user: str, crea: bool = False, progetti: list | None = None) -> str | None:
     for p in progetti if progetti is not None else storage.elenca_progetti(user):
         if p.get("name") == NOME_PROGETTO_CODE:
@@ -1734,10 +1740,15 @@ def _elenco_chat(user: str, sbloccato: bool, code: bool = False) -> dict:
         lambda: users.ha_pin(user),
     )
     id_code = _progetto_code(user, crea=code, progetti=progetti_raw)
-    progetti_raw = [p for p in progetti_raw if p["id"] != id_code]
+    cartelle = sorted(
+        ({"id": p["id"], "name": p["name"].split("/", 1)[1], "percorso": p.get("instructions", "")}
+         for p in progetti_raw if _e_code(p) and p["id"] != id_code),
+        key=lambda x: x["name"].lower())
+    di_code = {x["id"] for x in cartelle} | ({id_code} if id_code else set())
+    progetti_raw = [p for p in progetti_raw if not _e_code(p)]
     convs = []
     for c in tutte:
-        in_code = id_code is not None and c.get("project_id") == id_code
+        in_code = c.get("project_id") in di_code
         if in_code != code:
             continue  # in Jack Code solo le sessioni di codice, nella chat tutto il resto
         protetta = c["id"] in protette
@@ -1758,6 +1769,7 @@ def _elenco_chat(user: str, sbloccato: bool, code: bool = False) -> dict:
         "sbloccato": sbloccato,
         "memoria_persistente": storage.is_persistente() or config.DATI_LOCALI,
         "progetto_code": id_code if code else None,
+        "cartelle_code": cartelle if code else [],
     }
 
 
@@ -1973,6 +1985,11 @@ def api_delete_project(request: Request, pid: str, chat: str = "sposta"):
         return JSONResponse({"error": "progetto non trovato"}, status_code=404)
     if p.get("locked") and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
+    if _e_code(p) and chat != "elimina":  # le sessioni restano in Jack Code, senza cartella
+        base = _progetto_code(user, crea=True)
+        for conv in storage.elenca_conversazioni(user):
+            if conv.get("project_id") == pid and base != pid:
+                storage.aggiorna_conversazione(user, conv["id"], {"project_id": base})
     storage.elimina_progetto(user, pid, elimina_chat=(chat == "elimina"))
     return {"ok": True}
 
@@ -2273,8 +2290,13 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
     if conv_dati.get("project_id"):
         pr = storage.ottieni_progetto(user, conv_dati["project_id"])
-        modalita_code = (pr or {}).get("name") == NOME_PROGETTO_CODE
+        modalita_code = _e_code(pr)
         istruzioni_progetto = "" if modalita_code else ((pr or {}).get("instructions", "") or "")
+        if modalita_code and pr.get("name") != NOME_PROGETTO_CODE:
+            istruzioni_progetto = f"Questa sessione di Jack Code è nel gruppo «{pr['name'].split('/', 1)[1]}»."
+            if pr.get("instructions"):
+                istruzioni_progetto += (f" La cartella di lavoro sul PC è {pr['instructions']}: lavora lì dentro "
+                                        "(percorsi, comandi e file nuovi) se l'utente non dice altro.")
     # PC: quello su cui gira Jack (finestra locale) oppure, in Jack Code, quello collegato a distanza.
     pc_qui = _pc_attivo(request, user)
     # Il PC collegato si usa da qualsiasi dispositivo (anche dalla chat normale, non solo in

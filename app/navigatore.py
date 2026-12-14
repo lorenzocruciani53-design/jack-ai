@@ -143,7 +143,7 @@ class _Scheda:
 
         self.ws = connect(indirizzo, max_size=None, open_timeout=5, proxy=None)
         self.n = 0
-        self.misura: tuple[int, int] | None = None
+        self.misura: tuple | None = None
         self.blocco = threading.RLock()
         self.manda("Page.enable")
 
@@ -260,11 +260,15 @@ def _fotogramma(a: dict) -> dict:
     largo = max(320, min(1600, int(a.get("w") or 900)))
     alto = max(240, min(1400, int(a.get("h_px") or 700)))
 
+    nitido = max(1.0, min(2.0, float(a.get("nitido") or 1)))  # la densita' dello schermo di chi guarda
+
     def lavoro(s, c):
-        if c.misura != (largo, alto):
-            c.manda("Emulation.setDeviceMetricsOverride", width=largo, height=alto, deviceScaleFactor=1, mobile=False)  # mobile=True scala la pagina: i tocchi finirebbero altrove
-            c.misura = (largo, alto)
-        dati = base64.b64decode(c.manda("Page.captureScreenshot", format="jpeg", quality=62)["data"])
+        if c.misura != (largo, alto, nitido):
+            # mobile=True scalerebbe la pagina e i tocchi finirebbero altrove
+            c.manda("Emulation.setDeviceMetricsOverride", width=largo, height=alto, deviceScaleFactor=nitido, mobile=False)
+            c.manda("Emulation.setScrollbarsHidden", hidden=True)
+            c.misura = (largo, alto, nitido)
+        dati = base64.b64decode(c.manda("Page.captureScreenshot", format="jpeg", quality=72)["data"])
         impronta = hashlib.md5(dati).hexdigest()
         elenco = schede()
         ora = next((x for x in elenco if x["id"] == s["id"]), s)
@@ -276,6 +280,19 @@ def _fotogramma(a: dict) -> dict:
     return _con(str(a.get("scheda") or ""), lavoro)
 
 
+def suggerimenti(testo: str) -> list[str]:
+    """Le proposte del motore di ricerca mentre si scrive nella barra."""
+    testo = " ".join(testo.split())[:100]
+    if not testo:
+        return []
+    try:
+        url = "https://duckduckgo.com/ac/?type=list&kl=it-it&q=" + urllib.parse.quote(testo)
+        with urllib.request.urlopen(url, timeout=3) as r:
+            return [str(x) for x in json.loads(r.read().decode("utf-8"))[1]][:5]
+    except Exception:  # noqa: BLE001 - senza proposte la barra funziona lo stesso
+        return []
+
+
 def comando(a: dict) -> dict:
     """Le azioni del pannello. Il testo scritto (password comprese) non viene mai registrato."""
     azione = str(a.get("azione") or "")
@@ -283,6 +300,8 @@ def comando(a: dict) -> dict:
     try:
         if azione == "guarda":
             return _fotogramma(a)
+        if azione == "suggerisci":
+            return {"proposte": suggerimenti(str(a.get("testo") or ""))}
         if azione == "nuova":
             return {"attiva": nuova(indirizzo(a["url"]) if a.get("url") else "")["id"]}
         if azione == "chiudi":

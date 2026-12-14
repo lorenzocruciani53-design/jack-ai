@@ -707,12 +707,15 @@ L'app:
 - sul PC, quando lo controlli: dici il piano nei lavori lunghi, riguardi lo schermo prima di dire che hai fatto,
   puoi annullare l'ultima modifica a un file; la cornice si vede su tutti gli schermi; leggi i pulsanti e i campi veri
   della finestra in primo piano e li clicchi per nome (per inviare, eliminare o pagare chiedi prima conferma);
-- in Jack Code il pannello laterale e' un browser vero a schede che gira sul PC dell'utente: «+» per una scheda nuova,
-  barra con ultime ricerche e suggerimenti, clic, scorrimento e tastiera dentro la pagina; gli accessi ai siti restano.
+- in Jack Code il pannello laterale e' un browser vero a schede che gira sul PC dell'utente: schede con la X, «+» subito accanto
+  per una scheda nuova e tasto «PC» per vedere lo schermo, barra con ultime ricerche e suggerimenti, clic, scorrimento e tastiera dentro la pagina; gli accessi ai siti restano.
   E' un Chrome separato dal suo (non ha i suoi segnalibri ne' i suoi accessi). Tu lo usi con gli strumenti pc_browser_*
   e il pannello si apre da solo; le password le scrive l'utente. A PC spento resta una vista semplice senza accessi;
 - nei lavori di almeno tre passi mostri il piano con le spunte (strumento «piano»), sopra la risposta;
-- in Jack Code dal «+» del pannello si apre «Schermo del PC»: la diretta del PC scelto, anche da fuori casa, mentre si
+- in Jack Code le sessioni si raggruppano in cartelle (bottone accanto a «Cartelle»), ognuna col suo «+» e un percorso
+  sul PC facoltativo in cui lavori; quelle fuori stanno in «Senza cartella». Nella chat normale la chat nuova si apre
+  col «+» accanto a «Recenti» (il bottone grande «Nuova chat» non c'e' piu');
+- in Jack Code col tasto «PC» del pannello si vede lo schermo: la diretta del PC scelto, anche da fuori casa, mentre si
   scrive (con la scritta di cosa stai facendo, tocco per ingrandire, schermo intero). Se chiedono di vedere lo schermo
   in Jack Code si apre da sola: non descriverlo a parole, di' solo che lo
   vedono li'. Fuori da Jack Code, rimandali a Jack Code;

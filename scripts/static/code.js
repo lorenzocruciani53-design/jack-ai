@@ -16,7 +16,6 @@
   let timer = null;
   let serveCollegare = false;
   let vista = "browser"; // browser | schermo | pc
-  let schermoAperto = false; // la scheda «Schermo» resta finche' non la chiudi
   async function controllaCollegamento() {
     try {
       const s = await (await fetch("/api/pc/collegamento")).json();
@@ -165,7 +164,7 @@
 
   function mostra(nome) {
     vista = nome;
-    if (nome === "schermo") { schermoAperto = true; avviaDiretta(); }
+    if (nome === "schermo") avviaDiretta();
     else fermaDiretta();
     for (const v of viste) v.hidden = v.dataset.vista !== nome;
     disegnaSchede();
@@ -242,7 +241,10 @@
   const elencoSchede = document.getElementById("nav-schede");
   const suggerimenti = document.getElementById("nav-suggerimenti");
   const navAzione = document.getElementById("nav-azione");
-  const menuPiuNav = document.getElementById("nav-menu");
+  const btnPcVista = document.getElementById("nav-pc");
+  const avanzamento = document.getElementById("nav-avanzamento");
+  const segno = document.getElementById("nav-segno");
+  const svuota = document.getElementById("nav-svuota");
   const TOCCO = window.matchMedia("(pointer: coarse)").matches;
 
   let vero = true; // il browser del PC risponde; altrimenti vista semplice
@@ -258,12 +260,19 @@
     if (!r.ok) throw new Error(d.error || "Il browser del PC non risponde.");
     return d;
   }
+  let attesaPagina = 0;
+  function caricaPagina(si) {
+    clearTimeout(attesaPagina);
+    avanzamento.classList.toggle("attivo", si);
+    if (si) attesaPagina = setTimeout(() => caricaPagina(false), 12000);
+  }
   function azioneNav(corpo) {
+    if (["vai", "indietro", "avanti", "ricarica", "nuova"].includes(corpo.azione)) caricaPagina(true);
     const esito = fila.then(() => chiama({ scheda: foto.attiva, ...corpo })).then((d) => {
       svelto = Date.now() + 4000;
       sveglia();
       return d;
-    }).catch((e) => { nota.textContent = e.message; return null; });
+    }).catch((e) => { nota.textContent = e.message; caricaPagina(false); return null; });
     fila = esito;
     return esito;
   }
@@ -291,16 +300,18 @@
       else {
         try {
           const zona = vero && !vistaNav.hidden ? vistaNav : pannello.querySelector('[data-vista="browser"]');
-          const d = await chiama({ azione: "guarda", w: Math.round(zona.clientWidth), h_px: Math.round(vistaNav.hidden ? zona.clientHeight - 90 : zona.clientHeight), impronta: foto.h });
+          const d = await chiama({ azione: "guarda", w: Math.round(zona.clientWidth), h_px: Math.round(vistaNav.hidden ? zona.clientHeight - 90 : zona.clientHeight), impronta: foto.h, nitido: Math.min(window.devicePixelRatio || 1, TOCCO ? 1.6 : 2) });
           if (mio !== giroNav) return;
           const cambiata = d.attiva !== foto.attiva || d.url !== foto.url;
           foto = { ...foto, ...d };
           if (d.img) navImg.src = "data:image/jpeg;base64," + d.img;
+          if (Date.now() > svelto - 3200) caricaPagina(false);
           if (!vero) modoVero(true);
           vistaNav.hidden = false;
           caricamento.hidden = true;
           if (cambiata || !elencoSchede.children.length) {
             if (document.activeElement !== urlEl) urlEl.value = d.url === "about:blank" ? "" : d.url;
+            mostraSegno(d.url);
             esterno.href = /^https?:/.test(d.url) ? d.url : "#";
             if (cambiata) ricorda(d.url, d.titolo);
           }
@@ -317,40 +328,80 @@
     }
   }
 
-  // Le schede in alto: quelle del browser del PC, piu' «Schermo» se l'hai aperto.
+  const ICONE = {
+    cerca: '<svg viewBox="0 0 24 24" class="icona"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    sicuro: '<svg viewBox="0 0 24 24" class="icona"><rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>',
+    mondo: '<svg viewBox="0 0 24 24" class="icona"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>',
+    ora: '<svg viewBox="0 0 24 24" class="icona"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+  };
+  function disegnoIcona(nome, classe) {
+    const s = el("span", classe);
+    s.innerHTML = ICONE[nome]; // disegni fissi scritti qui, mai testo di un sito
+    return s;
+  }
+  function mostraSegno(url) {
+    segno.innerHTML = ICONE[/^https:/.test(url || "") ? "sicuro" : /^http:/.test(url || "") ? "mondo" : "cerca"];
+  }
+  mostraSegno("");
+
+  // L'iconcina del sito nella scheda; se non c'e', un mappamondo.
+  function iconaSito(url) {
+    let origine = "";
+    try { if (/^https?:/.test(url)) origine = new URL(url).origin; } catch {}
+    const riparo = disegnoIcona("mondo", "nav-fav");
+    if (!origine) return riparo;
+    const img = el("img", "nav-fav");
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.onerror = () => img.replaceWith(riparo);
+    img.src = origine + "/favicon.ico";
+    return img;
+  }
+
+  // Le schede in alto: quelle del browser del PC, col «+» subito dopo.
   let firmaSchede = "";
+  let ordine = []; // le schede nuove vanno a destra, come in un browser
+  function inOrdine(schede) {
+    ordine = ordine.filter((id) => schede.some((s) => s.id === id));
+    ordine.push(...schede.map((s) => s.id).filter((id) => !ordine.includes(id)).reverse());
+    return [...schede].sort((a, b) => ordine.indexOf(a.id) - ordine.indexOf(b.id));
+  }
   function disegnaSchede() {
-    const voci = (vero && foto.schede.length ? foto.schede : [{ id: "", titolo: "Browser", url: "" }]).map((s) => ({
-      id: s.id, nome: s.titolo && s.titolo !== "about:blank" ? s.titolo : s.url && s.url !== "about:blank" ? s.url.replace(/^https?:\/\/(www\.)?/, "") : "Nuova scheda",
-      attiva: vista === "browser" && (s.id === foto.attiva || !s.id), chiudi: vero && foto.schede.length > 1,
+    btnPcVista.setAttribute("aria-pressed", String(vista === "schermo"));
+    const voci = (vero && foto.schede.length ? inOrdine(foto.schede) : [{ id: "", titolo: "", url: "" }]).map((s) => ({
+      id: s.id, url: s.url,
+      nome: s.titolo && s.titolo !== "about:blank" ? s.titolo : s.url && s.url !== "about:blank" ? s.url.replace(/^https?:\/\/(www\.)?/, "") : "Nuova scheda",
+      attiva: vista === "browser" && (!s.id || s.id === foto.attiva), chiudi: Boolean(vero && s.id),
     }));
-    if (schermoAperto) voci.push({ id: "schermo", nome: "Schermo", attiva: vista === "schermo", chiudi: true });
     const firma = JSON.stringify(voci);
     if (firma === firmaSchede) return;
     firmaSchede = firma;
     elencoSchede.replaceChildren(...voci.map((v) => {
       const s = el("div", "nav-scheda" + (v.attiva ? " attiva" : ""));
-      const b = el("button", "nav-scheda-nome", v.nome);
+      const b = el("button", "nav-scheda-nome");
       b.type = "button";
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(v.attiva));
       b.title = v.nome;
+      b.append(iconaSito(v.url), el("span", "", v.nome));
+      const chiudi = () => {
+        if (foto.schede.length > 1) foto = { ...foto, schede: foto.schede.filter((t) => t.id !== v.id), attiva: v.id === foto.attiva ? "" : foto.attiva };
+        foto = { ...foto, h: "" };
+        azioneNav({ azione: "chiudi", scheda: v.id });
+        disegnaSchede();
+      };
       b.onclick = () => {
-        if (v.id === "schermo") return mostra("schermo");
         if (v.id && v.id !== foto.attiva) { foto = { ...foto, attiva: v.id, h: "" }; azioneNav({ azione: "attiva", scheda: v.id }); }
         mostra("browser");
       };
+      b.onauxclick = (e) => { if (e.button === 1 && v.chiudi) chiudi(); };
       s.append(b);
       if (v.chiudi) {
         const x = el("button", "nav-scheda-chiudi", "✕");
         x.type = "button";
+        x.title = "Chiudi la scheda";
         x.setAttribute("aria-label", "Chiudi " + v.nome);
-        x.onclick = () => {
-          if (v.id === "schermo") { schermoAperto = false; return mostra("browser"); }
-          foto = { ...foto, schede: foto.schede.filter((t) => t.id !== v.id), attiva: v.id === foto.attiva ? "" : foto.attiva, h: "" };
-          azioneNav({ azione: "chiudi", scheda: v.id });
-          disegnaSchede();
-        };
+        x.onclick = chiudi;
         s.append(x);
       }
       return s;
@@ -360,69 +411,95 @@
 
   async function nuovaScheda(url) {
     mostra("browser");
-    if (!vero) return url ? vaiSemplice(url) : urlEl.focus();
+    if (!vero) { urlEl.value = url || ""; return url ? vaiSemplice(url) : urlEl.focus(); }
     const d = await azioneNav({ azione: "nuova", url });
-    if (d) { foto = { ...foto, attiva: d.attiva, h: "" }; if (!url) { urlEl.value = ""; urlEl.focus(); } }
+    if (d) { foto = { ...foto, attiva: d.attiva, h: "" }; if (!url) { urlEl.value = ""; if (!TOCCO) urlEl.focus(); } }
   }
-  document.getElementById("nav-piu").addEventListener("click", (e) => { e.stopPropagation(); menuPiuNav.hidden = !menuPiuNav.hidden; });
-  document.addEventListener("click", () => { menuPiuNav.hidden = true; });
-  menuPiuNav.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-apri]");
-    if (!b) return;
-    if (b.dataset.apri === "schermo") mostra("schermo");
-    else nuovaScheda("");
-  });
+  document.getElementById("nav-piu").addEventListener("click", () => nuovaScheda(""));
+  btnPcVista.addEventListener("click", () => mostra(vista === "schermo" ? "browser" : "schermo"));
+  document.getElementById("nav-inizio-cerca").addEventListener("click", () => urlEl.focus());
 
-  // --- Barra degli indirizzi, con le ultime ricerche e qualche suggerimento ---------------
-  const PREFERITI = [["Classeviva", "web.spaggiari.eu"], ["Google", "google.com"], ["YouTube", "youtube.com"], ["Wikipedia", "it.wikipedia.org"]];
+  // --- Barra degli indirizzi: ultime ricerche e proposte mentre scrivi ---------------------
+  const NOTI = [["Classeviva", "web.spaggiari.eu"]]; // il nome non somiglia all'indirizzo
   const recenti = () => { try { return JSON.parse(localStorage.getItem("jack_nav_recenti")) || []; } catch { return []; } };
   function ricorda(url, titolo) {
     if (!/^https?:/.test(url || "")) return;
-    localStorage.setItem("jack_nav_recenti", JSON.stringify([[titolo || url, url], ...recenti().filter((r) => r[1] !== url)].slice(0, 12)));
+    localStorage.setItem("jack_nav_recenti", JSON.stringify([[titolo || url, url], ...recenti().filter((r) => r[1] !== url)].slice(0, 20)));
+  }
+  let proposte = [];
+  let scelta = -1;
+  let chiedo = 0;
+  function voceSuggerita(icona, nome, sotto, dove) {
+    const b = el("button");
+    b.type = "button";
+    b.setAttribute("role", "option");
+    const testi = el("span", "nav-voce");
+    testi.append(el("strong", "", nome));
+    if (sotto) testi.append(el("small", "", sotto));
+    b.append(disegnoIcona(icona, "nav-voce-icona"), testi);
+    b.dataset.dove = dove;
+    b.addEventListener("pointerdown", (e) => e.preventDefault()); // la barra non perde il fuoco prima del clic
+    b.onclick = () => { urlEl.value = dove; vaiDa(dove); };
+    return b;
   }
   function disegnaSuggerimenti() {
-    const q = urlEl.value.trim().toLowerCase();
-    const tutti = [...recenti(), ...PREFERITI];
+    const testo = urlEl.value.trim();
+    const q = /^https?:/.test(testo) && testo === foto.url ? "" : testo.toLowerCase(); // appena toccata: le ultime
     const visti = new Set();
-    const voci = tutti.filter(([n, u]) => (!q || n.toLowerCase().includes(q) || u.toLowerCase().includes(q)) && !visti.has(u) && visti.add(u)).slice(0, 6);
-    if (q) voci.unshift([`Cerca «${urlEl.value.trim()}»`, urlEl.value.trim()]);
-    suggerimenti.replaceChildren(...voci.map(([nome, dove]) => {
-      const b = el("button");
-      b.type = "button";
-      b.setAttribute("role", "option");
-      b.append(el("strong", "", nome), el("small", "", dove.replace(/^https?:\/\//, "")));
-      b.addEventListener("pointerdown", (e) => e.preventDefault()); // la barra non perde il fuoco prima del clic
-      b.onclick = () => { urlEl.value = dove; vaiDa(dove); };
-      return b;
-    }));
+    const siti = [...recenti(), ...(q ? NOTI : [])]
+      .filter(([n, u]) => (!q || n.toLowerCase().includes(q) || u.toLowerCase().includes(q)) && !visti.has(u) && visti.add(u))
+      .slice(0, q ? 3 : 6);
+    const voci = [];
+    if (q) voci.push(voceSuggerita("cerca", testo, "", testo));
+    voci.push(...siti.map(([n, u]) => voceSuggerita(q ? "mondo" : "ora", n, u.replace(/^https?:\/\//, ""), u)));
+    if (q) voci.push(...proposte.filter((p) => p.toLowerCase() !== q).map((p) => voceSuggerita("cerca", p, "", p)));
+    scelta = -1;
+    suggerimenti.replaceChildren(...voci);
     suggerimenti.hidden = !voci.length;
+    svuota.hidden = !urlEl.value;
   }
-  // Scheda nuova: invece del foglio vuoto, le scorciatoie per i siti di sempre.
+  let pausaProposte = 0;
+  function chiediProposte() {
+    clearTimeout(pausaProposte);
+    const testo = urlEl.value.trim();
+    const mia = ++chiedo;
+    if (!vero || testo.length < 2 || /^https?:|\.[a-z]{2,}(\/|$)/i.test(testo)) { proposte = []; return; }
+    pausaProposte = setTimeout(async () => {
+      try {
+        const d = await chiama({ azione: "suggerisci", testo });
+        if (mia !== chiedo || document.activeElement !== urlEl) return;
+        proposte = d.proposte || [];
+        disegnaSuggerimenti();
+      } catch {}
+    }, 180);
+  }
   const inizio = document.getElementById("nav-inizio");
-  function disegnaInizio(si) {
-    if (inizio.hidden === !si) return;
-    inizio.hidden = !si;
-    if (!si) return;
-    const visti = new Set();
-    const voci = [...PREFERITI, ...recenti()].filter(([, u]) => !visti.has(u.replace(/^https?:\/\/|\/$/g, "")) && visti.add(u.replace(/^https?:\/\/|\/$/g, ""))).slice(0, 8);
-    inizio.replaceChildren(el("p", "", "Dove andiamo?"), ...voci.map(([nome, dove]) => {
-      const b = el("button");
-      b.type = "button";
-      b.append(el("i", "", nome.slice(0, 1).toUpperCase()), el("span", "", nome));
-      b.onclick = () => { urlEl.value = dove; disegnaInizio(false); vaiDa(dove); };
-      return b;
-    }));
-  }
+  function disegnaInizio(si) { inizio.hidden = !si; }
   function vaiDa(testo) {
     suggerimenti.hidden = true;
+    proposte = [];
+    chiedo += 1;
     urlEl.blur();
     if (!testo.trim()) return;
+    disegnaInizio(false);
     if (vero) { nota.textContent = ""; azioneNav({ azione: "vai", url: testo }); }
     else vaiSemplice(testo);
   }
-  urlEl.addEventListener("focus", () => { urlEl.select(); disegnaSuggerimenti(); });
-  urlEl.addEventListener("input", disegnaSuggerimenti);
-  urlEl.addEventListener("blur", () => { suggerimenti.hidden = true; });
+  urlEl.addEventListener("focus", () => { urlEl.select(); proposte = []; disegnaSuggerimenti(); });
+  urlEl.addEventListener("input", () => { disegnaSuggerimenti(); chiediProposte(); });
+  urlEl.addEventListener("blur", () => { suggerimenti.hidden = true; svuota.hidden = true; });
+  urlEl.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return urlEl.blur();
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const voci = [...suggerimenti.children];
+    if (!voci.length) return;
+    scelta = (scelta + (e.key === "ArrowDown" ? 1 : -1) + voci.length) % voci.length;
+    voci.forEach((v, i) => v.classList.toggle("scelta", i === scelta));
+    urlEl.value = voci[scelta].dataset.dove;
+  });
+  svuota.addEventListener("pointerdown", (e) => e.preventDefault());
+  svuota.addEventListener("click", () => { urlEl.value = ""; urlEl.focus(); proposte = []; disegnaSuggerimenti(); });
   barra.addEventListener("submit", (e) => { e.preventDefault(); vaiDa(urlEl.value); });
   document.getElementById("nav-avanti").addEventListener("click", () => azioneNav({ azione: "avanti" }));
   document.getElementById("nav-ricarica").addEventListener("click", () => azioneNav({ azione: "ricarica" }));

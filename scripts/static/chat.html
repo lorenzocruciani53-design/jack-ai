@@ -219,16 +219,12 @@
   </div>
 
   <aside id="pannello-code" class="pannello-code" hidden aria-label="Pannello di Jack Code">
-    <div class="pc-testa">
+    <div class="pc-testa nav-testa">
       <div class="nav-schede" id="nav-schede" role="tablist"></div>
-      <div class="nav-piu-wrap">
-        <button type="button" class="icona-azione" id="nav-piu" title="Nuova scheda" aria-label="Nuova scheda" aria-haspopup="true"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
-        <div id="nav-menu" class="menu-popup nav-menu" hidden>
-          <button type="button" class="voce-menu" data-apri="scheda"><span>Nuova scheda</span></button>
-          <button type="button" class="voce-menu" data-apri="schermo"><span>Schermo del PC</span></button>
-        </div>
-      </div>
-      <button type="button" class="icona-azione" id="pc-chiudi" aria-label="Chiudi il pannello"><svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <button type="button" class="nav-tasto" id="nav-piu" title="Nuova scheda" aria-label="Nuova scheda"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+      <button type="button" class="nav-tasto nav-tasto-pc" id="nav-pc" title="Guarda lo schermo del PC" aria-pressed="false"><svg viewBox="0 0 24 24" class="icona"><rect x="2.5" y="4" width="19" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><span>PC</span></button>
+      <span class="nav-spazio"></span>
+      <button type="button" class="nav-tasto" id="pc-chiudi" title="Chiudi il pannello" aria-label="Chiudi il pannello"><svg viewBox="0 0 24 24" class="icona"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg></button>
     </div>
     <section class="pc-vista" data-vista="pc"></section>
     <section class="pc-vista" data-vista="schermo" hidden>
@@ -255,20 +251,26 @@
     </section>
     <section class="pc-vista" data-vista="browser" hidden>
       <form class="pc-barra-url nav-barra">
-        <button type="button" id="pc-indietro" class="pc-btn" title="Indietro" aria-label="Indietro">←</button>
-        <button type="button" id="nav-avanti" class="pc-btn" title="Avanti" aria-label="Avanti">→</button>
-        <button type="button" id="nav-ricarica" class="pc-btn" title="Ricarica" aria-label="Ricarica">⟳</button>
+        <button type="button" id="pc-indietro" class="nav-tasto" title="Indietro" aria-label="Indietro"><svg viewBox="0 0 24 24" class="icona"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+        <button type="button" id="nav-avanti" class="nav-tasto" title="Avanti" aria-label="Avanti"><svg viewBox="0 0 24 24" class="icona"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
+        <button type="button" id="nav-ricarica" class="nav-tasto" title="Ricarica" aria-label="Ricarica"><svg viewBox="0 0 24 24" class="icona"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><polyline points="20 4 20 11 13 11"/></svg></button>
         <div class="nav-campo">
-          <input type="text" id="pc-url" placeholder="Cerca o scrivi un indirizzo" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+          <span class="nav-segno" id="nav-segno" aria-hidden="true"></span>
+          <input type="text" id="pc-url" placeholder="Cerca o scrivi un indirizzo" aria-label="Cerca o scrivi un indirizzo" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+          <button type="button" id="nav-svuota" class="nav-svuota" aria-label="Cancella" hidden>✕</button>
           <div id="nav-suggerimenti" class="nav-suggerimenti" role="listbox" hidden></div>
         </div>
-        <a id="pc-url-esterno" class="pc-btn" target="_blank" rel="noopener noreferrer" title="Apri in una scheda del tuo dispositivo">↗</a>
+        <a id="pc-url-esterno" class="nav-tasto" target="_blank" rel="noopener noreferrer" title="Apri sul tuo dispositivo" aria-label="Apri sul tuo dispositivo"><svg viewBox="0 0 24 24" class="icona"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
       </form>
+      <div class="nav-avanzamento" id="nav-avanzamento" aria-hidden="true"></div>
       <div class="pc-caricamento" id="pc-caricamento" hidden></div>
       <div id="nav-vista" class="nav-vista" hidden>
         <img id="nav-img" alt="Pagina aperta nel browser del PC" draggable="false" />
         <input type="text" id="nav-tastiera" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Scrivi nella pagina" />
-        <div class="nav-inizio" id="nav-inizio" hidden></div>
+        <div class="nav-inizio" id="nav-inizio" hidden>
+          <svg class="nav-inizio-segno" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3"><ellipse cx="50" cy="50" rx="34" ry="13"/><ellipse cx="50" cy="50" rx="34" ry="13" transform="rotate(60 50 50)"/><ellipse cx="50" cy="50" rx="34" ry="13" transform="rotate(120 50 50)"/></g><circle cx="50" cy="50" r="6" fill="currentColor"/></svg>
+          <button type="button" id="nav-inizio-cerca"><svg viewBox="0 0 24 24" class="icona"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Cerca sul web o scrivi un indirizzo</span></button>
+        </div>
         <button type="button" id="nav-scrivi" class="nav-scrivi" aria-label="Apri la tastiera">⌨</button>
         <div class="diretta-azione" id="nav-azione" hidden><span class="pc-rotella" aria-hidden="true"></span><span></span></div>
       </div>
