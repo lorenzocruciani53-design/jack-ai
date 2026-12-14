@@ -1094,7 +1094,8 @@ async function scartaVuotaAttiva(dopoId) {
   conversazioni = conversazioni.filter((c) => c.id !== id);
   conversazioneAttivaId = null;
   try {
-    await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+    // Il server elimina solo se e' davvero vuota e Jack non ci sta lavorando.
+    await fetch(`/api/conversations/${id}?solo_vuota=1`, { method: "DELETE" });
   } catch {
     /* se non riesce resta una chat vuota: nessun danno */
   }
@@ -1249,7 +1250,7 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       img.src = url;
       img.alt = nome || "";
       img.className = "media-generato";
-      img.loading = "lazy";
+      if (!url.startsWith("blob:")) img.loading = "lazy"; // quelle appena scelte ci sono gia'
       img.dataset.ingrandibile = "1";
       img.addEventListener("click", () => apriOverlayMedia(nome, url, "immagine"));
       div.appendChild(img);
@@ -1715,6 +1716,13 @@ function avviaModificaMessaggio(riga) {
 
   const box = document.createElement("div");
   box.className = "box-modifica";
+  const testa = document.createElement("div");
+  testa.className = "testa-modifica";
+  testa.innerHTML = "<strong>Modifica messaggio</strong><span>Jack risponde di nuovo da qui</span>";
+  // Quello che verra' riscritto si vede in trasparenza.
+  const dopo = [];
+  for (let r = riga.nextElementSibling; r; r = r.nextElementSibling) dopo.push(r);
+  dopo.forEach((r) => r.classList.add("verra-rifatta"));
   const griglia = document.createElement("div");
   griglia.className = "box-modifica-allegati";
   const area = document.createElement("textarea");
@@ -1734,6 +1742,12 @@ function avviaModificaMessaggio(riga) {
   aggiungi.title = "Aggiungi foto, video o file";
   aggiungi.setAttribute("aria-label", "Aggiungi foto, video o file");
   aggiungi.innerHTML = IC.piu;
+  const scattaBtn = document.createElement("button");
+  scattaBtn.type = "button";
+  scattaBtn.className = "btn-aggiungi-modifica";
+  scattaBtn.title = "Scatta una foto";
+  scattaBtn.setAttribute("aria-label", "Scatta una foto");
+  scattaBtn.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
   const spazio = document.createElement("span");
   spazio.className = "spazio";
   const annulla = document.createElement("button");
@@ -1743,11 +1757,16 @@ function avviaModificaMessaggio(riga) {
   invia.type = "button";
   invia.className = "primario";
   invia.textContent = "Invia";
-  azioni.append(aggiungi, spazio, annulla, invia);
-  box.append(griglia, area, azioni, scegli);
+  azioni.append(aggiungi, scattaBtn, spazio, annulla, invia);
+  box.append(testa, griglia, area, azioni, scegli);
   riga.appendChild(box);
+  // La casella cresce col testo.
+  const cresci = () => { area.style.height = "auto"; area.style.height = area.scrollHeight + "px"; };
+  area.addEventListener("input", cresci);
+  cresci();
   area.focus();
   area.setSelectionRange(area.value.length, area.value.length);
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
 
   const aggiornaStatoInvia = () => { invia.disabled = !area.value.trim() && !allegati.length; };
   function disegna() {
@@ -1796,11 +1815,16 @@ function avviaModificaMessaggio(riga) {
 
   function chiudi() {
     box.remove();
+    dopo.forEach((r) => r.classList.remove("verra-rifatta"));
     anteprime.forEach((u) => URL.revokeObjectURL(u));
     msg.style.display = "";
     riga.classList.remove("in-modifica");
   }
   aggiungi.addEventListener("click", () => scegli.click());
+  scattaBtn.addEventListener("click", () => window.JackFotocamera.apri({
+    modo: "foto",
+    usa: (f) => { allegati.push({ nome: f.name, file: f }); disegna(); },
+  }));
   scegli.addEventListener("change", () => {
     for (const f of scegli.files) allegati.push({ nome: f.name, file: f });
     scegli.value = "";
@@ -1889,7 +1913,9 @@ function disegnaAllegati() {
     chip.title = f.file.name;
     if (f.tipo === "immagine") {
       const img = document.createElement("img");
-      img.src = f.anteprimaUrl;
+      if (f.anteprimaUrl) img.src = f.anteprimaUrl;
+      else chip.classList.add("in-preparazione");
+      img.decoding = "async";
       img.alt = f.file.name;
       chip.appendChild(img);
     } else if (f.tipo === "video") {
@@ -1922,18 +1948,60 @@ function disegnaAllegati() {
 
 // Aggiunge uno o piu' file scelti alla lista degli allegati in attesa (li classifica
 // come immagine/video/documento per disegnarli nel modo giusto).
+// Le foto grandi si rimpiccioliscono qui, una alla volta: decine di foto intere facevano
+// scattare l'app e rendevano l'invio enorme.
+const fotoRidotte = new WeakMap();
+let fotoInFila = Promise.resolve();
+function alleggerisci(file) {
+  if (!/^image\/(jpe?g|png|webp|bmp)$/i.test(file.type) || file.size < 500000) return Promise.resolve(file);
+  if (!fotoRidotte.has(file)) {
+    const lavoro = fotoInFila.then(async () => {
+      try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+        const scala = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        const tela = document.createElement("canvas");
+        tela.width = Math.round(bitmap.width * scala);
+        tela.height = Math.round(bitmap.height * scala);
+        const penna = tela.getContext("2d");
+        penna.fillStyle = "#fff";
+        penna.fillRect(0, 0, tela.width, tela.height);
+        penna.drawImage(bitmap, 0, 0, tela.width, tela.height);
+        bitmap.close();
+        const blob = await new Promise((ok) => tela.toBlob(ok, "image/jpeg", 0.82));
+        if (!blob || blob.size >= file.size) return file;
+        const ridotto = new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+        fotoRidotte.set(ridotto, Promise.resolve(ridotto));
+        return ridotto;
+      } catch {
+        return file; // formato che il browser non apre: ci pensa il server
+      }
+    });
+    fotoRidotte.set(file, lavoro);
+    fotoInFila = lavoro;
+  }
+  return fotoRidotte.get(file);
+}
+
 function aggiungiFiles(elenco) {
   for (const file of elenco) {
     let tipo = "documento";
     let anteprimaUrl = null;
     if (file.type.startsWith("image/")) {
       tipo = "immagine";
-      anteprimaUrl = URL.createObjectURL(file);
     } else if (file.type.startsWith("video/")) {
       tipo = "video";
       anteprimaUrl = URL.createObjectURL(file);
     }
-    fileInAttesa.push({ file, tipo, anteprimaUrl });
+    const voce = { file, tipo, anteprimaUrl };
+    fileInAttesa.push(voce);
+    if (tipo === "immagine") {
+      // L'anteprima compare appena la foto e' pronta, gia' leggera.
+      alleggerisci(file).then((leggera) => {
+        if (!fileInAttesa.includes(voce)) return;
+        voce.anteprimaUrl = URL.createObjectURL(leggera);
+        disegnaAllegati();
+      });
+    }
   }
   disegnaAllegati();
 }
@@ -2065,6 +2133,7 @@ function svuotaCodaMessaggi() {
 }
 
 let inviandoOra = false;
+let urlTemporanei = [];
 
 // troncaDa: se presente, è la posizione del messaggio dell'utente che si sta
 // modificando (o di cui si rigenera la risposta): da lì in poi la conversazione
@@ -2164,11 +2233,18 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   const lista = Array.isArray(files) ? files : (files ? [files] : []);
   const riscrittura = troncaDa !== undefined && troncaDa !== null;
   inviandoOra = true;
+  if (lista.length) {
+    impostaInvioOccupato(true);
+    lista.splice(0, lista.length, ...(await Promise.all(lista.map(alleggerisci))));
+  }
   const posizioneUtente = riscrittura ? troncaDa : numMessaggi;
   // Anteprima locale immediata (prima ancora che il server risponda e lo salvi per davvero):
   // usa l'URL temporaneo dei file scelti, cosi' si vedono subito le foto/video veri invece
   // di un testo "📎 nomefile". I blob URL vengono revocati nel finally: se non lo facciamo
   // ogni invio con allegati lascia byte dentro al browser (memory leak).
+  // Gli indirizzi delle foto di messaggi non piu' a schermo si liberano adesso; quelli visibili
+  // restano validi (altrimenti la foto appena inviata si rompeva e non si ingrandiva).
+  urlTemporanei = urlTemporanei.filter((u) => messaggiEl.querySelector(`[src="${u}"]`) || (URL.revokeObjectURL(u), false));
   const blobTemporanei = lista.map((f) => URL.createObjectURL(f));
   const marker = lista.map((f, i) => `![${f.name}](${blobTemporanei[i]})`).join(" ");
   const bollaUtente = aggiungiMessaggio(
@@ -2177,6 +2253,9 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     posizioneUtente
   );
   const rigaUtente = bollaUtente.parentElement;
+  // Il messaggio "parte" dalla casella; con allegati resta segnato finche' il caricamento non e' finito.
+  rigaUtente?.classList.add("appena-inviata");
+  if (lista.length) rigaUtente?.classList.add("in-invio");
   if (lista.length && rigaUtente) {
     rigaUtente._allegati = lista.map((f, i) => ({ nome: f.name, file: f, url: blobTemporanei[i] }));
   }
@@ -2278,6 +2357,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   };
   try {
     const r = await fetch("/api/chat", { method: "POST", body: corpo, signal: controllo.signal });
+    rigaUtente?.classList.remove("in-invio"); // il server ha ricevuto tutto
     let dati, esito = r.status;
     if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
       dati = await leggiFlussoSse(r, suEvento);
@@ -2337,6 +2417,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
         await apriConversazione(conversazioneAttivaId);
       } else if (riscrittura) {
         await apriConversazione(conversazioneAttivaId);
+      } else if (lista.length && conversazioneAttivaId) {
+        // Con allegati il messaggio e' gia' salvato nella chat: si ricarica.
+        await apriConversazione(conversazioneAttivaId);
+        if (numMessaggi <= posizioneUtente) { inputEl.value = testo; ridimensionaInputMessaggio(); }
       } else {
         // Niente di scritto: il messaggio non e' stato salvato, torna nella casella.
         const righe = messaggiEl.querySelectorAll(".riga.utente");
@@ -2356,7 +2440,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     impostaInvioOccupato(false);
     // Rilascio i blob URL dell'anteprima locale: a questo punto il messaggio e'
     // stato o salvato dal server (quindi mostrato con /media/<id>) o rimosso.
-    for (const u of blobTemporanei) URL.revokeObjectURL(u);
+    urlTemporanei.push(...blobTemporanei); // si liberano quando la loro bolla non c'e' piu'
     // Rimette il cursore sulla casella di testo solo se chi scrive stava già seguendo
     // il fondo della chat: altrimenti, se ha scorso su per rileggere un messaggio
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
@@ -2553,6 +2637,16 @@ for (const voce of menuPiu.querySelectorAll("[data-tipo]")) {
     inputFile.click();
   });
 }
+
+for (const voce of menuPiu.querySelectorAll("[data-cam]")) {
+  voce.addEventListener("click", () => {
+    menuPiu.hidden = true;
+    window.JackFotocamera.apri({ modo: voce.dataset.cam, usa: (f) => allegaDa([f]) });
+  });
+}
+
+// Foto e video compaiono in dissolvenza quando sono pronti (prima c'e' il segnaposto).
+for (const tipo of ["load", "loadeddata"]) messaggiEl.addEventListener(tipo, (e) => e.target.classList?.add("caricata"), true);
 
 inputFile.addEventListener("change", () => {
   if (!inputFile.files || !inputFile.files.length) return;

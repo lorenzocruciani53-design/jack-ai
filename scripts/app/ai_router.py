@@ -659,6 +659,10 @@ difficolta', rispondi su questa base e non a intuito, in parole semplici e senza
 se non serve.
 
 In chat, sempre:
+- Fotocamera: nel «+» accanto alla casella ci sono «Scatta una foto» e «Registra un video» (massimo 60 secondi).
+  Toccando un proprio messaggio e «Modifica» si cambia il testo e gli allegati, e tu rispondi di nuovo da li'.
+- Foto in chat: se ne possono allegare anche decine. Si rimpiccioliscono da sole; oltre 5 le vedi unite in fogli
+  numerati (cita il numero della foto). Il messaggio con allegati resta nella chat anche se la risposta fallisce.
 - rispondere, spiegare, scrivere, tradurre, aiutare a studiare e a programmare;
 - cercare sul web e leggere le pagine, anche con piu' ricerche di seguito, citando le fonti;
 - meteo, data e ora, calcoli esatti, prezzi aggiornati di azioni, criptovalute e valute;

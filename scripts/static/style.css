@@ -2430,3 +2430,73 @@ form.in-dettatura { display: none !important; }
   body.diretta-aperta #benvenuto { display: none; } /* non c'e' posto: stanno la diretta e la casella */
   body.diretta-aperta.diretta-grande .area-principale { padding-top: 62dvh; }
 }
+
+/* Tante foto nello stesso messaggio: miniature in griglia, non una colonna senza fine. */
+.riga.utente .msg:has(> img.media-generato:nth-of-type(4)) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.riga.utente .msg:has(> img.media-generato:nth-of-type(4)) > img.media-generato { width: 92px; height: 92px; max-width: 92px; margin: 0; object-fit: cover; border-radius: 10px; }
+.riga.utente .msg:has(> img.media-generato:nth-of-type(4)) > :not(img) { flex-basis: 100%; text-align: right; }
+
+#allegato-anteprima { max-height: 30dvh; overflow-y: auto; } /* con decine di foto la casella resta al suo posto */
+
+/* ---- Messaggi con foto e video, invio e modifica ---- */
+.riga.utente.appena-inviata { animation: parte 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes parte { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+/* Foto e video senza il fumetto attorno; il testo tiene il suo. */
+.riga.utente .msg:has(> img.media-generato, > .video-wrap) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; background: none !important; padding: 0 !important; }
+.riga.utente .msg:has(> img.media-generato, > .video-wrap) > :not(img, .video-wrap, audio, a) { flex: 0 1 auto; margin: 2px 0 0 auto; background: color-mix(in srgb, var(--accento) 10%, transparent); padding: var(--padding-bolla); border-radius: var(--raggio-bolla); }
+.riga.utente .msg:has(> img.media-generato, > .video-wrap)::after { content: ""; }
+.riga.utente .msg > img.media-generato { margin: 0; max-width: min(100%, 320px); border-radius: 18px; }
+.riga.utente .msg:has(> img.media-generato:nth-of-type(2)) > img.media-generato { width: 150px; height: 150px; max-width: 46%; object-fit: cover; border-radius: 14px; }
+.riga.utente .msg:has(> img.media-generato:nth-of-type(4)) > img.media-generato { width: 92px; height: 92px; border-radius: 10px; }
+/* Segnaposto che luccica finche' la foto non c'e'. */
+img.media-generato:not(.caricata) { min-width: 120px; min-height: 92px; background: linear-gradient(100deg, rgba(127,127,127,0.12) 30%, rgba(127,127,127,0.26) 50%, rgba(127,127,127,0.12) 70%); background-size: 200% 100%; animation: luccica 1.2s linear infinite; }
+img.media-generato.caricata { animation: appare 0.35s ease-out; }
+@keyframes luccica { to { background-position: -200% 0; } }
+@keyframes appare { from { opacity: 0; } }
+/* Mentre gli allegati salgono. */
+.riga.utente.in-invio .msg { position: relative; }
+.riga.utente.in-invio .msg img.media-generato, .riga.utente.in-invio .msg .video-wrap { filter: brightness(0.72); }
+.riga.utente.in-invio::after { content: "Carico…"; align-self: flex-end; margin-left: 8px; font-size: 0.78em; color: var(--muto); animation: respira 1s ease-in-out infinite alternate; }
+@keyframes respira { from { opacity: 0.35; } }
+.chip-allegato { width: 72px; height: 72px; border-radius: 14px; }
+.chip-allegato.in-preparazione::after { content: ""; position: absolute; inset: 24px; border-radius: 50%; border: 2px solid var(--bordo); border-top-color: var(--accento); animation: gira-chip 0.8s linear infinite; }
+@keyframes gira-chip { to { transform: rotate(360deg); } }
+/* Modifica di un messaggio */
+.box-modifica { width: min(100%, 640px); border-radius: 24px; padding: 12px; border: 1.5px solid color-mix(in srgb, var(--accento) 45%, var(--bordo)); box-shadow: 0 10px 34px rgba(10, 14, 30, 0.14); animation: parte 0.22s ease-out; }
+.testa-modifica { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 0 6px 8px; font-size: 0.86em; }
+.testa-modifica span { color: var(--muto); font-size: 0.92em; }
+.box-modifica textarea { overflow-y: auto; }
+.azioni-modifica button { transition: transform 0.14s; }
+.azioni-modifica button:active { transform: scale(0.93); }
+.azioni-modifica .primario { background: var(--gradiente-accento, var(--accento)); border-color: transparent; color: #fff; border-radius: 999px; padding-inline: 22px; }
+.azioni-modifica .primario:disabled { opacity: 0.45; }
+.riga.verra-rifatta { opacity: 0.32; filter: saturate(0.4); transition: opacity 0.25s; }
+/* Fotocamera */
+.cam { position: fixed; inset: 0; z-index: 1200; background: #05060a; display: flex; align-items: center; justify-content: center; animation: appare 0.18s ease-out; color: #fff; }
+.cam-vista, .cam-anteprima img, .cam-anteprima video { width: 100%; height: 100%; object-fit: contain; }
+.cam-vista.specchio { transform: scaleX(-1); }
+.cam-anteprima { position: absolute; inset: 0; animation: appare 0.2s ease-out; }
+.cam [hidden] { display: none !important; }
+.cam-lampo { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.cam-lampo.via { animation: lampo 0.3s ease-out; }
+@keyframes lampo { from { opacity: 0.9; } }
+.cam button { font: inherit; cursor: pointer; }
+.cam-tondo { width: 46px; height: 46px; border-radius: 50%; border: none; background: rgba(255,255,255,0.16); color: #fff; display: grid; place-items: center; }
+.cam-tondo svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cam-chiudi { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; }
+.cam-tempo { position: absolute; top: calc(22px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #e5484d; border-radius: 999px; padding: 4px 14px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.cam-modi { position: absolute; bottom: calc(116px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; background: rgba(0,0,0,0.45); border-radius: 999px; padding: 4px; }
+.cam-modi button { border: none; background: none; color: #fff; padding: 6px 18px; border-radius: 999px; }
+.cam-modi button[aria-pressed="true"] { background: #fff; color: #111; font-weight: 600; }
+.cam.registra .cam-modi { visibility: hidden; }
+.cam-comandi { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; align-items: center; justify-content: space-evenly; }
+.cam-vuoto { width: 46px; }
+.cam-scatta { width: 74px; height: 74px; border-radius: 50%; border: 4px solid #fff; background: #fff; background-clip: content-box; padding: 4px; transition: transform 0.12s; }
+.cam-scatta:active { transform: scale(0.9); }
+.cam-scatta.video { background-color: #e5484d; }
+.cam.registra .cam-scatta { padding: 18px; border-radius: 50%; animation: respira 0.9s ease-in-out infinite alternate; }
+.cam-scelta { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; justify-content: center; gap: 14px; }
+.cam-scelta button, .cam-avviso button { border: none; border-radius: 999px; padding: 12px 30px; background: rgba(255,255,255,0.18); color: #fff; }
+.cam-scelta .primario, .cam-avviso .primario { background: var(--gradiente-accento, #4285f4); font-weight: 600; }
+.cam-avviso { position: absolute; max-width: 340px; padding: 24px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .riga.utente.appena-inviata, img.media-generato:not(.caricata), .box-modifica, .cam { animation: none; } }

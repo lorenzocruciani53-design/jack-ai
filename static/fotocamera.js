@@ -1,0 +1,216 @@
+// Fotocamera dentro Jack: scatta foto e registra video senza uscire dall'app. Se il telefono
+// non lascia usare la fotocamera alla pagina, si apre quella del telefono con un tocco.
+(() => {
+  const DURATA_MASSIMA = 60; // secondi: con questa qualita' il video resta sotto i 20 MB
+  const PESO_MASSIMO = 20 * 1024 * 1024;
+  let aperta = null;
+
+  const ICONE = {
+    chiudi: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    gira: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>',
+  };
+
+  function crea(tag, classe, testo) {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (testo) e.textContent = testo;
+    return e;
+  }
+  function bottone(classe, etichetta, html) {
+    const b = crea("button", classe);
+    b.type = "button";
+    b.setAttribute("aria-label", etichetta);
+    b.title = etichetta;
+    if (html) b.innerHTML = html;
+    return b;
+  }
+  const nomeFile = (inizio, est) => `${inizio}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${est}`;
+
+  // La fotocamera del telefono (o la scelta di un file, al computer).
+  function fotocameraDelTelefono(modo, usa) {
+    const input = crea("input");
+    input.type = "file";
+    input.accept = modo === "video" ? "video/*" : "image/*";
+    input.capture = "environment";
+    input.addEventListener("change", () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      if (f.size > PESO_MASSIMO) return alert("Il video è troppo lungo: registrane uno di pochi secondi (massimo 20 MB).");
+      usa(f);
+    });
+    input.click();
+  }
+
+  function apri({ modo = "foto", usa }) {
+    if (aperta) return;
+    if (!navigator.mediaDevices?.getUserMedia) return fotocameraDelTelefono(modo, usa);
+
+    const sfondo = crea("div", "cam");
+    sfondo.setAttribute("role", "dialog");
+    sfondo.setAttribute("aria-label", "Fotocamera");
+    const vista = crea("video", "cam-vista");
+    vista.muted = true;
+    vista.playsInline = true;
+    vista.autoplay = true;
+    const anteprima = crea("div", "cam-anteprima");
+    anteprima.hidden = true;
+    const lampo = crea("div", "cam-lampo");
+    const tempo = crea("div", "cam-tempo");
+    tempo.hidden = true;
+    const avviso = crea("div", "cam-avviso");
+    avviso.hidden = true;
+    const chiudi = bottone("cam-tondo cam-chiudi", "Chiudi la fotocamera", ICONE.chiudi);
+    const modi = crea("div", "cam-modi");
+    const bFoto = crea("button", "", "Foto");
+    const bVideo = crea("button", "", "Video");
+    bFoto.type = bVideo.type = "button";
+    modi.append(bFoto, bVideo);
+    const scatta = bottone("cam-scatta", "Scatta");
+    const gira = bottone("cam-tondo", "Gira la fotocamera", ICONE.gira);
+    const comandi = crea("div", "cam-comandi");
+    comandi.append(crea("span", "cam-vuoto"), scatta, gira);
+    const scelta = crea("div", "cam-scelta");
+    scelta.hidden = true;
+    const rifai = crea("button", "", "Rifai");
+    const ok = crea("button", "primario", "Usa");
+    rifai.type = ok.type = "button";
+    scelta.append(rifai, ok);
+    sfondo.append(vista, anteprima, lampo, tempo, avviso, chiudi, modi, comandi, scelta);
+    document.body.appendChild(sfondo);
+
+    let flusso = null;
+    let lato = "environment";
+    let registratore = null;
+    let orologio = null;
+    let preso = null; // il file appena scattato, da confermare
+    let indirizzo = "";
+    let finita = false;
+
+    const spegni = () => { flusso?.getTracks().forEach((t) => t.stop()); flusso = null; };
+    function chiusa() {
+      finita = true;
+      clearInterval(orologio);
+      if (registratore?.state === "recording") { registratore.onstop = null; registratore.stop(); }
+      spegni();
+      if (indirizzo) URL.revokeObjectURL(indirizzo);
+      document.removeEventListener("keydown", tasti, true);
+      sfondo.remove();
+      aperta = null;
+    }
+    const tasti = (e) => { if (e.key === "Escape") { e.stopPropagation(); chiusa(); } };
+    document.addEventListener("keydown", tasti, true);
+    aperta = sfondo;
+
+    function non(testo) {
+      spegni();
+      vista.hidden = true;
+      comandi.hidden = modi.hidden = true;
+      avviso.hidden = false;
+      const b = crea("button", "primario", "Apri la fotocamera del telefono");
+      b.type = "button";
+      b.onclick = () => { const m = modo; chiusa(); fotocameraDelTelefono(m, usa); };
+      avviso.replaceChildren(crea("p", "", testo), b);
+    }
+
+    async function accendi() {
+      spegni();
+      try {
+        const nuovo = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: lato, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: modo === "video",
+        });
+        if (finita) return nuovo.getTracks().forEach((t) => t.stop());
+        flusso = nuovo;
+        vista.srcObject = nuovo;
+        vista.classList.toggle("specchio", lato === "user");
+        vista.play().catch(() => {});
+      } catch {
+        if (!finita) non("Non posso usare la fotocamera da qui (permesso negato o nessuna fotocamera).");
+      }
+    }
+
+    function scegliModo(nuovo) {
+      if (registratore?.state === "recording") return;
+      modo = nuovo;
+      bFoto.setAttribute("aria-pressed", String(modo === "foto"));
+      bVideo.setAttribute("aria-pressed", String(modo === "video"));
+      scatta.classList.toggle("video", modo === "video");
+      scatta.setAttribute("aria-label", modo === "video" ? "Registra" : "Scatta");
+      accendi();
+    }
+
+    function mostraPreso(file) {
+      preso = file;
+      indirizzo = URL.createObjectURL(file);
+      const e = crea(file.type.startsWith("video") ? "video" : "img");
+      e.src = indirizzo;
+      if (e.tagName === "VIDEO") { e.controls = true; e.playsInline = true; e.autoplay = true; e.loop = true; }
+      anteprima.replaceChildren(e);
+      anteprima.hidden = scelta.hidden = false;
+      vista.hidden = comandi.hidden = modi.hidden = true;
+      spegni(); // la luce della fotocamera non resta accesa
+    }
+
+    function foto() {
+      if (!vista.videoWidth) return;
+      const tela = crea("canvas");
+      tela.width = vista.videoWidth;
+      tela.height = vista.videoHeight;
+      tela.getContext("2d").drawImage(vista, 0, 0);
+      lampo.classList.remove("via");
+      void lampo.offsetWidth;
+      lampo.classList.add("via");
+      tela.toBlob((b) => { if (b && !finita) mostraPreso(new File([b], nomeFile("foto", "jpg"), { type: "image/jpeg" })); }, "image/jpeg", 0.9);
+    }
+
+    function registra() {
+      if (registratore?.state === "recording") return registratore.stop();
+      if (!flusso || !window.MediaRecorder) return non("Qui non si possono registrare video.");
+      const tipo = ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+      const pezzi = [];
+      registratore = new MediaRecorder(flusso, { mimeType: tipo, videoBitsPerSecond: 1800000, audioBitsPerSecond: 96000 });
+      registratore.ondataavailable = (e) => { if (e.data.size) pezzi.push(e.data); };
+      registratore.onstop = () => {
+        clearInterval(orologio);
+        tempo.hidden = true;
+        sfondo.classList.remove("registra");
+        const base = (tipo || "video/webm").split(";")[0];
+        mostraPreso(new File(pezzi, nomeFile("video", base.endsWith("mp4") ? "mp4" : "webm"), { type: base }));
+      };
+      registratore.start(500);
+      sfondo.classList.add("registra");
+      const inizio = Date.now();
+      const segna = () => {
+        const s = Math.floor((Date.now() - inizio) / 1000);
+        tempo.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+        if (s >= DURATA_MASSIMA && registratore.state === "recording") registratore.stop();
+      };
+      tempo.hidden = false;
+      segna();
+      orologio = setInterval(segna, 250);
+    }
+
+    chiudi.onclick = chiusa;
+    bFoto.onclick = () => scegliModo("foto");
+    bVideo.onclick = () => scegliModo("video");
+    scatta.onclick = () => (modo === "video" ? registra() : foto());
+    gira.onclick = () => {
+      if (registratore?.state === "recording") return;
+      lato = lato === "environment" ? "user" : "environment";
+      accendi();
+    };
+    rifai.onclick = () => {
+      URL.revokeObjectURL(indirizzo);
+      indirizzo = "";
+      preso = null;
+      anteprima.replaceChildren();
+      anteprima.hidden = scelta.hidden = true;
+      vista.hidden = comandi.hidden = modi.hidden = false;
+      accendi();
+    };
+    ok.onclick = () => { const f = preso; chiusa(); if (f) usa(f); };
+    scegliModo(modo);
+  }
+
+  window.JackFotocamera = { apri };
+})();

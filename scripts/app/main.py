@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
+from . import immagini
 from . import copia
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
@@ -1878,7 +1879,7 @@ async def api_update_conversation(request: Request, conv_id: str):
 
 
 @app.delete("/api/conversations/{conv_id}")
-def api_delete_conversation(request: Request, conv_id: str):
+def api_delete_conversation(request: Request, conv_id: str, solo_vuota: bool = False):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -1886,6 +1887,9 @@ def api_delete_conversation(request: Request, conv_id: str):
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
     if _bloccata_e_chiusa(request, user, conv_id):
         return JSONResponse(_ERRORE_PIN, status_code=423)
+    # La pulizia automatica delle chat vuote non tocca mai quelle piene o con Jack al lavoro.
+    if solo_vuota and (conv_id in _IN_CORSO.get(user, {}) or storage.messaggi(conv_id)):
+        return {"ok": False}
     storage.elimina_conversazione(user, conv_id)
     return {"ok": True}
 
@@ -2106,7 +2110,12 @@ async def api_chat(
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            coda.put_nowait(("fine", {"status": 500, "corpo": {"error": f"Errore interno: {exc}"}}))
+            corpo = {"error": f"Errore interno: {exc}"}
+            if ctx.get("utente_salvato") and not ctx.get("salvato"):
+                with contextlib.suppress(Exception):
+                    storage.salva_messaggio(ctx["conv_id"], "assistant", "_Non sono riuscito a rispondere: riprova._")
+                    corpo.update(salvato=True, conversation_id=ctx["conv_id"])
+            coda.put_nowait(("fine", {"status": 500, "corpo": corpo}))
         await bt()  # qui e non nella connessione: vale anche se l'app e' gia' chiusa
 
     async def generatore():
@@ -2190,7 +2199,8 @@ def _salva_interrotta(ctx: dict) -> None:
     try:
         if ctx.get("trunc") is not None:
             storage.tronca_messaggi(ctx["conv_id"], ctx["trunc"])
-        storage.salva_messaggio(ctx["conv_id"], "user", ctx["testo_utente"])
+        if not ctx.get("utente_salvato"):
+            storage.salva_messaggio(ctx["conv_id"], "user", ctx["testo_utente"])
         storage.salva_messaggio(ctx["conv_id"], "assistant", testo + "\n\n_(risposta interrotta)_")
     except Exception:  # noqa: BLE001
         pass
@@ -2265,7 +2275,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         history = storage.messaggi(conv_id)
     e_primo_messaggio = len(history) == 0 and not indice_troncamento
 
-    image_data_urls: list[str] = []
+    foto: list[tuple[bytes, str]] = []
     video_frames: list[str] | None = None
     video_transcript: str | None = None
     pezzi_testo_allegati: list[str] = []
@@ -2282,11 +2292,14 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             # come testo semplice, cosi' riaprendoli il browser non li esegue mai.
             if Path(nome_file).suffix.lower() in attachments.ESTENSIONI_TESTO:
                 tipo = "text/plain"
-            url_media = media.salva_media(user, tipo or "application/octet-stream", dati)
+            # Fuori dal giro principale: con tante foto il server deve restare reattivo.
+            if tipo.startswith("image/"):
+                dati, tipo = await asyncio.to_thread(immagini.riduci, dati, tipo)
+            url_media = await asyncio.to_thread(media.salva_media, user, tipo or "application/octet-stream", dati)
             marker = f"![{nome_file}]({url_media})"
             note_allegato.append(marker)
             if tipo.startswith("image/"):
-                image_data_urls.append(attachments.image_to_data_url(dati, tipo))
+                foto.append((dati, tipo))
             elif tipo.startswith("audio/"):
                 trascritto = await attachments.transcribe_audio(dati, file.filename or "audio")
                 pezzi_testo_allegati.append(f"Trascrizione dell'audio allegato ({nome_file}):\n{trascritto}")
@@ -2316,6 +2329,13 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         except attachments.AttachmentError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
+    immagini_ai = await asyncio.to_thread(immagini.fogli, foto)
+    image_data_urls = [attachments.image_to_data_url(d, t) for d, t in immagini_ai]
+    if len(immagini_ai) < len(foto):
+        pezzi_testo_allegati.append(
+            f"(Le foto allegate sono {len(foto)}: le vedi unite in {len(immagini_ai)} fogli, ognuna col suo numero in alto a sinistra.)"
+        )
+
     testo_per_ai = message
     if pezzi_testo_allegati:
         testo_per_ai = (message + "\n\n" + "\n\n".join(pezzi_testo_allegati)).strip()
@@ -2327,6 +2347,13 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     inizio = time.perf_counter()
     _IN_CORSO.setdefault(user, {})[conv_id] = time.time()
     _TESTI_IN_CORSO[(user, conv_id)] = messaggio_utente_salvato
+    # Con degli allegati il messaggio si salva subito: se la risposta si pianta o il server si
+    # riavvia, la chat non resta vuota (e quindi non viene scartata).
+    gia_salvato = bool(files) and indice_troncamento is None
+    if gia_salvato:
+        storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+        ctx["utente_salvato"] = True
+        _TESTI_IN_CORSO[(user, conv_id)] = ""  # e' gia' nella chat: non va ridisegnato
     try:
         esito = await ai_router.chat_completion(
             history,
@@ -2350,7 +2377,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         if indice_troncamento is None:
             # il messaggio resta nella chat (si puo' rimandare), non sparisce
             ctx["salvato"] = True
-            storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+            if not gia_salvato:
+                storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
             storage.salva_messaggio(conv_id, "assistant", f"_Non sono riuscito a rispondere: {exc}_")
             corpo_errore["salvato"] = True
         return JSONResponse(corpo_errore, status_code=502)
@@ -2362,7 +2390,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     ctx["salvato"] = True
     if indice_troncamento is not None:
         storage.tronca_messaggi(conv_id, indice_troncamento)
-    storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+    if not gia_salvato:
+        storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
     if esito.get("pausa_pc"):
         return _registra_pausa_pc(esito, user, conv_id, messaggio_utente_salvato, e_primo_messaggio)
     reply = esito["reply"]
