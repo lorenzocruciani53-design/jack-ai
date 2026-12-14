@@ -20,6 +20,8 @@
       titolo: "Controlla il suo lavoro", testo: "Sul PC ora dice il piano, riguarda lo schermo prima di dire che ha fatto e sa annullare una modifica a un file. La cornice si vede su tutti gli schermi." },
     { id: "schermo-diretta-2", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Lo schermo in diretta", testo: "In Jack Code apri il pannello, scheda «Schermo» (o scrivi «mostrami lo schermo»): vedi il PC dal vivo, con scritto cosa sta facendo Jack. Tocca per ingrandire un punto." },
+    { id: "grafica-aurora", dove: "#form-invio", titolo: "Jack ha una grafica nuova",
+      testo: "Si chiama Aurora: luci che si muovono, pannelli di vetro e messaggi colorati. Se preferivi prima, è in Impostazioni → Aspetto." },
     { id: "fotocamera-e-modifica", dove: "#btn-allega", titolo: "Scatta e registra da qui",
       testo: "Nel «+» ora ci sono «Scatta una foto» e «Registra un video». Rifatti anche l'invio e la modifica dei messaggi." },
     { id: "tante-foto", dove: "#btn-allega", titolo: "Tante foto insieme, senza blocchi",

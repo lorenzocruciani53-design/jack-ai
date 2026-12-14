@@ -2500,3 +2500,92 @@ img.media-generato.caricata { animation: appare 0.35s ease-out; }
 .cam-scelta .primario, .cam-avviso .primario { background: var(--gradiente-accento, #4285f4); font-weight: 600; }
 .cam-avviso { position: absolute; max-width: 340px; padding: 24px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .riga.utente.appena-inviata, img.media-generato:not(.caricata), .box-modifica, .cam { animation: none; } }
+
+/* ======================================================================
+   TEMA AURORA (data-tema="aurora"): notte, luci colorate che si muovono,
+   pannelli di vetro. Si muovono solo trasformazioni e opacita', niente
+   sfocature: resta fluido anche sui telefoni.
+   ====================================================================== */
+html[data-tema="aurora"] {
+  --bg-card: #171a2e !important; --bg-input: #171a2e !important; --testo: #eef0ff !important; --muto: #949abf !important;
+  --bordo: rgba(255, 255, 255, 0.11) !important; --accento-hover: #a596ff !important;
+  --gradiente-accento: linear-gradient(135deg, #5b8cff, #a66bff 55%, #ff6fa5);
+  --gradiente-testo: linear-gradient(135deg, #7aa4ff, #bd8dff 55%, #ff8fbb);
+  --vetro: rgba(255, 255, 255, 0.055);
+  --ombra: 0 10px 34px rgba(0, 0, 0, 0.35);
+}
+html[data-tema="aurora"] body::before, html[data-tema="aurora"] body::after {
+  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+}
+html[data-tema="aurora"] body::before {
+  background:
+    radial-gradient(34% 30% at 30% 28%, rgba(59, 76, 255, 0.38), transparent 70%),
+    radial-gradient(30% 28% at 74% 34%, rgba(176, 77, 255, 0.28), transparent 70%);
+  animation: aurora-a 17s ease-in-out infinite alternate;
+}
+html[data-tema="aurora"] body::after {
+  background:
+    radial-gradient(34% 28% at 62% 76%, rgba(255, 77, 154, 0.2), transparent 70%),
+    radial-gradient(28% 26% at 24% 72%, rgba(0, 190, 255, 0.16), transparent 70%);
+  animation: aurora-b 23s ease-in-out infinite alternate;
+}
+@keyframes aurora-a { to { transform: translate3d(7%, 5%, 0) scale(1.12); } }
+@keyframes aurora-b { to { transform: translate3d(-8%, -6%, 0) scale(1.1); } }
+
+/* Barra laterale di vetro */
+html[data-tema="aurora"] .sidebar { background: var(--vetro) !important; border: 1px solid var(--bordo) !important; }
+html[data-tema="aurora"] .sidebar-intestazione, html[data-tema="aurora"] header { border-bottom-color: transparent; }
+html[data-tema="aurora"] .voce-sidebar, html[data-tema="aurora"] .voce-conversazione, html[data-tema="aurora"] .voce-progetto { border-radius: 14px; transition: background 0.18s, transform 0.18s; }
+html[data-tema="aurora"] .voce-sidebar:hover, html[data-tema="aurora"] .voce-conversazione:hover, html[data-tema="aurora"] .voce-progetto:hover { background: rgba(255, 255, 255, 0.07); transform: translateX(3px); }
+html[data-tema="aurora"] .voce-conversazione.attiva { background: rgba(139, 123, 255, 0.2) !important; box-shadow: inset 0 0 0 1px rgba(165, 150, 255, 0.35); }
+html[data-tema="aurora"] .voce-nuova-chat { box-shadow: 0 8px 24px rgba(126, 107, 255, 0.4); font-weight: 600; }
+html[data-tema="aurora"] .voce-nuova-chat .icona { color: #fff; }
+html[data-tema="aurora"] .voce-nuova-chat:hover { background: var(--gradiente-accento); filter: brightness(1.1); transform: translateY(-1px); }
+@media (min-width: 761px) {
+  html[data-tema="aurora"] .sidebar:not(.anteprima) { margin: 12px 0 12px 12px; border-radius: 24px; overflow: hidden; }
+  html[data-tema="aurora"] .sidebar.chiusa:not(.anteprima) { margin-left: calc(-1 * var(--larghezza-sidebar) - 2px); }
+  html[data-tema="aurora"] .sidebar.anteprima { background: #13162a !important; }
+}
+@media (max-width: 760px) { html[data-tema="aurora"] .sidebar { background: #111428 !important; } }
+
+/* Messaggi */
+html[data-tema="aurora"][data-stile="gemini"] .riga.utente .msg {
+  background: linear-gradient(135deg, #4f7bff, #9b5cff) !important; color: #fff;
+  border-radius: 22px 22px 7px 22px !important; box-shadow: 0 10px 28px rgba(110, 90, 255, 0.32);
+}
+html[data-tema="aurora"] .riga.utente .msg a { color: #fff; }
+html[data-tema="aurora"][data-stile="gemini"] .riga.utente .msg:has(> img.media-generato, > .video-wrap) { background: none !important; box-shadow: none; }
+html[data-tema="aurora"] .riga.utente .msg:has(> img.media-generato, > .video-wrap) > :not(img, .video-wrap, audio, a) { background: linear-gradient(135deg, #4f7bff, #9b5cff); }
+html[data-tema="aurora"][data-stile="gemini"] .riga.jack .msg:not(.pensiero) {
+  background: var(--vetro) !important; border: 1px solid var(--bordo) !important;
+  border-radius: 8px 22px 22px 22px !important; padding: 14px 18px !important; box-shadow: var(--ombra);
+}
+
+/* Saluto, suggerimenti e casella */
+html[data-tema="aurora"] .suggerimenti button { background: var(--vetro); border: 1px solid var(--bordo); border-radius: 999px; transition: transform 0.18s, border-color 0.18s, background 0.18s; }
+html[data-tema="aurora"] .suggerimenti button:hover { transform: translateY(-3px); border-color: rgba(165, 150, 255, 0.7); background: rgba(139, 123, 255, 0.16); }
+html[data-tema="aurora"] #form-invio { background: rgba(23, 26, 46, 0.92) !important; border: 1px solid var(--bordo) !important; border-radius: 30px; box-shadow: var(--ombra); padding-block: 8px; transition: border-color 0.25s, box-shadow 0.25s; }
+html[data-tema="aurora"] #form-invio:focus-within { border-color: rgba(165, 150, 255, 0.75) !important; box-shadow: 0 0 0 4px rgba(139, 123, 255, 0.18), 0 12px 40px rgba(110, 90, 255, 0.3); }
+html[data-tema="aurora"] #btn-invia { box-shadow: 0 4px 18px rgba(150, 110, 255, 0.55) !important; transition: transform 0.15s, filter 0.15s; }
+html[data-tema="aurora"] #btn-invia:hover { transform: scale(1.08); }
+html[data-tema="aurora"] #btn-invia:active { transform: scale(0.92); }
+html[data-tema="aurora"] .menu-popup, html[data-tema="aurora"] .menu-msg { border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55); }
+
+/* Meno movimento sui telefoni lenti e per chi lo chiede al sistema. */
+html[data-tema="aurora"][data-animazioni="off"] body::before, html[data-tema="aurora"][data-animazioni="off"] body::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { html[data-tema="aurora"] body::before, html[data-tema="aurora"] body::after { animation: none; } }
+html[data-tema="aurora"] #btn-nuova-chat { background: var(--gradiente-accento); color: #fff; font-weight: 600; justify-content: flex-start; margin-bottom: 4px; }
+html[data-tema="aurora"] #btn-nuova-chat .icona { color: #fff; }
+html[data-tema="aurora"] #btn-nuova-chat:hover { background: var(--gradiente-accento); filter: brightness(1.1); transform: translateY(-1px); }
+/* La sfera di Jack accanto alle sue risposte: l'anello gira mentre sta rispondendo. */
+@media (min-width: 761px) {
+  html[data-tema="aurora"] #messaggi .riga.jack { position: relative; }
+  html[data-tema="aurora"] #messaggi .riga.jack::before, html[data-tema="aurora"] #messaggi .riga.jack::after {
+    content: ""; position: absolute; border-radius: 50%; left: calc(var(--spazio-laterale) - 38px); top: 14px; width: 24px; height: 24px; pointer-events: none;
+  }
+  html[data-tema="aurora"] #messaggi .riga.jack::before { background: var(--gradiente-accento); box-shadow: 0 0 16px rgba(150, 110, 255, 0.7); }
+  html[data-tema="aurora"] #messaggi .riga.jack::after { left: calc(var(--spazio-laterale) - 43px); top: 9px; width: 34px; height: 34px; box-sizing: border-box; border: 2px solid transparent; border-top-color: #a596ff; }
+  html[data-tema="aurora"] body.scrivendo #messaggi .riga.jack:last-child::after { animation: aurora-anello 1s linear infinite; }
+}
+@keyframes aurora-anello { to { transform: rotate(360deg); } }
+html[data-tema="aurora"] .login-box { border-radius: 26px; }

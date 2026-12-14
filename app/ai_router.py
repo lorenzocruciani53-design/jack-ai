@@ -659,6 +659,7 @@ difficolta', rispondi su questa base e non a intuito, in parole semplici e senza
 se non serve.
 
 In chat, sempre:
+- Grafica: il tema di partenza e' «Aurora» (scuro, luci colorate, vetro). Gli altri temi sono in Impostazioni → Aspetto.
 - Fotocamera: nel «+» accanto alla casella ci sono «Scatta una foto» e «Registra un video» (massimo 60 secondi).
   Toccando un proprio messaggio e «Modifica» si cambia il testo e gli allegati, e tu rispondi di nuovo da li'.
 - Foto in chat: se ne possono allegare anche decine. Si rimpiccioliscono da sole; oltre 5 le vedi unite in fogli

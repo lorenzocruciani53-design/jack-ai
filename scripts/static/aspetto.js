@@ -7,6 +7,8 @@ const CHIAVE_ASPETTO = "jack_aspetto";
 // stile "gemini" (nome interno storico) = "arioso": niente bolla attorno alle risposte,
 // tipografia piu' grande e gradiente sugli accenti. "classico" = bolle per tutti.
 const TEMI_PRESET = {
+  // La grafica di casa: notte con luci colorate che si muovono e pannelli di vetro (vedi style.css).
+  aurora: { nome: "Aurora", sfondo: "#0b0d1a", accento: "#8b7bff", stile: "gemini" },
   gemini: { nome: "Chiaro", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
   oceano: { nome: "Azzurro", sfondo: "#f1f6f9", accento: "#0f7c9c", stile: "gemini" },
   natura: { nome: "Verde", sfondo: "#f3f6ef", accento: "#4f7a52" },
@@ -21,9 +23,10 @@ const TEMI_PRESET = {
 };
 
 const PREDEFINITI = {
-  preset: "gemini",
-  sfondo: TEMI_PRESET.gemini.sfondo,
-  accento: TEMI_PRESET.gemini.accento,
+  v: 2,
+  preset: "aurora",
+  sfondo: TEMI_PRESET.aurora.sfondo,
+  accento: TEMI_PRESET.aurora.accento,
   stile: "gemini",
   font: "moderno",
   dimensione: 15.5,
@@ -138,7 +141,12 @@ function caricaAspetto() {
   if (salvato.preset !== undefined && !salvato.stile) {
     salvato.stile = (TEMI_PRESET[salvato.preset] && TEMI_PRESET[salvato.preset].stile) || "classico";
   }
-  const a = { ...PREDEFINITI, ...salvato };
+  // Chi aveva il tema di partenza (chiaro o scuro) passa una volta ad Aurora; chi aveva
+  // scelto un colore suo lo tiene.
+  if (salvato.v !== 2 && (salvato.preset === "gemini" || salvato.preset === "gemini-scuro")) {
+    salvato = { ...salvato, preset: "aurora", sfondo: PREDEFINITI.sfondo, accento: PREDEFINITI.accento, stile: "gemini" };
+  }
+  const a = { ...PREDEFINITI, ...salvato, v: 2 };
   // Valori corrotti (modificati a mano o da una versione vecchia) non devono rompere il CSS.
   if (!RE_HEX.test(a.accento) || !RE_HEX.test(a.sfondo)) {
     a.accento = PREDEFINITI.accento;
@@ -197,6 +205,7 @@ function applicaAspetto(impostazioni) {
   const presetScelto = TEMI_PRESET[impostazioni.preset];
   const stile = impostazioni.stile || (presetScelto && presetScelto.stile) || "classico";
   document.documentElement.dataset.stile = stile;
+  document.documentElement.dataset.tema = impostazioni.preset === "aurora" ? "aurora" : "";
 }
 
 // Applica subito, appena il file è letto (prima ancora del resto della pagina).
