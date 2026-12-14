@@ -145,6 +145,33 @@ def e_un_invio(strumento: str, a: dict) -> bool:
     return False
 
 
+_CHIEDE_PUBBLICA = re.compile(r"\b(pubblica|pubblicami|pubblicalo|pubblicala|posta|postalo|postala)\b", re.I)
+_CHIEDE_CESTINO = re.compile(r"\b(elimina|eliminami|eliminalo|eliminala|cancella|cancellami|cancellalo|cancellala|butta|buttalo|cestina)\b", re.I)
+_NEGATO = re.compile(r"\bnon\s+(lo\s+|la\s+|li\s+|le\s+)?(pubblicare|postare|eliminare|cancellare|buttare)\b", re.I)
+
+
+def azioni_chieste(testo: str) -> set[str]:
+    """Cosa l'utente ha detto di fare con le sue parole: su quello non lo si richiede."""
+    t = testo or ""
+    chieste = {"invio"} if invio_richiesto(t) else set()
+    if not _NEGATO.search(t):
+        if _CHIEDE_PUBBLICA.search(t):
+            chieste.add("pubblica")
+        if _CHIEDE_CESTINO.search(t):
+            chieste.add("cestino")
+    return chieste
+
+
+def coperta(strumento: str, a: dict, chieste: set) -> bool:
+    """L'azione e' proprio quella chiesta. Pagamenti e cancellazioni definitive non lo sono mai."""
+    if "invio" in chieste and e_un_invio(strumento, a):
+        return True
+    if "pubblica" in chieste and strumento in ("pc_clicca_elemento", "pc_browser_clicca"):
+        return bool(re.search(r"^\s*(pubblica|publish|post)\b", str(a.get("nome", "")), re.I))
+    # solo il Cestino, da cui si recupera
+    return "cestino" in chieste and strumento == "pc_gestisci_file" and a.get("operazione") == "cestino"
+
+
 def serve_sempre_consenso(strumento: str, a: dict) -> bool:
     """Spegnere, riavviare e usare l'amministratore: si chiede anche se le conferme sono spente."""
     if strumento == "pc_alimentazione":
@@ -1115,6 +1142,15 @@ Per guardare qualcosa (un programma e' acceso? cosa c'e' in una cartella?) usa p
 Get-CimInstance Win32_Process | Select-Object Name,ProcessId,CommandLine, non del codice Python.
 Nei lavori lunghi vai avanti fino in fondo, un passo verificato alla volta.
 WHATSAPP: per mandare un testo usa pc_whatsapp, un passo solo; non guardare lo schermo e non cliccare.
+COME LAVORI (vale per qualunque richiesta):
+1. Capisci qual e' il risultato che vuole e scegli la strada piu' diretta: uno strumento fatto apposta, poi un comando,
+poi il browser, poi i tasti, e solo per ultimo schermo e mouse.
+2. Quello che chiede e' un ordine: fallo tutto, senza chiedere «vuoi che proceda?». Chiedi solo un dato che ti manca e
+che non puoi trovare, e una volta sola.
+3. Dopo ogni azione guarda l'esito. Se non e' andata non ripetere uguale: prova almeno altre due strade diverse.
+4. Non lasciargli il lavoro a meta' («ora premi tu...»). Chiudi solo quando e' fatto e controllato, oppure di' in una
+riga il punto preciso in cui si e' bloccato e perche'.
+5. Sii svelto: niente schermate o letture che non ti servono.
 MANDARE MESSAGGI (Telegram, mail, social, foto e file): se te lo chiede e' un ordine, portalo fino in fondo senza chiedere
 «vuoi che lo mandi?». Porta davanti l'app o il sito (pc_apri_url con https://web.whatsapp.com riusa la finestra se c'e'
 gia'; se WhatsApp dice che e' aperto in un'altra finestra clicca «Usa qui», non riaprirlo), cerca il contatto nella sua

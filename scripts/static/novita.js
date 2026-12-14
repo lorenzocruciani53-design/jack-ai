@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "finisce-il-lavoro", dove: "#form-invio", titolo: "Più svelto, e finisce",
+      testo: "Sul PC Jack usa prima i servizi rapidi, non si ferma a chiedere «vuoi che proceda?» e se una strada non va ne prova un'altra. Quello che gli dici di mandare, pubblicare o buttare nel Cestino non te lo richiede." },
     { id: "whatsapp-lampo", dove: "#form-invio", titolo: "WhatsApp in un colpo",
       testo: "Scrivi «manda a mamma: arrivo» e Jack apre la chat, controlla il nome e invia in pochi secondi, senza permessi. La prima volta per «la mia ragazza» ti chiede come si chiama su WhatsApp." },
     { id: "invio-diretto", dove: "#form-invio", titolo: "Messaggi senza intoppi",

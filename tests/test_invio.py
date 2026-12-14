@@ -29,7 +29,7 @@ async def prova(invii, **altro):
     fatti = []
     pc.esegui = lambda nome, a, cartelle: (fatti.append(nome) or ("fatto", "Fatto"))
     stato = {"messages": [], "username": "prova", "prefs": {}, "user_message": "x", "nomi_attivi": {"pc_scrivi_testo"},
-             "pc_conferma": "rischiose", "cartelle": [], "azioni_pc": [], "passi": [], "invii_chiesti": invii, **altro}
+             "pc_conferma": "rischiose", "cartelle": [], "azioni_pc": [], "passi": [], "chieste": {"invio"} if invii else set(), "gia_coperte": invii, **altro}
     pausa = await ai_router._esegui_chiamata(stato, {"id": "1", "function": {
         "name": "pc_scrivi_testo", "arguments": '{"testo": "ciao sono jack", "invio": true}'}})
     return bool(pausa), bool(fatti)
