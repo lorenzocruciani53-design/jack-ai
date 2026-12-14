@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "cerca-nel-browser", dove: "#form-invio", titolo: "Cerca come si deve",
+      testo: "Jack legge più fonti tutte insieme e ti dice da dove viene la risposta. Nel browser legge pagine lunghe e PDF, ci cerca dentro e rifiuta da solo i cookie." },
     { id: "pc-per-tutti", dove: "#btn-impostazioni", titolo: "Il computer, per tutti",
       testo: "Ogni account può collegare il proprio Windows o Mac e farlo usare a Jack, anche dal telefono: Impostazioni → Dispositivi, dal computer. Nessuno vede i computer degli altri." },
     { id: "mac-e-iphone", dove: "#btn-impostazioni", titolo: "Ora anche su Mac",

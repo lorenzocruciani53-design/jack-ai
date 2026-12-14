@@ -15,9 +15,15 @@ PAGINA = """<!doctype html><meta charset=utf-8><title>Scuola di prova</title><bo
 <h1>Registro di prova</h1><form onsubmit="document.querySelector('#esito').textContent='Ciao '+nome.value;return false">
 <input id=nome placeholder="Nome"><input type=password placeholder="Password"><button>Entra</button></form><p id=esito></p>
 <select><option>Primo</option><option>Secondo trimestre</option></select><a href="/voti">Vai ai voti</a><button onclick="alert('x')">Avviso</button>"""
+LUNGA = ("<!doctype html><meta charset=utf-8><title>Lunga</title><body>" + "<p>riga di riempimento</p>" * 600
+         + "<p>Il prezzo del biglietto è 12 euro</p>" + "".join(f"<a href='/v{i}'>voce {i}</a> " for i in range(150))
+         + """<div id=ombra></div><iframe srcdoc="<button onclick='parent.document.title=1+1'>Dentro il riquadro</button>"></iframe>"""
+         + """<script>ombra.attachShadow({mode:'open'}).innerHTML='<button onclick="document.title=1+2">Nascosto nel componente</button>'</script>""")
+COOKIE = ("<meta charset=utf-8><title>Cookie</title><button onclick=\"document.title='accettati'\">Accetta tutto</button>"
+          "<button onclick=\"document.title='rifiutati'\">Rifiuta tutto</button>")
 class Sito(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        corpo = ("<meta charset=utf-8><title>Voti</title><p>Matematica 8" if self.path == "/voti" else PAGINA).encode()
+        corpo = ("<meta charset=utf-8><title>Voti</title><p>Matematica 8" if self.path == "/voti" else COOKIE if self.path == "/cookie" else LUNGA if self.path == "/lungo" else PAGINA).encode()
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(corpo)
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8152), Sito)
@@ -72,6 +78,25 @@ n.comando({"azione": "attiva", "scheda": prima})
 ok("Registro di prova" in n.leggi(), "si torna alla prima, anche per Jack")
 n.comando({"azione": "chiudi", "scheda": seconda})
 ok(len(n.comando({"azione": "guarda"})["schede"]) == 1, "scheda chiusa")
+# pagine lunghe: si leggono a pezzi e ci si cerca dentro
+n.vai("http://127.0.0.1:8152/lungo", attendi=True)
+testo = n.leggi()
+ok("da=6000" in testo and "12 euro" not in testo and "pc_browser_trova" in testo, "pagina lunga: dice che continua")
+ok("12 euro" in n.leggi(12000), "il pezzo dopo si legge")
+trovato = n.trova("prezzo biglietto")
+ok("12 euro" in trovato and "non c'è" not in trovato, "trova la frase senza leggere tutto")
+ok("non c'è" in n.trova("parola che manca"), "e dice quando non c'e'")
+trovato = n.trova("voce 149")
+n.clicca(int(next(r for r in trovato.splitlines() if "«voce 149»" in r).split(".")[0]), "voce 149"); time.sleep(0.5)
+ok("/v149" in n.leggi(), "clicca un comando oltre i primi 120")
+for nome, atteso in (("Nascosto nel componente", "3"), ("Dentro il riquadro", "2")):
+    n.vai("http://127.0.0.1:8152/lungo", attendi=True)
+    trovato = n.trova(nome)
+    n.clicca(int(next(r for r in trovato.splitlines() if f"«{nome}»" in r).split(".")[0]), nome); time.sleep(0.4)
+    ok(f"Pagina: {atteso}\n" in n.leggi(), "clicca: " + nome)
+n.vai("http://127.0.0.1:8152/cookie", attendi=True)
+ok("Pagina: rifiutati" in n.leggi(), "il riquadro dei cookie si rifiuta da solo, mai si accetta")
+n.vai("http://127.0.0.1:8152/", attendi=True)
 n.vai("http://127.0.0.1:8152/voti", attendi=True); n.comando({"azione": "indietro"}); time.sleep(0.8)
 ok("Registro di prova" in n.leggi(), "indietro")
 # come Jack: menu a tendina, scorrere e tornare, puntatore visibile, pagine scure

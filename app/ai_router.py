@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, whatsapp, voce_veloce, cornice
+from . import ricerca_profonda
 from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -191,6 +192,18 @@ TOOLS = [
                 "properties": {"query": {"type": "string", "description": "la query di ricerca"}},
                 "required": ["query"],
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ricerca_approfondita",
+            "description": (
+                "Cerca e legge insieme fino a 5 pagine, tornando i passi che rispondono con la fonte. Usala per prezzi, "
+                "orari, confronti, notizie e tutto cio' che va verificato: meglio di ricerca_web piu' letture una a una."
+            ),
+            "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "cosa vuoi sapere"}},
+                           "required": ["query"]},
         },
     },
     {
@@ -725,7 +738,10 @@ L'app:
   torna davanti e arriva un suono e una notifica; WhatsApp Web, Telegram Web e Gmail gia' aperti li riusi;
 - nel browser di Jack Code le pagine sono scure come Jack (il tasto con la luna le rimette chiare), e l'utente vede
   un tuo puntatore dove clicchi o scrivi; sai anche scorrere, tornare indietro, usare le schede, scegliere dai menu
-  a tendina (pc_browser_scrivi) e guardare la pagina come immagine (pc_browser_guarda);
+  a tendina (pc_browser_scrivi) e guardare la pagina come immagine (pc_browser_guarda),
+  cercare dentro la pagina (pc_browser_trova) e leggere a pezzi quelle lunghe e i PDF; i riquadri dei cookie
+  li rifiuta da solo (mai li accetta); CAPTCHA e password restano dell'utente;
+- per cose da verificare leggi piu' fonti insieme (ricerca_approfondita), anche senza computer collegato;
 - in Jack Code le sessioni si raggruppano in progetti («+» accanto a «Progetti»), ognuno col suo «+» e il posto
   sul PC facoltativo in cui lavori; le sessioni fuori dai progetti stanno tra le «Recenti». Sul computer, a menu
   chiuso, resta una colonna di icone (nuova sessione, progetti, nuovo progetto). Nella chat normale la chat nuova si apre
@@ -897,7 +913,7 @@ ATTESA_PC = 30  # secondi per un passo: oltre, meglio un altro servizio
 
 # Il piano gratuito di Groq accetta richieste piccole: per lui bastano le regole e gli strumenti essenziali.
 _STRUMENTI_STRETTI = (
-    "pc_whatsapp", "pc_apri_url", "pc_avvia_programma", "pc_apri_percorso", "pc_cerca_file", "pc_leggi_file",
+    "ricerca_approfondita", "pc_browser_trova", "pc_whatsapp", "pc_apri_url", "pc_avvia_programma", "pc_apri_percorso", "pc_cerca_file", "pc_leggi_file",
     "pc_scrivi_file", "pc_esegui_comando", "pc_browser_apri", "pc_browser_leggi", "pc_browser_clicca",
     "pc_browser_scrivi", "pc_browser_muovi", "pc_guarda_schermo", "pc_elementi", "pc_clicca_elemento",
     "pc_scrivi_testo", "pc_premi_tasti",
@@ -934,7 +950,7 @@ def _stretto(messages: list[dict], tools: list[dict]) -> tuple[list[dict], list[
     return [{"role": "system", "content": _PROMPT_STRETTO + mac}, corto(messages[ultimo]), *map(corto, coda)], scelti
 
 _STATO_STRUMENTI = {
-    "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…",
+    "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
     "ricorda_informazione": "Mi segno questa informazione…", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
@@ -1000,6 +1016,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         t = " ".join(str(t or "").split())
         return t if len(t) <= n else t[:n].rstrip() + "…"
     try:
+        if nome == "ricerca_approfondita" and argomenti.get("query"):
+            return f"Leggo più fonti su «{corto(argomenti['query'])}»"
         if nome == "ricerca_web" and argomenti.get("query"):
             return f"Cerco sul web «{corto(argomenti['query'])}»"
         if nome == "leggi_pagina_web" and argomenti.get("url"):
@@ -1577,7 +1595,7 @@ _PROMPT_STILE = {
 
 # Quale funzione delle impostazioni abilita quale strumento.
 _STRUMENTI_PER_FUNZIONE = {
-    "ricerca_web": ("ricerca_web", "meteo"),
+    "ricerca_web": ("ricerca_web", "ricerca_approfondita", "meteo"),
     "leggi_link": ("leggi_pagina_web",),
     "immagini_video": ("genera_immagine", "genera_video"),
     "memoria": ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione"),
@@ -2187,6 +2205,11 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
         testo_ricerca = search.web_search(argomenti.get("query", user_message))
         risposta(testo_ricerca)
         _emetti_fonti(stato, testo_ricerca)
+    elif nome == "ricerca_approfondita":
+        stato["letto_web"] = True
+        testo_fonti = await ricerca_profonda.approfondisci(str(argomenti.get("query") or user_message), prefs["siti_consentiti"])
+        risposta(testo_fonti)
+        _emetti_fonti(stato, testo_fonti)
     elif nome == "leggi_pagina_web":
         stato["letto_web"] = True
         url_richiesto = argomenti.get("url", "")

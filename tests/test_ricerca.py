@@ -1,0 +1,35 @@
+# La ricerca approfondita: piu' fonti insieme, solo i passi che rispondono, con la fonte.
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")  # Niente servizi veri nelle prove
+import asyncio, pathlib, sys, time
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from app import ai_router as r, ricerca_profonda as rp
+
+
+def ok(c, m):
+    print("OK  " if c else "FAIL", m, flush=True)
+    if not c:
+        sys.exit(1)
+
+
+pagina = "\n".join(["menu", "contatti", "chi siamo"] * 20 + ["I biglietti del museo", "Il biglietto intero costa 12 euro", "ridotto 8"])
+ok(any("12 euro" in p for p in rp.passi(pagina, "quanto costa il biglietto del museo")) and not rp.passi(pagina, "orario treni"), "tiene solo cio' che risponde")
+
+rp.search.risultati_per_browser = lambda q, n: [{"titolo": f"Sito {i}", "url": f"https://s{i}.example/a", "testo": "anteprima"} for i in range(8)]
+
+
+async def finta(url):
+    await asyncio.sleep(0.3)
+    if "s1." in url:
+        raise ValueError("chiusa")
+    return pagina
+
+
+rp.webpage.leggi_pagina = finta
+inizio = time.time()
+testo = asyncio.run(rp.approfondisci("biglietto museo"))
+ok(testo.count("https://s") == rp.FONTI and "12 euro" in testo and "solo anteprima" in testo, "cinque fonti, anche se una non si apre")
+ok(time.time() - inizio < 1.2, "lette insieme, non una dopo l'altra")
+ok("nessun risultato" in asyncio.run(rp.approfondisci("biglietto", ["altro.it"])), "rispetta i siti consentiti")
+ok("ricerca_approfondita" in [t["function"]["name"] for t in r.TOOLS]
+   and "ricerca_approfondita" not in [t["function"]["name"] for t in r._strumenti_attivi(r.TOOLS, {"ricerca_web": False})],
+   "segue l'interruttore della ricerca web")
