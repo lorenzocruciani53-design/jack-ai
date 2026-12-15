@@ -33,3 +33,11 @@ ok("nessun risultato" in asyncio.run(rp.approfondisci("biglietto", ["altro.it"])
 ok("ricerca_approfondita" in [t["function"]["name"] for t in r.TOOLS]
    and "ricerca_approfondita" not in [t["function"]["name"] for t in r._strumenti_attivi(r.TOOLS, {"ricerca_web": False})],
    "segue l'interruttore della ricerca web")
+
+
+# Il sito ufficiale si riconosce dal nome, e gli importi diversi tra fonti vengono segnalati.
+from app import ricerca_profonda as _rp  # noqa: E402
+assert _rp._ufficiale("colosseo.it", "prezzo biglietto Colosseo Roma"), "colosseo.it e' il sito ufficiale"
+assert not _rp._ufficiale("tripadvisor.it", "prezzo biglietto Colosseo Roma"), "un sito qualsiasi no"
+assert _rp._cifre("Il biglietto costa 18 € e il Full 24 euro") == {"18 €", "24 €"}, "le cifre si leggono"
+print("OK   sito ufficiale e importi discordanti")
