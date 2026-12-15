@@ -221,6 +221,7 @@
   </div>
 
   <aside id="pannello-code" class="pannello-code" hidden aria-label="Pannello di Jack Code">
+    <div class="fl-maniglia" id="fl-maniglia" title="Trascina per cambiare la larghezza" aria-hidden="true"></div>
     <div class="pc-testa nav-testa">
       <div class="nav-schede" id="nav-schede" role="tablist"></div>
       <button type="button" class="nav-tasto nav-tasto-pc" id="nav-pc" title="Guarda lo schermo del PC" aria-pressed="false"><svg viewBox="0 0 24 24" class="icona-pc" aria-hidden="true"><rect class="pc-vetro" x="4" y="4.5" width="16" height="11.5" rx="2.6"/><path d="M2 19.5h20"/><path class="pc-freccia" d="M9.8 7.3l5.6 3.2-2.5.6-1.3 2.3z"/></svg><span>Il mio PC</span></button>
@@ -252,26 +253,74 @@
     </section>
     <section class="pc-vista" data-vista="file" hidden>
       <div class="fl-barra">
+        <button type="button" class="fl-ico" id="fl-esplora-tasto" title="Cartelle e file" aria-label="Mostra o nascondi le cartelle" aria-pressed="true"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 8.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
         <span class="fl-nome" id="fl-nome"></span>
         <span class="fl-stato" id="fl-stato" aria-live="polite"></span>
         <div class="fl-modi" id="fl-modi" role="tablist" hidden>
           <button type="button" id="fl-anteprima" role="tab">Pagina</button>
+          <button type="button" id="fl-dividi" role="tab">Insieme</button>
           <button type="button" id="fl-codice" role="tab">Codice</button>
         </div>
-        <button type="button" class="fl-avvia" id="fl-avvia" hidden><svg viewBox="0 0 24 24" class="icona"><polygon points="7 4 20 12 7 20 7 4"/></svg><span>Avvia</span></button>
-        <button type="button" class="fl-salva" id="fl-salva" disabled>Salva</button>
+        <button type="button" class="fl-ico" id="fl-cerca-tasto" title="Cerca e sostituisci (Ctrl+F)" aria-label="Cerca nel file" hidden><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.7" y2="16.7"/></svg></button>
+        <button type="button" class="fl-ico" id="fl-formatta" title="Metti in ordine il JSON" aria-label="Metti in ordine il JSON" hidden><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="17" x2="18" y2="17"/></svg></button>
+        <button type="button" class="fl-avvia" id="fl-avvia" title="Avvia (Ctrl+Invio)" hidden><svg viewBox="0 0 24 24" class="icona"><polygon points="7 4 20 12 7 20 7 4"/></svg><span>Avvia</span></button>
+        <button type="button" class="fl-salva" id="fl-salva" title="Salva (Ctrl+S)" disabled>Salva</button>
       </div>
       <div class="fl-corpo" id="fl-corpo">
-        <div class="fl-editor" id="fl-editor">
-          <pre class="fl-righe" id="fl-righe" aria-hidden="true"></pre>
-          <textarea id="fl-testo" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Contenuto del file"></textarea>
+        <aside class="fl-esplora" id="fl-esplora" aria-label="Cartelle e file">
+          <div class="fl-esplora-testa">
+            <span class="fl-esplora-nome" id="fl-esplora-nome" title=""></span>
+            <button type="button" class="fl-ico piccolo" id="fl-su" title="Cartella sopra" aria-label="Cartella sopra"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><polyline points="6 14 12 8 18 14"/></svg></button>
+            <button type="button" class="fl-ico piccolo" id="fl-nuovo-file" title="Nuovo file" aria-label="Nuovo file"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg></button>
+            <button type="button" class="fl-ico piccolo" id="fl-nuova-cartella" title="Nuova cartella" aria-label="Nuova cartella"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 8.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><line x1="12" y1="10.5" x2="12" y2="15.5"/><line x1="9.5" y1="13" x2="14.5" y2="13"/></svg></button>
+            <button type="button" class="fl-ico piccolo" id="fl-aggiorna" title="Aggiorna" aria-label="Aggiorna l'elenco"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><polyline points="20 4 20 11 13 11"/></svg></button>
+          </div>
+          <ul class="fl-elenco" id="fl-elenco" role="tree"></ul>
+        </aside>
+        <div class="fl-centro">
+          <div class="fl-cerca" id="fl-cerca" hidden>
+            <div class="fl-cerca-riga">
+              <input type="text" id="fl-cerca-testo" placeholder="Cerca" aria-label="Cerca" spellcheck="false" autocomplete="off" />
+              <span class="fl-cerca-conta" id="fl-cerca-conta"></span>
+              <button type="button" class="fl-ico piccolo" id="fl-cerca-maiusc" title="Maiuscole e minuscole" aria-pressed="false">Aa</button>
+              <button type="button" class="fl-ico piccolo" id="fl-cerca-regex" title="Espressione regolare" aria-pressed="false">.*</button>
+              <button type="button" class="fl-ico piccolo" id="fl-cerca-prec" title="Precedente (Maiusc+Invio)" aria-label="Precedente"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><polyline points="6 14 12 8 18 14"/></svg></button>
+              <button type="button" class="fl-ico piccolo" id="fl-cerca-succ" title="Successivo (Invio)" aria-label="Successivo"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><polyline points="6 10 12 16 18 10"/></svg></button>
+              <button type="button" class="fl-ico piccolo" id="fl-cerca-chiudi" title="Chiudi (Esc)" aria-label="Chiudi">✕</button>
+            </div>
+            <div class="fl-cerca-riga" id="fl-sostituisci-riga">
+              <input type="text" id="fl-sostituisci-testo" placeholder="Sostituisci con" aria-label="Sostituisci con" spellcheck="false" autocomplete="off" />
+              <button type="button" class="fl-mini" id="fl-sostituisci-uno">Sostituisci</button>
+              <button type="button" class="fl-mini" id="fl-sostituisci-tutti">Tutti</button>
+            </div>
+          </div>
+          <div class="fl-lavoro" id="fl-lavoro">
+            <div class="fl-editor" id="fl-editor">
+              <div class="fl-righe" aria-hidden="true"><pre id="fl-righe"></pre></div>
+              <div class="fl-pila">
+                <div class="fl-riga-corrente" id="fl-riga-corrente"></div>
+                <pre class="fl-sotto fl-trovati" id="fl-trovati" aria-hidden="true"></pre>
+                <pre class="fl-sotto fl-colori" id="fl-colori" aria-hidden="true"></pre>
+                <textarea id="fl-testo" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off" aria-label="Contenuto del file"></textarea>
+              </div>
+            </div>
+            <iframe id="fl-vista" title="Anteprima della pagina" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
+          </div>
+          <div class="fl-vuoto" id="fl-vuoto"><strong>Nessun file aperto</strong><span>Scegli un file dall'elenco, oppure chiedi a Jack di creare un sito o del codice: lo vedi qui e lo puoi modificare.</span></div>
         </div>
-        <iframe id="fl-vista" title="Anteprima della pagina" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
-        <div class="fl-vuoto" id="fl-vuoto"><strong>Nessun file aperto</strong><span>Quando Jack crea un sito o del codice, lo vedi qui e lo puoi modificare.</span></div>
       </div>
       <div class="fl-uscita" id="fl-uscita" hidden>
         <div class="fl-uscita-testa"><span id="fl-uscita-titolo">Risultato</span><button type="button" id="fl-uscita-chiudi" aria-label="Chiudi il risultato">✕</button></div>
         <div class="fl-uscita-corpo" id="fl-uscita-corpo" aria-live="polite"></div>
+      </div>
+      <div class="fl-piede" id="fl-piede">
+        <span id="fl-posizione">Riga 1, col 1</span>
+        <span id="fl-lingua"></span>
+        <span class="fl-spazio"></span>
+        <label class="fl-auto" title="Salva da solo, un attimo dopo che smetti di scrivere"><input type="checkbox" id="fl-autosalva" /> Salva da solo</label>
+        <button type="button" class="fl-ico piccolo" id="fl-meno" title="Testo più piccolo" aria-label="Testo più piccolo">A−</button>
+        <button type="button" class="fl-ico piccolo" id="fl-piu" title="Testo più grande" aria-label="Testo più grande">A+</button>
+        <button type="button" class="fl-ico piccolo" id="fl-largo" title="Pannello più largo" aria-label="Pannello più largo">⤢</button>
       </div>
       <p class="pc-nota" id="fl-nota"></p>
     </section>
@@ -409,6 +458,7 @@
   <script src="/static/chat.js"></script>
   <script src="/static/impostazioni.js"></script>
   <script src="/static/voce.js"></script>
+  <script src="/static/editor.js"></script>
   <script src="/static/code.js"></script>
   <script src="/static/novita.js"></script>
 </body>

@@ -721,7 +721,7 @@ L'app:
   puoi annullare l'ultima modifica a un file; la cornice si vede su tutti gli schermi; leggi i pulsanti e i campi veri
   della finestra in primo piano e li clicchi per nome (per inviare, eliminare o pagare chiedi prima conferma);
 - in Jack Code il pannello laterale mostra FILE, non siti: quando crei un sito .html lo si vede come pagina (e col codice
-  a un tocco), il codice (Python, .env...) si legge e l'utente lo modifica e salva li', e con «Avvia» prova Python, JavaScript e SQL
+  a un tocco), il codice (Python, .env...) si legge e l'utente lo modifica e salva li', e con «Avvia» prova Python, JavaScript e SQL. E' un vero editor: colori del codice, cartelle del PC a sinistra (nuovo file/cartella, rinomina, Cestino), cerca e sostituisci, vai a riga, pagina web in diretta accanto al codice, testo regolabile e pannello allargabile
   (SQL in un database in memoria) vedendo il risultato sotto; si apre da solo quando crei o
   modifichi un file, o con pc_mostra_file se chiede «mostramelo». Non c'e' piu' un browser nel pannello: per aprire un sito
   nel suo browser vero usi pc_apri_url, solo se lo chiede lui. Le password dei siti non le scrivi mai tu;

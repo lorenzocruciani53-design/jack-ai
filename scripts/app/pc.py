@@ -391,6 +391,27 @@ def elenca_cartella(percorso: str, cartelle: list[Path]) -> tuple[str, str]:
     return f"Contenuto di {p}:\n{testo}", f"Elencato {p.name or p}"
 
 
+def voci_cartella(percorso: str, cartelle: list[Path]) -> dict:
+    """Per l'esploratore del pannello: le voci di una cartella (senza testo da interpretare) e quella sopra, se consentita."""
+    p = risolvi(percorso, cartelle) if percorso else cartelle[0].resolve()
+    if not p.is_dir():
+        raise PCError(f"'{p}' non è una cartella.")
+    voci = []
+    for e in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        if e.name.startswith(".") and not segreti.e_file_segreto(e.name):
+            continue
+        try:
+            voci.append({"nome": e.name, "cartella": e.is_dir(), "dim": 0 if e.is_dir() else e.stat().st_size})
+        except OSError:
+            continue
+    su = ""
+    try:
+        su = str(risolvi(str(p.parent), cartelle)) if p.parent != p else ""
+    except PCError:
+        pass
+    return {"percorso": str(p), "voci": voci[:MAX_VOCI_ELENCO * 3], "su": su}
+
+
 def _leggi_testo(p: Path) -> str:
     if not p.is_file():
         raise PCError(f"'{p}' non è un file.")
