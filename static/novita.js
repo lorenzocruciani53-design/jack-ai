@@ -16,10 +16,12 @@
   const PASSI = [
     { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",
       testo: "Chiedi qualcosa di grosso, per esempio «fammi in sottofondo una ricerca completa sulle auto elettriche»: Jack ci lavora da solo, anche più cose insieme, e intanto puoi scrivergli d'altro. In alto vedi «Jack sta lavorando»: toccalo per seguire i passi o fermarlo. Quando finisce trovi il risultato nella chat e ti arriva una notifica." },
+    { id: "venti-icone", dove: "#form-invio", titolo: "Venti icone e una sigla nuova",
+      testo: "Quando apri Jack la sigla ha il cielo dell'ora, il logo arriva con un'onda di luce e un elettrone che gli gira intorno, e ti saluta. In Impostazioni → Aspetto → Cambia icona ora ci sono 20 icone disegnate una per una: l'Originale di vetro, Neon, Oro, Cromo, Anni '80, Aurora boreale, Abisso, Cristallo, Carta, Pixel, Argilla, Galassia, Ghiaccio, Olografico, Jack Code, Voce, Firma, Essenziale, Mezzanotte e Vetro." },
     { id: "atmosfera-viva", dove: "#form-invio", titolo: "Il cielo vero, dietro la chat",
       testo: "Dietro Jack c'è il cielo di adesso: alba, giorno, tramonto e notte, il Sole e la Luna dove sono davvero (con la fase giusta e le eclissi quando ci sono), e il meteo vero. Se nevica, la neve si posa sui messaggi e sulla casella, scivola giù quando è troppa e lo spazzaneve la porta nel cestino; se piove le gocce restano sui messaggi. Poi fiori in primavera, sabbia d'estate, foglie d'autunno e le feste. Tutto in Impostazioni → Aspetto → Atmosfera, dove puoi anche provarle tutte." },
     { id: "logo-di-vetro", dove: "#form-invio", titolo: "Il nuovo logo e la sigla",
-      testo: "Jack ha il suo logo: l'atomo di vetro sul mare al tramonto. Quando apri l'app parte la sigla col nome (un tocco la salta). In Impostazioni → Aspetto → Cambia icona trovi le sue quattro atmosfere: Originale, Notte, Aurora e Rubino." },
+      testo: "Jack ha il suo logo: l'atomo di vetro sul mare al tramonto. Quando apri l'app parte la sigla col nome (un tocco la salta). In Impostazioni → Aspetto → Cambia icona ne trovi altre 19, tutte diverse." },
     { id: "grafica-sobria", dove: "#form-invio", titolo: "Jack ha una faccia nuova",
       testo: "Via aloni colorati e bagliori: sfondo quieto, un solo colore, risposte come in una pagina, suggerimenti in ordine e, a chat vuota sul computer, la casella al centro. Il carattere delle risposte si cambia in Impostazioni → Aspetto." },
     { id: "vocali-nuovi", dove: "#btn-mic", titolo: "Il microfono, rifatto",

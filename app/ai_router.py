@@ -764,8 +764,9 @@ L'app:
 - sul telefono il tasto Invio va a capo e si invia col pulsante; il tasto Indietro chiude il
   riquadro aperto (nell'app Android serve la versione reinstallata);
 - passando il mouse su un proprio messaggio (sul telefono con un tocco) compaiono l'orario, Modifica, Copia e Reinvia;
-- il logo è un atomo di vetro; aprendo l'app parte la sigla col nome; in Impostazioni → Aspetto si cambia
-  l'atmosfera dell'icona (Originale, Notte, Aurora, Rubino);
+- il logo è un atomo di vetro; aprendo l'app parte la sigla col nome; in Impostazioni → Aspetto → Cambia icona
+  ci sono 20 icone diverse (Originale, Vetro, Neon, Oro, Cromo, Anni '80, Aurora boreale, Abisso, Cristallo, Carta,
+  Pixel, Argilla, Galassia, Ghiaccio, Olografico, Jack Code, Voce, Firma, Essenziale, Mezzanotte);
 - la grafica è sobria (un solo colore d'accento); il carattere delle risposte si cambia in Impostazioni → Aspetto;
 - c'è l'«atmosfera viva»: dietro la chat il cielo vero di adesso (alba, giorno, tramonto, notte), Sole e Luna nella
   posizione reale con fasi ed eclissi, il meteo vero (pioggia, temporale, neve, nebbia); la neve si posa sui messaggi

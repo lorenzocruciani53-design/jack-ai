@@ -695,7 +695,7 @@
       const bottoni = icone.map((ic) => h("button", {
         type: "button", class: "imp-icona-app", dataset: { icona: ic.id }, "aria-label": ic.nome, title: ic.nome,
         onclick: () => { scelta = ic.id; segna(); },
-      }, h("span", { class: "icona-app", html: ic.svg }), h("span", { class: "imp-tema-spunta", html: IC.spunta })));
+      }, h("span", { class: "icona-app", html: ic.svg }), h("span", { class: "imp-icona-app-nome" }, ic.nome), h("span", { class: "imp-tema-spunta", html: IC.spunta })));
       const segna = () => {
         for (const b of bottoni) b.classList.toggle("selezionato", b.dataset.icona === scelta);
         applica.disabled = scelta === attuale;

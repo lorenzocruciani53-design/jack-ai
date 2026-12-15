@@ -1,15 +1,17 @@
-"""Genera le icone di Jack dal logo (static/icons/origine/atomo.png): l'atomo di vetro.
+"""Genera le 20 icone di Jack: l'Originale (static/icons/origine/atomo.png, l'atomo di vetro)
+e i 19 disegni di disegni_icone.py (fotografati con Chrome in static/icons/origine/disegni/).
 
   static/icons/jack-*.png, jack.ico, jack-logo.webp  -> logo principale (app, scheda, pagine)
-  static/icons/app/<id>-*                            -> le varianti di Impostazioni > Aspetto
+  static/icons/app/<id>-*                            -> le icone di Impostazioni > Aspetto
   static/icone-app.js                                -> elenco e anteprime per le impostazioni
 
 Serve solo a chi disegna le icone (non all'app): pip install pillow
-Uso: python scripts/crea_icone_app.py   (dalla cartella di Jack)
+Uso: python scripts/crea_icone_app.py [--ridisegna]   (dalla cartella di Jack)
 """
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance
@@ -19,22 +21,9 @@ if RADICE.name == "scripts" and (RADICE.parent / "static").exists():  # nel prog
     RADICE = RADICE.parent
 ICONE = RADICE / "static" / "icons"
 DEST = ICONE / "app"
-# id, nome, quanto pesano rosso, verde e blu (la luce del paesaggio)
-VARIANTI = (
-    ("atomo", "Originale", (1.0, 1.0, 1.0)),
-    ("notte", "Notte", (0.55, 0.78, 1.22)),
-    ("aurora", "Aurora", (0.6, 1.08, 0.98)),
-    ("tramonto", "Rubino", (1.14, 0.7, 0.86)),
-)
-
-
-def tinta(img: Image.Image, pesi: tuple[float, float, float]) -> Image.Image:
-    """Cambia l'atmosfera del paesaggio; l'atomo, quasi bianco, resta com'e'."""
-    if pesi == (1.0, 1.0, 1.0):
-        return img
-    canali = [c.point(lambda x, k=k: min(255, round(x * k))) for c, k in zip(img.split(), pesi)]
-    chiari = img.convert("L").point(lambda x: max(0, min(255, (x - 185) * 4)))
-    return Image.composite(img, Image.merge("RGB", canali), chiari)
+DISEGNI_DIR = ICONE / "origine" / "disegni"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from disegni_icone import DISEGNI, rendi  # noqa: E402
 
 
 def arrotonda(img: Image.Image, lato: int, raggio: float = 0.245) -> Image.Image:
@@ -67,10 +56,16 @@ STELLE = "".join(
 
 def main() -> None:
     DEST.mkdir(parents=True, exist_ok=True)
-    base = Image.open(ICONE / "origine" / "atomo.png").convert("RGB")
+    mancano = [i for i, _, _ in DISEGNI if not (DISEGNI_DIR / f"{i}.webp").exists()]
+    if "--ridisegna" in sys.argv or mancano:
+        rendi(DISEGNI_DIR, None if "--ridisegna" in sys.argv else mancano)
+        for png in DISEGNI_DIR.glob("*.png"):
+            Image.open(png).convert("RGB").save(png.with_suffix(".webp"), quality=94, method=6)
+            png.unlink()
+    sorgenti = [("atomo", "Originale", ICONE / "origine" / "atomo.png")] + [(i, n, DISEGNI_DIR / f"{i}.webp") for i, n, _ in DISEGNI]
     elenco = []
-    for ident, nome, pesi in VARIANTI:
-        quadro = tinta(base, pesi)
+    for ident, nome, sorgente in sorgenti:
+        quadro = Image.open(sorgente).convert("RGB").resize((1024, 1024), Image.LANCZOS)
         pieno, piccolo = versioni(quadro)
         for lato in (192, 512, 180):
             pieno.resize((lato, lato), Image.LANCZOS).save(DEST / f"{ident}-{lato}.png", optimize=True)
@@ -93,7 +88,7 @@ def main() -> None:
         "window.ICONE_APP = " + json.dumps(elenco, ensure_ascii=False, separators=(",", ":")) + ";\n",
         encoding="utf-8",
     )
-    vive = {v[0] for v in VARIANTI}
+    vive = {s[0] for s in sorgenti}
     for f in DEST.glob("*"):
         if f.name.split(".")[0].rsplit("-", 1)[0] not in vive:
             f.unlink()
