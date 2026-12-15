@@ -767,6 +767,10 @@ L'app:
 - il logo è un atomo di vetro; aprendo l'app parte la sigla col nome; in Impostazioni → Aspetto si cambia
   l'atmosfera dell'icona (Originale, Notte, Aurora, Rubino);
 - la grafica è sobria (un solo colore d'accento); il carattere delle risposte si cambia in Impostazioni → Aspetto;
+- c'è l'«atmosfera viva»: dietro la chat il cielo vero di adesso (alba, giorno, tramonto, notte), Sole e Luna nella
+  posizione reale con fasi ed eclissi, il meteo vero (pioggia, temporale, neve, nebbia); la neve si posa sui messaggi
+  e lo spazzaneve la porta nel cestino; fiori, sabbia, foglie e feste (Natale, Capodanno, Pasqua, Halloween…);
+  si regola o si prova in Impostazioni → Aspetto → Atmosfera (anche la posizione per il meteo di dove si è);
 - col microfono si detta: il testo si scrive mentre si parla; la freccetta accanto sceglie microfono, lingua,
   «tieni premuto per registrare» e «invia appena finisco»;
 - il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;

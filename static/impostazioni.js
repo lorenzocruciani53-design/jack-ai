@@ -619,6 +619,7 @@
         ui.gruppo(null,
           colonna("Colore principale", "Pulsanti, link e dettagli.", accenti),
           colonna("Sfondo", "Il testo cambia colore da solo per restare leggibile.", sfondi))),
+      gruppoAtmosfera(),
       rigaIconaApp(viva),
       h("div", { class: "imp-fondo" }, ui.bottone("Ripristina l'aspetto predefinito", () => {
         aspetto = { ...PREDEFINITI };
@@ -627,6 +628,30 @@
       }, "testo"))
     );
     sincronizzaAspetto();
+  }
+
+  // ---------------------------------------------------------------- Atmosfera viva
+  function gruppoAtmosfera() {
+    const A = window.JackAtmosfera;
+    if (!A) return null;
+    const s = A.scelte();
+    const adesso = h("span", { class: "imp-riga-descr imp-atmosfera-ora" }, A.descrivi());
+    const aggiorna = () => setTimeout(() => { adesso.textContent = A.descrivi(); }, 50);
+    const prova = ui.selettore(A.PROVE, s.prova, async (v) => { await A.imposta({ prova: v }); aggiorna(); }, "Prova un'atmosfera");
+    return ui.gruppo("Atmosfera", { nota: "Il meteo arriva da Open-Meteo (gratuito). Sole, Luna, fasi ed eclissi sono calcolati da Jack con le formule astronomiche. Senza la tua posizione usa il tuo fuso orario (in Italia, Roma)." },
+      h("div", { class: "imp-riga imp-riga-colonna" }, h("div", { class: "imp-riga-testo" }, h("span", { class: "imp-riga-titolo" }, "Adesso nel cielo"), adesso)),
+      ui.interruttore("Atmosfera viva", "Il cielo vero dietro la chat: Sole e Luna dove sono davvero, fasi ed eclissi, pioggia, neve che si posa sui messaggi (e lo spazzaneve), fiori, sabbia, foglie, feste.",
+        s.viva, async (v) => { await A.imposta({ viva: v }); aggiorna(); }),
+      ui.interruttore("Meteo di dove sei", "Usa la tua posizione: se piove o nevica da te, lo vedi anche qui; Sole e Luna sono esattamente dove li vedresti tu.",
+        s.posizione, async (v) => {
+          const ok = await A.imposta({ posizione: v });
+          if (!ok) avviso("Non ho il permesso di sapere dove sei: consentilo nel browser e riprova.");
+          aggiorna();
+          return ok;
+        }),
+      ui.interruttore("Un po' di neve tutto l'inverno", "Qualche fiocco d'inverno anche quando non nevica davvero. Spegnilo per vedere solo il meteo vero.",
+        s.neveInverno, async (v) => { await A.imposta({ neveInverno: v }); aggiorna(); }),
+      h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo("Prova un'atmosfera", "Per vedere com'è un'altra ora, stagione o festa. «Automatica» torna al cielo vero."), prova));
   }
 
   // ---------------------------------------------------------------- Icona dell'app

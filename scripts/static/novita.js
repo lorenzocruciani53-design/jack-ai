@@ -14,10 +14,14 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",
+      testo: "Chiedi qualcosa di grosso, per esempio «fammi in sottofondo una ricerca completa sulle auto elettriche»: Jack ci lavora da solo, anche più cose insieme, e intanto puoi scrivergli d'altro. In alto vedi «Jack sta lavorando»: toccalo per seguire i passi o fermarlo. Quando finisce trovi il risultato nella chat e ti arriva una notifica." },
+    { id: "atmosfera-viva", dove: "#form-invio", titolo: "Il cielo vero, dietro la chat",
+      testo: "Dietro Jack c'è il cielo di adesso: alba, giorno, tramonto e notte, il Sole e la Luna dove sono davvero (con la fase giusta e le eclissi quando ci sono), e il meteo vero. Se nevica, la neve si posa sui messaggi e sulla casella, scivola giù quando è troppa e lo spazzaneve la porta nel cestino; se piove le gocce restano sui messaggi. Poi fiori in primavera, sabbia d'estate, foglie d'autunno e le feste. Tutto in Impostazioni → Aspetto → Atmosfera, dove puoi anche provarle tutte." },
     { id: "logo-di-vetro", dove: "#form-invio", titolo: "Il nuovo logo e la sigla",
       testo: "Jack ha il suo logo: l'atomo di vetro sul mare al tramonto. Quando apri l'app parte la sigla col nome (un tocco la salta). In Impostazioni → Aspetto → Cambia icona trovi le sue quattro atmosfere: Originale, Notte, Aurora e Rubino." },
     { id: "grafica-sobria", dove: "#form-invio", titolo: "Jack ha una faccia nuova",
-      testo: "Via aloni colorati e bagliori: sfondo quieto, un solo colore, risposte come in una pagina, suggerimenti in ordine e, a chat vuota sul computer, la casella al centro. Le risposte usano il carattere dell'interfaccia: quello elegante è in Impostazioni → Aspetto." },
+      testo: "Via aloni colorati e bagliori: sfondo quieto, un solo colore, risposte come in una pagina, suggerimenti in ordine e, a chat vuota sul computer, la casella al centro. Il carattere delle risposte si cambia in Impostazioni → Aspetto." },
     { id: "vocali-nuovi", dove: "#btn-mic", titolo: "Il microfono, rifatto",
       testo: "Mentre parli il testo si scrive da solo, con l'onda della tua voce e il tempo. Puoi annullare, tenere il testo o inviarlo subito. Con la freccetta accanto scegli il microfono, la lingua, «tieni premuto per registrare» e «invia appena finisco». E in Jack Code il menu chiuso si riapre dal tasto in alto a sinistra." },
     { id: "pulizia-menu-e-messaggi", dove: "#form-invio", titolo: "Più pulito",

@@ -32,7 +32,7 @@ const PREDEFINITI = {
   dimensione: 15.5,
   densita: "comoda",
   forma: "arrotondate",
-  fontRisposte: "uguale", // "uguale" = come il carattere dell'interfaccia
+  fontRisposte: "elegante", // "uguale" = come il carattere dell'interfaccia
   larghezza: "media",
   animazioni: true,
 };
@@ -148,10 +148,11 @@ function caricaAspetto() {
   }
   // Le risposte col carattere dell'interfaccia: chi preferisce quello elegante lo rimette da Aspetto.
   if (salvato.preset !== undefined && (salvato.v || 0) < 4) {
-    salvato.fontRisposte = "uguale";
     if (salvato.preset === "aurora" && salvato.sfondo === "#0b0d1a") salvato.sfondo = PREDEFINITI.sfondo;
   }
-  const a = { ...PREDEFINITI, ...salvato, v: 4 };
+  // Il carattere elegante delle risposte torna com'era (per poco era passato a quello dei menu).
+  if (salvato.v === 4 && salvato.fontRisposte === "uguale") salvato.fontRisposte = "elegante";
+  const a = { ...PREDEFINITI, ...salvato, v: 5 };
   // Valori corrotti (modificati a mano o da una versione vecchia) non devono rompere il CSS.
   if (!RE_HEX.test(a.accento) || !RE_HEX.test(a.sfondo)) {
     a.accento = PREDEFINITI.accento;

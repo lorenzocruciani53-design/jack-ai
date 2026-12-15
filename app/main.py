@@ -1257,6 +1257,45 @@ async def api_voce_parla(request: Request):
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
+# Meteo per l'atmosfera viva (neve, pioggia, nuvole dietro la chat): Open-Meteo, gratuito e senza chiave.
+_METEO_CIELO: dict[tuple[float, float], tuple[float, dict]] = {}
+
+
+@app.post("/api/atmosfera")
+async def api_atmosfera(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        corpo = await request.json()
+        lat, lon = float(corpo["lat"]), float(corpo["lon"])
+    except (ValueError, KeyError, TypeError):
+        return JSONResponse({"error": "Posizione non valida."}, status_code=400)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return JSONResponse({"error": "Posizione non valida."}, status_code=400)
+    chiave = (round(lat, 1), round(lon, 1))
+    adesso = time.time()
+    salvato = _METEO_CIELO.get(chiave)
+    if salvato and adesso - salvato[0] < 900:
+        return salvato[1]
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get("https://api.open-meteo.com/v1/forecast", params={
+                "latitude": chiave[0], "longitude": chiave[1], "timezone": "auto",
+                "current": "temperature_2m,weather_code,wind_speed_10m,cloud_cover",
+            })
+            r.raise_for_status()
+            c = r.json().get("current") or {}
+    except (httpx.HTTPError, ValueError):
+        return JSONResponse({"error": "Meteo non disponibile."}, status_code=503)
+    dati = {"codice": c.get("weather_code"), "temperatura": c.get("temperature_2m"),
+            "vento": c.get("wind_speed_10m"), "nuvole": c.get("cloud_cover")}
+    if len(_METEO_CIELO) > 500:
+        _METEO_CIELO.clear()
+    _METEO_CIELO[chiave] = (adesso, dati)
+    return dati
+
+
 @app.post("/api/voce/trascrivi")
 async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), lingua: str = Form("it")):
     user = _require_user(request)
