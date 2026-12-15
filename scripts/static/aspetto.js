@@ -8,7 +8,7 @@ const CHIAVE_ASPETTO = "jack_aspetto";
 // tipografia piu' grande e gradiente sugli accenti. "classico" = bolle per tutti.
 const TEMI_PRESET = {
   // La grafica di casa: notte con luci colorate che si muovono e pannelli di vetro (vedi style.css).
-  aurora: { nome: "Aurora", sfondo: "#0b0d1a", accento: "#8b7bff", stile: "gemini" },
+  aurora: { nome: "Aurora", sfondo: "#101117", accento: "#8b7bff", stile: "gemini" },
   gemini: { nome: "Chiaro", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
   oceano: { nome: "Azzurro", sfondo: "#f1f6f9", accento: "#0f7c9c", stile: "gemini" },
   natura: { nome: "Verde", sfondo: "#f3f6ef", accento: "#4f7a52" },
@@ -32,7 +32,7 @@ const PREDEFINITI = {
   dimensione: 15.5,
   densita: "comoda",
   forma: "arrotondate",
-  fontRisposte: "elegante", // "uguale" = come il carattere dell'interfaccia
+  fontRisposte: "uguale", // "uguale" = come il carattere dell'interfaccia
   larghezza: "media",
   animazioni: true,
 };
@@ -146,7 +146,12 @@ function caricaAspetto() {
   if (salvato.preset !== undefined && (salvato.v || 0) < 3) {
     salvato = { ...salvato, preset: "aurora", sfondo: PREDEFINITI.sfondo, accento: PREDEFINITI.accento, stile: "gemini" };
   }
-  const a = { ...PREDEFINITI, ...salvato, v: 3 };
+  // Le risposte col carattere dell'interfaccia: chi preferisce quello elegante lo rimette da Aspetto.
+  if (salvato.preset !== undefined && (salvato.v || 0) < 4) {
+    salvato.fontRisposte = "uguale";
+    if (salvato.preset === "aurora" && salvato.sfondo === "#0b0d1a") salvato.sfondo = PREDEFINITI.sfondo;
+  }
+  const a = { ...PREDEFINITI, ...salvato, v: 4 };
   // Valori corrotti (modificati a mano o da una versione vecchia) non devono rompere il CSS.
   if (!RE_HEX.test(a.accento) || !RE_HEX.test(a.sfondo)) {
     a.accento = PREDEFINITI.accento;

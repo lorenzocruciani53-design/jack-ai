@@ -202,6 +202,8 @@ def ottieni(username: str) -> dict:
     if username:
         salvate = _ottieni_backend().leggi(username)
         completa.update({k: (list(v) if isinstance(v, list) else v) for k, v in salvate.items() if k in PREDEFINITE})
+    if completa["icona_app"] not in ICONE_APP:  # icona tolta dalla raccolta
+        completa["icona_app"] = "atomo"
     return completa
 
 

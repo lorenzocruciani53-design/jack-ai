@@ -9,6 +9,7 @@ ripiega su Microsoft Edge / Google Chrome in modalita' "app" (finestra senza sch
 """
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shutil
@@ -27,7 +28,7 @@ ICONA = RADICE / "static" / "icons" / "jack.ico"
 # Identita' dell'app per Windows: la stessa e' scritta nel collegamento (crea_collegamenti.ps1),
 # cosi' la finestra si raggruppa sotto l'icona di Jack nella barra e non sotto quella di Python.
 ID_APP = "Jack.Assistente"
-VERSIONE_COLLEGAMENTI = "2"  # aumentala quando cambiano icona o collegamenti
+VERSIONE_COLLEGAMENTI = "3"  # aumentala quando cambiano icona o collegamenti
 
 
 def messaggio(testo: str) -> None:
@@ -209,11 +210,21 @@ def aggiorna_collegamenti() -> None:
 
 
 CARICAMENTO = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-html,body{height:100%;margin:0;background:#f8f9fc;font-family:Segoe UI,system-ui,sans-serif;color:#5f6368}
-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
-.o{width:46px;height:46px;border-radius:50%;border:4px solid #dfe3eb;border-top-color:#4285f4;animation:g .8s linear infinite}
-@keyframes g{to{transform:rotate(360deg)}}@media(prefers-color-scheme:dark){html,body{background:#131314;color:#9aa0a6}.o{border-color:#2a2b2e;border-top-color:#8ab4f8}}
-</style></head><body><div class="o"></div><div>Jack si sta avviando…</div></body></html>"""
+html,body{height:100%;margin:0;overflow:hidden;font-family:Segoe UI,system-ui,sans-serif;color:#fff;
+background:radial-gradient(120% 80% at 50% 108%,#7a3f4f 0%,#2b1d4a 38%,#0b0c18 72%)}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center}
+img{width:180px;height:180px;border-radius:24.5%;box-shadow:0 0 60px rgba(255,160,110,.45);animation:r 2.2s ease-in-out infinite}
+b{margin-top:26px;font-size:60px}small{margin-top:10px;letter-spacing:.32em;text-transform:uppercase;opacity:.7}
+@keyframes r{50%{transform:scale(1.05)}}
+</style></head><body><img src="data:image/webp;base64,__LOGO__" alt=""><b>Jack</b><small>Si sta avviando</small></body></html>"""
+
+
+def pagina_attesa() -> str:
+    try:
+        logo = base64.b64encode((RADICE / "static" / "icons" / "jack-logo.webp").read_bytes()).decode()
+    except OSError:
+        logo = ""
+    return CARICAMENTO.replace("__LOGO__", logo)
 
 
 def apri_finestra_nativa(server_in_avvio: subprocess.Popen | None = None) -> bool:
@@ -235,7 +246,7 @@ def apri_finestra_nativa(server_in_avvio: subprocess.Popen | None = None) -> boo
             finestra = webview.create_window("Jack", f"{INDIRIZZO}/chat", width=1200, height=820, min_size=(420, 560))
         else:
             # La finestra compare subito con un caricamento; appena il server risponde si apre Jack.
-            finestra = webview.create_window("Jack", html=CARICAMENTO, width=1200, height=820, min_size=(420, 560))
+            finestra = webview.create_window("Jack", html=pagina_attesa(), width=1200, height=820, min_size=(420, 560))
 
         def quando_pronta():
             if server_in_avvio is None:

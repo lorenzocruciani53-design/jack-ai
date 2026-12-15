@@ -713,6 +713,9 @@ L'app:
 - sul telefono il tasto Invio va a capo e si invia col pulsante; il tasto Indietro chiude il
   riquadro aperto (nell'app Android serve la versione reinstallata);
 - passando il mouse su un proprio messaggio (sul telefono con un tocco) compaiono l'orario, Modifica, Copia e Reinvia;
+- il logo è un atomo di vetro; aprendo l'app parte la sigla col nome; in Impostazioni → Aspetto si cambia
+  l'atmosfera dell'icona (Originale, Notte, Aurora, Rubino);
+- la grafica è sobria (un solo colore d'accento); il carattere delle risposte si cambia in Impostazioni → Aspetto;
 - col microfono si detta: il testo si scrive mentre si parla; la freccetta accanto sceglie microfono, lingua,
   «tieni premuto per registrare» e «invia appena finisco»;
 - il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;
