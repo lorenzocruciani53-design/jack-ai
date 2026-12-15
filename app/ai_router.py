@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, whatsapp, voce_veloce, cornice
-from . import ricerca_profonda
+from . import lavori, ricerca_profonda
 from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -280,6 +280,53 @@ TOOLS = [
                 "type": "object",
                 "properties": {"query": {"type": "string", "description": "parola o frase da cercare"}},
                 "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "avvia_lavoro_in_sottofondo",
+            "description": (
+                "Fa partire un LAVORO LUNGO IN SOTTOFONDO: lo porti avanti da solo (anche per molti minuti), con "
+                "aiutanti in parallelo, ricerche vere su piu' fonti e un controllo finale; il risultato arriva in "
+                "questa chat con una notifica, e intanto l'utente puo' continuare a scriverti. Usalo quando l'utente "
+                "chiede qualcosa di grosso che richiede molte ricerche o passaggi (ricerca completa/approfondita, "
+                "confronto di tanti prodotti o opzioni, report, analisi di mercato, piano dettagliato, raccolta di "
+                "tante informazioni), oppure quando dice «in sottofondo», «con calma», «avvisami quando hai finito», "
+                "«intanto parliamo d'altro». NON usarlo per domande normali che puoi risolvere subito. Non serve per "
+                "lavori sul computer o sul codice. Dopo averlo avviato rispondi in UNA o due frasi che ci stai "
+                "lavorando e che lo avviserai: non anticipare il risultato."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "richiesta": {"type": "string", "description": "la richiesta completa e autosufficiente, con tutto il contesto "
+                                  "della conversazione che serve (chi legge non vede la chat)"},
+                    "titolo": {"type": "string", "description": "titolo breve del lavoro, 2-6 parole"},
+                },
+                "required": ["richiesta", "titolo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "lavori_in_sottofondo",
+            "description": "Dice a che punto sono i lavori in sottofondo dell'utente (in corso e finiti nelle ultime 24 ore). "
+                           "Usalo quando chiede «a che punto sei?», «hai finito?», «cosa stai facendo?».",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ferma_lavoro_in_sottofondo",
+            "description": "Ferma un lavoro in sottofondo in corso, dato il suo id (vedi lavori_in_sottofondo).",
+            "parameters": {
+                "type": "object",
+                "properties": {"id": {"type": "string", "description": "id del lavoro da fermare"}},
+                "required": ["id"],
             },
         },
     },
@@ -684,6 +731,10 @@ In chat, sempre:
 - creare immagini e video (a volte il «video» e' un'immagine animata: dillo);
 - promemoria (notifica se attivata, altrimenti avviso dentro l'app), anche ripetuti (ogni giorno, settimana, giorni
   lavorativi), e attivita' che esegui tu da solo a un orario lasciando il risultato in una chat nuova (non sul computer);
+- lavori lunghi in sottofondo (strumento avvia_lavoro_in_sottofondo): li porti avanti da solo anche per molti
+  minuti, fino a 3 insieme, dividendoli in parti fatte in parallelo, con ricerche vere e un controllo finale; il
+  risultato arriva nella chat da cui sono partiti, con una notifica. Intanto l'utente ti puo' scrivere d'altro.
+  Li vede in alto con il tasto dei lavori, dove puo' seguirli e fermarli. Se il server si riavvia, ripartono da soli.
 - creare presentazioni PowerPoint vere da scaricare;
 - memoria di lungo periodo (quando senti qualcosa di importante chiedi se ricordarlo) e ricerca nelle chat passate;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi vedendo le parole
@@ -910,6 +961,9 @@ def _serve_probabilmente_ricerca(messaggio: str) -> bool:
 _EVENTI: contextvars.ContextVar = contextvars.ContextVar("jack_eventi", default=None)
 _SOLO_VELOCE: contextvars.ContextVar = contextvars.ContextVar("jack_veloce", default=False)
 _AZIONE_PC: contextvars.ContextVar = contextvars.ContextVar("jack_azione_pc", default=False)
+# Vero dentro un lavoro in sottofondo (vedi lavori.py): piu' passaggi, niente consiglio di modelli
+# e niente strumenti per far partire altri lavori (un lavoro non ne apre altri a catena).
+_IN_LAVORO: contextvars.ContextVar = contextvars.ContextVar("jack_in_lavoro", default=False)
 ATTESA_PC = 30  # secondi per un passo: oltre, meglio un altro servizio
 
 # Il piano gratuito di Groq accetta richieste piccole: per lui bastano le regole e gli strumenti essenziali.
@@ -959,6 +1013,8 @@ _STATO_STRUMENTI = {
     "dimentica_informazione": "Dimentico questa informazione…", "prezzo_finanziario": "Controllo il prezzo…",
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
     "elimina_promemoria": "Elimino il promemoria…",
+    "avvia_lavoro_in_sottofondo": "Preparo il lavoro in sottofondo…", "lavori_in_sottofondo": "Guardo i lavori in corso…",
+    "ferma_lavoro_in_sottofondo": "Fermo il lavoro…",
 }
 
 
@@ -1712,7 +1768,7 @@ async def chat_completion(
             return {"reply": detto, "azione_in_sospeso": None}
         _SOLO_VELOCE.set(True)
 
-    if not pc_attivo and not modalita_code and not vocale and _serve_probabilmente_consiglio(user_message):
+    if not pc_attivo and not modalita_code and not vocale and not _IN_LAVORO.get() and _serve_probabilmente_consiglio(user_message):
         messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
         data = await consiglio_di_modelli(messages_consiglio, categoria=_categoria_richiesta(user_message))
         msg = data["choices"][0]["message"]
@@ -1747,6 +1803,8 @@ async def chat_completion(
         tools_base = tools_base + strumenti_pc
     if (modalita_code or pc_attivo) and not vocale:
         tools_base = tools_base + [TOOL_PIANO]
+    if _IN_LAVORO.get() or vocale or not conv_id_corrente:
+        tools_base = [t for t in tools_base if t["function"]["name"] not in _STRUMENTI_LAVORI]
     tools = _strumenti_attivi(tools_base, prefs)
     _AZIONE_PC.set(bool(pc_attivo))
     history = compatta_storia(history)
@@ -1755,6 +1813,7 @@ async def chat_completion(
         "messages": messages, "model": model, "tools": tools,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
+        "conv_id": conv_id_corrente,
         "conv_protetta": conv_protetta,
         "pc_remoto": pc_remoto,
         "vocale": vocale,
@@ -1765,7 +1824,7 @@ async def chat_completion(
             prefs.get("cartelle_pc"), includi_cartella_jack=cartella_jack_sbloccata
         ) if pc_attivo else [],
         "azioni_pc": [], "coda": [], "giri": 0,
-        "max_giri": MAX_GIRI_AUTOMODIFICA if (cartella_jack_sbloccata or modalita_code) else (MAX_GIRI_PC if pc_attivo else MAX_GIRI_RICERCA),
+        "max_giri": MAX_GIRI_AUTOMODIFICA if (cartella_jack_sbloccata or modalita_code) else (MAX_GIRI_PC if pc_attivo else (MAX_GIRI_LAVORO if _IN_LAVORO.get() else MAX_GIRI_RICERCA)),
     }
 
     try:
@@ -1799,6 +1858,9 @@ MAX_GIRI_PC = 80
 # pagine per leggerle davvero, magari ricerca di nuovo): bastano pochi giri, non quanti
 # ne servono per una sessione di lavoro sul PC.
 MAX_GIRI_RICERCA = 5
+# Una parte di un lavoro in sottofondo: nessuno aspetta, puo' cercare e leggere molte fonti.
+MAX_GIRI_LAVORO = 25
+_STRUMENTI_LAVORI = ("avvia_lavoro_in_sottofondo", "lavori_in_sottofondo", "ferma_lavoro_in_sottofondo")
 # Implementare una funzionalità intera (esplorare più file, leggerli, scrivere, verificare)
 # richiede più passaggi di una normale sessione di controllo del PC.
 MAX_GIRI_AUTOMODIFICA = 80
@@ -2258,6 +2320,21 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             if risultati_ricerca
             else "Nessun risultato trovato nelle conversazioni passate."
         )
+    elif nome == "avvia_lavoro_in_sottofondo" and username:
+        try:
+            lav = lavori.avvia(username, str(argomenti.get("richiesta") or user_message),
+                               stato.get("conv_id", ""), str(argomenti.get("titolo") or ""))
+            _evento("lavoro", lav["id"])
+            risposta(f"Lavoro avviato (id {lav['id']}, «{lav['titolo']}»). Va avanti da solo: il risultato arrivera' "
+                     "in questa chat con una notifica. Ora di' all'utente, in una o due frasi, che ci stai lavorando, "
+                     "che puo' continuare a scriverti e che lo vede col tasto dei lavori in alto.")
+        except ValueError as exc:
+            risposta(f"Non ho potuto avviare il lavoro: {exc}. Dillo all'utente.")
+    elif nome == "lavori_in_sottofondo" and username:
+        risposta(lavori.descrivi_per_jack(username))
+    elif nome == "ferma_lavoro_in_sottofondo" and username:
+        ok_ferma = lavori.ferma(username, str(argomenti.get("id") or ""))
+        risposta("Lavoro fermato." if ok_ferma else "Non ho trovato un lavoro in corso con quell'id.")
     elif nome == "crea_promemoria" and username:
         try:
             p = promemoria.crea(username, argomenti.get("testo", ""), argomenti.get("quando", ""),

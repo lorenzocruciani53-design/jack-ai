@@ -54,6 +54,9 @@ class _BackendMemoria:
         adesso = _ora()
         return [dict(p) for p in self._promemoria.values() if not p["notificato"] and p["quando"] <= adesso]
 
+    def ce_ne_in_attesa(self) -> bool:
+        return any(not p["notificato"] for p in self._promemoria.values())
+
     def segna_notificato(self, pid: str) -> None:
         if pid in self._promemoria:
             self._promemoria[pid]["notificato"] = True
@@ -91,6 +94,10 @@ class _BackendSupabase:
         adesso = _ora()
         resp = self.client.table("promemoria").select("*").eq("notificato", False).lte("quando", adesso).execute()
         return resp.data or []
+
+    def ce_ne_in_attesa(self) -> bool:
+        resp = self.client.table("promemoria").select("id").eq("notificato", False).limit(1).execute()
+        return bool(resp.data)
 
     def segna_notificato(self, pid: str) -> None:
         self.client.table("promemoria").update({"notificato": True}).eq("id", pid).execute()
@@ -185,6 +192,11 @@ def elimina(username: str, pid: str) -> bool:
 
 def scaduti() -> list[dict]:
     return _ottieni_backend().scaduti()
+
+
+def ce_ne_in_attesa() -> bool:
+    """C'e' almeno un promemoria (di chiunque) ancora da far suonare: il server non deve dormire."""
+    return _ottieni_backend().ce_ne_in_attesa()
 
 
 def segna_notificato(pid: str) -> None:

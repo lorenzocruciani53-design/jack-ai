@@ -6,6 +6,7 @@ import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -29,7 +30,7 @@ from . import cornice, pc_avanzato
 from . import copia
 from . import (
     ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, segreti, sql_prova, voce, webpage,
-    dispositivi, due_passaggi, preferenze, promemoria, push, schermo_live, schermo_remoto, storage, telefono, users,
+    dispositivi, due_passaggi, lavori, preferenze, promemoria, push, schermo_live, schermo_remoto, storage, telefono, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -169,6 +170,18 @@ async def _ciclo_promemoria() -> None:
 async def _esegui_attivita(p: dict) -> None:
     """All'ora stabilita Jack fa il lavoro richiesto e lo lascia in una chat nuova (mai sul computer)."""
     user, richiesta = p["username"], promemoria.da_eseguire(p)
+    ripresa = lavori.da_riprendere(richiesta)
+    if ripresa:  # un lavoro in sottofondo interrotto da un riavvio del server: riparte
+        conv_id, testo = ripresa
+        try:
+            if not await asyncio.to_thread(storage.ottieni_conversazione, user, conv_id):
+                conv_id = (await asyncio.to_thread(storage.crea_conversazione, user, None))["id"]
+            lavori.avvia(user, testo, conv_id)
+            await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant",
+                                    "🔄 Jack si era riavviato a metà lavoro: lo riprendo da capo, ti avviso quando ho finito.")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[lavori] ripresa fallita: {exc!r}", file=sys.stderr)
+        return
     try:
         conv = await asyncio.to_thread(storage.crea_conversazione, user, None)
         await asyncio.to_thread(storage.salva_messaggio, conv["id"], "user", f"⏰ {richiesta}")
@@ -202,6 +215,48 @@ def _manda_promemoria_scaduti() -> list[dict]:
 @app.on_event("startup")
 async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_promemoria())
+    asyncio.create_task(_ciclo_sveglia())
+
+
+@app.on_event("shutdown")
+def _salva_lavori_a_meta() -> None:
+    """Render spegne il server a ogni aggiornamento: i lavori a meta' ripartono da soli dopo."""
+    try:
+        quanti = lavori.riprogramma_in_corso()
+        if quanti:
+            print(f"[lavori] {quanti} lavori riprogrammati per dopo il riavvio", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[lavori] riprogrammazione fallita: {exc!r}", file=sys.stderr)
+
+
+# Render gratuito spegne il server dopo 15 minuti senza visite: con lui si fermerebbero i lavori in
+# sottofondo, le risposte che girano ad app chiusa e i promemoria. Finche' c'e' qualcosa da fare il
+# server "si visita da solo" (dall'indirizzo pubblico, che e' quello che Render conta) ogni 9 minuti.
+# Senza niente in sospeso non lo fa: le ore gratuite del mese non si sprecano.
+_INTERVALLO_SVEGLIA = 9 * 60
+
+
+def _qualcosa_in_sospeso() -> bool:
+    if lavori.attivi_totali() or _LAVORI_IN_CORSO:
+        return True
+    try:
+        return promemoria.ce_ne_in_attesa()
+    except Exception:  # noqa: BLE001 - nel dubbio meglio restare svegli
+        return True
+
+
+async def _ciclo_sveglia() -> None:
+    indirizzo = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not indirizzo:  # sul PC o sul mini PC non si addormenta nessuno
+        return
+    async with httpx.AsyncClient(timeout=30) as client:
+        while True:
+            await asyncio.sleep(_INTERVALLO_SVEGLIA)
+            try:
+                if await asyncio.to_thread(_qualcosa_in_sospeso):
+                    await client.get(f"{indirizzo}/salute")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[sveglia] {exc!r}", file=sys.stderr)
 
 
 # Azioni di gestione account decise da Jack in chat, in attesa che lo sviluppatore
@@ -672,6 +727,25 @@ async def api_cambia_password(request: Request):
 
 
 # --- Preferenze, memoria e dati personali (Impostazioni) -----------------------------
+
+@app.get("/api/lavori")
+def api_lavori(request: Request):
+    """I lavori in sottofondo di chi e' collegato: in corso e finiti nelle ultime 24 ore."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"lavori": lavori.elenco(user)}
+
+
+@app.post("/api/lavori/{lid}/ferma")
+def api_ferma_lavoro(lid: str, request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not lavori.ferma(user, lid):
+        return JSONResponse({"error": "lavoro non trovato o gia' finito"}, status_code=404)
+    return {"ok": True}
+
 
 @app.get("/api/promemoria/futuri")
 def api_promemoria_futuri(request: Request):

@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",
+      testo: "Chiedi qualcosa di grosso, per esempio «fammi in sottofondo una ricerca completa sulle auto elettriche»: Jack ci lavora da solo, anche più cose insieme, e intanto puoi scrivergli d'altro. In alto vedi «Jack sta lavorando»: toccalo per seguire i passi o fermarlo. Quando finisce trovi il risultato nella chat e ti arriva una notifica." },
     { id: "logo-di-vetro", dove: "#form-invio", titolo: "Il nuovo logo e la sigla",
       testo: "Jack ha il suo logo: l'atomo di vetro sul mare al tramonto. Quando apri l'app parte la sigla col nome (un tocco la salta). In Impostazioni → Aspetto → Cambia icona trovi le sue quattro atmosfere: Originale, Notte, Aurora e Rubino." },
     { id: "grafica-sobria", dove: "#form-invio", titolo: "Jack ha una faccia nuova",
