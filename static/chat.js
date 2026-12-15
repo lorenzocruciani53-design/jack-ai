@@ -2929,7 +2929,7 @@ let dettatura = null;
 const barraDettatura = document.createElement("div");
 barraDettatura.className = "barra-dettatura";
 barraDettatura.hidden = true;
-const ondeDettatura = window.JackAscolto.onde(36);
+const ondeDettatura = window.JackAscolto.onde(120);
 const testoDettatura = document.createElement("div");
 testoDettatura.className = "dettatura-testo";
 testoDettatura.setAttribute("aria-live", "polite");
@@ -2944,12 +2944,27 @@ const bottoneDettatura = (testo, classe, etichetta) => {
   b.title = etichetta;
   return b;
 };
-const annullaDettatura = bottoneDettatura("✕", "dettatura-no", "Annulla");
-const fineDettatura = bottoneDettatura("✓", "dettatura-ok", "Ho finito");
-rigaDettatura.append(annullaDettatura, ondeDettatura.el, fineDettatura);
+const annullaDettatura = bottoneDettatura("✕", "dettatura-no", "Annulla (Esc)");
+const fineDettatura = bottoneDettatura("✓", "dettatura-ok", "Ho finito: lascia il testo nella casella");
+const inviaDettatura = bottoneDettatura("", "dettatura-invia", "Ho finito: invia");
+inviaDettatura.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+const tempoDettatura = document.createElement("span");
+tempoDettatura.className = "dettatura-tempo";
+const puntoDettatura = document.createElement("i");
+puntoDettatura.className = "dettatura-punto";
+rigaDettatura.append(annullaDettatura, puntoDettatura, tempoDettatura, ondeDettatura.el, fineDettatura, inviaDettatura);
 barraDettatura.append(testoDettatura, rigaDettatura);
 formEl.before(barraDettatura);
 
+// Impostazioni del microfono: restano su questo dispositivo.
+const LINGUE_VOCE = [["it", "Italiano"], ["en", "English"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"]];
+const sceltaVoce = (() => {
+  const base = { dispositivo: "", lingua: "it", premuto: false, invia: false };
+  try { return { ...base, ...JSON.parse(localStorage.getItem("jack_mic") || "{}") }; } catch { return base; }
+})();
+const salvaSceltaVoce = () => { try { localStorage.setItem("jack_mic", JSON.stringify(sceltaVoce)); } catch { /* memoria piena o bloccata */ } };
+
+let inviaAllaFine = false;
 function avviaDettatura() {
   const prima = inputEl.value.trim();
   const unisci = (testo) => {
@@ -2959,9 +2974,19 @@ function avviaDettatura() {
     testoDettatura.scrollTop = testoDettatura.scrollHeight;
   };
   testoDettatura.textContent = prima;
+  inviaAllaFine = false;
+  const partenza = Date.now();
+  const scriviTempo = () => {
+    const s = Math.floor((Date.now() - partenza) / 1000);
+    tempoDettatura.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  scriviTempo();
+  const orologio = setInterval(scriviTempo, 500);
   const chiudi = () => {
+    clearInterval(orologio);
     dettatura = null;
     barraDettatura.hidden = true;
+    barraDettatura.classList.remove("trascrive");
     formEl.classList.remove("in-dettatura");
     btnMic.classList.remove("attivo");
     ridimensionaInputMessaggio(); // con la casella di nuovo visibile
@@ -2970,40 +2995,152 @@ function avviaDettatura() {
   barraDettatura.hidden = false;
   btnMic.classList.add("attivo");
   window.JackAscolto.suono(true);
+  const premuto = sceltaVoce.premuto;
   dettatura = window.JackAscolto.avvia({
-    silenzio: 4000, // dettando si fanno pause piu' lunghe
+    // Tenendo premuto decide il dito; altrimenti si ferma dopo una pausa lunga.
+    silenzio: premuto ? 300000 : 4000,
+    attesa: premuto ? 300000 : 9000,
+    dispositivo: sceltaVoce.dispositivo,
+    lingua: sceltaVoce.lingua,
     livello: (v) => ondeDettatura.livello(v),
     parole: unisci,
+    chiuso: () => { clearInterval(orologio); barraDettatura.classList.add("trascrive"); },
     fine(testo) {
       if (testo) unisci(testo);
-      else avviso("Non ti ho sentito: controlla il microfono e riprova.");
+      else avviso(premuto ? "Tieni premuto il microfono mentre parli." : "Non ti ho sentito: controlla il microfono e riprova.");
       window.JackAscolto.suono(false);
+      const invia = Boolean(testo) && (inviaAllaFine || sceltaVoce.invia);
       chiudi();
+      if (invia) formEl.requestSubmit();
     },
     errore(messaggio) {
       avviso(messaggio, 6000);
       chiudi();
     },
   });
-  dettatura.annullaTutto = () => {
-    dettatura.annulla();
+  const corrente = dettatura;
+  corrente.annullaTutto = () => {
+    corrente.annulla();
     unisci("");
     chiudi();
   };
+  corrente.chiudiSubito = () => { corrente.annulla(); chiudi(); };
 }
 
-btnMic.addEventListener("click", () => (dettatura ? dettatura.stop() : avviaDettatura()));
+btnMic.addEventListener("click", (e) => {
+  if (sceltaVoce.premuto && e.detail) return; // col dito o col mouse: pensa la pressione
+  if (dettatura) dettatura.stop(); else avviaDettatura();
+});
+btnMic.addEventListener("pointerdown", (e) => {
+  if (!sceltaVoce.premuto || e.button !== 0 || dettatura) return;
+  e.preventDefault();
+  avviaDettatura();
+  const lascia = () => {
+    window.removeEventListener("pointerup", lascia);
+    window.removeEventListener("pointercancel", lascia);
+    dettatura?.stop();
+  };
+  window.addEventListener("pointerup", lascia);
+  window.addEventListener("pointercancel", lascia);
+});
+btnMic.addEventListener("contextmenu", (e) => e.preventDefault());
 fineDettatura.addEventListener("click", () => dettatura?.stop());
+inviaDettatura.addEventListener("click", () => { inviaAllaFine = true; dettatura?.stop(); });
 annullaDettatura.addEventListener("click", () => dettatura?.annullaTutto());
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dettatura) { e.preventDefault(); dettatura.annullaTutto(); } });
 // Inviare mentre detti chiude l'ascolto: quello che vedi e' quello che parte.
-formEl.addEventListener("submit", () => {
-  if (!dettatura) return;
-  dettatura.annulla();
-  dettatura = null;
-  barraDettatura.hidden = true;
-  formEl.classList.remove("in-dettatura");
-  btnMic.classList.remove("attivo");
-}, true);
+formEl.addEventListener("submit", () => dettatura?.chiudiSubito(), true);
+
+// La freccetta accanto al microfono: quale microfono, che lingua, tieni premuto, invia da solo.
+const btnMicOpzioni = document.createElement("button");
+btnMicOpzioni.type = "button";
+btnMicOpzioni.id = "btn-mic-opzioni";
+btnMicOpzioni.title = "Impostazioni del microfono";
+btnMicOpzioni.setAttribute("aria-label", "Impostazioni del microfono");
+btnMicOpzioni.setAttribute("aria-haspopup", "true");
+btnMicOpzioni.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><polyline points="6 15 12 9 18 15"/></svg>';
+btnMic.after(btnMicOpzioni);
+
+let menuMic = null;
+function chiudiMenuMic() {
+  if (!menuMic) return;
+  menuMic.remove();
+  menuMic = null;
+  btnMicOpzioni.setAttribute("aria-expanded", "false");
+}
+async function apriMenuMic() {
+  if (menuMic) return chiudiMenuMic();
+  const menu = document.createElement("div");
+  menu.className = "menu-mic";
+  menu.setAttribute("role", "dialog");
+  menu.setAttribute("aria-label", "Impostazioni del microfono");
+  menuMic = menu;
+  btnMicOpzioni.setAttribute("aria-expanded", "true");
+  let ingressi = [];
+  try {
+    ingressi = (await navigator.mediaDevices.enumerateDevices())
+      .filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+  } catch { /* senza elenco resta quello del computer */ }
+  if (menuMic !== menu) return;
+  const titolo = (testo) => { const t = document.createElement("div"); t.className = "menu-mic-titolo"; t.textContent = testo; menu.appendChild(t); };
+  const scelta = (testo, attiva, alClic, dove = menu) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "menu-mic-voce";
+    b.setAttribute("aria-pressed", String(attiva));
+    b.textContent = testo;
+    b.addEventListener("click", () => {
+      alClic();
+      salvaSceltaVoce();
+      for (const altro of dove.querySelectorAll(":scope > .menu-mic-voce")) altro.setAttribute("aria-pressed", String(altro === b));
+    });
+    dove.appendChild(b);
+  };
+  titolo("Microfono");
+  const elenco = document.createElement("div");
+  menu.appendChild(elenco);
+  scelta("Quello del computer", !sceltaVoce.dispositivo, () => { sceltaVoce.dispositivo = ""; }, elenco);
+  ingressi.forEach((d, i) => scelta(d.label || `Microfono ${i + 1}`, sceltaVoce.dispositivo === d.deviceId, () => { sceltaVoce.dispositivo = d.deviceId; }, elenco));
+  titolo("Lingua in cui parli");
+  const lingue = document.createElement("div");
+  lingue.className = "menu-mic-lingue";
+  menu.appendChild(lingue);
+  LINGUE_VOCE.forEach(([codice, nome]) => scelta(nome, sceltaVoce.lingua === codice, () => { sceltaVoce.lingua = codice; }, lingue));
+  const interruttore = (chiave, testo, spiega) => {
+    const riga = document.createElement("label");
+    riga.className = "menu-mic-interruttore";
+    const parole = document.createElement("span");
+    const forte = document.createElement("b");
+    forte.textContent = testo;
+    const piccolo = document.createElement("small");
+    piccolo.textContent = spiega;
+    parole.append(forte, piccolo);
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.checked = sceltaVoce[chiave];
+    c.addEventListener("change", () => { sceltaVoce[chiave] = c.checked; salvaSceltaVoce(); });
+    riga.append(parole, c);
+    menu.appendChild(riga);
+  };
+  interruttore("premuto", "Tieni premuto per registrare", "Parli finché tieni premuto, poi rilasci.");
+  interruttore("invia", "Invia appena finisco", "Il messaggio parte da solo, senza toccare la freccia.");
+  document.body.appendChild(menu);
+  const r = btnMicOpzioni.getBoundingClientRect();
+  menu.style.bottom = Math.max(8, window.innerHeight - r.top + 10) + "px";
+  menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, r.right - menu.offsetWidth)) + "px";
+}
+btnMicOpzioni.addEventListener("click", (e) => { e.stopPropagation(); apriMenuMic(); });
+document.addEventListener("pointerdown", (e) => { if (menuMic && !menuMic.contains(e.target) && !btnMicOpzioni.contains(e.target)) chiudiMenuMic(); }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") chiudiMenuMic(); });
+window.addEventListener("resize", chiudiMenuMic);
+
+// Passando da finestra larga a stretta (mezzo schermo) il menu si chiude; tornando larga rispetta la tua scelta.
+window.matchMedia("(max-width: 760px)").addEventListener("change", (e) => {
+  overlaySidebar.hidden = true;
+  sidebar.classList.remove("anteprima");
+  sidebar.classList.toggle("chiusa", e.matches || localStorage.getItem("jack_sidebar") === "chiusa");
+  aggiornaZonaHover();
+});
 
 // --- Conferma di un'azione di gestione account (password dello sviluppatore) ---
 

@@ -67,10 +67,10 @@ async def parla(testo: str, voce: str = VOCE_PREDEFINITA, velocita: str = "norma
     return bytes(dati)
 
 
-async def trascrivi(dati: bytes, nome_file: str = "voce.webm") -> str:
+async def trascrivi(dati: bytes, nome_file: str = "voce.webm", lingua: str = "it") -> str:
     if config.GROQ_API_KEY:
         try:
-            return await attachments.transcribe_audio(dati, nome_file)
+            return await attachments.transcribe_audio(dati, nome_file, lingua)
         except attachments.AttachmentError:
             if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
                 raise
@@ -78,7 +78,7 @@ async def trascrivi(dati: bytes, nome_file: str = "voce.webm") -> str:
         url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
                "/ai/run/@cf/openai/whisper-large-v3-turbo")
         async with httpx.AsyncClient(timeout=90) as client:
-            r = await client.post(url, json={"audio": base64.b64encode(dati).decode(), "language": "it"},
+            r = await client.post(url, json={"audio": base64.b64encode(dati).decode(), "language": lingua},
                                   headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"})
         if r.status_code >= 400:
             raise VoceError(f"Trascrizione non riuscita ({r.status_code}).")

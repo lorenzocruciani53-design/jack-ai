@@ -144,7 +144,7 @@ def _solo_inventata(testo: str) -> bool:
     return len(pulito) < 80 and pulito.startswith(_FRASI_INVENTATE)
 
 
-async def transcribe_audio(data: bytes, filename: str) -> str:
+async def transcribe_audio(data: bytes, filename: str, lingua: str = "it") -> str:
     if not config.GROQ_API_KEY:
         raise AttachmentError(
             "GROQ_API_KEY non impostata: registrati gratis su console.groq.com per "
@@ -155,8 +155,9 @@ async def transcribe_audio(data: bytes, filename: str) -> str:
     async with httpx.AsyncClient(timeout=120) as client:
         for modello in _MODELLI_VOCE:
             # La lingua va detta: indovinandola, le frasi corte uscivano in spagnolo.
-            payload = {"model": modello, "response_format": "text", "language": "it", "temperature": "0",
-                       "prompt": _SUGGERIMENTO_VOCE}
+            payload = {"model": modello, "response_format": "text", "language": lingua, "temperature": "0"}
+            if lingua == "it":
+                payload["prompt"] = _SUGGERIMENTO_VOCE
             r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers)
             if r.status_code != 429:
                 break

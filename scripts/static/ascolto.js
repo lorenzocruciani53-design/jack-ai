@@ -56,8 +56,9 @@
     };
   }
 
-  async function trascrivi(pezzi, tipo) {
+  async function trascrivi(pezzi, tipo, lingua = "it") {
     const dati = new FormData();
+    dati.append("lingua", lingua);
     dati.append("audio", new Blob(pezzi, { type: tipo || "audio/webm" }), tipo.includes("mp4") ? "voce.m4a" : "voce.webm");
     const r = await fetch("/api/voce/trascrivi", { method: "POST", body: dati });
     const d = await r.json().catch(() => ({}));
@@ -68,7 +69,7 @@
   // opzioni: silenzio (ms di pausa dopo cui si ferma), attesa (ms senza sentire nulla),
   // parole(testo), livello(v), fine(testo), errore(messaggio).
   function avvia(opzioni) {
-    const { silenzio = 1300, attesa = 9000, parole, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
+    const { silenzio = 1300, attesa = 9000, dispositivo = "", lingua = "it", parole, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
     let flusso = null;
     let registratore = null;
     let ric = null;
@@ -103,7 +104,7 @@
 
     (async () => {
       try {
-        flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(dispositivo ? { deviceId: { ideal: dispositivo } } : {}) } });
       } catch (e) {
         errore(e?.name === "NotFoundError" ? "Non trovo un microfono su questo dispositivo." : "Serve il permesso del microfono: consentilo e riprova.");
         return;
@@ -125,10 +126,11 @@
       registratore.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
 
       // Riconoscimento del browser: solo per le parole in tempo reale sul computer.
-      if (Riconoscimento && !SU_TELEFONO) {
+      // Il riconoscimento del browser sente solo il microfono predefinito.
+      if (Riconoscimento && !SU_TELEFONO && !dispositivo) {
         try {
           ric = new Riconoscimento();
-          ric.lang = "it-IT";
+          ric.lang = { it: "it-IT", en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE" }[lingua] || "it-IT";
           ric.interimResults = true;
           ric.continuous = true;
           ric.onresult = (e) => {
@@ -165,7 +167,7 @@
         if (parole && parlato && !dalBrowser && !inVolo && ora - ultimaRichiesta > OGNI_QUANTO && ora - ultimoGiro < 1000 && pezzi.length) {
           inVolo = true;
           ultimaRichiesta = ora;
-          trascrivi(pezzi.slice(), tipo)
+          trascrivi(pezzi.slice(), tipo, lingua)
             .then((t) => { if (t && !fermato && !dalBrowser) parole(t); })
             .catch(() => {})
             .finally(() => { inVolo = false; });
@@ -177,11 +179,11 @@
             anticipo = { da: ultimoSuono, testo: null };
             if (registratore.state === "recording") registratore.requestData();
           } else if (!anticipo.testo && pezzi.length) {
-            anticipo.testo = trascrivi(pezzi.slice(), tipo);
+            anticipo.testo = trascrivi(pezzi.slice(), tipo, lingua);
             anticipo.testo.catch(() => {});
           }
         }
-        if ((parlato && ora - ultimoSuono > silenzio) || (!parlato && !dalBrowser && ora - inizio > attesa) || ora - inizio > 90000) comando.stop();
+        if ((parlato && ora - ultimoSuono > silenzio) || (!parlato && !dalBrowser && ora - inizio > attesa) || ora - inizio > 300000) comando.stop();
       }, 70);
 
       registratore.onstop = async () => {
@@ -191,7 +193,7 @@
         chiuso();
         try {
           const pronto = anticipo?.da === ultimoSuono && anticipo.testo;
-          const testo = await (pronto ? pronto.catch(() => trascrivi(pezzi, tipo)) : trascrivi(pezzi, tipo));
+          const testo = await (pronto ? pronto.catch(() => trascrivi(pezzi, tipo, lingua)) : trascrivi(pezzi, tipo, lingua));
           if (!annullato) fine(testo || dalBrowser);
         } catch (e) {
           if (annullato) return;

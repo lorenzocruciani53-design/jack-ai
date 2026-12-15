@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "vocali-nuovi", dove: "#btn-mic", titolo: "Il microfono, rifatto",
+      testo: "Mentre parli il testo si scrive da solo, con l'onda della tua voce e il tempo. Puoi annullare, tenere il testo o inviarlo subito. Con la freccetta accanto scegli il microfono, la lingua, «tieni premuto per registrare» e «invia appena finisco». E in Jack Code il menu chiuso si riapre dal tasto in alto a sinistra." },
     { id: "pulizia-menu-e-messaggi", dove: "#form-invio", titolo: "Più pulito",
       testo: "Passa il mouse su un tuo messaggio: vedi quando l'hai scritto e i tasti Modifica, Copia e Reinvia (sul telefono basta un tocco). Il menu chiuso ora sparisce del tutto: avvicinati al bordo sinistro e ricompare. E il pannello del codice mostra solo il codice, senza le cartelle del PC, lasciando sempre spazio alla chat." },
     { id: "pannello-file", dove: "#form-invio", titolo: "Il pannello diventa un editor",

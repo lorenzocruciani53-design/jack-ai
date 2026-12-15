@@ -713,6 +713,8 @@ L'app:
 - sul telefono il tasto Invio va a capo e si invia col pulsante; il tasto Indietro chiude il
   riquadro aperto (nell'app Android serve la versione reinstallata);
 - passando il mouse su un proprio messaggio (sul telefono con un tocco) compaiono l'orario, Modifica, Copia e Reinvia;
+- col microfono si detta: il testo si scrive mentre si parla; la freccetta accanto sceglie microfono, lingua,
+  «tieni premuto per registrare» e «invia appena finisco»;
 - il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;
 - dopo un aggiornamento un giro guidato «Novita'» mostra i punti nuovi;
 - se chiudono l'app mentre rispondi e le notifiche sono attive, arriva «La risposta è pronta»; in alto compare una

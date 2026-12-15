@@ -172,7 +172,7 @@
   function faiSpazio(si) {
     const menu = document.getElementById("sidebar");
     if (si && window.innerWidth > 900 && window.innerWidth < 1280 && !menu.classList.contains("chiusa")) { menu.classList.add("chiusa"); menuMessoDaParte = true; }
-    else if (!si && menuMessoDaParte) { menu.classList.remove("chiusa", "anteprima"); menuMessoDaParte = false; }
+    else if (!si && menuMessoDaParte) { if (window.innerWidth > 900 && localStorage.getItem("jack_sidebar") !== "chiusa") menu.classList.remove("chiusa", "anteprima"); menuMessoDaParte = false; }
     aggiornaZonaHover();
   }
   function apri(si) {

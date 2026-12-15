@@ -1184,7 +1184,7 @@ async def api_voce_parla(request: Request):
 
 
 @app.post("/api/voce/trascrivi")
-async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...)):
+async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), lingua: str = Form("it")):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -1192,7 +1192,7 @@ async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...)):
     if not dati or len(dati) > 15 * 1024 * 1024:
         return JSONResponse({"error": "Audio vuoto o troppo lungo."}, status_code=400)
     try:
-        testo = await voce.trascrivi(dati, audio.filename or "voce.webm")
+        testo = await voce.trascrivi(dati, audio.filename or "voce.webm", lingua if lingua in ("it", "en", "es", "fr", "de") else "it")
     except (voce.VoceError, attachments.AttachmentError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     return {"testo": testo}
