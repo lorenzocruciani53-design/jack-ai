@@ -166,9 +166,17 @@
     for (const v of viste) v.hidden = v.dataset.vista !== nome;
     disegnaSchede();
     if (nome === "pc") aggiornaPc();
-    if (nome === "file") caricaEsploraSeServe();
+  }
+  // Sugli schermi stretti il menu si toglie di mezzo mentre il pannello e' aperto (la scelta salvata non cambia).
+  let menuMessoDaParte = false;
+  function faiSpazio(si) {
+    const menu = document.getElementById("sidebar");
+    if (si && window.innerWidth > 900 && window.innerWidth < 1280 && !menu.classList.contains("chiusa")) { menu.classList.add("chiusa"); menuMessoDaParte = true; }
+    else if (!si && menuMessoDaParte) { menu.classList.remove("chiusa", "anteprima"); menuMessoDaParte = false; }
+    aggiornaZonaHover();
   }
   function apri(si) {
+    faiSpazio(si);
     pannello.hidden = !si;
     document.body.classList.toggle("pannello-code-aperto", si);
     localStorage.setItem("jack_code_pannello", si ? "1" : "0");
@@ -238,7 +246,7 @@
   const flTesto = $("fl-testo"), flColori = $("fl-colori"), flTrovati = $("fl-trovati"), flRigaCorrente = $("fl-riga-corrente");
   const flVista = $("fl-vista"), flVuoto = $("fl-vuoto"), flNota = $("fl-nota");
   const flUscita = $("fl-uscita"), flUscitaTitolo = $("fl-uscita-titolo"), flUscitaCorpo = $("fl-uscita-corpo");
-  const flCorpo = $("fl-corpo"), flEsplora = $("fl-esplora"), flElenco = $("fl-elenco");
+  const flCorpo = $("fl-corpo");
   const flCerca = $("fl-cerca"), flCercaTesto = $("fl-cerca-testo"), flSostTesto = $("fl-sostituisci-testo");
   const flConta = $("fl-cerca-conta");
 
@@ -399,7 +407,6 @@
     colora();
     aggiornaStato();
     disegnaSchede();
-    segnaNelElenco();
   }
 
   function aggiornaStato(msg) {
@@ -439,23 +446,19 @@
     const i = aperti.indexOf(f);
     aperti.splice(i, 1);
     if (corrente === f) corrente = aperti[Math.min(i, aperti.length - 1)] || null;
-    ricordaAperti();
     disegnaFile();
-  }
-  function ricordaAperti() {
-    memo("jack_ed_aperti", JSON.stringify({ file: aperti.map((f) => ({ p: f.percorso, pc: f.pc })), corrente: corrente?.percorso || "" }));
   }
 
   // ---- Aprire un file ------------------------------------------------------------------------
   // Apre (o ricarica) un file. Un file che stai modificando non viene sovrascritto da quello di Jack.
-  async function apriFile(percorso, pcNome, { silenzioso = false } = {}) {
+  async function apriFile(percorso, pcNome) {
     let d;
     try {
       const r = await fetch("/api/pannello/file?percorso=" + encodeURIComponent(percorso) + "&pc_nome=" + encodeURIComponent(pcNome || ""));
       d = await r.json();
       if (!r.ok) throw new Error(d.error || "Non riesco ad aprire il file.");
     } catch (e) {
-      if (!silenzioso) flNota.textContent = e.message;
+      flNota.textContent = e.message;
       return null;
     }
     let f = aperti.find((x) => x.percorso === d.percorso);
@@ -468,117 +471,11 @@
     } else {
       Object.assign(f, { originale: d.testo, testo: d.testo, sola: d.sola_lettura, motivo: d.motivo });
     }
-    if (!silenzioso) {
-      corrente = f;
-      if (pannello.hidden) { vista = "file"; apri(true); } else mostra("file");
-    } else if (!corrente) corrente = f;
-    ricordaAperti();
+    corrente = f;
+    if (pannello.hidden) { vista = "file"; apri(true); } else mostra("file");
     disegnaFile();
-    if (!silenzioso) caricaCartella(cartellaDi(f.percorso), f.pc, true);
     return f;
   }
-
-  // ---- Esploratore -----------------------------------------------------------------------------
-  let cartella = { percorso: "", voci: [], su: "", pc: "" };
-  const sep = (p) => (p.includes("\\") && !p.includes("/") ? "\\" : p.includes("/") && !/^[A-Za-z]:\\/.test(p) ? "/" : "\\");
-  const unisci = (base, nome) => base.replace(/[\\/]+$/, "") + sep(base) + nome;
-  const cartellaDi = (p) => p.replace(/[\\/][^\\/]*$/, "") || p;
-  const nomeDi = (p) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
-
-  async function caricaCartella(percorso, pcNome, soloSeNuova) {
-    if (soloSeNuova && cartella.percorso === percorso) { segnaNelElenco(); return; }
-    try {
-      const r = await fetch("/api/pannello/cartella?percorso=" + encodeURIComponent(percorso || "") + "&pc_nome=" + encodeURIComponent(pcNome || ""));
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || "Non riesco a leggere la cartella.");
-      cartella = d;
-      disegnaElenco();
-    } catch (e) {
-      flElenco.replaceChildren(el("li", "fl-elenco-msg", e.message));
-    }
-  }
-
-  function voceElenco(v) {
-    const li = el("li", "fl-voce" + (v.cartella ? " cartella" : ""));
-    li.setAttribute("role", "treeitem");
-    const pieno = unisci(cartella.percorso, v.nome);
-    li.dataset.percorso = pieno;
-    li.style.setProperty("--i", String(Math.min(cartella.voci.indexOf(v), 14)));
-    const b = el("button", "fl-voce-nome");
-    b.type = "button";
-    b.title = pieno;
-    b.append(v.cartella ? el("span", "fl-voce-ico", "❯") : iconaFile(v.nome), el("span", "fl-voce-testo", v.nome));
-    b.onclick = () => (v.cartella ? caricaCartella(pieno, cartella.pc) : apriFile(pieno, cartella.pc));
-    const az = el("span", "fl-voce-azioni");
-    const ren = el("button", "fl-ico piccolo", "✎"); ren.type = "button"; ren.title = "Rinomina"; ren.setAttribute("aria-label", "Rinomina " + v.nome);
-    ren.onclick = (e) => { e.stopPropagation(); chiediNome(li, "Nuovo nome", v.nome, (nome) => operazione("rinomina", pieno, nome)); };
-    const del = el("button", "fl-ico piccolo", "🗑"); del.type = "button"; del.title = "Metti nel Cestino"; del.setAttribute("aria-label", "Cestino: " + v.nome);
-    del.onclick = (e) => { e.stopPropagation(); if (confirm(`Spostare «${v.nome}» nel Cestino? Lo puoi recuperare da lì.`)) operazione("cestino", pieno, ""); };
-    az.append(ren, del);
-    li.append(b, az);
-    return li;
-  }
-
-  function disegnaElenco() {
-    $("fl-esplora-nome").textContent = nomeDi(cartella.percorso);
-    $("fl-esplora-nome").title = cartella.percorso;
-    $("fl-su").disabled = !cartella.su;
-    flElenco.replaceChildren(...(cartella.voci.length ? cartella.voci.map(voceElenco) : [el("li", "fl-elenco-msg", "Cartella vuota")]));
-    segnaNelElenco();
-  }
-  function segnaNelElenco() {
-    for (const li of flElenco.children) li.classList.toggle("attiva", Boolean(corrente) && li.dataset.percorso === corrente.percorso);
-  }
-
-  // Una riga con la casella dove scrivere un nome (per nuovo file, nuova cartella, rinomina).
-  function chiediNome(dopo, segnaposto, iniziale, fatto) {
-    flElenco.querySelector(".fl-nuovo")?.remove();
-    const li = el("li", "fl-nuovo");
-    const inp = el("input");
-    inp.type = "text"; inp.value = iniziale || ""; inp.placeholder = segnaposto; inp.setAttribute("aria-label", segnaposto); inp.spellcheck = false;
-    let chiuso = false;
-    const fine = (ok) => { if (chiuso) return; chiuso = true; li.remove(); if (ok && inp.value.trim()) fatto(inp.value.trim()); };
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") fine(true); else if (e.key === "Escape") fine(false); });
-    inp.addEventListener("blur", () => fine(false));
-    li.append(inp);
-    if (dopo && dopo.parentNode === flElenco) dopo.after(li); else flElenco.prepend(li);
-    inp.focus();
-    const punto = (iniziale || "").lastIndexOf(".");
-    inp.setSelectionRange(0, punto > 0 ? punto : inp.value.length);
-  }
-
-  async function operazione(op, percorso, nome) {
-    try {
-      const r = await postJson("/api/pannello/operazione", { operazione: op, percorso, nome, pc: cartella.pc });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || "Non sono riuscito.");
-      if (op === "nuovo_file") await apriFile(d.percorso, cartella.pc);
-      if (op === "cestino") { const f = aperti.find((x) => x.percorso === percorso); if (f) { f.testo = f.originale; chiudiFile(f); } }
-      if (op === "rinomina") { const f = aperti.find((x) => x.percorso === percorso); if (f && !sporco(f)) { aperti.splice(aperti.indexOf(f), 1); if (corrente === f) corrente = null; apriFile(unisci(cartellaDi(percorso), nome), cartella.pc); } }
-      await caricaCartella(cartella.percorso, cartella.pc);
-      flNota.textContent = "";
-    } catch (e) {
-      flNota.textContent = e.message;
-    }
-  }
-  $("fl-nuovo-file").addEventListener("click", () => chiediNome(null, "nome.py", "", (n) => operazione("nuovo_file", cartella.percorso, n)));
-  $("fl-nuova-cartella").addEventListener("click", () => chiediNome(null, "nome della cartella", "", (n) => operazione("nuova_cartella", cartella.percorso, n)));
-  $("fl-aggiorna").addEventListener("click", () => caricaCartella(cartella.percorso, cartella.pc));
-  $("fl-su").addEventListener("click", () => cartella.su && caricaCartella(cartella.su, cartella.pc));
-  const tastoEsplora = $("fl-esplora-tasto");
-  let esploraCaricata = false;
-  function caricaEsploraSeServe() {
-    if (flEsplora.hidden || esploraCaricata || cartella.percorso) return;
-    esploraCaricata = true;
-    caricaCartella("", "");
-  }
-  function mostraEsplora(si) {
-    flEsplora.hidden = !si;
-    tastoEsplora.setAttribute("aria-pressed", String(si));
-    memo("jack_ed_esplora", si ? "1" : "0");
-    if (si && !pannello.hidden) caricaEsploraSeServe();
-  }
-  tastoEsplora.addEventListener("click", () => mostraEsplora(flEsplora.hidden));
 
   // ---- Scrivere: scorciatoie da editor ------------------------------------------------------
   // Si scrive con execCommand: cosi' Ctrl+Z annulla anche le scorciatoie.
@@ -892,21 +789,8 @@
   $("btn-pannello-code").addEventListener("click", () => apri(pannello.hidden));
   $("pc-chiudi").addEventListener("click", () => apri(false));
 
-  // Alla riapertura tornano i file di prima (senza aprire il pannello e senza disturbare).
-  async function ripristina() {
-    let s;
-    try { s = JSON.parse(memo("jack_ed_aperti") || "null"); } catch { s = null; }
-    if (!s || !Array.isArray(s.file)) return;
-    for (const x of s.file.slice(0, 8)) await apriFile(x.p, x.pc, { silenzioso: true });
-    const f = aperti.find((x) => x.percorso === s.corrente);
-    if (f) corrente = f;
-    disegnaFile();
-  }
-
   applicaCorpo();
-  mostraEsplora(window.innerWidth > 900 && memo("jack_ed_esplora") !== "0");
   disegnaFile();
   if (localStorage.getItem("jack_code_pannello") === "1" && window.innerWidth > 900) apri(true);
   controllaCollegamento();
-  ripristina();
 })();

@@ -198,28 +198,6 @@ async def run():
         ok("Tempo massimo" in d["errore"], "sql: una query infinita viene fermata")
         r = await c6.post("/api/pc/esegui-codice", data={"codice": "print(6*7)", "linguaggio": "python"})
         ok(r.status_code == 200 and r.json()["stdout"].strip() == "42", "python: si avvia e restituisce l'output")
-        # l'esploratore: cartelle, nuovo file, rinomina, Cestino
-        (docs / "sotto").mkdir(exist_ok=True)
-        d = (await c6.get("/api/pannello/cartella", params={"percorso": str(docs)})).json()
-        nomi = {v["nome"]: v["cartella"] for v in d["voci"]}
-        ok(nomi.get("sotto") is True and nomi.get("sito.html") is False, "esploratore: elenca cartelle e file")
-        ok([v["cartella"] for v in d["voci"]][:1] == [True], "esploratore: le cartelle vengono prima")
-        r = await c6.get("/api/pannello/cartella", params={"percorso": str(Path.home())})
-        ok(r.status_code == 400, "esploratore: fuori dalle cartelle consentite no")
-        r = await c6.post("/api/pannello/operazione", json={"operazione": "nuovo_file", "percorso": str(docs), "nome": "nuovo.py"})
-        ok(r.status_code == 200 and (docs / "nuovo.py").exists(), "esploratore: nuovo file")
-        r = await c6.post("/api/pannello/operazione", json={"operazione": "nuovo_file", "percorso": str(docs), "nome": "nuovo.py"})
-        ok(r.status_code == 400 and "esiste" in r.json()["error"], "esploratore: non sovrascrive un file che esiste")
-        r = await c6.post("/api/pannello/operazione", json={"operazione": "nuovo_file", "percorso": str(docs), "nome": "../fuga.py"})
-        ok(r.status_code == 400 and not (tmp / "fuga.py").exists(), "esploratore: nomi con / non passano")
-        r = await c6.post("/api/pannello/operazione", json={"operazione": "nuova_cartella", "percorso": str(docs), "nome": "altra"})
-        ok(r.status_code == 200 and (docs / "altra").is_dir(), "esploratore: nuova cartella")
-        r = await c6.post("/api/pannello/operazione", json={"operazione": "rinomina", "percorso": str(docs / "nuovo.py"), "nome": "vecchio.py"})
-        ok(r.status_code == 200 and (docs / "vecchio.py").exists() and not (docs / "nuovo.py").exists(), "esploratore: rinomina")
-        r = await c6.post("/api/pannello/operazione", json={"operazione": "cestino", "percorso": str(docs / "vecchio.py")})
-        ok(r.status_code == 200 and not (docs / "vecchio.py").exists(), "esploratore: il file va nel Cestino")
-        r = await c6.post("/api/pannello/operazione", json={"operazione": "cestino", "percorso": str(Path.home() / "fuori.txt")})
-        ok(r.status_code == 400, "esploratore: il Cestino non tocca fuori dalle cartelle")
     # modalità non locale
     config.DATI_LOCALI = False
     async with await client() as c5:

@@ -147,7 +147,7 @@ class _BackendMemoria:
 
     def tutti_messaggi(self, conv_id: str) -> list[dict]:
         return [
-            {"role": m["role"], "content": m["content"], **({"extra": m["extra"]} if m.get("extra") else {})}
+            {"role": m["role"], "content": m["content"], "created_at": m.get("created_at"), **({"extra": m["extra"]} if m.get("extra") else {})}
             for m in self._messaggi.get(conv_id, [])
         ]
 
@@ -336,14 +336,14 @@ class _BackendSupabase:
     def tutti_messaggi(self, conv_id: str) -> list[dict]:
         resp = (
             self.client.table("messages")
-            .select("role, content, extra")
+            .select("role, content, extra, created_at")
             .eq("conversation_id", conv_id)
             .order("created_at")
             .order("id")
             .execute()
         )
         return [
-            {"role": r["role"], "content": r["content"], **({"extra": r["extra"]} if r.get("extra") else {})}
+            {"role": r["role"], "content": r["content"], "created_at": r.get("created_at"), **({"extra": r["extra"]} if r.get("extra") else {})}
             for r in (resp.data or [])
         ]
 

@@ -14,8 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "editor-completo", dove: "#form-invio", titolo: "Un vero editor di codice, a fianco",
-      testo: "Il pannello ora ha i colori del codice, le cartelle del PC a sinistra (apri, crea, rinomina, Cestino), cerca e sostituisci con Ctrl+F e Ctrl+H, vai a riga con Ctrl+G, scorciatoie come Ctrl+/ e Alt+↑↓, testo più grande o più piccolo e pannello allargabile. Le pagine web le vedi in diretta mentre scrivi (modo «Insieme»), e «Avvia» prova Python, JavaScript e SQL." },
+    { id: "pulizia-menu-e-messaggi", dove: "#form-invio", titolo: "Più pulito",
+      testo: "Passa il mouse su un tuo messaggio: vedi quando l'hai scritto e i tasti Modifica, Copia e Reinvia (sul telefono basta un tocco). Il menu chiuso ora sparisce del tutto: avvicinati al bordo sinistro e ricompare. E il pannello del codice mostra solo il codice, senza le cartelle del PC, lasciando sempre spazio alla chat." },
     { id: "pannello-file", dove: "#form-invio", titolo: "Il pannello diventa un editor",
       testo: "Il browser a fianco non c'è più. Ora il pannello è come un piccolo editor: si apre da solo quando Jack crea un sito, del codice o un file; lo vedi, lo modifichi e lo salvi lì. Python, JavaScript e SQL li provi con «Avvia» e vedi il risultato sotto. Per riaprirlo scrivi «mostramelo»." },
     { id: "cerca-nel-browser", dove: "#form-invio", titolo: "Cerca come si deve",
@@ -34,8 +34,6 @@
       titolo: "Icone nuove", testo: "Nuove icone per progetti, nuova sessione, Jack Code e pannello del browser. Ho tolto il tasto che non serviva e gli esempi dentro le caselle." },
     { id: "browser-vivo", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Il browser si muove", testo: "In Jack Code le pagine ora sono scure come Jack (la luna nella barra le rimette chiare), la nuova scheda è animata e quando Jack clicca vedi il suo puntatore. Sa anche scorrere, tornare indietro, usare le schede e i menu a tendina." },
-    { id: "barra-icone", dove: "#btn-fissa-sidebar", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Menu chiuso: le icone", testo: "In Jack Code sul computer, chiudendo il menu resta una colonna di icone: nuova sessione, i tuoi progetti (toccane uno per le sue sessioni) e «nuovo progetto». A menu aperto i progetti sono righe pulite col «+»." },
     { id: "cartelle-code", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Progetti e «+»", testo: "In Jack Code le sessioni si dividono in progetti, ognuno col suo colore, il suo «+» e, se vuoi, il posto sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
     { id: "piano-spunte", dove: "#form-invio", titolo: "Il piano con le spunte",

@@ -748,26 +748,9 @@ a.icona-azione { text-decoration: none; }
 
 }
 .riga.in-modifica { flex-direction: column; align-items: stretch; }
-.riga.utente .msg.toccabile { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: filter 0.12s, transform 0.12s; }
-.riga.utente .msg.toccabile:active { transform: scale(0.985); }
-.riga.utente .msg.selezionata { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accento) 45%, transparent); }
 
 /* Menu che si apre toccando un proprio messaggio */
-.menu-msg {
-  position: fixed; z-index: 950; min-width: 190px; padding: 6px; border-radius: 16px;
-  background: var(--bg-card); border: 1px solid var(--bordo); box-shadow: 0 12px 36px rgba(0,0,0,0.18);
-  display: flex; flex-direction: column; animation: menu-msg-entra 0.14s ease-out;
-}
-.menu-msg.da-sotto { transform-origin: bottom right; }
-.menu-msg.da-sopra { transform-origin: top right; }
-@keyframes menu-msg-entra { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
-.menu-msg-voce {
-  display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; border: none; border-radius: 11px;
-  background: none; color: var(--testo); font: inherit; font-size: 0.95em; text-align: left; cursor: pointer;
-}
-.menu-msg-voce .icona { width: 18px; height: 18px; color: var(--muto); flex-shrink: 0; }
 .menu-msg-voce:hover, .menu-msg-voce:focus-visible { background: color-mix(in srgb, var(--muto) 10%, transparent); outline: none; }
-.menu-msg-voce:disabled { opacity: 0.45; cursor: default; }
 .avviso-breve {
   position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 960;
   background: var(--testo); color: var(--bg); padding: 9px 16px; border-radius: 999px; font-size: 0.9em;
@@ -1969,8 +1952,6 @@ html[data-animazioni="off"] .imp-foglio-pannello { animation: none; }
   border-radius: 12px; background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer;
 }
 .voce-scelta span { color: var(--muto); font-size: 0.88em; }
-.voce-scelta.selezionata { background: color-mix(in srgb, var(--accento) 14%, transparent); }
-.voce-scelta.selezionata strong { color: var(--accento); }
 
 /* --- Jack Code --- */
 #btn-torna-chat, .solo-code { display: none; }
@@ -2345,8 +2326,6 @@ form.in-dettatura { display: none !important; }
 .imp-voce-scegli { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: none; background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer; padding: 0; }
 .imp-voce-spunta { color: var(--accento); visibility: hidden; display: inline-grid; }
 .imp-voce-spunta .icona { width: 18px; height: 18px; }
-.imp-voce-riga.selezionata .imp-voce-spunta { visibility: visible; }
-.imp-voce-riga.selezionata .imp-riga-titolo { color: var(--accento); font-weight: 600; }
 
 /* Ore di utilizzo */
 .imp-cifre { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -2594,7 +2573,7 @@ html[data-tema="aurora"] #form-invio:focus-within { border-color: rgba(165, 150,
 html[data-tema="aurora"] #btn-invia { box-shadow: 0 4px 18px rgba(150, 110, 255, 0.55) !important; transition: transform 0.15s, filter 0.15s; }
 html[data-tema="aurora"] #btn-invia:hover { transform: scale(1.08); }
 html[data-tema="aurora"] #btn-invia:active { transform: scale(0.92); }
-html[data-tema="aurora"] .menu-popup, html[data-tema="aurora"] .menu-msg { border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55); }
+html[data-tema="aurora"] .menu-popup { border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55); }
 
 /* Meno movimento sui telefoni lenti e per chi lo chiede al sistema. */
 html[data-tema="aurora"][data-animazioni="off"] body::before, html[data-tema="aurora"][data-animazioni="off"] body::after { animation: none; }
@@ -2704,23 +2683,10 @@ html[data-tema="aurora"] .login-box { border-radius: 26px; }
   .spazio-sigla { width: 30px; height: 30px; }
 
 }
-.barra-icone { display: none; }
 @media (min-width: 761px) {
-  body.modo-code .sidebar.chiusa:not(.anteprima) ~ .barra-icone { display: flex; }
   body.modo-code .sidebar.chiusa ~ .area-principale #btn-menu { display: none; }
 
 }
-.barra-icone { flex: none; width: 60px; margin: 10px 0 10px 10px; padding: 8px 0; flex-direction: column; align-items: center; gap: 9px; overflow-y: auto; scrollbar-width: none; border-radius: 20px; background: color-mix(in srgb, var(--testo) 5%, transparent); border: 1px solid color-mix(in srgb, var(--testo) 8%, transparent); animation: bi-entra 0.22s ease-out; }
-@keyframes bi-entra { from { opacity: 0; transform: translateX(-14px); } }
-.barra-icone .bi { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: none; border-radius: 13px; background: none; color: var(--muto); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: transform 0.15s, border-radius 0.18s, background 0.15s, color 0.15s; }
-.barra-icone .bi .icona { width: 19px; height: 19px; }
-.barra-icone .bi:hover { background: color-mix(in srgb, var(--testo) 10%, transparent); color: var(--testo); transform: translateY(-2px); }
-.barra-icone .bi-nuova, .barra-icone .bi-nuova:hover { background: var(--gradiente-accento, var(--accento)); color: #fff; }
-.barra-icone .bi-progetto, .barra-icone .bi-progetto:hover { background: linear-gradient(135deg, var(--t1), var(--t2)); color: #fff; }
-.barra-icone .bi-progetto:hover, .barra-icone .bi-progetto.in-uso { border-radius: 50%; }
-.barra-icone .bi-progetto.in-uso { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--t1); }
-.barra-icone .bi-crea { border: 1.5px dashed color-mix(in srgb, var(--testo) 24%, transparent); }
-.bi-linea { flex: none; width: 26px; height: 1px; background: color-mix(in srgb, var(--testo) 16%, transparent); }
 #menu-contestuale .voce-menu span { max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* In Jack Code sul computer, col menu aperto, la testata era nascosta: con lei sparivano il
    computerino e il tasto per riaprire il pannello. Restano, da soli, in alto a destra. */
@@ -2789,23 +2755,6 @@ body.sta-ridimensionando iframe { pointer-events: none; }
 @keyframes fl-gira { to { transform: rotate(360deg); } }
 
 .fl-corpo { --fl-corpo: 13px; --fl-riga: 21px; position: relative; flex: 1; min-height: 0; display: flex; background: var(--bg); }
-.fl-esplora { flex: none; width: 190px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--bordo); background: color-mix(in srgb, var(--testo) 3%, var(--bg-card)); }
-.fl-esplora[hidden] { display: none; }
-.fl-esplora-testa { display: flex; align-items: center; gap: 1px; padding: 6px 6px 6px 10px; border-bottom: 1px solid var(--bordo); }
-.fl-esplora-nome { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fl-elenco { list-style: none; margin: 0; padding: 4px; overflow: auto; flex: 1; }
-.fl-elenco-msg { padding: 10px; font-size: 12.5px; color: var(--muto); }
-.fl-voce { position: relative; display: flex; align-items: center; border-radius: 7px; }
-.fl-voce:hover { background: color-mix(in srgb, var(--testo) 7%, transparent); }
-.fl-voce.attiva { background: color-mix(in srgb, var(--accento) 16%, transparent); }
-.fl-voce-nome { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border: none; background: none; color: var(--testo); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.fl-voce-testo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fl-voce-ico { flex: none; width: 16px; text-align: center; color: var(--accento); }
-.fl-voce-azioni { display: none; flex: none; }
-.fl-voce:hover .fl-voce-azioni, .fl-voce:focus-within .fl-voce-azioni { display: flex; }
-@media (pointer: coarse) { .fl-voce-azioni { display: flex; } }
-.fl-nuovo input { width: 100%; height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--accento); background: var(--bg-card); color: var(--testo); font: inherit; font-size: 13px; outline: none; }
-.fl-esplora .fl-icona { min-width: 18px; font-size: 9.5px; }
 
 .fl-centro { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fl-cerca { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 7px 10px; border-bottom: 1px solid var(--bordo); background: var(--bg-card); }
@@ -2885,7 +2834,7 @@ body.sta-ridimensionando iframe { pointer-events: none; }
 .fl-auto { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .fl-auto input { accent-color: var(--accento); }
 .fl-icona { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 16px; font-size: 10px; font-weight: 800; color: var(--accento); }
-@media (max-width: 600px) { .fl-esplora { position: absolute; z-index: 5; left: 0; top: 0; bottom: 0; box-shadow: 8px 0 24px rgba(0,0,0,.3); width: min(260px, 80%); } .fl-modi button { padding: 4px 7px; } #fl-largo { display: none; } }
+@media (max-width: 600px) { .fl-modi button { padding: 4px 7px; } #fl-largo { display: none; } }
 
 /* --- Rifinitura dell'editor: minimale, ma vivo --- */
 .fl-punto { display: none; width: 7px; height: 7px; margin-left: 2px; border-radius: 50%; background: var(--accento); box-shadow: 0 0 8px var(--accento); flex: none; animation: fl-pop .25s cubic-bezier(.3,1.6,.5,1); }
@@ -2903,12 +2852,7 @@ body.sta-ridimensionando iframe { pointer-events: none; }
 @keyframes fl-pulsa { 50% { box-shadow: 0 4px 22px -2px var(--accento); } }
 .fl-avvia { box-shadow: 0 4px 14px -5px #1f9d55; transition: transform .12s, box-shadow .2s, filter .2s; }
 .fl-avvia:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 6px 18px -4px #1f9d55; }
-.fl-esplora { transition: width .22s ease; }
-.fl-voce { animation: fl-entra .28s ease both; animation-delay: calc(var(--i, 0) * 18ms); transition: background .14s; }
 @keyframes fl-entra { from { opacity: 0; transform: translateX(-6px); } }
-.fl-voce-ico { font-size: 9px; transition: transform .18s; }
-.fl-voce:hover .fl-voce-ico { transform: translateX(2px); }
-.fl-voce.attiva::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--accento); }
 .fl-cerca { animation: fl-scendi .18s ease-out; }
 @keyframes fl-scendi { from { opacity: 0; transform: translateY(-8px); } }
 .fl-editor { animation: fl-dissolvi .22s ease; }
@@ -2919,5 +2863,38 @@ body.sta-ridimensionando iframe { pointer-events: none; }
 .fl-piede:hover { opacity: 1; }
 .fl-uscita { box-shadow: 0 -10px 30px -18px rgba(0,0,0,.5); }
 .fl-vuoto strong { font-size: 16px; letter-spacing: -.01em; }
-@media (prefers-reduced-motion: reduce) { .fl-voce, .fl-cerca, .fl-editor, .fl-punto, .fl-salva { animation: none !important; } }
 @media (max-width: 600px) { .fl-stato { display: none; } .fl-nome { flex: 1; } .fl-barra { padding: 7px 8px; } }
+
+/* --- Sotto i miei messaggi: orario, Modifica, Copia, Reinvia --- */
+html .riga.utente { position: relative; padding-bottom: 30px; }
+.msg-barra { position: absolute; right: var(--spazio-laterale, 0px); bottom: 0; display: flex; align-items: center; gap: 2px; white-space: nowrap; font-size: 12px; color: var(--muto); opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .16s ease, transform .16s ease; }
+.msg-barra time { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.msg-barra button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: none; border-radius: 9px; background: none; color: inherit; font: inherit; cursor: pointer; transition: background .14s, color .14s; }
+.msg-barra button:hover { background: color-mix(in srgb, var(--testo) 10%, transparent); color: var(--testo); }
+.msg-barra .icona { width: 14px; height: 14px; }
+@media (hover: hover) { .riga.utente:hover .msg-barra { opacity: 1; transform: none; pointer-events: auto; } }
+.riga.utente:focus-within .msg-barra, .riga.utente.mostra-azioni .msg-barra { opacity: 1; transform: none; pointer-events: auto; }
+.riga.utente:has(.azioni-modifica) .msg-barra, .riga.utente.in-invio .msg-barra { display: none; }
+@media (hover: none) { .msg-barra button { height: 36px; } html .riga.utente { padding-bottom: 38px; } }
+.zona-hover { width: 16px; }
+
+/* --- Il pannello si prende solo lo spazio che avanza: alla chat ne resta sempre abbastanza --- */
+@media (min-width: 901px) {
+  body { --fl-menu: 0px; }
+  body:has(> .sidebar:not(.chiusa)) { --fl-menu: 280px; }
+  body.pannello-code-aperto { --fl-largo: clamp(340px, var(--pc-larghezza, 44vw), calc(100vw - var(--fl-menu) - 440px)); }
+  body.pannello-code-aperto .pannello-code { width: var(--fl-largo); }
+  body.pannello-code-aperto .area-principale { margin-right: var(--fl-largo); min-width: 0; }
+}
+.fl-nome { display: none; }
+.fl-stato { display: block; flex: 1; }
+.fl-barra { min-height: 46px; justify-content: flex-end; }
+.pc-vista[data-vista="file"] { padding: 0; gap: 0; overflow: hidden; }
+.fl-piede { overflow: hidden; }
+.pannello-code { container-type: inline-size; }
+@container (max-width: 430px) { .fl-piede { gap: 6px; } #fl-lingua { display: none; } .nav-voce span, #nav-pc span { display: none; } }
+@media (min-width: 761px) { body.modo-code .sidebar:not(.chiusa) ~ .area-principale #messaggi { padding-top: 56px; } }
+.area-principale header .marchio { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 400px) { body.modo-code header .marchio { font-size: 17px; } }
+.pc-vista[data-vista="file"]:has(#fl-vuoto:not([hidden])) .fl-barra { display: none; }
+#fl-nota:empty { display: none; }

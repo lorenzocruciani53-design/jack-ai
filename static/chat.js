@@ -384,8 +384,7 @@ function modaleProgetto({ titolo, nome = "", istruzioni = "" }) {
 // --- Barra laterale (a scomparsa; sul PC si riapre passando il mouse sul bordo sinistro) ---
 
 function aggiornaZonaHover() {
-  // In Jack Code a menu chiuso c'e' la colonna di icone: niente anteprima al passaggio del mouse.
-  zonaHover.hidden = !(sidebar.classList.contains("chiusa") && !isMobile() && !MODO_CODE);
+  zonaHover.hidden = !(sidebar.classList.contains("chiusa") && !isMobile());
 }
 function apriSidebar() {
   sidebar.classList.remove("chiusa", "anteprima");
@@ -411,6 +410,11 @@ sidebar.addEventListener("mouseleave", (e) => {
   if (sidebar.classList.contains("anteprima") && !document.getElementById("menu-contestuale")) {
     sidebar.classList.remove("anteprima");
   }
+});
+// Uscito il mouse dal menu comparso al bordo, se ne va (anche se non ci e' mai entrato sopra).
+document.addEventListener("mousemove", (e) => {
+  if (!sidebar.classList.contains("anteprima") || document.getElementById("menu-contestuale")) return;
+  if (e.clientX > sidebar.getBoundingClientRect().right + 24) sidebar.classList.remove("anteprima");
 });
 if (isMobile() || localStorage.getItem("jack_sidebar") === "chiusa") {
   sidebar.classList.add("chiusa");
@@ -523,41 +527,6 @@ function nodoSpazio(p, chat, inUso, tinta) {
   return box;
 }
 
-// A menu chiuso resta una colonna di icone: un tocco su un progetto apre le sue sessioni.
-let barraIcone = null;
-function disegnaBarraIcone(perProgetto, tinte, qui) {
-  if (!barraIcone) {
-    barraIcone = document.createElement("nav");
-    barraIcone.className = "barra-icone";
-    barraIcone.setAttribute("aria-label", "Progetti");
-    document.getElementById("sidebar").after(barraIcone);
-  }
-  const tasto = (classe, titolo, html, alClic) => bottoneVoce(html, titolo, alClic, "bi " + classe);
-  const progettiNodi = progetti.map((p) => {
-    const b = tasto("bi-progetto" + (p.id === qui ? " in-uso" : ""), p.name, "", (e) => {
-      const r = e.currentTarget.getBoundingClientRect();
-      mostraMenu(r.right + 10, r.top, [
-        { testo: `Nuova sessione in ${p.name}`, icona: IC.piu, azione: () => nuovaConversazione(p.id) },
-        ...(perProgetto.get(p.id) || []).slice(0, 12).map((c) => ({ testo: titoloConv(c), azione: () => apriDaElenco(c) })),
-      ]);
-    });
-    b.textContent = siglaProgetto(p.name);
-    b.style.setProperty("--t1", tinte.get(p.id)[0]);
-    b.style.setProperty("--t2", tinte.get(p.id)[1]);
-    b.addEventListener("contextmenu", (e) => { e.preventDefault(); menuProgetto(p, e.clientX, e.clientY); });
-    return b;
-  });
-  const linea = document.createElement("span");
-  linea.className = "bi-linea";
-  barraIcone.replaceChildren(
-    tasto("", "Apri il menu", document.getElementById("btn-fissa-sidebar").innerHTML, () => apriSidebar()),
-    tasto("bi-nuova", "Nuova sessione", IC.nuovaSessione, () => nuovaConversazione(null, true)),
-    linea,
-    ...progettiNodi,
-    tasto("bi-crea", "Nuovo progetto", IC.nuovoProgetto, () => creaProgetto()),
-  );
-}
-
 // L'elenco di Jack Code: i progetti e poi le sessioni recenti.
 function renderizzaCode(perProgetto, libere) {
   const el = elencoConversazioniEl;
@@ -568,7 +537,6 @@ function renderizzaCode(perProgetto, libere) {
   const ordinate = [...libere].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   el.appendChild(sezioneLista(intestazione("Recenti", "Nuova sessione", () => nuovaConversazione(null, true)),
     ordinate.map((c) => nodoConv(c))));
-  disegnaBarraIcone(perProgetto, tinte, qui);
   const benvenuto = document.querySelector(".benvenuto-testo");
   const progetto = progetti.find((p) => p.id === qui);
   if (benvenuto) benvenuto.textContent = progetto ? `Cosa facciamo in «${progetto.name}»?` : "Cosa programmiamo oggi?";
@@ -1630,7 +1598,7 @@ function creaBloccoFonti(fonti) {
   return cont;
 }
 
-function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
+function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
   const riga = document.createElement("div");
   riga.className = "riga " + tipo;
@@ -1678,15 +1646,19 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti) {
       riga._allegati = parti.allegati;
     }
     riga._testoCompleto = testo || "";
-    div.classList.add("toccabile");
+    riga._quando = quando ? new Date(quando) : new Date();
+    // Col mouse la barra compare passandoci sopra; col dito, con un tocco sul messaggio.
     div.addEventListener("click", (e) => {
-      if (e.target.closest("a, img, video, audio, button")) return;
+      if (!col_dito.matches || e.target.closest("a, img, video, audio, button")) return;
       const sel = window.getSelection && window.getSelection();
       if (sel && !sel.isCollapsed && div.contains(sel.anchorNode)) return;
-      apriMenuMessaggio(riga, div);
+      const aperta = riga.classList.contains("mostra-azioni");
+      messaggiEl.querySelectorAll(".mostra-azioni").forEach((x) => x.classList.remove("mostra-azioni"));
+      riga.classList.toggle("mostra-azioni", !aperta);
     });
   }
   riga.appendChild(div);
+  if (ruolo === "user") riga.appendChild(creaBarraMessaggio(riga));
   if (bloccoMessaggi) {
     bloccoMessaggi.appendChild(riga);
   } else {
@@ -1722,7 +1694,7 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false) {
     bloccoMessaggi.appendChild(altri);
   }
   try {
-    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti); });
+    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti, m.created_at); });
   } finally {
     const blocco = bloccoMessaggi;
     bloccoMessaggi = null;
@@ -1804,69 +1776,43 @@ function mostraAvvisoBreve(testo) {
   setTimeout(() => a.remove(), 2600);
 }
 
-// Tocco su un mio messaggio: piccolo menu con Modifica, Reinvia, Copia.
-function chiudiMenuMessaggio() {
-  const m = document.getElementById("menu-msg");
-  if (m) { m._chiudi?.(); }
+// Sotto ogni mio messaggio: quando l'ho scritto, e Modifica, Copia, Reinvia.
+const col_dito = window.matchMedia("(hover: none)");
+function oraMessaggio(d) {
+  const oggi = new Date();
+  const ora = d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === oggi.toDateString()) return ora;
+  const giorno = d.toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(d.getFullYear() !== oggi.getFullYear() ? { year: "numeric" } : {}) });
+  return `${giorno}, ${ora}`;
 }
-
-function apriMenuMessaggio(riga, bolla) {
-  const giaAperto = document.getElementById("menu-msg");
-  chiudiMenuMessaggio();
-  if (giaAperto && giaAperto._riga === riga) return;
-  const menu = document.createElement("div");
-  menu.id = "menu-msg";
-  menu.className = "menu-msg";
-  menu.setAttribute("role", "menu");
-  menu._riga = riga;
-  const modificabile = riga.dataset.testo !== undefined && riga.dataset.indice !== undefined;
-  const voci = [];
-  if (modificabile) {
-    voci.push({ testo: "Modifica", icona: IC.matita, azione: () => avviaModificaMessaggio(riga), spento: inviandoOra });
-    voci.push({ testo: "Reinvia", sotto: "Nuova risposta", icona: IC.rigenera, azione: () => rimandaMessaggio(riga, riga.dataset.testo, riga._allegati || []), spento: inviandoOra });
+function creaBarraMessaggio(riga) {
+  const barra = document.createElement("div");
+  barra.className = "msg-barra";
+  const quando = document.createElement("time");
+  if (!Number.isNaN(riga._quando.getTime())) {
+    quando.textContent = oraMessaggio(riga._quando);
+    quando.title = riga._quando.toLocaleString("it-IT", { dateStyle: "full", timeStyle: "short" });
+    quando.dateTime = riga._quando.toISOString();
   }
-  voci.push({
-    testo: "Copia", icona: IC.copia,
-    azione: () => window.copiaNegliAppunti(riga.dataset.testo ?? riga._testoCompleto).then(() => mostraAvvisoBreve("Copiato")),
-  });
-  for (const v of voci) {
+  barra.appendChild(quando);
+  const tasto = (testo, icona, azione) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "menu-msg-voce";
-    b.setAttribute("role", "menuitem");
-    b.disabled = !!v.spento;
-    b.innerHTML = v.icona;
-    const t = document.createElement("span");
-    t.textContent = v.testo;
-    b.appendChild(t);
-    b.addEventListener("click", (e) => { e.stopPropagation(); chiudiMenuMessaggio(); v.azione(); });
-    menu.appendChild(b);
-  }
-  document.body.appendChild(menu);
-  bolla.classList.add("selezionata");
-  // Sotto la bolla, allineato a destra; se non c'e' spazio, sopra.
-  const r = bolla.getBoundingClientRect();
-  const h = menu.offsetHeight, w = menu.offsetWidth;
-  const sotto = r.bottom + 8 + h < window.innerHeight - 70;
-  menu.style.top = Math.max(8, sotto ? r.bottom + 8 : r.top - h - 8) + "px";
-  menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px";
-  menu.classList.add(sotto ? "da-sopra" : "da-sotto");
-  const fuori = (e) => { if (!menu.contains(e.target) && !bolla.contains(e.target)) chiudi(); };
-  const tasto = (e) => { if (e.key === "Escape") chiudi(); };
-  function chiudi() {
-    menu.remove();
-    bolla.classList.remove("selezionata");
-    document.removeEventListener("pointerdown", fuori, true);
-    document.removeEventListener("keydown", tasto);
-    messaggiEl.removeEventListener("scroll", chiudi);
-  }
-  menu._chiudi = chiudi;
-  setTimeout(() => {
-    document.addEventListener("pointerdown", fuori, true);
-    document.addEventListener("keydown", tasto);
-    messaggiEl.addEventListener("scroll", chiudi, { passive: true });
-  }, 0);
-  if (!window.matchMedia("(pointer: coarse)").matches) menu.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+    b.innerHTML = icona;
+    const s = document.createElement("span");
+    s.textContent = testo;
+    b.appendChild(s);
+    b.addEventListener("click", (e) => { e.stopPropagation(); riga.classList.remove("mostra-azioni"); azione(b, s); });
+    barra.appendChild(b);
+  };
+  const modificabile = riga.dataset.testo !== undefined && riga.dataset.indice !== undefined;
+  if (modificabile) tasto("Modifica", IC.matita, () => { if (!inviandoOra) avviaModificaMessaggio(riga); });
+  tasto("Copia", IC.copia, (b, s) => window.copiaNegliAppunti(riga.dataset.testo ?? riga._testoCompleto).then(() => {
+    s.textContent = "Copiato";
+    setTimeout(() => { s.textContent = "Copia"; }, 1400);
+  }));
+  if (modificabile) tasto("Reinvia", IC.rigenera, () => { if (!inviandoOra) rimandaMessaggio(riga, riga.dataset.testo, riga._allegati || []); });
+  return barra;
 }
 
 // Pulsante "Riprendi" su una risposta che era stata fermata a metà (Stop): invece di
