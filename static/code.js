@@ -307,6 +307,7 @@
 
   // Il puntatore di Jack: si vede dove sta cliccando e cosa sta facendo.
   const manoJack = document.getElementById("nav-jack");
+  const avviso = document.getElementById("nav-avviso");
   let ultimaMossa = 0;
   let viaMano = 0;
   function mostraJack(m) {
@@ -345,6 +346,8 @@
           foto = { ...foto, ...d };
           if (d.img) navImg.src = "data:image/jpeg;base64," + d.img;
           mostraJack(d.mossa);
+          avviso.textContent = d.problema || "";
+          avviso.hidden = !d.problema;
           if (Date.now() > svelto - 3200) caricaPagina(false);
           if (!vero) modoVero(true);
           vistaNav.hidden = false;

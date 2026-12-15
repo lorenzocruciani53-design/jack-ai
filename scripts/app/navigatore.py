@@ -10,6 +10,7 @@ import http.server
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -150,6 +151,11 @@ class _Scheda:
         self.n = 0
         self.misura: tuple | None = None
         self.scuro: bool | None = None
+        self.pagina: tuple | None = None  # (scheda, indirizzo) di cui si e' gia' misurata la larghezza
+        self.ampio = 0                    # larghezza a cui aprire questa pagina se e' fatta solo per il computer
+        self.visto_da = 0.0
+        self.prove = 0
+        self.cookie_fatto = False
         self.blocco = threading.RLock()
         self.manda("Page.enable")
 
@@ -272,14 +278,75 @@ def _aspetta_pagina(c: _Scheda, secondi: float = 10) -> None:
         time.sleep(0.25)
 
 
-# I riquadri dei cookie coprono la pagina: si rifiutano (mai «accetta»), solo col testo esatto del rifiuto.
+# I riquadri dei cookie coprono la pagina: si rifiutano (mai «accetta»), solo col testo esatto del rifiuto
+# o col pulsante che il gestore dei cookie dedica al rifiuto. «Rifiuta e abbonati» no: porta a pagare.
 _RIFIUTA_COOKIE = """(() => {
-  const no = /^(rifiuta( tutt[oi])?( i cookie)?|reject( all)?( cookies)?|continua senza accettare|solo (i )?(cookie )?(necessari|essenziali|tecnici)|necessary cookies only|only necessary( cookies)?)$/i;
-  for (const e of document.querySelectorAll('button,[role=button],a')) {
-    if (no.test((e.innerText || '').replace(/\\s+/g, ' ').trim()) && e.getBoundingClientRect().width) { e.click(); return true; }
+  const noto = ['#onetrust-reject-all-handler', '#CybotCookiebotDialogBodyButtonDecline', '#didomi-notice-disagree-button',
+    '#truste-consent-required', 'button[data-testid=reject-all]', '[data-cookiefirst-action=reject]',
+    '#sp-cc-rejectall-link', '.fc-cta-do-not-consent', '#cmpbntnotxt', '[aria-label="Rifiuta tutto" i]', '[aria-label="Reject all" i]'];
+  const no = /^(rifiuta( tutt[oi])?( i cookie)?( non necessari)?|rifiuto( tutto)?|non accetto|reject( all)?( cookies)?|decline( all)?|refuse( all)?|deny( all)?|continua senza accettare|prosegui senza accettare|solo (i )?(cookie )?(necessari|essenziali|tecnici)|accetta solo (i )?(cookie )?(necessari|essenziali|tecnici)|usa solo i cookie necessari|necessary cookies only|only necessary( cookies)?|only essential( cookies)?)$/i;
+  const tutti = (radice, fuori) => {
+    for (const e of radice.querySelectorAll('*')) {
+      fuori.push(e);
+      if (e.shadowRoot) tutti(e.shadowRoot, fuori);
+      if (e.tagName === 'IFRAME') { try { if (e.contentDocument) tutti(e.contentDocument, fuori); } catch { /* altro sito */ } }
+    }
+    return fuori;
+  };
+  const aPagamento = /abbonat|subscri|a pagamento|paga(re)? |premium|offert/i;  // «rifiuta e abbonati» porta a pagare: no
+  for (const s of noto) {
+    const e = document.querySelector(s);
+    if (e && e.getBoundingClientRect().width && !aPagamento.test(e.innerText || '')) { e.click(); return true; }
+  }
+  for (const e of tutti(document, [])) {
+    if (!e.matches('button,[role=button],a,input[type=button],input[type=submit]')) continue;
+    const t = (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+    if (t && t.length < 40 && no.test(t) && !aPagamento.test(t) && e.getBoundingClientRect().width) { e.click(); return true; }
   }
   return false;
 })()"""
+
+
+def _interna(url: str) -> bool:
+    """Pagina vuota o risultati di Jack: niente da controllare."""
+    return url.startswith("about:") or (url.startswith("http://127.0.0.1:") and "/cerca?" in url)
+
+
+def _rifiuta_cookie(c: "_Scheda", prove: int = 1) -> bool:
+    """Il riquadro spesso arriva qualche istante dopo la pagina: si ricontrolla un paio di volte."""
+    for i in range(prove):
+        try:
+            if _valuta(c, _RIFIUTA_COOKIE):
+                time.sleep(0.5)
+                return True
+        except Errore:
+            return False
+        if i < prove - 1:
+            time.sleep(0.8)
+    return False
+
+
+# Pagine in cui il sito non lascia entrare un browser comandato da un programma, o che non caricano.
+_BLOCCO = re.compile(
+    r"non sono un robot|traffico insolito|unusual traffic|verifica in corso che tu non sia un bot|verify you are (a )?human|"
+    r"checking if the site connection is secure|just a moment|access denied|accesso (temporaneamente )?(sospeso|negato)|"
+    r"something went wrong on our end|captcha|are you a robot|automated (access|queries)|pardon our interruption", re.I)
+
+
+def _problema(c: "_Scheda", url: str, da: float) -> str:
+    """Una frase per chi guarda, se la pagina e' un blocco o una pagina che non e' mai partita."""
+    if not url or _interna(url):
+        return ""
+    try:
+        titolo, testo, pronta = _valuta(c, "[document.title, (document.body?.innerText || '').slice(0, 700), document.readyState]") or ["", "", ""]
+    except Errore:
+        return ""
+    if _BLOCCO.search(f"{titolo}\n{testo[:400]}") and len(testo) < 600:
+        return ("Questo sito non lascia entrare il browser di Jack (controllo «sei un robot?»). Non lo aggiro: "
+                "prova la ricerca di Jack o un altro sito.")
+    if pronta == "complete" and len(testo.strip()) < 40 and time.time() - da > 8:
+        return "La pagina non si è caricata. Prova «Ricarica» o un altro sito: alcuni non funzionano in questo browser."
+    return ""
 
 
 def vai(url: str, quale: str = "", attendi: bool = False) -> dict:
@@ -290,8 +357,7 @@ def vai(url: str, quale: str = "", attendi: bool = False) -> dict:
             raise Errore(f"La pagina non si apre ({r['errorText']}).")
         if attendi:  # e' Jack che apre per leggere
             _aspetta_pagina(c)
-            if _valuta(c, _RIFIUTA_COOKIE):
-                time.sleep(0.5)
+            _rifiuta_cookie(c, 3)
         return s
     return _con(quale, lavoro)
 
@@ -330,11 +396,32 @@ def _fotogramma(a: dict) -> dict:
     nitido = max(1.0, min(2.0, float(a.get("nitido") or 1)))  # la densita' dello schermo di chi guarda
 
     def lavoro(s, c):
-        if c.misura != (largo, alto, nitido):
-            # mobile=True scalerebbe la pagina e i tocchi finirebbero altrove
-            c.manda("Emulation.setDeviceMetricsOverride", width=largo, height=alto, deviceScaleFactor=nitido, mobile=False)
+        if c.pagina != (s["id"], s["url"]):  # pagina nuova: si rimisura quanto e' larga
+            if c.prove == 0:
+                c.visto_da = time.time()  # da quando si guarda questa pagina
+            c.ampio = 0  # si misura a larghezza normale
+            if c.misura != (largo, alto, nitido):
+                c.manda("Emulation.setDeviceMetricsOverride", width=largo, height=alto, deviceScaleFactor=nitido, mobile=False)
+                c.manda("Emulation.setScrollbarsHidden", hidden=True)
+                c.misura = (largo, alto, nitido)
+            c.prove += 1
+            pronta = _valuta(c, "document.readyState") == "complete"
+            if pronta or c.prove > 6:  # le pagine non ancora pronte si rimisurano al giro dopo
+                larga = _valuta(c, "document.documentElement.scrollWidth") or largo
+                # Un sito fatto solo per il computer si apre a larghezza piena e il pannello lo rimpicciolisce:
+                # meglio una pagina piccola e intera che una tagliata.
+                c.ampio = min(1280, int(larga)) if larga > largo * 1.08 and larga > 480 else 0
+                c.pagina, c.prove, c.cookie_fatto = (s["id"], s["url"]), 0, False
+                c.misura = None
+        virtuale = c.ampio or largo
+        alto_v = round(alto * virtuale / largo)
+        if c.misura != (virtuale, alto_v, nitido):
+            c.manda("Emulation.setDeviceMetricsOverride", width=virtuale, height=alto_v, deviceScaleFactor=nitido, mobile=False)
             c.manda("Emulation.setScrollbarsHidden", hidden=True)
-            c.misura = (largo, alto, nitido)
+            c.misura = (virtuale, alto_v, nitido)
+        if c.pagina == (s["id"], s["url"]) and not c.cookie_fatto and not _interna(s["url"]):
+            c.cookie_fatto = True  # una volta per pagina; chi naviga a mano non deve toglierlo da se'
+            _rifiuta_cookie(c)
         scuro = bool(a.get("scuro"))
         if c.scuro != scuro:  # i siti seguono il tema di Jack: niente pagine bianche di notte
             c.manda("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "dark" if scuro else "light"}])
@@ -345,7 +432,8 @@ def _fotogramma(a: dict) -> dict:
         elenco = schede()
         ora = next((x for x in elenco if x["id"] == s["id"]), s)
         return {
-            "h": impronta, "w": largo, "h_px": alto, "attiva": s["id"], "url": _mostrato(ora["url"]), "titolo": ora["titolo"],
+            "h": impronta, "w": virtuale, "h_px": alto_v, "attiva": s["id"],
+            "problema": _problema(c, ora["url"], c.visto_da), "url": _mostrato(ora["url"]), "titolo": ora["titolo"],
             "mossa": _ultima_mossa(s["id"]),
             "schede": [{"id": x["id"], "titolo": x["titolo"], "url": _mostrato(x["url"])} for x in elenco],
             **({} if impronta == a.get("impronta") else {"img": base64.b64encode(dati).decode("ascii")}),
@@ -502,6 +590,9 @@ def _pagina(cerca: str = "", da: int = 0) -> tuple[dict, str]:
 
 def leggi(da: int = 0) -> str:
     d, testa = _pagina(da=da)
+    blocco = _con("", lambda s, c: _problema(c, d.get("url", ""), time.time() - 10))
+    if blocco:
+        testa += f"[ATTENZIONE: {blocco} Non insistere sulla stessa pagina: cambia sito o strada.]\n"
     altro = (f"\n[Il testo continua: pc_browser_leggi con da={max(0, int(da)) + 6000}, ancora {d['resta']} caratteri.]"
              if d.get("resta") else "")
     comandi = "\n".join(d.get("voci") or [])

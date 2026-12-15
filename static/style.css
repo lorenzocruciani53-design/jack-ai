@@ -2763,3 +2763,9 @@ html[data-animazioni="off"] .nav-inizio::before, html[data-animazioni="off"] .na
 @media (pointer: coarse) {
   .nav-scheda-chiudi { min-width: 32px; min-height: 32px; }
 }
+
+/* Un blocco del sito o una pagina che non parte: lo si dice a chi guarda, senza lasciarlo davanti a un vuoto. */
+.nav-avviso { position: absolute; left: 12px; right: 12px; bottom: 14px; z-index: 6; padding: 12px 14px; border-radius: 14px;
+  background: var(--bg-card, #171a2b); color: var(--testo, #eceefa); border: 1px solid var(--bordo, #262a42);
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: .9rem; line-height: 1.45; }
+.nav-avviso[hidden] { display: none; }

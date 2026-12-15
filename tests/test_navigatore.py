@@ -21,9 +21,15 @@ LUNGA = ("<!doctype html><meta charset=utf-8><title>Lunga</title><body>" + "<p>r
          + """<script>ombra.attachShadow({mode:'open'}).innerHTML='<button onclick="document.title=1+2">Nascosto nel componente</button>'</script>""")
 COOKIE = ("<meta charset=utf-8><title>Cookie</title><button onclick=\"document.title='accettati'\">Accetta tutto</button>"
           "<button onclick=\"document.title='rifiutati'\">Rifiuta tutto</button>")
+LARGA = ("<!doctype html><meta charset=utf-8><title>Solo computer</title><body style='margin:0'><div style='width:1000px;height:300px;"
+         "position:relative'><button style='position:absolute;left:10px;top:10px' onclick=\"document.title='sinistra'\">A sinistra</button>"
+         "<button style='position:absolute;left:900px;top:10px' onclick=\"document.title='destra'\">A destra</button></div>")
+BLOCCO = "<!doctype html><meta charset=utf-8><title>Access Denied</title><p>Verifica in corso che tu non sia un bot"
+COOKIE2 = ("<meta charset=utf-8><title>Cookie2</title><script>setTimeout(()=>{document.body.insertAdjacentHTML('beforeend',"
+           "'<div id=banner><button onclick=\"document.title=\\'accettati\\'\">Accetta</button><button onclick=\"document.title=\\'rifiutati\\'\">Reject all</button></div>')},900)</script><body>")
 class Sito(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        corpo = ("<meta charset=utf-8><title>Voti</title><p>Matematica 8" if self.path == "/voti" else COOKIE if self.path == "/cookie" else LUNGA if self.path == "/lungo" else PAGINA).encode()
+        corpo = ("<meta charset=utf-8><title>Voti</title><p>Matematica 8" if self.path == "/voti" else LARGA if self.path == "/larga" else BLOCCO if self.path == "/blocco" else COOKIE2 if self.path == "/cookie2" else COOKIE if self.path == "/cookie" else LUNGA if self.path == "/lungo" else PAGINA).encode()
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(corpo)
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8152), Sito)
@@ -103,7 +109,22 @@ for nome, atteso in (("Nascosto nel componente", "3"), ("Dentro il riquadro", "2
     ok(f"Pagina: {atteso}\n" in n.leggi(), "clicca: " + nome)
 n.vai("http://127.0.0.1:8152/cookie", attendi=True)
 ok("Pagina: rifiutati" in n.leggi(), "il riquadro dei cookie si rifiuta da solo, mai si accetta")
+n.vai("http://127.0.0.1:8152/cookie2", attendi=True)
+ok("Pagina: rifiutati" in n.leggi(), "il riquadro che arriva in ritardo si rifiuta lo stesso, e solo il rifiuto")
+# sito fatto solo per il computer: si apre largo e il tocco cade dove si vede
+n.vai("http://127.0.0.1:8152/larga", attendi=True)
+for _ in range(3):
+    f = n.comando({"azione": "guarda", "w": 420, "h_px": 600}); time.sleep(0.6)
+ok(f["w"] >= 1000 and f["h_px"] == round(600 * f["w"] / 420), "pagina larga: aperta a larghezza piena e rimpicciolita, non tagliata")
+destra = n._con("", lambda _, c: n._valuta(c, "(() => { const r = document.querySelectorAll('button')[1].getBoundingClientRect(); return [r.x + 5, r.y + 5]; })()"))
+n.comando({"azione": "tocco", "x": destra[0], "y": destra[1]}); time.sleep(0.4)
+ok("Pagina: destra" in n.leggi(), "il tocco sul bottone a destra, fuori dal pannello stretto, funziona")
+n.vai("http://127.0.0.1:8152/blocco", attendi=True)
+f = n.comando({"azione": "guarda", "w": 420, "h_px": 600})
+ok("robot" in f["problema"] and "ATTENZIONE" in n.leggi(), "pagina di blocco: lo dice a chi guarda e a Jack")
 n.vai("http://127.0.0.1:8152/", attendi=True)
+f = n.comando({"azione": "guarda", "w": 420, "h_px": 600}); time.sleep(0.6); f = n.comando({"azione": "guarda", "w": 420, "h_px": 600})
+ok(f["problema"] == "" and f["w"] == 420, "una pagina normale: nessun avviso, nessun ingrandimento")
 n.vai("http://127.0.0.1:8152/voti", attendi=True); n.comando({"azione": "indietro"}); time.sleep(0.8)
 ok("Registro di prova" in n.leggi(), "indietro")
 # come Jack: menu a tendina, scorrere e tornare, puntatore visibile, pagine scure
