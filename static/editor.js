@@ -138,7 +138,7 @@
   // --- Scorciatoie: ognuna prende {testo, a, b} (selezione) e ritorna {da, a, inserisci, sel:[x,y]} oppure null ---------------
   const COPPIE = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'", "`": "`" };
   const CHIUSURE = new Set([")", "]", "}", '"', "'", "`"]);
-  const inizioRiga = (t, i) => t.lastIndexOf("\n", i - 1) + 1;
+  const inizioRiga = (t, i) => (i <= 0 ? 0 : t.lastIndexOf("\n", i - 1) + 1);
   const fineRiga = (t, i) => { const f = t.indexOf("\n", i); return f < 0 ? t.length : f; };
 
   function rientro(nome) { return lingua(nome) === "python" ? "    " : "  "; }

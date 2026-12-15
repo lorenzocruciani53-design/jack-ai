@@ -245,7 +245,7 @@
   const LINGUAGGIO = (nome) => (/\.pyw?$/i.test(nome) ? "python" : /\.(m?js)$/i.test(nome) ? "javascript" : /\.sql$/i.test(nome) ? "sql" : "");
   const aperti = []; // {percorso, nome, pc, originale, testo, sola, motivo, modo, lingua}
   let corrente = null;
-  let timerStato = 0, timerAuto = 0, timerColori = 0, timerAnteprima = 0;
+  let timerStato = 0, timerAuto = 0, timerColori = 0, timerAnteprima = 0, timerGrande = 0;
   const PAGINE = /\.(html?|svg)$/i;
   const sporco = (f) => f.testo !== f.originale;
   const memo = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -324,7 +324,7 @@
   function coloraConCalma() {
     cancelAnimationFrame(timerColori);
     const grande = corrente && corrente.testo.length > 60000;
-    if (grande) { clearTimeout(timerAnteprima); timerAnteprima = setTimeout(colora, 120); }
+    if (grande) { clearTimeout(timerGrande); timerGrande = setTimeout(colora, 120); }
     else timerColori = requestAnimationFrame(colora);
   }
   function numeraRighe() {
