@@ -14,10 +14,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "ricerca-su-misura", dove: "#form-invio", titolo: "Ricerche più ordinate",
-      testo: "Quando cerchi nel browser di Jack la pagina dei risultati è sua: sta nel pannello senza tagli, segue il tema e non chiede «sei un robot?»." },
+    { id: "pannello-file", dove: "#form-invio", titolo: "Il pannello diventa un editor",
+      testo: "Il browser a fianco non c'è più. Ora il pannello è come un piccolo editor: si apre da solo quando Jack crea un sito, del codice o un file; lo vedi, lo modifichi e lo salvi lì. Python, JavaScript e SQL li provi con «Avvia» e vedi il risultato sotto. Per riaprirlo scrivi «mostramelo»." },
     { id: "cerca-nel-browser", dove: "#form-invio", titolo: "Cerca come si deve",
-      testo: "Jack legge più fonti tutte insieme e ti dice da dove viene la risposta. Nel browser legge pagine lunghe e PDF, ci cerca dentro e rifiuta da solo i cookie." },
+      testo: "Jack legge più fonti tutte insieme, parte dal sito ufficiale e ti dice da dove viene la risposta; se le cifre non coincidono te lo dice." },
     { id: "pc-per-tutti", dove: "#btn-impostazioni", titolo: "Il computer, per tutti",
       testo: "Ogni account può collegare il proprio Windows o Mac e farlo usare a Jack, anche dal telefono: Impostazioni → Dispositivi, dal computer. Nessuno vede i computer degli altri." },
     { id: "mac-e-iphone", dove: "#btn-impostazioni", titolo: "Ora anche su Mac",
@@ -36,10 +36,6 @@
       titolo: "Menu chiuso: le icone", testo: "In Jack Code sul computer, chiudendo il menu resta una colonna di icone: nuova sessione, i tuoi progetti (toccane uno per le sue sessioni) e «nuovo progetto». A menu aperto i progetti sono righe pulite col «+»." },
     { id: "cartelle-code", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Progetti e «+»", testo: "In Jack Code le sessioni si dividono in progetti, ognuno col suo colore, il suo «+» e, se vuoi, il posto sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
-    { id: "browser-rifatto", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Il browser, rifatto", testo: "In Jack Code: schede con la X, il «+» subito accanto e il tasto «PC» per vedere lo schermo. Barra con ricerche recenti e proposte, pagine più nitide." },
-    { id: "browser-vero", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Un browser vero in Jack Code", testo: "Il pannello laterale ora è un browser a schede sul tuo PC: cerchi, entri nei siti (gli accessi restano) e Jack usa le stesse schede. Le password le scrivi tu. Lo schermo del PC è nel tasto «PC»." },
     { id: "piano-spunte", dove: "#form-invio", titolo: "Il piano con le spunte",
       testo: "Nei lavori sul PC o di codice più lunghi vedi in chat l'elenco dei passi, che si spuntano man mano." },
     { id: "cursore-condiviso", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,

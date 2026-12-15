@@ -2530,6 +2530,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     } else if (e.t === "stato") {
       if (!passiRagionamento.includes(e.d)) passiRagionamento.push(e.d);
       aggiungiPassoPensiero(rigaCaricamento, e.d);
+    } else if (e.t === "file") {
+      window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // il pannello di Jack Code lo apre
     } else if (e.t === "piano") {
       pianoScheda = disegnaPiano(rigaCaricamento, e.d) || pianoScheda;
       if (vista.riga) { vista.riga.remove(); vista.riga = vista.div = null; vista.testo = ""; }
@@ -2820,6 +2822,7 @@ function mostraConfermaPc(info) {
       if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
         const fine = await leggiFlussoSse(r, (e) => {
           if (e.t === "stato") aggiungiPassoPensiero(caricamento, e.d);
+          else if (e.t === "file") window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d }));
           else if (e.t === "piano") disegnaPiano(caricamento, e.d);
         });
         dati = fine.corpo;

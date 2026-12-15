@@ -25,11 +25,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import immagini
-from . import navigatore
 from . import cornice, pc_avanzato
 from . import copia
 from . import (
-    ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, voce, webpage,
+    ai_router, attachments, auth, collegamento_pc, condivisioni, config, email_sender, media, memoria, pc, segreti, sql_prova, voce, webpage,
     dispositivi, due_passaggi, preferenze, promemoria, push, schermo_live, schermo_remoto, storage, telefono, users,
 )
 
@@ -909,24 +908,88 @@ _IN_CORSO: dict[str, dict[str, float]] = {}
 _TESTI_IN_CORSO: dict[tuple, str] = {}
 
 
-@app.get("/api/code/pagina")
-async def api_code_pagina(request: Request, url: str = "", q: str = ""):
-    """Browser del pannello di Jack Code: la pagina scaricata dal server e ripulita,
-    oppure (con q) una pagina di risultati di ricerca."""
-    if not _require_user(request):
-        return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if q.strip():
-        from . import search
+def _file_del_pannello(user: str, request: Request):
+    """Cartelle e impostazioni per leggere o scrivere un file dal pannello (stesse regole di Jack sul PC)."""
+    prefs = preferenze.ottieni(user)
+    if not prefs["controllo_pc"]:
+        raise ValueError("Il controllo del PC è spento (Impostazioni → Dispositivi).")
+    includi = _target_e_sviluppatore(user) and bool(prefs.get("jack_modifica_se_stesso")) and config.e_proprietario(user)
+    return prefs, pc.cartelle_effettive(prefs["cartelle_pc"], includi_cartella_jack=includi)
 
-        risultati = await asyncio.to_thread(search.risultati_per_browser, q.strip()[:300])
-        return {"url": "", "ricerca": q.strip(), "html": search.pagina_risultati(q.strip(), risultati)}
+
+@app.get("/api/pannello/file")
+async def api_pannello_file_leggi(request: Request, percorso: str = "", pc_nome: str = ""):
+    """Il pannello di Jack Code: un file di testo, da vedere e modificare. I valori segreti restano nascosti
+    e un file che li contiene si puo' solo leggere: salvarlo scriverebbe i segnaposto al posto dei valori."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not collegamento_pc.permesso(user):
+        return JSONResponse({"error": "Accedi con un account attivo."}, status_code=403)
     try:
-        finale, html = await webpage.pagina_per_browser(url.strip())
-    except webpage.LetturaLinkError as exc:
+        prefs, cartelle = _file_del_pannello(user, request)
+        if _pc_disponibile(request, user)[0]:
+            def leggi():
+                p = pc.risolvi(percorso, cartelle)
+                testo = pc._leggi_testo(p)
+                mascherato = segreti.maschera(testo, segreti.e_file_segreto(p.name))
+                return str(p), p.name, mascherato, mascherato != testo
+            percorso_vero, nome, testo, segnato = await asyncio.to_thread(leggi)
+        else:
+            risposta, _ = await collegamento_pc.esegui(user, "pc_leggi_file", {"percorso": percorso, "pc": pc_nome}, prefs["cartelle_pc"])
+            if risposta.startswith("ERRORE"):
+                raise ValueError(risposta[7:].strip(" :"))
+            testa, _, testo = risposta.partition(":\n")
+            percorso_vero = testa.removeprefix("Contenuto di ").strip()
+            nome = Path(percorso_vero).name
+            segnato = "[[SEGRETO_" in testo or "[… file lungo" in testo
+    except (pc.PCError, ValueError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-    except httpx.HTTPError:
-        return JSONResponse({"error": "Il sito non risponde: riprova o aprilo con ↗."}, status_code=502)
-    return {"url": finale, "html": html}
+    return JSONResponse({
+        "percorso": percorso_vero, "nome": nome, "testo": testo, "sola_lettura": segnato,
+        "motivo": "Contiene valori segreti (o è molto lungo): li vedi nascosti e non si modifica da qui." if segnato else "",
+        "pc": pc_nome,
+    }, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/pannello/file")
+async def api_pannello_file_salva(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not collegamento_pc.permesso(user):
+        return JSONResponse({"error": "Accedi con un account attivo."}, status_code=403)
+    corpo = await _corpo_json(request)
+    percorso, testo = str(corpo.get("percorso") or ""), corpo.get("testo")
+    if not percorso or not isinstance(testo, str):
+        return JSONResponse({"error": "Manca il percorso o il testo."}, status_code=400)
+    try:
+        prefs, cartelle = _file_del_pannello(user, request)
+        if "[[SEGRETO_" in testo:
+            raise ValueError("Questo file contiene valori nascosti: non lo salvo da qui per non cancellarli.")
+        if _pc_disponibile(request, user)[0]:
+            await asyncio.to_thread(pc.scrivi_file, percorso, testo, cartelle)
+        else:
+            risposta, _ = await collegamento_pc.esegui(
+                user, "pc_scrivi_file", {"percorso": percorso, "contenuto": testo, "pc": str(corpo.get("pc") or "")}, prefs["cartelle_pc"])
+            if risposta.startswith("ERRORE"):
+                raise ValueError(risposta[7:].strip(" :"))
+    except (pc.PCError, ValueError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True}
+
+
+@app.post("/api/pannello/sql")
+async def api_pannello_sql(request: Request):
+    """Prova di una query SQL nel pannello: database in memoria, mai su file."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    corpo = await _corpo_json(request)
+    testo = str(corpo.get("testo") or "")
+    if not testo.strip() or len(testo) > 200_000:
+        return JSONResponse({"error": "Scrivi del SQL (al massimo 200 mila caratteri)."}, status_code=400)
+    return await asyncio.to_thread(sql_prova.esegui, testo)
 
 
 @app.get("/api/code/attivita")
@@ -1568,28 +1631,6 @@ async def api_pc_diretta(request: Request, pc_nome: str = "", h: str = ""):
     if not dati:
         return Response(status_code=204, headers=intestazioni)
     return Response(content=dati, media_type="image/jpeg", headers=intestazioni)
-
-
-@app.post("/api/navigatore")
-async def api_navigatore(request: Request):
-    """Il browser vero del pannello di Jack Code, sul PC. Le richieste non si registrano:
-    dentro possono esserci password digitate dall'utente in un sito."""
-    user = _require_user(request)
-    if not collegamento_pc.permesso(user):
-        return JSONResponse({"error": "Accedi con un account attivo."}, status_code=403)
-    corpo = await _corpo_json(request)
-    try:
-        if not (await asyncio.to_thread(preferenze.ottieni, user))["controllo_pc"]:
-            raise ValueError("Il controllo del PC è spento (Impostazioni → Dispositivi).")
-        if _pc_disponibile(request, user)[0]:
-            esito = await asyncio.to_thread(navigatore.comando, corpo)
-        else:
-            esito = await collegamento_pc.navigatore_remoto(user, str(corpo.get("pc_nome") or ""), corpo)
-    except ValueError as exc:
-        esito = {"errore": str(exc)}
-    if esito.get("errore"):
-        return JSONResponse({"error": esito["errore"]}, status_code=503)
-    return JSONResponse(esito, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/pc/stato")

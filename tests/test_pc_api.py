@@ -167,9 +167,37 @@ async def run():
         u.ottieni_utente("mario")["stato"] = "attivo"
         vero = u.e_bloccato; u.e_bloccato = lambda x: x.get("username") == "mario" or vero(x)
         ok(collegamento_pc.utente_da_codice(codice) is None, "bloccato: il codice non vale piu'")
-        for metodo, via in (("get", "/api/pc/installa"), ("get", "/api/pc/diretta"), ("post", "/api/navigatore"), ("post", "/api/pc/conferma")):
+        for metodo, via in (("get", "/api/pc/installa"), ("get", "/api/pc/diretta"), ("get", "/api/pannello/file?percorso=x"), ("post", "/api/pc/conferma")):
             r = await getattr(c4, metodo)(via); ok(r.status_code == 403, "bloccato: " + via)
         u.e_bloccato = vero
+    # il pannello dei file: si legge e si salva, i segreti restano nascosti
+    async with await client() as c6:
+        await login(c6, "lorenzo", "pw1234")
+        await c6.patch("/api/preferenze", json={"controllo_pc": True, "cartelle_pc": [str(docs)]})
+        (docs / "sito.html").write_text("<h1>Ciao</h1>", encoding="utf-8")
+        (docs / ".env").write_text("CHIAVE_SEGRETA=abc123supersegreto\n", encoding="utf-8")
+        r = await c6.get("/api/pannello/file", params={"percorso": str(docs / "sito.html")})
+        ok(r.status_code == 200 and "<h1>Ciao" in r.json()["testo"] and not r.json()["sola_lettura"], "pannello: un file si apre e si puo' modificare")
+        r = await c6.post("/api/pannello/file", json={"percorso": "sito.html", "testo": "<h1>Nuovo</h1>"})
+        ok(r.status_code == 200 and "Nuovo" in (docs / "sito.html").read_text(encoding="utf-8"), "pannello: il salvataggio scrive il file")
+        r = await c6.get("/api/pannello/file", params={"percorso": str(docs / ".env")})
+        ok(r.status_code == 200 and r.json()["sola_lettura"] and "abc123supersegreto" not in r.json()["testo"], "pannello: .env letto senza segreti e solo in lettura")
+        r = await c6.post("/api/pannello/file", json={"percorso": str(docs / ".env"), "testo": r.json()["testo"]})
+        ok(r.status_code == 400 and "abc123supersegreto" in (docs / ".env").read_text(encoding="utf-8"), "pannello: non salva i segnaposto sopra i segreti")
+        r = await c6.get("/api/pannello/file", params={"percorso": str(Path.home() / "fuori.txt")})
+        ok(r.status_code == 400, "pannello: fuori dalle cartelle consentite no")
+        ok((await (await client()).get("/api/pannello/file?percorso=x")).status_code == 401, "pannello: serve l'accesso")
+        r = await c6.post("/api/pannello/sql", json={"testo": "create table t(a, b); insert into t values (1, 'x'), (2, 'y'); select * from t order by a;"})
+        d = r.json()
+        ok(r.status_code == 200 and d["risultati"][-1]["righe"] == [[1, "x"], [2, "y"]] and not d["errore"], "sql: crea, inserisce e mostra la tabella")
+        d = (await c6.post("/api/pannello/sql", json={"testo": "select * from non_esiste;"})).json()
+        ok("no such table" in d["errore"], "sql: un errore si legge")
+        d = (await c6.post("/api/pannello/sql", json={"testo": "attach database 'fuori.db' as f;"})).json()
+        ok(d["errore"] and not (tmp / "fuori.db").exists(), "sql: ATTACH vietato, nessun file creato")
+        d = (await c6.post("/api/pannello/sql", json={"testo": "with recursive r(n) as (select 1 union all select n+1 from r) select count(*) from r;"})).json()
+        ok("Tempo massimo" in d["errore"], "sql: una query infinita viene fermata")
+        r = await c6.post("/api/pc/esegui-codice", data={"codice": "print(6*7)", "linguaggio": "python"})
+        ok(r.status_code == 200 and r.json()["stdout"].strip() == "42", "python: si avvia e restituisce l'output")
     # modalità non locale
     config.DATI_LOCALI = False
     async with await client() as c5:
