@@ -59,6 +59,7 @@
         </a>
       </div>
 
+      <p class="a-legale" data-per="accedi registrati">Continuando con Google dichiari di avere almeno 14 anni e accetti i <a href="/termini" target="_blank" rel="noopener">Termini</a> e l'<a href="/privacy" target="_blank" rel="noopener">Informativa privacy</a>.</p>
       <div class="a-separatore" data-per="accedi registrati">oppure</div>
 
       <form class="a-modulo" method="post" action="/login" data-per="accedi">
@@ -87,6 +88,10 @@
           </span>
           <span class="a-forza" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span class="a-forza-testo" aria-live="polite"></span>
+        </label>
+        <label class="a-accetto">
+          <input type="checkbox" name="accetto" value="1" required />
+          <span>Ho almeno 14 anni e accetto i <a href="/termini" target="_blank" rel="noopener">Termini</a> e l'<a href="/privacy" target="_blank" rel="noopener">Informativa privacy</a>.</span>
         </label>
         <button type="submit" class="a-primario">Crea account</button>
         <p class="a-nota">Ti mandiamo un link per confermare l'email.</p>
@@ -126,6 +131,7 @@
         <button type="submit" class="a-primario">Salva e accedi</button>
       </form>
     </div>
+    <nav class="a-piede-legale" aria-label="Documenti legali"><a href="/privacy">Privacy</a><span aria-hidden="true">·</span><a href="/termini">Termini</a></nav>
   </main>
 </div>
 

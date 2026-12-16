@@ -618,6 +618,10 @@ NOVITA_E_LIMITI = """
 GRAFICA (16/12): rifinita anche con un secondo parere di Gemini: anteprima di Jack Code staccata dal bordo,
 casella di scrittura piu' morbida, avatar neutro, pulsanti piu' grandi da toccare sul telefono.
 
+DOCUMENTI: informativa privacy su /privacy e termini di servizio su /termini (anche in Impostazioni >
+Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei termini. Se chiedono dei loro
+dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
+
 PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (i pagamenti non sono ancora attivi).
 JACK CODE e' compreso dal piano Plus in su (non nel gratuito): dal menu «Jack Code» si crea un progetto
 di codice; nelle sue chat Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»

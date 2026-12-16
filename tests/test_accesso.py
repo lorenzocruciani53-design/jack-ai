@@ -34,14 +34,14 @@ ver("non è ancora attivo" in c.get("/?errore=non-attivo-google").text, "messagg
 ver("<b>x" not in c.get("/?errore=<b>x").text, "niente testo libero nell'errore")
 
 # --- Registrazione senza servizio email (Jack sul PC): si entra subito
-r = c.post("/registrati", data={"email": "Mario.Rossi@Gmail.com", "password": "corta"})
+r = c.post("/registrati", data={"accetto": "1", "email": "Mario.Rossi@Gmail.com", "password": "corta"})
 ver(r.status_code == 400 and "almeno 8" in r.text and 'value="mario.rossi@gmail.com"' in r.text, "password corta")
-ver(c.post("/registrati", data={"email": "nonemail", "password": "lunga12345"}).status_code == 400, "email non valida")
-r = c.post("/registrati", data={"email": "Mario.Rossi@Gmail.com", "password": "segreta123"})
+ver(c.post("/registrati", data={"accetto": "1", "email": "nonemail", "password": "lunga12345"}).status_code == 400, "email non valida")
+r = c.post("/registrati", data={"accetto": "1", "email": "Mario.Rossi@Gmail.com", "password": "segreta123"})
 ver(r.status_code == 303 and r.headers["location"] == "/chat", "senza servizio email si entra subito")
 u = users.trova_da_email("mario.rossi@gmail.com"); ver(u and u["username"] == "mario.rossi" and users.email_confermata(u), "account confermato")
 c.cookies.clear()
-r = c.post("/registrati", data={"email": "mario.rossi@gmail.com", "password": "altra12345"}); ver(r.status_code == 409, "email gia usata")
+r = c.post("/registrati", data={"accetto": "1", "email": "mario.rossi@gmail.com", "password": "altra12345"}); ver(r.status_code == 409, "email gia usata")
 ver(c.post("/login", data={"username": "MARIO.ROSSI@gmail.com", "password": "segreta123"}).status_code == 303, "login con email"); c.cookies.clear()
 ver(c.post("/login", data={"username": "mario.rossi", "password": "segreta123"}).status_code == 303, "login con nome vecchio"); c.cookies.clear()
 r = c.post("/login", data={"username": "mario.rossi@gmail.com", "password": "sbagliata1"})
@@ -62,7 +62,7 @@ async def finto_reset(dest, link):
 email_sender.servizio_configurato = lambda: "brevo"
 email_sender.invia_email_conferma = finta_conferma
 email_sender.invia_email_reset = finto_reset
-r = c.post("/registrati", data={"email": "anna@esempio.it", "password": "anna-12345"})
+r = c.post("/registrati", data={"accetto": "1", "email": "anna@esempio.it", "password": "anna-12345"})
 ver(r.status_code == 200 and 'data-modo="inviata"' in r.text and "anna@esempio.it" in r.text and "jack_session" not in r.headers.get("set-cookie", ""),
     "registrazione: controlla la tua email")
 ver(len(inviate) == 1 and inviate[0][0] == "anna@esempio.it" and "/conferma/" in inviate[0][1], "link mandato")
@@ -87,9 +87,9 @@ c.cookies.clear()
 ver(c.post("/login", data={"username": "anna@esempio.it", "password": "anna-12345"}).status_code == 303, "dopo la conferma si entra")
 c.cookies.clear()
 # Registrazione rimasta a meta' con la stessa email: si ricomincia
-c.post("/registrati", data={"email": "bruno@esempio.it", "password": "bruno-12345"})
+c.post("/registrati", data={"accetto": "1", "email": "bruno@esempio.it", "password": "bruno-12345"})
 main._ULTIMO_INVIO.clear()
-r = c.post("/registrati", data={"email": "bruno@esempio.it", "password": "nuova-12345"})
+r = c.post("/registrati", data={"accetto": "1", "email": "bruno@esempio.it", "password": "nuova-12345"})
 ver(r.status_code == 200 and 'data-modo="inviata"' in r.text and users.verifica_password(users.trova_da_email("bruno@esempio.it")["username"], "nuova-12345"),
     "registrazione a meta': si ricomincia")
 
@@ -149,7 +149,7 @@ ver(r.headers["location"] == "/chat" and m and m["username"] == "mario.rossi" an
     "google si collega all'account confermato, password intatta")
 c.cookies.clear()
 # Email di un account mai confermato: si collega e la password (scelta da chissa' chi) sparisce
-c.post("/registrati", data={"email": "carla@esempio.it", "password": "intruso-123"})
+c.post("/registrati", data={"accetto": "1", "email": "carla@esempio.it", "password": "intruso-123"})
 identita.update(sub="sub-carla", email="carla@esempio.it")
 r = c.get("/auth/google/callback", params={"code": "x", "state": stato_da(c.get("/auth/google"))})
 cu = users.trova_da_email("carla@esempio.it")

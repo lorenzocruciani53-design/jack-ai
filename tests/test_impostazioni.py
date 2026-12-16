@@ -26,7 +26,7 @@ def cliente():
 
 # --- Nuovo account: parte la configurazione guidata
 c = cliente()
-r = c.post("/registrati", data={"email": "anna@prova.it", "password": "segreta123"})
+r = c.post("/registrati", data={"accetto": "1", "email": "anna@prova.it", "password": "segreta123"})
 ver(r.status_code == 303, "registrazione")
 w = c.get("/api/whoami").json()
 ver(w["da_configurare"] is True and w["piano"] == "gratis" and w["ha_password"] and not w["google"], "whoami del nuovo account")
@@ -77,7 +77,7 @@ accesso_esterno.identita = finta_identita
 stato = lambda r: parse_qs(urlparse(r.headers["location"]).query)["state"][0]
 
 c = cliente()
-c.post("/registrati", data={"email": "luca@prova.it", "password": "segreta123"})
+c.post("/registrati", data={"accetto": "1", "email": "luca@prova.it", "password": "segreta123"})
 r = c.get("/auth/google/callback", params={"code": "x", "state": stato(c.get("/auth/google?collega=1"))})
 ver(r.headers["location"] == "/chat?account=google-collegato", "Google collegato dalle impostazioni")
 ver(c.get("/api/whoami").json()["google"] and users.trova_da_accesso("google", "g-1")["username"] == "luca", "collegato all'account giusto")
@@ -85,7 +85,7 @@ ver(users.ottieni_utente("luca")["email"] == "luca@prova.it", "l'email dell'acco
 
 # un altro account non puo' prendersi lo stesso Google
 d = cliente()
-d.post("/registrati", data={"email": "eva@prova.it", "password": "segreta123"})
+d.post("/registrati", data={"accetto": "1", "email": "eva@prova.it", "password": "segreta123"})
 r = d.get("/auth/google/callback", params={"code": "x", "state": stato(d.get("/auth/google?collega=1"))})
 ver(r.headers["location"] == "/chat?account=gia-collegato", "Google gia' usato da un altro")
 

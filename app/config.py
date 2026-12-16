@@ -26,6 +26,8 @@ SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
 # Email a cui scrivono gli utenti dalla sezione Assistenza (vuota = la sezione lo dice).
 SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")
+# Chi gestisce Jack: nome e cognome mostrati in informativa privacy e termini (/privacy, /termini).
+TITOLARE_NOME = os.environ.get("TITOLARE_NOME", "")
 
 # Accesso con Google (console.cloud.google.com -> Credenziali -> ID client OAuth, "Applicazione web").
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "privacy-e-termini", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
+      titolo: "Privacy e termini", testo: "In Assistenza trovi l'informativa privacy e i termini di servizio: quali dati usa Jack, a chi li manda e i tuoi diritti." },
     { id: "rifiniture-gemini", dove: "#form-invio", titolo: "Rifinito insieme a Gemini",
       testo: "Un secondo parere di Google sull'interfaccia: anteprima di Jack Code come un foglio staccato, casella più morbida, pulsanti più comodi da toccare sul telefono e che rispondono al tocco." },
     { id: "jack-code-torna", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,

@@ -215,3 +215,12 @@ body.pagina-accesso {
   .a-modulo input { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .a-scheda { animation: none; } }
+
+/* Consenso e documenti legali */
+.a-accetto { display: flex; align-items: flex-start; gap: 10px; font-size: 0.86em; line-height: 1.45; color: var(--a-muto); cursor: pointer; }
+.a-accetto input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--a-testo); cursor: pointer; }
+.a-accetto a, .a-legale a, .a-piede-legale a { color: var(--a-testo); }
+.a-legale { margin: -4px 0 0; font-size: 0.78em; line-height: 1.45; color: var(--a-muto); text-align: center; }
+.a-piede-legale { display: flex; justify-content: center; gap: 8px; margin-top: 28px; font-size: 0.8em; color: var(--a-muto); }
+.a-piede-legale a { color: var(--a-muto); text-decoration: none; }
+.a-piede-legale a:hover { color: var(--a-testo); text-decoration: underline; }

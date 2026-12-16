@@ -1411,3 +1411,5 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
   .btn-azione-msg.solo-icona { width: 40px; height: 40px; }
   .icona-azione { width: 40px; height: 40px; }
 }
+.piede-condiviso { margin: 32px 0 24px; text-align: center; font-size: 0.82em; }
+.piede-condiviso a { color: inherit; }

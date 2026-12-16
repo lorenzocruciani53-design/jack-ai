@@ -1108,6 +1108,9 @@
       ui.gruppo("Domande frequenti", DOMANDE.map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))),
       ui.gruppo("Serve altro?", [contatto,
         ui.tocca("Le ultime novità", "Rivedi il giro delle cose nuove.", () => { chiudi(); setTimeout(() => window.rivediNovita?.(), 250); })]),
+      ui.gruppo("Documenti", [
+        ui.tocca("Informativa privacy", "Quali dati usa Jack, a chi li manda e i tuoi diritti.", () => window.open("/privacy", "_blank", "noopener")),
+        ui.tocca("Termini di servizio", "Le regole per usare Jack.", () => window.open("/termini", "_blank", "noopener"))]),
       h("p", { class: "imp-versione" }, "Jack · versione beta"));
     caricaAccount().then((a) => {
       if (!viva()) return;

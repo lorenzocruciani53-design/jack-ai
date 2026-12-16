@@ -1,0 +1,88 @@
+<p>Ultimo aggiornamento: <strong>{{DATA}}</strong></p>
+<p>Questa informativa descrive le modalità con cui l'applicazione web <strong>Jack</strong> (disponibile all'indirizzo <a href="{{SITO}}">{{SITO}}</a>) raccoglie, utilizza, conserva e protegge i dati personali degli utenti, in conformità al Regolamento Generale sulla Protezione dei Dati dell'Unione Europea (GDPR, Regolamento UE 2016/679) e al Codice in materia di protezione dei dati personali (D.Lgs. 196/2003 e successive modifiche).</p>
+
+<h3>1. Titolare del trattamento</h3>
+<p>Il titolare del trattamento dei dati personali è una persona fisica privata senza partita IVA: <strong>{{TITOLARE}}</strong>. Per qualsiasi richiesta, informazione o esercizio dei propri diritti relativi alla privacy, è possibile scrivere all'indirizzo email dedicato: <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>.</p>
+
+<h3>2. Quali dati raccogliamo</h3>
+<p>Jack raccoglie esclusivamente le informazioni necessarie all'erogazione delle funzionalità dell'assistente AI:</p>
+<ul>
+    <li><strong>Dati di registrazione e autenticazione:</strong> indirizzo email e nome utente; password memorizzata esclusivamente sotto forma di hash crittografico non reversibile (tramite algoritmo bcrypt); identificativo univoco dell'account Google (se si sceglie di accedere tramite Google).</li>
+    <li><strong>Contenuti generati dall'utente:</strong> messaggi scambiati con l'assistente all'interno delle chat; allegati caricati per l'analisi (immagini, file PDF, documenti di testo, audio, video); immagini e video generati su richiesta dell'utente; promemoria impostati; file e codice creati all'interno dell'ambiente "Jack Code".</li>
+    <li><strong>Memoria a lungo termine:</strong> informazioni che l'utente chiede esplicitamente a Jack di ricordare, oppure che Jack propone di ricordare e salva solo se l'utente risponde di sì. Si vedono e si cancellano in <strong>Impostazioni &gt; Memoria</strong>.</li>
+    <li><strong>Preferenze di utilizzo e sicurezza opzionale:</strong> nome preferito per le conversazioni, tono di risposta scelto, personalizzazioni grafiche e colori dell'interfaccia, istruzioni personali (custom instructions); codice PIN opzionale per il blocco delle chat (memorizzato solo come hash crittografico); dati per la verifica in due passaggi facoltativa (codici di un'app di autenticazione); token di iscrizione per la ricezione di notifiche push via browser.</li>
+    <li><strong>Statistiche d'uso:</strong> conteggio dei messaggi scambiati nella giornata e stima del tempo di utilizzo, visibili direttamente all'utente nella propria area personale.</li>
+    <li><strong>Dati tecnici e di connessione:</strong> l'indirizzo IP dell'utente viene elaborato temporaneamente e unicamente nella memoria volatile del server (RAM) per contrastare attacchi informatici e limitare i tentativi ripetuti di accesso (rate limiting). L'indirizzo IP non viene mai salvato in modo permanente nel database.</li>
+</ul>
+
+<h3>3. Finalità del trattamento e basi giuridiche</h3>
+<p>I dati personali vengono trattati per le seguenti finalità:</p>
+<ul>
+    <li><strong>Fornitura del servizio e gestione dell'account:</strong> permettere l'accesso a Jack, l'elaborazione dei messaggi, la generazione di risposte, l'analisi degli allegati, la gestione dei progetti Jack Code e l'esecuzione delle funzionalità richieste. <em>Base giuridica: esecuzione di un contratto o di misure precontrattuali di cui l'interessato è parte (art. 6, par. 1, lett. b, GDPR).</em></li>
+    <li><strong>Sicurezza, prevenzione di abusi e protezione dell'infrastruttura:</strong> prevenire tentativi di violazione, accessi non autorizzati e bloccare comportamenti malevoli o flooding tramite controlli temporanei dell'IP. <em>Base giuridica: legittimo interesse del titolare a garantire la sicurezza informatica del servizio (art. 6, par. 1, lett. f, GDPR).</em></li>
+    <li><strong>Adempimento di obblighi di legge:</strong> rispettare eventuali richieste vincolanti delle autorità competenti. <em>Base giuridica: obbligo legale al quale è soggetto il titolare (art. 6, par. 1, lett. c, GDPR).</em></li>
+</ul>
+<p>Jack <strong>non</strong> effettua profilazione commerciale, non vende dati personali a terzi e non inserisce annunci pubblicitari all'interno dell'applicazione.</p>
+
+<h3>4. Intelligenza Artificiale e avviso fondamentale sulla riservatezza</h3>
+<p>Per elaborare le richieste e formulare le risposte, i testi dei messaggi e gli eventuali allegati inviati in chat vengono trasmessi a fornitori terzi specializzati in modelli linguistici e generativi, tra cui:</p>
+<ul>
+    <li><strong>Fornitori di modelli AI:</strong> OpenRouter (che instrada le richieste verso molteplici modelli, inclusi modelli aperti e gratuiti), Groq, NVIDIA NIM, Google AI Studio (Gemini), Cloudflare Workers AI e, in via facoltativa, Anthropic (Claude).</li>
+    <li><strong>Generazione multimediale:</strong> Pollinations (per la creazione di immagini e video a partire dalle descrizioni testuali fornite).</li>
+    <li><strong>Voce:</strong> l'audio dettato o allegato viene trascritto in testo tramite Groq.</li>
+</ul>
+<p><strong>AVVISO FONDAMENTALE SULLA PRIVACY:</strong> Alcuni dei servizi di intelligenza artificiale impiegati possono operare su livelli gratuiti (ad esempio il livello gratuito di Google AI Studio o specifici modelli ad accesso libero su OpenRouter). In base alle condizioni d'uso di tali fornitori terzi, le richieste e i contenuti elaborati tramite livelli gratuiti potrebbero essere conservati o utilizzati dai rispettivi provider per il training e il perfezionamento dei propri modelli di intelligenza artificiale. Si raccomanda pertanto vivamente all'utente di <strong>non inserire nelle conversazioni e negli allegati dati personali sensibili</strong> (dati sanitari, biometrici, convinzioni religiose o politiche), segreti commerciali o aziendali, credenziali di accesso, password o informazioni riservate.</p>
+
+<h3>5. Altri fornitori di servizi e terze parti</h3>
+<p>I dati necessari al funzionamento tecnico dell'applicazione possono transitare attraverso o essere ospitati presso i seguenti soggetti esterni:</p>
+<ul>
+    <li><strong>Hosting dell'applicazione:</strong> Render Services, Inc. (infrastruttura server, USA).</li>
+    <li><strong>Database:</strong> Supabase Inc. (archiviazione sicura dei dati degli account e delle chat).</li>
+    <li><strong>Email transazionali:</strong> Resend o Brevo (utilizzati esclusivamente per l'invio di messaggi tecnici di servizio: conferme email, codici di sicurezza e recupero password).</li>
+    <li><strong>Ricerche web e informazioni in tempo reale:</strong> metamotori di ricerca sul web (DuckDuckGo, Bing e consultazione delle relative pagine esterne); Open-Meteo per le previsioni meteorologiche; Yahoo Finance, CoinGecko e Frankfurter per quotazioni e tassi di cambio. Questi servizi ricevono unicamente la stringa o il simbolo relativo alla ricerca effettuata (es. nome città o ticker finanziario).</li>
+    <li><strong>Notifiche push:</strong> circuiti di notifica nativi gestiti dai fornitori del browser dell'utente (Google, Apple, Mozilla).</li>
+    <li><strong>Accesso federato:</strong> Google LLC, limitatamente alla verifica dell'identità se l'utente sceglie la registrazione o l'accesso tramite account Google.</li>
+    <li><strong>Jack Code:</strong> i file di codice scritti all'interno dei progetti vengono memorizzati nell'account dell'utente, ma l'esecuzione del codice avviene <strong>esclusivamente all'interno del browser locale dell'utente</strong>. Il codice non viene eseguito sui server di Jack.</li>
+</ul>
+
+<h3>6. Trasferimento dei dati al di fuori dell'Unione Europea</h3>
+<p>Alcuni dei fornitori menzionati (in particolare Render, Supabase, Google, Anthropic e altri partner tecnologici) hanno sede o infrastrutture situate negli Stati Uniti d'America o in altri paesi al di fuori dello Spazio Economico Europeo (SEE). Il trasferimento dei dati verso tali paesi avviene sulla base delle decisioni di adeguatezza della Commissione Europea (tra cui il Data Privacy Framework UE-USA, ove applicabile) o mediante l'adozione di Clausole Contrattuali Standard (Standard Contractual Clauses - SCC) approvate dalla Commissione Europea per garantire un livello di protezione equivalente a quello comunitario.</p>
+
+<h3>7. Cookie e tecnologie di memorizzazione locale</h3>
+<p>Jack rispetta rigorosamente la privacy dei propri utenti e non fa uso di strumenti di tracciamento invasivi:</p>
+<ul>
+    <li><strong>Cookie tecnici di sessione:</strong> un unico cookie HTTP-only (durata fino a 1 anno, rinnovato periodicamente) indispensabile per mantenere autenticata la sessione dell'utente in sicurezza.</li>
+    <li><strong>Cookie tecnici temporanei:</strong> utilizzati unicamente per completare le operazioni di verifica tramite codice e per mantenere temporaneamente lo stato di sblocco delle chat protette da PIN.</li>
+    <li><strong>Memoria locale del dispositivo (localStorage):</strong> utilizzata nel browser dell'utente per memorizzare preferenze di interfaccia grafica (es. tema scuro/chiaro, dimensioni) e salvare una copia locale temporanea (cache) delle chat per rendere più rapido il caricamento.</li>
+    <li><strong>Nessun cookie di profilazione o analitica:</strong> su Jack non sono presenti cookie pubblicitari, né strumenti di profilazione o librerie di web analytics fornite da terzi.</li>
+</ul>
+
+<h3>8. Conservazione dei dati e cancellazione</h3>
+<p>I dati personali vengono conservati per tutto il tempo in cui l'account dell'utente rimane attivo. L'utente ha in ogni momento il pieno controllo sui propri dati e può provvedere in autonomia a:</p>
+<ul>
+    <li>Cancellare singole conversazioni dalla cronologia.</li>
+    <li>Visualizzare e cancellare i singoli elementi memorizzati nella memoria a lungo termine di Jack.</li>
+    <li>Rimuovere i file associati ai progetti Jack Code.</li>
+    <li><strong>Eliminare definitivamente l'intero account:</strong> l'operazione è accessibile direttamente dall'applicazione recandosi su <strong>Impostazioni &gt; Account &gt; Elimina l'account</strong>. L'eliminazione dell'account comporta la cancellazione immediata e definitiva di tutte le chat, della memoria, dei promemoria, dei file e delle credenziali salvate nel database di Jack.</li>
+</ul>
+
+<h3>9. Diritti dell'utente e come esercitarli</h3>
+<p>Ai sensi degli articoli 15-22 del GDPR, l'utente ha il diritto di:</p>
+<ul>
+    <li>Ottenere la conferma dell'esistenza di dati personali che lo riguardano e richiederne l'accesso (art. 15).</li>
+    <li>Chiedere la rettifica dei dati inesatti o l'integrazione di quelli incompleti (art. 16).</li>
+    <li>Chiedere la cancellazione definitiva dei propri dati (diritto all'oblio, art. 17).</li>
+    <li>Chiedere la limitazione del trattamento o opporsi allo stesso per motivi legittimi (artt. 18 e 21).</li>
+    <li><strong>Portabilità dei dati (art. 20):</strong> l'utente può scaricare autonomamente una copia completa di tutti i propri dati in formato strutturato e leggibile da dispositivo automatico (JSON). La funzione è disponibile direttamente nell'app da <strong>Impostazioni &gt; Privacy e sicurezza &gt; «Scarica i miei dati»</strong>.</li>
+</ul>
+<p>Per esercitare i propri diritti o richiedere chiarimenti, è possibile contattare in qualsiasi momento il titolare all'indirizzo email <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>.</p>
+<p>Qualora ritenga che il trattamento violi le normative vigenti, l'utente ha inoltre il diritto di proporre reclamo all'autorità di controllo competente dello Stato membro dell'UE in cui risiede. In Italia, l'autorità preposta è il <strong>Garante per la protezione dei dati personali</strong> (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener noreferrer">www.garanteprivacy.it</a>).</p>
+
+<h3>10. Minori di 14 anni</h3>
+<p>In conformità all'art. 2-quinquies del Codice Privacy italiano, i servizi di Jack sono riservati a persone che abbiano compiuto almeno <strong>14 anni di età</strong>. L'iscrizione e l'utilizzo dell'applicazione non sono consentiti ai minori di 14 anni. Qualora dovesse emergere che un account appartiene a un utente di età inferiore, l'account e tutti i dati a esso associati verranno cancellati tempestivamente.</p>
+
+<h3>11. Sicurezza dei dati</h3>
+<p>Jack adotta misure tecniche e organizzative proporzionate per tutelare i dati contro perdite, furti e accessi non autorizzati. Tra queste figurano l'hashing irreversibile delle password e dei PIN tramite bcrypt, il supporto per l'autenticazione a due fattori (2FA), comunicazioni cifrate tramite protocollo HTTPS, e il mancato salvataggio degli indirizzi IP all'interno del database persistente.</p>
+
+<h3>12. Modifiche a questa informativa</h3>
+<p>Il titolare si riserva il diritto di apportare modifiche alla presente informativa sulla privacy per adeguarla all'evoluzione normativa o a nuove funzionalità dell'applicazione. La data dell'ultima revisione in testa al testo rifletterà sempre la versione in vigore. Se le modifiche sono importanti, lo segnaleremo dentro l'app.</p>

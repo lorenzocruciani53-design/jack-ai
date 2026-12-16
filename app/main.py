@@ -327,8 +327,46 @@ def _firma_attesa():
 
 
 def _segna_da_configurare(username: str) -> None:
-    """Account appena nato: alla prima apertura parte la configurazione guidata."""
-    preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_da_configurare", True))
+    """Account appena nato: alla prima apertura parte la configurazione guidata. Si segna anche
+    quando ha accettato termini e informativa (alla registrazione), con la versione dei testi."""
+    def segna(d: dict) -> None:
+        d["_da_configurare"] = True
+        d["_termini_accettati"] = {"quando": datetime.now(timezone.utc).isoformat(), "versione": VERSIONE_LEGALE}
+    preferenze.aggiorna_interni(username, segna)
+
+
+# --- Informativa privacy e termini di servizio --------------------------------------
+
+VERSIONE_LEGALE = "2026-12-16"
+_DATA_LEGALE = "16 dicembre 2026"
+_PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio"}
+
+
+def _pagina_legale(nome: str) -> HTMLResponse:
+    corpo = (STATIC / "legale" / f"{nome}.html").read_text(encoding="utf-8")
+    titolare = html.escape(config.TITOLARE_NOME or "il gestore di Jack")
+    email = html.escape(config.SUPPORTO_EMAIL or "")
+    if email:
+        corpo = corpo.replace("{{EMAIL}}", email)
+    else:  # senza un indirizzo configurato non si mostra un link vuoto
+        corpo = re.sub(r'<a href="mailto:\{\{EMAIL\}\}">\{\{EMAIL\}\}</a>', "i contatti indicati in Impostazioni &gt; Assistenza", corpo)
+    corpo = (corpo.replace("{{TITOLARE}}", titolare).replace("{{DATA}}", _DATA_LEGALE)
+             .replace("{{SITO}}", html.escape(config.SITE_URL)))
+    pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
+    pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
+              .replace("{{ATTUALE_PRIVACY}}", 'aria-current="page"' if nome == "privacy" else "")
+              .replace("{{ATTUALE_TERMINI}}", 'aria-current="page"' if nome == "termini" else ""))
+    return HTMLResponse(pagina, headers={"Cache-Control": "public, max-age=600"})
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def pagina_privacy():
+    return _pagina_legale("privacy")
+
+
+@app.get("/termini", response_class=HTMLResponse)
+def pagina_termini():
+    return _pagina_legale("termini")
 
 
 async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:
@@ -395,8 +433,11 @@ async def login_submit(request: Request, username: str = Form(...), password: st
 
 
 @app.post("/registrati")
-async def registrati(request: Request, email: str = Form(...), password: str = Form(...)):
+async def registrati(request: Request, email: str = Form(...), password: str = Form(...), accetto: str = Form("")):
     email = email.strip().lower()
+    if not accetto:
+        return _pagina_accesso("registrati", "Per creare l'account devi avere almeno 14 anni e accettare termini e "
+                                             "informativa privacy.", email, stato=400)
     ip = _indirizzo_client(request)
     adesso = time.time()
     recenti = [t for t in _REGISTRAZIONI.get(ip, []) if adesso - t < 3600]
