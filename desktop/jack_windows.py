@@ -33,6 +33,8 @@ CARICAMENTO = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
   <ellipse cx="50" cy="50" rx="41" ry="14.5" transform="rotate(32 50 50)"/>
   <ellipse cx="50" cy="50" rx="41" ry="14.5" transform="rotate(-32 50 50)"/>
   <circle cx="50" cy="50" r="10.5" fill="currentColor" stroke="none"/>
+  <circle cx="84.8" cy="28.3" r="10.5" fill="#1b1b1b" stroke="none"/>
+  <circle cx="84.8" cy="28.3" r="6.8" fill="currentColor" stroke="none"/>
 </svg>
 <p>__TESTO__</p>
 </body></html>"""

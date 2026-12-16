@@ -35,11 +35,12 @@ def arrotonda(img: Image.Image, lato: int, raggio: float = 0.245) -> Image.Image
 
 
 def versioni(quadro: Image.Image):
-    """(a tutta pagina senza cornice, per le misure minuscole: solo l'atomo, piu' deciso)."""
+    """(a tutta pagina; medio per il logo dentro l'app; piccolo per le misure minuscole, dove
+    l'atomo deve riempire di piu' il riquadro per leggersi)."""
     pieno = quadro
-    piccolo = quadro.crop((120, 120, 904, 904))  # nelle misure minuscole l'atomo riempie di piu'
-
-    return pieno, piccolo
+    medio = quadro.crop((72, 72, 952, 952))
+    piccolo = quadro.crop((120, 120, 904, 904))
+    return pieno, medio, piccolo
 
 
 def ico(quadro: Image.Image, piccolo: Image.Image, percorso: Path) -> None:
@@ -64,10 +65,10 @@ def main() -> None:
     elenco = []
     for ident, nome, sorgente in sorgenti:
         quadro = Image.open(sorgente).convert("RGB").resize((1024, 1024), Image.LANCZOS)
-        pieno, piccolo = versioni(quadro)
+        pieno, medio, piccolo = versioni(quadro)
         for lato in (192, 512, 180):
             pieno.resize((lato, lato), Image.LANCZOS).save(DEST / f"{ident}-{lato}.png", optimize=True)
-        arrotonda(quadro, 64).save(DEST / f"{ident}-64.png", optimize=True)
+        arrotonda(piccolo, 64).save(DEST / f"{ident}-64.png", optimize=True)
         arrotonda(quadro, 256).save(DEST / f"{ident}.webp", quality=90)
         ico(quadro, piccolo, DEST / f"{ident}.ico")
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
@@ -78,8 +79,8 @@ def main() -> None:
             for lato in (192, 512):
                 pieno.resize((lato, lato), Image.LANCZOS).save(ICONE / f"jack-{lato}.png", optimize=True)
             pieno.resize((180, 180), Image.LANCZOS).save(ICONE / "jack-apple-180.png", optimize=True)
-            arrotonda(quadro, 64).save(ICONE / "jack-favicon.png", optimize=True)
-            arrotonda(quadro, 320).save(ICONE / "jack-logo.webp", quality=92)
+            arrotonda(piccolo, 64).save(ICONE / "jack-favicon.png", optimize=True)
+            arrotonda(medio, 320).save(ICONE / "jack-logo.webp", quality=92)
             ico(quadro, piccolo, ICONE / "jack.ico")
     (RADICE / "static" / "icone-app.js").write_text(
         "// Generato da scripts/crea_icone_app.py: non modificare a mano.\n"

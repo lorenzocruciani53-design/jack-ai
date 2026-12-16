@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "logo-orbita", dove: ".logo-jack-piccolo", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Logo nuovo", testo: "Jack ha un logo nuovo: l'atomo ridotto all'essenziale, con due orbite e un elettrone. Lo trovi qui, sull'icona dell'app e nella scheda del browser." },
     { id: "scarica-app", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Jack come app", testo: "Dal menu del tuo account, «Scarica l'app»: per Windows c'è un programma vero, per Android l'app da installare, e per iPhone, iPad e Mac i passi per averlo come app. La pagina capisce da sola che dispositivo usi." },
     { id: "azioni-messaggi", dove: "#messaggi",

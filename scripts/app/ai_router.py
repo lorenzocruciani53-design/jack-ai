@@ -660,6 +660,9 @@ italiana passa da sola a quella internazionale. Nella conversazione a voce si ve
 frase che Jack sta dicendo. In Impostazioni > Voce: «Interrompimi parlando» (meglio con le cuffie) e «Ehi Jack»
 (solo sul computer, anche nell'app per il PC; chiede il permesso del microfono e dice se e' «In ascolto»).
 
+LOGO (16/12): logo nuovo «Orbita», l'atomo ridotto all'essenziale (due orbite incrociate, il nucleo e un
+elettrone), bianco su nero, su app, scheda del browser, icone di Android e Windows. Sostituisce l'atomo a tre orbite.
+
 APP DA SCARICARE (16/12): pagina pubblica /scarica (menu dell'account > «Scarica l'app», o in fondo alla pagina
 di accesso). Riconosce il dispositivo: Windows = programma Jack.exe (se Windows avvisa «PC protetto»: Ulteriori
 informazioni > Esegui comunque), Android = file APK (consentire «installa app sconosciute») oppure Chrome > menu >

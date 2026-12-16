@@ -1,24 +1,27 @@
-"""L'icona di Jack: sfondo nero e atomo bianco. La usa crea_icone_app.py."""
+"""L'icona di Jack: sfondo nero e il logo «Orbita» bianco. La usa crea_icone_app.py."""
 from __future__ import annotations
 
 C = 512
 
 
 def atomo() -> str:
-    """Atomo di Bohr: tre orbite sottili inclinate, ognuna col suo elettrone, e il nucleo.
-    Inclinato e con gli elettroni, per non confondersi col simbolo di React (tre ellissi spesse in piano)."""
-    import math
-    rx, ry, w = 330, 104, 16
-    parti = []
-    for ang, t in ((20, 25), (80, 200), (140, 300)):
-        parti.append(f'<ellipse cx="{C}" cy="{C}" rx="{rx}" ry="{ry}" transform="rotate({ang} {C} {C})" fill="none" stroke="#fff" stroke-width="{w}" stroke-opacity=".92"/>')
-        a, r = math.radians(t), math.radians(ang)
-        x, y = rx * math.cos(a), ry * math.sin(a)
-        ex, ey = C + x * math.cos(r) - y * math.sin(r), C + x * math.sin(r) + y * math.cos(r)
-        parti.append(f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="34" fill="#000"/><circle cx="{ex:.1f}" cy="{ey:.1f}" r="24" fill="#fff"/>')
-    nucleo = (f'<circle cx="{C}" cy="{C}" r="78" fill="#000"/><circle cx="{C}" cy="{C}" r="64" fill="#fff"/>')
+    """Logo «Orbita» (scelto il 16/12/2026): l'atomo ridotto all'essenziale. Due orbite incrociate,
+    il nucleo e un solo elettrone in alto a destra, staccato dall'orbita da un anello nero.
+    Disegnato su 100x100 e allargato al 64% del quadro, cosi' resta nella zona sicura delle
+    icone tonde di Android e si legge anche a 16 pixel."""
+    lato = 0.64 * 1024
+    scala = lato / 100
+    spost = (1024 - lato) / 2
+    segno = (
+        '<ellipse cx="50" cy="50" rx="41" ry="14.5" fill="none" stroke="#fff" stroke-width="6" transform="rotate(32 50 50)"/>'
+        '<ellipse cx="50" cy="50" rx="41" ry="14.5" fill="none" stroke="#fff" stroke-width="6" transform="rotate(-32 50 50)"/>'
+        '<circle cx="50" cy="50" r="10.5" fill="#fff"/>'
+        '<circle cx="84.8" cy="28.3" r="10.5" fill="#000"/>'
+        '<circle cx="84.8" cy="28.3" r="6.8" fill="#fff"/>'
+    )
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
-            f'<rect width="1024" height="1024" fill="#000"/>{"".join(parti)}{nucleo}</svg>')
+            f'<rect width="1024" height="1024" fill="#000"/>'
+            f'<g transform="translate({spost:.1f} {spost:.1f}) scale({scala:.3f})">{segno}</g></svg>')
 
 
 def rendi(percorso_png) -> None:
