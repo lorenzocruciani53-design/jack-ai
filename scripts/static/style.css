@@ -2443,7 +2443,7 @@ html[data-tema="aurora"] {
   --ombra: var(--au-ombra, 0 10px 34px rgba(0, 0, 0, 0.35));
 }
 html[data-tema="aurora"] body::before, html[data-tema="aurora"] body::after {
-  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none; opacity: var(--au-forza, 1);
+  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none; opacity: var(--au-forza, 1); will-change: transform;
 }
 html[data-tema="aurora"] body::before {
   background:
@@ -2906,60 +2906,16 @@ form.in-dettatura { display: none !important; }
 @keyframes a-barra { from { transform: scaleY(0.45); } to { transform: scaleY(1.25); } }
 @keyframes a-scorri { to { stroke-dashoffset: -100; } }
 
-/* Sigla d'apertura: il cielo dell'ora, il logo che arriva con un'onda di luce, un elettrone che gli gira
-   intorno, il nome che si scrive e brilla, poi un'apertura a cerchio sull'app. */
-@property --foro { syntax: "<length-percentage>"; inherits: false; initial-value: 0%; }
-#apertura { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer;
-  --cielo: radial-gradient(120% 80% at 50% 108%, #7a3f4f 0%, #2b1d4a 38%, #0b0c18 72%); background: var(--cielo);
-  -webkit-mask: radial-gradient(circle at 50% 46%, transparent var(--foro), #000 calc(var(--foro) + 1px)); mask: radial-gradient(circle at 50% 46%, transparent var(--foro), #000 calc(var(--foro) + 1px));
-  animation: apertura-iride 0.8s cubic-bezier(.65,0,.3,1) 2.75s forwards; }
-#apertura[data-ora="alba"] { --cielo: radial-gradient(110% 70% at 30% 110%, #ffa47c 0%, #c0607a 30%, #4a3470 58%, #161a3e 85%); }
-#apertura[data-ora="giorno"] { --cielo: radial-gradient(90% 60% at 80% -5%, #ffe6a8 0%, rgba(255,230,168,0) 45%), linear-gradient(180deg, #2f62b0 0%, #1d3d78 55%, #0f1f45 100%); }
-#apertura[data-ora="tramonto"] { --cielo: radial-gradient(120% 75% at 50% 112%, #ff8a4c 0%, #c2456a 28%, #4e2463 55%, #120e2e 85%); }
-#apertura[data-ora="notte"] { --cielo: radial-gradient(120% 80% at 50% 110%, #3a2a6a 0%, #151735 45%, #05060f 80%); }
-#apertura.salta { animation: apertura-salta 0.35s ease forwards; }
-.apertura-nastri { position: absolute; inset: -20%; filter: blur(42px); opacity: 0.55; animation: apertura-comparsa 1.2s ease both; }
-.apertura-nastri i { position: absolute; left: 10%; width: 80%; height: 22%; border-radius: 50%; background: linear-gradient(90deg, transparent, #48ffc0, #7d6bff, transparent); transform: rotate(-12deg); animation: apertura-nastro 6s ease-in-out infinite alternate; }
-.apertura-nastri i:nth-child(1) { top: 18%; }
-.apertura-nastri i:nth-child(2) { top: 30%; background: linear-gradient(90deg, transparent, #b46bff, #ff6bc8, transparent); animation-duration: 7.5s; animation-delay: -2s; opacity: 0.8; }
-.apertura-nastri i:nth-child(3) { top: 64%; background: linear-gradient(90deg, transparent, #ffb36b, #ff6b8a, transparent); animation-duration: 8s; animation-delay: -4s; opacity: 0.5; }
-#apertura[data-ora="giorno"] .apertura-nastri { opacity: 0.25; }
-.apertura-stelle { position: absolute; top: 0; left: 0; width: 1px; height: 1px; border-radius: 50%; box-shadow: 37vw 74vh 0 0.6px rgba(255,255,255,0.47), 74vw 35vh 0 0.6px rgba(255,255,255,0.59), 11vw 96vh 0 1.2px rgba(255,255,255,0.71), 48vw 57vh 0 0.6px rgba(255,255,255,0.83), 85vw 18vh 0 0.6px rgba(255,255,255,0.35), 22vw 79vh 0 1.2px rgba(255,255,255,0.47), 59vw 40vh 0 0.6px rgba(255,255,255,0.59), 96vw 1vh 0 0.6px rgba(255,255,255,0.71), 33vw 62vh 0 1.2px rgba(255,255,255,0.83), 70vw 23vh 0 0.6px rgba(255,255,255,0.35), 7vw 84vh 0 0.6px rgba(255,255,255,0.47), 44vw 45vh 0 1.2px rgba(255,255,255,0.59), 81vw 6vh 0 0.6px rgba(255,255,255,0.71), 18vw 67vh 0 0.6px rgba(255,255,255,0.83), 55vw 28vh 0 1.2px rgba(255,255,255,0.35), 92vw 89vh 0 0.6px rgba(255,255,255,0.47), 29vw 50vh 0 0.6px rgba(255,255,255,0.59), 66vw 11vh 0 1.2px rgba(255,255,255,0.71), 3vw 72vh 0 0.6px rgba(255,255,255,0.83), 40vw 33vh 0 0.6px rgba(255,255,255,0.35), 77vw 94vh 0 1.2px rgba(255,255,255,0.47), 14vw 55vh 0 0.6px rgba(255,255,255,0.59), 51vw 16vh 0 0.6px rgba(255,255,255,0.71), 88vw 77vh 0 1.2px rgba(255,255,255,0.83), 25vw 38vh 0 0.6px rgba(255,255,255,0.35), 62vw 99vh 0 0.6px rgba(255,255,255,0.47), 99vw 60vh 0 1.2px rgba(255,255,255,0.59), 36vw 21vh 0 0.6px rgba(255,255,255,0.71), 73vw 82vh 0 0.6px rgba(255,255,255,0.83), 10vw 43vh 0 1.2px rgba(255,255,255,0.35), 47vw 4vh 0 0.6px rgba(255,255,255,0.47), 84vw 65vh 0 0.6px rgba(255,255,255,0.59), 21vw 26vh 0 1.2px rgba(255,255,255,0.71), 58vw 87vh 0 0.6px rgba(255,255,255,0.83), 95vw 48vh 0 0.6px rgba(255,255,255,0.35), 32vw 9vh 0 1.2px rgba(255,255,255,0.47), 69vw 70vh 0 0.6px rgba(255,255,255,0.59), 6vw 31vh 0 0.6px rgba(255,255,255,0.71), 43vw 92vh 0 1.2px rgba(255,255,255,0.83), 80vw 53vh 0 0.6px rgba(255,255,255,0.35), 17vw 14vh 0 0.6px rgba(255,255,255,0.47), 54vw 75vh 0 1.2px rgba(255,255,255,0.59), 91vw 36vh 0 0.6px rgba(255,255,255,0.71), 28vw 97vh 0 0.6px rgba(255,255,255,0.83), 65vw 58vh 0 1.2px rgba(255,255,255,0.35); animation: apertura-comparsa 1.6s ease-out both, apertura-scintilla 2.2s ease-in-out 1.6s infinite alternate; }
-#apertura[data-ora="giorno"] .apertura-stelle { display: none; }
-.apertura-cometa { position: absolute; top: 14%; right: 8%; width: 150px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff, transparent); transform: rotate(-28deg); opacity: 0; animation: apertura-cometa 1.1s ease-out 1.25s forwards; }
-#apertura[data-ora="giorno"] .apertura-cometa { display: none; }
-.apertura-centro { position: relative; display: grid; place-items: center; }
-.apertura-logo { position: relative; width: min(180px, 44vw); aspect-ratio: 1; border-radius: 24.5%; animation: apertura-logo 0.95s cubic-bezier(.2,.9,.25,1.2) both; }
-.apertura-logo img { display: block; width: 100%; height: 100%; border-radius: 24.5%; box-shadow: 0 0 70px rgba(255, 160, 110, 0.5), 0 24px 60px rgba(0, 0, 0, 0.55); animation: apertura-respiro 2.4s ease-in-out 1s infinite alternate; }
-.apertura-logo span { position: absolute; inset: 0; overflow: hidden; border-radius: 24.5%; }
-.apertura-logo span::after { content: ""; position: absolute; top: -20%; bottom: -20%; width: 45%; left: -70%; transform: skewX(-18deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent); animation: apertura-lampo 0.8s ease 0.9s forwards; }
-.apertura-onda { position: absolute; width: min(180px, 44vw); aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255, 225, 200, 0.8); opacity: 0; animation: apertura-onda 1.1s cubic-bezier(.1,.6,.3,1) 0.62s forwards; }
-.apertura-onda-2 { border-color: rgba(185, 165, 255, 0.7); animation-delay: 0.78s; }
-.apertura-scintille { position: absolute; width: 0; height: 0; }
-.apertura-scintille i { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px #ffd2b0; opacity: 0; transform: rotate(var(--a)) translateX(0); animation: apertura-scintilla-via 1s cubic-bezier(.1,.7,.3,1) calc(0.62s + var(--r)) forwards; }
-.apertura-scintille i:nth-child(3n) { background: #c9b8ff; box-shadow: 0 0 8px #a98bff; }
-.apertura-orbita { position: absolute; width: min(300px, 74vw); height: auto; transform: rotate(-24deg); opacity: 0; animation: apertura-comparsa 0.6s ease 1s forwards; filter: drop-shadow(0 0 6px rgba(255,255,255,.8)); }
-.apertura-nome { display: flex; margin-top: 30px; font-size: clamp(46px, 9vw, 68px); font-weight: 700; letter-spacing: 0.02em; }
-.apertura-nome i { font-style: normal; color: transparent; background: linear-gradient(100deg, #fff 0 40%, #ffd9b8 47%, #c9b8ff 53%, #fff 60% 100%); background-size: 320% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 18px rgba(255, 190, 150, 0.45));
-  animation: apertura-lettera 0.6s cubic-bezier(.2,.9,.3,1.3) calc(0.6s + var(--n) * 0.11s) both, apertura-luccica 1.1s ease calc(1.45s + var(--n) * 0.07s) forwards; }
-.apertura-riga { width: 160px; height: 2px; margin-top: 8px; background: linear-gradient(90deg, transparent, #ffc59a, #b7a6ff, transparent); animation: apertura-riga 0.7s ease 1.15s both; }
-.apertura-motto { margin-top: 14px; font-size: 14px; letter-spacing: 0.32em; text-transform: uppercase; color: rgba(255, 255, 255, 0.78); animation: apertura-motto 0.8s ease 1.35s both; }
-@keyframes apertura-comparsa { from { opacity: 0; } to { opacity: 1; } }
-@keyframes apertura-scintilla { to { opacity: 0.55; } }
-@keyframes apertura-nastro { from { transform: rotate(-12deg) translateX(-8%) scaleY(0.8); } to { transform: rotate(-6deg) translateX(8%) scaleY(1.2); } }
-@keyframes apertura-cometa { 0% { opacity: 0; transform: rotate(-28deg) translateX(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: rotate(-28deg) translateX(-55vw); } }
-@keyframes apertura-logo { from { opacity: 0; transform: scale(0.5) rotate(-14deg); filter: blur(16px); } to { opacity: 1; transform: none; filter: blur(0); } }
-@keyframes apertura-respiro { to { box-shadow: 0 0 95px rgba(255, 170, 130, 0.65), 0 24px 60px rgba(0, 0, 0, 0.55); } }
-@keyframes apertura-lampo { to { left: 130%; } }
-@keyframes apertura-onda { 0% { opacity: 0.95; transform: scale(0.9); } 100% { opacity: 0; transform: scale(2.6); border-width: 0.5px; } }
-@keyframes apertura-scintilla-via { 0% { opacity: 1; transform: rotate(var(--a)) translateX(30px) scale(1.2); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(0.3); } }
-@keyframes apertura-lettera { from { opacity: 0; transform: translateY(28px) scale(0.8); filter: blur(8px); } to { opacity: 1; transform: none; } }
-@keyframes apertura-luccica { to { background-position: 0 0; } }
-@keyframes apertura-riga { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: none; } }
-@keyframes apertura-motto { from { opacity: 0; letter-spacing: 0.6em; } to { opacity: 1; } }
-@keyframes apertura-iride { 0% { --foro: 0%; } 100% { --foro: 150%; visibility: hidden; } }
-@keyframes apertura-salta { to { opacity: 0; transform: scale(1.04); visibility: hidden; } }
+/* Sigla d'apertura: sfondo nero, l'icona e il nome che compaiono, poi una dissolvenza sull'app.
+   Si muovono solo opacita' e posizione (niente sfocature, maschere o ombre animate): non scatta neanche sui telefoni. */
+#apertura { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #000; cursor: pointer; animation: apertura-via 0.35s ease 1.25s forwards; }
+#apertura.salta { animation: apertura-via 0.2s ease forwards; }
+.apertura-logo { width: 112px; height: 112px; border-radius: 24.5%; animation: apertura-entra 0.55s cubic-bezier(.2, .8, .2, 1) both; will-change: transform, opacity; }
+.apertura-nome { font-family: var(--font-corpo); font-size: 30px; font-weight: 600; letter-spacing: 0.01em; color: #fff; animation: apertura-sale 0.5s cubic-bezier(.2, .8, .2, 1) 0.2s both; will-change: transform, opacity; }
+@keyframes apertura-entra { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes apertura-sale { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes apertura-via { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) {
-  #apertura { animation: apertura-salta 0.4s ease 1.6s forwards; -webkit-mask: none; mask: none; }
-  #apertura *, #apertura *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+  #apertura { animation: apertura-via 0.2s ease 0.6s forwards; }
+  .apertura-logo, .apertura-nome { animation: none; }
 }

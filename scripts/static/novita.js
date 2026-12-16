@@ -14,12 +14,14 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "cervello-claude", dove: "#input-messaggio", titolo: "Un cervello più forte, quando serve",
+      testo: "Jack ora può ragionare con Claude, uno dei modelli più bravi che ci siano, proprio dove fa la differenza: domande difficili, Jack Code e lavori lunghi in sottofondo. Ci pensa prima di risponderti e, se un problema resiste, glielo passa da solo. Si accende solo se aggiungi la chiave Anthropic (è a pagamento, con un tetto di spesa al mese): senza, Jack resta gratuito come prima." },
     { id: "ragiona-meglio", dove: "#input-messaggio", titolo: "Jack ragiona meglio",
       testo: "Sulle domande difficili (decisioni, conti, confronti) Jack ora controlla i fatti e fa i conti con gli strumenti invece di andare a memoria, e prima di risponderti un secondo modello rilegge la risposta. Se un passo va storto cerca un'altra strada da solo: lo vedi nel «Ragionamento» sopra la risposta." },
     { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",
       testo: "Chiedi qualcosa di grosso, per esempio «fammi in sottofondo una ricerca completa sulle auto elettriche»: Jack ci lavora da solo, anche più cose insieme, e intanto puoi scrivergli d'altro. In alto vedi «Jack sta lavorando»: toccalo per seguire i passi o fermarlo. Quando finisce trovi il risultato nella chat e ti arriva una notifica." },
     { id: "grafica-dinamica", dove: "#form-invio", titolo: "Torna la grafica di prima, e la scegli tu",
-      testo: "Via il cielo dietro la chat: torna Jack com'era, con le luci colorate che si muovono, i pannelli di vetro e i tuoi messaggi con la sfumatura. Adesso puoi cambiare i colori come vuoi (anche chiari) e la grafica resta viva: in Impostazioni → Aspetto scegli un tema o i colori su misura, e in «Stile» se la grafica è dinamica o semplice e se i messaggi sono ariosi o a bolle. E l'icona dell'app ora è una sola: l'atomo bianco su sfondo nero." },
+      testo: "Via il cielo dietro la chat: torna Jack com'era, con le luci colorate che si muovono, i pannelli di vetro e i tuoi messaggi con la sfumatura. Adesso puoi cambiare i colori come vuoi (anche chiari) e la grafica resta viva: in Impostazioni → Aspetto scegli un tema o i colori su misura, e in «Stile» se la grafica è dinamica o semplice e se i messaggi sono ariosi o a bolle. E l'icona dell'app ora è una sola: l'atomo bianco su sfondo nero, come la sigla d'apertura, che adesso è semplice e veloce." },
     { id: "logo-di-vetro", dove: "#form-invio", titolo: "Il nuovo logo e la sigla",
       testo: "Jack ha il suo logo: l'atomo di vetro sul mare al tramonto. Quando apri l'app parte la sigla col nome (un tocco la salta). In Impostazioni → Aspetto → Cambia icona ne trovi altre 19, tutte diverse." },
     { id: "vocali-nuovi", dove: "#btn-mic", titolo: "Il microfono, rifatto",
