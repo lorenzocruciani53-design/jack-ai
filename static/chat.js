@@ -47,6 +47,24 @@ let conversazioneAttivaId = null;
 let numMessaggi = 0;
 let conversazioni = [];
 let progetti = [];
+// Jack Code e' un'app a parte (/code, come Claude Code accanto a Claude): stessa base, ma il suo
+// menu (static/jackcode.js) e le sue sessioni; qui nelle chat le sessioni di codice non compaiono.
+const APP_CODE = document.body.classList.contains("app-code");
+const progettoDiCodice = (id) => !!id && progetti.some((p) => p.id === id && p.tipo === "codice");
+const chatDiCodice = (c) => !!c && progettoDiCodice(c.project_id);
+function apriHomeCode() {
+  if (window.JackCode) window.JackCode.apriHome();
+  else setTimeout(apriHomeCode, 30);
+}
+// La schermata iniziale di Jack Code: nessuna chat aperta finche' non si scrive.
+window.svuotaChatAttiva = async () => {
+  await scartaVuotaAttiva();
+  conversazioneAttivaId = null;
+  numMessaggi = 0;
+  messaggiEl.innerHTML = "";
+  areaProtettaEl.hidden = true;
+  renderizzaConversazioni();
+};
 let statoPin = { impostato: false, sbloccato: false };
 let memoriaPersistente = false;
 const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
@@ -449,7 +467,13 @@ const nomeProgetto = (p) => (p.nascosto ? "Progetto bloccato" : p.name);
 function renderizzaConversazioni() {
   const el = elencoConversazioniEl;
   el.innerHTML = "";
-  const idProgetti = new Set(progetti.map((p) => p.id));
+  if (APP_CODE) {
+    // Il menu di Jack Code (sessioni divise per cartella) lo disegna jackcode.js.
+    window.disegnaMenuCode?.(el);
+    segnalaProgettoAttivo();
+    return;
+  }
+  const idProgetti = new Set(progetti.filter((p) => p.tipo !== "codice").map((p) => p.id));
   const perProgetto = new Map();
   const libere = [];
   const chatBloccateSciolte = [];
@@ -457,6 +481,7 @@ function renderizzaConversazioni() {
     // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
     if (c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) continue;
     if (c.archived) continue; // le archiviate stanno in Impostazioni > Chat
+    if (chatDiCodice(c)) continue; // le sessioni di Jack Code stanno nella sua app (/code)
     if (c.project_id && idProgetti.has(c.project_id)) {
       if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
       perProgetto.get(c.project_id).push(c);
@@ -478,8 +503,8 @@ function renderizzaConversazioni() {
     contenuto.forEach((n) => s.appendChild(n));
     el.appendChild(s);
   };
-  const progettiVisibili = progetti.filter((p) => !p.locked);
-  const progettiBloccati = progetti.filter((p) => p.locked);
+  const progettiVisibili = progetti.filter((p) => !p.locked && p.tipo !== "codice");
+  const progettiBloccati = progetti.filter((p) => p.locked && p.tipo !== "codice");
 
   // Ordine del menu (sotto Cerca): chat e progetti bloccati, Progetti, Fissati, Chat.
 
@@ -890,7 +915,7 @@ async function esportaConversazione(conv) {
 
 function menuSposta(conv, x, y) {
   const voci = progetti
-    .filter((p) => !p.nascosto && p.id !== conv.project_id)
+    .filter((p) => !p.nascosto && p.id !== conv.project_id && (p.tipo === "codice") === APP_CODE)
     .map((p) => ({
       testo: p.name,
       icona: IC.progetto,
@@ -1171,7 +1196,12 @@ async function ricaricaElenco() {
 }
 
 async function apriLaPrimaDisponibile() {
-  const prima = conversazioni.find((c) => !c.nascosta && !c.archived && !c.project_id) || conversazioni.find((c) => !c.nascosta && !c.archived);
+  if (APP_CODE) {
+    apriHomeCode();
+    return;
+  }
+  const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c);
+  const prima = conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
   if (prima) await apriConversazione(prima.id);
   else await nuovaConversazione();
 }
@@ -1207,6 +1237,11 @@ async function scartaVuotaAttiva(dopoId) {
 
 async function apriConversazione(convId) {
   const scelta = conversazioni.find((c) => c.id === convId);
+  // Una sessione di Jack Code si apre nella sua app, una chat normale nella chat.
+  if (scelta && chatDiCodice(scelta) !== APP_CODE) {
+    location.href = `${APP_CODE ? "/chat" : "/code"}?c=${encodeURIComponent(convId)}`;
+    return;
+  }
   if (modoProtetto && scelta && !scelta.protetta) await esciAreaProtetta({ naviga: false });
   if (scelta?.protetta) areaProtettaEl.hidden = true;
   // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
@@ -1261,6 +1296,12 @@ async function apriConversazione(convId) {
 // projectId: se presente la chat nasce dentro quel progetto.
 async function nuovaConversazione(projectId) {
   const progetto = typeof projectId === "string" ? projectId : null;
+  if (APP_CODE && !progetto) {
+    // In Jack Code «nuova» vuol dire la schermata iniziale (si sceglie PC e cartella).
+    if (isMobile()) chiudiSidebar();
+    apriHomeCode();
+    return;
+  }
   const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
   const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
   areaProtettaEl.hidden = true;
@@ -2426,6 +2467,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
     } else if (e.t === "file-pc") {
       window.dispatchEvent(new CustomEvent("jack-file-pc", { detail: e.d })); // Jack Code su un PC
+    } else if (e.t === "anteprima") {
+      window.dispatchEvent(new CustomEvent("jack-anteprima", { detail: e.d })); // apri una pagina nell'anteprima
     } else if (e.t === "consenso") {
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
     } else if (e.t === "fonte") {
@@ -3193,10 +3236,14 @@ function esitoAccount() {
   // Prima di tutto quello che e' gia' sul dispositivo: elenco e ultima chat compaiono subito.
   const salvato = leggiCache().elenco;
   let apertaDallaCache = null;
+  // ?c=<id>: una chat da aprire subito (es. passando da Jack Code alla chat o viceversa).
+  const daAprire = new URLSearchParams(location.search).get("c");
+  if (daAprire) history.replaceState(history.state, "", location.pathname);
   if (salvato) {
     applicaElenco(salvato);
     renderizzaConversazioni();
-    const prima = conversazioni.find((c) => !c.nascosta && !c.archived && !c.project_id) || conversazioni.find((c) => !c.nascosta && !c.archived);
+    const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c);
+    const prima = APP_CODE || daAprire ? null : conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
     const msg = prima && messaggiDallaCache(prima.id);
     if (msg) {
       disegnaMessaggiInBlocco(msg);
@@ -3270,7 +3317,8 @@ function esitoAccount() {
     messaggiEl.innerHTML = "";
   }
   renderizzaConversazioni();
-  await apriLaPrimaDisponibile();
+  if (daAprire && conversazioni.some((c) => c.id === daAprire && !c.nascosta)) await apriConversazione(daAprire);
+  else await apriLaPrimaDisponibile();
 })();
 
 // Immagini e video arrivano dopo il testo e allungano la chat: se eri in fondo, ci resti.

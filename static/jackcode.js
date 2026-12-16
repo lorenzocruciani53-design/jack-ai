@@ -1,8 +1,12 @@
-// Jack Code: la sua schermata (come una chat nuova) e i computer collegati.
-// - «Jack Code» nel menu apre subito la schermata: sotto la casella si sceglie su quale PC e in
-//   quale cartella lavorare (o «Nel browser», coi file su Jack e «Avvia»). Il primo messaggio
-//   crea la sessione e la apre come una chat.
+// Jack Code: un'app a parte (/code), come Claude Code accanto a Claude.
+// - In alto nel menu si passa da Chat a Code. Le sessioni di codice stanno solo qui, divise per
+//   cartella; nelle chat normali non compaiono.
+// - «Nuova sessione» apre la schermata iniziale: sotto la casella si sceglie su quale PC e in quale
+//   cartella lavorare (o «Nel browser», coi file su Jack e «Avvia»). Il primo messaggio crea la
+//   sessione; le sessioni nella stessa cartella stanno insieme.
 // - Un account puo' avere piu' PC (anche insieme): dal telefono si sceglie su quale lavorare.
+// - Accanto alla chat, il pannello «Anteprima» mostra i siti che Jack costruisce (si aggiorna da
+//   solo) e «Modifiche» i file cambiati in questa sessione, riga per riga, con «Annulla».
 // - Quando Jack vuole eseguire un comando, in chat compare la richiesta con «Esegui» / «No».
 (function () {
   "use strict";
@@ -13,9 +17,11 @@
   const svg = (d) => `<svg viewBox="0 0 24 24" class="icona">${d}</svg>`;
   const IC = {
     codice: svg('<polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/>'),
+    chat: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
     pc: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/>'),
     cartella: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
     giu: svg('<polyline points="6 9 12 15 18 9"/>'),
+    destra: svg('<polyline points="9 18 15 12 9 6"/>'),
     indietro: svg('<polyline points="15 18 9 12 15 6"/>'),
     browser: svg('<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>'),
     piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
@@ -26,28 +32,84 @@
     scarica: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
     matita: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
     stella: svg('<path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.2-5.4 3.2 1.3-6-4.5-4 6-.6z"/>'),
+    lato: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/>'),
+    ricarica: svg('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>'),
+    fuori: svg('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'),
+    annulla: svg('<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>'),
+    file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/>'),
   };
 
+  const APP_CODE = document.body.classList.contains("app-code");
+  const leggi = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const mobile = () => window.matchMedia("(max-width: 760px)").matches;
+  const nomeCartella = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+
   let account = null;
+  const btnSidebar = $("btn-jack-code");
+
+  // ------------------------------------------------------------------ Chat | Code, in alto nel menu
+  const cambia = el("div", "cambia-app");
+  cambia.id = "cambia-app";
+  cambia.setAttribute("role", "tablist");
+  cambia.innerHTML = `<a href="/chat" role="tab" class="${APP_CODE ? "" : "attiva"}" aria-selected="${!APP_CODE}">${IC.chat}<span>Chat</span></a>
+    <a href="/code" role="tab" class="${APP_CODE ? "attiva" : ""}" aria-selected="${APP_CODE}">${IC.codice}<span>Code</span></a>`;
+  // Si mostra subito se l'ultima volta l'account aveva Jack Code (niente salti quando arriva il piano).
+  cambia.hidden = !APP_CODE && localStorage.getItem("jack_code_ok") !== "1";
+  document.querySelector(".sidebar-riga-alta")?.after(cambia);
+  cambia.addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    e.preventDefault();
+    if (a.classList.contains("attiva")) { if (APP_CODE) apriHome(); return; }
+    document.body.classList.add("cambio-app");
+    location.href = a.getAttribute("href");
+  });
+  function aggiornaAccount(a) {
+    account = a;
+    const ok = !!a?.jack_code;
+    localStorage.setItem("jack_code_ok", ok ? "1" : "0");
+    cambia.hidden = !ok && !APP_CODE;
+  }
+  window.addEventListener("jack-account", (e) => {
+    aggiornaAccount(e.detail);
+    if (APP_CODE && account?.jack_code) caricaPc();
+  });
+  btnSidebar?.addEventListener("click", () => { location.href = "/code"; });
+
+  if (!APP_CODE) {
+    if (typeof statoAccount !== "undefined" && statoAccount?.username) aggiornaAccount(statoAccount);
+    window.JackCode = { apriHome: () => { location.href = "/code"; } };
+    return;
+  }
+
+  // =================================================================== da qui: l'app Jack Code
   let pcs = [];            // [{id, nome, acceso, questo, sistema}]
   let locale = false;      // il server e' questo PC (app di Jack sul computer)
   let online = null;       // app sul PC: collegamento a Jack online
   let home = false;
   let creando = false;
-  let sessione = null;     // {id, nome, luogo} della chat aperta, se e' una sessione su un PC
+  let sessione = null;     // {id, nome, luogo} della sessione aperta, se e' su un PC
   let timerStato = 0;
-  const leggi = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   let pcScelto = localStorage.getItem("jack_code_pc") || "";
   let cartelle = leggi("jack_code_cartelle", {});    // pc -> cartella scelta
   let recenti = leggi("jack_code_recenti", []);      // [{pc, cartella}]
+  const chiusi = new Set(leggi("jack_code_chiusi", []));  // gruppi del menu chiusi
 
-  const btnSidebar = $("btn-jack-code");
   const benvenuto = $("benvenuto");
   const barra = document.querySelector(".barra-inferiore");
   const form = $("form-invio");
   const input = $("input-messaggio");
   const messaggi = $("messaggi");
-  if (!btnSidebar || !benvenuto || !barra || !form || !input) return;
+  if (!benvenuto || !barra || !form || !input) return;
+  const segnaposto = input.placeholder;
+
+  // Le scritte di Jack Code al posto di quelle della chat.
+  const etichetta = $("btn-nuova-chat")?.querySelector("span");
+  if (etichetta) etichetta.textContent = "Nuova sessione";
+  $("btn-nuova-chat-header")?.setAttribute("title", "Nuova sessione");
+  const marchioTesta = document.querySelector("header .marchio");
+  if (marchioTesta) marchioTesta.textContent = "Jack Code";
+  $("cerca-input")?.setAttribute("placeholder", "Cerca nelle sessioni e nelle chat…");
 
   // ------------------------------------------------------------------ pezzi della schermata
   const testa = el("div", "code-testa", `<div class="code-logo">${IC.codice}</div>
@@ -58,16 +120,12 @@
   luogoEl.id = "code-luogo";
   luogoEl.hidden = true;
   barra.appendChild(luogoEl);
-  const recentiEl = el("div", "code-recenti");
-  recentiEl.hidden = true;
-  barra.appendChild(recentiEl);
   const pill = el("button", "code-pill");
   pill.type = "button";
   pill.hidden = true;
-  ($("pill-protetta") || document.querySelector("header .marchio"))?.after(pill);
+  ($("pill-protetta") || marchioTesta)?.after(pill);
 
   const ponte = () => (window.pywebview && window.pywebview.api && window.pywebview.api.collega_pc ? window.pywebview.api : null);
-  const nomeCartella = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
   const salvaScelte = () => {
     localStorage.setItem("jack_code_pc", pcScelto);
     localStorage.setItem("jack_code_cartelle", JSON.stringify(cartelle));
@@ -101,6 +159,86 @@
     if (home || sessione) timerStato = setInterval(() => { if (!document.hidden) caricaPc(); }, 15000);
   }
 
+  // ------------------------------------------------------------------ il menu: sessioni per cartella
+  function quando(iso) {
+    const t = Date.parse(iso || "");
+    if (!t) return "";
+    const s = (Date.now() - t) / 1000;
+    if (s < 60) return "ora";
+    if (s < 3600) return `${Math.floor(s / 60)} min`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h`;
+    if (s < 172800) return "ieri";
+    if (s < 604800) return `${Math.floor(s / 86400)} g`;
+    return new Date(t).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+  }
+
+  window.disegnaMenuCode = function (nav) {
+    const tutte = typeof conversazioni !== "undefined" ? conversazioni : [];
+    const gruppi = [];
+    for (const p of (typeof progetti !== "undefined" ? progetti : [])) {
+      if (p.tipo !== "codice" || p.locked || p.nascosto) continue;
+      const chat = tutte.filter((c) => c.project_id === p.id && !c.archived && !c.nascosta
+        && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra));
+      if (!chat.length) continue;
+      chat.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+      gruppi.push({ p, chat });
+    }
+    gruppi.sort((a, b) => String(b.chat[0].updated_at || "").localeCompare(String(a.chat[0].updated_at || "")));
+
+    const sez = el("div", "sezione-lista code-sessioni");
+    sez.appendChild(el("div", "sezione-titolo", "<span>Sessioni</span>"));
+    if (!gruppi.length) {
+      sez.appendChild(el("div", "lista-vuota", "Nessuna sessione per ora: scrivi a Jack qui accanto per iniziarne una."));
+    }
+    for (const { p, chat } of gruppi) {
+      const attivo = chat.some((c) => c.id === conversazioneAttivaId);
+      const chiuso = chiusi.has(p.id) && !attivo;
+      const g = el("div", "code-gruppo" + (chiuso ? " chiuso" : ""));
+      const dove = p.luogo ? (p.luogo.pc_nome || "PC") : "Nel browser";
+      const t = el("div", "code-gruppo-testa", `${IC.giu}${p.luogo ? IC.cartella : IC.browser}
+        <span class="code-gruppo-nome">${esc(p.luogo ? nomeCartella(p.luogo.cartella) : p.name)}</span>
+        <span class="code-gruppo-pc">${esc(dove)}</span>`);
+      t.setAttribute("role", "button");
+      t.tabIndex = 0;
+      if (p.luogo) t.title = p.luogo.cartella;
+      const nuova = el("button", "icona-azione code-gruppo-nuova", IC.piu);
+      nuova.type = "button";
+      nuova.dataset.tip = "Nuova sessione in questa cartella";
+      nuova.addEventListener("click", (e) => { e.stopPropagation(); nuovaInCartella(p); });
+      t.appendChild(nuova);
+      const gira = () => {
+        if (chiusi.has(p.id)) chiusi.delete(p.id); else chiusi.add(p.id);
+        localStorage.setItem("jack_code_chiusi", JSON.stringify([...chiusi]));
+        g.classList.toggle("chiuso", chiusi.has(p.id));
+      };
+      t.addEventListener("click", gira);
+      t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gira(); } });
+      const corpo = el("div", "code-gruppo-sessioni");
+      for (const c of chat) {
+        const n = nodoConv(c);
+        const ora = el("span", "code-quando", esc(quando(c.updated_at)));
+        n.querySelector(".azioni-conversazione")?.before(ora);
+        corpo.appendChild(n);
+      }
+      g.append(t, corpo);
+      sez.appendChild(g);
+    }
+    nav.appendChild(sez);
+    sessioneCambiata();
+  };
+
+  function nuovaInCartella(p) {
+    if (p.luogo) {
+      pcScelto = p.luogo.pc;
+      cartelle[p.luogo.pc] = p.luogo.cartella;
+      salvaScelte();
+      if (isMobile()) chiudiSidebar();
+      apriHome();
+    } else {
+      nuovaConversazione(p.id); // nel browser: una chat nuova nello stesso progetto (stessi file)
+    }
+  }
+
   // ------------------------------------------------------------------ barra sotto la casella
   function disegnaLuogo() {
     const l = luogoAttuale();
@@ -131,7 +269,6 @@
       collega.addEventListener("click", apriCollega);
       luogoEl.appendChild(collega);
     }
-    disegnaRecenti();
   }
 
   function menuPc(ancora) {
@@ -154,31 +291,6 @@
       const m = menu.getBoundingClientRect();
       if (r.bottom + 6 + m.height > window.innerHeight - 8) menu.style.top = Math.max(8, r.top - m.height - 6) + "px";
     }
-  }
-
-  function disegnaRecenti() {
-    const sessioni = (typeof progetti !== "undefined" ? progetti : [])
-      .filter((p) => p.tipo === "codice" && !p.nascosto && !p.locked)
-      .map((p) => ({ p, ultima: ultimaChat(p.id) }))
-      .filter((x) => x.ultima)
-      .sort((a, b) => String(b.ultima.updated_at || "").localeCompare(String(a.ultima.updated_at || "")))
-      .slice(0, 4);
-    recentiEl.innerHTML = "";
-    recentiEl.hidden = !home || !sessioni.length;
-    if (recentiEl.hidden) return;
-    recentiEl.appendChild(el("div", "code-recenti-titolo", "Recenti"));
-    for (const { p, ultima } of sessioni) {
-      const b = el("button", "code-recente");
-      b.type = "button";
-      const dove = p.luogo ? `${esc(p.luogo.pc_nome)} · ${esc(nomeCartella(p.luogo.cartella))}` : "Nel browser";
-      b.innerHTML = `${IC.codice}<span class="code-recente-nome">${esc(p.name)}</span><span class="code-recente-dove">${dove}</span>`;
-      b.addEventListener("click", () => { esciHome(); apriConversazione(ultima.id); });
-      recentiEl.appendChild(b);
-    }
-  }
-  function ultimaChat(pid) {
-    const lista = (typeof conversazioni !== "undefined" ? conversazioni : []).filter((c) => c.project_id === pid);
-    return lista.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")))[0] || null;
   }
 
   // ------------------------------------------------------------------ scelta della cartella
@@ -276,7 +388,6 @@
 
     function disegnaElenco() {
       elencoPc.innerHTML = "";
-      const altri = pcs.filter((p) => !p.questo);
       for (const p of pcs) {
         const riga = el("div", "code-riga-pc");
         riga.innerHTML = `<span class="code-punto${p.acceso ? " acceso" : ""}"></span><span class="code-rp-nome">${esc(p.nome)}</span>
@@ -300,8 +411,7 @@
         }
         elencoPc.appendChild(riga);
       }
-      if (!pcs.length) elencoPc.appendChild(el("div", "code-elenco-vuoto", "Nessun PC collegato per ora."));
-      elencoPc.hidden = !pcs.length && !altri.length;
+      elencoPc.hidden = !pcs.length;
     }
     function rinomina(riga, p) {
       const campo = el("input", "code-rp-campo");
@@ -422,23 +532,14 @@
     disegnaQui();
   }
 
-  // ------------------------------------------------------------------ la schermata
-  let segnaposto = "";
+  // ------------------------------------------------------------------ la schermata iniziale
   async function apriHome() {
-    if (!account?.jack_code) {
-      avviso("Jack Code è compreso dal piano Plus in su.");
-      $("btn-impostazioni")?.click();
-      setTimeout(() => document.querySelector('[data-sezione="abbonamento"]')?.click(), 60);
-      return;
-    }
-    await nuovaConversazione();
+    await window.svuotaChatAttiva?.();
     entraHome();
   }
   function entraHome() {
     home = true;
     document.body.classList.add("code-home");
-    btnSidebar.classList.add("attiva");
-    if (!segnaposto) segnaposto = input.placeholder;
     input.placeholder = window.matchMedia("(max-width: 560px)").matches ? "Cosa programmiamo?" : "Cosa programmiamo oggi?";
     luogoEl.hidden = false;
     disegnaLuogo();
@@ -450,18 +551,14 @@
     if (!home) return;
     home = false;
     document.body.classList.remove("code-home");
-    btnSidebar.classList.remove("attiva");
-    input.placeholder = segnaposto || input.placeholder;
+    input.placeholder = segnaposto;
     luogoEl.hidden = true;
-    recentiEl.hidden = true;
     sorveglia();
   }
-  btnSidebar.addEventListener("click", () => { if (isMobile()) chiudiSidebar(); apriHome(); });
 
-  // Si esce dalla schermata aprendo una chat, una chat nuova o un progetto (non col menu dei PC).
+  // Si esce dalla schermata aprendo una sessione (non col menu dei PC).
   document.addEventListener("click", (e) => {
-    if (!home || e.target.closest("#btn-jack-code")) return;
-    if (e.target.closest(".voce-conversazione, .voce-progetto, #btn-nuova-chat, #btn-nuova-chat-header, .cerca-risultati, .btn-nuova-protetta, .voce-bloccata")) esciHome();
+    if (home && e.target.closest(".voce-conversazione, .cerca-risultati, .voce-bloccata")) esciHome();
   }, true);
   new MutationObserver(() => { if (home && messaggi.querySelector(".riga")) esciHome(); }).observe(messaggi, { childList: true });
 
@@ -490,6 +587,7 @@
         p = await r.json();
         ricordaRecente(l.id, cartella);
       }
+      chiusi.delete(p.id);
       await ricaricaElenco();
       await nuovaConversazione(p.id);
       esciHome();
@@ -515,17 +613,299 @@
     const r = pill.getBoundingClientRect();
     mostraMenu(r.left, r.bottom + 6, [
       { icona: IC.copia, testo: "Copia il percorso", azione: () => navigator.clipboard?.writeText(l.cartella).then(() => avviso("Percorso copiato.")) },
+      { icona: IC.piu, testo: "Nuova sessione qui", azione: () => nuovaInCartella({ luogo: l }) },
       { icona: IC.pc, testo: "I tuoi PC", azione: apriCollega },
     ]);
   });
   window.addEventListener("jack-progetto", (e) => {
     const p = e.detail;
     if (p) esciHome();
+    const prima = sessione?.id;
     sessione = p && p.luogo ? { id: p.id, nome: p.nome, luogo: p.luogo } : null;
     document.body.classList.toggle("code-sessione", !!sessione);
     disegnaPill();
     if (sessione) caricaPc();
     sorveglia();
+    if (sessione?.id !== prima) entraPannello();
+  });
+
+  // ------------------------------------------------------------------ pannello: Anteprima | Modifiche
+  const pannello = el("aside", "pannello-code pannello-pc");
+  pannello.id = "pannello-pc";
+  pannello.hidden = true;
+  pannello.setAttribute("aria-label", "Anteprima e modifiche");
+  pannello.innerHTML = `
+    <div class="pc-testa">
+      <div class="segmenti pp-schede" role="tablist">
+        <button type="button" data-vista="anteprima" class="selezionato">Anteprima</button>
+        <button type="button" data-vista="modifiche">Modifiche<span class="pp-conta" hidden></span></button>
+      </div>
+      <span class="pp-spazio"></span>
+      <button type="button" class="icona-azione pp-ricarica" data-tip="Ricarica">${IC.ricarica}</button>
+      <button type="button" class="icona-azione pp-fuori" data-tip="Apri in una scheda">${IC.fuori}</button>
+      <button type="button" class="icona-azione pp-chiudi" data-tip="Chiudi">${IC.x}</button>
+    </div>
+    <div class="pp-vista pp-anteprima">
+      <div class="pp-barra"><button type="button" class="pp-pagina">${IC.browser}<span>index.html</span>${IC.giu}</button></div>
+      <div class="pp-foglio">
+        <iframe title="Anteprima del sito" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" hidden></iframe>
+        <div class="pp-vuoto"></div>
+      </div>
+    </div>
+    <div class="pp-vista pp-modifiche" hidden>
+      <div class="pp-elenco"></div>
+      <div class="pp-diff" hidden></div>
+    </div>`;
+  document.body.appendChild(pannello);
+  const btnPannello = el("button", "icona-azione", IC.lato);
+  btnPannello.id = "btn-pannello-pc";
+  btnPannello.type = "button";
+  btnPannello.title = "Anteprima e modifiche";
+  btnPannello.hidden = true;
+  document.querySelector("header .header-azioni")?.prepend(btnPannello);
+
+  const cornice = pannello.querySelector("iframe");
+  const vuoto = pannello.querySelector(".pp-vuoto");
+  const btnPagina = pannello.querySelector(".pp-pagina");
+  const elencoMod = pannello.querySelector(".pp-elenco");
+  const diffEl = pannello.querySelector(".pp-diff");
+  const conta = pannello.querySelector(".pp-conta");
+  let vista = "anteprima";
+  let base = "", baseQuando = 0, pagine = [], pagina = "";
+  let modificheViste = [];
+  let ultimaConv = null;
+  let timerRicarica = 0;
+  const WEB = /\.(html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf)$/i;
+
+  const aperto = () => !pannello.hidden;
+  function mostraPannello(si, ricorda = true) {
+    if (si && !sessione) si = false;
+    pannello.hidden = !si;
+    document.body.classList.toggle("con-anteprima", si);
+    btnPannello.classList.toggle("attiva", si);
+    btnPannello.classList.remove("novita-file");
+    if (ricorda && !mobile()) localStorage.setItem("jack_code_pannello", si ? "1" : "0");
+    if (si) carica();
+  }
+  const carica = () => (vista === "anteprima" ? caricaAnteprima() : caricaModifiche());
+  btnPannello.addEventListener("click", () => mostraPannello(!aperto()));
+  pannello.querySelector(".pp-chiudi").addEventListener("click", () => mostraPannello(false));
+  pannello.querySelector(".pp-schede").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-vista]");
+    if (b) mostraVista(b.dataset.vista);
+  });
+  function mostraVista(v) {
+    vista = v;
+    pannello.querySelectorAll(".pp-schede button").forEach((b) => b.classList.toggle("selezionato", b.dataset.vista === v));
+    pannello.querySelector(".pp-anteprima").hidden = v !== "anteprima";
+    pannello.querySelector(".pp-modifiche").hidden = v !== "modifiche";
+    pannello.querySelector(".pp-fuori").hidden = v !== "anteprima";
+    if (aperto()) carica();
+  }
+  pannello.querySelector(".pp-ricarica").addEventListener("click", () => {
+    if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else caricaModifiche();
+  });
+  pannello.querySelector(".pp-fuori").addEventListener("click", () => {
+    if (base && pagina) window.open(base + encodeURI(pagina), "_blank", "noopener");
+  });
+
+  function entraPannello() {
+    base = ""; baseQuando = 0; pagine = []; pagina = ""; modificheViste = [];
+    cornice.hidden = true;
+    cornice.removeAttribute("src");
+    conta.hidden = true;
+    diffEl.hidden = true;
+    btnPannello.hidden = !sessione;
+    btnPannello.classList.remove("novita-file");
+    if (!sessione) { mostraPannello(false, false); return; }
+    pagina = localStorage.getItem("jack_code_pagina_" + sessione.id) || "";
+    if (!mobile() && localStorage.getItem("jack_code_pannello") === "1") mostraPannello(true, false);
+    else mostraPannello(false, false);
+  }
+
+  // L'inizio della sessione aperta: «Modifiche» mostra solo cosa e' cambiato da li'.
+  function inizioSessione() {
+    const c = (typeof conversazioni !== "undefined" ? conversazioni : []).find((x) => x.id === conversazioneAttivaId);
+    const t = Date.parse(c?.created_at || "");
+    return t ? t / 1000 - 5 : 0;
+  }
+  function sessioneCambiata() {
+    if (conversazioneAttivaId === ultimaConv) return;
+    ultimaConv = conversazioneAttivaId;
+    if (sessione && aperto() && vista === "modifiche") caricaModifiche();
+  }
+
+  function mostraVuoto(titolo, testo) {
+    cornice.hidden = true;
+    vuoto.hidden = false;
+    vuoto.innerHTML = `<div class="pp-vuoto-icona">${IC.browser}</div><div class="pp-vuoto-titolo">${esc(titolo)}</div><div class="pp-vuoto-testo">${esc(testo)}</div>`;
+  }
+
+  async function caricaAnteprima(ricarica) {
+    if (!sessione) return;
+    const id = sessione.id;
+    if (!base || Date.now() - baseQuando > 3 * 3600 * 1000 || ricarica) {
+      pannello.classList.add("in-caricamento");
+      const r = await api("/api/code/anteprima", { json: { progetto: id } });
+      pannello.classList.remove("in-caricamento");
+      if (sessione?.id !== id) return;
+      if (!r.ok) { mostraVuoto("Anteprima non disponibile", await erroreDa(r)); return; }
+      const d = await r.json();
+      base = d.base; baseQuando = Date.now(); pagine = d.pagine || [];
+      if (!d.acceso) {
+        const nome = sessione.luogo.pc_nome || "Il PC";
+        mostraVuoto(`${nome} non risponde`, "Accendilo con Jack aperto per vedere l'anteprima dei siti.");
+        return;
+      }
+    }
+    if (!pagine.includes(pagina)) pagina = pagine[0] || "";
+    if (!pagina) {
+      btnPagina.hidden = true;
+      mostraVuoto("Ancora nessuna pagina", "Chiedi a Jack di creare un sito o una pagina web: la vedi qui mentre la costruisce.");
+      return;
+    }
+    mostraPagina(pagina);
+  }
+  function mostraPagina(p) {
+    pagina = p;
+    if (sessione) localStorage.setItem("jack_code_pagina_" + sessione.id, p);
+    btnPagina.hidden = false;
+    btnPagina.querySelector("span").textContent = p;
+    vuoto.hidden = true;
+    cornice.hidden = false;
+    // Lo stesso indirizzo non ricarica: un segno diverso alla fine (il server non lo guarda).
+    cornice.src = `${base}${encodeURI(p)}?v=${Date.now()}`;
+  }
+  btnPagina.addEventListener("click", () => {
+    const r = btnPagina.getBoundingClientRect();
+    const voci = pagine.map((p) => ({ icona: IC.file, testo: p, azione: () => mostraPagina(p) }));
+    if (!voci.length) return;
+    mostraMenu(r.left, r.bottom + 6, voci);
+  });
+
+  async function caricaModifiche() {
+    if (!sessione) return;
+    const id = sessione.id;
+    diffEl.hidden = true;
+    elencoMod.hidden = false;
+    pannello.classList.add("in-caricamento");
+    const r = await api("/api/code/modifiche", { json: { progetto: id, da: inizioSessione() } });
+    pannello.classList.remove("in-caricamento");
+    if (sessione?.id !== id) return;
+    if (!r.ok) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(await erroreDa(r))}</div></div>`; return; }
+    modificheViste = (await r.json()).file || [];
+    aggiornaConta();
+    elencoMod.innerHTML = "";
+    if (!modificheViste.length) {
+      elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-icona">${IC.file}</div><div class="pp-vuoto-titolo">Nessuna modifica</div>
+        <div class="pp-vuoto-testo">Quando Jack cambia un file in questa sessione lo trovi qui, con le righe aggiunte e tolte.</div></div>`;
+      return;
+    }
+    const tot = modificheViste.reduce((s, f) => [s[0] + (f.piu || 0), s[1] + (f.meno || 0)], [0, 0]);
+    elencoMod.appendChild(el("div", "pp-riassunto", `${modificheViste.length} ${modificheViste.length === 1 ? "file cambiato" : "file cambiati"}
+      <span class="pp-piu">+${tot[0]}</span><span class="pp-meno">−${tot[1]}</span>`));
+    for (const f of modificheViste) {
+      const cartellaFile = f.percorso.includes("/") ? f.percorso.slice(0, f.percorso.lastIndexOf("/")) : "";
+      const nome = f.percorso.split("/").pop();
+      const b = el("button", `pp-file ${f.stato}`, `${IC.file}<span class="pp-file-nome">${esc(nome)}</span>
+        <span class="pp-file-dove">${esc(cartellaFile)}</span>
+        ${f.stato !== "modificato" ? `<span class="pp-stato">${f.stato}</span>` : ""}
+        <span class="pp-numeri">${f.piu != null ? `<span class="pp-piu">+${f.piu}</span><span class="pp-meno">−${f.meno}</span>` : ""}</span>${IC.destra}`);
+      b.type = "button";
+      b.title = f.percorso;
+      b.addEventListener("click", () => apriDiff(f));
+      elencoMod.appendChild(b);
+    }
+  }
+  function aggiornaConta() {
+    conta.hidden = !modificheViste.length;
+    conta.textContent = modificheViste.length;
+  }
+
+  async function apriDiff(f) {
+    if (!sessione) return;
+    const id = sessione.id;
+    const r = await api("/api/code/modifiche", { json: { progetto: id, azione: "differenze", percorso: f.percorso, da: inizioSessione() } });
+    if (sessione?.id !== id) return;
+    if (!r.ok) { avviso(await erroreDa(r)); return; }
+    const d = await r.json();
+    elencoMod.hidden = true;
+    diffEl.hidden = false;
+    diffEl.innerHTML = `<div class="pd-testa">
+        <button type="button" class="icona-azione pd-indietro" data-tip="Tutte le modifiche">${IC.indietro}</button>
+        <span class="pd-nome" title="${esc(d.percorso)}">${esc(d.percorso)}</span>
+        ${d.binario ? "" : `<span class="pp-piu">+${d.piu}</span><span class="pp-meno">−${d.meno}</span>`}
+        <button type="button" class="pd-annulla">${IC.annulla}<span>Annulla</span></button>
+      </div><div class="pd-corpo"></div>`;
+    diffEl.querySelector(".pd-indietro").addEventListener("click", () => { diffEl.hidden = true; elencoMod.hidden = false; });
+    diffEl.querySelector(".pd-annulla").addEventListener("click", () => riporta(f));
+    const corpo = diffEl.querySelector(".pd-corpo");
+    if (d.binario) { corpo.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">File troppo grande o non di testo: niente confronto riga per riga.</div></div>`; return; }
+    // Numeri di riga dalle intestazioni @@ -a,b +c,d @@
+    let vecchia = 0, nuova = 0;
+    const righe = [];
+    for (const r of d.righe || []) {
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(r);
+      if (m) { vecchia = +m[1]; nuova = +m[2]; righe.push(`<div class="pd-riga pd-salto"><span class="pd-n"></span><span class="pd-n"></span><code>⋯</code></div>`); continue; }
+      const segno = r[0], testo = esc(r.slice(1)) || " ";
+      if (segno === "+") righe.push(`<div class="pd-riga pd-piu"><span class="pd-n"></span><span class="pd-n">${nuova++}</span><code>${testo}</code></div>`);
+      else if (segno === "-") righe.push(`<div class="pd-riga pd-meno"><span class="pd-n">${vecchia++}</span><span class="pd-n"></span><code>${testo}</code></div>`);
+      else righe.push(`<div class="pd-riga"><span class="pd-n">${vecchia++}</span><span class="pd-n">${nuova++}</span><code>${testo}</code></div>`);
+    }
+    corpo.innerHTML = righe.join("");
+  }
+
+  async function riporta(f) {
+    const testo = f.stato === "nuovo" ? `Togliere ${f.percorso}? L'ha creato Jack in questa sessione.` : `Riportare ${f.percorso} com'era all'inizio della sessione?`;
+    if (!confirm(`${testo}\n\nLa versione di adesso resta tra le copie di Jack.`)) return;
+    const r = await api("/api/code/modifiche", { json: { progetto: sessione.id, azione: "riporta", percorso: f.percorso, da: inizioSessione() } });
+    if (!r.ok) { avviso(await erroreDa(r)); return; }
+    avviso(`${f.percorso}: ${(await r.json()).esito || "fatto"}.`);
+    await caricaModifiche();
+    if (WEB.test(f.percorso)) ricaricaPresto();
+  }
+
+  function ricaricaPresto(nuovaPagina) {
+    clearTimeout(timerRicarica);
+    timerRicarica = setTimeout(async () => {
+      if (!sessione) return;
+      if (nuovaPagina && !pagine.includes(nuovaPagina)) { pagine = [...pagine, nuovaPagina]; }
+      if (nuovaPagina) pagina = nuovaPagina;
+      if (aperto() && vista === "anteprima") {
+        if (base && pagina) mostraPagina(pagina); else caricaAnteprima(true);
+      }
+    }, 350);
+  }
+
+  // Jack ha cambiato un file: l'anteprima si aggiorna da sola; una pagina nuova si apre da sola.
+  window.addEventListener("jack-file-pc", (e) => {
+    if (!sessione) return;
+    let d;
+    try { d = JSON.parse(e.detail); } catch { return; }
+    const p = String(d.percorso || "");
+    const html = /\.html?$/i.test(p) && d.azione !== "elimina_file";
+    if (aperto() && vista === "modifiche") caricaModifiche();
+    else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
+    if (!WEB.test(p)) return;
+    if (html && !pagine.includes(p)) pagine = [...pagine, p];
+    if (html && !aperto() && !mobile()) { pagina = p; mostraVista("anteprima"); mostraPannello(true); return; }
+    if (!aperto()) btnPannello.classList.add("novita-file");
+    ricaricaPresto(html && (!pagina || !pagine.includes(pagina)) ? p : null);
+  });
+  // Jack chiede di mostrare una pagina (strumento mostra_anteprima).
+  window.addEventListener("jack-anteprima", (e) => {
+    if (!sessione) return;
+    let d;
+    try { d = JSON.parse(e.detail); } catch { return; }
+    pagina = String(d.percorso || "index.html");
+    if (!pagine.includes(pagina)) pagine = [...pagine, pagina];
+    if (vista !== "anteprima") mostraVista("anteprima");
+    if (!aperto()) {
+      if (mobile()) { btnPannello.classList.add("novita-file"); return; }
+      mostraPannello(true);
+      return;
+    }
+    if (base) mostraPagina(pagina); else caricaAnteprima();
   });
 
   // ------------------------------------------------------------------ permesso per i comandi
@@ -561,11 +941,9 @@
     });
   });
 
-  // ------------------------------------------------------------------ account
-  window.addEventListener("jack-account", (e) => {
-    account = e.detail;
-    if (account?.jack_code) caricaPc();
-  });
-  if (typeof statoAccount !== "undefined" && statoAccount?.username) { account = statoAccount; if (account.jack_code) caricaPc(); }
-  window.JackCode = { apriHome, apriCollega, caricaPc, stato: () => ({ home, pcs, sessione, luogo: luogoAttuale() }) };
+  // ------------------------------------------------------------------ avvio
+  if (typeof statoAccount !== "undefined" && statoAccount?.username) { aggiornaAccount(statoAccount); caricaPc(); }
+  window.JackCode = { apriHome, apriCollega, caricaPc, stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }) };
+  // Il menu puo' essere stato disegnato prima che questo file fosse pronto: si ridisegna.
+  if (typeof renderizzaConversazioni === "function") renderizzaConversazioni();
 })();

@@ -30,7 +30,7 @@ def _vista_conv(c: dict) -> dict:
     return {
         "id": c["id"], "title": c["title"], "updated_at": c["updated_at"],
         "pinned": bool(c.get("pinned")), "project_id": c.get("project_id"), "locked": bool(c.get("locked")),
-        "archived": bool(c.get("archived")),
+        "archived": bool(c.get("archived")), "created_at": c.get("created_at"),
     }
 
 
@@ -44,7 +44,7 @@ class _BackendMemoria:
         conv_id = str(uuid.uuid4())
         conv = {
             "id": conv_id, "username": username, "title": "Nuova chat",
-            "title_locked": False, "updated_at": _ora(),
+            "title_locked": False, "updated_at": _ora(), "created_at": _ora(),
             "pinned": False, "project_id": project_id, "locked": False,
         }
         self._conversazioni[conv_id] = conv

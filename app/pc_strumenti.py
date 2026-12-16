@@ -16,6 +16,8 @@ Solo libreria standard: questo file finisce anche dentro Jack.exe.
 """
 from __future__ import annotations
 
+import base64
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -28,10 +30,12 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "1"
+VERSIONE = "2"  # 2: anteprima delle pagine (grezzo) e modifiche della sessione
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
+MAX_ANTEPRIMA = 6_000_000    # byte di un file mostrato nell'anteprima
+MAX_DIFF = 400_000           # byte oltre i quali non si confrontano le versioni
 TEMPO_COMANDO = 120          # secondi massimi per un comando
 IGNORATE = {".git", "node_modules", "__pycache__", ".venv", "venv", "env", ".mypy_cache", ".pytest_cache",
             "dist", "build", ".next", ".nuxt", ".idea", ".vs", ".gradle", "target", ".tox", ".cache"}
@@ -461,6 +465,128 @@ def ripristina(radice: Path, percorso: str) -> dict:
     return {"percorso": rel, "esito": "tornato com'era prima"}
 
 
+# ------------------------------------------------------------------ anteprima e modifiche
+
+def grezzo(radice: Path, percorso: str) -> dict:
+    """Un file cosi' com'e' (per l'anteprima dei siti accanto alla chat). Una cartella vuol dire
+    la sua index.html."""
+    p = risolvi(radice, percorso)
+    if p.is_dir():
+        p = risolvi(radice, _relativo(radice, p / "index.html") if p != radice else "index.html")
+    if not p.is_file():
+        raise ErrorePC(f"{_relativo(radice, p)} non e' un file.")
+    if p.stat().st_size > MAX_ANTEPRIMA:
+        raise ErrorePC(f"{p.name} e' troppo grande per l'anteprima ({_dim(p.stat().st_size)}).")
+    return {"percorso": _relativo(radice, p), "b64": base64.b64encode(p.read_bytes()).decode("ascii")}
+
+
+def _voci_registro(radice: Path, da: float = 0.0) -> list[dict]:
+    reg = _registro(radice)
+    voci = []
+    if reg.exists():
+        for riga in reg.read_text(encoding="utf-8").splitlines():
+            try:
+                v = json.loads(riga)
+            except ValueError:
+                continue
+            if isinstance(v, dict) and v.get("percorso") and float(v.get("t") or 0) >= da:
+                voci.append(v)
+    return voci
+
+
+def _testo_o_nulla(p: Path | None) -> str | None:
+    """Il testo di un file per il confronto; "" se non c'e', None se non si puo' confrontare."""
+    if p is None or not p.is_file():
+        return ""
+    if p.stat().st_size > MAX_DIFF:
+        return None
+    try:
+        return _testo_di(p)[0]
+    except ErrorePC:
+        return None
+
+
+def _prima_e_adesso(radice: Path, rel: str, voci: list[dict]) -> tuple[str | None, str | None, Path]:
+    """Com'era il file prima della prima modifica di Jack (da `da` in poi) e com'e' adesso."""
+    p = risolvi(radice, rel, deve_esistere=False)
+    prima = voci[0]
+    if prima.get("azione") == "crea":
+        base = ""
+    else:
+        base = _testo_o_nulla(Path(prima["copia"])) if prima.get("copia") else ""
+    return base, _testo_o_nulla(p), p
+
+
+def _righe(testo: str) -> list[str]:
+    righe = testo.split("\n") if testo else []
+    return righe[:-1] if righe and righe[-1] == "" else righe  # l'a capo finale non e' una riga in piu'
+
+
+def _conta(base: str, adesso: str) -> tuple[int, int, list[str]]:
+    righe = list(difflib.unified_diff(_righe(base), _righe(adesso), lineterm="", n=3))
+    piu = sum(1 for r in righe if r.startswith("+") and not r.startswith("+++"))
+    meno = sum(1 for r in righe if r.startswith("-") and not r.startswith("---"))
+    return piu, meno, righe
+
+
+def modifiche(radice: Path, da: float = 0.0) -> list[dict]:
+    """I file che Jack ha cambiato da `da` (inizio della sessione) in poi, con righe aggiunte e tolte."""
+    gruppi: dict[str, list[dict]] = {}
+    for v in _voci_registro(radice, da):
+        gruppi.setdefault(v["percorso"], []).append(v)
+    esito = []
+    for rel, voci in gruppi.items():
+        try:
+            base, adesso, p = _prima_e_adesso(radice, rel, voci)
+        except ErrorePC:
+            continue
+        esiste = p.is_file()
+        if base == adesso and base is not None:
+            continue  # tornato com'era: nessuna modifica
+        stato = "eliminato" if not esiste else ("nuovo" if voci[0].get("azione") == "crea" else "modificato")
+        voce = {"percorso": rel, "stato": stato, "quando": voci[-1].get("t"), "volte": len(voci)}
+        if base is not None and adesso is not None:
+            voce["piu"], voce["meno"], _ = _conta(base, adesso)
+        esito.append(voce)
+    esito.sort(key=lambda v: -float(v.get("quando") or 0))
+    return esito[:100]
+
+
+def differenze(radice: Path, percorso: str, da: float = 0.0) -> dict:
+    rel = _relativo(radice, risolvi(radice, percorso, deve_esistere=False))
+    voci = [v for v in _voci_registro(radice, da) if v["percorso"] == rel]
+    if not voci:
+        raise ErrorePC(f"Jack non ha cambiato {rel} in questa sessione.")
+    base, adesso, _ = _prima_e_adesso(radice, rel, voci)
+    if base is None or adesso is None:
+        return {"percorso": rel, "binario": True, "righe": []}
+    piu, meno, righe = _conta(base, adesso)
+    return {"percorso": rel, "piu": piu, "meno": meno, "righe": righe[2:3002]}
+
+
+def riporta(radice: Path, percorso: str, da: float = 0.0) -> dict:
+    """Annulla TUTTE le modifiche di Jack a un file da `da` in poi: torna com'era prima (se l'aveva
+    creato Jack, lo toglie). Il file di adesso finisce tra le copie, come sempre."""
+    p = risolvi(radice, percorso, deve_esistere=False)
+    rel = _relativo(radice, p)
+    voci = [v for v in _voci_registro(radice, da) if v["percorso"] == rel]
+    if not voci:
+        raise ErrorePC(f"Jack non ha cambiato {rel} in questa sessione.")
+    prima = voci[0]
+    if prima.get("azione") == "crea":
+        copia_corrente = _copia(radice, p, sposta=True) if p.exists() else None
+        _annota(radice, rel, copia_corrente, "annulla")
+        return {"percorso": rel, "esito": "tolto (l'aveva creato Jack)"}
+    copia = Path(prima.get("copia") or "")
+    if not copia.is_file():
+        raise ErrorePC(f"La copia di {rel} non c'e' piu'.")
+    copia_corrente = _copia(radice, p) if p.exists() else None
+    p.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(copia, p)
+    _annota(radice, rel, copia_corrente, "annulla")
+    return {"percorso": rel, "esito": "tornato com'era all'inizio della sessione"}
+
+
 # ------------------------------------------------------------------ comandi
 
 def comando(radice: Path, testo: str, secondi: int = 60) -> str:
@@ -516,6 +642,14 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **elimina(radice, str(a.get("percorso") or ""))}
         if azione == "ripristina":
             return {"ok": True, **ripristina(radice, str(a.get("percorso") or ""))}
+        if azione == "grezzo":
+            return {"ok": True, **grezzo(radice, str(a.get("percorso") or ""))}
+        if azione == "modifiche":
+            return {"ok": True, "file": modifiche(radice, float(a.get("da") or 0))}
+        if azione == "differenze":
+            return {"ok": True, **differenze(radice, str(a.get("percorso") or ""), float(a.get("da") or 0))}
+        if azione == "riporta":
+            return {"ok": True, **riporta(radice, str(a.get("percorso") or ""), float(a.get("da") or 0))}
         if azione == "comando":
             return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60))}
         return {"ok": False, "errore": "Azione sconosciuta."}

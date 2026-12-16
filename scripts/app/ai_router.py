@@ -534,6 +534,10 @@ TOOLS_PC = [
                 "perche": {"type": "string", "description": "in poche parole, a cosa serve (lo legge l'utente)"},
                 "secondi": {"type": "integer", "description": "tempo massimo, da 5 a 120 (predefinito 60)"}},
                ["comando", "perche"]),
+    _strumento("mostra_anteprima", "Apre una pagina HTML della cartella nel pannello «Anteprima» accanto alla chat "
+               "(l'utente la vede subito, si aggiorna da sola quando cambi i file).",
+               {"percorso": {"type": "string", "description": "pagina da mostrare, relativa alla cartella (es. index.html)"}},
+               ["percorso"]),
 ]
 _NOMI_PC = {t["function"]["name"] for t in TOOLS_PC}
 MAX_GIRI_PC = 40
@@ -554,6 +558,10 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
 - Non puoi aprire ne' modificare file con chiavi e password (.env, chiavi private): se servono, dillo e
   chiedi all'utente di cambiarli lui. Fuori dalla cartella della sessione non puoi andare.
 - Se uno strumento risponde che il PC non e' collegato, dillo in breve: serve il PC acceso con Jack aperto.
+- Siti e pagine web: l'utente vede le pagine HTML della cartella nel pannello «Anteprima» accanto alla chat, che
+  si aggiorna da sola quando cambi i file. Dopo aver creato o cambiato una pagina, aprila con mostra_anteprima.
+  L'anteprima mostra file statici (HTML, CSS, JS, immagini) con percorsi relativi (style.css, non /style.css);
+  un server (npm run dev) li' non si vede. Il pannello «Modifiche» mostra all'utente cosa hai cambiato.
 - In chat spiega in breve cosa hai fatto, quali file hai toccato e come provarlo. Non incollare file interi.
 Cartella adesso:
 """
@@ -737,8 +745,9 @@ MESSAGGI (16/12): sotto i messaggi solo icone (Modifica, Copia, Reinvia; sotto l
 testo, Leggi ad alta voce, Rigenera) con il nome che compare passandoci sopra; «Copiato» con una spunta. Anche
 le risposte di Jack mostrano l'ora passandoci sopra.
 
-JACK CODE RIFATTO (16/12): schermata tutta sua con scelta di PC e cartella, PC collegati al posto del solo
-browser (anche piu' PC e dal telefono), permesso in chat prima di ogni comando, sessioni recenti.
+JACK CODE RIFATTO (16/12): e' un'app a parte (interruttore «Chat | Code» in alto nel menu), con le sessioni
+divise per cartella, scelta di PC e cartella, PC collegati (anche piu' PC e dal telefono), permesso in chat
+prima di ogni comando, e accanto alla sessione l'anteprima dei siti e le modifiche ai file con «Annulla».
 MENU (16/12): dall'alto: Cerca, «Chat e progetti bloccati» (se c'e' il PIN o qualcosa di bloccato), i Progetti
 (si aprono e chiudono toccando il titolo, col + per crearne uno), i Fissati e le Chat, raggruppate per giorno
 (Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per mese).
@@ -748,8 +757,13 @@ Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei te
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
 
 PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (i pagamenti non sono ancora attivi).
-JACK CODE e' compreso dal piano Plus in su (non nel gratuito). «Jack Code» nel menu apre la sua schermata
-(come una chat nuova): sotto la casella si sceglie DOVE lavorare e il primo messaggio crea la sessione.
+JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), come
+Claude Code accanto a Claude: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo
+le sessioni, divise per cartella (il «+» su una cartella apre una sessione nuova li'); le sessioni non
+compaiono tra le chat normali. «Nuova sessione» apre la schermata iniziale: sotto la casella si sceglie DOVE
+lavorare e il primo messaggio crea la sessione. Accanto alla sessione su un PC c'e' un pannello (pulsante in
+alto a destra) con due schede: «Anteprima», che mostra i siti e le pagine HTML della cartella e si aggiorna da
+sola mentre Jack li cambia, e «Modifiche», i file cambiati in questa sessione riga per riga, con «Annulla».
 - Su un PC collegato: Jack legge, cerca e modifica i file VERI di una cartella scelta (con copia di
   sicurezza e «annulla»), e esegue comandi li' solo dopo che l'utente tocca «Esegui» in chat (o «Sempre in
   questa chat»). Un account puo' avere piu' PC insieme (PC1, PC2... rinominabili) e lavorarci anche dal
@@ -924,7 +938,8 @@ def _passo(stato: dict, testo: str) -> None:
 _ETICHETTE_CODICE = {"leggi_file_progetto": "Leggo", "scrivi_file_progetto": "Scrivo",
                      "modifica_file_progetto": "Modifico", "elimina_file_progetto": "Elimino",
                      "leggi_file": "Leggo", "scrivi_file": "Scrivo", "modifica_file": "Modifico",
-                     "elimina_file": "Elimino", "ripristina_file": "Riporto com'era"}
+                     "elimina_file": "Elimino", "ripristina_file": "Riporto com'era",
+                     "mostra_anteprima": "Apro l'anteprima di"}
 
 
 def _etichetta_passo(nome: str, argomenti: dict) -> str:
@@ -1908,6 +1923,10 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         "esegui_comando": ("comando", {"comando": str(argomenti.get("comando") or ""),
                                        "secondi": argomenti.get("secondi") or 60}),
     }
+    if nome == "mostra_anteprima":
+        pagina = percorso.strip().lstrip("/").replace("\\", "/") or "index.html"
+        _evento("anteprima", json.dumps({"percorso": pagina}, ensure_ascii=False))
+        return f"Anteprima di {pagina} aperta accanto alla chat."
     if nome not in azioni:
         return "Strumento sconosciuto."
     azione, a = azioni[nome]

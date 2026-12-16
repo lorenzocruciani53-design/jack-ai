@@ -80,6 +80,29 @@ try:
     chk("scorciatoie senza percorso", ps.esegui("cartelle", {})["ok"])
     chk("esegui: errore spiegato", ps.esegui("leggi", {"cartella": str(LAVORO), "percorso": "../x"})["ok"] is False)
 
+    # ---------------------------------------------------------------- anteprima e modifiche della sessione
+    import base64, time as _t
+    _t.sleep(0.05); inizio = _t.time()
+    ps.scrivi(r, "sito/index.html", "<h1>Ciao</h1>\n")
+    ps.scrivi(r, "sito/stile.css", "h1 { color: red; }\n")
+    ps.modifica(r, "src/app.py", "print('fine')", "print('fine!')\nprint('altro')")
+    g = ps.esegui("grezzo", {"cartella": str(LAVORO), "percorso": "sito"})
+    chk("anteprima: una cartella vuol dire la sua index.html", g["ok"] and g["percorso"] == "sito/index.html"
+        and base64.b64decode(g["b64"]) == b"<h1>Ciao</h1>\n", g)
+    chk("anteprima: niente .env", ps.esegui("grezzo", {"cartella": str(LAVORO), "percorso": ".env"})["ok"] is False)
+    m = {f["percorso"]: f for f in ps.modifiche(r, inizio)}
+    chk("modifiche della sessione", set(m) == {"sito/index.html", "sito/stile.css", "src/app.py"}, m)
+    chk("modifiche: nuovo e modificato con le righe", m["sito/index.html"]["stato"] == "nuovo" and m["src/app.py"]["stato"] == "modificato"
+        and m["src/app.py"]["piu"] == 2 and m["src/app.py"]["meno"] == 1, m)
+    chk("modifiche di prima della sessione escluse", "win.txt" not in m)
+    d = ps.differenze(r, "src/app.py", inizio)
+    chk("differenze riga per riga", "-print('fine')" in d["righe"] and "+print('altro')" in d["righe"], d)
+    ps.riporta(r, "src/app.py", inizio)
+    chk("annulla la sessione: file com'era", (LAVORO / "src/app.py").read_text(encoding="utf-8") == "print('ciao')\nprint('fine')\n")
+    ps.riporta(r, "sito/stile.css", inizio)
+    chk("annulla un file creato in sessione: tolto", not (LAVORO / "sito/stile.css").exists())
+    chk("file tornati com'erano non sono piu' modifiche", set(f["percorso"] for f in ps.modifiche(r, inizio)) == {"sito/index.html"})
+
     # ---------------------------------------------------------------- codice di collegamento
     users.registra("gianluca.neroni", "g@prova.it", "segreta123", confermata=True)
     users.registra("carla", "carla@prova.it", "segreta123", confermata=True)
@@ -121,8 +144,39 @@ try:
             t = threading.Thread(target=chiamata, args=(fuori, "post", "/api/code/sessioni", {"pc": pc_id, "cartella": str(LAVORO), "testo": "Sistema il login"}))
             t.start(); fai_il_pc(); t.join(10)
             sessione = fuori["r"].json()
-            chk("sessione creata", fuori["r"].status_code == 200 and sessione["tipo"] == "codice"
-                and sessione["name"].startswith(LAVORO.name) and "Sistema il login" in sessione["name"], sessione)
+            chk("sessione creata col nome della cartella", fuori["r"].status_code == 200 and sessione["tipo"] == "codice"
+                and sessione["name"] == LAVORO.name, sessione)
+            t = threading.Thread(target=chiamata, args=(fuori, "post", "/api/code/sessioni", {"pc": pc_id, "cartella": str(LAVORO), "testo": "Altro"}))
+            t.start(); fai_il_pc(); t.join(10)
+            chk("stessa cartella: stesso progetto", fuori["r"].json().get("id") == sessione["id"], fuori["r"].text)
+
+            # Anteprima: indirizzo firmato, la pagina arriva dal PC isolata (niente cookie di Jack).
+            t = threading.Thread(target=chiamata, args=(fuori, "post", "/api/code/anteprima", {"progetto": sessione["id"]}))
+            t.start(); fai_il_pc(); t.join(10)
+            ant = fuori["r"].json()
+            chk("anteprima: pagine trovate sul PC", ant.get("acceso") and "sito/index.html" in ant.get("pagine", []), ant)
+            esterno = TestClient(main.app)  # senza accesso: vale solo l'indirizzo firmato
+            fuori["r"] = None
+            def prendi():  # (stesso client: il PC finto vive nel suo ciclo di eventi)
+                fuori["r"] = c.get(ant["base"] + "sito/")
+            t = threading.Thread(target=prendi)
+            t.start(); fai_il_pc(); t.join(10)
+            ris = fuori["r"]
+            chk("anteprima: la pagina dal PC", ris.status_code == 200 and ris.text == "<h1>Ciao</h1>\n"
+                and ris.headers["content-type"].startswith("text/html")
+                and "sandbox" in ris.headers.get("content-security-policy", "") and "allow-same-origin" not in ris.headers["content-security-policy"], ris.headers)
+            falso = ant["base"].replace("/code/anteprima/", "/code/anteprima/x")
+            chk("anteprima: indirizzo alterato rifiutato", esterno.get(falso + "sito/").status_code == 403)
+            scaduto = collegamento_pc.firma_anteprima("gianluca.neroni", sessione["id"], int(_t.time()) - 10)
+            chk("anteprima: indirizzo scaduto rifiutato", esterno.get(f"/code/anteprima/{scaduto}/sito/").status_code == 403)
+
+            def prendi_mod():
+                fuori["r"] = c.post("/api/code/modifiche", json={"progetto": sessione["id"], "da": inizio})
+            t = threading.Thread(target=prendi_mod)
+            t.start(); fai_il_pc(); t.join(10)
+            chk("modifiche dall'API", fuori["r"].status_code == 200 and [f["percorso"] for f in fuori["r"].json()["file"]] == ["sito/index.html"], fuori["r"].text)
+            chk("modifiche: azione non valida", c.post("/api/code/modifiche", json={"progetto": sessione["id"], "azione": "comando"}).status_code == 400)
+            chk("modifiche: sessione di un altro rifiutata", c.post("/api/code/modifiche", json={"progetto": "nessuno"}).status_code == 404)
             progetti = c.get("/api/conversations").json()["projects"]
             p = next((x for x in progetti if x["id"] == sessione["id"]), {})
             chk("sessione nell'elenco con PC e cartella", p.get("tipo") == "codice" and p.get("luogo", {}).get("pc_nome") == "PC1"
@@ -146,8 +200,13 @@ try:
             ws.send_text(json.dumps({"codice": codice_api[:-1] + "0", "pc_id": pc_id}))
             chk("codice sbagliato: rifiutato per sempre", json.loads(ws.receive_text()).get("definitivo") is True)
 
+        pagina = c.get("/code")
+        chk("Jack Code e' un'app a parte su /code", pagina.status_code == 200 and '<body class="app-code">' in pagina.text
+            and "<title>Jack Code</title>" in pagina.text)
+        chk("la chat resta la chat", '<body class="app-code">' not in c.get("/chat").text)
         carla = TestClient(main.app)
         carla.post("/login", data={"username": "carla", "password": "segreta123"})
+        chk("senza piano /code torna alla chat", carla.get("/code", follow_redirects=False).headers.get("location") == "/chat")
         chk("senza piano: niente Jack Code sui PC", carla.get("/api/code/pc").status_code == 402
             and carla.post("/api/code/pc/codice").status_code == 402)
         chk("«Questo PC» non esiste sul server pubblico", all(x["id"] != "questo-pc" for x in c.get("/api/code/pc").json()["pc"]))

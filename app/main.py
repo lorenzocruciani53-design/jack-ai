@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
@@ -616,12 +617,30 @@ def chat_page(request: Request):
     user = _require_user(request)
     if not user:
         return RedirectResponse("/")
-    risposta = _pagina("chat.html")
+    return _rinnova_accesso(request, _pagina("chat.html"))
+
+
+def _rinnova_accesso(request: Request, risposta: HTMLResponse) -> HTMLResponse:
     # L'accesso si rinnova a ogni apertura: chi usa Jack non viene mai buttato fuori.
     sessione = auth.get_session(request)
     risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione.get("s")),
                         max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return risposta
+
+
+@app.get("/code", response_class=HTMLResponse)
+def code_page(request: Request):
+    """Jack Code: un'app a parte (come Claude Code accanto a Claude). Stessa base della chat, ma
+    col suo menu (sessioni per cartella), la sua schermata iniziale e il pannello dell'anteprima."""
+    user = _require_user(request)
+    if not user:
+        return RedirectResponse("/")
+    if not piani.ammette(user, "jack_code"):
+        return RedirectResponse("/chat")
+    pagina = _pagina("chat.html")
+    html_code = pagina.body.decode("utf-8").replace("<body>", '<body class="app-code">', 1).replace(
+        "<title>Jack</title>", "<title>Jack Code</title>", 1)
+    return _rinnova_accesso(request, HTMLResponse(html_code, headers={"Cache-Control": "no-cache"}))
 
 
 MINIMO_PASSWORD = 8  # vale per le password nuove: quelle gia' scelte restano buone
@@ -2005,10 +2024,14 @@ async def api_code_nuova_sessione(request: Request):
     if not esito.get("valida"):
         return JSONResponse({"error": esito.get("motivo") or "Scegli un'altra cartella."}, status_code=400)
     cartella = esito["percorso"]
+    # La stessa cartella dello stesso PC = lo stesso progetto: le sue sessioni stanno insieme.
+    gia = collegamento_pc.progetto_per_luogo(user, pc, cartella)
+    vecchio = storage.ottieni_progetto(user, gia) if gia else None
+    if vecchio and not vecchio.get("locked"):
+        return {"id": vecchio["id"], "name": _nome_leggibile(vecchio["name"]), "tipo": "codice",
+                "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
     nome_cartella = Path(cartella.replace("\\", "/")).name or cartella
-    titolo = " ".join(str(body.get("testo") or "").split())
-    nome = f"{nome_cartella} · {titolo}" if titolo else nome_cartella
-    nome = nome if len(nome) <= 60 else nome[:59].rstrip() + "…"
+    nome = nome_cartella if len(nome_cartella) <= 60 else nome_cartella[:59].rstrip() + "…"
     try:
         p = storage.crea_progetto(user, nome, "", "codice")
     except Exception:  # noqa: BLE001 - database senza la colonna «tipo»: basta il luogo salvato
@@ -2016,6 +2039,101 @@ async def api_code_nuova_sessione(request: Request):
     collegamento_pc.imposta_luogo(user, p["id"], pc, cartella)
     return {"id": p["id"], "name": p["name"], "tipo": "codice",
             "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
+
+
+def _luogo_di(user: str, body: dict) -> tuple[str, dict] | JSONResponse:
+    pid = str(body.get("progetto") or "")
+    luogo = collegamento_pc.luogo(user, pid) if pid else None
+    if not luogo:
+        return JSONResponse({"error": "Sessione non trovata."}, status_code=404)
+    return pid, luogo
+
+
+@app.post("/api/code/anteprima")
+async def api_code_anteprima(request: Request):
+    """Indirizzo dell'anteprima dei siti di una sessione e le pagine HTML della cartella."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    trovato = _luogo_di(user, await _corpo_json(request))
+    if isinstance(trovato, JSONResponse):
+        return trovato
+    pid, luogo = trovato
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], "cerca_file", {"cartella": luogo["cartella"], "nome": "*.html"}, attesa=20)
+    pagine = []
+    if esito.get("ok"):
+        pagine = [r.strip() for r in str(esito.get("testo") or "").splitlines()
+                  if r.strip().lower().endswith(".html") and not r.startswith("…")][:40]
+        pagine.sort(key=lambda r: (r.count("/"), r.lower() != "index.html", r.lower()))
+    return {"base": f"/code/anteprima/{collegamento_pc.firma_anteprima(user, pid)}/", "pagine": pagine,
+            "acceso": bool(esito.get("ok")), "errore": None if esito.get("ok") else esito.get("errore")}
+
+
+_TIPI_WEB = {
+    "html": "text/html; charset=utf-8", "htm": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
+    "js": "text/javascript; charset=utf-8", "mjs": "text/javascript; charset=utf-8", "json": "application/json",
+    "svg": "image/svg+xml", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+    "webp": "image/webp", "avif": "image/avif", "ico": "image/x-icon", "bmp": "image/bmp",
+    "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "otf": "font/otf",
+    "mp3": "audio/mpeg", "wav": "audio/wav", "ogg": "audio/ogg", "mp4": "video/mp4", "webm": "video/webm",
+    "wasm": "application/wasm", "txt": "text/plain; charset=utf-8", "md": "text/plain; charset=utf-8",
+    "xml": "application/xml", "csv": "text/plain; charset=utf-8", "pdf": "application/pdf",
+}
+
+
+def _risposta_anteprima(contenuto: bytes, tipo: str, stato: int = 200) -> Response:
+    # Isolata: «sandbox» senza allow-same-origin = la pagina non e' di Jack, non vede i suoi cookie
+    # e non puo' usarne l'accesso, anche se aperta da sola in una scheda.
+    return Response(contenuto, status_code=stato, media_type=tipo, headers={
+        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        # La pagina isolata ha un'origine «null»: senza questo i suoi moduli JS e fetch('dati.json') non partono.
+        "Access-Control-Allow-Origin": "*",
+    })
+
+
+@app.get("/code/anteprima/{gettone}/")
+@app.get("/code/anteprima/{gettone}/{percorso:path}")
+async def code_anteprima_file(gettone: str, percorso: str = ""):
+    trovato = collegamento_pc.leggi_anteprima(gettone)
+    if not trovato:
+        return _risposta_anteprima("<p style='font:15px system-ui;color:#888;padding:24px'>Anteprima scaduta: riaprila da Jack Code.</p>".encode(), "text/html; charset=utf-8", 403)
+    user, pid = trovato
+    luogo = collegamento_pc.luogo(user, pid)
+    if not luogo or not piani.ammette(user, "jack_code"):
+        return _risposta_anteprima(b"", "text/plain", 404)
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], "grezzo", {"cartella": luogo["cartella"], "percorso": percorso}, attesa=40)
+    if not esito.get("ok"):
+        messaggio = html.escape(str(esito.get("errore") or "File non trovato."))
+        return _risposta_anteprima(f"<p style='font:15px system-ui;color:#888;padding:24px'>{messaggio}</p>".encode(), "text/html; charset=utf-8", 404)
+    nome = str(esito.get("percorso") or percorso)
+    estensione = nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
+    return _risposta_anteprima(base64.b64decode(esito.get("b64") or ""), _TIPI_WEB.get(estensione, "application/octet-stream"))
+
+
+@app.post("/api/code/modifiche")
+async def api_code_modifiche(request: Request):
+    """I file che Jack ha cambiato in questa sessione (azione "modifiche", "differenze" o "riporta")."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    trovato = _luogo_di(user, body)
+    if isinstance(trovato, JSONResponse):
+        return trovato
+    _, luogo = trovato
+    azione = str(body.get("azione") or "modifiche")
+    if azione not in ("modifiche", "differenze", "riporta"):
+        return JSONResponse({"error": "Azione non valida."}, status_code=400)
+    try:
+        da = max(0.0, float(body.get("da") or 0))
+    except (TypeError, ValueError):
+        da = 0.0
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, {"cartella": luogo["cartella"], "da": da,
+                                                                     "percorso": str(body.get("percorso") or "")}, attesa=40)
+    if not esito.get("ok"):
+        return JSONResponse({"error": esito.get("errore") or "Il PC non risponde."}, status_code=400)
+    return esito
 
 
 @app.post("/api/code/consenso")

@@ -232,6 +232,45 @@ def luogo(utente: str, progetto_id: str) -> dict | None:
     return voce if isinstance(voce, dict) and voce.get("pc") and voce.get("cartella") else None
 
 
+def progetto_per_luogo(utente: str, pc_id: str, cartella: str) -> str | None:
+    """Il progetto che lavora gia' in questa cartella di questo PC (le sessioni nella stessa
+    cartella stanno insieme, come in un progetto)."""
+    for pid, voce in (preferenze.interni(utente).get("_code_luoghi") or {}).items():
+        if isinstance(voce, dict) and voce.get("pc") == pc_id and str(voce.get("cartella") or "").lower() == cartella.lower():
+            return pid
+    return None
+
+
+# Anteprima dei siti: un indirizzo firmato (la pagina gira isolata, senza i cookie di Jack, quindi
+# non puo' usare l'accesso: il permesso sta nell'indirizzo, vale poche ore e solo per un progetto).
+DURATA_ANTEPRIMA = 4 * 3600
+
+
+def firma_anteprima(utente: str, progetto_id: str, scadenza: int | None = None) -> str:
+    scadenza = int(scadenza or time.time() + DURATA_ANTEPRIMA)
+    nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
+    testo = f"anteprima|{utente}|{progetto_id}|{scadenza}".encode()
+    firma = hmac.new(config.SECRET_KEY.encode(), testo, hashlib.sha256).hexdigest()[:40]
+    return f"{nome}.{progetto_id}.{scadenza}.{firma}"
+
+
+def leggi_anteprima(gettone: str) -> tuple[str, str] | None:
+    """(utente, progetto) se l'indirizzo e' valido e non scaduto."""
+    parti = str(gettone or "").split(".")
+    if len(parti) != 4 or not config.SECRET_KEY:
+        return None
+    nome, progetto_id, scadenza, firma = parti
+    try:
+        utente = base64.urlsafe_b64decode(nome + "=" * (-len(nome) % 4)).decode()
+        scade = int(scadenza)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if scade < time.time():
+        return None
+    giusta = firma_anteprima(utente, progetto_id, scade).rsplit(".", 1)[1]
+    return (utente, progetto_id) if hmac.compare_digest(giusta, firma) else None
+
+
 def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str) -> None:
     def aggiorna(dati: dict) -> None:
         luoghi = dati.get("_code_luoghi") or {}

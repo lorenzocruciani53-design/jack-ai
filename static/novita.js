@@ -14,8 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "jack-code-pc", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("btn-jack-code")?.hidden,
-      titolo: "Jack Code rifatto", testo: "Jack Code ora ha la sua schermata: scegli il PC e la cartella e Jack lavora sui file veri, anche dal telefono e su più PC. Prima di ogni comando ti chiede il permesso." },
+    { id: "jack-code-app", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
+      titolo: "Jack Code è un'app a parte", testo: "Qui passi da Chat a Code. In Code scegli il PC e la cartella: Jack lavora sui file veri, anche dal telefono e su più PC, e accanto vedi l'anteprima dei siti che costruisce e le modifiche riga per riga." },
     { id: "menu-bloccati-sopra", dove: "#elenco-conversazioni", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Menu riordinato", testo: "Sotto Cerca ora trovi subito le chat e i progetti bloccati, poi i Progetti e infine le Chat, divise per giorno." },
     { id: "logo-orbita", dove: ".logo-jack-piccolo", apri: apriMenu, chiudi: chiudiMenu,
@@ -44,8 +44,6 @@
       titolo: "Privacy e termini", testo: "In Assistenza trovi l'informativa privacy e i termini di servizio: quali dati usa Jack, a chi li manda e i tuoi diritti." },
     { id: "rifiniture-gemini", dove: "#form-invio", titolo: "Rifinito insieme a Gemini",
       testo: "Un secondo parere di Google sull'interfaccia: anteprima di Jack Code come un foglio staccato, casella più morbida, pulsanti più comodi da toccare sul telefono e che rispondono al tocco." },
-    { id: "jack-code-torna", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Torna Jack Code", testo: "Dal piano Plus in su: crei un progetto, chiedi a Jack cosa costruire e lui scrive i file accanto alla chat. Con «Avvia» provi subito pagine web, Python e JavaScript, direttamente nel browser." },
     { id: "nuova-chat-minimale", dove: "#form-invio", titolo: "Una pagina pulita",
       testo: "Appena apri una chat nuova trovi solo il saluto e la casella per scrivere." },
     { id: "foto-e-suggerimenti", dove: "#form-invio", titolo: "Foto e testo, in ordine",
