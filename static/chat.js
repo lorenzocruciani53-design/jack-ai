@@ -480,6 +480,36 @@ function renderizzaConversazioni() {
   };
   const progettiVisibili = progetti.filter((p) => !p.locked);
   const progettiBloccati = progetti.filter((p) => p.locked);
+
+  // Ordine del menu (sotto Cerca): chat e progetti bloccati, Progetti, Fissati, Chat.
+
+  // Chat e progetti bloccati col PIN: un'area a parte, mai mischiati con quelli normali.
+  bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
+  btnBloccati.hidden = !(statoPin.impostato || chatBloccateSciolte.length || progettiBloccati.length);
+  if (!btnBloccati.hidden) {
+    const s = document.createElement("div");
+    s.className = "sezione-lista sezione-bloccati";
+    s.appendChild(btnBloccati);
+    el.appendChild(s);
+  }
+
+  // Progetti: una sezione dell'elenco, che si chiude toccando il titolo.
+  elencoProgettiEl.innerHTML = "";
+  const nonFissati = progettiVisibili.filter((p) => !p.pinned);
+  nonFissati.forEach((p) => elencoProgettiEl.appendChild(nodoProgetto(p, perProgetto.get(p.id) || [])));
+  btnNuovoProgetto.hidden = nonFissati.length > 0;
+  const testaProgetti = intestazione("Progetti", "Nuovo progetto", () => btnNuovoProgetto.click());
+  testaProgetti.classList.add("sezione-apribile");
+  testaProgetti.firstChild.setAttribute("role", "button");
+  testaProgetti.firstChild.tabIndex = 0;
+  const giraProgetti = () => impostaGruppoProgetti(!gruppoProgettiAperto, true);
+  testaProgetti.firstChild.addEventListener("click", giraProgetti);
+  testaProgetti.firstChild.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); giraProgetti(); } });
+  const sezProgetti = sezioneLista(testaProgetti, [gruppoProgettiEl]);
+  sezProgetti.classList.add("sezione-progetti");
+  el.appendChild(sezProgetti);
+  impostaGruppoProgetti(gruppoProgettiAperto);
+
   const fissati = [
     ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
@@ -504,34 +534,6 @@ function renderizzaConversazioni() {
   }
   el.appendChild(sezioneLista(testaChat, nodiChat, "Nessuna chat per ora."));
 
-  // Progetti: una sezione dell'elenco, che si chiude toccando il titolo.
-  elencoProgettiEl.innerHTML = "";
-  const nonFissati = progettiVisibili.filter((p) => !p.pinned);
-  nonFissati.forEach((p) => elencoProgettiEl.appendChild(nodoProgetto(p, perProgetto.get(p.id) || [])));
-  btnNuovoProgetto.hidden = nonFissati.length > 0;
-  const testaProgetti = intestazione("Progetti", "Nuovo progetto", () => btnNuovoProgetto.click());
-  testaProgetti.classList.add("sezione-apribile");
-  testaProgetti.firstChild.setAttribute("role", "button");
-  testaProgetti.firstChild.tabIndex = 0;
-  const giraProgetti = () => impostaGruppoProgetti(!gruppoProgettiAperto, true);
-  testaProgetti.firstChild.addEventListener("click", giraProgetti);
-  testaProgetti.firstChild.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); giraProgetti(); } });
-  const sezProgetti = sezioneLista(testaProgetti, [gruppoProgettiEl]);
-  sezProgetti.classList.add("sezione-progetti");
-  el.appendChild(sezProgetti);
-  impostaGruppoProgetti(gruppoProgettiAperto);
-
-
-  // Chat e progetti bloccati col PIN: un'area a parte, mai mischiati con quelli normali.
-  bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
-  btnBloccati.hidden = !(statoPin.impostato || chatBloccateSciolte.length || progettiBloccati.length);
-  // In fondo all'elenco, dopo chat e progetti.
-  if (!btnBloccati.hidden) {
-    const s = document.createElement("div");
-    s.className = "sezione-lista sezione-bloccati";
-    s.appendChild(btnBloccati);
-    el.appendChild(s);
-  }
   if (modoProtetto) renderizzaProtetta();
   segnalaProgettoAttivo();
 }

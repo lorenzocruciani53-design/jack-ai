@@ -674,9 +674,9 @@ MESSAGGI (16/12): sotto i messaggi solo icone (Modifica, Copia, Reinvia; sotto l
 testo, Leggi ad alta voce, Rigenera) con il nome che compare passandoci sopra; «Copiato» con una spunta. Anche
 le risposte di Jack mostrano l'ora passandoci sopra.
 
-MENU (16/12): le chat sono raggruppate per giorno (Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per
-mese); sotto ci sono i Progetti (si aprono e chiudono toccando il titolo, col + per crearne uno) e in fondo le
-chat bloccate.
+MENU (16/12): dall'alto: Cerca, «Chat e progetti bloccati» (se c'e' il PIN o qualcosa di bloccato), i Progetti
+(si aprono e chiudono toccando il titolo, col + per crearne uno), i Fissati e le Chat, raggruppate per giorno
+(Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per mese).
 
 DOCUMENTI: informativa privacy su /privacy e termini di servizio su /termini (anche in Impostazioni >
 Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei termini. Se chiedono dei loro
