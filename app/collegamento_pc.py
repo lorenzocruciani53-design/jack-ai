@@ -1,0 +1,278 @@
+"""Jack Code: i computer collegati a un account e il filo tra il server e ognuno di loro.
+
+- Un PC si collega a /ws/pc (app/agente_pc.py, dentro Jack.exe o nell'app di Jack sul PC) con un
+  codice di collegamento firmato dal server e legato all'account: il server non lo salva, lo
+  ricalcola (cambiando password il codice vecchio smette di valere).
+- Un account puo' avere piu' PC accesi insieme; ognuno ha un nome (PC1, PC2... rinominabili).
+- Quando Jack deve lavorare su un PC, il server gli manda la richiesta e aspetta la risposta.
+- Se il server gira sul PC stesso (app di Jack sul PC, JACK_PERSONALE=1) c'e' anche «Questo PC»,
+  che lavora direttamente, senza filo. Sul server pubblico «Questo PC» non esiste MAI: li' non
+  ci sono file dell'utente.
+- I comandi chiedono sempre il permesso all'utente (pulsante in chat), salvo «Sempre in questa chat».
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import hmac
+import itertools
+import json
+import os
+import secrets
+import time
+
+from . import config, pc_strumenti, preferenze, storage, users
+
+QUESTO_PC = "questo-pc"
+ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120)
+ATTESA_CONSENSO = 300  # secondi per il pulsante «Esegui» in chat
+
+
+class ErroreCollegamento(Exception):
+    pass
+
+
+def locale() -> bool:
+    """Il server e' il PC dell'utente (app di Jack sul PC)?"""
+    return os.environ.get("JACK_PERSONALE") == "1"
+
+
+# ------------------------------------------------------------------ codice di collegamento
+
+def _firma(utente: str) -> str | None:
+    u = users.ottieni_utente(utente)
+    if not u or not config.SECRET_KEY:
+        return None
+    versione = (u.get("password_hash") or "") if storage.is_persistente() else ""
+    testo = f"jackcode-pc|{utente}|{versione}".encode()
+    return hmac.new(config.SECRET_KEY.encode(), testo, hashlib.sha256).hexdigest()
+
+
+def nuovo_codice(utente: str) -> str:
+    firma = _firma(utente)
+    if not firma:
+        raise ErroreCollegamento("Questo account non puo' collegare un PC.")
+    nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
+    return f"jackpc.{nome}.{firma}"
+
+
+def utente_da_codice(codice: str) -> str | None:
+    parti = str(codice or "").strip().split(".")
+    if len(parti) != 3 or parti[0] != "jackpc":
+        return None
+    try:
+        utente = base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    firma = _firma(utente)
+    return utente if firma and hmac.compare_digest(firma, parti[2]) else None
+
+
+# ------------------------------------------------------------------ PC conosciuti (nomi)
+
+def _conosciuti(utente: str) -> dict:
+    return preferenze.interni(utente).get("_pc_code") or {}
+
+
+def nome_registrato(utente: str, pc_id: str, sistema: str) -> str:
+    """Il nome del PC (PC1, PC2... alla prima volta) e quando e' stato visto l'ultima volta."""
+    risultato = {}
+
+    def aggiorna(dati: dict) -> None:
+        pcs = dati.get("_pc_code") or {}
+        voce = pcs.get(pc_id)
+        if not voce:
+            nomi = {v.get("nome") for v in pcs.values()}
+            n = 1
+            while f"PC{n}" in nomi:
+                n += 1
+            voce = {"nome": f"PC{n}"}
+        voce["sistema"] = sistema[:60]
+        voce["visto"] = int(time.time())
+        pcs[pc_id] = voce
+        dati["_pc_code"] = pcs
+        risultato["nome"] = voce["nome"]
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+    return risultato["nome"]
+
+
+def rinomina(utente: str, pc_id: str, nome: str) -> str:
+    nome = " ".join(str(nome or "").split())[:30]
+    if not nome:
+        raise ErroreCollegamento("Scegli un nome.")
+    pcs = _conosciuti(utente)
+    if pc_id not in pcs:
+        raise ErroreCollegamento("Computer non trovato.")
+    if any(k != pc_id and (v.get("nome") or "").lower() == nome.lower() for k, v in pcs.items()):
+        raise ErroreCollegamento("Hai gia' un computer con questo nome.")
+
+    def aggiorna(dati: dict) -> None:
+        dati.setdefault("_pc_code", {}).setdefault(pc_id, {})["nome"] = nome
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    if agente:
+        agente.nome = nome
+    return nome
+
+
+async def dimentica(utente: str, pc_id: str) -> None:
+    """Scollega un PC e lo toglie dall'elenco: l'app su quel PC smette di riprovare."""
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    if agente:
+        try:
+            await agente.manda({"tipo": "scollega"})
+        except Exception:
+            pass
+
+    def aggiorna(dati: dict) -> None:
+        (dati.get("_pc_code") or {}).pop(pc_id, None)
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+
+
+# ------------------------------------------------------------------ PC accesi adesso
+
+class Agente:
+    def __init__(self, utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = ""):
+        self.utente, self.pc_id, self.nome, self.sistema, self.ws, self.host = utente, pc_id, nome, sistema, ws, host
+        self.attese: dict[str, asyncio.Future] = {}
+        self.serratura = asyncio.Lock()
+        self.da = time.time()
+
+    async def manda(self, dati: dict) -> None:
+        async with self.serratura:
+            await self.ws.send_text(json.dumps(dati, ensure_ascii=False))
+
+
+_AGENTI: dict[str, dict[str, Agente]] = {}
+_contatore = itertools.count(1)
+
+
+def registra(utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "") -> Agente:
+    vecchio = _AGENTI.get(utente, {}).get(pc_id)
+    if vecchio:
+        for f in vecchio.attese.values():
+            if not f.done():
+                f.set_exception(ErroreCollegamento("Il PC si e' ricollegato: riprova."))
+    agente = Agente(utente, pc_id, nome, sistema, ws, host)
+    _AGENTI.setdefault(utente, {})[pc_id] = agente
+    return agente
+
+
+def togli(agente: Agente) -> None:
+    attuali = _AGENTI.get(agente.utente, {})
+    if attuali.get(agente.pc_id) is agente:
+        attuali.pop(agente.pc_id, None)
+    for f in agente.attese.values():
+        if not f.done():
+            f.set_exception(ErroreCollegamento(f"{agente.nome} si e' scollegato."))
+
+
+def ricevuto(agente: Agente, dati: dict) -> None:
+    f = agente.attese.get(str(dati.get("id") or ""))
+    if f and not f.done():
+        f.set_result(dati.get("esito") if isinstance(dati.get("esito"), dict) else {"ok": False, "errore": "Risposta non valida."})
+
+
+def elenco(utente: str) -> list[dict]:
+    accesi = _AGENTI.get(utente, {})
+    voci = []
+    if locale():
+        voci.append({"id": QUESTO_PC, "nome": "Questo PC", "acceso": True, "questo": True,
+                     "sistema": pc_strumenti.info()["sistema"]})
+    for pc_id, v in _conosciuti(utente).items():
+        voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi, "questo": False,
+                     "sistema": v.get("sistema") or "", "visto": v.get("visto")})
+    voci.sort(key=lambda x: (not x["questo"], not x["acceso"], x["nome"].lower()))
+    return voci
+
+
+def nome_di(utente: str, pc_id: str) -> str:
+    if pc_id == QUESTO_PC:
+        return "Questo PC"
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    if agente:
+        return agente.nome
+    return (_conosciuti(utente).get(pc_id) or {}).get("nome") or "PC"
+
+
+async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = None, attesa: float = ATTESA) -> dict:
+    """Fa fare qualcosa a un PC dell'utente e ne ritorna l'esito ({"ok": ..., ...})."""
+    argomenti = argomenti or {}
+    if pc_id == QUESTO_PC:
+        if not locale():
+            return {"ok": False, "errore": "«Questo PC» esiste solo nell'app di Jack sul computer."}
+        return await asyncio.to_thread(pc_strumenti.esegui, azione, argomenti)
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    if not agente:
+        return {"ok": False, "errore": f"{nome_di(utente, pc_id)} non e' collegato: deve essere acceso con Jack aperto."}
+    rid = f"{next(_contatore)}-{secrets.token_hex(4)}"
+    futuro = asyncio.get_running_loop().create_future()
+    agente.attese[rid] = futuro
+    try:
+        await agente.manda({"tipo": "richiesta", "id": rid, "azione": azione, "argomenti": argomenti})
+        return await asyncio.wait_for(futuro, attesa)
+    except asyncio.TimeoutError:
+        return {"ok": False, "errore": f"{agente.nome} non ha risposto in tempo."}
+    except ErroreCollegamento as exc:
+        return {"ok": False, "errore": str(exc)}
+    except Exception:
+        return {"ok": False, "errore": f"{agente.nome} non e' raggiungibile adesso."}
+    finally:
+        agente.attese.pop(rid, None)
+
+
+# ------------------------------------------------------------------ sessioni: su che PC e in che cartella
+
+def luogo(utente: str, progetto_id: str) -> dict | None:
+    voce = (preferenze.interni(utente).get("_code_luoghi") or {}).get(progetto_id)
+    return voce if isinstance(voce, dict) and voce.get("pc") and voce.get("cartella") else None
+
+
+def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str) -> None:
+    def aggiorna(dati: dict) -> None:
+        luoghi = dati.get("_code_luoghi") or {}
+        luoghi[progetto_id] = {"pc": pc_id, "cartella": cartella}
+        dati["_code_luoghi"] = luoghi
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+
+
+# ------------------------------------------------------------------ permesso per i comandi
+
+_CONSENSI: dict[str, tuple[str, asyncio.Future]] = {}   # id -> (utente, attesa)
+_SEMPRE: set[tuple[str, str]] = set()                  # (utente, chat): comandi senza chiedere
+
+
+def sempre(utente: str, chat: str) -> bool:
+    return (utente, chat) in _SEMPRE
+
+
+async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict) -> bool:
+    """Mostra in chat «Esegui / No» e aspetta la scelta. avvisa(json) manda l'evento all'interfaccia."""
+    if sempre(utente, chat):
+        return True
+    cid = secrets.token_urlsafe(9)
+    futuro = asyncio.get_running_loop().create_future()
+    _CONSENSI[cid] = (utente, futuro)
+    try:
+        avvisa(json.dumps({"id": cid, **dettagli}, ensure_ascii=False))
+        scelta = await asyncio.wait_for(futuro, ATTESA_CONSENSO)
+    except asyncio.TimeoutError:
+        return False
+    finally:
+        _CONSENSI.pop(cid, None)
+    if scelta == "sempre":
+        _SEMPRE.add((utente, chat))
+    return scelta in ("si", "sempre")
+
+
+def rispondi_consenso(utente: str, cid: str, scelta: str) -> bool:
+    voce = _CONSENSI.get(cid)
+    if not voce or voce[0] != utente or voce[1].done():
+        return False
+    voce[1].set_result(scelta if scelta in ("si", "sempre") else "no")
+    return True

@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "jack-code-pc", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("btn-jack-code")?.hidden,
+      titolo: "Jack Code rifatto", testo: "Jack Code ora ha la sua schermata: scegli il PC e la cartella e Jack lavora sui file veri, anche dal telefono e su più PC. Prima di ogni comando ti chiede il permesso." },
     { id: "menu-bloccati-sopra", dove: "#elenco-conversazioni", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Menu riordinato", testo: "Sotto Cerca ora trovi subito le chat e i progetti bloccati, poi i Progetti e infine le Chat, divise per giorno." },
     { id: "logo-orbita", dove: ".logo-jack-piccolo", apri: apriMenu, chiudi: chiudiMenu,
@@ -208,7 +210,8 @@
       const r = await fetch("/api/novita");
       if (r.ok) (await r.json()).viste.forEach((id) => viste.add(id));
     } catch {}
-    daVedere = PASSI.filter((p) => !viste.has(p.id));
+    // solo(): passi che valgono solo per qualcuno (es. Jack Code, dal piano Plus): gli altri non li vedono.
+    daVedere = PASSI.filter((p) => !viste.has(p.id) && (!p.solo || p.solo()));
     if (daVedere.length && !saltata) mostra();
   }
   setTimeout(avvia, 900);

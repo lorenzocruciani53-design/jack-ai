@@ -90,26 +90,7 @@
     badge.hidden = true;
     btnSidebar.hidden = !account || !consentito();
   }
-  function apriAbbonamento() {
-    avviso("Jack Code è compreso dal piano Plus in su.");
-    $("btn-impostazioni")?.click();
-    setTimeout(() => document.querySelector('[data-sezione="abbonamento"]')?.click(), 60);
-  }
-  btnSidebar.addEventListener("click", async () => {
-    if (!consentito()) { apriAbbonamento(); return; }
-    const sotto = document.querySelector("#overlay-progetto p");
-    const prima = sotto?.textContent;
-    if (sotto) sotto.textContent = "Jack scrive i file del progetto e tu li provi qui accanto con «Avvia»: pagine web, Python e JavaScript.";
-    const scelta = await modaleProgetto({ titolo: "Nuovo progetto di Jack Code" });
-    if (sotto) sotto.textContent = prima;
-    if (!scelta) return;
-    const r = await api("/api/projects", { json: { name: scelta.nome, instructions: scelta.istruzioni, tipo: "codice" } });
-    if (r.status === 402) { apriAbbonamento(); return; }
-    if (!r.ok) { avviso(await erroreDa(r)); return; }
-    const p = await r.json();
-    await ricaricaElenco();
-    await nuovaConversazione(p.id);
-  });
+  // Il pulsante «Jack Code» del menu apre la sua schermata (static/jackcode.js).
   window.addEventListener("jack-account", (e) => {
     account = e.detail;
     aggiornaPiano();
@@ -153,7 +134,8 @@
   }
   window.addEventListener("jack-progetto", (e) => {
     const p = e.detail;
-    if (p && p.tipo === "codice" && consentito()) {
+    // Le sessioni su un PC lavorano sui file di quel computer: niente pannello dei file su Jack.
+    if (p && p.tipo === "codice" && !p.luogo && consentito()) {
       if (p.id === progetto?.id) { $("pc-nome").textContent = p.nome; return; }
       entra(p);
     } else if (progetto) esci();

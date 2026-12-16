@@ -17,6 +17,7 @@ import httpx
 
 from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
+from . import collegamento_pc
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -496,6 +497,67 @@ TOOLS_CODICE = [
 _NOMI_CODICE = {t["function"]["name"] for t in TOOLS_CODICE}
 MAX_GIRI_CODICE = 18
 
+# Jack Code su un PC collegato: lavora sui file VERI di una cartella di quel computer
+# (app/collegamento_pc.py porta le richieste, app/pc_strumenti.py le esegue sul PC).
+_PERCORSO_PC = {"type": "string", "description": "percorso relativo alla cartella della sessione, es. src/app.js ('' = la cartella stessa)"}
+TOOLS_PC = [
+    _strumento("elenca_cartella", "Elenca file e sottocartelle di una cartella del progetto sul PC, con le dimensioni.",
+               {"percorso": _PERCORSO_PC}, []),
+    _strumento("leggi_file", "Legge un file del progetto sul PC (con i numeri di riga). Leggilo SEMPRE prima di "
+               "modificarlo. Per file lunghi indica le righe da/a.",
+               {"percorso": _PERCORSO_PC, "da": {"type": "integer", "description": "prima riga (facoltativa)"},
+                "a": {"type": "integer", "description": "ultima riga (facoltativa)"}}, ["percorso"]),
+    _strumento("cerca_file", "Cerca file e cartelle per nome (anche con * e ?) dentro la cartella del progetto.",
+               {"nome": {"type": "string", "description": "nome o parte del nome, es. login o *.css"}}, ["nome"]),
+    _strumento("cerca_nel_codice", "Cerca un testo dentro i file del progetto (come grep): ritorna file, riga e testo.",
+               {"testo": {"type": "string", "description": "testo da cercare (maiuscole indifferenti)"},
+                "estensione": {"type": "string", "description": "facoltativa, es. py o js"}}, ["testo"]),
+    _strumento("scrivi_file", "Crea un file sul PC o lo riscrive TUTTO con il contenuto dato. Per cambiare un pezzo di "
+               "un file esistente usa modifica_file. Prima di riscrivere, Jack salva una copia del file.",
+               {"percorso": _PERCORSO_PC, "contenuto": {"type": "string", "description": "il contenuto completo del file"}},
+               ["percorso", "contenuto"]),
+    _strumento("modifica_file", "Sostituisce in un file del PC un pezzo di testo con un altro. «vecchio» va copiato "
+               "esattamente dal file (senza i numeri di riga) e deve comparire una volta sola: allargalo con le "
+               "righe vicine se serve. Con tutte=true sostituisce ogni occorrenza.",
+               {"percorso": _PERCORSO_PC, "vecchio": {"type": "string", "description": "testo esatto da sostituire"},
+                "nuovo": {"type": "string", "description": "testo nuovo"},
+                "tutte": {"type": "boolean", "description": "sostituisci tutte le occorrenze"}},
+               ["percorso", "vecchio", "nuovo"]),
+    _strumento("elimina_file", "Elimina un file o una cartella del progetto (finisce tra le copie di Jack, si puo' "
+               "recuperare). Solo se l'utente lo vuole o serve davvero.", {"percorso": _PERCORSO_PC}, ["percorso"]),
+    _strumento("ripristina_file", "Annulla l'ultima modifica di Jack a un file: lo riporta com'era (o lo toglie se "
+               "l'aveva creato Jack, o lo rimette se l'aveva eliminato).", {"percorso": _PERCORSO_PC}, ["percorso"]),
+    _strumento("esegui_comando", "Esegue un comando nella cartella del progetto sul PC (test, build, git, installare "
+               "pacchetti, avviare uno script che finisce). L'utente deve dare il permesso ogni volta: spiega in "
+               "«perche'» a cosa serve. Niente comandi che non finiscono (server, watcher): si fermano dopo 2 minuti.",
+               {"comando": {"type": "string", "description": "il comando, es. npm test o python main.py"},
+                "perche": {"type": "string", "description": "in poche parole, a cosa serve (lo legge l'utente)"},
+                "secondi": {"type": "integer", "description": "tempo massimo, da 5 a 120 (predefinito 60)"}},
+               ["comando", "perche"]),
+]
+_NOMI_PC = {t["function"]["name"] for t in TOOLS_PC}
+MAX_GIRI_PC = 40
+
+PROMPT_PC = """
+
+JACK CODE SUL PC. Questa sessione lavora sul computer «{pc}» ({sistema}), nella cartella:
+{cartella}
+Hai gli strumenti per esplorare, leggere, cercare, creare e modificare i file di quella cartella ed eseguire
+comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il minimo necessario, poi verifichi.
+- Esplora prima di toccare: elenca_cartella, cerca_file, cerca_nel_codice; leggi un file prima di modificarlo.
+- Per piccoli cambi usa modifica_file; scrivi_file solo per file nuovi o riscritture complete.
+- Ogni modifica ha una copia di sicurezza: se l'utente vuole tornare indietro usa ripristina_file.
+- esegui_comando mostra all'utente un pulsante per il permesso (salvo che abbia scelto «Sempre in questa chat»):
+  usalo per provare davvero (test, build, lanciare lo script), git status/diff, installare pacchetti. Niente
+  comandi distruttivi (cancellare cartelle, git reset --hard, push) se l'utente non li chiede esplicitamente.
+  {shell}
+- Non puoi aprire ne' modificare file con chiavi e password (.env, chiavi private): se servono, dillo e
+  chiedi all'utente di cambiarli lui. Fuori dalla cartella della sessione non puoi andare.
+- Se uno strumento risponde che il PC non e' collegato, dillo in breve: serve il PC acceso con Jack aperto.
+- In chat spiega in breve cosa hai fatto, quali file hai toccato e come provarlo. Non incollare file interi.
+Cartella adesso:
+"""
+
 PROMPT_CODICE = """
 
 JACK CODE. Questa chat e' dentro un progetto di Jack Code: hai i file del progetto e li gestisci con
@@ -675,6 +737,8 @@ MESSAGGI (16/12): sotto i messaggi solo icone (Modifica, Copia, Reinvia; sotto l
 testo, Leggi ad alta voce, Rigenera) con il nome che compare passandoci sopra; «Copiato» con una spunta. Anche
 le risposte di Jack mostrano l'ora passandoci sopra.
 
+JACK CODE RIFATTO (16/12): schermata tutta sua con scelta di PC e cartella, PC collegati al posto del solo
+browser (anche piu' PC e dal telefono), permesso in chat prima di ogni comando, sessioni recenti.
 MENU (16/12): dall'alto: Cerca, «Chat e progetti bloccati» (se c'e' il PIN o qualcosa di bloccato), i Progetti
 (si aprono e chiudono toccando il titolo, col + per crearne uno), i Fissati e le Chat, raggruppate per giorno
 (Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per mese).
@@ -684,11 +748,19 @@ Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei te
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
 
 PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (i pagamenti non sono ancora attivi).
-JACK CODE e' compreso dal piano Plus in su (non nel gratuito): dal menu «Jack Code» si crea un progetto
-di codice; nelle sue chat Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»
-nel browser (pagine web, Python con Pyodide, JavaScript), in una cornice isolata: niente accesso al
-computer. Chi e' Gratis non vede Jack Code nel menu: lo trova descritto in Impostazioni > Piano, dove puo'
-anche provare Plus gratis per 7 giorni.
+JACK CODE e' compreso dal piano Plus in su (non nel gratuito). «Jack Code» nel menu apre la sua schermata
+(come una chat nuova): sotto la casella si sceglie DOVE lavorare e il primo messaggio crea la sessione.
+- Su un PC collegato: Jack legge, cerca e modifica i file VERI di una cartella scelta (con copia di
+  sicurezza e «annulla»), e esegue comandi li' solo dopo che l'utente tocca «Esegui» in chat (o «Sempre in
+  questa chat»). Un account puo' avere piu' PC insieme (PC1, PC2... rinominabili) e lavorarci anche dal
+  telefono. Per collegare un PC: scaricare Jack per Windows (pagina /scarica), aprirlo, entrare e in Jack
+  Code toccare «Collega questo PC»; nell'app di Jack sul PC c'e' gia' «Questo PC» e, per usarlo dal
+  telefono, si incolla il codice copiato da Jack online (Jack Code > Collega un PC > Copia il codice).
+  Non apre i file con chiavi e password (.env, chiavi private). Per ora l'app e' solo per Windows.
+- Nel browser (senza PC): Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»
+  (pagine web, Python con Pyodide, JavaScript), in una cornice isolata.
+Chi e' Gratis non vede Jack Code nel menu: lo trova descritto in Impostazioni > Piano, dove puo' anche
+provare Plus gratis per 7 giorni.
 
 COSA SAI FARE. Quando ti chiedono cosa sai fare o cosa ti mette in difficolta', rispondi su questa
 base e non a intuito, in parole semplici e senza elencare tutto se non serve.
@@ -850,7 +922,9 @@ def _passo(stato: dict, testo: str) -> None:
 
 
 _ETICHETTE_CODICE = {"leggi_file_progetto": "Leggo", "scrivi_file_progetto": "Scrivo",
-                     "modifica_file_progetto": "Modifico", "elimina_file_progetto": "Elimino"}
+                     "modifica_file_progetto": "Modifico", "elimina_file_progetto": "Elimino",
+                     "leggi_file": "Leggo", "scrivi_file": "Scrivo", "modifica_file": "Modifico",
+                     "elimina_file": "Elimino", "ripristina_file": "Riporto com'era"}
 
 
 def _etichetta_passo(nome: str, argomenti: dict) -> str:
@@ -864,6 +938,14 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return f"{_ETICHETTE_CODICE[nome]} {corto(argomenti['percorso'], 50)}"
         if nome == "elenca_file_progetto":
             return "Guardo i file del progetto"
+        if nome == "elenca_cartella":
+            return f"Guardo {corto(argomenti.get('percorso'), 50)}" if argomenti.get("percorso") else "Guardo la cartella"
+        if nome == "cerca_file" and argomenti.get("nome"):
+            return f"Cerco i file «{corto(argomenti['nome'], 40)}»"
+        if nome == "cerca_nel_codice" and argomenti.get("testo"):
+            return f"Cerco nel codice «{corto(argomenti['testo'], 40)}»"
+        if nome == "esegui_comando" and argomenti.get("comando"):
+            return f"Eseguo {corto(argomenti['comando'], 50)}"
         if nome == "ricerca_approfondita" and argomenti.get("query"):
             return f"Leggo più fonti su «{corto(argomenti['query'])}»"
         if nome == "ricerca_web" and argomenti.get("query"):
@@ -1440,9 +1522,11 @@ async def chat_completion(
     conv_protetta: bool = False,
     vocale: bool = False,
     progetto_codice: str = "",
+    luogo_pc: dict | None = None,
 ) -> dict:
     """Ritorna {"reply": str, "passi": [...], "fonti": [...]}.
-    progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario)."""
+    progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario).
+    luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
     _SOLO_VELOCE.set(False)
     prefs = preferenze.ottieni(username)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
@@ -1506,7 +1590,9 @@ async def chat_completion(
 
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria
-    if progetto_codice and not vocale:
+    if luogo_pc and not vocale:
+        prompt_sistema += await _prompt_pc(username, luogo_pc)
+    elif progetto_codice and not vocale:
         try:
             elenco_file = await asyncio.to_thread(codice.schema, username, progetto_codice)
         except codice.ErroreCodice as exc:
@@ -1551,7 +1637,9 @@ async def chat_completion(
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or vocale or not conv_id_corrente:
         tools_base = [t for t in tools_base if t["function"]["name"] not in _STRUMENTI_LAVORI]
-    if progetto_codice and not vocale:
+    if luogo_pc and not vocale:
+        tools_base = [*tools_base, *TOOLS_PC]
+    elif progetto_codice and not vocale:
         tools_base = [*tools_base, *TOOLS_CODICE]
     tools = _strumenti_attivi(tools_base, prefs)
     history = compatta_storia(history)
@@ -1565,9 +1653,10 @@ async def chat_completion(
         "conv_protetta": conv_protetta,
         "vocale": vocale,
         "progetto_codice": progetto_codice,
+        "luogo_pc": luogo_pc if not vocale else None,
         "media": [], "coda": [], "giri": 0,
-        "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (
-            MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA)),
+        "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
+            MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
 
     try:
@@ -1785,6 +1874,70 @@ async def _prosegui(stato: dict) -> dict:
         return await _finale(stato, msg)
 
 
+async def _prompt_pc(utente: str, luogo: dict) -> str:
+    esito = await collegamento_pc.chiedi(utente, luogo["pc"], "schema", {"cartella": luogo["cartella"]}, attesa=20)
+    info = await collegamento_pc.chiedi(utente, luogo["pc"], "info", {}, attesa=10) if esito.get("ok") else {}
+    sistema = str(info.get("sistema") or "")
+    windows = sistema.lower().startswith("windows") or "\\" in luogo["cartella"]
+    shell = ("Su Windows i comandi girano in cmd.exe: usa la sintassi di cmd (dir, type, &&) o powershell -Command \"...\"."
+             if windows else "I comandi girano nella shell del sistema (sh).")
+    testa = PROMPT_PC.format(pc=luogo.get("pc_nome") or "PC", sistema=sistema or "sistema sconosciuto",
+                             cartella=luogo["cartella"], shell=shell)
+    if not esito.get("ok"):
+        return testa + f"(non disponibile adesso: {esito.get('errore')})"
+    return testa + str(esito.get("testo") or "")
+
+
+async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
+    """Strumenti di Jack Code su un PC collegato: tutto dentro la cartella della sessione."""
+    luogo = stato["luogo_pc"]
+    utente = stato["username"]
+    base = {"cartella": luogo["cartella"]}
+    percorso = str(argomenti.get("percorso") or "")
+    azioni = {
+        "elenca_cartella": ("elenca", {"percorso": percorso}),
+        "leggi_file": ("leggi", {"percorso": percorso, "da": argomenti.get("da") or 0, "a": argomenti.get("a") or 0}),
+        "cerca_file": ("cerca_file", {"nome": str(argomenti.get("nome") or "")}),
+        "cerca_nel_codice": ("cerca_testo", {"testo": str(argomenti.get("testo") or ""),
+                                              "estensione": str(argomenti.get("estensione") or "")}),
+        "scrivi_file": ("scrivi", {"percorso": percorso, "contenuto": str(argomenti.get("contenuto") or "")}),
+        "modifica_file": ("modifica", {"percorso": percorso, "vecchio": str(argomenti.get("vecchio") or ""),
+                                       "nuovo": str(argomenti.get("nuovo") or ""), "tutte": bool(argomenti.get("tutte"))}),
+        "elimina_file": ("elimina", {"percorso": percorso}),
+        "ripristina_file": ("ripristina", {"percorso": percorso}),
+        "esegui_comando": ("comando", {"comando": str(argomenti.get("comando") or ""),
+                                       "secondi": argomenti.get("secondi") or 60}),
+    }
+    if nome not in azioni:
+        return "Strumento sconosciuto."
+    azione, a = azioni[nome]
+    if nome == "esegui_comando":
+        comando = a["comando"].strip()
+        if not comando:
+            return "Errore: comando vuoto."
+        permesso = await collegamento_pc.chiedi_consenso(utente, stato.get("conv_id") or "", lambda d: _evento("consenso", d), {
+            "comando": comando[:2000], "perche": str(argomenti.get("perche") or "")[:300],
+            "pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"],
+        })
+        if not permesso:
+            return ("L'utente NON ha dato il permesso: il comando non e' stato eseguito. Non riprovarlo; chiedi "
+                    "in chat se vuole procedere in un altro modo.")
+    esito = await collegamento_pc.chiedi(utente, luogo["pc"], azione, {**base, **a})
+    if not esito.get("ok"):
+        return f"Errore: {esito.get('errore') or 'non riuscito'}"
+    if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
+        _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
+    if nome == "scrivi_file":
+        return f"{'Creato' if esito.get('nuovo') else 'Riscritto'} {esito['percorso']} ({esito.get('righe')} righe)."
+    if nome == "modifica_file":
+        return f"Modificato {esito['percorso']} (ora {esito.get('righe')} righe, {esito.get('sostituzioni', 1)} sostituzioni)."
+    if nome == "elimina_file":
+        return f"Eliminato {esito['percorso']} (spostato tra le copie di Jack: si puo' ripristinare)."
+    if nome == "ripristina_file":
+        return f"{esito['percorso']}: {esito.get('esito')}."
+    return str(esito.get("testo") or "")
+
+
 async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
     """Strumenti di Jack Code: lavorano solo sui file del progetto, mai sul server o su un computer."""
     utente, pid = stato["username"], stato["progetto_codice"]
@@ -1835,6 +1988,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome not in stato["nomi_attivi"]:
         # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
+    elif nome in _NOMI_PC and stato.get("luogo_pc"):
+        risposta(await _esegui_pc(stato, nome, argomenti))
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))
     elif nome == "calcola":

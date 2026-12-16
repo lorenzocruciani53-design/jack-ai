@@ -1,0 +1,531 @@
+"""Jack Code sul PC: cosa Jack puo' fare sui file di un computer collegato.
+
+Gira SUL PC dell'utente: dentro Jack.exe e nell'app di Jack sul PC (app/agente_pc.py), oppure
+direttamente nel server quando il server e' il PC stesso (JACK_PERSONALE=1). Mai sul server
+pubblico: li' non ci sono file dell'utente.
+
+Regole, controllate qui (sul PC) e non solo dal server:
+- si lavora solo dentro la cartella scelta per la sessione (niente percorsi che ne escono, anche
+  con i collegamenti simbolici); la cartella non puo' essere la radice di un disco, la cartella
+  utente intera o una cartella di sistema;
+- i file con chiavi e password (.env, chiavi private...) non si leggono e non si scrivono;
+- prima di riscrivere o eliminare un file se ne fa una copia (si puo' sempre tornare indietro);
+  eliminare vuol dire spostare tra le copie, mai cancellare per sempre.
+
+Solo libreria standard: questo file finisce anche dentro Jack.exe.
+"""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import json
+import os
+import platform
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+VERSIONE = "1"
+MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
+MAX_SCRITTURA = 2_000_000
+MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
+TEMPO_COMANDO = 120          # secondi massimi per un comando
+IGNORATE = {".git", "node_modules", "__pycache__", ".venv", "venv", "env", ".mypy_cache", ".pytest_cache",
+            "dist", "build", ".next", ".nuxt", ".idea", ".vs", ".gradle", "target", ".tox", ".cache"}
+# File con chiavi e password: Jack non li legge (finirebbero al servizio di intelligenza artificiale)
+# e non li scrive. Li gestisce l'utente a mano.
+SEGRETI = [".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*", "id_ed25519*", "id_ecdsa*",
+           "*.keystore", "*.jks", "credentials*.json", "service-account*.json", ".npmrc", ".pypirc",
+           ".netrc", ".git-credentials", "secrets.*", "*.kdbx"]
+ESEMPI_PERMESSI = (".env.example", ".env.sample", ".env.template", ".env.dist")
+
+
+class ErrorePC(Exception):
+    """Un problema da spiegare all'utente (o a Jack) cosi' com'e'."""
+
+
+# ------------------------------------------------------------------ dove
+
+def cartella_dati() -> Path:
+    scelta = os.environ.get("JACK_PC_DATI")
+    if scelta:
+        return Path(scelta)
+    base = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
+    return (Path(base) / "Jack") if base else (Path.home() / ".jack")
+
+
+def _casa() -> Path:
+    return Path.home().resolve()
+
+
+def _di_sistema(p: Path) -> bool:
+    if os.name == "nt":
+        vietate = [os.environ.get(v) for v in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA")]
+    else:
+        vietate = ["/bin", "/sbin", "/usr", "/etc", "/boot", "/dev", "/proc", "/sys", "/lib", "/lib64", "/var", "/System", "/Library"]
+    for v in vietate:
+        if not v:
+            continue
+        try:
+            base = Path(v).resolve()
+        except OSError:
+            continue
+        if p == base or base in p.parents:
+            return True
+    return False
+
+
+def radice_valida(cartella: str) -> Path:
+    """La cartella di lavoro di una sessione, controllata."""
+    if not cartella or not str(cartella).strip():
+        raise ErrorePC("Scegli una cartella in cui lavorare.")
+    try:
+        p = Path(os.path.expanduser(str(cartella).strip())).resolve()
+    except OSError:
+        raise ErrorePC("Cartella non valida.") from None
+    if not p.is_absolute() or not p.exists():
+        raise ErrorePC(f"La cartella {cartella} non esiste su questo computer.")
+    if not p.is_dir():
+        raise ErrorePC(f"{cartella} non e' una cartella.")
+    if p.parent == p:
+        raise ErrorePC("Non posso lavorare su un disco intero: scegli una cartella di progetto.")
+    if p == _casa():
+        raise ErrorePC("Non posso lavorare sulla cartella utente intera: scegline una dentro (per esempio un progetto).")
+    if _di_sistema(p):
+        raise ErrorePC("Questa e' una cartella di sistema: scegli una cartella di progetto.")
+    return p
+
+
+def _segreto(nome: str) -> bool:
+    n = nome.lower()
+    if n in ESEMPI_PERMESSI:
+        return False
+    return any(fnmatch.fnmatch(n, m) for m in SEGRETI)
+
+
+def risolvi(radice: Path, percorso: str, deve_esistere: bool = True) -> Path:
+    testo = str(percorso or "").strip().replace("\\", "/")
+    if testo in ("", ".", "./"):
+        p = radice
+    else:
+        candidato = Path(testo)
+        p = (candidato if candidato.is_absolute() else radice / candidato).resolve()
+    if p != radice and radice not in p.parents:
+        raise ErrorePC(f"{percorso} e' fuori dalla cartella della sessione: li' non posso andare.")
+    if deve_esistere and not p.exists():
+        raise ErrorePC(f"{_relativo(radice, p)} non esiste.")
+    if p != radice and _segreto(p.name):
+        raise ErrorePC(f"{p.name} contiene chiavi o password: per sicurezza non lo apro e non lo modifico. "
+                       "Se serve, chiedi all'utente di cambiarlo lui.")
+    return p
+
+
+def _relativo(radice: Path, p: Path) -> str:
+    try:
+        r = p.relative_to(radice).as_posix()
+    except ValueError:
+        return str(p)
+    return r or "."
+
+
+def _dim(n: int) -> str:
+    for unita in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unita == "GB":
+            return f"{n:.0f} {unita}" if unita == "B" else f"{n:.1f} {unita}"
+        n /= 1024
+    return str(n)
+
+
+# ------------------------------------------------------------------ informazioni e cartelle
+
+def info() -> dict:
+    return {"nome": socket.gethostname(), "sistema": f"{platform.system()} {platform.release()}".strip(),
+            "casa": str(_casa()), "versione": VERSIONE}
+
+
+def scorciatoie() -> list[dict]:
+    casa = _casa()
+    voci = []
+    # Con OneDrive il Desktop e i Documenti veri stanno dentro OneDrive (quelli in casa restano vuoti).
+    onedrive = [Path(v) for v in (os.environ.get("OneDrive"), os.environ.get("OneDriveConsumer")) if v] + [casa / "OneDrive"]
+    for nome, sotto in (("Desktop", ["Desktop", "Scrivania"]), ("Documenti", ["Documents", "Documenti"]),
+                        ("Download", ["Downloads"]), ("Progetti", ["source/repos", "Projects", "projects", "dev", "code"])):
+        candidati = [od / s for od in onedrive for s in sotto if nome in ("Desktop", "Documenti")] + [casa / s for s in sotto]
+        for p in candidati:
+            if p.is_dir():
+                voci.append({"nome": nome, "percorso": str(p)})
+                break
+    if os.name == "nt":
+        for lettera in "CDEFGH":
+            d = Path(f"{lettera}:\\")
+            if d.exists():
+                voci.append({"nome": f"Disco {lettera}:", "percorso": str(d)})
+    else:
+        voci.append({"nome": "Cartella utente", "percorso": str(casa)})
+    return voci
+
+
+def cartelle(percorso: str = "") -> dict:
+    """Per scegliere la cartella di una sessione: solo i nomi delle sottocartelle, mai i file."""
+    if not percorso:
+        return {"percorso": "", "su": None, "cartelle": scorciatoie(), "valida": False, "motivo": ""}
+    try:
+        p = Path(os.path.expanduser(percorso)).resolve()
+    except OSError:
+        raise ErrorePC("Cartella non valida.") from None
+    if not p.is_dir():
+        raise ErrorePC("Cartella non trovata.")
+    voci = []
+    try:
+        for f in sorted(p.iterdir(), key=lambda x: x.name.lower()):
+            if len(voci) >= 400:
+                break
+            try:
+                if f.is_dir() and not f.name.startswith(("$", ".")) and f.name not in ("System Volume Information",):
+                    voci.append({"nome": f.name, "percorso": str(f)})
+            except OSError:
+                continue
+    except PermissionError:
+        raise ErrorePC("Non ho il permesso di aprire questa cartella.") from None
+    try:
+        radice_valida(str(p))
+        valida, motivo = True, ""
+    except ErrorePC as exc:
+        valida, motivo = False, str(exc)
+    progetto = any((p / segno).exists() for segno in (".git", "package.json", "pyproject.toml", "requirements.txt", "index.html"))
+    return {"percorso": str(p), "su": (str(p.parent) if p.parent != p else ""), "cartelle": voci,
+            "valida": valida, "motivo": motivo, "progetto": progetto}
+
+
+# ------------------------------------------------------------------ lettura
+
+def schema(radice: Path, massimo: int = 120) -> str:
+    """Un colpo d'occhio sulla cartella (per le istruzioni di Jack): cartelle e file principali."""
+    righe: list[str] = []
+
+    def giro(cartella: Path, livello: int) -> None:
+        try:
+            voci = sorted(cartella.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))
+        except OSError:
+            return
+        for f in voci:
+            if len(righe) >= massimo:
+                return
+            rientro = "  " * livello
+            if f.is_dir():
+                if f.name in IGNORATE or f.name.startswith("."):
+                    if f.name == ".git":
+                        continue
+                    righe.append(f"{rientro}{f.name}/ (…)")
+                    continue
+                righe.append(f"{rientro}{f.name}/")
+                if livello < 1:
+                    giro(f, livello + 1)
+            else:
+                try:
+                    righe.append(f"{rientro}{f.name} ({_dim(f.stat().st_size)})")
+                except OSError:
+                    righe.append(f"{rientro}{f.name}")
+
+    giro(radice, 0)
+    if len(righe) >= massimo:
+        righe.append("… (altri file: usa elenca_cartella)")
+    return "\n".join(righe) or "(cartella vuota)"
+
+
+def elenca(radice: Path, percorso: str = "") -> str:
+    p = risolvi(radice, percorso)
+    if not p.is_dir():
+        raise ErrorePC(f"{_relativo(radice, p)} e' un file, non una cartella.")
+    righe = []
+    for f in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:500]:
+        try:
+            if f.is_dir():
+                righe.append(f"{f.name}/" + (" (ignorata nelle ricerche)" if f.name in IGNORATE else ""))
+            else:
+                righe.append(f"{f.name}  {_dim(f.stat().st_size)}" + ("  [chiavi: non apribile]" if _segreto(f.name) else ""))
+        except OSError:
+            continue
+    return f"{_relativo(radice, p)}/\n" + ("\n".join(righe) or "(vuota)")
+
+
+def _testo_di(p: Path) -> tuple[str, bool]:
+    dati = p.read_bytes()
+    if b"\x00" in dati[:8000]:
+        raise ErrorePC(f"{p.name} non e' un file di testo.")
+    for codifica in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            testo = dati.decode(codifica)
+            break
+        except UnicodeDecodeError:
+            continue
+    crlf = "\r\n" in testo
+    return testo.replace("\r\n", "\n"), crlf
+
+
+def leggi(radice: Path, percorso: str, da: int = 0, a: int = 0) -> str:
+    p = risolvi(radice, percorso)
+    if p.is_dir():
+        return elenca(radice, percorso)
+    if p.stat().st_size > MAX_LETTURA * 10:
+        raise ErrorePC(f"{p.name} e' troppo grande ({_dim(p.stat().st_size)}).")
+    testo, _ = _testo_di(p)
+    righe = testo.split("\n")
+    inizio = max(1, int(da or 1))
+    fine = min(len(righe), int(a or len(righe)))
+    pezzo = righe[inizio - 1:fine]
+    numerato = "\n".join(f"{inizio + i:>5}| {r}" for i, r in enumerate(pezzo))
+    if len(numerato) > MAX_LETTURA:
+        numerato = numerato[:MAX_LETTURA] + "\n… (troppo lungo: leggi il resto indicando le righe da/a)"
+    return (f"{_relativo(radice, p)} ({len(righe)} righe; i numeri a sinistra NON fanno parte del file)"
+            + (f", righe {inizio}-{fine}" if (inizio > 1 or fine < len(righe)) else "") + f":\n{numerato}")
+
+
+def cerca_file(radice: Path, nome: str) -> str:
+    modello = (nome or "").strip().lower()
+    if not modello:
+        raise ErrorePC("Dimmi cosa cercare.")
+    if not any(c in modello for c in "*?["):
+        modello = f"*{modello}*"
+    trovati = []
+    for cartella, sotto, files in os.walk(radice):
+        sotto[:] = [s for s in sotto if s not in IGNORATE and not s.startswith(".")]
+        for f in sotto + files:
+            if fnmatch.fnmatch(f.lower(), modello):
+                trovati.append(_relativo(radice, Path(cartella) / f) + ("/" if f in sotto else ""))
+                if len(trovati) >= 200:
+                    return "\n".join(trovati) + "\n… (altri risultati: restringi la ricerca)"
+    return "\n".join(trovati) or "Nessun file trovato."
+
+
+def cerca_testo(radice: Path, testo: str, estensione: str = "") -> str:
+    cercato = (testo or "").strip()
+    if not cercato:
+        raise ErrorePC("Dimmi cosa cercare.")
+    minuscolo = cercato.lower()
+    est = (estensione or "").strip().lower().lstrip("*").lstrip(".")
+    risultati, letti = [], 0
+    for cartella, sotto, files in os.walk(radice):
+        sotto[:] = [s for s in sotto if s not in IGNORATE and not s.startswith(".")]
+        for f in files:
+            if est and not f.lower().endswith("." + est):
+                continue
+            if _segreto(f):
+                continue
+            p = Path(cartella) / f
+            try:
+                if p.stat().st_size > 1_000_000:
+                    continue
+                dati = p.read_bytes()
+            except OSError:
+                continue
+            if b"\x00" in dati[:4000]:
+                continue
+            letti += 1
+            for n, riga in enumerate(dati.decode("utf-8", "replace").splitlines(), 1):
+                if minuscolo in riga.lower():
+                    risultati.append(f"{_relativo(radice, p)}:{n}: {riga.strip()[:200]}")
+                    if len(risultati) >= 150:
+                        return "\n".join(risultati) + "\n… (altri risultati: restringi la ricerca)"
+            if letti > 5000:
+                break
+    return "\n".join(risultati) or "Nessun risultato."
+
+
+# ------------------------------------------------------------------ copie di sicurezza
+
+def _cartella_copie(radice: Path) -> Path:
+    chiave = hashlib.sha1(str(radice).lower().encode()).hexdigest()[:12]
+    return cartella_dati() / "copie" / f"{radice.name}-{chiave}"
+
+
+def _registro(radice: Path) -> Path:
+    return _cartella_copie(radice) / "registro.jsonl"
+
+
+def _annota(radice: Path, percorso: str, copia: str | None, azione: str) -> None:
+    reg = _registro(radice)
+    reg.parent.mkdir(parents=True, exist_ok=True)
+    with reg.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"t": time.time(), "percorso": percorso, "copia": copia, "azione": azione}, ensure_ascii=False) + "\n")
+
+
+def _copia(radice: Path, p: Path, sposta: bool = False) -> str | None:
+    if not p.exists():
+        return None
+    dest = _cartella_copie(radice) / time.strftime("%Y%m%d-%H%M%S") / _relativo(radice, p)
+    n = 1
+    while dest.exists():
+        dest = dest.with_name(f"{dest.stem}.{n}{dest.suffix}")
+        n += 1
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if sposta:
+        shutil.move(str(p), str(dest))
+    else:
+        shutil.copy2(p, dest)
+    return str(dest)
+
+
+# ------------------------------------------------------------------ modifica
+
+def _scrivi_atomico(p: Path, testo: str, crlf: bool) -> None:
+    if crlf:
+        testo = testo.replace("\r\n", "\n").replace("\n", "\r\n")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    temp = p.with_name(f".{p.name}.jack-tmp")
+    temp.write_text(testo, encoding="utf-8", newline="")
+    os.replace(temp, p)
+
+
+def scrivi(radice: Path, percorso: str, contenuto: str) -> dict:
+    p = risolvi(radice, percorso, deve_esistere=False)
+    if p == radice or (p.exists() and p.is_dir()):
+        raise ErrorePC("Serve il percorso di un file, non di una cartella.")
+    if len(contenuto.encode("utf-8")) > MAX_SCRITTURA:
+        raise ErrorePC("Contenuto troppo grande per un file solo.")
+    nuovo = not p.exists()
+    crlf = False
+    if not nuovo:
+        _, crlf = _testo_di(p)
+    copia = _copia(radice, p)
+    _scrivi_atomico(p, contenuto, crlf)
+    rel = _relativo(radice, p)
+    _annota(radice, rel, copia, "crea" if nuovo else "riscrivi")
+    return {"percorso": rel, "nuovo": nuovo, "righe": contenuto.count("\n") + 1}
+
+
+def modifica(radice: Path, percorso: str, vecchio: str, nuovo: str, tutte: bool = False) -> dict:
+    p = risolvi(radice, percorso)
+    if p.is_dir():
+        raise ErrorePC(f"{_relativo(radice, p)} e' una cartella.")
+    testo, crlf = _testo_di(p)
+    vecchio = (vecchio or "").replace("\r\n", "\n")
+    nuovo = (nuovo or "").replace("\r\n", "\n")
+    if not vecchio:
+        raise ErrorePC("Indica il testo da sostituire.")
+    volte = testo.count(vecchio)
+    if volte == 0:
+        raise ErrorePC("Il testo da sostituire non c'e' nel file: rileggi il file e copialo esatto.")
+    if volte > 1 and not tutte:
+        raise ErrorePC(f"Il testo compare {volte} volte: allargalo con le righe vicine perche' sia unico.")
+    copia = _copia(radice, p)
+    risultato = testo.replace(vecchio, nuovo) if tutte else testo.replace(vecchio, nuovo, 1)
+    _scrivi_atomico(p, risultato, crlf)
+    rel = _relativo(radice, p)
+    _annota(radice, rel, copia, "modifica")
+    return {"percorso": rel, "righe": risultato.count("\n") + 1, "sostituzioni": volte if tutte else 1}
+
+
+def elimina(radice: Path, percorso: str) -> dict:
+    p = risolvi(radice, percorso)
+    if p == radice:
+        raise ErrorePC("Non posso eliminare la cartella della sessione.")
+    copia = _copia(radice, p, sposta=True)
+    rel = _relativo(radice, p)
+    _annota(radice, rel, copia, "elimina")
+    return {"percorso": rel}
+
+
+def ripristina(radice: Path, percorso: str) -> dict:
+    """Torna alla versione di prima dell'ultima modifica di Jack (anche per un file eliminato).
+    Se l'ultima cosa fatta era crearlo, lo toglie (spostandolo tra le copie)."""
+    p = risolvi(radice, percorso, deve_esistere=False)
+    rel = _relativo(radice, p)
+    reg = _registro(radice)
+    voci = []
+    if reg.exists():
+        for riga in reg.read_text(encoding="utf-8").splitlines():
+            try:
+                v = json.loads(riga)
+            except ValueError:
+                continue
+            if v.get("percorso") == rel and v.get("azione") in ("crea", "riscrivi", "modifica", "elimina"):
+                voci.append(v)
+    if not voci:
+        raise ErrorePC(f"Non ho copie di {rel}: Jack non l'ha mai modificato.")
+    ultima = voci[-1]
+    if ultima["azione"] == "crea":
+        copia_corrente = _copia(radice, p, sposta=True) if p.exists() else None
+        _annota(radice, rel, copia_corrente, "annulla")
+        return {"percorso": rel, "esito": "tolto (era stato creato da Jack)"}
+    copia = Path(ultima.get("copia") or "")
+    if not copia.is_file():
+        raise ErrorePC(f"La copia di {rel} non c'e' piu'.")
+    copia_corrente = _copia(radice, p) if p.exists() else None
+    p.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(copia, p)
+    _annota(radice, rel, copia_corrente, "annulla")
+    return {"percorso": rel, "esito": "tornato com'era prima"}
+
+
+# ------------------------------------------------------------------ comandi
+
+def comando(radice: Path, testo: str, secondi: int = 60) -> str:
+    testo = (testo or "").strip()
+    if not testo:
+        raise ErrorePC("Comando vuoto.")
+    secondi = max(5, min(int(secondi or 60), TEMPO_COMANDO))
+    opzioni: dict = {}
+    if os.name == "nt":
+        opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1"}
+    inizio = time.time()
+    try:
+        r = subprocess.run(testo, shell=True, cwd=str(radice), capture_output=True, timeout=secondi,
+                           stdin=subprocess.DEVNULL, env=ambiente, **opzioni)
+    except subprocess.TimeoutExpired as exc:
+        uscita = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf-8", "replace")
+        return f"Fermato dopo {secondi} secondi (non finiva). Ultima uscita:\n{uscita[-MAX_USCITA:]}"
+    uscita = r.stdout.decode("utf-8", "replace")
+    errori = r.stderr.decode("utf-8", "replace")
+    tutto = uscita + (("\n[errori]\n" + errori) if errori.strip() else "")
+    if len(tutto) > MAX_USCITA:
+        tutto = "… (inizio tagliato)\n" + tutto[-MAX_USCITA:]
+    return f"Codice di uscita {r.returncode} ({time.time() - inizio:.1f} s).\n{tutto.strip() or '(nessuna uscita)'}"
+
+
+# ------------------------------------------------------------------ smistamento
+
+def esegui(azione: str, a: dict) -> dict:
+    """Unico ingresso (dal server o dall'agente): ritorna {"ok": True, ...} o {"ok": False, "errore": ...}."""
+    try:
+        if azione == "info":
+            return {"ok": True, **info()}
+        if azione == "cartelle":
+            return {"ok": True, **cartelle(str(a.get("percorso") or ""))}
+        radice = radice_valida(str(a.get("cartella") or ""))
+        if azione == "schema":
+            return {"ok": True, "testo": schema(radice)}
+        if azione == "elenca":
+            return {"ok": True, "testo": elenca(radice, str(a.get("percorso") or ""))}
+        if azione == "leggi":
+            return {"ok": True, "testo": leggi(radice, str(a.get("percorso") or ""), int(a.get("da") or 0), int(a.get("a") or 0))}
+        if azione == "cerca_file":
+            return {"ok": True, "testo": cerca_file(radice, str(a.get("nome") or ""))}
+        if azione == "cerca_testo":
+            return {"ok": True, "testo": cerca_testo(radice, str(a.get("testo") or ""), str(a.get("estensione") or ""))}
+        if azione == "scrivi":
+            return {"ok": True, **scrivi(radice, str(a.get("percorso") or ""), str(a.get("contenuto") or ""))}
+        if azione == "modifica":
+            return {"ok": True, **modifica(radice, str(a.get("percorso") or ""), str(a.get("vecchio") or ""),
+                                           str(a.get("nuovo") or ""), bool(a.get("tutte")))}
+        if azione == "elimina":
+            return {"ok": True, **elimina(radice, str(a.get("percorso") or ""))}
+        if azione == "ripristina":
+            return {"ok": True, **ripristina(radice, str(a.get("percorso") or ""))}
+        if azione == "comando":
+            return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60))}
+        return {"ok": False, "errore": "Azione sconosciuta."}
+    except ErrorePC as exc:
+        return {"ok": False, "errore": str(exc)}
+    except PermissionError:
+        return {"ok": False, "errore": "Windows non mi da' il permesso su questo file (forse e' aperto in un altro programma)."}
+    except OSError as exc:
+        return {"ok": False, "errore": f"Problema con il file: {exc.strerror or exc}"}
+
+
+if __name__ == "__main__":  # prova a mano: python -m app.pc_strumenti info
+    print(json.dumps(esegui(sys.argv[1] if len(sys.argv) > 1 else "info", {}), ensure_ascii=False, indent=2))

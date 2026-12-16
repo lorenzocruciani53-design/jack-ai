@@ -1662,3 +1662,146 @@ html[data-animazioni="off"] .imp-contenuto > *, html[data-animazioni="off"] .pia
 .imp-mem li { transition: opacity 0.18s, transform 0.18s; }
 .imp-mem li.via { opacity: 0; transform: translateX(8px); }
 html[data-animazioni="off"] .imp-mem-gruppo { animation: none; }
+
+/* --------------------------------------------------------------------------
+   Jack Code: la sua schermata, i PC collegati e il permesso per i comandi
+   -------------------------------------------------------------------------- */
+#btn-jack-code.attiva { background: var(--bg-sopra); font-weight: 500; }
+.code-testa { display: none; }
+body.code-home #benvenuto-titolo { display: none; }
+body.code-home .code-testa { display: flex; flex-direction: column; align-items: center; gap: 6px; animation: code-entra 0.32s ease-out; }
+.code-logo {
+  display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 4px;
+  border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); box-shadow: var(--ombra-piccola);
+}
+.code-logo .icona { width: 22px; height: 22px; }
+.code-nome { font-size: 1.7em; font-weight: 600; letter-spacing: -0.025em; }
+.code-sotto { max-width: 430px; color: var(--muto); font-size: 0.95em; line-height: 1.5; }
+@keyframes code-entra { from { opacity: 0; transform: translateY(6px); } }
+
+.code-luogo {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale)); margin: 10px auto 0; padding: 0 4px;
+  animation: code-entra 0.32s ease-out;
+}
+.code-luogo[hidden] { display: none; }
+.code-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 32px; padding: 0 11px;
+  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-input); color: var(--testo);
+  font: inherit; font-size: 0.86em; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.code-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.code-chip .icona { flex: none; width: 15px; height: 15px; color: var(--muto); }
+.code-chip .icona:last-child { width: 13px; height: 13px; margin-left: -1px; }
+.code-chip:hover { background: var(--bg-tenue); border-color: var(--bordo-forte); }
+.code-chip.da-scegliere { border-color: color-mix(in srgb, var(--accento) 45%, var(--bordo)); color: var(--accento); }
+.code-chip.da-scegliere .icona { color: var(--accento); }
+.code-chip-tenue { border-style: dashed; background: none; color: var(--muto); }
+.code-chip-tenue .icona:last-child { width: 15px; height: 15px; }
+.code-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--muto) 55%, transparent); }
+.code-punto.acceso { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
+.voce-menu.code-scelta { background: var(--bg-tenue); font-weight: 600; }
+.voce-menu .code-punto { margin: 0 3px; }
+
+.code-recenti { max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale)); margin: 26px auto 0; animation: code-entra 0.4s ease-out; }
+.code-recenti[hidden] { display: none; }
+.code-recenti-titolo { padding: 0 10px 6px; color: var(--muto); font-size: 0.8em; font-weight: 600; }
+.code-recente {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border: none; border-radius: 10px; background: none; color: var(--testo); font: inherit; font-size: 0.9em;
+  text-align: left; cursor: pointer;
+}
+.code-recente:hover { background: var(--bg-tenue); }
+.code-recente .icona { width: 15px; height: 15px; color: var(--muto); }
+.code-recente-nome { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.code-recente-dove { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muto); font-size: 0.88em; }
+@media (max-width: 760px) { .code-recenti { display: none; } .code-luogo { margin-top: 8px; } }
+
+.code-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(360px, 52vw); margin-left: 6px; padding: 5px 11px;
+  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card); color: var(--testo);
+  font: inherit; font-size: 0.84em; cursor: pointer;
+}
+.code-pill[hidden] { display: none; }
+.code-pill span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.code-pill .icona { flex: none; width: 14px; height: 14px; color: var(--muto); }
+.code-pill-sep { color: var(--muto); }
+.code-pill:hover { background: var(--bg-tenue); }
+
+/* Finestre: scelta della cartella e PC collegati */
+.code-finestra-sfondo { animation: code-sfuma 0.15s ease-out; }
+.code-finestra-sfondo .pannello-conferma { max-width: 520px; animation: code-entra 0.2s ease-out; }
+@keyframes code-sfuma { from { opacity: 0; } }
+.pannello-conferma .code-f-sotto { margin-bottom: 12px; }
+.code-percorso { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 12px; background: var(--bg-tenue); }
+.code-percorso .icona-azione:disabled { opacity: 0.35; cursor: default; }
+.code-percorso-testo { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-codice); font-size: 0.82em; }
+.code-elenco {
+  height: min(320px, 45vh); margin: 10px 0 12px; padding: 4px; overflow-y: auto;
+  border: 1px solid var(--bordo); border-radius: 12px; transition: opacity 0.15s;
+}
+.code-elenco.in-caricamento { opacity: 0.5; pointer-events: none; }
+.code-elenco-titolo { padding: 8px 10px 4px; color: var(--muto); font-size: 0.76em; font-weight: 600; }
+.code-elenco-vuoto { padding: 18px 10px; color: var(--muto); font-size: 0.88em; text-align: center; }
+.code-voce-cartella {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: none; border-radius: 8px;
+  background: none; color: var(--testo); font: inherit; font-size: 0.9em; text-align: left; cursor: pointer;
+}
+.code-voce-cartella:hover, .code-voce-cartella:focus-visible { background: var(--bg-tenue); outline: none; }
+.code-voce-cartella .icona { flex: none; width: 16px; height: 16px; color: var(--muto); }
+.code-vc-nome { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.code-vc-percorso { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muto); font-size: 0.84em; }
+.pannello-conferma-azioni .btn-confermo:disabled { opacity: 0.45; cursor: default; }
+
+.code-elenco-pc { margin: 0 0 4px; }
+.code-elenco-pc[hidden] { display: none; }
+.code-riga-pc { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px; border-bottom: 1px solid var(--bordo); }
+.code-riga-pc:last-child { border-bottom: none; }
+.code-rp-nome { font-weight: 600; white-space: nowrap; }
+.code-rp-stato { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muto); font-size: 0.85em; }
+.code-rp-campo { flex: 0 1 180px; min-width: 0; padding: 6px 9px; border: 1px solid var(--accento); border-radius: 8px; background: var(--bg-input); color: var(--testo); font: inherit; font-size: 0.9em; outline: none; }
+.code-box { margin: 12px 0 14px; padding: 14px; border-radius: 14px; background: var(--bg-tenue); }
+.code-box p { margin: 6px 0 12px; }
+.code-box-titolo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 0.95em; }
+.code-box-titolo .icona { width: 17px; height: 17px; color: var(--muto); }
+.code-passi { margin: 8px 0 14px; padding-left: 20px; color: var(--muto); font-size: 0.9em; line-height: 1.7; }
+.code-passi b { color: var(--testo); font-weight: 600; }
+.code-box-azioni { display: flex; flex-wrap: wrap; gap: 8px; }
+.code-box button, .code-box .code-link {
+  display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border: none; border-radius: 10px;
+  font: inherit; font-size: 0.9em; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.code-box .btn-annulla { background: var(--bg-card); }
+.code-box .code-link .icona { width: 16px; height: 16px; }
+.code-box button:disabled { opacity: 0.6; cursor: default; }
+.code-riga-codice { display: flex; gap: 8px; }
+.code-riga-codice .campo-pieno { flex: 1; min-width: 0; margin: 0; font-family: var(--font-codice); font-size: 0.85em; }
+
+/* «Jack vuole eseguire un comando»: in chat, con Esegui / Sempre / No */
+.riga-consenso { animation: code-entra 0.25s ease-out; }
+.code-consenso {
+  width: 100%; max-width: 580px; padding: 14px 16px; border: 1px solid var(--bordo-forte); border-radius: 16px;
+  background: var(--bg-card); box-shadow: var(--ombra-piccola);
+}
+.cs-testa { display: flex; align-items: center; gap: 8px; font-size: 0.93em; }
+.cs-testa .icona { flex: none; width: 17px; height: 17px; color: var(--accento); }
+.cs-testa b { font-weight: 650; }
+.cs-perche { margin-top: 6px; color: var(--muto); font-size: 0.88em; line-height: 1.45; }
+.cs-comando {
+  margin: 10px 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-tenue);
+  font-family: var(--font-codice); font-size: 0.86em; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.cs-dove { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muto); font-size: 0.8em; }
+.cs-dove span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cs-dove .icona { flex: none; width: 13px; height: 13px; }
+.cs-azioni { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cs-azioni button { padding: 8px 15px; border: none; border-radius: 10px; font: inherit; font-size: 0.88em; font-weight: 600; cursor: pointer; }
+.cs-azioni button:disabled { opacity: 0.55; cursor: default; }
+.cs-esito { display: inline-flex; align-items: center; gap: 6px; color: var(--muto); font-size: 0.86em; font-weight: 600; }
+.cs-esito .icona { width: 15px; height: 15px; }
+.code-consenso.concesso .cs-esito { color: var(--ok); }
+.code-consenso.negato .cs-esito { color: var(--pericolo); }
+.code-consenso.deciso { border-color: var(--bordo); box-shadow: none; }
+html[data-animazioni="off"] .code-testa, html[data-animazioni="off"] .code-luogo, html[data-animazioni="off"] .code-recenti,
+html[data-animazioni="off"] .riga-consenso, html[data-animazioni="off"] .code-finestra-sfondo,
+html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation: none; }

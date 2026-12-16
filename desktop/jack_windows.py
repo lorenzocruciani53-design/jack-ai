@@ -7,10 +7,14 @@ chi lo scarica dalla pagina /scarica lo apre e basta, senza installare Python.
   caricamento con il logo invece di una pagina bianca.
 - I link esterni si aprono nel browser vero; i file esportati si possono scaricare.
 - Serve WebView2, gia' presente in Windows 10 e 11 aggiornati.
+- Jack Code: con «Collega questo PC» (in Jack Code) questo computer si collega all'account e Jack
+  ci puo' lavorare, anche dal telefono (app/agente_pc.py). La scelta resta salvata: alle aperture
+  successive si ricollega da solo. «Scollega» la toglie.
 """
 from __future__ import annotations
 
 import os
+import re
 import sys
 import threading
 import time
@@ -19,6 +23,51 @@ from pathlib import Path
 
 INDIRIZZO = os.environ.get("JACK_INDIRIZZO", "https://jack-ai-koka.onrender.com").rstrip("/")
 DATI = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jack"
+
+# Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+try:
+    from app import agente_pc
+except Exception:  # noqa: BLE001 - senza, Jack si apre lo stesso (solo Jack Code non collega il PC)
+    agente_pc = None
+
+
+class Ponte:
+    """Cio' che la pagina di Jack puo' chiedere all'app (window.pywebview.api.*). Accetta solo il
+    server di Jack e un codice nel formato giusto: una pagina diversa non puo' dirottare il PC."""
+
+    def stato_pc(self) -> dict:
+        if agente_pc is None:
+            return {"stato": "errore", "messaggio": "Questa versione dell'app non puo' collegare il PC.", "configurato": False}
+        cfg = agente_pc.leggi_config()
+        return {**agente_pc.STATO, "configurato": bool(cfg), "pc_id": agente_pc.pc_id()}
+
+    def collega_pc(self, server: str, codice: str) -> dict:
+        if agente_pc is None:
+            return self.stato_pc()
+        if str(server or "").rstrip("/") != INDIRIZZO:
+            return {**self.stato_pc(), "stato": "errore", "messaggio": "Indirizzo non valido."}
+        codice = str(codice or "").strip()
+        if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}", codice):
+            return {**self.stato_pc(), "stato": "errore", "messaggio": "Codice non valido."}
+        agente_pc.salva_config(INDIRIZZO, codice)
+        agente_pc.avvia_in_thread(INDIRIZZO, codice)
+        return self.stato_pc()
+
+    def scollega_pc(self) -> dict:
+        if agente_pc is not None:
+            agente_pc.ferma_thread()
+            agente_pc.togli_config()
+        return self.stato_pc()
+
+
+def ricollega_pc() -> None:
+    """Se questo PC era gia' collegato a Jack Code, si ricollega subito (anche prima della pagina)."""
+    if agente_pc is None:
+        return
+    cfg = agente_pc.leggi_config()
+    if cfg and cfg.get("server", "").rstrip("/") == INDIRIZZO:
+        agente_pc.avvia_in_thread(INDIRIZZO, cfg["codice"])
 
 CARICAMENTO = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
 <style>
@@ -97,7 +146,8 @@ def main() -> None:
     except Exception:
         pass
     finestra = webview.create_window("Jack", html=pagina("Sto aprendo Jack…"), width=1200, height=820,
-                                     min_size=(420, 560), background_color="#1B1B1B")
+                                     min_size=(420, 560), background_color="#1B1B1B", js_api=Ponte())
+    ricollega_pc()
     try:
         finestra.events.shown += lambda: scurisci_barra(finestra)
     except Exception:

@@ -543,10 +543,11 @@ let ultimoProgettoSegnalato = null;
 function segnalaProgettoAttivo() {
   const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
   const p = conv?.project_id ? progetti.find((x) => x.id === conv.project_id && !x.nascosto) : null;
-  const chiave = p ? `${p.id}|${p.tipo}|${p.name}` : "";
+  const chiave = p ? `${p.id}|${p.tipo}|${p.name}|${p.luogo ? p.luogo.pc + p.luogo.cartella + p.luogo.pc_nome : ""}` : "";
   if (chiave === ultimoProgettoSegnalato) return;
   ultimoProgettoSegnalato = chiave;
-  window.dispatchEvent(new CustomEvent("jack-progetto", { detail: p ? { id: p.id, nome: p.name, tipo: p.tipo || "chat" } : null }));
+  // luogo: le sessioni di Jack Code su un PC (quale PC e quale cartella).
+  window.dispatchEvent(new CustomEvent("jack-progetto", { detail: p ? { id: p.id, nome: p.name, tipo: p.tipo || "chat", luogo: p.luogo || null } : null }));
 }
 
 let bloccatiAttuali = { chat: [], progetti: [], perProgetto: new Map() };
@@ -2423,6 +2424,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       aggiungiPassoPensiero(rigaCaricamento, e.d);
     } else if (e.t === "file") {
       window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
+    } else if (e.t === "file-pc") {
+      window.dispatchEvent(new CustomEvent("jack-file-pc", { detail: e.d })); // Jack Code su un PC
+    } else if (e.t === "consenso") {
+      window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
     } else if (e.t === "fonte") {
       try {
         const f = JSON.parse(e.d);
