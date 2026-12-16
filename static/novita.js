@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "cervello-claude", dove: "#input-messaggio", titolo: "Un cervello più forte, quando serve",
+      testo: "Jack ora può ragionare con Claude, uno dei modelli più bravi che ci siano, proprio dove fa la differenza: domande difficili, Jack Code e lavori lunghi in sottofondo. Ci pensa prima di risponderti e, se un problema resiste, glielo passa da solo. Si accende solo se aggiungi la chiave Anthropic (è a pagamento, con un tetto di spesa al mese): senza, Jack resta gratuito come prima." },
     { id: "ragiona-meglio", dove: "#input-messaggio", titolo: "Jack ragiona meglio",
       testo: "Sulle domande difficili (decisioni, conti, confronti) Jack ora controlla i fatti e fa i conti con gli strumenti invece di andare a memoria, e prima di risponderti un secondo modello rilegge la risposta. Se un passo va storto cerca un'altra strada da solo: lo vedi nel «Ragionamento» sopra la risposta." },
     { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",

@@ -2,6 +2,7 @@ fastapi==0.115.6
 uvicorn[standard]==0.34.0
 itsdangerous==2.2.0
 httpx==0.28.1
+anthropic>=2.21,<3
 ddgs==9.16.1
 supabase==2.11.0
 pypdf==5.1.0

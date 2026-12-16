@@ -22,6 +22,12 @@ services:
       # Chiave gratuita del modello AI: https://openrouter.ai (Keys, Create Key).
       - key: OPENROUTER_API_KEY
         sync: false
+      # Facoltativa, A PAGAMENTO: Claude come cervello forte (domande difficili, lavori lunghi, Jack Code).
+      # Chiave da platform.claude.com; CLAUDE_TETTO_MESE = dollari massimi al mese (predefinito 15).
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAUDE_TETTO_MESE
+        value: "15"
       # Database gratuito Supabase (serve per non perdere le chat): Project URL e chiave "service_role".
       - key: SUPABASE_URL
         sync: false

@@ -38,6 +38,9 @@ def e_proprietario(username: str) -> bool:
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+# Facoltativa e A PAGAMENTO: il «cervello forte» (Claude) per domande difficili, lavori in sottofondo e
+# Jack Code (vedi provider_claude.py). Senza, Jack usa solo i modelli gratuiti. Tetto: CLAUDE_TETTO_MESE.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Altri servizi AI gratuiti (senza carta di credito), usati come riserva quando OpenRouter
 # esaurisce il limite giornaliero gratuito, e per il "consiglio di modelli" (vedi ai_router.py).
 # Tutti e 3 opzionali: quelli non impostati vengono semplicemente saltati.
