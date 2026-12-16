@@ -20,7 +20,8 @@
   const CHIAVE = "jack_atmosfera", CHIAVE_METEO = "jack_atmosfera_meteo", CHIAVE_POS = "jack_atmosfera_pos";
   const leggi = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
   const scrivi = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* memoria piena */ } };
-  let scelte = { viva: true, posizione: false, prova: "auto", neveInverno: true, ...leggi(CHIAVE, {}) };
+  let scelte = { viva: true, posizione: false, prova: "auto", neveInverno: false, ...leggi(CHIAVE, {}) };
+  if (!scelte.v2) { scelte.neveInverno = false; scelte.v2 = true; } // la neve «decorativa» ora si accende a mano: di base nevica solo se nevica davvero
 
   const radice = document.documentElement;
   const toccoSolo = matchMedia("(pointer: coarse)").matches;
@@ -326,27 +327,207 @@
     g.fillStyle = r; g.fillRect(0, 0, 64, 64);
   });
   const BAGLIORE = alone("210,255,140"), BAGLIORE_CALDO = alone("255,190,90"), LUCI = ["255,70,70", "255,205,80", "90,230,120", "110,170,255", "255,140,220", "255,240,220"].map((c) => alone(c));
-  const nuvolaSprite = (chiara) => sprite(440, 180, (g) => {
-    // tutte le sfere stanno dentro l'immagine: niente bordi tagliati
-    const blob = [[120, 108, 56], [190, 84, 70], [270, 98, 62], [330, 114, 44], [80, 120, 38], [215, 118, 58], [150, 124, 48], [295, 124, 48]];
-    for (const [x, y, r] of blob) {
-      const q = g.createRadialGradient(x, y - r * 0.2, 0, x, y, r);
-      q.addColorStop(0, chiara ? "rgba(236,240,252,.5)" : "rgba(120,128,150,.6)"); q.addColorStop(0.45, chiara ? "rgba(226,232,248,.3)" : "rgba(100,108,130,.38)"); q.addColorStop(0.8, chiara ? "rgba(220,226,244,.08)" : "rgba(92,100,122,.1)");
-      q.addColorStop(1, "rgba(200,210,235,0)");
-      g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, DUE_PI); g.fill();
-    }
+  const STELLA = alone("255,255,255");
+  const FIOCCO = sprite(48, 48, (g) => {
+    const r = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+    r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.28, "rgba(255,255,255,.92)"); r.addColorStop(0.55, "rgba(245,248,255,.38)"); r.addColorStop(1, "rgba(240,245,255,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 48, 48);
   });
-  const NUVOLA = nuvolaSprite(true), NUVOLA_SCURA = nuvolaSprite(false);
-  const NEBBIA = sprite(700, 160, (g) => {
-    for (let i = 0; i < 9; i++) {
-      const x = 80 + i * 70, y = 80 + Math.sin(i * 1.7) * 18, r = 90 + (i % 3) * 20;
-      const q = g.createRadialGradient(x, y, 0, x, y, r);
-      q.addColorStop(0, "rgba(205,212,228,.22)"); q.addColorStop(1, "rgba(205,212,228,0)");
-      g.fillStyle = q; g.fillRect(0, 0, 700, 160);
-    }
+  const GRANA = sprite(128, 128, (g) => { // grana finissima: niente gradini nelle sfumature
+    const img = g.createImageData(128, 128);
+    for (let k = 0; k < img.data.length; k += 4) { const v = Math.random() * 255; img.data[k] = img.data[k + 1] = img.data[k + 2] = v; img.data[k + 3] = 255; }
+    g.putImageData(img, 0, 0);
   });
+  let motivoGrana = null;
+
+  // ---------------------------------------------------------------- nuvole e nebbia vere
+  // Rumore frattale (quello dei programmi di grafica per le nuvole): bordi sfrangiati, pieni e
+  // vuoti naturali, mai due uguali, niente rettangoli. Il campo si ripete in orizzontale senza
+  // giunture, così scorre col vento all'infinito; in verticale ha la prospettiva: sopra la testa
+  // le nuvole sono grandi, verso l'orizzonte piccole e fitte.
+  function campoRumore(w, h, celle, ottave, seme, curva) {
+    const out = new Float32Array(w * h);
+    let amp = 1, tot = 0, s = seme;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const righe = new Float32Array(h);
+    for (let y = 0; y < h; y++) righe[y] = curva ? curva(y / (h - 1)) : y / (h - 1);
+    const ix = new Int32Array(w), fxs = new Float32Array(w);
+    for (let o = 0; o < ottave; o++) {
+      const cx = celle[0] << o, cy = Math.max(2, celle[1] << o);
+      const gr = new Float32Array(cx * (cy + 2));
+      for (let k = 0; k < gr.length; k++) gr[k] = rnd();
+      for (let x = 0; x < w; x++) { const fx = (x / w) * cx, q = Math.floor(fx), u = fx - q; ix[x] = q; fxs[x] = u * u * (3 - 2 * u); }
+      for (let y = 0; y < h; y++) {
+        const fy = righe[y] * cy, q = Math.min(cy, Math.floor(fy)), u = fy - q, sy = u * u * (3 - 2 * u);
+        const r0 = q * cx, r1 = r0 + cx, base = y * w;
+        for (let x = 0; x < w; x++) {
+          const i0 = ix[x], i1 = i0 + 1 === cx ? 0 : i0 + 1, sx = fxs[x];
+          const a = gr[r0 + i0], b = gr[r0 + i1], c = gr[r1 + i0], d = gr[r1 + i1];
+          const su = a + (b - a) * sx;
+          out[base + x] += amp * (su + (c + (d - c) * sx - su) * sy);
+        }
+      }
+      tot += amp; amp *= 0.5;
+    }
+    for (let k = 0; k < out.length; k++) out[k] /= tot;
+    const campione = [];
+    for (let k = 0; k < out.length; k += 5) campione.push(out[k]);
+    campione.sort((a, b) => a - b);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    return { w, h, d: out, c, g: c.getContext("2d"), x: Math.random() * w, q: (p) => campione[limita(Math.round(p * (campione.length - 1)), 0, campione.length - 1)] };
+  }
+  const NUBI = { pronte: false };
+  function preparaNubi() {
+    if (NUBI.pronte) return;
+    const [w, h] = TELEFONO ? [336, 200] : [560, 320];
+    const prosp = (v) => (1 / (1 - 0.72 * v) - 1) / (1 / 0.28 - 1);
+    NUBI.cumuli = campoRumore(w, h, [5, 5], 7, 1234567, prosp);
+    NUBI.cirri = campoRumore(w, Math.round(h * 0.5), [3, 12], 6, 7654321, prosp);
+    NUBI.nebbia = campoRumore(Math.round(w * 0.7), Math.round(h * 0.3), [4, 2], 5, 2468013, null);
+    NUBI.pronte = true;
+  }
+  // Colora un campo: dove è più denso c'è nuvola; il lato verso la luce è chiaro, la pancia scura.
+  function coloraCampo(st, o) {
+    const { w, h, d, g } = st, img = g.createImageData(w, h), p = img.data;
+    const s0 = o.soglia, larg = o.morbido, lx = Math.round(o.luceDa[0]), ly = Math.round(o.luceDa[1]);
+    const L1 = o.luce, O1 = o.ombra;
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1), inv = o.inviluppo(v);
+      if (inv <= 0) continue;
+      const ys = limita(y + ly, 0, h - 1) * w;
+      for (let x = 0; x < w; x++) {
+        const k = y * w + x, dv = d[k];
+        let a = (dv - s0) / larg;
+        if (a <= 0) continue;
+        a = a >= 1 ? 1 : a * a * (3 - 2 * a);
+        let xs = x + lx; if (xs < 0) xs += w; else if (xs >= w) xs -= w;
+        const luce = limita(0.58 + (dv - d[ys + xs]) * o.rilievo, 0, 1);
+        const m = luce * (1 - limita((dv - s0) / (larg * 3.2), 0, 1) * o.scuro);
+        const i = k * 4;
+        p[i] = O1[0] + (L1[0] - O1[0]) * m; p[i + 1] = O1[1] + (L1[1] - O1[1]) * m; p[i + 2] = O1[2] + (L1[2] - O1[2]) * m;
+        p[i + 3] = 255 * a * inv * o.alfa;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    // la trama messa due volte di fila: si legge un pezzo continuo, mai una cucitura
+    if (!st.doppia) { st.doppia = document.createElement("canvas"); st.doppia.width = w * 2; st.doppia.height = h; }
+    const gd = st.doppia.getContext("2d");
+    gd.clearRect(0, 0, w * 2, h); gd.drawImage(st.c, 0, 0); gd.drawImage(st.c, w, 0);
+  }
+
+  // ---------------------------------------------------------------- i colori veri del cielo
+  // Colori del cielo sereno allo zenit e all'orizzonte secondo l'altezza del Sole (dalla notte
+  // fonda al pieno giorno, passando per l'ora blu e l'ora d'oro). Poi il cielo si fa grigio con le
+  // nuvole e si abbassa di luce quanto serve per leggerci sopra, come visto da un vetro fumé.
+  const TAPPE = [ // [gradi, zenit, orizzonte]
+    [-90, [3, 4, 10], [6, 7, 14]], [-18, [4, 6, 14], [9, 11, 22]], [-12, [7, 12, 30], [18, 22, 44]],
+    [-8, [13, 22, 54], [46, 42, 76]], [-4, [21, 36, 82], [122, 76, 92]], [-1, [30, 54, 108], [208, 108, 72]],
+    [2, [42, 80, 146], [234, 148, 92]], [6, [50, 100, 174], [232, 184, 140]], [15, [56, 118, 198], [168, 196, 224]],
+    [40, [50, 122, 212], [176, 206, 234]], [90, [42, 114, 208], [168, 200, 232]],
+  ];
+  const TAPPE_NUBI = [ // [gradi, parte illuminata, parte in ombra]
+    [-90, [30, 31, 40], [13, 14, 20]], [-12, [40, 40, 54], [18, 19, 28]], [-7, [112, 80, 116], [40, 37, 62]],
+    [-3, [232, 128, 126], [80, 62, 94]], [0, [255, 156, 108], [116, 86, 102]], [4, [255, 204, 160], [146, 136, 148]],
+    [10, [250, 244, 236], [156, 164, 182]], [40, [252, 253, 255], [168, 178, 196]], [90, [252, 253, 255], [168, 178, 196]],
+  ];
+  const mescola = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const per = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+  function tappa(lista, h) {
+    for (let i = 1; i < lista.length; i++) if (h <= lista[i][0]) {
+      const [h0, a0, b0] = lista[i - 1], [h1, a1, b1] = lista[i], k = (h - h0) / (h1 - h0);
+      return [mescola(a0, a1, k), mescola(b0, b1, k)];
+    }
+    return [lista[lista.length - 1][1], lista[lista.length - 1][2]];
+  }
+  const luceUI = (h) => (h >= 10 ? 0.47 : h >= 0 ? 0.55 - h * 0.008 : h >= -8 ? 0.74 - (h + 8) * 0.02375 : Math.min(1, 0.74 + (-8 - h) * 0.026));
+  const ORIZZONTE = 0.8; // dove sta l'orizzonte sullo schermo (come per Sole e Luna)
+  function altezzaSole() {
+    if (S.astro) return S.astro.sole.alt * DEG;
+    if (S.sole) return S.sole.alt * DEG;
+    return S.fase === "sera" ? -9 : -26;
+  }
+  let T = null; // la tavolozza di adesso
+  function tavolozza() {
+    const h = altezzaSole(), [zen0, ori0] = tappa(TAPPE, h);
+    const sp = S.astro ? S.astro.sole.pos : S.sole ? S.sole.pos : { x: 0.86, y: 1.25 };
+    const nub = limita(E.nuvole, 0, 1), cupo = E.pioggia > 0 || E.lampi ? 0.35 + 0.3 * E.pioggia : E.neve > 0.3 ? 0.2 : 0;
+    const caldo = limita(1 - (h + 1) / 12, 0, 1) * limita((h + 9) / 7, 0, 1); // Sole basso: luce calda
+    const lunaLuce = S.luna && h < -6 ? S.luna.fraz * limita(S.luna.alt * 3, 0, 1) : 0;
+    const grigio = (c, k) => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return mescola(c, [l * 0.95, l * 0.99, l * 1.07], k); };
+    const zen = grigio(mescola(zen0, [zen0[0] + 8, zen0[1] + 13, zen0[2] + 26], lunaLuce * 0.6), nub * 0.85);
+    const ori = grigio(ori0, nub * 0.7);
+    const dim = luceUI(h) * (1 - cupo * 0.3);
+    let [nl, no] = tappa(TAPPE_NUBI, h);
+    nl = mescola(nl, [118, 126, 150], lunaLuce * 0.5);
+    nl = mescola(nl, mescola(no, [nl[0], nl[1], nl[2]], 0.35), cupo * 0.75 + nub * 0.12);
+    no = per(no, 1 - cupo * 0.35);
+    return {
+      h, sp, zen, ori, nub, cupo, caldo, dim, lunaLuce,
+      sole: mescola([255, 247, 232], [255, 136, 60], caldo), forza: limita((h + 9) / 9, 0, 1) * (1 - nub * 0.8),
+      citta: h < -4 ? [24, 17, 11] : [0, 0, 0],
+      nubiLuce: per(nl, dim), nubiOmbra: per(no, dim),
+      foschia: per(mescola(ori, [190, 196, 210], h > 0 ? 0.45 : 0.15), dim),
+    };
+  }
+  const CIELO = document.createElement("canvas"); CIELO.width = 112; CIELO.height = 84;
+  function dipingiCielo() {
+    const t = T, w = CIELO.width, hh = CIELO.height, g = CIELO.getContext("2d"), img = g.createImageData(w, hh), p = img.data;
+    const as = L / A, sx = t.sp.x, sy = t.sp.y, f = t.forza;
+    for (let y = 0; y < hh; y++) {
+      const v = y / (hh - 1), m = Math.pow(Math.min(1, v / ORIZZONTE), 1.7), sotto = v > ORIZZONTE ? 1 - (v - ORIZZONTE) * 1.1 : 1;
+      const cittaK = Math.pow(Math.min(1, v / ORIZZONTE), 6) * (1 + t.nub * 1.6);
+      const banda = f * t.caldo * 0.6 * Math.exp(-((ORIZZONTE - v) * (ORIZZONTE - v)) / 0.035);
+      for (let x = 0; x < w; x++) {
+        const u = x / (w - 1), dx = (u - sx) * as, dy = v - sy, d2 = dx * dx + dy * dy;
+        const luce = f * (0.55 * Math.exp(-d2 / 0.0035) + 0.3 * Math.exp(-Math.sqrt(d2) / 0.2)) + banda * Math.exp(-Math.abs(dx) / 1.2);
+        const k = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) p[k + c] = ((t.zen[c] + (t.ori[c] - t.zen[c]) * m) * sotto + t.sole[c] * luce + t.citta[c] * cittaK) * t.dim;
+        p[k + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+  function ricolora() {
+    T = tavolozza();
+    if (!cieloPieno()) return;
+    dipingiCielo();
+    preparaNubi();
+    const t = T, sole = t.h > -2, dir = sole ? [(t.sp.x - 0.5) * 6, (t.sp.y - 0.45) * 6] : [0, 3];
+    const c = limita(E.nuvole, 0, 1);
+    NUBI.vediCumuli = c > 0.04;
+    if (NUBI.vediCumuli) {
+      const st = NUBI.cumuli, copre = Math.min(0.985, c * 0.98 + (E.pioggia > 0 ? 0.1 : 0));
+      coloraCampo(st, {
+        soglia: st.q(1 - copre), morbido: c > 0.8 ? 0.11 : 0.075, luceDa: dir, luce: t.nubiLuce, ombra: t.nubiOmbra,
+        rilievo: c > 0.85 ? 5 : 9, scuro: c > 0.85 ? 0.55 : 0.4, alfa: 0.96,
+        inviluppo: (v) => { const k = limita((v - 0.62) / 0.38, 0, 1); return 1 - k * k * (3 - 2 * k) * (c > 0.85 ? 0.55 : 1); },
+      });
+    }
+    NUBI.vediCirri = c > 0.06 && c < 0.75 && t.h > -10;
+    if (NUBI.vediCirri) {
+      const st = NUBI.cirri;
+      coloraCampo(st, {
+        soglia: st.q(0.62), morbido: 0.16, luceDa: [0, 0], luce: mescola(t.nubiLuce, per(t.sole, t.dim), 0.25), ombra: t.nubiLuce,
+        rilievo: 0, scuro: 0, alfa: 0.42 * (1 - c * 0.6), inviluppo: (v) => (v < 0.85 ? 1 : 1 - (v - 0.85) * 6),
+      });
+    }
+    if (E.nebbia) {
+      const st = NUBI.nebbia, fo = t.foschia;
+      coloraCampo(st, {
+        soglia: st.q(0.05), morbido: 0.42, luceDa: [0, 0], luce: fo, ombra: per(fo, 0.82),
+        rilievo: 0, scuro: 0.2, alfa: 0.8, inviluppo: (v) => Math.min(1, v * 2.2),
+      });
+    }
+  }
+  const cieloPieno = () => radice.dataset.tema === "aurora" || !radice.dataset.tema;
+  function disegnaStrato(g, st, y0, y1, larghezza) {
+    larghezza = Math.max(larghezza, ((y1 - y0) * st.w) / st.h * 0.85); // sugli schermi alti non si stira in verticale
+    larghezza = Math.max(larghezza, L);
+    g.drawImage(st.doppia, st.x % st.w, 0, st.w, st.h, 0, y0, larghezza, y1 - y0);
+  }
   // La faccia della Luna (nord in alto): i mari dove sono davvero, i crateri più luminosi, il bordo più scuro.
-  const LUNA_TEX = sprite(160, 160, (g) => {
+  const LUNA_TEX = sprite(256, 256, (g) => {
+    g.scale(1.6, 1.6);
     const c = 80, R = 78, P = (u) => c + u * R;
     const base = g.createRadialGradient(c - 18, c - 18, 6, c, c, R);
     base.addColorStop(0, "#fbf7ec"); base.addColorStop(1, "#e2d9c4");
@@ -397,9 +578,10 @@
     });
   }
 
-  let stelle = [], nuvole = [], nebbie = [], erba = [], fiori = [], uova = [], conchiglie = [];
+  let qualita = 1;
+  let stelle = [], erba = [], fiori = [], uova = [], conchiglie = [];
   function dimensiona() {
-    const dpr = Math.min(TELEFONO ? 1.5 : 1.75, window.devicePixelRatio || 1);
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1) * qualita);
     L = innerWidth; A = innerHeight; SC = TELEFONO ? 0.78 : 1;
     for (const c of [dietro, davanti]) { c.width = Math.round(L * dpr); c.height = Math.round(A * dpr); }
     cd.setTransform(dpr, 0, 0, dpr, 0, 0); cv.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -407,8 +589,8 @@
       x: caso(0, L), y: Math.pow(Math.random(), 1.35) * A * 0.82, r: Math.random() < 0.08 ? caso(1.1, 1.7) : caso(0.35, 1),
       f: caso(0, 7), v: caso(0.5, 2.4), col: scegli(["255,255,255", "255,255,255", "210,225,255", "255,236,210"]),
     }));
-    nuvole = Array.from({ length: TELEFONO ? 4 : 7 }, (_, i) => ({ x: caso(-300, L), y: caso(-70, A * 0.2), s: caso(0.7, 1.5) * SC, v: caso(3, 9), i }));
-    nebbie = Array.from({ length: 5 }, (_, i) => ({ x: caso(-700, L), y: A * (0.35 + i * 0.13), v: caso(6, 14) * (i % 2 ? -1 : 1), s: caso(1, 1.8) }));
+    cd.imageSmoothingQuality = "high";
+    if (T && cieloPieno()) dipingiCielo();
     preparaBrina();
     terreno.n = 0; ultimoElenco = -1e9;
   }
@@ -431,6 +613,7 @@
       const area = document.querySelector(".area-principale");
       const ra = area && area.offsetWidth ? area.getBoundingClientRect() : { left: 0, right: L };
       if (terreno.dimensiona(ra.left, ra.right)) preparaSuolo();
+      misuraFila();
       const m = document.getElementById("messaggi");
       areaMsg = m && m.offsetParent ? m : null;
       elementi = [];
@@ -569,14 +752,16 @@
     while (acc.neve >= 1) {
       acc.neve--;
       if (fiocchi.length >= MAX_FIOCCHI) { acc.neve = 0; break; }
-      const vicino = Math.random();
-      fiocchi.push({ x: caso(-60, L + 60), y: -8, r: (0.7 + vicino * (E.neve > 0.6 ? 2.5 : 1.8)) * (TELEFONO ? 0.9 : 1), vy: 26 + vicino * 54, vx: 0, ox: caso(0.6, 1.6), amp: caso(6, 22), f: caso(0, 7), t: 0, a: 0.45 + vicino * 0.5 });
+      const z = Math.random(), sfocato = Math.random() < 0.025;
+      if (sfocato) { fiocchi.push({ x: caso(-60, L + 60), y: -30, r: caso(5, 9) * SC, vy: caso(95, 140), vx: 0, ox: caso(0.4, 0.9), amp: caso(10, 30), f: caso(0, 7), t: 0, a: 0.2, z: 2 }); continue; }
+      fiocchi.push({ x: caso(-60, L + 60), y: -8, r: (0.55 + z * z * (E.neve > 0.6 ? 2.6 : 1.9)) * (TELEFONO ? 0.9 : 1), vy: 18 + z * 58, vx: 0, ox: caso(0.6, 1.6), amp: caso(4, 20) * (0.4 + z), f: caso(0, 7), t: 0, a: 0.35 + z * 0.6, z, fine: z < 0.3 ? A * caso(0.55, 0.95) : 0 });
     }
     acc.pioggia += E.pioggia * (80 + 190 * E.pioggia) * largo * dt; // più fitta quando diluvia
     while (acc.pioggia >= 1) {
       acc.pioggia--;
       if (gocce.length >= (TELEFONO ? 130 : 340)) { acc.pioggia = 0; break; }
-      gocce.push({ x: caso(-80, L + 40), y: caso(-40, -5), vy: caso(760, 1050) * (0.8 + E.pioggia * 0.25), l: caso(9, 15) * (0.7 + E.pioggia * 0.5) });
+      const z = Math.random();
+      gocce.push({ x: caso(-80, L + 40), y: caso(-40, -5), vy: (520 + z * 560) * (0.85 + E.pioggia * 0.2), l: (6 + z * 16) * (0.75 + E.pioggia * 0.4), z, fine: z < 0.35 ? A * caso(0.5, 0.97) : 0 });
     }
     acc.foglie += (E.foglie * 0.8 + E.petali * 2) * largo * dt;
     while (acc.foglie >= 1) {
@@ -613,6 +798,10 @@
       f.t += dt;
       if (f.cade) { f.vy += 380 * dt; f.x += f.vx * dt; } else f.x += (Math.sin(f.t * f.ox + f.f) * f.amp + vento * 0.55) * dt;
       f.y += f.vy * dt;
+      if (f.z !== undefined && (f.z < 0.3 || f.z > 1)) { // lontani o vicinissimi: non toccano niente
+        if (f.y > (f.fine || A + 30) || f.x < -80 || f.x > L + 80) togli(fiocchi, i);
+        continue;
+      }
       const s = cerca(f.x, y0, f.y, f.salta);
       if (f.nelCestino) { if (f.vy > 0 && f.y >= A - 31 * SC) togli(fiocchi, i); continue; }
       if (s) { deposita(s, f.x, f.r * 0.3); togli(fiocchi, i); continue; }
@@ -627,6 +816,7 @@
     for (let i = gocce.length - 1; i >= 0; i--) {
       const g = gocce[i], y0 = g.y;
       g.x += pendenza * dt; g.y += g.vy * dt;
+      if (g.fine) { if (g.y > g.fine || g.x > L + 60) togli(gocce, i); continue; } // lontane: cadono dietro
       const s = g.lenta ? null : cerca(g.x, y0, g.y, null);
       const terra = A - 1 - (terreno.tipo === "sabbia" ? duna(g.x) : terreno.tipo === "neve" ? terreno.alto(g.x) : 0);
       if (s) {
@@ -731,8 +921,10 @@
       }
     }
     for (let i = cadenti_stelle.length - 1; i >= 0; i--) { const c = cadenti_stelle[i]; c.vita -= dt; c.x += c.vx * dt; c.y += c.vy * dt; if (c.vita <= 0) togli(cadenti_stelle, i); }
-    for (const n of nuvole) { n.x += n.v * (1 + Math.abs(E.vento) / 18) * dt; if (n.x > L + 60) { n.x = -460 * n.s; n.y = caso(-70, A * 0.2); } }
-    if (E.nebbia) for (const n of nebbie) { n.x += n.v * dt; if (n.x > L + 50) n.x = -700 * n.s; if (n.x < -700 * n.s - 50) n.x = L; }
+    if (NUBI.pronte) { // le nuvole vanno col vento vero (in pixel della trama al secondo)
+      const v = (1 + Math.abs(E.vento) * 0.07) * (E.vento < 0 ? -1 : 1);
+      for (const [st, k] of [[NUBI.cumuli, 1], [NUBI.cirri, 0.45], [NUBI.nebbia, 0.7]]) st.x = (((st.x - v * k * dt) % st.w) + st.w) % st.w;
+    }
     muoviFeste(dt, t);
   }
 
@@ -745,7 +937,7 @@
     if (vicina) {
       vicina.r += 0.35;
       if (vicina.r > 3 && !vicina.v) vicina.v = (vicina.x < 0.5 ? -1 : 1) * caso(30, 55);
-    } else if (s.perle.length < Math.min(10, s.n / 6)) s.perle.push({ x: rel, r: 1.1, v: 0 });
+    } else if (s.perle.length < Math.min(8, s.n / 9)) s.perle.push({ x: rel, r: 1.1, v: 0 });
   }
   const pozzanghere = [];
   function dentroPozzanghera(x) { for (const p of pozzanghere) if (Math.abs(x - p.x) < p.w) return true; return false; }
@@ -918,28 +1110,24 @@
       if (rosso > 0.98) { g.globalAlpha = 0.35; g.drawImage(ALONE_ROSSO, x - R * 3, y - R * 3, R * 6, R * 6); g.globalAlpha = 1; }
     }
   }
-  const ALONE_SOLE = alone("255,236,180"), ALONE_TRAMONTO = alone("255,150,80"), ALONE_ROSSO = alone("200,60,30"), ALONE_CORONA = alone("235,240,255");
-  function disegnaSole(g, x, y, R, s, t) {
-    const basso = limita(1 - s.alt / 0.35, 0, 1), ecl = s.eclissi, coperto = ecl ? ecl.coperto : 0;
-    g.globalAlpha = (0.55 - basso * 0.15) * (1 - coperto * 0.9) * (1 - E.nuvole * 0.75);
-    g.drawImage(basso > 0.5 ? ALONE_TRAMONTO : ALONE_SOLE, x - R * 9, y - R * 9, R * 18, R * 18);
-    if (E.nuvole > 0.8 && !ecl) { g.globalAlpha = 1; return; } // dietro le nuvole si vede solo il chiarore
-    if (!ecl || coperto < 0.9) { // raggi che girano piano
-      g.save(); g.translate(x, y); g.rotate(t / 26000);
-      g.globalAlpha = 0.16 * (1 - E.nuvole) * (1 - coperto);
-      g.fillStyle = basso > 0.5 ? "#ffb070" : "#ffe7a8";
-      for (let i = 0; i < 12; i++) { g.rotate(DUE_PI / 12); g.beginPath(); g.moveTo(R * 1.2, -R * 0.16); g.lineTo(R * (i % 2 ? 3.4 : 4.6), 0); g.lineTo(R * 1.2, R * 0.16); g.closePath(); g.fill(); }
-      g.restore();
-    }
-    g.globalAlpha = 1 - E.nuvole * 0.6;
-    const d = g.createRadialGradient(x - R * 0.2, y - R * 0.2, 0, x, y, R);
-    d.addColorStop(0, "#fffdf0"); d.addColorStop(0.55, basso > 0.5 ? "#ffc070" : "#ffe9a0"); d.addColorStop(1, basso > 0.5 ? "#ff8a3d" : "#ffc94d");
-    g.fillStyle = d; g.beginPath(); g.arc(x, y, R, 0, DUE_PI); g.fill();
+  const ALONE_SOLE = alone("255,236,180"), ALONE_TRAMONTO = alone("255,124,64"), ALONE_ROSSO = alone("200,60,30"), ALONE_CORONA = alone("235,240,255");
+  function disegnaSole(g, x, y, R, s) {
+    const h = s.alt * DEG, basso = limita(1 - h / 12, 0, 1), ecl = s.eclissi, coperto = ecl ? ecl.coperto : 0;
+    const vela = 1 - limita(E.nuvole, 0, 1) * 0.85, spento = 1 - coperto * 0.96;
+    const schiaccia = 1 - 0.16 * limita(1 - h / 1.5, 0, 1); // la rifrazione lo appiattisce sull'orizzonte
+    if (E.nuvole > 0.85 && !ecl) return; // col cielo coperto il disco non si vede: resta solo il chiarore
+    g.save(); g.translate(x, y); g.scale(1, schiaccia);
+    const d = g.createRadialGradient(0, 0, 0, 0, 0, R);
+    d.addColorStop(0, basso > 0.88 ? "#ffc48c" : basso > 0.7 ? "#ffe2b0" : "#ffffff");
+    d.addColorStop(0.75, basso > 0.85 ? "#ff8c3c" : basso > 0.55 ? "#ffc27a" : "#fffaf0");
+    d.addColorStop(1, basso > 0.55 ? "rgba(255,110,50,.7)" : "rgba(255,246,225,.75)");
+    g.fillStyle = d; g.beginPath(); g.arc(0, 0, R, 0, DUE_PI); g.fill();
+    g.restore();
     if (ecl) { // la Luna davanti al Sole
-      if (coperto > 0.97) { // corona
+      if (coperto > 0.97) { // la corona, visibile solo con la totalità
         g.globalAlpha = 0.9;
         g.drawImage(ALONE_CORONA, x - R * 4, y - R * 4, R * 8, R * 8);
-        g.strokeStyle = "rgba(240,244,255,.5)"; g.lineWidth = 1;
+        g.strokeStyle = "rgba(240,244,255,.45)"; g.lineWidth = 1;
         for (let i = 0; i < 18; i++) { const a = (i / 18) * DUE_PI; g.beginPath(); g.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.lineTo(x + Math.cos(a) * R * (1.6 + (i % 3) * 0.4), y + Math.sin(a) * R * (1.6 + (i % 3) * 0.4)); g.stroke(); }
       }
       g.globalAlpha = 1;
@@ -948,44 +1136,75 @@
     g.globalAlpha = 1;
   }
 
+  // Il bagliore del Sole va sopra le nuvole: quelle davanti al Sole si accendono (come nelle foto).
+  function bagliore(g, x, y, R, s) {
+    const h = s.alt * DEG, basso = limita(1 - h / 12, 0, 1), coperto = s.eclissi ? s.eclissi.coperto : 0;
+    const vela = 1 - limita(E.nuvole, 0, 1) * 0.6, spento = 1 - coperto * 0.96;
+    const al = basso > 0.55 ? ALONE_TRAMONTO : ALONE_SOLE;
+    g.globalCompositeOperation = "lighter";
+    if (E.nuvole > 0.85 || E.nebbia) { // dietro le nuvole spesse o nella nebbia: un chiarore largo e diffuso
+      g.globalAlpha = 0.16 * spento; g.drawImage(al, x - R * 20, y - R * 20, R * 40, R * 40);
+      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; return;
+    }
+    g.globalAlpha = 0.4 * vela * spento; g.drawImage(al, x - R * 16, y - R * 16, R * 32, R * 32);
+    g.globalAlpha = 0.6 * vela * spento; g.drawImage(al, x - R * 4.5, y - R * 4.5, R * 9, R * 9);
+    g.globalAlpha = 0.5 * vela * spento; g.drawImage(basso > 0.55 ? ALONE_TRAMONTO : STELLA, x - R * 1.6, y - R * 1.6, R * 3.2, R * 3.2);
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  }
   function disegnaCielo(t) {
-    const g = cd;
+    const g = cd, pieno = cieloPieno() && T;
+    if (pieno) {
+      g.drawImage(CIELO, 0, 0, L, A);
+      if (!motivoGrana) motivoGrana = g.createPattern(GRANA, "repeat");
+      g.globalAlpha = 0.022; g.fillStyle = motivoGrana; g.fillRect(0, 0, L, A); g.globalAlpha = 1;
+    }
     const ecl = S.sole && S.sole.eclissi ? S.sole.eclissi.coperto : 0;
     if (ecl > 0.2) { g.fillStyle = `rgba(4,6,18,${Math.pow(ecl, 2.2) * 0.8})`; g.fillRect(0, 0, L, A); }
     const vedoStelle = Math.max(E.stelle, ecl > 0.96 ? 0.7 : 0);
     if (vedoStelle > 0) {
       for (const s of stelle) {
-        const a = vedoStelle * (0.3 + 0.7 * (0.5 + 0.5 * Math.sin((t / 1000) * s.v + s.f))) * (s.r > 1 ? 1 : 0.7);
+        // vicino all'orizzonte l'aria le fa tremolare di più e le spegne un po'
+        const basso = s.y / (A * ORIZZONTE), trem = 0.25 + 0.45 * basso;
+        const a = vedoStelle * (1 - trem + trem * (0.5 + 0.5 * Math.sin((t / 1000) * s.v * (1 + basso) + s.f))) * (1 - basso * 0.45);
         if (a < 0.04) continue;
-        g.fillStyle = `rgba(${s.col},${a})`;
-        g.fillRect(s.x, s.y, s.r * 1.5, s.r * 1.5);
+        if (s.r > 1) { g.globalAlpha = a; g.drawImage(STELLA, s.x - s.r * 2.6, s.y - s.r * 2.6, s.r * 5.2, s.r * 5.2); g.globalAlpha = 1; }
+        else { g.fillStyle = `rgba(${s.col},${a * 0.9})`; g.fillRect(s.x, s.y, s.r * 1.3, s.r * 1.3); }
       }
     }
     for (const c of cadenti_stelle) {
       const lx = c.x - c.vx * 0.16, ly = c.y - c.vy * 0.16;
       const gr = g.createLinearGradient(c.x, c.y, lx, ly);
       gr.addColorStop(0, `rgba(255,255,255,${Math.min(1, c.vita * 2) * vedoStelle})`); gr.addColorStop(1, "rgba(255,255,255,0)");
-      g.strokeStyle = gr; g.lineWidth = 1.5; g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(lx, ly); g.stroke();
+      g.strokeStyle = gr; g.lineWidth = 1.3; g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(lx, ly); g.stroke();
     }
     const R = (TELEFONO ? 15 : 21) * (S.luna && S.luna.alt < 0.2 ? 1.12 : 1);
-    if (S.luna && E.nuvole < 0.95) {
-      g.globalAlpha = 1 - E.nuvole * 0.55;
+    if (S.luna && E.nuvole < 0.97) {
+      g.globalAlpha = 1 - E.nuvole * 0.5;
       disegnaLuna(g, S.luna.pos.x * L, S.luna.pos.y * A, R, S.luna);
       g.globalAlpha = 1;
     }
-    if (S.sole) disegnaSole(g, S.sole.pos.x * L, S.sole.pos.y * A, TELEFONO ? 14 : 19, S.sole, t);
-    if (E.nuvole > 0.05) {
-      const quante = Math.ceil(nuvole.length * Math.min(1, E.nuvole + 0.15)), scure = E.pioggia > 0 || E.lampi;
-      g.globalAlpha = (0.16 + E.nuvole * 0.26) * (buio() ? 0.7 : 1);
-      for (let i = 0; i < quante; i++) { const n = nuvole[i]; g.drawImage(scure ? NUVOLA_SCURA : NUVOLA, n.x, n.y, 440 * n.s, 180 * n.s); }
-      g.globalAlpha = 1;
+    if (S.sole) disegnaSole(g, S.sole.pos.x * L, S.sole.pos.y * A, TELEFONO ? 13 : 17, S.sole, t);
+    if (pieno && NUBI.pronte) {
+      const cima = -A * 0.04, orizz = E.nuvole > 0.85 ? A + 24 : A * (ORIZZONTE + 0.1); // coperto: le nuvole arrivano fino in fondo
+      if (NUBI.vediCirri) disegnaStrato(g, NUBI.cirri, cima, A * 0.62, L * 1.5);
+      if (NUBI.vediCumuli) disegnaStrato(g, NUBI.cumuli, cima, orizz, L * 1.3);
+      // foschia verso l'orizzonte: le cose lontane sbiadiscono nell'aria
+      const f = T.foschia, fo = g.createLinearGradient(0, A * 0.55, 0, A);
+      fo.addColorStop(0, `rgba(${f[0] | 0},${f[1] | 0},${f[2] | 0},0)`); fo.addColorStop(0.55, `rgba(${f[0] | 0},${f[1] | 0},${f[2] | 0},${0.16 + T.nub * 0.12})`); fo.addColorStop(1, `rgba(${f[0] | 0},${f[1] | 0},${f[2] | 0},${0.1 + T.nub * 0.1})`);
+      g.fillStyle = fo; g.fillRect(0, A * 0.55, L, A * 0.45);
     }
+    if (S.sole) bagliore(g, S.sole.pos.x * L, S.sole.pos.y * A, TELEFONO ? 13 : 17, S.sole);
     if (lampo.saetta) {
       g.strokeStyle = "rgba(240,244,255,.95)"; g.lineWidth = 2; g.shadowColor = "#b8c8ff"; g.shadowBlur = 16;
       g.beginPath(); lampo.saetta.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
       g.shadowBlur = 0;
     }
-    if (E.nebbia) { g.globalAlpha = 0.9; for (const n of nebbie) g.drawImage(NEBBIA, n.x, n.y - 80 * n.s, 700 * n.s, 160 * n.s); g.globalAlpha = 1; }
+    if (E.nebbia && pieno && NUBI.pronte) {
+      const st = NUBI.nebbia, x0 = st.x;
+      disegnaStrato(g, st, A * 0.3, A + 10, L * 1.6);
+      st.x = (x0 + st.w * 0.43) % st.w; g.globalAlpha = 0.6; disegnaStrato(g, st, A * 0.5, A + 10, L * 1.1); g.globalAlpha = 1;
+      st.x = x0;
+    }
   }
 
   function disegnaFeste(t) {
@@ -1023,19 +1242,61 @@
     g.bezierCurveTo(x - s * 1.6, y - s * 0.1, x - s * 0.7, y - s * 1.3, x, y - s * 0.45);
     g.bezierCurveTo(x + s * 0.7, y - s * 1.3, x + s * 1.6, y - s * 0.1, x, y + s * 0.9); g.fill();
   }
-  function disegnaLuci(t) { // festoni di lucine in alto
-    const g = cd, x0 = terreno.x0, x1 = terreno.x1, campate = Math.max(2, Math.round((x1 - x0) / 330)), largo = (x1 - x0) / campate, cala = TELEFONO ? 14 : 22;
-    g.strokeStyle = "rgba(30,40,30,.8)"; g.lineWidth = 1.2; g.beginPath();
-    for (let c = 0; c < campate; c++) for (let i = 0; i <= 20; i++) { const u = i / 20, x = x0 + (c + u) * largo, y = 3 + cala * 4 * u * (1 - u); i === 0 && c === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
-    g.stroke();
-    const passo = TELEFONO ? 30 : 34;
-    for (let x = x0 + passo / 2, k = 0; x < x1; x += passo, k++) {
-      const c = Math.floor((x - x0) / largo), u = (x - x0 - c * largo) / largo, y = 3 + cala * 4 * u * (1 - u) + 4;
-      const acceso = 0.45 + 0.55 * Math.max(0, Math.sin(t / 600 + k * 1.9));
-      g.globalAlpha = acceso * 0.8; g.drawImage(LUCI[k % 5], x - 11, y - 9, 22, 22);
-      g.globalAlpha = 1; g.fillStyle = `rgba(${["255,90,90", "255,215,100", "120,240,140", "130,185,255", "255,150,230"][k % 5]},${0.55 + acceso * 0.45})`;
-      g.beginPath(); g.ellipse(x, y + 2, 2.4, 3.4, 0, 0, DUE_PI); g.fill();
+  const COLORI_LAMPADINE = ["255,58,52", "255,176,40", "60,210,100", "70,140,255", "255,96,200"];
+  const LAMPADINE = COLORI_LAMPADINE.map((c) => sprite(36, 64, (g) => { // disegnate al doppio: nitide anche sugli schermi densi
+    const [r, v, b] = c.split(",").map(Number);
+    g.fillStyle = "#1d2a1f"; g.beginPath(); g.roundRect(11, 0, 14, 15, 3); g.fill();          // portalampada
+    g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(13, 2, 3, 11);
+    g.beginPath(); g.moveTo(9, 14); g.bezierCurveTo(4, 26, 5, 46, 18, 62); g.bezierCurveTo(31, 46, 32, 26, 27, 14); g.closePath();
+    const vetro = g.createRadialGradient(18, 34, 1, 18, 34, 22);
+    vetro.addColorStop(0, `rgb(${Math.min(255, r + 120)},${Math.min(255, v + 120)},${Math.min(255, b + 120)})`);
+    vetro.addColorStop(0.45, `rgb(${r},${v},${b})`); vetro.addColorStop(1, `rgb(${r * 0.45 | 0},${v * 0.45 | 0},${b * 0.45 | 0})`);
+    g.fillStyle = vetro; g.fill();
+    g.fillStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.ellipse(13, 28, 2.2, 7, -0.15, 0, DUE_PI); g.fill(); // riflesso sul vetro
+  }));
+  const ALONI_LAMPADINE = COLORI_LAMPADINE.map((c) => alone(c));
+  const fila = { a: 0, b: 0 };
+  function misuraFila() { // il festone sta tra i pulsanti in alto, mai sopra il nome o le icone
+    let a = terreno.x0 + 10, b = terreno.x1 - 10;
+    const testa = document.querySelector(".area-principale > header") || document.querySelector("header:not(.imp-pagina-testa)");
+    if (testa && testa.offsetParent) {
+      for (const el of testa.querySelectorAll("button, .marchio, a")) {
+        if (!el.offsetParent) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.top > 46) continue;
+        if (r.left + r.width / 2 < (a + b) / 2) a = Math.max(a, r.right + 16); else b = Math.min(b, r.left - 16);
+      }
     }
+    fila.a = a; fila.b = b;
+  }
+  function disegnaLuci(t) {
+    const g = cd, a = fila.a, b = fila.b;
+    if (b - a < 160) return;
+    const campate = Math.max(1, Math.round((b - a) / (TELEFONO ? 170 : 240))), largo = (b - a) / campate, cala = TELEFONO ? 9 : 13;
+    const filo = (x) => { const c = Math.min(campate - 1, Math.floor((x - a) / largo)), u = (x - a - c * largo) / largo; return 2 + cala * 4 * u * (1 - u); };
+    const pendenza = (x) => { const c = Math.min(campate - 1, Math.floor((x - a) / largo)), u = (x - a - c * largo) / largo; return (cala * 4 * (1 - 2 * u)) / largo; };
+    g.lineCap = "round";
+    for (const [w, col] of [[1.8, "rgba(14,22,16,.95)"], [0.6, "rgba(120,140,120,.35)"]]) {
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath();
+      for (let x = a; x <= b; x += 4) (x === a ? g.moveTo(x, filo(x)) : g.lineTo(x, filo(x)));
+      g.stroke();
+    }
+    const passo = TELEFONO ? 26 : 30, lw = TELEFONO ? 7 : 9, lh = lw * (64 / 36), giorno = S.fase === "giorno" ? 0.55 : 1;
+    const luci = [];
+    for (let x = a + passo / 2, k = 0; x < b - 4; x += passo, k++) {
+      const y = filo(x), ang = Math.atan(pendenza(x)) * 0.6 + Math.sin(t / 1500 + k * 0.7) * 0.05;
+      const acceso = 0.78 + 0.22 * Math.sin(t / 1100 + k * 2.3) * Math.sin(t / 2700 + k); // respira piano, come le lampadine vere
+      g.save(); g.translate(x, y); g.rotate(ang);
+      g.drawImage(LAMPADINE[k % 5], -lw / 2, -1, lw, lh);
+      g.restore();
+      luci.push([x - Math.sin(ang) * lh * 0.6, y + Math.cos(ang) * lh * 0.6, k % 5, acceso]);
+    }
+    g.globalCompositeOperation = "lighter";
+    for (const [x, y, c, acceso] of luci) {
+      g.globalAlpha = 0.55 * acceso * giorno; g.drawImage(ALONI_LAMPADINE[c], x - lw * 2.4, y - lw * 2.4, lw * 4.8, lw * 4.8);
+      g.globalAlpha = 0.5 * acceso; g.drawImage(STELLA, x - lw * 0.45, y - lw * 0.45, lw * 0.9, lw * 0.9);
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
   }
   function disegnaViaggio(t) {
     const g = cd, v = viaggio, s = SC;
@@ -1107,7 +1368,7 @@
         g.lineTo(x1, A); g.closePath(); g.fill();
       }
       if (pupazzo.fatto > 0 && libere.sx) disegnaPupazzo(libere.sx.a + Math.min(64, (libere.sx.b - libere.sx.a) / 2) * SC, t);
-      if (xCestino() != null) disegnaCestino(xCestino());
+      if (xCestino() != null && (pieno || spazzaneve.attivo || cestino.pieno > 0.02)) disegnaCestino(xCestino());
     }
     if (E.f.has("halloween") && libere.sx) disegnaZucca(libere.sx.a + 30 * SC, t, 1);
     if (E.f.has("halloween") && libere.dx) disegnaZucca(libere.dx.b - 34 * SC, t, 0.8);
@@ -1303,11 +1564,14 @@
   }
   function disegnaCappello(s) {
     let a = -1, b = -1;
-    for (let j = 0; j < s.n; j++) if (s.h[j] > 0.25) { if (a < 0) a = j; b = j; }
-    if (a < 0) return;
+    let alto = 0;
+    for (let j = 0; j < s.n; j++) if (s.h[j] > 0.7) { if (a < 0) a = j; b = j; if (s.h[j] > alto) alto = s.h[j]; }
+    if (a < 0 || b - a < 5 || alto < 1.2) return; // un velo sottilissimo sembrerebbe un difetto: non si disegna
     const w = s.r.width / s.n, notte = buio();
     conClip(s, () => {
-      for (const [dy, colore] of [[1.3, "rgba(25,35,70,.28)"], [0, notte ? "#e4eaf8" : "#f6f9ff"]]) {
+      const top = s.r.top - alto, sfuma = cv.createLinearGradient(0, top, 0, s.r.top + 1);
+      sfuma.addColorStop(0, notte ? "#eef2fb" : "#ffffff"); sfuma.addColorStop(0.6, notte ? "#d6deef" : "#eef3fc"); sfuma.addColorStop(1, notte ? "#aab6d2" : "#c9d5ec");
+      for (const [dy, colore] of [[1.4, "rgba(20,28,60,.3)"], [0, sfuma]]) {
         cv.fillStyle = colore; cv.beginPath();
         const xa = s.r.left + a * w, xb = s.r.left + (b + 1) * w;
         cv.moveTo(xa, bordo(s, xa) + 0.6 + dy);
@@ -1327,10 +1591,14 @@
   function disegnaPerle(s) {
     if (!s.perle.length) return;
     conClip(s, () => {
-      for (const p of s.perle) {
-        const x = s.r.left + p.x * s.r.width, y = bordo(s, x) - p.r * 0.8;
-        cv.fillStyle = "rgba(190,210,250,.42)"; cv.beginPath(); cv.ellipse(x, y, p.r * 1.15, p.r * 0.85, 0, 0, DUE_PI); cv.fill();
-        cv.fillStyle = "rgba(255,255,255,.85)"; cv.beginPath(); cv.arc(x - p.r * 0.35, y - p.r * 0.3, Math.max(0.5, p.r * 0.28), 0, DUE_PI); cv.fill();
+      for (const p of s.perle) { // una goccia vera: cupola trasparente, bordo più scuro, riflesso
+        const x = s.r.left + p.x * s.r.width, base = bordo(s, x) + 0.4, r = p.r;
+        if (r < 0.8) continue;
+        const gr = cv.createRadialGradient(x - r * 0.3, base - r * 0.55, 0, x, base - r * 0.35, r * 1.35);
+        gr.addColorStop(0, "rgba(255,255,255,.5)"); gr.addColorStop(0.35, "rgba(210,222,245,.1)"); gr.addColorStop(0.8, "rgba(160,180,220,.22)"); gr.addColorStop(1, "rgba(90,108,150,.5)");
+        cv.fillStyle = gr; cv.beginPath(); cv.ellipse(x, base, r * 1.25, r * 0.95, 0, Math.PI, 0); cv.closePath(); cv.fill();
+        cv.fillStyle = "rgba(255,255,255,.9)"; cv.beginPath(); cv.arc(x - r * 0.42, base - r * 0.55, Math.max(0.45, r * 0.2), 0, DUE_PI); cv.fill();
+        cv.strokeStyle = "rgba(255,255,255,.3)"; cv.lineWidth = 0.6; cv.beginPath(); cv.arc(x, base - r * 0.1, r * 0.85, 0.15, 0.9); cv.stroke();
       }
     });
   }
@@ -1359,15 +1627,24 @@
     cv.globalAlpha = 1;
     if (schizzi.length) { cv.fillStyle = "rgba(190,210,255,.75)"; for (const p of schizzi) if (p.s) cv.fillRect(p.x, p.y, 1.5, 1.5); }
     if (fiocchi.length) {
-      cv.fillStyle = buio() ? "#eef2ff" : "#ffffff";
-      for (const f of fiocchi) { cv.globalAlpha = f.a; cv.beginPath(); cv.arc(f.x, f.y, f.r, 0, DUE_PI); cv.fill(); }
+      const scuro = buio() ? 0.86 : 1;
+      for (const f of fiocchi) {
+        let a = f.a * scuro;
+        if (f.fine) a *= limita((f.fine - f.y) / 60, 0, 1); // i lontani si perdono nell'aria prima di terra
+        if (a < 0.02) continue;
+        const d = f.r * 3.4;
+        cv.globalAlpha = a; cv.drawImage(FIOCCO, f.x - d / 2, f.y - d / 2, d, d);
+      }
       cv.globalAlpha = 1;
     }
     if (gocce.length) {
-      cv.strokeStyle = `rgba(185,205,255,${0.3 + E.pioggia * 0.2})`; cv.lineWidth = E.pioggia > 0.8 ? 1.2 : 1; cv.beginPath();
-      const inclina = (E.vento * 2.2) / 950;
-      for (const g of gocce) { cv.moveTo(g.x, g.y); cv.lineTo(g.x - inclina * g.l * 10, g.y - g.l); }
-      cv.stroke();
+      const inclina = (E.vento * 2.2) / 950, col = buio() ? "175,190,225" : "215,225,240";
+      cv.lineCap = "round";
+      for (const [z0, z1, alfa, w] of [[0, 0.35, 0.16, 0.6], [0.35, 0.75, 0.26, 0.9], [0.75, 1.01, 0.4, 1.25]]) {
+        cv.strokeStyle = `rgba(${col},${alfa + E.pioggia * 0.08})`; cv.lineWidth = w * (TELEFONO ? 0.85 : 1); cv.beginPath();
+        for (const g of gocce) { const z = g.z === undefined ? 0.8 : g.z; if (z < z0 || z >= z1) continue; cv.moveTo(g.x, g.y); cv.lineTo(g.x - inclina * g.l * 10, g.y - g.l); }
+        cv.stroke();
+      }
     }
     for (const c of cadenti) cosa(cv, c.x, c.y, c, c.rot, Math.cos(c.t * 2.2 + c.f));
     if (E.gelo && BRINA) { // brina negli angoli quando si gela
@@ -1408,6 +1685,7 @@
     const costo = performance.now() - inizio;
     lento = lento * 0.95 + costo * 0.05;
     if (lento > 7 && MAX_FIOCCHI > 90) { MAX_FIOCCHI -= 2; }
+    else if (lento > 9 && qualita > 0.6) { qualita -= 0.2; lento = 5; dimensiona(); } // ultimo rimedio: un po' meno pixel
     else if (lento < 3 && MAX_FIOCCHI < (TELEFONO ? 160 : 360)) MAX_FIOCCHI += 1;
   }
   const puoMuoversi = () => scelte.viva && !pocoMoto.matches && radice.dataset.animazioni !== "off" && !document.hidden;
@@ -1440,6 +1718,7 @@
     S = scena();
     E = effetti(S);
     radice.dataset.cielo = S.fase; radice.dataset.stagione = S.stagione; radice.dataset.meteo = S.meteo;
+    ricolora();
     if (E.suolo !== tipoPrima || scelte.prova !== provaPrima) {
       terreno.tipo = E.suolo; terreno.h.fill(0); cestino.pieno = 0; pupazzo.fatto = 0;
       const resta = (c) => (c.tipo === "foglia" && E.foglie) || (c.tipo === "petalo" && E.petali) || (c.tipo === "coriandolo" && E.f.has("carnevale"));
@@ -1504,7 +1783,7 @@
   });
   document.addEventListener("visibilitychange", () => (document.hidden ? ferma() : applica()));
   pocoMoto.addEventListener?.("change", applica);
-  new MutationObserver(applica).observe(radice, { attributes: true, attributeFilter: ["data-animazioni"] });
+  new MutationObserver(applica).observe(radice, { attributes: true, attributeFilter: ["data-animazioni", "data-tema"] });
   setInterval(() => { if (!document.hidden) applica(); }, 60000);
   setInterval(() => { if (!document.hidden) aggiornaMeteo(false); }, 10 * 60000);
 

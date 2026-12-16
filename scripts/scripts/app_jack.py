@@ -227,6 +227,46 @@ def pagina_attesa() -> str:
     return CARICAMENTO.replace("__LOGO__", logo)
 
 
+def porta_con_te_le_scelte(vecchio: Path, nuovo: Path) -> None:
+    """La prima volta che Jack si apre nella finestra nativa ci porta le scelte fatte nella
+    vecchia finestra di Edge/Chrome (tema, caratteri, aspetto, atmosfera...): senza questo
+    l'interfaccia ripartirebbe da capo e sembrerebbe un'altra app."""
+    sorgente = vecchio / "Default" / "Local Storage"
+    if (nuovo / "EBWebView").exists() or not sorgente.is_dir():
+        return
+    try:
+        shutil.copytree(sorgente, nuovo / "EBWebView" / "Default" / "Local Storage")
+    except OSError:
+        pass
+
+
+def scurisci_barra(finestra) -> None:
+    """Barra del titolo scura come Jack (Windows 11), invece di quella blu di sistema."""
+    if not IN_WINDOWS:
+        return
+    try:
+        import ctypes
+
+        hwnd = 0
+        nativa = getattr(finestra, "native", None)
+        if nativa is not None:
+            try:
+                hwnd = int(nativa.Handle.ToInt64())
+            except Exception:
+                hwnd = 0
+        if not hwnd:
+            hwnd = ctypes.windll.user32.FindWindowW(None, "Jack")
+        if not hwnd:
+            return
+        dwm = ctypes.windll.dwmapi
+        for attributo, valore in ((20, 1), (19, 1), (35, 0x00171110), (34, 0x00231C1A), (36, 0x00F1ECEC)):
+            # 20/19 tema scuro, 35 colore della barra (#101117), 34 bordo, 36 colore del titolo
+            v = ctypes.c_int(valore)
+            dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attributo, ctypes.byref(v), ctypes.sizeof(v))
+    except Exception:
+        pass
+
+
 def apri_finestra_nativa(server_in_avvio: subprocess.Popen | None = None) -> bool:
     """Finestra di Jack senza nessun elemento del browser. Ritorna False se non si puo' usare
     (pywebview non installato, WebView2 assente...): in quel caso si ripiega su Edge/Chrome."""
@@ -248,6 +288,11 @@ def apri_finestra_nativa(server_in_avvio: subprocess.Popen | None = None) -> boo
             # La finestra compare subito con un caricamento; appena il server risponde si apre Jack.
             finestra = webview.create_window("Jack", html=pagina_attesa(), width=1200, height=820, min_size=(420, 560))
 
+        try:
+            finestra.events.shown += lambda: scurisci_barra(finestra)
+        except Exception:
+            pass
+
         def quando_pronta():
             if server_in_avvio is None:
                 return
@@ -258,6 +303,7 @@ def apri_finestra_nativa(server_in_avvio: subprocess.Popen | None = None) -> boo
                 testo = ultime_righe_log().replace("&", "&amp;").replace("<", "&lt;")
                 finestra.load_html(f"<body style='font-family:Segoe UI;padding:24px'><h3>Jack non e' riuscito ad avviarsi</h3><pre style='white-space:pre-wrap'>{testo}</pre></body>")
         profilo = DATI / "finestra_nativa"
+        porta_con_te_le_scelte(DATI / "finestra", profilo)
         profilo.mkdir(parents=True, exist_ok=True)
         # gui="edgechromium": se WebView2 manca NON si ripiega sul vecchio motore di Internet Explorer.
         opzioni = {"gui": "edgechromium"} if IN_WINDOWS else {}

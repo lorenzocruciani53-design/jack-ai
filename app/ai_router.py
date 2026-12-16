@@ -771,6 +771,8 @@ L'app:
 - c'è l'«atmosfera viva»: dietro la chat il cielo vero di adesso (alba, giorno, tramonto, notte), Sole e Luna nella
   posizione reale con fasi ed eclissi, il meteo vero (pioggia, temporale, neve, nebbia); la neve si posa sui messaggi
   e lo spazzaneve la porta nel cestino; fiori, sabbia, foglie e feste (Natale, Capodanno, Pasqua, Halloween…);
+  il cielo ha i colori veri dell'ora, le nuvole si muovono col vento vero; nevica solo se nevica davvero (la neve
+  «sempre d'inverno» è un'opzione);
   si regola o si prova in Impostazioni → Aspetto → Atmosfera (anche la posizione per il meteo di dove si è);
 - col microfono si detta: il testo si scrive mentre si parla; la freccetta accanto sceglie microfono, lingua,
   «tieni premuto per registrare» e «invia appena finisco»;

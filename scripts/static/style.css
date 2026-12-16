@@ -2968,6 +2968,3 @@ html[data-tema="aurora"][data-meteo="pioggia"] body::after, html[data-tema="auro
 html[data-tema="aurora"][data-meteo="neve"] body::after { background: linear-gradient(180deg, rgba(180, 195, 230, 0.1), rgba(225, 232, 255, 0.12)); }
 html[data-tema="aurora"][data-meteo="nebbia"] body::after { background: linear-gradient(180deg, rgba(170, 180, 200, 0.1), rgba(190, 198, 215, 0.24)); }
 html[data-tema="aurora"][data-stagione="estate"][data-cielo="giorno"] body::before { background: radial-gradient(50% 45% at 88% -8%, rgba(255, 220, 130, 0.36), transparent 70%), linear-gradient(180deg, #2a5b98 0%, #24497a 50%, #2c3a52 100%); }
-/* Il cielo si vede anche dietro il menu. */
-html[data-tema="aurora"][data-cielo] .sidebar:not(.anteprima) { background: rgba(8, 9, 16, 0.58) !important; }
-@media (max-width: 760px) { html[data-tema="aurora"][data-cielo] .sidebar:not(.anteprima) { background: #0b0c13 !important; } }

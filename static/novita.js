@@ -16,6 +16,8 @@
   const PASSI = [
     { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",
       testo: "Chiedi qualcosa di grosso, per esempio «fammi in sottofondo una ricerca completa sulle auto elettriche»: Jack ci lavora da solo, anche più cose insieme, e intanto puoi scrivergli d'altro. In alto vedi «Jack sta lavorando»: toccalo per seguire i passi o fermarlo. Quando finisce trovi il risultato nella chat e ti arriva una notifica." },
+    { id: "cielo-realistico", dove: "#form-invio", titolo: "Un cielo che sembra vero",
+      testo: "Il cielo dietro la chat ora ha i colori veri dell'ora: l'alba, l'ora d'oro, il tramonto, la notte. Le nuvole si muovono col vento vero e si illuminano davanti al Sole, la nebbia sale dal basso, pioggia e neve hanno profondità e le lucine di Natale sono lampadine vere che non coprono più il nome. La neve cade solo quando nevica davvero; se la vuoi sempre d'inverno, c'è l'opzione in Impostazioni → Aspetto." },
     { id: "venti-icone", dove: "#form-invio", titolo: "Venti icone e una sigla nuova",
       testo: "Quando apri Jack la sigla ha il cielo dell'ora, il logo arriva con un'onda di luce e un elettrone che gli gira intorno, e ti saluta. In Impostazioni → Aspetto → Cambia icona ora ci sono 20 icone disegnate una per una: l'Originale di vetro, Neon, Oro, Cromo, Anni '80, Aurora boreale, Abisso, Cristallo, Carta, Pixel, Argilla, Galassia, Ghiaccio, Olografico, Jack Code, Voce, Firma, Essenziale, Mezzanotte e Vetro." },
     { id: "atmosfera-viva", dove: "#form-invio", titolo: "Il cielo vero, dietro la chat",
