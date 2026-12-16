@@ -10,6 +10,7 @@ ripiega su Microsoft Edge / Google Chrome in modalita' "app" (finestra senza sch
 from __future__ import annotations
 
 import base64
+import json
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
@@ -50,6 +52,50 @@ def porta_aperta() -> bool:
             return True
     except OSError:
         return False
+
+
+def versione_su_disco() -> str:
+    """La stessa impronta che il server calcola all'avvio (app/main.py, _VERSIONE_CODICE)."""
+    try:
+        return str(int(max(p.stat().st_mtime for p in (RADICE / "app").glob("*.py"))))
+    except (OSError, ValueError):
+        return ""
+
+
+def server_vecchio() -> bool:
+    """Il Jack acceso su questa porta gira con un codice piu' vecchio di quello sul disco?
+    (Succede dopo un aggiornamento: il server restava acceso anche chiudendo la finestra.)"""
+    try:
+        with urllib.request.urlopen(f"{INDIRIZZO}/salute", timeout=3) as r:
+            dati = json.loads(r.read() or b"{}")
+    except Exception:
+        return False  # non risponde come Jack: non si tocca
+    if not isinstance(dati, dict) or not dati.get("ok"):
+        return False
+    return dati.get("versione") != versione_su_disco()
+
+
+def spegni_server_vecchio() -> None:
+    """Chiude il processo in ascolto sulla porta di Jack (solo dopo aver visto che e' Jack)."""
+    if not IN_WINDOWS:
+        return
+    try:
+        uscita = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
+                                creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    except Exception:
+        return
+    pid = set()
+    for riga in uscita.splitlines():
+        parti = riga.split()
+        # Le righe in ascolto hanno come indirizzo remoto 0.0.0.0:0 (la parola cambia con la lingua di Windows).
+        if len(parti) >= 5 and parti[1].endswith(f":{PORTA}") and parti[2] in ("0.0.0.0:0", "[::]:0") and parti[-1].isdigit():
+            pid.add(parti[-1])
+    for p in pid:
+        subprocess.run(["taskkill", "/PID", p, "/T", "/F"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    for _ in range(60):
+        if not porta_aperta():
+            return
+        time.sleep(0.1)
 
 
 def trova_browser() -> str | None:
@@ -339,6 +385,8 @@ def main() -> int:
     identita_windows()
     server = None
     in_avvio = None
+    if porta_aperta() and server_vecchio():
+        spegni_server_vecchio()
     if not porta_aperta():
         server = in_avvio = lancia_server()
     aggiorna_collegamenti()

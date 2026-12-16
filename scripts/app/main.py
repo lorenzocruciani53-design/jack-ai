@@ -33,10 +33,16 @@ app = FastAPI(title="Jack")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+# Impronta del codice con cui il server e' partito (l'ultima modifica ai file di app/). L'app del
+# PC la confronta con i file sul disco: se il codice e' cambiato riavvia il server, invece di
+# continuare a usare quello vecchio (le pagine arrivavano nuove, le risposte del server no).
+_VERSIONE_CODICE = str(int(max(p.stat().st_mtime for p in Path(__file__).resolve().parent.glob("*.py"))))
+
+
 @app.get("/salute")
 def salute():
-    """Per il risveglio automatico (.github/workflows/sveglia.yml): tiene acceso il server."""
-    return {"ok": True}
+    """Per il risveglio automatico (.github/workflows/sveglia.yml) e per l'app del PC."""
+    return {"ok": True, "versione": _VERSIONE_CODICE}
 
 
 class _GzipSenzaStreaming:
