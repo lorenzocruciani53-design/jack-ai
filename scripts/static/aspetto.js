@@ -8,6 +8,18 @@
 
 const CHIAVE_ASPETTO = "jack_aspetto_v2";
 
+// Computer (fisso o portatile, con mouse o touchpad) oppure telefono/tablet: lo si capisce dal
+// dispositivo, non dalla larghezza. L'editor e il pannello Codice/Anteprima di Jack Code ci sono
+// solo sui computer (classe «computer» su <html>, letta da style.css, code.js e jackcode.js).
+const JACK_COMPUTER = (() => {
+  const ua = navigator.userAgent || "";
+  if (window.Capacitor?.isNativePlatform?.()) return false;
+  if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|BlackBerry|Opera Mini|IEMobile/i.test(ua)) return false;
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return false; // iPad che si presenta come Mac
+  return matchMedia("(pointer: fine)").matches || matchMedia("(any-pointer: fine)").matches;
+})();
+document.documentElement.classList.toggle("computer", JACK_COMPUTER);
+
 // Colori dell'app: [id, nome, colore sul chiaro, colore sullo scuro]
 const COLORI_APP = [
   ["blu", "Blu", "#2563eb", "#5b8def"],

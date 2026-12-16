@@ -1275,9 +1275,15 @@ async function apriConversazione(convId) {
   conversazioneAttivaId = convId;
   numMessaggi = 0;
   const recenti = dati.messages.slice(-80);
-  if (mostrati !== JSON.stringify(recenti) || dati.messages.length > 80) {
+  if (mostrati !== JSON.stringify(recenti)) {
     messaggiEl.innerHTML = "";
     disegnaMessaggiInBlocco(dati.messages);
+  } else if (dati.messages.length > recenti.length) {
+    // Chat lunga gia' mostrata dal dispositivo: niente secondo disegno (era il lag all'apertura),
+    // si aggiorna solo «Mostra i messaggi precedenti» perche' porti a tutta la chat.
+    const nuovo = pulsantePrecedenti(dati.messages, dati.messages.length - MESSAGGI_VISIBILI);
+    const vecchio = messaggiEl.querySelector(".btn-messaggi-precedenti");
+    if (vecchio) vecchio.replaceWith(nuovo); else messaggiEl.prepend(nuovo);
   }
   salvaMessaggiInCache(convId, dati.messages);
   numMessaggi = dati.messages.length;
@@ -1695,23 +1701,25 @@ let bloccoMessaggi = null;
 // bloccava la pagina per un attimo); i precedenti compaiono con un tocco.
 const MESSAGGI_VISIBILI = 40;
 
+function pulsantePrecedenti(messaggi, da) {
+  const altri = document.createElement("button");
+  altri.type = "button";
+  altri.className = "btn-messaggi-precedenti";
+  altri.textContent = `Mostra i ${da} messaggi precedenti`;
+  altri.addEventListener("click", () => {
+    const scroll = messaggiEl.scrollHeight - messaggiEl.scrollTop;
+    messaggiEl.innerHTML = "";
+    disegnaMessaggiInBlocco(messaggi, true);
+    aggiornaPulsantiRigenera();
+    messaggiEl.scrollTop = messaggiEl.scrollHeight - scroll;
+  });
+  return altri;
+}
+
 function disegnaMessaggiInBlocco(messaggi, tutti = false) {
   bloccoMessaggi = document.createDocumentFragment();
   const da = tutti ? 0 : Math.max(0, messaggi.length - MESSAGGI_VISIBILI);
-  if (da > 0) {
-    const altri = document.createElement("button");
-    altri.type = "button";
-    altri.className = "btn-messaggi-precedenti";
-    altri.textContent = `Mostra i ${da} messaggi precedenti`;
-    altri.addEventListener("click", () => {
-      const scroll = messaggiEl.scrollHeight - messaggiEl.scrollTop;
-      messaggiEl.innerHTML = "";
-      disegnaMessaggiInBlocco(messaggi, true);
-      aggiornaPulsantiRigenera();
-      messaggiEl.scrollTop = messaggiEl.scrollHeight - scroll;
-    });
-    bloccoMessaggi.appendChild(altri);
-  }
+  if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da));
   try {
     messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti, m.created_at); });
   } finally {
@@ -2411,7 +2419,11 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
   corpo.append("stream", "1");
-  if (APP_CODE) corpo.append("app", "code");
+  if (APP_CODE) {
+    corpo.append("app", "code");
+    // Al telefono e sul tablet editor e anteprima non ci sono: Jack lo sa e racconta invece di mostrare.
+    if (typeof JACK_COMPUTER !== "undefined" && !JACK_COMPUTER) corpo.append("dispositivo", "telefono");
+  }
   if (prossimoVocale) corpo.append("vocale", "1");
   prossimoVocale = false;
   if (riscrittura) {

@@ -14,6 +14,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pc-senza-codici", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
+      titolo: "PC e telefono, senza codici", testo: "Apri Jack sul computer con lo stesso account del telefono: si collegano da soli, niente codici, e il PC resta raggiungibile anche con Jack chiuso. Editor e anteprima stanno solo sul computer; sul telefono e sul tablet Jack Code è la chat." },
+    { id: "piu-fluido-ovunque", dove: "#form-invio",
+      titolo: "Più fluido", testo: "Le chat lunghe si aprono subito, senza ridisegnarsi due volte, e sul telefono il menu scorre liscio." },
     { id: "editor-code", dove: "#btn-editor-code", solo: () => !!document.getElementById("btn-editor-code")?.offsetParent,
       titolo: "L'editor, accanto alla chat", testo: "Al computer, dentro una sessione, «Editor» apre i file della cartella come in Visual Studio Code: schede, colori del codice e terminale. «Esegui» avvia il programma, Ctrl+S salva. Se chiedi «creami un programma e mostramelo», Jack lo apre da solo." },
     { id: "jack-usa-il-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),

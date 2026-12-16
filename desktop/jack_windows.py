@@ -31,6 +31,10 @@ INDIRIZZO = os.environ.get("JACK_INDIRIZZO", "https://jack-ai-koka.onrender.com"
 DATI = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jack"
 COMPILATO = bool(getattr(sys, "frozen", False))  # dentro Jack.exe (non nelle prove dal codice)
 PORTA_SFONDO = 8795  # ne gira uno solo
+# Come si accende Jack in sottofondo e come si riapre la finestra. Dentro Jack.exe e' Jack.exe stesso;
+# l'app di Jack del progetto (scripts/app_jack.py) li cambia con i suoi. None = niente sottofondo.
+COMANDO_SFONDO: list[str] | None = [sys.executable, "--sfondo"] if COMPILATO else None
+COMANDO_APRI: list[str] | None = [sys.executable] if COMPILATO else None
 
 # Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -84,14 +88,14 @@ class Ponte:
 
 def avvio_con_windows(si: bool) -> None:
     """Jack in sottofondo parte all'accesso a Windows (chiave «Esegui» dell'utente, niente amministratore)."""
-    if not COMPILATO or os.name != "nt":
+    if not COMANDO_SFONDO or os.name != "nt":
         return
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
                             winreg.KEY_SET_VALUE) as k:
             if si:
-                winreg.SetValueEx(k, "Jack", 0, winreg.REG_SZ, f'"{sys.executable}" --sfondo')
+                winreg.SetValueEx(k, "Jack", 0, winreg.REG_SZ, subprocess.list2cmdline(COMANDO_SFONDO))
             else:
                 try:
                     winreg.DeleteValue(k, "Jack")
@@ -116,13 +120,13 @@ def assicura_sfondo() -> None:
     """Se il PC e' collegato e Jack in sottofondo non gira, lo accende (staccato dalla finestra)."""
     if agente_pc is None:
         return
-    if not COMPILATO:
+    if not COMANDO_SFONDO:
         ricollega_pc()  # dalle prove: il collegamento sta dentro la finestra
         return
     if not agente_pc.leggi_config() or sfondo_acceso():
         return
     avvio_con_windows(True)
-    subprocess.Popen([sys.executable, "--sfondo"], close_fds=True, stdin=subprocess.DEVNULL,
+    subprocess.Popen(COMANDO_SFONDO, close_fds=True, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
 
@@ -170,7 +174,8 @@ def vassoio(fermo: threading.Event) -> None:
         return
 
     def apri(icon=None, item=None):
-        subprocess.Popen([sys.executable], close_fds=True)
+        if COMANDO_APRI:
+            subprocess.Popen(COMANDO_APRI, close_fds=True)
 
     def scollega(icon=None, item=None):
         agente_pc.togli_config()

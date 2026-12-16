@@ -47,6 +47,8 @@
   const APP_CODE = document.body.classList.contains("app-code");
   const leggi = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const mobile = () => window.matchMedia("(max-width: 760px)").matches;
+  // Editor e pannello Codice/Anteprima/Modifiche: solo sui computer, mai su telefono e tablet.
+  const COMPUTER = typeof JACK_COMPUTER === "undefined" || JACK_COMPUTER;
   const nomeCartella = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 
   let account = null;
@@ -87,7 +89,17 @@
   let collegamentoTentato = false;
   async function collegaDaSolo() {
     const p = ponte();
-    if (!p || collegamentoTentato || !account?.jack_code || !account?.username) return;
+    if (collegamentoTentato || !account?.jack_code || !account?.username) return;
+    if (!p && account.pc_locale) {
+      // App di Jack sul PC: si collega a Jack online da sola (stesso account, nessun codice).
+      collegamentoTentato = true;
+      try {
+        const r = await api("/api/code/online/auto", { json: {} });
+        if (r.ok) window.dispatchEvent(new CustomEvent("jack-pc-collegato", { detail: await r.json() }));
+      } catch {}
+      return;
+    }
+    if (!p) return;
     collegamentoTentato = true;
     let st = {};
     try { st = (await p.stato_pc()) || {}; } catch { return; }
@@ -166,6 +178,7 @@
   }
 
   // ------------------------------------------------------------------ PC: elenco e stato
+  window.addEventListener("jack-pc-collegato", () => caricaPc());
   async function caricaPc() {
     try {
       const r = await fetch("/api/code/pc");
@@ -288,8 +301,8 @@
       chipC.addEventListener("click", () => sceltaCartella(l));
       luogoEl.appendChild(chipC);
     }
-    if (!pcs.some((p) => !p.questo)) {
-      const collega = el("button", "code-chip code-chip-tenue", `${IC.piu}<span>${locale ? "Usalo dal telefono" : "Collega un PC"}</span>`);
+    if (!pcs.some((p) => !p.questo) && !(locale && online?.configurato)) {
+      const collega = el("button", "code-chip code-chip-tenue", `${IC.piu}<span>${locale ? "Collega al telefono" : "Collega un PC"}</span>`);
       collega.type = "button";
       collega.addEventListener("click", apriCollega);
       luogoEl.appendChild(collega);
@@ -305,7 +318,7 @@
     }));
     voci.push({ icona: IC.browser, testo: "Nel browser (senza PC)", azione: () => { pcScelto = "browser"; salvaScelte(); disegnaLuogo(); }, id: "browser" });
     voci.push({ separatore: true });
-    voci.push({ icona: IC.piu, testo: pcs.some((p) => !p.questo) ? "Collega o gestisci i PC" : (locale ? "Usa questo PC dal telefono" : "Collega un PC"), azione: apriCollega });
+    voci.push({ icona: IC.piu, testo: pcs.some((p) => !p.questo) ? "Collega o gestisci i PC" : (locale ? "Questo PC e il telefono" : "Collega un PC"), azione: apriCollega });
     const r = ancora.getBoundingClientRect();
     mostraMenu(r.left, r.bottom + 6, voci);
     const menu = $("menu-contestuale");
@@ -512,57 +525,45 @@
         return;
       }
       if (locale) {
-        // App di Jack sul PC: «Questo PC» c'e' sempre; per usarlo dal telefono va collegato a Jack online.
+        // App di Jack sul PC: si collega da sola a Jack online col tuo account (niente codici).
         const o = online || {};
-        const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Usa questo PC dal telefono</span></div>`);
+        const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>`);
+        const testo = el("p", "");
+        const b = el("button", "btn-annulla", "");
+        b.type = "button";
         if (o.configurato) {
-          box.appendChild(el("p", "", o.stato === "collegato" ? `Collegato a Jack online come <b>${esc(o.nome || "PC")}</b>: dal telefono lo trovi in Jack Code.` : esc(o.messaggio || "Mi collego a Jack online…")));
-          const b = el("button", "btn-annulla", "Scollega da Jack online");
-          b.type = "button";
+          testo.innerHTML = o.stato === "collegato"
+            ? `Collegato come <b>${esc(o.nome || "PC")}</b>: dal telefono lo trovi in Jack Code, anche con Jack chiuso.`
+            : esc(o.messaggio || "Mi collego a Jack online…");
+          b.textContent = "Scollega questo PC";
           b.addEventListener("click", async () => { b.disabled = true; await api("/api/code/online", { method: "DELETE" }); await caricaPc(); disegnaQui(); });
-          box.appendChild(b);
         } else {
-          box.appendChild(el("p", "", "Su Jack online (dal telefono o dal sito) apri Jack Code › «Collega un PC» › «Copia il codice» e incollalo qui."));
-          const riga = el("div", "code-riga-codice");
-          const campo = el("input", "campo-pieno");
-          campo.placeholder = "Codice di collegamento";
-          campo.autocomplete = "off";
-          campo.spellcheck = false;
-          const b = el("button", "btn-confermo", "Collega");
-          b.type = "button";
+          testo.textContent = o.rifiutato ? "Scollegato: dal telefono non lo vedi finché non lo ricolleghi." : "Mi collego a Jack online…";
+          b.className = "btn-confermo";
+          b.textContent = "Collega questo PC";
+          b.hidden = !o.rifiutato;
           b.addEventListener("click", async () => {
-            if (!campo.value.trim()) { campo.focus(); return; }
             b.disabled = true;
             b.textContent = "Mi collego…";
-            const r = await api("/api/code/online", { json: { codice: campo.value } });
+            const r = await api("/api/code/online/auto", { json: { manuale: true } });
             if (!r.ok) avviso(await erroreDa(r));
             else online = await r.json();
-            if (online && online.stato === "errore") avviso(online.messaggio || "Collegamento rifiutato.");
+            if (online?.stato === "errore") avviso(online.messaggio || "Collegamento rifiutato.");
+            await caricaPc();
             disegnaQui();
           });
-          riga.append(campo, b);
-          box.appendChild(riga);
         }
+        box.append(testo, b);
         qui.appendChild(box);
         return;
       }
-      // Sito o telefono: si collega un PC con l'app per Windows.
+      // Sito o telefono: un PC si collega da solo appena ci apri Jack col tuo account.
       const box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega un PC</span></div>
-        <ol class="code-passi"><li>Sul computer scarica <b>Jack per Windows</b>.</li><li>Aprilo, entra col tuo account e in Jack Code tocca <b>«Collega questo PC»</b>.</li><li>Fatto: lo ritrovi qui, anche dal telefono.</li></ol>`);
+        <ol class="code-passi"><li>Sul computer scarica <b>Jack per Windows</b>.</li><li>Aprilo ed entra con questo account.</li><li>Si collega da solo: lo ritrovi qui, anche con Jack chiuso.</li></ol>`);
       const azioni = el("div", "code-box-azioni");
       const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>Scarica per Windows</span>`);
       scarica.href = "/scarica/windows";
-      const copia = el("button", "btn-annulla code-link", `${IC.copia}<span>Copia il codice</span>`);
-      copia.type = "button";
-      copia.dataset.tip = "Per l'app di Jack sul PC (versione per sviluppatori)";
-      copia.addEventListener("click", async () => {
-        const r = await api("/api/code/pc/codice", { method: "POST" });
-        if (!r.ok) { avviso(await erroreDa(r)); return; }
-        const { codice } = await r.json();
-        try { await navigator.clipboard.writeText(codice); avviso("Codice copiato: incollalo nell'app di Jack sul PC, in Jack Code."); }
-        catch { prompt("Copia il codice:", codice); }
-      });
-      azioni.append(scarica, copia);
+      azioni.append(scarica);
       box.appendChild(azioni);
       qui.appendChild(box);
     }
@@ -757,7 +758,7 @@
 
   const aperto = () => !pannello.hidden;
   function mostraPannello(si, ricorda = true) {
-    if (si && !sessione) si = false;
+    if (si && (!sessione || !COMPUTER)) si = false;
     pannello.hidden = !si;
     document.body.classList.toggle("con-anteprima", si);
     btnPannello.classList.toggle("attiva", si);
@@ -847,8 +848,8 @@
     cornice.removeAttribute("src");
     conta.hidden = true;
     diffEl.hidden = true;
-    btnPannello.hidden = !sessione;
-    btnEditor.hidden = !sessione;
+    btnPannello.hidden = !sessione || !COMPUTER;
+    btnEditor.hidden = !sessione || !COMPUTER;
     btnPannello.classList.remove("novita-file");
     if (!sessione) { mostraPannello(false, false); return; }
     pagina = localStorage.getItem("jack_code_pagina_" + sessione.id) || "";
@@ -1020,7 +1021,7 @@
     fileCambiatoEd(p, d.azione === "elimina_file");
     if (aperto() && vista === "modifiche") caricaModifiche();
     else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
-    if (!WEB.test(p)) return;
+    if (!WEB.test(p) || !COMPUTER) return;
     if (html && !pagine.includes(p)) pagine = [...pagine, p];
     if (html && !aperto() && !mobile()) { pagina = p; mostraVista("anteprima"); mostraPannello(true); return; }
     if (!aperto()) btnPannello.classList.add("novita-file");
@@ -1028,7 +1029,7 @@
   });
   // Jack chiede di mostrare una pagina (strumento mostra_anteprima).
   window.addEventListener("jack-anteprima", (e) => {
-    if (!sessione) return;
+    if (!sessione || !COMPUTER) return;
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     pagina = String(d.percorso || "index.html");
@@ -1483,7 +1484,7 @@
 
   // Jack apre un file nell'editor (strumento mostra_nell_editor): al computer si apre da solo.
   window.addEventListener("jack-editor", async (e) => {
-    if (!sessione) return;
+    if (!sessione || !COMPUTER) return;
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     const p = String(d.percorso || "").replace(/^\/+/, "");

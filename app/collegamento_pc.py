@@ -1,8 +1,10 @@
 """Jack Code: i computer collegati a un account e il filo tra il server e ognuno di loro.
 
 - Un PC si collega a /ws/pc (app/agente_pc.py, dentro Jack.exe o nell'app di Jack sul PC) con un
-  codice di collegamento firmato dal server e legato all'account: il server non lo salva, lo
-  ricalcola (cambiando password il codice vecchio smette di valere).
+  codice di collegamento legato all'account. Due tipi, stesso formato «jackpc.<utente>.<64 hex>»:
+  firmato dal server (Jack.exe lo chiede a Jack online: il server non lo salva, lo ricalcola) oppure
+  una chiave scritta nel database comune dall'app di Jack sul PC (nuova_chiave: cosi' il PC si collega
+  da solo, senza codici da copiare). Cambiando password smettono di valere tutti e due.
 - Un account puo' avere piu' PC accesi insieme; ognuno ha un nome (PC1, PC2... rinominabili).
 - Quando Jack deve lavorare su un PC, il server gli manda la richiesta e aspetta la risposta.
 - Se il server gira sul PC stesso (app di Jack sul PC, JACK_PERSONALE=1) c'e' anche «Questo PC»,
@@ -57,6 +59,37 @@ def nuovo_codice(utente: str) -> str:
     return f"jackpc.{nome}.{firma}"
 
 
+def _versione(utente: str) -> str:
+    """Cambia quando cambia la password: le chiavi vecchie smettono di valere."""
+    u = users.ottieni_utente(utente) or {}
+    return hashlib.sha256(f"jack-pc-chiave|{u.get('password_hash') or ''}".encode()).hexdigest()[:16]
+
+
+def nuova_chiave(utente: str) -> str:
+    """App di Jack sul PC (database in comune con Jack online): crea il codice del PC senza passare
+    da Jack online. Nel database resta solo l'impronta della chiave, mai la chiave."""
+    if not users.ottieni_utente(utente):
+        raise ErroreCollegamento("Questo account non puo' collegare un PC.")
+    chiave = secrets.token_hex(32)
+    voce = {"h": hashlib.sha256(chiave.encode()).hexdigest(), "v": _versione(utente),
+            "quando": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    preferenze.aggiorna_interni(utente, lambda d: d.__setitem__(
+        "_pc_chiavi", ([x for x in d.get("_pc_chiavi") or [] if isinstance(x, dict)] + [voce])[-10:]))
+    nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
+    return f"jackpc.{nome}.{chiave}"
+
+
+def _chiave_valida(utente: str, chiave: str) -> bool:
+    try:
+        voci = preferenze.interni(utente).get("_pc_chiavi") or []
+    except Exception:  # noqa: BLE001 - database irraggiungibile: niente collegamento
+        return False
+    impronta = hashlib.sha256(chiave.encode()).hexdigest()
+    versione = _versione(utente)
+    return any(isinstance(x, dict) and hmac.compare_digest(str(x.get("h") or ""), impronta)
+               and x.get("v") == versione for x in voci)
+
+
 def utente_da_codice(codice: str) -> str | None:
     parti = str(codice or "").strip().split(".")
     if len(parti) != 3 or parti[0] != "jackpc":
@@ -66,7 +99,9 @@ def utente_da_codice(codice: str) -> str | None:
     except (ValueError, UnicodeDecodeError):
         return None
     firma = _firma(utente)
-    return utente if firma and hmac.compare_digest(firma, parti[2]) else None
+    if firma and hmac.compare_digest(firma, parti[2]):
+        return utente
+    return utente if len(parti[2]) == 64 and _chiave_valida(utente, parti[2]) else None
 
 
 # ------------------------------------------------------------------ PC conosciuti (nomi)

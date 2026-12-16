@@ -29,6 +29,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const estensione = (p) => (/\.([A-Za-z0-9]+)$/.exec(p || "") || [, ""])[1].toLowerCase();
   const mobile = () => window.matchMedia("(max-width: 760px)").matches;
+  const COMPUTER = typeof JACK_COMPUTER === "undefined" || JACK_COMPUTER; // il pannello c'e' solo sui computer
 
   // ------------------------------------------------------------------ pannello
   const pannello = el("aside", "pannello-code");
@@ -100,10 +101,10 @@
 
   // ------------------------------------------------------------------ apertura e chiusura
   function mostraPannello(si) {
-    if (si && !progetto) si = false; // niente pannello senza un progetto di codice aperto
+    if (si && (!progetto || !COMPUTER)) si = false; // niente pannello senza progetto, ne' su telefono e tablet
     pannello.hidden = !si;
     if (si) btnHeader.classList.remove("novita-file");
-    riapri.hidden = si || !progetto;
+    riapri.hidden = si || !progetto || !COMPUTER;
     document.body.classList.toggle("con-codice", si);
   }
   btnHeader.addEventListener("click", () => mostraPannello(pannello.hidden));
@@ -114,7 +115,7 @@
     fermaEsecuzione();
     progetto = p;
     $("pc-nome").textContent = p.nome || "Progetto";
-    btnHeader.hidden = false;
+    btnHeader.hidden = !COMPUTER;
     file = new Map();
     aperto = "";
     disegnaFile();

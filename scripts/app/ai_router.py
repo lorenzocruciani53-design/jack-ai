@@ -742,6 +742,12 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+PC E TELEFONO SENZA CODICI (17/12): aprendo Jack sul computer (anche l'app di Jack sul PC) con lo stesso account
+del telefono, il PC si collega da solo, senza codici, e resta raggiungibile a Jack chiuso. Editor e pannello
+Codice/Anteprima/Modifiche ci sono SOLO sui computer (fissi e portatili): su telefono e tablet Jack Code e' la
+chat, e Jack racconta cosa ha fatto invece di aprire l'editor. Le chat lunghe si aprono piu' in fretta e il menu sul
+telefono scorre piu' liscio.
+
 JACK CODE SUI PC (16/12): installando Jack per Windows ed entrando con l'account, il computer si collega da solo
 (nomi PC1, PC2... rinominabili dal telefono o dal PC, in «I tuoi PC») e resta collegato anche a finestra chiusa
 («Jack in sottofondo», parte con Windows, icona vicino all'orologio: Apri, Scollega, Esci). Dal telefono, in Jack
@@ -829,9 +835,9 @@ sola mentre Jack li cambia, e «Modifiche», i file cambiati in questa sessione 
 - Su un PC collegato: Jack legge, cerca e modifica i file VERI di una cartella scelta (con copia di
   sicurezza e «annulla»), e esegue comandi li' solo dopo che l'utente tocca «Esegui» in chat (o «Sempre in
   questa chat»). Un account puo' avere piu' PC insieme (PC1, PC2... rinominabili) e lavorarci anche dal
-  telefono. Per collegare un PC: scaricare Jack per Windows (pagina /scarica), aprirlo, entrare e in Jack
-  Code toccare «Collega questo PC»; nell'app di Jack sul PC c'e' gia' «Questo PC» e, per usarlo dal
-  telefono, si incolla il codice copiato da Jack online (Jack Code > Collega un PC > Copia il codice).
+  telefono. Per collegare un PC basta scaricare Jack per Windows (pagina /scarica), aprirlo ed entrare con
+  lo stesso account: si collega da solo, senza codici, e resta raggiungibile anche con Jack chiuso. Vale
+  anche per l'app di Jack sul PC. Dopo «Scollega questo PC» non si ricollega finche' non lo si chiede.
   Non apre i file con chiavi e password (.env, chiavi private). Per ora l'app e' solo per Windows.
 - Nel browser (senza PC): Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»
   (pagine web, Python con Pyodide, JavaScript), in una cornice isolata.
@@ -1970,6 +1976,10 @@ async def _prompt_pc(utente: str, luogo: dict) -> str:
              if windows else "I comandi girano nella shell del sistema (sh).")
     testa = PROMPT_PC.format(pc=luogo.get("pc_nome") or "PC", sistema=sistema or "sistema sconosciuto",
                              cartella=luogo["cartella"], shell=shell)
+    if luogo.get("telefono"):
+        testa += ("L'utente ti scrive dal TELEFONO o dal tablet: li' l'editor e l'anteprima non ci sono (solo al "
+                  "computer). Non usare mostra_nell_editor ne' mostra_anteprima: digli cosa hai fatto, quali file e "
+                  "dove, e che li vede aprendo Jack Code sul computer.\n")
     if not esito.get("ok"):
         return testa + f"(non disponibile adesso: {esito.get('errore')})"
     return testa + str(esito.get("testo") or "")
@@ -2003,9 +2013,11 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         file = percorso.strip().lstrip("/").replace("\\", "/")
         if not file:
             return "Errore: dimmi quale file aprire."
+        if luogo.get("telefono"):
+            return (f"L'utente e' al telefono: li' l'editor non c'e'. Digli che {file} e' pronto e che lo vede "
+                    "aprendo Jack Code sul computer.")
         _evento("editor", json.dumps({"percorso": file}, ensure_ascii=False))
-        return (f"{file} aperto nell'editor accanto alla chat (al computer; dal telefono l'editor non c'e': "
-                "l'utente lo vede nel pannello «Modifiche»).")
+        return f"{file} aperto nell'editor accanto alla chat."
     if nome in _NOMI_SCHERMO:
         return await _esegui_schermo(stato, nome, argomenti)
     if nome not in azioni:

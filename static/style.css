@@ -252,7 +252,11 @@ body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { disp
 .segmenti button.selezionato { background: var(--bg-card); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
 
 @media (max-width: 760px) {
-  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; box-shadow: var(--ombra-grande); }
+  /* Sul telefono il menu scorre con transform (fluido: niente ricalcolo della pagina a ogni fotogramma)
+     e da chiuso non si disegna proprio. */
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; box-shadow: var(--ombra-grande); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); }
+  .sidebar.chiusa { margin-left: 0; transform: translateX(-100%); box-shadow: none; visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; }
+  .sidebar.chiusa.anteprima { transform: none; visibility: visible; }
 }
 @media (hover: none) {
   .azioni-conversazione { display: flex; }
@@ -2114,3 +2118,8 @@ body.con-schermo { overflow: hidden; }
 }
 .cs-nota { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: var(--bg-tenue); color: var(--muto); font-size: 0.84em; line-height: 1.45; }
 html[data-animazioni="off"] .schermo-remoto { animation: none; }
+
+/* Editor e pannello Codice/Anteprima/Modifiche: solo sui computer (classe messa da aspetto.js
+   guardando il dispositivo, non la larghezza). Su telefono e tablet Jack Code e' la chat. */
+html:not(.computer) #pannello-pc, html:not(.computer) #pannello-code, html:not(.computer) #btn-editor-code,
+html:not(.computer) #btn-pannello-pc, html:not(.computer) #btn-pannello-code, html:not(.computer) .pc-riapri { display: none !important; }

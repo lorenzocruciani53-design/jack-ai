@@ -1427,6 +1427,7 @@ def api_whoami(request: Request):
         "google_attivo": accesso_esterno.attivo("google"),
         "piano": piani.piano_di(user),
         "jack_code": piani.ammette(user, "jack_code"),
+        "pc_locale": collegamento_pc.locale(),  # app di Jack sul PC: si collega da sola a Jack online
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),
         "giorni_prova": piani.GIORNI_PROVA,
@@ -1950,15 +1951,65 @@ JACK_ONLINE = os.environ.get("JACK_ONLINE", "https://jack-ai-koka.onrender.com")
 _ONLINE: dict = {"fermo": None}
 
 
+def _comando_sfondo() -> list[str] | None:
+    """App di Jack sul PC (Windows): come si accende «Jack in sottofondo» (lo passa scripts/app_jack.py)."""
+    try:
+        comando = json.loads(os.environ.get("JACK_SFONDO") or "null")
+    except ValueError:
+        return None
+    return comando if isinstance(comando, list) and comando and all(isinstance(x, str) for x in comando) else None
+
+
+def _sfondo_acceso() -> bool:
+    import socket
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", 8795))  # la porta che tiene Jack in sottofondo (desktop/jack_windows.py)
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+
 def _avvia_online(server: str, codice: str) -> None:
-    """Solo sull'app di Jack sul PC: collega questo computer a Jack online (per usarlo dal telefono)."""
+    """Solo sull'app di Jack sul PC: collega questo computer a Jack online (per usarlo dal telefono).
+    Su Windows il collegamento lo tiene «Jack in sottofondo», cosi' resta anche a finestra chiusa;
+    senza (prove, Linux) lo tiene questo server finche' e' acceso."""
+    import subprocess
     import threading
 
+    comando = _comando_sfondo()
+    if comando:
+        if not _sfondo_acceso():
+            try:
+                subprocess.Popen(comando, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, creationflags=0x00000008 | 0x08000000 | 0x00000200)
+            except OSError as exc:
+                print(f"[pc] sottofondo non avviato: {exc}", file=sys.stderr)
+        return
     if _ONLINE["fermo"]:
         _ONLINE["fermo"].set()
     fermo = threading.Event()
     _ONLINE["fermo"] = fermo
     asyncio.get_running_loop().create_task(agente_pc.collegati(server, codice, fermo))
+
+
+def _ferma_online() -> None:
+    if _ONLINE["fermo"]:
+        _ONLINE["fermo"].set()
+    agente_pc.togli_config()
+    agente_pc.STATO.update(stato="spento", messaggio="", nome="")
+    if _comando_sfondo() and os.name == "nt":  # non riparte piu' con Windows
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
+                                winreg.KEY_SET_VALUE) as k:
+                winreg.DeleteValue(k, "Jack")
+        except OSError:
+            pass
 
 
 def _utente_code(request: Request) -> tuple[str | None, JSONResponse | None]:
@@ -1975,9 +2026,18 @@ def _stato_online() -> dict | None:
     if not collegamento_pc.locale():
         return None
     cfg = agente_pc.leggi_config() or {}
-    s = agente_pc.STATO
-    return {"configurato": bool(cfg), "server": cfg.get("server", ""), "stato": s["stato"] if cfg else "spento",
-            "messaggio": s["messaggio"] if cfg else "", "nome": s["nome"] if cfg else ""}
+    s = agente_pc.leggi_stato() if _comando_sfondo() else agente_pc.STATO
+    return {"configurato": bool(cfg), "server": cfg.get("server", ""), "stato": s.get("stato", "spento") if cfg else "spento",
+            "messaggio": s.get("messaggio", "") if cfg else "", "nome": s.get("nome", "") if cfg else "",
+            "utente": agente_pc.utente_del_codice(cfg.get("codice", "")) if cfg else "",
+            "rifiutato": agente_pc.rifiutato()}
+
+
+async def _aspetta_online(secondi: float = 20) -> None:
+    for _ in range(int(secondi * 2)):  # Render gratuito puo' essere addormentato
+        await asyncio.sleep(0.5)
+        if (_stato_online() or {}).get("stato") in ("collegato", "errore"):
+            break
 
 
 @app.get("/api/code/pc")
@@ -2189,12 +2249,40 @@ async def api_code_online(request: Request):
     server = str(body.get("server") or JACK_ONLINE).rstrip("/")
     if not server.startswith("https://"):
         return JSONResponse({"error": "Indirizzo di Jack online non valido."}, status_code=400)
+    agente_pc.segna_rifiuto(False)
     agente_pc.salva_config(server, codice)
     _avvia_online(server, codice)
-    for _ in range(40):  # fino a ~20 s: Render gratuito puo' essere addormentato
-        await asyncio.sleep(0.5)
-        if agente_pc.STATO["stato"] in ("collegato", "errore"):
-            break
+    await _aspetta_online()
+    return _stato_online()
+
+
+@app.post("/api/code/online/auto")
+async def api_code_online_auto(request: Request):
+    """App di Jack sul PC: collega questo computer all'account aperto, da solo, senza codici da
+    copiare (il database e' lo stesso di Jack online). Dopo «Scollega» non lo rifa' da solo:
+    serve {"manuale": true}, cioe' il pulsante «Collega»."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    if not collegamento_pc.locale():
+        return JSONResponse({"error": "Si fa dall'app di Jack sul computer."}, status_code=400)
+    body = await _corpo_json(request)
+    manuale = bool(body.get("manuale"))
+    stato = _stato_online() or {}
+    if stato.get("rifiutato") and not manuale:
+        return stato
+    cfg = agente_pc.leggi_config()
+    if cfg and stato.get("utente") == user and not manuale:
+        _avvia_online(cfg["server"], cfg["codice"])  # gia' collegato: si assicura che sia acceso
+        return stato
+    try:
+        codice = collegamento_pc.nuova_chiave(user)
+    except collegamento_pc.ErroreCollegamento as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    agente_pc.segna_rifiuto(False)
+    agente_pc.salva_config(JACK_ONLINE, codice)
+    _avvia_online(JACK_ONLINE, codice)
+    await _aspetta_online(25)
     return _stato_online()
 
 
@@ -2205,10 +2293,8 @@ async def api_code_online_scollega(request: Request):
         return errore
     if not collegamento_pc.locale():
         return JSONResponse({"error": "Si fa dall'app di Jack sul computer."}, status_code=400)
-    if _ONLINE["fermo"]:
-        _ONLINE["fermo"].set()
-    agente_pc.togli_config()
-    agente_pc.STATO.update(stato="spento", messaggio="", nome="")
+    _ferma_online()
+    agente_pc.segna_rifiuto(True)  # scollegato a mano: non si ricollega da solo
     return _stato_online()
 
 
@@ -2540,6 +2626,7 @@ async def api_chat(
     stream: str = Form(""),
     vocale: str = Form(""),
     app_code: str = Form("", alias="app"),
+    dispositivo: str = Form(""),
     file: list[UploadFile] | None = File(None),
 ):
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
@@ -2550,14 +2637,16 @@ async def api_chat(
         files = file if isinstance(file, list) else [file]
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
-                                {"vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code})
+                                {"vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
+                                 "telefono": dispositivo == "telefono"})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
     # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
-    ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code}
+    ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
+                 "telefono": dispositivo == "telefono"}
     utente = _require_user(request)
     bt = BackgroundTasks()
 
@@ -2727,7 +2816,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             luogo = collegamento_pc.luogo(user, pr["id"])
             if luogo:
                 progetto_codice = pr["id"]
-                luogo_pc = {**luogo, "pc_nome": collegamento_pc.nome_di(user, luogo["pc"])}
+                luogo_pc = {**luogo, "pc_nome": collegamento_pc.nome_di(user, luogo["pc"]),
+                            "telefono": bool(ctx.get("telefono"))}
             elif _e_codice(user, pr):
                 progetto_codice = pr["id"]
 

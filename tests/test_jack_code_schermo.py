@@ -199,6 +199,70 @@ try:
     chk("ricollegato a mano: torna normale", not agente_pc.rifiutato())
     agente_pc._stato(stato="collegato", nome="PC3")
     chk("lo stato si legge da un altro processo", agente_pc.leggi_stato().get("nome") == "PC3")
+
+    # ---------------------------------------------------------------- PC e telefono senza codici
+    import re
+    chiave = collegamento_pc.nuova_chiave("gianluca.neroni")
+    chk("chiave del PC: stesso formato del codice", re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}", chiave), chiave[:12])
+    chk("Jack online riconosce la chiave", collegamento_pc.utente_da_codice(chiave) == "gianluca.neroni")
+    chk("nel database solo l'impronta, mai la chiave",
+        chiave.split(".")[2] not in json.dumps(main.preferenze.interni("gianluca.neroni").get("_pc_chiavi")))
+    chk("chiave inventata: rifiutata", collegamento_pc.utente_da_codice(chiave[:-6] + "abcdef") is None)
+    chk("chiave di un altro account: rifiutata",
+        collegamento_pc.utente_da_codice("jackpc." + base64.urlsafe_b64encode(b"altro").decode().rstrip("=") + "." + chiave.split(".")[2]) is None)
+    chk("il vecchio codice copiato vale ancora", collegamento_pc.utente_da_codice(collegamento_pc.nuovo_codice("gianluca.neroni")) == "gianluca.neroni")
+    users.imposta_password("gianluca.neroni", "nuova-segreta-456")
+    chk("password cambiata: la chiave vecchia non vale piu'", collegamento_pc.utente_da_codice(chiave) is None)
+
+    avviati = []
+    vero_avvia, vero_aspetta = main._avvia_online, main._aspetta_online
+    async def aspetta_finto(secondi=20):
+        agente_pc._stato(stato="collegato", nome="PC1")
+    main._avvia_online = lambda server, codice: avviati.append((server, codice))
+    main._aspetta_online = aspetta_finto
+    try:
+        agente_pc.togli_config()
+        agente_pc.segna_rifiuto(False)
+        with TestClient(main.app) as c:
+            chk("login (password nuova)", c.post("/login", data={"username": "gianluca.neroni", "password": "nuova-segreta-456"}).status_code == 200)
+            chk("l'account dice che e' l'app del PC", c.get("/api/whoami").json().get("pc_locale") is True)
+            s = c.post("/api/code/online/auto", json={}).json()
+            chk("si collega da solo, senza codici", s.get("configurato") and s.get("stato") == "collegato" and s.get("utente") == "gianluca.neroni", s)
+            chk("acceso verso Jack online con una chiave valida",
+                len(avviati) == 1 and collegamento_pc.utente_da_codice(avviati[0][1]) == "gianluca.neroni", avviati)
+            c.post("/api/code/online/auto", json={})
+            chk("gia' collegato: niente chiave nuova", len(avviati) == 2 and avviati[1][1] == avviati[0][1], avviati)
+            c.delete("/api/code/online")
+            chk("Scollega: config tolta e ricordato", agente_pc.leggi_config() is None and agente_pc.rifiutato())
+            s = c.post("/api/code/online/auto", json={}).json()
+            chk("dopo Scollega non si ricollega da solo", not s.get("configurato") and s.get("rifiutato") and len(avviati) == 2, s)
+            s = c.post("/api/code/online/auto", json={"manuale": True}).json()
+            chk("«Collega questo PC» lo ricollega", s.get("configurato") and not s.get("rifiutato") and len(avviati) == 3, s)
+        os.environ["JACK_PERSONALE"] = ""
+        chk("sul sito non c'e' il collegamento automatico", collegamento_pc.locale() is False)
+        os.environ["JACK_PERSONALE"] = "1"
+    finally:
+        main._avvia_online, main._aspetta_online = vero_avvia, vero_aspetta
+        os.environ["JACK_PERSONALE"] = "1"
+        agente_pc.togli_config()
+
+    # ---------------------------------------------------------------- dal telefono: niente editor
+    eventi_tel = []
+    vero_evento, vero_chiedi2 = ai_router._evento, collegamento_pc.chiedi
+    ai_router._evento = lambda tipo, dato: eventi_tel.append(tipo)
+    try:
+        esito = asyncio.run(ai_router._esegui_pc({"luogo_pc": {"pc": "questo-pc", "cartella": str(LAVORO), "telefono": True},
+                                                  "username": "gianluca.neroni"}, "mostra_nell_editor", {"percorso": "app.py"}))
+        chk("dal telefono l'editor non si apre", "editor" not in eventi_tel and "computer" in esito, (eventi_tel, esito))
+        async def chiedi_finto(utente, pc, azione, dati, attesa=0):
+            return {"ok": True, "testo": "app.py", "sistema": "Windows 11"}
+        collegamento_pc.chiedi = chiedi_finto
+        testo = asyncio.run(ai_router._prompt_pc("gianluca.neroni", {"pc": "questo-pc", "pc_nome": "PC1", "cartella": str(LAVORO), "telefono": True}))
+        chk("Jack sa che sei al telefono", "TELEFONO" in testo, testo[-300:])
+        testo = asyncio.run(ai_router._prompt_pc("gianluca.neroni", {"pc": "questo-pc", "pc_nome": "PC1", "cartella": str(LAVORO)}))
+        chk("al computer niente avviso del telefono", "TELEFONO" not in testo)
+    finally:
+        ai_router._evento, collegamento_pc.chiedi = vero_evento, vero_chiedi2
 finally:
     shutil.rmtree(PROVA, ignore_errors=True)
 

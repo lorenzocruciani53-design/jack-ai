@@ -146,6 +146,32 @@ def trova_browser() -> str | None:
     return None
 
 
+def comando_sfondo() -> list[str] | None:
+    """Come si accende «Jack in sottofondo»: tiene il PC collegato a Jack online (Jack Code dal
+    telefono) anche a finestra chiusa, con l'icona vicino all'orologio. Lo stesso di Jack.exe."""
+    if not IN_WINDOWS or not (RADICE / "desktop" / "jack_windows.py").exists():
+        return None
+    exe = Path(sys.executable)
+    if exe.name.lower() == "python.exe" and exe.with_name("pythonw.exe").exists():
+        exe = exe.with_name("pythonw.exe")  # niente finestra nera
+    return [str(exe), str(Path(sys.argv[0]).resolve()), "--sfondo"]
+
+
+def sottofondo() -> int:
+    """app_jack.py --sfondo (lo accende il server di Jack quando il PC si collega, e Windows all'accesso)."""
+    import importlib.util
+
+    os.chdir(RADICE)
+    sys.path.insert(0, str(RADICE))
+    spec = importlib.util.spec_from_file_location("jack_windows", RADICE / "desktop" / "jack_windows.py")
+    jw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(jw)
+    comando = comando_sfondo()
+    jw.COMANDO_SFONDO = comando
+    jw.COMANDO_APRI = comando[:2] if comando else None
+    return jw.sfondo()
+
+
 def lancia_server() -> subprocess.Popen:
     """Fa partire il server senza aspettarlo (la finestra si apre subito, con un caricamento)."""
     DATI.mkdir(exist_ok=True)
@@ -161,6 +187,9 @@ def lancia_server() -> subprocess.Popen:
     ascolto = "0.0.0.0" if (DATI / "rete_locale.flag").exists() else "127.0.0.1"
     # JACK_PERSONALE: e' il Jack del proprietario, sul suo PC: tutto acceso (anche Jack Code).
     ambiente = {**os.environ, "JACK_ASCOLTO": ascolto, "JACK_PORTA": str(PORTA), "JACK_PERSONALE": "1"}
+    comando = comando_sfondo()
+    if comando:
+        ambiente["JACK_SFONDO"] = json.dumps(comando)
     return subprocess.Popen(
         [str(exe), "-m", "uvicorn", "app.main:app", "--host", ascolto, "--port", str(PORTA)],
         cwd=RADICE, stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=ambiente, **opzioni,
@@ -407,6 +436,8 @@ def aggiorna_in_sottofondo() -> None:
 
 
 def main() -> int:
+    if "--sfondo" in sys.argv:
+        return sottofondo()
     identita_windows()
     server = None
     in_avvio = None
