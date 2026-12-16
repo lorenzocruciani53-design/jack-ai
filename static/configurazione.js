@@ -1,7 +1,7 @@
 // Primo accesso: quattro passaggi per sistemare l'account (nome e foto, a cosa serve Jack,
 // come rispondere, aspetto), poi il benvenuto. Ogni passaggio si salta; alla fine Jack
 // scrive il suo primo messaggio in una chat nuova.
-// Usa da chat.js: window.configurazioneFinita(idChat); da aspetto.js: TEMI_PRESET,
+// Usa da chat.js: window.configurazioneFinita(idChat); da aspetto.js: COLORI_APP,
 // caricaAspetto, applicaAspetto, salvaAspetto.
 
 (function () {
@@ -20,7 +20,12 @@
     ["dettagliato", "Dettagliate", "Spiego tutto per bene."],
   ];
   const TONI = [["", "Lo decide Jack"], ["amichevole", "Amichevole"], ["formale", "Formale"]];
-  const TEMI = ["aurora", "gemini", "gemini-scuro", "mezzanotte"];
+  // [id, nome, sfondo, fumetto, righe] per l'anteprima del tema.
+  const TEMI = [
+    ["chiaro", "Chiaro", "#ffffff", "#f1f1f0", "rgba(0,0,0,.14)"],
+    ["scuro", "Scuro", "#1b1b1b", "#2c2c2c", "rgba(255,255,255,.2)"],
+    ["auto", "Automatico", "linear-gradient(90deg,#ffffff 50%,#1b1b1b 50%)", "#8a8a8a", "rgba(127,127,127,.4)"],
+  ];
   const ESEMPI = {
     studio: ["Spiegami la fotosintesi come se avessi 12 anni", "Fammi 5 domande per ripassare la Rivoluzione francese"],
     lavoro: ["Scrivi una email per chiedere un giorno di ferie", "Organizzami la settimana di lavoro"],
@@ -74,7 +79,8 @@
       usi: new Set(prefs.usi || []),
       stile: prefs.stile_risposte || "equilibrato",
       tono: prefs.tono || "",
-      tema: (typeof caricaAspetto === "function" && caricaAspetto().preset) || "aurora",
+      tema: caricaAspetto().tema,
+      app: caricaAspetto().app,
     };
     let passo = 0;
 
@@ -147,23 +153,37 @@
 
     // --- 4. aspetto (si vede subito)
     function passoAspetto() {
-      const temi = typeof TEMI_PRESET === "object" ? TEMI : [];
-      const carte = temi.map((id) => {
-        const t = TEMI_PRESET[id];
-        return h("button", {
-          type: "button", class: "conf-tema" + (scelte.tema === id ? " scelta" : ""),
-          onclick: () => {
-            scelte.tema = id;
-            const a = { ...caricaAspetto(), preset: id, sfondo: t.sfondo, accento: t.accento, stile: t.stile || "classico" };
-            applicaAspetto(a);
-            salvaAspetto(a);
-            carte.forEach((c, i) => c.classList.toggle("scelta", temi[i] === id));
-          },
-        }, h("span", { class: "conf-tema-anteprima", style: `background:${t.sfondo}` },
-          h("span", { style: `background:${t.accento}` }), h("i"), h("i")),
-        h("strong", {}, t.nome));
-      });
-      return [titolo("Scegli il tuo stile", "Lo vedi subito. Ogni dispositivo può avere il suo."), h("div", { class: "conf-temi" }, carte)];
+      const cambia = (modifica) => {
+        const a = { ...caricaAspetto(), ...modifica };
+        applicaAspetto(a);
+        salvaAspetto(a);
+        segna();
+      };
+      const carte = TEMI.map(([id, nome, sfondo, fumetto, righe]) => h("button", {
+        type: "button", class: "conf-tema", "data-id": id, onclick: () => { scelte.tema = id; cambia({ tema: id }); },
+      }, h("span", { class: "conf-tema-anteprima", style: `background:${sfondo}` },
+        h("span", { style: `background:${fumetto}` }), h("i", { style: `background:${righe}` }), h("i", { style: `background:${righe}` })),
+      h("strong", {}, nome)));
+      const tondi = COLORI_APP.map(([id, nome]) => h("button", {
+        type: "button", class: "imp-tondo", title: nome, "aria-label": nome, "data-id": id,
+        html: '<svg viewBox="0 0 24 24" class="icona"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+        onclick: () => { scelte.app = id; cambia({ app: id }); },
+      }));
+      function segna() {
+        for (const c of carte) c.classList.toggle("scelta", c.dataset.id === scelte.tema);
+        const scuro = document.documentElement.dataset.tema === "scuro";
+        tondi.forEach((t, i) => {
+          const c = COLORI_APP[i][scuro ? 3 : 2];
+          t.style.setProperty("--c", c);
+          t.style.setProperty("--su", luminanza(c) > 0.4 ? "#111" : "#fff");
+          t.classList.toggle("scelto", t.dataset.id === scelte.app);
+        });
+      }
+      segna();
+      return [titolo("Scegli il tuo stile", "Lo vedi subito. Puoi cambiarlo quando vuoi in Impostazioni › Aspetto."),
+        h("div", { class: "conf-temi" }, carte),
+        h("div", { class: "conf-etichetta conf-colori" }, "Colore"),
+        h("div", { class: "imp-tondi" }, tondi)];
     }
 
     // --- benvenuto

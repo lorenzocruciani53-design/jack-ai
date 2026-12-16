@@ -14,8 +14,11 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "impostazioni-nuove", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
-      titolo: "Impostazioni rifatte", testo: "Più pulite e con solo quello che serve: Account (con «Elimina l'account» e Google), Abbonamento, Aspetto, Personalizzazione (ora scegli anche il tono e a cosa ti serve Jack), Memoria, Funzioni, Dati e privacy, Dispositivi (con «Esci da tutti gli altri») e Assistenza con le domande frequenti." },
+    { id: "grafica-pulita", dove: '[data-sezione="aspetto"]', apri: apriSezione("aspetto"), chiudi: chiudiImpostazioni,
+      titolo: "Jack, tutto nuovo", testo: "Grafica pulita e leggera: niente più luci e sfumature. In Aspetto scegli Chiaro, Scuro o Automatico, il colore dell'app e quello dei messaggi che mandi." },
+    { id: "impostazioni-da-zero", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
+      titolo: "Impostazioni più semplici", testo: "Ogni cosa al suo posto: la Voce ha la sua sezione, e sicurezza, dispositivi collegati e i tuoi dati stanno insieme in Privacy e sicurezza." },
+
     { id: "email-confermata", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "La tua email, confermata", testo: "Ora entri in Jack con la tua email. Se la cambi in Impostazioni ti arriva un link al nuovo indirizzo: l'email cambia solo quando lo apri, così nessuno può prendersi il tuo account per sbaglio." },
     { id: "accesso-nuovo", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu, titolo: "Una nuova pagina d'accesso",
@@ -50,9 +53,9 @@
       testo: "Puoi allegarne anche decine: si alleggeriscono da sole, Jack le guarda numerate e il messaggio resta nella chat anche se la risposta tarda." },
     { id: "file-e-orari", dove: "#input-messaggio",
       titolo: "PowerPoint e lavori a orario", testo: "Prova: «fammi un PowerPoint sul mare» oppure «ogni mattina alle 8 preparami le notizie». Lo trovi pronto." },
-    { id: "due-passaggi", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
+    { id: "due-passaggi", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
       titolo: "Accesso in due passaggi", testo: "Se vuoi, oltre alla password Jack chiede il codice del telefono. Le password nuove hanno almeno 8 caratteri." },
-    { id: "voce-mani-libere", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
+    { id: "voce-mani-libere", dove: '[data-sezione="voce"]', apri: apriSezione("voce"), chiudi: chiudiImpostazioni,
       titolo: "A voce senza toccare", testo: "Qui puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi." },
     { id: "risposta-pronta", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Ti avvisa lui", testo: "Se chiudi Jack mentre risponde, con le notifiche attive ti avvisa quando ha finito. E in alto ti dice se manca la rete." },
