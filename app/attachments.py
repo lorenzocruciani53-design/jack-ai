@@ -144,26 +144,44 @@ def _solo_inventata(testo: str) -> bool:
     return len(pulito) < 80 and pulito.startswith(_FRASI_INVENTATE)
 
 
-async def transcribe_audio(data: bytes, filename: str, lingua: str = "it") -> str:
+# Lingue che Whisper confonde con l'italiano quando la frase e' corta.
+_CUGINE_ITALIANO = {"spanish", "portuguese", "catalan", "galician", "latin", "es", "pt", "ca", "gl", "la"}
+
+
+async def _trascrivi_groq(client: httpx.AsyncClient, data: bytes, filename: str, lingua: str) -> tuple[str, str]:
+    """(testo, lingua riconosciuta). lingua "auto" = la sceglie il modello."""
+    files = {"file": (filename or "audio.ogg", data)}
+    headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}"}
+    for modello in _MODELLI_VOCE:
+        payload = {"model": modello, "response_format": "verbose_json", "temperature": "0", "prompt": _SUGGERIMENTO_VOCE}
+        if lingua != "auto":
+            payload["language"] = lingua
+            if lingua != "it":
+                payload.pop("prompt")
+        r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers)
+        if r.status_code != 429:
+            break
+    if r.status_code >= 400:
+        raise AttachmentError(f"trascrizione audio non riuscita ({r.status_code}): {r.text[:300]}")
+    try:
+        d = r.json()
+    except ValueError:
+        return r.text.strip(), lingua
+    return str(d.get("text") or "").strip(), str(d.get("language") or lingua).lower()
+
+
+async def transcribe_audio(data: bytes, filename: str, lingua: str = "auto") -> str:
+    """lingua "auto": il modello capisce da solo la lingua in cui parli. Sulle frasi corte
+    capiva spagnolo al posto dell'italiano: in quel caso si riprova dicendogli «italiano»."""
     if not config.GROQ_API_KEY:
         raise AttachmentError(
             "GROQ_API_KEY non impostata: registrati gratis su console.groq.com per "
             "trascrivere i messaggi vocali, poi metti la chiave nelle variabili d'ambiente."
         )
-    files = {"file": (filename or "audio.ogg", data)}
-    headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}"}
     async with httpx.AsyncClient(timeout=120) as client:
-        for modello in _MODELLI_VOCE:
-            # La lingua va detta: indovinandola, le frasi corte uscivano in spagnolo.
-            payload = {"model": modello, "response_format": "text", "language": lingua, "temperature": "0"}
-            if lingua == "it":
-                payload["prompt"] = _SUGGERIMENTO_VOCE
-            r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers)
-            if r.status_code != 429:
-                break
-    if r.status_code >= 400:
-        raise AttachmentError(f"trascrizione audio non riuscita ({r.status_code}): {r.text[:300]}")
-    testo = r.text.strip()
+        testo, riconosciuta = await _trascrivi_groq(client, data, filename, lingua)
+        if lingua == "auto" and riconosciuta in _CUGINE_ITALIANO and len(testo.split()) <= 6:
+            testo, _ = await _trascrivi_groq(client, data, filename, "it")
     return "" if _solo_inventata(testo) else testo
 
 

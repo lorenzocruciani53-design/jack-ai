@@ -1038,29 +1038,44 @@ async def api_voce_parla(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    # Voce e velocita' arrivano dall'app: leggere le preferenze a ogni frase rallentava.
-    prefs = {} if body.get("voce") and body.get("velocita") else preferenze.ottieni(user)
+    # La voce arriva dall'app: leggere le preferenze a ogni frase rallentava. Il ritmo e' sempre
+    # quello naturale (la scelta della velocita' non c'e' piu').
+    prefs = {} if body.get("voce") else preferenze.ottieni(user)
     try:
         audio = await voce.parla(
             str(body.get("testo") or "")[:6000],
             str(body.get("voce") or prefs.get("voce") or voce.VOCE_PREDEFINITA),
-            str(body.get("velocita") or prefs.get("velocita_voce") or "normale"),
         )
     except voce.VoceError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
+_RICHIAMI: dict[str, tuple[str, int]] = {}
+MAX_RICHIAMI_GIORNO = 400
+
+
 @app.post("/api/voce/trascrivi")
-async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), lingua: str = Form("it")):
+async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), lingua: str = Form("auto"), richiamo: str = Form("")):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     dati = await audio.read()
     if not dati or len(dati) > 15 * 1024 * 1024:
         return JSONResponse({"error": "Audio vuoto o troppo lungo."}, status_code=400)
+    if richiamo:
+        # «Ehi Jack» senza il riconoscimento del browser: frasi brevi, e non troppe al giorno
+        # (il servizio gratuito di trascrizione e' lo stesso di tutto il resto).
+        if len(dati) > 300 * 1024:
+            return JSONResponse({"error": "Frase troppo lunga."}, status_code=400)
+        oggi = datetime.now(timezone.utc).date().isoformat()
+        giorno, n = _RICHIAMI.get(user, (oggi, 0))
+        n = n + 1 if giorno == oggi else 1
+        _RICHIAMI[user] = (oggi, n)
+        if n > MAX_RICHIAMI_GIORNO:
+            return JSONResponse({"error": "«Ehi Jack» ha ascoltato abbastanza per oggi: tocca il pulsante della voce."}, status_code=429)
     try:
-        testo = await voce.trascrivi(dati, audio.filename or "voce.webm", lingua if lingua in ("it", "en", "es", "fr", "de") else "it")
+        testo = await voce.trascrivi(dati, audio.filename or "voce.webm", lingua if lingua in ("it", "en", "es", "fr", "de") else "auto")
     except (voce.VoceError, attachments.AttachmentError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     return {"testo": testo}

@@ -652,6 +652,14 @@ religiose se non glielo chiedono. In Impostazioni > Memoria i ricordi sono divis
 Lavoro e studio, Gusti e interessi, Persone e animali, Progetti e obiettivi, Altro); la memoria si puo' spegnere.
 Ricerca sul web, lettura dei link e immagini sono sempre attive (non si spengono piu' dalle Impostazioni).
 
+VOCE RINNOVATA (16/12): il microfono capisce da solo la lingua in cui si parla (non si sceglie piu'); la
+velocita' della voce non si sceglie piu', il ritmo e' sempre naturale. Le voci si chiamano Italiana femminile,
+Italiana maschile, Internazionale femminile, Internazionale allegra, Internazionale maschile, Internazionale
+profonda (le internazionali hanno un leggero accento in italiano); se Jack risponde in un'altra lingua, una voce
+italiana passa da sola a quella internazionale. Nella conversazione a voce si vedono le parole dell'utente e la
+frase che Jack sta dicendo. In Impostazioni > Voce: «Interrompimi parlando» (meglio con le cuffie) e «Ehi Jack»
+(solo sul computer, anche nell'app per il PC; chiede il permesso del microfono e dice se e' «In ascolto»).
+
 MENU (16/12): le chat sono raggruppate per giorno (Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per
 mese); sotto ci sono i Progetti (si aprono e chiudono toccando il titolo, col + per crearne uno) e in fondo le
 chat bloccate.

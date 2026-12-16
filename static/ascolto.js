@@ -56,7 +56,7 @@
     };
   }
 
-  async function trascrivi(pezzi, tipo, lingua = "it") {
+  async function trascrivi(pezzi, tipo, lingua = "auto") {
     const dati = new FormData();
     dati.append("lingua", lingua);
     dati.append("audio", new Blob(pezzi, { type: tipo || "audio/webm" }), tipo.includes("mp4") ? "voce.m4a" : "voce.webm");
@@ -69,7 +69,7 @@
   // opzioni: silenzio (ms di pausa dopo cui si ferma), attesa (ms senza sentire nulla),
   // parole(testo), livello(v), fine(testo), errore(messaggio).
   function avvia(opzioni) {
-    const { silenzio = 1300, attesa = 9000, dispositivo = "", lingua = "it", parole, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
+    const { silenzio = 1300, attesa = 9000, dispositivo = "", lingua = "auto", parole, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
     let flusso = null;
     let registratore = null;
     let ric = null;
@@ -130,7 +130,8 @@
       if (Riconoscimento && !SU_TELEFONO && !dispositivo) {
         try {
           ric = new Riconoscimento();
-          ric.lang = { it: "it-IT", en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE" }[lingua] || "it-IT";
+          // Lingua automatica: il testo vero lo fa il server; le parole in tempo reale seguono il browser.
+          ric.lang = { it: "it-IT", en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE" }[lingua] || navigator.language || "it-IT";
           ric.interimResults = true;
           ric.continuous = true;
           ric.onresult = (e) => {

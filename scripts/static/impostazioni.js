@@ -3,7 +3,7 @@
 //  Account            foto, nome, email, password, Google, esci, elimina
 //  Aspetto            tema, colore dell'app, colore dei miei messaggi, testo, icona
 //  Personalizzazione  lunghezza, tono, lingua, istruzioni, riconfigura Jack
-//  Voce               voce di Jack, velocita', mani libere
+//  Voce               voce di Jack, interrompere parlando, «Ehi Jack»
 //  Chat               archiviate, link condivisi (solo se ce ne sono)
 //  Memoria            cosa ricorda, aggiungi un ricordo, cosa puo' rileggere
 //  Notifiche          permesso guidato, risposte, i tuoi promemoria, pause
@@ -864,22 +864,49 @@
       });
       const segna = (id) => { for (const r of righe) { const si = r.dataset.voce === id; r.classList.toggle("scelta", si); r.setAttribute("aria-checked", String(si)); } };
       segna(d.voce);
+      const JV = window.JackVoce || {};
+      // Accendendo, il permesso del microfono si chiede subito (serve un tocco per chiederlo).
+      const conMicrofono = async (v) => {
+        if (!v) return true;
+        if (await JV.permessoMicrofono?.()) return true;
+        avviso("Serve il permesso del microfono: consentilo dal lucchetto accanto all'indirizzo e riprova.", 7000);
+        return false;
+      };
+      const interrompi = ui.interruttore("Interrompimi parlando", "Mentre Jack parla, cominci a parlare tu e lui si ferma ad ascoltarti. Con le cuffie funziona meglio.",
+        localStorage.getItem("jack_voce_interrompi") === "1", async (v) => {
+          if (!(await conMicrofono(v))) return false;
+          localStorage.setItem("jack_voce_interrompi", v ? "1" : "0");
+          segnalaSalvato();
+          return true;
+        });
+      const statoEhi = h("span", { class: "imp-stato" });
+      const scriviStatoEhi = () => {
+        const s = JV.statoRichiamo?.() || "spento";
+        statoEhi.textContent = { attivo: "In ascolto", permesso: "Manca il permesso del microfono" }[s] || "";
+        statoEhi.classList.toggle("acceso", s === "attivo");
+      };
+      const ehi = ui.interruttore("«Ehi Jack»", JV.suTelefono ? "Solo sul computer: sul telefono tocca il pulsante della voce."
+        : "Con Jack aperto sul computer, di' «Ehi Jack» e parte la conversazione a voce.",
+        !JV.suTelefono && localStorage.getItem("jack_voce_chiama") === "1", async (v) => {
+          if (JV.suTelefono) return false;
+          if (!(await conMicrofono(v))) return false;
+          localStorage.setItem("jack_voce_chiama", v ? "1" : "0");
+          window.dispatchEvent(new Event("jack-voce-opzioni"));
+          segnalaSalvato();
+          return true;
+        });
+      if (JV.suTelefono) ehi.querySelector("input").disabled = true;
+      ehi.querySelector(".imp-testo")?.append(statoEhi);
+      const aggiornaEhi = () => { if (!viva()) return window.removeEventListener("jack-richiamo", aggiornaEhi); scriviStatoEhi(); };
+      window.addEventListener("jack-richiamo", aggiornaEhi);
+      scriviStatoEhi();
       el.append(
-        ui.gruppo("Come parla", [
-          ui.colonna("Velocità", null, ui.segmenti([["lenta", "Piano"], ["normale", "Normale"], ["veloce", "Veloce"]], d.velocita_voce || "normale", pref("velocita_voce"), "Velocità della voce")),
-          ui.interruttore("Interrompimi parlando", "Se parli mentre Jack legge, si ferma e ti ascolta.",
-            localStorage.getItem("jack_voce_interrompi") === "1", (v) => { localStorage.setItem("jack_voce_interrompi", v ? "1" : "0"); segnalaSalvato(); }),
-          ui.interruttore("«Ehi Jack»", "Sul computer, con Jack aperto: dillo e parte la conversazione a voce.",
-            localStorage.getItem("jack_voce_chiama") === "1", (v) => {
-              localStorage.setItem("jack_voce_chiama", v ? "1" : "0");
-              window.dispatchEvent(new Event("jack-voce-opzioni"));
-              segnalaSalvato();
-            }),
-        ], "Questi due interruttori valgono solo su questo dispositivo."),
+        ui.gruppo("Conversazione a voce", [interrompi, ehi],
+          "Jack capisce da solo la lingua in cui parli e risponde con un ritmo naturale. Questi interruttori valgono solo su questo dispositivo."),
         h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Voce di Jack"),
           righe.length ? h("div", { class: "imp-voci", role: "radiogroup", "aria-label": "Voce di Jack" }, righe)
             : h("p", { class: "imp-vuoto" }, "Voci non disponibili al momento."),
-          h("p", { class: "imp-nota" }, "Tocca ▶ per sentirla.")));
+          h("p", { class: "imp-nota" }, "Tocca ▶ per sentirla. Se Jack ti risponde in un'altra lingua, una voce italiana passa da sola a quella internazionale.")));
     });
   }
 

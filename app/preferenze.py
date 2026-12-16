@@ -102,11 +102,12 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
             return {}, "La foto deve essere un'immagine (jpeg/png/webp) piccola (meno di circa 300 KB)."
         puliti["foto_profilo"] = t
     if "voce" in parziale:
-        from .voce import VOCI_VALIDE
+        from .voce import VOCI_SOSTITUITE, VOCI_VALIDE
 
-        if parziale["voce"] not in VOCI_VALIDE:
+        scelta = VOCI_SOSTITUITE.get(parziale["voce"], parziale["voce"])
+        if scelta not in VOCI_VALIDE:
             return {}, "Voce non valida."
-        puliti["voce"] = parziale["voce"]
+        puliti["voce"] = scelta
     if "velocita_voce" in parziale:
         if parziale["velocita_voce"] not in ("lenta", "normale", "veloce"):
             return {}, "Velocità della voce non valida."
@@ -205,6 +206,9 @@ def ottieni(username: str) -> dict:
         completa.update({k: (list(v) if isinstance(v, list) else v) for k, v in salvate.items() if k in PREDEFINITE})
     if completa["icona_app"] not in ICONE_APP:  # icona tolta dalla raccolta
         completa["icona_app"] = "atomo"
+    from .voce import voce_valida  # voci tolte: si mostra quella che si sente davvero
+
+    completa["voce"] = voce_valida(completa.get("voce"))
     # Ricerca, link e immagini non si spengono piu' dalle Impostazioni (sezione Funzioni tolta):
     # sempre attive, anche per chi le aveva spente prima, cosi' nessuno resta bloccato.
     completa.update(ricerca_web=True, leggi_link=True, immagini_video=True, siti_consentiti=[])

@@ -2717,11 +2717,11 @@ rigaDettatura.append(annullaDettatura, puntoDettatura, tempoDettatura, ondeDetta
 barraDettatura.append(testoDettatura, rigaDettatura);
 formEl.before(barraDettatura);
 
-// Impostazioni del microfono: restano su questo dispositivo.
-const LINGUE_VOCE = [["it", "Italiano"], ["en", "English"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"]];
+// Impostazioni del microfono: restano su questo dispositivo. La lingua non si sceglie: Jack
+// capisce da solo in che lingua parli.
 const sceltaVoce = (() => {
-  const base = { dispositivo: "", lingua: "it", premuto: false, invia: false };
-  try { return { ...base, ...JSON.parse(localStorage.getItem("jack_mic") || "{}") }; } catch { return base; }
+  const base = { dispositivo: "", premuto: false, invia: false };
+  try { return { ...base, ...JSON.parse(localStorage.getItem("jack_mic") || "{}"), lingua: "auto" }; } catch { return { ...base, lingua: "auto" }; }
 })();
 const salvaSceltaVoce = () => { try { localStorage.setItem("jack_mic", JSON.stringify(sceltaVoce)); } catch { /* memoria piena o bloccata */ } };
 
@@ -2812,7 +2812,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dettatur
 // Inviare mentre detti chiude l'ascolto: quello che vedi e' quello che parte.
 formEl.addEventListener("submit", () => dettatura?.chiudiSubito(), true);
 
-// La freccetta accanto al microfono: quale microfono, che lingua, tieni premuto, invia da solo.
+// La freccetta accanto al microfono: quale microfono, tieni premuto, invia da solo.
 const btnMicOpzioni = document.createElement("button");
 btnMicOpzioni.type = "button";
 btnMicOpzioni.id = "btn-mic-opzioni";
@@ -2862,11 +2862,6 @@ async function apriMenuMic() {
   menu.appendChild(elenco);
   scelta("Quello del computer", !sceltaVoce.dispositivo, () => { sceltaVoce.dispositivo = ""; }, elenco);
   ingressi.forEach((d, i) => scelta(d.label || `Microfono ${i + 1}`, sceltaVoce.dispositivo === d.deviceId, () => { sceltaVoce.dispositivo = d.deviceId; }, elenco));
-  titolo("Lingua in cui parli");
-  const lingue = document.createElement("div");
-  lingue.className = "menu-mic-lingue";
-  menu.appendChild(lingue);
-  LINGUE_VOCE.forEach(([codice, nome]) => scelta(nome, sceltaVoce.lingua === codice, () => { sceltaVoce.lingua = codice; }, lingue));
   const interruttore = (chiave, testo, spiega) => {
     const riga = document.createElement("label");
     riga.className = "menu-mic-interruttore";

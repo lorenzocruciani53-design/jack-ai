@@ -6,7 +6,8 @@
 //   (/api/voce/parla) preparato mentre suona la precedente.
 // - Un solo lettore audio, sbloccato al primo tocco: su iPhone l'audio che non parte da
 //   un tocco viene bloccato, ed era per questo che Jack a volte non parlava.
-// - Sullo schermo niente testo, solo i puntini; domande e risposte restano scritte in chat.
+// - Sullo schermo: la sfera, cosa sta facendo Jack e, piccoli sotto, i sottotitoli (le tue parole
+//   mentre parli, la frase che Jack sta dicendo). Domande e risposte restano scritte in chat.
 
 (function () {
   "use strict";
@@ -32,7 +33,6 @@
   let ascolto = null;
   let voci = null;
   let vocePref = null;
-  let velocitaPref = "normale";
 
   const el = document.createElement("div");
   el.className = "voce-schermo";
@@ -41,23 +41,32 @@
   el.setAttribute("aria-label", "Conversazione vocale con Jack");
   el.innerHTML = `
     <div class="voce-alto">
+      <span class="voce-titolo">Parla con Jack</span>
       <button type="button" class="voce-pill" data-azione="voci" aria-label="Scegli la voce">
         <span class="voce-pill-nome">Voce</span>
         <svg viewBox="0 0 24 24" class="icona"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
-    <button type="button" class="voce-sfera" data-azione="sfera" aria-label="Tocca per parlare o interrompere">
-      <i></i><i></i><i></i><i></i>
-    </button>
-    <p class="voce-stato" aria-live="polite">Parla pure</p>
-    <p class="voce-sottotitolo"></p>
+    <div class="voce-centro">
+      <button type="button" class="voce-sfera" data-azione="sfera" aria-label="Tocca per parlare o interrompere">
+        <i></i><i></i><i></i><i></i>
+      </button>
+      <p class="voce-stato" aria-live="polite">Parla pure</p>
+      <p class="voce-sottotitolo"></p>
+    </div>
     <div class="voce-basso">
-      <button type="button" class="voce-tasto" data-azione="muto" aria-label="Pausa">
-        <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
-      </button>
-      <button type="button" class="voce-tasto voce-chiudi" data-azione="chiudi" aria-label="Termina">
-        <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
+      <div class="voce-comando">
+        <button type="button" class="voce-tasto" data-azione="muto" aria-label="Pausa">
+          <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+        </button>
+        <span class="voce-etichetta" data-etichetta="muto">Pausa</span>
+      </div>
+      <div class="voce-comando">
+        <button type="button" class="voce-tasto voce-chiudi" data-azione="chiudi" aria-label="Termina">
+          <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <span class="voce-etichetta">Termina</span>
+      </div>
     </div>
     <div class="voce-elenco" hidden></div>`;
   document.body.appendChild(el);
@@ -67,21 +76,33 @@
   const sottotitolo = $(".voce-sottotitolo");
   const elenco = $(".voce-elenco");
 
+  // Sottotitolo piccolo sotto lo stato: "tu" (le tue parole) o "jack" (la frase che dice).
+  function sottotitola(testo, chi = "") {
+    sottotitolo.textContent = testo || "";
+    sottotitolo.dataset.chi = chi;
+  }
+
   function imposta(nuovo, messaggio) {
     stato = nuovo;
     el.dataset.stato = nuovo;
+    const etichettaMuto = $('[data-etichetta="muto"]');
+    if (etichettaMuto) etichettaMuto.textContent = nuovo === "pausa" ? "Riprendi" : "Pausa";
+    $('[data-azione="muto"]')?.setAttribute("aria-label", nuovo === "pausa" ? "Riprendi" : "Pausa");
     testoStato.textContent = messaggio || {
       ascolto: "Ti ascolto…",
       pensa: "Ci penso…",
       parla: "Tocca per interrompere",
       pausa: "In pausa: tocca per parlare",
     }[nuovo] || "";
-    if (nuovo === "parla") ascoltaSeMiInterrompe();
+    if (nuovo === "parla" || nuovo === "pensa") ascoltaSeMiInterrompe(); // mentre pensa impara il rumore della stanza
     else smettiDiControllare();
     aggiornaRichiamo();
   }
 
   // --- Interrompere Jack parlandogli sopra (si accende in Impostazioni) -----------------------
+  // Il microfono resta aperto mentre Jack pensa e parla. Mentre pensa si misura il rumore della
+  // stanza; nei primi istanti in cui parla, quanto della sua voce rientra nel microfono (l'eco).
+  // Un suono ben piu' forte di entrambi per un terzo di secondo: sei tu che parli.
   const CH_INTERROMPI = "jack_voce_interrompi";
   const CH_CHIAMA = "jack_voce_chiama";
   let controlloVoce = null; // {annulla()}
@@ -89,6 +110,14 @@
   function smettiDiControllare() {
     controlloVoce?.annulla();
     controlloVoce = null;
+  }
+
+  // Volume (0..1) di un analizzatore.
+  function misura(analisi, campioni) {
+    analisi.getByteTimeDomainData(campioni);
+    let somma = 0;
+    for (const v of campioni) { const x = (v - 128) / 128; somma += x * x; }
+    return Math.sqrt(somma / campioni.length);
   }
 
   async function ascoltaSeMiInterrompe() {
@@ -107,59 +136,185 @@
     });
     try {
       // La cancellazione dell'eco toglie (quasi tutta) la voce di Jack da quello che si sente.
-      flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch {
       return;
     }
     if (annullato || controlloVoce !== mio) { flusso.getTracks().forEach((t) => t.stop()); return; }
     contesto = new (window.AudioContext || window.webkitAudioContext)();
+    if (contesto.state === "suspended") contesto.resume().catch(() => {});
     const analisi = contesto.createAnalyser();
     analisi.fftSize = 1024;
     contesto.createMediaStreamSource(flusso).connect(analisi);
     const campioni = new Uint8Array(analisi.fftSize);
-    let fondo = 0.01;
-    let giri = 0;
+    let ambiente = 0.006; // rumore della stanza, a Jack zitto
+    let eco = 0; // la voce di Jack che rientra nel microfono
+    let giri = 0; // da quanto Jack sta parlando (giri da 60 ms)
     let sopra = 0;
     timer = setInterval(() => {
-      analisi.getByteTimeDomainData(campioni);
-      let somma = 0;
-      for (const v of campioni) { const x = (v - 128) / 128; somma += x * x; }
-      const v = Math.sqrt(somma / campioni.length);
-      // I primi 600 ms servono a misurare quanto resta dell'eco di Jack e del rumore di casa.
-      if (++giri <= 10) { fondo = Math.max(fondo, v); return; }
-      sopra = v > Math.max(0.07, fondo * 2.5) ? sopra + 1 : 0;
-      if (sopra >= 5 && stato === "parla") { smettiDiControllare(); ascolta(); } // circa 0,3 s di voce continua
+      const v = misura(analisi, campioni);
+      if (stato !== "parla") { ambiente = ambiente * 0.9 + v * 0.1; giri = 0; sopra = 0; return; }
+      giri += 1;
+      if (giri <= 12) { eco = Math.max(eco, v); return; } // i primi 0,7 s: si impara l'eco
+      eco *= 0.999; // la voce di Jack non e' sempre uguale: l'eco imparato cala piano piano
+      const soglia = Math.max(0.025, ambiente * 4, eco * 1.8);
+      sopra = v > soglia ? sopra + 1 : Math.max(0, sopra - 1);
+      if (sopra >= 5) { smettiDiControllare(); ascolta(); } // circa 0,3 s di voce
     }, 60);
   }
 
   // --- «Ehi Jack» per aprire la voce senza toccare (solo sul computer) ---------------------------
+  // Dove il browser sa riconoscere le parole (Chrome, Edge, Safari) si usa quello. Dove non sa
+  // farlo (app di Jack per il PC, Firefox) si ascolta solo il volume: le frasi brevi, da mezzo
+  // secondo a due e mezzo, vanno al server per sapere se era «Ehi Jack».
   const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
   const SU_TELEFONO = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  let richiamo = null;
+  const NELLA_FINESTRA_PC = ["127.0.0.1", "localhost"].includes(location.hostname); // WebView2: niente parole
+  // Come la trascrizione scrive «Ehi Jack»: "Ehi Jack", "Hey Jack!", "Ajak", "e Jack"...
+  const NOME = "(jack|jak|jac|jach|jeck|jek|jeff|giac|giak|gek|jeik)";
+  // Nel parlato continuo servono le parole intere (in "la jacuzzi" non c'e' nessun richiamo).
+  const RICHIAMO = new RegExp(`\\b((ehi|hey|hei|ei|ehy|ok|okay|ciao)[\\s,.!]*${NOME}|a${NOME})\\b`, "i");
+  const SOLO_RICHIAMO = new RegExp(`^(ehi|hey|hei|ei|ehy|ok|okay|ciao|ai|e|i|a)?${NOME}$`);
+  const lettere = (testo) => (testo || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+  let richiamo = null; // {ferma()}
   let microfonoOccupato = false;
+  let conParole = !!Riconoscimento && !NELLA_FINESTRA_PC; // si spegne da sola se il browser rifiuta
 
   function richiamoServe() {
-    return !!Riconoscimento && !SU_TELEFONO && localStorage.getItem(CH_CHIAMA) === "1" && stato === "spento" && !document.hidden && !microfonoOccupato;
+    return !SU_TELEFONO && localStorage.getItem(CH_CHIAMA) === "1" && stato === "spento" && !document.hidden && !microfonoOccupato;
   }
 
   function aggiornaRichiamo() {
     if (!richiamoServe()) {
-      if (richiamo) { const r = richiamo; richiamo = null; r.onend = r.onresult = null; try { r.abort(); } catch { /* gia' fermo */ } }
+      if (richiamo) { const r = richiamo; richiamo = null; r.ferma(); }
+      if (localStorage.getItem(CH_CHIAMA) !== "1" && statoRichiamo !== "permesso") segnaRichiamo("spento");
       return;
     }
     if (richiamo) return;
-    const r = (richiamo = new Riconoscimento());
-    r.lang = "it-IT";
+    richiamo = conParole ? richiamoConParole() : richiamoColVolume();
+  }
+
+  function richiamoConParole() {
+    const r = new Riconoscimento();
+    let fermo = false;
+    r.lang = navigator.language?.startsWith("it") ? "it-IT" : (navigator.language || "it-IT");
     r.continuous = true;
     r.interimResults = true;
     r.onresult = (e) => {
       const detto = [...e.results].slice(e.resultIndex).map((x) => x[0].transcript).join(" ");
-      if (/\b(ehi|hey|ei|ok|okay)[\s,]+(jack|jeff|giac|gek)\b/i.test(detto)) apri();
+      if (RICHIAMO.test(detto.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) apri();
     };
-    r.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") localStorage.setItem(CH_CHIAMA, "0"); };
-    r.onend = () => { richiamo = null; setTimeout(aggiornaRichiamo, 800); }; // il browser lo chiude ogni tanto
-    try { r.start(); } catch { richiamo = null; }
+    r.onerror = (e) => {
+      // Il browser non vuole (servizio assente o bloccato): si passa all'ascolto del volume.
+      if (["not-allowed", "service-not-allowed", "network", "language-not-supported"].includes(e.error)) {
+        if (e.error === "not-allowed") return segnaRichiamo("permesso");
+        conParole = false;
+      }
+    };
+    r.onend = () => {
+      if (fermo) return;
+      richiamo = null;
+      setTimeout(aggiornaRichiamo, 800); // il browser lo chiude ogni tanto
+    };
+    try { r.start(); segnaRichiamo("attivo"); } catch { conParole = false; setTimeout(aggiornaRichiamo, 100); }
+    return { ferma() { fermo = true; r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch { /* gia' fermo */ } } };
   }
+
+  function richiamoColVolume() {
+    let fermo = false;
+    let flusso = null;
+    let contesto = null;
+    let timer = null;
+    let reg = null;
+    let ultimoInvio = 0;
+    const comando = {
+      ferma() {
+        fermo = true;
+        clearInterval(timer);
+        try { if (reg?.state === "recording") { reg.onstop = null; reg.stop(); } } catch { /* gia' ferma */ }
+        flusso?.getTracks().forEach((t) => t.stop());
+        contesto?.close().catch(() => {});
+      },
+    };
+    (async () => {
+      try {
+        flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      } catch {
+        segnaRichiamo("permesso");
+        return;
+      }
+      if (fermo) { flusso.getTracks().forEach((t) => t.stop()); return; }
+      segnaRichiamo("attivo");
+      contesto = new (window.AudioContext || window.webkitAudioContext)();
+      if (contesto.state === "suspended") contesto.resume().catch(() => {});
+      const analisi = contesto.createAnalyser();
+      analisi.fftSize = 1024;
+      contesto.createMediaStreamSource(flusso).connect(analisi);
+      const campioni = new Uint8Array(analisi.fftSize);
+      const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((x) => window.MediaRecorder?.isTypeSupported?.(x)) || "";
+      let rumore = 0.006;
+      let inizio = 0;
+      let quieto = 0;
+      timer = setInterval(() => {
+        const v = misura(analisi, campioni);
+        const forte = v > Math.max(0.018, rumore * 3.5);
+        if (!reg) {
+          if (!forte) { rumore = rumore * 0.97 + v * 0.03; return; }
+          const pezzi = [];
+          inizio = performance.now();
+          quieto = 0;
+          try { reg = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined); } catch { return; }
+          reg.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
+          reg.onstop = () => {
+            const durata = performance.now() - inizio;
+            const ora = Date.now();
+            if (fermo || durata < 450 || durata > 2700 || ora - ultimoInvio < 2500) return;
+            ultimoInvio = ora;
+            controllaRichiamo(new Blob(pezzi, { type: tipo || "audio/webm" }), tipo);
+          };
+          reg.start();
+          return;
+        }
+        quieto = forte ? 0 : quieto + 60;
+        if (quieto >= 420 || performance.now() - inizio > 3000) { const r = reg; reg = null; try { r.stop(); } catch { /* gia' ferma */ } }
+      }, 60);
+    })();
+    return comando;
+  }
+
+  async function controllaRichiamo(blob, tipo) {
+    const dati = new FormData();
+    dati.append("lingua", "auto");
+    dati.append("richiamo", "1");
+    dati.append("audio", blob, (tipo || "").includes("mp4") ? "voce.m4a" : "voce.webm");
+    try {
+      const r = await fetch("/api/voce/trascrivi", { method: "POST", body: dati });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && SOLO_RICHIAMO.test(lettere(d.testo)) && richiamoServe()) apri();
+    } catch { /* senza rete si riprova alla prossima frase */ }
+  }
+
+  // Le Impostazioni sanno se «Ehi Jack» sta davvero ascoltando.
+  let statoRichiamo = "spento";
+  function segnaRichiamo(s) {
+    statoRichiamo = s;
+    if (s === "permesso") localStorage.setItem(CH_CHIAMA, "0");
+    window.dispatchEvent(new CustomEvent("jack-richiamo", { detail: s }));
+  }
+  window.JackVoce = {
+    statoRichiamo: () => (SU_TELEFONO ? "telefono" : statoRichiamo),
+    // Dalle Impostazioni, dentro un tocco: chiede il permesso del microfono subito.
+    async permessoMicrofono() {
+      try {
+        const f = await navigator.mediaDevices.getUserMedia({ audio: true });
+        f.getTracks().forEach((t) => t.stop());
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    suTelefono: SU_TELEFONO,
+  };
 
   // --- Voci -----------------------------------------------------------------------------
   async function caricaVoci() {
@@ -169,7 +324,6 @@
       voci = (await rv.json()).voci || [];
       const prefs = (await rp.json()).preferenze || {};
       vocePref = prefs.voce || voci[0]?.id;
-      velocitaPref = prefs.velocita_voce || "normale";
     } catch {
       voci = [];
     }
@@ -223,7 +377,7 @@
     const r = await fetch("/api/voce/parla", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ testo, voce: vocePref, velocita: velocitaPref }),
+      body: JSON.stringify({ testo, voce: vocePref }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Voce non disponibile.");
     return r.blob();
@@ -335,10 +489,11 @@
       prepara(r.frasi[0]); // la prossima si prepara mentre suona questa
       const audio = await frase.audio;
       if (r.turno !== turno || stato === "spento") return;
-      if (audio instanceof Error) { sottotitolo.textContent = audio.message; continue; }
+      if (audio instanceof Error) { sottotitola(audio.message); continue; }
       await r.avviso; // non si parla sopra «un attimo»
       if (r.turno !== turno || stato === "spento") return;
       imposta("parla");
+      sottotitola(frase.testo, "jack");
       r.detto = true;
       await suona(audio);
     }
@@ -389,7 +544,7 @@
     turno += 1;
     const mio = turno;
     risposta = null;
-    sottotitolo.textContent = "";
+    sottotitola("");
     imposta("ascolto");
     window.JackAscolto.suono(true);
     ascolto = window.JackAscolto.avvia({
@@ -402,6 +557,9 @@
       },
       livello(v) {
         el.style.setProperty("--livello", v.toFixed(3));
+      },
+      parole(testo) {
+        if (mio === turno && stato === "ascolto") sottotitola(testo, "tu");
       },
       fine(testo) {
         if (mio !== turno || (stato !== "ascolto" && stato !== "pensa")) return;
@@ -426,6 +584,7 @@
   // --- Domanda e risposta ------------------------------------------------------------------
   function invia(testo) {
     smettiDiAscoltare();
+    sottotitola(testo, "tu");
     turno += 1;
     nuovaRisposta();
     imposta("pensa");
