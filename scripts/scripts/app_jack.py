@@ -75,6 +75,31 @@ def server_vecchio() -> bool:
     return dati.get("versione") != versione_su_disco()
 
 
+def risponde_jack() -> bool | None:
+    """Chi c'e' sulla porta: True se e' Jack, False se e' un altro programma, None se e' libera."""
+    if not porta_aperta():
+        return None
+    try:
+        with urllib.request.urlopen(f"{INDIRIZZO}/salute", timeout=3) as r:
+            dati = json.loads(r.read() or b"{}")
+    except Exception:
+        return False
+    return isinstance(dati, dict) and bool(dati.get("ok"))
+
+
+def scegli_porta() -> None:
+    """Se la porta di Jack (8000) e' presa da un altro programma (es. un sito in prova), Jack usa
+    la prima libera dopo (8001, 8002...) invece di aprire la finestra su quel programma."""
+    global PORTA, INDIRIZZO
+    if os.environ.get("JACK_PORT"):
+        return
+    for porta in range(8000, 8020):
+        PORTA, INDIRIZZO = porta, f"http://127.0.0.1:{porta}"
+        if risponde_jack() is not False:  # libera, oppure c'e' gia' Jack
+            return
+    PORTA, INDIRIZZO = 8000, "http://127.0.0.1:8000"
+
+
 def spegni_server_vecchio() -> None:
     """Chiude il processo in ascolto sulla porta di Jack (solo dopo aver visto che e' Jack)."""
     if not IN_WINDOWS:
@@ -385,6 +410,7 @@ def main() -> int:
     identita_windows()
     server = None
     in_avvio = None
+    scegli_porta()
     if porta_aperta() and server_vecchio():
         spegni_server_vecchio()
     if not porta_aperta():
