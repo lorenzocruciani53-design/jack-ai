@@ -38,15 +38,10 @@ alter table messages add column if not exists extra jsonb;
 create index if not exists conversations_username_idx on conversations (username, updated_at desc);
 create index if not exists messages_conversation_idx on messages (conversation_id, created_at);
 
--- Tutti gli account: sia i 2 sviluppatori (ruolo 'sviluppatore') sia gli utenti che
--- creano loro (ruolo 'utente'). I 2 sviluppatori vengono creati qui automaticamente
--- all'avvio dell'app, "seminati" una tantum dalle variabili d'ambiente ADMIN1/2_* (che
--- restano solo un punto di partenza/recupero: una volta che l'account esiste nel
--- database, è quest'ultimo ad avere l'ultima parola sulla password). password_hash può
--- essere nullo finché chi entra tramite link di invito non ha ancora scelto una
--- password. deve_cambiare_password è vero finché non viene cambiata la password
--- provvisoria assegnata alla creazione (vale sia per gli sviluppatori seminati sia per
--- gli utenti invitati): al primo accesso riuscito l'app chiede di sceglierne una nuova.
+-- Tutti gli account, tutti uguali (ognuno si registra da solo). Le colonne ruolo,
+-- limite_messaggi_giorno, creato_da e invito_* vengono dalla versione con gli account
+-- sviluppatore: restano per compatibilita' con i database gia' creati ma l'app non le usa.
+-- stato = 'bloccato' (messo a mano dal database) sospende un account.
 create table if not exists users (
   username text primary key,
   password_hash text,

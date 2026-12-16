@@ -3,12 +3,11 @@
 import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="")  # Niente servizi veri nelle prove
 import base64, io, pathlib, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-import bcrypt
-os.environ.update(SECRET_KEY="k", ADMIN1_USERNAME="prova", ADMIN1_PASSWORD_HASH=bcrypt.hashpw(b"prova-12345", bcrypt.gensalt()).decode(),
-                  OPENROUTER_API_KEY="x", DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(), ADMIN2_USERNAME="")
+os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="x", DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp())
 from fastapi.testclient import TestClient
 from PIL import Image
 from app import ai_router, immagini, main
+from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345")  # account di prova
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m, flush=True) or (c or sys.exit(1))
 visto = {}
 async def risposta(messages, model, tools):

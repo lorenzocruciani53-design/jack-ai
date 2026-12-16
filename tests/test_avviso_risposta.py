@@ -1,9 +1,10 @@
 import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="")  # Niente servizi veri nelle prove
 import asyncio, pathlib, sys, tempfile, threading, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-import bcrypt, httpx, uvicorn
-os.environ.update(SECRET_KEY="k", ADMIN1_USERNAME="prova", ADMIN1_PASSWORD_HASH=bcrypt.hashpw(b"prova-12345", bcrypt.gensalt()).decode(), OPENROUTER_API_KEY="x", DATI_LOCALI_DIR=tempfile.mkdtemp())
+import httpx, uvicorn
+os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="x", DATI_LOCALI_DIR=tempfile.mkdtemp())
 from app import ai_router, main, push
+from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345")  # account di prova
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
 avvisi = []
 push.manda = lambda *a, **k: avvisi.append(a) or 1

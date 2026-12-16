@@ -1,54 +1,30 @@
 # Jack
 
-Assistente AI personale, accessibile da un browser, per 2 account (i "programmatori").
-Jack instrada le domande verso modelli AI gratuiti, può fare ricerche sul web, ricorda
+Assistente AI accessibile da un browser, pensato per diventare un servizio pubblico
+(vedi `PIANO_LANCIO.md`). Jack instrada le domande verso modelli AI gratuiti, può fare ricerche sul web, ricorda
 le conversazioni tra una sessione e l'altra, e si può usare anche a voce.
 
 Oltre al nucleo (chat, più modelli, ricerca web, voce, login, memoria) Jack ora sa anche
-**generare immagini e brevi video animati**. Le fasi successive (siti web, automazione
-casa/telefono/PC) si aggiungono sopra questa base, una alla volta.
+**generare immagini e brevi video animati**, presentazioni, promemoria e lavori lunghi in
+sottofondo. Jack lavora solo dentro la chat: non controlla computer, telefoni o altri dispositivi.
 
-## Gestione account (i 2 sviluppatori)
+## Account
 
-I 2 account fissi (gli sviluppatori) possono creare account per altre persone, senza
-limiti su loro stessi. Si fa parlando direttamente con Jack in chat (es. "crea un
-account per Mario"): Jack chiede le informazioni che mancano, poi — prima di eseguire
-davvero l'azione — chiede di riconfermare la propria password tramite un modulo
-dedicato (mai scritta in chat, per non lasciarla nella cronologia). Una volta
-confermato, Jack genera un **link di invito**: chi lo apre entra già loggato e al
-primo accesso può scegliere la sua password (il link è valido 7 giorni e si usa una
-sola volta).
+Tutti gli account sono uguali: non ci sono ruoli, pannelli di amministrazione o account creati
+da altri. La registrazione con email è il prossimo passo (vedi `PIANO_LANCIO.md`, fase 1).
+Chi gestisce il servizio interviene, se serve, direttamente dal database (per esempio
+`stato = 'bloccato'` nella tabella `users` sospende un account).
 
-Lo stesso vale per bloccare un account (a tempo, es. "per 24 ore", oppure per sempre),
-sbloccarlo, eliminarlo o cambiare il limite di messaggi al giorno (di default 40,
-in stile "piano gratuito": nessun sistema di pagamento). Un account sviluppatore non
-può mai essere bloccato, limitato o eliminato da un altro. C'è anche una pagina dedicata
-**"/admin"** (visibile solo ai 2 sviluppatori, link vicino al logout) con l'elenco di
-tutti gli account creati (non gli sviluppatori) e pulsanti rapidi per le stesse azioni,
-comoda per una visione d'insieme senza passare dalla chat.
-
-**Tutti gli account** (i 2 sviluppatori compresi) hanno una password provvisoria alla
-creazione: al primo accesso riuscito, Jack chiede di sceglierne una nuova (obbligatorio,
-solo quella prima volta) e poi, una volta sola, di collegare un indirizzo email di
-recupero (questo passaggio si può rimandare, e si trova comunque in qualsiasi momento
-nel pannello "Aspetto" insieme a quanto tempo hai usato Jack oggi). Chi dimentica la
-password clicca "Password dimenticata?" nella pagina di accesso: se l'account ha
-un'email collegata, riceve un link via email (valido un'ora, un solo utilizzo) per
-sceglierne una nuova. L'invio usa [Resend](https://resend.com) (gratis fino a 100
-email/giorno): senza la chiave `RESEND_API_KEY`, questa funzione risponde con un
-messaggio che lo spiega invece di bloccarsi, il resto dell'app funziona lo stesso.
-
-I 2 account sviluppatori nascono dalle variabili d'ambiente `ADMIN1/2_*` solo la
-primissima volta che l'app parte (se non esistono già nel database): da lì in poi è il
-database ad avere l'ultima parola sulla loro password, cambiata al primo accesso come
-per chiunque altro. Quelle variabili restano utili solo per "recuperare" un account
-sviluppatore se venisse eliminato per sbaglio da un redeploy del database.
+Chi dimentica la password clicca "Password dimenticata?" nella pagina di accesso: se
+l'account ha un'email collegata, riceve un link via email (valido un'ora, un solo utilizzo)
+per sceglierne una nuova. Senza la chiave del servizio email questa funzione lo spiega con
+un messaggio, il resto dell'app funziona lo stesso.
 
 ## Menu, progetti e blocco con PIN
 
 - **Menu laterale** a scomparsa: sul PC resta aperto o si nasconde con il pulsante in alto;
   quando è nascosto basta portare il mouse sul bordo sinistro per farlo comparire. Sul
-  telefono si apre con ☰. In fondo: voce, impostazioni, gestione account, esci.
+  telefono si apre con ☰. In fondo: impostazioni ed esci.
 - **Sezioni**: *Fissati* (progetti e chat fissati), *Progetti*, *Chat*. Le chat create
   dentro un progetto restano nel progetto e non compaiono tra quelle recenti.
 - **Menu ⋯** (o tasto destro) su ogni chat: fissa, rinomina, sposta in un progetto,
@@ -89,8 +65,8 @@ L'icona ⚙ in basso nel menu laterale apre il pannello Impostazioni, diviso in 
 - **Privacy e dati**: vedi e cancella le cose che Jack ricorda di te (una o tutte),
   esporta i tuoi dati, cancella tutte le chat (chiede la password).
 - **Benessere**: promemoria di pausa dopo un certo tempo di utilizzo.
-- **Computer e app**: installazione come app (PWA) e stato del salvataggio dei dati.
-  Il controllo del PC è per ora un segnaposto disabilitato.
+- **Dispositivi**: dove sei collegato, installazione come app (PWA) e stato del
+  salvataggio dei dati.
 
 Le risposte di Jack sono mostrate in Markdown (titoli, elenchi, tabelle, codice con
 pulsante "Copia", link); il rendering non usa mai innerHTML, quindi niente HTML iniettato.
@@ -120,8 +96,7 @@ Endpoint nuovi: `GET/PATCH /api/preferenze`, `GET /api/memoria`,
   recenti. Se il modello scelto in quel momento non supporta il function calling, c'è un
   controllo di riserva a parole chiave (`_serve_probabilmente_ricerca`) che fa comunque
   una ricerca quando sembra necessaria.
-- **Login**: niente registrazione pubblica, solo account creati dai 2 sviluppatori (vedi
-  sopra "Gestione account"). Password salvate solo come hash bcrypt nel database (mai in
+- **Login**: nome utente e password (vedi sopra "Account"). Password salvate solo come hash bcrypt nel database (mai in
   chiaro).
 - **Recupero password**: [Resend](https://resend.com) (gratis fino a 100 email/giorno),
   per il link di reset quando qualcuno ha collegato un'email e dimentica la password.
@@ -214,23 +189,6 @@ installato da `installa_jack.bat`). Se non è disponibile ripiega da sola su Edg
 modalità app. Se compaiono ancora barre del browser stai aprendo un'altra scorciatoia
 (es. un'app «installata» dal browser): disinstallala e usa l'icona creata da `installa_jack.bat`.
 
-### Jack che agisce sul tuo PC
-
-Solo nell'app installata sul computer, solo per gli account sviluppatore, solo dalla
-finestra di Jack sul PC stesso (mai da telefono o da altri dispositivi). Si accende in
-Impostazioni → Computer e app. Poi puoi scrivere cose come «aprimi Chrome con l'account
-Lorenzo e cerca offerte di lavoro» oppure «nel file voti.txt della cartella Scuola cambia
-il voto di matematica da 6 a 8». Jack può: aprire siti (anche con un profilo/account di
-Chrome, Edge o Brave), aprire cartelle e programmi per nome, cercare, leggere, creare e
-modificare file di testo. Quando agisce, sotto la risposta compare l'elenco di cosa ha fatto.
-
-Limiti e sicurezza (applicati dal codice, non dall'AI): niente comandi liberi; i file si
-toccano solo nelle cartelle che scegli (di base Desktop, Documenti, Download); mai la
-cartella di Jack, chiavi/credenziali (`.ssh`, `.env`, `*.pem`…) o cartelle di sistema;
-prima di ogni modifica la versione precedente viene copiata in `dati_locali/backup_pc`.
-Conferme: «Solo se modifica» (predefinito: chiede per modificare/creare file e avviare
-programmi), «Sempre» o «Mai». Word/PDF/immagini non si possono modificare (solo testo).
-
 ### Aggiornamenti automatici
 
 Ogni volta che apri Jack dall'icona, prima di partire controlla su GitHub se c'è una
@@ -259,9 +217,6 @@ cp .env.example .env
 Poi compila `.env`:
 
 1. **SECRET_KEY**: `python -c "import secrets; print(secrets.token_hex(32))"`
-2. **I 2 account**: scegli username a piacere per `ADMIN1_USERNAME` / `ADMIN2_USERNAME`.
-   Per la password esegui `python scripts/hash_password.py`, te la chiede in modo
-   nascosto e stampa l'hash da metter in `ADMIN1_PASSWORD_HASH` / `ADMIN2_PASSWORD_HASH`.
 3. **OPENROUTER_API_KEY**: registrati gratis su [openrouter.ai](https://openrouter.ai),
    sezione "Keys", crea una chiave.
 4. **GROQ_API_KEY** (opzionale, solo per trascrivere i messaggi vocali allegati):
@@ -290,8 +245,7 @@ variabili d'ambiente chiederti, senza bisogno di configurarle a mano una per una
 1. Prepara prima Supabase (punto 5 qui sopra) e la chiave OpenRouter (punto 1).
 2. Vai su [render.com](https://render.com) e registrati con il tuo account GitHub.
 3. "New" → "Blueprint", scegli il repository `jack-ai`: Render legge `render.yaml`.
-   Ti chiede solo: `ADMIN1_USERNAME` (il tuo nome utente), `ADMIN1_PASSWORD` (una password
-   provvisoria: al primo accesso Jack te ne fa scegliere una nuova), `OPENROUTER_API_KEY`,
+   Ti chiede solo: `OPENROUTER_API_KEY`,
    `SUPABASE_URL`, `SUPABASE_KEY`. La chiave di sessione la genera Render e l'indirizzo
    del sito Jack lo legge da solo (volendo puoi forzarlo con `SITE_URL`).
    Chiavi facoltative (voce, immagini, email): aggiungile dopo da Environment, vedi
@@ -310,8 +264,6 @@ di build `pip install -r requirements.txt`, comando di avvio
 - **Fase 1**: chat multi-modello, ricerca web, voce, login, memoria ✅
 - **Fase 2**: generazione immagini ✅, generazione video (animazione di immagini) ✅,
   creazione siti web
-- **Fase 3**: automazione casa (Home Assistant), telefono (Tasker/Scorciatoie), PC
-  — tutto con permesso esplicito, mai accesso non autorizzato
 - **Fase 4**: dati finanziari in tempo reale, modulo didattico di cybersecurity
 
 ## Limiti da tenere a mente
@@ -343,19 +295,10 @@ di build `pip install -r requirements.txt`, comando di avvio
   detto.
 
 
-## Jack sul telefono
+## Sicurezza dell'accesso
 
-**Stessa Wi-Fi di casa (consigliato).** Sul computer: Impostazioni → *Computer e app* → *Jack sul telefono* → accendi
-*Usa Jack dal telefono*, poi chiudi e riapri Jack. Compaiono un indirizzo (es. `http://192.168.1.20:8000`) e un
-codice QR: inquadralo col telefono, accedi con lo stesso nome utente e password. La prima volta Windows chiede se
-consentire Jack sulla rete: scegli *Reti private*. Con "Aggiungi a schermata Home" del browser diventa un'icona come un'app.
-
-**Anche fuori casa (facoltativo).** Doppio clic su `telefono_internet.bat`: crea un indirizzo https temporaneo con un
-tunnel gratuito Cloudflare (nessun account) che resta attivo finché la finestra è aperta. Su https il telefono può installare Jack come app vera.
-
-**Sicurezza.** Da telefono si può solo chattare: il controllo del computer funziona soltanto dalla finestra di Jack
-sul PC stesso (si controllano indirizzo di chi chiama e nome del sito, quindi anche un tunnel non lo sblocca).
 Il login blocca per 15 minuti dopo 5 password sbagliate dallo stesso indirizzo (o 15 in totale).
+Jack sul computer ascolta solo il computer stesso (`127.0.0.1`).
 
 ## Risposte in streaming
 

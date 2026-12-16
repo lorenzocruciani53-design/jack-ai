@@ -2,7 +2,7 @@
 
 Si accende SOLO se e' impostata ANTHROPIC_API_KEY (a pagamento): senza, Jack resta com'e', con i
 modelli gratuiti. Non si usa su ogni messaggio ma dove fa la differenza (vedi ai_router): domande
-difficili, lavori in sottofondo, Jack Code e quando un problema resiste ai modelli gratuiti.
+difficili, lavori in sottofondo e quando un problema resiste ai modelli gratuiti.
 
 Il resto di Jack parla il formato «OpenAI» (messages con tool_calls / role "tool"): qui si traduce
 avanti e indietro, cosi' il ciclo degli strumenti, il quaderno e tutto il resto restano uguali.
@@ -248,7 +248,7 @@ def strumenti(tools: list[dict] | None) -> list[dict]:
             "name": f["name"],
             "description": (f.get("description") or "")[:4000],
             "input_schema": f.get("parameters") or {"type": "object", "properties": {}},
-            "eager_input_streaming": True,  # i file scritti da Jack Code arrivano man mano, non tutti alla fine
+            "eager_input_streaming": True,  # gli argomenti lunghi arrivano man mano, non tutti alla fine
         })
     return uscita
 

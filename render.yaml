@@ -9,20 +9,9 @@ services:
       # Chiave di sessione: la genera Render da solo, non devi inventarla.
       - key: SECRET_KEY
         generateValue: true
-      # Il tuo account (la password e' provvisoria: al primo accesso Jack ti fa sceglierne una nuova).
-      - key: ADMIN1_USERNAME
-        sync: false
-      - key: ADMIN1_PASSWORD
-        sync: false
-      # Il secondo account sviluppatore (stesse regole: password provvisoria, da cambiare al primo accesso).
-      - key: ADMIN2_USERNAME
-        sync: false
-      - key: ADMIN2_PASSWORD
-        sync: false
-      # Chiave gratuita del modello AI: https://openrouter.ai (Keys, Create Key).
       - key: OPENROUTER_API_KEY
         sync: false
-      # Facoltativa, A PAGAMENTO: Claude come cervello forte (domande difficili, lavori lunghi, Jack Code).
+      # Facoltativa, A PAGAMENTO: Claude come cervello forte (domande difficili, lavori lunghi).
       # Chiave da platform.claude.com; CLAUDE_TETTO_MESE = dollari massimi al mese (predefinito 15).
       - key: ANTHROPIC_API_KEY
         sync: false

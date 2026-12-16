@@ -83,7 +83,7 @@
   }
   // Appena si aprono le impostazioni si chiede tutto insieme, in parallelo.
   function precarica() {
-    for (const u of ["/api/voce/voci", "/api/memoria", "/api/pc/stato", "/api/telefono/stato", "/api/schermo/stato"]) leggi(u);
+    for (const u of ["/api/voce/voci", "/api/memoria"]) leggi(u);
   }
 
   const preferenze = {
@@ -1137,12 +1137,6 @@
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalla = e; });
   window.addEventListener("appinstalled", () => (promptInstalla = null));
 
-  const NOTE_CONFERMA = {
-    rischiose: "Fa tutto da solo. Chiede solo prima di cancellare, spedire, spegnere o toccare il sistema.",
-    sempre: "Chiede conferma prima di ogni azione (tranne leggere e cercare file).",
-    mai: "Non chiede quasi mai, nemmeno per cancellare. Resta la richiesta per spegnere, riavviare e amministratore.",
-  };
-
   function sezioneDispositivi(el, viva) {
     const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     const suQuestoPc = ["127.0.0.1", "localhost"].includes(location.hostname);
@@ -1168,216 +1162,6 @@
         ? "In modo permanente: chat, account e memoria restano anche dopo un riavvio."
         : "Attenzione: nessun salvataggio permanente attivo, chat e account si perdono al riavvio.")));
 
-    const resto = h("div");
-    el.append(resto);
-    conDati(resto, viva, async () => {
-      const [tel, schermo, pc] = await Promise.all([leggiSubito("/api/telefono/stato"), leggiSubito("/api/schermo/stato"), leggiSubito("/api/pc/stato")]);
-      if (pc.ok && (pc.dati.disponibile || pc.dati.remoto?.collegato)) await preferenze.carica();
-      return { tel: tel.ok ? tel.dati : null, schermo: schermo.ok ? schermo.dati : null, pc: pc.ok ? pc.dati : null };
-    }, (stato) => {
-      const remoto = stato.pc && !stato.pc.disponibile && stato.pc.remoto;
-      if (remoto) { // account sviluppatore, su Jack online
-        resto.append(gruppoComputer(remoto.computer || []));
-        if (remoto.collegato && preferenze.dati) resto.append(gruppoPcRemoto(remoto));
-        return;
-      }
-      const qualcuno = [stato.tel, stato.schermo, stato.pc].some((s) => s && s.disponibile);
-      if (!qualcuno) {
-        resto.append(ui.gruppo("Computer", ui.riga("Lavorare sul tuo PC da qui",
-          "Apri Jack Code (nella barra laterale) → pannello PC: da lì colleghi il computer e Jack può lavorarci sopra anche da questo dispositivo.",
-          h("a", { class: "imp-link", href: "/code" }, "Apri Jack Code"))));
-        return;
-      }
-      if (stato.tel && stato.tel.disponibile) resto.append(gruppoTelefono(stato.tel, viva));
-      if (stato.schermo && stato.schermo.disponibile) resto.append(gruppoSchermo(stato.schermo, viva));
-      if (stato.pc && stato.pc.disponibile && preferenze.dati) resto.append(gruppoPc(stato.pc, viva));
-    });
-  }
-
-  function gruppoTelefono(stato, viva) {
-    const dettagli = h("div", { class: "imp-dettagli" });
-    const disegna = (s) => {
-      dettagli.replaceChildren();
-      if (s.richiesto && !s.attivo) {
-        dettagli.append(h("p", { class: "imp-nota" }, "Attivato. Chiudi e riapri Jack: qui compariranno indirizzo e codice QR. La prima volta Windows chiede se consentire Jack sulla rete: scegli «Reti private»."));
-      } else if (s.richiesto && s.attivo) {
-        dettagli.append(h("p", { class: "imp-nota" }, s.url
-          ? `Sul telefono (stessa Wi-Fi) apri ${s.url} oppure inquadra il codice. Dal telefono Jack non può toccare questo computer.`
-          : "Attivo, ma non trovo l'indirizzo del computer sulla rete: controlla il Wi-Fi."));
-        if (s.qr) dettagli.append(h("div", { class: "imp-qr", html: s.qr }));
-      } else if (!s.richiesto && s.attivo) {
-        dettagli.append(h("p", { class: "imp-nota" }, "Spento: dal prossimo riavvio Jack non sarà più visibile in rete."));
-      }
-    };
-    disegna(stato);
-    return ui.gruppo("Jack sul telefono",
-      ui.interruttore("Usa Jack dal telefono", "Dal telefono collegato alla stessa Wi-Fi di casa, con lo stesso nome utente e password.", stato.richiesto, async (v) => {
-        const r = await chiama("/api/telefono/imposta", { json: { attivo: v } });
-        if (!r.ok) { avviso(r.errore); return false; }
-        segnalaSalvato();
-        const nuovo = await leggi("/api/telefono/stato");
-        if (nuovo.ok && viva()) disegna(nuovo.dati);
-        return true;
-      }),
-      h("div", { class: "imp-riga imp-riga-colonna imp-solo-se-pieno" }, dettagli));
-  }
-
-  function gruppoSchermo(stato, viva) {
-    const dettagli = h("div", { class: "imp-dettagli" });
-    const disegna = (s) => {
-      dettagli.replaceChildren();
-      if (s.attivo && !s.telefono_attivo) {
-        dettagli.append(h("p", { class: "imp-nota" }, "Accendi anche «Usa Jack dal telefono» (e riapri Jack) per collegarti."));
-      } else if (s.attivo && s.qr) {
-        dettagli.append(h("p", { class: "imp-nota" }, "Sul telefono (stessa Wi-Fi) accedi a Jack e apri /schermo-remoto, oppure inquadra il codice:"), h("div", { class: "imp-qr", html: s.qr }));
-      }
-    };
-    disegna(stato);
-    return ui.gruppo("Schermo remoto",
-      ui.interruttore("Vedi e controlla questo PC dal telefono", "Schermo in diretta: tocchi per cliccare, scorrere e scrivere. Chi si collega può fare tutto ciò che vede: attivalo solo se ti serve.", stato.attivo, async (v) => {
-        const r = await chiama("/api/schermo/imposta", { json: { attivo: v } });
-        if (!r.ok) { avviso(r.errore); return false; }
-        segnalaSalvato();
-        const nuovo = await leggi("/api/schermo/stato");
-        if (nuovo.ok && viva()) disegna(nuovo.dati);
-        return true;
-      }),
-      h("div", { class: "imp-riga imp-riga-colonna imp-solo-se-pieno" }, dettagli));
-  }
-
-  // Da telefono (o da un altro computer): il PC collegato al tuo account.
-  // I computer dell'account, ognuno con un nome da usare parlando con Jack.
-  function gruppoComputer(iniziali) {
-    const corpo = h("div");
-    const disegna = (elenco) => {
-      corpo.replaceChildren(...elenco.map((c) => {
-        const indirizzo = "/api/pc/computer/" + encodeURIComponent(c.host);
-        const campo = ui.campo({ valore: c.nome, max: 30, salva: async (nome) => {
-          const r = await chiama(indirizzo, { method: "PATCH", json: { nome } });
-          if (!r.ok) { avviso(r.errore); return false; }
-          segnalaSalvato();
-          return true;
-        } });
-        campo.input.setAttribute("aria-label", "Nome del computer " + c.host);
-        return h("div", { class: "imp-riga imp-computer" },
-          h("span", { class: "imp-pallino" + (c.acceso ? " acceso" : "") }),
-          h("div", { class: "imp-riga-testo" }, campo,
-            h("span", { class: "imp-riga-descr" }, `${c.host} · ${c.acceso ? "acceso" : "spento"}`)),
-          c.acceso ? null : ui.bottone("Togli", async () => {
-            const r = await chiama(indirizzo, { method: "DELETE" });
-            if (r.ok) disegna(r.dati.computer);
-          }, "testo"));
-      }));
-      // L'iPad si presenta come un Mac: lo distingue il tocco.
-      const mac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
-      if (/Windows/.test(navigator.userAgent)) {
-        corpo.append(ui.riga("Collega questo computer",
-          "Scarica il file e aprilo: fa tutto da solo, una volta sola. Non darlo a nessuno.",
-          h("a", { class: "imp-btn imp-btn-primario", href: "/api/pc/installa?sistema=windows" }, "Scarica")));
-      } else if (mac) {
-        corpo.append(ui.riga("Collega questo Mac",
-          "Scarica, apri lo zip, poi clic destro su «Collega-questo-Mac» → Apri. Se il Mac lo blocca: Impostazioni di Sistema → Privacy e sicurezza → Apri comunque. Non darlo a nessuno.",
-          h("a", { class: "imp-btn imp-btn-primario", href: "/api/pc/installa?sistema=mac" }, "Scarica")));
-      } else if (!elenco.length) {
-        corpo.append(ui.riga("Nessun computer collegato",
-          "Il collegamento si fa dal computer: apri Jack su quel Mac o PC, poi Impostazioni → Dispositivi → Scarica."));
-      }
-    };
-    disegna(iniziali);
-    return ui.gruppo("I tuoi computer",
-      { nota: "Il nome serve per dire a Jack dove agire: «alza il volume su PC2», «chiudi Chrome su tutti i PC»." }, corpo);
-  }
-
-  function gruppoPcRemoto(remoto) {
-    const d = preferenze.dati;
-    const nota = h("p", { class: "imp-nota" }, NOTE_CONFERMA[d.pc_conferma] || "");
-    return ui.gruppo("Permessi sui tuoi computer",
-      { nota: "Valgono per tutti i computer. Per scollegarne uno: Jack Code → pannello PC, oppure dall'app su quel computer." },
-      h("div", { class: "imp-riga imp-riga-colonna" },
-        ui.testo("Quando chiedere conferma"),
-        ui.segmenti([["sempre", "Chiedi sempre"], ["rischiose", "Automatico"], ["mai", "Libero"]], d.pc_conferma, async (v) => {
-          const ok = await preferenze.salva({ pc_conferma: v });
-          if (ok) nota.textContent = NOTE_CONFERMA[v] || "";
-          return ok;
-        }, "Quando chiedere conferma"),
-        nota),
-      ui.interruttore("Tutto il computer",
-        "Jack lavora in tutto il computer. Restano esclusi Windows, Programmi, AppData e la sua cartella. Password e chiavi le usa senza leggerle.",
-        !(d.cartelle_pc || []).length || d.cartelle_pc[0] === "*", async (v) => {
-          const c = v ? null : (await leggi("/api/pc/stato")).dati;
-          return preferenze.salva({ cartelle_pc: v ? [] : (c && c.cartelle_solite) || [] });
-        }));
-  }
-
-  function gruppoPc(statoIniziale, viva) {
-    let stato = statoIniziale;
-    const d = preferenze.dati;
-    const opzioni = h("div", { hidden: !d.controllo_pc });
-    const notaConferma = h("p", { class: "imp-nota" }, NOTE_CONFERMA[d.pc_conferma] || "");
-    const cartelle = h("div");
-
-    const salvaCartelle = async (elenco) => {
-      const r = await chiama("/api/preferenze", { method: "PATCH", json: { cartelle_pc: elenco } });
-      if (!r.ok) return r.errore;
-      preferenze.dati = r.dati.preferenze;
-      segnalaSalvato();
-      const nuovo = await leggi("/api/pc/stato");
-      if (nuovo.ok) stato = nuovo.dati;
-      if (viva()) disegnaCartelle();
-      return null;
-    };
-    const disegnaCartelle = () => cartelle.replaceChildren(
-      h("p", { class: "imp-nota" }, stato.cartelle_predefinite
-        ? "Per ora tutto il computer."
-        : "Jack legge e modifica file solo qui dentro."),
-      ui.pillole(stato.cartelle || [], async (c) => { const err = await salvaCartelle(stato.cartelle.filter((x) => x !== c)); if (err) avviso(err); }, "Nessuna cartella."));
-    disegnaCartelle();
-
-    const btnScegli = ui.bottone("Scegli…", async () => {
-      const r = await chiama("/api/pc/scegli-cartella", { method: "POST" });
-      if (!r.ok) { avviso(r.errore); return; }
-      if (r.dati.percorso) { const err = await salvaCartelle([...(stato.cartelle || []), r.dati.percorso]); if (err) avviso(err); }
-    });
-
-    const sceltaCartelle = h("div", { class: "imp-riga imp-riga-colonna" },
-      ui.testo("Cartelle in cui può lavorare"),
-      ui.aggiungi({ segnaposto: "Percorso, es. C:\\Users\\…\\Documenti\\Scuola", aggiungi: (v) => salvaCartelle([...(stato.cartelle || []).filter(() => (preferenze.dati.cartelle_pc || [])[0] !== "*"), v]), extra: btnScegli }),
-      cartelle);
-    sceltaCartelle.hidden = !(d.cartelle_pc || []).length || d.cartelle_pc[0] === "*";
-
-    opzioni.append(
-      h("div", { class: "imp-riga imp-riga-colonna" },
-        ui.testo("Quando chiedere conferma"),
-        ui.segmenti([["sempre", "Chiedi sempre"], ["rischiose", "Automatico"], ["mai", "Libero"]], d.pc_conferma, async (v) => {
-          const ok = await preferenze.salva({ pc_conferma: v });
-          if (ok) notaConferma.textContent = NOTE_CONFERMA[v] || "";
-          return ok;
-        }, "Quando chiedere conferma"),
-        notaConferma),
-      ui.interruttore("Tutto il computer",
-        "Jack lavora in tutto il computer. Restano esclusi Windows, Programmi, AppData e la sua cartella. Password e chiavi le usa senza leggerle.",
-        !(d.cartelle_pc || []).length || d.cartelle_pc[0] === "*", async (v) => {
-          const err = await salvaCartelle(v ? [] : stato.cartelle_solite || []);
-          if (err) { avviso(err); return false; }
-          sceltaCartelle.hidden = v;
-          return true;
-        }),
-      sceltaCartelle,
-      stato.proprietario && ui.interruttore("Può modificare anche il proprio codice",
-        "Rischioso: Jack potrà cambiare i file di Jack stesso senza che qualcuno li controlli prima. Restano protetti .git, .env e le credenziali; ogni file modificato ha una copia di sicurezza.",
-        d.jack_modifica_se_stesso, pref("jack_modifica_se_stesso")),
-      h("div", { class: "imp-riga imp-riga-colonna" },
-        ui.testo("Browser e account trovati", (stato.browser || []).length ? null : "Nessun browser noto: userò quello predefinito."),
-        (stato.browser || []).map((b) => h("p", { class: "imp-nota" }, b.nome + (b.profili.length ? ": " + b.profili.map((p) => p.nome + (p.email ? ` (${p.email})` : "")).join(", ") : ""))))
-    );
-
-    return ui.gruppo("Controllo del computer", { nota: "I file modificati vengono prima copiati in dati_locali/backup_pc: puoi sempre tornare indietro." },
-      ui.interruttore("Lascia che Jack usi questo computer", "Vedere lo schermo e usare mouse e tastiera, aprire siti e programmi, eseguire comandi nel terminale, leggere e modificare file e documenti Word/Excel/PDF. Mai chiavi o password. Per fermare mouse e tastiera all'istante: sposta il mouse nell'angolo in alto a sinistra.", d.controllo_pc, async (v) => {
-        const ok = await preferenze.salva({ controllo_pc: v });
-        if (ok) opzioni.hidden = !v;
-        return ok;
-      }),
-      opzioni);
   }
 
   // ================================================================ FINESTRA
@@ -1390,7 +1174,7 @@
     { id: "notifiche", titolo: "Notifiche", descr: "Risposte e promemoria", disegna: sezioneNotifiche },
     { id: "privacy", titolo: "I miei dati", descr: "Cosa ricorda Jack, scaricare, cancellare", disegna: sezionePrivacy },
     { id: "benessere", titolo: "Benessere", descr: "Ore di utilizzo e pause", disegna: sezioneBenessere },
-    { id: "dispositivi", titolo: "Dispositivi", descr: "Dove sei collegato, app e PC", disegna: sezioneDispositivi },
+    { id: "dispositivi", titolo: "Dispositivi", descr: "Dove sei collegato e app", disegna: sezioneDispositivi },
   ];
 
   const radice = $("imp");

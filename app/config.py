@@ -8,38 +8,10 @@ load_dotenv()
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "")
 
-ADMIN1_USERNAME = os.environ.get("ADMIN1_USERNAME", "")
-ADMIN1_PASSWORD_HASH = os.environ.get("ADMIN1_PASSWORD_HASH", "")
-ADMIN2_USERNAME = os.environ.get("ADMIN2_USERNAME", "")
-ADMIN2_PASSWORD_HASH = os.environ.get("ADMIN2_PASSWORD_HASH", "")
-
-
-def _hash_da_password(password: str) -> str:
-    import bcrypt
-
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-
-# Comodo per pubblicare Jack senza poter generare un hash (per esempio dal telefono):
-# ADMINn_PASSWORD e' una password PROVVISORIA in chiaro, che Jack trasforma in hash da solo.
-# Al primo accesso viene comunque chiesto di sceglierne una nuova. Se c'e' gia' l'hash vince quello.
-if not ADMIN1_PASSWORD_HASH and os.environ.get("ADMIN1_PASSWORD"):
-    ADMIN1_PASSWORD_HASH = _hash_da_password(os.environ["ADMIN1_PASSWORD"])
-if not ADMIN2_PASSWORD_HASH and os.environ.get("ADMIN2_PASSWORD"):
-    ADMIN2_PASSWORD_HASH = _hash_da_password(os.environ["ADMIN2_PASSWORD"])
-
-
-def e_proprietario(username: str) -> bool:
-    """Vero solo per il primo account sviluppatore (ADMIN1, il proprietario del progetto).
-    Usato per limitare le capacita' piu' delicate (es. Jack che modifica il proprio
-    codice) al solo proprietario: un secondo account sviluppatore (ADMIN2) resta
-    sviluppatore a tutti gli effetti ma NON puo' attivarle, nemmeno sapendo come fare."""
-    return bool(ADMIN1_USERNAME) and username == ADMIN1_USERNAME
-
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 # Facoltativa e A PAGAMENTO: il «cervello forte» (Claude) per domande difficili, lavori in sottofondo e
-# Jack Code (vedi provider_claude.py). Senza, Jack usa solo i modelli gratuiti. Tetto: CLAUDE_TETTO_MESE.
+# lavori lunghi (vedi provider_claude.py). Senza, Jack usa solo i modelli gratuiti. Tetto: CLAUDE_TETTO_MESE.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Altri servizi AI gratuiti (senza carta di credito), usati come riserva quando OpenRouter
 # esaurisce il limite giornaliero gratuito, e per il "consiglio di modelli" (vedi ai_router.py).
@@ -57,10 +29,6 @@ SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 # scripts/configura.py. Ignorato se Supabase è configurato.
 DATI_LOCALI = os.environ.get("DATI_LOCALI", "").strip().lower() in ("1", "true", "si", "sì", "yes")
 DATI_LOCALI_DIR = os.environ.get("DATI_LOCALI_DIR", "dati_locali")
-# Jack online (quello del telefono): l'app sul PC ci collega il computer da sola quando entri.
-# Quando il server sara' il mini PC di casa basta cambiare questo indirizzo.
-SERVER_ONLINE = (os.environ.get("JACK_SERVER_ONLINE") or "https://jack-ai-koka.onrender.com").rstrip("/")
-
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 

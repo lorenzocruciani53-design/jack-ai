@@ -269,7 +269,6 @@ async def _esegui(lav: dict) -> None:
     # questo, il piano e la sintesi del lavoro comparirebbero «in diretta» in quella chat.
     ai_router._EVENTI.set(None)
     ai_router._SOLO_VELOCE.set(False)
-    ai_router._AZIONE_PC.set(False)
     inizio = time.monotonic()
     try:
         await asyncio.wait_for(_lavora(lav), DURATA_MASSIMA)

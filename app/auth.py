@@ -24,20 +24,6 @@ def _serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(config.SECRET_KEY, salt="jack-auth")
 
 
-def is_sviluppatore(username: str) -> bool:
-    utente = users.ottieni_utente(username)
-    return bool(utente and users.e_sviluppatore(utente))
-
-
-def verifica_password_sviluppatore(username: str, password: str) -> bool:
-    """Usata per il passaggio di riconferma prima di un'azione sensibile (gestione
-    account): richiede che lo username sia uno dei 2 sviluppatori."""
-    utente = users.ottieni_utente(username)
-    if not utente or not users.e_sviluppatore(utente):
-        return False
-    return users.verifica_password(username, password)
-
-
 # --- Protezione dai tentativi ripetuti (indovinare la password) ---
 # In memoria: basta, perche' un riavvio azzera anche chi sta provando. Si blocca per
 # coppia (indirizzo, utente) dopo 5 errori e per singolo indirizzo dopo 15, per 15 minuti.
@@ -79,27 +65,21 @@ def azzera_fallimenti(indirizzo: str, username: str) -> None:
     _FALLITI.pop((indirizzo, username.lower()), None)
 
 
-def verifica_login(username: str, password: str) -> str:
-    """Verifica le credenziali contro il database (sia sviluppatori che utenti: vedi
-    users.semina_sviluppatore per come i 2 sviluppatori ci arrivano). Ritorna il ruolo
-    ('sviluppatore' o 'utente') se sono corrette, altrimenti solleva LoginError con un
-    messaggio da mostrare."""
+def verifica_login(username: str, password: str) -> None:
+    """Controlla le credenziali contro il database. Se sono sbagliate (o l'account e'
+    stato bloccato dal database) solleva LoginError con un messaggio da mostrare."""
     utente = users.ottieni_utente(username)
     if not utente:
         raise LoginError("Credenziali non valide.")
     if users.e_bloccato(utente):
-        if utente.get("bloccato_fino"):
-            fino = str(utente["bloccato_fino"]).replace("T", " ")[:16]
-            raise LoginError(f"Account bloccato fino al {fino}.")
-        raise LoginError("Account bloccato.")
-    if not utente.get("password_hash") or not users.verifica_password(username, password):
+        raise LoginError("Account sospeso. Scrivi all'assistenza per sapere perché.")
+    if not users.verifica_password(username, password):
         raise LoginError("Credenziali non valide.")
-    return utente["ruolo"]
 
 
-def create_session_token(username: str, ruolo: str, sid: str | None = None) -> str:
+def create_session_token(username: str, sid: str | None = None) -> str:
     # "s" distingue un dispositivo dall'altro, per poterlo scollegare.
-    return _serializer().dumps({"u": username, "r": ruolo, "s": sid or dispositivi.nuovo_id()})
+    return _serializer().dumps({"u": username, "s": sid or dispositivi.nuovo_id()})
 
 
 def read_session(token: str) -> dict | None:
@@ -122,11 +102,6 @@ def get_session(request: Request) -> dict | None:
 def get_current_user(request: Request) -> str | None:
     sessione = get_session(request)
     return sessione.get("u") if sessione else None
-
-
-def get_current_role(request: Request) -> str | None:
-    sessione = get_session(request)
-    return sessione.get("r") if sessione else None
 
 
 # --- Sblocco con PIN delle chat/progetti protetti -------------------------------
