@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, whatsapp, voce_veloce, cornice
-from . import lavori, ricerca_profonda
+from . import lavori, ragionamento, ricerca_profonda
 from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -105,8 +105,7 @@ def _categoria_richiesta(messaggio: str) -> str:
     sia per gli altri servizi): non solo "codice o no", ma l'etichetta di capacità vera e
     propria (vedi provider_ai.capacita_modello), cosi' la stessa logica guida la scelta
     ovunque nel router invece di avere criteri diversi in punti diversi."""
-    testo = messaggio.lower()
-    if "```" in messaggio or any(p in testo for p in PAROLE_CODICE):
+    if ragionamento.valuta(messaggio).categoria == ragionamento.CODICE:
         return provider_ai.CAPACITA_CODICE
     return provider_ai.CAPACITA_GENERICO
 
@@ -735,6 +734,11 @@ In chat, sempre:
   minuti, fino a 3 insieme, dividendoli in parti fatte in parallelo, con ricerche vere e un controllo finale; il
   risultato arriva nella chat da cui sono partiti, con una notifica. Intanto l'utente ti puo' scrivere d'altro.
   Li vede in alto con il tasto dei lavori, dove puo' seguirli e fermarli. Se il server si riavvia, ripartono da soli.
+- ragionare con metodo: sulle domande difficili (analisi, decisioni, conti, piu' richieste insieme) l'app te lo
+  segnala e tu verifichi con gli strumenti invece di andare a memoria; un secondo modello rilegge la risposta prima
+  che arrivi all'utente e la corregge se trova errori. Nei lavori a piu' passi hai un «quaderno» con quello che hai
+  fatto e cosa e' fallito: se un passo non riesce cerchi un'altra strada (un tentativo identico gia' fallito non
+  viene rifatto) e dopo due problemi di fila passi a un modello piu' grande.
 - creare presentazioni PowerPoint vere da scaricare;
 - memoria di lungo periodo (quando senti qualcosa di importante chiedi se ricordarlo) e ricerca nelle chat passate;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi vedendo le parole
@@ -1775,12 +1779,13 @@ async def chat_completion(
             return {"reply": detto, "azione_in_sospeso": None}
         _SOLO_VELOCE.set(True)
 
-    if not pc_attivo and not modalita_code and not vocale and not _IN_LAVORO.get() and _serve_probabilmente_consiglio(user_message):
-        messages_consiglio = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
-        data = await consiglio_di_modelli(messages_consiglio, categoria=_categoria_richiesta(user_message))
-        msg = data["choices"][0]["message"]
-        content = msg.get("content") or "Non sono riuscito a elaborare una risposta: puoi riprovare?"
-        return {"reply": content, "azione_in_sospeso": None}
+    # Le domande difficili non vanno piu' al «consiglio di modelli» senza strumenti (ragionava a
+    # memoria proprio dove serve precisione): seguono il percorso normale CON gli strumenti, piu'
+    # il metodo di ragionamento e, alla fine, il secondo parere di un altro modello.
+    valutazione = ragionamento.valuta(user_message)
+    profonda = valutazione.profonda and not vocale
+    if profonda:
+        prompt_sistema += ragionamento.METODO_PROFONDO
 
     tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
     cartella_jack_sbloccata = (
@@ -1821,6 +1826,7 @@ async def chat_completion(
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
         "conv_id": conv_id_corrente,
+        "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda,
         "conv_protetta": conv_protetta,
         "pc_remoto": pc_remoto,
         "vocale": vocale,
@@ -1831,7 +1837,8 @@ async def chat_completion(
             prefs.get("cartelle_pc"), includi_cartella_jack=cartella_jack_sbloccata
         ) if pc_attivo else [],
         "azioni_pc": [], "coda": [], "giri": 0,
-        "max_giri": MAX_GIRI_AUTOMODIFICA if (cartella_jack_sbloccata or modalita_code) else (MAX_GIRI_PC if pc_attivo else (MAX_GIRI_LAVORO if _IN_LAVORO.get() else MAX_GIRI_RICERCA)),
+        "max_giri": MAX_GIRI_AUTOMODIFICA if (cartella_jack_sbloccata or modalita_code) else (MAX_GIRI_PC if pc_attivo else (MAX_GIRI_LAVORO if _IN_LAVORO.get() else
+              (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
 
     try:
@@ -1867,6 +1874,10 @@ MAX_GIRI_PC = 80
 MAX_GIRI_RICERCA = 5
 # Una parte di un lavoro in sottofondo: nessuno aspetta, puo' cercare e leggere molte fonti.
 MAX_GIRI_LAVORO = 25
+# Una domanda difficile: spazio per verificare con piu' ricerche/calcoli e per rimediare a un errore.
+MAX_GIRI_PROFONDO = 10
+# Dopo due passi falliti di fila si passa a un modello piu' grande (piu' lento, ma ragiona meglio).
+MODELLO_FORTE = MODELLI_ALTERNATIVI[0]
 _STRUMENTI_LAVORI = ("avvia_lavoro_in_sottofondo", "lavori_in_sottofondo", "ferma_lavoro_in_sottofondo")
 # Implementare una funzionalità intera (esplorare più file, leggerli, scrivere, verificare)
 # richiede più passaggi di una normale sessione di controllo del PC.
@@ -2064,6 +2075,72 @@ def chiede_di_creare_codice(messaggio: str) -> bool:
     return bool(_RE_CREA_CODICE.search(messaggio or ""))
 
 
+def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
+    """Prima di ogni nuovo passo: il riassunto del lavoro (al posto di quello vecchio) e, se
+    qualcosa e' andato storto, come ragionarci. Dopo due fallimenti di fila, un modello piu' forte."""
+    quaderno = stato.get("quaderno")
+    if not quaderno or stato.get("vocale"):
+        return
+    messages = stato["messages"]
+    vecchia = stato.pop("nota_quaderno", None)
+    if vecchia is not None:
+        for i in range(len(messages) - 1, -1, -1):
+            if messages[i] is vecchia:
+                del messages[i]
+                break
+    if not problemi and not quaderno.serve_promemoria():
+        return
+    testo = quaderno.riassunto()
+    if problemi:
+        testo = ragionamento.GUIDA_PROBLEMA.format(cosa="; ".join(problemi[-3:])) + "\n\n" + testo
+        _passo(stato, "Qualcosa non è andato: cerco un'altra strada")
+    nota = {"role": "user", "content": testo}
+    messages.append(nota)
+    stato["nota_quaderno"] = nota
+    if (quaderno.errori_di_fila >= 2 and not quaderno.rinforzato and stato["model"] != MODELLO_VISIONE
+            and not stato.get("pc_attivo")):
+        quaderno.rinforzato = True
+        stato["model"] = MODELLO_FORTE
+        _passo(stato, "Il problema è ostico: passo a un modello più forte")
+
+
+async def _testo_senza_diretta(messages: list[dict]) -> str:
+    """Una chiamata «di servizio» (es. il revisore): il suo testo non deve comparire in chat.
+    Prima un modello diverso da quello che ha scritto la bozza (Groq, veloce), cosi' e' un
+    secondo parere vero; se non c'e', il modello di sempre."""
+    segno = _EVENTI.set(None)
+    try:
+        groq = next((p for p in _servizi_di_riserva() if p.id == "groq"), None)
+        scelto = "openai/gpt-oss-120b"
+        if groq and _RIPOSA.get(("groq", scelto), 0) < time.monotonic():
+            try:
+                return provider_ai.testo_risposta(await provider_ai.chiama(groq, messages, scelto, None, timeout=25))
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 429:
+                    _RIPOSA[("groq", scelto)] = time.monotonic() + RIPOSO_MODELLO
+            except Exception:  # noqa: BLE001 - si ripiega sul modello di sempre
+                pass
+        return provider_ai.testo_risposta(await _chiama_con_riserve(messages, MODELLO_GENERICO, None))
+    finally:
+        _EVENTI.reset(segno)
+
+
+async def _secondo_parere(stato: dict, content: str) -> str:
+    if (not stato.get("profonda") or stato.get("vocale") or _IN_LAVORO.get() or stato.get("pc_attivo")
+            or stato.get("azione_in_sospeso") or not content):
+        return content
+    _passo(stato, "Ricontrollo la risposta")
+    dati = "\n---\n".join((m.get("content") or "")[:1500] for m in stato["messages"]
+                           if m.get("role") == "tool")[-6000:]
+    corretta = await ragionamento.secondo_parere(stato["user_message"], content, dati, _testo_senza_diretta)
+    if not corretta:
+        return content
+    _passo(stato, "Ho corretto un errore prima di risponderti")
+    _evento("reset")
+    _evento("testo", corretta)
+    return corretta
+
+
 async def _prosegui(stato: dict) -> dict:
     """Esegue le chiamate in coda e richiama il modello piu' volte finche' serve (cerca ->
     leggi una pagina -> magari cerca ancora -> rispondi; oppure, sul PC, cerca file -> leggi
@@ -2073,12 +2150,32 @@ async def _prosegui(stato: dict) -> dict:
     while True:
         if stato.get("pc_attivo") and cornice.fermato():
             return _chiudi(stato, "Mi hai fermato, quindi non faccio altro. Dimmi tu quando riprendere.")
+        problemi: list[str] = []
         while stato["coda"]:
             call = stato["coda"][0]
+            quaderno = stato.get("quaderno")
+            argomenti = _json_argomenti(call)
+            nome = call["function"]["name"]
+            if quaderno and quaderno.gia_fallito(nome, argomenti):
+                # Lo stesso identico tentativo gia' fallito: non si rifa', si chiede un'altra strada.
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": ragionamento.NON_RIPETERE})
+                quaderno.errori_di_fila += 1
+                problemi.append(f"stava per ripetere {nome} identico a un tentativo gia' fallito")
+                stato["coda"].pop(0)
+                continue
+            gia = len(messages)
             pausa = await _esegui_chiamata(stato, call)
             if pausa:
                 return {"pausa_pc": pausa, "stato": stato, "azioni_pc": list(stato["azioni_pc"])}
             stato["coda"].pop(0)
+            if quaderno:
+                esito = next((m.get("content") or "" for m in messages[gia:]
+                              if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
+                extra = _errore_del_comando(esito) if nome in ("pc_esegui_comando", "pc_esegui_codice") else ""
+                motivo = quaderno.registra(nome, argomenti, esito, extra)
+                if motivo:
+                    problemi.append(f"{nome} non e' riuscito: {motivo}")
+        _aggiorna_quaderno(stato, problemi)
         stato["giri"] += 1
         ultimo = stato["giri"] >= stato["max_giri"]
         usa_tools = not ultimo
@@ -2455,6 +2552,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
             # Anche il secondo tentativo non ha prodotto nulla: meglio una
             # risposta chiara all'utente che un errore tecnico.
             content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
+    else:
+        content = await _secondo_parere(stato, content)
     return _chiudi(stato, content)
 
 
