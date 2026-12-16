@@ -1330,9 +1330,8 @@
   setInterval(() => { if (!document.hidden) window.contaPausaSecondi(30); }, 30000);
 
   // ================================================================ Privacy e sicurezza
-  let promptInstalla = null;
-  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalla = e; });
-  window.addEventListener("appinstalled", () => (promptInstalla = null));
+  // Il browser non mostra il suo banner «Installa»: si installa dalla pagina /scarica (menu dell'account).
+  window.addEventListener("beforeinstallprompt", (e) => e.preventDefault());
 
   function sezionePrivacy(el, viva) {
     const btnPin = ui.bottone(statoPin.impostato ? "Cambia" : "Imposta", async () => {
@@ -1460,23 +1459,6 @@
         avviso(`Chat eliminate: ${esito.eliminate}.` + (esito.saltate ? ` ${esito.saltate} protette dal PIN non sono state toccate.` : ""));
       }, "pericolo")),
     ], "Non vendiamo i tuoi dati e non li usiamo per la pubblicità.");
-  }
-
-  function gruppoApp() {
-    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-    const locale = ["127.0.0.1", "localhost"].includes(location.hostname);
-    const descr = locale ? "Su questo computer Jack si apre dall'icona sul desktop."
-      : standalone ? "Stai già usando Jack come app."
-        : promptInstalla ? "Avrai l'icona e una finestra tutta sua."
-          : /iPhone|iPad/.test(navigator.userAgent) ? "In Safari: Condividi › «Aggiungi alla schermata Home»."
-            : "Dal menu del browser scegli «Installa app».";
-    const btn = promptInstalla && !standalone && !locale ? ui.bottone("Installa", async (b) => {
-      promptInstalla.prompt();
-      await promptInstalla.userChoice;
-      promptInstalla = null;
-      b.remove();
-    }, "primario") : null;
-    return ui.gruppo("App", [ui.riga("Installa Jack", descr, btn)]);
   }
 
   // Battito: conta il tempo solo se Jack e' in primo piano e lo stai usando davvero.

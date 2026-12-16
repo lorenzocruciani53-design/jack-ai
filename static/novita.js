@@ -14,6 +14,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "scarica-app", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Jack come app", testo: "Dal menu del tuo account, «Scarica l'app»: per Windows c'è un programma vero, per Android l'app da installare, e per iPhone, iPad e Mac i passi per averlo come app. La pagina capisce da sola che dispositivo usi." },
+    { id: "azioni-messaggi", dove: "#messaggi",
+      titolo: "Messaggi più puliti", testo: "Sotto ogni messaggio ora ci sono solo icone, con il nome che compare passandoci sopra: Copia diventa una spunta verde quando hai copiato. Anche le risposte di Jack hanno l'ora." },
     { id: "voce-rinnovata", dove: "#btn-voce",
       titolo: "La voce, rifatta", testo: "Parla in qualsiasi lingua: Jack la capisce da solo e ti risponde con un ritmo naturale. Le voci hanno nomi chiari («Italiana femminile», «Italiana maschile», «Internazionale…»), mentre parli vedi le tue parole e poi la frase che Jack sta dicendo. In Impostazioni > Voce «Interrompimi parlando» e «Ehi Jack» ora funzionano anche nell'app del PC." },
     { id: "memoria-automatica", dove: '[data-sezione="memoria"]', apri: apriSezione("memoria"), chiudi: chiudiImpostazioni,

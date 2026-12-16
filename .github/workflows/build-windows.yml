@@ -1,0 +1,44 @@
+name: Build app Windows Jack
+
+# Jack.exe: una finestra tutta sua che apre Jack (desktop/jack_windows.py), in un solo file.
+# Gratis: per un repository pubblico le GitHub Actions non costano niente.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "static/icons/jack.ico"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installa pywebview e PyInstaller
+        run: python -m pip install --quiet pywebview pyinstaller
+
+      - name: Compila Jack.exe
+        working-directory: desktop
+        run: >
+          python -m PyInstaller --noconfirm --onefile --windowed --name Jack
+          --icon ../static/icons/jack.ico --add-data "../static/icons/jack.ico;."
+          --distpath ../dist jack_windows.py
+
+      - name: Pubblica Jack.exe come release scaricabile
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jack-windows
+          name: Jack per Windows
+          body: Apri Jack.exe e Jack si apre nella sua finestra. Se Windows avvisa «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque».
+          make_latest: false
+          files: dist/Jack.exe

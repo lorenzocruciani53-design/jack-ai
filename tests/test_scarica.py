@@ -1,0 +1,30 @@
+"""Pagina «Scarica l'app»: pubblica, con i link alle app compilate da GitHub."""
+import pathlib as _pl
+RADICE = _pl.Path(__file__).resolve().parent.parent
+import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="")
+import sys
+sys.path.insert(0, str(RADICE))
+os.environ.setdefault("SECRET_KEY", "t")
+from fastapi.testclient import TestClient
+from app import main
+
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
+
+c = TestClient(main.app)
+r = c.get("/scarica")
+chk("pagina pubblica, senza accesso", r.status_code == 200 and "Jack, come app" in r.text, r.status_code)
+for sistema in ("windows", "mac", "android", "ios", "linux"):
+    chk(f"spiega {sistema}", f"{sistema}: {{" in r.text)
+r = c.get("/scarica/windows", follow_redirects=False)
+chk("windows -> Jack.exe", r.status_code == 302 and r.headers["location"].endswith("/jack-windows/Jack.exe"), r.headers.get("location"))
+r = c.get("/scarica/android", follow_redirects=False)
+chk("android -> APK", r.status_code == 302 and r.headers["location"].endswith("/jack-android/app-debug.apk"))
+r = c.get("/scarica/altro", follow_redirects=False)
+chk("sistema sconosciuto -> pagina", r.status_code == 302 and r.headers["location"] == "/scarica")
+chk("link nella pagina di accesso", 'href="/scarica"' in (RADICE / "static" / "login.html").read_text(encoding="utf-8"))
+flusso = (RADICE / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
+chk("GitHub compila Jack.exe", "jack_windows.py" in flusso and "tag_name: jack-windows" in flusso)
+print("TUTTO OK" if ok else "CI SONO ERRORI")
+sys.exit(0 if ok else 1)

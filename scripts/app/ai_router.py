@@ -660,6 +660,17 @@ italiana passa da sola a quella internazionale. Nella conversazione a voce si ve
 frase che Jack sta dicendo. In Impostazioni > Voce: «Interrompimi parlando» (meglio con le cuffie) e «Ehi Jack»
 (solo sul computer, anche nell'app per il PC; chiede il permesso del microfono e dice se e' «In ascolto»).
 
+APP DA SCARICARE (16/12): pagina pubblica /scarica (menu dell'account > «Scarica l'app», o in fondo alla pagina
+di accesso). Riconosce il dispositivo: Windows = programma Jack.exe (se Windows avvisa «PC protetto»: Ulteriori
+informazioni > Esegui comunque), Android = file APK (consentire «installa app sconosciute») oppure Chrome > menu >
+Installa app; iPhone/iPad = Safari > Condividi > Aggiungi alla schermata Home; Mac = Safari > File > Aggiungi al
+Dock, o installa da Chrome/Edge; Linux/Chromebook = installa da Chrome/Edge. Nell'App Store, nel Play Store e
+per Mac come programma da scaricare arriveranno piu' avanti.
+
+MESSAGGI (16/12): sotto i messaggi solo icone (Modifica, Copia, Reinvia; sotto le risposte Copia, Seleziona
+testo, Leggi ad alta voce, Rigenera) con il nome che compare passandoci sopra; «Copiato» con una spunta. Anche
+le risposte di Jack mostrano l'ora passandoci sopra.
+
 MENU (16/12): le chat sono raggruppate per giorno (Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per
 mese); sotto ci sono i Progetti (si aprono e chiudono toccando il titolo, col + per crearne uno) e in fondo le
 chat bloccate.

@@ -369,6 +369,27 @@ def pagina_termini():
     return _pagina_legale("termini")
 
 
+# Le app da scaricare le compila GitHub (vedi .github/workflows): qui solo un indirizzo stabile.
+_APP_SCARICABILI = {
+    "windows": "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-windows/Jack.exe",
+    "android": "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/app-debug.apk",
+}
+
+
+@app.get("/scarica", response_class=HTMLResponse)
+def pagina_scarica():
+    """Pagina pubblica «Scarica l'app»: riconosce il dispositivo e spiega come avere Jack come app."""
+    return HTMLResponse((STATIC / "scarica.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+
+
+@app.get("/scarica/{sistema}")
+def scarica_app(sistema: str):
+    indirizzo = _APP_SCARICABILI.get(sistema)
+    if not indirizzo:
+        return RedirectResponse("/scarica", status_code=302)
+    return RedirectResponse(indirizzo, status_code=302)
+
+
 async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:
     """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte."""
     token = await asyncio.to_thread(users.nuova_conferma, username, email if cambio else None)

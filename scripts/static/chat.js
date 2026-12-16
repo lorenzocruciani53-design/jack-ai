@@ -1480,10 +1480,39 @@ function creaPulsanteAzione(etichetta, titolo, onClick) {
   } else {
     b.textContent = etichetta;
   }
-  b.title = titolo;
+  b.dataset.tip = titolo;
   b.setAttribute("aria-label", titolo);
   b.addEventListener("click", onClick);
   return b;
+}
+
+// «Copiato»: l'icona diventa una spunta e l'etichetta lo dice, poi torna com'era.
+function segnaCopiato(b, iconaPrima = IC.copia, etichettaPrima = "Copia") {
+  clearTimeout(b._copiato);
+  const etichetta = b.querySelector(":scope > span");
+  b.querySelector("svg")?.remove();
+  b.insertAdjacentHTML("afterbegin", IC.controlla);
+  b.classList.add("fatto");
+  b.dataset.tip = "Copiato";
+  if (etichetta) etichetta.textContent = "Copiato";
+  b._copiato = setTimeout(() => {
+    b.querySelector("svg")?.remove();
+    b.insertAdjacentHTML("afterbegin", iconaPrima);
+    b.classList.remove("fatto");
+    b.dataset.tip = etichettaPrima;
+    if (etichetta) etichetta.textContent = etichettaPrima;
+  }, 1600);
+}
+
+// L'ora di un messaggio, con la data completa nell'etichetta che compare passandoci sopra.
+function creaOra(d, classe) {
+  const t = document.createElement("time");
+  t.className = classe;
+  if (!d || Number.isNaN(d.getTime())) return t;
+  t.textContent = oraMessaggio(d);
+  t.dateTime = d.toISOString();
+  t.dataset.tip = d.toLocaleString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return t;
 }
 
 // Nota che il server aggiunge al testo salvato quando l'utente ha premuto Stop a metà
@@ -1565,12 +1594,7 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
     azioni.className = "azioni-risposta";
     const copia = creaPulsanteAzione(IC.copia, "Copia", async () => {
       await window.copiaNegliAppunti(testoMostrato);
-      copia.innerHTML = IC.controlla;
-      copia.title = "Copiato";
-      setTimeout(() => {
-        copia.innerHTML = IC.copia;
-        copia.title = "Copia";
-      }, 1500);
+      segnaCopiato(copia);
     });
     copia.classList.add("btn-copia-risposta");
     azioni.appendChild(copia);
@@ -1585,6 +1609,7 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
       riprendi.addEventListener("click", () => riprendiRisposta());
       azioni.appendChild(riprendi);
     }
+    azioni.appendChild(creaOra(quando ? new Date(quando) : new Date(), "ora-risposta"));
     div.appendChild(azioni);
   }
   if (ruolo === "assistant" && fonti && fonti.length) div.appendChild(creaBloccoFonti(fonti));
@@ -1738,29 +1763,20 @@ function oraMessaggio(d) {
 function creaBarraMessaggio(riga) {
   const barra = document.createElement("div");
   barra.className = "msg-barra";
-  const quando = document.createElement("time");
-  if (!Number.isNaN(riga._quando.getTime())) {
-    quando.textContent = oraMessaggio(riga._quando);
-    quando.title = riga._quando.toLocaleString("it-IT", { dateStyle: "full", timeStyle: "short" });
-    quando.dateTime = riga._quando.toISOString();
-  }
-  barra.appendChild(quando);
-  const tasto = (testo, icona, azione) => {
+  barra.appendChild(creaOra(riga._quando, "ora-messaggio"));
+  const tasto = (testo, icona, azione, resta = false) => {
     const b = document.createElement("button");
     b.type = "button";
     b.innerHTML = icona;
-    const s = document.createElement("span");
-    s.textContent = testo;
-    b.appendChild(s);
-    b.addEventListener("click", (e) => { e.stopPropagation(); riga.classList.remove("mostra-azioni"); azione(b, s); });
+    b.dataset.tip = testo;
+    b.setAttribute("aria-label", testo);
+    b.addEventListener("click", (e) => { e.stopPropagation(); if (!resta) riga.classList.remove("mostra-azioni"); azione(b); });
     barra.appendChild(b);
   };
   const modificabile = riga.dataset.testo !== undefined && riga.dataset.indice !== undefined;
   if (modificabile) tasto("Modifica", IC.matita, () => { if (!inviandoOra) avviaModificaMessaggio(riga); });
-  tasto("Copia", IC.copia, (b, s) => window.copiaNegliAppunti(riga.dataset.testo ?? riga._testoCompleto).then(() => {
-    s.textContent = "Copiato";
-    setTimeout(() => { s.textContent = "Copia"; }, 1400);
-  }));
+  // Copia lascia la barra aperta per far vedere la spunta.
+  tasto("Copia", IC.copia, (b) => window.copiaNegliAppunti(riga.dataset.testo ?? riga._testoCompleto).then(() => segnaCopiato(b)), true);
   if (modificabile) tasto("Reinvia", IC.rigenera, () => { if (!inviandoOra) rimandaMessaggio(riga, riga.dataset.testo, riga._allegati || []); });
   return barra;
 }
@@ -2961,6 +2977,9 @@ btnUtente.addEventListener("click", (e) => {
   const r = btnUtente.getBoundingClientRect();
   const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
   if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
+  // Nell'app installata (o nella finestra del PC) non serve: ci sei gia'.
+  const giaApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor || ["127.0.0.1", "localhost"].includes(location.hostname);
+  if (!giaApp) voci.push({ testo: "Scarica l'app", icona: IC.scarica, azione: () => { location.href = "/scarica"; } });
   voci.push({ separatore: true });
   voci.push({ testo: "Esci", icona: IC.esci, azione: () => { window.svuotaCacheJack(); location.href = "/logout"; } });
   mostraMenu(r.left, r.top, voci);

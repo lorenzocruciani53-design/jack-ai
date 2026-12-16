@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Scarica l'app · Jack</title>
+<meta name="description" content="Jack come app sul telefono e sul computer: Windows, Mac, Android, iPhone e iPad.">
+<link rel="icon" href="/static/icons/jack-logo.webp">
+<link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<style>
+  :root { --bg: #ffffff; --testo: #1f1f1e; --muto: #6b6b69; --bordo: #e5e5e3; --accento: #2563eb; --accento-testo: #fff; --tenue: #f6f6f5; --carta: #ffffff; --ombra: 0 1px 2px rgba(0,0,0,.05), 0 10px 30px rgba(0,0,0,.07); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1b; --testo: #ececea; --muto: #a3a3a0; --bordo: #2e2e2e; --accento: #5b8def; --accento-testo: #fff; --tenue: #242424; --carta: #212121; --ombra: 0 1px 2px rgba(0,0,0,.3), 0 12px 34px rgba(0,0,0,.35); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--testo); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  .testa { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 20px; padding-top: calc(12px + env(safe-area-inset-top)); border-bottom: 1px solid var(--bordo); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .testa a.marchio { display: flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; font-weight: 650; }
+  .testa img { width: 26px; height: 26px; border-radius: 7px; }
+  .testa .apri { margin-left: auto; padding: 7px 14px; border-radius: 999px; background: var(--tenue); color: var(--testo); text-decoration: none; font-size: 14px; font-weight: 600; }
+  main { max-width: 760px; margin: 0 auto; padding: 44px 22px 80px; }
+
+  .eroe { text-align: center; margin-bottom: 34px; }
+  .eroe img { width: 96px; height: 96px; border-radius: 24px; box-shadow: var(--ombra); animation: entra .5s cubic-bezier(.2,.9,.3,1.1) both, galleggia 5s ease-in-out 1s infinite; }
+  .eroe h1 { margin: 22px 0 6px; font-size: clamp(28px, 6vw, 38px); line-height: 1.15; letter-spacing: -0.025em; animation: sale .5s ease-out .08s both; }
+  .eroe p { margin: 0 auto; max-width: 480px; color: var(--muto); animation: sale .5s ease-out .14s both; }
+  @keyframes entra { from { opacity: 0; transform: scale(.85); } }
+  @keyframes sale { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes galleggia { 50% { transform: translateY(-5px); } }
+
+  .scelte { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; animation: sale .5s ease-out .2s both; }
+  .scelte button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px solid var(--bordo); border-radius: 999px; background: none; color: var(--muto); font: inherit; font-size: 14px; cursor: pointer; transition: background .15s, color .15s, border-color .15s, transform .08s; }
+  .scelte button:hover { color: var(--testo); background: var(--tenue); }
+  .scelte button:active { transform: scale(.96); }
+  .scelte button[aria-pressed="true"] { background: var(--testo); border-color: var(--testo); color: var(--bg); font-weight: 600; }
+  .scelte svg { width: 16px; height: 16px; }
+
+  .carta { padding: 28px; border: 1px solid var(--bordo); border-radius: 24px; background: var(--carta); box-shadow: var(--ombra); animation: sale .45s ease-out .26s both; }
+  .carta.cambia { animation: cambia .3s ease-out; }
+  @keyframes cambia { from { opacity: 0; transform: translateY(6px); } }
+  .carta h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.015em; }
+  .carta .sotto { margin: 0 0 22px; color: var(--muto); }
+  .azioni { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+  .bottone { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 22px; border: none; border-radius: 14px; background: var(--accento); color: var(--accento-testo); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; transition: filter .15s, transform .08s; }
+  .bottone:hover { filter: brightness(1.08); }
+  .bottone:active { transform: scale(.97); }
+  .bottone.secondario { background: var(--tenue); color: var(--testo); }
+  .bottone svg { width: 19px; height: 19px; }
+  ol.passi { list-style: none; margin: 0; padding: 0; counter-reset: passo; display: grid; gap: 14px; }
+  ol.passi li { counter-increment: passo; display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; }
+  ol.passi li::before { content: counter(passo); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--tenue); font-size: 14px; font-weight: 650; }
+  ol.passi b { font-weight: 650; }
+  .nota { margin: 22px 0 0; padding: 14px 16px; border-radius: 14px; background: var(--tenue); color: var(--muto); font-size: 14.5px; }
+  .nota b { color: var(--testo); }
+  .gia { display: none; margin-bottom: 18px; padding: 14px 18px; border-radius: 16px; background: color-mix(in srgb, var(--accento) 12%, transparent); text-align: center; font-weight: 600; }
+  .piede { margin-top: 36px; color: var(--muto); font-size: 14px; text-align: center; }
+  .piede a { color: var(--accento); }
+  kbd { padding: 1px 6px; border: 1px solid var(--bordo); border-radius: 6px; background: var(--tenue); font: inherit; font-size: .92em; }
+  @media (max-width: 520px) { .carta { padding: 22px 18px; border-radius: 20px; } .bottone { width: 100%; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<header class="testa">
+  <a class="marchio" href="/"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
+  <a class="apri" href="/chat">Apri Jack</a>
+</header>
+<main>
+  <section class="eroe">
+    <img src="/static/icons/jack-512.png" alt="Icona di Jack" width="96" height="96">
+    <h1>Jack, come app</h1>
+    <p>Un'icona tutta sua, una finestra senza barre del browser e le notifiche dei promemoria. Gratis, su ogni dispositivo.</p>
+  </section>
+  <div class="gia" id="gia">Stai già usando l'app di Jack.</div>
+  <nav class="scelte" id="scelte" aria-label="Scegli il dispositivo"></nav>
+  <section class="carta" id="carta" aria-live="polite"></section>
+  <p class="piede">Hai bisogno di aiuto? Chiedilo a Jack: sa come si installa. · <a href="/privacy">Privacy</a> · <a href="/termini">Termini</a></p>
+</main>
+
+<script>
+  const IC = {
+    scarica: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>',
+    installa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M12 8v6"/><path d="m9 11 3 3 3-3"/><path d="M8 21h8"/></svg>',
+    windows: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>',
+    mac: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
+    android: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>',
+    ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg>',
+    linux: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M4.2 16.5l5.2-3M19.8 16.5l-5.2-3"/></svg>',
+  };
+  // Il pulsante «Installa ora» del browser (Chrome, Edge): c'e' solo quando il browser lo offre.
+  let promptInstalla = null;
+  const SISTEMI = {
+    windows: {
+      nome: "Windows", titolo: "Jack per Windows", sotto: "Un programma vero: si apre dalla sua icona, in una finestra tutta sua.",
+      azioni: [["Scarica per Windows", "/scarica/windows", IC.scarica]],
+      passi: ["Apri il file <b>Jack.exe</b> che hai scaricato.",
+        "Se Windows mostra «<b>PC protetto</b>», tocca <b>Ulteriori informazioni</b> e poi <b>Esegui comunque</b>: succede con le app nuove che non sono ancora nello Store.",
+        "Accedi: da qui in poi Jack resta collegato."],
+      nota: "<b>Senza scaricare niente:</b> in Edge o Chrome apri Jack e scegli dal menu <kbd>⋯</kbd> › <b>App</b> › <b>Installa Jack</b>.",
+    },
+    mac: {
+      nome: "Mac", titolo: "Jack per Mac", sotto: "Nel Dock e nel Launchpad, come le altre app.",
+      azioni: [],
+      passi: ["Apri <b>jack</b> in <b>Safari</b> e accedi.",
+        "Dal menu in alto scegli <b>File</b> › <b>Aggiungi al Dock</b> (macOS Sonoma o successivo).",
+        "In <b>Chrome</b> o <b>Edge</b>: tocca l'icona di installazione nella barra dell'indirizzo, oppure menu › <b>Installa Jack</b>."],
+      nota: "Un'app da scaricare per Mac arriverà più avanti: serve l'iscrizione al programma per sviluppatori di Apple.",
+    },
+    android: {
+      nome: "Android", titolo: "Jack per Android", sotto: "L'app sul telefono, con le notifiche dei promemoria.",
+      azioni: [["Scarica l'app (APK)", "/scarica/android", IC.scarica]],
+      passi: ["Apri il file scaricato (lo trovi anche nelle notifiche o in <b>Download</b>).",
+        "Se il telefono lo chiede, consenti al browser di <b>installare app sconosciute</b>.",
+        "Tocca <b>Installa</b>, poi apri Jack e accedi."],
+      nota: "<b>Oppure, senza scaricare file:</b> apri Jack in Chrome e scegli dal menu <kbd>⋮</kbd> › <b>Installa app</b>. Nel Play Store arriverà più avanti.",
+    },
+    ios: {
+      nome: "iPhone e iPad", titolo: "Jack su iPhone e iPad", sotto: "Sulla schermata Home in pochi secondi, senza App Store.",
+      azioni: [],
+      passi: ["Apri <b>jack</b> in <b>Safari</b> (con gli altri browser non funziona).",
+        "Tocca <b>Condividi</b>, il quadrato con la freccia in su.",
+        "Scorri e scegli <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>."],
+      nota: "Le notifiche dei promemoria funzionano dall'icona sulla schermata Home (iOS 16.4 o successivo). Nell'App Store arriverà più avanti.",
+    },
+    linux: {
+      nome: "Linux e Chromebook", titolo: "Jack su Linux e Chromebook", sotto: "Si installa dal browser, con l'icona tra le tue app.",
+      azioni: [],
+      passi: ["Apri <b>jack</b> in <b>Chrome</b>, <b>Chromium</b> o <b>Edge</b> e accedi.",
+        "Tocca l'icona di installazione nella barra dell'indirizzo, oppure menu › <b>Installa Jack</b>.",
+        "Lo trovi tra le app, con la sua finestra."],
+      nota: "",
+    },
+  };
+
+  function rileva() {
+    const ua = navigator.userAgent;
+    if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+    if (/Android/.test(ua)) return "android";
+    if (/Windows/.test(ua)) return "windows";
+    if (/Macintosh|Mac OS X/.test(ua)) return "mac";
+    return "linux";
+  }
+
+  let scelto = rileva();
+  const scelte = document.getElementById("scelte");
+  const carta = document.getElementById("carta");
+
+  function disegnaScelte() {
+    scelte.innerHTML = "";
+    for (const [id, s] of Object.entries(SISTEMI)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = IC[id] + "<span></span>";
+      b.querySelector("span").textContent = s.nome;
+      b.setAttribute("aria-pressed", String(id === scelto));
+      b.addEventListener("click", () => { if (id !== scelto) { scelto = id; disegnaScelte(); disegnaCarta(true); } });
+      scelte.appendChild(b);
+    }
+  }
+
+  function disegnaCarta(anima) {
+    const s = SISTEMI[scelto];
+    const azioni = s.azioni.map(([testo, url, icona]) => `<a class="bottone" href="${url}" rel="noopener">${icona}<span>${testo}</span></a>`);
+    if (promptInstalla && scelto === rileva()) azioni.push(`<button type="button" class="bottone${s.azioni.length ? " secondario" : ""}" id="installa">${IC.installa}<span>Installa ora</span></button>`);
+    carta.innerHTML = `<h2>${s.titolo}</h2><p class="sotto">${s.sotto}</p>`
+      + (azioni.length ? `<div class="azioni">${azioni.join("")}</div>` : "")
+      + `<ol class="passi">${s.passi.map((p) => `<li><span>${p.replace(/<b>jack<\/b>/g, `<b>${location.host}</b>`)}</span></li>`).join("")}</ol>`
+      + (s.nota ? `<p class="nota">${s.nota}</p>` : "");
+    document.getElementById("installa")?.addEventListener("click", async () => {
+      promptInstalla.prompt();
+      const { outcome } = await promptInstalla.userChoice;
+      promptInstalla = null;
+      if (outcome === "accepted") carta.insertAdjacentHTML("afterbegin", '<p class="nota" style="margin:0 0 18px"><b>Fatto!</b> Trovi Jack tra le tue app.</p>');
+      disegnaCarta(false);
+    });
+    if (anima) { carta.classList.remove("cambia"); void carta.offsetWidth; carta.classList.add("cambia"); }
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalla = e; disegnaCarta(false); });
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) document.getElementById("gia").style.display = "block";
+  disegnaScelte();
+  disegnaCarta(false);
+</script>
+</body>
+</html>

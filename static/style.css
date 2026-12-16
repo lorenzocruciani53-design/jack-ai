@@ -366,10 +366,10 @@ main {
 }
 .blocco-fonti-link:hover { background: var(--bg-sopra); }
 
-/* Azioni sotto le risposte (copia, rigenera…) */
-.azioni-risposta { display: flex; flex-wrap: wrap; gap: 2px; margin: 4px 0 -8px -6px; }
+/* Azioni sotto le risposte (copia, seleziona, leggi, rigenera) e ora */
+.azioni-risposta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 6px 0 -8px -7px; }
 .btn-azione-msg {
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: none; border-radius: 8px;
+  position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: none; border-radius: 8px;
   background: none; color: var(--muto); font: inherit; font-size: 0.85em; cursor: pointer;
   opacity: 0; transition: opacity 0.15s, background 0.15s, color 0.15s;
 }
@@ -377,6 +377,32 @@ main {
 .btn-azione-msg.solo-icona .icona { width: 16px; height: 16px; }
 .riga:hover .btn-azione-msg, .btn-azione-msg:focus-visible, .riga.jack:last-child .btn-azione-msg { opacity: 1; }
 .btn-azione-msg:hover { background: var(--bg-tenue); color: var(--testo); }
+.ora-risposta {
+  order: 99; margin-left: 6px; font-size: 11.5px; color: var(--muto); font-variant-numeric: tabular-nums;
+  opacity: 0; transition: opacity 0.15s; position: relative; cursor: default;
+}
+.riga:hover .ora-risposta { opacity: 0.85; }
+
+/* Etichetta che compare passandoci sopra (al posto del riquadro grigio del sistema): sotto il
+   pulsante, cosi' non copre il messaggio */
+[data-tip]::after {
+  content: attr(data-tip); position: absolute; left: 50%; top: calc(100% + 5px); z-index: 30;
+  padding: 4px 8px; border-radius: 7px; background: var(--testo); color: var(--bg);
+  font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; letter-spacing: 0;
+  opacity: 0; transform: translate(-50%, -3px); pointer-events: none;
+  transition: opacity 0.12s, transform 0.12s;
+}
+@media (hover: hover) {
+  [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 0.35s; }
+}
+/* «Copiato» si vede subito, anche col dito */
+[data-tip].fatto::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 0s; }
+.fatto .icona { color: var(--successo, #16a34a); animation: spunta 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes spunta { from { transform: scale(0.4); opacity: 0; } }
+/* Vicino al bordo destro l'etichetta si allinea a destra, per non uscire */
+.msg-barra > button:last-child::after { left: auto; right: 0; transform: translate(0, -3px); }
+@media (hover: hover) { .msg-barra > button:last-child:hover::after { transform: none; } }
+.msg-barra > button.fatto:last-child::after { transform: none; }
 .btn-riprendi {
   padding: 4px 12px; margin-left: 4px; border: 1px solid var(--bordo-forte); border-radius: 999px;
   background: none; color: var(--testo); font: inherit; font-size: 0.85em; cursor: pointer;
@@ -384,23 +410,25 @@ main {
 .btn-riprendi:hover { background: var(--bg-tenue); }
 @media (hover: none) { .btn-azione-msg { opacity: 0.8; } }
 
-/* Sotto i miei messaggi: orario, Modifica, Copia, Reinvia */
+/* Sotto i miei messaggi: ora, Modifica, Copia, Reinvia (icone come sotto le risposte) */
 .msg-barra {
-  position: absolute; right: var(--spazio-laterale); bottom: 0; display: flex; align-items: center; gap: 2px;
-  white-space: nowrap; font-size: 12px; color: var(--muto);
-  opacity: 0; pointer-events: none; transition: opacity 0.15s;
+  position: absolute; right: calc(var(--spazio-laterale) - 6px); bottom: -2px; display: flex; align-items: center; gap: 2px;
+  white-space: nowrap; font-size: 11.5px; color: var(--muto);
+  opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity 0.15s, transform 0.15s;
 }
-.msg-barra time { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.msg-barra time { position: relative; margin-right: 6px; font-variant-numeric: tabular-nums; cursor: default; }
 .msg-barra button {
-  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: none; border-radius: 8px;
-  background: none; color: inherit; font: inherit; cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
+  border: none; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.08s;
 }
 .msg-barra button:hover { background: var(--bg-tenue); color: var(--testo); }
-.msg-barra .icona { width: 14px; height: 14px; }
-@media (hover: hover) { .riga.utente:hover .msg-barra { opacity: 1; pointer-events: auto; } }
-.riga.utente:focus-within .msg-barra, .riga.utente.mostra-azioni .msg-barra { opacity: 1; pointer-events: auto; }
+.msg-barra button:active { transform: scale(0.92); }
+.msg-barra .icona { width: 16px; height: 16px; }
+@media (hover: hover) { .riga.utente:hover .msg-barra { opacity: 1; transform: none; pointer-events: auto; } }
+.riga.utente:focus-within .msg-barra, .riga.utente.mostra-azioni .msg-barra { opacity: 1; transform: none; pointer-events: auto; }
 .riga.utente:has(.azioni-modifica) .msg-barra, .riga.utente.in-invio .msg-barra { display: none; }
-@media (hover: none) { .msg-barra button { height: 36px; } .riga.utente { padding-bottom: 38px; } }
+@media (hover: none) { .msg-barra button { width: 40px; height: 40px; } .riga.utente { padding-bottom: 42px; } }
 
 /* Foto, video, audio e file nei messaggi */
 .testo-msg + .media-generato, .media-generato + .testo-msg { margin-top: 8px; }
