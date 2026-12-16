@@ -261,6 +261,13 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
 
 
 async def _esegui(lav: dict) -> None:
+    from . import ai_router
+
+    # Il task nasce dentro la richiesta di chat che l'ha avviato e ne copia il contesto: senza
+    # questo, il piano e la sintesi del lavoro comparirebbero «in diretta» in quella chat.
+    ai_router._EVENTI.set(None)
+    ai_router._SOLO_VELOCE.set(False)
+    ai_router._AZIONE_PC.set(False)
     inizio = time.monotonic()
     try:
         await asyncio.wait_for(_lavora(lav), DURATA_MASSIMA)

@@ -1,5 +1,5 @@
-"""Genera le 20 icone di Jack: l'Originale (static/icons/origine/atomo.png, l'atomo di vetro)
-e i 19 disegni di disegni_icone.py (fotografati con Chrome in static/icons/origine/disegni/).
+"""Genera l'icona di Jack (sfondo nero, atomo bianco: disegni_icone.py, fotografata con Chrome
+in static/icons/origine/atomo.png) in tutte le misure. Ce n'è una sola: non si cambia.
 
   static/icons/jack-*.png, jack.ico, jack-logo.webp  -> logo principale (app, scheda, pagine)
   static/icons/app/<id>-*                            -> le icone di Impostazioni > Aspetto
@@ -14,7 +14,7 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance
+from PIL import Image, ImageDraw
 
 RADICE = Path(__file__).resolve().parent.parent
 if RADICE.name == "scripts" and (RADICE.parent / "static").exists():  # nel progetto: si lavora sugli originali
@@ -23,7 +23,7 @@ ICONE = RADICE / "static" / "icons"
 DEST = ICONE / "app"
 DISEGNI_DIR = ICONE / "origine" / "disegni"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from disegni_icone import DISEGNI, rendi  # noqa: E402
+from disegni_icone import rendi  # noqa: E402
 
 
 def arrotonda(img: Image.Image, lato: int, raggio: float = 0.245) -> Image.Image:
@@ -36,8 +36,9 @@ def arrotonda(img: Image.Image, lato: int, raggio: float = 0.245) -> Image.Image
 
 def versioni(quadro: Image.Image):
     """(a tutta pagina senza cornice, per le misure minuscole: solo l'atomo, piu' deciso)."""
-    pieno = quadro.crop((62, 62, 962, 962))
-    piccolo = ImageEnhance.Contrast(quadro.crop((150, 150, 874, 874))).enhance(1.18)
+    pieno = quadro
+    piccolo = quadro.crop((120, 120, 904, 904))  # nelle misure minuscole l'atomo riempie di piu'
+
     return pieno, piccolo
 
 
@@ -56,13 +57,10 @@ STELLE = "".join(
 
 def main() -> None:
     DEST.mkdir(parents=True, exist_ok=True)
-    mancano = [i for i, _, _ in DISEGNI if not (DISEGNI_DIR / f"{i}.webp").exists()]
-    if "--ridisegna" in sys.argv or mancano:
-        rendi(DISEGNI_DIR, None if "--ridisegna" in sys.argv else mancano)
-        for png in DISEGNI_DIR.glob("*.png"):
-            Image.open(png).convert("RGB").save(png.with_suffix(".webp"), quality=94, method=6)
-            png.unlink()
-    sorgenti = [("atomo", "Originale", ICONE / "origine" / "atomo.png")] + [(i, n, DISEGNI_DIR / f"{i}.webp") for i, n, _ in DISEGNI]
+    originale = ICONE / "origine" / "atomo.png"
+    if "--ridisegna" in sys.argv or not originale.exists():
+        rendi(originale)
+    sorgenti = [("atomo", "Jack", originale)]
     elenco = []
     for ident, nome, sorgente in sorgenti:
         quadro = Image.open(sorgente).convert("RGB").resize((1024, 1024), Image.LANCZOS)

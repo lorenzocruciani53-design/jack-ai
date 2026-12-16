@@ -8,7 +8,7 @@ const CHIAVE_ASPETTO = "jack_aspetto";
 // tipografia piu' grande e gradiente sugli accenti. "classico" = bolle per tutti.
 const TEMI_PRESET = {
   // La grafica di casa: notte con luci colorate che si muovono e pannelli di vetro (vedi style.css).
-  aurora: { nome: "Aurora", sfondo: "#101117", accento: "#8b7bff", stile: "gemini" },
+  aurora: { nome: "Aurora", sfondo: "#0b0d1a", accento: "#8b7bff", stile: "gemini" },
   gemini: { nome: "Chiaro", sfondo: "#fbfbfe", accento: "#4285F4", stile: "gemini" },
   oceano: { nome: "Azzurro", sfondo: "#f1f6f9", accento: "#0f7c9c", stile: "gemini" },
   natura: { nome: "Verde", sfondo: "#f3f6ef", accento: "#4f7a52" },
@@ -28,6 +28,7 @@ const PREDEFINITI = {
   sfondo: TEMI_PRESET.aurora.sfondo,
   accento: TEMI_PRESET.aurora.accento,
   stile: "gemini",
+  grafica: "dinamica", // "dinamica" = luci che si muovono e vetro (style.css), "semplice" = solo i colori
   font: "moderno",
   dimensione: 15.5,
   densita: "comoda",
@@ -152,7 +153,13 @@ function caricaAspetto() {
   }
   // Il carattere elegante delle risposte torna com'era (per poco era passato a quello dei menu).
   if (salvato.v === 4 && salvato.fontRisposte === "uguale") salvato.fontRisposte = "elegante";
-  const a = { ...PREDEFINITI, ...salvato, v: 5 };
+  // Torna la grafica dinamica di prima (via quella sobria e il cielo): lo sfondo originale dell'Aurora.
+  if (salvato.preset !== undefined && (salvato.v || 0) < 6) {
+    if (salvato.sfondo === "#101117") salvato.sfondo = TEMI_PRESET.aurora.sfondo;
+    salvato.grafica = "dinamica";
+  }
+  const a = { ...PREDEFINITI, ...salvato, v: 6 };
+  if (a.grafica !== "semplice") a.grafica = "dinamica";
   // Valori corrotti (modificati a mano o da una versione vecchia) non devono rompere il CSS.
   if (!RE_HEX.test(a.accento) || !RE_HEX.test(a.sfondo)) {
     a.accento = PREDEFINITI.accento;
@@ -215,7 +222,80 @@ function applicaAspetto(impostazioni) {
   const presetScelto = TEMI_PRESET[impostazioni.preset];
   const stile = impostazioni.stile || (presetScelto && presetScelto.stile) || "classico";
   document.documentElement.dataset.stile = stile;
-  document.documentElement.dataset.tema = impostazioni.preset === "aurora" ? "aurora" : "";
+  const dinamica = impostazioni.grafica !== "semplice";
+  document.documentElement.dataset.tema = dinamica ? "aurora" : "";
+  coloriDinamici(dinamica ? impostazioni : null, p);
+}
+
+// --- Grafica dinamica coi colori scelti ---
+// Con i colori originali dell'Aurora non tocca niente (valgono quelli scritti in style.css);
+// con altri colori ricalcola luci, sfumature e pannelli partendo dal colore principale e dallo sfondo.
+const VARIABILI_DINAMICHE = ["--au-card", "--au-testo", "--au-muto", "--au-bordo", "--au-hover", "--au-vetro", "--au-ombra", "--au-forza",
+  "--au-sopra", "--au-anteprima", "--au-lato", "--au-casella", "--au1", "--au2", "--au3", "--gt1", "--gt2", "--gt3",
+  "--lb1", "--lb2", "--lb3", "--lb4", "--bu1", "--bu2", "--ag", "--ag2", "--ag3", "--ag4", "--ag5"];
+
+function rgbToHsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min, s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+// Una tinta vicina al colore principale, come "r, g, b" per le rgba() del CSS.
+function tinta(h, s, l) {
+  h = ((h % 360) + 360) % 360;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255)).join(", ");
+}
+
+function coloriDinamici(impostazioni, p) {
+  const radice = document.documentElement.style;
+  const originali = impostazioni && impostazioni.accento.toLowerCase() === TEMI_PRESET.aurora.accento && impostazioni.sfondo.toLowerCase() === TEMI_PRESET.aurora.sfondo;
+  if (!impostazioni || originali) {
+    for (const v of VARIABILI_DINAMICHE) radice.removeProperty(v);
+    return;
+  }
+  const { accento, sfondo } = impostazioni;
+  const chiaro = luminanza(sfondo) >= 0.5;
+  // Il colore originale (#8b7bff) ha tinta 248: le altre luci stanno alla stessa distanza da quella scelta.
+  const [h, sat] = rgbToHsl(hexToRgb(accento));
+  const s = Math.max(0.35, sat);
+  const imposta = (nome, valore) => radice.setProperty(nome, valore);
+  imposta("--au1", tinta(h - 26, s, 0.68)); imposta("--au2", tinta(h + 18, s, 0.71)); imposta("--au3", tinta(h + 89, s, 0.72));
+  // La bolla dei tuoi messaggi ha il testo bianco: i colori chiari (verde, giallo, azzurro) si scuriscono finché si legge.
+  const perBianco = (hh, l) => {
+    let c = tinta(hh, s, l);
+    while (l > 0.25 && luminanza(rgbToHex(c.split(", ").map(Number))) > 0.24) c = tinta(hh, s, (l -= 0.03));
+    return c;
+  };
+  imposta("--bu1", perBianco(h - 24, chiaro ? 0.58 : 0.65)); imposta("--bu2", perBianco(h + 15, chiaro ? 0.6 : 0.68));
+  imposta("--lb1", tinta(h - 14, s, 0.62)); imposta("--lb2", tinta(h + 32, s, 0.65)); imposta("--lb3", tinta(h + 85, s, 0.65)); imposta("--lb4", tinta(h - 53, s, 0.5));
+  const [r, g, b] = hexToRgb(accento);
+  imposta("--ag", `${r}, ${g}, ${b}`);
+  imposta("--ag2", hexToRgb(mix(accento, "#ffffff", 0.3)).join(", "));
+  imposta("--ag3", tinta(h - 4, s, 0.7)); imposta("--ag4", tinta(h - 6, s, 0.67)); imposta("--ag5", tinta(h + 12, s, 0.7));
+  if (chiaro) {
+    imposta("--gt1", tinta(h - 28, s, 0.5)); imposta("--gt2", tinta(h + 19, s, 0.5)); imposta("--gt3", tinta(h + 89, s, 0.52));
+    imposta("--au-card", "#ffffff"); imposta("--au-testo", p.testo); imposta("--au-muto", p.muto);
+    imposta("--au-bordo", "rgba(20, 20, 60, 0.1)"); imposta("--au-hover", p.accentoHover);
+    imposta("--au-vetro", "rgba(255, 255, 255, 0.62)"); imposta("--au-ombra", "0 10px 34px rgba(40, 40, 90, 0.1)");
+    imposta("--au-forza", "0.55"); imposta("--au-sopra", "rgba(0, 0, 0, 0.05)");
+    imposta("--au-anteprima", mix(sfondo, "#ffffff", 0.6)); imposta("--au-lato", mix(sfondo, "#ffffff", 0.5));
+    imposta("--au-casella", "rgba(255, 255, 255, 0.94)");
+  } else {
+    imposta("--gt1", tinta(h - 28, s, 0.74)); imposta("--gt2", tinta(h + 19, s, 0.78)); imposta("--gt3", tinta(h + 89, s, 0.78));
+    const card = mix(mix(sfondo, "#ffffff", 0.045), accento, 0.07);
+    imposta("--au-card", card); imposta("--au-testo", mix("#f4f4f8", accento, 0.05));
+    imposta("--au-muto", mix(mix("#f4f4f8", accento, 0.05), sfondo, 0.38));
+    imposta("--au-bordo", "rgba(255, 255, 255, 0.11)"); imposta("--au-hover", mix(accento, "#ffffff", 0.2));
+    imposta("--au-vetro", "rgba(255, 255, 255, 0.055)"); imposta("--au-ombra", "0 10px 34px rgba(0, 0, 0, 0.35)");
+    imposta("--au-forza", "1"); imposta("--au-sopra", "rgba(255, 255, 255, 0.07)");
+    imposta("--au-anteprima", mix(card, sfondo, 0.3)); imposta("--au-lato", mix(card, sfondo, 0.45));
+    imposta("--au-casella", hexToRgb(card).join(", ").replace(/^(.*)$/, "rgba($1, 0.92)"));
+  }
 }
 
 // Applica subito, appena il file è letto (prima ancora del resto della pagina).

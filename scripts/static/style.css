@@ -1264,7 +1264,7 @@ html[data-stile="gemini"] .elenco-conversazioni {
    ======================================================================== */
 .logo-jack { display: block; border-radius: 24.5%; object-fit: cover; }
 .logo-jack-piccolo { width: 28px; height: 28px; margin-right: 8px; }
-.logo-jack-grande { width: 92px; height: 92px; margin: 0 auto 14px; filter: drop-shadow(0 14px 30px rgba(255, 150, 110, 0.28)); }
+.logo-jack-grande { width: 92px; height: 92px; margin: 0 auto 14px; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.5)); }
 body.scrivendo .logo-jack-grande { animation: logo-jack-respira 1.6s ease-in-out infinite; }
 @keyframes logo-jack-respira { 50% { transform: scale(1.06); } }
 
@@ -2428,79 +2428,94 @@ img.media-generato.caricata { animation: appare 0.35s ease-out; }
 }
 
 /* ======================================================================
-   TEMA AURORA (data-tema="aurora"): notte, luci colorate che si muovono,
-   pannelli di vetro. Si muovono solo trasformazioni e opacita', niente
-   sfocature: resta fluido anche sui telefoni.
+   GRAFICA DINAMICA (data-tema="aurora"): luci colorate che si muovono,
+   pannelli di vetro, messaggi con la sfumatura. I colori seguono quelli
+   scelti in Impostazioni → Aspetto (aspetto.js li calcola nelle variabili
+   --au-*; senza, valgono quelli originali). Si muovono solo trasformazioni
+   e opacita', niente sfocature: resta fluido anche sui telefoni.
    ====================================================================== */
 html[data-tema="aurora"] {
-  --bg: #101117 !important; --bg-card: #1a1b23 !important; --bg-input: #1a1b23 !important; --testo: #ececf1 !important; --muto: #8f91a0 !important;
-  --bordo: rgba(255, 255, 255, 0.085) !important; --accento-hover: #a293ff !important;
-  --gradiente-accento: linear-gradient(180deg, #9384ff, #7a69f5);
-  --gradiente-testo: linear-gradient(135deg, #8fb0ff, #c9a2ff 55%, #ffa8c8);
-  --vetro: rgba(255, 255, 255, 0.035);
-  --ombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -18px rgba(0, 0, 0, 0.7);
+  --bg-card: var(--au-card, #171a2e) !important; --bg-input: var(--au-card, #171a2e) !important; --testo: var(--au-testo, #eef0ff) !important; --muto: var(--au-muto, #949abf) !important;
+  --bordo: var(--au-bordo, rgba(255, 255, 255, 0.11)) !important; --accento-hover: var(--au-hover, #a596ff) !important;
+  --gradiente-accento: linear-gradient(135deg, rgb(var(--au1, 91, 140, 255)), rgb(var(--au2, 166, 107, 255)) 55%, rgb(var(--au3, 255, 111, 165)));
+  --gradiente-testo: linear-gradient(135deg, rgb(var(--gt1, 122, 164, 255)), rgb(var(--gt2, 189, 141, 255)) 55%, rgb(var(--gt3, 255, 143, 187)));
+  --vetro: var(--au-vetro, rgba(255, 255, 255, 0.055));
+  --ombra: var(--au-ombra, 0 10px 34px rgba(0, 0, 0, 0.35));
 }
-/* Un solo chiarore in alto, fermo: niente aloni colorati in movimento. */
+html[data-tema="aurora"] body::before, html[data-tema="aurora"] body::after {
+  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none; opacity: var(--au-forza, 1);
+}
 html[data-tema="aurora"] body::before {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(70% 45% at 55% -8%, rgba(139, 123, 255, 0.11), transparent 70%);
+  background:
+    radial-gradient(34% 30% at 30% 28%, rgba(var(--lb1, 59, 76, 255), 0.38), transparent 70%),
+    radial-gradient(30% 28% at 74% 34%, rgba(var(--lb2, 176, 77, 255), 0.28), transparent 70%);
+  animation: aurora-a 17s ease-in-out infinite alternate;
 }
+html[data-tema="aurora"] body::after {
+  background:
+    radial-gradient(34% 28% at 62% 76%, rgba(var(--lb3, 255, 77, 154), 0.2), transparent 70%),
+    radial-gradient(28% 26% at 24% 72%, rgba(var(--lb4, 0, 190, 255), 0.16), transparent 70%);
+  animation: aurora-b 23s ease-in-out infinite alternate;
+}
+@keyframes aurora-a { to { transform: translate3d(7%, 5%, 0) scale(1.12); } }
+@keyframes aurora-b { to { transform: translate3d(-8%, -6%, 0) scale(1.1); } }
 
-/* Barra laterale a tutta altezza, un tono piu' scura del foglio */
-html[data-tema="aurora"] .sidebar { background: #0b0c11 !important; border: none !important; border-right: 1px solid var(--bordo) !important; }
+/* Barra laterale di vetro */
+html[data-tema="aurora"] .sidebar { background: var(--vetro) !important; border: 1px solid var(--bordo) !important; }
 html[data-tema="aurora"] .sidebar-intestazione, html[data-tema="aurora"] header { border-bottom-color: transparent; }
-html[data-tema="aurora"] .voce-sidebar, html[data-tema="aurora"] .voce-conversazione, html[data-tema="aurora"] .voce-progetto { border-radius: 9px; transition: background 0.12s; }
-html[data-tema="aurora"] .voce-sidebar:hover, html[data-tema="aurora"] .voce-conversazione:hover, html[data-tema="aurora"] .voce-progetto:hover { background: rgba(255, 255, 255, 0.055); }
-html[data-tema="aurora"] .voce-conversazione.attiva { background: rgba(255, 255, 255, 0.085) !important; box-shadow: none; }
-html[data-tema="aurora"] .voce-nuova-chat, html[data-tema="aurora"] #btn-nuova-chat { justify-content: flex-start; margin-bottom: 6px; font-weight: 550; background: var(--vetro); border: 1px solid var(--bordo); color: var(--testo); box-shadow: var(--ombra); }
-html[data-tema="aurora"] .voce-nuova-chat .icona, html[data-tema="aurora"] #btn-nuova-chat .icona { color: var(--accento); }
-html[data-tema="aurora"] .voce-nuova-chat:hover, html[data-tema="aurora"] #btn-nuova-chat:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.16); }
+html[data-tema="aurora"] .voce-sidebar, html[data-tema="aurora"] .voce-conversazione, html[data-tema="aurora"] .voce-progetto { border-radius: 14px; transition: background 0.18s, transform 0.18s; }
+html[data-tema="aurora"] .voce-sidebar:hover, html[data-tema="aurora"] .voce-conversazione:hover, html[data-tema="aurora"] .voce-progetto:hover { background: var(--au-sopra, rgba(255, 255, 255, 0.07)); transform: translateX(3px); }
+html[data-tema="aurora"] .voce-conversazione.attiva { background: rgba(var(--ag, 139, 123, 255), 0.2) !important; box-shadow: inset 0 0 0 1px rgba(var(--ag2, 165, 150, 255), 0.35); }
+html[data-tema="aurora"] .voce-nuova-chat { box-shadow: 0 8px 24px rgba(var(--ag3, 126, 107, 255), 0.4); font-weight: 600; }
+html[data-tema="aurora"] .voce-nuova-chat .icona { color: #fff; }
+html[data-tema="aurora"] .voce-nuova-chat:hover { background: var(--gradiente-accento); filter: brightness(1.1); transform: translateY(-1px); }
 @media (min-width: 761px) {
-  html[data-tema="aurora"] .sidebar.anteprima { background: #0b0c11 !important; }
+  html[data-tema="aurora"] .sidebar:not(.anteprima) { margin: 12px 0 12px 12px; border-radius: 24px; overflow: hidden; }
+  html[data-tema="aurora"] .sidebar.chiusa:not(.anteprima) { margin-left: calc(-1 * var(--larghezza-sidebar) - 2px); }
+  html[data-tema="aurora"] .sidebar.anteprima { background: var(--au-anteprima, #13162a) !important; }
+}
+@media (max-width: 760px) { html[data-tema="aurora"] .sidebar { background: var(--au-lato, #111428) !important; }
 }
 
-/* Messaggi: i tuoi in una bolla quieta, le risposte di Jack come testo di pagina */
+/* Messaggi */
 html[data-tema="aurora"][data-stile="gemini"] .riga.utente .msg {
-  background: #262834 !important; color: var(--testo); border: 1px solid var(--bordo) !important;
-  border-radius: 18px 18px 5px 18px !important; box-shadow: none;
+  background: linear-gradient(135deg, rgb(var(--bu1, 79, 123, 255)), rgb(var(--bu2, 155, 92, 255))) !important; color: #fff;
+  border-radius: 22px 22px 7px 22px !important; box-shadow: 0 10px 28px rgba(var(--ag4, 110, 90, 255), 0.32);
 }
-html[data-tema="aurora"] .riga.utente .msg a { color: var(--accento-hover); }
-html[data-tema="aurora"][data-stile="gemini"] .riga.utente .msg:has(> img.media-generato, > .video-wrap) { background: none !important; border: none !important; }
-html[data-tema="aurora"] .riga.utente .msg:has(> img.media-generato, > .video-wrap) > :not(img, .video-wrap, audio, a) { background: #262834; }
+html[data-tema="aurora"] .riga.utente .msg a { color: #fff; }
+html[data-tema="aurora"][data-stile="gemini"] .riga.utente .msg:has(> img.media-generato, > .video-wrap) { background: none !important; box-shadow: none; }
+html[data-tema="aurora"] .riga.utente .msg:has(> img.media-generato, > .video-wrap) > :not(img, .video-wrap, audio, a) { background: linear-gradient(135deg, rgb(var(--bu1, 79, 123, 255)), rgb(var(--bu2, 155, 92, 255))); }
 html[data-tema="aurora"][data-stile="gemini"] .riga.jack .msg:not(.pensiero) {
-  background: none !important; border: none !important; padding: 8px 2px !important; box-shadow: none; line-height: 1.65;
+  background: var(--vetro) !important; border: 1px solid var(--bordo) !important;
+  border-radius: 8px 22px 22px 22px !important; padding: 14px 18px !important; box-shadow: var(--ombra);
 }
 
 /* Saluto, suggerimenti e casella */
-html[data-tema="aurora"] .logo-jack-grande { width: 92px; height: 92px; }
-html[data-tema="aurora"] #benvenuto-titolo { margin-top: 6px; }
-html[data-tema="aurora"] .benvenuto-testo { font-size: 1em; margin-top: 4px; }
-html[data-tema="aurora"] .suggerimenti { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 660px; margin-top: 26px; }
-html[data-tema="aurora"] .suggerimenti button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 10px 14px 10px 16px; text-align: left; line-height: 1.35; background: var(--vetro); border: 1px solid var(--bordo); border-radius: 14px; transition: border-color 0.15s, background 0.15s; }
-html[data-tema="aurora"] .suggerimenti button::after { content: "↗"; flex: none; color: var(--muto); opacity: 0.55; transition: color 0.15s, opacity 0.15s, transform 0.15s; }
-html[data-tema="aurora"] .suggerimenti button:hover { border-color: rgba(147, 132, 255, 0.55); background: rgba(147, 132, 255, 0.08); }
-html[data-tema="aurora"] .suggerimenti button:hover::after { color: var(--accento); opacity: 1; transform: translate(2px, -2px); }
-html[data-tema="aurora"] #form-invio { background: var(--bg-input) !important; border: 1px solid rgba(255, 255, 255, 0.11) !important; border-radius: 22px; box-shadow: var(--ombra); padding-block: 8px; transition: border-color 0.2s; }
-html[data-tema="aurora"] #form-invio:focus-within { border-color: rgba(147, 132, 255, 0.6) !important; }
-html[data-tema="aurora"] #btn-invia { box-shadow: none !important; transition: transform 0.12s, filter 0.12s, opacity 0.15s; }
-html[data-tema="aurora"] body:not(.scrivendo) #form-invio:has(#input-messaggio:placeholder-shown) #btn-invia { opacity: 0.45; }
-html[data-tema="aurora"] #btn-invia:hover { filter: brightness(1.1); }
-html[data-tema="aurora"] #btn-invia:active { transform: scale(0.93); }
-html[data-tema="aurora"] .menu-popup, html[data-tema="aurora"] .menu-mic { border-radius: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); }
-/* Chat vuota sul computer: la casella sta al centro, sotto il saluto. */
-@media (min-width: 761px) and (min-height: 660px) {
-  html[data-tema="aurora"] body.chat-vuota:has(#area-protetta[hidden]) .benvenuto { top: auto; bottom: calc(46% - 20px); transform: none; }
-  html[data-tema="aurora"] body.chat-vuota:has(#area-protetta[hidden]) .barra-inferiore { position: absolute; left: 0; right: 0; top: calc(54% + 44px); }
+html[data-tema="aurora"] .suggerimenti button { background: var(--vetro); border: 1px solid var(--bordo); border-radius: 999px; transition: transform 0.18s, border-color 0.18s, background 0.18s; }
+html[data-tema="aurora"] .suggerimenti button:hover { transform: translateY(-3px); border-color: rgba(var(--ag2, 165, 150, 255), 0.7); background: rgba(var(--ag, 139, 123, 255), 0.16); }
+html[data-tema="aurora"] #form-invio { background: var(--au-casella, rgba(23, 26, 46, 0.92)) !important; border: 1px solid var(--bordo) !important; border-radius: 30px; box-shadow: var(--ombra); padding-block: 8px; transition: border-color 0.25s, box-shadow 0.25s; }
+html[data-tema="aurora"] #form-invio:focus-within { border-color: rgba(var(--ag2, 165, 150, 255), 0.75) !important; box-shadow: 0 0 0 4px rgba(var(--ag, 139, 123, 255), 0.18), 0 12px 40px rgba(var(--ag4, 110, 90, 255), 0.3); }
+html[data-tema="aurora"] #btn-invia { box-shadow: 0 4px 18px rgba(var(--ag5, 150, 110, 255), 0.55) !important; transition: transform 0.15s, filter 0.15s; }
+html[data-tema="aurora"] #btn-invia:hover { transform: scale(1.08); }
+html[data-tema="aurora"] #btn-invia:active { transform: scale(0.92); }
+html[data-tema="aurora"] .menu-popup { border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55); }
+
+/* Meno movimento sui telefoni lenti e per chi lo chiede al sistema. */
+html[data-tema="aurora"][data-animazioni="off"] body::before, html[data-tema="aurora"][data-animazioni="off"] body::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { html[data-tema="aurora"] body::before, html[data-tema="aurora"] body::after { animation: none; }
 }
+html[data-tema="aurora"] #btn-nuova-chat { background: var(--gradiente-accento); color: #fff; font-weight: 600; justify-content: flex-start; margin-bottom: 4px; }
+html[data-tema="aurora"] #btn-nuova-chat .icona { color: #fff; }
+html[data-tema="aurora"] #btn-nuova-chat:hover { background: var(--gradiente-accento); filter: brightness(1.1); transform: translateY(-1px); }
 /* La sfera di Jack accanto alle sue risposte: l'anello gira mentre sta rispondendo. */
 @media (min-width: 761px) {
   html[data-tema="aurora"] #messaggi .riga.jack { position: relative; }
   html[data-tema="aurora"] #messaggi .riga.jack::before, html[data-tema="aurora"] #messaggi .riga.jack::after {
-    content: ""; position: absolute; border-radius: 50%; left: calc(var(--spazio-laterale) - 38px); top: 12px; width: 22px; height: 22px; pointer-events: none;
+    content: ""; position: absolute; border-radius: 50%; left: calc(var(--spazio-laterale) - 38px); top: 14px; width: 24px; height: 24px; pointer-events: none;
   }
-  html[data-tema="aurora"] #messaggi .riga.jack::before { background: var(--gradiente-accento); }
-  html[data-tema="aurora"] #messaggi .riga.jack::after { left: calc(var(--spazio-laterale) - 43px); top: 7px; width: 32px; height: 32px; box-sizing: border-box; border: 2px solid transparent; }
-  html[data-tema="aurora"] body.scrivendo #messaggi .riga.jack:last-child::after { border-top-color: var(--accento); animation: aurora-anello 1s linear infinite; }
+  html[data-tema="aurora"] #messaggi .riga.jack::before { background: var(--gradiente-accento); box-shadow: 0 0 16px rgba(var(--ag5, 150, 110, 255), 0.7); }
+  html[data-tema="aurora"] #messaggi .riga.jack::after { left: calc(var(--spazio-laterale) - 43px); top: 9px; width: 34px; height: 34px; box-sizing: border-box; border: 2px solid transparent; border-top-color: var(--au-hover, #a596ff); }
+  html[data-tema="aurora"] body.scrivendo #messaggi .riga.jack:last-child::after { animation: aurora-anello 1s linear infinite; }
 }
 @keyframes aurora-anello { to { transform: rotate(360deg); } }
 html[data-tema="aurora"] .login-box { border-radius: 26px; }
@@ -2857,15 +2872,12 @@ form.in-dettatura { display: none !important; }
   html[data-tema="aurora"] #messaggi .riga.jack::after { left: calc(max(var(--spazio-laterale), 56px) - 45px); }
 }
 
-/* Il nome in alto: stesso carattere del resto, senza sfumature. */
 
 /* Le citazioni (e l'elenco delle azioni sul PC) vanno a capo riga per riga. */
 .markdown blockquote { white-space: pre-line; }
 
 /* Telefono: un suggerimento per riga e la casella con posto per scrivere. */
 @media (max-width: 560px) {
-  html[data-tema="aurora"] .suggerimenti { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 20px; }
-  html[data-tema="aurora"] .suggerimenti button { min-height: 46px; }
   #form-invio { gap: 2px; }
   #form-invio #btn-allega, #form-invio #btn-voce, #form-invio #btn-mic { min-width: 36px; padding-left: 4px; padding-right: 4px; }
   #form-invio #btn-mic-opzioni { width: 18px; margin-left: -6px; }
@@ -2951,20 +2963,3 @@ form.in-dettatura { display: none !important; }
   #apertura { animation: apertura-salta 0.4s ease 1.6s forwards; -webkit-mask: none; mask: none; }
   #apertura *, #apertura *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; }
 }
-
-/* --- Atmosfera viva (atmosfera.js): il cielo cambia con l'ora, la stagione e il meteo --- */
-#cielo-dietro, #cielo-davanti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
-#cielo-dietro { z-index: -1; }
-#cielo-davanti { z-index: 19; } /* sopra la chat, sotto menu, finestre e impostazioni */
-html[data-tema="aurora"][data-cielo] body::before { transition: opacity 1s; }
-html[data-tema="aurora"][data-cielo="alba"] body::before { background: radial-gradient(70% 55% at 12% 108%, rgba(255, 176, 120, 0.55), transparent 70%), radial-gradient(55% 45% at 90% -10%, rgba(170, 160, 255, 0.22), transparent 70%), linear-gradient(180deg, #2a3468 0%, #47406f 50%, #7a4c66 100%); }
-html[data-tema="aurora"][data-cielo="giorno"] body::before { background: radial-gradient(45% 40% at 88% -8%, rgba(255, 230, 170, 0.28), transparent 70%), radial-gradient(80% 45% at 30% 112%, rgba(140, 190, 255, 0.18), transparent 70%), linear-gradient(180deg, #27508a 0%, #1f3d6c 48%, #192d4f 100%); }
-html[data-tema="aurora"][data-cielo="tramonto"] body::before { background: radial-gradient(80% 50% at 50% 115%, rgba(255, 135, 80, 0.6), transparent 70%), radial-gradient(45% 40% at 88% 100%, rgba(255, 85, 140, 0.3), transparent 70%), linear-gradient(180deg, #252a5c 0%, #4b3264 52%, #8b4656 100%); }
-html[data-tema="aurora"][data-cielo="sera"] body::before { background: radial-gradient(65% 42% at 50% 112%, rgba(130, 95, 230, 0.28), transparent 70%), linear-gradient(180deg, #0f1330 0%, #171a39 60%, #1f1b3d 100%); }
-html[data-tema="aurora"][data-cielo="notte"] body::before { background: radial-gradient(60% 40% at 80% 0%, rgba(90, 110, 200, 0.12), transparent 70%), linear-gradient(180deg, #070a1a 0%, #0b1024 60%, #0e1229 100%); }
-html[data-tema="aurora"][data-meteo] body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-html[data-tema="aurora"][data-meteo="nuvole"] body::after { background: linear-gradient(180deg, rgba(120, 130, 155, 0.12), transparent 70%); }
-html[data-tema="aurora"][data-meteo="pioggia"] body::after, html[data-tema="aurora"][data-meteo="temporale"] body::after { background: linear-gradient(180deg, rgba(95, 110, 140, 0.22), rgba(40, 50, 70, 0.15)); }
-html[data-tema="aurora"][data-meteo="neve"] body::after { background: linear-gradient(180deg, rgba(180, 195, 230, 0.1), rgba(225, 232, 255, 0.12)); }
-html[data-tema="aurora"][data-meteo="nebbia"] body::after { background: linear-gradient(180deg, rgba(170, 180, 200, 0.1), rgba(190, 198, 215, 0.24)); }
-html[data-tema="aurora"][data-stagione="estate"][data-cielo="giorno"] body::before { background: radial-gradient(50% 45% at 88% -8%, rgba(255, 220, 130, 0.36), transparent 70%), linear-gradient(180deg, #2a5b98 0%, #24497a 50%, #2c3a52 100%); }

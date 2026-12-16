@@ -588,6 +588,8 @@
     const forma = ui.segmenti([["arrotondate", "Arrotondati"], ["squadrate", "Squadrati"]], aspetto.forma, scelta("forma"), "Angoli dei messaggi");
     const font = ui.selettore(FONT, aspetto.font, scelta("font"), "Carattere dell'interfaccia");
     const fontRisposte = ui.selettore([["uguale", "Come l'interfaccia"], ...FONT], aspetto.fontRisposte, scelta("fontRisposte"), "Carattere delle risposte");
+    const grafica = ui.segmenti([["dinamica", "Dinamica"], ["semplice", "Semplice"]], aspetto.grafica || "dinamica", scelta("grafica"), "Grafica");
+    const messaggi = ui.segmenti([["gemini", "Ariosi"], ["classico", "A bolle"]], aspetto.stile === "classico" ? "classico" : "gemini", scelta("stile"), "Messaggi");
     const colonna = (titolo, descr, controllo) => h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo(titolo, descr), controllo);
 
     sincronizzaAspetto = () => {
@@ -598,6 +600,8 @@
       larghezza.imposta(aspetto.larghezza);
       densita.imposta(aspetto.densita);
       forma.imposta(aspetto.forma);
+      grafica.imposta(aspetto.grafica || "dinamica");
+      messaggi.imposta(aspetto.stile === "classico" ? "classico" : "gemini");
       font.value = aspetto.font;
       fontRisposte.value = aspetto.fontRisposte;
     };
@@ -607,6 +611,12 @@
     el.append(
       ui.gruppo("Temi chiari", temiDi(false)),
       ui.gruppo("Temi scuri", { nota: "Ogni dispositivo può avere il suo tema." }, temiDi(true)),
+      ui.gruppo("Colori", { nota: "La grafica dinamica prende i colori che scegli qui, anche chiari." },
+        colonna("Colore principale", "Pulsanti, link, luci e sfumature.", accenti),
+        colonna("Sfondo", "Il testo cambia colore da solo per restare leggibile.", sfondi)),
+      ui.gruppo("Stile",
+        colonna("Grafica", "Dinamica: luci colorate che si muovono, pannelli di vetro, messaggi con la sfumatura. Semplice: solo i colori, tutto fermo.", grafica),
+        colonna("Messaggi", "Ariosi: le risposte di Jack in un pannello leggero. A bolle: ogni messaggio nella sua bolla.", messaggi)),
       ui.gruppo("Testo",
         h("div", { class: "imp-riga imp-riga-colonna" }, anteprimaTesto, ui.testo("Dimensione", null), grandezza),
         ui.riga("Carattere dei menu", null, font),
@@ -615,12 +625,6 @@
         colonna("Spazio tra i messaggi", null, densita),
         colonna("Angoli dei messaggi", null, forma),
         h("div", { class: "imp-solo-grande" }, colonna("Larghezza", null, larghezza))),
-      h("details", { class: "imp-piu" }, h("summary", {}, "Colori su misura"),
-        ui.gruppo(null,
-          colonna("Colore principale", "Pulsanti, link e dettagli.", accenti),
-          colonna("Sfondo", "Il testo cambia colore da solo per restare leggibile.", sfondi))),
-      gruppoAtmosfera(),
-      rigaIconaApp(viva),
       h("div", { class: "imp-fondo" }, ui.bottone("Ripristina l'aspetto predefinito", () => {
         aspetto = { ...PREDEFINITI };
         aggiornaAspetto();
@@ -628,30 +632,6 @@
       }, "testo"))
     );
     sincronizzaAspetto();
-  }
-
-  // ---------------------------------------------------------------- Atmosfera viva
-  function gruppoAtmosfera() {
-    const A = window.JackAtmosfera;
-    if (!A) return null;
-    const s = A.scelte();
-    const adesso = h("span", { class: "imp-riga-descr imp-atmosfera-ora" }, A.descrivi());
-    const aggiorna = () => setTimeout(() => { adesso.textContent = A.descrivi(); }, 50);
-    const prova = ui.selettore(A.PROVE, s.prova, async (v) => { await A.imposta({ prova: v }); aggiorna(); }, "Prova un'atmosfera");
-    return ui.gruppo("Atmosfera", { nota: "Il meteo arriva da Open-Meteo (gratuito). Sole, Luna, fasi ed eclissi sono calcolati da Jack con le formule astronomiche. Senza la tua posizione usa il tuo fuso orario (in Italia, Roma)." },
-      h("div", { class: "imp-riga imp-riga-colonna" }, h("div", { class: "imp-riga-testo" }, h("span", { class: "imp-riga-titolo" }, "Adesso nel cielo"), adesso)),
-      ui.interruttore("Atmosfera viva", "Il cielo vero dietro la chat: Sole e Luna dove sono davvero, fasi ed eclissi, pioggia, neve che si posa sui messaggi (e lo spazzaneve), fiori, sabbia, foglie, feste.",
-        s.viva, async (v) => { await A.imposta({ viva: v }); aggiorna(); }),
-      ui.interruttore("Meteo di dove sei", "Usa la tua posizione: se piove o nevica da te, lo vedi anche qui; Sole e Luna sono esattamente dove li vedresti tu.",
-        s.posizione, async (v) => {
-          const ok = await A.imposta({ posizione: v });
-          if (!ok) avviso("Non ho il permesso di sapere dove sei: consentilo nel browser e riprova.");
-          aggiorna();
-          return ok;
-        }),
-      ui.interruttore("Un po' di neve tutto l'inverno", "Qualche fiocco d'inverno anche quando non nevica davvero. Spegnilo per vedere solo il meteo vero.",
-        s.neveInverno, async (v) => { await A.imposta({ neveInverno: v }); aggiorna(); }),
-      h("div", { class: "imp-riga imp-riga-colonna" }, ui.testo("Prova un'atmosfera", "Per vedere com'è un'altra ora, stagione o festa. «Automatica» torna al cielo vero."), prova));
   }
 
   // ---------------------------------------------------------------- Icona dell'app

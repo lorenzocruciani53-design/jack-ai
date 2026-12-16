@@ -16,3 +16,4 @@ mobile/ios/
 
 # Chiavi da compilare a mano (mai su GitHub)
 chiavi_nuove.env
+anteprime/
