@@ -14,8 +14,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "email-confermata", dove: '[data-sezione="profilo"]', apri: apriSezione("profilo"), chiudi: chiudiImpostazioni,
+      titolo: "La tua email, confermata", testo: "Ora entri in Jack con la tua email. Se la cambi in Impostazioni ti arriva un link al nuovo indirizzo: l'email cambia solo quando lo apri, così nessuno può prendersi il tuo account per sbaglio." },
     { id: "accesso-nuovo", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu, titolo: "Una nuova pagina d'accesso",
-      testo: "Ora chiunque può crearsi un account da solo, con l'email o con Google e Apple. Tu entri scrivendo la tua email (anche il nome utente di prima funziona) e con l'occhio accanto alla password puoi vedere cosa stai scrivendo." },
+      testo: "La pagina d'accesso è tutta nuova, più pulita, chiara o scura come il tuo telefono. Chiunque può crearsi un account da solo, con l'email (confermata con un link) o con Google e Apple. Tu entri scrivendo la tua email (anche il nome utente di prima funziona) e con l'occhio accanto alla password puoi vedere cosa stai scrivendo." },
     { id: "jack-pubblico", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, titolo: "Jack si prepara ad aprire a tutti",
       testo: "Jack ora è solo la chat: tutto quello che serve per scrivere, studiare, cercare e creare. Jack Code, il controllo del computer, WhatsApp e la gestione degli account non ci sono più. Le tue chat restano tutte: quelle di Jack Code le trovi tra i progetti." },
     { id: "pensa-e-ricorda", dove: "#input-messaggio", titolo: "Jack pensa prima di rispondere, e ricorda meglio",

@@ -343,7 +343,7 @@
     leggi("/api/whoami").then((r) => {
       if (!r.ok || !viva()) return;
       if (!r.dati.email_attiva) {
-        statoEmail.textContent = "L'invio delle email sul server non è ancora attivo: l'indirizzo viene salvato, ma il messaggio di recupero non partirebbe.";
+        statoEmail.textContent = "L'invio delle email sul server non è ancora attivo: l'indirizzo viene salvato, ma nessun messaggio partirebbe.";
         btnProvaEmail.hidden = true;
       }
     });
@@ -399,12 +399,17 @@
     el.append(
       ui.gruppo("Accesso e sicurezza",
         h("div", { class: "imp-riga imp-riga-colonna" },
-          ui.testo("Email di recupero", "Serve per rientrare in Jack se dimentichi la password."),
+          ui.testo("Email", "La usi per accedere e per rientrare se dimentichi la password. Se la cambi, ti mandiamo un link per confermarla."),
           h("div", { class: "imp-aggiungi-riga" }, campoEmail, ui.bottone("Salva", async () => {
             erroreEmail.hidden = true;
             const email = campoEmail.input.value.trim();
             const r = await chiama("/api/mia-email", { json: { email } });
             if (!r.ok) { erroreEmail.textContent = r.errore; erroreEmail.hidden = false; return; }
+            if (r.dati && r.dati.in_attesa) {
+              statoEmail.textContent = r.dati.messaggio;
+              statoEmail.classList.remove("imp-errore");
+              return;
+            }
             statoAccount.email = email;
             segnalaSalvato();
           })),

@@ -270,22 +270,32 @@ _MESSAGGI_ACCESSO = {
     "scaduto": "È passato troppo tempo: riprova.",
     "non-riuscito": "Accesso non riuscito: riprova.",
     "sospeso": "Account sospeso. Scrivi all'assistenza per sapere perché.",
-    "email-esistente": "Esiste già un account con questa email: accedi con email e password.",
     "codice-scaduto": "Il tempo per il codice è finito: accedi di nuovo.",
+    "link-scaduto": "Il link non è più valido: accedi e te ne mandiamo uno nuovo.",
+    "email-occupata": "Questa email è già usata da un altro account.",
+}
+_AVVISI_OK = {
+    "email-confermata": "Email confermata: ora puoi accedere.",
+    "password-cambiata": "Password salvata: ora accedi.",
 }
 _ATTESA_CODICE = "jack_attesa"  # cookie firmato: password (o Google/Apple) giusta, manca il codice
 _REGISTRAZIONI: dict[str, list[float]] = {}  # indirizzo -> orari delle registrazioni recenti
+_ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
+_MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "dimenticata", "nuova-password")
 
 
 def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", codice: str = "",
-                    stato: int = 200) -> HTMLResponse:
+                    ok: str = "", token: str = "", stato: int = 200) -> HTMLResponse:
     testo = (STATIC / "login.html").read_text(encoding="utf-8")
-    if modo not in ("accedi", "registrati", "codice"):
+    if modo not in _MODI_ACCESSO:
         modo = "accedi"
     testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"', 1)
     testo = testo.replace("{{EMAIL}}", html.escape(email, quote=True))
+    testo = testo.replace("{{TOKEN}}", html.escape(token, quote=True))
     if errore:
-        testo = testo.replace("<!--ERRORE-->", f'<p class="accesso-errore" role="alert">{html.escape(errore)}</p>')
+        testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso" role="alert">{html.escape(errore)}</p>')
+    elif ok:
+        testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso ok" role="status">{html.escape(ok)}</p>')
     if codice:
         testo = testo.replace("<!--CODICE-->", codice)
     return HTMLResponse(testo, status_code=stato)
@@ -299,18 +309,35 @@ def _entra(username: str) -> RedirectResponse:
     return resp
 
 
+def _entra_o_codice(username: str) -> RedirectResponse:
+    """Dopo un accesso senza password (Google, Apple, link via email) il codice serve lo stesso."""
+    if not due_passaggi.attivo(username):
+        return _entra(username)
+    resp = RedirectResponse("/?modo=codice", status_code=303)
+    resp.set_cookie(_ATTESA_CODICE, _firma_attesa().dumps(username), max_age=600, httponly=True, samesite="lax")
+    return resp
+
+
 def _firma_attesa():
     from itsdangerous import URLSafeTimedSerializer
     return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-attesa-codice")
 
 
+async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:
+    """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte."""
+    token = await asyncio.to_thread(users.nuova_conferma, username, email if cambio else None)
+    link = f"{accesso_esterno.indirizzo_base(request)}/conferma/{token}"
+    _ULTIMO_INVIO[email.lower()] = time.time()
+    await email_sender.invia_email_conferma(email, link, cambio=cambio)
+
+
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, modo: str = "accedi", errore: str = ""):
+def index(request: Request, modo: str = "accedi", errore: str = "", ok: str = ""):
     if _require_user(request):
         return RedirectResponse("/chat")
-    if modo == "codice" and not request.cookies.get(_ATTESA_CODICE):
+    if modo not in ("accedi", "registrati", "codice") or (modo == "codice" and not request.cookies.get(_ATTESA_CODICE)):
         modo = "accedi"
-    return _pagina_accesso(modo, _MESSAGGI_ACCESSO.get(errore, ""))
+    return _pagina_accesso(modo, _MESSAGGI_ACCESSO.get(errore, ""), ok=_AVVISI_OK.get(ok, ""))
 
 
 def _nome_da_campo(valore: str) -> str:
@@ -338,13 +365,22 @@ async def login_submit(request: Request, username: str = Form(...), password: st
         auth.registra_fallimento(ip, username)
         messaggio = "Email o password sbagliate." if str(exc) == "Credenziali non valide." else str(exc)
         return _pagina_accesso("accedi", messaggio, scritto, stato=401)
+    profilo = users.ottieni_utente(username) or {}
+    if not users.email_confermata(profilo):
+        # Password giusta ma email mai confermata: niente accesso, solo il link (nuovo se serve).
+        auth.azzera_fallimenti(ip, username)
+        email = profilo.get("email") or ""
+        if email and time.time() - _ULTIMO_INVIO.get(email.lower(), 0) > 60:
+            with contextlib.suppress(email_sender.EmailError):
+                await _manda_conferma(request, username, email)
+        return _pagina_accesso("confermare", email=email, stato=403)
     if not due_passaggi.verifica(username, codice):
         if codice:
             auth.registra_fallimento(ip, username)
         messaggio = ("Codice sbagliato o già usato: aspetta quello nuovo." if codice
                      else "Serve anche il codice a sei cifre: riscrivi la password e aggiungi il codice.")
-        campo = ('<label>Codice a sei cifre<input type="text" name="codice" placeholder="123456 o codice di riserva" '
-                 'inputmode="numeric" autocomplete="one-time-code" autofocus required /></label>')
+        campo = ('<label class="a-campo a-codice"><span>Codice a sei cifre</span><input type="text" name="codice" '
+                 'placeholder="000000" inputmode="numeric" autocomplete="one-time-code" autofocus required /></label>')
         return _pagina_accesso("accedi", messaggio, scritto, codice=campo, stato=401)
     auth.azzera_fallimenti(ip, username)
     return _entra(username)
@@ -360,17 +396,56 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
     if not users.email_valida(email):
         return _pagina_accesso("registrati", "Scrivi un'email valida, per esempio nome@esempio.it.", email, stato=400)
-    if len(password) < 8:
+    if len(password) < MINIMO_PASSWORD:
         return _pagina_accesso("registrati", "La password deve avere almeno 8 caratteri.", email, stato=400)
     if len(password) > 200:
         return _pagina_accesso("registrati", "La password è troppo lunga (massimo 200 caratteri).", email, stato=400)
-    if users.trova_da_email(email):
+    esistente = users.trova_da_email(email)
+    if esistente:
+        if not users.email_confermata(esistente):
+            # Registrazione rimasta a meta': si ricomincia da capo con la password nuova.
+            users.imposta_password(esistente["username"], password)
+            try:
+                await _manda_conferma(request, esistente["username"], email)
+            except email_sender.EmailError:
+                return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
+                                       email, stato=503)
+            return _pagina_accesso("inviata", email=email)
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
-    nome = users.nome_da_email(email)
-    users.registra(nome, email, password)
     recenti.append(adesso)
     _REGISTRAZIONI[ip] = recenti
-    return _entra(nome)
+    nome = users.nome_da_email(email)
+    if not email_sender.servizio_configurato():
+        # Senza servizio email (Jack sul proprio PC) non si puo' mandare il link: si entra subito.
+        users.registra(nome, email, password, confermata=True)
+        return _entra(nome)
+    users.registra(nome, email, password, confermata=False)
+    try:
+        await _manda_conferma(request, nome, email)
+    except email_sender.EmailError:
+        users.elimina_utente(nome)
+        return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
+                               email, stato=503)
+    return _pagina_accesso("inviata", email=email)
+
+
+@app.get("/conferma/{token}")
+def conferma_email(token: str):
+    username, esito = users.consuma_conferma(token)
+    if not username:
+        return RedirectResponse(f"/?errore={esito}", status_code=303)
+    return _entra_o_codice(username)
+
+
+@app.post("/conferma/rimanda")
+async def conferma_rimanda(request: Request, email: str = Form("")):
+    """Stessa risposta in ogni caso: non dice chi ha un account."""
+    email = email.strip().lower()
+    utente = users.trova_da_email(email) if users.email_valida(email) else None
+    if utente and not users.email_confermata(utente) and time.time() - _ULTIMO_INVIO.get(email, 0) > 60:
+        with contextlib.suppress(email_sender.EmailError):
+            await _manda_conferma(request, utente["username"], email)
+    return _pagina_accesso("inviata", email=email, ok="Se l'account aspetta la conferma, ti abbiamo mandato un link nuovo.")
 
 
 @app.get("/auth/{fornitore}")
@@ -398,11 +473,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
         resp = RedirectResponse(f"/?errore={exc.codice}", status_code=303)
         resp.delete_cookie(accesso_esterno.COOKIE_STATO)
         return resp
-    if due_passaggi.attivo(username):
-        resp = RedirectResponse("/?modo=codice", status_code=303)
-        resp.set_cookie(_ATTESA_CODICE, _firma_attesa().dumps(username), max_age=600, httponly=True, samesite="lax")
-    else:
-        resp = _entra(username)
+    resp = _entra_o_codice(username)
     resp.delete_cookie(accesso_esterno.COOKIE_STATO)
     return resp
 
@@ -771,11 +842,26 @@ async def api_mia_email(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    email = str(body.get("email") or "").strip()
-    if "@" not in email or "." not in email.split("@")[-1]:
-        return JSONResponse({"error": "indirizzo email non valido"}, status_code=400)
-    users.imposta_email(user, email)
-    return {"ok": True}
+    email = str(body.get("email") or "").strip().lower()
+    if not users.email_valida(email):
+        return JSONResponse({"error": "Indirizzo email non valido."}, status_code=400)
+    attuale = ((users.ottieni_utente(user) or {}).get("email") or "").lower()
+    if email == attuale:
+        return {"ok": True, "in_attesa": False}
+    altro = users.trova_da_email(email)
+    if altro and altro["username"] != user:
+        return JSONResponse({"error": "Questa email è già usata da un altro account."}, status_code=409)
+    if not email_sender.servizio_configurato():
+        users.imposta_email(user, email)  # Jack sul proprio PC: nessun link da mandare
+        return {"ok": True, "in_attesa": False}
+    if time.time() - _ULTIMO_INVIO.get(email, 0) < 60:
+        return JSONResponse({"error": "Aspetta un minuto prima di chiedere un altro link."}, status_code=429)
+    try:
+        await _manda_conferma(request, user, email, cambio=True)
+    except email_sender.EmailError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    return {"ok": True, "in_attesa": True,
+            "messaggio": f"Ti abbiamo mandato un link a {email}: l'email cambia quando lo apri."}
 
 
 # Risposte in preparazione, per utente: {conv_id: inizio}. Il lavoro continua sul server anche
@@ -854,7 +940,23 @@ async def api_email_prova(request: Request):
 
 @app.get("/password-dimenticata", response_class=HTMLResponse)
 def pagina_password_dimenticata():
-    return _pagina("password-dimenticata.html")
+    return _pagina_accesso("dimenticata")
+
+
+@app.post("/password-dimenticata", response_class=HTMLResponse)
+async def password_dimenticata_modulo(request: Request, email: str = Form("")):
+    email = email.strip().lower()
+    utente = users.trova_da_email(email) if users.email_valida(email) else None
+    if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email, 0) > 60:
+        _ULTIMO_INVIO["reset:" + email] = time.time()
+        token = await asyncio.to_thread(users.genera_reset, utente["username"])
+        try:
+            await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
+        except email_sender.EmailError:
+            return _pagina_accesso("dimenticata", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
+                                   email, stato=503)
+    return _pagina_accesso("dimenticata", email=email,
+                           ok="Se l'email è collegata a un account, ti abbiamo mandato un link: vale un'ora.")
 
 
 @app.post("/api/password-dimenticata")
@@ -875,7 +977,21 @@ async def api_password_dimenticata(request: Request):
 
 @app.get("/reset-password/{token}", response_class=HTMLResponse)
 def pagina_reset_password(token: str):
-    return _pagina("reset-password.html")
+    return _pagina_accesso("nuova-password", token=token)
+
+
+@app.post("/reset-password/{token}", response_class=HTMLResponse)
+async def reset_password_modulo(token: str, password: str = Form("")):
+    if len(password) < MINIMO_PASSWORD or len(password) > 200:
+        return _pagina_accesso("nuova-password", "La password deve avere da 8 a 200 caratteri.", token=token, stato=400)
+    username = users.consuma_reset(token)
+    if not username:
+        return _pagina_accesso("dimenticata", "Il link non è più valido: chiedine uno nuovo.", stato=404)
+    users.imposta_password(username, password)
+    users.segna_email_confermata(username)  # il link e' arrivato a quell'email: e' sua
+    if due_passaggi.attivo(username):
+        return RedirectResponse("/?ok=password-cambiata", status_code=303)
+    return _entra(username)
 
 
 @app.post("/api/reset-password")
@@ -889,6 +1005,7 @@ async def api_reset_password(request: Request):
     if not username:
         return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)
     users.imposta_password(username, password)
+    users.segna_email_confermata(username)
     if due_passaggi.attivo(username):  # il link via email non salta il secondo passaggio: si rientra dal modulo
         return JSONResponse({"ok": True})
     sess_token = auth.create_session_token(username)

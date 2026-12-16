@@ -58,12 +58,13 @@ class _BackendMemoria:
     def __init__(self):
         self._utenti: dict[str, dict] = {}
 
-    def registra(self, username: str, email: str, password_hash: str | None) -> dict:
+    def registra(self, username: str, email: str, password_hash: str | None, confermata: bool) -> dict:
         u = {
             "username": username,
             "password_hash": password_hash,
             "deve_cambiare_password": False,
             "email": email,
+            "email_confermata": confermata,
             "stato": "attivo",
             "creato_da": "registrazione",
             "reset_token": None,
@@ -77,17 +78,17 @@ class _BackendMemoria:
         u = self._utenti.get(username)
         return dict(u) if u else None
 
-    def trova_da_accesso(self, campo: str, valore: str) -> dict | None:
+    def trova_per(self, campo: str, valore: str) -> dict | None:
         for u in self._utenti.values():
             if u.get(campo) == valore:
                 return dict(u)
         return None
 
-    def collega_accesso(self, username: str, campo: str, valore: str) -> bool:
+    def aggiorna(self, username: str, campi: dict) -> bool:
         u = self._utenti.get(username)
         if not u:
             return False
-        u[campo] = valore
+        u.update(campi)
         return True
 
     def trova_da_email(self, email: str) -> dict | None:
@@ -157,12 +158,13 @@ class _BackendSupabase:
     def __init__(self, client):
         self.client = client
 
-    def registra(self, username: str, email: str, password_hash: str | None) -> dict:
+    def registra(self, username: str, email: str, password_hash: str | None, confermata: bool) -> dict:
         resp = (
             self.client.table("users")
             .insert({
                 "username": username,
                 "email": email,
+                "email_confermata": confermata,
                 "password_hash": password_hash,
                 "deve_cambiare_password": False,
                 "creato_da": "registrazione",
@@ -177,15 +179,15 @@ class _BackendSupabase:
         righe = resp.data or []
         return righe[0] if righe else None
 
-    def trova_da_accesso(self, campo: str, valore: str) -> dict | None:
+    def trova_per(self, campo: str, valore: str) -> dict | None:
         resp = self.client.table("users").select("*").eq(campo, valore).limit(1).execute()
         righe = resp.data or []
         return righe[0] if righe else None
 
-    def collega_accesso(self, username: str, campo: str, valore: str) -> bool:
+    def aggiorna(self, username: str, campi: dict) -> bool:
         if not self.ottieni_utente(username):
             return False
-        self.client.table("users").update({campo: valore}).eq("username", username).execute()
+        self.client.table("users").update(campi).eq("username", username).execute()
         return True
 
     def trova_da_email(self, email: str) -> dict | None:
@@ -282,11 +284,55 @@ def email_valida(email: str) -> bool:
     return bool(_RE_EMAIL.match(email or "")) and len(email) <= 254
 
 
-def registra(username: str, email: str, password: str | None) -> dict:
+def registra(username: str, email: str, password: str | None, confermata: bool = False) -> dict:
     """Crea un account nuovo. Chi chiama ha gia' controllato nome, email e password.
     Senza password (entrato con Google o Apple) si accede solo da li', finche' non ne sceglie
-    una con "Password dimenticata?"."""
-    return _ottieni_backend().registra(username, email, _hash_password(password) if password else None)
+    una con "Password dimenticata?". confermata = l'email e' gia' sicuramente sua."""
+    return _ottieni_backend().registra(username, email, _hash_password(password) if password else None, confermata)
+
+
+def email_confermata(u: dict) -> bool:
+    """Gli account di prima della conferma (valore assente) contano come confermati."""
+    return u.get("email_confermata") is not False
+
+
+CONFERMA_VALIDA_ORE = 24
+
+
+def nuova_conferma(username: str, email_in_attesa: str | None = None) -> str:
+    """Link per confermare l'email. Con email_in_attesa l'email dell'account cambia solo
+    quando la persona apre il link arrivato al nuovo indirizzo."""
+    token = secrets.token_urlsafe(24)
+    _ottieni_backend().aggiorna(username, {
+        "conferma_token": token,
+        "conferma_scade": (_ora() + timedelta(hours=CONFERMA_VALIDA_ORE)).isoformat(),
+        "email_in_attesa": email_in_attesa,
+    })
+    return token
+
+
+def consuma_conferma(token: str) -> tuple[str | None, str]:
+    """(nome utente, "ok") se il link e' buono, altrimenti (None, motivo)."""
+    if not token:
+        return None, "link-scaduto"
+    b = _ottieni_backend()
+    u = b.trova_per("conferma_token", token)
+    if not u or not _parse(u.get("conferma_scade")) or _parse(u["conferma_scade"]) <= _ora():
+        return None, "link-scaduto"
+    campi = {"conferma_token": None, "conferma_scade": None, "email_in_attesa": None, "email_confermata": True}
+    nuova = u.get("email_in_attesa")
+    if nuova:
+        altro = b.trova_da_email(nuova)
+        if altro and altro["username"] != u["username"]:
+            b.aggiorna(u["username"], {"conferma_token": None, "conferma_scade": None, "email_in_attesa": None})
+            return None, "email-occupata"
+        campi["email"] = nuova
+    b.aggiorna(u["username"], campi)
+    return u["username"], "ok"
+
+
+def segna_email_confermata(username: str) -> None:
+    _ottieni_backend().aggiorna(username, {"email_confermata": True})
 
 
 def nome_da_email(email: str) -> str:
@@ -307,11 +353,16 @@ CAMPI_ACCESSO = {"google": "google_sub", "apple": "apple_sub"}
 
 
 def trova_da_accesso(fornitore: str, identificativo: str) -> dict | None:
-    return _ottieni_backend().trova_da_accesso(CAMPI_ACCESSO[fornitore], identificativo)
+    return _ottieni_backend().trova_per(CAMPI_ACCESSO[fornitore], identificativo)
 
 
-def collega_accesso(username: str, fornitore: str, identificativo: str) -> bool:
-    return _ottieni_backend().collega_accesso(username, CAMPI_ACCESSO[fornitore], identificativo)
+def collega_accesso(username: str, fornitore: str, identificativo: str, togli_password: bool = False) -> bool:
+    """Collega Google/Apple all'account. togli_password: l'account aveva un'email mai
+    confermata, quindi la password poteva averla scelta chiunque: si toglie."""
+    campi = {CAMPI_ACCESSO[fornitore]: identificativo, "email_confermata": True}
+    if togli_password:
+        campi["password_hash"] = None
+    return _ottieni_backend().aggiorna(username, campi)
 
 
 def ottieni_utente(username: str) -> dict | None:

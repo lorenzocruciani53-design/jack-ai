@@ -8,10 +8,10 @@ Come funziona:
    (dal server, con la sua chiave segreta) con un "id_token" che contiene l'identificativo
    fisso della persona e la sua email. Il token arriva direttamente da Google/Apple sulla
    connessione cifrata della richiesta, quindi basta controllarne destinatario ed emittente.
-3. Se l'identificativo e' gia' collegato a un account si entra; se non esiste nessun account
-   con quell'email se ne crea uno nuovo. Se l'email appartiene gia' a un account con la
-   password NON si collega da solo (chiunque puo' scrivere un'email non sua al momento della
-   registrazione): si entra con la password.
+3. Se l'identificativo e' gia' collegato a un account si entra. Se l'email (verificata da
+   Google/Apple) appartiene gia' a un account, si collega a quello: se quell'account non aveva
+   ancora confermato l'email, la sua password si toglie, perche' poteva averla scelta chiunque
+   scrivendo un'email non sua. Altrimenti si crea un account nuovo, con l'email gia' confermata.
 
 Senza le chiavi nelle variabili d'ambiente i pulsanti restano, e spiegano che quel tipo di
 accesso non e' ancora attivo.
@@ -57,7 +57,7 @@ def attivo(fornitore: str) -> bool:
     return False
 
 
-def _indirizzo_base(request: Request) -> str:
+def indirizzo_base(request: Request) -> str:
     """L'indirizzo pubblico di Jack, per dire a Google/Apple dove rimandare la persona.
     Su Render la richiesta arriva in http dal suo proxy: vale l'indirizzo pubblico."""
     pubblico = os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("SITE_URL", "")
@@ -67,7 +67,7 @@ def _indirizzo_base(request: Request) -> str:
 
 
 def indirizzo_ritorno(request: Request, fornitore: str) -> str:
-    return f"{_indirizzo_base(request)}/auth/{fornitore}/callback"
+    return f"{indirizzo_base(request)}/auth/{fornitore}/callback"
 
 
 def _firma() -> URLSafeTimedSerializer:
@@ -157,9 +157,14 @@ def account_per(fornitore: str, sub: str, email: str) -> str:
         if users.e_bloccato(gia):
             raise AccessoErrore("sospeso")
         return gia["username"]
-    if email and users.trova_da_email(email):
-        raise AccessoErrore("email-esistente")
+    esistente = users.trova_da_email(email) if email else None
+    if esistente:
+        if users.e_bloccato(esistente):
+            raise AccessoErrore("sospeso")
+        users.collega_accesso(esistente["username"], fornitore, sub,
+                              togli_password=not users.email_confermata(esistente))
+        return esistente["username"]
     nome = users.nome_da_email(email or f"{fornitore}.utente@x.it")
-    users.registra(nome, email, None)
+    users.registra(nome, email, None, confermata=True)
     users.collega_accesso(nome, fornitore, sub)
     return nome

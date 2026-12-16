@@ -26,7 +26,7 @@ ai_router._chiama_openrouter = stub
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
 
 async def run():
-    users.registra("lorenzo", "lorenzo@example.com", "pw1234")
+    users.registra("lorenzo", "lorenzo@example.com", "pw1234", confermata=True)
     t = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=t, base_url="http://t") as c:
         ok((await c.get("/api/preferenze")).status_code == 401, "preferenze: serve il login")

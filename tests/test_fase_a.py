@@ -17,7 +17,7 @@ ai_router._chiama_openrouter = stub
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
 
 async def run():
-    users.registra("lorenzo", "lorenzo@example.com", "pw1234")
+    users.registra("lorenzo", "lorenzo@example.com", "pw1234", confermata=True)
     t = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=t, base_url="http://t") as c:
         r = await c.post("/login", data={"username": "lorenzo", "password": "pw1234"}); ok(r.status_code == 303, "login")
@@ -85,6 +85,6 @@ async def run():
         await c.delete(f"/api/projects/{pid2}?chat=elimina")
         ok(cid2 not in {x["id"] for x in (await c.get("/api/conversations")).json()["conversations"]}, "progetto eliminato con le sue chat")
         # un altro utente non vede nulla
-        users.registra("ospite", "ospite@example.com", "ospite-123")
+        users.registra("ospite", "ospite@example.com", "ospite-123", confermata=True)
 asyncio.run(run())
 print("\nTUTTI I TEST FASE A (BACKEND) OK")

@@ -16,5 +16,5 @@ import uvicorn
 from app import ai_router, main, users
 
 ai_router.OPENROUTER_URL = "http://127.0.0.1:8130/chat/completions"
-users.registra("lorenzo.cruciani", "lorenzo@example.com", "testpass")
+users.registra("lorenzo.cruciani", "lorenzo@example.com", "testpass", confermata=True)
 uvicorn.run(main.app, host="127.0.0.1", port=int(os.environ.get("PORTA", "8131")), log_level="warning")

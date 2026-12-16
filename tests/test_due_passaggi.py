@@ -4,7 +4,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="x", DATI_LOCALI_DIR=tempfile.mkdtemp())
 from fastapi.testclient import TestClient
 from app import due_passaggi as d, main, preferenze
-from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345")  # account di prova
+from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345", confermata=True)  # account di prova
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
 # Vettore ufficiale RFC 6238 (SHA1, tempo 59 s).
 ok(d._codice("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59 // 30) == "287082", "codici uguali a quelli delle app")

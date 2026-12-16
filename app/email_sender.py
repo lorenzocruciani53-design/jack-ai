@@ -105,7 +105,7 @@ async def invia_email(destinatario: str, oggetto: str, corpo_html: str) -> None:
 
 def _pagina(titolo: str, testo: str, link: str = "", testo_link: str = "") -> str:
     bottone = (
-        f'<p style="margin:28px 0"><a href="{link}" style="background:#4285F4;color:#fff;text-decoration:none;'
+        f'<p style="margin:28px 0"><a href="{link}" style="background:#1f1f1f;color:#fff;text-decoration:none;'
         f'padding:12px 22px;border-radius:999px;font-weight:600;display:inline-block">{testo_link}</a></p>'
         if link else ""
     )
@@ -125,6 +125,25 @@ async def invia_email_reset(destinatario: str, link: str) -> None:
         link, "Scegli una nuova password",
     )
     await invia_email(destinatario, "Reimposta la tua password — Jack", corpo)
+
+
+async def invia_email_conferma(destinatario: str, link: str, cambio: bool = False) -> None:
+    if cambio:
+        corpo = _pagina(
+            "Conferma la tua nuova email",
+            "Hai chiesto di usare questo indirizzo per il tuo account Jack. Apri il link entro 24 ore "
+            "e da quel momento entrerai con questa email. Se non sei stato tu, ignora questo messaggio.",
+            link, "Conferma l'email",
+        )
+        await invia_email(destinatario, "Conferma la tua nuova email — Jack", corpo)
+        return
+    corpo = _pagina(
+        "Benvenuto in Jack",
+        "Manca solo un passo: conferma che questa email è tua. Il link vale 24 ore. "
+        "Se non hai creato tu l'account, ignora questo messaggio: senza conferma non si attiva.",
+        link, "Conferma l'email",
+    )
+    await invia_email(destinatario, "Conferma la tua email — Jack", corpo)
 
 
 async def invia_email_prova(destinatario: str) -> None:

@@ -4,7 +4,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import httpx, uvicorn
 os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="x", DATI_LOCALI_DIR=tempfile.mkdtemp())
 from app import ai_router, main, push
-from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345")  # account di prova
+from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345", confermata=True)  # account di prova
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
 avvisi = []
 push.manda = lambda *a, **k: avvisi.append(a) or 1

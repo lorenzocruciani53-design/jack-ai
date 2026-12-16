@@ -7,7 +7,7 @@ os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="x", DATI_LOCALI="0", DATI_
 from fastapi.testclient import TestClient
 from PIL import Image
 from app import ai_router, immagini, main
-from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345")  # account di prova
+from app import users as _utenti; _utenti.registra("prova", "prova@example.com", "prova-12345", confermata=True)  # account di prova
 ok = lambda c, m: print(("OK  " if c else "FAIL"), m, flush=True) or (c or sys.exit(1))
 visto = {}
 async def risposta(messages, model, tools):

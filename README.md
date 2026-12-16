@@ -13,8 +13,13 @@ sottofondo. Jack lavora solo dentro la chat: non controlla computer, telefoni o 
 Tutti gli account sono uguali: non ci sono ruoli, pannelli di amministrazione o account creati
 da altri. Ognuno si registra da solo nella pagina d'accesso, con email e password oppure con
 Google o Apple (`app/accesso_esterno.py`), e poi entra con l'email (i vecchi nomi utente
-funzionano ancora). Se l'email di Google/Apple appartiene gia' a un account con la password,
-non si collega da sola: si entra con la password.
+funzionano ancora). Chi si registra con l'email riceve un link di conferma (vale 24 ore) e
+finche' non lo apre non entra; senza servizio email configurato (Jack sul proprio PC) si entra
+subito. Cambiare email dalle Impostazioni manda un link al nuovo indirizzo: cambia solo dopo.
+Google e Apple danno un'email gia' verificata: se appartiene a un account esistente si collega a
+quello (e se quell'account non aveva mai confermato l'email, la sua password si toglie).
+Le pagine d'accesso hanno un foglio di stile tutto loro (`static/accesso.css`), chiaro o scuro
+secondo il sistema.
 
 Per attivare Google: su console.cloud.google.com crea un "ID client OAuth" di tipo
 "Applicazione web" con indirizzo di reindirizzamento `https://<il-tuo-sito>/auth/google/callback`
@@ -22,7 +27,8 @@ e metti `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`. Per Apple serve l'Apple Dev
 (99 $ l'anno): un Services ID con ritorno `https://<il-tuo-sito>/auth/apple/callback`, una chiave
 "Sign in with Apple" e le variabili `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
 `APPLE_PRIVATE_KEY`. Senza chiavi i pulsanti restano e spiegano che non sono ancora attivi.
-Nel database va aggiunta la parte nuova di `schema.sql` (colonne `google_sub` e `apple_sub`).
+Nel database va aggiunta la parte nuova di `schema.sql` (colonne `google_sub`, `apple_sub`,
+`email_confermata`, `conferma_token`, `conferma_scade`, `email_in_attesa`).
 Chi gestisce il servizio interviene, se serve, direttamente dal database (per esempio
 `stato = 'bloccato'` nella tabella `users` sospende un account).
 

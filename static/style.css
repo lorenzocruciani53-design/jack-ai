@@ -575,192 +575,7 @@ a.icona-azione { text-decoration: none; }
 }
 .segmenti button.selezionato { background: var(--bolla-utente); border-color: var(--accento); color: var(--accento); font-weight: 600; }
 
-/* login */
-.login-body { align-items: center; justify-content: center; width: 100%; }
-.login-box {
-  background: var(--bg-card);
-  padding: 36px 32px;
-  border-radius: 18px;
-  border: 1px solid var(--bordo);
-  box-shadow: var(--ombra);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 280px;
-}
-.login-box h1 {
-  margin: 0;
-  text-align: center;
-  font-family: Georgia, "Times New Roman", serif;
-  color: var(--accento);
-  font-size: 1.75em;
-}
-.sottotitolo { margin: 0 0 8px; text-align: center; color: var(--muto); font-size: 0.9em; }
-.login-box input {
-  background: var(--bg);
-  color: var(--testo);
-  border: 1px solid var(--bordo);
-  border-radius: 10px;
-  padding: 11px 12px;
-  font-size: 0.93em;
-  font-family: inherit;
-}
-.login-box input:focus { outline: none; border-color: var(--accento); }
-.login-box button {
-  background: var(--accento);
-  color: var(--accento-testo);
-  border: none;
-  border-radius: 10px;
-  padding: 11px;
-  cursor: pointer;
-  font-size: 0.93em;
-  margin-top: 4px;
-  font-family: inherit;
-}
-.login-box button:hover { background: var(--accento-hover); }
-.link-password-dimenticata {
-  text-align: center;
-  color: var(--muto);
-  font-size: 0.82em;
-  text-decoration: none;
-  margin-top: 2px;
-}
-.link-password-dimenticata:hover { color: var(--accento); }
-.esito-dimenticata { font-size: 0.85em; color: var(--muto); margin: -4px 0 0; text-align: center; }
 
-/* --- Pagina di accesso e registrazione --- */
-.accesso {
-  width: min(400px, calc(100vw - 32px));
-  background: var(--bg-card);
-  border: 1px solid var(--bordo);
-  border-radius: 24px;
-  box-shadow: 0 1px 2px rgba(61, 57, 41, 0.06), 0 18px 48px -12px rgba(61, 57, 41, 0.22);
-  padding: 34px 32px 26px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  animation: accesso-entra 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@keyframes accesso-entra { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
-.accesso-logo { width: 56px; height: 56px; border-radius: 16px; margin: 0 auto -2px; box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.35); }
-.accesso h1 { margin: 0; text-align: center; font-size: 1.7em; letter-spacing: -0.01em; color: var(--testo); }
-.accesso-sottotitolo { margin: -8px 0 2px; text-align: center; color: var(--muto); font-size: 0.9em; }
-.accesso-schede {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  background: var(--bg);
-  border: 1px solid var(--bordo);
-  border-radius: 12px;
-  padding: 4px;
-  gap: 4px;
-}
-.accesso-schede button {
-  border: none;
-  background: transparent;
-  color: var(--muto);
-  border-radius: 9px;
-  padding: 8px;
-  font: inherit;
-  font-size: 0.9em;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
-}
-.accesso-schede button[aria-selected="true"] { background: var(--bg-card); color: var(--testo); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
-.accesso-esterni { display: flex; flex-direction: column; gap: 10px; }
-.pulsante-esterno {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 11px 14px;
-  border-radius: 12px;
-  font-size: 0.93em;
-  font-weight: 600;
-  text-decoration: none;
-  transition: transform 0.12s, box-shadow 0.15s, background 0.15s;
-}
-.pulsante-esterno:active { transform: scale(0.985); }
-.pulsante-esterno.apple { background: #000; color: #fff; border: 1px solid #000; }
-.pulsante-esterno.apple:hover { background: #1d1d1f; }
-.pulsante-esterno.google { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; }
-.pulsante-esterno.google:hover { background: #f8f9fa; box-shadow: 0 1px 3px rgba(60, 64, 67, 0.2); }
-.accesso-separatore { display: flex; align-items: center; gap: 12px; color: var(--muto); font-size: 0.8em; }
-.accesso-separatore::before, .accesso-separatore::after { content: ""; flex: 1; height: 1px; background: var(--bordo); }
-.accesso-modulo { display: flex; flex-direction: column; gap: 12px; }
-.accesso-modulo label { display: flex; flex-direction: column; gap: 6px; font-size: 0.82em; font-weight: 600; color: var(--testo); }
-.accesso-modulo input {
-  width: 100%;
-  background: var(--bg);
-  color: var(--testo);
-  border: 1px solid var(--bordo);
-  border-radius: 11px;
-  padding: 11px 12px;
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 400;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.accesso-modulo input:focus { outline: none; border-color: var(--accento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accento) 18%, transparent); }
-.campo-password { position: relative; display: block; }
-.campo-password input { padding-right: 46px; }
-.mostra-password {
-  position: absolute;
-  right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 36px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muto);
-  cursor: pointer;
-}
-.mostra-password:hover, .mostra-password[aria-pressed="true"] { color: var(--accento); background: color-mix(in srgb, var(--accento) 10%, transparent); }
-.forza-password { height: 4px; border-radius: 4px; background: var(--bordo); overflow: hidden; margin-top: -4px; }
-.forza-password span { display: block; height: 100%; width: 0; border-radius: inherit; transition: width 0.25s, background 0.25s; }
-.forza-password[data-livello="1"] span { width: 25%; background: #d4533b; }
-.forza-password[data-livello="2"] span { width: 50%; background: #e0a030; }
-.forza-password[data-livello="3"] span { width: 75%; background: #7fae4a; }
-.forza-password[data-livello="4"] span { width: 100%; background: #3d8b4a; }
-.accesso .link-password-dimenticata { align-self: flex-end; margin: -4px 0 0; font-size: 0.8em; }
-.accesso-invia {
-  margin-top: 2px;
-  background: var(--accento);
-  color: var(--accento-testo);
-  border: none;
-  border-radius: 12px;
-  padding: 12px;
-  font: inherit;
-  font-size: 0.95em;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s, transform 0.12s;
-}
-.accesso-invia:hover { background: var(--accento-hover); }
-.accesso-invia:active { transform: scale(0.985); }
-.accesso-invia.in-corso { opacity: 0.7; cursor: progress; }
-.accesso-errore {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 11px;
-  background: #fbeee9;
-  border: 1px solid #f0cfc4;
-  color: #a2412f;
-  font-size: 0.85em;
-  line-height: 1.4;
-}
-.accesso-cambia { margin: 2px 0 0; text-align: center; font-size: 0.85em; color: var(--muto); }
-.accesso-cambia button { border: none; background: none; padding: 0; font: inherit; color: var(--accento); font-weight: 600; cursor: pointer; }
-.accesso-cambia button:hover { text-decoration: underline; }
-@media (max-width: 440px) { .accesso { padding: 28px 20px 22px; border-radius: 20px; } }
-
-/* --- Pagina Account (/admin): vedi "Pagina Account" in fondo --- */
-.badge { font-size: 0.75em; padding: 2px 8px; border-radius: 20px; }
-.badge-attivo { background: #e3efe0; color: #3d6b35; }
-.badge-bloccato { background: #fbeee9; color: #b24b3c; }
 
 /* --- Finestre di conferma --- */
 .overlay-conferma {
@@ -2366,7 +2181,6 @@ html[data-tema="aurora"] #btn-nuova-chat:hover { background: var(--gradiente-acc
   html[data-tema="aurora"] body.scrivendo #messaggi .riga.jack:last-child::after { animation: aurora-anello 1s linear infinite; }
 }
 @keyframes aurora-anello { to { transform: rotate(360deg); } }
-html[data-tema="aurora"] .login-box { border-radius: 26px; }
 
 /* ---- «+» accanto ai titoli dell'elenco e alle cartelle ---- */
 #btn-nuova-chat { display: none !important; } /* si usa il «+» accanto a «Recenti» */
@@ -2530,7 +2344,7 @@ form.in-dettatura { display: none !important; }
    (le tue bolle), testi leggibili, telefono in ordine.
    ====================================================================== */
 /* Un solo carattere: il nome, il saluto e la pagina d'accesso come il resto dell'app. */
-.marchio, .benvenuto-titolo, #benvenuto-titolo, .login-box h1 { font-family: var(--font-corpo) !important; }
+.marchio, .benvenuto-titolo, #benvenuto-titolo { font-family: var(--font-corpo) !important; }
 html[data-tema="aurora"] .marchio { color: var(--testo); font-weight: 650; letter-spacing: -0.01em; }
 /* Il saluto in tinta unita: la sfumatura resta solo sui tuoi messaggi. */
 html[data-tema="aurora"] #benvenuto-titolo, html[data-tema="aurora"] .benvenuto-titolo {

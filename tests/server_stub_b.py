@@ -64,6 +64,6 @@ async def _stub(messages, model, tools):
 
 ai_router._chiama_openrouter = _stub
 
-users.registra("lorenzo.cruciani", "lorenzo@example.com", "testpass")
+users.registra("lorenzo.cruciani", "lorenzo@example.com", "testpass", confermata=True)
 
 uvicorn.run(main.app, host="127.0.0.1", port=8125, log_level="warning")

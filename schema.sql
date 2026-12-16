@@ -113,6 +113,12 @@ alter table users add column if not exists pin_hash text;
 alter table users add column if not exists google_sub text unique;
 alter table users add column if not exists apple_sub text unique;
 
+-- Conferma dell'email con un link (vuoto = account di prima, conta come confermato).
+alter table users add column if not exists email_confermata boolean;
+alter table users add column if not exists conferma_token text unique;
+alter table users add column if not exists conferma_scade timestamptz;
+alter table users add column if not exists email_in_attesa text;
+
 -- Sicurezza: blocca l'accesso diretto al database a chi conosce solo la chiave pubblica
 -- ("anon"). Jack usa la chiave segreta "service_role", che questa regola non limita.
 alter table conversations enable row level security;
