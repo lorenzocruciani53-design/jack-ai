@@ -17,6 +17,19 @@ services:
         sync: false
       - key: CLAUDE_TETTO_MESE
         value: "15"
+      # Accesso con Google e Apple (facoltativi: vedi README, sezione Account).
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: APPLE_CLIENT_ID
+        sync: false
+      - key: APPLE_TEAM_ID
+        sync: false
+      - key: APPLE_KEY_ID
+        sync: false
+      - key: APPLE_PRIVATE_KEY
+        sync: false
       # Database gratuito Supabase (serve per non perdere le chat): Project URL e chiave "service_role".
       - key: SUPABASE_URL
         sync: false

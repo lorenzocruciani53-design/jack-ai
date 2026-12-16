@@ -11,7 +11,18 @@ sottofondo. Jack lavora solo dentro la chat: non controlla computer, telefoni o 
 ## Account
 
 Tutti gli account sono uguali: non ci sono ruoli, pannelli di amministrazione o account creati
-da altri. La registrazione con email è il prossimo passo (vedi `PIANO_LANCIO.md`, fase 1).
+da altri. Ognuno si registra da solo nella pagina d'accesso, con email e password oppure con
+Google o Apple (`app/accesso_esterno.py`), e poi entra con l'email (i vecchi nomi utente
+funzionano ancora). Se l'email di Google/Apple appartiene gia' a un account con la password,
+non si collega da sola: si entra con la password.
+
+Per attivare Google: su console.cloud.google.com crea un "ID client OAuth" di tipo
+"Applicazione web" con indirizzo di reindirizzamento `https://<il-tuo-sito>/auth/google/callback`
+e metti `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`. Per Apple serve l'Apple Developer Program
+(99 $ l'anno): un Services ID con ritorno `https://<il-tuo-sito>/auth/apple/callback`, una chiave
+"Sign in with Apple" e le variabili `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
+`APPLE_PRIVATE_KEY`. Senza chiavi i pulsanti restano e spiegano che non sono ancora attivi.
+Nel database va aggiunta la parte nuova di `schema.sql` (colonne `google_sub` e `apple_sub`).
 Chi gestisce il servizio interviene, se serve, direttamente dal database (per esempio
 `stato = 'bloccato'` nella tabella `users` sospende un account).
 

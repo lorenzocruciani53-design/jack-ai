@@ -24,6 +24,16 @@ CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 SITE_URL = os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "https://jack-ai.local"
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
+# Accesso con Google (console.cloud.google.com -> Credenziali -> ID client OAuth, "Applicazione web").
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+# Accesso con Apple (developer.apple.com, serve l'Apple Developer Program): Services ID,
+# Team ID, Key ID e il testo della chiave .p8 (gli a capo si possono scrivere come \n).
+APPLE_CLIENT_ID = os.environ.get("APPLE_CLIENT_ID", "")
+APPLE_TEAM_ID = os.environ.get("APPLE_TEAM_ID", "")
+APPLE_KEY_ID = os.environ.get("APPLE_KEY_ID", "")
+APPLE_PRIVATE_KEY = os.environ.get("APPLE_PRIVATE_KEY", "").replace("\\n", "\n")
+
 # Uso sul proprio PC senza Supabase: salva account, chat e memoria in file locali
 # (cartella dati_locali/) invece di perderli a ogni chiusura. Lo imposta lo script
 # scripts/configura.py. Ignorato se Supabase è configurato.

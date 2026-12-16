@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    ai_router, attachments, auth, condivisioni, config, email_sender, immagini, media, memoria, voce,
+    accesso_esterno, ai_router, attachments, auth, condivisioni, config, email_sender, immagini, media, memoria, voce,
     dispositivi, due_passaggi, lavori, preferenze, promemoria, push, storage, users,
 )
 
@@ -262,53 +262,177 @@ def _require_user(request: Request) -> str | None:
     return auth.get_current_user(request)
 
 
+# --- Accesso e registrazione -------------------------------------------------------
+_MESSAGGI_ACCESSO = {
+    "non-attivo-google": "L'accesso con Google non è ancora attivo: usa email e password.",
+    "non-attivo-apple": "L'accesso con Apple non è ancora attivo: usa email e password.",
+    "annullato": "Accesso annullato.",
+    "scaduto": "È passato troppo tempo: riprova.",
+    "non-riuscito": "Accesso non riuscito: riprova.",
+    "sospeso": "Account sospeso. Scrivi all'assistenza per sapere perché.",
+    "email-esistente": "Esiste già un account con questa email: accedi con email e password.",
+    "codice-scaduto": "Il tempo per il codice è finito: accedi di nuovo.",
+}
+_ATTESA_CODICE = "jack_attesa"  # cookie firmato: password (o Google/Apple) giusta, manca il codice
+_REGISTRAZIONI: dict[str, list[float]] = {}  # indirizzo -> orari delle registrazioni recenti
+
+
+def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", codice: str = "",
+                    stato: int = 200) -> HTMLResponse:
+    testo = (STATIC / "login.html").read_text(encoding="utf-8")
+    if modo not in ("accedi", "registrati", "codice"):
+        modo = "accedi"
+    testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"', 1)
+    testo = testo.replace("{{EMAIL}}", html.escape(email, quote=True))
+    if errore:
+        testo = testo.replace("<!--ERRORE-->", f'<p class="accesso-errore" role="alert">{html.escape(errore)}</p>')
+    if codice:
+        testo = testo.replace("<!--CODICE-->", codice)
+    return HTMLResponse(testo, status_code=stato)
+
+
+def _entra(username: str) -> RedirectResponse:
+    resp = RedirectResponse("/chat", status_code=303)
+    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(username), max_age=auth.COOKIE_MAX_AGE,
+                    httponly=True, samesite="lax")
+    resp.delete_cookie(_ATTESA_CODICE)
+    return resp
+
+
+def _firma_attesa():
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-attesa-codice")
+
+
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request):
+def index(request: Request, modo: str = "accedi", errore: str = ""):
     if _require_user(request):
         return RedirectResponse("/chat")
-    return _pagina("login.html")
+    if modo == "codice" and not request.cookies.get(_ATTESA_CODICE):
+        modo = "accedi"
+    return _pagina_accesso(modo, _MESSAGGI_ACCESSO.get(errore, ""))
+
+
+def _nome_da_campo(valore: str) -> str:
+    """Nel campo si scrive l'email; i nomi utente di prima funzionano ancora."""
+    valore = valore.strip()
+    if "@" in valore:
+        trovato = users.trova_da_email(valore)
+        return trovato["username"] if trovato else valore.lower()
+    return valore
 
 
 @app.post("/login")
 async def login_submit(request: Request, username: str = Form(...), password: str = Form(...),
                        codice: str = Form("")):
     ip = _indirizzo_client(request)
+    scritto = username.strip()
+    username = _nome_da_campo(scritto)
     attesa = auth.secondi_di_blocco(ip, username)
     if attesa:
-        return HTMLResponse(
-            (STATIC / "login.html").read_text(encoding="utf-8").replace(
-                "<!--ERRORE-->", f'<p class="errore">Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti.</p>'
-            ),
-            status_code=429,
-        )
+        return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti.",
+                               scritto, stato=429)
     try:
         auth.verifica_login(username, password)
     except auth.LoginError as exc:
         auth.registra_fallimento(ip, username)
-        return HTMLResponse(
-            (STATIC / "login.html").read_text(encoding="utf-8").replace(
-                "<!--ERRORE-->", f'<p class="errore">{exc}</p>'
-            ),
-            status_code=401,
-        )
+        messaggio = "Email o password sbagliate." if str(exc) == "Credenziali non valide." else str(exc)
+        return _pagina_accesso("accedi", messaggio, scritto, stato=401)
     if not due_passaggi.verifica(username, codice):
         if codice:
             auth.registra_fallimento(ip, username)
         messaggio = ("Codice sbagliato o già usato: aspetta quello nuovo." if codice
                      else "Serve anche il codice a sei cifre: riscrivi la password e aggiungi il codice.")
-        campo = ('<input type="text" name="codice" placeholder="Codice (o codice di riserva)" inputmode="numeric" '
-                 'autocomplete="one-time-code" autofocus required />')
-        return HTMLResponse(
-            (STATIC / "login.html").read_text(encoding="utf-8")
-            .replace("<!--ERRORE-->", f'<p class="errore">{messaggio}</p>{campo}')
-            .replace('placeholder="Utente"', f'placeholder="Utente" value="{html.escape(username)}"'),
-            status_code=401,
-        )
+        campo = ('<label>Codice a sei cifre<input type="text" name="codice" placeholder="123456 o codice di riserva" '
+                 'inputmode="numeric" autocomplete="one-time-code" autofocus required /></label>')
+        return _pagina_accesso("accedi", messaggio, scritto, codice=campo, stato=401)
     auth.azzera_fallimenti(ip, username)
-    token = auth.create_session_token(username)
-    resp = RedirectResponse("/chat", status_code=303)
-    resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return _entra(username)
+
+
+@app.post("/registrati")
+async def registrati(request: Request, email: str = Form(...), password: str = Form(...)):
+    email = email.strip().lower()
+    ip = _indirizzo_client(request)
+    adesso = time.time()
+    recenti = [t for t in _REGISTRAZIONI.get(ip, []) if adesso - t < 3600]
+    if len(recenti) >= 5:
+        return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
+    if not users.email_valida(email):
+        return _pagina_accesso("registrati", "Scrivi un'email valida, per esempio nome@esempio.it.", email, stato=400)
+    if len(password) < 8:
+        return _pagina_accesso("registrati", "La password deve avere almeno 8 caratteri.", email, stato=400)
+    if len(password) > 200:
+        return _pagina_accesso("registrati", "La password è troppo lunga (massimo 200 caratteri).", email, stato=400)
+    if users.trova_da_email(email):
+        return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
+    nome = users.nome_da_email(email)
+    users.registra(nome, email, password)
+    recenti.append(adesso)
+    _REGISTRAZIONI[ip] = recenti
+    return _entra(nome)
+
+
+@app.get("/auth/{fornitore}")
+def accesso_esterno_inizio(request: Request, fornitore: str):
+    if fornitore not in ("google", "apple"):
+        return JSONResponse({"error": "Non trovato"}, status_code=404)
+    if not accesso_esterno.attivo(fornitore):
+        return RedirectResponse(f"/?errore=non-attivo-{fornitore}", status_code=303)
+    stato, numero = accesso_esterno.nuovo_stato(fornitore)
+    resp = RedirectResponse(accesso_esterno.indirizzo_autorizzazione(request, fornitore, stato), status_code=303)
+    # SameSite=None: Apple rimanda indietro con un POST da un altro sito, e il cookie deve arrivare.
+    resp.set_cookie(accesso_esterno.COOKIE_STATO, numero, max_age=accesso_esterno.VALIDITA_STATO,
+                    httponly=True, secure=True, samesite="none")
     return resp
+
+
+async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, stato: str, errore: str):
+    try:
+        if errore:
+            raise accesso_esterno.AccessoErrore("annullato")
+        accesso_esterno.controlla_stato(fornitore, stato, request.cookies.get(accesso_esterno.COOKIE_STATO))
+        sub, email = await accesso_esterno.identita(request, fornitore, codice)
+        username = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
+    except accesso_esterno.AccessoErrore as exc:
+        resp = RedirectResponse(f"/?errore={exc.codice}", status_code=303)
+        resp.delete_cookie(accesso_esterno.COOKIE_STATO)
+        return resp
+    if due_passaggi.attivo(username):
+        resp = RedirectResponse("/?modo=codice", status_code=303)
+        resp.set_cookie(_ATTESA_CODICE, _firma_attesa().dumps(username), max_age=600, httponly=True, samesite="lax")
+    else:
+        resp = _entra(username)
+    resp.delete_cookie(accesso_esterno.COOKIE_STATO)
+    return resp
+
+
+@app.get("/auth/google/callback")
+async def accesso_google_fine(request: Request, code: str = "", state: str = "", error: str = ""):
+    return await _accesso_esterno_fine(request, "google", code, state, error)
+
+
+@app.post("/auth/apple/callback")
+async def accesso_apple_fine(request: Request, code: str = Form(""), state: str = Form(""), error: str = Form("")):
+    return await _accesso_esterno_fine(request, "apple", code, state, error)
+
+
+@app.post("/login/codice")
+async def login_codice(request: Request, codice: str = Form(...)):
+    from itsdangerous import BadSignature, SignatureExpired
+    try:
+        username = _firma_attesa().loads(request.cookies.get(_ATTESA_CODICE, ""), max_age=600)
+    except (BadSignature, SignatureExpired):
+        return RedirectResponse("/?errore=codice-scaduto", status_code=303)
+    ip = _indirizzo_client(request)
+    attesa = auth.secondi_di_blocco(ip, username)
+    if attesa:
+        return _pagina_accesso("codice", f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti.", stato=429)
+    if not due_passaggi.verifica(username, codice):
+        auth.registra_fallimento(ip, username)
+        return _pagina_accesso("codice", "Codice sbagliato o già usato: aspetta quello nuovo.", stato=401)
+    auth.azzera_fallimenti(ip, username)
+    return _entra(username)
 
 
 @app.get("/logout")

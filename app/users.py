@@ -58,7 +58,7 @@ class _BackendMemoria:
     def __init__(self):
         self._utenti: dict[str, dict] = {}
 
-    def registra(self, username: str, email: str, password_hash: str) -> dict:
+    def registra(self, username: str, email: str, password_hash: str | None) -> dict:
         u = {
             "username": username,
             "password_hash": password_hash,
@@ -76,6 +76,19 @@ class _BackendMemoria:
     def ottieni_utente(self, username: str) -> dict | None:
         u = self._utenti.get(username)
         return dict(u) if u else None
+
+    def trova_da_accesso(self, campo: str, valore: str) -> dict | None:
+        for u in self._utenti.values():
+            if u.get(campo) == valore:
+                return dict(u)
+        return None
+
+    def collega_accesso(self, username: str, campo: str, valore: str) -> bool:
+        u = self._utenti.get(username)
+        if not u:
+            return False
+        u[campo] = valore
+        return True
 
     def trova_da_email(self, email: str) -> dict | None:
         for u in self._utenti.values():
@@ -144,7 +157,7 @@ class _BackendSupabase:
     def __init__(self, client):
         self.client = client
 
-    def registra(self, username: str, email: str, password_hash: str) -> dict:
+    def registra(self, username: str, email: str, password_hash: str | None) -> dict:
         resp = (
             self.client.table("users")
             .insert({
@@ -163,6 +176,17 @@ class _BackendSupabase:
         resp = self.client.table("users").select("*").eq("username", username).limit(1).execute()
         righe = resp.data or []
         return righe[0] if righe else None
+
+    def trova_da_accesso(self, campo: str, valore: str) -> dict | None:
+        resp = self.client.table("users").select("*").eq(campo, valore).limit(1).execute()
+        righe = resp.data or []
+        return righe[0] if righe else None
+
+    def collega_accesso(self, username: str, campo: str, valore: str) -> bool:
+        if not self.ottieni_utente(username):
+            return False
+        self.client.table("users").update({campo: valore}).eq("username", username).execute()
+        return True
 
     def trova_da_email(self, email: str) -> dict | None:
         resp = self.client.table("users").select("*").ilike("email", email).limit(1).execute()
@@ -258,9 +282,36 @@ def email_valida(email: str) -> bool:
     return bool(_RE_EMAIL.match(email or "")) and len(email) <= 254
 
 
-def registra(username: str, email: str, password: str) -> dict:
-    """Crea un account nuovo. Chi chiama ha gia' controllato nome, email e password."""
-    return _ottieni_backend().registra(username, email, _hash_password(password))
+def registra(username: str, email: str, password: str | None) -> dict:
+    """Crea un account nuovo. Chi chiama ha gia' controllato nome, email e password.
+    Senza password (entrato con Google o Apple) si accede solo da li', finche' non ne sceglie
+    una con "Password dimenticata?"."""
+    return _ottieni_backend().registra(username, email, _hash_password(password) if password else None)
+
+
+def nome_da_email(email: str) -> str:
+    """Un nome utente libero ricavato dall'email (serve dentro Jack, la persona usa l'email):
+    mario.rossi@gmail.com -> mario.rossi, poi mario.rossi2, mario.rossi3..."""
+    base = re.sub(r"[^A-Za-z0-9._-]", "", email.split("@")[0])[:24].strip("._-").lower()
+    if len(base) < 3:
+        base = (base + "utente")[:24]
+    nome, n = base, 1
+    while ottieni_utente(nome):
+        n += 1
+        nome = f"{base}{n}"
+    return nome
+
+
+# Accesso con Google o Apple: l'identificativo fisso che danno per ogni persona.
+CAMPI_ACCESSO = {"google": "google_sub", "apple": "apple_sub"}
+
+
+def trova_da_accesso(fornitore: str, identificativo: str) -> dict | None:
+    return _ottieni_backend().trova_da_accesso(CAMPI_ACCESSO[fornitore], identificativo)
+
+
+def collega_accesso(username: str, fornitore: str, identificativo: str) -> bool:
+    return _ottieni_backend().collega_accesso(username, CAMPI_ACCESSO[fornitore], identificativo)
 
 
 def ottieni_utente(username: str) -> dict | None:

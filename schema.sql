@@ -109,6 +109,10 @@ create index if not exists conversations_project_idx on conversations (project_i
 
 alter table users add column if not exists pin_hash text;
 
+-- Accesso con Google e Apple: l'identificativo fisso che danno per ogni persona.
+alter table users add column if not exists google_sub text unique;
+alter table users add column if not exists apple_sub text unique;
+
 -- Sicurezza: blocca l'accesso diretto al database a chi conosce solo la chiave pubblica
 -- ("anon"). Jack usa la chiave segreta "service_role", che questa regola non limita.
 alter table conversations enable row level security;
