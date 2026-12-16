@@ -2566,9 +2566,24 @@ const SUGGERIMENTI = [
   "Che tempo farà domani a Roma?",
   "Organizzami la settimana di studio",
 ];
-(function creaSuggerimenti() {
+// Suggerimenti scelti in base a cosa ti serve Jack (Impostazioni → Personalizzazione).
+const SUGGERIMENTI_USI = {
+  studio: ["Spiegami la fotosintesi come se avessi 12 anni", "Fammi 5 domande per ripassare la Rivoluzione francese"],
+  lavoro: ["Scrivi una email per chiedere un giorno di ferie", "Organizzami la settimana di lavoro"],
+  scrittura: ["Scrivi l'inizio di un racconto giallo ambientato a Venezia", "Dammi 5 idee per un post su Instagram"],
+  programmazione: ["Spiegami cos'è un'API con un esempio", "Scrivi una funzione Python che ordina una lista di nomi"],
+  quotidiano: ["Cosa cucino stasera con uova, zucchine e parmigiano?", "Organizzami un weekend a Firenze"],
+};
+function suggerimentiPer(usi) {
+  const scelti = [];
+  for (let giro = 0; giro < 2; giro++) for (const u of usi || []) { const s = SUGGERIMENTI_USI[u]?.[giro]; if (s && !scelti.includes(s)) scelti.push(s); }
+  for (const s of SUGGERIMENTI) if (scelti.length < 4 && !scelti.includes(s)) scelti.push(s);
+  return scelti.slice(0, 4);
+}
+function creaSuggerimenti(lista = SUGGERIMENTI) {
   const box = document.getElementById("suggerimenti");
-  for (const t of SUGGERIMENTI) {
+  box.replaceChildren();
+  for (const t of lista) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = t;
@@ -2579,7 +2594,8 @@ const SUGGERIMENTI = [
     });
     box.appendChild(b);
   }
-})();
+}
+creaSuggerimenti();
 
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -3053,6 +3069,26 @@ window.impostaAvatarGlobale = impostaAvatarGlobale;
 // --- Avvio ---
 let statoAccount = {};
 
+// Fine della configurazione del primo accesso: si aggiornano saluto, foto e suggerimenti
+// e si apre la chat dove Jack ha scritto il suo primo messaggio (con l'esempio scelto, se c'e').
+window.configurazioneFinita = async (idChat, esempio) => {
+  try {
+    const r = await api("/api/preferenze");
+    if (r.ok) {
+      const p = (await r.json()).preferenze;
+      impostaSaluto(statoAccount.username, p.nome_preferito);
+      impostaAvatarGlobale(p.foto_profilo);
+      creaSuggerimenti(suggerimentiPer(p.usi));
+    }
+  } catch { /* restano quelli di prima */ }
+  if (idChat) {
+    await caricaElencoConversazioni();
+    await apriConversazione(idChat);
+  }
+  if (esempio) window.inviaMessaggioJack(esempio);
+  else inputEl.focus();
+};
+
 // Ritorno da Google dopo «Collega» nelle Impostazioni: si dice com'e' andata e si riapre l'Account.
 function esitoAccount() {
   const q = new URLSearchParams(location.search);
@@ -3105,11 +3141,15 @@ function esitoAccount() {
           impostaSaluto(statoAccount.username, prefs.nome_preferito);
           impostaAvatarGlobale(prefs.foto_profilo);
           window.applicaIconaApp?.(prefs.icona_app);
+          if (prefs.usi?.length) creaSuggerimenti(suggerimentiPer(prefs.usi));
         }
       } catch {
         /* preferenze non disponibili: va bene usare solo il nome utente */
       }
-      if (statoAccount.deve_cambiare_password) {
+      if (statoAccount.da_configurare) {
+        window.saltaNovita?.(); // un account nuovo non ha "novita'" da vedere: e' tutto nuovo
+        window.avviaConfigurazione?.(statoAccount);
+      } else if (statoAccount.deve_cambiare_password) {
         window.saltaNovita?.(); // chi entra la prima volta non ha "novita'" da vedere
         inputNuovaPassword.value = "";
         nuovaPasswordErrore.hidden = true;

@@ -1191,13 +1191,50 @@ def api_whoami(request: Request):
     }
 
 
+# Cosa sa fare Jack, raccontato nel primo messaggio secondo l'uso scelto.
+_BENVENUTO_USI = {
+    "studio": "**Studio** – ti spiego gli argomenti passo passo, ti preparo domande per ripassare e controllo i tuoi esercizi.",
+    "lavoro": "**Lavoro** – scrivo email e documenti, riassumo testi lunghi e ti organizzo la settimana.",
+    "scrittura": "**Scrittura** – correggo, miglioro e riscrivo i tuoi testi, o ti aiuto a partire da un'idea.",
+    "programmazione": "**Programmazione** – scrivo e spiego codice, trovo gli errori e ti racconto come funzionano le cose.",
+    "quotidiano": "**Tutti i giorni** – ricette, viaggi, consigli e idee: chiedimi quello che ti passa per la testa.",
+}
+
+
+def _messaggio_benvenuto(user: str) -> str:
+    p = preferenze.ottieni(user)
+    nome = (p.get("nome_preferito") or "").strip()
+    righe = [f"Ciao{' ' + nome if nome else ''}, sono **Jack**! Piacere di conoscerti.", ""]
+    usi = [u for u in p.get("usi") or [] if u in _BENVENUTO_USI]
+    if usi:
+        righe += ["Mi hai detto che ti servo soprattutto per:", ""] + [f"- {_BENVENUTO_USI[u]}" for u in usi] + [""]
+    righe += [
+        "Qualche cosa da sapere:",
+        "",
+        "- Posso **cercare sul web** e ti dico sempre da dove prendo le informazioni.",
+        "- Mandami **foto, PDF e documenti**: li leggo e ci lavoriamo insieme.",
+        "- Mi ricordo le cose importanti che mi dici: le vedi e le cancelli in **Impostazioni → Memoria**.",
+        "- Puoi anche **parlarmi a voce** col pulsante accanto al microfono.",
+        "",
+        "Da dove cominciamo?",
+    ]
+    return "\n".join(righe)
+
+
 @app.post("/api/configurazione/fatta")
 def api_configurazione_fatta(request: Request):
+    """Fine della configurazione del primo accesso: Jack scrive il suo primo messaggio."""
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    preferenze.aggiorna_interni(user, lambda d: d.pop("_da_configurare", None))
-    return {"ok": True}
+    era = {}
+    preferenze.aggiorna_interni(user, lambda d: era.setdefault("si", d.pop("_da_configurare", None)))
+    if not era.get("si"):
+        return {"ok": True, "conversazione": None}
+    conv = storage.crea_conversazione(user)
+    storage.rinomina_conversazione(user, conv["id"], "Benvenuto in Jack")
+    storage.salva_messaggio(conv["id"], "assistant", _messaggio_benvenuto(user))
+    return {"ok": True, "conversazione": conv["id"]}
 
 
 @app.post("/api/esci-ovunque")

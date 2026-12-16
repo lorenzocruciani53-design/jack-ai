@@ -30,7 +30,14 @@ r = c.post("/registrati", data={"email": "anna@prova.it", "password": "segreta12
 ver(r.status_code == 303, "registrazione")
 w = c.get("/api/whoami").json()
 ver(w["da_configurare"] is True and w["piano"] == "gratis" and w["ha_password"] and not w["google"], "whoami del nuovo account")
-ver(c.post("/api/configurazione/fatta").json()["ok"] and not c.get("/api/whoami").json()["da_configurare"], "configurazione segnata fatta")
+c.patch("/api/preferenze", json={"nome_preferito": "Anna", "usi": ["studio"]})
+fatta = c.post("/api/configurazione/fatta").json()
+ver(fatta["ok"] and not c.get("/api/whoami").json()["da_configurare"], "configurazione segnata fatta")
+conv = storage.ottieni_conversazione("anna", fatta["conversazione"])
+msg = storage.tutti_messaggi(fatta["conversazione"])
+ver(conv and conv["title"] == "Benvenuto in Jack" and len(msg) == 1 and msg[0]["role"] == "assistant", "Jack scrive il primo messaggio")
+ver("Ciao Anna" in msg[0]["content"] and "**Studio**" in msg[0]["content"] and "Lavoro" not in msg[0]["content"], "messaggio col nome e gli usi")
+ver(c.post("/api/configurazione/fatta").json()["conversazione"] is None, "il benvenuto non si ripete")
 
 # --- Tono e usi
 r = c.patch("/api/preferenze", json={"tono": "formale", "usi": ["studio", "lavoro", "studio"]})
