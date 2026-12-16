@@ -2375,3 +2375,79 @@ html[data-tema="aurora"] #form-invio:focus-within { border-color: rgba(var(--ag2
   html[data-tema="aurora"] .suggerimenti button { border-radius: 16px; padding: 12px 16px; text-align: left; line-height: 1.35; }
   html[data-tema="aurora"] .suggerimenti button:hover { transform: none; }
 }
+
+/* ================= Impostazioni rifatte: account, piani, assistenza ================= */
+.imp-foglio {
+  --imp-scheda: var(--bg-card);
+  --imp-linea: var(--bordo);
+  --imp-tinta: color-mix(in srgb, var(--accento) 12%, transparent);
+  --imp-tenue: color-mix(in srgb, var(--testo) 6%, transparent);
+  --imp-pericolo: light-dark(#d93025, #f28b82);
+}
+.imp-foglio-corpo { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 12px 18px 20px; }
+.imp-foglio-corpo .imp-nota { padding: 0; margin: 0; }
+.imp-foglio-corpo .imp-azioni { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.imp-foglio-corpo .imp-foglio-piede { margin: 4px -18px -20px; }
+.imp-foglio-corpo .imp-icone-app { overflow: visible; }
+
+.imp-profilo {
+  padding: 20px; margin-bottom: 24px; border-radius: 20px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accento) 14%, var(--imp-scheda)), var(--imp-scheda) 70%);
+  border: 1px solid var(--imp-linea);
+}
+.imp-profilo-pillole { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.imp-pillola-piano {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+  background: var(--imp-tinta); color: var(--accento); font-size: 0.78em; font-weight: 600; letter-spacing: 0.01em;
+}
+.imp-riga-fine { justify-content: flex-end; min-height: 0; padding: 10px 18px; }
+
+/* Abbonamento */
+.imp-piano-attuale {
+  display: flex; flex-direction: column; gap: 6px; padding: 20px; margin-bottom: 24px; border-radius: 20px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accento) 18%, var(--imp-scheda)), var(--imp-scheda) 75%);
+  border: 1px solid var(--imp-linea);
+}
+.imp-piano-attuale strong { font-size: 1.6em; font-weight: 650; letter-spacing: -0.02em; }
+.imp-piano-attuale p { margin: 0; font-size: 0.9em; line-height: 1.5; color: var(--muto); }
+.imp-piano-etichetta { display: block; font-size: 0.76em; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muto); }
+.imp-piani { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--imp-linea); }
+.imp-piano { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: var(--imp-scheda); }
+.imp-piano.attuale { background: color-mix(in srgb, var(--accento) 7%, var(--imp-scheda)); }
+.imp-piano-testa { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.imp-piano-testa strong { font-size: 1.05em; }
+.imp-piano-testa span { font-size: 0.86em; color: var(--muto); white-space: nowrap; }
+.imp-piano ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.imp-piano li { display: flex; gap: 8px; align-items: flex-start; font-size: 0.86em; line-height: 1.4; }
+.imp-piano li .icona { width: 15px; height: 15px; flex-shrink: 0; margin-top: 2px; color: var(--accento); stroke-width: 2.4; }
+.imp-piano-stato { align-self: flex-start; font-size: 0.75em; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--imp-tenue); color: var(--muto); }
+.imp-piano.attuale .imp-piano-stato { background: var(--imp-tinta); color: var(--accento); }
+@media (max-width: 560px) { .imp-piani { grid-template-columns: 1fr; } }
+
+/* Scelte a pillole (a cosa serve Jack) */
+.imp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.imp-chip {
+  padding: 8px 14px; border-radius: 999px; border: 1px solid var(--imp-linea); background: none;
+  color: var(--testo); font: inherit; font-size: 0.9em; cursor: pointer; transition: background 140ms ease, border-color 140ms ease;
+}
+.imp-chip:hover { background: var(--imp-tenue); }
+.imp-chip.selezionato { background: var(--imp-tinta); border-color: color-mix(in srgb, var(--accento) 45%, transparent); color: var(--accento); font-weight: 500; }
+.imp-chip:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+
+/* Dati e privacy */
+.imp-elenco-info { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.imp-elenco-info li { display: flex; flex-direction: column; gap: 2px; font-size: 0.9em; line-height: 1.45; }
+.imp-elenco-info span { color: var(--muto); }
+
+/* Assistenza */
+.imp-domanda { border-top: 1px solid var(--imp-linea); }
+.imp-domanda:first-child { border-top: 0; }
+.imp-domanda summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px;
+  cursor: pointer; list-style: none; font-weight: 500;
+}
+.imp-domanda summary::-webkit-details-marker { display: none; }
+.imp-domanda summary .imp-chevron { color: var(--muto); display: inline-flex; transition: transform 160ms ease; }
+.imp-domanda[open] summary .imp-chevron { transform: rotate(90deg); }
+.imp-domanda p { margin: 0; padding: 0 18px 16px; font-size: 0.9em; line-height: 1.55; color: var(--muto); }
+.imp-versione { text-align: center; font-size: 0.78em; color: var(--muto); margin: 4px 0 0; }

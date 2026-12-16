@@ -14,7 +14,9 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "email-confermata", dove: '[data-sezione="profilo"]', apri: apriSezione("profilo"), chiudi: chiudiImpostazioni,
+    { id: "impostazioni-nuove", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
+      titolo: "Impostazioni rifatte", testo: "Più pulite e con solo quello che serve: Account (con «Elimina l'account» e Google), Abbonamento, Aspetto, Personalizzazione (ora scegli anche il tono e a cosa ti serve Jack), Memoria, Funzioni, Dati e privacy, Dispositivi (con «Esci da tutti gli altri») e Assistenza con le domande frequenti." },
+    { id: "email-confermata", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "La tua email, confermata", testo: "Ora entri in Jack con la tua email. Se la cambi in Impostazioni ti arriva un link al nuovo indirizzo: l'email cambia solo quando lo apri, così nessuno può prendersi il tuo account per sbaglio." },
     { id: "accesso-nuovo", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu, titolo: "Una nuova pagina d'accesso",
       testo: "La pagina d'accesso è tutta nuova, più pulita, chiara o scura come il tuo telefono. Chiunque può crearsi un account da solo, con l'email (confermata con un link) o con Google. Tu entri scrivendo la tua email (anche il nome utente di prima funziona) e con l'occhio accanto alla password puoi vedere cosa stai scrivendo." },
@@ -48,7 +50,7 @@
       testo: "Puoi allegarne anche decine: si alleggeriscono da sole, Jack le guarda numerate e il messaggio resta nella chat anche se la risposta tarda." },
     { id: "file-e-orari", dove: "#input-messaggio",
       titolo: "PowerPoint e lavori a orario", testo: "Prova: «fammi un PowerPoint sul mare» oppure «ogni mattina alle 8 preparami le notizie». Lo trovi pronto." },
-    { id: "due-passaggi", dove: '[data-sezione="profilo"]', apri: apriSezione("profilo"), chiudi: chiudiImpostazioni,
+    { id: "due-passaggi", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "Accesso in due passaggi", testo: "Se vuoi, oltre alla password Jack chiede il codice del telefono. Le password nuove hanno almeno 8 caratteri." },
     { id: "voce-mani-libere", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
       titolo: "A voce senza toccare", testo: "Qui puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi." },
@@ -165,6 +167,13 @@
     document.body.appendChild(giro);
     vai(0);
   }
+  // Da Impostazioni → Assistenza: rivede le ultime novità, anche se già viste.
+  window.rivediNovita = () => {
+    if ($("#novita")) return;
+    saltata = false;
+    daVedere = PASSI.slice(0, 5);
+    mostra();
+  };
   // Prima si chiede all'account cosa e' gia' stato visto (su un altro dispositivo, o qui).
   async function avvia() {
     try {

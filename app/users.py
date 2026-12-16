@@ -356,6 +356,14 @@ def trova_da_accesso(fornitore: str, identificativo: str) -> dict | None:
     return _ottieni_backend().trova_per(CAMPI_ACCESSO[fornitore], identificativo)
 
 
+def scollega_accesso(username: str, fornitore: str) -> bool:
+    return _ottieni_backend().aggiorna(username, {CAMPI_ACCESSO[fornitore]: None})
+
+
+def ha_password(u: dict) -> bool:
+    return bool(u.get("password_hash"))
+
+
 def collega_accesso(username: str, fornitore: str, identificativo: str, togli_password: bool = False) -> bool:
     """Collega Google/Apple all'account. togli_password: l'account aveva un'email mai
     confermata, quindi la password poteva averla scelta chiunque: si toglie."""

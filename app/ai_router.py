@@ -1331,6 +1331,13 @@ async def chat_completion(
         )
     if (prefs.get("nome_preferito") or "").strip():
         prompt_memoria += f"\n\nL'utente vuole che tu lo chiami: {prefs['nome_preferito'].strip()[:40]}."
+    if prefs.get("tono") == "formale":
+        prompt_memoria += "\n\nTono: formale e professionale, dai del Lei all'utente."
+    elif prefs.get("tono") == "amichevole":
+        prompt_memoria += "\n\nTono: amichevole e alla mano, dai del tu all'utente."
+    usi = [preferenze.USI[u] for u in prefs.get("usi") or [] if u in preferenze.USI]
+    if usi:
+        prompt_memoria += "\n\nL'utente usa Jack soprattutto per: " + "; ".join(usi) + "."
 
     if image_data_url or video_frames:
         # I modelli con visione gratuiti su OpenRouter spesso non supportano il

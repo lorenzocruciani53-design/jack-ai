@@ -24,6 +24,9 @@ CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 SITE_URL = os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "https://jack-ai.local"
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
+# Email a cui scrivono gli utenti dalla sezione Assistenza (vuota = la sezione lo dice).
+SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")
+
 # Accesso con Google (console.cloud.google.com -> Credenziali -> ID client OAuth, "Applicazione web").
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")

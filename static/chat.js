@@ -3053,6 +3053,21 @@ window.impostaAvatarGlobale = impostaAvatarGlobale;
 // --- Avvio ---
 let statoAccount = {};
 
+// Ritorno da Google dopo «Collega» nelle Impostazioni: si dice com'e' andata e si riapre l'Account.
+function esitoAccount() {
+  const q = new URLSearchParams(location.search);
+  const esito = q.get("account");
+  if (!esito) return;
+  history.replaceState(history.state, "", location.pathname);
+  const testi = {
+    "google-collegato": "Google collegato: ora puoi entrare anche con «Continua con Google».",
+    "gia-collegato": "Questo account Google è già collegato a un altro account di Jack.",
+    "non-attivo": "L'accesso con Google non è ancora attivo.",
+  };
+  avviso(testi[esito] || "Non è stato possibile collegare Google: riprova.");
+  setTimeout(() => window.apriImpostazioni?.("account"), 300);
+}
+
 (async function avvio() {
   // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece
   // che una dopo l'altra, altrimenti con il server lento a svegliarsi (Render) la lista
@@ -3104,6 +3119,7 @@ let statoAccount = {};
       } else {
         compilaProfilo();
       }
+      esitoAccount();
     }
   } catch {
     /* whoami non disponibile: si continua comunque, senza le funzioni legate all'account */

@@ -326,6 +326,11 @@ def _firma_attesa():
     return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-attesa-codice")
 
 
+def _segna_da_configurare(username: str) -> None:
+    """Account appena nato: alla prima apertura parte la configurazione guidata."""
+    preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_da_configurare", True))
+
+
 async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:
     """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte."""
     token = await asyncio.to_thread(users.nuova_conferma, username, email if cambio else None)
@@ -421,8 +426,10 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
     if not email_sender.servizio_configurato():
         # Senza servizio email (Jack sul proprio PC) non si puo' mandare il link: si entra subito.
         users.registra(nome, email, password, confermata=True)
+        _segna_da_configurare(nome)
         return _entra(nome)
     users.registra(nome, email, password, confermata=False)
+    _segna_da_configurare(nome)
     try:
         await _manda_conferma(request, nome, email)
     except email_sender.EmailError:
@@ -452,12 +459,13 @@ async def conferma_rimanda(request: Request, email: str = Form("")):
 
 
 @app.get("/auth/{fornitore}")
-def accesso_esterno_inizio(request: Request, fornitore: str):
+def accesso_esterno_inizio(request: Request, fornitore: str, collega: str = ""):
     if fornitore not in ("google", "apple"):
         return JSONResponse({"error": "Non trovato"}, status_code=404)
+    utente = _require_user(request) if collega else None
     if not accesso_esterno.attivo(fornitore):
-        return RedirectResponse(f"/?errore=non-attivo-{fornitore}", status_code=303)
-    stato, numero = accesso_esterno.nuovo_stato(fornitore)
+        return RedirectResponse("/chat?account=non-attivo" if utente else f"/?errore=non-attivo-{fornitore}", status_code=303)
+    stato, numero = accesso_esterno.nuovo_stato(fornitore, utente or "")
     resp = RedirectResponse(accesso_esterno.indirizzo_autorizzazione(request, fornitore, stato), status_code=303)
     # SameSite=None: Apple rimanda indietro con un POST da un altro sito, e il cookie deve arrivare.
     resp.set_cookie(accesso_esterno.COOKIE_STATO, numero, max_age=accesso_esterno.VALIDITA_STATO,
@@ -469,11 +477,21 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
     try:
         if errore:
             raise accesso_esterno.AccessoErrore("annullato")
-        accesso_esterno.controlla_stato(fornitore, stato, request.cookies.get(accesso_esterno.COOKIE_STATO))
+        collega = accesso_esterno.controlla_stato(fornitore, stato, request.cookies.get(accesso_esterno.COOKIE_STATO))
+        if collega and _require_user(request) != collega:
+            raise accesso_esterno.AccessoErrore("non-riuscito")
         sub, email = await accesso_esterno.identita(request, fornitore, codice)
-        username = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
+        if collega:
+            await asyncio.to_thread(accesso_esterno.collega_a, collega, fornitore, sub)
+            resp = RedirectResponse(f"/chat?account={fornitore}-collegato", status_code=303)
+            resp.delete_cookie(accesso_esterno.COOKIE_STATO)
+            return resp
+        username, nuovo = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
+        if nuovo:
+            await asyncio.to_thread(_segna_da_configurare, username)
     except accesso_esterno.AccessoErrore as exc:
-        resp = RedirectResponse(f"/?errore={exc.codice}", status_code=303)
+        dove = "/chat?account=" if _require_user(request) else "/?errore="
+        resp = RedirectResponse(dove + exc.codice, status_code=303)
         resp.delete_cookie(accesso_esterno.COOKIE_STATO)
         return resp
     resp = _entra_o_codice(username)
@@ -558,6 +576,9 @@ def _controlla_password(user: str, password: str) -> JSONResponse | None:
     attesa = _pin_in_pausa(chiave)
     if attesa:
         return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+    profilo = users.ottieni_utente(user) or {}
+    if not users.ha_password(profilo):
+        return None  # entra solo con Google: non c'e' una password da chiedere
     if not users.verifica_password(user, password or ""):
         _pin_errato(chiave)
         return JSONResponse({"error": "Password errata."}, status_code=401)
@@ -610,6 +631,8 @@ async def api_cambia_password(request: Request):
     nuova = str(body.get("nuova") or "").strip()
     if len(nuova) < MINIMO_PASSWORD:
         return JSONResponse({"error": "La nuova password è troppo corta (minimo 8 caratteri)."}, status_code=400)
+    if not users.ha_password(users.ottieni_utente(user) or {}):
+        return JSONResponse({"error": "Non hai ancora una password: creala col link che ti mandiamo per email."}, status_code=400)
     errore = _controlla_password(user, body.get("attuale") or "")
     if errore:
         return errore
@@ -1156,8 +1179,106 @@ def api_whoami(request: Request):
         "username": user,
         "deve_cambiare_password": profilo.get("deve_cambiare_password", False),
         "email": profilo.get("email"),
+        "email_in_attesa": profilo.get("email_in_attesa"),
         "email_attiva": bool(email_sender.servizio_configurato()),
+        "ha_password": users.ha_password(profilo),
+        "google": bool(profilo.get("google_sub")),
+        "google_attivo": accesso_esterno.attivo("google"),
+        "piano": "gratis",
+        "creato": profilo.get("created_at"),
+        "da_configurare": bool(preferenze.interni(user).get("_da_configurare")),
+        "supporto_email": config.SUPPORTO_EMAIL,
     }
+
+
+@app.post("/api/configurazione/fatta")
+def api_configurazione_fatta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    preferenze.aggiorna_interni(user, lambda d: d.pop("_da_configurare", None))
+    return {"ok": True}
+
+
+@app.post("/api/esci-ovunque")
+def api_esci_ovunque(request: Request):
+    """Scollega tutti gli altri dispositivi (questo resta collegato)."""
+    sessione = auth.get_session(request)
+    if not sessione:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    altri = [d for d in dispositivi.elenco(sessione["u"], sessione.get("s")) if not d.get("questo")]
+    for d in altri:
+        dispositivi.rimuovi(sessione["u"], d["id"])
+    return {"scollegati": len(altri)}
+
+
+@app.post("/api/scollega-google")
+def api_scollega_google(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not users.ha_password(users.ottieni_utente(user) or {}):
+        return JSONResponse({"error": "Prima crea una password: senza Google non potresti più entrare."}, status_code=400)
+    users.scollega_accesso(user, "google")
+    return {"ok": True}
+
+
+@app.post("/api/crea-password")
+async def api_crea_password(request: Request):
+    """Per chi e' entrato solo con Google: manda il link per scegliere una password."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    email = ((users.ottieni_utente(user) or {}).get("email") or "").strip()
+    if not email:
+        return JSONResponse({"error": "Al tuo account non è collegata nessuna email."}, status_code=400)
+    if time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) < 60:
+        return JSONResponse({"error": "Aspetta un minuto prima di chiedere un altro link."}, status_code=429)
+    _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
+    token = await asyncio.to_thread(users.genera_reset, user)
+    try:
+        await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
+    except email_sender.EmailError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    return {"ok": True, "messaggio": f"Ti abbiamo mandato un link a {email} per scegliere la password."}
+
+
+@app.post("/api/elimina-account")
+async def api_elimina_account(request: Request):
+    """Elimina l'account e tutti i suoi dati. Chiede la password (se l'account ne ha una)
+    e la parola ELIMINA, per non farlo per sbaglio."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    if str(body.get("conferma") or "").strip().upper() != "ELIMINA":
+        return JSONResponse({"error": "Scrivi ELIMINA per confermare."}, status_code=400)
+    errore = _controlla_password(user, body.get("password") or "")
+    if errore:
+        return errore
+    await asyncio.to_thread(_elimina_tutto_di, user)
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(auth.COOKIE_NAME)
+    return resp
+
+
+def _elimina_tutto_di(user: str) -> None:
+    for c in storage.elenca_conversazioni(user):
+        with contextlib.suppress(Exception):
+            storage.elimina_conversazione(user, c["id"])
+    for p in storage.elenca_progetti(user):
+        with contextlib.suppress(Exception):
+            storage.elimina_progetto(user, p["id"], elimina_chat=True)
+    with contextlib.suppress(Exception):
+        memoria.elimina_tutti(ai_router._chiave_memoria(user))
+    with contextlib.suppress(Exception):
+        for p in promemoria.elenca(user, solo_da_fare=False):
+            promemoria.elimina(user, p["id"])
+    with contextlib.suppress(Exception):
+        for s in push.sottoscrizioni_di(user):
+            push.annulla_sottoscrizione(s["endpoint"])
+    preferenze.elimina_tutto(user)
+    users.elimina_utente(user)
 
 
 @app.get("/api/conversations")

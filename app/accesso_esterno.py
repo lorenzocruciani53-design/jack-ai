@@ -74,13 +74,15 @@ def _firma() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-oauth")
 
 
-def nuovo_stato(fornitore: str) -> tuple[str, str]:
-    """(stato da mandare a Google/Apple, valore del cookie)."""
+def nuovo_stato(fornitore: str, collega: str = "") -> tuple[str, str]:
+    """(stato da mandare a Google/Apple, valore del cookie). collega = nome utente gia'
+    entrato che vuole collegare Google al suo account."""
     numero = secrets.token_urlsafe(16)
-    return _firma().dumps({"f": fornitore, "n": numero}), numero
+    return _firma().dumps({"f": fornitore, "n": numero, "c": collega}), numero
 
 
-def controlla_stato(fornitore: str, stato: str, cookie: str | None) -> None:
+def controlla_stato(fornitore: str, stato: str, cookie: str | None) -> str:
+    """Solleva AccessoErrore se lo stato non torna; altrimenti l'eventuale utente da collegare."""
     try:
         dati = _firma().loads(stato or "", max_age=VALIDITA_STATO)
     except SignatureExpired:
@@ -89,6 +91,7 @@ def controlla_stato(fornitore: str, stato: str, cookie: str | None) -> None:
         raise AccessoErrore("non-riuscito") from None
     if dati.get("f") != fornitore or not cookie or not secrets.compare_digest(dati.get("n", ""), cookie):
         raise AccessoErrore("non-riuscito")
+    return str(dati.get("c") or "")
 
 
 def indirizzo_autorizzazione(request: Request, fornitore: str, stato: str) -> str:
@@ -150,21 +153,29 @@ async def identita(request: Request, fornitore: str, codice: str) -> tuple[str, 
     return sub, (email if verificata and users.email_valida(email) else "")
 
 
-def account_per(fornitore: str, sub: str, email: str) -> str:
-    """Il nome utente in cui entrare: gia' collegato, oppure un account nuovo."""
+def collega_a(username: str, fornitore: str, sub: str) -> None:
+    """Collega Google/Apple all'account gia' aperto (dalle Impostazioni)."""
+    gia = users.trova_da_accesso(fornitore, sub)
+    if gia and gia["username"] != username:
+        raise AccessoErrore("gia-collegato")
+    users.collega_accesso(username, fornitore, sub)
+
+
+def account_per(fornitore: str, sub: str, email: str) -> tuple[str, bool]:
+    """(nome utente in cui entrare, True se l'account e' appena nato)."""
     gia = users.trova_da_accesso(fornitore, sub)
     if gia:
         if users.e_bloccato(gia):
             raise AccessoErrore("sospeso")
-        return gia["username"]
+        return gia["username"], False
     esistente = users.trova_da_email(email) if email else None
     if esistente:
         if users.e_bloccato(esistente):
             raise AccessoErrore("sospeso")
         users.collega_accesso(esistente["username"], fornitore, sub,
                               togli_password=not users.email_confermata(esistente))
-        return esistente["username"]
+        return esistente["username"], False
     nome = users.nome_da_email(email or f"{fornitore}.utente@x.it")
     users.registra(nome, email, None, confermata=True)
     users.collega_accesso(nome, fornitore, sub)
-    return nome
+    return nome, True

@@ -28,6 +28,16 @@ PREDEFINITE: dict = {
     "icona_app": "atomo",       # icona dell'app (scheda del browser, app installata): vedi ICONE_APP
     "voce": "it-IT-IsabellaNeural",  # voce con cui Jack parla nella conversazione vocale (vedi app/voce.py)
     "velocita_voce": "normale",  # lenta | normale | veloce
+    "tono": "",                 # "" (decide Jack) | amichevole | formale
+    "usi": [],                  # a cosa serve Jack: vedi USI
+}
+TONI = ("", "amichevole", "formale")
+USI = {
+    "studio": "studiare e capire argomenti di scuola o universita'",
+    "lavoro": "lavoro: email, documenti, organizzazione",
+    "scrittura": "scrivere testi, post e storie",
+    "programmazione": "programmare e capire il codice",
+    "quotidiano": "la vita di tutti i giorni: idee, consigli, ricette, viaggi",
 }
 STILI = ("breve", "equilibrato", "dettagliato")
 # Le icone sono quelle generate da scripts/crea_icone_app.py: valida se il file esiste.
@@ -98,6 +108,15 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if parziale["velocita_voce"] not in ("lenta", "normale", "veloce"):
             return {}, "Velocità della voce non valida."
         puliti["velocita_voce"] = parziale["velocita_voce"]
+    if "tono" in parziale:
+        if parziale["tono"] not in TONI:
+            return {}, "Tono non valido."
+        puliti["tono"] = parziale["tono"]
+    if "usi" in parziale:
+        elenco = parziale["usi"]
+        if not isinstance(elenco, list) or any(u not in USI for u in elenco):
+            return {}, "Scelta non valida."
+        puliti["usi"] = list(dict.fromkeys(elenco))
     if "icona_app" in parziale:
         if parziale["icona_app"] not in ICONE_APP:
             return {}, "Icona dell'app non valida."
@@ -173,7 +192,7 @@ def _ottieni_backend():
 
 def ottieni(username: str) -> dict:
     """Le preferenze complete (quelle salvate sopra alle predefinite)."""
-    completa = {**PREDEFINITE, "siti_consentiti": []}
+    completa = {**PREDEFINITE, "siti_consentiti": [], "usi": []}
     if username:
         salvate = _ottieni_backend().leggi(username)
         completa.update({k: (list(v) if isinstance(v, list) else v) for k, v in salvate.items() if k in PREDEFINITE})
@@ -207,6 +226,12 @@ def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
         attuali.update(puliti)
         _ottieni_backend().scrivi(username, attuali)
     return ottieni(username), None
+
+
+def elimina_tutto(username: str) -> None:
+    """Account eliminato: via preferenze e dati di servizio (dispositivi, ore, novita')."""
+    with _serratura:
+        _ottieni_backend().elimina(username)
 
 
 def azzera(username: str) -> None:
