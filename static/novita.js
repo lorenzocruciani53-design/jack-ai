@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "memoria-automatica", dove: '[data-sezione="memoria"]', apri: apriSezione("memoria"), chiudi: chiudiImpostazioni,
+      titolo: "Jack si ricorda da solo", testo: "Quando gli racconti qualcosa di importante su di te, Jack se lo segna senza chiedertelo. In Memoria trovi i ricordi divisi per categoria: tocca per correggerli, la × per farglieli dimenticare." },
     { id: "impostazioni-nuove", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "Impostazioni rinnovate", testo: "In Account trovi tutto a colpo d'occhio, anche l'utilizzo: passa sopra un giorno del grafico per vedere cosa hai fatto. Il tema si sceglie da tre anteprime, la lingua da una tendina con «Automatica», e «Riconfigura Jack» rifà i primi passi." },
     { id: "piani-e-prova", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,

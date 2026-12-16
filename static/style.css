@@ -1614,3 +1614,14 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
   .imp-temi { gap: 8px; }
 }
 html[data-animazioni="off"] .imp-contenuto > *, html[data-animazioni="off"] .piani-carta, html[data-animazioni="off"] .imp-col-barra i { animation: none; }
+
+/* Memoria divisa per categoria */
+.imp-mem { display: flex; flex-direction: column; gap: 14px; }
+.imp-mem-titolo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.imp-mem-conta { font-weight: 400; color: var(--muto); font-size: 0.95em; }
+.imp-mem-gruppo { display: flex; flex-direction: column; gap: 6px; animation: imp-sez-entra 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 40ms); }
+.imp-mem-testa { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 0.86em; font-weight: 600; }
+.imp-mem-n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--bg-tenue); color: var(--muto); font-size: 0.85em; font-weight: 600; text-align: center; }
+.imp-mem li { transition: opacity 0.18s, transform 0.18s; }
+.imp-mem li.via { opacity: 0; transform: translateX(8px); }
+html[data-animazioni="off"] .imp-mem-gruppo { animation: none; }

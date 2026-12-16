@@ -205,6 +205,9 @@ def ottieni(username: str) -> dict:
         completa.update({k: (list(v) if isinstance(v, list) else v) for k, v in salvate.items() if k in PREDEFINITE})
     if completa["icona_app"] not in ICONE_APP:  # icona tolta dalla raccolta
         completa["icona_app"] = "atomo"
+    # Ricerca, link e immagini non si spengono piu' dalle Impostazioni (sezione Funzioni tolta):
+    # sempre attive, anche per chi le aveva spente prima, cosi' nessuno resta bloccato.
+    completa.update(ricerca_web=True, leggi_link=True, immagini_video=True, siti_consentiti=[])
     return completa
 
 

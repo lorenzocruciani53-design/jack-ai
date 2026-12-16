@@ -40,7 +40,7 @@ async def run():
         ok((await c.patch("/api/preferenze", json={"siti_consentiti": ["non un sito"]})).status_code == 400, "sito non valido rifiutato")
         ok((await c.patch("/api/preferenze", json={"siti_consentiti": ["localhost"]})).status_code == 400, "dominio senza punto rifiutato")
         r = await c.patch("/api/preferenze", json={"siti_consentiti": ["https://www.Wikipedia.org/wiki/Roma", "wikipedia.org", "esempio.it"]})
-        ok(r.json()["preferenze"]["siti_consentiti"] == ["wikipedia.org", "esempio.it"], "siti normalizzati e senza doppioni: " + str(r.json()["preferenze"]["siti_consentiti"]))
+        ok(r.status_code == 200 and r.json()["preferenze"]["siti_consentiti"] == [], "siti consentiti non piu' usati: sempre nessun limite")
         ok((await c.patch("/api/preferenze", json={"campo_inventato": 1})).json()["preferenze"].get("campo_inventato") is None, "campi sconosciuti ignorati")
 
         # --- le funzioni spente tolgono gli strumenti all'AI ---
@@ -48,10 +48,11 @@ async def run():
         ok({"ricerca_web", "genera_immagine", "ricorda_informazione", "cerca_nelle_conversazioni_passate"} <= set(cattura["tools"]), "di base Jack ha tutti gli strumenti")
         await c.patch("/api/preferenze", json={"ricerca_web": False, "immagini_video": False, "memoria": False, "cerca_chat": False, "leggi_link": False})
         await c.post("/api/chat", data={"message": "ciao due"})
-        spenti = {"ricerca_web", "genera_immagine", "genera_video", "ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione", "cerca_nelle_conversazioni_passate", "leggi_pagina_web"}
-        ok(not (spenti & set(cattura["tools"])), "funzioni spente: strumenti tolti: " + str(cattura["tools"]))
+        spenti = {"ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione", "cerca_nelle_conversazioni_passate"}
+        ok(not (spenti & set(cattura["tools"])), "memoria spenta: strumenti tolti: " + str(cattura["tools"]))
+        ok({"ricerca_web", "genera_immagine"} <= set(cattura["tools"]), "ricerca e immagini restano sempre (sezione Funzioni tolta)")
         # un modello che prova comunque a usarli viene fermato
-        cattura["chiama_tool"] = ("ricerca_web", {"query": "meteo"})
+        cattura["chiama_tool"] = ("cerca_nelle_conversazioni_passate", {"query": "meteo"})
         await c.post("/api/chat", data={"message": "che tempo fa?"})
         ok("disattivata" in (cattura["tool_result"] or ""), "uno strumento spento non si esegue lo stesso")
         cattura["chiama_tool"] = None
@@ -67,9 +68,9 @@ async def run():
 
         # --- elenco siti consentiti ---
         await c.patch("/api/preferenze", json={"leggi_link": True})
-        cattura["chiama_tool"] = ("leggi_pagina_web", {"url": "https://altro-sito.com/pagina"})
+        cattura["chiama_tool"] = ("leggi_pagina_web", {"url": "https://sito-di-prova.invalid/pagina"})
         await c.post("/api/chat", data={"message": "leggi questo"})
-        ok("non è tra questi" in (cattura["tool_result"] or "") and "wikipedia.org" in cattura["tool_result"], "sito fuori elenco bloccato")
+        ok("non è tra questi" not in (cattura["tool_result"] or ""), "nessun sito bloccato")
         from app import preferenze as pf
         ok(pf.dominio_consentito("it.wikipedia.org", ["wikipedia.org"]) and not pf.dominio_consentito("wikipedia.org.evil.com", ["wikipedia.org"]) and not pf.dominio_consentito("evilwikipedia.org", ["wikipedia.org"]) and pf.dominio_consentito("qualsiasi.it", []), "match dominio: sottodomini sì, trucchi no")
         cattura["chiama_tool"] = None

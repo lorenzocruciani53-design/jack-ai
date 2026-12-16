@@ -885,7 +885,8 @@
 
   // ================================================================ Memoria
   function sezioneMemoria(el, viva) {
-    const scheda = h("div", { class: "imp-scheda" }, ui.caricamento());
+    const scheda = h("div", { class: "imp-mem" }, h("div", { class: "imp-scheda" }, ui.caricamento()));
+    const conta = h("span", { class: "imp-mem-conta" });
     const btnCancella = ui.bottone("Cancella tutta la memoria", async () => {
       const ok = await modalePassword({
         titolo: "Cancellare tutta la memoria?",
@@ -901,25 +902,42 @@
       const r = await leggi("/api/memoria");
       if (viva()) disegna(r);
     }
+    // I ricordi divisi per categoria, nell'ordine che da' il server.
     function disegna(r) {
-      if (!r.ok) return scheda.replaceChildren(ui.errore(r.errore, carica));
+      if (!r.ok) return scheda.replaceChildren(h("div", { class: "imp-scheda" }, ui.errore(r.errore, carica)));
       const fatti = r.dati.fatti || [];
+      const categorie = r.dati.categorie || [{ id: "altro", nome: "Altro" }];
       btnCancella.hidden = !fatti.length;
-      scheda.replaceChildren(fatti.length
-        ? h("ul", { class: "imp-elenco" }, fatti.map((f) => h("li", {}, h("span", { class: "imp-ricordo", title: "Tocca per correggere", onclick: (e) => correggi(e.currentTarget, f) }, f.testo),
-          h("button", {
-            type: "button", class: "imp-x", title: "Dimentica", "aria-label": "Dimentica: " + f.testo, html: IC.chiudi,
-            onclick: async (e) => {
-              const li = e.currentTarget.closest("li");
-              li.style.opacity = "0.4";
-              const x = await chiama(`/api/memoria/${encodeURIComponent(f.id)}`, { method: "DELETE" });
-              if (!x.ok) { li.style.opacity = ""; return avviso(x.errore); }
+      conta.textContent = fatti.length ? (fatti.length === 1 ? "1 ricordo" : `${fatti.length} ricordi`) : "";
+      if (!fatti.length) {
+        return scheda.replaceChildren(h("div", { class: "imp-scheda" }, h("p", { class: "imp-vuoto" },
+          "Jack non ricorda ancora nulla di te. Quando gli racconti qualcosa di importante, se lo segna da solo.")));
+      }
+      const voce = (f) => h("li", {}, h("span", { class: "imp-ricordo", title: "Tocca per correggere", onclick: (e) => correggi(e.currentTarget, f) }, f.testo),
+        h("button", {
+          type: "button", class: "imp-x", title: "Dimentica", "aria-label": "Dimentica: " + f.testo, html: IC.chiudi,
+          onclick: async (e) => {
+            const li = e.currentTarget.closest("li");
+            li.style.opacity = "0.4";
+            const x = await chiama(`/api/memoria/${encodeURIComponent(f.id)}`, { method: "DELETE" });
+            if (!x.ok) { li.style.opacity = ""; return avviso(x.errore); }
+            ultime.delete("/api/memoria");
+            li.classList.add("via");
+            setTimeout(() => {
+              const gruppo = li.closest(".imp-mem-gruppo");
               li.remove();
-              ultime.delete("/api/memoria");
+              if (gruppo && !gruppo.querySelector("li")) gruppo.remove();
               if (!scheda.querySelector("li")) carica();
-            },
-          }))))
-        : h("p", { class: "imp-vuoto" }, "Jack non ricorda ancora nulla di te. Puoi dirgli «ricordati che…»."));
+              else conta.textContent = `${scheda.querySelectorAll("li").length} ricordi`.replace(/^1 ricordi$/, "1 ricordo");
+            }, 180);
+          },
+        }));
+      scheda.replaceChildren(...categorie.map((c, i) => {
+        const del = fatti.filter((f) => f.categoria === c.id);
+        return del.length ? h("div", { class: "imp-mem-gruppo", style: `--i:${i}` },
+          h("div", { class: "imp-mem-testa" }, h("span", {}, c.nome), h("span", { class: "imp-mem-n" }, String(del.length))),
+          h("ul", { class: "imp-elenco imp-scheda" }, del.map(voce))) : null;
+      }).filter(Boolean));
     }
 
     // Tocca un ricordo per correggerlo: Invio salva, Esc annulla.
@@ -951,11 +969,11 @@
     conDati(el, viva, () => preferenze.carica(), (d) => {
       el.append(
         ui.gruppo(null, [
-          ui.interruttore("Ricorda tra una chat e l'altra", "Si segna le cose importanti che gli dici.", d.memoria, pref("memoria")),
+          ui.interruttore("Ricorda tra una chat e l'altra", "Si segna da solo le cose importanti che racconti di te.", d.memoria, pref("memoria")),
           ui.interruttore("Rileggi le chat passate", "Può cercare nelle conversazioni di prima, mai in quelle protette dal PIN.", d.cerca_chat, pref("cerca_chat")),
         ]),
-        h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Cosa ricorda di te"), scheda,
-          h("p", { class: "imp-nota" }, "Tocca un ricordo per correggerlo, la × per fargliela dimenticare.")),
+        h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo imp-mem-titolo" }, "Cosa ricorda di te", conta), scheda,
+          h("p", { class: "imp-nota" }, "Tocca un ricordo per correggerlo, la × per farglielo dimenticare.")),
         nuovoRicordo(carica),
         h("div", { class: "imp-azioni" }, btnCancella));
       carica();
@@ -1559,7 +1577,7 @@
 
   // ================================================================ Assistenza
   const DOMANDE = [
-    ["Jack si ricorda quello che gli dico?", "Sì, se la Memoria è accesa. In Impostazioni › Memoria vedi tutto e puoi fargli dimenticare quello che vuoi."],
+    ["Jack si ricorda quello che gli dico?", "Sì, se la Memoria è accesa: si segna da solo le cose importanti che racconti di te. In Impostazioni › Memoria le vedi divise per categoria, le correggi e gli fai dimenticare quello che vuoi."],
     ["Come proteggo una chat?", "Tieni premuta la chat (o passa il mouse) e scegli «Blocca»: si apre solo col PIN, che imposti in Privacy e sicurezza."],
     ["Come cambio i colori?", "In Aspetto scegli il tema, il colore dell'app e quello dei tuoi messaggi."],
     ["Jack può sbagliare?", "Sì, come tutte le intelligenze artificiali. Sulle cose importanti (salute, soldi, leggi) controlla le fonti che ti indica."],

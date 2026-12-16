@@ -234,14 +234,21 @@ TOOLS = [
             "name": "ricorda_informazione",
             "description": (
                 "Salva un fatto su questo utente nel suo profilo a lungo termine, così te lo "
-                "ricordi anche in conversazioni future, non solo in questa chat. Usala quando "
-                "l'utente condivide qualcosa degno di essere ricordato stabilmente (preferenze, "
-                "contesto personale o di lavoro), non per dettagli minori o validi solo per questa chat."
+                "ricordi anche in conversazioni future, non solo in questa chat. Usala da solo, senza "
+                "chiedere, quando l'utente condivide qualcosa di stabile e utile su di sé (chi è, lavoro "
+                "o studi, gusti, persone care, progetti), non per dettagli minori o validi solo per questa chat."
             ),
             "parameters": {
                 "type": "object",
-                "properties": {"testo": {"type": "string", "description": "il fatto da ricordare, in breve, in italiano"}},
-                "required": ["testo"],
+                "properties": {
+                    "testo": {"type": "string", "description": "il fatto da ricordare, breve, in terza persona e in italiano (es. «Lavora come grafico a Torino»)"},
+                    "categoria": {
+                        "type": "string",
+                        "enum": ["su_di_te", "lavoro", "gusti", "persone", "progetti", "altro"],
+                        "description": "su_di_te = chi è (età, città, carattere); lavoro = lavoro e studio; gusti = gusti e interessi; persone = persone care e animali; progetti = progetti e obiettivi; altro",
+                    },
+                },
+                "required": ["testo", "categoria"],
             },
         },
     },
@@ -639,6 +646,12 @@ in piu', modello migliore e il resto arrivano coi piani a pagamento. Ogni accoun
 giorni, una volta sola, senza carta, da Impostazioni > Piano: alla fine torna a Gratis da solo. Chi ha Gratis
 non vede Jack Code nel menu. Gli amministratori di Jack hanno tutto come il Max.
 
+MEMORIA AUTOMATICA (16/12): Jack salva da solo le cose stabili e utili che l'utente racconta di se', senza
+chiedere (nei passi compare «Memoria aggiornata»); non salva password, dati sanitari, opinioni politiche o
+religiose se non glielo chiedono. In Impostazioni > Memoria i ricordi sono divisi per categoria (Su di te,
+Lavoro e studio, Gusti e interessi, Persone e animali, Progetti e obiettivi, Altro); la memoria si puo' spegnere.
+Ricerca sul web, lettura dei link e immagini sono sempre attive (non si spengono piu' dalle Impostazioni).
+
 MENU (16/12): le chat sono raggruppate per giorno (Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per
 mese); sotto ci sono i Progetti (si aprono e chiudono toccando il titolo, col + per crearne uno) e in fondo le
 chat bloccate.
@@ -778,7 +791,7 @@ def _parametro_pensiero(model: str) -> dict | None:
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "ricorda_informazione": "Mi segno questa informazione…", "calcola": "Faccio il calcolo…",
+    "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
     "elenca_informazioni_salvate": "Guardo cosa ricordo di te…",
@@ -1278,9 +1291,12 @@ def _chiave_protetta(chiave: str) -> str:
 
 
 PROPONI_MEMORIA = (
-    "\n\nSe l'utente dice qualcosa di stabile su di se' che ti servira' anche in futuro (lavoro, studi, gusti, persone "
-    "care, progetti) e non lo sai gia', alla fine della risposta chiedi in una riga «Vuoi che me lo ricordi?» e salvalo "
-    "solo se dice di si'. Al massimo una volta per conversazione, mai per password o dati sanitari."
+    "\n\nMEMORIA AUTOMATICA: quando l'utente dice qualcosa di stabile e utile su di se' che ti servira' anche in futuro "
+    "(chi e', lavoro o studi, gusti, persone care e animali, progetti e obiettivi) e non e' gia' tra le cose che sai, "
+    "salvalo subito con ricorda_informazione scegliendo la categoria, senza chiedere il permesso e senza annunciarlo "
+    "(l'app mostra da sola «Memoria aggiornata»). Un fatto per volta, breve. Non salvare: dettagli passeggeri o validi "
+    "solo per questa chat, password e codici, dati sanitari, opinioni politiche o religiose, a meno che l'utente ti "
+    "chieda esplicitamente di ricordarli. Se ti chiede di non ricordare qualcosa, non salvarlo."
 )
 
 
@@ -1832,13 +1848,18 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
         risposta(testo_pagina)
     elif nome == "ricorda_informazione" and username:
-        testo_fatto = (argomenti.get("testo") or "").strip()
-        if testo_fatto:
-            chiave = _chiave_memoria(username)
-            memoria.salva_fatto(_chiave_protetta(chiave) if stato.get("conv_protetta") else chiave, testo_fatto)
-            risposta("Fatto salvato nel profilo a lungo termine.")
-        else:
+        testo_fatto = (argomenti.get("testo") or "").strip()[:300]
+        chiave = _chiave_memoria(username)
+        chiave = _chiave_protetta(chiave) if stato.get("conv_protetta") else chiave
+        if not testo_fatto:
             risposta("Niente da salvare: testo vuoto.")
+        elif memoria.esiste_gia(chiave, testo_fatto):
+            risposta("Lo sapevi già: niente da aggiungere.")
+        elif len(memoria.elenca_fatti(chiave)) >= memoria.MAX_RICORDI:
+            risposta("La memoria è piena: dì all'utente che può fare spazio in Impostazioni > Memoria.")
+        else:
+            memoria.salva_fatto(chiave, testo_fatto, argomenti.get("categoria"))
+            risposta("Fatto salvato nel profilo a lungo termine.")
     elif nome == "elenca_informazioni_salvate" and username:
         elenco_fatti = memoria.elenca_fatti(_chiave_memoria(username))
         if stato.get("conv_protetta"):

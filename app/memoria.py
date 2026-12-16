@@ -4,9 +4,15 @@ preferenze o informazioni di contesto che l'utente ha condiviso.
 
 Stesso schema a doppio backend delle altre tabelle (Supabase se configurato,
 altrimenti in memoria, persa a un riavvio del server).
+
+Categorie: ogni ricordo ha una categoria (CATEGORIE), salvata come prefisso del testo
+("[lavoro] Fa il grafico"), cosi' la tabella resta la stessa. I ricordi vecchi, senza
+prefisso, ricevono una categoria indovinata dalle parole. Fuori da questo modulo il
+testo esce sempre pulito, con la categoria a parte.
 """
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -107,23 +113,82 @@ def _ottieni_backend():
     return _backend
 
 
-def salva_fatto(username: str, testo: str) -> dict:
-    return _ottieni_backend().salva_fatto(username, testo.strip())
+CATEGORIE = {
+    "su_di_te": "Su di te",
+    "lavoro": "Lavoro e studio",
+    "gusti": "Gusti e interessi",
+    "persone": "Persone e animali",
+    "progetti": "Progetti e obiettivi",
+    "altro": "Altro",
+}
+MAX_RICORDI = 300
+
+_PREFISSO = re.compile(r"^\[([a-z_]+)\]\s*")
+# Per i ricordi salvati prima delle categorie: parole che fanno capire di cosa si parla.
+_INDIZI = [
+    ("persone", r"\b(moglie|marito|figli[oa]?|madre|padre|mamma|pap[aà]|fratell[oi]|sorell[ae]|fidanzat[oa]|compagn[oa]|amic[oaie]|nonn[oa]|zi[oa]|nipot[ei]|cane|gatt[oa]|cucciol)"),
+    ("lavoro", r"\b(lavor|studi|universit|scuola|liceo|ufficio|aziend|profession|laure|esam|insegn|mestiere|collega|capo\b|stage|tesi|corso)"),
+    ("progetti", r"\b(progett|obiettiv|vuole|vorrebbe|sta (costruendo|preparando|imparando|scrivendo)|sogn|impara|piano di|sta organizzando)"),
+    ("gusti", r"\b(piac|ama\b|adora|preferisc|odia|cibo|cucina|musica|film|serie|sport|vegetarian|vegan|colore|libr|squadra|tifa|hobby|gioca)"),
+    ("su_di_te", r"\b(anni\b|vive|abita|nat[oa]\b|si chiama|citt[aà]|lingua|nome|alto|altezza|carattere)"),
+]
+
+
+def _indovina(testo: str) -> str:
+    t = testo.lower()
+    for cat, schema in _INDIZI:
+        if re.search(schema, t):
+            return cat
+    return "altro"
+
+
+def _separa(testo: str) -> tuple[str, str]:
+    m = _PREFISSO.match(testo or "")
+    if m and m.group(1) in CATEGORIE:
+        return testo[m.end():], m.group(1)
+    return testo or "", _indovina(testo or "")
+
+
+def _pulito(riga: dict) -> dict:
+    testo, cat = _separa(riga.get("testo", ""))
+    return {**riga, "testo": testo, "categoria": cat}
+
+
+def _normale(testo: str) -> str:
+    return re.sub(r"[^\w]+", " ", testo.lower()).strip()
+
+
+def salva_fatto(username: str, testo: str, categoria: str | None = None) -> dict:
+    testo = _separa(testo.strip())[0].strip()
+    cat = categoria if categoria in CATEGORIE else _indovina(testo)
+    return _pulito(_ottieni_backend().salva_fatto(username, f"[{cat}] {testo}"))
 
 
 def elenca_fatti(username: str) -> list[dict]:
-    return _ottieni_backend().elenca_fatti(username)
+    return [_pulito(f) for f in _ottieni_backend().elenca_fatti(username)]
+
+
+def esiste_gia(username: str, testo: str) -> bool:
+    """Lo stesso ricordo c'e' gia' (maiuscole e punteggiatura non contano)?"""
+    n = _normale(testo)
+    return any(_normale(f["testo"]) == n for f in elenca_fatti(username))
 
 
 def dimentica_fatto(username: str, indizio: str) -> list[str]:
-    return _ottieni_backend().dimentica_fatto(username, indizio.strip())
+    """Toglie i ricordi che contengono l'indizio (nel testo, non nel nome della categoria)."""
+    indizio = indizio.strip().lower()
+    if not indizio:
+        return []
+    return [f["testo"] for f in elenca_fatti(username) if indizio in f["testo"].lower() and elimina_fatto(username, f["id"])]
 
 
-def modifica_fatto(username: str, fatto_id: str, testo: str) -> dict | None:
-    """Corregge un ricordo: si salva il testo nuovo e si toglie il vecchio. None se non c'e'."""
-    if not any(f["id"] == fatto_id for f in elenca_fatti(username)):
+def modifica_fatto(username: str, fatto_id: str, testo: str, categoria: str | None = None) -> dict | None:
+    """Corregge un ricordo: si salva il testo nuovo e si toglie il vecchio. None se non c'e'.
+    Senza una categoria nuova resta quella di prima."""
+    vecchio = next((f for f in elenca_fatti(username) if f["id"] == fatto_id), None)
+    if not vecchio:
         return None
-    nuovo = salva_fatto(username, testo)
+    nuovo = salva_fatto(username, testo, categoria if categoria in CATEGORIE else vecchio["categoria"])
     elimina_fatto(username, fatto_id)
     return nuovo
 

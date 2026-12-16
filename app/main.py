@@ -859,7 +859,14 @@ def api_memoria(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"fatti": [{"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")} for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))]}
+    return {
+        "fatti": [_vista_fatto(f) for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))],
+        "categorie": [{"id": k, "nome": v} for k, v in memoria.CATEGORIE.items()],
+    }
+
+
+def _vista_fatto(f: dict) -> dict:
+    return {"id": f["id"], "testo": f["testo"], "categoria": f.get("categoria", "altro"), "created_at": f.get("created_at")}
 
 
 @app.delete("/api/memoria/{fatto_id}")
@@ -878,16 +885,19 @@ async def api_aggiungi_fatto(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    testo = " ".join(str((await _corpo_json(request)).get("testo") or "").split())
+    corpo = await _corpo_json(request)
+    testo = " ".join(str(corpo.get("testo") or "").split())
     if not testo:
         return JSONResponse({"error": "Scrivi cosa deve ricordare."}, status_code=400)
     if len(testo) > 300:
         return JSONResponse({"error": "Al massimo 300 caratteri."}, status_code=400)
     chiave = ai_router._chiave_memoria(user)
-    if any(f["testo"].lower() == testo.lower() for f in memoria.elenca_fatti(chiave)):
+    if memoria.esiste_gia(chiave, testo):
         return JSONResponse({"error": "Lo sa già."}, status_code=409)
-    f = memoria.salva_fatto(chiave, testo)
-    return {"fatto": {"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")}}
+    if len(memoria.elenca_fatti(chiave)) >= memoria.MAX_RICORDI:
+        return JSONResponse({"error": "La memoria è piena: togli qualche ricordo che non serve più."}, status_code=400)
+    f = memoria.salva_fatto(chiave, testo, corpo.get("categoria"))
+    return {"fatto": _vista_fatto(f)}
 
 
 @app.patch("/api/memoria/{fatto_id}")
@@ -895,15 +905,16 @@ async def api_modifica_fatto(request: Request, fatto_id: str):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    testo = " ".join(str((await _corpo_json(request)).get("testo") or "").split())
+    corpo = await _corpo_json(request)
+    testo = " ".join(str(corpo.get("testo") or "").split())
     if not testo:
         return JSONResponse({"error": "Il ricordo non può essere vuoto: per toglierlo usa la ×."}, status_code=400)
     if len(testo) > 300:
         return JSONResponse({"error": "Al massimo 300 caratteri."}, status_code=400)
-    f = memoria.modifica_fatto(ai_router._chiave_memoria(user), fatto_id, testo)
+    f = memoria.modifica_fatto(ai_router._chiave_memoria(user), fatto_id, testo, corpo.get("categoria"))
     if not f:
         return JSONResponse({"error": "informazione non trovata"}, status_code=404)
-    return {"fatto": {"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")}}
+    return {"fatto": _vista_fatto(f)}
 
 
 @app.post("/api/memoria/cancella-tutto")
