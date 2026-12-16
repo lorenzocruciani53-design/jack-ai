@@ -14,8 +14,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "nuova-chat-minimale", dove: "#form-invio", titolo: "Una pagina pulita",
+      testo: "Appena apri una chat nuova trovi solo il saluto e la casella per scrivere." },
     { id: "foto-e-suggerimenti", dove: "#form-invio", titolo: "Foto e testo, in ordine",
-      testo: "Quando mandi una foto con un messaggio, il testo ora sta sotto la foto. All'inizio di una chat i suggerimenti sono riquadri ben allineati." },
+      testo: "Quando mandi una foto con un messaggio, il testo ora sta sotto la foto." },
     { id: "ogni-angolo-rifinito", dove: '[data-sezione="voce"]', apri: apriSezione("voce"), chiudi: chiudiImpostazioni,
       titolo: "Rifinito angolo per angolo", testo: "Le voci ora stanno su due colonne, l'utilizzo si legge in tre numeri, il menu «+» si apre accanto al pulsante e la pagina d'accesso è più pulita." },
     { id: "grafica-pulita", dove: '[data-sezione="aspetto"]', apri: apriSezione("aspetto"), chiudi: chiudiImpostazioni,

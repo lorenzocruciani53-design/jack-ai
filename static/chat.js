@@ -2561,44 +2561,6 @@ document.addEventListener("drop", (e) => {
   allegaDa(e.dataTransfer.files);
 });
 
-// Suggerimenti nella chat vuota
-const SUGGERIMENTI = [
-  "Spiegami in modo semplice come funzionano gli interessi composti",
-  "Aiutami a scrivere una email formale",
-  "Che tempo farà domani a Roma?",
-  "Organizzami la settimana di studio",
-];
-// Suggerimenti scelti in base a cosa ti serve Jack (Impostazioni → Personalizzazione).
-const SUGGERIMENTI_USI = {
-  studio: ["Spiegami la fotosintesi come se avessi 12 anni", "Fammi 5 domande per ripassare la Rivoluzione francese"],
-  lavoro: ["Scrivi una email per chiedere un giorno di ferie", "Organizzami la settimana di lavoro"],
-  scrittura: ["Scrivi l'inizio di un racconto giallo ambientato a Venezia", "Dammi 5 idee per un post su Instagram"],
-  programmazione: ["Spiegami cos'è un'API con un esempio", "Scrivi una funzione Python che ordina una lista di nomi"],
-  quotidiano: ["Cosa cucino stasera con uova, zucchine e parmigiano?", "Organizzami un weekend a Firenze"],
-};
-function suggerimentiPer(usi) {
-  const scelti = [];
-  for (let giro = 0; giro < 2; giro++) for (const u of usi || []) { const s = SUGGERIMENTI_USI[u]?.[giro]; if (s && !scelti.includes(s)) scelti.push(s); }
-  for (const s of SUGGERIMENTI) if (scelti.length < 4 && !scelti.includes(s)) scelti.push(s);
-  return scelti.slice(0, 4);
-}
-function creaSuggerimenti(lista = SUGGERIMENTI) {
-  const box = document.getElementById("suggerimenti");
-  box.replaceChildren();
-  for (const t of lista) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = t;
-    b.addEventListener("click", () => {
-      if (inviandoOra) return;
-      inputEl.value = t;
-      formEl.requestSubmit();
-    });
-    box.appendChild(b);
-  }
-}
-creaSuggerimenti();
-
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
   const testo = inputEl.value.trim();
@@ -3072,7 +3034,7 @@ window.impostaAvatarGlobale = impostaAvatarGlobale;
 // --- Avvio ---
 let statoAccount = {};
 
-// Fine della configurazione del primo accesso: si aggiornano saluto, foto e suggerimenti
+// Fine della configurazione del primo accesso: si aggiornano saluto e foto
 // e si apre la chat dove Jack ha scritto il suo primo messaggio (con l'esempio scelto, se c'e').
 window.configurazioneFinita = async (idChat, esempio) => {
   try {
@@ -3081,7 +3043,6 @@ window.configurazioneFinita = async (idChat, esempio) => {
       const p = (await r.json()).preferenze;
       impostaSaluto(statoAccount.username, p.nome_preferito);
       impostaAvatarGlobale(p.foto_profilo);
-      creaSuggerimenti(suggerimentiPer(p.usi));
     }
   } catch { /* restano quelli di prima */ }
   if (idChat) {
@@ -3143,7 +3104,6 @@ function esitoAccount() {
           impostaSaluto(statoAccount.username, prefs.nome_preferito);
           impostaAvatarGlobale(prefs.foto_profilo);
           window.applicaIconaApp?.(prefs.icona_app);
-          if (prefs.usi?.length) creaSuggerimenti(suggerimentiPer(prefs.usi));
         }
       } catch {
         /* preferenze non disponibili: va bene usare solo il nome utente */

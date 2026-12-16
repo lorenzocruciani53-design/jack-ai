@@ -10,13 +10,13 @@ const check = (n, c, e) => { if (c) { ok++; console.log("OK  ", n); } else { ko+
   await p.fill('input[name="username"]', "lorenzo.cruciani"); await p.fill('input[name="password"]', "testpass");
   await p.click('button[type="submit"]'); await p.waitForURL("**/chat"); await p.waitForTimeout(800);
   await p.click("#btn-nuova-chat"); await p.waitForTimeout(400);
-  check("4 suggerimenti visibili nella chat vuota", (await p.$$eval("#suggerimenti button", e => e.filter(x => x.offsetParent).length)) === 4);
   await p.screenshot({ path: "/tmp/claude-0/s/319909680255/scratchpad/ui/benvenuto.png" });
-  await p.click('#suggerimenti button:has-text("email formale")');
+  await p.fill("#input-messaggio", "Aiutami a scrivere una email formale");
+  await p.press("#input-messaggio", "Enter");
   await p.waitForFunction(() => document.querySelectorAll(".riga.jack").length > 0 && !document.querySelector(".in-streaming") && !document.querySelector(".msg.caricamento"), null, { timeout: 15000 });
   await p.waitForTimeout(300);
-  check("il suggerimento viene inviato", (await p.innerText("#messaggi")).includes("email formale"));
-  check("chat non più vuota: suggerimenti nascosti", !(await p.isVisible("#suggerimenti")));
+  check("il messaggio viene inviato", (await p.innerText("#messaggi")).includes("email formale"));
+  check("chat non più vuota: saluto nascosto", !(await p.isVisible("#benvenuto")));
   // copia risposta
   await p.hover(".riga.jack:last-child .msg");
   await p.click(".riga.jack:last-child .btn-copia-risposta");
