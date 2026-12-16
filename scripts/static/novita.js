@@ -14,63 +14,44 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "cervello-claude", dove: "#input-messaggio", titolo: "Un cervello più forte, quando serve",
-      testo: "Jack ora può ragionare con Claude, uno dei modelli più bravi che ci siano, proprio dove fa la differenza: domande difficili, Jack Code e lavori lunghi in sottofondo. Ci pensa prima di risponderti e, se un problema resiste, glielo passa da solo. Si accende solo se aggiungi la chiave Anthropic (è a pagamento, con un tetto di spesa al mese): senza, Jack resta gratuito come prima." },
+    { id: "jack-code-plus", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      titolo: "Jack Code, dal piano Plus", testo: "Quando arriveranno i piani a pagamento, Jack Code sarà compreso da Plus in su (Plus, Pro e Max). Per ora Jack è gratis per tutti." },
+    { id: "nuova-chat-minimale", dove: "#form-invio", titolo: "Una pagina pulita",
+      testo: "Appena apri una chat nuova trovi solo il saluto e la casella per scrivere." },
+    { id: "foto-e-suggerimenti", dove: "#form-invio", titolo: "Foto e testo, in ordine",
+      testo: "Quando mandi una foto con un messaggio, il testo ora sta sotto la foto." },
+    { id: "ogni-angolo-rifinito", dove: '[data-sezione="voce"]', apri: apriSezione("voce"), chiudi: chiudiImpostazioni,
+      titolo: "Rifinito angolo per angolo", testo: "Le voci ora stanno su due colonne, l'utilizzo si legge in tre numeri, il menu «+» si apre accanto al pulsante e la pagina d'accesso è più pulita." },
+    { id: "grafica-pulita", dove: '[data-sezione="aspetto"]', apri: apriSezione("aspetto"), chiudi: chiudiImpostazioni,
+      titolo: "Jack, tutto nuovo", testo: "Grafica pulita e leggera: niente più luci e sfumature. In Aspetto scegli Chiaro, Scuro o Automatico, il colore dell'app e quello dei messaggi che mandi." },
+    { id: "impostazioni-da-zero", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
+      titolo: "Impostazioni più semplici", testo: "Ogni cosa al suo posto: la Voce ha la sua sezione, e sicurezza, dispositivi collegati e i tuoi dati stanno insieme in Privacy e sicurezza." },
+
+    { id: "email-confermata", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
+      titolo: "La tua email, confermata", testo: "Ora entri in Jack con la tua email. Se la cambi in Impostazioni ti arriva un link al nuovo indirizzo: l'email cambia solo quando lo apri, così nessuno può prendersi il tuo account per sbaglio." },
+    { id: "jack-pubblico", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, titolo: "Jack si prepara ad aprire a tutti",
+      testo: "Jack ora è solo la chat: tutto quello che serve per scrivere, studiare, cercare e creare. Jack Code, il controllo del computer, WhatsApp e la gestione degli account non ci sono più. Le tue chat restano tutte: quelle di Jack Code le trovi tra i progetti." },
+    { id: "pensa-e-ricorda", dove: "#input-messaggio", titolo: "Jack pensa prima di rispondere, e ricorda meglio",
+      testo: "Sulle domande difficili ora Jack ci pensa su prima di scrivere (vedi «Ci penso su…»), sempre gratis. Sui conti e sulle scelte un secondo modello risolve lo stesso problema per conto suo e alla fine le due soluzioni si confrontano: se non coincidono, Jack ricontrolla. E ritrova le chat passate per significato: se chiedi dell'abbonamento in palestra, si ricorda di quando gli hai detto che ti eri iscritto al fitness." },
     { id: "ragiona-meglio", dove: "#input-messaggio", titolo: "Jack ragiona meglio",
       testo: "Sulle domande difficili (decisioni, conti, confronti) Jack ora controlla i fatti e fa i conti con gli strumenti invece di andare a memoria, e prima di risponderti un secondo modello rilegge la risposta. Se un passo va storto cerca un'altra strada da solo: lo vedi nel «Ragionamento» sopra la risposta." },
     { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",
       testo: "Chiedi qualcosa di grosso, per esempio «fammi in sottofondo una ricerca completa sulle auto elettriche»: Jack ci lavora da solo, anche più cose insieme, e intanto puoi scrivergli d'altro. In alto vedi «Jack sta lavorando»: toccalo per seguire i passi o fermarlo. Quando finisce trovi il risultato nella chat e ti arriva una notifica." },
-    { id: "grafica-rifinita", dove: "#form-invio", titolo: "Jack, più pulito",
-      testo: "Un solo carattere in tutta l'app (anche nelle risposte: quello elegante si rimette in Impostazioni → Aspetto), la sfumatura solo sui tuoi messaggi, testi più leggibili, un logo nuovo (l'atomo con i suoi elettroni) e, sul telefono, suggerimenti in fila, la casella senza doppio bordo e il menu arrotondato come sul computer." },
-    { id: "grafica-dinamica", dove: "#form-invio", titolo: "Torna la grafica di prima, e la scegli tu",
-      testo: "Via il cielo dietro la chat: torna Jack com'era, con le luci colorate che si muovono, i pannelli di vetro e i tuoi messaggi con la sfumatura. Adesso puoi cambiare i colori come vuoi (anche chiari) e la grafica resta viva: in Impostazioni → Aspetto scegli un tema o i colori su misura, e in «Stile» se la grafica è dinamica o semplice e se i messaggi sono ariosi o a bolle. E l'icona dell'app ora è una sola: l'atomo bianco su sfondo nero, come la sigla d'apertura, che adesso è semplice e veloce." },
-    { id: "logo-di-vetro", dove: "#form-invio", titolo: "Il nuovo logo e la sigla",
-      testo: "Jack ha il suo logo: l'atomo di vetro sul mare al tramonto. Quando apri l'app parte la sigla col nome (un tocco la salta). In Impostazioni → Aspetto → Cambia icona ne trovi altre 19, tutte diverse." },
     { id: "vocali-nuovi", dove: "#btn-mic", titolo: "Il microfono, rifatto",
-      testo: "Mentre parli il testo si scrive da solo, con l'onda della tua voce e il tempo. Puoi annullare, tenere il testo o inviarlo subito. Con la freccetta accanto scegli il microfono, la lingua, «tieni premuto per registrare» e «invia appena finisco». E in Jack Code il menu chiuso si riapre dal tasto in alto a sinistra." },
+      testo: "Mentre parli il testo si scrive da solo, con l'onda della tua voce e il tempo. Puoi annullare, tenere il testo o inviarlo subito. Con la freccetta accanto scegli il microfono, la lingua, «tieni premuto per registrare» e «invia appena finisco»." },
     { id: "pulizia-menu-e-messaggi", dove: "#form-invio", titolo: "Più pulito",
-      testo: "Passa il mouse su un tuo messaggio: vedi quando l'hai scritto e i tasti Modifica, Copia e Reinvia (sul telefono basta un tocco). Il menu chiuso ora sparisce del tutto: avvicinati al bordo sinistro e ricompare. E il pannello del codice mostra solo il codice, senza le cartelle del PC, lasciando sempre spazio alla chat." },
-    { id: "pannello-file", dove: "#form-invio", titolo: "Il pannello diventa un editor",
-      testo: "Il browser a fianco non c'è più. Ora il pannello è come un piccolo editor: si apre da solo quando Jack crea un sito, del codice o un file; lo vedi, lo modifichi e lo salvi lì. Python, JavaScript e SQL li provi con «Avvia» e vedi il risultato sotto. Per riaprirlo scrivi «mostramelo»." },
+      testo: "Passa il mouse su un tuo messaggio: vedi quando l'hai scritto e i tasti Modifica, Copia e Reinvia (sul telefono basta un tocco). Il menu chiuso ora sparisce del tutto: avvicinati al bordo sinistro e ricompare." },
     { id: "cerca-nel-browser", dove: "#form-invio", titolo: "Cerca come si deve",
       testo: "Jack legge più fonti tutte insieme, parte dal sito ufficiale e ti dice da dove viene la risposta; se le cifre non coincidono te lo dice." },
-    { id: "pc-per-tutti", dove: "#btn-impostazioni", titolo: "Il computer, per tutti",
-      testo: "Ogni account può collegare il proprio Windows o Mac e farlo usare a Jack, anche dal telefono: Impostazioni → Dispositivi, dal computer. Nessuno vede i computer degli altri." },
-    { id: "mac-e-iphone", dove: "#btn-impostazioni", titolo: "Ora anche su Mac",
-      testo: "Puoi collegare un Mac: apri Jack da lì, Impostazioni → Dispositivi → Scarica. Su iPhone la pagina non si ingrandisce più quando scrivi e la barra in alto segue il tema." },
-    { id: "finisce-il-lavoro", dove: "#form-invio", titolo: "Più svelto, e finisce",
-      testo: "Sul PC Jack usa prima i servizi rapidi, non si ferma a chiedere «vuoi che proceda?» e se una strada non va ne prova un'altra. Quello che gli dici di mandare, pubblicare o buttare nel Cestino non te lo richiede." },
-    { id: "whatsapp-lampo", dove: "#form-invio", titolo: "WhatsApp in un colpo",
-      testo: "Scrivi «manda a mamma: arrivo» e Jack apre la chat, controlla il nome e invia in pochi secondi, senza permessi. La prima volta per «la mia ragazza» ti chiede come si chiama su WhatsApp." },
-    { id: "invio-diretto", dove: "#form-invio", titolo: "Messaggi senza intoppi",
-      testo: "Se chiedi «manda un messaggio a…», Jack lo invia senza chiederti il permesso. Se WhatsApp Web è già aperto usa quello. Quando gli serve un «Consenti» per altro, la finestra di Jack torna davanti, suona e ti avvisa." },
-    { id: "icone-nuove", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Icone nuove", testo: "Nuove icone per progetti, nuova sessione, Jack Code e pannello del browser. Ho tolto il tasto che non serviva e gli esempi dentro le caselle." },
-    { id: "browser-vivo", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Il browser si muove", testo: "In Jack Code le pagine ora sono scure come Jack (la luna nella barra le rimette chiare), la nuova scheda è animata e quando Jack clicca vedi il suo puntatore. Sa anche scorrere, tornare indietro, usare le schede e i menu a tendina." },
-    { id: "cartelle-code", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Progetti e «+»", testo: "In Jack Code le sessioni si dividono in progetti, ognuno col suo colore, il suo «+» e, se vuoi, il posto sul PC. Anche qui in chat ora c'è il «+» accanto a «Recenti»." },
-    { id: "piano-spunte", dove: "#form-invio", titolo: "Il piano con le spunte",
-      testo: "Nei lavori sul PC o di codice più lunghi vedi in chat l'elenco dei passi, che si spuntano man mano." },
-    { id: "cursore-condiviso", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Il cursore è anche tuo", testo: "Mentre Jack usa il PC muovi pure il mouse: lui si ferma, aspetta 2 secondi e riprende. Se hai chiuso o abbassato la finestra, la riapre. Accanto al cursore e in alto a destra leggi cosa sta facendo." },
-    { id: "pc-controlla", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Controlla il suo lavoro", testo: "Sul PC ora dice il piano, riguarda lo schermo prima di dire che ha fatto e sa annullare una modifica a un file. La cornice si vede su tutti gli schermi." },
-    { id: "schermo-diretta-2", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Lo schermo in diretta", testo: "In Jack Code apri il pannello, tasto «PC» (o scrivi «mostrami lo schermo»): vedi il PC dal vivo, con scritto cosa sta facendo Jack. Tocca per ingrandire un punto." },
-    { id: "grafica-aurora", dove: "#form-invio", titolo: "Jack ha una grafica nuova",
-      testo: "Si chiama Aurora: luci che si muovono, pannelli di vetro e messaggi colorati. Se preferivi prima, è in Impostazioni → Aspetto." },
     { id: "fotocamera-e-modifica", dove: "#btn-allega", titolo: "Scatta e registra da qui",
       testo: "Nel «+» ora ci sono «Scatta una foto» e «Registra un video». Rifatti anche l'invio e la modifica dei messaggi." },
     { id: "tante-foto", dove: "#btn-allega", titolo: "Tante foto insieme, senza blocchi",
       testo: "Puoi allegarne anche decine: si alleggeriscono da sole, Jack le guarda numerate e il messaggio resta nella chat anche se la risposta tarda." },
-    { id: "pulsanti-veri", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
-      titolo: "Clicca senza sbagliare mira", testo: "Sul PC ora Jack legge i nomi veri di pulsanti e campi invece di indovinarli dalla foto dello schermo. Per inviare o eliminare ti chiede prima." },
     { id: "file-e-orari", dove: "#input-messaggio",
       titolo: "PowerPoint e lavori a orario", testo: "Prova: «fammi un PowerPoint sul mare» oppure «ogni mattina alle 8 preparami le notizie». Lo trovi pronto." },
-    { id: "due-passaggi", dove: '[data-sezione="profilo"]', apri: apriSezione("profilo"), chiudi: chiudiImpostazioni,
+    { id: "due-passaggi", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
       titolo: "Accesso in due passaggi", testo: "Se vuoi, oltre alla password Jack chiede il codice del telefono. Le password nuove hanno almeno 8 caratteri." },
-    { id: "voce-mani-libere", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
+    { id: "voce-mani-libere", dove: '[data-sezione="voce"]', apri: apriSezione("voce"), chiudi: chiudiImpostazioni,
       titolo: "A voce senza toccare", testo: "Qui puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi." },
     { id: "risposta-pronta", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Ti avvisa lui", testo: "Se chiudi Jack mentre risponde, con le notifiche attive ti avvisa quando ha finito. E in alto ti dice se manca la rete." },
@@ -148,7 +129,8 @@
     }
 
     function vai(i) {
-      daVedere[n]?.chiudi?.();
+      // Se il passo dopo usa la stessa finestra, resta aperta: chiuderla e riaprirla subito la farebbe sparire.
+      if (daVedere[n]?.chiudi !== daVedere[i].chiudi) daVedere[n]?.chiudi?.();
       n = i;
       const p = daVedere[n];
       p.apri?.();
@@ -185,6 +167,13 @@
     document.body.appendChild(giro);
     vai(0);
   }
+  // Da Impostazioni → Assistenza: rivede le ultime novità, anche se già viste.
+  window.rivediNovita = () => {
+    if ($("#novita")) return;
+    saltata = false;
+    daVedere = PASSI.slice(0, 5);
+    mostra();
+  };
   // Prima si chiede all'account cosa e' gia' stato visto (su un altro dispositivo, o qui).
   async function avvia() {
     try {

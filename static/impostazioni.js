@@ -1053,9 +1053,9 @@
   // ================================================================ Abbonamento
   const PIANI = [
     { id: "gratis", nome: "Gratis", prezzo: "0 €", punti: ["Chat con il modello veloce", "Ricerca web e file", "Memoria tra le chat"] },
-    { id: "plus", nome: "Plus", prezzo: "20 €/mese", punti: ["Molti più messaggi", "Il modello più bravo", "Ricerca approfondita"] },
-    { id: "pro", nome: "Pro", prezzo: "100 €/mese", punti: ["Il modello migliore", "Ragionamento profondo", "Lavori lunghi in sottofondo"] },
-    { id: "max", nome: "Max", prezzo: "200 €/mese", punti: ["Tutto senza pensieri", "I limiti più alti", "Novità in anteprima"] },
+    { id: "plus", nome: "Plus", prezzo: "20 €/mese", punti: ["Molti più messaggi", "Il modello più bravo", "Ricerca approfondita", "Jack Code"] },
+    { id: "pro", nome: "Pro", prezzo: "100 €/mese", punti: ["Il modello migliore", "Ragionamento profondo", "Lavori lunghi in sottofondo", "Jack Code"] },
+    { id: "max", nome: "Max", prezzo: "200 €/mese", punti: ["Tutto senza pensieri", "I limiti più alti", "Novità in anteprima", "Jack Code"] },
   ];
   const durata = (s) => {
     const m = Math.round((s || 0) / 60);

@@ -46,7 +46,8 @@ export type Feature =
   | 'auto_router'
   | 'max_context'
   | 'autonomous_agent' // catene multi-step che producono report, codice, file
-  | 'turbo_topup'; // acquisto di punti extra
+  | 'turbo_topup' // acquisto di punti extra
+  | 'jack_code'; // Jack Code: scrive, apre e prova codice e progetti (dal piano Plus in su)
 
 export interface PlanConfig {
   id: PlanId;
@@ -63,7 +64,7 @@ export interface PlanConfig {
 }
 
 const FREE_FEATURES = ['chat'] as const satisfies readonly Feature[];
-const PLUS_FEATURES = [...FREE_FEATURES, 'long_term_memory', 'file_analysis', 'web_search'] as const;
+const PLUS_FEATURES = [...FREE_FEATURES, 'long_term_memory', 'file_analysis', 'web_search', 'jack_code'] as const;
 const PRO_FEATURES = [...PLUS_FEATURES, 'deep_reasoning', 'multi_agent'] as const;
 const MAX_FEATURES = [...PRO_FEATURES, 'auto_router', 'max_context', 'autonomous_agent', 'turbo_topup'] as const;
 

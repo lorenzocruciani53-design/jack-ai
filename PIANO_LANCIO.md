@@ -17,7 +17,8 @@ Stato: bozza del 16 dicembre 2026. Le parti fiscali e legali sono un orientament
 | Decisione | Proposta | Perché |
 |---|---|---|
 | Cosa si vende | **"Jack Web"**: chat, memoria, PDF/immagini, ricerca web, ragionamento, agenti | È ciò che ha senso dare a sconosciuti |
-| Cosa resta solo tuo | Controllo del PC, schermo remoto, WhatsApp, Jack Code sul tuo computer | Dati a rischio di persone sconosciute: impossibile renderle sicure per il pubblico |
+| Jack Code | **Dal piano Plus in su** (Plus, Pro, Max); non nel piano gratuito | Decisione del 16/12. Per il pubblico va rifatto in modo sicuro: lavora sui file del progetto dell'utente, mai sul tuo computer o su quello di altri |
+| Cosa resta solo tuo | Controllo del PC, schermo remoto, WhatsApp | Dati a rischio di persone sconosciute: impossibile renderle sicure per il pubblico |
 | Tecnologia | **Restare in Python (FastAPI)**, non rifare in Next.js | Jack funziona già; riscriverlo costa mesi e non porta niente all'utente. Lo schema SQL dei punti già scritto (`web/supabase/...`) vale anche per Python |
 | Modelli | **Solo modelli a pagamento** per gli utenti paganti | I modelli gratuiti hanno limiti giornalieri condivisi, spesso usano i dati per addestrarsi e non reggono clienti veri |
 | Pagamenti | **Merchant of Record** (Paddle, Lemon Squeezy, Polar o Stripe Managed Payments) invece di Stripe diretto | Il venditore legale diventa lui: gestisce l'IVA di tutti i Paesi. Tu fatturi solo a lui una volta al mese. Costa circa il 5% invece del 1,5%, ma ti toglie la parte fiscale più difficile |
