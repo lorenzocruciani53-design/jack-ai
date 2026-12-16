@@ -128,7 +128,8 @@ body {
 .sidebar-riga-alta { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 8px 16px; }
 .marchio { display: inline-flex; align-items: center; gap: 8px; font-size: 1.08em; font-weight: 650; letter-spacing: -0.01em; color: var(--testo); white-space: nowrap; }
 .logo-jack { display: block; border-radius: 24%; object-fit: cover; }
-.logo-jack-piccolo { width: 26px; height: 26px; }
+html[data-tema="scuro"] .logo-jack { box-shadow: 0 0 0 1px var(--bordo-forte); }
+.logo-jack-piccolo { width: 28px; height: 28px; }
 .logo-jack-grande { width: 64px; height: 64px; margin: 0 auto 18px; }
 body.scrivendo .logo-jack-grande { animation: logo-respira 1.6s ease-in-out infinite; }
 @keyframes logo-respira { 50% { transform: scale(1.05); } }
@@ -435,9 +436,11 @@ img.media-generato.caricata { animation: appare 0.3s ease-out; }
   display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0; background: none;
 }
 .riga.utente .msg:has(> img.media-generato, > .video-wrap) > :not(img, .video-wrap, audio, a) {
-  flex: 0 1 auto; margin: 2px 0 0 auto; padding: 10px 16px; border-radius: 20px 20px 6px 20px;
+  order: 2; flex: 0 1 auto; margin: 2px 0 0 auto; padding: 10px 16px; border-radius: 20px 20px 6px 20px;
   background: var(--bolla-utente); color: var(--bolla-utente-testo);
 }
+/* Il testo va sempre sotto le foto, mai di fianco. */
+.riga.utente .msg:has(> img.media-generato, > .video-wrap)::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
 .riga.utente .msg > img.media-generato { margin: 0; max-width: min(100%, 320px); border-radius: 18px; }
 .riga.utente .msg:has(> img.media-generato:nth-of-type(2)) > img.media-generato { width: 150px; height: 150px; max-width: 46%; object-fit: cover; border-radius: 14px; }
 .riga.utente .msg:has(> img.media-generato:nth-of-type(4)) > img.media-generato { width: 92px; height: 92px; max-width: 92px; object-fit: cover; border-radius: 10px; }
@@ -558,9 +561,9 @@ a.link-interno {
 body.chat-vuota .benvenuto { display: block; }
 .benvenuto-titolo { font-size: 1.9em; font-weight: 650; letter-spacing: -0.025em; color: var(--testo); }
 .benvenuto-testo { margin-top: 4px; color: var(--muto); font-size: 1.05em; }
-.suggerimenti { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 660px; margin: 26px auto 0; }
+.suggerimenti { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 620px; margin: 26px auto 0; }
 .suggerimenti button {
-  pointer-events: auto; padding: 9px 15px; border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card);
+  pointer-events: auto; padding: 12px 15px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); text-align: left; line-height: 1.35;
   color: var(--testo); font: inherit; font-size: 0.9em; cursor: pointer; transition: background 0.15s, border-color 0.15s;
 }
 .suggerimenti button:hover { background: var(--bg-tenue); border-color: var(--bordo-forte); }
