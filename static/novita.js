@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "invio-piu-comodo-touch", dove: "#btn-invia", titolo: "Invia con un tocco",
+      testo: "Sui dispositivi touch il pulsante Invia è più grande, così è più facile toccarlo." },
     { id: "impostazioni-complete", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
       titolo: "Impostazioni complete", testo: "Ora scegli la lingua delle risposte, correggi un ricordo toccandolo, vedi e cancelli i promemoria in Notifiche, riduci le animazioni in Aspetto, decidi cosa fa Invio in Chat e ci mandi una segnalazione da Assistenza." },
     { id: "impostazioni-chat", dove: '[data-sezione="chat"]', apri: apriSezione("chat"), chiudi: chiudiImpostazioni,

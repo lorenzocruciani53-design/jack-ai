@@ -617,6 +617,7 @@ NOVITA_E_LIMITI = """
 
 GRAFICA (16/12): rifinita anche con un secondo parere di Gemini: anteprima di Jack Code staccata dal bordo,
 casella di scrittura piu' morbida, avatar neutro, pulsanti piu' grandi da toccare sul telefono.
+Sui dispositivi touch, il pulsante Invia ha un'area di tocco di 40 x 40 px.
 
 ARCHIVIO E LINK (16/12): dal menu ⋯ di una chat «Archivia» la toglie dall'elenco senza cancellarla; in
 Impostazioni > Chat ci sono le chat archiviate (Riprendi o Elimina), «Archivia tutte le chat» e i link pubblici
