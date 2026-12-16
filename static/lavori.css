@@ -1,12 +1,11 @@
 /* Lavori in sottofondo (static/lavori.js): pillola in alto e scheda con l'elenco. Usa solo le
-   variabili dei temi, cosi' segue Aspetto (chiaro, scuro, Aurora...) senza regole sue. */
+   variabili dei temi, cosi' segue Aspetto (chiaro, scuro) senza regole sue. */
 .lavori-pillola {
   position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60;
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 14px 6px 8px; border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--accento) 35%, var(--bordo));
-  background: color-mix(in srgb, var(--bg-card) 88%, transparent);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  background: var(--bg-card);
   color: var(--testo); font: 600 13px/1.2 var(--font-corpo, system-ui); cursor: pointer;
   box-shadow: var(--ombra); animation: lavori-entra .28s cubic-bezier(.2, .8, .2, 1);
 }
@@ -24,16 +23,15 @@
   position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 61;
   width: min(440px, calc(100vw - 24px)); max-height: min(70vh, 620px); overflow: auto;
   padding: 6px 14px 14px; border-radius: 18px; border: 1px solid var(--bordo);
-  background: color-mix(in srgb, var(--bg-card) 94%, transparent);
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
-  color: var(--testo); box-shadow: 0 18px 50px rgba(0, 0, 0, .22);
+  background: var(--bg-card);
+  color: var(--testo); box-shadow: var(--ombra-grande);
   animation: lavori-entra .22s cubic-bezier(.2, .8, .2, 1);
 }
 .lavori-scheda[hidden] { display: none; }
 .lavori-testa { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 8px; position: sticky; top: -6px; background: inherit; }
 .lavori-testa h3 { margin: 0; font-size: 15px; }
 .lavori-chiudi { border: none; background: none; color: var(--muto); font-size: 22px; line-height: 1; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; }
-.lavori-chiudi:hover { background: var(--bg); color: var(--testo); }
+.lavori-chiudi:hover { background: var(--bg-tenue); color: var(--testo); }
 .lavori-vuoto { color: var(--muto); font-size: 14px; margin: 6px 0 4px; }
 .lavori-lista { display: flex; flex-direction: column; gap: 10px; }
 
@@ -43,8 +41,8 @@
 }
 .lavoro::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--muto); opacity: .5; }
 .lavoro.stato-in_corso::before { background: var(--accento); opacity: 1; animation: lavori-respiro 1.6s ease-in-out infinite; }
-.lavoro.stato-fatto::before { background: #3f9d6b; opacity: 1; }
-.lavoro.stato-fallito::before { background: #c8553d; opacity: 1; }
+.lavoro.stato-fatto::before { background: var(--ok); opacity: 1; }
+.lavoro.stato-fallito::before { background: var(--pericolo); opacity: 1; }
 .lavoro-riga { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .lavoro-titolo { font-weight: 650; font-size: 14px; }
 .lavoro-stato { color: var(--muto); font-size: 12px; white-space: nowrap; }
@@ -55,8 +53,8 @@
 }
 .lavoro-parte::before { content: ""; position: absolute; left: 8px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--bordo); }
 .lavoro-parte.parte-in_corso::before { background: var(--accento); animation: lavori-respiro 1.2s ease-in-out infinite; }
-.lavoro-parte.parte-fatto::before { background: #3f9d6b; }
-.lavoro-parte.parte-fallito::before { background: #c8553d; }
+.lavoro-parte.parte-fatto::before { background: var(--ok); }
+.lavoro-parte.parte-fallito::before { background: var(--pericolo); }
 .lavoro-passi { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; color: var(--muto); }
 .lavoro-passi li { padding: 1px 0 1px 14px; position: relative; }
 .lavoro-passi li::before { content: "✓"; position: absolute; left: 0; font-size: 11px; }
@@ -69,7 +67,7 @@
   font: 600 12.5px var(--font-corpo, system-ui); padding: 6px 12px; border-radius: 10px; cursor: pointer;
 }
 .lavoro-btn:hover { border-color: var(--accento); color: var(--accento); }
-.lavoro-btn.ferma:hover { border-color: #c8553d; color: #c8553d; }
+.lavoro-btn.ferma:hover { border-color: var(--pericolo); color: var(--pericolo); }
 .lavoro-btn:disabled { opacity: .5; cursor: default; }
 
 @keyframes lavori-giro { to { transform: rotate(360deg); } }

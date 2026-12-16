@@ -342,10 +342,9 @@
     }, (a) => {
       el.append(
         profilo(a),
-        ui.gruppo("Come ti chiami", [
-          ui.colonna(null, null, ui.campo({ etichetta: "Come vuoi che Jack ti chiami", valore: preferenze.dati.nome_preferito, segnaposto: "Es. Marco", max: 40, salva: salvaNome("nome_preferito") })),
-          ui.colonna(null, null, ui.campo({ etichetta: "Nome completo", valore: preferenze.dati.nome_completo, segnaposto: "Facoltativo", max: 80, salva: salvaNome("nome_completo") })),
-        ]),
+        ui.gruppo("Nome", [h("div", { class: "imp-riga imp-due" },
+          ui.campo({ etichetta: "Come ti chiama Jack", valore: preferenze.dati.nome_preferito, segnaposto: "Es. Marco", max: 40, salva: salvaNome("nome_preferito") }),
+          ui.campo({ etichetta: "Nome completo", valore: preferenze.dati.nome_completo, segnaposto: "Facoltativo", max: 80, salva: salvaNome("nome_completo") }))]),
         ui.gruppo("Accesso", righeAccesso(a)),
         ui.gruppo(null, [
           h("a", { href: "/logout", class: "imp-riga imp-tocca", onclick: () => window.svuotaCacheJack?.() },
@@ -610,10 +609,12 @@
       });
       segna();
     }
-    return ui.gruppo("Icona", [ui.tocca("Icona dell'app", null, raccolta, { prima: mini })].map((r) => {
-      r.querySelector(".imp-testo").replaceChildren(h("span", { class: "imp-titolo" }, "Icona dell'app"), nome);
-      return r;
-    }));
+    const sezione = ui.gruppo("Icona", [ui.tocca("Icona dell'app", null, raccolta, { prima: mini })]);
+    sezione.querySelector(".imp-testo").append(nome);
+    // Con una sola icona non c'e' niente da scegliere: la riga compare quando ce n'e' piu' di una.
+    sezione.hidden = true;
+    caricaIcone().then((icone) => { sezione.hidden = !(icone && icone.length > 1); });
+    return sezione;
   }
 
   // ================================================================ Personalizzazione
@@ -648,7 +649,7 @@
       return d ? { d, voci: v.ok ? v.dati.voci : [] } : null;
     }, ({ d, voci }) => {
       const righe = voci.map((v) => {
-        const riga = h("div", { class: "imp-riga imp-scelta-riga", role: "radio", tabindex: "0", dataset: { voce: v.id } },
+        const riga = h("div", { class: "imp-riga imp-scelta-riga imp-voce-carta", role: "radio", tabindex: "0", dataset: { voce: v.id } },
           h("button", { type: "button", class: "imp-voce-prova", "aria-label": "Ascolta " + v.nome, onclick: (e) => { e.stopPropagation(); prova(v.id); } }, "▶"),
           ui.testo(v.nome, v.descr),
           h("span", { class: "imp-spunta", html: IC.spunta }));
@@ -664,7 +665,6 @@
       const segna = (id) => { for (const r of righe) { const si = r.dataset.voce === id; r.classList.toggle("scelta", si); r.setAttribute("aria-checked", String(si)); } };
       segna(d.voce);
       el.append(
-        ui.gruppo("Voce di Jack", righe.length ? righe : [h("p", { class: "imp-vuoto" }, "Voci non disponibili al momento.")], "Tocca ▶ per sentirla."),
         ui.gruppo("Come parla", [
           ui.colonna("Velocità", null, ui.segmenti([["lenta", "Piano"], ["normale", "Normale"], ["veloce", "Veloce"]], d.velocita_voce || "normale", pref("velocita_voce"), "Velocità della voce")),
           ui.interruttore("Interrompimi parlando", "Se parli mentre Jack legge, si ferma e ti ascolta.",
@@ -675,7 +675,11 @@
               window.dispatchEvent(new Event("jack-voce-opzioni"));
               segnalaSalvato();
             }),
-        ], "Questi due interruttori valgono solo su questo dispositivo."));
+        ], "Questi due interruttori valgono solo su questo dispositivo."),
+        h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Voce di Jack"),
+          righe.length ? h("div", { class: "imp-voci", role: "radiogroup", "aria-label": "Voce di Jack" }, righe)
+            : h("p", { class: "imp-vuoto" }, "Voci non disponibili al momento."),
+          h("p", { class: "imp-nota" }, "Tocca ▶ per sentirla.")));
     });
   }
 
@@ -1070,16 +1074,17 @@
         h("div", { class: "imp-piani" }, PIANI.map((p) => h("div", { class: "imp-piano-carta" + (p.id === "gratis" ? " attuale" : "") },
           h("header", {}, h("strong", {}, p.nome), h("span", {}, p.prezzo)),
           h("ul", {}, p.punti.map((x) => h("li", {}, x))),
-          h("small", {}, p.id === "gratis" ? "Il tuo piano" : "In arrivo")))),
+          h("small", {}, p.id === "gratis" ? "Attivo" : "In arrivo")))),
         h("p", { class: "imp-nota" }, "Prezzi IVA inclusa. Si potrà disdire quando vuoi.")));
     leggi("/api/mio-utilizzo").then((r) => {
       if (!viva()) return;
       if (!r.ok) return uso.replaceChildren(ui.riga("Non disponibile al momento"));
       const u = r.dati.uso;
       const massimo = Math.max(60, ...u.giorni.map((g) => g.secondi));
+      const cifra = (nome, valore) => h("div", { class: "imp-cifra" }, h("strong", {}, valore), h("span", {}, nome));
       uso.replaceChildren(
-        ui.riga("Oggi", `${r.dati.messaggi_oggi} messaggi · ${durata(u.oggi)}`),
-        ui.riga("Ultimi 7 giorni", durata(u.settimana)),
+        ui.colonna(null, null, h("div", { class: "imp-cifre" },
+          cifra("Messaggi oggi", String(r.dati.messaggi_oggi)), cifra("Tempo oggi", durata(u.oggi)), cifra("Ultimi 7 giorni", durata(u.settimana)))),
         ui.colonna(null, null, h("div", { class: "imp-barre" }, u.giorni.map((g) => h("div", { class: "imp-barra", title: durata(g.secondi) },
           h("i", { style: `height:${Math.round((g.secondi / massimo) * 100)}%` }),
           h("span", {}, new Date(g.data + "T12:00").toLocaleDateString("it-IT", { weekday: "short" })))))));
@@ -1183,12 +1188,14 @@
       attuale = null;
       contenuto.replaceChildren();
       for (const v of vociNav) v.classList.remove("attiva");
-      vociNav[0].focus({ preventScroll: true });
     } else {
       mostra(sezione || attuale || "account", false);
       if (mobile.matches) { radice.classList.add("in-pagina"); spingiStoria(); }
-      (vociNav.find((v) => v.classList.contains("attiva")) || vociNav[0]).focus({ preventScroll: true });
     }
+    // Il fuoco va sulla finestra (non su una voce, che resterebbe col contorno acceso).
+    const finestra = radice.querySelector(".imp-finestra");
+    finestra.tabIndex = -1;
+    finestra.focus({ preventScroll: true });
     preferenze.aggiorna();
     leggi("/api/memoria");
     leggi("/api/voce/voci");

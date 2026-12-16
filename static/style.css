@@ -66,7 +66,7 @@ html[data-tema="scuro"] {
 /* --------------------------------------------------------------------------
    Base
    -------------------------------------------------------------------------- */
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bordo-forte) transparent; }
 html { -webkit-tap-highlight-color: transparent; }
 /* Il pulsante nativo del sistema (soprattutto Android) non deve coprire i nostri colori. */
 button { -webkit-appearance: none; appearance: none; }
@@ -603,7 +603,7 @@ body.trascinando .area-principale::after {
 #btn-invia.stop .icona-invia { display: none; }
 #form-invio button:disabled, #form-invio textarea:disabled { opacity: 0.5; cursor: default; }
 .piu-wrap { position: relative; display: flex; }
-.menu-piu { position: absolute; bottom: 46px; left: 0; }
+.menu-popup.menu-piu { position: absolute; bottom: 46px; left: 0; }
 #btn-mic { touch-action: none; user-select: none; -webkit-user-select: none; }
 #btn-mic-opzioni {
   flex: none; align-self: center; display: grid; place-items: center; width: 18px; height: 30px; margin-left: -6px; padding: 0;
@@ -894,7 +894,7 @@ form.in-dettatura { display: none !important; }
 /* --------------------------------------------------------------------------
    Novità: giro guidato (novita.js)
    -------------------------------------------------------------------------- */
-.novita { position: fixed; inset: 0; z-index: 900; animation: appare 0.2s ease-out both; }
+.novita { position: fixed; inset: 0; z-index: 1080; animation: appare 0.2s ease-out both; }
 .novita-luce {
   position: fixed; left: 50%; top: 50%; width: 0; height: 0; border-radius: 14px; pointer-events: none;
   box-shadow: 0 0 0 3px var(--accento), 0 0 0 9999px rgba(0, 0, 0, 0.5);
@@ -929,7 +929,10 @@ form.in-dettatura { display: none !important; }
 @keyframes apertura-sale { from { opacity: 0; transform: translateY(6px); } }
 @keyframes apertura-via { to { opacity: 0; visibility: hidden; } }
 
-/* Pagina di una chat condivisa */
+/* Pagina di una chat condivisa (si scorre come una pagina normale) */
+body:has(> .pagina-condivisa) { display: block; height: auto; min-height: 100dvh; overflow: auto; }
+.pagina-condivisa .riga { padding: 0; }
+.pagina-condivisa main { overflow: visible; padding: 0; }
 .pagina-condivisa { max-width: 760px; min-height: 100vh; margin: 0 auto; padding: 24px 16px 60px; background: var(--bg); color: var(--testo); }
 .intestazione-condivisa { display: flex; flex-direction: column; gap: 4px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--bordo); }
 .intestazione-condivisa strong { font-size: 1.2em; }
@@ -942,6 +945,9 @@ form.in-dettatura { display: none !important; }
    -------------------------------------------------------------------------- */
 .imp { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--velo); }
 body.imp-aperte { overflow: hidden; }
+.imp-finestra:focus { outline: none; }
+.imp-due { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 560px) { .imp-due { grid-template-columns: 1fr; } }
 .imp-finestra {
   display: grid; grid-template-columns: 232px minmax(0, 1fr); width: min(900px, 100%); height: min(680px, calc(100dvh - 48px));
   overflow: hidden; border: 1px solid var(--bordo); border-radius: 20px; background: var(--bg); color: var(--testo); box-shadow: var(--ombra-grande);
@@ -1067,7 +1073,7 @@ textarea.imp-input { resize: vertical; min-height: 96px; line-height: 1.5; }
 .imp-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .imp-avatar-piu {
   position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
-  background: var(--testo); color: var(--bg); box-shadow: 0 0 0 2px var(--bg);
+  background: var(--bg-card); color: var(--testo); box-shadow: 0 0 0 1px var(--bordo-forte);
 }
 .imp-avatar-piu .icona { width: 12px; height: 12px; stroke-width: 2.4; }
 .imp-profilo-nome { font-size: 1.2em; font-weight: 650; }
@@ -1118,6 +1124,17 @@ textarea.imp-input { resize: vertical; min-height: 96px; line-height: 1.5; }
 .imp-domanda p { margin: 0; padding: 0 16px 14px; color: var(--muto); font-size: 0.9em; line-height: 1.55; }
 .imp-versione { margin: 6px 0 0; text-align: center; font-size: 0.78em; color: var(--muto); }
 .imp-caricamento { padding: 24px; color: var(--muto); font-size: 0.9em; text-align: center; }
+
+/* Voci in griglia e numeri dell'utilizzo */
+.imp-voci { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.imp-voce-carta { gap: 10px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); }
+.imp-voce-carta.scelta { border-color: var(--accento); box-shadow: inset 0 0 0 1px var(--accento); }
+.imp-voce-carta .imp-spunta { display: none; }
+@media (max-width: 560px) { .imp-voci { grid-template-columns: 1fr; } }
+.imp-cifre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.imp-cifra { display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; border-radius: 12px; background: var(--bg-tenue); text-align: center; }
+.imp-cifra strong { font-size: 1.15em; font-weight: 650; white-space: nowrap; }
+.imp-cifra span { font-size: 0.76em; color: var(--muto); }
 
 /* Icone dell'app */
 .imp-icone-app { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px; }

@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "ogni-angolo-rifinito", dove: '[data-sezione="voce"]', apri: apriSezione("voce"), chiudi: chiudiImpostazioni,
+      titolo: "Rifinito angolo per angolo", testo: "Le voci ora stanno su due colonne, l'utilizzo si legge in tre numeri, il menu «+» si apre accanto al pulsante e la pagina d'accesso è più pulita." },
     { id: "grafica-pulita", dove: '[data-sezione="aspetto"]', apri: apriSezione("aspetto"), chiudi: chiudiImpostazioni,
       titolo: "Jack, tutto nuovo", testo: "Grafica pulita e leggera: niente più luci e sfumature. In Aspetto scegli Chiaro, Scuro o Automatico, il colore dell'app e quello dei messaggi che mandi." },
     { id: "impostazioni-da-zero", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
@@ -21,32 +23,20 @@
 
     { id: "email-confermata", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "La tua email, confermata", testo: "Ora entri in Jack con la tua email. Se la cambi in Impostazioni ti arriva un link al nuovo indirizzo: l'email cambia solo quando lo apri, così nessuno può prendersi il tuo account per sbaglio." },
-    { id: "accesso-nuovo", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu, titolo: "Una nuova pagina d'accesso",
-      testo: "La pagina d'accesso è tutta nuova, più pulita, chiara o scura come il tuo telefono. Chiunque può crearsi un account da solo, con l'email (confermata con un link) o con Google. Tu entri scrivendo la tua email (anche il nome utente di prima funziona) e con l'occhio accanto alla password puoi vedere cosa stai scrivendo." },
     { id: "jack-pubblico", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, titolo: "Jack si prepara ad aprire a tutti",
       testo: "Jack ora è solo la chat: tutto quello che serve per scrivere, studiare, cercare e creare. Jack Code, il controllo del computer, WhatsApp e la gestione degli account non ci sono più. Le tue chat restano tutte: quelle di Jack Code le trovi tra i progetti." },
     { id: "pensa-e-ricorda", dove: "#input-messaggio", titolo: "Jack pensa prima di rispondere, e ricorda meglio",
       testo: "Sulle domande difficili ora Jack ci pensa su prima di scrivere (vedi «Ci penso su…»), sempre gratis. Sui conti e sulle scelte un secondo modello risolve lo stesso problema per conto suo e alla fine le due soluzioni si confrontano: se non coincidono, Jack ricontrolla. E ritrova le chat passate per significato: se chiedi dell'abbonamento in palestra, si ricorda di quando gli hai detto che ti eri iscritto al fitness." },
-    { id: "cervello-claude", dove: "#input-messaggio", titolo: "Un cervello più forte, quando serve",
-      testo: "Jack ora può ragionare con Claude, uno dei modelli più bravi che ci siano, proprio dove fa la differenza: domande difficili e lavori lunghi in sottofondo. Ci pensa prima di risponderti e, se un problema resiste, glielo passa da solo. Si accende solo se aggiungi la chiave Anthropic (è a pagamento, con un tetto di spesa al mese): senza, Jack resta gratuito come prima." },
     { id: "ragiona-meglio", dove: "#input-messaggio", titolo: "Jack ragiona meglio",
       testo: "Sulle domande difficili (decisioni, conti, confronti) Jack ora controlla i fatti e fa i conti con gli strumenti invece di andare a memoria, e prima di risponderti un secondo modello rilegge la risposta. Se un passo va storto cerca un'altra strada da solo: lo vedi nel «Ragionamento» sopra la risposta." },
     { id: "lavori-in-sottofondo", dove: "#input-messaggio", titolo: "Lavori lunghi in sottofondo",
       testo: "Chiedi qualcosa di grosso, per esempio «fammi in sottofondo una ricerca completa sulle auto elettriche»: Jack ci lavora da solo, anche più cose insieme, e intanto puoi scrivergli d'altro. In alto vedi «Jack sta lavorando»: toccalo per seguire i passi o fermarlo. Quando finisce trovi il risultato nella chat e ti arriva una notifica." },
-    { id: "grafica-rifinita", dove: "#form-invio", titolo: "Jack, più pulito",
-      testo: "Un solo carattere in tutta l'app (anche nelle risposte: quello elegante si rimette in Impostazioni → Aspetto), la sfumatura solo sui tuoi messaggi, testi più leggibili, un logo nuovo (l'atomo con i suoi elettroni) e, sul telefono, suggerimenti in fila, la casella senza doppio bordo e il menu arrotondato come sul computer." },
-    { id: "grafica-dinamica", dove: "#form-invio", titolo: "Torna la grafica di prima, e la scegli tu",
-      testo: "Via il cielo dietro la chat: torna Jack com'era, con le luci colorate che si muovono, i pannelli di vetro e i tuoi messaggi con la sfumatura. Adesso puoi cambiare i colori come vuoi (anche chiari) e la grafica resta viva: in Impostazioni → Aspetto scegli un tema o i colori su misura, e in «Stile» se la grafica è dinamica o semplice e se i messaggi sono ariosi o a bolle. E l'icona dell'app ora è una sola: l'atomo bianco su sfondo nero, come la sigla d'apertura, che adesso è semplice e veloce." },
-    { id: "logo-di-vetro", dove: "#form-invio", titolo: "Il nuovo logo e la sigla",
-      testo: "Jack ha il suo logo: l'atomo di vetro sul mare al tramonto. Quando apri l'app parte la sigla col nome (un tocco la salta). In Impostazioni → Aspetto → Cambia icona ne trovi altre 19, tutte diverse." },
     { id: "vocali-nuovi", dove: "#btn-mic", titolo: "Il microfono, rifatto",
       testo: "Mentre parli il testo si scrive da solo, con l'onda della tua voce e il tempo. Puoi annullare, tenere il testo o inviarlo subito. Con la freccetta accanto scegli il microfono, la lingua, «tieni premuto per registrare» e «invia appena finisco»." },
     { id: "pulizia-menu-e-messaggi", dove: "#form-invio", titolo: "Più pulito",
       testo: "Passa il mouse su un tuo messaggio: vedi quando l'hai scritto e i tasti Modifica, Copia e Reinvia (sul telefono basta un tocco). Il menu chiuso ora sparisce del tutto: avvicinati al bordo sinistro e ricompare." },
     { id: "cerca-nel-browser", dove: "#form-invio", titolo: "Cerca come si deve",
       testo: "Jack legge più fonti tutte insieme, parte dal sito ufficiale e ti dice da dove viene la risposta; se le cifre non coincidono te lo dice." },
-    { id: "grafica-aurora", dove: "#form-invio", titolo: "Jack ha una grafica nuova",
-      testo: "Si chiama Aurora: luci che si muovono, pannelli di vetro e messaggi colorati. Se preferivi prima, è in Impostazioni → Aspetto." },
     { id: "fotocamera-e-modifica", dove: "#btn-allega", titolo: "Scatta e registra da qui",
       testo: "Nel «+» ora ci sono «Scatta una foto» e «Registra un video». Rifatti anche l'invio e la modifica dei messaggi." },
     { id: "tante-foto", dove: "#btn-allega", titolo: "Tante foto insieme, senza blocchi",
@@ -133,7 +123,8 @@
     }
 
     function vai(i) {
-      daVedere[n]?.chiudi?.();
+      // Se il passo dopo usa la stessa finestra, resta aperta: chiuderla e riaprirla subito la farebbe sparire.
+      if (daVedere[n]?.chiudi !== daVedere[i].chiudi) daVedere[n]?.chiudi?.();
       n = i;
       const p = daVedere[n];
       p.apri?.();

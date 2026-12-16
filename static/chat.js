@@ -67,6 +67,7 @@ const IC = {
   matita: svg('<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>'),
   cestino: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
   sposta: svg('<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>'),
+  scarica: svg('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
   sblocca: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
   testo: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/>'),
   impostazioni: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
@@ -134,6 +135,7 @@ function mostraMenu(x, y, voci) {
   chiudiMenu();
   const m = document.createElement("div");
   m.id = "menu-contestuale";
+  menuPiu.hidden = true; // un menu alla volta
   m.className = "menu-popup";
   m.setAttribute("role", "menu");
   for (const v of voci) {
@@ -753,7 +755,7 @@ function menuConv(conv, spanTitolo, x, y) {
       icona: conv.locked ? IC.sblocca : IC.blocco,
       azione: () => impostaBlocco("conversations", conv.id, !conv.locked),
     },
-    { testo: "Esporta (Markdown)", icona: IC.sposta, azione: () => esportaConversazione(conv) },
+    { testo: "Scarica la chat", icona: IC.scarica, azione: () => esportaConversazione(conv) },
     { testo: "Condividi (link pubblico)", icona: IC.condividi, azione: () => condividiConversazione(conv) },
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
@@ -3055,6 +3057,7 @@ function impostaSaluto(username, nomePreferito) {
   const bello = nomePreferito ? nomePreferito.trim() : (nome ? nome[0].toUpperCase() + nome.slice(1) : "");
   document.getElementById("benvenuto-titolo").textContent = bello ? `Ciao, ${bello}` : "Ciao";
   document.getElementById("avatar-iniziale").textContent = (bello[0] || "J").toUpperCase();
+  document.getElementById("nome-utente").textContent = bello || username || "";
 }
 
 // Usata sia qui all'avvio sia dalle Impostazioni quando cambi/togli la foto del profilo.
@@ -3132,7 +3135,6 @@ function esitoAccount() {
     const r = await pWhoami;
     if (r && r.ok) {
       statoAccount = await r.json();
-      document.getElementById("nome-utente").textContent = statoAccount.username || "";
       impostaSaluto(statoAccount.username);
       try {
         const rp = await pPrefs;
