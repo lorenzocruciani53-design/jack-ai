@@ -30,7 +30,9 @@ PREDEFINITE: dict = {
     "velocita_voce": "normale",  # lenta | normale | veloce
     "tono": "",                 # "" (decide Jack) | amichevole | formale
     "usi": [],                  # a cosa serve Jack: vedi USI
+    "lingua": "",               # lingua delle risposte: "" (quella in cui scrivi) o una di LINGUE
 }
+LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese"}
 TONI = ("", "amichevole", "formale")
 USI = {
     "studio": "studiare e capire argomenti di scuola o universita'",
@@ -112,6 +114,10 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if parziale["tono"] not in TONI:
             return {}, "Tono non valido."
         puliti["tono"] = parziale["tono"]
+    if "lingua" in parziale:
+        if parziale["lingua"] not in ("", *LINGUE):
+            return {}, "lingua non valida"
+        puliti["lingua"] = parziale["lingua"]
     if "usi" in parziale:
         elenco = parziale["usi"]
         if not isinstance(elenco, list) or any(u not in USI for u in elenco):

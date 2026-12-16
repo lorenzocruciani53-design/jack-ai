@@ -538,7 +538,12 @@
       h("div", { class: "imp-anteprima-tu" }, "Mi consigli un libro per l'estate?"),
       h("div", { class: "imp-anteprima-jack" }, "Certo! Ti propongo tre titoli, uno per ogni umore. ", h("a", {}, "Vedi di più")));
 
+    const leggero = !!window.JACK_DISPOSITIVO_LEGGERO;
+    const animazioni = ui.interruttore("Riduci le animazioni", leggero ? "Già ridotte: questo dispositivo è più lento, così Jack resta fluido." : "Niente comparse e dissolvenze: tutto appare subito.",
+      leggero || aspetto.animazioni === "off", (v) => { if (leggero) return false; cambiaAspetto({ animazioni: v ? "off" : "on" }); return true; });
+    if (leggero) animazioni.querySelector("input").disabled = true;
     sincronizzaAspetto = () => {
+      if (!leggero) animazioni.querySelector("input").checked = aspetto.animazioni === "off";
       tema.imposta(aspetto.tema);
       testo.imposta(aspetto.testo);
       app.aggiorna();
@@ -552,8 +557,9 @@
         ui.colonna("Colore dei miei messaggi", "Il fumetto dei messaggi che mandi.", messaggi),
       ]),
       ui.gruppo("Testo", [ui.colonna(null, null, testo)]),
+      ui.gruppo("Movimento", [animazioni]),
       rigaIconaApp(viva),
-      h("div", { class: "imp-azioni" }, ui.bottone("Ripristina", () => cambiaAspetto({ tema: "auto", app: "blu", messaggi: "grigio", testo: "normale" }), "testo")),
+      h("div", { class: "imp-azioni" }, ui.bottone("Ripristina", () => cambiaAspetto({ tema: "auto", app: "blu", messaggi: "grigio", testo: "normale", animazioni: "on" }), "testo")),
       h("p", { class: "imp-versione" }, "L'aspetto vale solo su questo dispositivo."));
     sincronizzaAspetto();
   }
@@ -629,12 +635,24 @@
         ui.gruppo("Risposte", [
           ui.colonna("Lunghezza", null, ui.segmenti([["breve", "Brevi"], ["equilibrato", "Giuste"], ["dettagliato", "Dettagliate"]], d.stile_risposte, pref("stile_risposte"), "Lunghezza delle risposte")),
           ui.colonna("Tono", null, ui.segmenti([["", "Naturale"], ["amichevole", "Amichevole"], ["formale", "Formale"]], d.tono || "", pref("tono"), "Tono")),
+          ui.riga("Lingua", "Quella in cui ti risponde Jack.", sceltaLingua(d.lingua || "")),
         ]),
         ui.gruppo("A cosa ti serve Jack", [ui.colonna(null, null, ui.pillole(USI, d.usi, pref("usi")))], "Jack ne tiene conto negli esempi e nei consigli."),
         ui.gruppo("Istruzioni per Jack", [
           ui.colonna(null, null, ui.campo({ righe: 5, max: 1500, valore: d.istruzioni_personali, segnaposto: "Es. Sono uno studente di medicina: spiegami con esempi pratici.", salva: pref("istruzioni_personali") })),
         ], "Valgono in tutte le chat, su tutti i tuoi dispositivi."));
     });
+  }
+
+  const LINGUE = [["", "Come scrivo io"], ["it", "Italiano"], ["en", "English"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"]];
+  function sceltaLingua(valore) {
+    const sel = h("select", { class: "imp-input imp-select", "aria-label": "Lingua delle risposte" },
+      LINGUE.map(([v, nome]) => h("option", { value: v, selected: v === valore }, nome)));
+    let prima = valore;
+    sel.addEventListener("change", async () => {
+      if (await preferenze.salva({ lingua: sel.value })) prima = sel.value; else sel.value = prima;
+    });
+    return sel;
   }
 
   // ================================================================ Voce
@@ -709,7 +727,7 @@
       const fatti = r.dati.fatti || [];
       btnCancella.hidden = !fatti.length;
       scheda.replaceChildren(fatti.length
-        ? h("ul", { class: "imp-elenco" }, fatti.map((f) => h("li", {}, h("span", {}, f.testo),
+        ? h("ul", { class: "imp-elenco" }, fatti.map((f) => h("li", {}, h("span", { class: "imp-ricordo", title: "Tocca per correggere", onclick: (e) => correggi(e.currentTarget, f) }, f.testo),
           h("button", {
             type: "button", class: "imp-x", title: "Dimentica", "aria-label": "Dimentica: " + f.testo, html: IC.chiudi,
             onclick: async (e) => {
@@ -725,6 +743,32 @@
         : h("p", { class: "imp-vuoto" }, "Jack non ricorda ancora nulla di te. Puoi dirgli «ricordati che…»."));
     }
 
+    // Tocca un ricordo per correggerlo: Invio salva, Esc annulla.
+    function correggi(span, f) {
+      if (span.querySelector("input")) return;
+      const input = h("input", { class: "imp-input", value: f.testo, maxlength: "300", "aria-label": "Correggi il ricordo" });
+      span.replaceChildren(input);
+      input.focus();
+      input.select();
+      let fatto = false;
+      const fine = async (salva) => {
+        if (fatto) return;
+        fatto = true;
+        const testo = input.value.trim();
+        if (!salva || !testo || testo === f.testo) return span.replaceChildren(f.testo);
+        const r = await chiama(`/api/memoria/${encodeURIComponent(f.id)}`, { method: "PATCH", json: { testo } });
+        if (!r.ok) { avviso(r.errore); return span.replaceChildren(f.testo); }
+        segnalaSalvato();
+        ultime.delete("/api/memoria");
+        carica();
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); fine(true); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fine(false); }
+      });
+      input.addEventListener("blur", () => fine(true));
+    }
+
     conDati(el, viva, () => preferenze.carica(), (d) => {
       el.append(
         ui.gruppo(null, [
@@ -732,7 +776,7 @@
           ui.interruttore("Rileggi le chat passate", "Può cercare nelle conversazioni di prima, mai in quelle protette dal PIN.", d.cerca_chat, pref("cerca_chat")),
         ]),
         h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Cosa ricorda di te"), scheda,
-          h("p", { class: "imp-nota" }, "Tocca la × per fargli dimenticare una cosa.")),
+          h("p", { class: "imp-nota" }, "Tocca un ricordo per correggerlo, la × per fargliela dimenticare.")),
         nuovoRicordo(carica),
         h("div", { class: "imp-azioni" }, btnCancella));
       carica();
@@ -839,6 +883,10 @@
         h("p", { class: "imp-nota" }, "Restano intere e Jack può ancora rileggerle. «Riprendi» la rimette nell'elenco.")),
       h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Link condivisi"), h("div", { class: "imp-scheda" }, condivise, revocaTutti),
         h("p", { class: "imp-nota" }, "Chi ha il link vede la chat in sola lettura. Revocandolo smette di funzionare.")),
+      ui.gruppo("Scrittura", [
+        ui.interruttore("Invio manda il messaggio", "Spento, Invio va a capo e si manda con Ctrl+Invio (⌘+Invio sul Mac). Sul telefono si manda sempre col pulsante.",
+          localStorage.getItem("jack_invio_manda") !== "0", (v) => { localStorage.setItem("jack_invio_manda", v ? "1" : "0"); segnalaSalvato(); return true; }),
+      ], "Vale solo su questo dispositivo."),
       ui.gruppo(null, [archiviaTutte]));
     disegnaArchiviate();
     caricaElencoConversazioni().then(() => { if (viva()) disegnaArchiviate(); });
@@ -895,7 +943,34 @@
     const pausa = ui.gruppo("Pause", [ui.colonna("Ricordami di fare una pausa", "Un piccolo avviso per staccare gli occhi dallo schermo.",
       ui.segmenti([["0", "Mai"], ["30", "30 min"], ["60", "1 ora"], ["90", "90 min"]], localStorage.getItem(CH_PAUSA) || "0",
         (v) => { localStorage.setItem(CH_PAUSA, v); secondiAttivi = 0; segnalaSalvato(); }, "Promemoria pausa"))]);
-    el.append(avvisi, pausa);
+    const programmati = h("div", {}, ui.caricamento());
+    el.append(avvisi, ui.gruppo("In programma", [programmati], "Per crearne uno basta chiederlo a Jack: «ricordami domani alle 9 di chiamare Luca»."), pausa);
+
+    const RIPETI = { giorno: "ogni giorno", settimana: "ogni settimana", lavorativi: "dal lunedì al venerdì" };
+    const quandoProm = (iso) => new Date(iso).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const disegnaProgrammati = async () => {
+      const r = await chiama("/api/promemoria");
+      if (!viva()) return;
+      if (!r.ok) return programmati.replaceChildren(ui.errore(r.errore, disegnaProgrammati));
+      const elenco = r.dati.promemoria;
+      programmati.replaceChildren(elenco.length
+        ? h("ul", { class: "imp-elenco" }, elenco.map((p) => h("li", {},
+          h("span", { class: "imp-voce-chat" }, h("span", { class: "imp-titolo" }, p.testo),
+            h("span", { class: "imp-descr" }, (p.attivita ? "Lo fa Jack · " : "") + quandoProm(p.quando) + (p.ripeti ? " · " + RIPETI[p.ripeti] : ""))),
+          h("button", {
+            type: "button", class: "imp-x", title: "Elimina", "aria-label": "Elimina: " + p.testo, html: IC.chiudi,
+            onclick: async (e) => {
+              const li = e.currentTarget.closest("li");
+              li.style.opacity = "0.4";
+              const x = await chiama(`/api/promemoria/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+              if (!x.ok) { li.style.opacity = ""; return avviso(x.errore); }
+              disegnaProgrammati();
+              window.JackAvvisi?.programma?.();
+            },
+          }))))
+        : h("p", { class: "imp-vuoto" }, "Nessun promemoria in programma."));
+    };
+    disegnaProgrammati();
 
     const disegna = async () => {
       const stato = await A.stato();
@@ -1210,13 +1285,38 @@
     ["Come cambio i colori?", "In Aspetto scegli il tema, il colore dell'app e quello dei tuoi messaggi."],
     ["Jack può sbagliare?", "Sì, come tutte le intelligenze artificiali. Sulle cose importanti (salute, soldi, leggi) controlla le fonti che ti indica."],
     ["Ho dimenticato la password", "Nella pagina d'accesso tocca «Password dimenticata?»: ti arriva un link per sceglierne una nuova."],
+    ["Come archivio una chat?", "Dal menu ⋯ della chat scegli «Archivia»: sparisce dall'elenco ma resta intera. La ritrovi in Impostazioni › Chat, dove puoi riprenderla."],
+    ["Chi vede le chat che condivido?", "Chiunque abbia il link, in sola lettura. In Impostazioni › Chat vedi tutti i link attivi e puoi revocarli quando vuoi."],
+    ["Come imposto un promemoria?", "Chiedilo a Jack, per esempio «ricordami venerdì alle 18 di comprare il pane». Li vedi e li cancelli in Impostazioni › Notifiche."],
+    ["Jack può rispondermi in un'altra lingua?", "Sì: in Personalizzazione scegli la lingua delle risposte, oppure scrivigli direttamente nella lingua che vuoi."],
+    ["Cos'è Jack Code?", "Uno spazio per creare siti, giochi e programmi insieme a Jack: scrive i file e li provi subito nel browser. È compreso dal piano Plus in su."],
+    ["Come scarico o cancello i miei dati?", "In Privacy e sicurezza trovi «Scarica i miei dati» e «Cancella tutte le chat». L'account si elimina da Account, in fondo."],
   ];
+
+  function segnalaProblema() {
+    let tipo = "problema";
+    const tipi = ui.segmenti([["problema", "Qualcosa non va"], ["idea", "Un'idea"], ["altro", "Altro"]], tipo, (v) => { tipo = v; }, "Tipo di segnalazione");
+    const testo = ui.campo({ righe: 5, max: 2000, segnaposto: "Racconta cosa è successo o cosa vorresti. Più dettagli ci dai, prima lo sistemiamo." });
+    modulo("Scrivici", {
+      nota: "Non scrivere password o dati sensibili.",
+      campi: [tipi, testo],
+      testo: "Manda",
+      invia: async (chiudi) => {
+        const r = await chiama("/api/segnalazioni", { json: { tipo, testo: testo.input.value, dove: navigator.userAgent.slice(0, 200) } });
+        if (!r.ok) return r.errore;
+        chiudi();
+        avviso("Grazie! La tua segnalazione è arrivata.");
+        return null;
+      },
+    });
+  }
 
   function sezioneAssistenza(el, viva) {
     const contatto = h("div", {}, ui.caricamento());
     el.append(
       ui.gruppo("Domande frequenti", DOMANDE.map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))),
       ui.gruppo("Serve altro?", [contatto,
+        ui.tocca("Segnala un problema o un'idea", "Arriva direttamente a chi sviluppa Jack.", segnalaProblema),
         ui.tocca("Le ultime novità", "Rivedi il giro delle cose nuove.", () => { chiudi(); setTimeout(() => window.rivediNovita?.(), 250); })]),
       ui.gruppo("Documenti", [
         ui.tocca("Informativa privacy", "Quali dati usa Jack, a chi li manda e i tuoi diritti.", () => window.open("/privacy", "_blank", "noopener")),
@@ -1225,9 +1325,9 @@
     caricaAccount().then((a) => {
       if (!viva()) return;
       const email = a && a.supporto_email;
-      contatto.replaceChildren(email
-        ? ui.riga("Scrivici", "Ti rispondiamo per email, di solito entro un giorno.", h("a", { class: "imp-btn", href: `mailto:${email}?subject=${encodeURIComponent("Aiuto con Jack")}` }, "Scrivi"))
-        : ui.riga("Scrivici", "Il contatto dell'assistenza arriva a breve."));
+      if (!email) return contatto.remove();
+      contatto.replaceChildren(ui.riga("Email dell'assistenza", "Ti rispondiamo per email, di solito entro un giorno.",
+        h("a", { class: "imp-btn", href: `mailto:${email}?subject=${encodeURIComponent("Aiuto con Jack")}` }, "Scrivi")));
     });
   }
 

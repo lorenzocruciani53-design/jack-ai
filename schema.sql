@@ -105,6 +105,17 @@ create index if not exists projects_username_idx on projects (username, created_
 alter table conversations add column if not exists pinned boolean not null default false;
 alter table conversations add column if not exists locked boolean not null default false;
 alter table conversations add column if not exists project_id uuid references projects(id) on delete set null;
+-- Segnalazioni mandate dall'app (Impostazioni > Assistenza > Segnala un problema).
+create table if not exists segnalazioni (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  tipo text not null default 'problema',
+  testo text not null,
+  dove text not null default '',
+  creata_at timestamptz not null default now()
+);
+create index if not exists segnalazioni_utente on segnalazioni(username, creata_at);
+alter table segnalazioni enable row level security;
 -- Chat archiviate: fuori dall'elenco, si ritrovano in Impostazioni > Chat.
 alter table conversations add column if not exists archived boolean not null default false;
 create index if not exists conversations_project_idx on conversations (project_id);

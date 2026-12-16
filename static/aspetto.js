@@ -34,7 +34,7 @@ const COLORI_MESSAGGI = [
 
 const DIMENSIONI_TESTO = [["piccolo", "Piccolo", 14], ["normale", "Normale", 15.5], ["grande", "Grande", 17.5]];
 
-const PREDEFINITI = { tema: "auto", app: "blu", messaggi: "grigio", testo: "normale" };
+const PREDEFINITI = { tema: "auto", app: "blu", messaggi: "grigio", testo: "normale", animazioni: "on" };
 
 // --- Utilità colore ---
 function hexToRgb(hex) {
@@ -103,7 +103,7 @@ function applicaAspetto(a) {
   const scuro = eScuro(a);
   radice.dataset.tema = scuro ? "scuro" : "chiaro";
   radice.style.colorScheme = scuro ? "dark" : "light";
-  radice.dataset.animazioni = DISPOSITIVO_LEGGERO ? "off" : "on";
+  radice.dataset.animazioni = DISPOSITIVO_LEGGERO || a.animazioni === "off" ? "off" : "on";
 
   const app = COLORI_APP.find(([id]) => id === a.app) || COLORI_APP[0];
   const accento = scuro ? app[3] : app[2];

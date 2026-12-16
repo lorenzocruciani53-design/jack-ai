@@ -23,7 +23,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
     accesso_esterno, ai_router, attachments, auth, codice, condivisioni, config, email_sender, immagini, media, memoria,
-    voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, storage, users,
+    voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -713,6 +713,45 @@ def api_promemoria_futuri(request: Request):
                            for p in promemoria.elenca(user) if p["id"] not in dovuti and not promemoria.da_eseguire(p)]}
 
 
+@app.get("/api/promemoria")
+def api_promemoria_elenco(request: Request):
+    """Promemoria e attività programmate ancora da fare, per Impostazioni > Notifiche."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    elenco = []
+    for p in sorted(promemoria.elenca(user), key=lambda x: x["quando"]):
+        ogni = promemoria.ripetizione(p)
+        compito = promemoria.da_eseguire(p)
+        testo = compito or p["testo"].removeprefix(promemoria._PREFISSI.get(ogni, ""))
+        elenco.append({"id": p["id"], "testo": testo, "quando": p["quando"], "ripeti": ogni, "attivita": bool(compito)})
+    return {"promemoria": elenco}
+
+
+@app.delete("/api/promemoria/{pid}")
+def api_promemoria_elimina(pid: str, request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not promemoria.elimina(user, pid):
+        return JSONResponse({"error": "Promemoria non trovato."}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/segnalazioni")
+async def api_segnalazione(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    try:
+        await asyncio.to_thread(segnalazioni.invia, user, str(body.get("tipo") or ""), str(body.get("testo") or ""),
+                                str(body.get("dove") or ""))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"ok": True}
+
+
 @app.get("/api/promemoria/dovuti")
 def api_promemoria_dovuti(request: Request):
     user = _require_user(request)
@@ -848,6 +887,22 @@ async def api_aggiungi_fatto(request: Request):
     if any(f["testo"].lower() == testo.lower() for f in memoria.elenca_fatti(chiave)):
         return JSONResponse({"error": "Lo sa già."}, status_code=409)
     f = memoria.salva_fatto(chiave, testo)
+    return {"fatto": {"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")}}
+
+
+@app.patch("/api/memoria/{fatto_id}")
+async def api_modifica_fatto(request: Request, fatto_id: str):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    testo = " ".join(str((await _corpo_json(request)).get("testo") or "").split())
+    if not testo:
+        return JSONResponse({"error": "Il ricordo non può essere vuoto: per toglierlo usa la ×."}, status_code=400)
+    if len(testo) > 300:
+        return JSONResponse({"error": "Al massimo 300 caratteri."}, status_code=400)
+    f = memoria.modifica_fatto(ai_router._chiave_memoria(user), fatto_id, testo)
+    if not f:
+        return JSONResponse({"error": "informazione non trovata"}, status_code=404)
     return {"fatto": {"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")}}
 
 

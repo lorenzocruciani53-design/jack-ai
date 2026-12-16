@@ -47,4 +47,28 @@ chk("ricordo vuoto", a.post("/api/memoria", json={"testo": "  "}).status_code ==
 chk("ricordo lungo", a.post("/api/memoria", json={"testo": "x" * 301}).status_code == 400)
 chk("in memoria", any(f["testo"] == "Sono vegetariano" for f in a.get("/api/memoria").json()["fatti"]))
 chk("non in quella di bruno", b.get("/api/memoria").json()["fatti"] == [])
+
+# --- Impostazioni complete: lingua, ricordo corretto, promemoria, segnalazioni ---
+from app import ai_router, memoria, preferenze, promemoria, segnalazioni
+from datetime import datetime, timedelta, timezone
+chk("lingua inglese", a.patch("/api/preferenze", json={"lingua": "en"}).json()["preferenze"]["lingua"] == "en")
+chk("lingua non valida", a.patch("/api/preferenze", json={"lingua": "xx"}).status_code == 400)
+fid = next(f["id"] for f in a.get("/api/memoria").json()["fatti"] if f["testo"] == "Sono vegetariano")
+r = a.patch(f"/api/memoria/{fid}", json={"testo": "Sono vegano"})
+testi = [f["testo"] for f in a.get("/api/memoria").json()["fatti"]]
+chk("ricordo corretto", r.status_code == 200 and "Sono vegano" in testi and "Sono vegetariano" not in testi)
+chk("bruno non corregge i ricordi di anna", b.patch(f"/api/memoria/{r.json()['fatto']['id']}", json={"testo": "x"}).status_code == 404)
+chk("correzione vuota", a.patch(f"/api/memoria/{r.json()['fatto']['id']}", json={"testo": " "}).status_code == 400)
+dopo = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+promemoria.crea("anna", "chiamare Luca", dopo, ripeti="giorno")
+el = a.get("/api/promemoria").json()["promemoria"]
+chk("promemoria in elenco", len(el) == 1 and el[0]["testo"] == "chiamare Luca" and el[0]["ripeti"] == "giorno", el)
+chk("bruno non li vede", b.get("/api/promemoria").json()["promemoria"] == [])
+chk("bruno non li cancella", b.delete(f"/api/promemoria/{el[0]['id']}").status_code == 404)
+chk("cancella promemoria", a.delete(f"/api/promemoria/{el[0]['id']}").status_code == 200 and a.get("/api/promemoria").json()["promemoria"] == [])
+chk("segnalazione", a.post("/api/segnalazioni", json={"tipo": "idea", "testo": "Vorrei il tema seppia"}).status_code == 200)
+chk("segnalazione corta", a.post("/api/segnalazioni", json={"tipo": "idea", "testo": "ok"}).status_code == 400)
+for _ in range(9):
+    a.post("/api/segnalazioni", json={"tipo": "problema", "testo": "Ripeto la prova"})
+chk("massimo al giorno", a.post("/api/segnalazioni", json={"tipo": "problema", "testo": "Ancora una prova"}).status_code == 400)
 sys.exit(0 if ok else 1)

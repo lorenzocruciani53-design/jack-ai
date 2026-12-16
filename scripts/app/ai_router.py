@@ -622,6 +622,11 @@ ARCHIVIO E LINK (16/12): dal menu ⋯ di una chat «Archivia» la toglie dall'el
 Impostazioni > Chat ci sono le chat archiviate (Riprendi o Elimina), «Archivia tutte le chat» e i link pubblici
 attivi (Copia o Revoca, anche tutti insieme). In Impostazioni > Memoria si può aggiungere un ricordo a mano.
 
+IMPOSTAZIONI COMPLETE (16/12): Personalizzazione > Lingua (risposte sempre in quella lingua); Memoria: tocca
+un ricordo per correggerlo; Notifiche > In programma: promemoria e attivita' con la x per cancellarli; Aspetto >
+Riduci le animazioni; Chat > Scrittura > «Invio manda il messaggio» (spento: Ctrl/Cmd+Invio); Assistenza >
+«Segnala un problema o un'idea» e piu' domande frequenti.
+
 DOCUMENTI: informativa privacy su /privacy e termini di servizio su /termini (anche in Impostazioni >
 Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei termini. Se chiedono dei loro
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
@@ -1411,6 +1416,9 @@ async def chat_completion(
         prompt_memoria += "\n\nTono: formale e professionale, dai del Lei all'utente."
     elif prefs.get("tono") == "amichevole":
         prompt_memoria += "\n\nTono: amichevole e alla mano, dai del tu all'utente."
+    if prefs.get("lingua") in preferenze.LINGUE:
+        prompt_memoria += (f"\n\nLingua: rispondi sempre in {preferenze.LINGUE[prefs['lingua']]}, "
+                           "qualunque sia la lingua in cui scrive l'utente (salvo che ti chieda esplicitamente altro).")
     usi = [preferenze.USI[u] for u in prefs.get("usi") or [] if u in preferenze.USI]
     if usi:
         prompt_memoria += "\n\nL'utente usa Jack soprattutto per: " + "; ".join(usi) + "."

@@ -2622,10 +2622,14 @@ formEl.addEventListener("submit", (e) => {
 });
 
 // Sul telefono Invio va a capo (si invia col pulsante); al computer Invio invia e Maiusc+Invio va a capo.
+// In Impostazioni > Chat si puo' scegliere che Invio vada sempre a capo: allora si manda con Ctrl/Cmd+Invio.
 const TASTIERA_TOUCH = window.matchMedia("(pointer: coarse)").matches;
-inputEl.setAttribute("enterkeyhint", TASTIERA_TOUCH ? "enter" : "send");
+const invioManda = () => localStorage.getItem("jack_invio_manda") !== "0";
+inputEl.setAttribute("enterkeyhint", TASTIERA_TOUCH || !invioManda() ? "enter" : "send");
 inputEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !TASTIERA_TOUCH) {
+  if (e.key !== "Enter" || e.isComposing) return;
+  const scorciatoia = e.ctrlKey || e.metaKey;
+  if (scorciatoia || (!e.shiftKey && !TASTIERA_TOUCH && invioManda())) {
     e.preventDefault();
     formEl.requestSubmit();
   }

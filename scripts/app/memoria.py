@@ -119,6 +119,15 @@ def dimentica_fatto(username: str, indizio: str) -> list[str]:
     return _ottieni_backend().dimentica_fatto(username, indizio.strip())
 
 
+def modifica_fatto(username: str, fatto_id: str, testo: str) -> dict | None:
+    """Corregge un ricordo: si salva il testo nuovo e si toglie il vecchio. None se non c'e'."""
+    if not any(f["id"] == fatto_id for f in elenca_fatti(username)):
+        return None
+    nuovo = salva_fatto(username, testo)
+    elimina_fatto(username, fatto_id)
+    return nuovo
+
+
 def elimina_fatto(username: str, fatto_id: str) -> bool:
     return _ottieni_backend().elimina_fatto(username, fatto_id)
 

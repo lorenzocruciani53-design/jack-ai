@@ -11,7 +11,7 @@ import threading
 import re
 from pathlib import Path
 
-from . import config, pc, persistenza_locale
+from . import config, persistenza_locale
 
 PREDEFINITE: dict = {
     "ricerca_web": True,        # Jack puo' cercare su Internet
@@ -25,14 +25,21 @@ PREDEFINITE: dict = {
     "nome_completo": "",        # il tuo nome, solo per l'intestazione dell'account (Jack non lo usa per parlarti)
     "nome_preferito": "",       # come vuoi che Jack ti chiami in chat (se vuoto, usa il nome utente)
     "foto_profilo": "",         # foto del profilo, come immagine data-URL (jpeg/png/webp), vuota se non impostata
-    "icona_app": "atomo",       # icona dell'app (scheda del browser, app installata, Windows): vedi ICONE_APP
+    "icona_app": "atomo",       # icona dell'app (scheda del browser, app installata): vedi ICONE_APP
     "voce": "it-IT-IsabellaNeural",  # voce con cui Jack parla nella conversazione vocale (vedi app/voce.py)
     "velocita_voce": "normale",  # lenta | normale | veloce
-    "controllo_pc": True,       # acceso di partenza: i PC collegati si usano subito (ogni account, i propri)
-    "pc_conferma": "rischiose", # quando chiedere conferma: rischiose | sempre | mai
-    "cartelle_pc": [],          # cartelle in cui Jack puo' leggere/modificare file (vuoto = Desktop, Documenti, Download)
-    "jack_modifica_se_stesso": False,  # Jack puo' leggere/modificare anche la propria cartella di codice (rischioso, solo sviluppatore)
-    "controllo_remoto_video": False,  # video live dello schermo + click/testo dal telefono (rischioso, solo sviluppatore, rete locale)
+    "tono": "",                 # "" (decide Jack) | amichevole | formale
+    "usi": [],                  # a cosa serve Jack: vedi USI
+    "lingua": "",               # lingua delle risposte: "" (quella in cui scrivi) o una di LINGUE
+}
+LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese"}
+TONI = ("", "amichevole", "formale")
+USI = {
+    "studio": "studiare e capire argomenti di scuola o universita'",
+    "lavoro": "lavoro: email, documenti, organizzazione",
+    "scrittura": "scrivere testi, post e storie",
+    "programmazione": "programmare e capire il codice",
+    "quotidiano": "la vita di tutti i giorni: idee, consigli, ricette, viaggi",
 }
 STILI = ("breve", "equilibrato", "dettagliato")
 # Le icone sono quelle generate da scripts/crea_icone_app.py: valida se il file esiste.
@@ -44,8 +51,7 @@ MAX_NOME_PREFERITO = 40
 MAX_FOTO_PROFILO = 300_000  # ~300 KB: basta per un'anteprima piccola, niente upload pesanti
 _RE_FOTO_PROFILO = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,")
 _BOOLEANE = (
-    "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "controllo_pc",
-    "jack_modifica_se_stesso", "controllo_remoto_video",
+    "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat",
 )
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
@@ -104,29 +110,23 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if parziale["velocita_voce"] not in ("lenta", "normale", "veloce"):
             return {}, "Velocità della voce non valida."
         puliti["velocita_voce"] = parziale["velocita_voce"]
+    if "tono" in parziale:
+        if parziale["tono"] not in TONI:
+            return {}, "Tono non valido."
+        puliti["tono"] = parziale["tono"]
+    if "lingua" in parziale:
+        if parziale["lingua"] not in ("", *LINGUE):
+            return {}, "lingua non valida"
+        puliti["lingua"] = parziale["lingua"]
+    if "usi" in parziale:
+        elenco = parziale["usi"]
+        if not isinstance(elenco, list) or any(u not in USI for u in elenco):
+            return {}, "Scelta non valida."
+        puliti["usi"] = list(dict.fromkeys(elenco))
     if "icona_app" in parziale:
         if parziale["icona_app"] not in ICONE_APP:
             return {}, "Icona dell'app non valida."
         puliti["icona_app"] = parziale["icona_app"]
-    if "pc_conferma" in parziale:
-        if parziale["pc_conferma"] not in pc.MODI_CONFERMA:
-            return {}, "Valore non valido per la conferma delle azioni sul PC."
-        puliti["pc_conferma"] = parziale["pc_conferma"]
-    if "cartelle_pc" in parziale:
-        elenco = parziale["cartelle_pc"]
-        if not isinstance(elenco, list) or len(elenco) > 20:
-            return {}, "Elenco delle cartelle non valido (massimo 20)."
-        if elenco == [pc.TUTTO_IL_PC]:  # tutto il PC (sempre senza le cartelle protette)
-            puliti["cartelle_pc"] = elenco
-            elenco = []
-        cartelle = []
-        for voce in elenco:
-            c = pc.normalizza_cartella(str(voce))
-            if not c:
-                return {}, f"'{voce}' non è una cartella valida di questo computer (deve esistere, non può essere la cartella utente intera, il disco o la cartella di Jack)."
-            if c not in cartelle:
-                cartelle.append(c)
-        puliti.setdefault("cartelle_pc", cartelle)
     if "siti_consentiti" in parziale:
         elenco = parziale["siti_consentiti"]
         if not isinstance(elenco, list) or len(elenco) > 50:
@@ -198,7 +198,7 @@ def _ottieni_backend():
 
 def ottieni(username: str) -> dict:
     """Le preferenze complete (quelle salvate sopra alle predefinite)."""
-    completa = {**PREDEFINITE, "siti_consentiti": [], "cartelle_pc": []}
+    completa = {**PREDEFINITE, "siti_consentiti": [], "usi": []}
     if username:
         salvate = _ottieni_backend().leggi(username)
         completa.update({k: (list(v) if isinstance(v, list) else v) for k, v in salvate.items() if k in PREDEFINITE})
@@ -232,6 +232,12 @@ def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
         attuali.update(puliti)
         _ottieni_backend().scrivi(username, attuali)
     return ottieni(username), None
+
+
+def elimina_tutto(username: str) -> None:
+    """Account eliminato: via preferenze e dati di servizio (dispositivi, ore, novita')."""
+    with _serratura:
+        _ottieni_backend().elimina(username)
 
 
 def azzera(username: str) -> None:

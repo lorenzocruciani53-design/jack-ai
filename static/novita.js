@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "impostazioni-complete", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
+      titolo: "Impostazioni complete", testo: "Ora scegli la lingua delle risposte, correggi un ricordo toccandolo, vedi e cancelli i promemoria in Notifiche, riduci le animazioni in Aspetto, decidi cosa fa Invio in Chat e ci mandi una segnalazione da Assistenza." },
     { id: "impostazioni-chat", dove: '[data-sezione="chat"]', apri: apriSezione("chat"), chiudi: chiudiImpostazioni,
       titolo: "Archivio e link condivisi", testo: "Nella nuova sezione Chat ritrovi le chat archiviate e tutti i link che hai condiviso, da copiare o revocare. In Memoria ora puoi anche aggiungere un ricordo a mano." },
     { id: "privacy-e-termini", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
