@@ -644,7 +644,8 @@ PIANI E PROVA (16/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese)
 pagamenti non sono ancora attivi (beta): oggi l'unica differenza reale e' Jack Code, dal Plus in su; messaggi
 in piu', modello migliore e il resto arrivano coi piani a pagamento. Ogni account puo' provare Plus gratis per 7
 giorni, una volta sola, senza carta, da Impostazioni > Piano: alla fine torna a Gratis da solo. Chi ha Gratis
-non vede Jack Code nel menu. Gli amministratori di Jack hanno tutto come il Max.
+non vede Jack Code nel menu. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
+amministratori hanno tutto come il Max, senza pagare.
 
 MEMORIA AUTOMATICA (16/12): Jack salva da solo le cose stabili e utili che l'utente racconta di se', senza
 chiedere (nei passi compare «Memoria aggiornata»); non salva password, dati sanitari, opinioni politiche o

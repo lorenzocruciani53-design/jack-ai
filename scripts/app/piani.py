@@ -6,8 +6,9 @@ d'ambiente PIANI_ASSEGNATI, ad esempio «lorenzo:max,amico:plus» (utile per il 
 per chi prova in anteprima). Quando arriveranno i pagamenti, il webhook aggiornera' la colonna.
 Il Jack personale sul PC del proprietario (JACK_PERSONALE=1, lo mette app_jack.py) ha tutto acceso.
 
-Amministratori: la variabile AMMINISTRATORI elenca nomi utente o email (separati da virgola) di chi
-gestisce Jack. Hanno tutto, come il piano Max, senza pagare.
+Sviluppatori e amministratori: gli sviluppatori di Jack (SVILUPPATORI, per nome utente) e chi e'
+nella variabile AMMINISTRATORI (nomi utente o email, separati da virgola) hanno tutto, come il piano
+Max, senza pagare: Jack Code compreso.
 Prova gratuita: ogni account puo' provare Plus per GIORNI_PROVA giorni, una volta sola.
 """
 from __future__ import annotations
@@ -39,8 +40,12 @@ def _assegnati() -> dict[str, str]:
     return piani
 
 
+# Chi ha creato Jack: Lorenzo Cruciani e Gianluca Neroni (i loro nomi utente).
+SVILUPPATORI = frozenset({"lorenzo.cruciani", "gianluca.neroni"})
+
+
 def _amministratori() -> set[str]:
-    return {x.strip().lower() for x in os.environ.get("AMMINISTRATORI", "").split(",") if x.strip()}
+    return set(SVILUPPATORI) | {x.strip().lower() for x in os.environ.get("AMMINISTRATORI", "").split(",") if x.strip()}
 
 
 def _profilo(username: str) -> dict | None:
@@ -56,8 +61,6 @@ def amministratore(username: str, profilo: dict | None = None) -> bool:
     if os.environ.get("JACK_PERSONALE") == "1":
         return True
     admin = _amministratori()
-    if not admin:
-        return False
     if username.lower() in admin:
         return True
     profilo = _profilo(username) if profilo is None else profilo

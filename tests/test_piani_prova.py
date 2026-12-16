@@ -23,6 +23,14 @@ chk("admin per email (maiuscole indifferenti)", piani.amministratore("capo") and
 chk("admin per nome utente", piani.amministratore("vice") and piani.piano_di("vice") == "max")
 chk("non admin", not piani.amministratore("carla") and piani.piano_di("carla") == "gratis")
 chk("admin ha Jack Code", piani.ammette("capo", "jack_code"))
+# Gli sviluppatori hanno tutto anche senza la variabile AMMINISTRATORI.
+users.registra("lorenzo.cruciani", "l@prova.it", "segreta123", confermata=True)
+users.registra("gianluca.neroni", "g@prova.it", "segreta123", confermata=True)
+for sviluppatore in ("lorenzo.cruciani", "Gianluca.Neroni"):
+    chk(f"sviluppatore {sviluppatore}: Max e Jack Code", piani.amministratore(sviluppatore) and piani.piano_di(sviluppatore) == "max" and piani.ammette(sviluppatore, "jack_code"))
+_salvata = os.environ.pop("AMMINISTRATORI")
+chk("sviluppatori anche senza AMMINISTRATORI", piani.piano_di("gianluca.neroni") == "max" and piani.piano_di("carla") == "gratis")
+os.environ["AMMINISTRATORI"] = _salvata
 chk("gratis non ha Jack Code", not piani.ammette("carla", "jack_code"))
 
 capo, carla, dino = TestClient(main.app), TestClient(main.app), TestClient(main.app)
