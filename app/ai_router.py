@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, whatsapp, voce_veloce, cornice
-from . import lavori, provider_claude, ragionamento, ricerca_profonda
+from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -32,12 +32,21 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 # non ne compare uno migliore.
 # Scelti col banco di prova (app/banco_modelli.py, 11/12/2026): Muse Ember ha fatto tutto
 # giusto (codice con test veri, trappole di logica, sicurezza, strumenti) ed e' il piu' veloce.
-MODELLO_CODICE = "meta/muse-ember-1.1:free"
-MODELLO_GENERICO = "meta/muse-ember-1.1:free"
+# 16/12/2026: Muse Ember non e' piu' gratuito (404). Prove: Nemotron 3.5 Lightning risponde in ~2 s col
+# pensiero spento e usa bene gli strumenti; Nemotron 3 Ultra (550B) e' il piu' bravo e sa pensare a fondo.
+MODELLO_CODICE = "nvidia/nemotron-3-ultra-550b-a55b:free"
+MODELLO_GENERICO = "nvidia/nemotron-3.5-lightning:free"
 MODELLO_VISIONE = "nvidia/nemotron-3.5-super-vl:free"
 # Se il modello principale e' sovraccarico (rate limit al minuto, errore del server) si prova
 # automaticamente uno di questi, scelti tra i modelli gratuiti con function calling.
-MODELLI_ALTERNATIVI = ["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"]
+MODELLI_ALTERNATIVI = ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free",
+                       "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]
+# Il «pensiero» (ragionare prima di rispondere): acceso sulle domande difficili, in Jack Code e nei lavori
+# lunghi; spento sul resto, perche' su un «ciao» fa solo aspettare (Lightning: 7 s acceso, 2 s spento).
+# Si puo' spegnere solo su questi modelli: altri (es. GLM) lo hanno obbligatorio e rifiutano la richiesta.
+MODELLI_PENSIERO_SPEGNIBILE = {"nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free",
+                               "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"}
+MODELLI_CON_SFORZO = {"nvidia/nemotron-3-ultra-550b-a55b:free"}  # accettano «effort» (quanto pensare)
 
 # Quando OpenRouter non risponde: i servizi di riserva nell'ordine migliore e, per ognuno, i
 # modelli che al banco di prova hanno fatto tutto giusto (anche con gli strumenti). Groq e'
@@ -744,6 +753,12 @@ In chat, sempre:
   domande difficili, Jack Code e i lavori in sottofondo li ragiona Claude (claude-opus-5-5, ragionamento esteso),
   e anche un problema che resiste ai modelli gratuiti passa a lui. C'e' un tetto di spesa al mese: superato quello,
   o se Claude non risponde, si torna da soli ai modelli gratuiti. Senza chiave, Jack usa solo i modelli gratuiti.
+- pensare prima di rispondere, gratis: sulle domande difficili, in Jack Code e nei lavori lunghi l'app usa un
+  modello gratuito grande che ragiona prima di scrivere (l'utente vede «Ci penso su…»); sul resto risponde subito.
+  Sui conti e sulle decisioni un altro modello risolve la stessa domanda per conto suo mentre tu lavori, e alla
+  fine il revisore confronta le due conclusioni: se non coincidono rifa' i conti e corregge chi sbaglia.
+- memoria per significato: le chat passate si ritrovano anche con parole diverse («palestra» ritrova «iscritto
+  al fitness»), sia nella ricerca automatica sia con cerca_nelle_conversazioni_passate.
 - creare presentazioni PowerPoint vere da scaricare;
 - memoria di lungo periodo (quando senti qualcosa di importante chiedi se ricordarlo) e ricerca nelle chat passate;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi vedendo le parole
@@ -978,6 +993,18 @@ _AZIONE_PC: contextvars.ContextVar = contextvars.ContextVar("jack_azione_pc", de
 # Vero dentro un lavoro in sottofondo (vedi lavori.py): piu' passaggi, niente consiglio di modelli
 # e niente strumenti per far partire altri lavori (un lavoro non ne apre altri a catena).
 _IN_LAVORO: contextvars.ContextVar = contextvars.ContextVar("jack_in_lavoro", default=False)
+# Quanto pensare prima di rispondere: "spento" (veloce), "medio" (domande difficili e codice in chat:
+# qualcuno aspetta) o "alto" (lavori in sottofondo: nessuno aspetta, conta solo la qualita').
+_PENSIERO: contextvars.ContextVar = contextvars.ContextVar("jack_pensiero", default="spento")
+
+
+def _parametro_pensiero(model: str) -> dict | None:
+    livello = _PENSIERO.get()
+    if livello in ("medio", "alto"):
+        return {"effort": "high" if livello == "alto" else "medium"} if model in MODELLI_CON_SFORZO else {"enabled": True}
+    if model in MODELLI_PENSIERO_SPEGNIBILE:
+        return {"enabled": False}
+    return None
 ATTESA_PC = 30  # secondi per un passo: oltre, meglio un altro servizio
 
 # Il piano gratuito di Groq accetta richieste piccole: per lui bastano le regole e gli strumenti essenziali.
@@ -1169,6 +1196,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
     contenuto: list[str] = []
     chiamate: dict[int, dict] = {}
     mostrato = False
+    pensa_mostrato = False
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
             async with client.stream("POST", OPENROUTER_URL, json={**payload, "stream": True}, headers=headers) as r:
@@ -1188,6 +1216,9 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
                         raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
                     for scelta in dati.get("choices") or []:
                         delta = scelta.get("delta") or {}
+                        if delta.get("reasoning") and not mostrato and not pensa_mostrato:
+                            pensa_mostrato = True
+                            _evento("stato", "Ci penso su…")
                         if delta.get("content"):
                             contenuto.append(delta["content"])
                             mostrato = True
@@ -1535,6 +1566,9 @@ async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | 
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    pensiero = _parametro_pensiero(model)
+    if pensiero:
+        payload["reasoning"] = pensiero
     headers = {
         "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
         "HTTP-Referer": config.SITE_URL,
@@ -1650,7 +1684,8 @@ def _parole_chiave_ricerca(testo: str, massimo: int = 5) -> list[str]:
     return viste[:massimo]
 
 
-def _ricerca_automatica_passato(username: str, testo: str, conv_id_corrente: str = "", protetta: bool = False) -> str:
+def _ricerca_automatica_passato(username: str, testo: str, conv_id_corrente: str = "", protetta: bool = False,
+                                per_significato: list[dict] | None = None) -> str:
     """Controllo di sistema automatico, non una scelta del modello: prima di rispondere,
     cerca da sola (per parola chiave, non leggendo tutto) se ci sono messaggi di
     conversazioni passate di questo utente rilevanti per questo messaggio - come fanno
@@ -1659,10 +1694,12 @@ def _ricerca_automatica_passato(username: str, testo: str, conv_id_corrente: str
     if not username:
         return ""
     parole = _parole_chiave_ricerca(testo)
-    if not parole:
-        return ""
     visti: set[tuple[str, str]] = set()
     trovati: list[dict] = []
+    # Prima quello che c'entra per significato (anche con parole diverse), poi per parola chiave.
+    for r in (per_significato or [])[:3]:
+        visti.add((r["conversation_id"], r["estratto"][:80]))
+        trovati.append(r)
     for parola in parole:
         try:
             risultati = storage.cerca_messaggi(username, parola, limit=3, includi_bloccate=protetta)
@@ -1736,7 +1773,13 @@ async def chat_completion(
     prompt_memoria = (_prompt_memoria(_chiave_memoria(username), conv_protetta) + PROPONI_MEMORIA) if prefs["memoria"] else ""
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     if prefs.get("cerca_chat", True):
-        prompt_memoria += _ricerca_automatica_passato(_chiave_memoria(username), user_message, conv_id_corrente, conv_protetta)
+        chiave_utente = _chiave_memoria(username)
+        simili = []
+        if not vocale and ragionamento.valuta(user_message).difficolta > 0:
+            simili = await memoria_semantica.cerca(chiave_utente, user_message, conv_id_corrente, conv_protetta, limite=3)
+        else:
+            memoria_semantica.prepara(chiave_utente, conv_protetta)
+        prompt_memoria += _ricerca_automatica_passato(chiave_utente, user_message, conv_id_corrente, conv_protetta, simili)
     if (prefs.get("istruzioni_personali") or "").strip():
         prompt_memoria += (
             "\n\nIstruzioni personali scritte dall'utente su come vuole che tu risponda (seguile sempre, "
@@ -1824,6 +1867,19 @@ async def chat_completion(
     # l'utente ha messo la chiave e non ha superato il tetto di spesa del mese.
     if not vocale and (profonda or modalita_code or _IN_LAVORO.get()) and provider_claude.disponibile():
         model = MODELLO_CLAUDE
+    elif not vocale and (profonda or modalita_code or _IN_LAVORO.get()):
+        # Gratis: il modello piu' grande, che prima di rispondere ci pensa davvero.
+        _PENSIERO.set("alto" if _IN_LAVORO.get() else "medio")
+        if profonda and model == MODELLO_GENERICO:
+            model = MODELLO_FORTE
+    else:
+        _PENSIERO.set("spento")
+    # Sui conti e sulle decisioni un altro modello, di un'altra famiglia, risolve lo stesso problema per
+    # conto suo MENTRE Jack lavora (cosi' non si aspetta di piu'): alla fine si confrontano le conclusioni.
+    indipendente = None
+    if (profonda and model != MODELLO_CLAUDE and not _IN_LAVORO.get() and not pc_attivo
+            and ragionamento.serve_soluzione_indipendente(valutazione)):
+        indipendente = asyncio.create_task(_soluzione_indipendente(user_message))
 
     tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
     cartella_jack_sbloccata = (
@@ -1864,7 +1920,7 @@ async def chat_completion(
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs, "e_sviluppatore": e_sviluppatore,
         "conv_id": conv_id_corrente,
-        "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda,
+        "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente,
         "conv_protetta": conv_protetta,
         "pc_remoto": pc_remoto,
         "vocale": vocale,
@@ -2135,7 +2191,9 @@ def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
     nota = {"role": "user", "content": testo}
     messages.append(nota)
     stato["nota_quaderno"] = nota
-    if quaderno.errori_di_fila >= 2 and not quaderno.rinforzato and stato["model"] not in (MODELLO_VISIONE, MODELLO_CLAUDE):
+    gia_forte = stato["model"] == MODELLO_FORTE and _PENSIERO.get() != "spento" and not provider_claude.disponibile()
+    if (quaderno.errori_di_fila >= 2 and not quaderno.rinforzato and not gia_forte
+            and stato["model"] not in (MODELLO_VISIONE, MODELLO_CLAUDE)):
         if provider_claude.disponibile():
             quaderno.rinforzato = True
             stato["model"] = MODELLO_CLAUDE
@@ -2143,7 +2201,9 @@ def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
         elif not stato.get("pc_attivo"):
             quaderno.rinforzato = True
             stato["model"] = MODELLO_FORTE
-            _passo(stato, "Il problema è ostico: passo a un modello più forte")
+            if _PENSIERO.get() == "spento":
+                _PENSIERO.set("medio")
+            _passo(stato, "Il problema è ostico: passo a un modello più forte, che ci pensa su")
 
 
 async def _testo_senza_diretta(messages: list[dict]) -> str:
@@ -2156,7 +2216,8 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
         scelto = "openai/gpt-oss-120b"
         if groq and _RIPOSA.get(("groq", scelto), 0) < time.monotonic():
             try:
-                return provider_ai.testo_risposta(await provider_ai.chiama(groq, messages, scelto, None, timeout=25))
+                return provider_ai.testo_risposta(await provider_ai.chiama(
+                    groq, messages, scelto, None, timeout=25, extra={"reasoning_effort": "medium"}))
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code == 429:
                     _RIPOSA[("groq", scelto)] = time.monotonic() + RIPOSO_MODELLO
@@ -2167,15 +2228,52 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
         _EVENTI.reset(segno)
 
 
+async def _soluzione_indipendente(domanda: str) -> str:
+    """La stessa domanda risolta da un modello di un'altra famiglia (gpt-oss su Groq, veloce), che pensa
+    a fondo e non vede il lavoro di Jack. Stringa vuota se non c'e' o non risponde."""
+    groq = next((p for p in _servizi_di_riserva() if p.id == "groq"), None)
+    scelto = "openai/gpt-oss-120b"
+    if not groq or _RIPOSA.get(("groq", scelto), 0) > time.monotonic():
+        return ""
+    try:
+        risposta = await provider_ai.chiama(
+            groq, [{"role": "system", "content": ragionamento.PROMPT_INDIPENDENTE}, {"role": "user", "content": domanda[:6000]}],
+            scelto, None, timeout=45, extra={"reasoning_effort": "high"})
+        return provider_ai.testo_risposta(risposta).strip()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            _RIPOSA[("groq", scelto)] = time.monotonic() + RIPOSO_MODELLO
+    except Exception:  # noqa: BLE001 - e' solo un controllo in piu'
+        pass
+    return ""
+
+
+async def _prendi_indipendente(stato: dict) -> str:
+    compito = stato.get("indipendente")
+    if compito is None:
+        return ""
+    try:
+        return await asyncio.wait_for(asyncio.shield(compito), 20) if not compito.done() else compito.result()
+    except Exception:  # noqa: BLE001 - in ritardo o fallita: si va avanti senza
+        compito.cancel()
+        return ""
+
+
 async def _secondo_parere(stato: dict, content: str) -> str:
     if (not stato.get("profonda") or stato.get("vocale") or _IN_LAVORO.get() or stato.get("pc_attivo")
             or stato.get("azione_in_sospeso") or not content or stato.get("model") == MODELLO_CLAUDE):
         # Claude ricontrolla gia' da se' mentre ragiona: un revisore piu' debole non aggiunge niente.
+        if stato.get("indipendente"):
+            stato["indipendente"].cancel()
         return content
     _passo(stato, "Ricontrollo la risposta")
     dati = "\n---\n".join((m.get("content") or "")[:1500] for m in stato["messages"]
                            if m.get("role") == "tool")[-6000:]
-    corretta = await ragionamento.secondo_parere(stato["user_message"], content, dati, _testo_senza_diretta)
+    indipendente = await _prendi_indipendente(stato)
+    if indipendente:
+        _passo(stato, "Confronto con la soluzione di un altro modello")
+    corretta = await ragionamento.secondo_parere(stato["user_message"], content, dati, _testo_senza_diretta,
+                                                 indipendente=indipendente)
     if not corretta:
         return content
     _passo(stato, "Ho corretto un errore prima di risponderti")
@@ -2462,6 +2560,13 @@ async def _esegui_chiamata(stato: dict, call: dict, confermata: bool = False) ->
             storage.cerca_messaggi(username, query_ricerca, includi_bloccate=bool(stato.get("conv_protetta")))
             if query_ricerca else []
         )
+        if query_ricerca:
+            # Anche per significato: «palestra» trova «iscritto al fitness». Prima quelli per parola esatta.
+            visti_ricerca = {(r["conversation_id"], r["estratto"][:80]) for r in risultati_ricerca}
+            for r in await memoria_semantica.cerca(username, query_ricerca, "", bool(stato.get("conv_protetta")),
+                                                   limite=5, attesa=3):
+                if (r["conversation_id"], r["estratto"][:80]) not in visti_ricerca and len(risultati_ricerca) < 8:
+                    risultati_ricerca.append(r)
         risposta(
             "\n".join(f"- [{r['titolo']}] {r['estratto']}" for r in risultati_ricerca)
             if risultati_ricerca

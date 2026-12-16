@@ -206,7 +206,9 @@ def _json_dal_testo(testo: str) -> dict | None:
 async def _testo(messages: list[dict]) -> str:
     from . import ai_router, provider_ai
 
-    data = await ai_router._chiama_con_riserve(messages, ai_router.MODELLO_GENERICO, None)
+    # Piano, sintesi e verifica di un lavoro lungo: nessuno aspetta, quindi il modello grande che ci pensa a fondo.
+    ai_router._PENSIERO.set("alto")
+    data = await ai_router._chiama_con_riserve(messages, ai_router.MODELLO_FORTE, None)
     return provider_ai.testo_risposta(data).strip()
 
 

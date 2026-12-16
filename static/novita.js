@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pensa-e-ricorda", dove: "#input-messaggio", titolo: "Jack pensa prima di rispondere, e ricorda meglio",
+      testo: "Sulle domande difficili ora Jack ci pensa su prima di scrivere (vedi «Ci penso su…»), sempre gratis. Sui conti e sulle scelte un secondo modello risolve lo stesso problema per conto suo e alla fine le due soluzioni si confrontano: se non coincidono, Jack ricontrolla. E ritrova le chat passate per significato: se chiedi dell'abbonamento in palestra, si ricorda di quando gli hai detto che ti eri iscritto al fitness." },
     { id: "cervello-claude", dove: "#input-messaggio", titolo: "Un cervello più forte, quando serve",
       testo: "Jack ora può ragionare con Claude, uno dei modelli più bravi che ci siano, proprio dove fa la differenza: domande difficili, Jack Code e lavori lunghi in sottofondo. Ci pensa prima di risponderti e, se un problema resiste, glielo passa da solo. Si accende solo se aggiungi la chiave Anthropic (è a pagamento, con un tetto di spesa al mese): senza, Jack resta gratuito come prima." },
     { id: "ragiona-meglio", dove: "#input-messaggio", titolo: "Jack ragiona meglio",

@@ -109,7 +109,8 @@ QUESTA DOMANDA RICHIEDE RAGIONAMENTO (deciso dall'app). Metodo:
 1. Prima di scrivere chiarisci a te stesso cosa vuole davvero l'utente e cosa serve per rispondere
    bene (dati, conti, verifiche). Se la domanda ha piu' parti, rispondi a TUTTE.
 2. Tutto cio' che e' un fatto verificabile (cifre, date, prezzi, notizie, specifiche) controllalo con
-   gli strumenti invece di andare a memoria; ogni conto con calcola.
+   gli strumenti invece di andare a memoria; ogni conto con calcola. I conti che non dipendono l'uno
+   dall'altro chiedili tutti insieme nello stesso passo (piu' chiamate in una volta): si fa prima.
 3. Ragiona per passi e controlla ogni passaggio. Considera almeno un'alternativa o un'obiezione
    prima di concludere: se cambia la risposta, dillo.
 4. Distingui cio' che sai per certo da cio' che e' una stima; sii onesto sui limiti.
@@ -215,18 +216,30 @@ class Quaderno:
 
 # ---------------------------------------------------------------- 3. secondo parere
 
+def serve_soluzione_indipendente(v: Valutazione) -> bool:
+    """Conti da far tornare o decisioni da ragionare: li vale la pena di una seconda soluzione da confrontare."""
+    return v.profonda and any(m in v.motivi for m in ("numeri da far tornare", "chiede di ragionare/decidere"))
+
+
+PROMPT_INDIPENDENTE = """Risolvi il problema dell'utente da solo, ragionando con cura passo per passo e ricontrollando i
+conti. Poi scrivi SOLO la soluzione, in italiano e in poche righe: i passaggi chiave, i numeri e la conclusione.
+Se mancano dati, di' quali ipotesi fai. Se serve un'informazione aggiornata che non puoi sapere, dillo."""
+
 PROMPT_REVISORE = """Sei il revisore di Jack, un assistente AI. Ricevi la domanda dell'utente, i dati raccolti con gli
 strumenti e la bozza di risposta. Controlla con occhio critico:
 - risponde a TUTTO quello che e' stato chiesto?
 - ci sono errori di logica, conti sbagliati, affermazioni contraddette dai dati raccolti?
 - ci sono fatti dati per certi che sembrano inventati?
+- se c'e' una SOLUZIONE INDIPENDENTE (un altro modello ha risolto la domanda per conto suo, senza vedere la
+  bozza): i numeri e la conclusione coincidono? Se no, rifai tu i conti passo per passo per capire chi ha
+  ragione. Correggi la bozza solo se e' lei a sbagliare; la soluzione indipendente puo' sbagliare anch'essa.
 Se la bozza va bene (anche se si potrebbe scrivere diversamente) rispondi esattamente: OK
 Solo se ci sono errori veri, rispondi con:
 CORRETTA:
 <la risposta intera corretta, in italiano, nello stesso stile e formato della bozza, senza commenti sulla revisione>"""
 
 
-async def secondo_parere(domanda: str, bozza: str, dati: str, chiama) -> str | None:
+async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipendente: str = "") -> str | None:
     """Ritorna la risposta corretta oppure None se la bozza va bene (o il revisore non risponde
     in tempo: meglio consegnare la bozza che far aspettare). `chiama(messages)` -> testo."""
     if not bozza or len(bozza) < 40:
@@ -234,6 +247,8 @@ async def secondo_parere(domanda: str, bozza: str, dati: str, chiama) -> str | N
     contenuto = f"DOMANDA:\n{domanda[:4000]}\n\n"
     if dati:
         contenuto += f"DATI RACCOLTI CON GLI STRUMENTI:\n{dati[:6000]}\n\n"
+    if indipendente:
+        contenuto += f"SOLUZIONE INDIPENDENTE DI UN ALTRO MODELLO:\n{indipendente[:4000]}\n\n"
     contenuto += f"BOZZA:\n{bozza[:12000]}"
     try:
         testo = await asyncio.wait_for(chiama([{"role": "system", "content": PROMPT_REVISORE},

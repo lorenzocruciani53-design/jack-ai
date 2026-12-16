@@ -200,7 +200,7 @@ def _pulito(messaggio: dict) -> dict:
 
 
 async def chiama(provider: Provider, messages: list[dict], model: str, tools: list[dict] | None,
-                  timeout: int = 120) -> dict:
+                  timeout: int = 120, extra: dict | None = None) -> dict:
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o
     httpx.RequestError in caso di problema: chi chiama decide come reagire (qui restiamo
     generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
@@ -208,6 +208,8 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    if extra:
+        payload.update(extra)  # es. reasoning_effort per i modelli che pensano
     headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
     async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(f"{provider.base_url}/chat/completions", json=payload, headers=headers)
