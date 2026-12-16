@@ -98,14 +98,17 @@ def elenco(username: str, corrente: str | None) -> list[dict]:
     return sorted(voci, key=lambda v: (v["questo"], v["ultimo"]), reverse=True)
 
 
-def utilizzo(username: str) -> dict:
-    """Secondi di utilizzo: oggi, ultimi 7 e 30 giorni, e l'andamento della settimana."""
+def utilizzo(username: str, attivita: dict | None = None) -> dict:
+    """Secondi di utilizzo: oggi, ultimi 7 e 30 giorni, e ogni giorno degli ultimi 30.
+    attivita (facoltativa): {data: {"messaggi": n, "chat": [titoli]}} da unire ai giorni."""
     uso = preferenze.interni(username).get("_uso") or {}
+    attivita = attivita or {}
     oggi = _adesso().date()
     giorni = [(oggi - timedelta(days=i)).isoformat() for i in range(30)]
     return {
         "oggi": uso.get(giorni[0], 0),
         "settimana": sum(uso.get(g, 0) for g in giorni[:7]),
         "mese": sum(uso.get(g, 0) for g in giorni),
-        "giorni": [{"data": g, "secondi": uso.get(g, 0)} for g in reversed(giorni[:7])],
+        "giorni": [{"data": g, "secondi": uso.get(g, 0), "messaggi": (attivita.get(g) or {}).get("messaggi", 0),
+                    "chat": (attivita.get(g) or {}).get("chat", [])} for g in reversed(giorni)],
     }

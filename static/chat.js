@@ -33,7 +33,7 @@ const btnBloccaOra = document.getElementById("btn-blocca-ora");
 const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
 const elencoProgettiEl = document.getElementById("elenco-progetti");
 const gruppoProgettiEl = document.getElementById("gruppo-progetti");
-const btnProgetti = document.getElementById("btn-progetti");
+const btnProgetti = null; // i progetti ora sono una sezione dell'elenco
 const btnBloccati = document.getElementById("btn-bloccati");
 const areaProtettaEl = document.getElementById("area-protetta");
 const sidebarProtettaEl = document.getElementById("sidebar-protetta");
@@ -485,23 +485,53 @@ function renderizzaConversazioni() {
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati);
-  el.appendChild(sezioneLista(intestazione("Recenti", "Nuova chat", () => nuovaConversazione(null)),
-    libere.filter((c) => !c.pinned).map((c) => nodoConv(c)), "Nessuna chat per ora."));
-  // I progetti stanno nel gruppo "Progetti" (chiuso o aperto con il clic sulla voce).
+
+  // Chat: divise per giorno (Oggi, Ieri, Ultimi 7 giorni, ...).
+  const daMostrare = libere.filter((c) => !c.pinned);
+  const testaChat = intestazione("Chat", "Nuova chat", () => nuovaConversazione(null));
+  const nodiChat = [];
+  let gruppoAttuale = "";
+  for (const c of daMostrare) {
+    const g = gruppoData(c.updated_at);
+    if (g !== gruppoAttuale) {
+      gruppoAttuale = g;
+      const t = document.createElement("div");
+      t.className = "sotto-titolo-giorno";
+      t.textContent = g;
+      nodiChat.push(t);
+    }
+    nodiChat.push(nodoConv(c));
+  }
+  el.appendChild(sezioneLista(testaChat, nodiChat, "Nessuna chat per ora."));
+
+  // Progetti: una sezione dell'elenco, che si chiude toccando il titolo.
   elencoProgettiEl.innerHTML = "";
   const nonFissati = progettiVisibili.filter((p) => !p.pinned);
   nonFissati.forEach((p) => elencoProgettiEl.appendChild(nodoProgetto(p, perProgetto.get(p.id) || [])));
-  if (!nonFissati.length) {
-    const v = document.createElement("div");
-    v.className = "lista-vuota";
-    v.textContent = progettiVisibili.length ? "Gli altri progetti sono fissati in alto." : "Nessun progetto ancora.";
-    elencoProgettiEl.appendChild(v);
-  }
+  btnNuovoProgetto.hidden = nonFissati.length > 0;
+  const testaProgetti = intestazione("Progetti", "Nuovo progetto", () => btnNuovoProgetto.click());
+  testaProgetti.classList.add("sezione-apribile");
+  testaProgetti.firstChild.setAttribute("role", "button");
+  testaProgetti.firstChild.tabIndex = 0;
+  const giraProgetti = () => impostaGruppoProgetti(!gruppoProgettiAperto, true);
+  testaProgetti.firstChild.addEventListener("click", giraProgetti);
+  testaProgetti.firstChild.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); giraProgetti(); } });
+  const sezProgetti = sezioneLista(testaProgetti, [gruppoProgettiEl]);
+  sezProgetti.classList.add("sezione-progetti");
+  el.appendChild(sezProgetti);
   impostaGruppoProgetti(gruppoProgettiAperto);
+
 
   // Chat e progetti bloccati col PIN: un'area a parte, mai mischiati con quelli normali.
   bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
   btnBloccati.hidden = !(statoPin.impostato || chatBloccateSciolte.length || progettiBloccati.length);
+  // In fondo all'elenco, dopo chat e progetti.
+  if (!btnBloccati.hidden) {
+    const s = document.createElement("div");
+    s.className = "sezione-lista sezione-bloccati";
+    s.appendChild(btnBloccati);
+    el.appendChild(s);
+  }
   if (modoProtetto) renderizzaProtetta();
   segnalaProgettoAttivo();
 }
@@ -614,15 +644,33 @@ pillProtetta.addEventListener("click", () => mostraAreaProtetta(true));
 for (const b of document.querySelectorAll(".btn-esci-protetta")) b.addEventListener("click", () => esciAreaProtetta());
 for (const b of document.querySelectorAll(".btn-nuova-protetta")) b.addEventListener("click", () => nuovaConversazione());
 
-let gruppoProgettiAperto = localStorage.getItem("jack_gruppo_progetti") === "1";
+let gruppoProgettiAperto = localStorage.getItem("jack_gruppo_progetti") !== "0";
 function impostaGruppoProgetti(aperto, salva = false) {
   gruppoProgettiAperto = aperto;
   gruppoProgettiEl.hidden = !aperto;
-  btnProgetti.setAttribute("aria-expanded", String(aperto));
-  btnProgetti.classList.toggle("aperta", aperto);
+  const testa = gruppoProgettiEl.closest(".sezione-progetti")?.querySelector(".sezione-titolo > span");
+  if (testa) {
+    testa.setAttribute("aria-expanded", String(aperto));
+    testa.parentElement.classList.toggle("chiusa", !aperto);
+  }
   if (salva) localStorage.setItem("jack_gruppo_progetti", aperto ? "1" : "0");
 }
-btnProgetti.addEventListener("click", () => impostaGruppoProgetti(!gruppoProgettiAperto, true));
+
+// Nome del gruppo di giorni di una chat, in base all'ultima attivita'.
+function gruppoData(iso) {
+  const d = new Date(iso || Date.now());
+  const oggi = new Date();
+  oggi.setHours(0, 0, 0, 0);
+  const giorno = new Date(d);
+  giorno.setHours(0, 0, 0, 0);
+  const diff = Math.round((oggi - giorno) / 86400000);
+  if (diff <= 0) return "Oggi";
+  if (diff === 1) return "Ieri";
+  if (diff < 7) return "Ultimi 7 giorni";
+  if (diff < 30) return "Ultimi 30 giorni";
+  const nome = d.toLocaleDateString("it-IT", { month: "long", year: d.getFullYear() === oggi.getFullYear() ? undefined : "numeric" });
+  return nome.charAt(0).toUpperCase() + nome.slice(1);
+}
 
 function bottoneVoce(html, titolo, onclick, extra = "") {
   const b = document.createElement("button");
@@ -2624,7 +2672,9 @@ formEl.addEventListener("submit", (e) => {
 // Sul telefono Invio va a capo (si invia col pulsante); al computer Invio invia e Maiusc+Invio va a capo.
 // In Impostazioni > Chat si puo' scegliere che Invio vada sempre a capo: allora si manda con Ctrl/Cmd+Invio.
 const TASTIERA_TOUCH = window.matchMedia("(pointer: coarse)").matches;
-const invioManda = () => localStorage.getItem("jack_invio_manda") !== "0";
+// Invio manda, Maiusc+Invio va a capo (sul telefono si manda col pulsante).
+localStorage.removeItem("jack_invio_manda");
+const invioManda = () => true;
 inputEl.setAttribute("enterkeyhint", TASTIERA_TOUCH || !invioManda() ? "enter" : "send");
 inputEl.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.isComposing) return;

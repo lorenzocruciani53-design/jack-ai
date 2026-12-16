@@ -32,7 +32,8 @@ PREDEFINITE: dict = {
     "usi": [],                  # a cosa serve Jack: vedi USI
     "lingua": "",               # lingua delle risposte: "" (quella in cui scrivi) o una di LINGUE
 }
-LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese"}
+LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese",
+          "ro": "rumeno", "uk": "ucraino", "ar": "arabo", "zh": "cinese"}
 TONI = ("", "amichevole", "formale")
 USI = {
     "studio": "studiare e capire argomenti di scuola o universita'",

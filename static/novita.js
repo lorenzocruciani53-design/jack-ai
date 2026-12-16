@@ -14,12 +14,18 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "impostazioni-nuove", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
+      titolo: "Impostazioni rinnovate", testo: "In Account trovi tutto a colpo d'occhio, anche l'utilizzo: passa sopra un giorno del grafico per vedere cosa hai fatto. Il tema si sceglie da tre anteprime, la lingua da una tendina con «Automatica», e «Riconfigura Jack» rifà i primi passi." },
+    { id: "piani-e-prova", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      titolo: "Prova Plus gratis", testo: "La pagina Piano ora confronta Gratis, Plus, Pro e Max. Puoi provare Plus gratis per 7 giorni, senza carta: compreso Jack Code. Alla fine torni a Gratis da solo." },
+    { id: "barra-per-giorno", dove: "#elenco-conversazioni", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Chat divise per giorno", testo: "Nel menu le chat sono raggruppate in Oggi, Ieri, Ultimi 7 giorni e così via. I progetti stanno sotto, in una sezione che apri e chiudi toccando il titolo." },
     { id: "invio-piu-comodo-touch", dove: "#btn-invia", titolo: "Invia con un tocco",
       testo: "Sui dispositivi touch il pulsante Invia è più grande, così è più facile toccarlo." },
     { id: "impostazioni-complete", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
-      titolo: "Impostazioni complete", testo: "Ora scegli la lingua delle risposte, correggi un ricordo toccandolo, vedi e cancelli i promemoria in Notifiche, riduci le animazioni in Aspetto, decidi cosa fa Invio in Chat e ci mandi una segnalazione da Assistenza." },
+      titolo: "Impostazioni complete", testo: "Ora scegli la lingua delle risposte, correggi un ricordo toccandolo, vedi e cancelli i promemoria in Notifiche e ci mandi una segnalazione da Assistenza." },
     { id: "impostazioni-chat", dove: '[data-sezione="chat"]', apri: apriSezione("chat"), chiudi: chiudiImpostazioni,
-      titolo: "Archivio e link condivisi", testo: "Nella nuova sezione Chat ritrovi le chat archiviate e tutti i link che hai condiviso, da copiare o revocare. In Memoria ora puoi anche aggiungere un ricordo a mano." },
+      titolo: "Archivio e link condivisi", testo: "Nella nuova sezione Chat ritrovi le chat archiviate e, se ne hai, i link che hai condiviso, da copiare o revocare. In Memoria ora puoi anche aggiungere un ricordo a mano." },
     { id: "privacy-e-termini", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
       titolo: "Privacy e termini", testo: "In Assistenza trovi l'informativa privacy e i termini di servizio: quali dati usa Jack, a chi li manda e i tuoi diritti." },
     { id: "rifiniture-gemini", dove: "#form-invio", titolo: "Rifinito insieme a Gemini",
@@ -39,7 +45,7 @@
 
     { id: "email-confermata", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "La tua email, confermata", testo: "Ora entri in Jack con la tua email. Se la cambi in Impostazioni ti arriva un link al nuovo indirizzo: l'email cambia solo quando lo apri, così nessuno può prendersi il tuo account per sbaglio." },
-    { id: "jack-pubblico", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, titolo: "Jack si prepara ad aprire a tutti",
+    { id: "jack-pubblico", dove: "#elenco-conversazioni", apri: apriMenu, chiudi: chiudiMenu, titolo: "Jack si prepara ad aprire a tutti",
       testo: "Jack ora è solo la chat: tutto quello che serve per scrivere, studiare, cercare e creare. Jack Code, il controllo del computer, WhatsApp e la gestione degli account non ci sono più. Le tue chat restano tutte: quelle di Jack Code le trovi tra i progetti." },
     { id: "pensa-e-ricorda", dove: "#input-messaggio", titolo: "Jack pensa prima di rispondere, e ricorda meglio",
       testo: "Sulle domande difficili ora Jack ci pensa su prima di scrivere (vedi «Ci penso su…»), sempre gratis. Sui conti e sulle scelte un secondo modello risolve lo stesso problema per conto suo e alla fine le due soluzioni si confrontano: se non coincidono, Jack ricontrolla. E ritrova le chat passate per significato: se chiedi dell'abbonamento in palestra, si ricorda di quando gli hai detto che ti eri iscritto al fitness." },

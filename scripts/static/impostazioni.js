@@ -2,14 +2,13 @@
 //
 //  Account            foto, nome, email, password, Google, esci, elimina
 //  Aspetto            tema, colore dell'app, colore dei miei messaggi, testo, icona
-//  Personalizzazione  lunghezza, tono, a cosa serve, istruzioni
+//  Personalizzazione  lunghezza, tono, lingua, istruzioni, riconfigura Jack
 //  Voce               voce di Jack, velocita', mani libere
-//  Chat               archiviate, link condivisi, archivia tutto
+//  Chat               archiviate, link condivisi (solo se ce ne sono)
 //  Memoria            cosa ricorda, aggiungi un ricordo, cosa puo' rileggere
-//  Funzioni           internet, link, immagini, siti consentiti
-//  Notifiche          risposte, promemoria, pause
+//  Notifiche          permesso guidato, risposte, i tuoi promemoria, pause
 //  Privacy e sicurezza  verifica in due passaggi, PIN, dispositivi, i tuoi dati
-//  Abbonamento        piano e utilizzo
+//  Piano              piani a confronto e prova gratuita (l'utilizzo sta in Account)
 //  Assistenza         domande, contatti, novita'
 //
 // Regole: chiama() non lancia mai; le preferenze si salvano "ottimiste" (la UI cambia
@@ -248,6 +247,65 @@
       return b;
     },
 
+    // Tendina su misura: [[valore, nome, descrizione?]]. cambia(valore) -> false per annullare.
+    tendina(opzioni, valore, cambia, etichetta) {
+      const testo = h("span", { class: "imp-tendina-testo" });
+      const btn = h("button", { type: "button", class: "imp-tendina", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": etichetta },
+        testo, h("span", { class: "imp-tendina-freccia", html: IC.freccia }));
+      let attuale = valore;
+      let lista = null;
+      const segna = () => { testo.textContent = (opzioni.find((o) => o[0] === attuale) || opzioni[0])[1]; };
+      const fuori = (e) => { if (lista && !lista.contains(e.target) && !btn.contains(e.target)) chiudiLista(); };
+      const chiudiLista = () => {
+        if (!lista) return;
+        const l = lista;
+        lista = null;
+        btn.setAttribute("aria-expanded", "false");
+        l.classList.add("via");
+        setTimeout(() => l.remove(), 150);
+        document.removeEventListener("pointerdown", fuori, true);
+        $("imp-contenuto")?.removeEventListener("scroll", chiudiLista);
+      };
+      const scegli = async (v) => {
+        const prima = attuale;
+        attuale = v;
+        segna();
+        chiudiLista();
+        btn.focus();
+        if ((await cambia(v)) === false) { attuale = prima; segna(); }
+      };
+      btn.addEventListener("click", () => {
+        if (lista) return chiudiLista();
+        lista = h("div", { class: "imp-tendina-lista", role: "listbox", "aria-label": etichetta },
+          opzioni.map(([v, nome, descr]) => h("button", {
+            type: "button", role: "option", class: "imp-tendina-voce" + (v === attuale ? " scelta" : ""), "aria-selected": String(v === attuale),
+            onclick: () => scegli(v),
+          }, h("span", { class: "imp-tendina-nome" }, nome, descr && h("small", {}, descr)), h("span", { class: "imp-spunta", html: IC.spunta }))));
+        lista.addEventListener("keydown", (e) => {
+          const voci = [...lista.querySelectorAll(".imp-tendina-voce")];
+          const i = voci.indexOf(document.activeElement);
+          if (e.key === "Escape") { e.stopPropagation(); chiudiLista(); btn.focus(); }
+          if (e.key === "ArrowDown") { e.preventDefault(); voci[Math.min(voci.length - 1, i + 1)].focus(); }
+          if (e.key === "ArrowUp") { e.preventDefault(); voci[Math.max(0, i - 1)].focus(); }
+          if (e.key === "Tab") chiudiLista();
+        });
+        document.body.append(lista);
+        const r = btn.getBoundingClientRect();
+        const alta = Math.min(lista.scrollHeight, 320);
+        const sotto = window.innerHeight - r.bottom > alta + 12;
+        lista.style.left = `${Math.max(8, Math.min(r.right - lista.offsetWidth, window.innerWidth - lista.offsetWidth - 8))}px`;
+        lista.style.top = `${sotto ? r.bottom + 6 : Math.max(8, r.top - alta - 6)}px`;
+        lista.classList.toggle("sopra", !sotto);
+        btn.setAttribute("aria-expanded", "true");
+        (lista.querySelector(".scelta") || lista.firstChild).focus({ preventScroll: true });
+        lista.querySelector(".scelta")?.scrollIntoView({ block: "nearest" });
+        document.addEventListener("pointerdown", fuori, true);
+        $("imp-contenuto")?.addEventListener("scroll", chiudiLista, { once: true });
+      });
+      segna();
+      return btn;
+    },
+
     caricamento() { return h("div", { class: "imp-caricamento" }, "Un attimo…"); },
     errore(testo, riprova) {
       return h("div", { class: "imp-caricamento" }, h("p", {}, testo), riprova && ui.bottone("Riprova", riprova));
@@ -349,12 +407,119 @@
           ui.campo({ etichetta: "Come ti chiama Jack", valore: preferenze.dati.nome_preferito, segnaposto: "Es. Marco", max: 40, salva: salvaNome("nome_preferito") }),
           ui.campo({ etichetta: "Nome completo", valore: preferenze.dati.nome_completo, segnaposto: "Facoltativo", max: 80, salva: salvaNome("nome_completo") }))]),
         ui.gruppo("Accesso", righeAccesso(a)),
+        riepilogoSicurezza(viva),
+        gruppoUtilizzo(viva),
+        rigaPiano(a),
         ui.gruppo(null, [
           h("a", { href: "/logout", class: "imp-riga imp-tocca", onclick: () => window.svuotaCacheJack?.() },
             ui.testo("Esci da Jack"), h("span", { class: "imp-chevron", html: IC.freccia })),
           ui.tocca("Elimina l'account", "Cancella per sempre account, chat, memoria e impostazioni.", eliminaAccount, { pericolo: true }),
         ]));
     });
+  }
+
+  // Riassunto di privacy e sicurezza: ogni riga porta alla sezione completa.
+  function riepilogoSicurezza(viva) {
+    const vai = () => mostra("privacy", true);
+    const stato = (testo, acceso) => h("span", { class: "imp-stato" + (acceso ? " acceso" : "") }, testo);
+    const riga = (titolo, descr, s) => {
+      const r = ui.tocca(titolo, descr, vai);
+      r.querySelector(".imp-chevron").before(s);
+      return r;
+    };
+    const due = stato("…");
+    const disp = stato("…");
+    leggi("/api/due-passaggi").then((r) => {
+      if (!viva()) return;
+      const on = !!(r.ok && r.dati.attivo);
+      due.textContent = on ? "Attiva" : "Spenta";
+      due.classList.toggle("acceso", on);
+    });
+    leggi("/api/dispositivi").then((r) => { if (viva()) disp.textContent = r.ok ? String(r.dati.dispositivi.length) : "–"; });
+    return ui.gruppo("Privacy e sicurezza", [
+      riga("Verifica in due passaggi", null, due),
+      riga("PIN per chat e progetti", null, stato(statoPin.impostato ? "Impostato" : "Non impostato", statoPin.impostato)),
+      riga("Dispositivi collegati", null, disp),
+      riga("I tuoi dati", "Scarica una copia o cancella le chat.", stato("")),
+    ]);
+  }
+
+  // Utilizzo: tempo e messaggi giorno per giorno. Passando sopra (o toccando) una colonna
+  // si vede cosa hai fatto quel giorno.
+  function gruppoUtilizzo(viva) {
+    const corpo = h("div", { class: "imp-uso" }, ui.caricamento());
+    let periodo = 7;
+    let dati = null;
+    let scelto = null;
+    const scelta = ui.segmenti([["7", "7 giorni"], ["30", "30 giorni"]], "7", (v) => { periodo = Number(v); if (dati) disegna(); }, "Periodo");
+    const giornoLungo = (d) => {
+      const t = new Date(d + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+      return t.charAt(0).toUpperCase() + t.slice(1);
+    };
+    const giornoCorto = (d) => new Date(d + "T12:00").toLocaleDateString("it-IT", periodo === 7 ? { weekday: "short" } : { day: "numeric" });
+    const cifra = (nome, valore) => h("div", { class: "imp-cifra" }, h("strong", {}, valore), h("span", {}, nome));
+
+    function disegna() {
+      const giorni = dati.uso.giorni.slice(-periodo);
+      // L'altezza segue il tempo; se il tempo non c'e' (es. appena arrivati) segue i messaggi.
+      const perTempo = giorni.some((g) => g.secondi > 0);
+      const valore = (g) => (perTempo ? g.secondi : g.messaggi);
+      const massimo = Math.max(perTempo ? 60 : 1, ...giorni.map(valore));
+      if (!giorni.some((g) => g.data === scelto)) scelto = giorni[giorni.length - 1].data;
+      const info = h("div", { class: "imp-uso-info", "aria-live": "polite" });
+      const mostraInfo = (g) => {
+        const msg = g.messaggi === 1 ? "1 messaggio" : `${g.messaggi} messaggi`;
+        info.replaceChildren(
+          h("div", { class: "imp-uso-info-testa" }, h("strong", {}, giornoLungo(g.data)), h("span", {}, `${durata(g.secondi)} · ${msg}`)),
+          g.chat.length
+            ? h("div", { class: "imp-uso-chat" }, g.chat.map((t) => h("span", {}, t)))
+            : h("p", { class: "imp-descr" }, g.messaggi ? "Solo chat protette dal PIN." : "Nessuna chat quel giorno."));
+      };
+      const colonne = giorni.map((g, i) => {
+        const etichetta = periodo === 7 || i % 5 === 4 || i === giorni.length - 1 ? giornoCorto(g.data) : "";
+        const b = h("button", {
+          type: "button", class: "imp-col" + (g.data === scelto ? " scelta" : ""), "aria-label": `${giornoLungo(g.data)}: ${durata(g.secondi)}`,
+          style: `--h:${Math.max(0.025, valore(g) / massimo).toFixed(3)};--i:${i}`,
+        }, h("span", { class: "imp-col-barra" }, h("i")), h("span", { class: "imp-col-giorno" }, etichetta));
+        const attiva = () => {
+          if (scelto === g.data) return;
+          scelto = g.data;
+          for (const x of grafico.querySelectorAll(".scelta")) x.classList.remove("scelta");
+          b.classList.add("scelta");
+          mostraInfo(g);
+        };
+        b.addEventListener("mouseenter", attiva);
+        b.addEventListener("focus", attiva);
+        b.addEventListener("click", attiva);
+        return b;
+      });
+      const grafico = h("div", { class: "imp-grafico" + (periodo === 30 ? " fitto" : "") }, colonne);
+      const secondi = giorni.reduce((s, g) => s + g.secondi, 0);
+      const messaggi = giorni.reduce((s, g) => s + g.messaggi, 0);
+      corpo.replaceChildren(
+        h("div", { class: "imp-cifre" }, cifra("Oggi", durata(dati.uso.oggi)), cifra(periodo === 7 ? "In 7 giorni" : "In 30 giorni", durata(secondi)),
+          cifra("Messaggi", String(messaggi))),
+        grafico, info);
+      mostraInfo(giorni.find((g) => g.data === scelto));
+    }
+
+    leggi("/api/mio-utilizzo").then((r) => {
+      if (!viva()) return;
+      if (!r.ok) return corpo.replaceChildren(ui.riga("Non disponibile al momento"));
+      dati = r.dati;
+      disegna();
+    });
+    return ui.gruppo("Utilizzo", [ui.colonna(null, null, scelta, corpo)], "Il tempo conta solo quando Jack è aperto e lo stai usando.");
+  }
+
+  function rigaPiano(a) {
+    const nome = PIANI.find((p) => p.id === a.piano)?.nome || "Gratis";
+    const prova = provaAttiva(a);
+    const descr = a.amministratore ? "Amministratore: tutto compreso, senza pagare."
+      : prova ? `Prova gratuita: ${giorniRimasti(prova)}.`
+        : a.piano === "gratis" ? (a.prova ? "Scopri cosa comprendono gli altri piani." : `Prova Plus gratis per ${a.giorni_prova || 7} giorni.`)
+          : "Il tuo abbonamento.";
+    return ui.gruppo("Piano", [ui.tocca(`Piano ${nome}`, descr, () => mostra("abbonamento", true))]);
   }
 
   const salvaNome = (chiave) => async (v) => {
@@ -523,6 +688,26 @@
     return fila;
   }
 
+  // Tre schede col disegnino del tema: chiaro, scuro, automatico (meta' e meta').
+  function schedeTema() {
+    const mini = (cls) => h("span", { class: "imp-tema-mini " + cls, "aria-hidden": "true" },
+      h("i", { class: "a" }), h("i", { class: "b" }), h("i", { class: "c" }));
+    const voci = [["chiaro", "Chiaro", "chiaro"], ["scuro", "Scuro", "scuro"], ["auto", "Automatico", "auto"]];
+    const el = h("div", { class: "imp-temi", role: "radiogroup", "aria-label": "Tema" });
+    const bottoni = voci.map(([id, nome, cls]) => h("button", {
+      type: "button", role: "radio", class: "imp-tema", dataset: { id }, onclick: () => cambiaAspetto({ tema: id }),
+    }, mini(cls), h("span", { class: "imp-tema-nome" }, h("span", { class: "imp-tema-spunta", html: IC.spunta }), nome)));
+    el.append(...bottoni);
+    el.imposta = (v) => {
+      for (const b of bottoni) {
+        const si = b.dataset.id === v;
+        b.classList.toggle("scelto", si);
+        b.setAttribute("aria-checked", String(si));
+      }
+    };
+    return el;
+  }
+
   function sezioneAspetto(el, viva) {
     const colApp = (id, scuro) => { const c = COLORI_APP.find((x) => x[0] === id); return scuro ? c[3] : c[2]; };
     const colMsg = (id, scuro) => {
@@ -530,7 +715,7 @@
       const c = COLORI_MESSAGGI.find((x) => x[0] === id);
       return scuro ? c[3] : c[2];
     };
-    const tema = ui.segmenti([["chiaro", "Chiaro"], ["scuro", "Scuro"], ["auto", "Automatico"]], aspetto.tema, (v) => cambiaAspetto({ tema: v }), "Tema");
+    const tema = schedeTema();
     const app = tondi(COLORI_APP, "app", "Colore dell'app", colApp);
     const messaggi = tondi(COLORI_MESSAGGI, "messaggi", "Colore dei miei messaggi", colMsg);
     const testo = ui.segmenti(DIMENSIONI_TESTO.map(([id, nome]) => [id, nome]), aspetto.testo, (v) => cambiaAspetto({ testo: v }), "Dimensione del testo");
@@ -538,12 +723,7 @@
       h("div", { class: "imp-anteprima-tu" }, "Mi consigli un libro per l'estate?"),
       h("div", { class: "imp-anteprima-jack" }, "Certo! Ti propongo tre titoli, uno per ogni umore. ", h("a", {}, "Vedi di più")));
 
-    const leggero = !!window.JACK_DISPOSITIVO_LEGGERO;
-    const animazioni = ui.interruttore("Riduci le animazioni", leggero ? "Già ridotte: questo dispositivo è più lento, così Jack resta fluido." : "Niente comparse e dissolvenze: tutto appare subito.",
-      leggero || aspetto.animazioni === "off", (v) => { if (leggero) return false; cambiaAspetto({ animazioni: v ? "off" : "on" }); return true; });
-    if (leggero) animazioni.querySelector("input").disabled = true;
     sincronizzaAspetto = () => {
-      if (!leggero) animazioni.querySelector("input").checked = aspetto.animazioni === "off";
       tema.imposta(aspetto.tema);
       testo.imposta(aspetto.testo);
       app.aggiorna();
@@ -551,15 +731,14 @@
     };
     el.append(
       ui.gruppo(null, [ui.colonna(null, null, anteprima)]),
-      ui.gruppo("Tema", [ui.colonna(null, null, tema)], "Automatico segue il chiaro o scuro del telefono o del computer."),
+      ui.gruppo("Tema", [ui.colonna(null, null, tema)], "Automatico segue il chiaro o lo scuro del telefono o del computer."),
       ui.gruppo("Colori", [
         ui.colonna("Colore dell'app", "Pulsanti, link e interruttori.", app),
         ui.colonna("Colore dei miei messaggi", "Il fumetto dei messaggi che mandi.", messaggi),
       ]),
-      ui.gruppo("Testo", [ui.colonna(null, null, testo)]),
-      ui.gruppo("Movimento", [animazioni]),
+      ui.gruppo("Dimensione del testo", [ui.colonna(null, null, testo)]),
       rigaIconaApp(viva),
-      h("div", { class: "imp-azioni" }, ui.bottone("Ripristina", () => cambiaAspetto({ tema: "auto", app: "blu", messaggi: "grigio", testo: "normale", animazioni: "on" }), "testo")),
+      h("div", { class: "imp-azioni" }, ui.bottone("Ripristina", () => cambiaAspetto({ tema: "auto", app: "blu", messaggi: "grigio", testo: "normale" }), "testo")),
       h("p", { class: "imp-versione" }, "L'aspetto vale solo su questo dispositivo."));
     sincronizzaAspetto();
   }
@@ -637,22 +816,22 @@
           ui.colonna("Tono", null, ui.segmenti([["", "Naturale"], ["amichevole", "Amichevole"], ["formale", "Formale"]], d.tono || "", pref("tono"), "Tono")),
           ui.riga("Lingua", "Quella in cui ti risponde Jack.", sceltaLingua(d.lingua || "")),
         ]),
-        ui.gruppo("A cosa ti serve Jack", [ui.colonna(null, null, ui.pillole(USI, d.usi, pref("usi")))], "Jack ne tiene conto negli esempi e nei consigli."),
         ui.gruppo("Istruzioni per Jack", [
           ui.colonna(null, null, ui.campo({ righe: 5, max: 1500, valore: d.istruzioni_personali, segnaposto: "Es. Sono uno studente di medicina: spiegami con esempi pratici.", salva: pref("istruzioni_personali") })),
-        ], "Valgono in tutte le chat, su tutti i tuoi dispositivi."));
+        ], "Valgono in tutte le chat, su tutti i tuoi dispositivi."),
+        ui.gruppo(null, [ui.tocca("Riconfigura Jack", "Rifai i primi passi: come ti chiama, a cosa ti serve, come risponde e l'aspetto.", () => {
+          chiudi();
+          setTimeout(() => window.avviaConfigurazione?.(statoAccount, { riconfigura: true }), 260);
+        })]));
     });
   }
 
-  const LINGUE = [["", "Come scrivo io"], ["it", "Italiano"], ["en", "English"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"]];
+  const LINGUE = [
+    ["", "Automatica", "Ti risponde nella lingua in cui scrivi"], ["it", "Italiano"], ["en", "English"], ["es", "Español"],
+    ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["ro", "Română"], ["uk", "Українська"], ["ar", "العربية"], ["zh", "中文"],
+  ];
   function sceltaLingua(valore) {
-    const sel = h("select", { class: "imp-input imp-select", "aria-label": "Lingua delle risposte" },
-      LINGUE.map(([v, nome]) => h("option", { value: v, selected: v === valore }, nome)));
-    let prima = valore;
-    sel.addEventListener("change", async () => {
-      if (await preferenze.salva({ lingua: sel.value })) prima = sel.value; else sel.value = prima;
-    });
-    return sel;
+    return ui.tendina(LINGUE, valore, (v) => preferenze.salva({ lingua: v }), "Lingua delle risposte");
   }
 
   // ================================================================ Voce
@@ -848,6 +1027,7 @@
       if (!r.ok) return condivise.replaceChildren(ui.errore(r.errore, disegnaCondivise));
       const elenco = r.dati.condivisioni;
       revocaTutti.hidden = elenco.length < 2;
+      gruppoLink.hidden = !elenco.length; // la sezione compare solo se hai condiviso qualcosa
       condivise.replaceChildren(elenco.length
         ? h("ul", { class: "imp-elenco" }, elenco.map((v) => h("li", {},
           h("span", { class: "imp-voce-chat" }, h("span", { class: "imp-titolo" }, v.titolo),
@@ -867,69 +1047,16 @@
         : h("p", { class: "imp-vuoto" }, "Nessun link attivo. Dal menu ⋯ di una chat scegli «Condividi»."));
     }
 
-    const archiviaTutte = ui.tocca("Archivia tutte le chat", "Le togli dall'elenco senza cancellarle. I progetti restano dove sono.", async () => {
-      if (!(await confermaDecidi("Tutte le chat fuori dai progetti andranno in archivio. Puoi riprenderle quando vuoi.", { titolo: "Archiviare tutte le chat?" }))) return;
-      const r = await chiama("/api/archivia-tutte", { json: {} });
-      if (!r.ok) return avviso(r.errore);
-      await caricaElencoConversazioni();
-      renderizzaConversazioni();
-      if (!conversazioni.some((c) => c.id === conversazioneAttivaId && !c.archived)) { conversazioneAttivaId = null; await apriLaPrimaDisponibile(); }
-      avviso(r.dati.archiviate ? `Chat archiviate: ${r.dati.archiviate}.` : "Non c'era niente da archiviare.");
-      if (viva()) disegnaArchiviate();
-    });
-
+    const gruppoLink = h("section", { class: "imp-gruppo", hidden: true }, h("h4", { class: "imp-gruppo-titolo" }, "Link condivisi"),
+      h("div", { class: "imp-scheda" }, condivise, revocaTutti),
+      h("p", { class: "imp-nota" }, "Chi ha il link vede la chat in sola lettura. Revocandolo smette di funzionare."));
     el.append(
       h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Chat archiviate"), h("div", { class: "imp-scheda" }, archiviate),
         h("p", { class: "imp-nota" }, "Restano intere e Jack può ancora rileggerle. «Riprendi» la rimette nell'elenco.")),
-      h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Link condivisi"), h("div", { class: "imp-scheda" }, condivise, revocaTutti),
-        h("p", { class: "imp-nota" }, "Chi ha il link vede la chat in sola lettura. Revocandolo smette di funzionare.")),
-      ui.gruppo("Scrittura", [
-        ui.interruttore("Invio manda il messaggio", "Spento, Invio va a capo e si manda con Ctrl+Invio (⌘+Invio sul Mac). Sul telefono si manda sempre col pulsante.",
-          localStorage.getItem("jack_invio_manda") !== "0", (v) => { localStorage.setItem("jack_invio_manda", v ? "1" : "0"); segnalaSalvato(); return true; }),
-      ], "Vale solo su questo dispositivo."),
-      ui.gruppo(null, [archiviaTutte]));
+      gruppoLink);
     disegnaArchiviate();
     caricaElencoConversazioni().then(() => { if (viva()) disegnaArchiviate(); });
     disegnaCondivise();
-  }
-
-  // ================================================================ Funzioni
-  function sezioneFunzioni(el, viva) {
-    conDati(el, viva, () => preferenze.carica(), (d) => {
-      const siti = h("div", { class: "imp-etichette" });
-      const disegnaSiti = () => {
-        const elenco = preferenze.dati.siti_consentiti || [];
-        siti.replaceChildren(...(elenco.length ? elenco.map((s) => h("span", { class: "imp-etichetta-sito" }, s,
-          h("button", {
-            type: "button", "aria-label": "Togli " + s, html: IC.chiudi,
-            onclick: async () => { if (await preferenze.salva({ siti_consentiti: elenco.filter((x) => x !== s) })) disegnaSiti(); },
-          }))) : [h("span", { class: "imp-descr" }, "Nessun limite: Jack può leggere qualsiasi sito.")]));
-      };
-      const input = h("input", { class: "imp-input", placeholder: "es. wikipedia.org", autocapitalize: "off", spellcheck: "false" });
-      const errore = h("p", { class: "imp-errore", hidden: true });
-      const aggiungi = async () => {
-        const sito = input.value.trim();
-        if (!sito) return;
-        errore.hidden = true;
-        const r = await chiama("/api/preferenze", { method: "PATCH", json: { siti_consentiti: [...(preferenze.dati.siti_consentiti || []), sito] } });
-        if (!r.ok) { errore.textContent = r.errore; errore.hidden = false; return; }
-        preferenze.dati = r.dati.preferenze;
-        input.value = "";
-        segnalaSalvato();
-        disegnaSiti();
-      };
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aggiungi(); } });
-      disegnaSiti();
-      el.append(
-        ui.gruppo("Cosa può fare Jack", [
-          ui.interruttore("Cerca su Internet", "Notizie, prezzi e informazioni aggiornate, con le fonti.", d.ricerca_web, pref("ricerca_web")),
-          ui.interruttore("Leggi i link", "Apre le pagine e i PDF che gli mandi.", d.leggi_link, pref("leggi_link")),
-          ui.interruttore("Immagini e video", "Li crea quando glielo chiedi.", d.immagini_video, pref("immagini_video")),
-        ], "Una funzione spenta non si usa nemmeno se gliela chiedi."),
-        ui.gruppo("Siti consentiti", [
-          ui.colonna(null, null, h("div", { class: "imp-in-linea" }, input, ui.bottone("Aggiungi", aggiungi)), errore, siti),
-        ], "Se ne aggiungi, Jack legge solo quei siti."));
-    });
   }
 
   // ================================================================ Notifiche
@@ -944,7 +1071,8 @@
       ui.segmenti([["0", "Mai"], ["30", "30 min"], ["60", "1 ora"], ["90", "90 min"]], localStorage.getItem(CH_PAUSA) || "0",
         (v) => { localStorage.setItem(CH_PAUSA, v); secondiAttivi = 0; segnalaSalvato(); }, "Promemoria pausa"))]);
     const programmati = h("div", {}, ui.caricamento());
-    el.append(avvisi, ui.gruppo("In programma", [programmati], "Per crearne uno basta chiederlo a Jack: «ricordami domani alle 9 di chiamare Luca»."), pausa);
+    pausa.hidden = true; // compare solo con le notifiche permesse
+    el.append(avvisi, ui.gruppo("I tuoi promemoria", [programmati], "Le cose che hai chiesto a Jack di ricordarti. Per aggiungerne uno basta dirglielo: «ricordami domani alle 9 di chiamare Luca»."), pausa);
 
     const RIPETI = { giorno: "ogni giorno", settimana: "ogni settimana", lavorativi: "dal lunedì al venerdì" };
     const quandoProm = (iso) => new Date(iso).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -968,20 +1096,35 @@
               window.JackAvvisi?.programma?.();
             },
           }))))
-        : h("p", { class: "imp-vuoto" }, "Nessun promemoria in programma."));
+        : h("p", { class: "imp-vuoto" }, "Nessun promemoria. Chiedi a Jack di ricordarti qualcosa e lo vedrai qui."));
     };
     disegnaProgrammati();
 
     const disegna = async () => {
       const stato = await A.stato();
       if (!viva()) return;
+      pausa.hidden = stato !== "si";
       const metti = (...righe) => avvisi.replaceChildren(ui.gruppo("Avvisi", righe));
       if (stato === "vecchia") return metti(ui.riga("Aggiorna l'app per le notifiche", "Disinstalla Jack dal telefono e installa la versione nuova.", h("a", { class: "imp-btn imp-btn-primario", href: LINK_APK }, "Scarica")));
-      if (stato === "no") return metti(ui.riga("Questo browser non supporta le notifiche", "Usa Chrome, Edge o l'app di Jack."));
-      if (stato === "bloccate") {
-        return metti(ui.riga("Le notifiche sono bloccate", A.nellApp()
-          ? "Sul telefono: Impostazioni › App › Jack › Notifiche, poi torna qui."
-          : "Clicca il lucchetto accanto all'indirizzo, metti Notifiche su Consenti e ricarica.", ui.bottone("Ho fatto", disegna)));
+      if (stato === "no" || stato === "bloccate") {
+        const g = guidaNotifiche(stato);
+        return avvisi.replaceChildren(h("section", { class: "imp-gruppo" }, h("div", { class: "imp-sblocca" },
+          h("div", { class: "imp-sblocca-testa" }, h("span", { class: "imp-sblocca-icona", html: IC.notifiche }),
+            h("div", {}, h("strong", {}, g.titolo), h("p", {}, g.sotto))),
+          g.passi.length ? h("ol", { class: "imp-passi" }, g.passi.map((p) => h("li", {}, p))) : null,
+          stato === "bloccate" ? h("div", { class: "imp-azioni" }, ui.bottone("Ho fatto, controlla", async () => {
+            await disegna();
+            if ((await A.stato()) === "bloccate") avviso("Ancora bloccate: se hai appena cambiato, ricarica la pagina.");
+          }, "primario")) : null)));
+      }
+      if (stato === "chiedi") {
+        return avvisi.replaceChildren(h("section", { class: "imp-gruppo" }, h("div", { class: "imp-sblocca imp-sblocca-invito" },
+          h("div", { class: "imp-sblocca-testa" }, h("span", { class: "imp-sblocca-icona", html: IC.notifiche }),
+            h("div", {}, h("strong", {}, "Attiva le notifiche"), h("p", {}, "Così Jack ti avvisa dei promemoria e quando finisce di rispondere mentre fai altro."))),
+          h("div", { class: "imp-azioni" }, ui.bottone("Attiva", async () => {
+            if (await attivaTutto()) avviso("Notifiche attive."); else avviso("Permesso non dato.");
+            disegna();
+          }, "primario")))));
       }
       const permesso = async () => {
         const ok = await A.chiedi();
@@ -1025,6 +1168,76 @@
     };
     disegna();
   }
+
+  // Come si sbloccano le notifiche, passo per passo, sul dispositivo che stai usando.
+  function guidaNotifiche(stato) {
+    const ua = navigator.userAgent;
+    const A = window.JackAvvisi;
+    const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const android = /Android/.test(ua);
+    const installata = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const edge = /Edg\//.test(ua);
+    const firefox = /Firefox\//.test(ua);
+    const safari = /Safari\//.test(ua) && !/Chrome|Chromium|Edg|CriOS|FxiOS|OPR/.test(ua);
+    const titolo = stato === "no" ? "Qui le notifiche non sono disponibili" : "Le notifiche sono bloccate";
+    if (A.nellApp()) {
+      return { titolo, sotto: "Si sbloccano dalle impostazioni del telefono:", passi: ["Apri le Impostazioni del telefono", "Tocca App, poi Jack", "Tocca Notifiche e accendile", "Torna qui e premi «Ho fatto»"] };
+    }
+    if (iOS && !installata) {
+      return { titolo: "Su iPhone serve Jack sulla schermata Home", sotto: "Safari manda le notifiche solo alle app aggiunte alla Home (iOS 16.4 o più recente):",
+        passi: ["Tocca Condividi (il quadrato con la freccia)", "Scegli «Aggiungi alla schermata Home»", "Apri Jack dall'icona sulla Home", "Vai in Impostazioni › Notifiche e premi Attiva"] };
+    }
+    if (iOS) return { titolo, sotto: "Si sbloccano dalle impostazioni dell'iPhone:", passi: ["Apri Impostazioni", "Scorri fino a Jack e toccalo", "Tocca Notifiche e attiva «Consenti notifiche»"] };
+    if (stato === "no") return { titolo, sotto: "Questo browser non le supporta. Apri Jack con Chrome, Edge, Firefox o Safari, oppure scarica l'app.", passi: [] };
+    if (android) {
+      return { titolo, sotto: "Si sbloccano da Chrome:", passi: ["Tocca l'icona a sinistra dell'indirizzo", "Tocca Autorizzazioni (o Impostazioni sito) › Notifiche", "Scegli Consenti, poi torna qui"] };
+    }
+    if (installata) {
+      return { titolo, sotto: "Nella finestra dell'app di Jack:", passi: ["Clicca i tre puntini in alto a destra", "Scegli «Informazioni sull'app», poi Impostazioni", "Metti Notifiche su Consenti e riapri Jack"] };
+    }
+    if (safari) {
+      return { titolo, sotto: "Su Safari per Mac:", passi: ["Nella barra in alto: Safari › Impostazioni › Siti web", "A sinistra scegli Notifiche", `Accanto a ${location.host} scegli Consenti`, "Ricarica la pagina"] };
+    }
+    if (firefox) {
+      return { titolo, sotto: "Su Firefox:", passi: ["Clicca l'icona a sinistra dell'indirizzo", "Accanto a «Invio notifiche» clicca la × per togliere il blocco", "Ricarica la pagina e premi Attiva"] };
+    }
+    return { titolo, sotto: edge ? "Su Edge:" : "Su Chrome:", passi: ["Clicca l'icona a sinistra dell'indirizzo", edge ? "Apri «Autorizzazioni per questo sito»" : "Apri «Impostazioni sito»", "Metti Notifiche su Consenti", "Ricarica la pagina"] };
+  }
+
+  // Chiede il permesso e accende insieme risposte e promemoria (anche con Jack chiuso, se si puo').
+  async function attivaTutto() {
+    const A = window.JackAvvisi;
+    if (!(await A.chiedi())) return false;
+    localStorage.setItem(A.CH_RISPOSTE, "1");
+    if (A.nellApp()) {
+      localStorage.setItem(A.CH_PROMEMORIA, "1");
+      await A.programma();
+      return true;
+    }
+    if ("serviceWorker" in navigator && "PushManager" in window) {
+      const r = await leggi("/api/push/stato");
+      if (r.ok && r.dati.disponibile) await attivaPush(r.dati.chiave_pubblica);
+    }
+    return true;
+  }
+
+  // App installata (o app del telefono): alla prima apertura Jack chiede se mandare le notifiche.
+  async function invitoNotifiche() {
+    const A = window.JackAvvisi;
+    if (!A || localStorage.getItem("jack_notifiche_chieste")) return;
+    const installata = A.nellApp() || window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    if (!installata || (await A.stato()) !== "chiedi") return;
+    localStorage.setItem("jack_notifiche_chieste", "1");
+    const chiudiInvito = () => { scheda.classList.add("via"); setTimeout(() => scheda.remove(), 220); };
+    const scheda = h("div", { class: "invito-notifiche", role: "dialog", "aria-label": "Notifiche di Jack" },
+      h("span", { class: "imp-sblocca-icona", html: IC.notifiche }),
+      h("div", { class: "invito-testo" }, h("strong", {}, "Vuoi le notifiche di Jack?"), h("span", {}, "Per i promemoria e quando finisce di rispondere.")),
+      h("div", { class: "invito-azioni" },
+        h("button", { type: "button", class: "imp-btn imp-btn-testo", onclick: chiudiInvito }, "Non ora"),
+        h("button", { type: "button", class: "imp-btn imp-btn-primario", onclick: async () => { chiudiInvito(); avviso((await attivaTutto()) ? "Notifiche attive." : "Va bene: puoi attivarle quando vuoi da Impostazioni › Notifiche."); } }, "Attiva")));
+    document.body.append(scheda);
+  }
+  setTimeout(invitoNotifiche, 5000);
 
   function base64UrlABuffer(b64) {
     const base64 = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
@@ -1088,7 +1301,7 @@
         ui.riga("PIN per chat e progetti", "Protegge quelli che blocchi, su tutti i dispositivi.", btnPin),
       ]));
     });
-    el.append(gruppoDispositivi(viva), gruppoDati(), gruppoApp());
+    el.append(gruppoDispositivi(viva), gruppoDati());
   }
 
   // Verifica in due passaggi: oltre alla password, il codice di un'app come Google Authenticator.
@@ -1235,46 +1448,112 @@
   presenza(0);
   setInterval(() => { if (!document.hidden && Date.now() - ultimaMossa < 5 * 60000) presenza(60); }, 60000);
 
-  // ================================================================ Abbonamento
+  // ================================================================ Piano
   const PIANI = [
-    { id: "gratis", nome: "Gratis", prezzo: "0 €", punti: ["Chat con il modello veloce", "Ricerca web e file", "Memoria tra le chat"] },
-    { id: "plus", nome: "Plus", prezzo: "20 €/mese", punti: ["Molti più messaggi", "Il modello più bravo", "Ricerca approfondita", "Jack Code"] },
-    { id: "pro", nome: "Pro", prezzo: "100 €/mese", punti: ["Il modello migliore", "Ragionamento profondo", "Lavori lunghi in sottofondo", "Jack Code"] },
-    { id: "max", nome: "Max", prezzo: "200 €/mese", punti: ["Tutto senza pensieri", "I limiti più alti", "Novità in anteprima", "Jack Code"] },
+    { id: "gratis", nome: "Gratis", prezzo: "0 €", per: "Per conoscere Jack",
+      punti: ["Chat, ricerca sul web, foto e file", "Memoria e promemoria", "Parla con Jack a voce"] },
+    { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
+      punti: ["Tutto quello di Gratis", "Jack Code: crei siti, giochi e programmi", "Molti più messaggi", "Il modello più bravo"] },
+    { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
+      punti: ["Tutto quello di Plus", "Ragionamento più profondo", "Lavori lunghi in sottofondo", "Limiti molto più alti"] },
+    { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
+      punti: ["Tutto quello di Pro", "I limiti più alti", "Le novità in anteprima"] },
+  ];
+  // [voce, gratis, plus, pro, max, arriva coi piani a pagamento?]
+  const CONFRONTO = [
+    ["Chat, ricerca sul web, foto e file", 1, 1, 1, 1],
+    ["Memoria e promemoria", 1, 1, 1, 1],
+    ["Parla con Jack a voce", 1, 1, 1, 1],
+    ["Jack Code", 0, 1, 1, 1],
+    ["Messaggi", "Base", "Molti di più", "Ancora di più", "I più alti", true],
+    ["Modello", "Veloce", "Il più bravo", "Il più bravo", "Il più bravo", true],
+    ["Ragionamento profondo", 0, 0, 1, 1, true],
+    ["Lavori lunghi in sottofondo", 0, 0, 1, 1, true],
+    ["Novità in anteprima", 0, 0, 0, 1, true],
   ];
   const durata = (s) => {
     const m = Math.round((s || 0) / 60);
     return m < 1 ? "0 min" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
   };
+  const provaAttiva = (a) => (a?.prova && new Date(a.prova.fino) > new Date() ? a.prova : null);
+  function giorniRimasti(p) {
+    const g = Math.ceil((new Date(p.fino) - Date.now()) / 86400000);
+    return g <= 1 ? "ultimo giorno" : `mancano ${g} giorni`;
+  }
+
+  async function iniziaProva() {
+    const r = await chiama("/api/prova", { json: {} });
+    if (!r.ok) return avviso(r.errore);
+    await caricaAccount();
+    window.dispatchEvent(new CustomEvent("jack-account", { detail: statoAccount }));
+    avviso(`Prova attiva: hai Plus per ${statoAccount.giorni_prova || 7} giorni. Jack Code ora è nel menu.`, 7000);
+    if (!radice.hidden) mostra("abbonamento", false, true);
+  }
 
   function sezioneAbbonamento(el, viva) {
-    const uso = h("div", {}, ui.caricamento());
-    const piano = (typeof statoAccount !== "undefined" && statoAccount?.piano) || "gratis";
-    const nomePiano = PIANI.find((p) => p.id === piano)?.nome || "Gratis";
-    el.append(
-      h("section", { class: "imp-gruppo" }, h("div", { class: "imp-scheda" }, h("div", { class: "imp-piano" },
-        h("div", { class: "imp-testo" }, h("span", { class: "imp-descr" }, "Il tuo piano"), h("span", { class: "imp-piano-nome" }, nomePiano)),
-        h("span", { class: "imp-piano-badge" }, "Beta"))),
-        h("p", { class: "imp-nota" }, "Per ora Jack è gratis per tutti. I piani a pagamento arriveranno presto.")),
-      ui.gruppo("Utilizzo", [uso]),
-      h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Piani"),
-        h("div", { class: "imp-piani" }, PIANI.map((p) => h("div", { class: "imp-piano-carta" + (p.id === piano ? " attuale" : "") },
-          h("header", {}, h("strong", {}, p.nome), h("span", {}, p.prezzo)),
-          h("ul", {}, p.punti.map((x) => h("li", {}, x))),
-          h("small", {}, p.id === piano ? "Attivo" : "In arrivo")))),
-        h("p", { class: "imp-nota" }, "Prezzi IVA inclusa. Si potrà disdire quando vuoi.")));
-    leggi("/api/mio-utilizzo").then((r) => {
-      if (!viva()) return;
-      if (!r.ok) return uso.replaceChildren(ui.riga("Non disponibile al momento"));
-      const u = r.dati.uso;
-      const massimo = Math.max(60, ...u.giorni.map((g) => g.secondi));
-      const cifra = (nome, valore) => h("div", { class: "imp-cifra" }, h("strong", {}, valore), h("span", {}, nome));
-      uso.replaceChildren(
-        ui.colonna(null, null, h("div", { class: "imp-cifre" },
-          cifra("Messaggi oggi", String(r.dati.messaggi_oggi)), cifra("Tempo oggi", durata(u.oggi)), cifra("Ultimi 7 giorni", durata(u.settimana)))),
-        ui.colonna(null, null, h("div", { class: "imp-barre" }, u.giorni.map((g) => h("div", { class: "imp-barra", title: durata(g.secondi) },
-          h("i", { style: `height:${Math.round((g.secondi / massimo) * 100)}%` }),
-          h("span", {}, new Date(g.data + "T12:00").toLocaleDateString("it-IT", { weekday: "short" })))))));
+    conDati(el, viva, caricaAccount, (a) => {
+      const piano = a.piano || "gratis";
+      const prova = provaAttiva(a);
+      const puoProvare = !a.prova && piano === "gratis" && !a.amministratore;
+      const giorni = a.giorni_prova || 7;
+      const nome = PIANI.find((p) => p.id === piano)?.nome || "Gratis";
+
+      // In alto: dove sei adesso, e la prova se la puoi fare.
+      let testa;
+      if (a.amministratore) {
+        testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Amministratore"),
+          h("strong", {}, "Hai tutto compreso"), h("p", {}, "Ogni funzione di Jack, come nel piano Max, senza pagare."));
+      } else if (prova) {
+        const totale = new Date(prova.fino) - new Date(prova.iniziata || Date.now());
+        const fatto = Math.min(1, Math.max(0, 1 - (new Date(prova.fino) - Date.now()) / (totale || 1)));
+        testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova gratuita"),
+          h("strong", {}, `Stai provando Plus · ${giorniRimasti(prova)}`),
+          h("div", { class: "piani-avanzamento", style: `--p:${fatto.toFixed(3)}` }, h("i")),
+          h("p", {}, "Alla fine torni a Gratis da solo, senza pagare niente. Le chat e i progetti restano tutti."));
+      } else if (puoProvare) {
+        testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
+          h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
+          ui.bottone("Inizia la prova gratuita", iniziaProva, "primario"));
+      } else {
+        testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
+          h("strong", {}, nome), h("p", {}, "Durante la beta Jack è gratis per tutti. I piani a pagamento arriveranno presto."));
+      }
+
+      const bottonePer = (p) => {
+        if (p.id === piano) return h("span", { class: "piani-attivo" }, h("span", { html: IC.spunta }), prova ? "In prova" : "Il tuo piano");
+        if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
+        if (p.id === "gratis") return null;
+        return h("span", { class: "piani-presto" }, "In arrivo");
+      };
+      const carte = h("div", { class: "piani-carte" }, PIANI.map((p, i) => h("article", {
+        class: "piani-carta" + (p.consigliato ? " consigliato" : "") + (p.id === piano ? " attuale" : ""), style: `--i:${i}`,
+      },
+        p.consigliato && h("span", { class: "piani-nastro" }, "Il più scelto"),
+        h("header", {}, h("strong", {}, p.nome), h("span", { class: "piani-per" }, p.per)),
+        h("div", { class: "piani-prezzo" }, h("b", {}, p.prezzo), p.id !== "gratis" && h("span", {}, "/mese")),
+        h("ul", {}, p.punti.map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
+        h("footer", {}, bottonePer(p)))));
+
+      const cella = (v) => (v === 1 ? h("span", { class: "piani-si", html: IC.spunta, "aria-label": "Sì" })
+        : v === 0 ? h("span", { class: "piani-no", "aria-label": "No" }, "–") : h("span", {}, v));
+      const tabella = h("details", { class: "piani-confronto" },
+        h("summary", {}, "Confronta i piani", h("span", { html: IC.freccia })),
+        h("div", { class: "piani-tabella-scorri" }, h("table", { class: "piani-tabella" },
+          h("thead", {}, h("tr", {}, h("th", {}, ""), PIANI.map((p) => h("th", { class: p.id === piano ? "attuale" : "" }, p.nome)))),
+          h("tbody", {}, CONFRONTO.map(([voce, ...resto]) => h("tr", {},
+            h("th", { scope: "row" }, voce, resto[4] && h("small", {}, "coi piani a pagamento")),
+            resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v)))))))));
+
+      el.append(
+        h("section", { class: "imp-gruppo" }, testa),
+        h("section", { class: "imp-gruppo" }, carte),
+        h("section", { class: "imp-gruppo" }, tabella,
+          h("p", { class: "imp-nota" }, "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic. Durante la beta tutto quello che vedi in Gratis non ha limiti stretti.")),
+        ui.gruppo("Domande", [
+          ["Devo mettere la carta per la prova?", "No. La prova si attiva con un tocco e finisce da sola."],
+          ["Cosa succede alla fine della prova?", "Torni a Gratis. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."],
+        ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });
   }
 
@@ -1339,14 +1618,13 @@
     { id: "voce", titolo: "Voce", disegna: sezioneVoce },
     { id: "chat", titolo: "Chat", disegna: sezioneChat },
     { id: "memoria", titolo: "Memoria", disegna: sezioneMemoria },
-    { id: "funzioni", titolo: "Funzioni", disegna: sezioneFunzioni },
     { id: "notifiche", titolo: "Notifiche", disegna: sezioneNotifiche },
     { id: "privacy", titolo: "Privacy e sicurezza", disegna: sezionePrivacy },
-    { id: "abbonamento", titolo: "Abbonamento", disegna: sezioneAbbonamento },
+    { id: "abbonamento", titolo: "Piano", disegna: sezioneAbbonamento },
     { id: "assistenza", titolo: "Assistenza", disegna: sezioneAssistenza },
   ];
   // Nomi vecchi (link e giri delle novita' di prima).
-  const ALIAS = { profilo: "account", internet: "funzioni", dispositivi: "privacy", benessere: "notifiche" };
+  const ALIAS = { profilo: "account", internet: "personalizza", funzioni: "personalizza", dispositivi: "privacy", benessere: "notifiche", piano: "abbonamento" };
 
   const radice = $("imp");
   const nav = $("imp-nav");

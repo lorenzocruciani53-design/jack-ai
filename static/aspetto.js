@@ -103,7 +103,7 @@ function applicaAspetto(a) {
   const scuro = eScuro(a);
   radice.dataset.tema = scuro ? "scuro" : "chiaro";
   radice.style.colorScheme = scuro ? "dark" : "light";
-  radice.dataset.animazioni = DISPOSITIVO_LEGGERO || a.animazioni === "off" ? "off" : "on";
+  radice.dataset.animazioni = DISPOSITIVO_LEGGERO ? "off" : "on";
 
   const app = COLORI_APP.find(([id]) => id === a.app) || COLORI_APP[0];
   const accento = scuro ? app[3] : app[2];

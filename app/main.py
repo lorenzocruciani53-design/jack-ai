@@ -12,7 +12,7 @@ import sys
 import time
 
 import httpx
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from starlette.concurrency import run_in_threadpool
@@ -1167,6 +1167,19 @@ def serve_media(request: Request, nome: str):
     return Response(content=dati, media_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
 
 
+@app.post("/api/prova")
+def api_avvia_prova(request: Request):
+    """Prova gratuita di Plus, una volta per account."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        dati = piani.avvia_prova(user)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"prova": dati, "piano": piani.piano_di(user)}
+
+
 @app.get("/api/mio-utilizzo")
 def api_mio_utilizzo(request: Request):
     user = _require_user(request)
@@ -1176,9 +1189,39 @@ def api_mio_utilizzo(request: Request):
     return {
         "secondi_oggi": storage.tempo_utilizzo_oggi(user),
         "messaggi_oggi": storage.conta_messaggi_oggi(user),
-        "uso": dispositivi.utilizzo(user),
+        "uso": dispositivi.utilizzo(user, _attivita_giorni(user)),
         "email": profilo.get("email"),
     }
+
+
+def _attivita_giorni(user: str) -> dict:
+    """Per ogni giorno degli ultimi 30 (ora italiana): messaggi mandati e titoli delle chat toccate.
+    Le chat protette dal PIN contano nei numeri ma il loro titolo non compare."""
+    try:
+        dal = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat()
+        messaggi = storage.messaggi_dal(user, dal)
+        conv = {c["id"]: c for c in storage.elenca_conversazioni(user)}
+        protette = storage.conv_bloccate(user)
+    except Exception as exc:  # noqa: BLE001 - il grafico resta coi soli tempi
+        print(f"[utilizzo] attivita' non disponibile: {exc!r}", file=sys.stderr)
+        return {}
+    giorni: dict[str, dict] = {}
+    for m in messaggi:
+        try:
+            g = datetime.fromisoformat(str(m["created_at"]).replace("Z", "+00:00")).astimezone(promemoria.FUSO).date().isoformat()
+        except ValueError:
+            continue
+        voce = giorni.setdefault(g, {"messaggi": 0, "chat": [], "_visti": set()})
+        voce["messaggi"] += 1
+        cid = m["conversation_id"]
+        c = conv.get(cid)
+        if c and cid not in voce["_visti"] and cid not in protette and not c.get("locked"):
+            voce["_visti"].add(cid)
+            voce["chat"].append(c.get("title") or "Chat")
+    for voce in giorni.values():
+        voce.pop("_visti", None)
+        voce["chat"] = voce["chat"][:6]
+    return giorni
 
 
 @app.post("/api/presenza")
@@ -1300,6 +1343,9 @@ def api_whoami(request: Request):
         "google_attivo": accesso_esterno.attivo("google"),
         "piano": piani.piano_di(user),
         "jack_code": piani.ammette(user, "jack_code"),
+        "amministratore": piani.amministratore(user, profilo),
+        "prova": piani.prova(user),
+        "giorni_prova": piani.GIORNI_PROVA,
         "creato": profilo.get("created_at"),
         "da_configurare": bool(preferenze.interni(user).get("_da_configurare")),
         "supporto_email": config.SUPPORTO_EMAIL,

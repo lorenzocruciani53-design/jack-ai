@@ -180,6 +180,17 @@ class _BackendMemoria:
                     totale += 1
         return totale
 
+    def messaggi_dal(self, username: str, dal_iso: str) -> list[dict]:
+        """I messaggi dell'utente (non le risposte) dal momento indicato: conversation_id e created_at."""
+        fuori = []
+        for c in self._conversazioni.values():
+            if c["username"] != username:
+                continue
+            for m in self._messaggi.get(c["id"], []):
+                if m["role"] == "user" and m["created_at"] >= dal_iso:
+                    fuori.append({"conversation_id": c["id"], "created_at": m["created_at"]})
+        return fuori
+
     def tempo_utilizzo_oggi(self, username: str) -> float:
         inizio = _inizio_giornata()
         conv_ids = {c["id"] for c in self._conversazioni.values() if c["username"] == username}
@@ -399,6 +410,21 @@ class _BackendSupabase:
         resp = self.client.table("conversations").select("id").eq("username", username).execute()
         return [c["id"] for c in (resp.data or [])]
 
+    def messaggi_dal(self, username: str, dal_iso: str) -> list[dict]:
+        conv_ids = self._conv_ids(username)
+        if not conv_ids:
+            return []
+        resp = (
+            self.client.table("messages")
+            .select("conversation_id,created_at")
+            .in_("conversation_id", conv_ids)
+            .eq("role", "user")
+            .gte("created_at", dal_iso)
+            .limit(5000)
+            .execute()
+        )
+        return resp.data or []
+
     def conta_messaggi_oggi(self, username: str) -> int:
         conv_ids = self._conv_ids(username)
         if not conv_ids:
@@ -579,6 +605,10 @@ def salva_messaggio(
 
 def conta_messaggi_oggi(username: str) -> int:
     return _ottieni_backend().conta_messaggi_oggi(username)
+
+
+def messaggi_dal(username: str, dal_iso: str) -> list[dict]:
+    return _ottieni_backend().messaggi_dal(username, dal_iso)
 
 
 def tempo_utilizzo_oggi(username: str) -> float:

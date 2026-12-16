@@ -5,12 +5,20 @@ Finche' i pagamenti non ci sono, il piano di ognuno e' quello salvato nel suo pr
 d'ambiente PIANI_ASSEGNATI, ad esempio «lorenzo:max,amico:plus» (utile per il proprietario e
 per chi prova in anteprima). Quando arriveranno i pagamenti, il webhook aggiornera' la colonna.
 Il Jack personale sul PC del proprietario (JACK_PERSONALE=1, lo mette app_jack.py) ha tutto acceso.
+
+Amministratori: la variabile AMMINISTRATORI elenca nomi utente o email (separati da virgola) di chi
+gestisce Jack. Hanno tutto, come il piano Max, senza pagare.
+Prova gratuita: ogni account puo' provare Plus per GIORNI_PROVA giorni, una volta sola.
 """
 from __future__ import annotations
 
 import os
+from datetime import datetime, timedelta, timezone
 
-from . import users
+from . import preferenze, users
+
+GIORNI_PROVA = 7
+PIANO_PROVA = "plus"
 
 ORDINE = ("gratis", "plus", "pro", "max")
 NOMI = {"gratis": "Gratis", "plus": "Plus", "pro": "Pro", "max": "Max"}
@@ -31,6 +39,61 @@ def _assegnati() -> dict[str, str]:
     return piani
 
 
+def _amministratori() -> set[str]:
+    return {x.strip().lower() for x in os.environ.get("AMMINISTRATORI", "").split(",") if x.strip()}
+
+
+def _profilo(username: str) -> dict | None:
+    try:
+        return users.ottieni_utente(username) or {}
+    except Exception:  # noqa: BLE001 - database irraggiungibile: si resta prudenti
+        return None
+
+
+def amministratore(username: str, profilo: dict | None = None) -> bool:
+    if not username:
+        return False
+    if os.environ.get("JACK_PERSONALE") == "1":
+        return True
+    admin = _amministratori()
+    if not admin:
+        return False
+    if username.lower() in admin:
+        return True
+    profilo = _profilo(username) if profilo is None else profilo
+    return str((profilo or {}).get("email") or "").lower() in admin
+
+
+def prova(username: str) -> dict | None:
+    """La prova gratuita salvata ({'piano', 'fino'}), anche se gia' finita. None se mai iniziata."""
+    try:
+        return preferenze.interni(username).get("_prova") or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def prova_attiva(username: str) -> dict | None:
+    p = prova(username)
+    if not p:
+        return None
+    try:
+        return p if datetime.fromisoformat(p["fino"]) > datetime.now(timezone.utc) else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def avvia_prova(username: str) -> dict:
+    """Inizia la prova di Plus. ValueError (messaggio per l'utente) se non si puo'."""
+    if prova(username):
+        raise ValueError("Hai già usato la prova gratuita.")
+    if ORDINE.index(piano_di(username)) >= ORDINE.index(PIANO_PROVA):
+        raise ValueError("Hai già tutto quello che la prova comprende.")
+    fino = (datetime.now(timezone.utc) + timedelta(days=GIORNI_PROVA)).isoformat()
+    dati = {"piano": PIANO_PROVA, "fino": fino, "iniziata": datetime.now(timezone.utc).isoformat()}
+    preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_prova", dati))
+    return dati
+
+
 def piano_di(username: str) -> str:
     if not username:
         return "gratis"
@@ -39,12 +102,18 @@ def piano_di(username: str) -> str:
     assegnato = _assegnati().get(username.lower())
     if assegnato:
         return assegnato
-    try:
-        profilo = users.ottieni_utente(username) or {}
-    except Exception:  # noqa: BLE001 - database irraggiungibile: si resta prudenti
+    profilo = _profilo(username)
+    if profilo is None:
         return "gratis"
+    if amministratore(username, profilo):
+        return "max"
     piano = str(profilo.get("piano") or "gratis").lower()
-    return piano if piano in ORDINE else "gratis"
+    piano = piano if piano in ORDINE else "gratis"
+    if piano == "gratis":
+        p = prova_attiva(username)
+        if p and p.get("piano") in ORDINE:
+            return p["piano"]
+    return piano
 
 
 def ammette(username: str, funzione: str) -> bool:

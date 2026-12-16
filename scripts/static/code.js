@@ -84,7 +84,12 @@
 
   // ------------------------------------------------------------------ piano e pulsante nel menu
   function consentito() { return !!account?.jack_code; }
-  function aggiornaPiano() { badge.hidden = !account || consentito(); }
+  // Jack Code compare nel menu solo a chi lo ha nel piano (o nella prova): agli altri lo si
+  // racconta nella pagina dei piani, senza un pulsante che non si apre.
+  function aggiornaPiano() {
+    badge.hidden = true;
+    btnSidebar.hidden = !account || !consentito();
+  }
   function apriAbbonamento() {
     avviso("Jack Code è compreso dal piano Plus in su.");
     $("btn-impostazioni")?.click();
