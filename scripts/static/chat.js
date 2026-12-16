@@ -66,6 +66,7 @@ const IC = {
   piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
   altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
   matita: svg('<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>'),
+  archivia: svg('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M10 12h4"/>'),
   cestino: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
   sposta: svg('<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>'),
   scarica: svg('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
@@ -455,6 +456,7 @@ function renderizzaConversazioni() {
   for (const c of conversazioni) {
     // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
     if (c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) continue;
+    if (c.archived) continue; // le archiviate stanno in Impostazioni > Chat
     if (c.project_id && idProgetti.has(c.project_id)) {
       if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
       perProgetto.get(c.project_id).push(c);
@@ -770,6 +772,7 @@ function menuConv(conv, spanTitolo, x, y) {
     },
     { testo: "Scarica la chat", icona: IC.scarica, azione: () => esportaConversazione(conv) },
     { testo: "Condividi (link pubblico)", icona: IC.condividi, azione: () => condividiConversazione(conv) },
+    { testo: "Archivia", icona: IC.archivia, azione: () => archiviaConversazione(conv) },
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
   ];
@@ -978,6 +981,28 @@ function avviaRinomina(conv, spanTitolo) {
   input.addEventListener("click", (e) => e.stopPropagation());
 }
 
+// Archivia: sparisce dall'elenco ma resta intera; si ritrova in Impostazioni > Chat.
+async function archiviaConversazione(conv, archivia = true) {
+  const eraAttiva = archivia && conversazioneAttivaId === conv.id;
+  conv.archived = archivia;
+  if (archivia) conv.pinned = false;
+  renderizzaConversazioni();
+  const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: { archived: archivia } });
+  if (!r.ok) {
+    conv.archived = !archivia;
+    renderizzaConversazioni();
+    avviso(await erroreDa(r));
+    return false;
+  }
+  salvaElencoInCache({ conversations: conversazioni, projects: progetti, pin_impostato: statoPin.impostato, sbloccato: statoPin.sbloccato, memoria_persistente: memoriaPersistente });
+  if (eraAttiva) {
+    conversazioneAttivaId = null;
+    await apriLaPrimaDisponibile();
+  }
+  if (archivia) avviso("Chat archiviata: la ritrovi in Impostazioni › Chat.");
+  return true;
+}
+
 async function eliminaConversazione(convId) {
   if (!(await confermaDecidi("Eliminare questa conversazione? Non si può annullare.", { titolo: "Eliminare la chat?" }))) return;
   // Rimossa subito dalla vista (sembra istantaneo); se il server fallisce, si ripristina.
@@ -1095,7 +1120,7 @@ async function ricaricaElenco() {
 }
 
 async function apriLaPrimaDisponibile() {
-  const prima = conversazioni.find((c) => !c.nascosta && !c.project_id) || conversazioni.find((c) => !c.nascosta);
+  const prima = conversazioni.find((c) => !c.nascosta && !c.archived && !c.project_id) || conversazioni.find((c) => !c.nascosta && !c.archived);
   if (prima) await apriConversazione(prima.id);
   else await nuovaConversazione();
 }
@@ -3096,7 +3121,7 @@ function esitoAccount() {
   if (salvato) {
     applicaElenco(salvato);
     renderizzaConversazioni();
-    const prima = conversazioni.find((c) => !c.nascosta && !c.project_id) || conversazioni.find((c) => !c.nascosta);
+    const prima = conversazioni.find((c) => !c.nascosta && !c.archived && !c.project_id) || conversazioni.find((c) => !c.nascosta && !c.archived);
     const msg = prima && messaggiDallaCache(prima.id);
     if (msg) {
       disegnaMessaggiInBlocco(msg);

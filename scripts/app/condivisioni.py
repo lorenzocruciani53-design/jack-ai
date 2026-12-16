@@ -48,6 +48,9 @@ class _BackendMemoria:
     def token_esistente(self, username: str, conv_id: str) -> str | None:
         return self._token_di(username, conv_id)
 
+    def elenca(self, username: str) -> list[dict]:
+        return [{"token": c["token"], "conv_id": c["conv_id"]} for c in self._condivisioni.values() if c["username"] == username]
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -78,6 +81,10 @@ class _BackendSupabase:
     def token_esistente(self, username: str, conv_id: str) -> str | None:
         resp = self.client.table("condivisioni").select("token").eq("username", username).eq("conv_id", conv_id).execute()
         return resp.data[0]["token"] if resp.data else None
+
+    def elenca(self, username: str) -> list[dict]:
+        resp = self.client.table("condivisioni").select("token,conv_id").eq("username", username).execute()
+        return [{"token": r["token"], "conv_id": r["conv_id"]} for r in (resp.data or [])]
 
 
 _backend = None
@@ -116,3 +123,8 @@ def voce_di(token: str) -> dict | None:
 
 def token_esistente(username: str, conv_id: str) -> str | None:
     return _ottieni_backend().token_esistente(username, conv_id)
+
+
+def elenca(username: str) -> list[dict]:
+    """Tutti i link attivi dell'utente: [{'token', 'conv_id'}]."""
+    return _ottieni_backend().elenca(username)

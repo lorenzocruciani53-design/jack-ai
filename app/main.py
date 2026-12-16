@@ -833,6 +833,24 @@ def api_elimina_fatto(request: Request, fatto_id: str):
     return {"ok": True}
 
 
+@app.post("/api/memoria")
+async def api_aggiungi_fatto(request: Request):
+    """Un ricordo scritto a mano dall'utente in Impostazioni > Memoria."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    testo = " ".join(str((await _corpo_json(request)).get("testo") or "").split())
+    if not testo:
+        return JSONResponse({"error": "Scrivi cosa deve ricordare."}, status_code=400)
+    if len(testo) > 300:
+        return JSONResponse({"error": "Al massimo 300 caratteri."}, status_code=400)
+    chiave = ai_router._chiave_memoria(user)
+    if any(f["testo"].lower() == testo.lower() for f in memoria.elenca_fatti(chiave)):
+        return JSONResponse({"error": "Lo sa già."}, status_code=409)
+    f = memoria.salva_fatto(chiave, testo)
+    return {"fatto": {"id": f["id"], "testo": f["testo"], "created_at": f.get("created_at")}}
+
+
 @app.post("/api/memoria/cancella-tutto")
 async def api_cancella_memoria(request: Request):
     user = _require_user(request)
@@ -1541,6 +1559,10 @@ async def api_update_conversation(request: Request, conv_id: str):
     campi: dict = {}
     if "pinned" in body:
         campi["pinned"] = bool(body["pinned"])
+    if "archived" in body:
+        campi["archived"] = bool(body["archived"])
+        if campi["archived"]:
+            campi["pinned"] = False  # in archivio non resta fissata in alto
     if "locked" in body:
         if body["locked"] and not users.ha_pin(user):
             return JSONResponse({"error": "Imposta prima un PIN nelle impostazioni."}, status_code=400)
@@ -1553,9 +1575,71 @@ async def api_update_conversation(request: Request, conv_id: str):
             return JSONResponse({"error": "titolo vuoto"}, status_code=400)
         if not storage.rinomina_conversazione(user, conv_id, titolo[:60]):
             return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
-    if campi and not storage.aggiorna_conversazione(user, conv_id, campi):
+    try:
+        aggiornata = not campi or storage.aggiorna_conversazione(user, conv_id, campi)
+    except storage.ColonnaMancante:
+        return JSONResponse(_ERRORE_COLONNA_ARCHIVIO, status_code=503)
+    if not aggiornata:
         return JSONResponse({"error": "progetto non trovato"}, status_code=404)
     return {"ok": True}
+
+
+_ERRORE_COLONNA_ARCHIVIO = {"error": "L'archivio non è ancora attivo: nel database manca la colonna «archived» "
+                                     "(va eseguito lo schema aggiornato in Supabase)."}
+
+
+@app.post("/api/archivia-tutte")
+def api_archivia_tutte(request: Request):
+    """Archivia tutte le chat fuori dai progetti (non quelle protette dal PIN se l'area è chiusa)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    fatte = 0
+    try:
+        for c in storage.elenca_conversazioni(user):
+            if c.get("archived") or c.get("project_id") or (c["id"] in protette and not sbloccato):
+                continue
+            storage.aggiorna_conversazione(user, c["id"], {"archived": True, "pinned": False})
+            fatte += 1
+    except storage.ColonnaMancante:
+        return JSONResponse(_ERRORE_COLONNA_ARCHIVIO, status_code=503)
+    return {"archiviate": fatte}
+
+
+@app.get("/api/condivisioni")
+def api_condivisioni(request: Request):
+    """I link pubblici attivi dell'utente, con il titolo della chat (nascosto se protetta e chiusa)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    sbloccato = auth.pin_sbloccato(request, user)
+    protette = storage.conv_bloccate(user)
+    per_id = {c["id"]: c for c in storage.elenca_conversazioni(user)}
+    elenco = []
+    for v in condivisioni.elenca(user):
+        conv = per_id.get(v["conv_id"])
+        if not conv:
+            continue
+        nascosta = v["conv_id"] in protette and not sbloccato
+        elenco.append({
+            "conv_id": v["conv_id"], "url": f"{config.SITE_URL}/condivisi/{v['token']}",
+            "titolo": "Chat protetta" if nascosta else (conv.get("title") or "Chat senza titolo"),
+            "attivo": not conv.get("locked"),
+        })
+    return {"condivisioni": elenco}
+
+
+@app.delete("/api/condivisioni")
+def api_revoca_tutte(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    voci = condivisioni.elenca(user)
+    for v in voci:
+        condivisioni.revoca(user, v["conv_id"])
+    return {"revocati": len(voci)}
 
 
 @app.delete("/api/conversations/{conv_id}")

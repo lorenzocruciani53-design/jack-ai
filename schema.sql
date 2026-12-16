@@ -105,6 +105,8 @@ create index if not exists projects_username_idx on projects (username, created_
 alter table conversations add column if not exists pinned boolean not null default false;
 alter table conversations add column if not exists locked boolean not null default false;
 alter table conversations add column if not exists project_id uuid references projects(id) on delete set null;
+-- Chat archiviate: fuori dall'elenco, si ritrovano in Impostazioni > Chat.
+alter table conversations add column if not exists archived boolean not null default false;
 create index if not exists conversations_project_idx on conversations (project_id);
 
 alter table users add column if not exists pin_hash text;

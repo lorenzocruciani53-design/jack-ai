@@ -1413,3 +1413,6 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 }
 .piede-condiviso { margin: 32px 0 24px; text-align: center; font-size: 0.82em; }
 .piede-condiviso a { color: inherit; }
+.imp-voce-chat { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.imp-voce-chat .imp-titolo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-elenco li .imp-btn { flex-shrink: 0; }

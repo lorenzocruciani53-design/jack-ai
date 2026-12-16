@@ -20,12 +20,17 @@ def _inizio_giornata() -> str:
     return adesso.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
 
 
+
+class ColonnaMancante(Exception):
+    """Il database non ha ancora una colonna nuova (va eseguito schema.sql aggiornato)."""
+
 def _vista_conv(c: dict) -> dict:
     """Campi di una conversazione visibili al client (tollera dati salvati prima
     dell'introduzione di progetti/pin/blocco)."""
     return {
         "id": c["id"], "title": c["title"], "updated_at": c["updated_at"],
         "pinned": bool(c.get("pinned")), "project_id": c.get("project_id"), "locked": bool(c.get("locked")),
+        "archived": bool(c.get("archived")),
     }
 
 
@@ -57,7 +62,7 @@ class _BackendMemoria:
             return False
         if campi.get("project_id") and not self.ottieni_progetto(username, campi["project_id"]):
             return False
-        for k in ("pinned", "project_id", "locked"):
+        for k in ("pinned", "project_id", "locked", "archived"):
             if k in campi:
                 c[k] = campi[k]
         return True
@@ -245,9 +250,14 @@ class _BackendSupabase:
             return False
         if campi.get("project_id") and not self.ottieni_progetto(username, campi["project_id"]):
             return False
-        valori = {k: campi[k] for k in ("pinned", "project_id", "locked") if k in campi}
+        valori = {k: campi[k] for k in ("pinned", "project_id", "locked", "archived") if k in campi}
         if valori:
-            self.client.table("conversations").update(valori).eq("id", conv_id).execute()
+            try:
+                self.client.table("conversations").update(valori).eq("id", conv_id).execute()
+            except Exception as exc:
+                if "archived" in valori and "archived" in str(exc):
+                    raise ColonnaMancante("archived") from exc
+                raise
         return True
 
     # --- progetti ---

@@ -4,7 +4,8 @@
 //  Aspetto            tema, colore dell'app, colore dei miei messaggi, testo, icona
 //  Personalizzazione  lunghezza, tono, a cosa serve, istruzioni
 //  Voce               voce di Jack, velocita', mani libere
-//  Memoria            cosa ricorda e cosa puo' rileggere
+//  Chat               archiviate, link condivisi, archivia tutto
+//  Memoria            cosa ricorda, aggiungi un ricordo, cosa puo' rileggere
 //  Funzioni           internet, link, immagini, siti consentiti
 //  Notifiche          risposte, promemoria, pause
 //  Privacy e sicurezza  verifica in due passaggi, PIN, dispositivi, i tuoi dati
@@ -27,6 +28,8 @@
     aspetto: svg('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10.5" cy="7" r="1.1"/><circle cx="15" cy="7.5" r="1.1"/>'),
     personalizza: svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
     voce: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+    chat: svg('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/>'),
+    cestino: svg('<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
     memoria: svg('<path d="M9 4a3 3 0 0 0-3 3v.3A3 3 0 0 0 4 10a3 3 0 0 0 1 2.2A3 3 0 0 0 6 17a3 3 0 0 0 3 3 3 3 0 0 0 3-3V7a3 3 0 0 0-3-3z"/><path d="M15 4a3 3 0 0 1 3 3v.3A3 3 0 0 1 20 10a3 3 0 0 1-1 2.2A3 3 0 0 1 18 17a3 3 0 0 1-3 3 3 3 0 0 1-3-3"/>'),
     funzioni: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>'),
     notifiche: svg('<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
@@ -730,9 +733,116 @@
         ]),
         h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Cosa ricorda di te"), scheda,
           h("p", { class: "imp-nota" }, "Tocca la × per fargli dimenticare una cosa.")),
+        nuovoRicordo(carica),
         h("div", { class: "imp-azioni" }, btnCancella));
       carica();
     });
+  }
+
+  // Un ricordo scritto a mano: Jack lo usa come quelli che si segna da solo.
+  function nuovoRicordo(ricarica) {
+    const input = h("input", { class: "imp-input", placeholder: "es. Lavoro come grafico", maxlength: "300" });
+    const errore = h("p", { class: "imp-errore", hidden: true });
+    const aggiungi = async () => {
+      const testo = input.value.trim();
+      if (!testo) return input.focus();
+      errore.hidden = true;
+      const r = await chiama("/api/memoria", { json: { testo } });
+      if (!r.ok) { errore.textContent = r.errore; errore.hidden = false; return; }
+      input.value = "";
+      segnalaSalvato();
+      ultime.delete("/api/memoria");
+      ricarica();
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aggiungi(); } });
+    return ui.gruppo("Aggiungi un ricordo", [ui.colonna(null, null, h("div", { class: "imp-in-linea" }, input, ui.bottone("Aggiungi", aggiungi)), errore)],
+      "Scrivi una cosa di te che Jack deve sapere sempre.");
+  }
+
+  // ================================================================ Chat
+  // Archiviate (si riprendono o si eliminano) e link pubblici attivi (si copiano o si revocano).
+  function sezioneChat(el, viva) {
+    const quando = (iso) => (iso ? new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" }) : "");
+    const archiviate = h("div", {}, ui.caricamento());
+    const condivise = h("div", {}, ui.caricamento());
+    const revocaTutti = ui.tocca("Revoca tutti i link", "Chi li ha ricevuti non vedrà più le chat.", async () => {
+      if (!(await confermaDecidi("Tutti i link pubblici smetteranno di funzionare. Le chat restano tue.", { titolo: "Revocare tutti i link?" }))) return;
+      const r = await chiama("/api/condivisioni", { method: "DELETE" });
+      if (!r.ok) return avviso(r.errore);
+      avviso(r.dati.revocati === 1 ? "Link revocato." : `Link revocati: ${r.dati.revocati}.`);
+      disegnaCondivise();
+    }, { pericolo: true });
+    revocaTutti.hidden = true;
+
+    function disegnaArchiviate() {
+      const elenco = conversazioni.filter((c) => c.archived && !c.nascosta);
+      archiviate.replaceChildren(elenco.length
+        ? h("ul", { class: "imp-elenco" }, elenco.map((c) => h("li", {},
+          h("span", { class: "imp-voce-chat" }, h("span", { class: "imp-titolo" }, c.title || "Chat senza titolo"), h("span", { class: "imp-descr" }, quando(c.updated_at))),
+          ui.bottone("Riprendi", async () => {
+            if (!(await archiviaConversazione(c, false))) return;
+            disegnaArchiviate();
+            chiudi();
+            setTimeout(() => apriConversazione(c.id), 200);
+          }),
+          h("button", {
+            type: "button", class: "imp-x", title: "Elimina", "aria-label": "Elimina: " + (c.title || "chat"), html: IC.cestino,
+            onclick: async () => {
+              if (!(await confermaDecidi("Eliminare questa chat archiviata? Non si può annullare.", { titolo: "Eliminare la chat?" }))) return;
+              const r = await chiama(`/api/conversations/${c.id}`, { method: "DELETE" });
+              if (!r.ok) return avviso(r.errore);
+              conversazioni = conversazioni.filter((x) => x.id !== c.id);
+              disegnaArchiviate();
+            },
+          }))))
+        : h("p", { class: "imp-vuoto" }, "Nessuna chat archiviata. Dal menu ⋯ di una chat scegli «Archivia»."));
+    }
+
+    async function disegnaCondivise() {
+      const r = await chiama("/api/condivisioni");
+      if (!viva()) return;
+      if (!r.ok) return condivise.replaceChildren(ui.errore(r.errore, disegnaCondivise));
+      const elenco = r.dati.condivisioni;
+      revocaTutti.hidden = elenco.length < 2;
+      condivise.replaceChildren(elenco.length
+        ? h("ul", { class: "imp-elenco" }, elenco.map((v) => h("li", {},
+          h("span", { class: "imp-voce-chat" }, h("span", { class: "imp-titolo" }, v.titolo),
+            h("span", { class: "imp-descr" }, v.attivo ? "Visibile a chi ha il link" : "Bloccata col PIN: nessuno la vede")),
+          ui.bottone("Copia", async () => {
+            try { await navigator.clipboard.writeText(v.url); avviso("Link copiato."); } catch { avviso(v.url, 9000); }
+          }),
+          h("button", {
+            type: "button", class: "imp-x", title: "Revoca il link", "aria-label": "Revoca il link: " + v.titolo, html: IC.chiudi,
+            onclick: async () => {
+              const x = await chiama(`/api/conversations/${v.conv_id}/condividi`, { method: "DELETE" });
+              if (!x.ok) return avviso(x.errore);
+              avviso("Link revocato.");
+              disegnaCondivise();
+            },
+          }))))
+        : h("p", { class: "imp-vuoto" }, "Nessun link attivo. Dal menu ⋯ di una chat scegli «Condividi»."));
+    }
+
+    const archiviaTutte = ui.tocca("Archivia tutte le chat", "Le togli dall'elenco senza cancellarle. I progetti restano dove sono.", async () => {
+      if (!(await confermaDecidi("Tutte le chat fuori dai progetti andranno in archivio. Puoi riprenderle quando vuoi.", { titolo: "Archiviare tutte le chat?" }))) return;
+      const r = await chiama("/api/archivia-tutte", { json: {} });
+      if (!r.ok) return avviso(r.errore);
+      await caricaElencoConversazioni();
+      renderizzaConversazioni();
+      if (!conversazioni.some((c) => c.id === conversazioneAttivaId && !c.archived)) { conversazioneAttivaId = null; await apriLaPrimaDisponibile(); }
+      avviso(r.dati.archiviate ? `Chat archiviate: ${r.dati.archiviate}.` : "Non c'era niente da archiviare.");
+      if (viva()) disegnaArchiviate();
+    });
+
+    el.append(
+      h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Chat archiviate"), h("div", { class: "imp-scheda" }, archiviate),
+        h("p", { class: "imp-nota" }, "Restano intere e Jack può ancora rileggerle. «Riprendi» la rimette nell'elenco.")),
+      h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Link condivisi"), h("div", { class: "imp-scheda" }, condivise, revocaTutti),
+        h("p", { class: "imp-nota" }, "Chi ha il link vede la chat in sola lettura. Revocandolo smette di funzionare.")),
+      ui.gruppo(null, [archiviaTutte]));
+    disegnaArchiviate();
+    caricaElencoConversazioni().then(() => { if (viva()) disegnaArchiviate(); });
+    disegnaCondivise();
   }
 
   // ================================================================ Funzioni
@@ -1127,6 +1237,7 @@
     { id: "aspetto", titolo: "Aspetto", disegna: sezioneAspetto },
     { id: "personalizza", titolo: "Personalizzazione", disegna: sezionePersonalizza },
     { id: "voce", titolo: "Voce", disegna: sezioneVoce },
+    { id: "chat", titolo: "Chat", disegna: sezioneChat },
     { id: "memoria", titolo: "Memoria", disegna: sezioneMemoria },
     { id: "funzioni", titolo: "Funzioni", disegna: sezioneFunzioni },
     { id: "notifiche", titolo: "Notifiche", disegna: sezioneNotifiche },
