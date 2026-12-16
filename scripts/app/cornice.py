@@ -1,9 +1,12 @@
-"""Quando Jack usa il computer si vede: cornice blu sul bordo dello schermo, la scritta
-«Jack sta usando il tuo PC», il suo cursore e il pulsante «Ferma» (o il tasto Esc).
+"""Quando Jack usa il computer si vede: cornice colorata e animata sul bordo dello schermo, la
+scritta «Jack sta usando il tuo PC», il suo cursore con il fumetto di cosa sta facendo, in alto a
+destra il pannello trasparente con i passaggi, e il pulsante «Ferma Jack» (o il tasto Esc).
+Anche quando lo schermo e' guardato o usato dal telefono (Jack Code › Schermo) si vede la cornice,
+con la scritta «Schermo collegato al telefono»: chi e' davanti al PC lo sa sempre e puo' fermarlo.
 
-Gira come programmino a parte (python -m app.cornice), solo su Windows. Jack e la cornice
-si parlano con tre file: ultima azione, lavoro finito, fermato. La cornice non compare
-negli screenshot che Jack guarda.
+Gira come programmino a parte (python -m app.cornice, o Jack.exe --cornice), solo su Windows.
+Jack e la cornice si parlano con dei file nella cartella dei dati di Jack su questo PC: ultima
+azione, lavoro finito, fermato. La cornice non compare negli screenshot che Jack guarda.
 """
 from __future__ import annotations
 
@@ -16,22 +19,21 @@ import sys
 import time
 from pathlib import Path
 
-from . import config
+from .pc_strumenti import cartella_dati
 
 PORTA_UNICA = 8798  # ne gira una sola
-_CARTELLA = Path(config.DATI_LOCALI_DIR)
+_CARTELLA = cartella_dati()
 _AZIONE = _CARTELLA / "cornice_azione"
 _FINE = _CARTELLA / "cornice_fine"
 _FERMA = _CARTELLA / "cornice_ferma"
 _PASSI = _CARTELLA / "cornice_passi.json"
 _PAUSA = _CARTELLA / "cornice_pausa"  # "fino a quando|quanti secondi mancano": il cursore ce l'ha l'utente
 _MUOVE = _CARTELLA / "cornice_muove"  # c'e' mentre Jack sta usando mouse o tastiera
+_REMOTO = _CARTELLA / "cornice_remoto"  # lo schermo lo sta guardando (o usando) il telefono
 FERMO_PER = 60  # secondi in cui, dopo «Ferma», Jack non puo' fare niente
 SENZA_AZIONI = 90  # la cornice se ne va da sola
 # Strumenti che muovono qualcosa sullo schermo: con questi compare la cornice.
-SI_VEDE = {"pc_guarda_schermo", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri",
-           "pc_apri_url", "pc_avvia_programma", "pc_apri_percorso",
-           "pc_elementi", "pc_clicca_elemento"}
+SI_VEDE = {"guarda", "clicca", "scrivi_testo", "premi_tasti", "scorri", "apri", "elementi", "clicca_elemento"}
 
 
 def _leggi_passi() -> list:
@@ -123,25 +125,18 @@ def frase(nome: str, a: dict) -> str:
         v = " ".join(str(a.get(chiave) or "").split())
         return v if len(v) <= n else v[:n].rstrip() + "…"
 
-    if nome == "pc_scrivi_testo":
+    if nome == "scrivi_testo":
         return f"Scrivo «{corto('testo')}»"
-    if nome == "pc_premi_tasti":
+    if nome == "premi_tasti":
         return f"Premo {corto('tasti', 30)}"
-    if nome == "pc_scorri":
+    if nome == "scorri":
         return "Scorro in su" if str(a.get("direzione", "")).lower().startswith("su") else "Scorro in giù"
-    if nome == "pc_apri_url":
-        return f"Apro {corto('url')}" if a.get("url") else f"Cerco «{corto('cerca')}»"
-    if nome == "pc_avvia_programma":
-        return f"Apro {corto('nome') or corto('programma') or 'un programma'}"
-    percorso = str(a.get("percorso") or "").rstrip("\\/").replace("\\", "/").rsplit("/", 1)[-1][:40]
-    if nome == "pc_clicca_elemento" and a.get("nome"):
+    if nome == "apri":
+        return f"Apro {corto('cosa')}"
+    if nome == "clicca_elemento" and a.get("nome"):
         return f"Clicco {str(a['nome'])[:40]}"
-    fisse = {"pc_guarda_schermo": "Guardo lo schermo", "pc_clicca": "Clicco", "pc_elementi": "Leggo i pulsanti", "pc_apri_percorso": "Apro",
-             "pc_leggi_file": "Leggo", "pc_elenca_cartella": "Guardo nella cartella", "pc_cerca_file": "Cerco un file",
-             "pc_scrivi_file": "Scrivo il file", "pc_annulla_modifica": "Annullo la modifica", "pc_modifica_file": "Modifico", "pc_esegui_comando": "Eseguo un comando",
-             "pc_esegui_codice": "Eseguo del codice"}
-    base = fisse.get(nome, "Lavoro sul PC")
-    return f"{base} {percorso}".strip() if percorso else base
+    fisse = {"guarda": "Guardo lo schermo", "clicca": "Clicco", "elementi": "Leggo i pulsanti"}
+    return fisse.get(nome, "Lavoro sul PC")
 
 
 def _segna(file: Path, cosa: str = "") -> None:
@@ -181,6 +176,21 @@ def nuova_richiesta() -> None:
         f.unlink(missing_ok=True)
 
 
+def ferma() -> None:
+    """«Ferma» dato da lontano (pulsante Stop in chat): Jack non tocca piu' niente per un po'."""
+    _segna(_FERMA)
+
+
+def remoto() -> None:
+    """Il telefono sta guardando o usando lo schermo: la cornice lo dice (e si puo' fermare)."""
+    _segna(_REMOTO)
+    azione("remoto")
+
+
+def _remoto_ora() -> bool:
+    return time.time() - _quando(_REMOTO) < 6
+
+
 def fine() -> None:
     if _quando(_AZIONE):
         _segna(_FINE)
@@ -200,9 +210,12 @@ def azione(cosa: str = "") -> None:
         prova.close()
     eseguibile = Path(sys.executable)
     senza_finestra = eseguibile.with_name("pythonw.exe")
+    if getattr(sys, "frozen", False):  # dentro Jack.exe: lo stesso programma, in modalita' cornice
+        comando = [str(eseguibile), "--cornice"]
+    else:
+        comando = [str(senza_finestra if senza_finestra.exists() else eseguibile), "-m", "app.cornice"]
     try:
-        subprocess.Popen([str(senza_finestra if senza_finestra.exists() else eseguibile), "-m", "app.cornice"],
-                         cwd=Path(__file__).resolve().parent.parent, stdin=subprocess.DEVNULL,
+        subprocess.Popen(comando, cwd=Path(__file__).resolve().parent.parent, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=subprocess.CREATE_NO_WINDOW)
         time.sleep(0.7)  # il tempo di comparire prima che il mouse si muova
@@ -323,9 +336,10 @@ class Disegni:
         disegna(self.ImageDraw.Draw(im), 3)
         return im.resize((w, h), self.Image.LANCZOS)
 
-    def pillola(self, secondi: float, rosso=False, finito: bool = False):
+    def pillola(self, secondi: float, rosso=False, finito: bool = False, remoto: bool = False):
         pausa = rosso == "pausa"
-        frase = "Cursore tuo: Jack aspetta" if pausa else "Fermato" if rosso else "Jack ha finito" if finito else "Jack sta usando il tuo PC"
+        frase = ("Cursore tuo: Jack aspetta" if pausa else "Fermato" if rosso else "Fatto" if finito
+                 else "Schermo collegato al telefono" if remoto else "Jack sta usando il tuo PC")
         if frase not in self._pillole:
             f = self.carattere(self.px(16) * 3)
             piccolo = self.carattere(self.px(12) * 3)
@@ -735,7 +749,7 @@ def main() -> int:
             pausa = _in_pausa()
             if pausa:
                 azione_t = ora  # aspettare l'utente non e' stare senza far niente
-            if cosa == "pc_guarda_schermo" and _quando(_AZIONE) - vista_azione > 0.6 and scansione is None:
+            if cosa == "guarda" and _quando(_AZIONE) - vista_azione > 0.6 and scansione is None:
                 scansione = adesso
             vista_azione = _quando(_AZIONE)
 
@@ -770,7 +784,8 @@ def main() -> int:
             if (esc or (cliccato and sul_bottone)) and ora - _quando(_AZIONE) > 0.9:
                 _segna(_FERMA)
                 uscita = (adesso, True)
-            elif (finito > azione_t and ora - finito > 1.2) or ora - azione_t > SENZA_AZIONI:
+            elif ((finito > azione_t and ora - finito > 1.2) or ora - azione_t > SENZA_AZIONI
+                  or (cosa == "remoto" and ora - azione_t > 6)):  # il telefono ha smesso di guardare
                 uscita = (adesso, False)
         if cliccato and not (sul_bottone and uscita):
             clic_t, clic_dove = adesso, (punto.x, punto.y)
@@ -799,7 +814,7 @@ def main() -> int:
             for sx, sy, d, strati in altri:
                 for strato, zona, striscia in zip(strati, d.zone, d.bordo(t_, tema)):
                     strato.mostra(sx + zona[0], sy + zona[1], alfa, striscia)
-            immagine = disegni.pillola(t_, tema, concluso)
+            immagine = disegni.pillola(t_, tema, concluso, remoto=_remoto_ora() and cosa == "remoto")
             chiave = immagine.size
             if chiave not in pillole:
                 pillole[chiave] = Strato(*chiave)
@@ -871,7 +886,8 @@ def main() -> int:
                 voci = [(a, 2 if s == 0 else s, e) for a, s, e in voci]
             if concluso:
                 voci = [(a, 1 if s == 0 else s, e) for a, s, e in voci]
-            titolo = "In pausa: tocca a te" if tuo else "Fermato da te" if rosso else "Ho finito" if concluso else "Jack al lavoro"
+            titolo = ("In pausa: tocca a te" if tuo else "Fermato da te" if rosso else "Ho finito" if concluso
+                      else "Dal telefono" if cosa == "remoto" else "Jack al lavoro")
             durata = (uscita[0] - avvio) if uscita else t_
             gira = any(s == 0 or e < 0.4 for _, s, e in voci)
             chiave = ([(a, s, min(e, 0.4)) for a, s, e in voci], int(durata), titolo, int(t_ * 10) if gira and not tuo else 0)

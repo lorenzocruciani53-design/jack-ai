@@ -351,7 +351,7 @@ def _segna_da_configurare(username: str) -> None:
 # --- Informativa privacy e termini di servizio --------------------------------------
 
 VERSIONE_LEGALE = "2026-12-16"
-_DATA_LEGALE = "16 dicembre 2026"  # aggiornate lo stesso giorno: Jack Code sui computer collegati
+_DATA_LEGALE = "16 dicembre 2026"  # Jack Code sui computer collegati, schermo dal telefono e Jack che usa il PC
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio"}
 
 
@@ -903,6 +903,12 @@ def manifest_app(request: Request):
             {"src": f"/static/icons/app/{icona}-{lato}.png", "sizes": f"{lato}x{lato}", "type": "image/png", "purpose": uso}
             for uso in ("any", "maskable") for lato in (192, 512)
         ]
+    # Indirizzi con la versione del file: quando il logo cambia, il telefono vede un'icona nuova e
+    # aggiorna quella dell'app installata (con lo stesso indirizzo teneva la vecchia).
+    for voce in dati.get("icons") or []:
+        file = STATIC / str(voce.get("src", "")).removeprefix("/static/")
+        if file.is_file():
+            voce["src"] = f"{voce['src']}?v={_impronta(file)}"
     return JSONResponse(dati, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
@@ -1594,6 +1600,7 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
         lambda: preferenze.interni(user),
     )
     luoghi = interni.get("_code_luoghi") or {}
+    di_codice = set(interni.get("_code_progetti") or [])
     convs = []
     for c in tutte:
         protetta = c["id"] in protette
@@ -1607,7 +1614,7 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
             "id": p["id"], "name": "" if nascosto else _nome_leggibile(p["name"]),
             "instructions": "" if nascosto else p.get("instructions", ""),
             "pinned": bool(p.get("pinned")), "locked": bool(p.get("locked")), "nascosto": nascosto,
-            "tipo": "codice" if luogo else (p.get("tipo") or "chat"),
+            "tipo": "codice" if (luogo or p["id"] in di_codice) else (p.get("tipo") or "chat"),
         }
         if luogo and not nascosto:
             voce["luogo"] = {"pc": luogo.get("pc"), "cartella": luogo.get("cartella"),
@@ -1846,6 +1853,23 @@ def api_delete_conversation(request: Request, conv_id: str, solo_vuota: bool = F
 
 # --- Progetti ---------------------------------------------------------------
 
+def _segna_codice(user: str, pid: str) -> None:
+    """Ricorda che un progetto e' di Jack Code anche se il database non ha la colonna «tipo»
+    (altrimenti le sue sessioni finirebbero tra le chat normali)."""
+    def aggiorna(dati: dict) -> None:
+        ids = [x for x in (dati.get("_code_progetti") or []) if isinstance(x, str)]
+        if pid not in ids:
+            dati["_code_progetti"] = (ids + [pid])[-500:]
+    preferenze.aggiorna_interni(user, aggiorna)
+
+
+def _e_codice(user: str, p: dict) -> bool:
+    if p.get("tipo") == "codice":
+        return True
+    interni = preferenze.interni(user)
+    return p.get("id") in (interni.get("_code_progetti") or []) or p.get("id") in (interni.get("_code_luoghi") or {})
+
+
 @app.post("/api/projects")
 async def api_create_project(request: Request):
     user = _require_user(request)
@@ -1858,13 +1882,15 @@ async def api_create_project(request: Request):
     tipo = "codice" if body.get("tipo") == "codice" else "chat"
     if tipo == "codice" and not piani.ammette(user, "jack_code"):
         return JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"}, status_code=402)
+    istruzioni = str(body.get("instructions") or "").strip()[:4000]
     try:
-        p = storage.crea_progetto(user, nome[:60], str(body.get("instructions") or "").strip()[:4000], tipo)
-    except Exception:  # noqa: BLE001 - colonna «tipo» non ancora creata nel database
+        p = storage.crea_progetto(user, nome[:60], istruzioni, tipo)
+    except Exception:  # noqa: BLE001 - database senza la colonna «tipo»: si segna a parte che e' di codice
         if tipo == "chat":
             raise
-        return JSONResponse({"error": "Jack Code non è ancora pronto su questo server: va aggiornato il database "
-                                      "(schema.sql)."}, status_code=503)
+        p = storage.crea_progetto(user, nome[:60], istruzioni, "chat")
+    if tipo == "codice":
+        _segna_codice(user, p["id"])
     return {"id": p["id"], "name": p["name"], "tipo": tipo}
 
 
@@ -1910,7 +1936,7 @@ def api_delete_project(request: Request, pid: str, chat: str = "sposta"):
     if p.get("locked") and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
     storage.elimina_progetto(user, pid, elimina_chat=(chat == "elimina"))
-    if p.get("tipo") == "codice":
+    if _e_codice(user, p):
         codice.elimina_progetto(user, pid)  # con Supabase ci pensa gia' la cascata
     return {"ok": True}
 
@@ -2037,6 +2063,7 @@ async def api_code_nuova_sessione(request: Request):
     except Exception:  # noqa: BLE001 - database senza la colonna «tipo»: basta il luogo salvato
         p = storage.crea_progetto(user, nome, "", "chat")
     collegamento_pc.imposta_luogo(user, p["id"], pc, cartella)
+    _segna_codice(user, p["id"])
     return {"id": p["id"], "name": p["name"], "tipo": "codice",
             "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
 
@@ -2185,6 +2212,89 @@ async def api_code_online_scollega(request: Request):
     return _stato_online()
 
 
+# --- Jack Code: lo schermo di un PC dal telefono (come AnyDesk) e l'editor ------------------
+
+def _pc_dell_utente(user: str, pc: str) -> bool:
+    return any(x["id"] == pc for x in collegamento_pc.elenco(user))
+
+
+def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:
+    if esito.get("ok"):
+        return esito
+    errore = str(esito.get("errore") or "Non riuscito.")
+    if "sconosciut" in errore.lower() and vecchio:
+        errore = vecchio
+    return JSONResponse({"error": errore, "fermato": bool(esito.get("fermato"))}, status_code=409 if esito.get("fermato") else 400)
+
+
+_VECCHIO = "Jack su quel PC e' una versione vecchia: riaprilo (o riscarica Jack per Windows) per usare questa funzione."
+
+
+@app.post("/api/code/schermo")
+async def api_code_schermo(request: Request):
+    """Un fotogramma dello schermo di un PC collegato (vuoto se non e' cambiato dal precedente)."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pc = str(body.get("pc") or "")
+    if not _pc_dell_utente(user, pc):
+        return JSONResponse({"error": "Computer non trovato."}, status_code=404)
+    esito = await collegamento_pc.chiedi(user, pc, "schermo_diretta", {
+        "h": str(body.get("h") or "")[:40], "largo": int(body.get("largo") or 1100), "qualita": int(body.get("qualita") or 55),
+    }, attesa=20)
+    return _esito_pc(esito, _VECCHIO)
+
+
+@app.post("/api/code/schermo/comando")
+async def api_code_schermo_comando(request: Request):
+    """Mouse e tastiera di un PC collegato, dal telefono o da un altro computer."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pc = str(body.get("pc") or "")
+    if not _pc_dell_utente(user, pc):
+        return JSONResponse({"error": "Computer non trovato."}, status_code=404)
+    a = {k: body.get(k) for k in ("tipo", "x", "y", "quanto", "testo", "tasto") if body.get(k) is not None}
+    esito = await collegamento_pc.chiedi(user, pc, "schermo_remoto", a, attesa=15)
+    return _esito_pc(esito, _VECCHIO)
+
+
+@app.post("/api/code/editor")
+async def api_code_editor(request: Request):
+    """L'editor di Jack Code (al computer): cartelle, file, salvare e avviare, nella cartella della sessione."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    trovato = _luogo_di(user, body)
+    if isinstance(trovato, JSONResponse):
+        return trovato
+    _, luogo = trovato
+    azione = str(body.get("azione") or "")
+    percorso = str(body.get("percorso") or "")
+    base = {"cartella": luogo["cartella"]}
+    if azione == "voci":
+        a = {**base, "percorso": percorso}
+    elif azione == "apri":
+        azione, a = "grezzo", {**base, "percorso": percorso}
+    elif azione == "salva":
+        contenuto = str(body.get("contenuto") or "")
+        if len(contenuto) > 2_000_000:
+            return JSONResponse({"error": "File troppo grande da salvare da qui."}, status_code=400)
+        azione, a = "scrivi", {**base, "percorso": percorso, "contenuto": contenuto}
+    elif azione in ("comando", "avvia"):
+        comando = str(body.get("comando") or "").strip()
+        if not comando:
+            return JSONResponse({"error": "Comando vuoto."}, status_code=400)
+        a = {**base, "comando": comando[:2000], "secondi": max(5, min(int(body.get("secondi") or 60), 120))}
+    else:
+        return JSONResponse({"error": "Azione non valida."}, status_code=400)
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, a, attesa=140)
+    return _esito_pc(esito, _VECCHIO)
+
+
 @app.websocket("/ws/pc")
 async def ws_pc(ws: WebSocket):
     """Il filo con un PC: il primo messaggio porta il codice, poi arrivano gli esiti."""
@@ -2236,7 +2346,7 @@ def _progetto_codice(request: Request, pid: str) -> tuple[str | None, JSONRespon
         return None, JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"},
                                   status_code=402)
     p = storage.ottieni_progetto(user, pid)
-    if not p or p.get("tipo") != "codice":
+    if not p or not _e_codice(user, p):
         return None, JSONResponse({"error": "progetto non trovato"}, status_code=404)
     if p.get("locked") and not auth.pin_sbloccato(request, user):
         return None, JSONResponse(_ERRORE_PIN, status_code=423)
@@ -2429,6 +2539,7 @@ async def api_chat(
     id_invio: str = Form(""),
     stream: str = Form(""),
     vocale: str = Form(""),
+    app_code: str = Form("", alias="app"),
     file: list[UploadFile] | None = File(None),
 ):
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
@@ -2439,14 +2550,14 @@ async def api_chat(
         files = file if isinstance(file, list) else [file]
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
-                                {"vocale": bool(vocale), "tronca_testo": tronca_testo})
+                                {"vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
     # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
-    ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo}
+    ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code}
     utente = _require_user(request)
     bt = BackgroundTasks()
 
@@ -2523,6 +2634,8 @@ async def api_chat_ferma(request: Request):
         if utente == user and mio and not task.done() and not ctx.get("salvato"):
             task.cancel()
             _salva_interrotta(ctx)
+    # Se stava usando lo schermo di un PC, sul PC la cornice dice «Fermato» e Jack non tocca piu' niente.
+    asyncio.create_task(ai_router.fine_schermo(user, fermato=True))
     return {"ok": True}
 
 
@@ -2580,6 +2693,10 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     message = message.strip()
     if not message and not files:
         return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
+    # Da Jack Code un messaggio senza sessione non deve mai diventare una chat normale.
+    if ctx.get("app") == "code" and not conversation_id and not project_id:
+        return JSONResponse({"error": "Scegli dove lavorare (PC e cartella) e riscrivi: la sessione non era aperta."},
+                            status_code=409)
 
     if conversation_id:
         if not storage.ottieni_conversazione(user, conversation_id):
@@ -2611,7 +2728,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             if luogo:
                 progetto_codice = pr["id"]
                 luogo_pc = {**luogo, "pc_nome": collegamento_pc.nome_di(user, luogo["pc"])}
-            elif pr.get("tipo") == "codice":
+            elif _e_codice(user, pr):
                 progetto_codice = pr["id"]
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio

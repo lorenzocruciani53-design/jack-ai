@@ -88,6 +88,20 @@ body {
   display: flex;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  /* iPhone in orizzontale: lo sfondo arriva ai bordi, i contenuti stanno fuori dal notch */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Schermi doppi e pieghevoli aperti di lato (Surface Duo, Galaxy Fold/Flip in Edge e Chrome):
+   un pezzo per schermo, niente a cavallo della cerniera. Chat: elenco a sinistra, chat a destra.
+   Jack Code con il pannello aperto: chat a sinistra, anteprima/editor a destra. */
+@media (horizontal-viewport-segments: 2) {
+  body { column-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)); }
+  .sidebar:not(.chiusa) { width: env(viewport-segment-width 0 0, 300px) !important; max-width: none !important; position: relative !important; box-shadow: none !important; }
+  body.con-anteprima .sidebar { display: none !important; }
+  body.con-anteprima .pannello-code { position: relative !important; inset: auto !important; width: env(viewport-segment-width 1 0, 50vw) !important; z-index: 4; }
+  .overlay-sidebar { display: none !important; }
 }
 
 .icona { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
@@ -256,9 +270,16 @@ header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding
 header .marchio { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .header-azioni { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 body.chat-vuota .header-azioni { display: none; }
+body.code-sessione.chat-vuota .header-azioni { display: flex; }
 @media (min-width: 761px) {
   .sidebar:not(.chiusa) ~ .area-principale header { display: none; }
   .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 24px; }
+}
+/* Jack Code, dentro una sessione su un PC: la riga in alto resta (dove sei, Editor, pannello). */
+@media (min-width: 761px) {
+  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
+  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale #btn-menu { display: none; }
+  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; }
 }
 .pill-protetta { display: none; }
 body.modo-protetto .pill-protetta {
@@ -637,6 +658,12 @@ body.trascinando .area-principale::after {
   #form-invio #btn-allega, #form-invio #btn-voce, #form-invio #btn-mic { min-width: 36px; }
 }
 @media (pointer: coarse) { #btn-mic-opzioni { width: 26px; height: 40px; } }
+/* Telefoni stretti (iPhone SE, Galaxy Fold chiuso): la casella su una riga sua, i pulsanti sotto. */
+@media (max-width: 380px) {
+  #form-invio { flex-wrap: wrap; row-gap: 2px; padding: 6px 8px; }
+  #input-messaggio { order: -1; flex: 1 1 100%; padding: 8px 8px 4px; }
+  #form-invio #btn-voce { margin-left: auto; }
+}
 
 /* File allegati sopra la casella */
 .allegato-griglia { display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale)); max-height: 30dvh; overflow-y: auto; margin: 0 auto 8px; }
@@ -1740,6 +1767,11 @@ body.app-code .code-testa { display: flex; flex-direction: column; align-items: 
 
 @media (max-width: 760px) { .code-luogo { margin-top: 8px; } }
 @media (max-width: 560px) { body.code-sessione header .marchio { display: none; } }
+/* La colonna della chat stretta (editor o anteprima larghi accanto): via le scritte, restano i pulsanti. */
+body.colonna-stretta.code-sessione header .marchio { display: none; }
+body.colonna-stretta .btn-editor-code { width: 34px; padding: 0; justify-content: center; }
+body.colonna-stretta .btn-editor-code span { display: none; }
+body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .code-pill .code-pill-sep ~ * { display: none; }
 
 .code-pill {
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(360px, 52vw); margin-left: 6px; padding: 5px 11px;
@@ -1919,3 +1951,166 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
   .pd-n { width: 32px; }
 }
 html[data-animazioni="off"] .pannello-pc .pp-vuoto, html[data-animazioni="off"] .pp-diff { animation: none; }
+
+/* Jack Code: editor accanto alla chat (solo al computer) */
+.btn-editor-code {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 10px; margin-right: 2px;
+  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card); color: var(--testo);
+  font: inherit; font-size: 0.86em; font-weight: 600; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn-editor-code[hidden] { display: none; }
+.btn-editor-code .icona { width: 15px; height: 15px; color: var(--muto); }
+.btn-editor-code:hover { background: var(--bg-tenue); }
+.btn-editor-code.attiva { border-color: color-mix(in srgb, var(--accento) 45%, transparent); background: color-mix(in srgb, var(--accento) 10%, var(--bg-card)); color: var(--accento); }
+.btn-editor-code.attiva .icona { color: var(--accento); }
+@media (min-width: 761px) { .pannello-pc { position: relative; } }
+.pannello-pc.largo { --pc-largo: clamp(520px, 56vw, 1400px); }
+.pp-schede button[data-vista="codice"] { display: inline-flex; }
+.pannello-pc.largo .pp-schede { width: 300px; }
+.pp-maniglia { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; z-index: 6; cursor: col-resize; touch-action: none; }
+.pp-maniglia::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s; }
+.pp-maniglia:hover::after, body.pp-trascino .pp-maniglia::after { background: var(--accento); }
+body.pp-trascino { cursor: col-resize; user-select: none; }
+body.pp-trascino iframe { pointer-events: none; }
+.pp-codice { flex-direction: row; }
+.ec-albero { flex: none; width: 220px; overflow: auto; padding: 6px 6px 14px; border-right: 1px solid var(--bordo); background: var(--bg-lato); font-size: 0.86em; }
+.ec-albero.in-caricamento { opacity: 0.6; }
+.ec-albero-testa { display: flex; align-items: center; gap: 4px; padding: 2px 2px 6px 8px; color: var(--muto); font-size: 0.82em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.ec-albero-testa span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ec-albero-testa .icona-azione { width: 26px; height: 26px; }
+.ec-albero-testa .icona-azione .icona { width: 14px; height: 14px; }
+.ec-voce {
+  display: flex; align-items: center; gap: 5px; width: 100%; min-height: 27px; padding: 3px 8px; border: none; border-radius: 6px;
+  background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer;
+}
+.ec-voce:hover { background: var(--bg-sopra); }
+.ec-voce.attivo { background: color-mix(in srgb, var(--accento) 13%, transparent); }
+.ec-voce.ignorata { opacity: 0.55; }
+.ec-voce .icona { flex: none; width: 14px; height: 14px; color: var(--muto); }
+.ec-voce.sporco .ec-nome::after { content: " •"; color: var(--accento); }
+.ec-freccia { flex: none; display: inline-flex; width: 12px; }
+.ec-freccia .icona { width: 11px; height: 11px; transition: transform 0.15s; }
+.ec-freccia.aperta .icona { transform: rotate(90deg); }
+.ec-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ec-nota { padding: 10px; color: var(--muto); font-size: 0.92em; line-height: 1.45; }
+.ec-lavoro { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ec-barra { flex: none; display: flex; align-items: stretch; gap: 6px; min-height: 38px; padding-right: 8px; border-bottom: 1px solid var(--bordo); background: var(--bg-lato); }
+.ec-schede { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+.ec-schede::-webkit-scrollbar { display: none; }
+.ec-scheda {
+  flex: none; display: flex; align-items: center; gap: 4px; max-width: 220px; padding: 0 6px 0 12px; border-right: 1px solid var(--bordo);
+  color: var(--muto); font-size: 0.84em; cursor: pointer; user-select: none;
+}
+.ec-scheda:hover { color: var(--testo); }
+.ec-scheda.attiva { background: var(--bg); color: var(--testo); box-shadow: inset 0 2px 0 var(--accento); }
+.ec-scheda-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ec-scheda-x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: none; border-radius: 5px; background: none; color: inherit; cursor: pointer; opacity: 0; }
+.ec-scheda-x .icona { width: 12px; height: 12px; }
+.ec-scheda:hover .ec-scheda-x, .ec-scheda.attiva .ec-scheda-x { opacity: 0.8; }
+.ec-scheda-x:hover { background: var(--bg-sopra); opacity: 1; }
+.ec-scheda.sporca .ec-scheda-x { opacity: 1; }
+.ec-scheda.sporca .ec-scheda-x .icona { display: none; }
+.ec-scheda.sporca .ec-scheda-x::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--testo); opacity: 0.7; }
+.ec-scheda.sporca .ec-scheda-x:hover .icona { display: block; }
+.ec-scheda.sporca .ec-scheda-x:hover::before { display: none; }
+.ec-esegui {
+  flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: none;
+  border-radius: 8px; background: #16a34a; color: #fff; font: inherit; font-size: 0.82em; font-weight: 650; cursor: pointer;
+}
+.ec-esegui[hidden], .ec-finestra[hidden] { display: none; }
+.ec-esegui .icona { width: 11px; height: 11px; fill: currentColor; }
+.ec-esegui:hover { filter: brightness(1.08); }
+.ec-esegui.in-corso { opacity: 0.75; }
+.ec-finestra { align-self: center; width: 30px !important; height: 30px !important; }
+.ec-corpo { position: relative; flex: 1; min-height: 0; display: flex; }
+.ec-corpo .ed { flex: 1; }
+.ec-terminale { flex: none; height: 32%; min-height: 120px; max-height: 360px; display: flex; flex-direction: column; border-top: 1px solid var(--bordo); background: var(--bg-lato); }
+.ec-terminale[hidden] { display: none; }
+.ec-term-testa { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 12px; color: var(--muto); font-size: 0.76em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.ec-term-testa > .icona { width: 13px; height: 13px; }
+.ec-term-testa .icona-azione { width: 26px; height: 26px; }
+.ec-term-testa .icona-azione .icona { width: 13px; height: 13px; }
+.ec-uscita { flex: 1; min-height: 0; overflow: auto; padding: 2px 12px 4px; font-family: var(--font-codice); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ec-out.ingresso { margin-top: 6px; color: var(--accento); font-weight: 600; }
+.ec-out.info { color: var(--muto); }
+.ec-out.errore { color: #e5484d; }
+.ec-riga { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--bordo); font-family: var(--font-codice); font-size: 12.5px; }
+.ec-riga span { color: var(--accento); font-weight: 700; }
+.ec-riga input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: var(--testo); font: inherit; }
+.ec-stato { flex: none; display: flex; align-items: center; gap: 14px; min-height: 26px; padding: 0 10px 0 4px; border-top: 1px solid var(--bordo); color: var(--muto); font-size: 0.76em; }
+.ec-btn-term { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: none; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ec-btn-term:hover, .ec-btn-term.attiva { background: var(--bg-tenue); color: var(--testo); }
+.ec-btn-term .icona { width: 12px; height: 12px; }
+.ec-salvato.da-salvare { color: var(--accento); font-weight: 600; }
+@media (max-width: 1100px) { .ec-albero { width: 180px; } }
+@media (max-width: 760px) {
+  .btn-editor-code, .pp-schede button[data-vista="codice"], .pp-maniglia { display: none !important; }
+}
+
+/* Jack Code: lo schermo di un PC, dal telefono o da un altro computer */
+.schermo-remoto {
+  position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: #0d0d0f; color: #f2f2f3;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  animation: code-entra 0.18s ease-out; transition: opacity 0.16s;
+}
+.schermo-remoto.esce { opacity: 0; }
+body.con-schermo { overflow: hidden; }
+.sr-testa { flex: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.sr-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: none; border-radius: 10px;
+  background: none; color: inherit; cursor: pointer;
+}
+.sr-btn[hidden] { display: none; }
+.sr-btn:hover, .sr-btn.attiva { background: rgba(255, 255, 255, 0.1); }
+.sr-btn .icona { width: 19px; height: 19px; }
+.sr-titolo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 0.93em; }
+.sr-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.sr-stato { flex: none; color: rgba(255, 255, 255, 0.55); font-size: 0.86em; }
+.sr-modo { flex: none; display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); }
+.sr-modo button { padding: 6px 13px; border: none; border-radius: 8px; background: none; color: rgba(255, 255, 255, 0.7); font: inherit; font-size: 0.86em; cursor: pointer; }
+.sr-modo button.selezionato { background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 650; }
+.schermo-remoto.in-uso .sr-modo button.selezionato { background: var(--accento); }
+.sr-corpo { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sr-img {
+  display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; transform-origin: 0 0; user-select: none;
+  -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; image-rendering: auto;
+}
+.sr-img[hidden] { display: none; }
+.schermo-remoto.in-uso .sr-img { cursor: default; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accento) 70%, transparent); }
+.sr-attesa {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px;
+  background: rgba(13, 13, 15, 0.72); text-align: center; font-size: 0.93em; line-height: 1.5;
+}
+.sr-attesa[hidden] { display: none; }
+.sr-testo { max-width: 360px; color: rgba(255, 255, 255, 0.85); }
+.sr-giro { width: 26px; height: 26px; border: 2.5px solid rgba(255, 255, 255, 0.2); border-top-color: #fff; border-radius: 50%; animation: sr-gira 0.8s linear infinite; }
+@keyframes sr-gira { to { transform: rotate(360deg); } }
+.sr-tocco {
+  position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid #fff; border-radius: 50%; pointer-events: none;
+  animation: sr-tocco 0.45s ease-out forwards;
+}
+.sr-tocco.destro { border-color: #f59e0b; }
+@keyframes sr-tocco { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+.sr-tastiera { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); background: #151518; }
+.sr-tastiera[hidden] { display: none; }
+.sr-scrivi { display: flex; gap: 8px; }
+.sr-scrivi input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06); color: #fff; font: inherit; font-size: 16px; outline: none;
+}
+.sr-scrivi input:focus { border-color: var(--accento); }
+.sr-invia { flex: none; height: 40px; padding: 0 16px; border: none; border-radius: 10px; background: var(--accento); color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+.sr-tasti { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.sr-tasti::-webkit-scrollbar { display: none; }
+.sr-tasti button {
+  flex: none; min-width: 44px; height: 38px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07); color: #fff; font: inherit; font-size: 0.86em; cursor: pointer;
+}
+.sr-tasti button:active { background: rgba(255, 255, 255, 0.18); }
+@media (max-width: 520px) {
+  .sr-testa { gap: 6px; padding: 6px; }
+  .sr-stato { display: none; }
+  .sr-modo button { padding: 6px 10px; }
+}
+.cs-nota { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: var(--bg-tenue); color: var(--muto); font-size: 0.84em; line-height: 1.45; }
+html[data-animazioni="off"] .schermo-remoto { animation: none; }

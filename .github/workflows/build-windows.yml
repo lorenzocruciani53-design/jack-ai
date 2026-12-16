@@ -9,6 +9,10 @@ on:
       - "desktop/**"
       - "app/agente_pc.py"
       - "app/pc_strumenti.py"
+      - "app/pc_schermo.py"
+      - "app/cornice.py"
+      - "app/mano.py"
+      - "app/elementi.py"
       - "static/icons/jack.ico"
       - ".github/workflows/build-windows.yml"
   workflow_dispatch: {}
@@ -26,8 +30,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Installa pywebview, websockets e PyInstaller
-        run: python -m pip install --quiet pywebview websockets pyinstaller
+      - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, comtypes), icona vicino all'orologio (pystray) e PyInstaller
+        run: python -m pip install --quiet pywebview websockets mss pillow pyautogui comtypes pystray pyinstaller
 
       - name: Compila Jack.exe
         working-directory: desktop
@@ -35,6 +39,8 @@ jobs:
           python -m PyInstaller --noconfirm --onefile --windowed --name Jack
           --icon ../static/icons/jack.ico --add-data "../static/icons/jack.ico;."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti
+          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi
+          --hidden-import pystray._win32 --hidden-import comtypes.client --hidden-import pygetwindow
           --collect-submodules websockets
           --distpath ../dist jack_windows.py
 

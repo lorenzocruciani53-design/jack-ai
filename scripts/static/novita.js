@@ -14,6 +14,14 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "editor-code", dove: "#btn-editor-code", solo: () => !!document.getElementById("btn-editor-code")?.offsetParent,
+      titolo: "L'editor, accanto alla chat", testo: "Al computer, dentro una sessione, «Editor» apre i file della cartella come in Visual Studio Code: schede, colori del codice e terminale. «Esegui» avvia il programma, Ctrl+S salva. Se chiedi «creami un programma e mostramelo», Jack lo apre da solo." },
+    { id: "jack-usa-il-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Jack usa il PC come te", testo: "Chiedigli anche cose da fare sullo schermo («apri Excel e…»): ti chiede il permesso, poi guarda, clicca e scrive. Sul PC una cornice colorata mostra i passaggi in alto a destra e lo fermi quando vuoi (Ferma Jack, Esc o lo Stop qui). Lo schermo del PC lo vedi e lo usi anche tu dal telefono: «I tuoi PC» › Schermo." },
+    { id: "pc-collegato-da-solo", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
+      titolo: "Il PC si collega da solo", testo: "Installa Jack per Windows ed entra col tuo account: il computer si collega da solo (PC1, PC2… e lo rinomini quando vuoi) e resta pronto anche con Jack chiuso, con la sua icona vicino all'orologio. Dal telefono, in Code, Jack ci scrive i file." },
+    { id: "ogni-schermo", dove: "#form-invio",
+      titolo: "Fatto per ogni schermo", testo: "Jack si adatta ai telefoni piccoli e grandi, agli iPhone col notch, ai pieghevoli e agli schermi doppi come il Surface Duo: niente pezzi tagliati o fuori posto." },
     { id: "jack-code-app", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
       titolo: "Jack Code è un'app a parte", testo: "Qui passi da Chat a Code. In Code scegli il PC e la cartella: Jack lavora sui file veri, anche dal telefono e su più PC, e accanto vedi l'anteprima dei siti che costruisce e le modifiche riga per riga." },
     { id: "menu-bloccati-sopra", dove: "#elenco-conversazioni", apri: apriMenu, chiudi: chiudiMenu,

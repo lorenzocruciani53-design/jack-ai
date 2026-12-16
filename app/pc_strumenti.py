@@ -12,7 +12,8 @@ Regole, controllate qui (sul PC) e non solo dal server:
 - prima di riscrivere o eliminare un file se ne fa una copia (si puo' sempre tornare indietro);
   eliminare vuol dire spostare tra le copie, mai cancellare per sempre.
 
-Solo libreria standard: questo file finisce anche dentro Jack.exe.
+Solo libreria standard: questo file finisce anche dentro Jack.exe. Lo schermo, il mouse e la
+tastiera (azioni «schermo_*») stanno in app/pc_schermo.py, che usa mss, Pillow e pyautogui.
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "2"  # 2: anteprima delle pagine (grezzo) e modifiche della sessione
+VERSIONE = "3"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -254,6 +255,23 @@ def elenca(radice: Path, percorso: str = "") -> str:
         except OSError:
             continue
     return f"{_relativo(radice, p)}/\n" + ("\n".join(righe) or "(vuota)")
+
+
+def voci(radice: Path, percorso: str = "") -> list[dict]:
+    """Il contenuto di una cartella per l'editor: prima le cartelle, poi i file."""
+    p = risolvi(radice, percorso)
+    if not p.is_dir():
+        raise ErrorePC(f"{_relativo(radice, p)} e' un file, non una cartella.")
+    out = []
+    for f in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:1000]:
+        try:
+            cartella = f.is_dir()
+            out.append({"nome": f.name, "percorso": _relativo(radice, f), "cartella": cartella,
+                        "dim": 0 if cartella else f.stat().st_size, "segreto": _segreto(f.name),
+                        "ignorata": cartella and f.name in IGNORATE})
+        except OSError:
+            continue
+    return out
 
 
 def _testo_di(p: Path) -> tuple[str, bool]:
@@ -613,6 +631,23 @@ def comando(radice: Path, testo: str, secondi: int = 60) -> str:
     return f"Codice di uscita {r.returncode} ({time.time() - inizio:.1f} s).\n{tutto.strip() or '(nessuna uscita)'}"
 
 
+def avvia(radice: Path, testo: str) -> str:
+    """Avvia un programma in una finestra sua (giochi, finestre, server): non si aspetta che finisca.
+    L'uscita la vede l'utente in quella finestra (o dal telefono, in «Schermo»)."""
+    testo = (testo or "").strip()
+    if not testo:
+        raise ErrorePC("Comando vuoto.")
+    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    if os.name == "nt":
+        # Una finestra del terminale che resta aperta alla fine, per leggere errori e risultati.
+        subprocess.Popen(f'cmd /k "{testo}"', cwd=str(radice), env=ambiente,
+                         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0x10))
+    else:
+        subprocess.Popen(testo, shell=True, cwd=str(radice), env=ambiente, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return f"Avviato in una finestra a parte: {testo}"
+
+
 # ------------------------------------------------------------------ smistamento
 
 def esegui(azione: str, a: dict) -> dict:
@@ -622,6 +657,9 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **info()}
         if azione == "cartelle":
             return {"ok": True, **cartelle(str(a.get("percorso") or ""))}
+        if azione.startswith("schermo_"):
+            from . import pc_schermo  # mss, Pillow e pyautogui servono solo qui
+            return pc_schermo.esegui(azione, a)
         radice = radice_valida(str(a.get("cartella") or ""))
         if azione == "schema":
             return {"ok": True, "testo": schema(radice)}
@@ -652,6 +690,10 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **riporta(radice, str(a.get("percorso") or ""), float(a.get("da") or 0))}
         if azione == "comando":
             return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60))}
+        if azione == "avvia":
+            return {"ok": True, "testo": avvia(radice, str(a.get("comando") or ""))}
+        if azione == "voci":
+            return {"ok": True, "voci": voci(radice, str(a.get("percorso") or ""))}
         return {"ok": False, "errore": "Azione sconosciuta."}
     except ErrorePC as exc:
         return {"ok": False, "errore": str(exc)}

@@ -7,6 +7,7 @@ Richiede Pillow.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 from pathlib import Path
@@ -34,6 +35,15 @@ def icone() -> list[str]:
     return sorted(f.name[:-8] for f in ICONE.glob("*-512.png"))
 
 
+def versione_icone() -> str:
+    """Cambia quando cambia un disegno: il nome dell'icona nel launcher diventa nuovo e Android la
+    ridisegna (con lo stesso nome alcuni telefoni tenevano in memoria il logo vecchio)."""
+    impronta = hashlib.sha256()
+    for f in sorted(ICONE.glob("*-512.png")):
+        impronta.update(f.read_bytes())
+    return impronta.hexdigest()[:8]
+
+
 def scrivi_mipmap(ids: list[str]) -> None:
     res = ANDROID / "res"
     # Via le icone adattive di Capacitor: altrimenti Android userebbe quelle invece delle nostre.
@@ -51,7 +61,7 @@ def scrivi_mipmap(ids: list[str]) -> None:
                 img.save(cartella / "ic_launcher_round.png", optimize=True)
 
 
-def patch_manifest(ids: list[str]) -> None:
+def patch_manifest(ids: list[str], versione: str) -> None:
     manifest = ANDROID / "AndroidManifest.xml"
     testo = manifest.read_text(encoding="utf-8")
     # L'attivita' principale non compare piu' da sola nel launcher: ci pensano gli alias.
@@ -59,7 +69,7 @@ def patch_manifest(ids: list[str]) -> None:
     alias = "".join(
         f'''
         <activity-alias
-            android:name="{PACCHETTO}.Icona_{id_}"
+            android:name="{PACCHETTO}.Icona_{id_}_{versione}"
             android:targetActivity=".MainActivity"
             android:icon="@mipmap/ic_jack_{id_}"
             android:roundIcon="@mipmap/ic_jack_{id_}"
@@ -82,10 +92,13 @@ def patch_manifest(ids: list[str]) -> None:
     manifest.write_text(testo, encoding="utf-8")
 
 
-def aggiungi_plugin() -> None:
+def aggiungi_plugin(versione: str) -> None:
     java = ANDROID / "java" / Path(*PACCHETTO.split("."))
     java.mkdir(parents=True, exist_ok=True)
-    shutil.copy(MOBILE / "android-extra" / "IconaAppPlugin.java", java / "IconaAppPlugin.java")
+    plugin = (MOBILE / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
+    plugin = plugin.replace('".Icona_" + id)', f'".Icona_" + id + "_{versione}")')
+    assert f"_{versione}" in plugin, "IconaAppPlugin: nome degli alias non trovato"
+    (java / "IconaAppPlugin.java").write_text(plugin, encoding="utf-8")
     (java / "MainActivity.java").write_text(
         f"""package {PACCHETTO};
 
@@ -106,9 +119,10 @@ public class MainActivity extends BridgeActivity {{
 
 def main() -> None:
     ids = icone()
+    versione = versione_icone()
     scrivi_mipmap(ids)
-    patch_manifest(ids)
-    aggiungi_plugin()
+    patch_manifest(ids, versione)
+    aggiungi_plugin(versione)
     print(f"Android pronto: {len(ids)} icone")
 
 

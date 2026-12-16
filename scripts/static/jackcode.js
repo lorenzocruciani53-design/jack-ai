@@ -36,6 +36,11 @@
     ricarica: svg('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>'),
     fuori: svg('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'),
     annulla: svg('<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>'),
+    tastiera: svg('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
+    schermo: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><polygon points="10.5 7.5 14.5 10 10.5 12.5"/>'),
+    mouse: svg('<rect x="6" y="3" width="12" height="18" rx="6"/><line x1="12" y1="7" x2="12" y2="11"/>'),
+    play: svg('<polygon points="7 4 19 12 7 20 7 4"/>'),
+    lucchetto: svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
     file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/>'),
   };
 
@@ -69,11 +74,32 @@
     const ok = !!a?.jack_code;
     localStorage.setItem("jack_code_ok", ok ? "1" : "0");
     cambia.hidden = !ok && !APP_CODE;
+    collegaDaSolo();
   }
   window.addEventListener("jack-account", (e) => {
     aggiornaAccount(e.detail);
     if (APP_CODE && account?.jack_code) caricaPc();
   });
+
+  // Dentro Jack.exe: questo computer si collega da solo all'account con cui sei entrato (e si
+  // ricollega se cambi account). Se l'hai scollegato tu, resta scollegato finche' non lo chiedi.
+  const ponte = () => (window.pywebview && window.pywebview.api && window.pywebview.api.collega_pc ? window.pywebview.api : null);
+  let collegamentoTentato = false;
+  async function collegaDaSolo() {
+    const p = ponte();
+    if (!p || collegamentoTentato || !account?.jack_code || !account?.username) return;
+    collegamentoTentato = true;
+    let st = {};
+    try { st = (await p.stato_pc()) || {}; } catch { return; }
+    if (st.rifiutato) return;
+    if (st.configurato && (!st.utente || st.utente === account.username)) return;
+    const r = await api("/api/code/pc/codice", { method: "POST" });
+    if (!r.ok) return;
+    const { codice } = await r.json();
+    try { await p.collega_pc(location.origin, codice); } catch { return; }
+    window.dispatchEvent(new CustomEvent("jack-pc-collegato"));
+  }
+  window.addEventListener("pywebviewready", () => collegaDaSolo());
   btnSidebar?.addEventListener("click", () => { location.href = "/code"; });
 
   if (!APP_CODE) {
@@ -125,7 +151,6 @@
   pill.hidden = true;
   ($("pill-protetta") || marchioTesta)?.after(pill);
 
-  const ponte = () => (window.pywebview && window.pywebview.api && window.pywebview.api.collega_pc ? window.pywebview.api : null);
   const salvaScelte = () => {
     localStorage.setItem("jack_code_pc", pcScelto);
     localStorage.setItem("jack_code_cartelle", JSON.stringify(cartelle));
@@ -392,6 +417,13 @@
         const riga = el("div", "code-riga-pc");
         riga.innerHTML = `<span class="code-punto${p.acceso ? " acceso" : ""}"></span><span class="code-rp-nome">${esc(p.nome)}</span>
           <span class="code-rp-stato">${p.questo ? "sempre pronto" : p.acceso ? "collegato" : "spento"}${p.sistema ? " · " + esc(p.sistema) : ""}</span>`;
+        if (!p.questo && p.acceso) {
+          const vedi = el("button", "icona-azione", IC.schermo);
+          vedi.type = "button";
+          vedi.dataset.tip = "Vedi e usa lo schermo";
+          vedi.addEventListener("click", () => { f.chiudi(); apriSchermo(p); });
+          riga.appendChild(vedi);
+        }
         if (!p.questo) {
           const rin = el("button", "icona-azione", IC.matita);
           rin.type = "button";
@@ -409,9 +441,15 @@
           });
           riga.append(rin, via);
         }
+        riga.dataset.pc = p.id;
         elencoPc.appendChild(riga);
       }
       elencoPc.hidden = !pcs.length;
+      // Dentro Jack.exe: quale e' questo computer (lo si rinomina da qui, come dal telefono).
+      ponte()?.stato_pc().then((st) => {
+        const riga = st?.pc_id && elencoPc.querySelector(`[data-pc="${CSS.escape(st.pc_id)}"] .code-rp-stato`);
+        if (riga) riga.insertAdjacentText("afterbegin", "questo computer · ");
+      }).catch(() => {});
     }
     function rinomina(riga, p) {
       const campo = el("input", "code-rp-campo");
@@ -563,8 +601,11 @@
   new MutationObserver(() => { if (home && messaggi.querySelector(".riga")) esciHome(); }).observe(messaggi, { childList: true });
 
   // Il primo messaggio crea la sessione (sul PC scelto o nel browser) e la apre come una chat.
+  // Vale anche fuori dalla schermata iniziale se non c'e' una sessione aperta: da Code non deve
+  // mai partire una chat normale.
   form.addEventListener("submit", async (e) => {
-    if (!home) return;
+    if (!home && conversazioneAttivaId) return;
+    if (!home) entraHome();
     e.preventDefault();
     e.stopImmediatePropagation();
     const testo = input.value.trim();
@@ -614,6 +655,7 @@
     mostraMenu(r.left, r.bottom + 6, [
       { icona: IC.copia, testo: "Copia il percorso", azione: () => navigator.clipboard?.writeText(l.cartella).then(() => avviso("Percorso copiato.")) },
       { icona: IC.piu, testo: "Nuova sessione qui", azione: () => nuovaInCartella({ luogo: l }) },
+      { icona: IC.schermo, testo: `Schermo di ${pcs.find((x) => x.id === l.pc)?.nome || l.pc_nome || "PC"}`, azione: () => apriSchermo(pcs.find((x) => x.id === l.pc) || { id: l.pc, nome: l.pc_nome || "PC" }) },
       { icona: IC.pc, testo: "I tuoi PC", azione: apriCollega },
     ]);
   });
@@ -639,6 +681,7 @@
       <div class="segmenti pp-schede" role="tablist">
         <button type="button" data-vista="anteprima" class="selezionato">Anteprima</button>
         <button type="button" data-vista="modifiche">Modifiche<span class="pp-conta" hidden></span></button>
+        <button type="button" data-vista="codice">Codice</button>
       </div>
       <span class="pp-spazio"></span>
       <button type="button" class="icona-azione pp-ricarica" data-tip="Ricarica">${IC.ricarica}</button>
@@ -655,7 +698,35 @@
     <div class="pp-vista pp-modifiche" hidden>
       <div class="pp-elenco"></div>
       <div class="pp-diff" hidden></div>
-    </div>`;
+    </div>
+    <div class="pp-vista pp-codice" hidden>
+      <nav class="ec-albero" aria-label="File della cartella"></nav>
+      <div class="ec-lavoro">
+        <div class="ec-barra">
+          <div class="ec-schede" role="tablist"></div>
+          <button type="button" class="ec-esegui" hidden data-tip="Esegui (Ctrl+Invio)">${IC.play}<span>Esegui</span></button>
+          <button type="button" class="icona-azione ec-finestra" hidden data-tip="Avvia in una finestra sul PC">${IC.fuori}</button>
+        </div>
+        <div class="ec-corpo fl-colori">
+          <div class="ed" hidden>
+            <div class="ed-righe"><pre></pre></div>
+            <div class="ed-area"><pre class="ed-colori" aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Codice"></textarea></div>
+          </div>
+          <div class="pp-vuoto ec-vuoto"><div class="pp-vuoto-icona">${IC.codice}</div><div class="pp-vuoto-titolo">Apri un file</div>
+            <div class="pp-vuoto-testo">Scegli un file a sinistra, oppure chiedi a Jack «creami un programma e mostramelo».</div></div>
+        </div>
+        <div class="ec-terminale">
+          <div class="ec-term-testa">${IC.terminale}<span>Terminale</span><span class="pp-spazio"></span>
+            <button type="button" class="icona-azione ec-pulisci" data-tip="Pulisci">${IC.annulla}</button>
+            <button type="button" class="icona-azione ec-riduci" data-tip="Nascondi">${IC.giu}</button></div>
+          <div class="ec-uscita" aria-live="polite"></div>
+          <form class="ec-riga"><span>›</span><input type="text" placeholder="Comando nella cartella (es. python app.py)" autocomplete="off" spellcheck="false"></form>
+        </div>
+        <div class="ec-stato"><button type="button" class="ec-btn-term">${IC.terminale}<span>Terminale</span></button>
+          <span class="pp-spazio"></span><span class="ec-pos"></span><span class="ec-lingua"></span><span class="ec-salvato"></span></div>
+      </div>
+    </div>
+    <div class="pp-maniglia" aria-hidden="true"></div>`;
   document.body.appendChild(pannello);
   const btnPannello = el("button", "icona-azione", IC.lato);
   btnPannello.id = "btn-pannello-pc";
@@ -663,6 +734,13 @@
   btnPannello.title = "Anteprima e modifiche";
   btnPannello.hidden = true;
   document.querySelector("header .header-azioni")?.prepend(btnPannello);
+  // L'editor (solo al computer): stessa riga della scritta «Jack Code», in alto a destra.
+  const btnEditor = el("button", "btn-editor-code", `${IC.codice}<span>Editor</span>`);
+  btnEditor.id = "btn-editor-code";
+  btnEditor.type = "button";
+  btnEditor.hidden = true;
+  btnEditor.dataset.tip = "Codice, file e terminale della cartella";
+  document.querySelector("header .header-azioni")?.prepend(btnEditor);
 
   const cornice = pannello.querySelector("iframe");
   const vuoto = pannello.querySelector(".pp-vuoto");
@@ -685,9 +763,16 @@
     btnPannello.classList.toggle("attiva", si);
     btnPannello.classList.remove("novita-file");
     if (ricorda && !mobile()) localStorage.setItem("jack_code_pannello", si ? "1" : "0");
-    if (si) carica();
+    if (si && vista === "codice" && mobile()) { mostraVista("anteprima"); return; }
+    btnEditor.classList.toggle("attiva", si && vista === "codice");
+    if (si) { misuraPannello(); carica(); }
   }
-  const carica = () => (vista === "anteprima" ? caricaAnteprima() : caricaModifiche());
+  const carica = () => (vista === "anteprima" ? caricaAnteprima() : vista === "modifiche" ? caricaModifiche() : caricaEditor());
+  btnEditor.addEventListener("click", () => {
+    if (aperto() && vista === "codice") { mostraPannello(false); return; }
+    mostraVista("codice");
+    if (!aperto()) mostraPannello(true);
+  });
   btnPannello.addEventListener("click", () => mostraPannello(!aperto()));
   pannello.querySelector(".pp-chiudi").addEventListener("click", () => mostraPannello(false));
   pannello.querySelector(".pp-schede").addEventListener("click", (e) => {
@@ -695,16 +780,63 @@
     if (b) mostraVista(b.dataset.vista);
   });
   function mostraVista(v) {
+    if (v === "codice" && mobile()) v = "anteprima";  // l'editor c'e' solo al computer
     vista = v;
     pannello.querySelectorAll(".pp-schede button").forEach((b) => b.classList.toggle("selezionato", b.dataset.vista === v));
     pannello.querySelector(".pp-anteprima").hidden = v !== "anteprima";
     pannello.querySelector(".pp-modifiche").hidden = v !== "modifiche";
+    pannello.querySelector(".pp-codice").hidden = v !== "codice";
     pannello.querySelector(".pp-fuori").hidden = v !== "anteprima";
+    pannello.classList.toggle("largo", v === "codice");
+    btnEditor.classList.toggle("attiva", aperto() && v === "codice");
+    misuraPannello();
     if (aperto()) carica();
   }
   pannello.querySelector(".pp-ricarica").addEventListener("click", () => {
-    if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else caricaModifiche();
+    if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else if (vista === "modifiche") caricaModifiche(); else caricaEditor(true);
   });
+
+  // Larghezza del pannello: si trascina il bordo sinistro (una per l'editor, una per il resto).
+  const maniglia = pannello.querySelector(".pp-maniglia");
+  const chiaveLargo = () => "jack_code_largo_" + (pannello.classList.contains("largo") ? "editor" : "pannello");
+  const lato = () => document.querySelector(".sidebar:not(.chiusa)")?.getBoundingClientRect().right || 0;
+  function limitaLargo(w) {
+    return Math.round(Math.max(340, Math.min(w, window.innerWidth - lato() - 320)));
+  }
+  function misuraPannello() {
+    if (mobile()) { pannello.style.removeProperty("--pc-largo"); return; }
+    const w = Number(localStorage.getItem(chiaveLargo()))
+      || (pannello.classList.contains("largo") ? Math.min(window.innerWidth * 0.56, window.innerWidth - lato() - 460) : 0);
+    if (w) pannello.style.setProperty("--pc-largo", limitaLargo(w) + "px");
+    else pannello.style.removeProperty("--pc-largo");
+  }
+  maniglia.addEventListener("pointerdown", (e) => {
+    if (mobile() || e.button !== 0) return;
+    e.preventDefault();
+    maniglia.setPointerCapture(e.pointerId);
+    document.body.classList.add("pp-trascino");
+    const muovi = (ev) => pannello.style.setProperty("--pc-largo", limitaLargo(window.innerWidth - ev.clientX) + "px");
+    const fine = () => {
+      maniglia.removeEventListener("pointermove", muovi);
+      document.body.classList.remove("pp-trascino");
+      localStorage.setItem(chiaveLargo(), String(pannello.getBoundingClientRect().width | 0));
+    };
+    maniglia.addEventListener("pointermove", muovi);
+    maniglia.addEventListener("pointerup", fine, { once: true });
+    maniglia.addEventListener("pointercancel", fine, { once: true });
+  });
+  // Quanto e' larga la colonna della chat: stretta = via le scritte nella riga in alto.
+  const colonna = document.querySelector(".area-principale");
+  if (colonna && window.ResizeObserver) {
+    new ResizeObserver(([v]) => {
+      const w = v.contentRect.width;
+      document.body.classList.toggle("colonna-stretta", w < 560);
+      document.body.classList.toggle("colonna-strettissima", w < 420);
+    }).observe(colonna);
+  }
+  maniglia.addEventListener("dblclick", () => { localStorage.removeItem(chiaveLargo()); misuraPannello(); });
+  window.addEventListener("resize", () => { if (aperto()) misuraPannello(); }, { passive: true });
+  window.matchMedia("(max-width: 760px)").addEventListener("change", () => { if (vista === "codice" && mobile()) mostraVista("anteprima"); });
   pannello.querySelector(".pp-fuori").addEventListener("click", () => {
     if (base && pagina) window.open(base + encodeURI(pagina), "_blank", "noopener");
   });
@@ -716,6 +848,7 @@
     conta.hidden = true;
     diffEl.hidden = true;
     btnPannello.hidden = !sessione;
+    btnEditor.hidden = !sessione;
     btnPannello.classList.remove("novita-file");
     if (!sessione) { mostraPannello(false, false); return; }
     pagina = localStorage.getItem("jack_code_pagina_" + sessione.id) || "";
@@ -884,6 +1017,7 @@
     try { d = JSON.parse(e.detail); } catch { return; }
     const p = String(d.percorso || "");
     const html = /\.html?$/i.test(p) && d.azione !== "elimina_file";
+    fileCambiatoEd(p, d.azione === "elimina_file");
     if (aperto() && vista === "modifiche") caricaModifiche();
     else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
     if (!WEB.test(p)) return;
@@ -913,7 +1047,13 @@
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     const riga = el("div", "riga jack riga-consenso");
-    const card = el("div", "code-consenso", `
+    const schermo = d.tipo === "schermo";
+    const card = el("div", "code-consenso", schermo ? `
+      <div class="cs-testa">${IC.mouse}<span>Jack vuole usare mouse e tastiera di <b>${esc(d.pc)}</b></span></div>
+      ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
+      <div class="cs-nota">Sul PC compare una cornice colorata con i passaggi che fa. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>
+      <div class="cs-azioni">
+        <button type="button" class="btn-confermo" data-scelta="si">Consenti</button>` : `
       <div class="cs-testa">${IC.terminale}<span>Jack vuole eseguire un comando su <b>${esc(d.pc)}</b></span></div>
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
       <pre class="cs-comando"><code>${esc(d.comando)}</code></pre>
@@ -935,15 +1075,771 @@
       const valido = r.ok && (await r.json()).ok;
       card.classList.add("deciso", scelta === "no" ? "negato" : "concesso");
       card.querySelector(".cs-azioni").innerHTML = !valido
-        ? `<span class="cs-esito">Richiesta scaduta: il comando non è stato eseguito.</span>`
-        : scelta === "no" ? `<span class="cs-esito">${IC.x}Non eseguito</span>`
+        ? `<span class="cs-esito">Richiesta scaduta: ${schermo ? "Jack non ha usato il PC" : "il comando non è stato eseguito"}.</span>`
+        : scelta === "no" ? `<span class="cs-esito">${IC.x}${schermo ? "Non consentito" : "Non eseguito"}</span>`
         : `<span class="cs-esito">${IC.spunta}${scelta === "sempre" ? "Permesso dato per tutta la chat" : "Permesso dato"}</span>`;
     });
   });
 
+  // ------------------------------------------------------------------ Editor (al computer): file, codice, terminale
+  const ED = window.JackEditor;
+  const vistaCodice = pannello.querySelector(".pp-codice");
+  const albero = vistaCodice.querySelector(".ec-albero");
+  const schedeEd = vistaCodice.querySelector(".ec-schede");
+  const edBox = vistaCodice.querySelector(".ed");
+  const edTesto = edBox.querySelector("textarea");
+  const edColori = edBox.querySelector(".ed-colori");
+  const edRighe = edBox.querySelector(".ed-righe pre");
+  const edVuoto = vistaCodice.querySelector(".ec-vuoto");
+  const terminale = vistaCodice.querySelector(".ec-terminale");
+  const uscita = vistaCodice.querySelector(".ec-uscita");
+  const rigaCmd = vistaCodice.querySelector(".ec-riga");
+  const campoCmd = rigaCmd.querySelector("input");
+  const btnEsegui = vistaCodice.querySelector(".ec-esegui");
+  const btnFinestra = vistaCodice.querySelector(".ec-finestra");
+  let cartelleEd = new Map();     // cartella -> voci
+  let aperteEd = new Set([""]);    // cartelle aperte nell'albero
+  let fileEd = new Map();          // percorso -> {testo, salvato}
+  let ordineEd = [];               // schede aperte
+  let attivoEd = "";
+  let sessioneEd = null;
+  let timerColoriEd = 0, timerAlberoEd = 0;
+  let inCorsoEd = 0;
+  const storiaCmd = [];
+  let posStoria = 0;
+  const sporco = (p) => { const f = fileEd.get(p); return !!f && f.testo !== f.salvato; };
+  const chiamaEditor = (azione, extra = {}) => api("/api/code/editor", { json: { progetto: sessione.id, azione, ...extra } });
+
+  function azzeraEditor() {
+    cartelleEd = new Map(); aperteEd = new Set([""]); fileEd = new Map(); ordineEd = []; attivoEd = "";
+    sessioneEd = sessione?.id || null;
+    albero.innerHTML = "";
+    uscita.textContent = "";
+    mostraFileEd("");
+  }
+
+  async function caricaCartellaEd(percorso) {
+    const id = sessione?.id;
+    const r = await chiamaEditor("voci", { percorso });
+    if (sessione?.id !== id) return false;
+    if (!r.ok) {
+      if (!percorso) albero.innerHTML = `<div class="ec-nota">${esc(await erroreDa(r))}</div>`;
+      return false;
+    }
+    cartelleEd.set(percorso, (await r.json()).voci || []);
+    return true;
+  }
+
+  async function caricaEditor(ricarica) {
+    if (!sessione) return;
+    if (sessioneEd !== sessione.id) azzeraEditor();
+    if (ricarica || !cartelleEd.has("")) {
+      albero.classList.add("in-caricamento");
+      for (const c of [...aperteEd]) {
+        if (!(await caricaCartellaEd(c)) && c) aperteEd.delete(c);
+      }
+      albero.classList.remove("in-caricamento");
+      if (!cartelleEd.has("")) return;
+    }
+    disegnaAlbero();
+    if (ricarica) for (const p of ordineEd) if (!sporco(p)) ricaricaFileEd(p);
+  }
+
+  function disegnaAlbero() {
+    if (!sessione || !cartelleEd.has("")) return;
+    const frammento = document.createDocumentFragment();
+    const testa = el("div", "ec-albero-testa", `<span title="${esc(sessione.luogo.cartella)}">${esc(nomeCartella(sessione.luogo.cartella) || "Cartella")}</span>`);
+    const nuovo = el("button", "icona-azione", IC.piu);
+    nuovo.type = "button";
+    nuovo.dataset.tip = "Nuovo file";
+    nuovo.addEventListener("click", nuovoFileEd);
+    testa.appendChild(nuovo);
+    frammento.appendChild(testa);
+    const giro = (cartella, livello) => {
+      for (const v of cartelleEd.get(cartella) || []) {
+        const b = el("button", "ec-voce" + (v.ignorata ? " ignorata" : "") + (v.percorso === attivoEd ? " attivo" : "") + (sporco(v.percorso) ? " sporco" : ""));
+        b.type = "button";
+        b.title = v.percorso;
+        b.style.paddingLeft = 6 + livello * 13 + "px";
+        if (v.cartella) {
+          const aperta = aperteEd.has(v.percorso);
+          b.innerHTML = `<span class="ec-freccia${aperta ? " aperta" : ""}">${IC.destra}</span>${IC.cartella}<span class="ec-nome">${esc(v.nome)}</span>`;
+          b.addEventListener("click", async () => {
+            if (aperteEd.has(v.percorso)) aperteEd.delete(v.percorso);
+            else {
+              aperteEd.add(v.percorso);
+              if (!cartelleEd.has(v.percorso) && !(await caricaCartellaEd(v.percorso))) aperteEd.delete(v.percorso);
+            }
+            disegnaAlbero();
+          });
+          frammento.appendChild(b);
+          if (aperta) giro(v.percorso, livello + 1);
+        } else {
+          b.innerHTML = `<span class="ec-freccia"></span>${v.segreto ? IC.lucchetto : IC.file}<span class="ec-nome">${esc(v.nome)}</span>`;
+          b.addEventListener("click", () => {
+            if (v.segreto) { avviso("File riservato (chiavi, password): per sicurezza si apre solo direttamente sul PC."); return; }
+            apriFileEd(v.percorso);
+          });
+          frammento.appendChild(b);
+        }
+      }
+    };
+    giro("", 0);
+    if (!(cartelleEd.get("") || []).length) frammento.appendChild(el("div", "ec-nota", "Cartella vuota: crea un file o chiedi a Jack."));
+    albero.replaceChildren(frammento);
+  }
+  const ridisegnaAlberoPresto = () => { clearTimeout(timerAlberoEd); timerAlberoEd = setTimeout(() => caricaEditor(true), 400); };
+
+  function nuovoFileEd() {
+    const nome = prompt("Nome del nuovo file (anche con cartelle, es. src/app.py):");
+    const p = String(nome || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!p) return;
+    fileEd.set(p, { testo: "", salvato: null });
+    if (!ordineEd.includes(p)) ordineEd.push(p);
+    mostraFileEd(p);
+    salvaEd(p).then((ok) => { if (ok) ridisegnaAlberoPresto(); });
+  }
+
+  function decodifica(b64) {
+    const byte = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0));
+    let testo;
+    try { testo = new TextDecoder("utf-8", { fatal: true }).decode(byte); } catch { return null; }
+    return testo.includes("\u0000") ? null : testo.replace(/\r\n/g, "\n");
+  }
+
+  async function leggiFileEd(p) {
+    const id = sessione.id;
+    const r = await chiamaEditor("apri", { percorso: p });
+    if (sessione?.id !== id) return undefined;
+    if (!r.ok) { avviso(await erroreDa(r)); return undefined; }
+    const testo = decodifica((await r.json()).b64);
+    if (testo === null) avviso("Questo file non è di testo: non si apre nell'editor.");
+    return testo;
+  }
+
+  async function apriFileEd(p) {
+    if (!sessione) return;
+    if (!fileEd.has(p)) {
+      const testo = await leggiFileEd(p);
+      if (testo == null) return;
+      fileEd.set(p, { testo, salvato: testo });
+    }
+    if (!ordineEd.includes(p)) ordineEd.push(p);
+    mostraFileEd(p);
+    edTesto.focus({ preventScroll: true });
+  }
+
+  async function ricaricaFileEd(p) {
+    const testo = await leggiFileEd(p);
+    const f = fileEd.get(p);
+    if (testo == null || !f || sporco(p)) return;
+    f.testo = f.salvato = testo;
+    if (p === attivoEd) {
+      const a = edTesto.selectionStart, b = edTesto.selectionEnd, su = edTesto.scrollTop;
+      edTesto.value = testo;
+      edTesto.setSelectionRange(Math.min(a, testo.length), Math.min(b, testo.length));
+      edTesto.scrollTop = su;
+      coloraEd();
+      statoEd();
+    }
+  }
+
+  // Jack (o «Annulla» in Modifiche) ha cambiato un file: l'editor lo rilegge, se non lo stai modificando tu.
+  function fileCambiatoEd(p, eliminato) {
+    if (!sessione || sessioneEd !== sessione.id) return;
+    if (fileEd.has(p) && !sporco(p)) {
+      if (eliminato) chiudiFileEd(p, true);
+      else ricaricaFileEd(p);
+    }
+    if (cartelleEd.size) ridisegnaAlberoPresto();
+  }
+
+  function mostraFileEd(p) {
+    attivoEd = p && fileEd.has(p) ? p : "";
+    edBox.hidden = !attivoEd;
+    edVuoto.hidden = !!attivoEd;
+    const cmd = attivoEd ? comandoPer(attivoEd) : "";
+    btnEsegui.hidden = !cmd;
+    btnFinestra.hidden = !cmd || cmd === "anteprima";
+    if (attivoEd) {
+      edTesto.value = fileEd.get(attivoEd).testo;
+      edTesto.scrollTop = edTesto.scrollLeft = 0;
+      coloraEd();
+    }
+    statoEd();
+    disegnaSchedeEd();
+    disegnaAlbero();
+  }
+
+  function disegnaSchedeEd() {
+    schedeEd.innerHTML = "";
+    for (const p of ordineEd) {
+      const s = el("div", "ec-scheda" + (p === attivoEd ? " attiva" : "") + (sporco(p) ? " sporca" : ""));
+      s.setAttribute("role", "tab");
+      s.title = p;
+      s.innerHTML = `<span class="ec-scheda-nome">${esc(p.split("/").pop())}</span>`;
+      const x = el("button", "ec-scheda-x", IC.x);
+      x.type = "button";
+      x.setAttribute("aria-label", "Chiudi " + p);
+      x.addEventListener("click", (e) => { e.stopPropagation(); chiudiFileEd(p); });
+      s.appendChild(x);
+      s.addEventListener("click", () => mostraFileEd(p));
+      s.addEventListener("auxclick", (e) => { if (e.button === 1) chiudiFileEd(p); });
+      schedeEd.appendChild(s);
+    }
+    schedeEd.querySelector(".attiva")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  function chiudiFileEd(p, senzaChiedere) {
+    if (!senzaChiedere && sporco(p) && !confirm(`${p.split("/").pop()} ha modifiche non salvate. Chiuderlo senza salvare?`)) return;
+    ordineEd = ordineEd.filter((x) => x !== p);
+    fileEd.delete(p);
+    if (attivoEd === p) mostraFileEd(ordineEd.at(-1) || "");
+    else disegnaSchedeEd();
+  }
+
+  function coloraEd() {
+    if (!attivoEd) return;
+    const t = edTesto.value;
+    edColori.innerHTML = ED && t.length < 400_000 ? ED.evidenzia(t, ED.lingua(attivoEd.split("/").pop())) : esc(t) + "\n";
+    const n = t.split("\n").length;
+    if (edRighe.dataset.n !== String(n)) {
+      edRighe.dataset.n = String(n);
+      edRighe.textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+      edBox.style.setProperty("--cifre", String(String(n).length));
+    }
+    sincronizzaEd();
+  }
+  function sincronizzaEd() {
+    edColori.style.transform = `translate(${-edTesto.scrollLeft}px, ${-edTesto.scrollTop}px)`;
+    edRighe.style.transform = `translateY(${-edTesto.scrollTop}px)`;
+  }
+  function statoEd() {
+    const pos = vistaCodice.querySelector(".ec-pos");
+    const lingua = vistaCodice.querySelector(".ec-lingua");
+    const salvato = vistaCodice.querySelector(".ec-salvato");
+    if (!attivoEd) { pos.textContent = lingua.textContent = salvato.textContent = ""; return; }
+    if (ED) {
+      const [r, c] = ED.riga_colonna(edTesto.value, edTesto.selectionStart);
+      pos.textContent = `Riga ${r}, col ${c}`;
+      lingua.textContent = ED.ETICHETTE?.[ED.lingua(attivoEd.split("/").pop())] || "";
+    }
+    salvato.textContent = sporco(attivoEd) ? "Non salvato · Ctrl+S" : "Salvato";
+    salvato.classList.toggle("da-salvare", sporco(attivoEd));
+  }
+
+  // Un salvataggio alla volta per file: se ne arriva un altro intanto, riparte alla fine con il testo nuovo.
+  const salvataggi = new Map();
+  function salvaEd(p = attivoEd) {
+    const prima = salvataggi.get(p) || Promise.resolve(true);
+    const ora = prima.then(() => salvaOra(p));
+    salvataggi.set(p, ora);
+    ora.finally(() => { if (salvataggi.get(p) === ora) salvataggi.delete(p); });
+    return ora;
+  }
+  async function salvaOra(p) {
+    const f = fileEd.get(p);
+    if (!f || !sessione || f.testo === f.salvato) return true;
+    const contenuto = f.testo;
+    const r = await chiamaEditor("salva", { percorso: p, contenuto });
+    if (!r.ok) { avviso(`${p.split("/").pop()} non salvato: ${await erroreDa(r)}`); return false; }
+    f.salvato = contenuto;
+    if (p === attivoEd) statoEd();
+    disegnaSchedeEd();
+    disegnaAlbero();
+    if (WEB.test(p)) ricaricaPresto();
+    return true;
+  }
+
+  function applicaEd(r) {
+    if (!r) return;
+    edTesto.setSelectionRange(r.da, r.a);
+    let fatto = false;
+    try { fatto = document.execCommand("insertText", false, r.inserisci); } catch { /* si ripiega sotto */ }
+    if (!fatto || edTesto.value.slice(r.da, r.da + r.inserisci.length) !== r.inserisci) edTesto.setRangeText(r.inserisci, r.da, r.a, "end");
+    if (r.sel) edTesto.setSelectionRange(r.sel[0], r.sel[1]);
+    edTesto.dispatchEvent(new Event("input"));
+  }
+
+  edTesto.addEventListener("input", () => {
+    if (!attivoEd) return;
+    const eraPulito = !sporco(attivoEd);
+    fileEd.get(attivoEd).testo = edTesto.value;
+    cancelAnimationFrame(timerColoriEd);
+    timerColoriEd = requestAnimationFrame(coloraEd);
+    statoEd();
+    if (eraPulito) { disegnaSchedeEd(); disegnaAlbero(); }
+  });
+  edTesto.addEventListener("scroll", sincronizzaEd, { passive: true });
+  for (const ev of ["keyup", "click"]) edTesto.addEventListener(ev, statoEd);
+  edTesto.addEventListener("keydown", (e) => {
+    if (!attivoEd || e.isComposing) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key;
+    if (mod && k.toLowerCase() === "s") { e.preventDefault(); salvaEd(); return; }
+    if (mod && k === "Enter") { e.preventDefault(); eseguiEd(); return; }
+    if (!ED) return;
+    const a = edTesto.selectionStart, b = edTesto.selectionEnd, t = edTesto.value, nome = attivoEd.split("/").pop();
+    let r = null;
+    if (mod && k === "/") r = ED.commento(t, a, b, nome);
+    else if (mod && k.toLowerCase() === "d") r = ED.duplica(t, a, b);
+    else if (e.altKey && (k === "ArrowUp" || k === "ArrowDown")) r = ED.sposta(t, a, b, k === "ArrowUp");
+    else if (k === "Tab" && !mod) r = ED.tab(t, a, b, nome, e.shiftKey);
+    else if (k === "Enter" && !mod && !e.shiftKey) r = ED.invio(t, a, b, nome);
+    else if (k === "Backspace" && !mod) r = ED.backspace(t, a, b);
+    else if (k.length === 1 && !mod && !e.altKey) r = ED.carattere(t, a, b, k);
+    if (r) { e.preventDefault(); applicaEd(r); }
+  });
+  // Ctrl+S anche fuori dalla casella, quando l'editor e' aperto.
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented) return;
+    if (vista === "codice" && aperto() && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); salvaEd(); }
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if ([...fileEd.keys()].some(sporco)) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // Come si avvia un file, dall'estensione. Le pagine web si aprono nell'Anteprima.
+  function comandoPer(p) {
+    const win = /\\|^[a-z]:/i.test(sessione?.luogo?.cartella || "");
+    const q = `"${win ? p.replace(/\//g, "\\") : p}"`;
+    const est = (p.split(".").pop() || "").toLowerCase();
+    return ({
+      py: `python ${q}`, pyw: `pythonw ${q}`, js: `node ${q}`, mjs: `node ${q}`, cjs: `node ${q}`, ts: `npx --yes tsx ${q}`,
+      bat: q, cmd: q, ps1: `powershell -NoProfile -ExecutionPolicy Bypass -File ${q}`, sh: `bash ${q}`, rb: `ruby ${q}`,
+      php: `php ${q}`, go: `go run ${q}`, java: `java ${q}`, lua: `lua ${q}`, r: `Rscript ${q}`, html: "anteprima", htm: "anteprima",
+    })[est] || "";
+  }
+
+  async function eseguiEd(inFinestra) {
+    if (!attivoEd) return;
+    const cmd = comandoPer(attivoEd);
+    if (!cmd) { avviso("Questo tipo di file non si avvia da qui: usa il terminale sotto."); return; }
+    if (!(await salvaEd())) return;
+    if (cmd === "anteprima") {
+      if (!pagine.includes(attivoEd)) pagine = [...pagine, attivoEd];
+      pagina = attivoEd;
+      mostraVista("anteprima");
+      if (base) mostraPagina(pagina);
+      return;
+    }
+    lancia(inFinestra ? "avvia" : "comando", cmd);
+  }
+  btnEsegui.addEventListener("click", () => eseguiEd(false));
+  btnFinestra.addEventListener("click", () => eseguiEd(true));
+
+  function scriviUscita(tipo, testo) {
+    const r = el("div", "ec-out" + (tipo ? " " + tipo : ""));
+    r.textContent = testo;
+    uscita.appendChild(r);
+    while (uscita.childElementCount > 300) uscita.firstElementChild.remove();
+    uscita.scrollTop = uscita.scrollHeight;
+  }
+  function mostraTerminale(si) {
+    terminale.hidden = !si;
+    vistaCodice.querySelector(".ec-btn-term").classList.toggle("attiva", si);
+    localStorage.setItem("jack_code_terminale", si ? "1" : "0");
+  }
+  mostraTerminale(localStorage.getItem("jack_code_terminale") !== "0");
+  vistaCodice.querySelector(".ec-btn-term").addEventListener("click", () => { mostraTerminale(terminale.hidden); if (!terminale.hidden) campoCmd.focus(); });
+  vistaCodice.querySelector(".ec-riduci").addEventListener("click", () => mostraTerminale(false));
+  vistaCodice.querySelector(".ec-pulisci").addEventListener("click", () => { uscita.textContent = ""; });
+
+  async function lancia(azione, comando) {
+    if (!sessione) return;
+    mostraTerminale(true);
+    scriviUscita("ingresso", (azione === "avvia" ? "⧉ " : "› ") + comando);
+    const id = sessione.id;
+    inCorsoEd++;
+    btnEsegui.classList.add("in-corso");
+    const attesa = el("div", "ec-out info", azione === "avvia" ? "Avvio in una finestra sul PC…" : "In esecuzione…");
+    uscita.appendChild(attesa);
+    uscita.scrollTop = uscita.scrollHeight;
+    let r = null;
+    try { r = await chiamaEditor(azione, { comando, secondi: 120 }); } catch { /* rete */ }
+    attesa.remove();
+    if (--inCorsoEd <= 0) btnEsegui.classList.remove("in-corso");
+    if (sessione?.id !== id) return;
+    if (!r) { scriviUscita("errore", "Connessione persa."); return; }
+    if (!r.ok) { scriviUscita("errore", await erroreDa(r)); return; }
+    scriviUscita("", String((await r.json()).testo || "(nessuna uscita)").replace(/\r\n?/g, "\n").replace(/\s+$/, ""));
+    ridisegnaAlberoPresto();
+  }
+  rigaCmd.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const c = campoCmd.value.trim();
+    if (!c) return;
+    if (storiaCmd.at(-1) !== c) storiaCmd.push(c);
+    posStoria = storiaCmd.length;
+    campoCmd.value = "";
+    if (c === "cls" || c === "clear") { uscita.textContent = ""; return; }
+    lancia("comando", c);
+  });
+  campoCmd.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    posStoria = Math.max(0, Math.min(storiaCmd.length, posStoria + (e.key === "ArrowUp" ? -1 : 1)));
+    campoCmd.value = storiaCmd[posStoria] || "";
+  });
+
+  // Jack apre un file nell'editor (strumento mostra_nell_editor): al computer si apre da solo.
+  window.addEventListener("jack-editor", async (e) => {
+    if (!sessione) return;
+    let d;
+    try { d = JSON.parse(e.detail); } catch { return; }
+    const p = String(d.percorso || "").replace(/^\/+/, "");
+    if (!p) return;
+    if (mobile()) { btnPannello.classList.add("novita-file"); return; }
+    mostraVista("codice");
+    if (!aperto()) mostraPannello(true);
+    await caricaEditor(true);
+    if (fileEd.has(p) && !sporco(p)) await ricaricaFileEd(p);
+    await apriFileEd(p);
+  });
+
+  // ------------------------------------------------------------------ lo schermo di un PC (come AnyDesk)
+  const NOMI_TASTI = { esc: "Esc", tab: "Tab", invio: "Invio", backspace: "⌫", sinistra: "←", su: "↑", giu: "↓", destra: "→",
+    "ctrl+c": "Copia", "ctrl+v": "Incolla", "ctrl+z": "Annulla", "ctrl+a": "Tutto", "alt+tab": "Alt+Tab", win: "Start", "win+d": "Desktop" };
+  const TASTI_PC = { Enter: "invio", Tab: "tab", Backspace: "backspace", Delete: "canc", Escape: "esc", ArrowUp: "su", ArrowDown: "giu",
+    ArrowLeft: "sinistra", ArrowRight: "destra", Home: "home", End: "fine", PageUp: "pagsu", PageDown: "paggiu", F5: "f5", F11: "f11" };
+  const COMBINAZIONI = new Set(["ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+a", "ctrl+s", "ctrl+f", "ctrl+t", "ctrl+w", "ctrl+l"]);
+
+  function apriSchermo(p) {
+    if (!p?.id) return;
+    $("schermo-remoto")?.chiudi?.();
+    const ov = el("div", "schermo-remoto");
+    ov.id = "schermo-remoto";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-label", `Schermo di ${p.nome}`);
+    ov.innerHTML = `
+      <div class="sr-testa">
+        <button type="button" class="sr-btn sr-chiudi" aria-label="Chiudi">${IC.x}</button>
+        <div class="sr-titolo"><span class="code-punto"></span><span class="sr-nome">${esc(p.nome || "PC")}</span><span class="sr-stato">Mi collego…</span></div>
+        <div class="sr-modo" role="tablist">
+          <button type="button" data-modo="guarda" class="selezionato">Guarda</button>
+          <button type="button" data-modo="usa">Usa</button>
+        </div>
+        <button type="button" class="sr-btn sr-btn-tastiera" aria-label="Tastiera" hidden>${IC.tastiera}</button>
+      </div>
+      <div class="sr-corpo">
+        <img class="sr-img" alt="" draggable="false" hidden>
+        <div class="sr-attesa"><span class="sr-giro"></span><span class="sr-testo">Mi collego a ${esc(p.nome || "PC")}…</span></div>
+      </div>
+      <div class="sr-tastiera" hidden>
+        <form class="sr-scrivi"><input type="text" placeholder="Testo da scrivere sul PC" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><button type="submit" class="sr-invia">Scrivi</button></form>
+        <div class="sr-tasti">${Object.keys(NOMI_TASTI).map((k) => `<button type="button" data-tasto="${k}">${NOMI_TASTI[k]}</button>`).join("")}</div>
+      </div>`;
+    document.body.appendChild(ov);
+    document.body.classList.add("con-schermo");
+    const corpo = ov.querySelector(".sr-corpo");
+    const img = ov.querySelector(".sr-img");
+    const attesa = ov.querySelector(".sr-attesa");
+    const statoEl = ov.querySelector(".sr-stato");
+    const punto = ov.querySelector(".sr-titolo .code-punto");
+    const tastiera = ov.querySelector(".sr-tastiera");
+    const btnTastiera = ov.querySelector(".sr-btn-tastiera");
+    let vivo = true, modo = "guarda", impronta = "", fermo = false, sveglia = null;
+    const zoom = { s: 1, x: 0, y: 0 };
+
+    const dormi = (ms) => new Promise((ok) => { const t = setTimeout(ok, ms); sveglia = () => { clearTimeout(t); ok(); }; });
+    const presto = () => { const s = sveglia; sveglia = null; s?.(); };
+    function messaggio(testo, conRiprova) {
+      attesa.hidden = false;
+      attesa.innerHTML = `<span class="sr-testo">${esc(testo)}</span>`;
+      if (conRiprova) {
+        const b = el("button", "btn-confermo", "Riprova");
+        b.type = "button";
+        b.addEventListener("click", () => { fermo = false; attesa.innerHTML = `<span class="sr-giro"></span>`; ciclo(); });
+        attesa.appendChild(b);
+      }
+      punto.classList.remove("acceso");
+      statoEl.textContent = conRiprova ? "Fermo" : "Non collegato";
+    }
+
+    async function ciclo() {
+      let errori = 0;
+      while (vivo && !fermo) {
+        if (document.hidden) { await dormi(600); continue; }
+        const t0 = performance.now();
+        const largo = Math.min(1600, Math.max(640, Math.round(corpo.clientWidth * Math.min(2, window.devicePixelRatio || 1) * zoom.s)));
+        let r = null;
+        try { r = await api("/api/code/schermo", { json: { pc: p.id, h: impronta, largo, qualita: mobile() ? 50 : 60 } }); } catch { /* rete */ }
+        if (!vivo) return;
+        if (!r || !r.ok) {
+          const testo = r ? await erroreDa(r) : "Connessione persa: riprovo…";
+          if (r && (r.status === 409 || /vecchia/.test(testo))) { fermo = true; messaggio(testo, r.status === 409); return; }
+          if (++errori >= 2 || img.hidden) messaggio(testo, false);
+          await dormi(Math.min(8000, 1500 * errori));
+          continue;
+        }
+        errori = 0;
+        const d = await r.json();
+        if (d.img) {
+          img.src = "data:image/jpeg;base64," + d.img;
+          img.hidden = false;
+        }
+        impronta = d.h || "";
+        attesa.hidden = true;
+        punto.classList.add("acceso");
+        statoEl.textContent = modo === "usa" ? "Lo stai usando" : "In diretta";
+        await dormi(Math.max(0, (d.img ? 70 : 160) - (performance.now() - t0)));
+      }
+    }
+
+    // --- comandi in fila, uno alla volta e nell'ordine giusto
+    const coda = [];
+    let inViaggio = false;
+    function comando(c) {
+      if (modo !== "usa" || fermo) return;
+      const ultimo = coda.at(-1);
+      if (ultimo && ultimo.tipo === c.tipo && c.tipo === "muovi") coda[coda.length - 1] = c;
+      else if (ultimo && ultimo.tipo === c.tipo && c.tipo === "scorri") ultimo.quanto += c.quanto;
+      else if (ultimo && ultimo.tipo === c.tipo && c.tipo === "scrivi") ultimo.testo += c.testo;
+      else coda.push(c);
+      pompa();
+    }
+    async function pompa() {
+      if (inViaggio) return;
+      inViaggio = true;
+      while (coda.length && vivo) {
+        const c = coda.shift();
+        let r = null;
+        try { r = await api("/api/code/schermo/comando", { json: { pc: p.id, ...c } }); } catch { /* rete */ }
+        if (r && !r.ok) {
+          const testo = await erroreDa(r);
+          coda.length = 0;
+          if (r.status === 409) { fermo = true; messaggio(testo, true); } else avviso(testo);
+        } else presto();
+      }
+      inViaggio = false;
+    }
+
+    function relativo(e) {
+      const r = img.getBoundingClientRect();
+      return { x: +Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)).toFixed(4), y: +Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)).toFixed(4) };
+    }
+    function anello(e, classe) {
+      const a = el("span", "sr-tocco" + (classe ? " " + classe : ""));
+      const c = corpo.getBoundingClientRect();
+      a.style.left = e.clientX - c.left + "px";
+      a.style.top = e.clientY - c.top + "px";
+      corpo.appendChild(a);
+      setTimeout(() => a.remove(), 450);
+    }
+
+    // --- zoom con due dita (anche guardando), spostamento con un dito quando si e' ingranditi
+    function applicaZoom() {
+      const w = img.offsetWidth, h = img.offsetHeight;
+      zoom.s = Math.max(1, Math.min(5, zoom.s));
+      if (zoom.s <= 1.01) { zoom.s = 1; zoom.x = 0; zoom.y = 0; }
+      zoom.x = Math.min(0, Math.max(w - w * zoom.s, zoom.x));
+      zoom.y = Math.min(0, Math.max(h - h * zoom.s, zoom.y));
+      img.style.transform = zoom.s === 1 ? "" : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
+    }
+    const dita = new Map();
+    let pinza = null, gesto = null, timerLungo = 0, tocco = null;
+    function clicDifferito(e, rel) {
+      // Un tocco = clic; due tocchi vicini = doppio clic (si aspetta un attimo per capirlo).
+      if (tocco && Date.now() - tocco.t < 320 && Math.hypot(e.clientX - tocco.cx, e.clientY - tocco.cy) < 30) {
+        clearTimeout(tocco.timer);
+        tocco = null;
+        comando({ tipo: "doppio", ...rel });
+        return;
+      }
+      const t = { t: Date.now(), cx: e.clientX, cy: e.clientY };
+      t.timer = setTimeout(() => { if (tocco === t) tocco = null; comando({ tipo: "clic", ...rel }); }, 230);
+      tocco = t;
+    }
+
+    img.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      img.setPointerCapture(e.pointerId);
+      dita.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (dita.size === 2) {
+        clearTimeout(timerLungo);
+        gesto = null;
+        const [a, b] = [...dita.values()];
+        const r = img.getBoundingClientRect();
+        pinza = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: zoom.s, x: zoom.x, y: zoom.y,
+          mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, bx: r.left - zoom.x, by: r.top - zoom.y };
+        return;
+      }
+      if (dita.size > 2) return;
+      gesto = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, mosso: false, lungo: false, tipo: e.pointerType, giu: false, accY: 0 };
+      if (e.pointerType !== "mouse" && modo === "usa") {
+        const rel = relativo(e);
+        timerLungo = setTimeout(() => {
+          if (!gesto || gesto.mosso) return;
+          gesto.lungo = true;
+          navigator.vibrate?.(15);
+          anello(e, "destro");
+          comando({ tipo: "destro", ...rel });
+        }, 550);
+      }
+    });
+    img.addEventListener("pointermove", (e) => {
+      if (dita.has(e.pointerId)) dita.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinza && dita.size === 2) {
+        const [a, b] = [...dita.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        const s = Math.max(1, Math.min(5, pinza.s * d / pinza.d));
+        const lx = (pinza.mx - pinza.bx - pinza.x) / pinza.s, ly = (pinza.my - pinza.by - pinza.y) / pinza.s;
+        zoom.s = s;
+        zoom.x = mx - pinza.bx - lx * s;
+        zoom.y = my - pinza.by - ly * s;
+        applicaZoom();
+        return;
+      }
+      if (!gesto) {
+        // Il mouse che passa sopra muove il puntatore del PC (al massimo un comando in viaggio).
+        if (e.pointerType === "mouse" && modo === "usa") comando({ tipo: "muovi", ...relativo(e) });
+        return;
+      }
+      const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y;
+      if (!gesto.mosso && Math.hypot(e.clientX - gesto.x0, e.clientY - gesto.y0) > (gesto.tipo === "mouse" ? 5 : 10)) {
+        gesto.mosso = true;
+        clearTimeout(timerLungo);
+        if (gesto.tipo === "mouse" && modo === "usa") { comando({ tipo: "giu", ...relativo({ clientX: gesto.x0, clientY: gesto.y0 }) }); gesto.giu = true; }
+      }
+      gesto.x = e.clientX;
+      gesto.y = e.clientY;
+      if (!gesto.mosso) return;
+      if (gesto.giu) { comando({ tipo: "muovi", ...relativo(e) }); return; }   // trascinare col mouse (selezioni, finestre)
+      if (zoom.s > 1 && (modo === "guarda" || gesto.tipo === "mouse")) { zoom.x += dx; zoom.y += dy; applicaZoom(); return; }
+      if (modo === "usa") {
+        // Un dito che trascina = la rotella del mouse sul PC.
+        gesto.accY += dy;
+        const passi = Math.trunc(gesto.accY / 36);
+        if (passi) { gesto.accY -= passi * 36; comando({ tipo: "scorri", ...relativo({ clientX: gesto.x0, clientY: gesto.y0 }), quanto: passi }); }
+      }
+    });
+    const finePuntatore = (e) => {
+      dita.delete(e.pointerId);
+      clearTimeout(timerLungo);
+      if (pinza) { if (dita.size < 2) { pinza = null; gesto = null; } return; }
+      const g = gesto;
+      gesto = null;
+      if (!g || e.type === "pointercancel") return;
+      if (g.giu) { comando({ tipo: "su", ...relativo(e) }); return; }
+      if (g.mosso || g.lungo) return;
+      if (modo !== "usa") {
+        // Guardando: doppio tocco = ingrandisci / torna intero.
+        if (g.tipo !== "mouse" && tocco && Date.now() - tocco.t < 320) {
+          tocco = null;
+          if (zoom.s > 1) { zoom.s = 1; applicaZoom(); }
+          else { const r = img.getBoundingClientRect(); zoom.s = 2.5; zoom.x = -(e.clientX - r.left) * 1.5; zoom.y = -(e.clientY - r.top) * 1.5; applicaZoom(); }
+        } else tocco = { t: Date.now(), cx: e.clientX, cy: e.clientY };
+        return;
+      }
+      anello(e);
+      clicDifferito(e, relativo(e));
+    };
+    img.addEventListener("pointerup", finePuntatore);
+    img.addEventListener("pointercancel", finePuntatore);
+    img.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (modo === "usa" && !gesto?.lungo) { anello(e, "destro"); comando({ tipo: "destro", ...relativo(e) }); }
+    });
+    let rotella = 0, timerRotella = 0;
+    corpo.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (e.ctrlKey) {  // pizzico sul touchpad = zoom
+        const r = img.getBoundingClientRect(), s0 = zoom.s;
+        zoom.s = Math.max(1, Math.min(5, zoom.s * Math.exp(-e.deltaY / 200)));
+        const bx = r.left - zoom.x, by = r.top - zoom.y, lx = (e.clientX - r.left) / s0, ly = (e.clientY - r.top) / s0;
+        zoom.x = e.clientX - bx - lx * zoom.s;
+        zoom.y = e.clientY - by - ly * zoom.s;
+        applicaZoom();
+        return;
+      }
+      if (modo !== "usa") return;
+      rotella += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      const rel = relativo(e);
+      clearTimeout(timerRotella);
+      timerRotella = setTimeout(() => {
+        const passi = -Math.round(rotella / 100) || -Math.sign(rotella);
+        rotella = 0;
+        if (passi) comando({ tipo: "scorri", ...rel, quanto: passi });
+      }, 60);
+    }, { passive: false });
+
+    // --- tastiera: al computer quella vera, al telefono la casella e i tasti speciali
+    function tasto(e) {
+      if (modo !== "usa" || e.isComposing || e.target.closest?.("input, textarea")) return;
+      let nome = "";
+      if (TASTI_PC[e.key]) nome = TASTI_PC[e.key];
+      else if ((e.ctrlKey || e.metaKey) && e.key.length === 1 && COMBINAZIONI.has("ctrl+" + e.key.toLowerCase())) nome = "ctrl+" + e.key.toLowerCase();
+      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); comando({ tipo: "scrivi", testo: e.key }); return; }
+      if (!nome) return;
+      e.preventDefault();
+      comando({ tipo: "tasto", tasto: nome });
+    }
+    document.addEventListener("keydown", tasto);
+    ov.querySelector(".sr-scrivi").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const campo = e.target.querySelector("input");
+      if (campo.value) comando({ tipo: "scrivi", testo: campo.value });
+      else comando({ tipo: "tasto", tasto: "invio" });
+      campo.value = "";
+    });
+    ov.querySelector(".sr-tasti").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-tasto]");
+      if (b) comando({ tipo: "tasto", tasto: b.dataset.tasto });
+    });
+    btnTastiera.addEventListener("click", () => {
+      tastiera.hidden = !tastiera.hidden;
+      btnTastiera.classList.toggle("attiva", !tastiera.hidden);
+      if (!tastiera.hidden && mobile()) tastiera.querySelector("input").focus();
+    });
+
+    ov.querySelector(".sr-modo").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-modo]");
+      if (!b || b.dataset.modo === modo) return;
+      modo = b.dataset.modo;
+      ov.querySelectorAll(".sr-modo button").forEach((x) => x.classList.toggle("selezionato", x === b));
+      ov.classList.toggle("in-uso", modo === "usa");
+      btnTastiera.hidden = modo !== "usa";
+      if (modo !== "usa") { tastiera.hidden = true; btnTastiera.classList.remove("attiva"); }
+      if (!attesa.hidden) return;
+      statoEl.textContent = modo === "usa" ? "Lo stai usando" : "In diretta";
+      if (modo === "usa") avviso(matchMedia("(pointer: coarse)").matches
+        ? "Tocca = clic · due tocchi = doppio clic · tieni premuto = tasto destro · trascina = scorri · due dita = zoom"
+        : "Mouse e tastiera vanno al PC · rotella = scorri · Ctrl+rotella = zoom", 6000);
+    });
+
+    function chiudi() {
+      if (!vivo) return;
+      vivo = false;
+      presto();
+      clearTimeout(timerLungo);
+      document.removeEventListener("keydown", tasto);
+      document.removeEventListener("keydown", escChiudi);
+      window.removeEventListener("popstate", indietro);
+      window.removeEventListener("resize", applicaZoom);
+      document.body.classList.remove("con-schermo");
+      ov.classList.add("esce");
+      setTimeout(() => ov.remove(), 160);
+      if (history.state?.schermo) history.back();
+    }
+    ov.chiudi = chiudi;
+    const escChiudi = (e) => { if (e.key === "Escape" && modo !== "usa") chiudi(); };
+    document.addEventListener("keydown", escChiudi);
+    // Il tasto «indietro» del telefono chiude lo schermo invece di lasciare Jack.
+    const indietro = () => { if (vivo) chiudi(); };
+    history.pushState({ schermo: true }, "");
+    window.addEventListener("popstate", indietro);
+    ov.querySelector(".sr-chiudi").addEventListener("click", chiudi);
+    window.addEventListener("resize", applicaZoom, { passive: true });
+    ciclo();
+  }
+
   // ------------------------------------------------------------------ avvio
   if (typeof statoAccount !== "undefined" && statoAccount?.username) { aggiornaAccount(statoAccount); caricaPc(); }
-  window.JackCode = { apriHome, apriCollega, caricaPc, stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }) };
+  window.JackCode = {
+    apriHome, apriCollega, caricaPc, apriSchermo,
+    inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
+    stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
+  };
   // Il menu puo' essere stato disegnato prima che questo file fosse pronto: si ridisegna.
   if (typeof renderizzaConversazioni === "function") renderizzaConversazioni();
 })();

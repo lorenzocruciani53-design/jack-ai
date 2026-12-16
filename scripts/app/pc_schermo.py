@@ -1,0 +1,475 @@
+"""Jack Code: lo schermo del PC, il mouse e la tastiera.
+
+Gira SUL PC dell'utente (dentro Jack.exe o nell'app di Jack sul PC), come app/pc_strumenti.py, che
+gli passa le azioni che iniziano per «schermo_». Due usi:
+
+- Jack usa il computer (strumenti pc_* in Jack Code): guarda lo schermo, clicca, scrive, preme
+  tasti, scorre, legge i pulsanti veri della finestra (accessibilita' di Windows) e apre programmi.
+  Mentre lo fa si vede la cornice animata con i passaggi (app/cornice.py); «Ferma Jack» o Esc lo
+  fermano e per un minuto non puo' piu' toccare niente. Se l'utente prende il mouse, Jack aspetta
+  (app/mano.py).
+- Il telefono guarda e usa lo schermo (Jack Code › Schermo), come AnyDesk: un fotogramma alla
+  volta, solo mentre la pagina e' aperta; niente viene salvato. Anche qui la cornice lo dice a chi
+  e' davanti al PC, che puo' fermarlo.
+
+Servono mss, Pillow e pyautogui (dentro Jack.exe ci sono); senza, Jack lo dice invece di rompersi.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import os
+import re
+import subprocess
+import sys
+import time
+
+from . import cornice, mano
+
+LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
+LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
+MAX_TESTO = 5000
+WINDOWS = os.name == "nt"
+PROGRAMMI = (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg")
+
+
+class ErroreSchermo(Exception):
+    pass
+
+
+class _Fermato(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ componenti
+
+def disponibile() -> bool:
+    try:
+        import mss  # noqa: F401
+        from PIL import Image  # noqa: F401
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+def _pg(failsafe: bool = True):
+    try:
+        import pyautogui
+    except Exception as exc:  # noqa: BLE001
+        raise ErroreSchermo("Su questo PC manca il componente per mouse e tastiera: aggiorna Jack.") from exc
+    pyautogui.FAILSAFE = failsafe  # per Jack: mouse nell'angolo in alto a sinistra = stop
+    pyautogui.PAUSE = 0.06
+    pyautogui.MINIMUM_SLEEP = 0.01
+    return pyautogui
+
+
+def _cattura():
+    """Lo schermo principale come immagine Pillow, e dove sta (left, top, width, height)."""
+    try:
+        import mss
+        from PIL import Image
+    except Exception as exc:  # noqa: BLE001
+        raise ErroreSchermo("Su questo PC mancano i componenti per vedere lo schermo: aggiorna Jack.") from exc
+    try:
+        with mss.mss() as sct:
+            mon = sct.monitors[1]
+            grezzo = sct.grab(mon)
+    except Exception as exc:  # noqa: BLE001 - PC bloccato, schermo spento
+        raise ErroreSchermo("Non riesco a vedere lo schermo: forse il PC e' bloccato o lo schermo e' spento.") from exc
+    img = Image.frombytes("RGB", grezzo.size, grezzo.bgra, "raw", "BGRX")
+    return img, (mon["left"], mon["top"], mon["width"], mon["height"])
+
+
+def _cursore() -> tuple[int, int] | None:
+    if not WINDOWS:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    p = wintypes.POINT()
+    return (p.x, p.y) if ctypes.windll.user32.GetCursorPos(ctypes.byref(p)) else None
+
+
+def finestre_aperte() -> list[str]:
+    try:
+        import pygetwindow
+        titoli = [t.strip() for t in pygetwindow.getAllTitles() if t and t.strip()]
+        attiva = pygetwindow.getActiveWindow()
+        nome_attiva = attiva.title.strip() if attiva and attiva.title else ""
+    except Exception:  # noqa: BLE001
+        return []
+    visti, out = set(), []
+    for t in titoli:
+        if t not in visti and t not in ("Program Manager",):
+            visti.add(t)
+            out.append(("» " if t == nome_attiva else "") + t)
+    return out[:25]
+
+
+def _jpeg(img, qualita: int) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=qualita, optimize=False)
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------ la diretta per il telefono
+
+def diretta(precedente: str = "", largo: int = 1100, qualita: int = 55) -> dict:
+    """Un fotogramma JPEG dello schermo (vuoto se uguale al precedente), col cursore disegnato."""
+    if cornice.fermato():
+        return {"fermato": True, "errore": "Fermato dal PC: chi e' davanti al computer ha premuto «Ferma»."}
+    cornice.remoto()
+    from PIL import ImageDraw
+    img, (sx, sy, sw, sh) = _cattura()
+    largo = max(320, min(int(largo or 1100), LARGO_DIRETTA))
+    scala = min(1.0, largo / img.width)
+    if scala < 1:
+        from PIL import Image
+        img = img.resize((round(img.width * scala), round(img.height * scala)), Image.BILINEAR)
+    punto = _cursore()
+    if punto:  # la cattura non contiene il puntatore: lo si disegna
+        x, y = (punto[0] - sx) * scala, (punto[1] - sy) * scala
+        ImageDraw.Draw(img).polygon([(x, y), (x, y + 17), (x + 4.5, y + 13), (x + 12.5, y + 12.5)], fill="#4f7cff", outline="white")
+    dati = _jpeg(img, max(25, min(int(qualita or 55), 85)))
+    impronta = hashlib.md5(dati).hexdigest()
+    return {"h": impronta, "img": "" if impronta == precedente else base64.b64encode(dati).decode(),
+            "larghezza": sw, "altezza": sh}
+
+
+def _punto_relativo(a: dict) -> tuple[int, int]:
+    try:
+        xr, yr = float(a.get("x")), float(a.get("y"))
+    except (TypeError, ValueError) as exc:
+        raise ErroreSchermo("Punto non valido.") from exc
+    sx, sy, sw, sh = _geometria()
+    return sx + round(max(0.0, min(1.0, xr)) * (sw - 1)), sy + round(max(0.0, min(1.0, yr)) * (sh - 1))
+
+
+_GEO: dict = {"t": 0.0, "v": (0, 0, 1920, 1080)}
+
+
+def _geometria() -> tuple[int, int, int, int]:
+    if time.time() - _GEO["t"] > 5:
+        try:
+            import mss
+            with mss.mss() as sct:
+                m = sct.monitors[1]
+            _GEO.update(t=time.time(), v=(m["left"], m["top"], m["width"], m["height"]))
+        except Exception:  # noqa: BLE001
+            pass
+    return _GEO["v"]
+
+
+_TASTI_REMOTI = {
+    "invio": "enter", "tab": "tab", "backspace": "backspace", "canc": "delete", "esc": "esc",
+    "su": "up", "giu": "down", "sinistra": "left", "destra": "right", "home": "home", "fine": "end",
+    "pagsu": "pageup", "paggiu": "pagedown", "win": "win", "spazio": "space",
+}
+_COMBINAZIONI_REMOTE = {"ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+a", "ctrl+s", "ctrl+f", "ctrl+t",
+                        "ctrl+w", "ctrl+l", "alt+tab", "alt+f4", "win+d", "win+e", "win+r", "ctrl+shift+esc",
+                        "win+tab", "ctrl+tab", "f5", "f11"}
+
+
+def remoto(a: dict) -> dict:
+    """Mouse e tastiera dal telefono. x e y vanno da 0 a 1 sullo schermo."""
+    if cornice.fermato():
+        return {"fermato": True, "errore": "Fermato dal PC: chi e' davanti al computer ha premuto «Ferma»."}
+    cornice.remoto()
+    pg = _pg(failsafe=False)
+    pg.PAUSE = 0
+    tipo = str(a.get("tipo") or "")
+    if tipo in ("muovi", "clic", "doppio", "destro", "scorri", "giu", "su"):
+        x, y = _punto_relativo(a)
+        if tipo == "muovi":
+            pg.moveTo(x, y)
+        elif tipo == "clic":
+            pg.click(x, y)
+        elif tipo == "doppio":
+            pg.doubleClick(x, y)
+        elif tipo == "destro":
+            pg.click(x, y, button="right")
+        elif tipo == "giu":
+            pg.mouseDown(x, y)
+        elif tipo == "su":
+            pg.mouseUp(x, y)
+        else:
+            pg.moveTo(x, y)
+            pg.scroll(int(max(-30, min(30, float(a.get("quanto") or 0)))) * 120)
+    elif tipo == "scrivi":
+        testo = str(a.get("testo") or "")[:500]
+        if testo.isascii():
+            pg.write(testo, interval=0.005)
+        else:
+            _negli_appunti(testo)
+            pg.hotkey("ctrl", "v")
+    elif tipo == "tasto":
+        nome = str(a.get("tasto") or "").lower()
+        if nome in _TASTI_REMOTI:
+            pg.press(_TASTI_REMOTI[nome])
+        elif nome in _COMBINAZIONI_REMOTE:
+            pg.hotkey(*nome.split("+"))
+        else:
+            raise ErroreSchermo("Tasto non previsto.")
+    else:
+        raise ErroreSchermo("Comando non previsto.")
+    return {"fatto": True}
+
+
+# ------------------------------------------------------------------ Jack usa il computer
+
+def _scala(larghezza_reale: int) -> float:
+    return max(1.0, larghezza_reale / LARGO_JACK)
+
+
+def guarda() -> dict:
+    """Screenshot dello schermo per Jack, rimpicciolito a 1280 di larghezza: le coordinate che usa
+    poi (clicca, scorri) sono quelle di questa immagine."""
+    img, (_, _, sw, _) = _cattura()
+    s = _scala(sw)
+    if s > 1:
+        from PIL import Image
+        img = img.resize((round(img.width / s), round(img.height / s)), Image.LANCZOS)
+    mano.guardato()
+    return {"larghezza": img.width, "altezza": img.height, "finestre": finestre_aperte(),
+            "immagine": "data:image/jpeg;base64," + base64.b64encode(_jpeg(img, 62)).decode()}
+
+
+def _punto_jack(x, y) -> tuple[int, int]:
+    sx, sy, sw, sh = _geometria()
+    s = _scala(sw)
+    try:
+        xr, yr = round(float(x) * s), round(float(y) * s)
+    except (TypeError, ValueError) as exc:
+        raise ErroreSchermo("Coordinate non valide: servono numeri (x, y) presi dall'ultimo pc_guarda_schermo.") from exc
+    if not (0 <= xr < sw and 0 <= yr < sh):
+        raise ErroreSchermo("Quel punto e' fuori dallo schermo: rifai pc_guarda_schermo e usa le sue coordinate.")
+    return sx + xr, sy + yr
+
+
+def _bottone(tasto) -> str:
+    return "right" if str(tasto or "").lower().startswith(("d", "r")) else "left"
+
+
+def clicca(a: dict) -> str:
+    pg = _pg()
+    mano.prima_di_agire()
+    x, y = _punto_jack(a.get("x"), a.get("y"))
+    doppio = bool(a.get("doppio"))
+    bottone = _bottone(a.get("tasto"))
+    mano.muovi(x, y, 0.5)  # si vede il cursore andare; se lo prendi tu, aspetta
+    pg.click(x, y, clicks=2 if doppio else 1, interval=0.12, button=bottone)
+    mano.mio()
+    time.sleep(0.45)
+    tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")
+    return f"{tipo} fatto in ({a.get('x')}, {a.get('y')}). Se serve controllare il risultato, guarda di nuovo lo schermo."
+
+
+def clicca_elemento(a: dict) -> str:
+    from . import elementi
+    pg = _pg()
+    mano.prima_di_agire()
+    try:
+        e = elementi.elemento(a.get("numero"), str(a.get("nome") or ""))
+    except elementi.Errore as exc:
+        raise ErroreSchermo(str(exc)) from exc
+    mano.muovi(e["x"], e["y"], 0.35)
+    pg.click(e["x"], e["y"], clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
+    mano.mio()
+    time.sleep(0.4)
+    return f"Cliccato «{(e['n'] or 'campo senza nome')[:50]}». Se serve controllare il risultato, guarda lo schermo."
+
+
+def leggi_elementi(a: dict) -> str:
+    from . import elementi
+    try:
+        return elementi.leggi(str(a.get("cerca") or ""))[0]
+    except elementi.Errore as exc:
+        raise ErroreSchermo(str(exc)) from exc
+
+
+def _negli_appunti(testo: str) -> None:
+    subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+         "[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"],
+        input=testo.encode("utf-8"), capture_output=True, timeout=20,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
+def scrivi_testo(a: dict) -> str:
+    pg = _pg()
+    mano.prima_di_agire(tastiera=True)
+    testo = str(a.get("testo") or "")
+    invio = bool(a.get("invio"))
+    if not testo and not invio:
+        raise ErroreSchermo("Manca il testo da scrivere.")
+    if len(testo) > MAX_TESTO:
+        raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
+    if testo:
+        if testo.isascii() and len(testo) <= 200:
+            for i in range(0, len(testo), 8):
+                pg.write(testo[i:i + 8], interval=0.01)
+                mano.mio()
+                time.sleep(0.08)
+                if mano.toccato():  # ha preso il mouse o la tastiera mentre scrivevo
+                    mano.aspetta()
+                    mano.mio()
+                    return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + 8]}». "
+                            "Guarda lo schermo, controlla dove sei e scrivi il resto.")
+        else:  # lettere accentate e testi lunghi: si incolla, che e' anche piu' veloce
+            _negli_appunti(testo)
+            pg.hotkey("ctrl", "v")
+            mano.mio()
+    if invio:
+        pg.press("enter")
+        mano.mio()
+    time.sleep(0.35)
+    return f"Scritto ({len(testo)} caratteri){' e premuto Invio' if invio else ''}."
+
+
+_NOMI_TASTI = {
+    "invio": "enter", "esc": "esc", "escape": "esc", "tab": "tab", "spazio": "space", "canc": "delete",
+    "elimina": "delete", "backspace": "backspace", "su": "up", "giu": "down", "giù": "down",
+    "sinistra": "left", "destra": "right", "maiusc": "shift", "windows": "win", "cmd": "win",
+    "pagsu": "pageup", "paggiu": "pagedown", "inizio": "home", "fine": "end",
+}
+
+
+def premi_tasti(a: dict) -> str:
+    pg = _pg()
+    combinazione = [t.strip().lower() for t in re.split(r"[+\s]+", str(a.get("tasti") or "")) if t.strip()]
+    if not combinazione or len(combinazione) > 4:
+        raise ErroreSchermo("Dimmi i tasti come 'ctrl+s', 'alt+tab', 'invio' o 'win+r'.")
+    reali = [_NOMI_TASTI.get(t, t) for t in combinazione]
+    sconosciuti = [t for t in reali if t not in pg.KEY_NAMES]
+    if sconosciuti:
+        raise ErroreSchermo(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
+    if set(reali) >= {"ctrl", "alt", "delete"}:
+        raise ErroreSchermo("Ctrl+Alt+Canc non lo premo.")
+    mano.prima_di_agire(tastiera=True)
+    pg.hotkey(*reali)
+    mano.mio()
+    time.sleep(0.45)
+    return f"Premuto {'+'.join(reali)}."
+
+
+def scorri(a: dict) -> str:
+    pg = _pg()
+    mano.prima_di_agire()
+    passi = max(1, min(int(a.get("quantita") or 5), 30)) * 120
+    if a.get("x") is not None and a.get("y") is not None:
+        mano.muovi(*_punto_jack(a.get("x"), a.get("y")), 0.3)
+    pg.scroll(passi if str(a.get("direzione") or "").lower().startswith("s") else -passi)
+    mano.mio()
+    time.sleep(0.35)
+    return "Pagina scorsa."
+
+
+def apri(a: dict) -> str:
+    """Un sito, un file o un programma (come da Start): Windows sceglie con cosa aprirlo."""
+    cosa = " ".join(str(a.get("cosa") or "").split())
+    if not cosa:
+        raise ErroreSchermo("Dimmi cosa aprire: un indirizzo, un file o il nome di un programma.")
+    if not WINDOWS:
+        raise ErroreSchermo("Aprire programmi da qui funziona solo su Windows.")
+    mano.mio()
+    try:
+        if re.match(r"(?i)^(https?://|www\.)", cosa):
+            os.startfile(cosa if cosa.lower().startswith("http") else "https://" + cosa)  # noqa: S606
+        else:
+            os.startfile(os.path.expandvars(cosa))  # noqa: S606 - es. notepad, calc, excel, un percorso
+    except OSError as exc:
+        raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'}.") from exc
+    time.sleep(1.2)
+    return f"Aperto {cosa}. Guarda lo schermo per controllare che sia comparso."
+
+
+def delicato(a: dict) -> bool:
+    """Aprire un programma da un percorso (.exe, script...) chiede sempre il permesso."""
+    cosa = str(a.get("cosa") or "").lower().strip().strip('"')
+    return cosa.endswith(PROGRAMMI) or ("\\" in cosa or "/" in cosa) and not cosa.startswith(("http://", "https://"))
+
+
+_AZIONI_JACK = {
+    "clicca": clicca, "clicca_elemento": clicca_elemento, "elementi": leggi_elementi, "scrivi_testo": scrivi_testo,
+    "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri,
+}
+
+
+def _jack(nome: str, a: dict) -> dict:
+    if cornice.fermato():
+        raise _Fermato()
+    pensiero = " ".join(str(a.get("pensiero") or "").split())
+    if pensiero:
+        cornice.pensiero(pensiero[:160])
+    cornice.azione(nome)
+    if nome == "guarda":
+        segno = cornice.passo("Guardo lo schermo")
+        try:
+            dati = guarda()
+        except Exception:
+            cornice.esito(segno, 2)
+            raise
+        cornice.esito(segno, 1)
+        return {**dati}
+    segno = cornice.passo(cornice.frase(nome, a))
+    try:
+        testo = _AZIONI_JACK[nome](a)
+    except Exception:
+        cornice.esito(segno, 2)
+        raise
+    cornice.esito(segno, 1)
+    cornice.azione(nome)
+    return {"testo": testo}
+
+
+# ------------------------------------------------------------------ smistamento
+
+def esegui(azione: str, a: dict) -> dict:
+    """Azioni «schermo_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}."""
+    nome = azione.removeprefix("schermo_")
+    try:
+        if nome == "stato":
+            return {"ok": True, "disponibile": disponibile() and WINDOWS, "fermato": cornice.fermato()}
+        if nome == "diretta":
+            esito = diretta(str(a.get("h") or ""), int(a.get("largo") or 1100), int(a.get("qualita") or 55))
+            return {"ok": not esito.get("fermato"), **esito}
+        if nome == "remoto":
+            esito = remoto(a)
+            return {"ok": not esito.get("fermato"), **esito}
+        if nome == "fine":
+            cornice.fine()
+            return {"ok": True}
+        if nome == "ferma":
+            cornice.ferma()
+            return {"ok": True}
+        if nome == "nuova":
+            cornice.nuova_richiesta()
+            mano.nuova_richiesta()
+            return {"ok": True}
+        if nome == "guarda" or nome in _AZIONI_JACK:
+            return {"ok": True, **_jack(nome, a)}
+        return {"ok": False, "errore": "Azione dello schermo sconosciuta: aggiorna Jack su questo PC."}
+    except _Fermato:
+        return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» sul PC. Non toccare piu' "
+                "niente: digli dove sei arrivato e chiedi come vuole proseguire."}
+    except mano.Fermato:
+        return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» mentre aspettavi."}
+    except mano.Occupato:
+        return {"ok": False, "errore": "L'utente sta usando il PC e non l'ha lasciato: chiedigli se puoi continuare."}
+    except mano.Cambiato:
+        return {"ok": False, "errore": "L'utente ha usato il PC e lo schermo e' cambiato: guarda di nuovo lo schermo "
+                "prima di continuare."}
+    except ErroreSchermo as exc:
+        return {"ok": False, "errore": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - pyautogui: mouse nell'angolo = stop d'emergenza
+        if exc.__class__.__name__ == "FailSafeException":
+            cornice.ferma()
+            return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha portato il mouse nell'angolo dello "
+                    "schermo (stop d'emergenza)."}
+        return {"ok": False, "errore": f"Problema con lo schermo ({exc.__class__.__name__})."}
+
+
+if __name__ == "__main__" and len(sys.argv) > 1:  # prova a mano: python -m app.pc_schermo stato
+    import json
+    print(json.dumps(esegui("schermo_" + sys.argv[1], {}), ensure_ascii=False)[:400])

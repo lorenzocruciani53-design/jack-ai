@@ -2368,6 +2368,14 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
   const lista = Array.isArray(files) ? files : (files ? [files] : []);
   const riscrittura = troncaDa !== undefined && troncaDa !== null;
+  if (APP_CODE && !conversazioneAttivaId && !riscrittura) {
+    // In Jack Code un messaggio senza sessione non diventa mai una chat normale: si torna a
+    // scegliere PC e cartella, col testo ancora nella casella.
+    inputEl.value = testo;
+    ridimensionaInputMessaggio();
+    window.JackCode?.inviaDaCapo?.();
+    return;
+  }
   inviandoOra = true;
   if (lista.length) {
     impostaInvioOccupato(true);
@@ -2403,6 +2411,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
   corpo.append("stream", "1");
+  if (APP_CODE) corpo.append("app", "code");
   if (prossimoVocale) corpo.append("vocale", "1");
   prossimoVocale = false;
   if (riscrittura) {
@@ -2469,6 +2478,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       window.dispatchEvent(new CustomEvent("jack-file-pc", { detail: e.d })); // Jack Code su un PC
     } else if (e.t === "anteprima") {
       window.dispatchEvent(new CustomEvent("jack-anteprima", { detail: e.d })); // apri una pagina nell'anteprima
+    } else if (e.t === "editor") {
+      window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
     } else if (e.t === "consenso") {
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
     } else if (e.t === "fonte") {

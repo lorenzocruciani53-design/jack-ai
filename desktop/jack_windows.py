@@ -7,14 +7,20 @@ chi lo scarica dalla pagina /scarica lo apre e basta, senza installare Python.
   caricamento con il logo invece di una pagina bianca.
 - I link esterni si aprono nel browser vero; i file esportati si possono scaricare.
 - Serve WebView2, gia' presente in Windows 10 e 11 aggiornati.
-- Jack Code: con «Collega questo PC» (in Jack Code) questo computer si collega all'account e Jack
-  ci puo' lavorare, anche dal telefono (app/agente_pc.py). La scelta resta salvata: alle aperture
-  successive si ricollega da solo. «Scollega» la toglie.
+- Jack Code: appena entri con un account che ha Jack Code, questo computer si collega da solo a
+  quell'account (app/agente_pc.py) e prende un nome (PC1, PC2...). Dal telefono Jack ci lavora sui
+  file, ne vede lo schermo e lo puo' usare. Il collegamento lo tiene acceso «Jack in sottofondo»
+  (Jack.exe --sfondo): parte con Windows, resta anche a finestra chiusa e ha la sua icona vicino
+  all'orologio (Apri Jack, Scollega questo PC, Esci). «Scollega» lo toglie e non si ricollega piu'
+  da solo finche' non lo chiedi.
+- Jack.exe --cornice e' la cornice animata che si vede quando Jack usa lo schermo (app/cornice.py).
 """
 from __future__ import annotations
 
 import os
 import re
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -23,6 +29,8 @@ from pathlib import Path
 
 INDIRIZZO = os.environ.get("JACK_INDIRIZZO", "https://jack-ai-koka.onrender.com").rstrip("/")
 DATI = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jack"
+COMPILATO = bool(getattr(sys, "frozen", False))  # dentro Jack.exe (non nelle prove dal codice)
+PORTA_SFONDO = 8795  # ne gira uno solo
 
 # Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -40,7 +48,10 @@ class Ponte:
         if agente_pc is None:
             return {"stato": "errore", "messaggio": "Questa versione dell'app non puo' collegare il PC.", "configurato": False}
         cfg = agente_pc.leggi_config()
-        return {**agente_pc.STATO, "configurato": bool(cfg), "pc_id": agente_pc.pc_id()}
+        s = agente_pc.leggi_stato() if COMPILATO else agente_pc.STATO
+        return {"stato": s.get("stato") or "spento", "messaggio": s.get("messaggio") or "", "nome": s.get("nome") or "",
+                "configurato": bool(cfg), "pc_id": agente_pc.pc_id(), "rifiutato": agente_pc.rifiutato(),
+                "utente": agente_pc.utente_del_codice(cfg["codice"]) if cfg else "", "sottofondo": COMPILATO}
 
     def collega_pc(self, server: str, codice: str) -> dict:
         if agente_pc is None:
@@ -51,14 +62,152 @@ class Ponte:
         if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}", codice):
             return {**self.stato_pc(), "stato": "errore", "messaggio": "Codice non valido."}
         agente_pc.salva_config(INDIRIZZO, codice)
-        agente_pc.avvia_in_thread(INDIRIZZO, codice)
+        agente_pc.segna_rifiuto(False)
+        if COMPILATO:
+            avvio_con_windows(True)
+            assicura_sfondo()
+        else:
+            agente_pc.avvia_in_thread(INDIRIZZO, codice)
         return self.stato_pc()
 
     def scollega_pc(self) -> dict:
         if agente_pc is not None:
-            agente_pc.ferma_thread()
             agente_pc.togli_config()
+            agente_pc.segna_rifiuto(True)
+            avvio_con_windows(False)
+            if not COMPILATO:
+                agente_pc.ferma_thread()
         return self.stato_pc()
+
+
+# ------------------------------------------------------------------ Jack in sottofondo
+
+def avvio_con_windows(si: bool) -> None:
+    """Jack in sottofondo parte all'accesso a Windows (chiave «Esegui» dell'utente, niente amministratore)."""
+    if not COMPILATO or os.name != "nt":
+        return
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
+                            winreg.KEY_SET_VALUE) as k:
+            if si:
+                winreg.SetValueEx(k, "Jack", 0, winreg.REG_SZ, f'"{sys.executable}" --sfondo')
+            else:
+                try:
+                    winreg.DeleteValue(k, "Jack")
+                except FileNotFoundError:
+                    pass
+    except OSError:
+        pass
+
+
+def sfondo_acceso() -> bool:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", PORTA_SFONDO))
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+
+def assicura_sfondo() -> None:
+    """Se il PC e' collegato e Jack in sottofondo non gira, lo accende (staccato dalla finestra)."""
+    if agente_pc is None:
+        return
+    if not COMPILATO:
+        ricollega_pc()  # dalle prove: il collegamento sta dentro la finestra
+        return
+    if not agente_pc.leggi_config() or sfondo_acceso():
+        return
+    avvio_con_windows(True)
+    subprocess.Popen([sys.executable, "--sfondo"], close_fds=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
+
+
+def sfondo() -> int:
+    """Jack.exe --sfondo: tiene il PC collegato a Jack anche a finestra chiusa, con un'icona
+    vicino all'orologio per aprire Jack, scollegare il PC o chiudere tutto."""
+    if agente_pc is None:
+        return 0
+    unico = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        unico.bind(("127.0.0.1", PORTA_SFONDO))
+        unico.listen(1)
+    except OSError:
+        return 0  # gia' acceso
+    fermo = threading.Event()
+    threading.Thread(target=agente_pc.servizio, args=(INDIRIZZO, fermo), daemon=True, name="jack-sottofondo").start()
+    if agente_pc.leggi_config():
+        avvio_con_windows(True)
+    vassoio(fermo)
+    fermo.set()
+    time.sleep(0.5)
+    return 0
+
+
+def _testo_stato() -> str:
+    s = agente_pc.STATO
+    if not agente_pc.leggi_config():
+        return "Questo PC non e' collegato"
+    if s.get("stato") == "collegato":
+        return f"Collegato come {s.get('nome') or 'PC'}"
+    if s.get("stato") == "altrove":
+        return "Collegato da un'altra app di Jack"
+    return s.get("messaggio") or "Mi collego a Jack…"
+
+
+def vassoio(fermo: threading.Event) -> None:
+    """L'icona di Jack vicino all'orologio. Senza pystray si resta in sottofondo e basta."""
+    try:
+        import pystray
+        from PIL import Image
+    except Exception:  # noqa: BLE001
+        while not fermo.is_set():
+            fermo.wait(3600)
+        return
+
+    def apri(icon=None, item=None):
+        subprocess.Popen([sys.executable], close_fds=True)
+
+    def scollega(icon=None, item=None):
+        agente_pc.togli_config()
+        agente_pc.segna_rifiuto(True)
+        avvio_con_windows(False)
+
+    def esci(icon, item=None):
+        fermo.set()
+        icon.stop()
+
+    try:
+        immagine = Image.open(icona()) if icona() else Image.new("RGB", (64, 64), "black")
+    except Exception:  # noqa: BLE001
+        immagine = Image.new("RGB", (64, 64), "black")
+    icon = pystray.Icon("Jack", immagine, "Jack", pystray.Menu(
+        pystray.MenuItem(lambda item: _testo_stato(), None, enabled=False),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Apri Jack", apri, default=True),
+        pystray.MenuItem("Scollega questo PC", scollega, visible=lambda item: bool(agente_pc.leggi_config())),
+        pystray.MenuItem("Esci da Jack", esci),
+    ))
+
+    def aggiorna():
+        while not fermo.is_set():
+            try:
+                icon.title = f"Jack · {_testo_stato()}"
+                icon.update_menu()
+            except Exception:  # noqa: BLE001
+                pass
+            fermo.wait(5)
+        try:
+            icon.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+    threading.Thread(target=aggiorna, daemon=True).start()
+    icon.run()
 
 
 def ricollega_pc() -> None:
@@ -147,7 +296,7 @@ def main() -> None:
         pass
     finestra = webview.create_window("Jack", html=pagina("Sto aprendo Jack…"), width=1200, height=820,
                                      min_size=(420, 560), background_color="#1B1B1B", js_api=Ponte())
-    ricollega_pc()
+    assicura_sfondo()
     try:
         finestra.events.shown += lambda: scurisci_barra(finestra)
     except Exception:
@@ -171,4 +320,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if "--cornice" in sys.argv:
+        from app import cornice
+        sys.exit(cornice.main())
+    if "--sfondo" in sys.argv:
+        sys.exit(sfondo())
     main()
