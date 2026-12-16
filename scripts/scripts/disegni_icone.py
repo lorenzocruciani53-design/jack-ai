@@ -5,11 +5,20 @@ C = 512
 
 
 def atomo() -> str:
-    orbite = "".join(
-        f'<ellipse cx="{C}" cy="{C}" rx="318" ry="116" transform="rotate({a} {C} {C})" fill="none" stroke="#fff" stroke-width="30"/>'
-        for a in (0, 60, 120))
+    """Atomo di Bohr: tre orbite sottili inclinate, ognuna col suo elettrone, e il nucleo.
+    Inclinato e con gli elettroni, per non confondersi col simbolo di React (tre ellissi spesse in piano)."""
+    import math
+    rx, ry, w = 330, 104, 16
+    parti = []
+    for ang, t in ((20, 25), (80, 200), (140, 300)):
+        parti.append(f'<ellipse cx="{C}" cy="{C}" rx="{rx}" ry="{ry}" transform="rotate({ang} {C} {C})" fill="none" stroke="#fff" stroke-width="{w}" stroke-opacity=".92"/>')
+        a, r = math.radians(t), math.radians(ang)
+        x, y = rx * math.cos(a), ry * math.sin(a)
+        ex, ey = C + x * math.cos(r) - y * math.sin(r), C + x * math.sin(r) + y * math.cos(r)
+        parti.append(f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="34" fill="#000"/><circle cx="{ex:.1f}" cy="{ey:.1f}" r="24" fill="#fff"/>')
+    nucleo = (f'<circle cx="{C}" cy="{C}" r="78" fill="#000"/><circle cx="{C}" cy="{C}" r="64" fill="#fff"/>')
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
-            f'<rect width="1024" height="1024" fill="#000"/>{orbite}<circle cx="{C}" cy="{C}" r="62" fill="#fff"/></svg>')
+            f'<rect width="1024" height="1024" fill="#000"/>{"".join(parti)}{nucleo}</svg>')
 
 
 def rendi(percorso_png) -> None:

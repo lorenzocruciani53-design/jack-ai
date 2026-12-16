@@ -9,6 +9,7 @@ import contextvars
 import copy
 import json
 import re
+import sys
 from pathlib import Path
 import time
 
@@ -17,7 +18,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import collegamento_pc, comandi_rapidi, config, immagini, media, memoria, pc, pc_avanzato, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, whatsapp, voce_veloce, cornice
-from . import lavori, ragionamento, ricerca_profonda
+from . import lavori, provider_claude, ragionamento, ricerca_profonda
 from . import mano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -739,6 +740,10 @@ In chat, sempre:
   che arrivi all'utente e la corregge se trova errori. Nei lavori a piu' passi hai un «quaderno» con quello che hai
   fatto e cosa e' fallito: se un passo non riesce cerchi un'altra strada (un tentativo identico gia' fallito non
   viene rifatto) e dopo due problemi di fila passi a un modello piu' grande.
+- Claude come cervello forte (facoltativo, a pagamento): se il proprietario ha messo la chiave Anthropic, le
+  domande difficili, Jack Code e i lavori in sottofondo li ragiona Claude (claude-opus-5-5, ragionamento esteso),
+  e anche un problema che resiste ai modelli gratuiti passa a lui. C'e' un tetto di spesa al mese: superato quello,
+  o se Claude non risponde, si torna da soli ai modelli gratuiti. Senza chiave, Jack usa solo i modelli gratuiti.
 - creare presentazioni PowerPoint vere da scaricare;
 - memoria di lungo periodo (quando senti qualcosa di importante chiedi se ricordarlo) e ricerca nelle chat passate;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi vedendo le parole
@@ -774,7 +779,8 @@ L'app:
 - la grafica è sobria (un solo colore d'accento); il carattere delle risposte si cambia in Impostazioni → Aspetto;
 - la grafica è «dinamica» (luci colorate che si muovono, pannelli di vetro, messaggi con la sfumatura) con
   i colori che si vogliono, anche chiari; in Impostazioni → Aspetto → Stile si sceglie grafica dinamica o semplice
-  e messaggi ariosi o a bolle; il cielo dietro la chat (atmosfera) non c'è più;
+  e messaggi ariosi o a bolle; il cielo dietro la chat (atmosfera) non c'è più; un solo carattere in tutta l'app
+  (quello elegante per le risposte si rimette da Aspetto); l'icona è una sola: atomo bianco su nero, non si cambia;
 - col microfono si detta: il testo si scrive mentre si parla; la freccetta accanto sceglie microfono, lingua,
   «tieni premuto per registrare» e «invia appena finisco»;
 - il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;
@@ -1327,6 +1333,32 @@ _RIPOSA: dict[tuple, float] = {}
 RIPOSO_MODELLO = 90
 
 
+# Claude (a pagamento, facoltativo): il «cervello forte», vedi provider_claude.py e chat_completion.
+MODELLO_CLAUDE = "claude"
+
+
+async def _chiama_claude(messages: list[dict], tools: list[dict] | None) -> dict | None:
+    """Chiede a Claude; None se non si puo' (niente chiave, tetto del mese, servizio giu'): allora
+    si prosegue con i modelli gratuiti, senza che l'utente veda un errore."""
+    scritto = False
+
+    def su_testo(pezzo: str) -> None:
+        nonlocal scritto
+        scritto = True
+        _evento("testo", pezzo)
+
+    try:
+        data = await provider_claude.chiama(messages, tools, su_testo=su_testo)
+    except provider_claude.ClaudeNonDisponibile as exc:
+        print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
+        if scritto:
+            _evento("reset")
+        return None
+    if scritto and data["choices"][0]["message"].get("tool_calls"):
+        _evento("reset")  # il testo tra un passo e l'altro diventa un passaggio, non la risposta
+    return data
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
@@ -1335,6 +1367,11 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza."""
     global _openrouter_fermo_fino
     errore: AIRouterError | None = None
+    if model == MODELLO_CLAUDE:
+        risposta = await _chiama_claude(messages, tools)
+        if risposta is not None:
+            return risposta
+        model = MODELLO_GENERICO
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
     azione = _AZIONE_PC.get() and bool(tools)
@@ -1783,6 +1820,10 @@ async def chat_completion(
     profonda = valutazione.profonda and not vocale
     if profonda:
         prompt_sistema += ragionamento.METODO_PROFONDO
+    # Dove conta davvero (domande difficili, Jack Code, lavori in sottofondo) ragiona Claude, se
+    # l'utente ha messo la chiave e non ha superato il tetto di spesa del mese.
+    if not vocale and (profonda or modalita_code or _IN_LAVORO.get()) and provider_claude.disponibile():
+        model = MODELLO_CLAUDE
 
     tools_base = TOOLS + TOOLS_ADMIN if e_sviluppatore else TOOLS
     cartella_jack_sbloccata = (
@@ -2094,11 +2135,15 @@ def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
     nota = {"role": "user", "content": testo}
     messages.append(nota)
     stato["nota_quaderno"] = nota
-    if (quaderno.errori_di_fila >= 2 and not quaderno.rinforzato and stato["model"] != MODELLO_VISIONE
-            and not stato.get("pc_attivo")):
-        quaderno.rinforzato = True
-        stato["model"] = MODELLO_FORTE
-        _passo(stato, "Il problema è ostico: passo a un modello più forte")
+    if quaderno.errori_di_fila >= 2 and not quaderno.rinforzato and stato["model"] not in (MODELLO_VISIONE, MODELLO_CLAUDE):
+        if provider_claude.disponibile():
+            quaderno.rinforzato = True
+            stato["model"] = MODELLO_CLAUDE
+            _passo(stato, "Il problema è ostico: lo passo a Claude")
+        elif not stato.get("pc_attivo"):
+            quaderno.rinforzato = True
+            stato["model"] = MODELLO_FORTE
+            _passo(stato, "Il problema è ostico: passo a un modello più forte")
 
 
 async def _testo_senza_diretta(messages: list[dict]) -> str:
@@ -2124,7 +2169,8 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
 
 async def _secondo_parere(stato: dict, content: str) -> str:
     if (not stato.get("profonda") or stato.get("vocale") or _IN_LAVORO.get() or stato.get("pc_attivo")
-            or stato.get("azione_in_sospeso") or not content):
+            or stato.get("azione_in_sospeso") or not content or stato.get("model") == MODELLO_CLAUDE):
+        # Claude ricontrolla gia' da se' mentre ragiona: un revisore piu' debole non aggiunge niente.
         return content
     _passo(stato, "Ricontrollo la risposta")
     dati = "\n---\n".join((m.get("content") or "")[:1500] for m in stato["messages"]

@@ -33,7 +33,7 @@ const PREDEFINITI = {
   dimensione: 15.5,
   densita: "comoda",
   forma: "arrotondate",
-  fontRisposte: "elegante", // "uguale" = come il carattere dell'interfaccia
+  fontRisposte: "uguale", // "uguale" = come il carattere dell'interfaccia
   larghezza: "media",
   animazioni: true,
 };
@@ -158,7 +158,9 @@ function caricaAspetto() {
     if (salvato.sfondo === "#101117") salvato.sfondo = TEMI_PRESET.aurora.sfondo;
     salvato.grafica = "dinamica";
   }
-  const a = { ...PREDEFINITI, ...salvato, v: 6 };
+  // Un solo carattere in tutta l'app: le risposte come l'interfaccia (quello elegante si rimette da Aspetto).
+  if (salvato.preset !== undefined && (salvato.v || 0) < 7 && salvato.fontRisposte === "elegante") salvato.fontRisposte = "uguale";
+  const a = { ...PREDEFINITI, ...salvato, v: 7 };
   if (a.grafica !== "semplice") a.grafica = "dinamica";
   // Valori corrotti (modificati a mano o da una versione vecchia) non devono rompere il CSS.
   if (!RE_HEX.test(a.accento) || !RE_HEX.test(a.sfondo)) {

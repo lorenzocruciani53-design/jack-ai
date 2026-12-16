@@ -779,7 +779,8 @@ L'app:
 - la grafica è sobria (un solo colore d'accento); il carattere delle risposte si cambia in Impostazioni → Aspetto;
 - la grafica è «dinamica» (luci colorate che si muovono, pannelli di vetro, messaggi con la sfumatura) con
   i colori che si vogliono, anche chiari; in Impostazioni → Aspetto → Stile si sceglie grafica dinamica o semplice
-  e messaggi ariosi o a bolle; il cielo dietro la chat (atmosfera) non c'è più;
+  e messaggi ariosi o a bolle; il cielo dietro la chat (atmosfera) non c'è più; un solo carattere in tutta l'app
+  (quello elegante per le risposte si rimette da Aspetto); l'icona è una sola: atomo bianco su nero, non si cambia;
 - col microfono si detta: il testo si scrive mentre si parla; la freccetta accanto sceglie microfono, lingua,
   «tieni premuto per registrare» e «invia appena finisco»;
 - il codice compare in riquadri colorati con «Copia»; le immagini si toccano per ingrandirle;

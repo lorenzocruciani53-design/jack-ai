@@ -2435,7 +2435,7 @@ img.media-generato.caricata { animation: appare 0.35s ease-out; }
    e opacita', niente sfocature: resta fluido anche sui telefoni.
    ====================================================================== */
 html[data-tema="aurora"] {
-  --bg-card: var(--au-card, #171a2e) !important; --bg-input: var(--au-card, #171a2e) !important; --testo: var(--au-testo, #eef0ff) !important; --muto: var(--au-muto, #949abf) !important;
+  --bg-card: var(--au-card, #171a2e) !important; --bg-input: var(--au-card, #171a2e) !important; --testo: var(--au-testo, #eef0ff) !important; --muto: var(--au-muto, #a7acc9) !important;
   --bordo: var(--au-bordo, rgba(255, 255, 255, 0.11)) !important; --accento-hover: var(--au-hover, #a596ff) !important;
   --gradiente-accento: linear-gradient(135deg, rgb(var(--au1, 91, 140, 255)), rgb(var(--au2, 166, 107, 255)) 55%, rgb(var(--au3, 255, 111, 165)));
   --gradiente-testo: linear-gradient(135deg, rgb(var(--gt1, 122, 164, 255)), rgb(var(--gt2, 189, 141, 255)) 55%, rgb(var(--gt3, 255, 143, 187)));
@@ -2918,4 +2918,41 @@ form.in-dettatura { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   #apertura { animation: apertura-via 0.2s ease 0.6s forwards; }
   .apertura-logo, .apertura-nome { animation: none; }
+}
+
+/* ======================================================================
+   Rifinitura della grafica dinamica: un solo carattere, una sola sfumatura
+   (le tue bolle), testi leggibili, telefono in ordine.
+   ====================================================================== */
+/* Un solo carattere: il nome, il saluto e la pagina d'accesso come il resto dell'app. */
+.marchio, .benvenuto-titolo, #benvenuto-titolo, .login-box h1 { font-family: var(--font-corpo) !important; }
+html[data-tema="aurora"] .marchio { color: var(--testo); font-weight: 650; letter-spacing: -0.01em; }
+/* Il saluto in tinta unita: la sfumatura resta solo sui tuoi messaggi. */
+html[data-tema="aurora"] #benvenuto-titolo, html[data-tema="aurora"] .benvenuto-titolo {
+  background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--testo);
+  font-weight: 650; letter-spacing: -0.025em;
+}
+html[data-tema="aurora"] .benvenuto-testo { color: color-mix(in srgb, var(--testo) 74%, transparent); }
+html[data-tema="aurora"] .sezione-titolo { color: color-mix(in srgb, var(--testo) 70%, transparent); }
+/* Pulsante d'invio e sfera di Jack nel colore principale, senza sfumature né aloni. */
+html[data-tema="aurora"] #btn-invia { background: var(--accento) !important; color: var(--accento-testo) !important; box-shadow: none !important; }
+html[data-tema="aurora"] #messaggi .riga.jack::before { background: var(--accento); box-shadow: none; }
+/* La casella: un solo bordo che si accende, niente doppio anello. */
+html[data-tema="aurora"] #form-invio:focus-within { border-color: rgba(var(--ag2, 165, 150, 255), 0.55) !important; box-shadow: var(--ombra); }
+
+@media (max-width: 760px) {
+  /* Menu: lo stesso pannello del computer, arrotondato verso la chat. */
+  html[data-tema="aurora"] .sidebar {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 45%), var(--au-lato, #111428) !important;
+    border: 1px solid var(--bordo) !important; border-left: none !important; border-radius: 0 22px 22px 0;
+  }
+  html[data-tema="aurora"] #messaggi { gap: 12px; }
+}
+@media (max-width: 560px) {
+  /* Saluto un po' piu' in basso, verso il centro dello spazio libero. */
+  body.chat-vuota .benvenuto { top: 45%; }
+  /* Suggerimenti: uno per riga, tutti larghi uguale, testo a sinistra. */
+  html[data-tema="aurora"] .suggerimenti { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 420px; margin-top: 24px; }
+  html[data-tema="aurora"] .suggerimenti button { border-radius: 16px; padding: 12px 16px; text-align: left; line-height: 1.35; }
+  html[data-tema="aurora"] .suggerimenti button:hover { transform: none; }
 }
