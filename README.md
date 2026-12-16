@@ -26,7 +26,8 @@ Per attivare Google: su console.cloud.google.com crea un "ID client OAuth" di ti
 e metti `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`. Per Apple serve l'Apple Developer Program
 (99 $ l'anno): un Services ID con ritorno `https://<il-tuo-sito>/auth/apple/callback`, una chiave
 "Sign in with Apple" e le variabili `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
-`APPLE_PRIVATE_KEY`. Senza chiavi i pulsanti restano e spiegano che non sono ancora attivi.
+`APPLE_PRIVATE_KEY`. Il pulsante Apple compare solo quando ci sono le sue chiavi; quello Google c'e' sempre
+(senza chiavi spiega che non e' ancora attivo).
 Nel database va aggiunta la parte nuova di `schema.sql` (colonne `google_sub`, `apple_sub`,
 `email_confermata`, `conferma_token`, `conferma_scade`, `email_in_attesa`).
 Chi gestisce il servizio interviene, se serve, direttamente dal database (per esempio

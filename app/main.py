@@ -298,6 +298,9 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
         testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso ok" role="status">{html.escape(ok)}</p>')
     if codice:
         testo = testo.replace("<!--CODICE-->", codice)
+    if not accesso_esterno.attivo("apple"):
+        # Apple costa 99 euro l'anno (Apple Developer Program): il pulsante compare solo con le chiavi.
+        testo = re.sub(r"\s*<!--APPLE-->.*?<!--/APPLE-->", "", testo, flags=re.S)
     return HTMLResponse(testo, status_code=stato)
 
 

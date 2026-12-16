@@ -27,6 +27,7 @@ def stato_da(risposta):
 
 # --- Pagina
 r = c.get("/"); ver(r.status_code == 200 and "Continua con Google" in r.text and 'data-modo="accedi"' in r.text, "pagina accesso")
+ver("Continua con Apple" not in r.text and "APPLE" not in r.text, "senza chiavi Apple il pulsante non c'e'")
 ver('data-modo="registrati"' in c.get("/?modo=registrati").text, "scheda registrati")
 ver('data-modo="accedi"' in c.get("/?modo=inviata").text, "i modi interni non si aprono da indirizzo")
 ver("non è ancora attivo" in c.get("/?errore=non-attivo-google").text, "messaggio fisso")
@@ -176,6 +177,7 @@ config.APPLE_CLIENT_ID, config.APPLE_TEAM_ID, config.APPLE_KEY_ID = "it.jack.web
 s = accesso_esterno._segreto_apple()
 d = jwt.decode(s, k.public_key(), algorithms=["ES256"], audience="https://appleid.apple.com")
 ver(jwt.get_unverified_header(s)["kid"] == "KEY1" and d["iss"] == "TEAM1" and d["sub"] == "it.jack.web", "segreto apple firmato")
+ver("Continua con Apple" in c.get("/").text, "con le chiavi Apple il pulsante compare")
 r = c.get("/auth/apple"); ver("response_mode=form_post" in r.headers["location"], "apple reindirizza")
 identita.update(sub="apple-1", email="")
 r = c.post("/auth/apple/callback", data={"code": "x", "state": stato_da(r)}); ver(r.headers["location"] == "/chat", "apple senza email crea account")
