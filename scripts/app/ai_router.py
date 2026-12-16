@@ -615,6 +615,9 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+GRAFICA (16/12): rifinita anche con un secondo parere di Gemini: anteprima di Jack Code staccata dal bordo,
+casella di scrittura piu' morbida, avatar neutro, pulsanti piu' grandi da toccare sul telefono.
+
 PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (i pagamenti non sono ancora attivi).
 JACK CODE e' compreso dal piano Plus in su (non nel gratuito): dal menu «Jack Code» si crea un progetto
 di codice; nelle sue chat Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»

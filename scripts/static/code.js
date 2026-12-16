@@ -114,6 +114,7 @@
 
   // ------------------------------------------------------------------ apertura e chiusura
   function mostraPannello(si) {
+    if (si && !progetto) si = false; // niente pannello senza un progetto di codice aperto
     pannello.hidden = !si;
     if (si) btnHeader.classList.remove("novita-file");
     riapri.hidden = si || !progetto;

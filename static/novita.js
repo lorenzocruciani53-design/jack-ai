@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "rifiniture-gemini", dove: "#form-invio", titolo: "Rifinito insieme a Gemini",
+      testo: "Un secondo parere di Google sull'interfaccia: anteprima di Jack Code come un foglio staccato, casella più morbida, pulsanti più comodi da toccare sul telefono e che rispondono al tocco." },
     { id: "jack-code-torna", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Torna Jack Code", testo: "Dal piano Plus in su: crei un progetto, chiedi a Jack cosa costruire e lui scrive i file accanto alla chat. Con «Avvia» provi subito pagine web, Python e JavaScript, direttamente nel browser." },
     { id: "nuova-chat-minimale", dove: "#form-invio", titolo: "Una pagina pulita",

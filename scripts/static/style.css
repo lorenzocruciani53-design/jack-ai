@@ -1391,3 +1391,23 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 .pc-risposta { color: var(--accento); font-weight: 600; }
 #btn-pannello-code { position: relative; }
 #btn-pannello-code.novita-file::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
+
+/* --------------------------------------------------------------------------
+   Rifiniture suggerite da Gemini (revisione del 16/12), verificate una per una
+   -------------------------------------------------------------------------- */
+/* Anteprima di Jack Code come un foglio staccato dal bordo, non un riquadro bianco incollato. */
+.pc-esegui iframe { margin: 10px; width: calc(100% - 20px); border-radius: 12px; box-shadow: 0 0 0 1px var(--bordo), 0 6px 24px rgba(0, 0, 0, 0.22); }
+/* Casella di scrittura: angoli morbidi che restano belli anche su piu' righe. */
+#form-invio { border-radius: 24px; }
+/* Saluto della chat nuova un po' piu' deciso. */
+.benvenuto-titolo { font-weight: 600; letter-spacing: -0.025em; }
+/* Avatar neutro: il colore resta solo dove serve (pulsanti, i tuoi messaggi). */
+.avatar { background: var(--bg-sopra); color: var(--testo); box-shadow: inset 0 0 0 1px var(--bordo-forte); font-weight: 500; }
+/* Pulsanti che rispondono al tocco. */
+.icona-azione:active, .btn-azione-msg:active, .voce-sidebar:active, .pc-avvia:active { transform: scale(0.95); }
+.icona-azione, .btn-azione-msg, .voce-sidebar, .pc-avvia { transition: background 0.15s, color 0.15s, transform 0.08s; }
+/* Sul telefono: area di tocco di almeno 40px per le azioni sotto i messaggi e in alto. */
+@media (pointer: coarse) {
+  .btn-azione-msg.solo-icona { width: 40px; height: 40px; }
+  .icona-azione { width: 40px; height: 40px; }
+}
