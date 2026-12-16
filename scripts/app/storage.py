@@ -63,11 +63,11 @@ class _BackendMemoria:
         return True
 
     # --- progetti ---
-    def crea_progetto(self, username: str, nome: str, istruzioni: str = "") -> dict:
+    def crea_progetto(self, username: str, nome: str, istruzioni: str = "", tipo: str = "chat") -> dict:
         pid = str(uuid.uuid4())
         p = {
             "id": pid, "username": username, "name": nome, "instructions": istruzioni,
-            "pinned": False, "locked": False, "created_at": _ora(),
+            "pinned": False, "locked": False, "created_at": _ora(), "tipo": tipo,
         }
         self._progetti[pid] = p
         return dict(p)
@@ -185,6 +185,19 @@ class _BackendMemoria:
                     totale += m["durata_secondi"]
         return totale
 
+    def messaggi_recenti_utente(self, username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:
+        """Gli ultimi messaggi di tutte le chat dell'utente (per la memoria per significato)."""
+        escluse = set() if includi_bloccate else self.conv_bloccate(username)
+        uscita = []
+        for c in self._conversazioni.values():
+            if c["username"] != username or c["id"] in escluse:
+                continue
+            for n, m in enumerate(self._messaggi.get(c["id"], [])):
+                uscita.append({"conversation_id": c["id"], "titolo": c["title"], "role": m["role"],
+                               "content": m["content"], "created_at": m["created_at"], "chiave": f"{c['id']}:{n}"})
+        uscita.sort(key=lambda m: m["created_at"], reverse=True)
+        return uscita[:limit]
+
     def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
         query = query.lower()
         # le chat bloccate col PIN si cercano solo da dentro una chat bloccata
@@ -238,10 +251,11 @@ class _BackendSupabase:
         return True
 
     # --- progetti ---
-    def crea_progetto(self, username: str, nome: str, istruzioni: str = "") -> dict:
-        resp = self.client.table("projects").insert(
-            {"username": username, "name": nome, "instructions": istruzioni}
-        ).execute()
+    def crea_progetto(self, username: str, nome: str, istruzioni: str = "", tipo: str = "chat") -> dict:
+        riga = {"username": username, "name": nome, "instructions": istruzioni}
+        if tipo != "chat":
+            riga["tipo"] = tipo  # colonna aggiunta per Jack Code (schema.sql)
+        resp = self.client.table("projects").insert(riga).execute()
         return resp.data[0]
 
     def elenca_progetti(self, username: str) -> list[dict]:
@@ -403,6 +417,30 @@ class _BackendSupabase:
         )
         return sum(r["durata_secondi"] or 0 for r in (resp.data or []))
 
+    def messaggi_recenti_utente(self, username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:
+        """Gli ultimi messaggi delle chat piu' recenti dell'utente (per la memoria per significato)."""
+        escluse = set() if includi_bloccate else self.conv_bloccate(username)
+        resp = (self.client.table("conversations").select("id, title").eq("username", username)
+                .order("updated_at", desc=True).limit(120).execute())
+        righe_conv = [c for c in (resp.data or []) if c["id"] not in escluse]
+        if not righe_conv:
+            return []
+        titoli = {c["id"]: c["title"] for c in righe_conv}
+        resp = (
+            self.client.table("messages")
+            .select("conversation_id, role, content, created_at")
+            .in_("conversation_id", list(titoli))
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return [
+            {"conversation_id": r["conversation_id"], "titolo": titoli.get(r["conversation_id"], "Conversazione"),
+             "role": r["role"], "content": r["content"] or "", "created_at": r["created_at"],
+             "chiave": f"{r['conversation_id']}:{r['created_at']}"}
+            for r in (resp.data or [])
+        ]
+
     def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
         # le chat bloccate col PIN si cercano solo da dentro una chat bloccata
         escluse = set() if includi_bloccate else self.conv_bloccate(username)
@@ -462,8 +500,8 @@ def aggiorna_conversazione(username: str, conv_id: str, campi: dict) -> bool:
     return _ottieni_backend().aggiorna_conversazione(username, conv_id, campi)
 
 
-def crea_progetto(username: str, nome: str, istruzioni: str = "") -> dict:
-    return _ottieni_backend().crea_progetto(username, nome, istruzioni)
+def crea_progetto(username: str, nome: str, istruzioni: str = "", tipo: str = "chat") -> dict:
+    return _ottieni_backend().crea_progetto(username, nome, istruzioni, tipo)
 
 
 def elenca_progetti(username: str) -> list[dict]:
@@ -539,3 +577,7 @@ def tempo_utilizzo_oggi(username: str) -> float:
 
 def cerca_messaggi(username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
     return _ottieni_backend().cerca_messaggi(username, query, limit=limit, includi_bloccate=includi_bloccate)
+
+
+def messaggi_recenti_utente(username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:
+    return _ottieni_backend().messaggi_recenti_utente(username, limit=limit, includi_bloccate=includi_bloccate)

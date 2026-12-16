@@ -38,6 +38,7 @@
         <div id="elenco-progetti"></div>
         <button type="button" id="btn-nuovo-progetto" class="voce-sidebar voce-piccola"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Nuovo progetto</span></button>
       </div>
+      <button type="button" id="btn-jack-code" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/></svg><span>Jack Code</span><span class="badge-piano" id="badge-jack-code" hidden>Plus</span></button>
       <button type="button" id="btn-bloccati" class="voce-sidebar" hidden><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Chat e progetti bloccati</span></button>
     </div>
     <div id="sidebar-protetta" class="sidebar-protetta" hidden>
@@ -102,6 +103,9 @@
       <span class="marchio">Jack</span>
       <button type="button" id="pill-protetta" class="pill-protetta" title="Torna all'area protetta"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Area protetta</span></button>
       <div class="header-azioni">
+        <button type="button" id="btn-pannello-code" class="icona-azione" title="Mostra il codice" hidden>
+          <svg viewBox="0 0 24 24" class="icona"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/></svg>
+        </button>
         <button type="button" id="btn-nuova-chat-header" class="icona-azione" title="Nuova chat">
           <svg viewBox="0 0 24 24" class="icona"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         </button>
@@ -278,5 +282,7 @@
   <script src="/static/voce.js"></script>
   <script src="/static/novita.js"></script>
   <script src="/static/lavori.js"></script>
+  <script src="/static/editor.js" defer></script>
+  <script src="/static/code.js" defer></script>
 </body>
 </html>

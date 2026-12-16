@@ -109,6 +109,23 @@ create index if not exists conversations_project_idx on conversations (project_i
 
 alter table users add column if not exists pin_hash text;
 
+-- Piani (gratis, plus, pro, max): vuoto = gratis. Lo aggiornera' il webhook dei pagamenti.
+alter table users add column if not exists piano text not null default 'gratis';
+
+-- Jack Code: un progetto di tipo «codice» ha i suoi file, uno per riga.
+alter table projects add column if not exists tipo text not null default 'chat';
+create table if not exists file_codice (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references projects(id) on delete cascade,
+  username text not null,
+  percorso text not null,
+  contenuto text not null default '',
+  aggiornato_at timestamptz not null default now(),
+  unique (project_id, percorso)
+);
+create index if not exists file_codice_progetto_idx on file_codice (project_id);
+alter table file_codice enable row level security;
+
 -- Accesso con Google e Apple: l'identificativo fisso che danno per ogni persona.
 alter table users add column if not exists google_sub text unique;
 alter table users add column if not exists apple_sub text unique;

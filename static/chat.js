@@ -62,6 +62,7 @@ const IC = {
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   progetto: svg('<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><circle cx="17.25" cy="17.25" r="3.75"/>'),
   freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
+  codice: svg('<polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/>'),
   piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
   altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
   matita: svg('<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>'),
@@ -500,6 +501,18 @@ function renderizzaConversazioni() {
   bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
   btnBloccati.hidden = !(statoPin.impostato || chatBloccateSciolte.length || progettiBloccati.length);
   if (modoProtetto) renderizzaProtetta();
+  segnalaProgettoAttivo();
+}
+
+// Jack Code (code.js) apre il suo pannello quando la chat aperta sta in un progetto di codice.
+let ultimoProgettoSegnalato = null;
+function segnalaProgettoAttivo() {
+  const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  const p = conv?.project_id ? progetti.find((x) => x.id === conv.project_id && !x.nascosto) : null;
+  const chiave = p ? `${p.id}|${p.tipo}|${p.name}` : "";
+  if (chiave === ultimoProgettoSegnalato) return;
+  ultimoProgettoSegnalato = chiave;
+  window.dispatchEvent(new CustomEvent("jack-progetto", { detail: p ? { id: p.id, nome: p.name, tipo: p.tipo || "chat" } : null }));
 }
 
 let bloccatiAttuali = { chat: [], progetti: [], perProgetto: new Map() };
@@ -672,7 +685,7 @@ function nodoProgetto(p, chat) {
   freccia.innerHTML = IC.freccia;
   const cart = document.createElement("span");
   cart.className = "icona-cartella";
-  cart.innerHTML = IC.progetto;
+  cart.innerHTML = p.tipo === "codice" ? IC.codice : IC.progetto;
   const nome = document.createElement("span");
   nome.className = "titolo-conv";
   nome.textContent = nomeProgetto(p);
@@ -2317,6 +2330,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     } else if (e.t === "stato") {
       if (!passiRagionamento.includes(e.d)) passiRagionamento.push(e.d);
       aggiungiPassoPensiero(rigaCaricamento, e.d);
+    } else if (e.t === "file") {
+      window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
     } else if (e.t === "fonte") {
       try {
         const f = JSON.parse(e.d);
@@ -3122,6 +3137,7 @@ function esitoAccount() {
         compilaProfilo();
       }
       esitoAccount();
+      window.dispatchEvent(new CustomEvent("jack-account", { detail: statoAccount }));
     }
   } catch {
     /* whoami non disponibile: si continua comunque, senza le funzioni legate all'account */

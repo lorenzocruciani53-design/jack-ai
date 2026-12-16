@@ -14,8 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "jack-code-plus", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "Jack Code, dal piano Plus", testo: "Quando arriveranno i piani a pagamento, Jack Code sarà compreso da Plus in su (Plus, Pro e Max). Per ora Jack è gratis per tutti." },
+    { id: "jack-code-torna", dove: "#btn-jack-code", apri: apriMenu, chiudi: chiudiMenu,
+      titolo: "Torna Jack Code", testo: "Dal piano Plus in su: crei un progetto, chiedi a Jack cosa costruire e lui scrive i file accanto alla chat. Con «Avvia» provi subito pagine web, Python e JavaScript, direttamente nel browser." },
     { id: "nuova-chat-minimale", dove: "#form-invio", titolo: "Una pagina pulita",
       testo: "Appena apri una chat nuova trovi solo il saluto e la casella per scrivere." },
     { id: "foto-e-suggerimenti", dove: "#form-invio", titolo: "Foto e testo, in ordine",

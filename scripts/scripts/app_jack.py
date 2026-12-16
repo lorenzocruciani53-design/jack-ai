@@ -88,7 +88,8 @@ def lancia_server() -> subprocess.Popen:
     # Di norma Jack ascolta solo su questo computer. Se in Impostazioni > Computer e app hai
     # attivato "Usa Jack dal telefono", ascolta anche sulla rete di casa (Wi-Fi).
     ascolto = "0.0.0.0" if (DATI / "rete_locale.flag").exists() else "127.0.0.1"
-    ambiente = {**os.environ, "JACK_ASCOLTO": ascolto, "JACK_PORTA": str(PORTA)}
+    # JACK_PERSONALE: e' il Jack del proprietario, sul suo PC: tutto acceso (anche Jack Code).
+    ambiente = {**os.environ, "JACK_ASCOLTO": ascolto, "JACK_PORTA": str(PORTA), "JACK_PERSONALE": "1"}
     return subprocess.Popen(
         [str(exe), "-m", "uvicorn", "app.main:app", "--host", ascolto, "--port", str(PORTA)],
         cwd=RADICE, stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=ambiente, **opzioni,

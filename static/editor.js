@@ -1,0 +1,272 @@
+// Editor di Jack Code: colori del codice e scorciatoie "da editor". Niente librerie: poche regole per linguaggio.
+// Funzioni pure (testo dentro, testo fuori), cosi' si provano da sole; l'interfaccia le usa da code.js.
+(function () {
+  "use strict";
+
+  const parole = (s) => new RegExp("\\b(?:" + s.trim().split(/\s+/).join("|") + ")\\b");
+
+  const PY_KW = "and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case";
+  const PY_LIT = "True False None self cls";
+  const PY_FN = "print len range int str float list dict set tuple bool open input type isinstance enumerate zip map filter sorted sum min max abs round super any all repr format iter next reversed hasattr getattr setattr";
+  const JS_KW = "async await break case catch class const continue debugger default delete do else export extends finally for from function if import in instanceof let new of return static super switch this throw try typeof var void while with yield get set interface type enum implements public private protected readonly as";
+  const JS_LIT = "true false null undefined NaN Infinity";
+  const SQL_KW = "select from where group by order having limit offset insert into values update set delete create table drop alter add column index view trigger primary key foreign references unique not null default check constraint join inner left right outer full cross on as and or in is like between exists union all distinct case when then else end asc desc with recursive begin commit rollback pragma if autoincrement integer text real blob numeric varchar char int boolean date datetime count sum avg min max coalesce cast replace";
+  const SH_KW = "if then else elif fi for while do done case esac function in return exit echo cd set export source local readonly unset shift test";
+  const CSS_AT = "@[a-z-]+";
+
+  // Ogni linguaggio: regole in ordine di precedenza. [classe, regex]. Le regex non hanno bandiere: si aggiungono qui.
+  const LINGUE = {
+    python: [
+      ["c", /#[^\n]*/],
+      ["s", /[rRbBfFuU]{0,2}(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)/],
+      ["d", /@[A-Za-z_][\w.]*/],
+      ["k", parole(PY_KW)],
+      ["l", parole(PY_LIT)],
+      ["b", parole(PY_FN)],
+      ["n", /\b(?:0[xX][\da-fA-F_]+|\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?j?)\b/],
+      ["f", /\b[A-Za-z_]\w*(?=\()/],
+    ],
+    javascript: [
+      ["c", /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/],
+      ["s", /`(?:\\[\s\S]|[^`\\])*`?|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?/],
+      ["k", parole(JS_KW)],
+      ["l", parole(JS_LIT)],
+      ["n", /\b(?:0[xX][\da-fA-F_]+|\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?n?)\b/],
+      ["f", /\b[A-Za-z_$][\w$]*(?=\s*\()/],
+      ["t", /\b[A-Z][A-Za-z0-9_$]*\b/],
+    ],
+    json: [
+      ["p", /"(?:\\.|[^"\\\n])*"(?=\s*:)/],
+      ["s", /"(?:\\.|[^"\\\n])*"?/],
+      ["l", /\b(?:true|false|null)\b/],
+      ["n", /-?\b\d+\.?\d*(?:[eE][+-]?\d+)?\b/],
+    ],
+    sql: [
+      ["c", /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/],
+      ["s", /'(?:''|[^'])*'?|"(?:""|[^"])*"?/],
+      ["k", new RegExp("\\b(?:" + SQL_KW.split(" ").join("|") + ")\\b", "i")],
+      ["n", /\b\d+\.?\d*\b/],
+      ["f", /\b[A-Za-z_]\w*(?=\()/],
+    ],
+    html: [
+      ["c", /<!--[\s\S]*?(?:-->|$)/],
+      ["k", /<!doctype[^>]*>/i],
+      ["t", /<\/?[A-Za-z][\w:-]*/],
+      ["t", /\/?>/],
+      ["s", /"[^"\n]*"?|'[^'\n]*'?/],
+      ["p", /[A-Za-z_:@][\w:.-]*(?=\s*=)/],
+      ["e", /&#?\w+;/],
+    ],
+    css: [
+      ["c", /\/\*[\s\S]*?(?:\*\/|$)/],
+      ["s", /"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?/],
+      ["k", new RegExp(CSS_AT)],
+      ["n", /#[\da-fA-F]{3,8}\b|-?\b\d*\.?\d+(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?\b/],
+      ["p", /[A-Za-z-]+(?=\s*:)/],
+      ["t", /[.#][A-Za-z_][\w-]*/],
+    ],
+    shell: [
+      ["c", /#[^\n]*|(?:^|\s)(?:rem|REM|::)[^\n]*/],
+      ["s", /"(?:\\.|[^"\\])*"?|'[^']*'?/],
+      ["l", /\$\{?[A-Za-z_]\w*\}?|%[A-Za-z_]\w*%|\$\(/],
+      ["k", parole(SH_KW)],
+      ["n", /\b\d+\b/],
+    ],
+    env: [
+      ["c", /^[ \t]*[#;][^\n]*/m],
+      ["p", /^[ \t]*[A-Za-z_][\w.-]*(?=[ \t]*[=:])/m],
+      ["s", /"(?:\\.|[^"\\\n])*"?|'[^'\n]*'?/],
+      ["l", /\b(?:true|false|yes|no|on|off|null)\b/i],
+      ["n", /\b\d+\.?\d*\b/],
+    ],
+    markdown: [
+      ["k", /^#{1,6}[ \t][^\n]*/m],
+      ["s", /```[\s\S]*?(?:```|$)|`[^`\n]+`/],
+      ["b", /\*\*[^*\n]+\*\*|__[^_\n]+__/],
+      ["f", /\[[^\]\n]*\]\([^)\n]*\)/],
+      ["l", /^[ \t]*(?:[-*+]|\d+\.)[ \t]/m],
+      ["c", /^>[^\n]*/m],
+    ],
+  };
+
+  const ESTENSIONI = {
+    py: "python", pyw: "python", js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "javascript", ts: "javascript", tsx: "javascript",
+    json: "json", jsonc: "json", sql: "sql", html: "html", htm: "html", svg: "html", xml: "html", vue: "html",
+    css: "css", scss: "css", sh: "shell", bash: "shell", zsh: "shell", ps1: "shell", bat: "shell", cmd: "shell",
+    env: "env", ini: "env", toml: "env", cfg: "env", conf: "env", yml: "env", yaml: "env", properties: "env", md: "markdown", txt: "",
+  };
+  const NOMI = { Dockerfile: "shell", Makefile: "shell" };
+  const ETICHETTE = { python: "Python", javascript: "JavaScript", json: "JSON", sql: "SQL", html: "HTML", css: "CSS", shell: "Script", env: "Impostazioni", markdown: "Markdown", "": "Testo" };
+
+  function lingua(nome) {
+    if (NOMI[nome]) return NOMI[nome];
+    if (/^\.env(\.|$)/i.test(nome)) return "env";
+    const m = /\.([A-Za-z0-9]+)$/.exec(nome || "");
+    return m ? ESTENSIONI[m[1].toLowerCase()] ?? "" : "";
+  }
+
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  // Una sola regex a gruppi per linguaggio, costruita una volta.
+  const COMPILATE = {};
+  function compilata(l) {
+    if (COMPILATE[l]) return COMPILATE[l];
+    const regole = LINGUE[l];
+    const fonti = regole.map(([, r]) => "(" + r.source + ")");
+    const bandiere = "g" + (regole.some(([, r]) => r.flags.includes("i")) ? "i" : "") + (regole.some(([, r]) => r.flags.includes("m")) ? "m" : "");
+    return (COMPILATE[l] = { re: new RegExp(fonti.join("|"), bandiere), classi: regole.map(([c]) => c) });
+  }
+
+  // Il testo con i colori, come HTML sicuro (tutto il testo e' sempre escapato).
+  function evidenzia(testo, l) {
+    if (!l || !LINGUE[l] || testo.length > 400000) return esc(testo) + "\n";
+    const { re, classi } = compilata(l);
+    let out = "", fine = 0, m;
+    re.lastIndex = 0;
+    while ((m = re.exec(testo))) {
+      if (m[0] === "") { re.lastIndex++; continue; }
+      let g = 1;
+      while (g < m.length && m[g] === undefined) g++;
+      const cl = classi[g - 1];
+      if (m.index > fine) out += esc(testo.slice(fine, m.index));
+      out += `<span class="tk-${cl}">${esc(m[0])}</span>`;
+      fine = m.index + m[0].length;
+    }
+    return out + esc(testo.slice(fine)) + "\n";
+  }
+
+  // --- Scorciatoie: ognuna prende {testo, a, b} (selezione) e ritorna {da, a, inserisci, sel:[x,y]} oppure null ---------------
+  const COPPIE = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'", "`": "`" };
+  const CHIUSURE = new Set([")", "]", "}", '"', "'", "`"]);
+  const inizioRiga = (t, i) => (i <= 0 ? 0 : t.lastIndexOf("\n", i - 1) + 1);
+  const fineRiga = (t, i) => { const f = t.indexOf("\n", i); return f < 0 ? t.length : f; };
+
+  function rientro(nome) { return lingua(nome) === "python" ? "    " : "  "; }
+
+  function invio(t, a, b, nome) {
+    const ri = inizioRiga(t, a);
+    const riga = t.slice(ri, a);
+    const spazi = /^[ \t]*/.exec(riga)[0];
+    const prima = t[a - 1], dopo = t[b];
+    const unita = rientro(nome);
+    const apre = /[{[(]$/.test(riga.trimEnd()) || (lingua(nome) === "python" && /:\s*$/.test(riga) && !/^\s*#/.test(riga));
+    if (prima && "{[(".includes(prima) && dopo && "}])".includes(dopo) && COPPIE[prima] === dopo) {
+      const mezzo = "\n" + spazi + unita;
+      return { da: a, a: b, inserisci: mezzo + "\n" + spazi, sel: [a + mezzo.length, a + mezzo.length] };
+    }
+    const ins = "\n" + spazi + (apre ? unita : "");
+    return { da: a, a: b, inserisci: ins, sel: [a + ins.length, a + ins.length] };
+  }
+
+  function carattere(t, a, b, c) {
+    // chiude da solo ( [ { " ' ` ; scrivere la chiusura sopra quella gia' presente la "salta"
+    const dopo = t[b];
+    if (a === b && CHIUSURE.has(c) && dopo === c) return { da: a, a: a, inserisci: "", sel: [a + 1, a + 1] };
+    if (!(c in COPPIE)) return null;
+    if (a !== b) { const sel = t.slice(a, b); return { da: a, a: b, inserisci: c + sel + COPPIE[c], sel: [a + 1, a + 1 + sel.length] }; }
+    const prima = t[a - 1];
+    if ((c === '"' || c === "'" || c === "`") && prima && /[\w]/.test(prima)) return null; // apostrofo in una parola
+    if (dopo && /[\w]/.test(dopo)) return null;
+    return { da: a, a: a, inserisci: c + COPPIE[c], sel: [a + 1, a + 1] };
+  }
+
+  function backspace(t, a, b) {
+    if (a !== b || a === 0) return null;
+    const x = t[a - 1], y = t[a];
+    if (x in COPPIE && COPPIE[x] === y) return { da: a - 1, a: a + 1, inserisci: "", sel: [a - 1, a - 1] };
+    return null;
+  }
+
+  function tab(t, a, b, nome, indietro) {
+    const u = rientro(nome);
+    if (a === b && !indietro) return { da: a, a: b, inserisci: u, sel: [a + u.length, a + u.length] };
+    const ri = inizioRiga(t, a), fi = fineRiga(t, b > a && t[b - 1] === "\n" ? b - 1 : b);
+    const righe = t.slice(ri, fi).split("\n");
+    let tolti0 = 0, tolti = 0;
+    const nuove = righe.map((r, i) => {
+      if (!indietro) return u + r;
+      const m = new RegExp("^(?: {1," + u.length + "}|\\t)").exec(r);
+      const n = m ? m[0].length : 0;
+      if (i === 0) tolti0 = n;
+      tolti += n;
+      return r.slice(n);
+    });
+    const ins = nuove.join("\n");
+    const sa = indietro ? Math.max(ri, a - tolti0) : a + u.length;
+    const sb = indietro ? b - tolti : b + u.length * righe.length;
+    return { da: ri, a: fi, inserisci: ins, sel: [sa, sb] };
+  }
+
+  function commento(t, a, b, nome) {
+    const l = lingua(nome);
+    const ri = inizioRiga(t, a), fi = fineRiga(t, b > a && t[b - 1] === "\n" ? b - 1 : b);
+    const righe = t.slice(ri, fi).split("\n");
+    const html = l === "html" || l === "markdown", css = l === "css";
+    const sigla = { python: "#", shell: "#", env: "#", sql: "--", javascript: "//", json: "//" }[l];
+    if (!sigla && !html && !css) return null;
+    const piene = righe.filter((r) => r.trim());
+    const gia = piene.length && piene.every((r) => (html ? /^\s*<!--.*-->\s*$/ : css ? /^\s*\/\*.*\*\/\s*$/ : new RegExp("^\\s*" + sigla.replace(/[/#-]/g, "\\$&"))).test(r));
+    const nuove = righe.map((r) => {
+      if (!r.trim()) return r;
+      const sp = /^[ \t]*/.exec(r)[0], resto = r.slice(sp.length);
+      if (html) return gia ? sp + resto.replace(/^<!--\s?/, "").replace(/\s?-->\s*$/, "") : sp + "<!-- " + resto + " -->";
+      if (css) return gia ? sp + resto.replace(/^\/\*\s?/, "").replace(/\s?\*\/\s*$/, "") : sp + "/* " + resto + " */";
+      return gia ? sp + resto.replace(new RegExp("^" + sigla.replace(/[/#-]/g, "\\$&") + " ?"), "") : sp + sigla + " " + resto;
+    });
+    const ins = nuove.join("\n");
+    return { da: ri, a: fi, inserisci: ins, sel: [ri, ri + ins.length] };
+  }
+
+  function duplica(t, a, b) {
+    const ri = inizioRiga(t, a), fi = fineRiga(t, b > a && t[b - 1] === "\n" ? b - 1 : b);
+    const blocco = t.slice(ri, fi);
+    return { da: fi, a: fi, inserisci: "\n" + blocco, sel: [a + blocco.length + 1, b + blocco.length + 1] };
+  }
+
+  function eliminaRiga(t, a, b) {
+    const ri = inizioRiga(t, a), fi = fineRiga(t, b > a && t[b - 1] === "\n" ? b - 1 : b);
+    const fine = fi < t.length ? fi + 1 : fi;
+    const inizio = fi >= t.length && ri > 0 ? ri - 1 : ri;
+    return { da: inizio, a: fine, inserisci: "", sel: [inizio, inizio] };
+  }
+
+  function sposta(t, a, b, su) {
+    const ri = inizioRiga(t, a), fi = fineRiga(t, b > a && t[b - 1] === "\n" ? b - 1 : b);
+    if (su) {
+      if (ri === 0) return null;
+      const pi = inizioRiga(t, ri - 1);
+      const sopra = t.slice(pi, ri - 1), blocco = t.slice(ri, fi);
+      return { da: pi, a: fi, inserisci: blocco + "\n" + sopra, sel: [a - (sopra.length + 1), b - (sopra.length + 1)] };
+    }
+    if (fi >= t.length) return null;
+    const pf = fineRiga(t, fi + 1);
+    const sotto = t.slice(fi + 1, pf), blocco = t.slice(ri, fi);
+    return { da: ri, a: pf, inserisci: sotto + "\n" + blocco, sel: [a + sotto.length + 1, b + sotto.length + 1] };
+  }
+
+  // --- Cerca -------------------------------------------------------------------------------
+  function trova(testo, cosa, { maiuscole = false, regex = false } = {}) {
+    if (!cosa) return { trovati: [], errore: "" };
+    let re;
+    try {
+      re = new RegExp(regex ? cosa : cosa.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), maiuscole ? "gm" : "gim");
+    } catch (e) {
+      return { trovati: [], errore: "Espressione non valida" };
+    }
+    const trovati = [];
+    let m;
+    while ((m = re.exec(testo)) && trovati.length < 5000) {
+      if (m[0] === "") { re.lastIndex++; continue; }
+      trovati.push([m.index, m.index + m[0].length]);
+    }
+    return { trovati, errore: "", re };
+  }
+
+  function riga_colonna(testo, pos) {
+    const prima = testo.slice(0, pos);
+    const riga = prima.split("\n").length;
+    return [riga, pos - (prima.lastIndexOf("\n") + 1) + 1];
+  }
+
+  window.JackEditor = { lingua, ETICHETTE, evidenzia, invio, carattere, backspace, tab, commento, duplica, eliminaRiga, sposta, trova, riga_colonna, rientro, inizioRiga, fineRiga };
+})();

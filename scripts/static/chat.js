@@ -47,14 +47,6 @@ let conversazioneAttivaId = null;
 let numMessaggi = 0;
 let conversazioni = [];
 let progetti = [];
-// Jack Code: stessa app su /code, con le sole sessioni di programmazione (vedi code.js).
-const MODO_CODE = location.pathname.startsWith("/code");
-let progettoCode = null;
-if (MODO_CODE) {
-  document.body.classList.add("modo-code");
-  document.querySelector("header .marchio").textContent = "Jack Code";
-  document.title = "Jack Code";
-}
 let statoPin = { impostato: false, sbloccato: false };
 let memoriaPersistente = false;
 const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
@@ -70,11 +62,13 @@ const IC = {
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   progetto: svg('<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><circle cx="17.25" cy="17.25" r="3.75"/>'),
   freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
+  codice: svg('<polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/>'),
   piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
   altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
   matita: svg('<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>'),
   cestino: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
   sposta: svg('<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>'),
+  scarica: svg('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
   sblocca: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
   testo: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/>'),
   impostazioni: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
@@ -142,6 +136,7 @@ function mostraMenu(x, y, voci) {
   chiudiMenu();
   const m = document.createElement("div");
   m.id = "menu-contestuale";
+  menuPiu.hidden = true; // un menu alla volta
   m.className = "menu-popup";
   m.setAttribute("role", "menu");
   for (const v of voci) {
@@ -423,9 +418,6 @@ if (isMobile() || localStorage.getItem("jack_sidebar") === "chiusa") {
 
 // --- Elenco: chat fissate, progetti, chat recenti ---
 
-// In Jack Code i «progetti» sono cartelle di lavoro: sul server hanno il nome preceduto da questo.
-const PREFISSO_CARTELLA = "__jack_code__/";
-
 // Titolo di una sezione dell'elenco, col «+» per aprire una chat proprio li'.
 function intestazione(nome, titoloPiu, alClic) {
   const h = document.createElement("div");
@@ -448,98 +440,6 @@ function sezioneLista(testa, nodi, vuoto) {
     s.appendChild(v);
   }
   return s;
-}
-
-const cartellaAttiva = () => conversazioni.find((c) => c.id === conversazioneAttivaId)?.project_id || null;
-
-// Sigla e colore di un progetto: sempre gli stessi per lo stesso nome, su ogni dispositivo.
-const TINTE_PROGETTO = [["#5b8cff", "#8b5cf6"], ["#ff7a59", "#ff4d8d"], ["#19c7a5", "#1d8fe0"], ["#f7b32b", "#f4722b"], ["#c45cf5", "#ff5fa2"], ["#43c465", "#0fa3a3"]];
-function siglaProgetto(nome) {
-  const parole = String(nome).trim().split(/\s+/);
-  const conNumero = parole.find((x) => /\d/.test(x) && x.length <= 3); // «G7» resta «G7»
-  const sigla = conNumero || (parole.length > 1 ? parole[0][0] + parole[1][0] : parole[0].slice(0, 2));
-  return sigla.toUpperCase();
-}
-// Ogni progetto il suo colore: parte dal nome e, se e' gia' preso, passa al successivo.
-function tinteProgetti(elenco) {
-  const prese = new Set();
-  return new Map(elenco.map((p) => {
-    let n = 0;
-    for (const lettera of p.name) n = (n * 31 + lettera.codePointAt(0)) >>> 0;
-    n %= TINTE_PROGETTO.length;
-    for (let i = 0; i < TINTE_PROGETTO.length && prese.has(n); i++) n = (n + 1) % TINTE_PROGETTO.length;
-    prese.add(n);
-    return [p.id, TINTE_PROGETTO[n]];
-  }));
-}
-
-// Un progetto a menu aperto: una riga (tessera, nome, «+») e sotto le sue sessioni.
-function nodoSpazio(p, chat, inUso, tinta) {
-  const aperto = progettiAperti.has(p.id);
-  const box = document.createElement("div");
-  box.className = "spazio" + (aperto ? " aperto" : "") + (inUso ? " in-uso" : "");
-  box.dataset.id = p.id;
-  box.style.setProperty("--t1", tinta[0]);
-  box.style.setProperty("--t2", tinta[1]);
-
-  const testa = document.createElement("div");
-  testa.className = "spazio-testa";
-  testa.setAttribute("role", "button");
-  testa.tabIndex = 0;
-  testa.setAttribute("aria-expanded", String(aperto));
-  testa.title = p.instructions ? `${p.name} — ${p.instructions}` : p.name;
-  const sigla = document.createElement("span");
-  sigla.className = "spazio-sigla";
-  sigla.textContent = siglaProgetto(p.name);
-  const nome = document.createElement("span");
-  nome.className = "spazio-nome";
-  nome.textContent = p.name;
-  testa.append(sigla, nome,
-    bottoneVoce(IC.altro, "Altro", (e) => {
-      const r = e.currentTarget.getBoundingClientRect();
-      menuProgetto(p, r.left, r.bottom + 4);
-    }, "spazio-altro"),
-    bottoneVoce(IC.piu, `Nuova sessione in ${p.name}`, () => nuovaConversazione(p.id), "spazio-piu"));
-  const alterna = () => {
-    if (progettiAperti.has(p.id)) progettiAperti.delete(p.id);
-    else progettiAperti.add(p.id);
-    salvaProgettiAperti();
-    renderizzaConversazioni();
-  };
-  testa.addEventListener("click", alterna);
-  testa.addEventListener("keydown", (e) => {
-    if (e.target !== testa || (e.key !== "Enter" && e.key !== " ")) return;
-    e.preventDefault();
-    alterna();
-  });
-  testa.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    menuProgetto(p, e.clientX, e.clientY);
-  });
-  box.appendChild(testa);
-
-  if (aperto && chat.length) {
-    const dentro = document.createElement("div");
-    dentro.className = "spazio-sessioni";
-    [...chat].sort((x, y) => Number(!!y.pinned) - Number(!!x.pinned)).forEach((c) => dentro.appendChild(nodoConv(c)));
-    box.appendChild(dentro);
-  }
-  return box;
-}
-
-// L'elenco di Jack Code: i progetti e poi le sessioni recenti.
-function renderizzaCode(perProgetto, libere) {
-  const el = elencoConversazioniEl;
-  const qui = cartellaAttiva();
-  const tinte = tinteProgetti(progetti);
-  el.appendChild(sezioneLista(intestazione("Progetti", "Nuovo progetto", () => creaProgetto()),
-    progetti.map((p) => nodoSpazio(p, perProgetto.get(p.id) || [], p.id === qui, tinte.get(p.id)))));
-  const ordinate = [...libere].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
-  el.appendChild(sezioneLista(intestazione("Recenti", "Nuova sessione", () => nuovaConversazione(null, true)),
-    ordinate.map((c) => nodoConv(c))));
-  const benvenuto = document.querySelector(".benvenuto-testo");
-  const progetto = progetti.find((p) => p.id === qui);
-  if (benvenuto) benvenuto.textContent = progetto ? `Cosa facciamo in «${progetto.name}»?` : "Cosa programmiamo oggi?";
 }
 
 const titoloConv = (c) => (c.nascosta ? "Chat bloccata" : c.title || "Nuova chat");
@@ -576,11 +476,6 @@ function renderizzaConversazioni() {
     contenuto.forEach((n) => s.appendChild(n));
     el.appendChild(s);
   };
-  if (MODO_CODE) {
-    renderizzaCode(perProgetto, libere);
-    btnBloccati.hidden = true;
-    return;
-  }
   const progettiVisibili = progetti.filter((p) => !p.locked);
   const progettiBloccati = progetti.filter((p) => p.locked);
   const fissati = [
@@ -588,7 +483,7 @@ function renderizzaConversazioni() {
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati);
-  el.appendChild(sezioneLista(intestazione("Recenti", "Nuova chat", () => nuovaConversazione(null, true)),
+  el.appendChild(sezioneLista(intestazione("Recenti", "Nuova chat", () => nuovaConversazione(null)),
     libere.filter((c) => !c.pinned).map((c) => nodoConv(c)), "Nessuna chat per ora."));
   // I progetti stanno nel gruppo "Progetti" (chiuso o aperto con il clic sulla voce).
   elencoProgettiEl.innerHTML = "";
@@ -606,6 +501,18 @@ function renderizzaConversazioni() {
   bloccatiAttuali = { chat: chatBloccateSciolte, progetti: progettiBloccati, perProgetto };
   btnBloccati.hidden = !(statoPin.impostato || chatBloccateSciolte.length || progettiBloccati.length);
   if (modoProtetto) renderizzaProtetta();
+  segnalaProgettoAttivo();
+}
+
+// Jack Code (code.js) apre il suo pannello quando la chat aperta sta in un progetto di codice.
+let ultimoProgettoSegnalato = null;
+function segnalaProgettoAttivo() {
+  const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  const p = conv?.project_id ? progetti.find((x) => x.id === conv.project_id && !x.nascosto) : null;
+  const chiave = p ? `${p.id}|${p.tipo}|${p.name}` : "";
+  if (chiave === ultimoProgettoSegnalato) return;
+  ultimoProgettoSegnalato = chiave;
+  window.dispatchEvent(new CustomEvent("jack-progetto", { detail: p ? { id: p.id, nome: p.name, tipo: p.tipo || "chat" } : null }));
 }
 
 let bloccatiAttuali = { chat: [], progetti: [], perProgetto: new Map() };
@@ -778,7 +685,7 @@ function nodoProgetto(p, chat) {
   freccia.innerHTML = IC.freccia;
   const cart = document.createElement("span");
   cart.className = "icona-cartella";
-  cart.innerHTML = IC.progetto;
+  cart.innerHTML = p.tipo === "codice" ? IC.codice : IC.progetto;
   const nome = document.createElement("span");
   nome.className = "titolo-conv";
   nome.textContent = nomeProgetto(p);
@@ -861,7 +768,7 @@ function menuConv(conv, spanTitolo, x, y) {
       icona: conv.locked ? IC.sblocca : IC.blocco,
       azione: () => impostaBlocco("conversations", conv.id, !conv.locked),
     },
-    { testo: "Esporta (Markdown)", icona: IC.sposta, azione: () => esportaConversazione(conv) },
+    { testo: "Scarica la chat", icona: IC.scarica, azione: () => esportaConversazione(conv) },
     { testo: "Condividi (link pubblico)", icona: IC.condividi, azione: () => condividiConversazione(conv) },
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
@@ -940,7 +847,7 @@ function menuSposta(conv, x, y) {
       },
     }));
   if (conv.project_id) {
-    voci.push({ testo: MODO_CODE ? "Togli dal progetto" : "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
+    voci.push({ testo: "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
   }
   if (!voci.length) voci.push({ testo: "Nessun progetto: creane uno", icona: IC.piu, azione: creaProgetto });
   mostraMenu(x, y, voci);
@@ -949,16 +856,6 @@ function menuSposta(conv, x, y) {
 function menuProgetto(p, x, y) {
   if (p.nascosto) {
     mostraMenu(x, y, [{ testo: "Sblocca con il PIN", icona: IC.sblocca, azione: () => chiediPin() }]);
-    return;
-  }
-  if (MODO_CODE) {
-    mostraMenu(x, y, [
-      { testo: "Nuova sessione qui", icona: IC.piu, azione: () => nuovaConversazione(p.id) },
-      { testo: "Nome e percorso", icona: IC.matita, azione: () => modificaProgetto(p) },
-      { separatore: true },
-      { testo: "Togli il progetto (le sessioni restano)", icona: IC.cestino, pericolo: true, azione: () => eliminaProgetto(p, false) },
-      { testo: "Elimina progetto e sessioni", icona: IC.cestino, pericolo: true, azione: () => eliminaProgetto(p, true) },
-    ]);
     return;
   }
   mostraMenu(x, y, [
@@ -991,8 +888,6 @@ function menuProgetto(p, x, y) {
 }
 
 async function aggiornaConv(conv, campi) {
-  // In Jack Code «senza cartella» e' comunque Jack Code, non la chat normale.
-  if (MODO_CODE && "project_id" in campi && !campi.project_id) campi = { ...campi, project_id: progettoCode };
   const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: campi });
   if (!r.ok) avviso(await erroreDa(r));
   await ricaricaElenco();
@@ -1014,7 +909,7 @@ async function impostaBlocco(tipo, id, blocca) {
 async function creaProgetto() {
   const dati = await modaleProgetto({ titolo: "Nuovo progetto" });
   if (!dati) return;
-  const r = await api("/api/projects", { json: { name: (MODO_CODE ? PREFISSO_CARTELLA : "") + dati.nome, instructions: dati.istruzioni } });
+  const r = await api("/api/projects", { json: { name: dati.nome, instructions: dati.istruzioni } });
   if (!r.ok) {
     avviso(await erroreDa(r));
     return;
@@ -1027,24 +922,14 @@ async function creaProgetto() {
   if (isMobile()) chiudiSidebar();
 }
 btnNuovoProgetto.addEventListener("click", creaProgetto);
-if (MODO_CODE) { // la stessa finestrella, con le parole delle cartelle
-  const riquadro = document.getElementById("overlay-progetto");
-  riquadro.querySelector("p").textContent = "Tiene insieme le sessioni di un lavoro. Se indichi dove sta sul PC, Jack lavora lì dentro.";
-  Object.assign(document.getElementById("progetto-nome"), { placeholder: "Nome del progetto", maxLength: 45 });
-  Object.assign(document.getElementById("progetto-istruzioni"), { placeholder: "Dove sta sul PC (facoltativo)", rows: 2 });
-}
-
 async function modificaProgetto(p) {
   const dati = await modaleProgetto({ titolo: "Modifica progetto", nome: p.name, istruzioni: p.instructions || "" });
   if (!dati) return;
-  await aggiornaProgetto(p, { name: (MODO_CODE ? PREFISSO_CARTELLA : "") + dati.nome, instructions: dati.istruzioni });
+  await aggiornaProgetto(p, { name: dati.nome, instructions: dati.istruzioni });
 }
 
 async function eliminaProgetto(p, conChat) {
-  const msg = MODO_CODE
-    ? conChat ? `Eliminare il progetto "${p.name}" e le sue sessioni? I file sul PC non vengono toccati.`
-      : `Togliere il progetto "${p.name}"? Le sessioni passano tra le recenti. I file sul PC non vengono toccati.`
-    : conChat
+  const msg = conChat
     ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
     : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;
   if (!(await confermaDecidi(msg, { titolo: "Eliminare il progetto?" }))) return;
@@ -1118,7 +1003,7 @@ async function eliminaConversazione(convId) {
 // Elenco delle chat e ultime chat aperte restano salvati qui: all'avvio si vedono subito,
 // mentre il server (che su Render puo' metterci qualche secondo) li aggiorna in silenzio.
 // Mai le chat protette dal PIN. Si cancella uscendo dall'account.
-const CHIAVE_CACHE = MODO_CODE ? "jack-cache-code" : "jack-cache-chat";
+const CHIAVE_CACHE = "jack-cache-chat";
 const MAX_CHAT_IN_CACHE = 6;
 
 function leggiCache() {
@@ -1171,7 +1056,7 @@ window.svuotaCacheJack = () => {
 };
 
 async function caricaElencoConversazioni() {
-  const r = await fetch(MODO_CODE ? "/api/conversations?code=1" : "/api/conversations");
+  const r = await fetch("/api/conversations");
   if (!r.ok) return;
   const dati = await r.json();
   applicaElenco(dati);
@@ -1180,13 +1065,7 @@ async function caricaElencoConversazioni() {
 
 function applicaElenco(dati) {
   conversazioni = dati.conversations || [];
-  if (MODO_CODE) {
-    progettoCode = dati.progetto_code || progettoCode;
-    conversazioni = conversazioni.map((c) => ({ ...c, project_id: c.project_id === progettoCode ? null : c.project_id }));
-  }
-  progetti = MODO_CODE
-    ? (dati.cartelle_code || []).map((x) => ({ id: x.id, name: x.name, instructions: x.percorso, pinned: false, locked: false, nascosto: false }))
-    : dati.projects || [];
+  progetti = dati.projects || [];
   statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
   memoriaPersistente = !!dati.memoria_persistente;
   // Sbloccato ma fuori dall'area protetta (es. dopo aver riaperto l'app): si richiude.
@@ -1304,9 +1183,8 @@ async function apriConversazione(convId) {
 }
 
 // projectId: se presente la chat nasce dentro quel progetto.
-async function nuovaConversazione(projectId, fuori = false) {
-  // In Jack Code, «nuova sessione» dall'alto nasce nella cartella in cui stai lavorando.
-  const progetto = typeof projectId === "string" ? projectId : MODO_CODE && !fuori ? cartellaAttiva() : null;
+async function nuovaConversazione(projectId) {
+  const progetto = typeof projectId === "string" ? projectId : null;
   const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
   const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
   areaProtettaEl.hidden = true;
@@ -1317,7 +1195,6 @@ async function nuovaConversazione(projectId, fuori = false) {
     return;
   }
   const corpo = progetto ? { project_id: progetto } : {};
-  if (MODO_CODE && progettoCode && !progetto) corpo.project_id = progettoCode;
   if (protetta) corpo.protetta = true;
   const r = await api("/api/conversations", { json: corpo });
   if (!r.ok) {
@@ -1981,8 +1858,6 @@ function avviaModificaMessaggio(riga) {
 // Legge un testo ad alta voce a comando (pulsante su un singolo messaggio).
 // Molti WebView (es. l'app Android) non hanno un motore di sintesi vocale installato:
 // in quel caso avvisa invece di restare in silenzio senza spiegazioni.
-window.apriSessioneCode = (id) => apriConversazione(id);
-
 // Usato dalla conversazione vocale (voce.js): passa dallo stesso invio della casella di testo.
 // Con { vocale: true } Jack sa che la risposta sara' letta ad alta voce (risponde breve,
 // senza elenchi) e manda il testo a pezzi a voce.js mentre lo scrive.
@@ -2145,26 +2020,6 @@ function mostraCaricamento() {
   messaggiEl.appendChild(riga);
   messaggiEl.scrollTop = messaggiEl.scrollHeight;
   return riga;
-}
-
-// Il piano del lavoro, con le spunte: sta sopra i passaggi mentre Jack lavora e resta sopra la risposta.
-function disegnaPiano(rigaCaricamento, dato) {
-  let p;
-  try { p = JSON.parse(dato); } catch { return null; }
-  let scheda = rigaCaricamento.querySelector(".piano-lavoro");
-  if (!scheda) {
-    scheda = document.createElement("ol");
-    scheda.className = "piano-lavoro";
-    scheda.setAttribute("aria-label", "Piano del lavoro");
-    rigaCaricamento.querySelector(".pensiero").prepend(scheda);
-  }
-  scheda.replaceChildren(...p.passi.map((testo, i) => {
-    const li = document.createElement("li");
-    li.className = i < p.fatti ? "fatto" : i === p.fatti ? "ora" : "";
-    li.textContent = testo;
-    return li;
-  }));
-  return scheda;
 }
 
 function senzaPuntini(t) {
@@ -2440,7 +2295,6 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   // Fonti raccolte dalle ricerche web fatte durante questa risposta (titolo+indirizzo),
   // da mostrare in fondo al messaggio invece di sperare che siano citate nel testo.
   let fontiRaccolte = [];
-  let pianoScheda = null;
   const disegna = () => {
     vista.pronto = false;
     if (!vista.div) return;
@@ -2477,11 +2331,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       if (!passiRagionamento.includes(e.d)) passiRagionamento.push(e.d);
       aggiungiPassoPensiero(rigaCaricamento, e.d);
     } else if (e.t === "file") {
-      window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // il pannello di Jack Code lo apre
-    } else if (e.t === "piano") {
-      pianoScheda = disegnaPiano(rigaCaricamento, e.d) || pianoScheda;
-      if (vista.riga) { vista.riga.remove(); vista.riga = vista.div = null; vista.testo = ""; }
-      rigaCaricamento.hidden = false;
+      window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
     } else if (e.t === "fonte") {
       try {
         const f = JSON.parse(e.d);
@@ -2542,12 +2392,6 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     if (dati.conversation_id && dati.conversation_id !== conversazioneAttivaId) {
       conversazioneAttivaId = dati.conversation_id;
     }
-    if (dati.pc_conferma) {
-      // Jack vuole fare un'azione sul PC e aspetta il consenso: si risponde con un riquadro.
-      numMessaggi = posizioneUtente + 1;
-      mostraConfermaPc(dati.pc_conferma);
-      return;
-    }
     if (dati.title) {
       const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
       if (conv) conv.title = dati.title;
@@ -2555,15 +2399,9 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       renderizzaConversazioni();
     }
     aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
-    if (pianoScheda) {
-      const ultima = messaggiEl.querySelectorAll(".riga.jack");
-      ultima[ultima.length - 1]?.querySelector(".msg")?.prepend(pianoScheda);
-    }
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
-    if (!MODO_CODE && !window.JACK_VOCE_ATTIVA && dati.reply.includes("](/code)")) portaInCode();
-    if (dati.azione_in_sospeso) apriConfermaAzione(dati.azione_in_sospeso);
   } catch (e) {
     const scritto = vista.testo;
     if (vista.riga) vista.riga.remove();
@@ -2678,135 +2516,6 @@ async function leggiFlussoSse(r, suEvento) {
   throw new Error("la connessione si è interrotta prima della fine della risposta");
 }
 
-// --- Azioni di Jack sul PC: riquadro "Consenti / Non ora" ---
-
-// Se stai guardando altro (Jack sta usando il PC), la richiesta si fa sentire: suono, notifica e titolo che batte.
-function chiamaConsenso(info) {
-  navigator.vibrate?.([120, 80, 120]);
-  try {
-    const audio = new (window.AudioContext || window.webkitAudioContext)();
-    [660, 880].forEach((nota, i) => {
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = nota;
-      g.gain.setValueAtTime(0.12, audio.currentTime + i * 0.18);
-      g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + i * 0.18 + 0.16);
-      o.connect(g).connect(audio.destination);
-      o.start(audio.currentTime + i * 0.18);
-      o.stop(audio.currentTime + i * 0.18 + 0.17);
-    });
-    setTimeout(() => audio.close(), 800);
-  } catch { /* senza suono resta il riquadro */ }
-  if (document.hasFocus() && !document.hidden) return;
-  window.JackAvvisi?.mostra("Jack aspetta il tuo «Consenti»", info.descrizione || "");
-  const titolo = document.title;
-  let acceso = false;
-  const battito = setInterval(() => { acceso = !acceso; document.title = acceso ? "● Serve il tuo Consenti" : titolo; }, 900);
-  window.addEventListener("focus", () => { clearInterval(battito); document.title = titolo; }, { once: true });
-}
-
-function mostraConfermaPc(info) {
-  window.dispatchEvent(new Event("jack-conferma"));
-  chiamaConsenso(info);
-  const riga = document.createElement("div");
-  riga.className = "riga jack riga-pc";
-  const card = document.createElement("div");
-  card.className = "card-pc";
-  const titolo = document.createElement("div");
-  titolo.className = "card-pc-titolo";
-  titolo.textContent = "Jack chiede il permesso di:";
-  const testo = document.createElement("div");
-  testo.className = "card-pc-testo";
-  testo.textContent = info.descrizione;
-  card.append(titolo, testo);
-  const nota = document.createElement("div");
-  nota.className = "card-pc-gia";
-  nota.textContent = info.delicata
-    ? "Attenzione: può cancellare, spedire o cambiare il computer. Se non te lo aspettavi, premi Non ora."
-    : "Prima di cancellare o spedire qualcosa te lo richiedo sempre.";
-  card.appendChild(nota);
-  // La parte tecnica (comandi, percorsi) resta chiusa: si apre solo se la si vuole leggere.
-  const tecnico = [info.dettagli, (info.azioni_fatte || []).length ? "Già fatto:\n" + info.azioni_fatte.join("\n") : ""]
-    .filter(Boolean).join("\n\n");
-  if (tecnico) {
-    const dettagli = document.createElement("details");
-    dettagli.className = "card-pc-dettagli";
-    const apri = document.createElement("summary");
-    apri.textContent = "Dettagli tecnici";
-    const pre = document.createElement("pre");
-    pre.textContent = tecnico;
-    dettagli.append(apri, pre);
-    card.appendChild(dettagli);
-  }
-  const azioni = document.createElement("div");
-  azioni.className = "card-pc-azioni";
-  const ok = document.createElement("button");
-  ok.type = "button";
-  ok.className = "primario";
-  ok.textContent = "Consenti";
-  const no = document.createElement("button");
-  no.type = "button";
-  no.textContent = "Non ora";
-  azioni.append(ok, no);
-  card.appendChild(azioni);
-  riga.appendChild(card);
-  messaggiEl.appendChild(riga);
-  messaggiEl.scrollTop = messaggiEl.scrollHeight;
-  impostaInvioOccupato(false);
-
-  const rispondi = async (consenti) => {
-    ok.disabled = no.disabled = true;
-    azioni.remove();
-    const esito = document.createElement("div");
-    esito.className = "card-pc-esito";
-    esito.textContent = consenti ? "Consentito" : "Non consentito";
-    card.appendChild(esito);
-    const caricamento = mostraCaricamento();
-    inviandoOra = true;
-    try {
-      const r = await api("/api/pc/conferma", { json: { id: info.id, consenti, stream: true } });
-      let dati, riuscito = r.ok;
-      if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
-        const fine = await leggiFlussoSse(r, (e) => {
-          if (e.t === "stato") aggiungiPassoPensiero(caricamento, e.d);
-          else if (e.t === "file") window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d }));
-          else if (e.t === "piano") disegnaPiano(caricamento, e.d);
-        });
-        dati = fine.corpo;
-        riuscito = fine.status < 400;
-      } else {
-        dati = await r.json().catch(() => ({}));
-      }
-      caricamento.remove();
-      if (!riuscito) {
-        aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
-        return;
-      }
-      if (dati.pc_conferma) {
-        mostraConfermaPc(dati.pc_conferma);
-        return;
-      }
-      if (dati.title) {
-        const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
-        if (conv) conv.title = dati.title;
-        renderizzaConversazioni();
-      }
-      aggiungiMessaggio("assistant", dati.reply, numMessaggi);
-      numMessaggi += 1;
-      renderizzaConversazioni();
-      aggiornaPulsantiRigenera();
-        if (window.notificaRisposta) window.notificaRisposta(dati.reply);
-    } catch (e) {
-      caricamento.remove();
-      aggiungiMessaggio("errore", "Errore di rete: " + e.message);
-    } finally {
-      inviandoOra = false;
-      svuotaCodaMessaggi(); // senza, cio' che scrivevi durante il lavoro restava fermo in coda
-    }
-  };
-  ok.addEventListener("click", () => rispondi(true));
-  no.addEventListener("click", () => rispondi(false));
-}
-
 // Menu "+": file, foto, video, audio.
 btnAllega.addEventListener("click", () => {
   menuPiu.hidden = !menuPiu.hidden;
@@ -2866,33 +2575,6 @@ document.addEventListener("drop", (e) => {
   document.body.classList.remove("trascinando");
   allegaDa(e.dataTransfer.files);
 });
-
-// Suggerimenti nella chat vuota
-const SUGGERIMENTI = MODO_CODE ? [
-  "Trova e correggi il bug in questo codice",
-  "Crea un'app web semplice con FastAPI",
-  "Spiegami come mettere in sicurezza un server Linux",
-  "Analizza la sicurezza del mio progetto",
-] : [
-  "Spiegami in modo semplice come funzionano gli interessi composti",
-  "Aiutami a scrivere una email formale",
-  "Che tempo farà domani a Roma?",
-  "Organizzami la settimana di studio",
-];
-(function creaSuggerimenti() {
-  const box = document.getElementById("suggerimenti");
-  for (const t of SUGGERIMENTI) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = t;
-    b.addEventListener("click", () => {
-      if (inviandoOra) return;
-      inputEl.value = t;
-      formEl.requestSubmit();
-    });
-    box.appendChild(b);
-  }
-})();
 
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -3142,61 +2824,6 @@ window.matchMedia("(max-width: 760px)").addEventListener("change", (e) => {
   aggiornaZonaHover();
 });
 
-// --- Conferma di un'azione di gestione account (password dello sviluppatore) ---
-
-const overlayConferma = document.getElementById("overlay-conferma");
-const confermaTitolo = document.getElementById("conferma-titolo");
-const confermaPasswordInput = document.getElementById("conferma-password");
-const confermaErrore = document.getElementById("conferma-errore");
-const btnConfermaAnnulla = document.getElementById("btn-conferma-annulla");
-const btnConfermaOk = document.getElementById("btn-conferma-ok");
-
-let azioneInSospeso = null;
-
-function apriConfermaAzione(azione) {
-  azioneInSospeso = azione;
-  confermaTitolo.textContent = azione.descrizione || "Confermi?";
-  confermaPasswordInput.value = "";
-  confermaErrore.hidden = true;
-  overlayConferma.hidden = false;
-  confermaPasswordInput.focus();
-}
-
-function chiudiConfermaAzione() {
-  overlayConferma.hidden = true;
-  azioneInSospeso = null;
-}
-
-btnConfermaAnnulla.addEventListener("click", chiudiConfermaAzione);
-
-async function confermaAzione() {
-  if (!azioneInSospeso) return;
-  const password = confermaPasswordInput.value;
-  if (!password) return;
-  btnConfermaOk.disabled = true;
-  try {
-    const r = await fetch("/api/conferma-azione", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: azioneInSospeso.id, password }),
-    });
-    const dati = await r.json();
-    if (!r.ok) {
-      confermaErrore.textContent = dati.error || "Errore";
-      confermaErrore.hidden = false;
-      return;
-    }
-    chiudiConfermaAzione();
-    aggiungiMessaggio("assistant", dati.reply);
-  } finally {
-    btnConfermaOk.disabled = false;
-  }
-}
-btnConfermaOk.addEventListener("click", confermaAzione);
-confermaPasswordInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") confermaAzione();
-});
-
 // --- Cambio password obbligatorio (solo la prima volta, password provvisoria) ---
 
 const overlayNuovaPassword = document.getElementById("overlay-nuova-password");
@@ -3260,8 +2887,6 @@ btnUtente.addEventListener("click", (e) => {
   const r = btnUtente.getBoundingClientRect();
   const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
   if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
-  const admin = document.getElementById("link-admin");
-  if (!admin.hidden) voci.push({ testo: "Gestione degli account", icona: IC.utente, azione: () => (location.href = "/admin") });
   voci.push({ separatore: true });
   voci.push({ testo: "Esci", icona: IC.esci, azione: () => { window.svuotaCacheJack(); location.href = "/logout"; } });
   mostraMenu(r.left, r.top, voci);
@@ -3409,6 +3034,7 @@ function impostaSaluto(username, nomePreferito) {
   const bello = nomePreferito ? nomePreferito.trim() : (nome ? nome[0].toUpperCase() + nome.slice(1) : "");
   document.getElementById("benvenuto-titolo").textContent = bello ? `Ciao, ${bello}` : "Ciao";
   document.getElementById("avatar-iniziale").textContent = (bello[0] || "J").toUpperCase();
+  document.getElementById("nome-utente").textContent = bello || username || "";
 }
 
 // Usata sia qui all'avvio sia dalle Impostazioni quando cambi/togli la foto del profilo.
@@ -3423,87 +3049,39 @@ window.impostaAvatarGlobale = impostaAvatarGlobale;
 // --- Avvio ---
 let statoAccount = {};
 
-function collegaMenuPermessi(iniziale) {
-  const chip = document.getElementById("btn-permessi");
-  const menu = document.getElementById("menu-permessi");
-  const voci = [...menu.querySelectorAll("[data-modo]")];
-  let attuale = iniziale;
-  const disegna = () => {
-    voci.forEach((v) => v.setAttribute("aria-checked", String(v.dataset.modo === attuale)));
-    const voce = voci.find((v) => v.dataset.modo === attuale);
-    if (voce) document.getElementById("nome-permesso").textContent = voce.querySelector("strong").textContent;
-  };
-  const mostra = (aperto) => {
-    menu.hidden = !aperto;
-    chip.setAttribute("aria-expanded", String(aperto));
-  };
-  chip.addEventListener("click", async () => {
-    mostra(menu.hidden);
-    if (menu.hidden) return;
-    // puo' essere stato cambiato dalle Impostazioni
-    const r = await fetch("/api/preferenze").catch(() => null);
-    if (r && r.ok) { attuale = (await r.json()).preferenze.pc_conferma; disegna(); }
-  });
-  voci.forEach((v) => v.addEventListener("click", async () => {
-    const prima = attuale;
-    attuale = v.dataset.modo;
-    disegna();
-    mostra(false);
-    const r = await api("/api/preferenze", { method: "PATCH", json: { pc_conferma: attuale } }).catch(() => null);
-    if (!r || !r.ok) { attuale = prima; disegna(); }
-  }));
-  document.addEventListener("pointerdown", (e) => {
-    if (!menu.hidden && !e.target.closest("#barra-permessi")) mostra(false);
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") mostra(false); });
-  disegna();
-}
-
-// Quanto Jack puo' fare sul PC senza chiedere: solo in Jack Code, e solo se un PC e' collegato.
-// Compare da sola appena il PC si collega.
-let permessiPronti = false;
-async function mostraPermessiPc() {
-  if (!MODO_CODE) return;
+// Fine della configurazione del primo accesso: si aggiornano saluto e foto
+// e si apre la chat dove Jack ha scritto il suo primo messaggio (con l'esempio scelto, se c'e').
+window.configurazioneFinita = async (idChat, esempio) => {
   try {
-    const r = await fetch("/api/pc/stato");
-    if (!r.ok) return;
-    const stato = await r.json();
-    const barra = document.getElementById("barra-permessi");
-    if (!stato.disponibile && !stato.remoto?.collegato) { barra.hidden = true; return; }
-    if (!permessiPronti) {
-      const p = await (await fetch("/api/preferenze")).json();
-      if (permessiPronti) return;
-      permessiPronti = true;
-      collegaMenuPermessi(p.preferenze.pc_conferma || "rischiose");
+    const r = await api("/api/preferenze");
+    if (r.ok) {
+      const p = (await r.json()).preferenze;
+      impostaSaluto(statoAccount.username, p.nome_preferito);
+      impostaAvatarGlobale(p.foto_profilo);
     }
-    barra.hidden = false;
-  } catch {
-    /* senza rete si riprova al prossimo giro */
+  } catch { /* restano quelli di prima */ }
+  if (idChat) {
+    await caricaElencoConversazioni();
+    await apriConversazione(idChat);
   }
-}
-if (MODO_CODE) setInterval(() => { if (!document.hidden) mostraPermessiPc(); }, 15000);
+  if (esempio) window.inviaMessaggioJack(esempio);
+  else inputEl.focus();
+};
 
-// Il computerino in alto: solo se stai usando Jack da un altro dispositivo (telefono, altro PC) e
-// un tuo computer e' collegato. Sul computer stesso non serve.
-async function mostraComputerCollegato() {
-  try {
-    const r = await fetch("/api/pc/stato");
-    if (!r.ok) return;
-    const stato = await r.json();
-    const accesi = (stato.remoto?.computer || []).filter((c) => c.acceso);
-    const badge = document.getElementById("badge-pc");
-    badge.hidden = !MODO_CODE || stato.disponibile || !accesi.length;
-    if (badge.hidden) return;
-    badge.querySelector(".badge-pc-nome").textContent = accesi.length > 1 ? `${accesi.length} PC` : accesi[0].nome;
-    badge.title = `Collegato: ${accesi.map((c) => c.nome).join(", ")}`;
-    badge.setAttribute("aria-label", badge.title);
-  } catch {
-    /* senza rete si riprova al prossimo giro */
-  }
+// Ritorno da Google dopo «Collega» nelle Impostazioni: si dice com'e' andata e si riapre l'Account.
+function esitoAccount() {
+  const q = new URLSearchParams(location.search);
+  const esito = q.get("account");
+  if (!esito) return;
+  history.replaceState(history.state, "", location.pathname);
+  const testi = {
+    "google-collegato": "Google collegato: ora puoi entrare anche con «Continua con Google».",
+    "gia-collegato": "Questo account Google è già collegato a un altro account di Jack.",
+    "non-attivo": "L'accesso con Google non è ancora attivo.",
+  };
+  avviso(testi[esito] || "Non è stato possibile collegare Google: riprova.");
+  setTimeout(() => window.apriImpostazioni?.("account"), 300);
 }
-document.getElementById("badge-pc").addEventListener("click", () => window.apriImpostazioni?.("dispositivi"));
-mostraComputerCollegato();
-setInterval(() => { if (!document.hidden) mostraComputerCollegato(); }, 20000);
 
 (async function avvio() {
   // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece
@@ -3512,8 +3090,6 @@ setInterval(() => { if (!document.hidden) mostraComputerCollegato(); }, 20000);
   // per questo che sembra apparire "di scatto" dopo qualche secondo.
   const pWhoami = fetch("/api/whoami").catch(() => null);
   const pPrefs = fetch("/api/preferenze").catch(() => null);
-  const pPc = fetch("/api/pc/stato").catch(() => null);
-  mostraPermessiPc(pPc, pPrefs);
   // Prima di tutto quello che e' gia' sul dispositivo: elenco e ultima chat compaiono subito.
   const salvato = leggiCache().elenco;
   let apertaDallaCache = null;
@@ -3535,9 +3111,7 @@ setInterval(() => { if (!document.hidden) mostraComputerCollegato(); }, 20000);
     const r = await pWhoami;
     if (r && r.ok) {
       statoAccount = await r.json();
-      document.getElementById("nome-utente").textContent = statoAccount.username || "";
       impostaSaluto(statoAccount.username);
-      if (statoAccount.ruolo === "sviluppatore") document.getElementById("link-admin").hidden = false;
       try {
         const rp = await pPrefs;
         if (rp && rp.ok) {
@@ -3549,7 +3123,10 @@ setInterval(() => { if (!document.hidden) mostraComputerCollegato(); }, 20000);
       } catch {
         /* preferenze non disponibili: va bene usare solo il nome utente */
       }
-      if (statoAccount.deve_cambiare_password) {
+      if (statoAccount.da_configurare) {
+        window.saltaNovita?.(); // un account nuovo non ha "novita'" da vedere: e' tutto nuovo
+        window.avviaConfigurazione?.(statoAccount);
+      } else if (statoAccount.deve_cambiare_password) {
         window.saltaNovita?.(); // chi entra la prima volta non ha "novita'" da vedere
         inputNuovaPassword.value = "";
         nuovaPasswordErrore.hidden = true;
@@ -3559,18 +3136,11 @@ setInterval(() => { if (!document.hidden) mostraComputerCollegato(); }, 20000);
       } else {
         compilaProfilo();
       }
+      esitoAccount();
+      window.dispatchEvent(new CustomEvent("jack-account", { detail: statoAccount }));
     }
   } catch {
     /* whoami non disponibile: si continua comunque, senza le funzioni legate all'account */
-  }
-
-  // Dice a markdown.js se mostrare "Esegui" sui blocchi di codice Python: solo se il
-  // controllo del PC è davvero acceso ora (stesse regole di app/pc.py sul server).
-  try {
-    const rPc = await pPc;
-    window.JACK_PC_ATTIVO = rPc && rPc.ok && (await rPc.json()).disponibile === true;
-  } catch {
-    window.JACK_PC_ATTIVO = false;
   }
 
   await pConv;
@@ -3601,54 +3171,7 @@ setInterval(() => { if (!document.hidden) mostraComputerCollegato(); }, 20000);
   }
   renderizzaConversazioni();
   await apriLaPrimaDisponibile();
-})().then(riprendiRichiesta);
-
-// «Continua in Jack Code»: la richiesta fatta in chat passa di la' e parte da sola.
-const CHIAVE_PASSAGGIO = "jack_passa_a_code";
-messaggiEl.addEventListener("click", (e) => {
-  const link = e.target.closest('a[href="/code"]');
-  if (!link) return;
-  let riga = link.closest(".riga");
-  while (riga && !riga._testoCompleto) riga = riga.previousElementSibling;
-  if (riga) sessionStorage.setItem(CHIAVE_PASSAGGIO, riga._testoCompleto);
-});
-
-async function riprendiRichiesta() {
-  if (!MODO_CODE) return;
-  const testo = sessionStorage.getItem(CHIAVE_PASSAGGIO);
-  if (!testo) return;
-  sessionStorage.removeItem(CHIAVE_PASSAGGIO);
-  await nuovaConversazione();
-  inputEl.value = testo;
-  formEl.requestSubmit();
-}
-
-// Appena arriva l'invito ci si va da soli, con il tempo di dire di no.
-const ATTESA_CODE = 4000;
-function portaInCode() {
-  const invito = [...messaggiEl.querySelectorAll(".invito-code")].pop();
-  if (!invito) return;
-  const resta = document.createElement("button");
-  resta.type = "button";
-  resta.className = "invito-resta";
-  resta.textContent = "Resta qui";
-  invito.classList.add("in-partenza");
-  invito.style.setProperty("--attesa", ATTESA_CODE + "ms");
-  invito.after(resta);
-  const annulla = () => {
-    clearTimeout(timer);
-    invito.classList.remove("in-partenza");
-    resta.remove();
-    inputEl.removeEventListener("input", annulla);
-  };
-  const timer = setTimeout(() => {
-    const ancora = invito.isConnected && !document.hidden && !inviandoOra;
-    annulla();
-    if (ancora) invito.click();
-  }, ATTESA_CODE);
-  resta.addEventListener("click", annulla);
-  inputEl.addEventListener("input", annulla); // se ricominci a scrivere, resti
-}
+})();
 
 // Immagini e video arrivano dopo il testo e allungano la chat: se eri in fondo, ci resti.
 let inFondo = true;

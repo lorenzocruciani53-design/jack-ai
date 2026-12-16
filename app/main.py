@@ -22,8 +22,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, ai_router, attachments, auth, condivisioni, config, email_sender, immagini, media, memoria, voce,
-    dispositivi, due_passaggi, lavori, preferenze, promemoria, push, storage, users,
+    accesso_esterno, ai_router, attachments, auth, codice, condivisioni, config, email_sender, immagini, media, memoria,
+    voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, storage, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1184,7 +1184,8 @@ def api_whoami(request: Request):
         "ha_password": users.ha_password(profilo),
         "google": bool(profilo.get("google_sub")),
         "google_attivo": accesso_esterno.attivo("google"),
-        "piano": "gratis",
+        "piano": piani.piano_di(user),
+        "jack_code": piani.ammette(user, "jack_code"),
         "creato": profilo.get("created_at"),
         "da_configurare": bool(preferenze.interni(user).get("_da_configurare")),
         "supporto_email": config.SUPPORTO_EMAIL,
@@ -1365,6 +1366,7 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
             "id": p["id"], "name": "" if nascosto else _nome_leggibile(p["name"]),
             "instructions": "" if nascosto else p.get("instructions", ""),
             "pinned": bool(p.get("pinned")), "locked": bool(p.get("locked")), "nascosto": nascosto,
+            "tipo": p.get("tipo") or "chat",
         })
     return {
         "conversations": convs,
@@ -1542,8 +1544,17 @@ async def api_create_project(request: Request):
     nome = str(body.get("name") or "").strip()
     if not nome:
         return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
-    p = storage.crea_progetto(user, nome[:60], str(body.get("instructions") or "").strip()[:4000])
-    return {"id": p["id"], "name": p["name"]}
+    tipo = "codice" if body.get("tipo") == "codice" else "chat"
+    if tipo == "codice" and not piani.ammette(user, "jack_code"):
+        return JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"}, status_code=402)
+    try:
+        p = storage.crea_progetto(user, nome[:60], str(body.get("instructions") or "").strip()[:4000], tipo)
+    except Exception:  # noqa: BLE001 - colonna «tipo» non ancora creata nel database
+        if tipo == "chat":
+            raise
+        return JSONResponse({"error": "Jack Code non è ancora pronto su questo server: va aggiornato il database "
+                                      "(schema.sql)."}, status_code=503)
+    return {"id": p["id"], "name": p["name"], "tipo": tipo}
 
 
 @app.patch("/api/projects/{pid}")
@@ -1588,7 +1599,101 @@ def api_delete_project(request: Request, pid: str, chat: str = "sposta"):
     if p.get("locked") and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
     storage.elimina_progetto(user, pid, elimina_chat=(chat == "elimina"))
+    if p.get("tipo") == "codice":
+        codice.elimina_progetto(user, pid)  # con Supabase ci pensa gia' la cascata
     return {"ok": True}
+
+
+# --- Jack Code: file dei progetti di codice ----------------------------------------
+# Tutto gira nel browser di chi usa Jack Code: il server tiene solo i file (testo).
+
+
+def _progetto_codice(request: Request, pid: str) -> tuple[str | None, JSONResponse | None]:
+    user = _require_user(request)
+    if not user:
+        return None, JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not piani.ammette(user, "jack_code"):
+        return None, JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"},
+                                  status_code=402)
+    p = storage.ottieni_progetto(user, pid)
+    if not p or p.get("tipo") != "codice":
+        return None, JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    if p.get("locked") and not auth.pin_sbloccato(request, user):
+        return None, JSONResponse(_ERRORE_PIN, status_code=423)
+    return user, None
+
+
+def _errore_codice(exc: Exception) -> JSONResponse:
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.get("/api/codice/{pid}/file")
+def api_codice_elenco(request: Request, pid: str, percorso: str = ""):
+    """Senza percorso: l'elenco dei file. Con percorso: il contenuto di quel file."""
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    try:
+        if percorso:
+            return {"percorso": codice.normalizza(percorso), "contenuto": codice.leggi(user, pid, percorso)}
+        return {"file": codice.elenca(user, pid)}
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@app.get("/api/codice/{pid}/tutti")
+def api_codice_tutti(request: Request, pid: str):
+    """Tutti i file con il contenuto: servono all'anteprima, che li unisce nel browser."""
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    try:
+        return {"file": codice.tutti(user, pid)}
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@app.put("/api/codice/{pid}/file")
+async def api_codice_scrivi(request: Request, pid: str):
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    try:
+        if body.get("rinomina_da"):
+            nuovo = await run_in_threadpool(codice.rinomina, user, pid, str(body["rinomina_da"]), str(body.get("percorso") or ""))
+            return {"percorso": nuovo}
+        esito = await run_in_threadpool(codice.scrivi, user, pid, str(body.get("percorso") or ""), body.get("contenuto", ""))
+        return esito
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@app.delete("/api/codice/{pid}/file")
+def api_codice_elimina(request: Request, pid: str, percorso: str = ""):
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    try:
+        codice.elimina(user, pid, percorso)
+        return {"ok": True}
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@app.get("/api/codice/{pid}/zip")
+def api_codice_zip(request: Request, pid: str):
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    p = storage.ottieni_progetto(user, pid) or {}
+    nome = re.sub(r"[^A-Za-z0-9_-]+", "-", p.get("name") or "progetto").strip("-") or "progetto"
+    try:
+        dati = codice.zip_progetto(user, pid)
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+    return Response(dati, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}.zip"'})
 
 
 # --- PIN ----------------------------------------------------------------------
@@ -1873,10 +1978,14 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
 
     # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
     istruzioni_progetto = ""
+    progetto_codice = ""
     conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
     if conv_dati.get("project_id"):
         pr = storage.ottieni_progetto(user, conv_dati["project_id"])
         istruzioni_progetto = (pr or {}).get("instructions", "") or ""
+        # Jack Code: gli strumenti sui file solo nei progetti di codice e solo dal piano Plus in su.
+        if (pr or {}).get("tipo") == "codice" and piani.ammette(user, "jack_code"):
+            progetto_codice = pr["id"]
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
@@ -1986,6 +2095,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             vocale=bool(ctx.get("vocale")),
             conv_id_corrente=conv_id,
             conv_protetta=storage.conversazione_bloccata(user, conv_id),
+            progetto_codice=progetto_codice,
         )
     except ai_router.AIRouterError as exc:
         corpo_errore = {"error": str(exc), "conversation_id": conv_id}

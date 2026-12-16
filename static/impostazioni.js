@@ -1064,17 +1064,19 @@
 
   function sezioneAbbonamento(el, viva) {
     const uso = h("div", {}, ui.caricamento());
+    const piano = (typeof statoAccount !== "undefined" && statoAccount?.piano) || "gratis";
+    const nomePiano = PIANI.find((p) => p.id === piano)?.nome || "Gratis";
     el.append(
       h("section", { class: "imp-gruppo" }, h("div", { class: "imp-scheda" }, h("div", { class: "imp-piano" },
-        h("div", { class: "imp-testo" }, h("span", { class: "imp-descr" }, "Il tuo piano"), h("span", { class: "imp-piano-nome" }, "Gratis")),
+        h("div", { class: "imp-testo" }, h("span", { class: "imp-descr" }, "Il tuo piano"), h("span", { class: "imp-piano-nome" }, nomePiano)),
         h("span", { class: "imp-piano-badge" }, "Beta"))),
         h("p", { class: "imp-nota" }, "Per ora Jack è gratis per tutti. I piani a pagamento arriveranno presto.")),
       ui.gruppo("Utilizzo", [uso]),
       h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Piani"),
-        h("div", { class: "imp-piani" }, PIANI.map((p) => h("div", { class: "imp-piano-carta" + (p.id === "gratis" ? " attuale" : "") },
+        h("div", { class: "imp-piani" }, PIANI.map((p) => h("div", { class: "imp-piano-carta" + (p.id === piano ? " attuale" : "") },
           h("header", {}, h("strong", {}, p.nome), h("span", {}, p.prezzo)),
           h("ul", {}, p.punti.map((x) => h("li", {}, x))),
-          h("small", {}, p.id === "gratis" ? "Attivo" : "In arrivo")))),
+          h("small", {}, p.id === piano ? "Attivo" : "In arrivo")))),
         h("p", { class: "imp-nota" }, "Prezzi IVA inclusa. Si potrà disdire quando vuoi.")));
     leggi("/api/mio-utilizzo").then((r) => {
       if (!viva()) return;

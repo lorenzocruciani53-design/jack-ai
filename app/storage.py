@@ -63,11 +63,11 @@ class _BackendMemoria:
         return True
 
     # --- progetti ---
-    def crea_progetto(self, username: str, nome: str, istruzioni: str = "") -> dict:
+    def crea_progetto(self, username: str, nome: str, istruzioni: str = "", tipo: str = "chat") -> dict:
         pid = str(uuid.uuid4())
         p = {
             "id": pid, "username": username, "name": nome, "instructions": istruzioni,
-            "pinned": False, "locked": False, "created_at": _ora(),
+            "pinned": False, "locked": False, "created_at": _ora(), "tipo": tipo,
         }
         self._progetti[pid] = p
         return dict(p)
@@ -251,10 +251,11 @@ class _BackendSupabase:
         return True
 
     # --- progetti ---
-    def crea_progetto(self, username: str, nome: str, istruzioni: str = "") -> dict:
-        resp = self.client.table("projects").insert(
-            {"username": username, "name": nome, "instructions": istruzioni}
-        ).execute()
+    def crea_progetto(self, username: str, nome: str, istruzioni: str = "", tipo: str = "chat") -> dict:
+        riga = {"username": username, "name": nome, "instructions": istruzioni}
+        if tipo != "chat":
+            riga["tipo"] = tipo  # colonna aggiunta per Jack Code (schema.sql)
+        resp = self.client.table("projects").insert(riga).execute()
         return resp.data[0]
 
     def elenca_progetti(self, username: str) -> list[dict]:
@@ -499,8 +500,8 @@ def aggiorna_conversazione(username: str, conv_id: str, campi: dict) -> bool:
     return _ottieni_backend().aggiorna_conversazione(username, conv_id, campi)
 
 
-def crea_progetto(username: str, nome: str, istruzioni: str = "") -> dict:
-    return _ottieni_backend().crea_progetto(username, nome, istruzioni)
+def crea_progetto(username: str, nome: str, istruzioni: str = "", tipo: str = "chat") -> dict:
+    return _ottieni_backend().crea_progetto(username, nome, istruzioni, tipo)
 
 
 def elenca_progetti(username: str) -> list[dict]:

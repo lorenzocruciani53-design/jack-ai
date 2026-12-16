@@ -9,7 +9,7 @@
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
 <link rel="icon" type="image/png" href="/static/icons/jack-favicon.png" />
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png" />
-<meta name="theme-color" content="#f7f4ee" />
+<meta name="theme-color" content="#ffffff" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="Jack" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -38,8 +38,7 @@
         <div id="elenco-progetti"></div>
         <button type="button" id="btn-nuovo-progetto" class="voce-sidebar voce-piccola"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Nuovo progetto</span></button>
       </div>
-      <a href="/code" id="btn-jack-code" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="16" rx="4.5"/><path d="M7.5 9.5l3 2.5-3 2.5M13 15h3.5"/></svg><span>Jack Code</span></a>
-      <a href="/chat" id="btn-torna-chat" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><path d="M20 12H5"/><path d="M11 5.5L4.5 12l6.5 6.5"/></svg><span>Torna alla chat</span></a>
+      <button type="button" id="btn-jack-code" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/></svg><span>Jack Code</span><span class="badge-piano" id="badge-jack-code" hidden>Plus</span></button>
       <button type="button" id="btn-bloccati" class="voce-sidebar" hidden><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Chat e progetti bloccati</span></button>
     </div>
     <div id="sidebar-protetta" class="sidebar-protetta" hidden>
@@ -60,9 +59,6 @@
       <button type="button" id="btn-blocca-ora" class="icona-azione" title="Richiudi subito le chat protette" hidden>
         <svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       </button>
-      <a href="/admin" id="link-admin" class="icona-azione" title="Gestione degli account" hidden>
-        <svg viewBox="0 0 24 24" class="icona"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      </a>
       <button type="button" id="btn-impostazioni" class="icona-azione" title="Impostazioni">
         <svg viewBox="0 0 24 24" class="icona"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -86,10 +82,7 @@
   <script src="/static/apertura.js"></script>
   <div class="area-principale">
     <div id="benvenuto" class="benvenuto">
-      <img class="logo-jack logo-jack-grande" src="/static/icons/jack-logo.webp" alt="" aria-hidden="true">
       <div class="benvenuto-titolo" id="benvenuto-titolo">Ciao</div>
-      <div class="benvenuto-testo">Come posso aiutarti oggi?</div>
-      <div class="suggerimenti" id="suggerimenti"></div>
     </div>
     <section id="area-protetta" class="area-protetta" hidden aria-label="Area protetta">
       <div class="ap-contenuto">
@@ -110,11 +103,8 @@
       <span class="marchio">Jack</span>
       <button type="button" id="pill-protetta" class="pill-protetta" title="Torna all'area protetta"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Area protetta</span></button>
       <div class="header-azioni">
-        <button type="button" id="badge-pc" class="badge-pc" hidden><svg viewBox="0 0 24 24" class="icona-pc" aria-hidden="true"><rect class="pc-vetro" x="4" y="4.5" width="16" height="11.5" rx="2.6"/><path d="M2 19.5h20"/><path class="pc-freccia" d="M9.8 7.3l5.6 3.2-2.5.6-1.3 2.3z"/></svg><span class="badge-pc-nome"></span><span class="badge-pc-punto"></span></button>
-        <button type="button" id="btn-pannello-code" class="icona-azione solo-code" title="File e schermo" aria-label="Apri il pannello laterale">
-          <svg viewBox="0 0 24 24" class="icona">
-          <rect x="4" y="3" width="16" height="18" rx="2.5"/><line x1="8" y1="8.5" x2="16" y2="8.5"/><line x1="8" y1="12.5" x2="16" y2="12.5"/><line x1="8" y1="16.5" x2="13" y2="16.5"/>
-        </svg>
+        <button type="button" id="btn-pannello-code" class="icona-azione" title="Mostra il codice" hidden>
+          <svg viewBox="0 0 24 24" class="icona"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/></svg>
         </button>
         <button type="button" id="btn-nuova-chat-header" class="icona-azione" title="Nuova chat">
           <svg viewBox="0 0 24 24" class="icona"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -166,124 +156,9 @@
           <svg viewBox="0 0 24 24" class="icona icona-stop"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
         </button>
       </form>
-      <div id="barra-permessi" class="barra-permessi" hidden>
-        <button type="button" id="btn-permessi" class="chip-permessi" aria-haspopup="true" aria-expanded="false">
-          <svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/></svg>
-          <span id="nome-permesso">Automatico</span>
-          <svg viewBox="0 0 24 24" class="icona freccia"><polyline points="6 15 12 9 18 15"/></svg>
-        </button>
-        <div id="menu-permessi" class="menu-popup menu-permessi" role="menu" aria-label="Permessi sul PC" hidden>
-          <button type="button" class="voce-menu voce-permesso" role="menuitemradio" aria-checked="false" data-modo="sempre">
-            <span class="permesso-testi"><strong>Chiedi sempre</strong><small>Ti chiede prima di ogni azione</small></span>
-            <span class="permesso-spunta" aria-hidden="true">✓</span>
-          </button>
-          <button type="button" class="voce-menu voce-permesso" role="menuitemradio" aria-checked="false" data-modo="rischiose">
-            <span class="permesso-testi"><strong>Automatico</strong><small>Chiede solo per le cose delicate</small></span>
-            <span class="permesso-spunta" aria-hidden="true">✓</span>
-          </button>
-          <button type="button" class="voce-menu voce-permesso" role="menuitemradio" aria-checked="false" data-modo="mai">
-            <span class="permesso-testi"><strong>Libero</strong><small>Non chiede quasi mai</small></span>
-            <span class="permesso-spunta" aria-hidden="true">✓</span>
-          </button>
-        </div>
-      </div>
     </div>
   </div>
 
-  <aside id="pannello-code" class="pannello-code" hidden aria-label="Pannello di Jack Code">
-    <div class="fl-maniglia" id="fl-maniglia" title="Trascina per cambiare la larghezza" aria-hidden="true"></div>
-    <div class="pc-testa nav-testa">
-      <div class="nav-schede" id="nav-schede" role="tablist"></div>
-      <button type="button" class="nav-tasto nav-tasto-pc" id="nav-pc" title="Guarda lo schermo del PC" aria-pressed="false"><svg viewBox="0 0 24 24" class="icona-pc" aria-hidden="true"><rect class="pc-vetro" x="4" y="4.5" width="16" height="11.5" rx="2.6"/><path d="M2 19.5h20"/><path class="pc-freccia" d="M9.8 7.3l5.6 3.2-2.5.6-1.3 2.3z"/></svg><span>Il mio PC</span></button>
-      <span class="nav-spazio"></span>
-      <button type="button" class="nav-tasto" id="pc-chiudi" title="Chiudi il pannello" aria-label="Chiudi il pannello"><svg viewBox="0 0 24 24" class="icona"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg></button>
-    </div>
-    <section class="pc-vista" data-vista="pc"></section>
-    <section class="pc-vista" data-vista="schermo" hidden>
-      <div class="diretta-barra">
-        <span class="diretta-live" id="diretta-live"><i></i><b>LIVE</b></span>
-        <span id="diretta-stato" aria-live="polite">Mi collego…</span>
-        <button type="button" class="diretta-tasto" id="diretta-intero" title="Schermo intero" aria-label="Schermo intero"><svg viewBox="0 0 24 24" class="icona"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
-        <button type="button" class="diretta-tasto" id="diretta-grande" title="Ingrandisci il pannello" aria-label="Ingrandisci il pannello">⤢</button>
-      </div>
-      <div class="diretta-pcs" id="diretta-pcs" role="radiogroup" aria-label="Quale computer" hidden></div>
-      <div class="diretta-monitor" id="diretta-monitor">
-        <div class="diretta-vetro" id="diretta-vetro">
-          <img id="diretta-img" alt="Schermo del computer in diretta" hidden />
-          <div class="diretta-attesa" id="diretta-attesa"><span class="diretta-radar" aria-hidden="true"></span><span>Cerco il tuo PC…</span></div>
-          <div class="diretta-azione" id="diretta-azione" hidden><span class="pc-rotella" aria-hidden="true"></span><span></span></div>
-        </div>
-      </div>
-      <div class="diretta-idee" id="diretta-idee">
-        <button type="button">Cosa c'è aperto?</button>
-        <button type="button">Mostrami il file</button>
-        <button type="button">Chiudi la finestra davanti</button>
-      </div>
-      <p class="pc-nota">Tocca lo schermo per ingrandire un punto. L'immagine non viene salvata.</p>
-    </section>
-    <section class="pc-vista" data-vista="file" hidden>
-      <div class="fl-barra">
-        <span class="fl-nome" id="fl-nome"></span>
-        <span class="fl-stato" id="fl-stato" aria-live="polite"></span>
-        <div class="fl-modi" id="fl-modi" role="tablist" hidden>
-          <button type="button" id="fl-anteprima" role="tab">Pagina</button>
-          <button type="button" id="fl-dividi" role="tab">Insieme</button>
-          <button type="button" id="fl-codice" role="tab">Codice</button>
-        </div>
-        <button type="button" class="fl-ico" id="fl-cerca-tasto" title="Cerca e sostituisci (Ctrl+F)" aria-label="Cerca nel file" hidden><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.7" y2="16.7"/></svg></button>
-        <button type="button" class="fl-ico" id="fl-formatta" title="Metti in ordine il JSON" aria-label="Metti in ordine il JSON" hidden><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="17" x2="18" y2="17"/></svg></button>
-        <button type="button" class="fl-avvia" id="fl-avvia" title="Avvia (Ctrl+Invio)" hidden><svg viewBox="0 0 24 24" class="icona"><polygon points="7 4 20 12 7 20 7 4"/></svg><span>Avvia</span></button>
-        <button type="button" class="fl-salva" id="fl-salva" title="Salva (Ctrl+S)" disabled>Salva</button>
-      </div>
-      <div class="fl-corpo" id="fl-corpo">
-        <div class="fl-centro">
-          <div class="fl-cerca" id="fl-cerca" hidden>
-            <div class="fl-cerca-riga">
-              <input type="text" id="fl-cerca-testo" placeholder="Cerca" aria-label="Cerca" spellcheck="false" autocomplete="off" />
-              <span class="fl-cerca-conta" id="fl-cerca-conta"></span>
-              <button type="button" class="fl-ico piccolo" id="fl-cerca-maiusc" title="Maiuscole e minuscole" aria-pressed="false">Aa</button>
-              <button type="button" class="fl-ico piccolo" id="fl-cerca-regex" title="Espressione regolare" aria-pressed="false">.*</button>
-              <button type="button" class="fl-ico piccolo" id="fl-cerca-prec" title="Precedente (Maiusc+Invio)" aria-label="Precedente"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><polyline points="6 14 12 8 18 14"/></svg></button>
-              <button type="button" class="fl-ico piccolo" id="fl-cerca-succ" title="Successivo (Invio)" aria-label="Successivo"><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><polyline points="6 10 12 16 18 10"/></svg></button>
-              <button type="button" class="fl-ico piccolo" id="fl-cerca-chiudi" title="Chiudi (Esc)" aria-label="Chiudi">✕</button>
-            </div>
-            <div class="fl-cerca-riga" id="fl-sostituisci-riga">
-              <input type="text" id="fl-sostituisci-testo" placeholder="Sostituisci con" aria-label="Sostituisci con" spellcheck="false" autocomplete="off" />
-              <button type="button" class="fl-mini" id="fl-sostituisci-uno">Sostituisci</button>
-              <button type="button" class="fl-mini" id="fl-sostituisci-tutti">Tutti</button>
-            </div>
-          </div>
-          <div class="fl-lavoro" id="fl-lavoro">
-            <div class="fl-editor" id="fl-editor">
-              <div class="fl-righe" aria-hidden="true"><pre id="fl-righe"></pre></div>
-              <div class="fl-pila">
-                <div class="fl-riga-corrente" id="fl-riga-corrente"></div>
-                <pre class="fl-sotto fl-trovati" id="fl-trovati" aria-hidden="true"></pre>
-                <pre class="fl-sotto fl-colori" id="fl-colori" aria-hidden="true"></pre>
-                <textarea id="fl-testo" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off" aria-label="Contenuto del file"></textarea>
-              </div>
-            </div>
-            <iframe id="fl-vista" title="Anteprima della pagina" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
-          </div>
-          <div class="fl-vuoto" id="fl-vuoto"><strong>Qui compare il codice</strong><span>Chiedi a Jack di creare un sito o del codice, oppure «mostrami il file»: lo vedi qui e lo modifichi.</span></div>
-        </div>
-      </div>
-      <div class="fl-uscita" id="fl-uscita" hidden>
-        <div class="fl-uscita-testa"><span id="fl-uscita-titolo">Risultato</span><button type="button" id="fl-uscita-chiudi" aria-label="Chiudi il risultato">✕</button></div>
-        <div class="fl-uscita-corpo" id="fl-uscita-corpo" aria-live="polite"></div>
-      </div>
-      <div class="fl-piede" id="fl-piede">
-        <span id="fl-posizione">Riga 1, col 1</span>
-        <span id="fl-lingua"></span>
-        <span class="fl-spazio"></span>
-        <label class="fl-auto" title="Salva da solo, un attimo dopo che smetti di scrivere"><input type="checkbox" id="fl-autosalva" /> Salva da solo</label>
-        <button type="button" class="fl-ico piccolo" id="fl-meno" title="Testo più piccolo" aria-label="Testo più piccolo">A−</button>
-        <button type="button" class="fl-ico piccolo" id="fl-piu" title="Testo più grande" aria-label="Testo più grande">A+</button>
-        <button type="button" class="fl-ico piccolo" id="fl-largo" title="Pannello più largo" aria-label="Pannello più largo">⤢</button>
-      </div>
-      <p class="pc-nota" id="fl-nota"></p>
-    </section>
-  </aside>
 
   <div id="imp" class="imp" hidden>
     <div class="imp-finestra" role="dialog" aria-modal="true" aria-labelledby="imp-titolo">
@@ -321,19 +196,6 @@
       <div class="pannello-conferma-azioni">
         <button type="button" id="btn-password-annulla" class="btn-annulla">Annulla</button>
         <button type="button" id="btn-password-ok" class="btn-confermo">Conferma</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="overlay-conferma" class="overlay-conferma" hidden>
-    <div class="pannello-conferma">
-      <h3 id="conferma-titolo">Confermi?</h3>
-      <p>Per sicurezza, conferma la tua password prima di procedere.</p>
-      <input type="password" id="conferma-password" placeholder="La tua password" autocomplete="current-password" />
-      <p class="errore-conferma" id="conferma-errore" hidden></p>
-      <div class="pannello-conferma-azioni">
-        <button type="button" id="btn-conferma-annulla" class="btn-annulla">Annulla</button>
-        <button type="button" id="btn-conferma-ok" class="btn-confermo">Confermo</button>
       </div>
     </div>
   </div>
@@ -414,12 +276,13 @@
   <script src="/static/avvisi.js"></script>
   <script src="/static/rete.js"></script>
   <script src="/static/fotocamera.js"></script>
+  <script src="/static/configurazione.js"></script>
   <script src="/static/chat.js"></script>
   <script src="/static/impostazioni.js"></script>
   <script src="/static/voce.js"></script>
-  <script src="/static/editor.js"></script>
-  <script src="/static/code.js"></script>
   <script src="/static/novita.js"></script>
   <script src="/static/lavori.js"></script>
+  <script src="/static/editor.js" defer></script>
+  <script src="/static/code.js" defer></script>
 </body>
 </html>

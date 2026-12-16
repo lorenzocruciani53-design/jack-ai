@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -460,6 +460,55 @@ TOOLS = [
     },
 ]
 
+def _strumento(nome: str, descrizione: str, proprieta: dict, richiesti: list[str]) -> dict:
+    return {"type": "function", "function": {"name": nome, "description": descrizione, "parameters": {
+        "type": "object", "properties": proprieta, "required": richiesti}}}
+
+
+_PERCORSO = {"type": "string", "description": "percorso del file nel progetto, es. index.html o src/gioco.js"}
+
+# Jack Code: i file del progetto stanno sul server (app/codice.py). Questi strumenti ci sono
+# solo nelle chat di un progetto di codice, e solo dal piano Plus in su.
+TOOLS_CODICE = [
+    _strumento("elenca_file_progetto", "Elenca i file del progetto di codice aperto, con la dimensione.", {}, []),
+    _strumento("leggi_file_progetto", "Legge un file del progetto di codice. Leggilo SEMPRE prima di modificarlo.",
+               {"percorso": _PERCORSO}, ["percorso"]),
+    _strumento("scrivi_file_progetto",
+               "Crea un file del progetto o lo riscrive TUTTO con il contenuto dato (file nuovi o riscritture "
+               "complete). Per cambiare solo un pezzo di un file esistente usa modifica_file_progetto.",
+               {"percorso": _PERCORSO, "contenuto": {"type": "string", "description": "il contenuto completo del file"}},
+               ["percorso", "contenuto"]),
+    _strumento("modifica_file_progetto",
+               "Sostituisce in un file un pezzo di testo con un altro. «vecchio» deve essere copiato esattamente "
+               "dal file e comparire una volta sola (allargalo con le righe vicine se serve).",
+               {"percorso": _PERCORSO, "vecchio": {"type": "string", "description": "testo esatto da sostituire"},
+                "nuovo": {"type": "string", "description": "testo nuovo"}}, ["percorso", "vecchio", "nuovo"]),
+    _strumento("elimina_file_progetto", "Elimina un file del progetto. Solo se l'utente lo vuole o serve davvero.",
+               {"percorso": _PERCORSO}, ["percorso"]),
+]
+_NOMI_CODICE = {t["function"]["name"] for t in TOOLS_CODICE}
+MAX_GIRI_CODICE = 18
+
+PROMPT_CODICE = """
+
+JACK CODE. Questa chat e' dentro un progetto di Jack Code: hai i file del progetto e li gestisci con
+gli strumenti *_file_progetto. Lavora sui file, non incollare in chat il codice intero: l'utente lo vede
+nell'editor accanto alla chat. In chat spiega in breve cosa hai fatto e come provarlo.
+- Prima di modificare un file leggilo; per piccoli cambi usa modifica_file_progetto, per file nuovi
+  o riscritture scrivi_file_progetto. Un file per chiamata, completo e funzionante.
+- Il pulsante «Avvia» dell'utente esegue il progetto NEL SUO BROWSER, in una cornice isolata:
+  * pagine web: index.html (o il file .html aperto) con i suoi .css e .js collegati da percorsi
+    relativi (es. <link href="style.css">, <script src="app.js">); niente server, niente fetch a file
+    locali; librerie da CDN pubblici vanno bene;
+  * Python: un file .py gira con Pyodide (Python 3 nel browser): libreria standard, print e input
+    funzionano; niente accesso a disco, rete o pacchetti da installare con pip;
+  * JavaScript da solo: un file .js gira come script, con console.log mostrato all'utente.
+  Altri linguaggi (Java, C, PHP, ecc.) li puoi scrivere ma non si avviano qui: dillo.
+- Non hai accesso al computer dell'utente ne' a internet dal codice: tutto sta nel progetto.
+- Per un progetto nuovo parti da una struttura semplice (index.html + style.css + app.js, o main.py).
+File del progetto adesso:
+"""
+
 SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico: rispondi a domande,
 scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
 creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
@@ -566,8 +615,11 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
-PIANI. Per ora Jack e' gratis per tutti; i piani a pagamento (Plus 20 €, Pro 100 €, Max 200 € al mese)
-arriveranno: Jack Code sara' compreso dal piano Plus in su, non nel gratuito. Adesso Jack Code non c'e'.
+PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (i pagamenti non sono ancora attivi).
+JACK CODE e' compreso dal piano Plus in su (non nel gratuito): dal menu «Jack Code» si crea un progetto
+di codice; nelle sue chat Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»
+nel browser (pagine web, Python con Pyodide, JavaScript), in una cornice isolata: niente accesso al
+computer. Chi e' Gratis trova il pulsante con l'etichetta «Plus» che apre Impostazioni > Abbonamento.
 
 COSA SAI FARE. Quando ti chiedono cosa sai fare o cosa ti mette in difficolta', rispondi su questa
 base e non a intuito, in parole semplici e senza elencare tutto se non serve.
@@ -728,6 +780,10 @@ def _passo(stato: dict, testo: str) -> None:
     passi.append(testo)
 
 
+_ETICHETTE_CODICE = {"leggi_file_progetto": "Leggo", "scrivi_file_progetto": "Scrivo",
+                     "modifica_file_progetto": "Modifico", "elimina_file_progetto": "Elimino"}
+
+
 def _etichetta_passo(nome: str, argomenti: dict) -> str:
     """Cosa sta facendo Jack, detto in modo preciso ("Cerco sul web «meteo Roma»"),
     per l'indicatore mentre pensa e per il riepilogo "Ragionamento" sotto la risposta."""
@@ -735,6 +791,10 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         t = " ".join(str(t or "").split())
         return t if len(t) <= n else t[:n].rstrip() + "…"
     try:
+        if nome in _ETICHETTE_CODICE and argomenti.get("percorso"):
+            return f"{_ETICHETTE_CODICE[nome]} {corto(argomenti['percorso'], 50)}"
+        if nome == "elenca_file_progetto":
+            return "Guardo i file del progetto"
         if nome == "ricerca_approfondita" and argomenti.get("query"):
             return f"Leggo più fonti su «{corto(argomenti['query'])}»"
         if nome == "ricerca_web" and argomenti.get("query"):
@@ -1307,8 +1367,10 @@ async def chat_completion(
     conv_id_corrente: str = "",
     conv_protetta: bool = False,
     vocale: bool = False,
+    progetto_codice: str = "",
 ) -> dict:
-    """Ritorna {"reply": str, "passi": [...], "fonti": [...]}."""
+    """Ritorna {"reply": str, "passi": [...], "fonti": [...]}.
+    progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario)."""
     _SOLO_VELOCE.set(False)
     prefs = preferenze.ottieni(username)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
@@ -1369,6 +1431,12 @@ async def chat_completion(
 
     model = scegli_modello(user_message)
     prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria
+    if progetto_codice and not vocale:
+        try:
+            elenco_file = await asyncio.to_thread(codice.schema, username, progetto_codice)
+        except codice.ErroreCodice as exc:
+            elenco_file = f"(non disponibile: {exc})"
+        prompt_sistema += PROMPT_CODICE + elenco_file
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t))
@@ -1408,6 +1476,8 @@ async def chat_completion(
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or vocale or not conv_id_corrente:
         tools_base = [t for t in tools_base if t["function"]["name"] not in _STRUMENTI_LAVORI]
+    if progetto_codice and not vocale:
+        tools_base = [*tools_base, *TOOLS_CODICE]
     tools = _strumenti_attivi(tools_base, prefs)
     history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
@@ -1419,8 +1489,10 @@ async def chat_completion(
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente,
         "conv_protetta": conv_protetta,
         "vocale": vocale,
+        "progetto_codice": progetto_codice,
         "media": [], "coda": [], "giri": 0,
-        "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA),
+        "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (
+            MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA)),
     }
 
     try:
@@ -1638,6 +1710,38 @@ async def _prosegui(stato: dict) -> dict:
         return await _finale(stato, msg)
 
 
+async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
+    """Strumenti di Jack Code: lavorano solo sui file del progetto, mai sul server o su un computer."""
+    utente, pid = stato["username"], stato["progetto_codice"]
+    percorso = str(argomenti.get("percorso") or "")
+    try:
+        if nome == "elenca_file_progetto":
+            return await asyncio.to_thread(codice.schema, utente, pid, 300)
+        if nome == "leggi_file_progetto":
+            testo = await asyncio.to_thread(codice.leggi, utente, pid, percorso)
+            righe = testo.split("\n")
+            numerato = "\n".join(f"{i + 1:>4}| {r}" for i, r in enumerate(righe))
+            if len(numerato) > 60_000:
+                numerato = numerato[:60_000] + "\n… (file lungo: il resto non e' mostrato)"
+            return f"{codice.normalizza(percorso)} ({len(righe)} righe; i numeri a sinistra NON fanno parte del file):\n{numerato}"
+        if nome == "scrivi_file_progetto":
+            esito = await asyncio.to_thread(codice.scrivi, utente, pid, percorso, str(argomenti.get("contenuto") or ""))
+            _evento("file", esito["percorso"])
+            return f"{'Creato' if esito['nuovo'] else 'Riscritto'} {esito['percorso']} ({esito['righe']} righe)."
+        if nome == "modifica_file_progetto":
+            esito = await asyncio.to_thread(codice.modifica, utente, pid, percorso,
+                                            str(argomenti.get("vecchio") or ""), str(argomenti.get("nuovo") or ""))
+            _evento("file", esito["percorso"])
+            return f"Modificato {esito['percorso']} (ora {esito['righe']} righe)."
+        if nome == "elimina_file_progetto":
+            await asyncio.to_thread(codice.elimina, utente, pid, percorso)
+            _evento("file", "")
+            return f"Eliminato {codice.normalizza(percorso)}."
+    except codice.ErroreCodice as exc:
+        return f"Errore: {exc}"
+    return "Strumento sconosciuto."
+
+
 async def _esegui_chiamata(stato: dict, call: dict) -> None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi."""
     messages = stato["messages"]
@@ -1656,6 +1760,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome not in stato["nomi_attivi"]:
         # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
+    elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
+        risposta(await _esegui_codice(stato, nome, argomenti))
     elif nome == "calcola":
         risposta(strumenti.calcola(str(argomenti.get("espressione", ""))))
     elif nome == "data_ora":
