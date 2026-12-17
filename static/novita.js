@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "jack-guarda-dal-vivo", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack guarda dal vivo", testo: "Nel «+» c'è «Jack guarda dal vivo»: inquadri e parli, Jack vede e ti risponde a voce. Fagli sentire il rumore della moto o della lavatrice e ti dice cosa può essersi rotto, o scrivi nell'aria con il dito e lui legge." },
     { id: "collega-scollega-i-pc", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,
       titolo: "Collega e scollega i PC con un tocco", testo: "Apri Jack su un computer nuovo e ti chiede «Avviare la connessione?», lì e sul telefono. Da qui apri «I tuoi PC»: scolleghi «Per ora», e lo ricolleghi con un tocco da dove vuoi, oppure «Per sempre»." },
     { id: "code-ricontrolla-prima-di-mandare", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),

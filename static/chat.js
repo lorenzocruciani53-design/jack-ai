@@ -2088,6 +2088,7 @@ function avviaModificaMessaggio(riga) {
 // Con { vocale: true } Jack sa che la risposta sara' letta ad alta voce (risponde breve,
 // senza elenchi) e manda il testo a pezzi a voce.js mentre lo scrive.
 let prossimoVocale = false;
+window.apriConversazioneJack = (id) => apriConversazione(id); // «Jack guarda dal vivo» riapre la sua chat
 window.inviaMessaggioJack = (testo, opzioni = {}) => {
   prossimoVocale = !!opzioni.vocale;
   inputEl.value = testo;
