@@ -23,8 +23,10 @@ _SEGNI = ("ProgressBar",)  # non si cliccano: dicono solo che la pagina sta anco
 _CARICA = re.compile(r"(?i)\b(caricamento|loading|attendere|attendi|un momento|sto caricando|connessione in corso|"
                      r"connecting|please wait)\b")
 _ultimi: list[dict] = []  # l'ultimo elenco mostrato: i numeri si riferiscono a questo
-NON_TROVATO = ("se e' un contatto, una chat, una mail o un file, scrivilo nella casella «Cerca» del programma; "
-               "senza «cerca» vedi tutto l'elenco. pc_guarda_schermo solo se la finestra non si lascia leggere.")
+NON_TROVATO = ("se c'e' un avviso davanti (pulsante «Continua», «Chiudi», «Non ora») chiudilo prima; se e' un contatto, "
+               "una chat, una mail o un file, scrivilo nella casella «Cerca» del programma (non nella barra degli "
+               "indirizzi del browser); senza «cerca» vedi tutto l'elenco. pc_guarda_schermo solo se la finestra non "
+               "si lascia leggere.")
 
 
 class Errore(Exception):
@@ -150,6 +152,20 @@ def _riga(i: int, e: dict) -> str:
             + (" [cursore qui]" if e.get("c") else ""))
 
 
+# Non «Chiudi»: e' anche il pulsante della barra del titolo di ogni finestra (chiuderebbe il programma).
+_CHIUDE_AVVISO = re.compile(r"(?i)^(continua|ok|ho capito|non ora|pi(u'|ù) tardi|salta|no,? grazie|got it|not now|"
+                           r"continue|skip|dismiss)$")
+
+
+def _avviso_davanti(elementi: list[dict]) -> dict | None:
+    """Una finestrella (novita', pubblicita', «Continua») davanti a tutto: pochi elementi, niente elenchi, un pulsante
+    che la chiude. Jack la chiude subito invece di cercare cio' che c'e' sotto."""
+    propri = [e for e in elementi if e["t"] not in ("TabItem",)]
+    if len(propri) > 12 or any(e["t"] in ("ListItem", "DataItem", "TreeItem") for e in propri):
+        return None
+    return next((e for e in propri if e["t"] == "Button" and _CHIUDE_AVVISO.match(e["n"].strip())), None)
+
+
 def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     """L'elenco numerato da dare a Jack (e i numeri da usare con pc_clicca_elemento).
     «dopo» = l'elenco che arriva da solo dopo un'azione: piu' corto."""
@@ -166,6 +182,9 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
         righe.append(f"… altri {len(scelti) - massimo}: pc_elementi con «cerca» per trovarli.")
     if dati.get("caricando"):
         righe.append("(sta ancora caricando: se manca qualcosa, rileggi tra poco con pc_elementi)")
+    avviso = _avviso_davanti(scelti)
+    if avviso:
+        righe.append(f"(C'e' un avviso davanti che copre il resto: per andare avanti clicca «{avviso['n']}».)")
     testa = (f"Adesso, finestra «{dati['finestra']}» (usa questi numeri con pc_clicca_elemento):" if dopo else
              f"Finestra «{dati['finestra']}». Per cliccare usa pc_clicca_elemento con numero e nome.")
     return testa + "\n" + "\n".join(righe)

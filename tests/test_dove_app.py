@@ -78,6 +78,21 @@ try:
     chk("Gmail nel profilo Lavoro", [p["nome"] for p in dove_app.profili_col_sito("chrome", gm["siti"])] == ["Lavoro"])
     chk("profilo copiato con l'email accorciata: capito", ps._trova_profilo("chrome", "Lavoro (inf…@azienda.example)")["cartella"] == "Profile 1")
 
+    # ------------------------------------------------------------ «la mia mail»: quale?
+    veri = dove_app.finestre, dove_app.schede, dove_app.browser_predefinito
+    try:
+        dove_app.browser_predefinito = lambda: "chrome"
+        dove_app.schede = lambda h: []
+        dove_app.finestre = lambda: []
+        chk("«posta» senza niente di aperto: quella usata nel browser (Gmail)", dove_app.quale_posta() == "gmail")
+        dove_app.finestre = lambda: [{"hwnd": 11, "titolo": "Posta in arrivo - Outlook", "exe": "olk.exe"}]
+        chk("«posta» con Outlook aperto: Outlook", dove_app.quale_posta() == "outlook")
+        dove_app.finestre = lambda: [{"hwnd": 12, "titolo": "Nuova scheda - Google Chrome", "exe": "chrome.exe"}]
+        dove_app.schede = lambda h: [el("TabItem", "Posta in arrivo (3) - Gmail")]
+        chk("«posta» con Gmail in una scheda dietro: Gmail", dove_app.quale_posta() == "gmail")
+    finally:
+        dove_app.finestre, dove_app.schede, dove_app.browser_predefinito = veri
+
     # ------------------------------------------------------------ il Windows finto
     class Finto:
         def __init__(self, app_collegata=False, web_collegato=True):
@@ -203,6 +218,11 @@ try:
     chk("la ricerca a vuoto non cancella l'elenco di prima (i numeri valgono ancora)",
         [e["n"] for e in elementi._ultimi][:2] == ["Cerca o inizia una nuova chat", "Babbo - Ci vediamo stasera?"],
         elementi._ultimi)
+    novita = {"finestra": "WhatsApp", "elementi": [el("TabItem", "(3) WhatsApp"), el("Text", "Novita': ora ci sono i canali"),
+                                                  el("Button", "Continua"), el("Button", "Chiudi")]}
+    chk("un avviso davanti: dice di cliccare «Continua»", "clicca «Continua»" in elementi.formatta(novita, dopo=True))
+    finestra = {"finestra": "Senza nome - Blocco note", "elementi": [el("Button", "Chiudi"), el("Document", "Editor di testo")]}
+    chk("il «Chiudi» della finestra non e' un avviso", "avviso" not in elementi.formatta(finestra, dopo=True))
     pronto = {"elementi": [el("ListItem", f"Chat {i}") for i in range(5)]}
     letture = iter([{"finestra": "W", "elementi": [el("Text", "Caricamento delle chat… 40%")] * 5}, pronto, pronto, pronto])
     vero_interroga = elementi._interroga
@@ -245,6 +265,15 @@ try:
         and invio["testo"].startswith("Oggetto: Riunione") and "ci vediamo domani" in invio["testo"], invio)
 finally:
     collegamento_pc.chiedi = vero_chiedi
+st_pc = {"pc_utente": [{"acceso": True}], "nomi_attivi": {"pc_apri"}}
+chk("dice «ho letto il gruppo» senza aver usato strumenti: si riprova", ai_router._fatto_a_parole(
+    st_pc, "Fatto: ho letto l'ultimo messaggio nel gruppo Calcetto") and ai_router._fatto_a_parole(
+    st_pc, "Non posso controllare i messaggi perche' non mi hai chiesto di aprire l'app"))
+chk("una risposta normale va bene", not ai_router._fatto_a_parole(st_pc, "Ciao! Come posso aiutarti?")
+    and not ai_router._fatto_a_parole({"pc_utente": [], "nomi_attivi": set()}, "Ho letto il libro"))
+chk("cliccare la casella del messaggio non e' mandarlo", asyncio.run(ai_router._invio_a_qualcuno(
+    {"username": "u", "testo_scritto": "ciao"}, {"id": "pc"}, "pc_clicca_elemento",
+    {"numero": 14, "nome": "Scrivi un messaggio [cursore qui]", "manda_a": "Babbo"})) is None)
 chk("i Jack di prima: un nome non trovato si cerca con «Cerca»", "casella «Cerca»" in ai_router._senza_foto(
     "In «WhatsApp» non trovo niente con «Nonna» nel nome: usa pc_guarda_schermo."))
 chk("i Jack di prima non spingono piu' verso la foto lenta", "pc_elementi" in ai_router._senza_foto(
@@ -269,6 +298,14 @@ try:
         ultimo = asyncio.run(asyncio.wait_for(ai_router._esegui_schermo(st, "pc_guarda_schermo", {}), 20))
     chk("tre foto di fila senza fare niente: la terza non si fa", foto_fatte.count("schermo_guarda") == 2
         and "uguale" in ultimo, (foto_fatte, ultimo))
+    foto_fatte.clear()
+    ultimo = asyncio.run(asyncio.wait_for(ai_router._esegui_schermo(st, "pc_scrivi_testo", {
+        "testo": "Nonna", "numero": 5, "nome": "campo di testo: Cerca o inizia una nuova chat"}), 20))
+    chk("scrivere in un campo dato: prima il clic, poi il testo, in un passaggio solo",
+        foto_fatte == ["schermo_clicca_elemento", "schermo_scrivi_testo"], foto_fatte)
+    chk("Invio nella ricerca non e' un messaggio da confermare", asyncio.run(ai_router._invio_a_qualcuno(
+        st, {"id": "pc"}, "pc_scrivi_testo", {"testo": "Nonna", "invio": True, "numero": 5,
+                                              "nome": "Cerca o inizia una nuova chat"})) is None)
 except Exception as exc:  # noqa: BLE001
     chk("foto di fila", False, repr(exc))
 finally:

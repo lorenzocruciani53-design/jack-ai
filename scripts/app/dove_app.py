@@ -64,6 +64,9 @@ ALIAS = {"whatsapp web": "whatsapp", "whatsapp desktop": "whatsapp", "telegram w
          "google mail": "gmail", "posta di google": "gmail", "twitter": "x", "microsoft teams": "teams",
          "google drive": "drive", "outlook web": "outlook", "hotmail": "outlook", "chat gpt": "chatgpt"}
 SOLO_SITO = {"whatsapp web", "telegram web", "outlook web"}
+# «la mia mail» senza dire quale: quella che l'utente usa davvero (aperta, ricordata, o la piu' usata nel browser).
+POSTA = {"mail", "email", "e mail", "le mail", "le mie mail", "la mia mail", "la mail", "posta", "la posta",
+         "posta elettronica", "casella di posta", "inbox"}
 _ACCESSO = re.compile(
     r"(?i)scansiona|codice qr|qr code|scan (the |this )?qr|collega (un |il |questo )?dispositivo|link (a |with )?"
     r"(phone|device)|accedi con (il )?(numero|telefono)|log ?in with phone|usa \w+ sul (tuo )?computer|"
@@ -447,9 +450,27 @@ def _finestra_del_sito(s: dict, browser: str) -> dict | None:
     return None
 
 
+def quale_posta(browser: str = "") -> str:
+    """Gmail o Outlook: quello gia' aperto, se no quello che ha funzionato l'ultima volta, se no quello usato piu' di
+    recente nel browser; nel dubbio Gmail."""
+    candidati = [servizio(k) for k in ("gmail", "outlook")]
+    for s in candidati:
+        if cerca_aperto(s, browser):
+            return s["chiave"]
+    ricordata = ricordo("posta").get("chiave")
+    if ricordata in ("gmail", "outlook"):
+        return ricordata
+    b = browser or browser_predefinito()
+    uso = {s["chiave"]: max((p["quando"] for p in profili_col_sito(b, s["siti"])), default=0.0) for s in candidati}
+    return max(uso, key=uso.get) if any(uso.values()) else "gmail"
+
+
 def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
     """Porta l'utente sul servizio come farebbe lui e racconta come (con l'elenco di cosa c'e' adesso nella
     finestra). None = «cosa» non e' un servizio noto: si apre come un programma qualunque."""
+    if _piatto(cosa) in POSTA:
+        cosa = quale_posta(_piatto(browser))
+        ricorda("posta", chiave=cosa)
     s = servizio(cosa)
     if not s:
         return None

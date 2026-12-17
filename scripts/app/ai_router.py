@@ -530,9 +530,13 @@ TOOLS_SCHERMO = [
                {"x": {"type": "integer"}, "y": {"type": "integer"},
                 "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
                 "doppio": {"type": "boolean"}, "spiegazione": _SPIEGA}, ["x", "y"]),
-    _strumento("pc_scrivi_testo", "Scrive un testo con la tastiera dove c'e' il cursore (prima clicca nel campo giusto). "
-               "Si AGGIUNGE a quello che il campo contiene gia': per una ricerca nuova o un campo da rifare usa «sostituisci».",
+    _strumento("pc_scrivi_testo", "Scrive un testo con la tastiera nel campo giusto: dai «numero» e «nome» del campo "
+               "(dall'ultimo elenco) e lo clicca da solo prima di scrivere, senza un passaggio in piu'; senza, scrive dove "
+               "c'e' il cursore. Si AGGIUNGE a quello che il campo contiene gia': per una ricerca nuova o un campo da "
+               "rifare usa «sostituisci».",
                {"testo": {"type": "string"}, "invio": {"type": "boolean", "description": "premi Invio alla fine"},
+                "numero": {"type": "integer", "description": "il numero del campo nell'ultimo elenco"},
+                "nome": {"type": "string", "description": "il nome del campo, come nell'elenco"},
                 "sostituisci": {"type": "boolean", "description": "cancella prima quello che c'e' nel campo"},
                 "spiegazione": _SPIEGA}, ["testo"]),
     _strumento("pc_premi_tasti", "Preme un tasto o una combinazione, es. invio, esc, tab, ctrl+s, alt+tab, win+r.",
@@ -544,7 +548,8 @@ TOOLS_SCHERMO = [
                "(WhatsApp, Gmail, Telegram, Spotify, YouTube, Outlook...) passa il suo NOME: da solo usa quello gia' "
                "aperto (finestra o scheda del browser), se no l'app installata se ha l'accesso, se no il sito nel "
                "profilo del browser dove l'utente lo usa. Trova anche le app dello Store e i nomi del menu Start "
-               "(«Blocco note», «Calcolatrice»). Ti risponde con cosa ha fatto e cosa c'e' adesso nella finestra. Un "
+               "(«Blocco note», «Calcolatrice»). «posta» = la mail che l'utente usa (Gmail o Outlook). Ti risponde con "
+               "cosa ha fatto e cosa c'e' adesso nella finestra. Un "
                "percorso di un programma (.exe, .bat...) chiede il permesso.",
                {"cosa": {"type": "string", "description": "nome dell'app o del servizio, indirizzo del sito, file o programma"},
                 "spiegazione": _SPIEGA,
@@ -783,7 +788,11 @@ del menu Start, come «Blocco note») e, se li' l'accesso non c'e', il sito nel 
 usa davvero; si ricorda la strada che ha funzionato. Dopo ogni azione vede subito cosa c'e' nella finestra (anche i
 testi e cosa c'e' scritto nei campi), aspettando che la pagina carichi: meno passaggi e quasi mai la foto lenta
 dello schermo. Le mail le apre gia' scritte e nella conferma l'utente vede anche l'oggetto. I programmi nuovi si
-aprono da soli nell'Editor. L'accesso (codice QR, password) lo fa sempre l'utente.
+aprono da soli nell'Editor. L'accesso (codice QR, password) lo fa sempre l'utente. Con «la mia mail» trova da solo
+Gmail o Outlook (quello che l'utente usa); i messaggi, le chat e i gruppi li va a leggere davvero prima di
+rispondere; chiude da solo avvisi e pubblicita' che coprono quello che serve (mai abbonamenti o pagamenti); fa piu'
+cose in una richiesta (due messaggi, leggere una mail e girarla su WhatsApp) e segue le condizioni («se ha chiesto...
+se no non scrivere»). Se dopo l'invio il messaggio non compare, non dice «fatto».
 
 JACK CODE USA IL PC PER BENE (17/12): sui PC dell'utente Jack usa cio' che e' gia' aperto (pc_finestre mette
 davanti una finestra; WhatsApp Web nella sua scheda, non una seconda), apre Chrome o Edge sul profilo che l'utente
@@ -1939,6 +1948,12 @@ async def chat_completion(
         _prepara_ripensamento(stato)
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools if supporta_tool else None)
         msg = data["choices"][0]["message"]
+    if supporta_tool and not msg.get("tool_calls") and _fatto_a_parole(stato, msg.get("content")):
+        # Dice di aver letto o fatto qualcosa sul PC senza aver usato uno strumento: non e' vero. Si riprova una volta.
+        _cervello_grande(stato)
+        messages.append({"role": "user", "content": _NON_L_HAI_FATTO})
+        data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
+        msg = data["choices"][0]["message"]
     if supporta_tool and msg.get("tool_calls"):
         _commento(stato, msg)
         messages.append(msg)
@@ -2259,6 +2274,9 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "e' lecito. Se ti chiede se sei collegato al PC rispondi in base a questo elenco (si', se e' acceso). "
                   "L'utente puo' guardare lo schermo del PC in una tendina in cima alla chat.\n"
                   "Come ragionare sul PC (come una persona sveglia: pochi passi, senza arrenderti al primo ostacolo):\n"
+                  "- quando l'utente parla delle SUE cose (messaggi, chat, gruppi, mail, musica, file) senza dire dove, "
+                  "sono sul suo PC: vai a guardare tu (gruppi e chat = WhatsApp, se non dice altro; mail = pc_apri "
+                  "«posta», che trova quella che usa). Non chiedergli su che app sono e non dire che non te l'ha chiesto;\n"
                   "- per usare un'app o un servizio (WhatsApp, Gmail, Telegram, Spotify, YouTube...) chiama pc_apri col "
                   "suo NOME (es. «whatsapp»): da solo guarda se e' gia' aperto (finestra o scheda del browser) e lo porta "
                   "davanti; se no apre l'app installata e, se li' l'accesso non c'e', il sito nel profilo di Chrome dove "
@@ -2268,11 +2286,15 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "- ogni azione (pc_apri, pc_clicca_elemento, pc_scrivi_testo, pc_premi_tasti, pc_finestre) ti risponde "
                   "gia' con quello che c'e' ADESSO nella finestra (pulsanti, campi con quello che contengono, testi, dove "
                   "sta il cursore), dopo aver aspettato che la pagina carichi: usa quei numeri, non serve pc_elementi. "
+                  "Per scrivere in un campo usa pc_scrivi_testo con «numero» e «nome» del campo: lo clicca da solo. "
                   "pc_elementi con «cerca» se quello che ti serve non e' nell'elenco; pc_guarda_schermo (20 secondi) solo "
                   "se gli elenchi non bastano (giochi, immagini), e i suoi punti si cliccano con pc_clicca;\n"
                   "- se trovi un ostacolo (accesso non fatto, codice QR, pagina che non si apre, contatto che non vedi) "
                   "prova da solo la strada successiva (l'app invece del sito, un altro profilo che pc_apri ti indica, la "
-                  "casella «Cerca» per un contatto che non e' nell'elenco) e chiedi all'utente solo quando le hai provate. "
+                  "casella «Cerca» per un contatto che non e' nell'elenco, chiudere un avviso o una pubblicita' che copre "
+                  "quello che ti serve con «Continua», «Chiudi», «Non ora») e chiedi all'utente solo quando le hai "
+                  "provate. Mai accettare abbonamenti, pagamenti o permessi nuovi. La barra degli indirizzi del browser "
+                  "e' per gli indirizzi dei siti: per cercare dentro un sito usa la sua casella «Cerca». "
                   "Ma non insistere: se la ricerca non trova un contatto (prova al massimo anche una parte del nome), "
                   "non scorrere la rubrica e non fare foto: chiedi all'utente come si chiama. L'accesso (codice QR, "
                   "password) lo fa sempre l'utente;\n"
@@ -2350,6 +2372,24 @@ async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> st
         return ""
     return ("L'utente NON ha dato il permesso: non e' stato fatto. Non riprovarlo; chiedi in chat se vuole "
             "procedere in un altro modo.")
+
+
+_A_PAROLE = re.compile(
+    r"(?i)\b(ho (gia' |già )?(letto|controllato|guardato|visto|aperto|mandato|inviato|scritto|cliccato|cercato|risposto)\b|"
+    r"non mi hai chiesto di aprir|non posso (controllare|leggere|vedere|aprire) (i |le |il |la )?(tuoi |tue |messaggi|chat|"
+    r"mail|gruppo|whatsapp))")
+_NON_L_HAI_FATTO = ("(Controllo automatico di Jack, non dell'utente) Nella risposta dici di aver letto o fatto qualcosa, "
+                    "oppure che non puoi guardare, ma non hai usato nessuno strumento. Il PC dell'utente e' collegato: "
+                    "se la richiesta riguarda le sue app, i suoi messaggi o le sue mail, vai a guardare adesso con gli "
+                    "strumenti pc_* (pc_apri «whatsapp», «posta»...). Se invece non serve il PC, rispondi senza dire di "
+                    "aver fatto qualcosa che non hai fatto.")
+
+
+def _fatto_a_parole(stato: dict, testo) -> bool:
+    """La prima risposta, senza strumenti, racconta azioni sul PC (o rifiuta di guardare) mentre il PC c'e'."""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    return bool(pc_acceso and isinstance(testo, str) and _A_PAROLE.search(testo)
+                and "pc_apri" in str(stato.get("nomi_attivi") or ""))
 
 
 def _cervello_grande(stato: dict) -> None:
@@ -2579,6 +2619,10 @@ def _azione_che_manda(stato: dict, nome: str, argomenti: dict) -> bool:
     return False
 
 
+_CAMPO_NON_MESSAGGIO = re.compile(r"(?i)^\s*(cerca|search|barra degli indirizzi|indirizzo|nome file)")
+_CASELLA = re.compile(r"(?i)^\s*(scrivi un messaggio|digita un messaggio|type a message|messaggio|cerca\b|search\b)")
+
+
 async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -> dict | None:
     """Se questa azione manda un messaggio (Invio in una chat, «Invia» in una mail...): a chi, dove e cosa.
     Lo dice Jack con «manda_a»; se se ne dimentica, lo capisce l'app dal titolo della finestra davanti."""
@@ -2587,14 +2631,20 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
         stato["manda_a"] = manda_a
     if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
         return None  # scrive soltanto: si manda dopo, con Invio o col pulsante
+    if nome == "pc_scrivi_testo" and _CAMPO_NON_MESSAGGIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
+        return None  # Invio in una ricerca o nella barra degli indirizzi: non manda niente a nessuno
     if not (_azione_che_manda(stato, nome, argomenti) or (manda_a and nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti"))):
         return None
+    if nome == "pc_clicca_elemento" and _CASELLA.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
+        return None  # clicca la casella dove si scrive: non manda niente
     esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "schermo_finestra", {}, attesa=10)
     titolo = str(esito.get("titolo") or "") if esito.get("ok") else ""
     titolo = titolo or stato.get("finestra_vista") or ""
     if not manda_a and not _APP_MESSAGGI.search(titolo):
         return None
-    testo = str(stato.get("testo_scritto") or "") + (str(argomenti.get("testo") or "") if nome == "pc_scrivi_testo" else "")
+    gia = "" if nome == "pc_scrivi_testo" and (argomenti.get("numero") or argomenti.get("sostituisci")) else str(
+        stato.get("testo_scritto") or "")
+    testo = gia + (str(argomenti.get("testo") or "") if nome == "pc_scrivi_testo" else "")
     bozza = stato.get("bozza_mail") or {}
     if bozza and not testo.strip():  # la mail aperta gia' scritta: l'utente vede oggetto e testo
         testo = (f"Oggetto: {bozza['oggetto']}\n\n" if bozza.get("oggetto") else "") + bozza.get("testo", "")
@@ -2706,6 +2756,18 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     stato["schermo_usato"] = True
     if nome == "pc_guarda_schermo":
         _evento("stato", "Guardo lo schermo…")
+    if nome == "pc_scrivi_testo" and a.get("numero") and a.get("nome"):
+        # Prima il clic nel campo, poi si scrive: due azioni sul PC, un solo passaggio del modello.
+        nome_campo = _TIPO_ELEMENTO.sub("", str(a.pop("nome")))
+        clic = await collegamento_pc.chiedi(utente, pc["id"], "schermo_clicca_elemento",
+                                            {"numero": a.pop("numero"), "nome": nome_campo, "pensiero": a.get("pensiero", "")},
+                                            attesa=60)
+        if not clic.get("ok"):
+            return f"Errore: non ho potuto cliccare il campo «{nome_campo}», niente e' stato scritto: " + _senza_foto(
+                str(clic.get("errore") or "non riuscito"))
+    if nome == "pc_scrivi_testo":
+        a.pop("numero", None)
+        a.pop("nome", None)
     esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=120)
     if not esito.get("ok"):
         if esito.get("fermato"):
@@ -2726,7 +2788,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if finestra:
         stato["finestra_vista"] = finestra.group(1)
     if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
-        prima = "" if argomenti.get("sostituisci") else str(stato.get("testo_scritto") or "")
+        # in un campo cliccato adesso (numero) quello scritto prima non c'e'
+        prima = "" if argomenti.get("sostituisci") or argomenti.get("numero") else str(stato.get("testo_scritto") or "")
         stato["testo_scritto"] = prima + str(argomenti.get("testo") or "")
     elif nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre") and not invio:
         stato.pop("testo_scritto", None)  # un clic altrove: quello scritto prima non e' piu' nella casella giusta
@@ -2736,10 +2799,19 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             testo = ("La mail e' gia' scritta. Se l'utente ti ha chiesto di mandarla, clicca «Invia» mettendo «manda_a» "
                      "(destinatario): l'app mostra all'utente la mail e la manda solo se conferma, quindi non chiederglielo "
                      "tu in chat.\n\n" + testo)
+    if nome == "pc_clicca_elemento" and str(argomenti.get("testo") or "").strip():
+        testo = ("NOTA: pc_clicca_elemento clicca soltanto, il testo NON e' stato scritto. Adesso scrivilo con "
+                 "pc_scrivi_testo, poi manda con Invio o col pulsante Invia (con «manda_a»).\n\n" + testo)
     if invio:
         stato.pop("testo_scritto", None)
         stato.pop("manda_a", None)
-        stato.pop("bozza_mail", None)
+        bozza = stato.pop("bozza_mail", None)
+        prima_riga = next((r for r in str(invio.get("testo") or "").splitlines() if r.strip()), "")
+        inizio = " ".join(prima_riga.split())[:18].lower()
+        posta = re.search(r"(?i)gmail|outlook|posta|mail", str(invio.get("app") or ""))
+        if inizio and not bozza and not posta and inizio not in " ".join(testo.split()).lower():
+            testo = (f"ATTENZIONE: nell'elenco qui sotto «{inizio}» non compare: forse il messaggio non e' partito. "
+                     "Controlla con pc_elementi «cerca» prima di dire qualcosa all'utente.\n" + testo)
         testo = ("MESSAGGIO MANDATO (l'utente l'aveva confermato). Ora controlla che compaia nella chat giusta: "
                  "nell'elenco qui sotto (accanto al nome della chat c'e' l'ultimo messaggio, es. «Tu: ...»; per una mail, "
                  "la bozza chiusa o «Messaggio inviato») o con pc_elementi «cerca». Se lo vedi di' che e' arrivato; se non "
