@@ -106,6 +106,10 @@ try:
     # ---------------------------------------------------------------- codice di collegamento
     users.registra("gianluca.neroni", "g@prova.it", "segreta123", confermata=True)
     users.registra("carla", "carla@prova.it", "segreta123", confermata=True)
+    # Ogni account nuovo ha 7 giorni di Plus: per provare «senza piano», quella di carla e' gia' finita.
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    main.preferenze.aggiorna_interni("carla", lambda d: d.__setitem__("_prova", {
+        "piano": "plus", "iniziata": (_dt.now(_tz.utc) - _td(days=8)).isoformat(), "fino": (_dt.now(_tz.utc) - _td(days=1)).isoformat()}))
     codice = collegamento_pc.nuovo_codice("gianluca.neroni")
     chk("codice valido", collegamento_pc.utente_da_codice(codice) == "gianluca.neroni")
     chk("codice alterato rifiutato", collegamento_pc.utente_da_codice(codice[:-2] + "00") is None)
