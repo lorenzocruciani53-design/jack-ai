@@ -20,6 +20,7 @@ import httpx
 from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
+from . import connettori, connettori_strumenti
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -838,6 +839,15 @@ a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'ap
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
 (riscaricarla da «Scarica l'app» se lo schermo non risponde).
 
+CONNETTORI (17/12): in Impostazioni > Connettori l'utente collega le sue app, anche piu' account dello stesso
+servizio: Gmail, Google Drive, Google Calendar, Spotify, Outlook, OneDrive e, senza configurare niente, Notion,
+Todoist, Dropbox, Canva, Airtable, ClickUp, monday.com, Miro, Calendly, Zapier (migliaia di altre app), Jira e
+Confluence, Linear, Figma e altri, piu' qualsiasi connettore MCP scritto a mano. Quelle collegate le usi con gli
+strumenti posta_*, file_*, documento_crea, calendario_*, musica e connettore_*; mandare una mail, aggiungere un
+evento o cambiare qualcosa in un'app chiede sempre il permesso col pulsante in chat. Gmail, Drive, Calendar,
+Spotify e Outlook si accendono quando chi gestisce Jack mette le loro chiavi: se non si possono collegare,
+dillo semplicemente. Alexa: Amazon non permette a nessuna app esterna di comandare i dispositivi Echo.
+
 VELOCITA' E APP (17/12): quando il servizio principale e' pieno rispondi con una copia dello stesso modello su
 NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
@@ -1148,6 +1158,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         t = " ".join(str(t or "").split())
         return t if len(t) <= n else t[:n].rstrip() + "…"
     try:
+        if nome in connettori_strumenti.NOMI:
+            return connettori_strumenti.etichetta_passo(nome, argomenti)
         if nome in _ETICHETTE_CODICE and argomenti.get("percorso"):
             return f"{_ETICHETTE_CODICE[nome]} {corto(argomenti['percorso'], 50)}"
         if nome in _NOMI_SCHERMO:
@@ -1747,6 +1759,13 @@ def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
     return [t for t in tools if t["function"]["name"] not in spenti]
 
 
+def _app_collegate(username: str) -> list[dict]:
+    try:
+        return connettori.collegati(username)
+    except Exception:  # database irraggiungibile: Jack risponde lo stesso, senza le app
+        return []
+
+
 async def chat_completion(
     history: list[dict],
     user_message: str,
@@ -1770,6 +1789,8 @@ async def chat_completion(
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
     _SOLO_VELOCE.set(False)
     _ATTENDI_SEGNALE.set(False)
+    # Le app collegate si leggono mentre si preparano piano e crediti (poi restano in memoria per minuti).
+    lettura_app = asyncio.create_task(asyncio.to_thread(_app_collegate, username)) if username else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = preferenze.ottieni(username)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
@@ -1905,6 +1926,11 @@ async def chat_completion(
         if any(p.get("acceso") for p in pc_utente):
             tools_base = [*tools_base, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     tools = _strumenti_attivi(tools_base, prefs)
+    # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
+    app_collegate = await lettura_app if lettura_app else []
+    if app_collegate:
+        tools = [*tools, *connettori_strumenti.strumenti_per(username)]
+        prompt_sistema += connettori.per_jack(username)
     history = compatta_storia(history)
     # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
     certi = ragionamento.fatti_certi(user_message) if isinstance(user_message, str) else ""
@@ -2864,6 +2890,19 @@ async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
     return "Strumento sconosciuto."
 
 
+async def _consenso_connettore(stato: dict, dettagli: dict, sempre_ok: bool) -> bool:
+    """Pulsante in chat prima di mandare una mail, aggiungere un evento o cambiare qualcosa in un'app collegata.
+    sempre_ok = si puo' offrire «Sempre in questa chat» (mai per mail e azioni che cancellano)."""
+    if stato.get("vocale") or _IN_LAVORO.get() or _EVENTI.get() is None:
+        raise connettori.ErroreConnettore(
+            "Non fatto: serve la conferma dell'utente col pulsante nella chat scritta (a voce o in un lavoro in "
+            "sottofondo non si puo'). Diglielo: puo' chiederlo scrivendo in chat.")
+    chat = (stato.get("conv_id") or "") + "#connettore:" + str(dettagli.get("dove") or dettagli.get("pc") or "")
+    if not sempre_ok:  # una chiave nuova ogni volta: un «Sempre» dato prima non vale
+        chat += "#" + secrets.token_hex(6)
+    return await collegamento_pc.chiedi_consenso(stato["username"], chat, lambda d: _evento("consenso", d), dettagli)
+
+
 async def _esegui_chiamata(stato: dict, call: dict) -> None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi."""
     messages = stato["messages"]
@@ -2882,6 +2921,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome not in stato["nomi_attivi"]:
         # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
+    elif nome in connettori_strumenti.NOMI and username:
+        risposta(await connettori_strumenti.esegui(stato, nome, argomenti,
+                                                   lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok)))
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         risposta(await _esegui_pc(stato, nome, argomenti))
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):

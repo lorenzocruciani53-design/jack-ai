@@ -6,6 +6,7 @@
 //  Voce               voce di Jack, interrompere parlando, «Ehi Jack»
 //  Chat               archiviate, link condivisi (solo se ce ne sono)
 //  Memoria            cosa ricorda, aggiungi un ricordo, cosa puo' rileggere
+//  Connettori         app collegate (Gmail, Drive, Spotify, Notion...), anche piu' account, e quelle da collegare
 //  Notifiche          permesso guidato, risposte, i tuoi promemoria, pause
 //  Privacy e sicurezza  verifica in due passaggi, PIN, dispositivi, i tuoi dati
 //  Piano              piani a confronto e prova gratuita (l'utilizzo sta in Account)
@@ -34,6 +35,7 @@
     notifiche: svg('<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
     privacy: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
     abbonamento: svg('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>'),
+    connettori: svg('<path d="M9 3v4M15 3v4"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v5"/>'),
     assistenza: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/>'),
     freccia: svg('<path d="M9 6l6 6-6 6"/>'),
     piu: svg('<path d="M12 6v12M6 12h12"/>'),
@@ -1171,6 +1173,131 @@
   const LINK_APK = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/app-debug.apk";
   const CH_PAUSA = "jack_pausa";
   let secondiAttivi = 0;
+
+  // ================================================================ Connettori
+  // Le app della persona (Gmail, Drive, Spotify, Notion...): anche più account dello stesso servizio.
+  // «Collega» porta alla pagina del servizio; al ritorno la chat riapre qui e dice com'è andata.
+  // Nell'app Android l'accesso si apre in Chrome: alla fine c'è un codice da scrivere qui (o «Torna su Jack»).
+  const chiaro = (colore) => {
+    const n = parseInt(String(colore).slice(1), 16);
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 160;
+  };
+  const bollino = (sigla, colore) => h("span", { class: "conn-bollino" + (chiaro(colore) ? " chiaro" : ""), style: `background:${colore}`, "aria-hidden": "true" }, sigla);
+
+  async function collegaConnettore(servizio, extra = {}) {
+    const r = await chiama("/api/connettori/inizia", { json: { servizio, ...extra } });
+    if (!r.ok) { avviso(r.errore, 6000); return false; }
+    if (r.dati.fatto) { avviso("Collegato."); return true; }
+    window.location.href = r.dati.vai; // la pagina del servizio (nell'app Android si apre in Chrome)
+    return false;
+  }
+
+  function sezioneConnettori(el, viva) {
+    let filtro = "";
+    const disegna = async (dati) => {
+      if (!viva()) return;
+      if (dati.esito) {
+        const e = dati.esito;
+        avviso(e.esito === "fatto" ? `${e.nome || "App"} collegato${e.account ? ": " + e.account : ""}.` : (e.messaggio || "Collegamento non riuscito."), 6000);
+      }
+      const ricarica = async () => { const x = await chiama("/api/connettori"); if (x.ok && viva()) { el.replaceChildren(); disegna(x.dati); } };
+      const collegati = dati.collegati || [];
+      const perServizio = {};
+      for (const c of collegati) (perServizio[c.servizio] ||= []).push(c);
+
+      const intro = h("p", { class: "imp-nota conn-intro" },
+        "Collega le tue app: Jack le usa quando glielo chiedi, anche con più account. Prima di mandare una mail o cambiare qualcosa ti chiede sempre.");
+
+      // Collegamento finito in Chrome: il codice da scrivere qui.
+      let attesa = null;
+      if (dati.in_attesa) {
+        const campo = ui.campo({ segnaposto: "Codice di 6 cifre", max: 7, autocomplete: "one-time-code" });
+        campo.input.inputMode = "numeric";
+        const conferma = ui.bottone("Collega", async () => {
+          const x = await chiama("/api/connettori/codice", { json: { codice: campo.input.value } });
+          if (!x.ok) return avviso(x.errore);
+          avviso(`${x.dati.nome} collegato${x.dati.account ? ": " + x.dati.account : ""}.`);
+          ricarica();
+        }, "primario");
+        campo.input.addEventListener("keydown", (e) => { if (e.key === "Enter") conferma.click(); });
+        attesa = ui.gruppo("Finisci il collegamento", [h("div", { class: "imp-riga conn-codice" }, campo, conferma)],
+          "Scrivi il codice che vedi nella pagina dove hai dato il permesso.");
+      }
+
+      // Le app già collegate: tocca per darle un nome («Lavoro»), ricollegarle o scollegarle.
+      const apriCollegato = (c) => {
+        const nome = ui.campo({ etichetta: "Nome, per distinguerlo dagli altri", valore: c.nome, segnaposto: "Es. Lavoro, Personale", max: 30 });
+        const chiudi = foglio(c.nome_servizio + (c.account ? " · " + c.account : ""),
+          nome,
+          h("div", { class: "imp-azioni conn-azioni" },
+            ui.bottone("Scollega", async () => {
+              const x = await chiama("/api/connettori/" + encodeURIComponent(c.id), { method: "DELETE" });
+              if (!x.ok) return avviso(x.errore);
+              chiudi(); avviso(`${c.nome_servizio} scollegato.`); ricarica();
+            }, "pericolo"),
+            ui.bottone("Ricollega", () => collegaConnettore(c.servizio, { rifai: c.id, url: c.url || "" })),
+            ui.bottone("Salva", async () => {
+              const x = await chiama("/api/connettori/" + encodeURIComponent(c.id), { method: "PATCH", json: { nome: nome.input.value } });
+              if (!x.ok) return avviso(x.errore);
+              chiudi(); segnalaSalvato(); ricarica();
+            }, "primario")));
+        return chiudi;
+      };
+      const rigaCollegato = (c) => h("button", { type: "button", class: "imp-riga imp-tocca conn-riga", onclick: () => apriCollegato(c) },
+        bollino(c.sigla, c.colore),
+        ui.testo(c.nome_servizio + (c.nome ? ` · ${c.nome}` : ""), c.account || "Collegato"),
+        c.rotto ? h("span", { class: "conn-stato rotto" }, "Da ricollegare") : null,
+        h("span", { class: "imp-chevron", html: IC.freccia }));
+      const gruppoCollegati = collegati.length ? ui.gruppo("Collegate", collegati.map(rigaCollegato)) : null;
+
+      // Il catalogo, per gruppi, con la ricerca.
+      const rigaServizio = (s) => {
+        const gia = perServizio[s.id]?.length;
+        const azione = !s.attivo
+          ? h("span", { class: "conn-stato" }, "Presto")
+          : ui.bottone(gia ? "Altro account" : "Collega", () => collegaConnettore(s.id));
+        return h("div", { class: "imp-riga conn-riga" + (s.attivo ? "" : " spento"), dataset: { cerca: (s.nome + " " + s.descr).toLowerCase() } },
+          bollino(s.sigla, s.colore), ui.testo(s.nome, s.descr), azione);
+      };
+      const gruppi = (dati.catalogo || []).map((g) => {
+        const sezione = ui.gruppo(g.titolo, g.servizi.map(rigaServizio));
+        sezione.classList.add("conn-gruppo");
+        return sezione;
+      });
+      const nessuno = h("p", { class: "imp-nota conn-nessuno", hidden: true }, "Nessuna app con questo nome: prova con un connettore personalizzato qui sotto.");
+      const filtra = () => {
+        let visibili = 0;
+        for (const g of gruppi) {
+          let qui = 0;
+          for (const r of g.querySelectorAll(".conn-riga")) {
+            const si = !filtro || r.dataset.cerca.includes(filtro);
+            r.hidden = !si;
+            if (si) qui++;
+          }
+          g.hidden = !qui;
+          visibili += qui;
+        }
+        nessuno.hidden = visibili > 0;
+      };
+      const cerca = h("input", { type: "search", class: "imp-input conn-cerca", placeholder: "Cerca un'app", "aria-label": "Cerca un'app", value: filtro });
+      cerca.addEventListener("input", () => { filtro = cerca.value.trim().toLowerCase(); filtra(); });
+
+      // Un connettore MCP qualsiasi, dal suo indirizzo.
+      const indirizzo = ui.campo({ segnaposto: "https://…", max: 500, tipo: "url" });
+      const aggiungi = ui.bottone("Collega", async () => {
+        const url = indirizzo.input.value.trim();
+        if (!/^https:\/\//i.test(url)) return avviso("Scrivi un indirizzo che inizia con https://");
+        if (await collegaConnettore("mcp", { url })) ricarica();
+      });
+      indirizzo.input.addEventListener("keydown", (e) => { if (e.key === "Enter") aggiungi.click(); });
+      const personalizzato = ui.gruppo("Connettore personalizzato", [h("div", { class: "imp-riga conn-codice" }, indirizzo, aggiungi)],
+        "L'indirizzo di un connettore MCP (lo trovi nelle istruzioni dell'app). Jack chiede il permesso all'app e poi ne usa gli strumenti.");
+
+      el.append(intro, attesa || "", gruppoCollegati || "", h("div", { class: "conn-cerca-riga" }, cerca), ...gruppi, nessuno, personalizzato);
+      filtra();
+    };
+    conDati(el, viva, async () => { const r = await chiama("/api/connettori"); return r.ok ? r.dati : null; }, disegna);
+  }
 
   function sezioneNotifiche(el, viva) {
     const A = window.JackAvvisi;
@@ -2446,13 +2573,14 @@
     { id: "voce", titolo: "Voce", disegna: sezioneVoce },
     { id: "chat", titolo: "Chat", disegna: sezioneChat },
     { id: "memoria", titolo: "Memoria", disegna: sezioneMemoria },
+    { id: "connettori", titolo: "Connettori", disegna: sezioneConnettori },
     { id: "notifiche", titolo: "Notifiche", disegna: sezioneNotifiche },
     { id: "privacy", titolo: "Privacy e sicurezza", disegna: sezionePrivacy },
     { id: "abbonamento", titolo: "Piano", disegna: sezioneAbbonamento },
     { id: "assistenza", titolo: "Assistenza", disegna: sezioneAssistenza },
   ];
   // Nomi vecchi (link e giri delle novita' di prima).
-  const ALIAS = { profilo: "account", internet: "personalizza", funzioni: "personalizza", dispositivi: "privacy", benessere: "notifiche", piano: "abbonamento" };
+  const ALIAS = { app: "connettori", profilo: "account", internet: "personalizza", funzioni: "personalizza", dispositivi: "privacy", benessere: "notifiche", piano: "abbonamento" };
 
   const radice = $("imp");
   const nav = $("imp-nav");
@@ -2558,6 +2686,24 @@
   $("btn-impostazioni").addEventListener("click", () => apri());
   window.apriImpostazioni = apri;
   ritornoPagamento();
+
+  // Ritorno da Gmail, Spotify, Notion...: si riapre Connettori, che dice com'è andata.
+  if (new URLSearchParams(location.search).has("connettori")) {
+    history.replaceState(history.state, "", location.pathname);
+    setTimeout(() => apri("connettori"), 200);
+  }
+  // App Android: «Torna su Jack» dalla pagina finale in Chrome riapre l'app col codice.
+  window.Capacitor?.Plugins?.App?.addListener?.("appUrlOpen", async ({ url }) => {
+    const m = /[?&]codice=(\d{6})/.exec(url || "");
+    if (!m) return;
+    const r = await chiama("/api/connettori/codice", { json: { codice: m[1] } });
+    avviso(r.ok ? `${r.dati.nome} collegato${r.dati.account ? ": " + r.dati.account : ""}.` : r.errore, 6000);
+    if (radice.hidden) apri("connettori"); else mostra("connettori", false, true);
+  });
+  // Tornando a Jack dopo aver dato il permesso in un'altra app (Chrome): Connettori si aggiorna da solo.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && !radice.hidden && attuale === "connettori") mostra("connettori", false, true);
+  });
 
   // Le preferenze arrivano quando il browser e' libero: aprire le Impostazioni e' immediato.
   if (window.requestIdleCallback) window.requestIdleCallback(() => preferenze.carica(), { timeout: 5000 });

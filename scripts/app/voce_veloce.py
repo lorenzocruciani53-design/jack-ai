@@ -41,7 +41,10 @@ _SERVE_STRUMENTO = re.compile(
     r"meteo|che tempo|piov|nevic|temperatur|prezzo|quanto cost|quanto val|quotazion|bitcoin|borsa|azion[ie]|"
     r"risultat|partita|classifica|orari|apert[oi]|immagine|foto|disegn|video|crea|genera|apri|chiudi|spegni|"
     r"accendi|riavvia|volume|luminosit|schermo|computer|\bpc\b|file|cartella|manda|invia|scrivi|elimina|cancella|"
-    r"blocca|account|internet|online|chat|abbiamo (detto|parlato)",
+    r"blocca|account|internet|online|chat|abbiamo (detto|parlato)|"
+    # app collegate (Impostazioni > Connettori): musica, mail, calendario, documenti
+    r"spotify|musica|canzon|brano|suona|\bmetti\b|pausa|playlist|mail|posta|calendari|agenda|impegn|evento|"
+    r"documento|drive|notion|todoist|dropbox",
     re.IGNORECASE,
 )
 

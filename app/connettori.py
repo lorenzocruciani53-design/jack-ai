@@ -1,0 +1,720 @@
+"""Connettori: Jack lavora con le app della persona, anche con piu' account dello stesso servizio.
+
+Due famiglie:
+- Integrati (Gmail, Google Drive, Google Calendar, Spotify, Outlook, OneDrive): OAuth 2 classico con
+  le chiavi di Jack nelle variabili d'ambiente (vedi docs/connettori.md). Senza chiavi restano
+  nell'elenco come «non ancora attivi».
+- MCP (Notion, Dropbox, Canva, Todoist... e qualsiasi indirizzo MCP scritto a mano): Jack si
+  registra da solo presso il servizio (registrazione dinamica OAuth) e usa gli strumenti che il
+  servizio offre. Niente chiavi da configurare. Vedi mcp_client.py.
+
+Sicurezza:
+- I gettoni (access/refresh token) stanno cifrati (Fernet, chiave derivata da SECRET_KEY) nei dati
+  di servizio dell'utente (`_connettori`), mai mandati al browser ne' esportati.
+- Il ritorno da Google/Spotify/... vale solo se chi torna e' la stessa persona che ha avviato il
+  collegamento: stessa sessione di Jack nel browser. Se il ritorno arriva in un browser senza
+  sessione (l'app Android apre le pagine di accesso in Chrome), il collegamento resta in sospeso
+  e si completa solo scrivendo nell'app di Jack (cioe' da dentro l'account giusto) il codice che
+  la pagina mostra: chi manda a qualcun altro un link di collegamento non ottiene niente.
+- Gli indirizzi MCP scritti a mano devono essere https e pubblici (niente rete interna).
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import secrets
+import socket
+import threading
+import time
+from datetime import datetime, timezone
+from urllib.parse import urlencode, urlparse
+
+import httpx
+from cryptography.fernet import Fernet, InvalidToken
+
+from . import config, mcp_client, preferenze
+
+MAX_COLLEGAMENTI = 40
+DURATA_FLUSSO = 15 * 60       # secondi per finire l'accesso sulla pagina del servizio
+DURATA_CODICE = 10 * 60       # secondi per scrivere in Jack il codice del ritorno senza sessione
+MAX_TENTATIVI_CODICE = 5
+DURATA_CACHE = 300            # secondi: l'elenco non si rilegge a ogni messaggio (le modifiche passano da qui)
+
+GOOGLE_AUTORIZZA = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_REVOCA = "https://oauth2.googleapis.com/revoke"
+SPOTIFY_AUTORIZZA = "https://accounts.spotify.com/authorize"
+SPOTIFY_TOKEN = "https://accounts.spotify.com/api/token"
+MICROSOFT_AUTORIZZA = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
+MICROSOFT_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+
+_G = "https://www.googleapis.com/auth/"
+_MS_BASE = ["offline_access", "openid", "email", "profile", "User.Read"]
+
+# gruppo = cosa sa fare (gli strumenti in connettori_strumenti.py); sigla e colore = il bollino nell'elenco.
+CATALOGO: dict[str, dict] = {
+    "gmail": {"nome": "Gmail", "tipo": "google", "gruppi": ["posta"], "sigla": "M", "colore": "#EA4335",
+              "descr": "Cerca, leggi e scrivi le tue mail",
+              "scope": [_G + "gmail.readonly", _G + "gmail.compose"]},
+    "google_drive": {"nome": "Google Drive", "tipo": "google", "gruppi": ["file"], "sigla": "D", "colore": "#1FA463",
+                     "descr": "Documenti, fogli e file: li legge e ne crea di nuovi",
+                     "scope": [_G + "drive.readonly", _G + "drive.file"]},
+    "google_calendar": {"nome": "Google Calendar", "tipo": "google", "gruppi": ["calendario"], "sigla": "31",
+                        "colore": "#4285F4", "descr": "I tuoi impegni: li guarda e ne aggiunge",
+                        "scope": [_G + "calendar.events"]},
+    "spotify": {"nome": "Spotify", "tipo": "spotify", "gruppi": ["musica"], "sigla": "S", "colore": "#1DB954",
+                "descr": "Cerca e fa partire la musica, crea playlist",
+                "scope": ["user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state",
+                          "user-read-currently-playing", "playlist-read-private", "playlist-modify-private",
+                          "playlist-modify-public", "user-library-read", "user-top-read", "user-read-recently-played"]},
+    "outlook": {"nome": "Outlook", "tipo": "microsoft", "gruppi": ["posta", "calendario"], "sigla": "O", "colore": "#0F6CBD",
+                "descr": "Posta e calendario di Microsoft (anche Hotmail e Live)",
+                "scope": _MS_BASE + ["Mail.ReadWrite", "Mail.Send", "Calendars.ReadWrite"]},
+    "onedrive": {"nome": "OneDrive", "tipo": "microsoft", "gruppi": ["file"], "sigla": "1D", "colore": "#0364B8",
+                 "descr": "I file di OneDrive, anche Word ed Excel",
+                 "scope": _MS_BASE + ["Files.ReadWrite"]},
+    # Servizi MCP: si collegano da soli, senza chiavi di Jack.
+    "notion": {"nome": "Notion", "tipo": "mcp", "url": "https://mcp.notion.com/mcp", "sigla": "N", "colore": "#191919",
+               "descr": "Pagine, note e database"},
+    "todoist": {"nome": "Todoist", "tipo": "mcp", "url": "https://ai.todoist.net/mcp", "sigla": "T", "colore": "#E44332",
+                "descr": "Le tue cose da fare"},
+    "dropbox": {"nome": "Dropbox", "tipo": "mcp", "url": "https://mcp.dropbox.com/mcp", "sigla": "Db", "colore": "#0061FE",
+                "descr": "File e cartelle di Dropbox"},
+    "canva": {"nome": "Canva", "tipo": "mcp", "url": "https://mcp.canva.com/mcp", "sigla": "C", "colore": "#7D2AE8",
+              "descr": "I tuoi progetti grafici"},
+    "airtable": {"nome": "Airtable", "tipo": "mcp", "url": "https://mcp.airtable.com/mcp", "sigla": "A", "colore": "#18BFFF",
+                 "descr": "Basi di dati e tabelle"},
+    "clickup": {"nome": "ClickUp", "tipo": "mcp", "url": "https://mcp.clickup.com/mcp", "sigla": "Cu", "colore": "#7B68EE",
+                "descr": "Attività, progetti e documenti"},
+    "monday": {"nome": "monday.com", "tipo": "mcp", "url": "https://mcp.monday.com/mcp", "sigla": "m", "colore": "#FF3D57",
+               "descr": "Bacheche e lavori del team"},
+    "miro": {"nome": "Miro", "tipo": "mcp", "url": "https://mcp.miro.com/", "sigla": "Mi", "colore": "#FFD02F",
+             "descr": "Lavagne e schemi"},
+    "calendly": {"nome": "Calendly", "tipo": "mcp", "url": "https://mcp.calendly.com", "sigla": "Ca", "colore": "#006BFF",
+                 "descr": "Appuntamenti e disponibilità"},
+    "zapier": {"nome": "Zapier", "tipo": "mcp", "url": "https://mcp.zapier.com/api/mcp/mcp", "sigla": "Z", "colore": "#FF4F00",
+               "descr": "Migliaia di altre app, con le azioni che scegli tu su Zapier"},
+    "atlassian": {"nome": "Jira e Confluence", "tipo": "mcp", "url": "https://mcp.atlassian.com/v1/mcp", "sigla": "J",
+                  "colore": "#0C66E4", "descr": "Ticket di Jira e pagine di Confluence"},
+    "linear": {"nome": "Linear", "tipo": "mcp", "url": "https://mcp.linear.app/mcp", "sigla": "L", "colore": "#5E6AD2",
+               "descr": "Segnalazioni e progetti"},
+    "figma": {"nome": "Figma", "tipo": "mcp", "url": "https://mcp.figma.com/mcp", "sigla": "F", "colore": "#A259FF",
+              "descr": "I file di design"},
+    "jotform": {"nome": "Jotform", "tipo": "mcp", "url": "https://mcp.jotform.com/", "sigla": "Jf", "colore": "#FF6100",
+                "descr": "Moduli e risposte raccolte"},
+    "wix": {"nome": "Wix", "tipo": "mcp", "url": "https://mcp.wix.com/mcp", "sigla": "W", "colore": "#116DFF",
+            "descr": "Il tuo sito Wix"},
+    "webflow": {"nome": "Webflow", "tipo": "mcp", "url": "https://mcp.webflow.com/mcp", "sigla": "Wf", "colore": "#146EF5",
+                "descr": "Il tuo sito Webflow"},
+    "huggingface": {"nome": "Hugging Face", "tipo": "mcp", "url": "https://huggingface.co/mcp", "sigla": "HF",
+                    "colore": "#FF9D00", "descr": "Modelli, dataset e spazi di IA"},
+    "netlify": {"nome": "Netlify", "tipo": "mcp", "url": "https://netlify-mcp.netlify.app/mcp", "sigla": "Nt",
+                "colore": "#05BDBA", "descr": "Pubblicare e gestire siti"},
+    "vercel": {"nome": "Vercel", "tipo": "mcp", "url": "https://mcp.vercel.com", "sigla": "V", "colore": "#111111",
+               "descr": "Progetti e pubblicazioni"},
+    "supabase": {"nome": "Supabase", "tipo": "mcp", "url": "https://mcp.supabase.com/mcp", "sigla": "Sb", "colore": "#3ECF8E",
+                 "descr": "Database e progetti"},
+    "sentry": {"nome": "Sentry", "tipo": "mcp", "url": "https://mcp.sentry.dev/mcp", "sigla": "Se", "colore": "#362D59",
+               "descr": "Errori delle tue app"},
+    "cloudflare": {"nome": "Cloudflare", "tipo": "mcp", "url": "https://bindings.mcp.cloudflare.com/mcp", "sigla": "Cf",
+                   "colore": "#F38020", "descr": "Worker, database e archivi"},
+}
+# Gruppi dell'elenco nelle Impostazioni, nell'ordine in cui si vedono.
+CATEGORIE = [
+    ("Posta, calendario e file", ["gmail", "google_calendar", "google_drive", "outlook", "onedrive", "dropbox"]),
+    ("Musica", ["spotify"]),
+    ("Note e attività", ["notion", "todoist", "clickup", "monday", "airtable", "miro", "atlassian", "linear"]),
+    ("Grafica e moduli", ["canva", "figma", "jotform", "calendly"]),
+    ("Tante altre app", ["zapier"]),
+    ("Siti e sviluppo", ["wix", "webflow", "netlify", "vercel", "supabase", "sentry", "cloudflare", "huggingface"]),
+]
+PERSONALIZZATO = "mcp"  # un server MCP scritto a mano
+
+
+class ErroreConnettore(Exception):
+    """Il messaggio si puo' mostrare cosi' com'e' (all'utente o a Jack)."""
+
+
+# ------------------------------------------------------------------ chiavi e cifratura
+
+def attivo(servizio: str) -> bool:
+    """Il servizio si puo' collegare (gli integrati solo con le chiavi di Jack)."""
+    voce = CATALOGO.get(servizio)
+    if servizio == PERSONALIZZATO:
+        return True
+    if not voce:
+        return False
+    tipo = voce["tipo"]
+    if tipo == "google":
+        return bool(config.GOOGLE_CLIENT_ID and config.GOOGLE_CLIENT_SECRET)
+    if tipo == "spotify":
+        return bool(config.SPOTIFY_CLIENT_ID and config.SPOTIFY_CLIENT_SECRET)
+    if tipo == "microsoft":
+        return bool(config.MICROSOFT_CLIENT_ID and config.MICROSOFT_CLIENT_SECRET)
+    return tipo == "mcp"
+
+
+def _cifrario() -> Fernet:
+    seme = (config.SECRET_KEY or "jack-chiave-di-sviluppo") + "|connettori"
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(seme.encode()).digest()))
+
+
+def _cifra(dati: dict) -> str:
+    return _cifrario().encrypt(json.dumps(dati, separators=(",", ":")).encode()).decode()
+
+
+def _decifra(testo: str) -> dict | None:
+    try:
+        return json.loads(_cifrario().decrypt(testo.encode()))
+    except (InvalidToken, ValueError, TypeError):
+        return None  # SECRET_KEY cambiata: il collegamento va rifatto
+
+
+# ------------------------------------------------------------------ rete
+
+TRASPORTO = None  # i test mettono qui un httpx.MockTransport
+_CLIENTI: dict[int, httpx.AsyncClient] = {}
+
+
+def http() -> httpx.AsyncClient:
+    """Un client per ciclo di eventi: le connessioni restano aperte fra una chiamata e l'altra."""
+    if TRASPORTO is not None:
+        return httpx.AsyncClient(transport=TRASPORTO, timeout=20)
+    ciclo = id(asyncio.get_running_loop())
+    cliente = _CLIENTI.get(ciclo)
+    if cliente is None or cliente.is_closed:
+        if len(_CLIENTI) > 8:
+            _CLIENTI.clear()
+        cliente = _CLIENTI[ciclo] = httpx.AsyncClient(timeout=20, follow_redirects=False,
+                                                      headers={"User-Agent": "Jack/1.0"})
+    return cliente
+
+
+def url_pubblico(url: str) -> str:
+    """Un indirizzo MCP scritto a mano: https, con un nome, e che porti fuori dalla rete interna."""
+    import ipaddress
+
+    url = (url or "").strip()
+    pezzi = urlparse(url)
+    if pezzi.scheme != "https" or not pezzi.hostname or len(url) > 500:
+        raise ErroreConnettore("Serve un indirizzo che inizi con https://")
+    try:
+        indirizzi = socket.getaddrinfo(pezzi.hostname, pezzi.port or 443)
+    except socket.gaierror:
+        raise ErroreConnettore("Non trovo questo indirizzo: controlla che sia scritto giusto.")
+    for info in indirizzi:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            raise ErroreConnettore("Questo indirizzo porta a una rete privata: Jack non puo' usarlo.")
+    return url
+
+
+controlla_url = url_pubblico  # i test lo sostituiscono per usare server finti
+
+
+# ------------------------------------------------------------------ collegamenti salvati
+
+_cache: dict[str, tuple[float, list]] = {}
+_serratura = threading.Lock()
+_serrature_rinnovo: dict[str, asyncio.Lock] = {}
+
+
+def _salvati(username: str) -> list[dict]:
+    scade, elenco = _cache.get(username, (0, None))
+    if elenco is None or time.monotonic() > scade:
+        elenco = list(preferenze.interni(username).get("_connettori") or [])
+        _cache[username] = (time.monotonic() + DURATA_CACHE, elenco)
+    return elenco
+
+
+def _modifica(username: str, funzione) -> None:
+    """Cambia l'elenco salvato (funzione(elenco) lo modifica sul posto)."""
+    def aggiorna(dati: dict) -> None:
+        elenco = list(dati.get("_connettori") or [])
+        funzione(elenco)
+        dati["_connettori"] = elenco
+        _cache[username] = (time.monotonic() + DURATA_CACHE, elenco)
+
+    with _serratura:
+        preferenze.aggiorna_interni(username, aggiorna)
+
+
+def _nome_servizio(voce: dict) -> str:
+    if voce.get("servizio") == PERSONALIZZATO:
+        return voce.get("titolo") or urlparse(voce.get("url", "")).hostname or "Connettore"
+    return CATALOGO.get(voce.get("servizio"), {}).get("nome", voce.get("servizio", ""))
+
+
+def vista(voce: dict) -> dict:
+    """Quello che il browser puo' vedere di un collegamento (niente gettoni)."""
+    info = CATALOGO.get(voce["servizio"], {})
+    return {
+        "id": voce["id"], "servizio": voce["servizio"], "nome_servizio": _nome_servizio(voce),
+        "account": voce.get("account", ""), "nome": voce.get("nome", ""), "dal": voce.get("dal", ""),
+        "rotto": bool(voce.get("rotto")), "sigla": info.get("sigla") or _nome_servizio(voce)[:1].upper(),
+        "colore": info.get("colore") or "#6b7280", "url": voce.get("url", "") if voce["servizio"] == PERSONALIZZATO else "",
+    }
+
+
+def elenco(username: str) -> list[dict]:
+    return [vista(v) for v in _salvati(username)] if username else []
+
+
+def collegati(username: str) -> list[dict]:
+    """I collegamenti con tutto quello che serve agli strumenti (senza gettoni in chiaro)."""
+    return list(_salvati(username)) if username else []
+
+
+def catalogo() -> list[dict]:
+    gruppi = []
+    for titolo, ids in CATEGORIE:
+        gruppi.append({"titolo": titolo.replace("'", "’"), "servizi": [
+            {"id": s, "nome": CATALOGO[s]["nome"], "descr": CATALOGO[s]["descr"].replace("'", "’"),
+             "sigla": CATALOGO[s]["sigla"], "colore": CATALOGO[s]["colore"], "attivo": attivo(s),
+             "mcp": CATALOGO[s]["tipo"] == "mcp"} for s in ids]})
+    return gruppi
+
+
+def rinomina(username: str, cid: str, nome: str) -> bool:
+    nome = " ".join((nome or "").split())[:30]
+    trovato = []
+
+    def cambia(elenco_: list) -> None:
+        for v in elenco_:
+            if v["id"] == cid:
+                v["nome"] = nome
+                trovato.append(v)
+
+    _modifica(username, cambia)
+    return bool(trovato)
+
+
+async def scollega(username: str, cid: str) -> bool:
+    tolti = []
+
+    def togli(elenco_: list) -> None:
+        for v in list(elenco_):
+            if v["id"] == cid:
+                elenco_.remove(v)
+                tolti.append(v)
+
+    await asyncio.to_thread(_modifica, username, togli)
+    for v in tolti:  # Google: si ritira anche il permesso, cosi' sparisce da «App collegate» dell'account
+        segreto = _decifra(v.get("segreto", "")) or {}
+        if CATALOGO.get(v["servizio"], {}).get("tipo") == "google" and (segreto.get("refresh") or segreto.get("access")):
+            try:
+                await http().post(GOOGLE_REVOCA, data={"token": segreto.get("refresh") or segreto.get("access")})
+            except httpx.HTTPError:
+                pass
+    mcp_client.dimentica(cid)
+    return bool(tolti)
+
+
+def _salva_collegamento(username: str, nuova: dict) -> dict:
+    """Stesso servizio e stesso account = si aggiornano i gettoni; altrimenti un account in piu'."""
+    risultato = {}
+
+    def aggiungi(elenco_: list) -> None:
+        rifare = nuova.pop("sostituisci", "")
+        for v in elenco_:
+            if rifare and v["id"] == rifare and v["servizio"] == nuova["servizio"]:
+                v.update(segreto=nuova["segreto"], rotto=False, strumenti=nuova.get("strumenti", v.get("strumenti")),
+                         account=nuova["account"] or v.get("account", ""))
+                risultato.update(v)
+                return
+        for v in elenco_:
+            stesso_url = v.get("url", "") == nuova.get("url", "")
+            if v["servizio"] == nuova["servizio"] and stesso_url and nuova["account"] and v.get("account") == nuova["account"]:
+                v.update(segreto=nuova["segreto"], rotto=False, strumenti=nuova.get("strumenti", v.get("strumenti")),
+                         titolo=nuova.get("titolo") or v.get("titolo"))
+                risultato.update(v)
+                return
+        if len(elenco_) >= MAX_COLLEGAMENTI:
+            raise ErroreConnettore(f"Hai gia' {MAX_COLLEGAMENTI} collegamenti: togline uno prima di aggiungerne altri.")
+        if not nuova["account"]:  # servizi che non dicono chi sei: «Account 2», «Account 3»...
+            stessi = sum(1 for v in elenco_ if v["servizio"] == nuova["servizio"])
+            nuova["account"] = f"Account {stessi + 1}" if stessi else ""
+        elenco_.append(nuova)
+        risultato.update(nuova)
+
+    _modifica(username, aggiungi)
+    return risultato
+
+
+# ------------------------------------------------------------------ inizio del collegamento
+
+_FLUSSI: dict[str, dict] = {}       # stato OAuth -> chi, cosa, verifier PKCE...
+_DA_CONFERMARE: dict[str, dict] = {}  # codice a 6 cifre -> collegamento pronto, in attesa dell'app
+
+
+def _pulisci() -> None:
+    adesso = time.time()
+    for diz in (_FLUSSI, _DA_CONFERMARE):
+        for k in [k for k, v in diz.items() if v["scade"] < adesso]:
+            diz.pop(k, None)
+
+
+def _pkce() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(48)
+    sfida = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    return verifier, sfida
+
+
+async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", sostituisci: str = "") -> str:
+    """L'indirizzo della pagina del servizio dove la persona dice «Consenti». sostituisci = id di un
+    collegamento da rifare (es. scaduto): i gettoni nuovi vanno su quello invece di aggiungerne uno.
+    Un server MCP pubblico (senza accesso) si collega subito: ritorna "" e il collegamento c'e' gia'."""
+    _pulisci()
+    if len(_FLUSSI) > 5000:
+        raise ErroreConnettore("Troppi collegamenti in corso: riprova tra qualche minuto.")
+    if not attivo(servizio):
+        raise ErroreConnettore("Questo collegamento non e' ancora attivo su Jack.")
+    if sum(1 for f in _FLUSSI.values() if f["u"] == username) > 10:
+        raise ErroreConnettore("Hai troppi collegamenti a meta': finiscine uno o riprova tra 15 minuti.")
+    stato = secrets.token_urlsafe(24)
+    verifier, sfida = _pkce()
+    flusso = {"u": username, "servizio": servizio, "verifier": verifier, "ritorno": ritorno,
+              "scade": time.time() + DURATA_FLUSSO, "sostituisci": sostituisci}
+    voce = CATALOGO.get(servizio, {"tipo": "mcp"})
+    tipo = voce["tipo"]
+    if tipo == "google":
+        url = GOOGLE_AUTORIZZA + "?" + urlencode({
+            "client_id": config.GOOGLE_CLIENT_ID, "redirect_uri": ritorno, "response_type": "code",
+            "scope": " ".join(["openid", "email", *voce["scope"]]), "access_type": "offline",
+            "prompt": "consent select_account", "state": stato,
+            "code_challenge": sfida, "code_challenge_method": "S256"})
+    elif tipo == "spotify":
+        url = SPOTIFY_AUTORIZZA + "?" + urlencode({
+            "client_id": config.SPOTIFY_CLIENT_ID, "redirect_uri": ritorno, "response_type": "code",
+            "scope": " ".join(voce["scope"]), "state": stato, "show_dialog": "true",
+            "code_challenge": sfida, "code_challenge_method": "S256"})
+    elif tipo == "microsoft":
+        url = MICROSOFT_AUTORIZZA + "?" + urlencode({
+            "client_id": config.MICROSOFT_CLIENT_ID, "redirect_uri": ritorno, "response_type": "code",
+            "response_mode": "query", "scope": " ".join(voce["scope"]), "state": stato, "prompt": "select_account",
+            "code_challenge": sfida, "code_challenge_method": "S256"})
+    else:
+        indirizzo = voce.get("url") or await asyncio.to_thread(controlla_url, url_mcp)
+        try:
+            meta = await mcp_client.scopri(indirizzo, controlla=None if voce.get("url") else controlla_url)
+            cliente = await mcp_client.registra(meta, ritorno)
+        except mcp_client.SenzaAccesso:
+            await _collega_pubblico(username, servizio, indirizzo)
+            return ""
+        except mcp_client.ErroreMCP as exc:
+            raise ErroreConnettore(str(exc)) from exc
+        flusso["mcp"] = {"url": indirizzo, **meta, **cliente}
+        parametri = {"client_id": cliente["client_id"], "redirect_uri": ritorno, "response_type": "code",
+                     "state": stato, "code_challenge": sfida, "code_challenge_method": "S256",
+                     "resource": meta["resource"]}
+        if meta.get("scope"):
+            parametri["scope"] = meta["scope"]
+        url = meta["authorization_endpoint"] + ("&" if "?" in meta["authorization_endpoint"] else "?") + urlencode(parametri)
+    _FLUSSI[stato] = flusso
+    return url
+
+
+async def _collega_pubblico(username: str, servizio: str, indirizzo: str) -> None:
+    nuova = {"id": "c" + secrets.token_hex(5), "servizio": servizio, "account": "", "nome": "",
+             "dal": datetime.now(timezone.utc).isoformat(timespec="seconds"), "rotto": False,
+             "url": indirizzo if servizio == PERSONALIZZATO else "", "segreto": _cifra({"access": "", "refresh": "",
+                                                                                       "scade": 4e9, "mcp": {"url": indirizzo}})}
+    try:
+        info = await mcp_client.presentati(indirizzo, "", nuova["id"])
+    except mcp_client.ErroreMCP as exc:
+        raise ErroreConnettore(str(exc)) from exc
+    nuova["strumenti"] = info["strumenti"][:60]
+    nuova["titolo"] = info.get("nome") or urlparse(indirizzo).hostname
+    for v in _salvati(username):
+        if v["servizio"] == servizio and v.get("url", "") == nuova["url"]:
+            return  # gia' collegato
+    await asyncio.to_thread(_salva_collegamento, username, nuova)
+
+
+# ------------------------------------------------------------------ ritorno dal servizio
+
+async def _gettoni(flusso: dict, codice: str) -> dict:
+    """Scambia il codice con i gettoni. Ritorna {"access", "refresh", "scade", ...}."""
+    tipo = CATALOGO.get(flusso["servizio"], {"tipo": "mcp"})["tipo"]
+    dati = {"grant_type": "authorization_code", "code": codice, "redirect_uri": flusso["ritorno"],
+            "code_verifier": flusso["verifier"]}
+    auth = None
+    if tipo == "google":
+        url = GOOGLE_TOKEN
+        dati.update(client_id=config.GOOGLE_CLIENT_ID, client_secret=config.GOOGLE_CLIENT_SECRET)
+    elif tipo == "spotify":
+        url, auth = SPOTIFY_TOKEN, (config.SPOTIFY_CLIENT_ID, config.SPOTIFY_CLIENT_SECRET)
+    elif tipo == "microsoft":
+        url = MICROSOFT_TOKEN
+        dati.update(client_id=config.MICROSOFT_CLIENT_ID, client_secret=config.MICROSOFT_CLIENT_SECRET,
+                    scope=" ".join(CATALOGO[flusso["servizio"]]["scope"]))
+    else:
+        m = flusso["mcp"]
+        url = m["token_endpoint"]
+        dati.update(client_id=m["client_id"], resource=m["resource"])
+        auth = mcp_client.autenticazione_cliente(m, dati)
+    try:
+        r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"})
+    except httpx.HTTPError as exc:
+        raise ErroreConnettore("Il servizio non risponde: riprova tra poco.") from exc
+    if r.status_code >= 400:
+        raise ErroreConnettore("Il servizio non ha confermato il collegamento: riprova.")
+    try:
+        g = r.json()
+    except ValueError:
+        raise ErroreConnettore("Il servizio ha risposto in modo strano: riprova.")
+    if not g.get("access_token"):
+        raise ErroreConnettore("Il servizio non ha dato l'accesso: riprova.")
+    return {"access": g["access_token"], "refresh": g.get("refresh_token", ""),
+            "scade": time.time() + float(g.get("expires_in") or 3600), "grezzo": g}
+
+
+async def _chi_sei(servizio: str, gettoni: dict) -> str:
+    """L'account collegato, per distinguerlo dagli altri: email o nome."""
+    tipo = CATALOGO.get(servizio, {"tipo": "mcp"})["tipo"]
+    intestazioni = {"Authorization": f"Bearer {gettoni['access']}"}
+    try:
+        if tipo == "google":
+            r = await http().get("https://openidconnect.googleapis.com/v1/userinfo", headers=intestazioni)
+            return r.json().get("email", "") if r.status_code == 200 else ""
+        if tipo == "spotify":
+            r = await http().get("https://api.spotify.com/v1/me", headers=intestazioni)
+            j = r.json() if r.status_code == 200 else {}
+            return j.get("email") or j.get("display_name") or ""
+        if tipo == "microsoft":
+            r = await http().get("https://graph.microsoft.com/v1.0/me", headers=intestazioni)
+            j = r.json() if r.status_code == 200 else {}
+            return j.get("mail") or j.get("userPrincipalName") or ""
+    except (httpx.HTTPError, ValueError):
+        return ""
+    g = gettoni.get("grezzo") or {}  # MCP: alcuni servizi dicono chi sei nella risposta coi gettoni
+    for chiave in ("email", "workspace_name", "team_name", "account_name", "user_name", "name"):
+        if isinstance(g.get(chiave), str) and g[chiave].strip():
+            return g[chiave].strip()[:80]
+    for chiave in ("user", "account", "team", "owner"):
+        if isinstance(g.get(chiave), dict):
+            for sotto in ("email", "name", "display_name"):
+                if isinstance(g[chiave].get(sotto), str) and g[chiave][sotto].strip():
+                    return g[chiave][sotto].strip()[:80]
+    return ""
+
+
+async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
+    """Il servizio ha rimandato qui la persona. sessione = l'utente di Jack in questo browser ("" se nessuno).
+    Ritorna {"esito": "fatto"|"codice"|"errore", ...}."""
+    _pulisci()
+    flusso = _FLUSSI.pop(stato or "", None)
+    if not flusso:
+        return {"esito": "errore", "messaggio": "Il collegamento e' scaduto o era gia' stato usato: riprova da Jack."}
+    nome = CATALOGO.get(flusso["servizio"], {}).get("nome") or "Il servizio"
+    if errore or not codice:
+        return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": "Collegamento annullato: non e' cambiato niente."}
+    if sessione and sessione != flusso["u"]:
+        return {"esito": "errore", "messaggio": "Questo collegamento era stato avviato da un altro account di Jack: "
+                                                 "non e' stato fatto niente."}
+    try:
+        gettoni = await _gettoni(flusso, codice)
+        account = await _chi_sei(flusso["servizio"], gettoni)
+    except ErroreConnettore as exc:
+        return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": str(exc)}
+    segreto = {"access": gettoni["access"], "refresh": gettoni["refresh"], "scade": gettoni["scade"]}
+    nuova = {"id": "c" + secrets.token_hex(5), "servizio": flusso["servizio"], "account": account, "nome": "",
+             "dal": datetime.now(timezone.utc).isoformat(timespec="seconds"), "rotto": False,
+             "sostituisci": flusso.get("sostituisci", "")}
+    if "mcp" in flusso:
+        m = flusso["mcp"]
+        segreto["mcp"] = {k: m.get(k) for k in ("url", "token_endpoint", "client_id", "client_secret",
+                                                 "auth_method", "resource") if m.get(k)}
+        nuova["url"] = m["url"] if flusso["servizio"] == PERSONALIZZATO else ""
+        try:  # nome del servizio e strumenti che offre, per dirlo a Jack senza chiederli ogni volta
+            info = await mcp_client.presentati(m["url"], gettoni["access"], nuova["id"])
+            nuova["strumenti"] = info["strumenti"][:60]
+            if flusso["servizio"] == PERSONALIZZATO:
+                nuova["titolo"] = info.get("nome") or urlparse(m["url"]).hostname
+        except mcp_client.ErroreMCP:
+            nuova["strumenti"] = []
+    nuova["segreto"] = _cifra(segreto)
+    if sessione:
+        salvato = await asyncio.to_thread(_salva_collegamento, flusso["u"], nuova)
+        return {"esito": "fatto", "servizio": flusso["servizio"], "nome": _nome_servizio(salvato),
+                "account": salvato.get("account", "")}
+    # Nessuna sessione in questo browser (l'app Android apre l'accesso in Chrome): si finisce dentro Jack.
+    while True:
+        numero = f"{secrets.randbelow(10 ** 6):06d}"
+        if numero not in _DA_CONFERMARE:
+            break
+    _DA_CONFERMARE[numero] = {"u": flusso["u"], "voce": nuova, "scade": time.time() + DURATA_CODICE, "tentativi": 0}
+    return {"esito": "codice", "codice": numero, "servizio": flusso["servizio"], "nome": nome, "account": account}
+
+
+_ESITI: dict[str, dict] = {}  # com'e' andato l'ultimo collegamento, da dire alla prossima apertura
+
+
+def segna_esito(username: str, esito: dict) -> None:
+    if username:
+        _ESITI[username] = {**esito, "quando": time.time()}
+
+
+def prendi_esito(username: str) -> dict | None:
+    esito = _ESITI.pop(username, None)
+    return esito if esito and time.time() - esito["quando"] < 600 else None
+
+
+def in_attesa(username: str) -> bool:
+    """C'e' un collegamento finito in un altro browser che aspetta il codice."""
+    _pulisci()
+    return any(v["u"] == username for v in _DA_CONFERMARE.values())
+
+
+_TENTATIVI_UTENTE: dict[str, list[float]] = {}
+
+
+async def conferma_codice(username: str, codice: str) -> dict:
+    """Il codice mostrato alla fine del collegamento, scritto dentro Jack: vale solo per chi l'aveva avviato."""
+    _pulisci()
+    adesso = time.time()
+    prove = [t for t in _TENTATIVI_UTENTE.get(username, []) if adesso - t < 600]
+    if len(prove) >= 10:
+        raise ErroreConnettore("Troppi codici sbagliati: aspetta qualche minuto.")
+    codice = "".join(c for c in str(codice or "") if c.isdigit())
+    attesa = _DA_CONFERMARE.get(codice)
+    if not attesa or attesa["u"] != username:
+        _TENTATIVI_UTENTE[username] = [*prove, adesso]
+        if attesa:
+            attesa["tentativi"] += 1
+            if attesa["tentativi"] >= MAX_TENTATIVI_CODICE:
+                _DA_CONFERMARE.pop(codice, None)
+        raise ErroreConnettore("Codice sbagliato o scaduto.")
+    _DA_CONFERMARE.pop(codice, None)
+    salvato = await asyncio.to_thread(_salva_collegamento, username, attesa["voce"])
+    return {"servizio": salvato["servizio"], "nome": _nome_servizio(salvato), "account": salvato.get("account", "")}
+
+
+# ------------------------------------------------------------------ gettoni validi per gli strumenti
+
+def segreto_di(voce: dict) -> dict:
+    segreto = _decifra(voce.get("segreto", ""))
+    if segreto is None:
+        raise ErroreConnettore(f"{_nome_servizio(voce)} ({voce.get('account') or 'account'}) va ricollegato "
+                               "in Impostazioni > Connettori.")
+    return segreto
+
+
+async def _segna_rotto(username: str, cid: str) -> None:
+    def segna(elenco_: list) -> None:
+        for v in elenco_:
+            if v["id"] == cid:
+                v["rotto"] = True
+
+    await asyncio.to_thread(_modifica, username, segna)
+
+
+async def gettone(username: str, voce: dict, forza: bool = False) -> str:
+    """Un access token valido, rinnovato se sta per scadere (o se forza: il servizio l'ha rifiutato)."""
+    segreto = segreto_di(voce)
+    if not forza and segreto.get("scade", 0) > time.time() + 60:
+        return segreto["access"]
+    serratura = _serrature_rinnovo.setdefault(voce["id"], asyncio.Lock())
+    async with serratura:
+        # Un'altra richiesta potrebbe averlo appena rinnovato.
+        attuale = next((v for v in _salvati(username) if v["id"] == voce["id"]), voce)
+        segreto = segreto_di(attuale)
+        if not forza and segreto.get("scade", 0) > time.time() + 60:
+            return segreto["access"]
+        if forza and segreto.get("access") != segreto_di(voce).get("access"):
+            return segreto["access"]
+        if not segreto.get("refresh"):
+            if segreto.get("scade", 0) > time.time() and not forza:
+                return segreto["access"]
+            await _segna_rotto(username, voce["id"])
+            raise ErroreConnettore(f"L'accesso a {_nome_servizio(voce)} ({voce.get('account') or 'account'}) e' scaduto: "
+                                   "va ricollegato in Impostazioni > Connettori.")
+        tipo = CATALOGO.get(voce["servizio"], {"tipo": "mcp"})["tipo"]
+        dati = {"grant_type": "refresh_token", "refresh_token": segreto["refresh"]}
+        auth = None
+        if tipo == "google":
+            url = GOOGLE_TOKEN
+            dati.update(client_id=config.GOOGLE_CLIENT_ID, client_secret=config.GOOGLE_CLIENT_SECRET)
+        elif tipo == "spotify":
+            url, auth = SPOTIFY_TOKEN, (config.SPOTIFY_CLIENT_ID, config.SPOTIFY_CLIENT_SECRET)
+        elif tipo == "microsoft":
+            url = MICROSOFT_TOKEN
+            dati.update(client_id=config.MICROSOFT_CLIENT_ID, client_secret=config.MICROSOFT_CLIENT_SECRET,
+                        scope=" ".join(CATALOGO[voce["servizio"]]["scope"]))
+        else:
+            m = segreto.get("mcp") or {}
+            url = m.get("token_endpoint", "")
+            dati.update(client_id=m.get("client_id", ""), resource=m.get("resource", ""))
+            auth = mcp_client.autenticazione_cliente(m, dati)
+        try:
+            r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"})
+        except httpx.HTTPError as exc:
+            raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde: riprova tra poco.") from exc
+        if r.status_code in (400, 401):
+            await _segna_rotto(username, voce["id"])
+            raise ErroreConnettore(f"{_nome_servizio(voce)} ({voce.get('account') or 'account'}) non da' piu' l'accesso "
+                                   "(permesso tolto o password cambiata): va ricollegato in Impostazioni > Connettori.")
+        if r.status_code >= 400:
+            raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde bene: riprova tra poco.")
+        g = r.json()
+        segreto.update(access=g["access_token"], scade=time.time() + float(g.get("expires_in") or 3600))
+        if g.get("refresh_token"):
+            segreto["refresh"] = g["refresh_token"]
+        cifrato = _cifra(segreto)
+
+        def salva(elenco_: list) -> None:
+            for v in elenco_:
+                if v["id"] == voce["id"]:
+                    v["segreto"] = cifrato
+                    v["rotto"] = False
+
+        await asyncio.to_thread(_modifica, username, salva)
+        voce["segreto"] = cifrato
+        return segreto["access"]
+
+
+def trova(username: str, gruppo: str = "", servizio: str = "", account: str = "") -> list[dict]:
+    """I collegamenti adatti: per gruppo (posta, file...) o servizio, e se detto per account
+    (email, nome dato dall'utente o id; basta un pezzo)."""
+    voci = [v for v in collegati(username)
+            if (not gruppo or gruppo in CATALOGO.get(v["servizio"], {}).get("gruppi", []))
+            and (not servizio or v["servizio"] == servizio)]
+    cerca = (account or "").strip().lower()
+    if not cerca:
+        return voci
+    esatti = [v for v in voci if cerca in (v["id"].lower(), (v.get("account") or "").lower(), (v.get("nome") or "").lower())]
+    if esatti:
+        return esatti
+    return [v for v in voci if cerca in " ".join([v.get("account") or "", v.get("nome") or "", _nome_servizio(v),
+                                                  v.get("titolo") or ""]).lower()]
+
+
+def etichetta(voce: dict) -> str:
+    """«Gmail · mario@gmail.com (Lavoro)»: come Jack e l'utente riconoscono un account."""
+    pezzi = [_nome_servizio(voce)]
+    if voce.get("account"):
+        pezzi.append(voce["account"])
+    testo = " · ".join(pezzi)
+    return testo + (f" ({voce['nome']})" if voce.get("nome") else "")
+
+
+def per_jack(username: str) -> str:
+    """Una riga per le istruzioni di Jack: quali app ha collegato l'utente."""
+    voci = collegati(username)
+    if not voci:
+        return ""
+    righe = []
+    for v in voci:
+        riga = f"- {etichetta(v)} [account: {v.get('nome') or v.get('account') or v['id']}]"
+        if v.get("rotto"):
+            riga += " - DA RICOLLEGARE (diglielo se serve)"
+        elif CATALOGO.get(v["servizio"], {"tipo": "mcp"})["tipo"] == "mcp":
+            nomi = ", ".join((v.get("strumenti") or [])[:25])
+            riga += f" - connettore «{v['id']}»" + (f", strumenti: {nomi}" if nomi else "")
+        righe.append(riga)
+    return ("\n\nAPP COLLEGATE DALL'UTENTE (Impostazioni > Connettori): puoi usarle con gli strumenti posta_*, file_*, "
+            "calendario_*, musica, connettore_*. Con piu' account dello stesso tipo, se l'utente non dice quale e "
+            "conta (mandare, creare), chiediglielo; per cercare e leggere guarda in tutti. Non inventare mai "
+            "contenuti di mail, file o eventi: leggili con gli strumenti.\n" + "\n".join(righe))

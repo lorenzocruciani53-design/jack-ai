@@ -1,0 +1,902 @@
+"""Gli strumenti con cui Jack lavora sulle app collegate (Impostazioni > Connettori).
+
+Pochi strumenti per tipo di cosa, non per servizio: «posta_cerca» guarda in tutte le caselle
+collegate (Gmail e Outlook, anche piu' account), «file_cerca» in Google Drive e OneDrive, e cosi'
+via. A Jack arrivano solo quelli dei tipi che l'utente ha collegato: niente collegamenti, niente
+strumenti in piu' (e istruzioni piu' corte, quindi risposte piu' veloci).
+
+Mandare una mail, aggiungere un evento o usare uno strumento MCP che cambia qualcosa chiede sempre
+il permesso in chat (pulsante «Manda»/«Consenti»): Jack non agisce da solo sulle app della persona.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import csv
+import io
+import json
+import re
+from datetime import datetime, timedelta
+from email.message import EmailMessage
+from email.utils import getaddresses, parsedate_to_datetime
+from urllib.parse import quote
+
+import httpx
+
+from . import attachments, connettori, mcp_client
+from .connettori import ErroreConnettore
+from .promemoria import FUSO
+
+MAX_LETTURA = 12000
+_GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
+_DRIVE = "https://www.googleapis.com/drive/v3"
+_DRIVE_SU = "https://www.googleapis.com/upload/drive/v3/files"
+_CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+_GRAPH = "https://graph.microsoft.com/v1.0/me"
+_SPOTIFY = "https://api.spotify.com/v1"
+
+
+def _s(nome: str, descr: str, proprieta: dict, richiesti: list[str] | None = None) -> dict:
+    return {"type": "function", "function": {"name": nome, "description": descr, "parameters": {
+        "type": "object", "properties": proprieta, "required": richiesti or []}}}
+
+
+_ACCOUNT = {"type": "string", "description": "Quale account (email o nome dato dall'utente). Vuoto = tutti / l'unico."}
+STRUMENTI = {
+    "posta": [
+        _s("posta_cerca", "Cerca nelle mail dell'utente (Gmail/Outlook collegati, tutti gli account se non dici quale). "
+           "Vuoto = le ultime arrivate. Sintassi di ricerca: parole, from:nome, is:unread, after:2026/01/31.",
+           {"cerca": {"type": "string"}, "account": _ACCOUNT, "quante": {"type": "integer", "description": "max 20"}}),
+        _s("posta_leggi", "Legge una mail intera dato l'id avuto da posta_cerca.", {"id": {"type": "string"}}, ["id"]),
+        _s("posta_scrivi", "Manda una mail (o una risposta) dall'account dell'utente: l'utente conferma col pulsante "
+           "prima dell'invio. Con solo_bozza=true la lascia nelle bozze senza mandarla.",
+           {"a": {"type": "string", "description": "indirizzi separati da virgola"}, "oggetto": {"type": "string"},
+            "testo": {"type": "string"}, "cc": {"type": "string"}, "account": _ACCOUNT,
+            "rispondi_a": {"type": "string", "description": "id della mail a cui rispondere"},
+            "solo_bozza": {"type": "boolean"}}, ["testo"]),
+    ],
+    "file": [
+        _s("file_cerca", "Cerca nei file dell'utente (Google Drive, OneDrive). Vuoto = i piu' recenti.",
+           {"cerca": {"type": "string"}, "account": _ACCOUNT}),
+        _s("file_leggi", "Legge il contenuto di un file (documenti, fogli, PDF, Word, Excel) dato l'id di file_cerca.",
+           {"id": {"type": "string"}}, ["id"]),
+        _s("documento_crea", "Crea un documento nuovo (o un foglio di calcolo da testo CSV) nel Drive/OneDrive "
+           "dell'utente e ne da' il link.",
+           {"titolo": {"type": "string"}, "testo": {"type": "string", "description": "contenuto (Markdown o CSV)"},
+            "tipo": {"type": "string", "enum": ["documento", "foglio"]}, "account": _ACCOUNT}, ["titolo", "testo"]),
+    ],
+    "calendario": [
+        _s("calendario_eventi", "Gli impegni nel calendario dell'utente (Google/Outlook). Senza date: i prossimi 7 giorni.",
+           {"da": {"type": "string", "description": "AAAA-MM-GG o AAAA-MM-GGTHH:MM, ora italiana"},
+            "a": {"type": "string"}, "cerca": {"type": "string"}, "account": _ACCOUNT}),
+        _s("calendario_crea", "Aggiunge un evento al calendario dell'utente (conferma col pulsante). Orari in ora "
+           "italiana AAAA-MM-GGTHH:MM; solo la data = tutto il giorno.",
+           {"titolo": {"type": "string"}, "inizio": {"type": "string"}, "fine": {"type": "string"},
+            "luogo": {"type": "string"}, "note": {"type": "string"}, "account": _ACCOUNT}, ["titolo", "inizio"]),
+    ],
+    "musica": [
+        _s("musica", "Spotify dell'utente: in_ascolto, cerca, riproduci (cosa + tipo), pausa, riprendi, avanti, "
+           "indietro, in_coda, volume (0-100), le_mie_playlist, crea_playlist (nome + brani uno per riga "
+           "«artista - titolo»). Far partire la musica richiede Spotify Premium e un dispositivo acceso.",
+           {"azione": {"type": "string", "enum": ["in_ascolto", "cerca", "riproduci", "pausa", "riprendi", "avanti",
+                                                  "indietro", "in_coda", "volume", "le_mie_playlist", "crea_playlist"]},
+            "cosa": {"type": "string"}, "tipo": {"type": "string", "enum": ["brano", "album", "artista", "playlist"]},
+            "nome": {"type": "string", "description": "nome della playlist da creare"},
+            "brani": {"type": "string"}, "volume": {"type": "integer"}, "account": _ACCOUNT}, ["azione"]),
+    ],
+    "mcp": [
+        _s("connettore_strumenti", "Elenca gli strumenti di un'app collegata via connettore (Notion, Dropbox, Canva...) "
+           "con i loro parametri. Usalo prima di connettore_usa se non sai i parametri.",
+           {"connettore": {"type": "string", "description": "id del connettore o nome dell'app"}}, ["connettore"]),
+        _s("connettore_usa", "Usa uno strumento di un'app collegata via connettore. Se cambia qualcosa l'utente conferma "
+           "col pulsante.",
+           {"connettore": {"type": "string"}, "strumento": {"type": "string"},
+            "argomenti": {"type": "object", "description": "parametri dello strumento"}}, ["connettore", "strumento"]),
+    ],
+}
+NOMI = {t["function"]["name"] for gruppo in STRUMENTI.values() for t in gruppo}
+_ETICHETTE = {
+    "posta_cerca": "Cerco nelle mail", "posta_leggi": "Leggo la mail", "posta_scrivi": "Preparo la mail",
+    "file_cerca": "Cerco nei file", "file_leggi": "Leggo il file", "documento_crea": "Creo il documento",
+    "calendario_eventi": "Guardo il calendario", "calendario_crea": "Aggiungo l'evento", "musica": "Spotify",
+    "connettore_strumenti": "Guardo cosa sa fare l'app", "connettore_usa": "Uso l'app collegata",
+}
+
+
+def strumenti_per(username: str) -> list[dict]:
+    """Gli strumenti dei tipi di app che l'utente ha collegato."""
+    gruppi: set[str] = set()
+    for v in connettori.collegati(username):
+        info = connettori.CATALOGO.get(v["servizio"], {"tipo": "mcp"})
+        gruppi.update(["mcp"] if info["tipo"] == "mcp" else info.get("gruppi", []))
+    return [t for g in ("posta", "calendario", "file", "musica", "mcp") if g in gruppi for t in STRUMENTI[g]]
+
+
+def etichetta_passo(nome: str, argomenti: dict) -> str:
+    cerca = " ".join(str(argomenti.get("cerca") or "").split())[:40]
+    if nome == "posta_cerca" and cerca:
+        return f"Cerco nelle mail «{cerca}»"
+    if nome == "file_cerca" and cerca:
+        return f"Cerco nei file «{cerca}»"
+    if nome == "musica":
+        azione = str(argomenti.get("azione") or "")
+        cosa = " ".join(str(argomenti.get("cosa") or "").split())[:40]
+        return {"riproduci": f"Faccio partire {cosa}" if cosa else "Faccio partire la musica", "pausa": "Metto in pausa",
+                "cerca": f"Cerco su Spotify «{cosa}»", "crea_playlist": "Creo la playlist",
+                "in_ascolto": "Guardo cosa stai ascoltando"}.get(azione, "Spotify")
+    if nome in ("connettore_usa", "connettore_strumenti"):
+        chi = str(argomenti.get("connettore") or "").lower()
+        app = next((info["nome"] for s, info in connettori.CATALOGO.items() if chi in (s, info["nome"].lower())), "")
+        if app:
+            return f"Uso {app}" if nome == "connettore_usa" else f"Guardo cosa sa fare {app}"
+    return _ETICHETTE.get(nome, "Uso le app collegate")
+
+
+# ------------------------------------------------------------------ richieste ai servizi
+
+async def _chiama(stato: dict, voce: dict, metodo: str, url: str, **kw) -> httpx.Response:
+    """Richiesta col gettone dell'account; se il servizio lo rifiuta si rinnova una volta."""
+    username = stato["username"]
+    for tentativo in range(2):
+        gettone = await connettori.gettone(username, voce, forza=bool(tentativo))
+        intestazioni = {**kw.pop("headers", {}), "Authorization": f"Bearer {gettone}"}
+        try:
+            r = await connettori.http().request(metodo, url, headers=intestazioni, **kw)
+        except httpx.TimeoutException:
+            raise ErroreConnettore(f"{connettori.etichetta(voce)} ci mette troppo a rispondere: riprova.")
+        except httpx.HTTPError:
+            raise ErroreConnettore(f"{connettori.etichetta(voce)} non risponde: riprova tra poco.")
+        if r.status_code != 401:
+            kw["headers"] = {k: v for k, v in intestazioni.items() if k != "Authorization"}
+            return r
+        kw["headers"] = {k: v for k, v in intestazioni.items() if k != "Authorization"}
+    raise ErroreConnettore(f"{connettori.etichetta(voce)} non da' piu' l'accesso: va ricollegato in Impostazioni > Connettori.")
+
+
+def _controlla(r: httpx.Response, voce: dict, cosa: str) -> dict:
+    if r.status_code == 403:
+        raise ErroreConnettore(f"{connettori.etichetta(voce)} non permette di {cosa}: forse manca un permesso, "
+                               "ricollegalo in Impostazioni > Connettori.")
+    if r.status_code == 404:
+        raise ErroreConnettore("Non l'ho trovato: forse e' stato cancellato o l'id e' sbagliato.")
+    if r.status_code == 429:
+        raise ErroreConnettore(f"{connettori.etichetta(voce)} chiede di rallentare: riprova tra un minuto.")
+    if r.status_code >= 400:
+        raise ErroreConnettore(f"{connettori.etichetta(voce)} ha dato un errore ({r.status_code}) mentre provavo a {cosa}.")
+    if r.status_code == 204 or not r.content:
+        return {}
+    try:
+        return r.json()
+    except ValueError:
+        return {}
+
+
+def _tipo(voce: dict) -> str:
+    return connettori.CATALOGO.get(voce["servizio"], {"tipo": "mcp"})["tipo"]
+
+
+def _scegli(stato: dict, gruppo: str, account: str, per_agire: bool) -> list[dict]:
+    """Gli account su cui lavorare. Per agire (mandare, creare) ne serve uno solo."""
+    voci = connettori.trova(stato["username"], gruppo=gruppo, account=account)
+    if not voci:
+        tutti = connettori.trova(stato["username"], gruppo=gruppo)
+        if not tutti:
+            raise ErroreConnettore("L'utente non ha collegato nessuna app per questo: digli che puo' farlo in "
+                                   "Impostazioni > Connettori.")
+        raise ErroreConnettore("Non trovo l'account «" + account + "». Quelli collegati: " +
+                               "; ".join(connettori.etichetta(v) for v in tutti))
+    if per_agire and len(voci) > 1:
+        raise ErroreConnettore("Ci sono piu' account: chiedi all'utente quale usare, poi richiama con account. Account: " +
+                               "; ".join(connettori.etichetta(v) for v in voci))
+    return voci
+
+
+def _di_id(stato: dict, id_: str) -> tuple[dict, str]:
+    """Gli id che Jack vede sono «collegamento:id del servizio»."""
+    cid, _, interno = str(id_ or "").partition(":")
+    voce = next((v for v in connettori.collegati(stato["username"]) if v["id"] == cid), None)
+    if not voce or not interno:
+        raise ErroreConnettore("Id non valido: usa quello dato da una ricerca (forma «c123abc:...»).")
+    return voce, interno
+
+
+def _quando(testo: str) -> str:
+    try:
+        d = parsedate_to_datetime(testo).astimezone(FUSO)
+        return d.strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError, IndexError):
+        return testo or ""
+
+
+def _taglia(testo: str, n: int = MAX_LETTURA) -> str:
+    testo = (testo or "").strip()
+    return testo if len(testo) <= n else testo[:n] + "\n[...il resto e' tagliato]"
+
+
+async def _in_parallelo(lavori: list, voci: list[dict]) -> list[str]:
+    """Esegue una ricerca su piu' account insieme; un account che non risponde non blocca gli altri."""
+    risultati = await asyncio.gather(*lavori, return_exceptions=True)
+    testi = []
+    for voce, esito in zip(voci, risultati):
+        testo = esito if isinstance(esito, str) else (str(esito) if isinstance(esito, ErroreConnettore) else
+                                                      "non ha risposto, riprova.")
+        testi.append(f"## {connettori.etichetta(voce)}\n{testo}")
+    return testi
+
+
+# ------------------------------------------------------------------ posta
+
+def _b64(dati: str) -> bytes:
+    return base64.urlsafe_b64decode(dati + "=" * (-len(dati) % 4))
+
+
+def _testo_html(html: str) -> str:
+    try:
+        from bs4 import BeautifulSoup
+        return BeautifulSoup(html, "html.parser").get_text("\n")
+    except Exception:
+        return re.sub(r"<[^>]+>", " ", html)
+
+
+async def _gmail_cerca(stato, voce, cerca: str, quante: int) -> str:
+    r = await _chiama(stato, voce, "GET", f"{_GMAIL}/messages", params={"q": cerca or "in:inbox", "maxResults": quante})
+    ids = [m["id"] for m in _controlla(r, voce, "cercare le mail").get("messages") or []]
+    if not ids:
+        return "Nessuna mail trovata."
+
+    async def una(mid: str) -> str:
+        x = await _chiama(stato, voce, "GET", f"{_GMAIL}/messages/{mid}",
+                          params=[("format", "metadata"), ("metadataHeaders", "From"), ("metadataHeaders", "Subject"),
+                                  ("metadataHeaders", "Date")])
+        m = _controlla(x, voce, "leggere la mail")
+        h = {i["name"].lower(): i["value"] for i in (m.get("payload") or {}).get("headers") or []}
+        nuova = " · DA LEGGERE" if "UNREAD" in (m.get("labelIds") or []) else ""
+        return (f"- [{voce['id']}:{mid}] {_quando(h.get('date', ''))} · {h.get('from', '')} · "
+                f"«{h.get('subject', '(senza oggetto)')}»{nuova}\n  {(m.get('snippet') or '')[:160]}")
+
+    return "\n".join(await asyncio.gather(*(una(i) for i in ids)))
+
+
+def _parti_gmail(parte: dict, testi: list, html: list, allegati: list) -> None:
+    tipo = parte.get("mimeType", "")
+    corpo = parte.get("body") or {}
+    if parte.get("filename"):
+        allegati.append(parte["filename"])
+    elif tipo == "text/plain" and corpo.get("data"):
+        testi.append(_b64(corpo["data"]).decode("utf-8", "replace"))
+    elif tipo == "text/html" and corpo.get("data"):
+        html.append(_b64(corpo["data"]).decode("utf-8", "replace"))
+    for sotto in parte.get("parts") or []:
+        _parti_gmail(sotto, testi, html, allegati)
+
+
+async def _gmail_leggi(stato, voce, mid: str) -> str:
+    m = _controlla(await _chiama(stato, voce, "GET", f"{_GMAIL}/messages/{mid}", params={"format": "full"}),
+                   voce, "leggere la mail")
+    h = {i["name"].lower(): i["value"] for i in (m.get("payload") or {}).get("headers") or []}
+    testi, html, allegati = [], [], []
+    _parti_gmail(m.get("payload") or {}, testi, html, allegati)
+    corpo = "\n".join(testi) or _testo_html("\n".join(html))
+    return (f"Da: {h.get('from', '')}\nA: {h.get('to', '')}\n" + (f"Cc: {h['cc']}\n" if h.get("cc") else "") +
+            f"Data: {_quando(h.get('date', ''))}\nOggetto: {h.get('subject', '')}\n" +
+            (f"Allegati: {', '.join(allegati)}\n" if allegati else "") + "\n" + _taglia(corpo))
+
+
+async def _gmail_manda(stato, voce, a, oggetto, testo, cc, rispondi, bozza) -> str:
+    msg = EmailMessage()
+    thread = ""
+    if rispondi:
+        orig = _controlla(await _chiama(stato, voce, "GET", f"{_GMAIL}/messages/{rispondi}",
+                                        params=[("format", "metadata"), ("metadataHeaders", "Message-ID"),
+                                                ("metadataHeaders", "References"), ("metadataHeaders", "Subject"),
+                                                ("metadataHeaders", "From"), ("metadataHeaders", "Reply-To")]),
+                          voce, "rispondere")
+        h = {i["name"].lower(): i["value"] for i in (orig.get("payload") or {}).get("headers") or []}
+        thread = orig.get("threadId", "")
+        a = a or h.get("reply-to") or h.get("from", "")
+        if not oggetto:
+            oggetto = h.get("subject", "")
+            oggetto = oggetto if oggetto.lower().startswith("re:") else f"Re: {oggetto}"
+        if h.get("message-id"):
+            msg["In-Reply-To"] = h["message-id"]
+            msg["References"] = (h.get("references", "") + " " + h["message-id"]).strip()
+    msg["To"] = a
+    if cc:
+        msg["Cc"] = cc
+    msg["Subject"] = oggetto or ""
+    msg.set_content(testo)
+    grezzo = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+    corpo = {"raw": grezzo, **({"threadId": thread} if thread else {})}
+    if bozza:
+        _controlla(await _chiama(stato, voce, "POST", f"{_GMAIL}/drafts", json={"message": corpo}), voce, "salvare la bozza")
+        return f"Bozza salvata in {connettori.etichetta(voce)} (non mandata)."
+    _controlla(await _chiama(stato, voce, "POST", f"{_GMAIL}/messages/send", json=corpo), voce, "mandare la mail")
+    return f"Mail mandata da {connettori.etichetta(voce)} a {a}."
+
+
+def _indirizzi(testo: str) -> list[dict]:
+    return [{"emailAddress": {"address": email, **({"name": nome} if nome else {})}}
+            for nome, email in getaddresses([testo or ""]) if "@" in email]
+
+
+async def _outlook_cerca(stato, voce, cerca: str, quante: int) -> str:
+    campi = "id,subject,from,receivedDateTime,bodyPreview,isRead"
+    if cerca:
+        r = await _chiama(stato, voce, "GET", f"{_GRAPH}/messages",
+                          params={"$search": f'"{cerca.replace(chr(34), "")}"', "$top": quante, "$select": campi})
+    else:
+        r = await _chiama(stato, voce, "GET", f"{_GRAPH}/mailFolders/inbox/messages",
+                          params={"$top": quante, "$select": campi, "$orderby": "receivedDateTime desc"})
+    righe = []
+    for m in _controlla(r, voce, "cercare le mail").get("value") or []:
+        da = ((m.get("from") or {}).get("emailAddress") or {})
+        quando = (m.get("receivedDateTime") or "")[:16].replace("T", " ")
+        nuova = "" if m.get("isRead", True) else " · DA LEGGERE"
+        righe.append(f"- [{voce['id']}:{m['id']}] {quando} · {da.get('name', '')} <{da.get('address', '')}> · "
+                     f"«{m.get('subject') or '(senza oggetto)'}»{nuova}\n  {(m.get('bodyPreview') or '')[:160]}")
+    return "\n".join(righe) or "Nessuna mail trovata."
+
+
+async def _outlook_leggi(stato, voce, mid: str) -> str:
+    m = _controlla(await _chiama(stato, voce, "GET", f"{_GRAPH}/messages/{mid}",
+                                 params={"$select": "subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments"},
+                                 headers={"Prefer": 'outlook.body-content-type="text"'}), voce, "leggere la mail")
+    def chi(lista):
+        return ", ".join((x.get("emailAddress") or {}).get("address", "") for x in lista or [])
+    da = (m.get("from") or {}).get("emailAddress") or {}
+    return (f"Da: {da.get('name', '')} <{da.get('address', '')}>\nA: {chi(m.get('toRecipients'))}\n" +
+            (f"Cc: {chi(m.get('ccRecipients'))}\n" if m.get("ccRecipients") else "") +
+            f"Data: {(m.get('receivedDateTime') or '')[:16].replace('T', ' ')}\nOggetto: {m.get('subject', '')}\n" +
+            ("Ha allegati.\n" if m.get("hasAttachments") else "") + "\n" + _taglia((m.get("body") or {}).get("content", "")))
+
+
+async def _outlook_manda(stato, voce, a, oggetto, testo, cc, rispondi, bozza) -> str:
+    if rispondi and not bozza:
+        _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages/{rispondi}/reply", json={"comment": testo}),
+                   voce, "rispondere")
+        return f"Risposta mandata da {connettori.etichetta(voce)}."
+    messaggio = {"subject": oggetto or "", "body": {"contentType": "Text", "content": testo},
+                 "toRecipients": _indirizzi(a), "ccRecipients": _indirizzi(cc)}
+    if bozza:
+        _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages", json=messaggio), voce, "salvare la bozza")
+        return f"Bozza salvata in {connettori.etichetta(voce)} (non mandata)."
+    _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/sendMail", json={"message": messaggio, "saveToSentItems": True}),
+               voce, "mandare la mail")
+    return f"Mail mandata da {connettori.etichetta(voce)} a {a}."
+
+
+async def posta_cerca(stato, argomenti) -> str:
+    voci = _scegli(stato, "posta", str(argomenti.get("account") or ""), per_agire=False)
+    quante = max(1, min(20, int(argomenti.get("quante") or 8)))
+    cerca = str(argomenti.get("cerca") or "").strip()
+    lavori = [(_gmail_cerca if _tipo(v) == "google" else _outlook_cerca)(stato, v, cerca, quante) for v in voci]
+    return "\n\n".join(await _in_parallelo(lavori, voci))
+
+
+async def posta_leggi(stato, argomenti) -> str:
+    voce, mid = _di_id(stato, argomenti.get("id"))
+    return await (_gmail_leggi if _tipo(voce) == "google" else _outlook_leggi)(stato, voce, mid)
+
+
+async def posta_scrivi(stato, argomenti, consenso) -> str:
+    rispondi = str(argomenti.get("rispondi_a") or "")
+    if rispondi:
+        voce, rispondi = _di_id(stato, rispondi)
+    else:
+        voce = _scegli(stato, "posta", str(argomenti.get("account") or ""), per_agire=True)[0]
+    a = str(argomenti.get("a") or "").strip()
+    testo = str(argomenti.get("testo") or "").strip()
+    oggetto = str(argomenti.get("oggetto") or "").strip()
+    bozza = argomenti.get("solo_bozza") in (True, "true")
+    if not testo:
+        return "Manca il testo della mail."
+    if not rispondi and not _indirizzi(a):
+        return "Manca un indirizzo email valido a cui mandarla: chiedilo all'utente."
+    if not bozza and not await consenso({"tipo": "messaggio", "a": a or "chi ha scritto la mail",
+                                         "comando": (f"Oggetto: {oggetto}\n\n" if oggetto else "") + testo,
+                                         "pc": connettori.etichetta(voce), "app": "", "via": "app"}, False):
+        return ("L'utente NON ha confermato: la mail non e' stata mandata. Non riprovare; chiedi se vuole cambiare "
+                "qualcosa o salvarla come bozza.")
+    funzione = _gmail_manda if _tipo(voce) == "google" else _outlook_manda
+    return await funzione(stato, voce, a, oggetto, testo, str(argomenti.get("cc") or ""), rispondi, bozza)
+
+
+# ------------------------------------------------------------------ file
+
+_GOOGLE_ESPORTA = {"application/vnd.google-apps.document": "text/plain",
+                   "application/vnd.google-apps.spreadsheet": "text/csv",
+                   "application/vnd.google-apps.presentation": "text/plain"}
+_TIPI_LEGGIBILI = {"application/pdf": attachments.extract_pdf_text,
+                   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": attachments.extract_docx_text,
+                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": attachments.extract_xlsx_text,
+                   "application/vnd.openxmlformats-officedocument.presentationml.presentation": attachments.extract_pptx_text}
+_NOMI_TIPI = {"application/vnd.google-apps.document": "documento Google", "application/vnd.google-apps.spreadsheet":
+              "foglio Google", "application/vnd.google-apps.presentation": "presentazione Google",
+              "application/vnd.google-apps.folder": "cartella", "application/pdf": "PDF"}
+
+
+def _da_byte(dati: bytes, tipo: str, nome: str) -> str:
+    estensione = nome.lower().rsplit(".", 1)[-1] if "." in nome else ""
+    per_estensione = {"pdf": "application/pdf",
+                      "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                      "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
+    estrai = _TIPI_LEGGIBILI.get(tipo) or _TIPI_LEGGIBILI.get(per_estensione.get(estensione, ""))
+    if estrai:
+        return estrai(dati, MAX_LETTURA)
+    if tipo.startswith("text/") or tipo in ("application/json", "application/xml") or estensione in (
+            "txt", "md", "csv", "json", "xml", "html", "py", "js", "css"):
+        return _taglia(dati.decode("utf-8", "replace"))
+    return f"Questo tipo di file ({tipo or estensione or 'sconosciuto'}) non lo so leggere: c'e' solo il nome."
+
+
+async def _drive_cerca(stato, voce, cerca: str) -> str:
+    parametri = {"pageSize": 10, "fields": "files(id,name,mimeType,modifiedTime,webViewLink)",
+                 "q": "trashed=false", "orderBy": "modifiedTime desc"}
+    if cerca:
+        pulito = cerca.replace("\\", "\\\\").replace("'", "\\'")
+        parametri["q"] = f"trashed=false and (name contains '{pulito}' or fullText contains '{pulito}')"
+        parametri.pop("orderBy")
+    r = await _chiama(stato, voce, "GET", f"{_DRIVE}/files", params=parametri)
+    righe = [f"- [{voce['id']}:{f['id']}] {f['name']} ({_NOMI_TIPI.get(f.get('mimeType'), f.get('mimeType', '').split('/')[-1])}"
+             f", modificato {(f.get('modifiedTime') or '')[:10]}) {f.get('webViewLink', '')}"
+             for f in _controlla(r, voce, "cercare i file").get("files") or []]
+    return "\n".join(righe) or "Nessun file trovato."
+
+
+async def _drive_leggi(stato, voce, fid: str) -> str:
+    info = _controlla(await _chiama(stato, voce, "GET", f"{_DRIVE}/files/{fid}",
+                                    params={"fields": "name,mimeType,size,webViewLink"}), voce, "leggere il file")
+    tipo, nome = info.get("mimeType", ""), info.get("name", "")
+    testa = f"File: {nome}\nLink: {info.get('webViewLink', '')}\n\n"
+    if tipo in _GOOGLE_ESPORTA:
+        r = await _chiama(stato, voce, "GET", f"{_DRIVE}/files/{fid}/export", params={"mimeType": _GOOGLE_ESPORTA[tipo]})
+        if r.status_code >= 400:
+            _controlla(r, voce, "leggere il file")
+        return testa + _taglia(r.content.decode("utf-8", "replace"))
+    if tipo.startswith("application/vnd.google-apps"):
+        return testa + "Questo tipo di file Google non si puo' leggere come testo."
+    if int(info.get("size") or 0) > 15_000_000:
+        return testa + "Il file e' troppo grande da leggere (oltre 15 MB)."
+    r = await _chiama(stato, voce, "GET", f"{_DRIVE}/files/{fid}", params={"alt": "media"})
+    if r.status_code >= 400:
+        _controlla(r, voce, "scaricare il file")
+    return testa + await asyncio.to_thread(_da_byte, r.content, tipo, nome)
+
+
+async def _onedrive_cerca(stato, voce, cerca: str) -> str:
+    campi = {"$top": 10, "$select": "id,name,size,lastModifiedDateTime,webUrl,file,folder"}
+    if cerca:
+        url = f"{_GRAPH}/drive/root/search(q='{quote(cerca.replace(chr(39), chr(39) * 2))}')"
+    else:
+        url, campi = f"{_GRAPH}/drive/recent", {"$top": 10}
+    r = await _chiama(stato, voce, "GET", url, params=campi)
+    righe = []
+    for f in _controlla(r, voce, "cercare i file").get("value") or []:
+        tipo = "cartella" if f.get("folder") else ((f.get("file") or {}).get("mimeType") or "file").split("/")[-1]
+        righe.append(f"- [{voce['id']}:{f['id']}] {f.get('name')} ({tipo}, modificato "
+                     f"{(f.get('lastModifiedDateTime') or '')[:10]}) {f.get('webUrl', '')}")
+    return "\n".join(righe) or "Nessun file trovato."
+
+
+async def _onedrive_leggi(stato, voce, fid: str) -> str:
+    info = _controlla(await _chiama(stato, voce, "GET", f"{_GRAPH}/drive/items/{fid}"), voce, "leggere il file")
+    nome, tipo = info.get("name", ""), (info.get("file") or {}).get("mimeType", "")
+    testa = f"File: {nome}\nLink: {info.get('webUrl', '')}\n\n"
+    if info.get("folder"):
+        return testa + "E' una cartella."
+    if int(info.get("size") or 0) > 15_000_000:
+        return testa + "Il file e' troppo grande da leggere (oltre 15 MB)."
+    r = await _chiama(stato, voce, "GET", f"{_GRAPH}/drive/items/{fid}/content", follow_redirects=True)
+    if r.status_code >= 400:
+        _controlla(r, voce, "scaricare il file")
+    return testa + await asyncio.to_thread(_da_byte, r.content, tipo, nome)
+
+
+def _docx(titolo: str, testo: str) -> bytes:
+    from docx import Document
+    doc = Document()
+    doc.add_heading(titolo, 0)
+    for riga in testo.splitlines():
+        intestazione = re.match(r"^(#{1,3})\s+(.*)", riga)
+        if intestazione:
+            doc.add_heading(intestazione.group(2), len(intestazione.group(1)))
+        elif re.match(r"^\s*[-*]\s+", riga):
+            doc.add_paragraph(re.sub(r"^\s*[-*]\s+", "", riga), style="List Bullet")
+        elif riga.strip():
+            doc.add_paragraph(riga.replace("**", ""))
+    uscita = io.BytesIO()
+    doc.save(uscita)
+    return uscita.getvalue()
+
+
+def _xlsx(testo: str) -> bytes:
+    from openpyxl import Workbook
+    libro = Workbook()
+    foglio = libro.active
+    separatore = ";" if testo.count(";") > testo.count(",") else ","
+    for riga in csv.reader(io.StringIO(testo), delimiter=separatore):
+        foglio.append(riga)
+    uscita = io.BytesIO()
+    libro.save(uscita)
+    return uscita.getvalue()
+
+
+def _multipart(metadati: dict, dati: bytes, tipo: str) -> tuple[bytes, str]:
+    confine = "jack" + base64.b16encode(__import__("os").urandom(8)).decode()
+    corpo = (f"--{confine}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(metadati)}\r\n"
+             f"--{confine}\r\nContent-Type: {tipo}\r\n\r\n").encode() + dati + f"\r\n--{confine}--".encode()
+    return corpo, f"multipart/related; boundary={confine}"
+
+
+async def documento_crea(stato, argomenti) -> str:
+    voce = _scegli(stato, "file", str(argomenti.get("account") or ""), per_agire=True)[0]
+    titolo = " ".join(str(argomenti.get("titolo") or "Documento di Jack").split())[:120]
+    testo = str(argomenti.get("testo") or "")
+    foglio = argomenti.get("tipo") == "foglio"
+    if _tipo(voce) == "google":
+        destinazione = "application/vnd.google-apps.spreadsheet" if foglio else "application/vnd.google-apps.document"
+        for origine in (["text/csv"] if foglio else ["text/markdown", "text/plain"]):
+            corpo, tipo = _multipart({"name": titolo, "mimeType": destinazione}, testo.encode(), origine)
+            r = await _chiama(stato, voce, "POST", _DRIVE_SU, params={"uploadType": "multipart", "fields": "id,webViewLink"},
+                              content=corpo, headers={"Content-Type": tipo})
+            if r.status_code < 400:
+                break
+        f = _controlla(r, voce, "creare il documento")
+        return f"Creato in {connettori.etichetta(voce)}: «{titolo}» {f.get('webViewLink', '')}"
+    dati = await asyncio.to_thread(_xlsx if foglio else _docx, *((testo,) if foglio else (titolo, testo)))
+    nome = re.sub(r'[\\/:*?"<>|#%]', "", titolo) or "Documento"
+    percorso = quote(f"Jack/{nome}.{'xlsx' if foglio else 'docx'}")
+    r = await _chiama(stato, voce, "PUT", f"{_GRAPH}/drive/root:/{percorso}:/content",
+                      params={"@microsoft.graph.conflictBehavior": "rename"}, content=dati,
+                      headers={"Content-Type": "application/octet-stream"})
+    f = _controlla(r, voce, "creare il documento")
+    return f"Creato in {connettori.etichetta(voce)}, cartella Jack: «{f.get('name', nome)}» {f.get('webUrl', '')}"
+
+
+async def file_cerca(stato, argomenti) -> str:
+    voci = _scegli(stato, "file", str(argomenti.get("account") or ""), per_agire=False)
+    cerca = str(argomenti.get("cerca") or "").strip()
+    lavori = [(_drive_cerca if _tipo(v) == "google" else _onedrive_cerca)(stato, v, cerca) for v in voci]
+    return "\n\n".join(await _in_parallelo(lavori, voci))
+
+
+async def file_leggi(stato, argomenti) -> str:
+    voce, fid = _di_id(stato, argomenti.get("id"))
+    return await (_drive_leggi if _tipo(voce) == "google" else _onedrive_leggi)(stato, voce, fid)
+
+
+# ------------------------------------------------------------------ calendario
+
+def _data(testo: str, fine_giornata: bool = False) -> tuple[datetime, bool]:
+    """(momento in ora italiana, solo data?) da «2026-12-20», «2026-12-20T15:30», con o senza fuso."""
+    testo = str(testo or "").strip().replace(" ", "T")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", testo):
+        giorno = datetime.fromisoformat(testo).replace(tzinfo=FUSO)
+        return (giorno + timedelta(days=1) if fine_giornata else giorno), True
+    try:
+        momento = datetime.fromisoformat(testo.replace("Z", "+00:00"))
+    except ValueError:
+        raise ErroreConnettore(f"Data non valida: «{testo}». Usa AAAA-MM-GG oppure AAAA-MM-GGTHH:MM.")
+    return (momento.replace(tzinfo=FUSO) if momento.tzinfo is None else momento.astimezone(FUSO)), False
+
+
+_GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"]
+
+
+def _riga_evento(voce, eid, titolo, inizio: str, fine: str, luogo: str, tutto_giorno: bool) -> str:
+    try:
+        a = datetime.fromisoformat(inizio.replace("Z", "+00:00"))
+        a = a.astimezone(FUSO) if a.tzinfo else a
+        quando = f"{_GIORNI[a.weekday()]} {a:%d/%m}" + ("" if tutto_giorno else f" {a:%H:%M}")
+        if fine and not tutto_giorno:
+            b = datetime.fromisoformat(fine.replace("Z", "+00:00"))
+            quando += f"–{(b.astimezone(FUSO) if b.tzinfo else b):%H:%M}"
+    except ValueError:
+        quando = inizio
+    return f"- [{voce['id']}:{eid}] {quando}{' (tutto il giorno)' if tutto_giorno else ''} · {titolo or '(senza titolo)'}" + (
+        f" @ {luogo}" if luogo else "")
+
+
+async def _google_eventi(stato, voce, da: datetime, a: datetime, cerca: str) -> str:
+    parametri = {"timeMin": da.isoformat(), "timeMax": a.isoformat(), "singleEvents": "true", "orderBy": "startTime",
+                 "maxResults": 30, "timeZone": "Europe/Rome"}
+    if cerca:
+        parametri["q"] = cerca
+    r = await _chiama(stato, voce, "GET", _CAL, params=parametri)
+    righe = []
+    for e in _controlla(r, voce, "leggere il calendario").get("items") or []:
+        inizio, fine = e.get("start") or {}, e.get("end") or {}
+        righe.append(_riga_evento(voce, e.get("id"), e.get("summary"), inizio.get("dateTime") or inizio.get("date", ""),
+                                  fine.get("dateTime") or "", e.get("location", ""), "date" in inizio))
+    return "\n".join(righe) or "Nessun impegno in questo periodo."
+
+
+async def _outlook_eventi(stato, voce, da: datetime, a: datetime, cerca: str) -> str:
+    r = await _chiama(stato, voce, "GET", f"{_GRAPH}/calendarView",
+                      params={"startDateTime": da.isoformat(), "endDateTime": a.isoformat(), "$top": 50,
+                              "$orderby": "start/dateTime", "$select": "id,subject,start,end,location,isAllDay"},
+                      headers={"Prefer": 'outlook.timezone="Europe/Rome"'})
+    righe = []
+    for e in _controlla(r, voce, "leggere il calendario").get("value") or []:
+        if cerca and cerca.lower() not in (e.get("subject") or "").lower():
+            continue
+        righe.append(_riga_evento(voce, e.get("id"), e.get("subject"), (e.get("start") or {}).get("dateTime", ""),
+                                  (e.get("end") or {}).get("dateTime", ""),
+                                  (e.get("location") or {}).get("displayName", ""), bool(e.get("isAllDay"))))
+    return "\n".join(righe) or "Nessun impegno in questo periodo."
+
+
+async def calendario_eventi(stato, argomenti) -> str:
+    voci = _scegli(stato, "calendario", str(argomenti.get("account") or ""), per_agire=False)
+    da = _data(argomenti["da"])[0] if argomenti.get("da") else datetime.now(FUSO)
+    a = _data(argomenti["a"], fine_giornata=True)[0] if argomenti.get("a") else da + timedelta(days=7)
+    if a <= da:
+        a = da + timedelta(days=1)
+    cerca = str(argomenti.get("cerca") or "").strip()
+    lavori = [(_google_eventi if _tipo(v) == "google" else _outlook_eventi)(stato, v, da, a, cerca) for v in voci]
+    intestazione = f"Dal {da:%d/%m/%Y %H:%M} al {a:%d/%m/%Y %H:%M}\n\n"
+    return intestazione + "\n\n".join(await _in_parallelo(lavori, voci))
+
+
+async def calendario_crea(stato, argomenti, consenso) -> str:
+    voce = _scegli(stato, "calendario", str(argomenti.get("account") or ""), per_agire=True)[0]
+    titolo = " ".join(str(argomenti.get("titolo") or "").split())[:200] or "Impegno"
+    inizio, giornata = _data(argomenti.get("inizio"))
+    if argomenti.get("fine"):
+        fine, _ = _data(argomenti["fine"], fine_giornata=giornata)
+    else:
+        fine = inizio + (timedelta(days=1) if giornata else timedelta(hours=1))
+    if fine <= inizio:
+        fine = inizio + (timedelta(days=1) if giornata else timedelta(hours=1))
+    luogo, note = str(argomenti.get("luogo") or ""), str(argomenti.get("note") or "")
+    quando = (f"{_GIORNI[inizio.weekday()]} {inizio:%d/%m/%Y}" + ("" if giornata else f", {inizio:%H:%M}–{fine:%H:%M}"))
+    if not await consenso({"tipo": "connettore", "azione": "aggiungere un evento al calendario",
+                           "dove": connettori.etichetta(voce),
+                           "comando": f"{titolo}\n{quando}" + (f"\n{luogo}" if luogo else ""), "rischio": "normale"}, True):
+        return "L'utente NON ha confermato: l'evento non e' stato aggiunto. Non riprovare senza chiederglielo."
+    if _tipo(voce) == "google":
+        orario = (lambda d: {"date": d.date().isoformat()}) if giornata else (
+            lambda d: {"dateTime": d.isoformat(), "timeZone": "Europe/Rome"})
+        r = await _chiama(stato, voce, "POST", _CAL, json={"summary": titolo, "location": luogo, "description": note,
+                                                         "start": orario(inizio), "end": orario(fine)})
+        e = _controlla(r, voce, "aggiungere l'evento")
+        return f"Evento aggiunto in {connettori.etichetta(voce)}: «{titolo}», {quando}. {e.get('htmlLink', '')}"
+    corpo = {"subject": titolo, "body": {"contentType": "Text", "content": note}, "location": {"displayName": luogo},
+             "isAllDay": giornata,
+             "start": {"dateTime": inizio.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "Europe/Rome"},
+             "end": {"dateTime": fine.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "Europe/Rome"}}
+    e = _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/events", json=corpo), voce, "aggiungere l'evento")
+    return f"Evento aggiunto in {connettori.etichetta(voce)}: «{titolo}», {quando}. {e.get('webLink', '')}"
+
+
+# ------------------------------------------------------------------ musica (Spotify)
+
+_TIPI_SPOTIFY = {"brano": "track", "album": "album", "artista": "artist", "playlist": "playlist"}
+
+
+def _artisti(x: dict) -> str:
+    return ", ".join(a.get("name", "") for a in x.get("artists") or [])
+
+
+async def _spotify_cerca(stato, voce, cosa: str, tipo: str = "track", quanti: int = 5) -> list[dict]:
+    r = await _chiama(stato, voce, "GET", f"{_SPOTIFY}/search", params={"q": cosa, "type": tipo, "limit": quanti})
+    return [x for x in (_controlla(r, voce, "cercare").get(tipo + "s") or {}).get("items") or [] if x]
+
+
+async def _spotify_suona(stato, voce, corpo: dict | None, metodo="PUT", percorso="play") -> str:
+    url = f"{_SPOTIFY}/me/player/{percorso}"
+    # Senza corpo si manda comunque «Content-Length: 0»: Spotify rifiuta i PUT/POST senza lunghezza.
+    contenuto = {"json": corpo} if corpo is not None else {"content": b""}
+    r = await _chiama(stato, voce, metodo, url, **contenuto)
+    if r.status_code == 404:  # nessun dispositivo attivo: si prova sul primo acceso
+        dispositivi = _controlla(await _chiama(stato, voce, "GET", f"{_SPOTIFY}/me/player/devices"), voce,
+                                 "trovare i dispositivi").get("devices") or []
+        if not dispositivi:
+            raise ErroreConnettore("Spotify non e' aperto su nessun dispositivo: di' all'utente di aprire Spotify sul "
+                                   "telefono o sul PC e poi riprova.")
+        primo = dispositivi[0]
+        r = await _chiama(stato, voce, metodo, url, params={"device_id": primo["id"]}, **contenuto)
+    if r.status_code == 403:
+        raise ErroreConnettore("Spotify non lo permette: per comandare la musica da Jack serve Spotify Premium.")
+    _controlla(r, voce, "comandare la musica")
+    return ""
+
+
+async def musica(stato, argomenti) -> str:
+    voce = _scegli(stato, "musica", str(argomenti.get("account") or ""), per_agire=True)[0]
+    azione = str(argomenti.get("azione") or "in_ascolto")
+    cosa = " ".join(str(argomenti.get("cosa") or "").split())
+    tipo = _TIPI_SPOTIFY.get(str(argomenti.get("tipo") or "brano"), "track")
+    if azione == "in_ascolto":
+        r = await _chiama(stato, voce, "GET", f"{_SPOTIFY}/me/player")
+        if r.status_code == 204 or not r.content:
+            return "In questo momento non sta suonando niente su Spotify."
+        j = _controlla(r, voce, "vedere cosa suona")
+        item = j.get("item") or {}
+        stato_play = "in riproduzione" if j.get("is_playing") else "in pausa"
+        dove = (j.get("device") or {}).get("name", "")
+        return f"{item.get('name', '?')} di {_artisti(item)} ({stato_play}{' su ' + dove if dove else ''})."
+    if azione == "cerca":
+        if not cosa:
+            return "Dimmi cosa cercare."
+        trovati = await _spotify_cerca(stato, voce, cosa, tipo)
+        return "\n".join(f"- {x.get('name')}" + (f" · {_artisti(x)}" if x.get("artists") else "") +
+                         f" ({x.get('uri')}) {(x.get('external_urls') or {}).get('spotify', '')}" for x in trovati) or "Niente."
+    if azione == "riproduci":
+        if not cosa:
+            await _spotify_suona(stato, voce, None)
+            return "Musica ripartita."
+        if cosa.startswith("spotify:"):
+            uri, nome = cosa, cosa
+        else:
+            trovati = await _spotify_cerca(stato, voce, cosa, tipo, 1)
+            if not trovati:
+                return f"Su Spotify non trovo «{cosa}»."
+            uri = trovati[0]["uri"]
+            nome = trovati[0].get("name", cosa) + (f" di {_artisti(trovati[0])}" if trovati[0].get("artists") else "")
+        corpo = {"uris": [uri]} if uri.startswith("spotify:track:") else {"context_uri": uri}
+        await _spotify_suona(stato, voce, corpo)
+        return f"Sta suonando: {nome}."
+    if azione in ("pausa", "riprendi", "avanti", "indietro"):
+        metodo, percorso = {"pausa": ("PUT", "pause"), "riprendi": ("PUT", "play"), "avanti": ("POST", "next"),
+                            "indietro": ("POST", "previous")}[azione]
+        await _spotify_suona(stato, voce, None, metodo, percorso)
+        return {"pausa": "In pausa.", "riprendi": "Ripartita.", "avanti": "Brano successivo.", "indietro": "Brano precedente."}[azione]
+    if azione == "volume":
+        livello = max(0, min(100, int(argomenti.get("volume") or 50)))
+        r = await _chiama(stato, voce, "PUT", f"{_SPOTIFY}/me/player/volume", params={"volume_percent": livello},
+                          content=b"")
+        if r.status_code == 403:
+            return "Su questo dispositivo Spotify non permette di cambiare il volume (o serve Premium)."
+        _controlla(r, voce, "cambiare il volume")
+        return f"Volume al {livello}%."
+    if azione == "in_coda":
+        trovati = [{"uri": cosa, "name": cosa}] if cosa.startswith("spotify:track:") else await _spotify_cerca(stato, voce, cosa, "track", 1)
+        if not trovati:
+            return f"Su Spotify non trovo «{cosa}»."
+        r = await _chiama(stato, voce, "POST", f"{_SPOTIFY}/me/player/queue", params={"uri": trovati[0]["uri"]},
+                          content=b"")
+        if r.status_code == 404:
+            return "Spotify non e' aperto su nessun dispositivo: apri Spotify e riprova."
+        if r.status_code == 403:
+            return "Per mettere brani in coda da Jack serve Spotify Premium."
+        _controlla(r, voce, "mettere in coda")
+        return f"In coda: {trovati[0].get('name')}."
+    if azione == "le_mie_playlist":
+        j = _controlla(await _chiama(stato, voce, "GET", f"{_SPOTIFY}/me/playlists", params={"limit": 30}), voce,
+                       "leggere le playlist")
+        return "\n".join(f"- {p.get('name')} ({(p.get('tracks') or {}).get('total', '?')} brani, {p.get('uri')})"
+                         for p in j.get("items") or [] if p) or "Nessuna playlist."
+    if azione == "crea_playlist":
+        nome = " ".join(str(argomenti.get("nome") or cosa or "Playlist di Jack").split())[:100]
+        richiesti = [r.strip(" -•*0123456789.").strip() for r in re.split(r"[\n;]", str(argomenti.get("brani") or "")) if r.strip()]
+        richiesti = richiesti[:50]
+        trovati = await asyncio.gather(*(_spotify_cerca(stato, voce, b, "track", 1) for b in richiesti))
+        uris = [t[0]["uri"] for t in trovati if t]
+        mancanti = [b for b, t in zip(richiesti, trovati) if not t]
+        io_ = _controlla(await _chiama(stato, voce, "GET", f"{_SPOTIFY}/me"), voce, "leggere il profilo")
+        lista = _controlla(await _chiama(stato, voce, "POST", f"{_SPOTIFY}/users/{io_['id']}/playlists",
+                                         json={"name": nome, "public": False, "description": "Creata da Jack"}),
+                           voce, "creare la playlist")
+        if uris:
+            _controlla(await _chiama(stato, voce, "POST", f"{_SPOTIFY}/playlists/{lista['id']}/tracks", json={"uris": uris}),
+                       voce, "aggiungere i brani")
+        link = (lista.get("external_urls") or {}).get("spotify", "")
+        return (f"Playlist «{nome}» creata con {len(uris)} brani: {link}" +
+                (f"\nNon trovati: {', '.join(mancanti)}" if mancanti else ""))
+    return "Azione non riconosciuta."
+
+
+# ------------------------------------------------------------------ connettori MCP
+
+def _connettore(stato: dict, chi: str) -> dict:
+    chi = str(chi or "").strip()
+    voci = [v for v in connettori.collegati(stato["username"])
+            if connettori.CATALOGO.get(v["servizio"], {"tipo": "mcp"})["tipo"] == "mcp"]
+    for v in voci:
+        if v["id"] == chi:
+            return v
+    servizio = next((s for s, info in connettori.CATALOGO.items() if chi.lower() in (s, info["nome"].lower())), "")
+    adatti = [v for v in voci if (servizio and v["servizio"] == servizio) or chi.lower() in connettori.etichetta(v).lower()]
+    if len(adatti) == 1:
+        return adatti[0]
+    if not adatti:
+        raise ErroreConnettore("Connettore non trovato. Quelli collegati: " +
+                               ("; ".join(f"{connettori.etichetta(v)} = «{v['id']}»" for v in voci) or "nessuno"))
+    raise ErroreConnettore("Ce n'e' piu' d'uno: usa l'id. " + "; ".join(f"{connettori.etichetta(v)} = «{v['id']}»" for v in adatti))
+
+
+def _url_mcp(voce: dict) -> str:
+    return voce.get("url") or connettori.CATALOGO.get(voce["servizio"], {}).get("url", "")
+
+
+async def _mcp(stato: dict, voce: dict, funzione, *argomenti):
+    """Chiama il server MCP; se il gettone e' scaduto lo rinnova e riprova una volta."""
+    for tentativo in range(2):
+        gettone = await connettori.gettone(stato["username"], voce, forza=bool(tentativo))
+        try:
+            return await funzione(_url_mcp(voce), gettone, voce["id"], *argomenti)
+        except mcp_client.NonAutorizzato:
+            mcp_client.dimentica(voce["id"])
+            if tentativo:
+                raise ErroreConnettore(f"{connettori.etichetta(voce)} non da' piu' l'accesso: va ricollegato in "
+                                       "Impostazioni > Connettori.")
+        except mcp_client.ErroreMCP as exc:
+            raise ErroreConnettore(f"{connettori.etichetta(voce)}: {exc}") from exc
+
+
+def _schema_corto(schema: dict) -> str:
+    prop = (schema or {}).get("properties") or {}
+    richiesti = set((schema or {}).get("required") or [])
+    pezzi = []
+    for nome, p in list(prop.items())[:15]:
+        tipo = p.get("type", "") if isinstance(p, dict) else ""
+        descr = (p.get("description", "") if isinstance(p, dict) else "")[:80]
+        pezzi.append(f"{nome}{'*' if nome in richiesti else ''} ({tipo}){': ' + descr if descr else ''}")
+    return "; ".join(pezzi) or "nessuno"
+
+
+async def connettore_strumenti(stato, argomenti) -> str:
+    voce = _connettore(stato, argomenti.get("connettore"))
+    elenco = await _mcp(stato, voce, mcp_client.strumenti)
+    righe = [f"- {t['name']}: {(t.get('description') or '').strip()[:220]}\n  parametri (* = obbligatorio): "
+             f"{_schema_corto(t.get('inputSchema'))}" for t in elenco[:40]]
+    return f"Strumenti di {connettori.etichetta(voce)}:\n" + ("\n".join(righe) or "nessuno")
+
+
+async def connettore_usa(stato, argomenti, consenso) -> str:
+    voce = _connettore(stato, argomenti.get("connettore"))
+    nome = str(argomenti.get("strumento") or "").strip()
+    dati = argomenti.get("argomenti") or {}
+    if isinstance(dati, str):
+        try:
+            dati = json.loads(dati) if dati.strip() else {}
+        except ValueError:
+            return "argomenti deve essere un oggetto JSON."
+    elenco = await _mcp(stato, voce, mcp_client.strumenti)
+    strumento = next((t for t in elenco if t["name"] == nome), None)
+    if not strumento:
+        return (f"{connettori.etichetta(voce)} non ha lo strumento «{nome}». Disponibili: " +
+                ", ".join(t["name"] for t in elenco[:40]))
+    if not mcp_client.solo_lettura(strumento):
+        pericoloso = mcp_client.distruttivo(strumento)
+        if not await consenso({"tipo": "connettore", "azione": f"usare «{nome}»", "dove": connettori.etichetta(voce),
+                               "comando": json.dumps(dati, ensure_ascii=False, indent=1)[:1500],
+                               "rischio": "pericoloso" if pericoloso else "normale"}, not pericoloso):
+            return "L'utente NON ha dato il permesso: non e' stato fatto. Non riprovare senza chiederglielo."
+    return await _mcp(stato, voce, mcp_client.usa, nome, dati)
+
+
+# ------------------------------------------------------------------ smistamento
+
+async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
+    """consenso(dettagli, sempre_permesso) -> bool: mostra in chat il pulsante e aspetta la scelta."""
+    try:
+        if nome == "posta_cerca":
+            return await posta_cerca(stato, argomenti)
+        if nome == "posta_leggi":
+            return await posta_leggi(stato, argomenti)
+        if nome == "posta_scrivi":
+            return await posta_scrivi(stato, argomenti, consenso)
+        if nome == "file_cerca":
+            return await file_cerca(stato, argomenti)
+        if nome == "file_leggi":
+            return await file_leggi(stato, argomenti)
+        if nome == "documento_crea":
+            return await documento_crea(stato, argomenti)
+        if nome == "calendario_eventi":
+            return await calendario_eventi(stato, argomenti)
+        if nome == "calendario_crea":
+            return await calendario_crea(stato, argomenti, consenso)
+        if nome == "musica":
+            return await musica(stato, argomenti)
+        if nome == "connettore_strumenti":
+            return await connettore_strumenti(stato, argomenti)
+        if nome == "connettore_usa":
+            return await connettore_usa(stato, argomenti, consenso)
+    except ErroreConnettore as exc:
+        return str(exc)
+    except (ValueError, TypeError, KeyError) as exc:
+        return f"Parametri non validi ({type(exc).__name__}): ricontrolla e riprova."
+    return "Strumento non disponibile."

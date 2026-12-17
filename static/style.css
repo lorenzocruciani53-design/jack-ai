@@ -1122,6 +1122,32 @@ textarea.imp-input { resize: vertical; min-height: 96px; line-height: 1.5; }
 /* Codice via email per le modifiche importanti: compare quando il server lo chiede */
 .imp-codice { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg-tenue); animation: imp-codice-entra 0.18s ease-out; }
 .imp-codice[hidden] { display: none; }
+
+/* Connettori: le app collegate e quelle da collegare */
+.conn-intro { margin: 0 2px 18px; }
+.conn-bollino {
+  flex-shrink: 0; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
+  color: #fff; font-size: 0.76em; font-weight: 700; letter-spacing: -0.02em; line-height: 1; user-select: none;
+}
+.conn-bollino.chiaro { color: #1f2328; }
+.conn-riga { gap: 14px; }
+.conn-riga[hidden], .conn-gruppo[hidden] { display: none; }
+.conn-riga.spento .conn-bollino { opacity: 0.45; filter: grayscale(0.6); }
+.conn-riga.spento .imp-titolo { color: var(--muto); }
+.conn-stato { flex-shrink: 0; font-size: 0.8em; color: var(--muto); }
+.conn-stato.rotto { color: var(--pericolo); font-weight: 500; }
+.conn-cerca-riga { position: sticky; top: -4px; z-index: 2; margin: 0 -2px 14px; padding: 4px 2px 8px; background: var(--bg); }
+.conn-cerca { padding-left: 14px; border-radius: 12px; }
+.conn-codice { gap: 10px; }
+.conn-codice .imp-campo { flex: 1; min-width: 0; }
+.conn-nessuno { margin: -6px 2px 22px; }
+.conn-azioni { justify-content: space-between; margin-top: 14px; }
+.conn-azioni > :first-child { margin-right: auto; }
+@media (max-width: 420px) {
+  .conn-riga { gap: 12px; padding: 11px 12px; }
+  .conn-riga .imp-btn { padding: 7px 11px; }
+  .conn-bollino { width: 30px; height: 30px; border-radius: 9px; }
+}
 .imp-codice .imp-nota { margin: 0; color: var(--testo); }
 .imp-codice .imp-input { letter-spacing: 0.3em; font-variant-numeric: tabular-nums; font-size: 1.1em; }
 .imp-codice .imp-link { align-self: flex-start; }

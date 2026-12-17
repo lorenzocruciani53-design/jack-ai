@@ -84,6 +84,18 @@ def patch_manifest(ids: list[str], versione: str) -> None:
         for id_ in ids
     )
     testo = testo.replace("</application>", alias + "\n    </application>", 1)
+    # Ritorno dai connettori: la pagina finale in Chrome riapre Jack con il codice (com.lorenzocruciani.jack://...).
+    if f'android:scheme="{PACCHETTO}"' not in testo:
+        profondo = f'''
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="{PACCHETTO}" />
+            </intent-filter>
+        </activity>'''
+        testo = testo.replace("</activity>", profondo, 1)
+        assert f'android:scheme="{PACCHETTO}"' in testo, "AndroidManifest: MainActivity non trovata"
     # Microfono per la conversazione vocale, orario preciso per i promemoria.
     for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM"):
         riga = f'<uses-permission android:name="android.permission.{permesso}" />'

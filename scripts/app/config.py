@@ -39,6 +39,13 @@ TITOLARE_REA = os.environ.get("TITOLARE_REA", "")
 # Accesso con Google (console.cloud.google.com -> Credenziali -> ID client OAuth, "Applicazione web").
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+# Connettori (Impostazioni > Connettori, vedi docs/connettori.md). Gmail, Drive e Calendar usano le chiavi
+# di Google qui sopra; Spotify (developer.spotify.com) e Microsoft per Outlook e OneDrive (portal.azure.com,
+# «Registrazioni app») hanno le loro. Senza chiavi quei connettori restano «non ancora attivi».
+SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
+SPOTIFY_CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
+MICROSOFT_CLIENT_ID = os.environ.get("MICROSOFT_CLIENT_ID", "")
+MICROSOFT_CLIENT_SECRET = os.environ.get("MICROSOFT_CLIENT_SECRET", "")
 # Accesso con Apple (developer.apple.com, serve l'Apple Developer Program): Services ID,
 # Team ID, Key ID e il testo della chiave .p8 (gli a capo si possono scrivere come \n).
 APPLE_CLIENT_ID = os.environ.get("APPLE_CLIENT_ID", "")

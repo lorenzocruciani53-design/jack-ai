@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "connettori-app-collegate", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
+      titolo: "Collega le tue app", testo: "Nuovo in Impostazioni: Connettori. Collega Notion, Todoist, Dropbox, Canva e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su Dropbox». Prima di cambiare qualcosa Jack ti chiede sempre." },
     { id: "assistenza-che-risponde", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
       titolo: "L'assistenza ti risponde subito", testo: "In Assistenza c'è una piccola chat con le risposte pronte: scrivi «ho dimenticato la password», «disdire», «rimborso» o «eliminare l'account» e trovi il bottone per farlo da lì." },
     { id: "codice-via-email", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
