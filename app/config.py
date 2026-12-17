@@ -28,6 +28,13 @@ SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")
 # Chi gestisce Jack: nome e cognome mostrati in informativa privacy e termini (/privacy, /termini).
 TITOLARE_NOME = os.environ.get("TITOLARE_NOME", "")
+# Chi vende gli abbonamenti (Codice del consumo art. 49 e D.Lgs. 70/2003 art. 7): indirizzo, partita IVA e,
+# se ci sono, PEC e numero REA. Mostrati in /vendita. Senza indirizzo e partita IVA i pagamenti veri (chiave
+# sk_live_) restano spenti: vendere senza dire chi vende non e' permesso.
+TITOLARE_INDIRIZZO = os.environ.get("TITOLARE_INDIRIZZO", "")
+TITOLARE_PIVA = os.environ.get("TITOLARE_PIVA", "")
+TITOLARE_PEC = os.environ.get("TITOLARE_PEC", "")
+TITOLARE_REA = os.environ.get("TITOLARE_REA", "")
 
 # Accesso con Google (console.cloud.google.com -> Credenziali -> ID client OAuth, "Applicazione web").
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

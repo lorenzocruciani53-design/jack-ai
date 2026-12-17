@@ -23,7 +23,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, attachments, auth, codice, collegamento_pc, condivisioni, config, crediti, email_sender,
+    accesso_esterno, agente_pc, ai_router, attachments, auth, codice, collegamento_pc, condivisioni, config, conferme, crediti,
+    email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
     voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
 )
@@ -351,9 +352,49 @@ def _segna_da_configurare(username: str) -> None:
 
 # --- Informativa privacy e termini di servizio --------------------------------------
 
-VERSIONE_LEGALE = "2026-12-16"
-_DATA_LEGALE = "16 dicembre 2026"  # Jack Code sui computer collegati, schermo dal telefono e Jack che usa il PC
-_PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio"}
+VERSIONE_LEGALE = "2026-12-17"
+_DATA_LEGALE = "17 dicembre 2026"  # condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email
+_PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita"}
+
+
+def _dati_titolare() -> str:
+    """«Mario Rossi, Via Roma 1, Roma, partita IVA 012...»: chi gestisce (e vende), con quello che c'e'."""
+    v = pagamenti.venditore()
+    parti = [f"<strong>{html.escape(v['nome'] or 'il gestore di Jack')}</strong>"]
+    if v["indirizzo"]:
+        parti.append(html.escape(v["indirizzo"]))
+    parti.append(f"partita IVA {html.escape(v['piva'])}" if v["piva"] else "persona fisica senza partita IVA")
+    if v["pec"]:
+        parti.append(f"PEC {html.escape(v['pec'])}")
+    if v["rea"]:
+        parti.append(f"REA {html.escape(v['rea'])}")
+    return ", ".join(parti)
+
+
+def _blocco_venditore() -> str:
+    v = pagamenti.venditore()
+    if not pagamenti.venditore_pronto():
+        return ("<p>Qui compaiono nome, indirizzo e partita IVA di chi vende. Finché non ci sono, su Jack non si può "
+                "comprare niente: i pagamenti restano spenti.</p>")
+    righe = [("Venditore", v["nome"]), ("Indirizzo", v["indirizzo"]), ("Partita IVA", v["piva"]), ("PEC", v["pec"]),
+             ("Numero REA", v["rea"])]
+    voci = "".join(f"<li><strong>{n}:</strong> {html.escape(x)}</li>" for n, x in righe if x)
+    email = html.escape(v["email"])
+    return (f"<ul>{voci}<li><strong>Email:</strong> <a href=\"mailto:{email}\">{email}</a> (anche per reclami e "
+            "recesso)</li></ul>")
+
+
+def _sostituzioni_vendita() -> dict[str, str]:
+    prezzi = "".join(f"<li>Jack {piani.NOMI[p]}: <strong>{pagamenti._euro(piani.PREZZI[p])} al mese</strong></li>"
+                     for p in piani.ORDINE[1:])
+    fasce = sorted(crediti.FASCE_EXTRA)
+    da_5 = fasce[0][1]
+    testo = (f"da {crediti.EXTRA_EURO_MIN} a {crediti.EXTRA_EURO_MAX} € (euro interi), {pagamenti._numero(da_5)} crediti "
+             f"per ogni euro, di più dai " + " e dai ".join(f"{e} € ({pagamenti._numero(c)} per euro)" for e, c in fasce[1:])
+             + ". Il numero esatto di crediti lo vedi prima di pagare.")
+    v = pagamenti.venditore()
+    return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo,
+            "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
 
 
 def _pagina_legale(nome: str) -> HTMLResponse:
@@ -364,12 +405,16 @@ def _pagina_legale(nome: str) -> HTMLResponse:
         corpo = corpo.replace("{{EMAIL}}", email)
     else:  # senza un indirizzo configurato non si mostra un link vuoto
         corpo = re.sub(r'<a href="mailto:\{\{EMAIL\}\}">\{\{EMAIL\}\}</a>', "i contatti indicati in Impostazioni &gt; Assistenza", corpo)
-    corpo = (corpo.replace("{{TITOLARE}}", titolare).replace("{{DATA}}", _DATA_LEGALE)
-             .replace("{{SITO}}", html.escape(config.SITE_URL)))
+    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare()).replace("{{TITOLARE}}", titolare)
+             .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
+    if nome == "vendita":
+        for segno, valore in _sostituzioni_vendita().items():
+            corpo = corpo.replace(segno, valore)
     pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
     pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
               .replace("{{ATTUALE_PRIVACY}}", 'aria-current="page"' if nome == "privacy" else "")
-              .replace("{{ATTUALE_TERMINI}}", 'aria-current="page"' if nome == "termini" else ""))
+              .replace("{{ATTUALE_TERMINI}}", 'aria-current="page"' if nome == "termini" else "")
+              .replace("{{ATTUALE_VENDITA}}", 'aria-current="page"' if nome == "vendita" else ""))
     return HTMLResponse(pagina, headers={"Cache-Control": "public, max-age=600"})
 
 
@@ -381,6 +426,11 @@ def pagina_privacy():
 @app.get("/termini", response_class=HTMLResponse)
 def pagina_termini():
     return _pagina_legale("termini")
+
+
+@app.get("/vendita", response_class=HTMLResponse)
+def pagina_vendita():
+    return _pagina_legale("vendita")
 
 
 # Le app da scaricare le compila GitHub (vedi .github/workflows): qui solo un indirizzo stabile.
@@ -489,7 +539,14 @@ async def login_submit(request: Request, username: str = Form(...), password: st
                  'placeholder="000000" inputmode="numeric" autocomplete="one-time-code" autofocus required /></label>')
         return _pagina_accesso("accedi", messaggio, scritto, codice=campo, stato=401)
     auth.azzera_fallimenti(ip, username)
+    _avvisa_accesso(request, username)
     return _entra(username)
+
+
+def _avvisa_accesso(request: Request, username: str) -> None:
+    """Email «Nuovo accesso» se entra da un tipo di dispositivo mai visto (in sottofondo: l'accesso non aspetta)."""
+    email_sender.in_sottofondo(conferme.accesso(username, request.headers.get("user-agent", ""),
+                                                accesso_esterno.indirizzo_base(request)))
 
 
 @app.post("/registrati")
@@ -541,10 +598,13 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
 
 
 @app.get("/conferma/{token}")
-def conferma_email(token: str):
-    username, esito = users.consuma_conferma(token)
+async def conferma_email(request: Request, token: str):
+    cambio = await asyncio.to_thread(users.cambio_in_attesa, token)  # (vecchia, nuova) se e' un cambio di email
+    username, esito = await asyncio.to_thread(users.consuma_conferma, token)
     if not username:
         return RedirectResponse(f"/?errore={esito}", status_code=303)
+    if cambio and cambio[0] and cambio[0].lower() != cambio[1].lower():
+        conferme.avvisa(username, "email-cambiata", accesso_esterno.indirizzo_base(request), dettaglio=cambio[1], a=cambio[0])
     return _entra_o_codice(username)
 
 
@@ -590,6 +650,8 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
         username, nuovo = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
         if nuovo:
             await asyncio.to_thread(_segna_da_configurare, username)
+        elif not due_passaggi.attivo(username):  # con i due passaggi l'avviso parte dopo il codice
+            _avvisa_accesso(request, username)
     except accesso_esterno.AccessoErrore as exc:
         dove = "/chat?account=" if _require_user(request) else "/?errore="
         resp = RedirectResponse(dove + exc.codice, status_code=303)
@@ -625,6 +687,7 @@ async def login_codice(request: Request, codice: str = Form(...)):
         auth.registra_fallimento(ip, username)
         return _pagina_accesso("codice", "Codice sbagliato o già usato: aspetta quello nuovo.", stato=401)
     auth.azzera_fallimenti(ip, username)
+    _avvisa_accesso(request, username)
     return _entra(username)
 
 
@@ -705,6 +768,38 @@ def _controlla_password(user: str, password: str) -> JSONResponse | None:
     return None
 
 
+async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | None:
+    """Il codice di conferma via email (vedi conferme.py). None: si puo' procedere. Altrimenti la risposta da dare:
+    202 {"serve_codice"} quando il codice e' appena partito, 400 se e' sbagliato."""
+    if not await asyncio.to_thread(conferme.serve, user):
+        return None
+    codice = str(codice or "").strip()
+    if codice:
+        esito = await asyncio.to_thread(conferme.verifica, user, azione, codice)
+        if esito == "ok":
+            return None
+        if esito != "scaduto":
+            return JSONResponse({"error": conferme.MESSAGGI[esito], "serve_codice": True}, status_code=400)
+    try:
+        dove = await conferme.manda(user, azione)
+    except conferme.TroppoPresto as exc:
+        return JSONResponse({"error": str(exc), "serve_codice": True}, status_code=429)
+    except email_sender.EmailError:
+        return JSONResponse({"error": "Non riesco a mandarti il codice in questo momento: riprova tra poco."}, status_code=503)
+    testo = f"Ti abbiamo mandato un codice a {dove}: scrivilo qui sotto per confermare. Vale {conferme.VALIDO_MINUTI} minuti."
+    if codice:
+        testo = "Il codice era scaduto: " + testo[0].lower() + testo[1:]
+    return JSONResponse({"serve_codice": True, "messaggio": testo}, status_code=202)
+
+
+def _scollega_gli_altri(user: str, sid: str | None) -> int:
+    """Password cambiata: gli altri dispositivi devono rientrare con quella nuova."""
+    altri = [d for d in dispositivi.elenco(user, sid) if not d.get("questo")]
+    for d in altri:
+        dispositivi.rimuovi(user, d["id"])
+    return len(altri)
+
+
 @app.get("/api/due-passaggi")
 def api_due_passaggi(request: Request):
     user = _require_user(request)
@@ -724,6 +819,7 @@ async def api_due_passaggi_azione(azione: str, request: Request):
         recuperi = due_passaggi.conferma(user, codice)
         if recuperi is None:
             return JSONResponse({"error": "Codice sbagliato: controlla che l'ora del telefono sia giusta."}, status_code=400)
+        conferme.avvisa(user, "due-passaggi-acceso", accesso_esterno.indirizzo_base(request))
         return {"ok": True, "recuperi": recuperi}
     if azione not in ("inizia", "spegni"):
         return JSONResponse({"error": "azione sconosciuta"}, status_code=404)
@@ -738,6 +834,7 @@ async def api_due_passaggi_azione(azione: str, request: Request):
     if not due_passaggi.verifica(user, codice):
         return JSONResponse({"error": "Codice sbagliato o già usato."}, status_code=400)
     due_passaggi.spegni(user)
+    conferme.avvisa(user, "due-passaggi-spento", accesso_esterno.indirizzo_base(request))
     return {"ok": True}
 
 
@@ -752,11 +849,19 @@ async def api_cambia_password(request: Request):
         return JSONResponse({"error": "La nuova password è troppo corta (minimo 8 caratteri)."}, status_code=400)
     if not users.ha_password(users.ottieni_utente(user) or {}):
         return JSONResponse({"error": "Non hai ancora una password: creala col link che ti mandiamo per email."}, status_code=400)
+    if len(nuova) > 200:
+        return JSONResponse({"error": "La nuova password è troppo lunga (massimo 200 caratteri)."}, status_code=400)
     errore = _controlla_password(user, body.get("attuale") or "")
     if errore:
         return errore
+    errore = await _codice_email(user, "password", body.get("codice"))
+    if errore:
+        return errore
     users.imposta_password(user, nuova)
-    return {"ok": True}
+    sessione = auth.get_session(request) or {}
+    scollegati = await asyncio.to_thread(_scollega_gli_altri, user, sessione.get("s"))
+    conferme.avvisa(user, "password", accesso_esterno.indirizzo_base(request))
+    return {"ok": True, "scollegati": scollegati}
 
 
 # --- Preferenze, memoria e dati personali (Impostazioni) -----------------------------
@@ -1105,6 +1210,10 @@ async def api_mia_email(request: Request):
         return {"ok": True, "in_attesa": False}
     if time.time() - _ULTIMO_INVIO.get(email, 0) < 60:
         return JSONResponse({"error": "Aspetta un minuto prima di chiedere un altro link."}, status_code=429)
+    # Prima il codice alla email di adesso (e' davvero lui?), poi il link a quella nuova (e' davvero sua?).
+    errore = await _codice_email(user, "email", body.get("codice"))
+    if errore:
+        return errore
     try:
         await _manda_conferma(request, user, email, cambio=True)
     except email_sender.EmailError as exc:
@@ -1245,7 +1354,7 @@ def pagina_reset_password(token: str):
 
 
 @app.post("/reset-password/{token}", response_class=HTMLResponse)
-async def reset_password_modulo(token: str, password: str = Form("")):
+async def reset_password_modulo(request: Request, token: str, password: str = Form("")):
     if len(password) < MINIMO_PASSWORD or len(password) > 200:
         return _pagina_accesso("nuova-password", "La password deve avere da 8 a 200 caratteri.", token=token, stato=400)
     username = users.consuma_reset(token)
@@ -1253,6 +1362,8 @@ async def reset_password_modulo(token: str, password: str = Form("")):
         return _pagina_accesso("dimenticata", "Il link non è più valido: chiedine uno nuovo.", stato=404)
     users.imposta_password(username, password)
     users.segna_email_confermata(username)  # il link e' arrivato a quell'email: e' sua
+    _scollega_gli_altri(username, None)  # chi conosceva la vecchia password resta fuori
+    conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
     if due_passaggi.attivo(username):
         return RedirectResponse("/?ok=password-cambiata", status_code=303)
     return _entra(username)
@@ -1270,6 +1381,8 @@ async def api_reset_password(request: Request):
         return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)
     users.imposta_password(username, password)
     users.segna_email_confermata(username)
+    _scollega_gli_altri(username, None)
+    conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
     if due_passaggi.attivo(username):  # il link via email non salta il secondo passaggio: si rientra dal modulo
         return JSONResponse({"ok": True})
     sess_token = auth.create_session_token(username)
@@ -1328,7 +1441,18 @@ async def api_compra_crediti(request: Request):
 async def api_scegli_piano(request: Request):
     """Abbonarsi a {"piano"}, o passarci se l'abbonamento c'e' gia': {"url"} da aprire o {"fatto", "testo"}."""
     async def fare(user, corpo):
-        return await pagamenti.scegli_piano(user, str(corpo.get("piano") or ""), str(request.base_url))
+        return await pagamenti.scegli_piano(user, str(corpo.get("piano") or ""), str(request.base_url),
+                                            consenso=corpo.get("consenso") is True)
+    return await _pagamento(request, fare)
+
+
+@app.post("/api/pagamenti/recesso")
+async def api_recesso(request: Request):
+    """«Recedi dal contratto qui» (art. 54-bis del Codice del consumo): {"contratto", "nome", "email"}. Chiude il
+    contratto, rimborsa la parte non usata e manda la ricevuta con data e ora."""
+    async def fare(user, corpo):
+        return await pagamenti.recedi(user, str(corpo.get("contratto") or ""), str(corpo.get("nome") or ""),
+                                      str(corpo.get("email") or ""), str(request.base_url))
     return await _pagamento(request, fare)
 
 
@@ -1653,7 +1777,8 @@ async def api_crea_password(request: Request):
     try:
         await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
     except email_sender.EmailError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=503)
+        print(f"[email] link per la password non inviato: {exc}", flush=True)
+        return JSONResponse({"error": "Non riesco a mandarti l'email in questo momento: riprova tra poco."}, status_code=503)
     return {"ok": True, "messaggio": f"Ti abbiamo mandato un link a {email} per scegliere la password."}
 
 
@@ -1670,11 +1795,17 @@ async def api_elimina_account(request: Request):
     errore = _controlla_password(user, body.get("password") or "")
     if errore:
         return errore
+    errore = await _codice_email(user, "elimina", body.get("codice"))
+    if errore:
+        return errore
+    email = await asyncio.to_thread(conferme.email_di, user)
     try:
         await pagamenti.chiudi_tutto(user)  # prima si ferma l'abbonamento: niente addebiti a un account che non c'e' piu'
     except pagamenti.PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     await asyncio.to_thread(_elimina_tutto_di, user)
+    if email:
+        conferme.avvisa(user, "eliminato", accesso_esterno.indirizzo_base(request), a=email)
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE_NAME)
     return resp
@@ -2725,6 +2856,35 @@ async def api_pin_imposta(request: Request):
             return JSONResponse({"error": "PIN attuale errato."}, status_code=401)
         _TENTATIVI_PIN.pop(user, None)
     await run_in_threadpool(users.imposta_pin, user, nuovo)
+    risposta = JSONResponse({"ok": True})
+    risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
+    return risposta
+
+
+@app.post("/api/pin/dimenticato")
+async def api_pin_dimenticato(request: Request):
+    """PIN dimenticato: se ne sceglie uno nuovo con la password dell'account e il codice mandato all'email."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    nuovo = str(body.get("pin") or "")
+    if not _pin_valido(nuovo):
+        return JSONResponse({"error": "Il PIN deve essere di 4-8 cifre."}, status_code=400)
+    if not users.ha_pin(user):
+        return JSONResponse({"error": "Non hai ancora un PIN: lo imposti in Privacy e sicurezza."}, status_code=400)
+    profilo = await run_in_threadpool(users.ottieni_utente, user) or {}
+    if not users.ha_password(profilo) and not conferme.serve(user):
+        return JSONResponse({"error": "Per scegliere un PIN nuovo serve una password o un'email confermata: crea prima una password in Account."},
+                            status_code=400)
+    errore = _controlla_password(user, body.get("password") or "")
+    if errore:
+        return errore
+    errore = await _codice_email(user, "pin", body.get("codice"))
+    if errore:
+        return errore
+    await run_in_threadpool(users.imposta_pin, user, nuovo)
+    _TENTATIVI_PIN.pop(user, None)
     risposta = JSONResponse({"ok": True})
     risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
     return risposta

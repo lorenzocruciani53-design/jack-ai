@@ -331,6 +331,16 @@ def consuma_conferma(token: str) -> tuple[str | None, str]:
     return u["username"], "ok"
 
 
+def cambio_in_attesa(token: str) -> tuple[str, str] | None:
+    """(email di adesso, email nuova) se il link e' quello di un cambio di email ancora valido."""
+    if not token:
+        return None
+    u = _ottieni_backend().trova_per("conferma_token", token)
+    if not u or not u.get("email_in_attesa"):
+        return None
+    return str(u.get("email") or ""), str(u["email_in_attesa"])
+
+
 def segna_email_confermata(username: str) -> None:
     _ottieni_backend().aggiorna(username, {"email_confermata": True})
 

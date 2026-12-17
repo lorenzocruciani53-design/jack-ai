@@ -62,6 +62,18 @@ async def finto_reset(dest, link):
 email_sender.servizio_configurato = lambda: "brevo"
 email_sender.invia_email_conferma = finta_conferma
 email_sender.invia_email_reset = finto_reset
+codici, avvisi = [], []
+
+
+async def finto_codice(dest, cosa, codice, minuti):
+    codici.append((dest, cosa, codice))
+
+
+async def finto_avviso(dest, oggetto, *resto, **altro):
+    avvisi.append((dest, oggetto))
+
+email_sender.invia_codice = finto_codice
+email_sender.invia_avviso = finto_avviso
 r = c.post("/registrati", data={"accetto": "1", "email": "anna@esempio.it", "password": "anna-12345"})
 ver(r.status_code == 200 and 'data-modo="inviata"' in r.text and "anna@esempio.it" in r.text and "jack_session" not in r.headers.get("set-cookie", ""),
     "registrazione: controlla la tua email")
@@ -116,6 +128,11 @@ c.post("/login", data={"username": "anna@esempio.it", "password": "anna-12345"})
 main._ULTIMO_INVIO.clear()
 r = c.post("/api/mia-email", json={"email": "mario.rossi@gmail.com"}); ver(r.status_code == 409, "email di un altro rifiutata")
 r = c.post("/api/mia-email", json={"email": "anna.nuova@esempio.it"})
+ver(r.status_code == 202 and r.json()["serve_codice"] and codici[-1][0] == "anna@esempio.it", "cambio email: prima il codice alla email di adesso")
+ver(len(inviate) == 0 or inviate[-1][0] != "anna.nuova@esempio.it", "senza codice nessun link al nuovo indirizzo")
+r = c.post("/api/mia-email", json={"email": "anna.nuova@esempio.it", "codice": "000000" if codici[-1][2] != "000000" else "111111"})
+ver(r.status_code == 400 and "sbagliato" in r.json()["error"], "codice sbagliato rifiutato")
+r = c.post("/api/mia-email", json={"email": "anna.nuova@esempio.it", "codice": codici[-1][2]})
 ver(r.status_code == 200 and r.json()["in_attesa"] and inviate[-1][2] is True, "cambio email: link al nuovo indirizzo")
 ver(users.trova_da_email("anna@esempio.it") is not None, "l'email resta quella vecchia fino al link")
 c.get(f"/conferma/{inviate[-1][1].rsplit('/', 1)[1]}")

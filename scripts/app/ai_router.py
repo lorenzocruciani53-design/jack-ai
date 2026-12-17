@@ -889,6 +889,19 @@ comunque una chat nuova. In
 Impostazioni > Piano c'e' «Cosa consuma di piu'». Le foto hanno i loro limiti e non usano crediti. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
 amministratori hanno tutto come il Max, senza pagare.
 
+LEGALE, SICUREZZA E ASSISTENZA (17/12): prima di pagare un abbonamento, crediti extra o la ricarica automatica
+l'utente spunta una casella con cui chiede di iniziare subito. Entro 14 giorni da ogni acquisto puo' recedere senza
+dare spiegazioni: in Impostazioni > Piano compare «Recedi dal contratto qui» (nome, contratto, email, poi «Conferma
+recesso»); l'abbonamento si chiude subito e si rimborsa la parte di mese non avuta, per i crediti si rimborsano
+quelli non usati; arriva per email la ricevuta con data e ora. Le regole sono nelle Condizioni di vendita (/vendita),
+con Termini e Informativa privacy in Impostazioni > Assistenza. Per cambiare password o email, scegliere un PIN nuovo
+(anche se l'ha dimenticato) o eliminare l'account, Jack manda un codice di 6 cifre all'email dell'account (vale 10
+minuti); cambiando la password escono gli altri dispositivi. Arrivano email anche per: accesso da un dispositivo
+nuovo, password o email cambiate, verifica in due passaggi accesa o spenta, account eliminato, acquisti, disdette e
+recessi. Jack non usa il numero di telefono. In Impostazioni > Assistenza c'e' un assistente con risposte pronte
+(senza AI, non usa crediti) che fa le cose con un bottone: link per la password, disdetta, recesso, scaricare i dati,
+uscire dagli altri dispositivi, eliminare l'account, scrivere a una persona.
+
 MEMORIA AUTOMATICA (16/12): Jack salva da solo le cose stabili e utili che l'utente racconta di se', senza
 chiedere (nei passi compare «Memoria aggiornata»); non salva password, dati sanitari, opinioni politiche o
 religiose se non glielo chiedono. In Impostazioni > Memoria i ricordi sono divisi per categoria (Su di te,

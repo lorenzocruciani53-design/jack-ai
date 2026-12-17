@@ -14,6 +14,7 @@ Se nessuno è configurato, invia_email solleva EmailError con un messaggio chiar
 from __future__ import annotations
 
 import asyncio
+import html
 import os
 import smtplib
 from email.message import EmailMessage
@@ -103,18 +104,70 @@ async def invia_email(destinatario: str, oggetto: str, corpo_html: str) -> None:
         )
 
 
-def _pagina(titolo: str, testo: str, link: str = "", testo_link: str = "") -> str:
+def _pagina(titolo: str, testo: str, link: str = "", testo_link: str = "", righe: list[str] | None = None,
+            nota: str = "") -> str:
+    """Email semplice: titolo, testo, eventuale elenco di righe (gia' sicure), bottone e nota in piccolo."""
     bottone = (
-        f'<p style="margin:28px 0"><a href="{link}" style="background:#4285F4;color:#fff;text-decoration:none;'
+        f'<p style="margin:28px 0"><a href="{link}" style="background:#1f1f1f;color:#fff;text-decoration:none;'
         f'padding:12px 22px;border-radius:999px;font-weight:600;display:inline-block">{testo_link}</a></p>'
         if link else ""
     )
+    elenco = ("<ul style=\"padding-left:20px;margin:14px 0\">" + "".join(f'<li style="margin:6px 0">{r}</li>' for r in righe)
+              + "</ul>") if righe else ""
+    piccola = f'<p style="color:#555;font-size:13px">{nota}</p>' if nota else ""
     return (
         '<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;'
         'padding:28px;color:#1f1f1f;line-height:1.5">'
-        f'<h2 style="margin:0 0 12px">{titolo}</h2><p>{testo}</p>{bottone}'
+        f'<h2 style="margin:0 0 12px">{titolo}</h2><p>{testo}</p>{elenco}{bottone}{piccola}'
         '<p style="color:#777;font-size:13px">Jack</p></div>'
     )
+
+
+def sicuro(testo) -> str:
+    """Testo dell'utente (nomi, email) dentro un'email: niente HTML."""
+    return html.escape(str(testo or ""), quote=True)
+
+
+async def invia_codice(destinatario: str, cosa: str, codice: str, minuti: int) -> None:
+    """Il codice a sei cifre per confermare un cambio importante (cosa: «cambiare la password»)."""
+    corpo = _pagina(
+        f"Il tuo codice: {codice}",
+        f"Hai chiesto di {cosa} del tuo account Jack. Scrivi questo codice in Jack per confermare: vale {minuti} minuti.",
+        nota="Se non sei stato tu, non scrivere il codice da nessuna parte e cambia la password: qualcuno potrebbe "
+             "conoscerla. Nessuno di Jack ti chiederà mai questo codice.",
+    )
+    await invia_email(destinatario, f"{codice} è il tuo codice per {cosa} — Jack", corpo)
+
+
+async def invia_avviso(destinatario: str, oggetto: str, titolo: str, testo: str, righe: list[str] | None = None,
+                       link: str = "", testo_link: str = "", nota: str = "") -> None:
+    """Avvisi del servizio: sicurezza dell'account, abbonamento, recesso. testo e righe sono gia' sicuri."""
+    await invia_email(destinatario, f"{oggetto} — Jack", _pagina(titolo, testo, link, testo_link, righe, nota))
+
+
+_COMPITI: set = set()
+
+
+def in_sottofondo(coro) -> None:
+    """Manda un'email senza far aspettare nessuno: se l'invio non e' attivo o non riesce, si annota e basta
+    (un avviso che non parte non deve mai bloccare un cambio di password o un pagamento)."""
+    if not servizio_configurato():
+        coro.close()
+        return
+
+    async def sicuro_():
+        try:
+            await coro
+        except Exception as exc:  # noqa: BLE001
+            print(f"[email] avviso non inviato: {exc!r}")
+
+    try:
+        compito = asyncio.get_running_loop().create_task(sicuro_())
+    except RuntimeError:
+        coro.close()
+        return
+    _COMPITI.add(compito)
+    compito.add_done_callback(_COMPITI.discard)
 
 
 async def invia_email_reset(destinatario: str, link: str) -> None:
@@ -125,6 +178,25 @@ async def invia_email_reset(destinatario: str, link: str) -> None:
         link, "Scegli una nuova password",
     )
     await invia_email(destinatario, "Reimposta la tua password — Jack", corpo)
+
+
+async def invia_email_conferma(destinatario: str, link: str, cambio: bool = False) -> None:
+    if cambio:
+        corpo = _pagina(
+            "Conferma la tua nuova email",
+            "Hai chiesto di usare questo indirizzo per il tuo account Jack. Apri il link entro 24 ore "
+            "e da quel momento entrerai con questa email. Se non sei stato tu, ignora questo messaggio.",
+            link, "Conferma l'email",
+        )
+        await invia_email(destinatario, "Conferma la tua nuova email — Jack", corpo)
+        return
+    corpo = _pagina(
+        "Benvenuto in Jack",
+        "Manca solo un passo: conferma che questa email è tua. Il link vale 24 ore. "
+        "Se non hai creato tu l'account, ignora questo messaggio: senza conferma non si attiva.",
+        link, "Conferma l'email",
+    )
+    await invia_email(destinatario, "Conferma la tua email — Jack", corpo)
 
 
 async def invia_email_prova(destinatario: str) -> None:

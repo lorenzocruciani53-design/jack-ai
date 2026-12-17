@@ -39,6 +39,7 @@
     piu: svg('<path d="M12 6v12M6 12h12"/>'),
     spunta: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
     chiudi: svg('<line x1="17" y1="7" x2="7" y2="17"/><line x1="7" y1="7" x2="17" y2="17"/>'),
+    manda: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   };
 
   // ================================================================ DOM
@@ -359,6 +360,50 @@
     return chiudi;
   }
 
+  // Le modifiche importanti (password, email, eliminare l'account) chiedono un codice mandato all'email: il campo
+  // compare solo quando il server lo chiede, e il bottone del foglio diventa «Conferma».
+  function campoCodice() {
+    const campo = ui.campo({ etichetta: "Codice dall'email", segnaposto: "6 cifre", max: 6, autocomplete: "one-time-code" });
+    campo.input.inputMode = "numeric";
+    const messaggio = h("p", { class: "imp-nota imp-codice-nota", "aria-live": "polite" });
+    const rimanda = h("button", { type: "button", class: "imp-link" }, "Non è arrivato? Mandane un altro");
+    const blocco = h("div", { class: "imp-codice", hidden: true }, messaggio, campo, rimanda);
+    const bottone = () => blocco.closest(".imp-foglio-corpo")?.querySelector(".imp-azioni .imp-btn:last-child");
+    let nuovo = false;
+    blocco.input = campo.input;
+    // Da unire alla richiesta: il codice scritto (niente, se serve un codice nuovo).
+    blocco.dati = () => {
+      if (blocco.hidden || nuovo) { nuovo = false; return {}; }
+      return { codice: campo.input.value.replace(/\D/g, "") };
+    };
+    // Guarda la risposta: true quando il codice e' appena partito (il foglio resta aperto, senza errori).
+    blocco.chiesto = (r) => {
+      if (!r.dati?.serve_codice) return false;
+      if (r.dati.messaggio) messaggio.textContent = r.dati.messaggio;
+      if (blocco.hidden) {
+        blocco.hidden = false;
+        const b = bottone();
+        if (b) b.textContent = "Conferma";
+      }
+      if (r.ok) campo.input.value = "";
+      setTimeout(() => campo.input.focus(), 0);
+      return r.ok;
+    };
+    rimanda.onclick = () => { nuovo = true; bottone()?.click(); };
+    return blocco;
+  }
+
+  // Prima di pagare: chi compra chiede di iniziare subito, sapendo cosa succede se recede (Codice del consumo, art. 59).
+  function casellaConsenso(testo) {
+    const input = h("input", { type: "checkbox" });
+    const el = h("label", { class: "imp-consenso" }, input,
+      h("span", {}, testo, " ", h("a", { href: "/vendita", target: "_blank", rel: "noopener" }, "Condizioni di vendita")));
+    el.si = () => input.checked;
+    el.input = input;
+    return el;
+  }
+  const SPUNTA = "Per andare avanti spunta la casella.";
+
   // Chiede la password per le azioni delicate (finestra overlay-password di chat.html).
   function modalePassword({ titolo, testo, azione }) {
     return new Promise((risolvi) => {
@@ -567,20 +612,7 @@
     const notaEmail = h("span", { class: "imp-descr", hidden: !a.email_in_attesa }, a.email_in_attesa ? `In attesa di conferma: ${a.email_in_attesa}` : "");
     righe.push(h("div", { class: "imp-riga" },
       h("div", { class: "imp-testo" }, h("span", { class: "imp-titolo" }, "Email"), h("span", { class: "imp-descr" }, a.email || "Nessuna"), notaEmail),
-      ui.bottone("Cambia", () => modulo("Cambia email", {
-        nota: "Ti mandiamo un link al nuovo indirizzo: l'email cambia solo quando lo apri.",
-        campi: [ui.campo({ tipo: "email", etichetta: "Nuova email", segnaposto: "nome@esempio.it", autocomplete: "email" })],
-        testo: "Manda il link",
-        invia: async (chiudi) => {
-          const email = document.querySelector(".imp-foglio input").value.trim();
-          const r = await chiama("/api/mia-email", { json: { email } });
-          if (!r.ok) return r.errore;
-          chiudi();
-          ultime.delete("/api/whoami");
-          if (r.dati.in_attesa) { notaEmail.textContent = r.dati.messaggio; notaEmail.hidden = false; } else { avviso("Email aggiornata."); mostra("account", false, true); }
-          return null;
-        },
-      }))));
+      ui.bottone("Cambia", () => cambiaEmail(notaEmail))));
 
     righe.push(a.ha_password
       ? ui.riga("Password", null, ui.bottone("Cambia", cambiaPassword))
@@ -603,17 +635,42 @@
     return righe;
   }
 
+  // Nuova email: prima il codice a quella di adesso, poi il link a quella nuova. nota: dove scrivere «in attesa».
+  function cambiaEmail(nota) {
+    const nuova = ui.campo({ tipo: "email", etichetta: "Nuova email", segnaposto: "nome@esempio.it", autocomplete: "email" });
+    const codice = campoCodice();
+    modulo("Cambia email", {
+      nota: "Ti mandiamo un link al nuovo indirizzo: l'email cambia solo quando lo apri.",
+      campi: [nuova, codice],
+      testo: "Manda il link",
+      invia: async (chiudi) => {
+        const email = nuova.input.value.trim();
+        const r = await chiama("/api/mia-email", { json: { email, ...codice.dati() } });
+        if (codice.chiesto(r)) return null;
+        if (!r.ok) return r.errore;
+        chiudi();
+        ultime.delete("/api/whoami");
+        if (r.dati.in_attesa) {
+          if (nota) { nota.textContent = r.dati.messaggio; nota.hidden = false; } else avviso(r.dati.messaggio, 9000);
+        } else { avviso("Email aggiornata."); mostra("account", false, true); }
+        return null;
+      },
+    });
+  }
+
   function cambiaPassword() {
     const attuale = ui.campo({ tipo: "password", etichetta: "Password attuale", autocomplete: "current-password" });
     const nuova = ui.campo({ tipo: "password", etichetta: "Nuova password", segnaposto: "Almeno 8 caratteri", autocomplete: "new-password" });
+    const codice = campoCodice();
     modulo("Cambia password", {
-      campi: [attuale, nuova, h("a", { class: "imp-nota", href: "/password-dimenticata" }, "Non ricordi quella attuale?")],
+      campi: [attuale, nuova, codice, h("a", { class: "imp-nota", href: "/password-dimenticata" }, "Non ricordi quella attuale?")],
       testo: "Cambia",
       invia: async (chiudi) => {
-        const r = await chiama("/api/cambia-password", { json: { attuale: attuale.input.value, nuova: nuova.input.value } });
+        const r = await chiama("/api/cambia-password", { json: { attuale: attuale.input.value, nuova: nuova.input.value, ...codice.dati() } });
+        if (codice.chiesto(r)) return null;
         if (!r.ok) return r.errore;
         chiudi();
-        avviso("Password cambiata.");
+        avviso(r.dati.scollegati ? `Password cambiata. Per sicurezza sono usciti gli altri dispositivi (${r.dati.scollegati}).` : "Password cambiata.", 7000);
         return null;
       },
     });
@@ -622,13 +679,17 @@
   function eliminaAccount() {
     const password = account.ha_password ? ui.campo({ tipo: "password", etichetta: "La tua password", autocomplete: "current-password" }) : null;
     const parola = ui.campo({ etichetta: "Scrivi ELIMINA per confermare" });
+    const codice = campoCodice();
+    const abbonato = account.pagamenti?.abbonamento && !account.pagamenti.abbonamento.disdetto;
     modulo("Eliminare l'account?", {
-      nota: "Spariscono per sempre chat, progetti, memoria e impostazioni. Non si può annullare. Se vuoi una copia, prima usa «Scarica i miei dati» in Privacy e sicurezza.",
-      campi: [password, parola].filter(Boolean),
+      nota: "Spariscono per sempre chat, progetti, memoria e impostazioni. Non si può annullare. Se vuoi una copia, prima usa «Scarica i miei dati» in Privacy e sicurezza."
+        + (abbonato ? " L'abbonamento si ferma subito e non paghi più niente." : ""),
+      campi: [password, parola, codice].filter(Boolean),
       testo: "Elimina per sempre",
       variante: "pericolo",
       invia: async () => {
-        const r = await chiama("/api/elimina-account", { json: { password: password ? password.input.value : "", conferma: parola.input.value } });
+        const r = await chiama("/api/elimina-account", { json: { password: password ? password.input.value : "", conferma: parola.input.value, ...codice.dati() } });
+        if (codice.chiesto(r)) return null;
         if (!r.ok) return r.errore;
         window.svuotaCacheJack?.();
         location.href = "/?ok=account-eliminato";
@@ -1597,11 +1658,21 @@
     if (!radice.hidden) mostra("abbonamento", false, true);
   }
 
-  // Crediti extra: un pacchetto o la cifra che vuoi. Il prezzo lo decide il server.
-  async function compraCrediti(scelta) {
-    const r = await chiama("/api/pagamenti/crediti", { json: scelta });
-    if (!r.ok) return avviso(r.errore);
-    await vaiA(r.dati.url);
+  // Crediti extra: un pacchetto o la cifra che vuoi. Il prezzo lo decide il server; prima di pagare, il consenso.
+  function compraCrediti(scelta, quanti, prezzo) {
+    const consenso = casellaConsenso("Voglio poterli usare subito. So che se recedo entro 14 giorni mi rimborsate solo i crediti che non ho ancora usato.");
+    modulo(`${numero(quanti)} crediti extra`, {
+      nota: `Paghi ${prezzo} una volta sola, IVA inclusa, sulla pagina sicura di Stripe. Non scadono e si usano quando i crediti del piano sono finiti.`,
+      campi: [consenso],
+      testo: "Vai al pagamento",
+      invia: async () => {
+        if (!consenso.si()) return SPUNTA;
+        const r = await chiama("/api/pagamenti/crediti", { json: { ...scelta, consenso: true } });
+        if (!r.ok) return r.errore;
+        await vaiA(r.dati.url);
+        return null;
+      },
+    });
   }
   // La stessa regola del server: piu' euro, piu' crediti per ogni euro.
   const creditiPer = (c, e) => { const f = (c.fasce || []).find(([da]) => e >= da); return f ? e * f[1] : 0; };
@@ -1609,7 +1680,7 @@
     const campo = h("input", { type: "number", class: "imp-input", min: c.euro_min, max: c.euro_max, step: 1, inputmode: "numeric", value: 15, "aria-label": "Euro da spendere" });
     const anteprima = h("span", { class: "piani-cifra-crediti", "aria-live": "polite" });
     const valida = () => { const e = Number(campo.value); return campo.value.trim() && Number.isInteger(e) && e >= c.euro_min && e <= c.euro_max ? e : 0; };
-    const compra = ui.bottone("Compra", () => valida() && compraCrediti({ euro: valida() }));
+    const compra = ui.bottone("Compra", () => valida() && compraCrediti({ euro: valida() }, creditiPer(c, valida()), `${valida()} €`));
     const aggiorna = () => {
       const e = valida();
       anteprima.textContent = e ? `${numero(creditiPer(c, e))} crediti` : `Da ${c.euro_min} a ${c.euro_max} €, interi`;
@@ -1627,7 +1698,7 @@
     if (!c) return null;
     const azione = (i) => (!c.pagamenti_attivi ? h("small", { class: "piani-presto" }, "In arrivo")
       : !c.extra_utili ? h("small", { class: "piani-presto" }, "Da Plus in su")
-      : ui.bottone("Compra", () => compraCrediti({ pacchetto: i })));
+      : ui.bottone("Compra", () => compraCrediti({ pacchetto: i }, c.pacchetti[i].crediti, c.pacchetti[i].prezzo)));
     return h("div", { class: "piani-extra" },
       h("p", {}, "Per quando finisci i crediti del piano e non vuoi aspettare che tornino. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."
         + (c.pagamenti_attivi ? " Paghi sulla pagina sicura di Stripe: Jack non vede mai la tua carta." : "")),
@@ -1689,17 +1760,41 @@
       return true;
     };
     // Accesa la prima volta: si sceglie tutto, poi si salva la carta sulla pagina di Stripe (senza pagare niente).
+    const consensoRicarica = () => casellaConsenso("Voglio che ogni ricarica parta da sola, con la mia carta. So che, se recedo entro 14 giorni da una ricarica, mi rimborsate solo i crediti che non ho ancora usato.");
+    const riaccendi = () => {
+      const consenso = consensoRicarica();
+      modulo("Riaccendere la ricarica automatica?", {
+        nota: `Quando gli extra scendono sotto ${numero(r.soglia)} crediti, Jack ne compra per ${numero(r.euro)} €${pag.carta ? ` con ${pag.carta}` : ""}. Al massimo ${numero(r.tetto)} € al mese.`,
+        campi: [consenso],
+        testo: "Accendi",
+        invia: async (chiudi) => {
+          if (!consenso.si()) return SPUNTA;
+          const esito = await chiama("/api/pagamenti/ricarica", { json: scelte({ attiva: true, consenso: true }) });
+          if (!esito.ok) return esito.errore;
+          if (esito.dati.url) return vaiA(esito.dati.url);
+          chiudi();
+          Object.assign(r, esito.dati.ricarica);
+          const leva = interruttore.querySelector("input");
+          if (leva) leva.checked = true;
+          segnalaSalvato();
+          disegna();
+          return null;
+        },
+      });
+    };
     const primaVolta = () => {
       const nuovi = campi(null);
+      const consenso = consensoRicarica();
       modulo("Ricarica automatica", {
         nota: "Quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta. "
           + "Scegli qui sotto quando e quanto; poi ti porto sulla pagina sicura di Stripe per salvare la carta: adesso non paghi niente.",
-        campi: [h("div", { class: "piani-ricarica-campi" }, nuovi)],
+        campi: [h("div", { class: "piani-ricarica-campi" }, nuovi), consenso],
         testo: "Salva la carta",
         invia: async () => {
           const [soglia, euroOgni, tetto] = nuovi.map((x) => x.valore());
           if ([soglia, euroOgni, tetto].includes(null)) return "Controlla i numeri: devono essere interi, nei limiti scritti sotto.";
-          const esito = await chiama("/api/pagamenti/ricarica", { json: { attiva: true, soglia, euro: euroOgni, tetto } });
+          if (!consenso.si()) return SPUNTA;
+          const esito = await chiama("/api/pagamenti/ricarica", { json: { attiva: true, soglia, euro: euroOgni, tetto, consenso: true } });
           if (!esito.ok) return esito.errore;
           if (esito.dati.url) return vaiA(esito.dati.url);
           Object.assign(r, esito.dati.ricarica);
@@ -1728,6 +1823,7 @@
       "Quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta. Mai oltre il massimo del mese che scegli tu.",
       r.attiva, async (si) => {
         if (si && !pag.carta) { primaVolta(); return false; }
+        if (si) { riaccendi(); return false; }
         const ok = await salva({ attiva: si });
         if (ok !== false) disegna();
         return ok;
@@ -1737,14 +1833,74 @@
   }
 
   // Abbonamento: si apre la pagina di Stripe, oppure (se c'e' gia') si cambia piano subito.
-  async function scegliPiano(id) {
-    const r = await chiama("/api/pagamenti/piano", { json: { piano: id } });
+  async function scegliPiano(id, extra = {}) {
+    const r = await chiama("/api/pagamenti/piano", { json: { piano: id, ...extra } });
     if (!r.ok) return r.errore;
     if (r.dati.testo) avviso(r.dati.testo, 9000);
     if (r.dati.url) return vaiA(r.dati.url);
     await aggiornaPiano();
     return null;
   }
+  // Abbonamento nuovo: prima il riepilogo e la casella con cui si chiede di iniziare subito.
+  function chiediAbbonamento(p, pag) {
+    const pagaDopo = p.id === "plus" && pag.plus_paghi_dal;
+    const consenso = casellaConsenso(pagaDopo
+      ? `Voglio iniziare subito. So che il primo addebito è il ${pag.plus_paghi_dal} e che, se recedo entro 14 giorni, pago solo i giorni già avuti dopo quella data.`
+      : "Voglio iniziare subito. So che, se recedo entro 14 giorni, pago solo i giorni che ho già avuto e il resto mi viene rimborsato.");
+    modulo(`Abbonarti a ${p.nome}?`, {
+      nota: `${euro(pag.prezzi?.[p.id])} al mese, IVA inclusa. `
+        + (pagaDopo ? `Non perdi la prova: paghi la prima volta il ${pag.plus_paghi_dal}. ` : "Paghi adesso il primo mese. ")
+        + "Si rinnova da solo ogni mese; lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato.",
+      campi: [consenso],
+      testo: "Vai al pagamento",
+      invia: async (chiudi) => {
+        if (!consenso.si()) return SPUNTA;
+        const errore = await scegliPiano(p.id, { consenso: true });
+        if (errore) return errore;
+        chiudi();
+        return null;
+      },
+    });
+  }
+
+  // «Recedi dal contratto qui» (Codice del consumo, art. 54-bis): nome, contratto, email per la ricevuta, poi
+  // un bottone a parte, «Conferma recesso».
+  function recedi(pag, emailAccount) {
+    const contratti = pag.recesso || [];
+    if (!contratti.length) return;
+    const nome = ui.campo({ etichetta: "Nome e cognome", autocomplete: "name", max: 120 });
+    const email = ui.campo({ tipo: "email", etichetta: "Email per la ricevuta", valore: emailAccount || "", autocomplete: "email" });
+    let scelto = contratti[0].id;
+    const spiega = h("p", { class: "imp-nota" });
+    const descrivi = () => {
+      spiega.textContent = scelto === "abbonamento"
+        ? "L'abbonamento si chiude subito e torni a Gratis. Ti rimborsiamo la parte di mese che non hai avuto (se eri in prova non hai pagato niente)."
+        : "Si tolgono i crediti di questo acquisto che non hai ancora usato, e ti rimborsiamo quelli.";
+    };
+    const scelta = contratti.length === 1
+      ? h("div", { class: "imp-recesso-contratto" }, h("span", { class: "imp-descr" }, "Contratto"), h("strong", {}, contratti[0].testo))
+      : h("fieldset", { class: "imp-recesso-scelta" }, h("legend", { class: "imp-descr" }, "Da quale contratto?"),
+        contratti.map((c, i) => h("label", {}, h("input", { type: "radio", name: "recesso", value: c.id, checked: i === 0,
+          onchange: () => { scelto = c.id; descrivi(); } }), h("span", {}, c.testo, h("small", {}, ` · fino al ${c.fino}`)))));
+    descrivi();
+    modulo("Recedi dal contratto", {
+      nota: "Hai 14 giorni per ripensarci, senza dare spiegazioni. Appena confermi ti mandiamo per email la ricevuta, con data e ora.",
+      campi: [nome, email, scelta, spiega],
+      testo: "Conferma recesso",
+      variante: "pericolo",
+      invia: async (chiudi) => {
+        const r = await chiama("/api/pagamenti/recesso", { json: { contratto: scelto, nome: nome.input.value.trim(), email: email.input.value.trim() } });
+        if (!r.ok) return r.errore;
+        chiudi();
+        // Tornando a Gratis non serve anche l'avviso «la prova è finita»: coprirebbe la conferma del recesso.
+        if (account.prova?.fino) { try { localStorage.setItem(`jack-prova-finita:${account.username}:${account.prova.fino}`, "1"); } catch {} }
+        avviso(r.dati.testo, 14000);
+        await aggiornaPiano();
+        return null;
+      },
+    });
+  }
+
   function chiediCambio(ab, id, prezzi, carta) {
     const nuovo = nomePiano(id), prezzo = euro(prezzi[id]);
     const resta = id === ab.piano_ora;  // c'era un passaggio a un piano piu' basso: si annulla
@@ -1924,8 +2080,7 @@
       }
 
       const attivo = (testo) => h("span", { class: "piani-attivo" }, h("span", { html: IC.spunta }), testo);
-      const abbonati = (p) => ui.bottone("Abbonati", async () => { const errore = await scegliPiano(p.id); if (errore) avviso(errore); },
-        p.consigliato || p.id === piano ? "primario" : "");
+      const abbonati = (p) => ui.bottone("Abbonati", () => chiediAbbonamento(p, pag), p.consigliato || p.id === piano ? "primario" : "");
       const bottonePer = (p) => {
         if (a.amministratore) return p.id === piano ? attivo("Il tuo piano") : null;
         if (!pag.attivi) {
@@ -1967,10 +2122,21 @@
             resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v)))))))));
 
       const uso = [usoCrediti(a.crediti, piano), usoMedia(a.media, piano)].filter(Boolean);
+      // Nei 14 giorni dopo un acquisto: il recesso, ben visibile e sempre nello stesso posto.
+      const recessi = pag.recesso || [];
+      const recesso = recessi.length && ui.gruppo("Diritto di recesso", [ui.riga(
+        recessi.length === 1 ? recessi[0].testo : `${recessi.length} acquisti recenti`,
+        recessi.length === 1 ? `Puoi ripensarci fino al ${recessi[0].fino}: ti rimborsiamo quello che non hai usato.`
+          : "Puoi ripensarci entro 14 giorni da ogni acquisto: ti rimborsiamo quello che non hai usato.",
+        ui.bottone("Recedi dal contratto qui", () => recedi(pag, a.email)))]);
+      // Chi gestisce Jack: con la chiave vera di Stripe, senza i dati di chi vende, i pagamenti restano spenti.
+      const mancaVenditore = a.amministratore && pag.manca_venditore && h("p", { class: "piani-avviso" },
+        "I pagamenti veri sono spenti: per vendere servono nome, indirizzo e partita IVA di chi vende (TITOLARE_NOME, TITOLARE_INDIRIZZO, TITOLARE_PIVA e SUPPORTO_EMAIL nelle impostazioni del server).");
       const extra = !a.amministratore && pacchettiExtra(a.crediti);
       const ricarica = extra && ricaricaAutomatica(a);
       el.append(
-        h("section", { class: "imp-gruppo" }, testa),
+        h("section", { class: "imp-gruppo" }, mancaVenditore, testa),
+        recesso || "",
         uso.length ? ui.gruppo("Il tuo uso", uso) : "",  // append() scriverebbe «0» o «false»
         h("section", { class: "imp-gruppo" }, carte),
         extra ? ui.gruppo("Crediti extra", [extra, ricarica]) : "",
@@ -1991,30 +2157,248 @@
             ["Cos'è la ricarica automatica?", "Da Plus in su: quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta salvata. Scegli tu sotto quanti crediti, quanto comprare ogni volta e il massimo al mese. Se la carta non passa si spegne da sola e te lo dice."],
             ["E se un pagamento non va?", "Stripe riprova per qualche giorno e Jack te lo dice in chat. Intanto il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture»."],
             ["Dove trovo le fatture e come cambio carta?", "In «Carta e fatture», sulla pagina sicura di Stripe. Le ricevute ti arrivano anche per email."],
+            ["Posso ripensarci dopo aver pagato?", "Sì, entro 14 giorni dall'acquisto, senza dare spiegazioni: in questa pagina compare «Recedi dal contratto qui». Per l'abbonamento paghi solo i giorni già avuti, per i crediti ti rimborsiamo quelli non usati. Tutto nelle Condizioni di vendita."],
           ] : [["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."]]),
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });
   }
 
   // ================================================================ Assistenza
-  const DOMANDE = [
-    ["Jack si ricorda quello che gli dico?", "Sì, se la Memoria è accesa: si segna da solo le cose importanti che racconti di te. In Impostazioni › Memoria le vedi divise per categoria, le correggi e gli fai dimenticare quello che vuoi."],
-    ["Come proteggo una chat?", "Tieni premuta la chat (o passa il mouse) e scegli «Blocca»: si apre solo col PIN, che imposti in Privacy e sicurezza."],
-    ["Come cambio i colori?", "In Aspetto scegli il tema, il colore dell'app e quello dei tuoi messaggi."],
-    ["Jack può sbagliare?", "Sì, come tutte le intelligenze artificiali. Sulle cose importanti (salute, soldi, leggi) controlla le fonti che ti indica."],
-    ["Ho dimenticato la password", "Nella pagina d'accesso tocca «Password dimenticata?»: ti arriva un link per sceglierne una nuova."],
-    ["Come archivio una chat?", "Dal menu ⋯ della chat scegli «Archivia»: sparisce dall'elenco ma resta intera. La ritrovi in Impostazioni › Chat, dove puoi riprenderla."],
-    ["Chi vede le chat che condivido?", "Chiunque abbia il link, in sola lettura. In Impostazioni › Chat vedi tutti i link attivi e puoi revocarli quando vuoi."],
-    ["Come imposto un promemoria?", "Chiedilo a Jack, per esempio «ricordami venerdì alle 18 di comprare il pane». Li vedi e li cancelli in Impostazioni › Notifiche."],
-    ["Jack può rispondermi in un'altra lingua?", "Sì: in Personalizzazione scegli la lingua delle risposte, oppure scrivigli direttamente nella lingua che vuoi."],
-    ["Cos'è Jack Code?", "Uno spazio per creare siti, giochi e programmi insieme a Jack: scrive i file e li provi subito nel browser. È compreso dal piano Plus in su."],
-    ["Come scarico o cancello i miei dati?", "In Privacy e sicurezza trovi «Scarica i miei dati» e «Cancella tutte le chat». L'account si elimina da Account, in fondo."],
-  ];
+  // ================================================================ Assistenza: l'assistente con risposte pronte
+  // Niente AI: risponde subito, non costa niente e funziona anche coi crediti finiti. Capisce le parole chiave e,
+  // dove serve, mette i bottoni per fare le cose (link per la password, disdetta, recesso, eliminare l'account...).
+  const normale = (t) => " " + String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ").trim() + " ";
 
-  function segnalaProblema() {
+  function argomentiAssistenza(a) {
+    const pag = a.pagamenti || {};
+    const ab = pag.abbonamento;
+    const recessi = pag.recesso || [];
+    const email = a.email || "";
+    const giorni = a.giorni_prova || 7;
+    const apri = (id) => () => mostra(id, true);
+    const documento = (url) => () => { window.open(url, "_blank", "noopener"); };
+    const scarica = () => { h("a", { href: "/api/esporta", download: "" }).click(); return "Sto preparando il file: tra poco parte lo scaricamento."; };
+    const link = async () => { const r = await chiama("/api/crea-password", { json: {} }); return r.ok ? `${r.dati.messaggio} Il link vale un'ora.` : r.errore; };
+    const esciOvunque = async () => {
+      const r = await chiama("/api/esci-ovunque", { json: {} });
+      if (!r.ok) return r.errore;
+      return r.dati.scollegati ? `Fatto: ho scollegato ${r.dati.scollegati} ${r.dati.scollegati === 1 ? "dispositivo" : "dispositivi"}. Resti collegato solo qui.` : "Eri collegato solo qui: non c'era niente da scollegare.";
+    };
+    const esciQui = () => { window.svuotaCacheJack?.(); location.href = "/logout"; };
+    const recedere = recessi.length ? [["Recedi dal contratto qui", () => recedi(pag, email), "pericolo"]] : [];
+    const nomePianoOra = ab ? nomePiano(ab.piano_ora) : "";
+    return [
+      { id: "password-dimenticata", domanda: "Ho dimenticato la password", parole: ["dimentic", "non ricordo", "non mi ricordo", "recuper", "recuperare l account", "persa", "perso", "reimpost", "reset", "password", "non riesco a entrare", "non riesco ad entrare"],
+        risposta: email ? `Nessun problema: ti mando un link a ${email} per sceglierne una nuova. Quando la cambi, per sicurezza escono gli altri dispositivi.`
+          : "Al tuo account non è collegata un'email, quindi non posso mandarti il link. Aggiungila in Account › Email.",
+        azioni: email ? [["Mandami il link", link, "primario"]] : [["Apri Account", apri("account")]], poi: ["codice", "cambia-password"] },
+      { id: "cambia-password", domanda: "Cambiare la password", parole: ["password", "cambi", "modific", "nuova password", "parola d ordine"],
+        risposta: a.ha_password ? "Ti chiedo quella attuale e quella nuova; poi, se il tuo account ha un'email, ti mando un codice per essere sicuri che sei tu. Gli altri dispositivi escono da soli."
+          : "Entri con Google, quindi non hai ancora una password. Ti mando un link per crearne una: così entri anche con l'email.",
+        azioni: a.ha_password ? [["Cambia password", cambiaPassword, "primario"]] : [["Crea una password", link, "primario"]], poi: ["password-dimenticata", "due-passaggi"] },
+      { id: "cambia-email", domanda: "Cambiare l'email", parole: ["email", "mail", "indirizzo", "posta", "cambi", "modific", "nuova email"],
+        risposta: "Scrivi quella nuova: ti mando prima un codice a quella di adesso, poi un link a quella nuova. L'email cambia solo quando apri il link.",
+        azioni: [["Cambia email", () => cambiaEmail(), "primario"]], poi: ["codice"] },
+      { id: "codice", domanda: "Il codice o l'email non arriva", parole: ["codice", "non arriva", "non e arrivat", "non mi arriva", "spam", "non ricevo"],
+        risposta: "Di solito arriva in pochi secondi: guarda anche in Spam e Promozioni. Il codice vale 10 minuti, e dopo un minuto puoi chiederne un altro con «Mandane un altro»."
+          + (email ? ` Lo mandiamo a ${email}: se non è più tua, scrivici.` : ""),
+        azioni: [["Scrivici", () => segnalaProblema("Non mi arriva il codice via email.")]], poi: ["persona"] },
+      { id: "elimina", domanda: "Eliminare l'account", parole: ["elimin", "cancell", "chiud", "account", "disiscriv", "rimuov", "togliermi", "il mio profilo"],
+        risposta: "Si cancellano per sempre chat, progetti, memoria e impostazioni." + (ab && !ab.disdetto ? " L'abbonamento si ferma subito e non paghi più niente." : "")
+          + (recessi.length ? " Sei ancora nei 14 giorni dall'acquisto: se vuoi il rimborso, prima usa «Recedi dal contratto qui»." : "")
+          + " Ti chiedo la password, di scrivere ELIMINA e un codice per email. Se vuoi una copia, scarica prima i tuoi dati.",
+        azioni: [["Scarica i miei dati", scarica], ...recedere, ["Elimina l'account", eliminaAccount, "pericolo"]], poi: ["dati"] },
+      { id: "dati", domanda: "Scaricare i miei dati", parole: ["scaric", "copia", "esport", "backup", "i miei dati", "salvare le chat"],
+        risposta: "Ti preparo un file con account, preferenze, memoria, progetti e chat.", azioni: [["Scarica i miei dati", scarica, "primario"]], poi: ["privacy"] },
+      { id: "cancella-chat", domanda: "Cancellare le chat", parole: ["chat", "conversazion", "cancell", "elimin", "svuot", "cronologia"],
+        risposta: "Una chat la cancelli dal suo menu ⋯. Per cancellarle tutte insieme vai in Privacy e sicurezza › «Cancella tutte le chat»: i progetti restano.",
+        azioni: [["Apri Privacy e sicurezza", apri("privacy")]], poi: ["archivia"] },
+      { id: "accesso-strano", domanda: "Qualcuno è entrato nel mio account", parole: ["qualcuno", "hacker", "hackerat", "rubat", "violat", "sospett", "non sono io", "non ero io", "nuovo accesso", "intrus", "entrato", "truffa"],
+        risposta: "Fai subito così: cambia la password (gli altri dispositivi escono da soli), poi esci da tutti gli altri dispositivi e accendi la verifica in due passaggi. Se non riesci più a entrare, scrivici.",
+        azioni: [...(a.ha_password ? [["Cambia password", cambiaPassword, "primario"]] : []), ["Esci dagli altri dispositivi", esciOvunque, "pericolo"], ["Verifica in due passaggi", apri("privacy")]], poi: ["persona"] },
+      { id: "esci", domanda: "Uscire dai dispositivi", parole: ["esci", "uscire", "disconnett", "scolleg", "dispositiv", "logout", "telefono vecchio", "perso il telefono", "rubato il telefono", "telefono rubato", "computer"],
+        risposta: "Posso farti uscire da tutti gli altri dispositivi (questo resta collegato), oppure da questo. Se hai perso un telefono o un computer, esci dagli altri e poi cambia la password.",
+        azioni: [["Esci dagli altri dispositivi", esciOvunque, "pericolo"], ["Esci da qui", esciQui], ["Vedi i dispositivi", apri("privacy")]] },
+      { id: "due-passaggi", domanda: "Verifica in due passaggi", parole: ["due passaggi", "2fa", "autenticator", "doppia", "verifica", "sicurezza"],
+        risposta: "Oltre alla password, Jack ti chiede il codice di un'app come Google Authenticator: anche chi scopre la password non entra. La accendi in Privacy e sicurezza.",
+        azioni: [["Apri Privacy e sicurezza", apri("privacy"), "primario"]], poi: ["accesso-strano"] },
+      { id: "pin", domanda: "Ho dimenticato il PIN", parole: ["pin", "il pin", "dimenticato il pin", "non ricordo il pin", "cambiare il pin", "codice pin"],
+        risposta: statoPin.impostato ? "Scegline uno nuovo: ti chiedo la password dell'account e un codice per email. Le chat bloccate restano bloccate, col PIN nuovo."
+          : "Non hai ancora un PIN. Lo imposti in Privacy e sicurezza, poi blocchi le chat che vuoi.",
+        azioni: statoPin.impostato ? [["Scegli un PIN nuovo", pinDimenticato, "primario"]] : [["Apri Privacy e sicurezza", apri("privacy")]], poi: ["proteggi"] },
+      { id: "proteggi", domanda: "Proteggere una chat", parole: ["blocc", "protegg", "nascond", "privat", "lucchetto"],
+        risposta: "Tieni premuta la chat (o passa il mouse) e scegli «Blocca»: si apre solo col PIN, che imposti in Privacy e sicurezza.", azioni: [["Apri Privacy e sicurezza", apri("privacy")]] },
+      { id: "disdici", domanda: "Disdire l'abbonamento", parole: ["disdic", "disdir", "disdet", "disattiv", "annull", "abbonament", "smettere di pagare", "non voglio pagare", "rinnov"],
+        risposta: !ab ? "Non hai abbonamenti attivi, quindi non paghi niente."
+          : ab.disdetto ? `È già disdetto: resta attivo fino al ${ab.termina}, poi torni a Gratis. Non ti verrà addebitato più niente.`
+          : `Si rinnova da solo il ${ab.rinnovo}. Se disdici resti su ${nomePianoOra} fino a quel giorno, poi torni a Gratis e non paghi più. Niente penali, e ti riabboni quando vuoi.`
+            + (recessi.length ? " Sei ancora nei 14 giorni: se vuoi anche il rimborso, usa «Recedi dal contratto qui»." : ""),
+        azioni: !ab ? [["Vedi i piani", apri("abbonamento")]] : ab.disdetto ? [["Riattiva", riattiva]]
+          : [["Disdici", () => chiediDisdetta(ab), "pericolo"], ...recedere], poi: ["rimborso"] },
+      { id: "rimborso", domanda: "Voglio un rimborso", parole: ["rimbors", "recess", "receder", "soldi indietro", "ripens", "restitu", "14 giorni", "addebit", "pentit"],
+        risposta: recessi.length ? "Sei ancora in tempo: entro 14 giorni dall'acquisto puoi recedere senza dare spiegazioni. Per l'abbonamento paghi solo i giorni già avuti, per i crediti ti rimborsiamo quelli non usati. I soldi tornano sulla tua carta, e ti mandiamo la ricevuta per email."
+          : ab || pag.cliente ? "Sono passati più di 14 giorni dall'acquisto, quindi il recesso non c'è più; puoi sempre disdire e non paghi i mesi dopo. Se c'è stato un errore (un addebito che non ti aspettavi, qualcosa che non funziona), scrivici e lo guardiamo."
+          : "Non risultano tuoi acquisti. Se vedi un addebito di Jack che non capisci, scrivici.",
+        azioni: recessi.length ? recedere : [["Scrivici", () => segnalaProblema("Vorrei un rimborso: ")]], poi: ["disdici", "documenti"] },
+      { id: "piano", domanda: "Cambiare piano", parole: ["piano", "plus", "pro", "max", "passare a", "upgrade", "prezz", "quanto costa", "costo", "abbonarmi"],
+        risposta: `Plus ${euro(pag.prezzi?.plus ?? 2000)}, Pro ${euro(pag.prezzi?.pro ?? 10000)}, Max ${euro(pag.prezzi?.max ?? 20000)} al mese, IVA inclusa. Se sali passi subito e paghi solo la differenza per i giorni che restano; se scendi, il prezzo nuovo vale dal rinnovo.`,
+        azioni: [["Vedi i piani", apri("abbonamento"), "primario"]], poi: ["crediti", "prova"] },
+      { id: "fatture", domanda: "Fatture e carta", parole: ["fattur", "ricevut", "carta", "pagament", "metodo di pagamento", "iban", "paypal"],
+        risposta: pag.cliente ? "Le trovi in «Carta e fatture», sulla pagina sicura di Stripe: lì scarichi le ricevute e cambi carta. Le ricevute ti arrivano anche per email."
+          : "Non hai ancora fatto pagamenti, quindi non ci sono fatture. Quando paghi, la ricevuta ti arriva per email.",
+        azioni: pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : [], poi: ["pagamento-fallito"] },
+      { id: "pagamento-fallito", domanda: "Il pagamento non è andato", parole: ["non e andato", "rifiutat", "non passa", "fallit", "insolut", "scadut", "non riesco a pagare"],
+        risposta: "Succede se la carta è scaduta o non ha fondi. Stripe riprova per qualche giorno e il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture».",
+        azioni: pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : [["Scrivici", () => segnalaProblema("Il pagamento non va: ")]] },
+      { id: "crediti", domanda: "Ho finito i crediti", parole: ["credit", "limite", "finit", "esaurit", "messaggi rimasti", "ricarica", "non posso scrivere"],
+        risposta: `Ogni messaggio usa 1 credito. Quelli di queste ore tornano da soli in ${a.crediti?.ore_batteria || 6} ore, quelli della settimana lunedì. Da Plus in su puoi prendere dei crediti extra, che non scadono, o accendere la ricarica automatica.`,
+        azioni: [["Vedi i miei crediti", apri("abbonamento"), "primario"]], poi: ["piano"] },
+      { id: "prova", domanda: "La prova gratuita", parole: ["prova", "gratis", "gratuit", "trial"],
+        risposta: `Ogni account ha ${giorni} giorni di Plus gratis, senza carta. Alla fine torni a Gratis da solo: non paghi niente se non ti abboni. Se ti abboni a Plus durante la prova, non perdi i giorni che restano.`,
+        azioni: [["Vedi il mio piano", apri("abbonamento")]] },
+      { id: "memoria", domanda: "Jack si ricorda quello che gli dico?", parole: ["memoria", "ricorda di me", "si ricorda", "fargli dimenticare", "sa di me"],
+        risposta: "Sì, se la Memoria è accesa: si segna da solo le cose importanti che racconti di te. In Memoria le vedi divise per categoria, le correggi e gli fai dimenticare quello che vuoi.",
+        azioni: [["Apri Memoria", apri("memoria")]] },
+      { id: "archivia", domanda: "Archiviare una chat", parole: ["archiv", "ritrovare una chat", "chat sparita", "chat persa"],
+        risposta: "Dal menu ⋯ della chat scegli «Archivia»: sparisce dall'elenco ma resta intera. La ritrovi in Impostazioni › Chat, dove puoi riprenderla.", azioni: [["Apri Chat", apri("chat")]] },
+      { id: "condividi", domanda: "Chi vede le chat che condivido?", parole: ["condivi", "link", "mandare una chat"],
+        risposta: "Chiunque abbia il link, in sola lettura. In Impostazioni › Chat vedi tutti i link attivi e puoi revocarli quando vuoi.", azioni: [["Apri Chat", apri("chat")]] },
+      { id: "promemoria", domanda: "Promemoria e notifiche", parole: ["promemoria", "notific", "avvis", "ricordami", "sveglia"],
+        risposta: "Chiedilo a Jack, per esempio «ricordami venerdì alle 18 di comprare il pane». Li vedi e li cancelli in Notifiche, dove scegli anche quali avvisi ricevere.", azioni: [["Apri Notifiche", apri("notifiche")]] },
+      { id: "lingua", domanda: "Le risposte in un'altra lingua", parole: ["lingua", "inglese", "english", "tradu"],
+        risposta: "In Personalizzazione scegli la lingua delle risposte, oppure scrivi a Jack direttamente nella lingua che vuoi.", azioni: [["Apri Personalizzazione", apri("personalizza")]] },
+      { id: "aspetto", domanda: "Cambiare colori e tema", parole: ["color", "tema", "scuro", "chiaro", "sfondo", "grafica", "carattere", "aspetto"],
+        risposta: "In Aspetto scegli il tema chiaro o scuro, il colore dell'app e quello dei tuoi messaggi.", azioni: [["Apri Aspetto", apri("aspetto")]] },
+      { id: "voce", domanda: "La voce di Jack", parole: ["voce", "parla", "audio", "ascolt", "leggere ad alta voce"],
+        risposta: "In Voce scegli con che voce Jack legge le risposte e come gli parli col microfono.", azioni: [["Apri Voce", apri("voce")]] },
+      { id: "profilo", domanda: "Cambiare nome o foto", parole: ["nome", "foto", "profilo", "avatar", "come mi chiama"],
+        risposta: "In Account cambi la foto e il nome con cui Jack ti chiama.", azioni: [["Apri Account", apri("account")]] },
+      { id: "code", domanda: "Cos'è Jack Code?", parole: ["jack code", "programm", "creare un sito", "creare un app", "videogioc", "sviluppa"],
+        risposta: "Uno spazio per creare siti, giochi e programmi insieme a Jack: scrive i file e li provi subito. È compreso dal piano Plus in su.", azioni: [["Vedi i piani", apri("abbonamento")]] },
+      { id: "sbaglia", domanda: "Jack può sbagliare?", parole: ["sbagli", "inventa", "affidabil", "falso", "bugi"],
+        risposta: "Sì, come tutte le intelligenze artificiali. Sulle cose importanti (salute, soldi, leggi) controlla le fonti che ti indica.", azioni: [] },
+      { id: "privacy", domanda: "Chi vede i miei dati?", parole: ["privacy", "dati personali", "chi vede", "gdpr", "vendete", "pubblicit", "sicuri i miei"],
+        risposta: "Le tue chat le vedi solo tu. Jack non vende i dati e non ha pubblicità. Per rispondere, i messaggi passano dai fornitori di intelligenza artificiale, come spiega l'Informativa privacy.",
+        azioni: [["Informativa privacy", documento("/privacy")], ["Scarica i miei dati", scarica]] },
+      { id: "documenti", domanda: "Termini e condizioni", parole: ["termini", "condizion", "contratto", "legal", "regole", "garanzi", "vendita"],
+        risposta: "Ci sono tre documenti: i Termini (le regole per usare Jack), le Condizioni di vendita (prezzi, rinnovo, disdetta, recesso in 14 giorni) e l'Informativa privacy.",
+        azioni: [["Condizioni di vendita", documento("/vendita")], ["Termini", documento("/termini")], ["Privacy", documento("/privacy")]] },
+      { id: "telefono", domanda: "Posso usare il numero di telefono?", parole: ["telefon", "cellulare", "numero", "sms", "whatsapp"],
+        risposta: "Jack non ti chiede il numero di telefono: per la sicurezza bastano l'email (ti mandiamo i codici di conferma) e, se vuoi, la verifica in due passaggi con un'app. Così il tuo numero non lo dai a nessuno.",
+        azioni: [["Verifica in due passaggi", apri("privacy")]] },
+      { id: "segnala", domanda: "Qualcosa non funziona", parole: ["non funziona", "bug", "problema", "rotto", "si blocca", "lento", "errore", "crash", "non va", "non carica"],
+        risposta: "Mi spiace! Raccontaci cosa è successo: arriva direttamente a chi sviluppa Jack. Più dettagli ci dai, prima lo sistemiamo.",
+        azioni: [["Segnala un problema", () => segnalaProblema(), "primario"]] },
+      { id: "persona", domanda: "Parlare con una persona", parole: ["persona", "umano", "operatore", "contatt", "assistenza", "parlare con", "scrivervi", "aiuto"],
+        risposta: a.supporto_email ? `Scrivici a ${a.supporto_email}: ti risponde una persona, di solito entro un giorno. Oppure mandaci un messaggio da qui.`
+          : "Mandaci un messaggio da qui: arriva direttamente a chi sviluppa Jack, e ti rispondiamo per email.",
+        azioni: [...(a.supporto_email ? [["Scrivi un'email", () => { location.href = `mailto:${a.supporto_email}?subject=${encodeURIComponent("Aiuto con Jack")}`; }, "primario"]] : []),
+          ["Manda un messaggio", () => segnalaProblema()]], poi: ["segnala"] },
+      { id: "novita", domanda: "Le ultime novità", parole: ["novita", "nuovo", "aggiornament", "cosa c e di nuovo"],
+        risposta: "Ti rifaccio vedere il giro delle cose nuove.", azioni: [["Rivedi le novità", () => { chiudi(); setTimeout(() => window.rivediNovita?.(), 250); }]] },
+    ];
+  }
+
+  const PRIME_DOMANDE = ["password-dimenticata", "cambia-email", "disdici", "rimborso", "elimina", "persona"];
+
+  // La domanda piu' vicina: conta le parole chiave trovate (all'inizio di una parola), le piu' lunghe valgono di piu'.
+  function cercaArgomento(testo, argomenti) {
+    const t = normale(testo);
+    return argomenti.map((x) => ({ x, punti: x.parole.reduce((n, p) => n + (t.includes(" " + p) ? p.length : 0), 0) }))
+      .filter((r) => r.punti > 0).sort((a, b) => b.punti - a.punti);
+  }
+
+  function assistente(a) {
+    const argomenti = argomentiAssistenza(a);
+    const perId = Object.fromEntries(argomenti.map((x) => [x.id, x]));
+    const storia = h("div", { class: "assist-storia", role: "log", "aria-live": "polite", "aria-label": "Conversazione con l'assistenza" });
+    const proposte = h("div", { class: "assist-proposte" });
+    const campo = h("input", { class: "imp-input assist-campo", type: "text", maxlength: 300, autocomplete: "off",
+      placeholder: "Scrivi cosa ti serve…", "aria-label": "Scrivi cosa ti serve" });
+    const manda = h("button", { type: "submit", class: "assist-manda", "aria-label": "Manda", html: IC.manda });
+    const scrivi = h("form", { class: "assist-scrivi" }, campo, manda);
+    const giu = () => requestAnimationFrame(() => { storia.scrollTop = storia.scrollHeight; });
+
+    const fumetto = (chi, ...contenuto) => {
+      const el = h("div", { class: `assist-msg assist-${chi}` }, contenuto);
+      storia.append(el);
+      giu();
+      return el;
+    };
+    const suggerisci = (ids, quante = 4) => {
+      proposte.replaceChildren(...[...new Set(ids)].filter((id) => perId[id]).slice(0, quante)
+        .map((id) => h("button", { type: "button", class: "assist-chip", onclick: () => chiedi(perId[id].domanda, perId[id]) }, perId[id].domanda)));
+    };
+    const rispondi = (x) => {
+      const bottoni = x.azioni.map(([etichetta, fai, variante]) => ui.bottone(etichetta, async () => {
+        const esito = await fai();
+        if (typeof esito === "string") fumetto("jack", esito);
+      }, variante || ""));
+      fumetto("jack", h("p", {}, x.risposta), bottoni.length && h("div", { class: "assist-azioni" }, bottoni));
+    };
+    function chiedi(testo, scelto) {
+      const domanda = String(testo || "").trim();
+      if (!domanda) return;
+      fumetto("tu", domanda);
+      campo.value = "";
+      if (scelto) { rispondi(scelto); suggerisci([...(scelto.poi || []), "persona"].filter((id) => id !== scelto.id)); return; }
+      const t = normale(domanda);
+      if (/^ (ciao|salve|buongiorno|buonasera|hey|ehi|hello)\b/.test(t) && t.split(" ").filter(Boolean).length <= 3) {
+        fumetto("jack", h("p", {}, "Ciao! Dimmi pure cosa ti serve, oppure scegli qui sotto."));
+        return suggerisci(PRIME_DOMANDE, 6);
+      }
+      if (/ (grazie|perfetto|ok|okay|va bene) /.test(t) && t.split(" ").filter(Boolean).length <= 4) {
+        fumetto("jack", h("p", {}, "Figurati! Se ti serve altro, sono qui."));
+        return suggerisci(PRIME_DOMANDE, 6);
+      }
+      const trovati = cercaArgomento(domanda, argomenti);
+      if (!trovati.length) {
+        fumetto("jack", h("p", {}, "Non ho una risposta pronta per questo. Prova con altre parole, oppure scrivilo a noi: ti risponde una persona."),
+          h("div", { class: "assist-azioni" }, ui.bottone("Manda la domanda", () => segnalaProblema(domanda), "primario")));
+        return suggerisci(PRIME_DOMANDE, 6);
+      }
+      const [primo, ...altri] = trovati;
+      rispondi(primo.x);
+      // Se un'altra risposta era quasi altrettanto vicina, la propone per prima.
+      const vicini = altri.filter((r) => r.punti >= primo.punti * 0.7).map((r) => r.x.id);
+      suggerisci([...vicini, ...(primo.x.poi || []), "persona"].filter((id) => id !== primo.x.id));
+    }
+    scrivi.addEventListener("submit", (e) => { e.preventDefault(); chiedi(campo.value); });
+
+    const nome = (preferenze.dati?.nome_preferito || "").trim();
+    fumetto("jack", h("p", {}, `Ciao${nome ? " " + nome : ""}! Sono l'assistenza di Jack. Scegli una domanda o scrivi cosa ti serve: password, email, abbonamento, rimborsi, account…`));
+    suggerisci(PRIME_DOMANDE, 6);
+    return h("section", { class: "imp-gruppo" }, h("div", { class: "imp-scheda assist" }, storia, proposte, scrivi));
+  }
+
+  // PIN dimenticato: password dell'account, PIN nuovo e codice via email.
+  function pinDimenticato() {
+    const password = account.ha_password ? ui.campo({ tipo: "password", etichetta: "Password dell'account", autocomplete: "current-password" }) : null;
+    const pin = ui.campo({ tipo: "password", etichetta: "PIN nuovo", segnaposto: "4-8 cifre", max: 8, autocomplete: "new-password" });
+    pin.input.inputMode = "numeric";
+    const codice = campoCodice();
+    modulo("Scegli un PIN nuovo", {
+      nota: "Le chat bloccate restano bloccate: si aprono col PIN nuovo.",
+      campi: [password, pin, codice].filter(Boolean),
+      testo: "Salva il PIN",
+      invia: async (chiudi) => {
+        const r = await chiama("/api/pin/dimenticato", { json: { password: password ? password.input.value : "", pin: pin.input.value, ...codice.dati() } });
+        if (codice.chiesto(r)) return null;
+        if (!r.ok) return r.errore;
+        chiudi();
+        statoPin.impostato = true;
+        avviso("PIN cambiato.");
+        return null;
+      },
+    });
+  }
+
+  function segnalaProblema(iniziale = "") {
     let tipo = "problema";
     const tipi = ui.segmenti([["problema", "Qualcosa non va"], ["idea", "Un'idea"], ["altro", "Altro"]], tipo, (v) => { tipo = v; }, "Tipo di segnalazione");
     const testo = ui.campo({ righe: 5, max: 2000, segnaposto: "Racconta cosa è successo o cosa vorresti. Più dettagli ci dai, prima lo sistemiamo." });
+    testo.input.value = typeof iniziale === "string" ? iniziale : "";
     modulo("Scrivici", {
       nota: "Non scrivere password o dati sensibili.",
       campi: [tipi, testo],
@@ -2031,17 +2415,22 @@
 
   function sezioneAssistenza(el, viva) {
     const contatto = h("div", {}, ui.caricamento());
+    const chat = h("div", { class: "assist-posto" }, ui.caricamento());
     el.append(
-      ui.gruppo("Domande frequenti", DOMANDE.map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))),
+      chat,
       ui.gruppo("Serve altro?", [contatto,
-        ui.tocca("Segnala un problema o un'idea", "Arriva direttamente a chi sviluppa Jack.", segnalaProblema),
+        ui.tocca("Segnala un problema o un'idea", "Arriva direttamente a chi sviluppa Jack.", () => segnalaProblema()),
         ui.tocca("Le ultime novità", "Rivedi il giro delle cose nuove.", () => { chiudi(); setTimeout(() => window.rivediNovita?.(), 250); })]),
       ui.gruppo("Documenti", [
         ui.tocca("Informativa privacy", "Quali dati usa Jack, a chi li manda e i tuoi diritti.", () => window.open("/privacy", "_blank", "noopener")),
-        ui.tocca("Termini di servizio", "Le regole per usare Jack.", () => window.open("/termini", "_blank", "noopener"))]),
+        ui.tocca("Termini di servizio", "Le regole per usare Jack.", () => window.open("/termini", "_blank", "noopener")),
+        ui.tocca("Condizioni di vendita", "Prezzi, rinnovo, disdetta e recesso entro 14 giorni.", () => window.open("/vendita", "_blank", "noopener"))]),
       h("p", { class: "imp-versione" }, "Jack · versione beta"));
+    // L'assistente compare subito coi dati gia' letti; se non ci sono ancora, appena arrivano.
+    if (account.username) chat.replaceWith(assistente(account));
     caricaAccount().then((a) => {
       if (!viva()) return;
+      if (chat.isConnected) chat.replaceWith(assistente(a || {}));
       const email = a && a.supporto_email;
       if (!email) return contatto.remove();
       contatto.replaceChildren(ui.riga("Email dell'assistenza", "Ti rispondiamo per email, di solito entro un giorno.",

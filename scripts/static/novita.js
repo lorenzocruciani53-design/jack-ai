@@ -16,6 +16,14 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "assistenza-che-risponde", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
+      titolo: "L'assistenza ti risponde subito", testo: "In Assistenza c'è una piccola chat con le risposte pronte: scrivi «ho dimenticato la password», «disdire», «rimborso» o «eliminare l'account» e trovi il bottone per farlo da lì." },
+    { id: "codice-via-email", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.email,
+      titolo: "Un codice per le cose importanti", testo: "Per cambiare password o email, scegliere un PIN nuovo o eliminare l'account ti mandiamo un codice per email. E se qualcuno entra da un dispositivo nuovo, te lo diciamo subito." },
+    { id: "recesso-14-giorni", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.attivi && !statoAccount.amministratore,
+      titolo: "Ripensarci entro 14 giorni", testo: "Dopo un acquisto qui compare «Recedi dal contratto qui»: entro 14 giorni chiudi e ti rimborsiamo quello che non hai usato. Prima di pagare ti chiediamo una conferma." },
     { id: "chat-lunghe-riassunto", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Le chat lunghe non perdono il filo", testo: "Quando una chat diventa molto lunga, Jack ne ricorda l'inizio con un riassunto: le tue richieste restano parola per parola, le sue risposte in breve. Se gli manca un dettaglio, te lo chiede invece di inventarlo." },
     { id: "abbonarsi-durante-la-prova", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,

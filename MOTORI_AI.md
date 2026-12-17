@@ -137,6 +137,38 @@ Tutto in Impostazioni › Piano, come in Claude. Jack non vede mai la carta: si 
   subito, carte tolte); se Stripe non risponde, l'account non si elimina.
 - **Costo in più:** Stripe Billing prende lo 0,7% degli abbonamenti, oltre alla commissione della carta.
 
+### Legge: chi vende, consenso e recesso (dal 17/12/2026)
+
+- **Chi vende:** nome, indirizzo, partita IVA ed email di chi vende (variabili `TITOLARE_NOME`,
+  `TITOLARE_INDIRIZZO`, `TITOLARE_PIVA`, `SUPPORTO_EMAIL`; facoltative `TITOLARE_PEC`, `TITOLARE_REA`) compaiono
+  nelle Condizioni di vendita (`/vendita`), nella privacy e nei termini. **Con la chiave vera di Stripe
+  (`sk_live_`) e senza questi dati i pagamenti restano spenti**; con la chiave di prova si prova lo stesso.
+- **Consenso:** prima di ogni acquisto (abbonamento nuovo, crediti, ricarica automatica accesa) una casella con cui
+  si chiede di iniziare subito (Codice del consumo, art. 59): senza, il server rifiuta. Si salva quando e cosa.
+- **Email di conferma:** attivazione dell'abbonamento, cambio di piano, disdetta, crediti comprati, ricariche, con
+  il riepilogo e il link alle Condizioni (le ricevute dei soldi le manda Stripe: vanno accese nella dashboard).
+- **Recesso (art. 54-bis, dal 19/06/2026):** per 14 giorni da ogni acquisto, in Impostazioni › Piano, «Recedi dal
+  contratto qui» → nome, contratto, email → «Conferma recesso». Abbonamento: chiuso subito, rimborsata la parte di
+  mese non avuta (in prova: niente da rimborsare). Crediti: tolti e rimborsati quelli non usati. Ricevuta per email
+  con data e ora, copia all'assistenza (con la nota se un rimborso va finito a mano). I rinnovi non fanno ripartire
+  i 14 giorni.
+
+### Codici via email e avvisi di sicurezza (dal 17/12/2026)
+
+Codice in `app/conferme.py`. Con un'email confermata e il servizio email acceso, per cambiare password o email,
+scegliere un PIN nuovo o eliminare l'account serve un codice di 6 cifre (vale 10 minuti, 5 tentativi, uno nuovo
+ogni minuto; si salva solo la sua impronta). Cambiando la password escono gli altri dispositivi. Email di avviso:
+accesso da un dispositivo nuovo (non al primo accesso), password cambiata, email cambiata (alla vecchia), due
+passaggi accesi o spenti, account eliminato. Niente SMS: costano a messaggio.
+
+### Assistenza: l'assistente con risposte pronte (dal 17/12/2026)
+
+In Impostazioni › Assistenza, al posto delle domande frequenti, una piccola chat **senza AI** (non costa niente,
+risponde subito, va anche coi crediti finiti): capisce le parole chiave e risponde con i bottoni per fare le cose
+(link per la password, PIN dimenticato, cambiare email, disdire, recedere, carta e fatture, scaricare i dati, uscire
+dagli altri dispositivi, eliminare l'account, scrivere a una persona). Se non capisce, propone di mandare la domanda
+a chi sviluppa Jack.
+
 ### Chat lunghe: il riassunto (dal 17/12/2026)
 
 Nelle chat lunghe Jack non rilegge tutto a ogni risposta (costerebbe sempre di più e i modelli dimenticano

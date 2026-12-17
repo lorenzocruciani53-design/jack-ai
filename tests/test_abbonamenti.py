@@ -151,6 +151,19 @@ class FintoStripe:
                                    metadata={k[9:-1]: v for k, v in d.items() if k.startswith("metadata[")})
         if parti[0] == "payment_intents" and parti[-1] == "cancel":
             return 200, {"id": parti[1], "status": "canceled"}
+        if p == "/invoices" and m == "GET":
+            return 200, {"data": [o for o in self.ogg.values() if o["id"].startswith("in_") and o.get("subscription") == d.get("subscription")
+                                  and o.get("status") == d.get("status")]}
+        if p == "/invoice_payments" and m == "GET":
+            return 200, {"data": [o for o in self.ogg.values() if o["id"].startswith("inpay_") and o.get("invoice") == d.get("invoice")
+                                  and o.get("status") == d.get("status")]}
+        if p == "/refunds" and m == "POST":
+            pi = self.ogg.get(d["payment_intent"])
+            gia = sum(r["amount"] for r in self.ogg.values() if r["id"].startswith("re_") and r["payment_intent"] == d["payment_intent"])
+            if not pi or gia + int(d["amount"]) > pi["amount"]:
+                return 400, {"error": {"message": "troppo da rimborsare"}}
+            return 200, self.nuovo("re", object="refund", payment_intent=d["payment_intent"], amount=int(d["amount"]), metadata={
+                k[9:-1]: v for k, v in d.items() if k.startswith("metadata[")})
         if p == "/billing_portal/sessions":
             if self.portale_spento:
                 return 400, {"error": {"message": "No configuration provided"}}
@@ -166,7 +179,9 @@ class FintoStripe:
         s.update(status="complete")
         pm = self.carta()
         if s["mode"] == "payment":
-            s.update(payment_status="paid", amount_total=int(s["dati"]["line_items[0][price_data][unit_amount]"]), currency="eur")
+            importo = int(s["dati"]["line_items[0][price_data][unit_amount]"])
+            pi = self.nuovo("pi", object="payment_intent", status="succeeded", amount=importo, currency="eur")
+            s.update(payment_status="paid", amount_total=importo, currency="eur", payment_intent=pi["id"])
         elif s["mode"] == "subscription":
             prezzo = self.ogg[s["dati"]["line_items[0][price]"]]
             prova = int(s["dati"].get("subscription_data[trial_end]") or 0)
@@ -178,6 +193,12 @@ class FintoStripe:
                              metadata={"username": s["dati"]["subscription_data[metadata][username]"]},
                              items={"data": [{"id": f"si_{self.n}", "price": prezzo, "current_period_start": int(time.time()), "current_period_end": fine}]})
             s.update(subscription=sub["id"], payment_status="paid")
+            if not prova:  # pagato adesso: la fattura e il suo pagamento (come nella versione «basil»)
+                pi = self.nuovo("pi", object="payment_intent", status="succeeded", amount=prezzo["unit_amount"], currency="eur")
+                fattura = self.nuovo("in", object="invoice", subscription=sub["id"], status="paid", amount_paid=prezzo["unit_amount"],
+                                     created=int(time.time()))
+                self.nuovo("inpay", object="invoice_payment", invoice=fattura["id"], status="paid", amount_paid=prezzo["unit_amount"],
+                           payment={"type": "payment_intent", "payment_intent": pi["id"]})
         else:
             si = self.nuovo("seti", object="setup_intent", status="succeeded", payment_method=pm)
             s.update(setup_intent=si["id"], payment_status="no_payment_required")
@@ -257,7 +278,7 @@ chk("rinnovo da controllare: periodo finito e non controllato da un'ora",
 
 # ================================================================ crediti extra a cifra libera
 ca = entra("anna")
-r = ca.post("/api/pagamenti/crediti", json={"euro": 15})
+r = ca.post("/api/pagamenti/crediti", json={"euro": 15, "consenso": True})
 chk("cifra libera 15 €: pagina di Stripe", r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/"), r.text)
 inviati = S.ultima("POST", "/checkout/sessions")
 chk("a Stripe: 1500 centesimi, 6750 crediti, cliente di anna, ritorno con la sessione",
@@ -265,23 +286,28 @@ chk("a Stripe: 1500 centesimi, 6750 crediti, cliente di anna, ritorno con la ses
     and inviati["metadata[username]"] == "anna" and inviati["customer"].startswith("cus_") and inviati["mode"] == "payment"
     and inviati["success_url"] == "https://jack.prova/chat?crediti=ok&sessione={CHECKOUT_SESSION_ID}", inviati)
 cliente_anna = inviati["customer"]
+chk("a Stripe anche quando ha dato il consenso", bool(inviati.get("metadata[consenso]")), inviati)
+chk("il consenso resta salvato, con la versione delle condizioni",
+    (preferenze.interni("anna").get("_consensi") or [{}])[-1].get("condizioni") == pagamenti.VERSIONE_CONDIZIONI)
+r = ca.post("/api/pagamenti/crediti", json={"euro": 15})
+chk("senza la casella spuntata: niente pagina di pagamento", r.status_code == 400 and "spunta la casella" in r.json()["error"], r.text)
 chk("cliente Stripe creato con email e nome utente", S.ogg[cliente_anna]["email"] == "anna@prova.it" and S.ogg[cliente_anna]["metadata"]["username"] == "anna")
-ca.post("/api/pagamenti/crediti", json={"pacchetto": 0})
+ca.post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True})
 chk("il secondo acquisto usa lo stesso cliente", S.conta("POST", "/customers") == 1 and S.ultima("POST", "/checkout/sessions")["customer"] == cliente_anna)
 for sbagliato in ({"euro": 4}, {"euro": 201}, {"euro": 15.5}, {"euro": "15"}, {"euro": True}, {"pacchetto": 3}, {}):
-    r = ca.post("/api/pagamenti/crediti", json=sbagliato)
+    r = ca.post("/api/pagamenti/crediti", json={**sbagliato, "consenso": True})
     chk(f"rifiutato {sbagliato}", r.status_code == 400, r.text)
 id_cs = [o for o in S.ogg if o.startswith("cs_")][0]
 S.paga(id_cs)
 r = ca.post("/api/pagamenti/conferma", json={"sessione": id_cs})
 chk("ritorno: 6750 crediti extra", r.json() == {"tipo": "crediti", "pagato": True, "crediti": 6750, "extra": 6750}, r.text)
 chk("una volta sola", ca.post("/api/pagamenti/conferma", json={"sessione": id_cs}).json()["extra"] == 6750)
-r = entra("bruno").post("/api/pagamenti/crediti", json={"euro": 15})
+r = entra("bruno").post("/api/pagamenti/crediti", json={"euro": 15, "consenso": True})
 chk("Gratis: niente crediti extra", r.status_code == 400 and "Plus" in r.json()["error"], r.text)
 
 # ================================================================ abbonamento
 cc = entra("carla")
-r = cc.post("/api/pagamenti/piano", json={"piano": "pro"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True})
 chk("Abbonati a Pro: pagina di Stripe", r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/"), r.text)
 inviati = S.ultima("POST", "/checkout/sessions")
 prezzo_pro = S.ogg[inviati["line_items[0][price]"]]
@@ -290,8 +316,10 @@ chk("abbonamento: prezzo mensile di Pro creato da solo (100 €, euro, IVA inclu
     and prezzo_pro["lookup_key"] == "jack_pro_mese_10000" and prezzo_pro["metadata"] == {"piano": "pro"}
     and inviati["subscription_data[metadata][username]"] == "carla"
     and inviati["success_url"] == "https://jack.prova/chat?abbonamento=ok&sessione={CHECKOUT_SESSION_ID}", inviati)
+r = cc.post("/api/pagamenti/piano", json={"piano": "pro"})
+chk("abbonamento nuovo senza la casella: rifiutato", r.status_code == 400 and "spunta la casella" in r.json()["error"], r.text)
 pagamenti._PREZZI.clear()  # come un server appena riavviato: il prezzo si ritrova, non se ne crea un altro
-cc.post("/api/pagamenti/piano", json={"piano": "pro"})
+cc.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True})
 chk("il prezzo non si crea due volte", S.conta("POST", "/prices") == 1)
 cs_carla = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
 chk("piano prima di tornare: ancora Gratis", piani.piano_di("carla") == "gratis")
@@ -323,32 +351,32 @@ chk("l'avviso della chiusura del vecchio non tocca quello buono", piani.piano_di
 
 # Sale ma la banca vuole una conferma: si va sulla fattura di Stripe, il piano non cambia finche' non paga.
 S.conferma_banca = True
-r = cc.post("/api/pagamenti/piano", json={"piano": "max"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "max", "consenso": True})
 chk("conferma della banca: Jack manda alla pagina della fattura, il piano resta Pro finche' non paga",
     r.json().get("url") == "https://invoice.stripe.com/i/conferma" and "conferma" in r.json()["testo"] and piani.piano_di("carla") == "pro"
     and S.ogg[sub2]["items"]["data"][0]["price"]["metadata"]["piano"] == "pro", r.text)
 # Sale: paga subito la differenza.
-r = cc.post("/api/pagamenti/piano", json={"piano": "max"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "max", "consenso": True})
 mandato = S.ultima("POST", f"/subscriptions/{sub2}")
 chk("Pro -> Max: subito, con conguaglio pagato adesso", r.status_code == 200 and r.json().get("fatto") and "differenza" in r.json()["testo"]
     and mandato["proration_behavior"] == "always_invoice" and mandato["payment_behavior"] == "pending_if_incomplete"
     and piani.piano_di("carla") == "max", (r.text, mandato))
 # Scende: tiene Max fino alla fine del mese.
-r = cc.post("/api/pagamenti/piano", json={"piano": "plus"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
 mandato = S.ultima("POST", f"/subscriptions/{sub2}")
 ab = cc.get("/api/whoami").json()["pagamenti"]["abbonamento"]
 chk("Max -> Plus: nessun conguaglio, Max resta fino alla fine del mese",
     r.json().get("fatto") and "resti su Max" in r.json()["testo"] and mandato["proration_behavior"] == "none"
     and piani.piano_di("carla") == "max" and ab["piano"] == "plus" and ab["piano_ora"] == "max" and ab["cambio_il"], (r.text, ab))
-r = cc.post("/api/pagamenti/piano", json={"piano": "pro"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True})
 chk("Plus (con Max pagato) -> Pro: e' ancora scendere rispetto a Max",
     S.ogg[sub2]["items"]["data"][0]["price"]["metadata"]["piano"] == "pro" and piani.piano_di("carla") == "max"
     and S.ogg[sub2]["ultimo_conguaglio"] == "none", r.text)
-r = cc.post("/api/pagamenti/piano", json={"piano": "max"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "max", "consenso": True})
 chk("e tornare a Max annulla il cambio, senza pagare di nuovo",
     r.json().get("fatto") and S.ogg[sub2]["ultimo_conguaglio"] == "none" and "piano_fino" not in preferenze.interni("carla")["_abbonamento"]
     and piani.piano_di("carla") == "max", r.text)
-r = cc.post("/api/pagamenti/piano", json={"piano": "max"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "max", "consenso": True})
 chk("scegliere il piano che hai gia': rifiutato", r.status_code == 400 and "già" in r.json()["error"], r.text)
 
 # Disdetta e riattivazione.
@@ -361,7 +389,7 @@ r = cc.post("/api/pagamenti/disdici", json={"riattiva": True})
 chk("Riattiva: si rinnova di nuovo", r.json().get("fatto") and S.ogg[sub2]["cancel_at_period_end"] is False and S.ogg[sub2]["cancel_at"] is None
     and not cc.get("/api/whoami").json()["pagamenti"]["abbonamento"]["disdetto"], r.text)
 cc.post("/api/pagamenti/disdici", json={})
-r = cc.post("/api/pagamenti/piano", json={"piano": "pro"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True})
 chk("scegliere un piano da disdetto lo riattiva", S.ogg[sub2]["cancel_at_period_end"] is False and r.json().get("fatto"), r.text)
 
 # Rinnovo non pagato, poi pagato (fattura nella forma nuova di Stripe).
@@ -373,7 +401,7 @@ avviso_stripe(cc, "invoice.payment_failed", fattura)
 chk("rinnovo rifiutato: avviso in chat una volta sola, piano ancora valido per una settimana",
     sum("non è stato pagato" in t for t in da_dire("carla")) == 1 and piani.piano_di("carla") == "max"
     and cc.get("/api/whoami").json()["pagamenti"]["abbonamento"]["insoluto"] is True, da_dire("carla"))
-r = cc.post("/api/pagamenti/piano", json={"piano": "plus"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
 chk("con il rinnovo non pagato non si cambia piano", r.status_code == 400 and "carta" in r.json()["error"], r.text)
 S.ogg[sub2]["status"] = "active"
 avviso_stripe(cc, "invoice.paid", {"id": "in_rinnovo2", "object": "invoice", "subscription": sub2})
@@ -405,15 +433,15 @@ chk("carta cambiata nel portale: Jack la mostra", cc.get("/api/whoami").json()["
 S.ogg[sub2]["status"] = "canceled"
 avviso_stripe(cc, "customer.subscription.deleted", {"id": sub2, "object": "subscription", "metadata": {"username": "carla"}})
 chk("abbonamento chiuso: torna Gratis", piani.piano_di("carla") == "gratis" and cc.get("/api/whoami").json()["pagamenti"]["abbonamento"] is None)
-r = cc.post("/api/pagamenti/piano", json={"piano": "plus"})
+r = cc.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
 chk("e si puo' riabbonare da capo", r.json().get("url", "").startswith("https://checkout.stripe.com/") and S.ultima("POST", "/checkout/sessions")["mode"] == "subscription", r.text)
 
-r = entra("capo").post("/api/pagamenti/piano", json={"piano": "max"})
+r = entra("capo").post("/api/pagamenti/piano", json={"piano": "max", "consenso": True})
 chk("amministratore: non paga", r.status_code == 400 and "senza pagare" in r.json()["error"], r.text)
-chk("piano inventato: rifiutato", cc.post("/api/pagamenti/piano", json={"piano": "oro"}).status_code == 400)
+chk("piano inventato: rifiutato", cc.post("/api/pagamenti/piano", json={"piano": "oro", "consenso": True}).status_code == 400)
 
 # ================================================================ ricarica automatica
-scelte = {"attiva": True, "euro": 10, "soglia": 500, "tetto": 30}
+scelte = {"attiva": True, "euro": 10, "soglia": 500, "tetto": 30, "consenso": True}
 for sbagliato in ({**scelte, "euro": 3}, {**scelte, "soglia": 50}, {**scelte, "tetto": 5}, {**scelte, "tetto": 5000}, {**scelte, "attiva": "si"}, {**scelte, "euro": 10.5}):
     r = ca.post("/api/pagamenti/ricarica", json=sbagliato)
     chk(f"ricarica rifiutata {sbagliato}", r.status_code == 400, r.text)
@@ -546,7 +574,7 @@ chk("spegnere: ricarica spenta", r.json()["ricarica"]["attiva"] is False)
 
 # ================================================================ account eliminato
 cd = entra("dario")
-cd.post("/api/pagamenti/piano", json={"piano": "plus"})
+cd.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
 cs_dario = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
 cd.post("/api/pagamenti/conferma", json={"sessione": cs_dario["id"]})
 chk("dario abbonato a Plus", piani.piano_di("dario") == "plus")
@@ -577,9 +605,9 @@ cf = entra("fede")
 w = cf.get("/api/whoami").json()["pagamenti"]
 fine_prova = piani._data(piani.prova("fede")["fino"])
 chk("pagina Piano: abbonandosi a Plus adesso si paga dalla fine della prova", w["plus_paghi_dal"] == pagamenti._giorno(fine_prova.isoformat()), w)
-cf.post("/api/pagamenti/piano", json={"piano": "pro"})
+cf.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True})
 chk("Pro durante la prova: si paga da subito (la prova e' di Plus)", "subscription_data[trial_end]" not in S.ultima("POST", "/checkout/sessions"))
-cf.post("/api/pagamenti/piano", json={"piano": "plus"})
+cf.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
 inviati = S.ultima("POST", "/checkout/sessions")
 chk("Plus durante la prova: a Stripe la fine della prova, i giorni non si perdono",
     inviati.get("subscription_data[trial_end]") == str(int(fine_prova.timestamp())), inviati)
@@ -594,7 +622,7 @@ r = cf.post("/api/pagamenti/disdici", json={})
 chk("disdire in prova: non si paga niente", "Non paghi niente" in r.json()["testo"], r.text)
 r = cf.post("/api/pagamenti/disdici", json={"riattiva": True})
 chk("riattivare in prova: dice quando arriva il primo addebito", "il primo addebito è il" in r.json()["testo"], r.text)
-r = cf.post("/api/pagamenti/piano", json={"piano": "pro"})
+r = cf.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True})
 cambio = S.ultima("POST", f"/subscriptions/{cs_fede['subscription']}")
 chk("da Plus in prova a Pro: la prova finisce, si paga Pro intero da oggi",
     cambio.get("trial_end") == "now" and cambio["proration_behavior"] == "always_invoice" and piani.piano_di("fede") == "pro"
@@ -603,20 +631,91 @@ chk("e non e' piu' in prova", not cf.get("/api/whoami").json()["pagamenti"]["abb
 users.registra("gino", "gino@prova.it", "segreta123", confermata=True)
 preferenze.aggiorna_interni("gino", lambda d: d.__setitem__("_prova", {"piano": "plus", "fino": (datetime.now(timezone.utc) + timedelta(hours=30)).isoformat()}))
 cg = entra("gino")
-cg.post("/api/pagamenti/piano", json={"piano": "plus"})
+cg.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
 chk("prova che finisce entro 2 giorni: Stripe non la accetta, si paga da subito",
     "subscription_data[trial_end]" not in S.ultima("POST", "/checkout/sessions") and cg.get("/api/whoami").json()["pagamenti"]["plus_paghi_dal"] == "")
 
 # ================================================================ piano regalato
 os.environ["PIANI_ASSEGNATI"] = "elio:pro"
 ce = entra("elio")
-r = ce.post("/api/pagamenti/piano", json={"piano": "plus"})
+r = ce.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
 chk("piano regalato Pro: abbonarsi a Plus sarebbe pagare per niente", r.status_code == 400 and "senza pagare" in r.json()["error"], r.text)
-r = ce.post("/api/pagamenti/piano", json={"piano": "max"})
+r = ce.post("/api/pagamenti/piano", json={"piano": "max", "consenso": True})
 cs_elio = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
 ce.post("/api/pagamenti/conferma", json={"sessione": cs_elio["id"]})
 chk("...ma se paga Max, ha Max (il regalo non toglie quello che paga)", piani.piano_di("elio") == "max")
 os.environ["PIANI_ASSEGNATI"] = ""
+
+# ================================================================ legge: chi vende, recesso entro 14 giorni
+for k in ("TITOLARE_NOME", "TITOLARE_INDIRIZZO", "TITOLARE_PIVA", "SUPPORTO_EMAIL"):
+    os.environ[k] = ""
+chk("chiave di prova senza i dati del venditore: si puo' provare", pagamenti.attivi())
+os.environ["STRIPE_SECRET_KEY"] = "sk_live_finta"
+chk("soldi veri senza dire chi vende: pagamenti spenti", not pagamenti.attivi() and pagamenti.manca_venditore())
+os.environ.update(TITOLARE_NOME="Mario Rossi", TITOLARE_INDIRIZZO="Via Roma 1, Roma", TITOLARE_PIVA="01234567890",
+                  SUPPORTO_EMAIL="aiuto@jack.prova")
+chk("con nome, indirizzo, partita IVA ed email: accesi", pagamenti.attivi() and not pagamenti.manca_venditore())
+os.environ["STRIPE_SECRET_KEY"] = "sk_test_finta"
+
+users.registra("ivo", "ivo@prova.it", "segreta123", confermata=True)
+preferenze.aggiorna_interni("ivo", lambda d: d.__setitem__("_prova", dict(finita)))
+ci = entra("ivo")
+chk("niente contratti: niente recesso", ci.get("/api/whoami").json()["pagamenti"]["recesso"] == [])
+ci.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
+cs_ivo = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
+ci.post("/api/pagamenti/conferma", json={"sessione": cs_ivo["id"]})
+sub_ivo = cs_ivo["subscription"]
+rec = ci.get("/api/whoami").json()["pagamenti"]["recesso"]
+chk("abbonamento nuovo: «Recedi dal contratto qui» per 14 giorni", len(rec) == 1 and rec[0]["id"] == "abbonamento"
+    and "Plus" in rec[0]["testo"], rec)
+r = ci.post("/api/pagamenti/recesso", json={"contratto": "abbonamento", "nome": "", "email": "ivo@prova.it"})
+chk("recesso senza nome: chiesto", r.status_code == 400 and "nome" in r.json()["error"], r.text)
+r = ci.post("/api/pagamenti/recesso", json={"contratto": "abbonamento", "nome": "Ivo Bianchi", "email": "non-email"})
+chk("recesso senza email valida: chiesta", r.status_code == 400 and "email" in r.json()["error"], r.text)
+# Sono passati 3 giorni su 30: tiene 3/30 di 20 € (2 €), rimborsa 18 €
+voce = S.ogg[sub_ivo]["items"]["data"][0]
+voce["current_period_start"] -= 3 * 86400
+voce["current_period_end"] -= 3 * 86400
+r = ci.post("/api/pagamenti/recesso", json={"contratto": "abbonamento", "nome": "Ivo Bianchi", "email": "ivo@prova.it"})
+rimborsi = [o for o in S.ogg.values() if o["id"].startswith("re_")]
+chk("recesso: abbonamento chiuso subito", S.ogg[sub_ivo]["status"] == "canceled" and piani.piano_di("ivo") == "gratis", r.text)
+chk("recesso: rimborsata la parte non usata (18 € su 20)", len(rimborsi) == 1 and rimborsi[0]["amount"] == 1800
+    and rimborsi[0]["metadata"]["motivo"] == "recesso", rimborsi)
+chk("recesso: il testo lo dice", r.status_code == 200 and "18 €" in r.json()["testo"] and "2 €" in r.json()["testo"], r.text)
+registro = preferenze.interni("ivo").get("_recessi") or []
+chk("recesso: dichiarazione salvata con data e ora", len(registro) == 1 and "Ivo Bianchi" in registro[0]["dichiarazione"]
+    and registro[0]["quando"], registro)
+r = ci.post("/api/pagamenti/recesso", json={"contratto": "abbonamento", "nome": "Ivo Bianchi", "email": "ivo@prova.it"})
+chk("recesso due volte: no", r.status_code == 400 and len([o for o in S.ogg if o.startswith("re_")]) == 1, r.text)
+# In prova non si e' pagato niente: si chiude e basta
+users.registra("lia", "lia@prova.it", "segreta123", confermata=True)
+cl = entra("lia")
+cl.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
+cs_lia = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
+cl.post("/api/pagamenti/conferma", json={"sessione": cs_lia["id"]})
+n_rimborsi = len([o for o in S.ogg if o.startswith("re_")])
+r = cl.post("/api/pagamenti/recesso", json={"contratto": "abbonamento", "nome": "Lia Verdi", "email": "lia@prova.it"})
+chk("recesso durante la prova: chiuso, niente da rimborsare", r.status_code == 200 and "non avevi pagato niente" in r.json()["testo"]
+    and len([o for o in S.ogg if o.startswith("re_")]) == n_rimborsi and S.ogg[cs_lia["subscription"]]["status"] == "canceled", r.text)
+# Crediti: 10 € = 4500 crediti, usati 900 -> si rendono 3600 crediti e 8 €
+ci2 = cf  # fede, su Pro
+pagamenti_prima = len([o for o in S.ogg if o.startswith("re_")])
+metti("fede", extra=0)
+ci2.post("/api/pagamenti/crediti", json={"euro": 10, "consenso": True})
+cs_cr = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
+ci2.post("/api/pagamenti/conferma", json={"sessione": cs_cr["id"]})
+rec = ci2.get("/api/whoami").json()["pagamenti"]["recesso"]
+acquisto = next((x for x in rec if x["id"] == cs_cr["id"]), None)
+chk("acquisto di crediti: recedibile per 14 giorni", acquisto is not None and "4.500 crediti extra" in acquisto["testo"], rec)
+metti("fede", extra=3600)
+r = ci2.post("/api/pagamenti/recesso", json={"contratto": cs_cr["id"], "nome": "Fede Neri", "email": "fede@prova.it"})
+rimb = [o for o in S.ogg.values() if o["id"].startswith("re_")][pagamenti_prima:]
+chk("recesso crediti: rimborsati solo quelli non usati (8 €)", r.status_code == 200 and len(rimb) == 1 and rimb[0]["amount"] == 800, (r.text, rimb))
+chk("recesso crediti: i crediti resi si tolgono", crediti._stato(preferenze.interni("fede"), "gratis")["extra"] == 0)
+ADESSO_VERO = time.time
+pagamenti.time.time = lambda: ADESSO_VERO() + 15 * 86400
+chk("dopo 14 giorni il recesso non c'e' piu'", pagamenti.contratti_recedibili(preferenze.interni("anna")) == [])
+pagamenti.time.time = ADESSO_VERO
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

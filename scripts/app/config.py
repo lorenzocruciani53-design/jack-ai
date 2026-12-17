@@ -8,38 +8,13 @@ load_dotenv()
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "")
 
-ADMIN1_USERNAME = os.environ.get("ADMIN1_USERNAME", "")
-ADMIN1_PASSWORD_HASH = os.environ.get("ADMIN1_PASSWORD_HASH", "")
-ADMIN2_USERNAME = os.environ.get("ADMIN2_USERNAME", "")
-ADMIN2_PASSWORD_HASH = os.environ.get("ADMIN2_PASSWORD_HASH", "")
-
-
-def _hash_da_password(password: str) -> str:
-    import bcrypt
-
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-
-# Comodo per pubblicare Jack senza poter generare un hash (per esempio dal telefono):
-# ADMINn_PASSWORD e' una password PROVVISORIA in chiaro, che Jack trasforma in hash da solo.
-# Al primo accesso viene comunque chiesto di sceglierne una nuova. Se c'e' gia' l'hash vince quello.
-if not ADMIN1_PASSWORD_HASH and os.environ.get("ADMIN1_PASSWORD"):
-    ADMIN1_PASSWORD_HASH = _hash_da_password(os.environ["ADMIN1_PASSWORD"])
-if not ADMIN2_PASSWORD_HASH and os.environ.get("ADMIN2_PASSWORD"):
-    ADMIN2_PASSWORD_HASH = _hash_da_password(os.environ["ADMIN2_PASSWORD"])
-
-
-def e_proprietario(username: str) -> bool:
-    """Vero solo per il primo account sviluppatore (ADMIN1, il proprietario del progetto).
-    Usato per limitare le capacita' piu' delicate (es. Jack che modifica il proprio
-    codice) al solo proprietario: un secondo account sviluppatore (ADMIN2) resta
-    sviluppatore a tutti gli effetti ma NON puo' attivarle, nemmeno sapendo come fare."""
-    return bool(ADMIN1_USERNAME) and username == ADMIN1_USERNAME
-
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+# Facoltativa e A PAGAMENTO: il «cervello forte» (Claude) per domande difficili, lavori in sottofondo e
+# lavori lunghi (vedi provider_claude.py). Senza, Jack usa solo i modelli gratuiti. Tetto: CLAUDE_TETTO_MESE.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Altri servizi AI gratuiti (senza carta di credito), usati come riserva quando OpenRouter
-# esaurisce il limite giornaliero gratuito, e per il "consiglio di modelli" (vedi ai_router.py).
+# esaurisce il limite giornaliero gratuito, e per il secondo parere (vedi ai_router.py).
 # Tutti e 3 opzionali: quelli non impostati vengono semplicemente saltati.
 NVIDIA_NIM_API_KEY = os.environ.get("NVIDIA_NIM_API_KEY", "")  # build.nvidia.com, gratis
 GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")  # aistudio.google.com, gratis
@@ -49,15 +24,33 @@ CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 SITE_URL = os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "https://jack-ai.local"
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
+# Email a cui scrivono gli utenti dalla sezione Assistenza (vuota = la sezione lo dice).
+SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")
+# Chi gestisce Jack: nome e cognome mostrati in informativa privacy e termini (/privacy, /termini).
+TITOLARE_NOME = os.environ.get("TITOLARE_NOME", "")
+# Chi vende gli abbonamenti (Codice del consumo art. 49 e D.Lgs. 70/2003 art. 7): indirizzo, partita IVA e,
+# se ci sono, PEC e numero REA. Mostrati in /vendita. Senza indirizzo e partita IVA i pagamenti veri (chiave
+# sk_live_) restano spenti: vendere senza dire chi vende non e' permesso.
+TITOLARE_INDIRIZZO = os.environ.get("TITOLARE_INDIRIZZO", "")
+TITOLARE_PIVA = os.environ.get("TITOLARE_PIVA", "")
+TITOLARE_PEC = os.environ.get("TITOLARE_PEC", "")
+TITOLARE_REA = os.environ.get("TITOLARE_REA", "")
+
+# Accesso con Google (console.cloud.google.com -> Credenziali -> ID client OAuth, "Applicazione web").
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+# Accesso con Apple (developer.apple.com, serve l'Apple Developer Program): Services ID,
+# Team ID, Key ID e il testo della chiave .p8 (gli a capo si possono scrivere come \n).
+APPLE_CLIENT_ID = os.environ.get("APPLE_CLIENT_ID", "")
+APPLE_TEAM_ID = os.environ.get("APPLE_TEAM_ID", "")
+APPLE_KEY_ID = os.environ.get("APPLE_KEY_ID", "")
+APPLE_PRIVATE_KEY = os.environ.get("APPLE_PRIVATE_KEY", "").replace("\\n", "\n")
+
 # Uso sul proprio PC senza Supabase: salva account, chat e memoria in file locali
 # (cartella dati_locali/) invece di perderli a ogni chiusura. Lo imposta lo script
 # scripts/configura.py. Ignorato se Supabase è configurato.
 DATI_LOCALI = os.environ.get("DATI_LOCALI", "").strip().lower() in ("1", "true", "si", "sì", "yes")
 DATI_LOCALI_DIR = os.environ.get("DATI_LOCALI_DIR", "dati_locali")
-# Jack online (quello del telefono): l'app sul PC ci collega il computer da sola quando entri.
-# Quando il server sara' il mini PC di casa basta cambiare questo indirizzo.
-SERVER_ONLINE = (os.environ.get("JACK_SERVER_ONLINE") or "https://jack-ai-koka.onrender.com").rstrip("/")
-
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 

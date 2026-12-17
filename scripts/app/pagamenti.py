@@ -25,6 +25,13 @@ Da impostare sul server: STRIPE_SECRET_KEY (sk_test_... per provare, sk_live_...
 STRIPE_WEBHOOK_SECRET (whsec_...). Nella dashboard di Stripe: il webhook verso /api/pagamenti/stripe con gli
 eventi in EVENTI, e il portale clienti (Impostazioni › Billing › Customer portal) salvato almeno una volta.
 Senza STRIPE_SECRET_KEY i pagamenti restano «In arrivo».
+
+5. LEGGE (Codice del consumo): chi vende si fa riconoscere (TITOLARE_NOME, TITOLARE_INDIRIZZO, TITOLARE_PIVA,
+   SUPPORTO_EMAIL: senza, con una chiave sk_live_ i pagamenti restano spenti); prima di pagare un abbonamento nuovo,
+   dei crediti o di accendere la ricarica la persona spunta che vuole iniziare subito (art. 59: cosi' se recede paga
+   solo quello che ha usato; si salva in «_consensi»); dopo arriva l'email con le condizioni (supporto durevole);
+   entro 14 giorni c'e' «Recedi dal contratto qui» (art. 54-bis, dal 19 giugno 2026): chiude subito, rimborsa la
+   parte non usata e manda la ricevuta con data e ora. Acquisti di crediti in «_acquisti», recessi in «_recessi».
 """
 from __future__ import annotations
 
@@ -32,6 +39,7 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import math
 import os
 import time
 import uuid
@@ -39,7 +47,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from . import config, crediti, piani, preferenze, users
+from . import config, conferme, crediti, email_sender, piani, preferenze, users
 
 API = "https://api.stripe.com/v1"
 # Forma delle risposte fissata: se Stripe esce con una versione nuova, Jack continua a leggere le stesse cose.
@@ -87,8 +95,78 @@ class ErroreStripe(PagamentoError):
         self.stato, self.codice = stato, codice
 
 
+GIORNI_RECESSO = 14
+VERSIONE_CONDIZIONI = "2026-12-17"  # data delle Condizioni di vendita (/vendita)
+CONSENSO_MANCANTE = ("Per continuare spunta la casella: serve il tuo permesso per iniziare subito "
+                     "(se poi cambi idea entro 14 giorni, paghi solo quello che hai usato).")
+
+
+def _env(nome: str) -> str:
+    return os.environ.get(nome, "").strip()
+
+
+def venditore() -> dict:
+    """Chi vende (mostrato in /vendita e nelle email): letto ogni volta, cosi' si cambia senza riavviare."""
+    return {"nome": _env("TITOLARE_NOME"), "indirizzo": _env("TITOLARE_INDIRIZZO"), "piva": _env("TITOLARE_PIVA"),
+            "email": _env("SUPPORTO_EMAIL"), "pec": _env("TITOLARE_PEC"), "rea": _env("TITOLARE_REA")}
+
+
+def venditore_pronto() -> bool:
+    v = venditore()
+    return all(v[k] for k in ("nome", "indirizzo", "piva", "email"))
+
+
 def attivi() -> bool:
-    return bool(os.environ.get("STRIPE_SECRET_KEY", "").strip())
+    """Pagamenti accesi: c'e' la chiave di Stripe e, se e' quella dei soldi veri, anche chi vende."""
+    chiave = _env("STRIPE_SECRET_KEY")
+    if not chiave:
+        return False
+    return venditore_pronto() or not chiave.startswith(("sk_live_", "rk_live_"))
+
+
+def manca_venditore() -> bool:
+    """Stripe c'e' ma mancano i dati di chi vende: lo vede chi gestisce Jack in Impostazioni › Piano."""
+    return bool(_env("STRIPE_SECRET_KEY")) and not attivi()
+
+
+def _registra_consenso(username: str, cosa: str) -> str:
+    """«Voglio iniziare subito»: quando e su quali condizioni (serve come prova, art. 59 del Codice del consumo)."""
+    quando = datetime.now(timezone.utc).isoformat()
+
+    def metti(d: dict) -> None:
+        voci = [v for v in (d.get("_consensi") or []) if isinstance(v, dict)]
+        voci.append({"cosa": cosa, "quando": quando, "condizioni": VERSIONE_CONDIZIONI})
+        d["_consensi"] = voci[-50:]
+
+    _aggiorna(username, metti)
+    return quando
+
+
+def _manda_email(username: str, oggetto: str, titolo: str, testo: str, righe: list[str] | None = None,
+                 nota: str = "", base: str = "", a: str = "", copia_assistenza: str | bool = False) -> None:
+    """Email su abbonamento, acquisti e recesso (in sottofondo: il pagamento non aspetta). Con le condizioni."""
+    if not email_sender.servizio_configurato():
+        return
+    link = f"{_indirizzo(base)}/vendita"
+
+    async def via() -> None:
+        email = a or await asyncio.to_thread(conferme.email_di, username)
+        if email:
+            await email_sender.invia_avviso(email, oggetto, titolo, testo, righe, link, "Condizioni di vendita", nota)
+        supporto = _env("SUPPORTO_EMAIL")
+        if copia_assistenza and supporto and supporto.lower() != (email or "").lower():
+            extra = copia_assistenza if isinstance(copia_assistenza, str) else ""
+            await email_sender.invia_avviso(supporto, f"[Copia per l'assistenza] {oggetto}", titolo,
+                                            f"Utente: <strong>{email_sender.sicuro(username)}</strong>. {testo}", righe,
+                                            nota=extra or nota)
+
+    email_sender.in_sottofondo(via())
+
+
+def _nota_recesso(fino: str) -> str:
+    return (f"Puoi cambiare idea fino al {fino}: in Impostazioni › Piano trovi «Recedi dal contratto qui». "
+            "Ti rimborsiamo la parte che non hai usato. Le condizioni complete sono nel link qui sopra; "
+            "salva questa email, vale come conferma del contratto.")
 
 
 def _chiave(cosa: str) -> str:
@@ -286,8 +364,11 @@ async def crea_pagamento(username: str, scelta, base: str = "") -> str:
         raise PagamentoError(f"Scegli una cifra intera tra {crediti.EXTRA_EURO_MIN} e {crediti.EXTRA_EURO_MAX} €.")
     if await asyncio.to_thread(piani.piano_di, username) == "gratis":
         raise PagamentoError("I crediti extra sono da Plus in su.")
+    if scelta.get("consenso") is not True:
+        raise PagamentoError(CONSENSO_MANCANTE)
     quanti = crediti.crediti_per_euro(euro)
     sito = _indirizzo(base)
+    consenso = await asyncio.to_thread(_registra_consenso, username, f"crediti extra da {euro} €")
     return await _pagina(username, {
         "mode": "payment",
         "line_items[0][quantity]": "1",
@@ -300,6 +381,7 @@ async def crea_pagamento(username: str, scelta, base: str = "") -> str:
         "payment_intent_data[metadata][username]": username,
         "payment_intent_data[metadata][crediti]": str(quanti),
         "payment_intent_data[metadata][tipo]": "crediti",
+        "metadata[consenso]": consenso,
         "success_url": f"{sito}/chat?crediti=ok&sessione={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{sito}/chat?crediti=annullato",
     })
@@ -330,7 +412,35 @@ def accredita(sessione: dict) -> tuple[str, int, bool, int] | None:
         print(f"[pagamenti] sessione {sessione.get('id')} pagata da «{username}», che non ha piu' un account")
         return None
     aggiunti, totale = crediti.accredita_pagamento(username, quanti, str(sessione["id"]))
+    if aggiunti:
+        voce = {"id": str(sessione["id"]), "pi": _id(sessione.get("payment_intent")), "centesimi": int(sessione.get("amount_total") or 0),
+                "crediti": quanti, "quando": datetime.now(timezone.utc).isoformat()}
+        _aggiorna(username, lambda d: _segna_acquisto(d, voce))
     return username, quanti, aggiunti, totale
+
+
+def _segna_acquisto(d: dict, voce: dict) -> bool:
+    """Un acquisto di crediti (dalla pagina di Stripe o dalla ricarica automatica): serve per il recesso."""
+    voci = [a for a in (d.get("_acquisti") or []) if isinstance(a, dict)]
+    if any(a.get("id") == voce["id"] for a in voci):
+        return False
+    voci.append(voce)
+    d["_acquisti"] = voci[-100:]
+    return True
+
+
+def _email_crediti(esito, centesimi: int, base: str = "", ricarica: bool = False) -> None:
+    """Dopo un acquisto di crediti (una volta sola): la conferma con il diritto di recesso."""
+    if not esito or not esito[2]:
+        return
+    username, quanti, _, totale = esito
+    fino = _giorno((datetime.now(timezone.utc) + timedelta(days=GIORNI_RECESSO)).isoformat())
+    _manda_email(username, "Crediti extra aggiunti", f"{_numero(quanti)} crediti extra aggiunti",
+                 ("La ricarica automatica ha comprato" if ricarica else "Hai comprato")
+                 + f" {_numero(quanti)} crediti extra per {_euro(centesimi)} (IVA inclusa). Ora ne hai {_numero(totale)}.",
+                 ["Non scadono: si usano quando i crediti del piano sono finiti.",
+                  "La ricevuta di Stripe arriva in un'email a parte."],
+                 nota=_nota_recesso(fino) + " Se recedi, ti rimborsiamo i crediti non ancora usati.", base=base)
 
 
 # ---------------------------------------------------------------- abbonamento
@@ -471,7 +581,43 @@ async def _abbonamento_dal_checkout(sessione: dict, username: str) -> dict:
     esito = {"attivo": bool(piano), "piano": piano}
     if salvato.get("stato") == "trialing":  # abbonato durante la prova: paga quando finisce
         esito["paghi_dal"] = _giorno(salvato.get("fine") or "")
+    if piano and await asyncio.to_thread(_prima_volta, username, "email_attivo", salvato.get("id")):
+        _email_attivazione(username, salvato)
     return esito
+
+
+def _prima_volta(username: str, segno: str, id_abbonamento) -> bool:
+    """True la prima volta per questo abbonamento (ritorno in chat e avviso di Stripe arrivano entrambi)."""
+    prima: list[bool] = []
+
+    def segna(d: dict) -> None:
+        ab = dict(d.get("_abbonamento") or {})
+        prima.append(bool(id_abbonamento) and ab.get("id") == id_abbonamento and ab.get(segno) != id_abbonamento)
+        if prima[0]:
+            ab[segno] = id_abbonamento
+            d["_abbonamento"] = ab
+
+    _aggiorna(username, segna)
+    return prima[0]
+
+
+def _email_attivazione(username: str, ab: dict) -> None:
+    """La conferma del contratto, con quello che serve sapere (Codice del consumo art. 51, supporto durevole)."""
+    nome = piani.NOMI.get(ab.get("piano"), "Jack")
+    prezzo = _euro(int(ab.get("prezzo") or piani.PREZZI.get(ab.get("piano"), 0)))
+    fino = _giorno(datetime.fromtimestamp(int(ab.get("creato") or time.time()) + GIORNI_RECESSO * 86400, timezone.utc).isoformat())
+    if ab.get("stato") == "trialing":
+        primo = f"Fino al {_giorno(ab.get('fine') or '')} è gratis (prova gratuita): il primo addebito di {prezzo} è quel giorno."
+    else:
+        primo = f"Hai pagato {prezzo} oggi."
+    _manda_email(username, f"Abbonamento {nome} attivo", f"Benvenuto in Jack {nome}", primo, [
+        f"Piano: <strong>Jack {nome}</strong>, {prezzo} al mese, IVA inclusa.",
+        f"Si rinnova da solo ogni mese: il prossimo addebito è il {_giorno(ab.get('fine') or '')}.",
+        "Puoi disdire quando vuoi, con un clic, in Impostazioni › Piano: resti abbonato fino alla fine del mese "
+        "pagato e poi non paghi più niente.",
+        "Le ricevute di ogni pagamento te le manda Stripe; le trovi anche in «Carta e fatture».",
+    ], nota=_nota_recesso(fino))
+
 
 
 async def _rileggi_abbonamento(username: str) -> dict:
@@ -505,7 +651,7 @@ def _quando_paga(ab: dict) -> str:
     return f"il primo addebito è il {data}" if ab.get("stato") == "trialing" else f"si rinnova da solo il {data}"
 
 
-async def scegli_piano(username: str, piano: str, base: str = "") -> dict:
+async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool = False) -> dict:
     """Abbonarsi a un piano, o passare a un altro se l'abbonamento c'e' gia'.
     Ritorna {"url": pagina di Stripe da aprire} oppure {"fatto": True, "testo": cosa e' cambiato}."""
     if not attivi():
@@ -516,13 +662,19 @@ async def scegli_piano(username: str, piano: str, base: str = "") -> dict:
         raise PagamentoError("Hai già tutto compreso, senza pagare.")
     ab = await _rileggi_abbonamento(username)
     if ab.get("id") and ab.get("stato") in STATI_VIVI:
-        return await _cambia_piano(username, ab, piano)
+        esito = await _cambia_piano(username, ab, piano)
+        if esito.get("fatto"):
+            _manda_email(username, "Il tuo piano è cambiato", "Piano cambiato", esito["testo"])
+        return esito
     # Un piano regalato (non la prova): abbonarsi allo stesso o a uno piu' basso vorrebbe dire pagare per niente.
     attuale = await asyncio.to_thread(piani.piano_di, username)
     in_prova = attuale == piani.PIANO_PROVA and await asyncio.to_thread(piani.prova_attiva, username)
     if attuale != "gratis" and not in_prova and piani.ORDINE.index(piano) <= piani.ORDINE.index(attuale):
         raise PagamentoError(f"Hai già {piani.NOMI[attuale]} senza pagare: non serve abbonarti.")
+    if not consenso:
+        raise PagamentoError(CONSENSO_MANCANTE)
     sito = _indirizzo(base)
+    quando = await asyncio.to_thread(_registra_consenso, username, f"abbonamento {piani.NOMI[piano]}")
     dati = {
         "mode": "subscription",
         "line_items[0][price]": await _prezzo(piano),
@@ -530,6 +682,7 @@ async def scegli_piano(username: str, piano: str, base: str = "") -> dict:
         "metadata[tipo]": "abbonamento",
         "metadata[piano]": piano,
         "subscription_data[metadata][username]": username,
+        "subscription_data[metadata][consenso]": quando,
         "success_url": f"{sito}/chat?abbonamento=ok&sessione={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{sito}/chat?abbonamento=annullato",
     }
@@ -642,7 +795,10 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
     fine = _giorno(ab.get("fine_disdetta") or ab.get("fine") or "")
     piano = piani.NOMI[piani.piano_abbonamento(ab) or ab["piano"]]
     niente = "Non paghi niente: sei ancora in prova." if ab.get("stato") == "trialing" else "Non ti verrà addebitato più niente."
-    return {"fatto": True, "testo": f"Abbonamento disdetto: resti su {piano} fino al {fine}, poi torni a Gratis. {niente}"}
+    testo = f"Abbonamento disdetto: resti su {piano} fino al {fine}, poi torni a Gratis. {niente}"
+    _manda_email(username, "Abbonamento disdetto", "Abbonamento disdetto",
+                 testo + " Se cambi idea, lo riattivi da Impostazioni › Piano prima di quella data.")
+    return {"fatto": True, "testo": testo}
 
 
 async def portale(username: str, base: str = "") -> str:
@@ -718,6 +874,11 @@ async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
     if attiva and await asyncio.to_thread(piani.piano_di, username) == "gratis":
         raise PagamentoError("La ricarica automatica è da Plus in su.")
     d = await asyncio.to_thread(preferenze.interni, username)
+    gia_accesa = crediti.ricarica(d).get("attiva") or crediti.ricarica(d).get("in_attesa_carta")
+    if attiva and not gia_accesa:
+        if corpo.get("consenso") is not True:
+            raise PagamentoError(CONSENSO_MANCANTE)
+        await asyncio.to_thread(_registra_consenso, username, f"ricarica automatica da {euro} € (al massimo {tetto} € al mese)")
     serve_carta = attiva and not ((d.get("_stripe") or {}).get("carta") or {}).get("id")
 
     def metti(dati: dict) -> None:
@@ -768,7 +929,7 @@ def _perche(codice: str) -> str:
     return PERCHE.get(codice, "il pagamento non è andato.")
 
 
-def _ricarica_riuscita(username: str, pi: dict) -> None:
+def _ricarica_riuscita(username: str, pi: dict):
     """Pagamento della ricarica riuscito: crediti extra aggiunti (una volta sola) e spesa del mese aggiornata."""
     try:
         quanti = int((pi.get("metadata") or {}).get("crediti") or 0)
@@ -780,10 +941,15 @@ def _ricarica_riuscita(username: str, pi: dict) -> None:
         return
     piano = piani.piano_di(username)
 
+    esito: list = []
+
     def metti(d: dict) -> None:
         aggiunti, totale = crediti.accredita_in(d, piano, quanti, str(pi["id"]))
         if not aggiunti:
             return  # gia' contata (ritorno e avviso di Stripe): niente da cambiare
+        _segna_acquisto(d, {"id": str(pi["id"]), "pi": str(pi["id"]), "centesimi": int(importo), "crediti": quanti,
+                            "quando": datetime.now(timezone.utc).isoformat(), "ricarica": True})
+        esito.append((username, quanti, True, totale))
         r = crediti.ricarica(d)
         r.update(in_corso=0, pi="", ultima_ts=crediti._ora(), speso=int(r.get("speso") or 0) + int(importo),
                  ultima={"quando": datetime.now(timezone.utc).isoformat(), "euro": importo // 100, "crediti": quanti})
@@ -792,6 +958,7 @@ def _ricarica_riuscita(username: str, pi: dict) -> None:
         d[crediti._RICARICA] = r
 
     _aggiorna(username, metti)
+    return esito[0] if esito else None
 
 
 def _ricarica_fallita(username: str, perche: str, solo_se_pi: str = "") -> None:
@@ -879,7 +1046,7 @@ async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
         await asyncio.to_thread(_ricarica_fallita, username, _perche(exc.codice))
         return False, " La ricarica automatica non è riuscita: trovi il motivo in Impostazioni › Piano."
     if pi.get("status") == "succeeded":
-        await asyncio.to_thread(_ricarica_riuscita, username, pi)
+        _email_crediti(await asyncio.to_thread(_ricarica_riuscita, username, pi), int(pi.get("amount") or 0), ricarica=True)
         return True, ""
     if pi.get("status") == "processing":  # alcuni metodi (es. addebito SEPA) confermano dopo: arriva l'avviso di Stripe
         def aspetta(d: dict) -> None:
@@ -929,6 +1096,7 @@ async def conferma(username: str, id_sessione: str) -> dict:
     if sessione.get("mode") == "setup":
         return {"tipo": "carta", **await _carta_dal_checkout(sessione, username)}
     esito = await asyncio.to_thread(accredita, sessione)
+    _email_crediti(esito, int(sessione.get("amount_total") or 0))
     if not esito:
         return {"tipo": "crediti", "pagato": False}
     _, quanti, _, totale = esito
@@ -942,7 +1110,7 @@ async def gestisci_evento(evento: dict) -> None:
     ogg = (evento.get("data") or {}).get("object") or {}
     if tipo in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         if ogg.get("mode") not in ("subscription", "setup"):
-            await asyncio.to_thread(accredita, ogg)
+            _email_crediti(await asyncio.to_thread(accredita, ogg), int(ogg.get("amount_total") or 0))
             return
         nome = await _utente_di(ogg)
         if nome and ogg.get("mode") == "subscription":
@@ -980,7 +1148,7 @@ async def gestisci_evento(evento: dict) -> None:
             return  # i pagamenti dalle pagine di Stripe arrivano con checkout.session.completed
         nome = await _utente_di(ogg)
         if nome and tipo == "payment_intent.succeeded":
-            await asyncio.to_thread(_ricarica_riuscita, nome, ogg)
+            _email_crediti(await asyncio.to_thread(_ricarica_riuscita, nome, ogg), int(ogg.get("amount") or 0), ricarica=True)
         elif nome:
             errore = ogg.get("last_payment_error") or {}
             await asyncio.to_thread(_ricarica_fallita, nome, _perche(str(errore.get("decline_code") or errore.get("code") or "")),
@@ -1042,6 +1210,8 @@ def stato(username: str, letti: dict | None = None) -> dict:
     st = d.get("_stripe") or {}
     return {
         "attivi": attivi(),
+        "manca_venditore": manca_venditore(),
+        "recesso": contratti_recedibili(d),
         "prezzi": piani.PREZZI,
         "abbonamento": abbonamento,
         "carta": (st.get("carta") or {}).get("testo") or "",
@@ -1051,6 +1221,179 @@ def stato(username: str, letti: dict | None = None) -> dict:
                      "ultima": r.get("ultima") or None},
         "limiti": {"soglia_min": crediti.SOGLIA_MIN, "soglia_max": crediti.SOGLIA_MAX, "tetto_max": crediti.TETTO_MAX},
     }
+
+
+# ---------------------------------------------------------------- recesso entro 14 giorni (art. 52 e 54-bis)
+
+def _ts(iso_o_secondi) -> float:
+    if isinstance(iso_o_secondi, (int, float)):
+        return float(iso_o_secondi)
+    d = piani._data(iso_o_secondi)
+    return d.timestamp() if d else 0.0
+
+
+def contratti_recedibili(d: dict) -> list[dict]:
+    """I contratti da cui si puo' ancora recedere: l'abbonamento nei 14 giorni da quando e' nato, e ogni acquisto di
+    crediti nei suoi 14 giorni. Per ognuno: id, cosa (detto per bene) e fino a quando."""
+    adesso = time.time()
+    finestra = GIORNI_RECESSO * 86400
+    fuori: list[dict] = []
+    ab = d.get("_abbonamento") or {}
+    nato = _ts(int(ab.get("creato") or 0))
+    if ab.get("id") and ab.get("stato") in STATI_VIVI and nato and adesso < nato + finestra and ab.get("piano") in piani.NOMI:
+        fuori.append({"id": "abbonamento", "fino": _giorno(_iso(nato + finestra)),
+                      "testo": f"Abbonamento Jack {piani.NOMI[ab['piano']]} del {_giorno(_iso(nato))}"})
+    for a in d.get("_acquisti") or []:
+        quando = _ts(a.get("quando")) if isinstance(a, dict) else 0
+        if not quando or a.get("receduto") or adesso >= quando + finestra:
+            continue
+        fuori.append({"id": str(a.get("id")), "fino": _giorno(_iso(quando + finestra)),
+                      "testo": f"{_numero(int(a.get('crediti') or 0))} crediti extra del {_giorno(_iso(quando))} "
+                               f"({_euro(int(a.get('centesimi') or 0))})"})
+    return fuori
+
+
+async def _rimborsa(pagati: list[tuple[str, int]], quanto: int, chiave: str, username: str) -> int:
+    """Rimborsa «quanto» (centesimi) sui pagamenti indicati, dal piu' recente. Chiavi fisse: se si riprova, Stripe
+    non rimborsa due volte. Ritorna quanto e' stato rimborsato davvero."""
+    fatto = 0
+    for pi, centesimi in pagati:
+        parte = min(quanto - fatto, centesimi)
+        if parte <= 0:
+            break
+        if not pi:
+            continue
+        try:
+            await _stripe("POST", "/refunds", {
+                "payment_intent": pi, "amount": str(parte), "reason": "requested_by_customer",
+                "metadata[username]": username, "metadata[motivo]": "recesso",
+            }, chiave_unica=f"jack-{chiave}-{pi}-{parte}")
+            fatto += parte
+        except PagamentoError as exc:
+            print(f"[pagamenti] rimborso di {parte} centesimi su {pi} non riuscito ({exc}): fallo a mano in Stripe")
+    return fatto
+
+
+async def _recedi_abbonamento(username: str) -> dict:
+    """Chiude subito l'abbonamento e rimborsa la parte non usata (art. 57: si paga solo il servizio gia' avuto)."""
+    ab = await _rileggi_abbonamento(username)
+    if not ab.get("id") or ab.get("stato") not in STATI_VIVI:
+        raise PagamentoError("Non hai un abbonamento attivo.")
+    pagati: list[tuple[str, int, int]] = []
+    if ab.get("stato") != "trialing":  # in prova non e' stato pagato niente
+        fatture = await _stripe("GET", "/invoices", [("subscription", ab["id"]), ("status", "paid"), ("limit", "20")])
+        for f in fatture.get("data") or []:
+            if not int(f.get("amount_paid") or 0):
+                continue
+            pagamenti_f = await _stripe("GET", "/invoice_payments", [("invoice", f["id"]), ("status", "paid"), ("limit", "10")])
+            for p in pagamenti_f.get("data") or []:
+                pay = p.get("payment") or {}
+                if pay.get("type") == "payment_intent" and int(p.get("amount_paid") or 0) > 0:
+                    pagati.append((_id(pay.get("payment_intent")), int(p["amount_paid"]), int(f.get("created") or 0)))
+    totale = sum(x[1] for x in pagati)
+    inizio, fine = piani._data(ab.get("inizio")), piani._data(ab.get("fine"))
+    usato = 0
+    if totale and inizio and fine and fine > inizio:
+        quota = min(1.0, max(0.0, (datetime.now(timezone.utc) - inizio) / (fine - inizio)))
+        usato = math.floor(totale * quota)  # arrotondato a favore di chi recede
+    try:
+        sub = await _stripe("DELETE", f"/subscriptions/{ab['id']}")
+    except ErroreStripe as exc:
+        if exc.stato != 404:
+            raise PagamentoError("Non sono riuscito a chiudere l'abbonamento: riprova tra poco.") from exc
+        sub = None  # gia' chiuso su Stripe
+    if sub:
+        await _registra(username, sub)
+    pagati.sort(key=lambda x: x[2], reverse=True)
+    rimborso = totale - usato
+    rimborsato = await _rimborsa([(p, c) for p, c, _ in pagati], rimborso, f"recesso-{ab['id']}", username)
+    return {"totale": totale, "trattenuto": usato, "rimborso": rimborso, "rimborsato": rimborsato,
+            "in_prova": ab.get("stato") == "trialing"}
+
+
+async def _recedi_acquisto(username: str, id_acquisto: str) -> dict:
+    """Crediti comprati: si tolgono quelli non usati e si rimborsano (quelli gia' usati sono servizio avuto)."""
+    piano = await asyncio.to_thread(piani.piano_di, username)
+    trovato: dict = {}
+
+    def togli(d: dict) -> None:
+        voci = [dict(a) for a in (d.get("_acquisti") or []) if isinstance(a, dict)]
+        voce = next((a for a in voci if a.get("id") == id_acquisto and not a.get("receduto")), None)
+        if not voce:
+            return
+        s = crediti._stato(d, piano)
+        resi = max(0, min(int(voce.get("crediti") or 0), s["extra"]))
+        s["extra"] -= resi
+        d[crediti._CHIAVE] = s
+        voce.update(receduto=datetime.now(timezone.utc).isoformat(), crediti_resi=resi)
+        d["_acquisti"] = voci
+        trovato.update(voce)
+
+    await asyncio.to_thread(_aggiorna, username, togli)
+    if not trovato:
+        raise PagamentoError("Questo acquisto non si può più recedere.")
+    comprati, centesimi, resi = int(trovato.get("crediti") or 0), int(trovato.get("centesimi") or 0), int(trovato["crediti_resi"])
+    rimborso = math.ceil(centesimi * resi / comprati) if comprati else 0  # arrotondato a favore di chi recede
+    rimborsato = await _rimborsa([(str(trovato.get("pi") or ""), centesimi)], rimborso, f"recesso-{id_acquisto}", username)
+    return {"totale": centesimi, "trattenuto": centesimi - rimborso, "rimborso": rimborso, "rimborsato": rimborsato,
+            "crediti_resi": resi, "crediti_usati": comprati - resi}
+
+
+async def recedi(username: str, quale: str, nome: str, email: str, base: str = "") -> dict:
+    """«Recedi dal contratto qui» → «Conferma recesso». Chiude, rimborsa e manda la ricevuta (contenuto, data e ora)."""
+    if not _env("STRIPE_SECRET_KEY"):
+        raise PagamentoError("I pagamenti non sono attivi: scrivi all'assistenza.")
+    nome = " ".join(str(nome or "").split())[:120]
+    email = str(email or "").strip().lower()
+    if len(nome) < 2:
+        raise PagamentoError("Scrivi il tuo nome e cognome.")
+    if not users.email_valida(email):
+        raise PagamentoError("Scrivi un'email valida: ti mandiamo lì la ricevuta.")
+    d = await asyncio.to_thread(preferenze.interni, username)
+    contratto = next((c for c in contratti_recedibili(d) if c["id"] == str(quale or "")), None)
+    if not contratto:
+        raise PagamentoError("Da questo contratto non si può più recedere: sono passati 14 giorni, o l'hai già fatto.")
+    arrivato = datetime.now(timezone.utc)
+    if contratto["id"] == "abbonamento":
+        esito = await _recedi_abbonamento(username)
+    else:
+        esito = await _recedi_acquisto(username, contratto["id"])
+    dichiarazione = f"Io, {nome}, comunico il recesso dal contratto: {contratto['testo']}."
+    manca = esito["rimborso"] - esito["rimborsato"]
+
+    def registra(dd: dict) -> None:
+        voci = [v for v in (dd.get("_recessi") or []) if isinstance(v, dict)]
+        voci.append({"quando": arrivato.isoformat(), "contratto": contratto["testo"], "nome": nome, "email": email,
+                     "dichiarazione": dichiarazione, "rimborso": esito["rimborso"], "rimborsato": esito["rimborsato"]})
+        dd["_recessi"] = voci[-50:]
+
+    await asyncio.to_thread(_aggiorna, username, registra)
+    if esito["rimborso"] <= 0:
+        soldi = ("Eri ancora in prova gratuita: non avevi pagato niente, quindi non c'è niente da rimborsare."
+                 if esito.get("in_prova") or not esito["totale"] else
+                 "Avevi già usato tutto quello che avevi pagato: non resta niente da rimborsare.")
+    elif manca <= 0:
+        soldi = (f"Ti rimborsiamo {_euro(esito['rimborso'])} sullo stesso metodo di pagamento: di solito arrivano in "
+                 "5-10 giorni lavorativi.")
+    else:
+        soldi = f"Ti rimborsiamo {_euro(esito['rimborso'])} sullo stesso metodo di pagamento entro 14 giorni."
+    if esito["trattenuto"] > 0 and esito["rimborso"] > 0:
+        soldi += (f" Su {_euro(esito['totale'])} pagati teniamo {_euro(esito['trattenuto'])}, "
+                  + ("la parte del mese che hai già usato." if contratto["id"] == "abbonamento"
+                     else f"i {_numero(esito.get('crediti_usati') or 0)} crediti che hai già usato."))
+    chiuso = ("L'abbonamento è chiuso da adesso: torni al piano Gratis." if contratto["id"] == "abbonamento"
+              else f"Abbiamo tolto i {_numero(esito.get('crediti_resi') or 0)} crediti extra non usati.")
+    s = email_sender.sicuro
+    righe = [f"Dichiarazione: «{s(dichiarazione)}»", f"Inviata da: {s(nome)} ({s(email)})",
+             f"Ricevuta il {conferme.quando(arrivato)}", chiuso, soldi]
+    if manca > 0:
+        print(f"[pagamenti] recesso di «{username}»: da rimborsare a mano {_euro(manca)} in Stripe")
+    _manda_email(username, "Abbiamo ricevuto il tuo recesso", "Recesso ricevuto",
+                 "Questa è la ricevuta della tua dichiarazione di recesso: conservala.", righe,
+                 base=base, a=email,
+                 copia_assistenza=(f"Rimborso da completare a mano in Stripe (Pagamenti › il pagamento › Rimborsa): "
+                                   f"{_euro(manca)}." if manca > 0 else True))
+    return {"fatto": True, "testo": f"Recesso fatto. {chiuso} {soldi} Ti abbiamo mandato la ricevuta a {email}."}
 
 
 def firma_valida(corpo: bytes, intestazione: str, segreto: str, adesso: float | None = None) -> bool:

@@ -113,7 +113,7 @@ chk("senza chiave Stripe i pagamenti sono spenti", pagamenti.attivi() is False)
 c = TestClient(main.app)
 chk("login ugo", c.post("/login", data={"username": "ugo", "password": "segreta123"}).status_code == 200)
 chk("whoami: pagamenti spenti", c.get("/api/whoami").json()["crediti"]["pagamenti_attivi"] is False)
-r = c.post("/api/pagamenti/crediti", json={"pacchetto": 0})
+r = c.post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True})
 chk("senza chiave: «non ancora attivi»", r.status_code == 400 and "non sono ancora attivi" in r.json()["error"], r.text)
 
 # --- Stripe simulato.
@@ -138,7 +138,7 @@ def finto_stripe(req: httpx.Request) -> httpx.Response:
 pagamenti._trasporto = httpx.MockTransport(finto_stripe)
 
 chk("whoami: pagamenti accesi", c.get("/api/whoami").json()["crediti"]["pagamenti_attivi"] is True)
-r = c.post("/api/pagamenti/crediti", json={"pacchetto": 1})
+r = c.post("/api/pagamenti/crediti", json={"pacchetto": 1, "consenso": True})
 chk("Compra: torna l'indirizzo della pagina di Stripe", r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/"), r.text)
 inviati = parse_qs(richieste[-1].content.decode())
 chk("a Stripe: 10 € in euro, 4500 crediti, chi compra, ritorno con l'id della sessione",
@@ -148,7 +148,7 @@ chk("a Stripe: 10 € in euro, 4500 crediti, chi compra, ritorno con l'id della 
     and inviati["customer"] == ["cus_test_ugo"] and richieste[-1].headers["authorization"] == "Bearer sk_test_finta"
     and parse_qs(richieste[-2].content.decode())["email"] == ["ugo@prova.it"], inviati)
 for sbagliato in (7, -1, True, "0", None):
-    r = c.post("/api/pagamenti/crediti", json={"pacchetto": sbagliato})
+    r = c.post("/api/pagamenti/crediti", json={"pacchetto": sbagliato, "consenso": True})
     chk(f"pacchetto {sbagliato!r}: rifiutato", r.status_code == 400, r.text)
 
 prima = crediti.stato("ugo")["extra"]
@@ -188,7 +188,7 @@ chk("firmato con un altro segreto: rifiutato", r.status_code == 400)
 
 c2 = TestClient(main.app)
 c2.post("/login", data={"username": "gina", "password": "segreta123"})
-r = c2.post("/api/pagamenti/crediti", json={"pacchetto": 0})
+r = c2.post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True})
 chk("Gratis non compra crediti extra", r.status_code == 400 and "Plus" in r.json()["error"], r.text)
 
 # --- In chat: gli avvisi arrivano insieme alla risposta.
