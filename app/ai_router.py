@@ -18,7 +18,7 @@ import httpx
 
 from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc
+from . import collegamento_pc, generatore, piani
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -752,11 +752,14 @@ compaiono solo con le notifiche permesse. Assistenza: «Segnala un problema o un
 sezione Funzioni, «Riduci le animazioni», «Archivia tutte le chat» e l'impostazione del tasto Invio
 (Invio manda, Maiusc+Invio va a capo).
 
-PIANI E PROVA (16/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200). I
-pagamenti non sono ancora attivi (beta): oggi l'unica differenza reale e' Jack Code, dal Plus in su; messaggi
-in piu', modello migliore e il resto arrivano coi piani a pagamento. Ogni account puo' provare Plus gratis per 7
-giorni, una volta sola, senza carta, da Impostazioni > Piano: alla fine torna a Gratis da solo. Chi ha Gratis
-non vede Jack Code nel menu. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
+PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200). I
+pagamenti non sono ancora attivi (beta). Ogni account riceve da solo 7 giorni di Plus gratis, una volta sola,
+senza carta: alla fine torna a Gratis. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
+Foto al giorno (ripartono a mezzanotte): Gratis 10; Plus 30, le prime 10 in alta qualita'; Pro 80, 25 in
+qualita' molto alta; Max 200, 15 in qualita' massima; finite quelle di qualita' le altre sono in qualita'
+standard. Video a settimana (ripartono il lunedi'): Gratis nessuno; Plus 3 da 5 secondi; Pro 7 da 8 secondi con
+audio; Max 10 da 10 secondi, il modello migliore. In Impostazioni > Piano si vede quanti ne restano. Messaggi in
+piu' e modello migliore arrivano coi piani a pagamento. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
 amministratori hanno tutto come il Max, senza pagare.
 
 MEMORIA AUTOMATICA (16/12): Jack salva da solo le cose stabili e utili che l'utente racconta di se', senza
@@ -2344,12 +2347,19 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "genera_immagine":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
-            formato = argomenti.get("formato") or "quadrato"
-            ct, dati = await asyncio.to_thread(immagini.genera_immagine, prompt_media, formato)
-            stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
-            risposta("Immagine generata e già mostrata all'utente.")
-        except immagini.ImmagineError as exc:
-            risposta(f"Non sono riuscito a generare l'immagine: {exc}")
+            scelta = await asyncio.to_thread(piani.prenota_foto, username)
+        except piani.Limite as exc:
+            risposta(f"Nessuna immagine creata: limite del piano. Dillo all'utente con queste parole: «{exc}»")
+        else:
+            try:
+                formato = argomenti.get("formato") or "quadrato"
+                ct, dati = await asyncio.to_thread(generatore.genera_immagine, prompt_media, formato, scelta["modello"])
+                stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+                nota = f" Diglielo in una frase: «{scelta['nota']}»" if scelta["nota"] else ""
+                risposta("Immagine generata e già mostrata all'utente." + nota)
+            except generatore.ImmagineError as exc:
+                await asyncio.to_thread(piani.restituisci_foto, username, scelta)
+                risposta(f"Non sono riuscito a generare l'immagine: {exc}")
     elif nome == "crea_presentazione":
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
@@ -2361,17 +2371,24 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "genera_video":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
-            ct, dati, e_vero = await asyncio.to_thread(immagini.genera_video, prompt_media)
-            stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
-            risposta(
-                "Video generato e già mostrato all'utente (video vero, con movimento reale)."
-                if e_vero
-                else "Video generato e già mostrato all'utente. ATTENZIONE: non è un video con "
-                "movimento reale ma una singola immagine animata con movimento di camera: "
-                "diglielo chiaramente nella risposta."
-            )
-        except immagini.ImmagineError as exc:
-            risposta(f"Non sono riuscito a generare il video: {exc}")
+            scelta = await asyncio.to_thread(piani.prenota_video, username)
+        except piani.Limite as exc:
+            risposta(f"Nessun video creato: limite del piano. Dillo all'utente con queste parole: «{exc}»")
+        else:
+            try:
+                ct, dati, e_vero = await asyncio.to_thread(
+                    generatore.genera_video, prompt_media, None, scelta["modello"], scelta["secondi"])
+                stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+                risposta(
+                    "Video generato e già mostrato all'utente (video vero, con movimento reale)."
+                    if e_vero
+                    else "Video generato e già mostrato all'utente. ATTENZIONE: non è un video con "
+                    "movimento reale ma una singola immagine animata con movimento di camera: "
+                    "diglielo chiaramente nella risposta."
+                )
+            except generatore.ImmagineError as exc:
+                await asyncio.to_thread(piani.restituisci_video, username)
+                risposta(f"Non sono riuscito a generare il video: {exc}")
     else:
         risposta("Strumento non disponibile.")
 

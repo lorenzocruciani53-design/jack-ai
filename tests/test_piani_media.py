@@ -1,0 +1,151 @@
+"""Foto e video per piano: quante al giorno / a settimana, qualita' del piano poi standard, video dal Plus in su,
+nessun limite per gli amministratori, contatori che ripartono, e Jack che li rispetta quando crea foto e video."""
+import pathlib as _pl
+RADICE = _pl.Path(__file__).resolve().parent.parent
+import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="pietro:pro", POLLINATIONS_API_KEY="")
+os.environ["AMMINISTRATORI"] = "capo"
+for v in ("FOTO_MODELLO_PLUS", "FOTO_MODELLO_PRO", "FOTO_MODELLO_MAX", "VIDEO_MODELLO_PLUS", "VIDEO_MODELLO_PRO", "VIDEO_MODELLO_MAX"):
+    os.environ.pop(v, None)
+import sys
+sys.path.insert(0, str(RADICE))
+os.environ.setdefault("SECRET_KEY", "t")
+import asyncio
+import threading
+from datetime import datetime, timedelta, timezone
+from fastapi.testclient import TestClient
+from app import main, users, piani, preferenze, ai_router, generatore
+
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
+
+for nome in ("gina", "paolo", "pietro", "capo", "gara"):
+    users.registra(nome, f"{nome}@prova.it", "segreta123", confermata=True)
+finita = {"piano": "plus", "fino": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()}
+for nome in ("gina", "gara"):
+    preferenze.aggiorna_interni(nome, lambda d: d.__setitem__("_prova", dict(finita)))
+
+def quante(nome, n):
+    fatte, errore = [], None
+    for _ in range(n):
+        try:
+            fatte.append(piani.prenota_foto(nome))
+        except piani.Limite as exc:
+            errore = str(exc); break
+    return fatte, errore
+
+# Gratis: 10 foto al giorno in qualita' standard, poi basta.
+chk("gina e' su Gratis", piani.piano_di("gina") == "gratis")
+fatte, errore = quante("gina", 12)
+chk("Gratis: 10 foto", len(fatte) == 10, len(fatte))
+chk("Gratis: tutte standard col modello gratuito", all(f["qualita"] == "standard" and not f["modello"] for f in fatte))
+chk("Gratis: l'undicesima no, e dice quando ripartono e cosa da' Plus", errore and "mezzanotte" in errore and "Plus" in errore and "30" in errore, errore)
+try:
+    piani.prenota_video("gina"); chk("Gratis: niente video", False)
+except piani.Limite as exc:
+    chk("Gratis: niente video, Jack propone Plus", "Plus" in str(exc), str(exc))
+
+# Plus (la prova che parte da sola): 10 in alta qualita', poi standard fino a 30.
+os.environ["FOTO_MODELLO_PLUS"] = "modello-plus"
+chk("paolo e' in prova Plus", piani.piano_di("paolo") == "plus")
+fatte, errore = quante("paolo", 31)
+chk("Plus: 30 foto", len(fatte) == 30, len(fatte))
+chk("Plus: le prime 10 in alta qualita' col modello del piano", all(f["in_qualita"] and f["qualita"] == "alta" and f["modello"] == "modello-plus" for f in fatte[:10]))
+chk("Plus: dalla undicesima standard, col modello gratuito", all(not f["in_qualita"] and f["qualita"] == "standard" and not f["modello"] for f in fatte[10:]))
+chk("Plus: l'avviso del passaggio a standard una volta sola, all'undicesima", [i for i, f in enumerate(fatte) if f["nota"]] == [10], [i for i, f in enumerate(fatte) if f["nota"]])
+chk("Plus: finite, propone Pro con 80", errore and "Pro" in errore and "80" in errore, errore)
+uso = piani.uso_media("paolo")
+chk("uso: 30 foto, 10 di qualita'", uso["foto_usate"] == 30 and uso["foto_qualita_usate"] == 10, uso)
+piani.restituisci_foto("paolo", fatte[-1])
+chk("una foto non riuscita non conta", piani.uso_media("paolo")["foto_usate"] == 29)
+
+# Video Plus: 3 a settimana da 5 secondi.
+video = []
+for _ in range(4):
+    try:
+        video.append(piani.prenota_video("paolo"))
+    except piani.Limite as exc:
+        errore_video = str(exc)
+chk("Plus: 3 video da 5 secondi", len(video) == 3 and all(v["secondi"] == 5 for v in video), video)
+chk("Plus: il quarto no, ripartono lunedi' e Pro ne ha 7", "lunedì" in errore_video and "7" in errore_video, errore_video)
+piani.restituisci_video("paolo")
+chk("un video non riuscito non conta", piani.uso_media("paolo")["video_usati"] == 2)
+
+# Pro: il modello del piano sotto se il suo non c'e'; 8 secondi.
+chk("pietro e' Pro", piani.piano_di("pietro") == "pro")
+f = piani.prenota_foto("pietro")
+chk("Pro senza modello suo: usa quello di Plus", f["modello"] == "modello-plus" and f["qualita"] == "molto alta", f)
+os.environ["FOTO_MODELLO_PRO"] = "modello-pro"
+chk("Pro col modello suo", piani.prenota_foto("pietro")["modello"] == "modello-pro")
+chk("Pro: video da 8 secondi", piani.prenota_video("pietro")["secondi"] == 8)
+
+# Amministratori: nessun limite, il meglio.
+fatte, errore = quante("capo", 250)
+chk("admin: nessun limite di foto", len(fatte) == 250 and errore is None)
+chk("admin: qualita' massima", fatte[0]["qualita"] == "massima")
+chk("admin: video da 10 secondi, senza limite", all(piani.prenota_video("capo")["secondi"] == 10 for _ in range(15)))
+
+# Il giorno dopo le foto ripartono; la settimana dopo i video.
+oggi, settimana = piani._oggi, piani._settimana
+piani._oggi = lambda: "2099-01-01"
+chk("giorno nuovo: Gina rifa' foto", piani.prenota_foto("gina")["qualita"] == "standard")
+piani._settimana = lambda: "2099-W01"
+chk("settimana nuova: Paolo rifa' video", piani.prenota_video("paolo")["secondi"] == 5)
+piani._oggi, piani._settimana = oggi, settimana
+
+# Richieste tutte insieme: non si va oltre il limite.
+riuscite = []
+def prova():
+    try:
+        piani.prenota_foto("gara"); riuscite.append(1)
+    except piani.Limite:
+        pass
+fili = [threading.Thread(target=prova) for _ in range(25)]
+[t.start() for t in fili]; [t.join() for t in fili]
+chk("25 richieste insieme su Gratis: esattamente 10", len(riuscite) == 10, len(riuscite))
+
+# Il generatore riceve il modello e la durata del piano.
+chk("generatore: il modello del piano finisce nell'indirizzo", "model=modello-x" in generatore._url_con_chiave("gatto", 64, 64, None, "modello-x"))
+visti = {}
+def finto_vero(prompt, modello="", secondi=None):
+    visti.update(modello=modello, secondi=secondi); return b"0" * 6000
+vero_originale = generatore._video_vero
+generatore._video_vero = finto_vero
+tipo, dati, e_vero = generatore.genera_video("un gatto", None, "video-pro", 8)
+chk("generatore: modello e durata del video passano al modello vero", visti == {"modello": "video-pro", "secondi": 8} and e_vero, visti)
+generatore._video_vero = vero_originale
+
+# Jack: crea la foto col modello del piano; al limite non la crea e lo dice; se fallisce non conta.
+chiamate = []
+def finta_immagine(prompt, formato="quadrato", modello=""):
+    chiamate.append(modello); return "image/png", b"\x89PNG\r\n\x1a\n" + b"0" * 100
+generatore.genera_immagine = finta_immagine
+def esegui(nome_utente, strumento):
+    stato = {"messages": [], "username": nome_utente, "prefs": {}, "user_message": "fammi un gatto",
+             "nomi_attivi": {"genera_immagine", "genera_video"}, "media": [], "passi": []}
+    call = {"id": "c1", "function": {"name": strumento, "arguments": '{"prompt": "a cat"}'}}
+    asyncio.run(ai_router._esegui_chiamata(stato, call))
+    return stato["messages"][-1]["content"], stato["media"]
+
+users.registra("lia", "lia@prova.it", "segreta123", confermata=True)
+testo, media_creati = esegui("lia", "genera_immagine")
+chk("Jack crea la foto (Plus in prova) col modello del piano", media_creati and chiamate == ["modello-plus"] and "generata" in testo, testo)
+testo, media_creati = esegui("gara", "genera_immagine")
+chk("Jack al limite non crea la foto e riferisce il limite", not media_creati and "limite del piano" in testo and "mezzanotte" in testo, testo)
+testo, media_creati = esegui("gina", "genera_video")
+chk("Jack su Gratis non crea video e propone Plus", not media_creati and "Plus" in testo, testo)
+def rotta(*a, **k):
+    raise generatore.ImmagineError("servizio giu'")
+generatore.genera_immagine = rotta
+prima = piani.uso_media("lia")["foto_usate"]
+testo, media_creati = esegui("lia", "genera_immagine")
+chk("foto non riuscita: Jack lo dice e non conta", "Non sono riuscito" in testo and piani.uso_media("lia")["foto_usate"] == prima, testo)
+
+# L'app riceve i numeri per la pagina Piano.
+c = TestClient(main.app)
+chk("login paolo", c.post("/login", data={"username": "paolo", "password": "segreta123"}).status_code == 200)
+a = c.get("/api/whoami").json()
+chk("whoami: uso e regole di foto e video", a.get("media", {}).get("foto", {}).get("plus", {}).get("al_giorno") == 30 and "video_usati" in a["media"], a.get("media"))
+
+print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
+sys.exit(0 if ok else 1)

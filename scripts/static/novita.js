@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "foto-e-video-per-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      titolo: "Foto e video per ogni piano", testo: "Jack crea di nuovo foto e video. Con Gratis hai 10 foto al giorno; da Plus anche i video, e più il piano è alto più sono belli. Qui vedi quanti te ne restano." },
     { id: "plus-gratis-7-giorni", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "7 giorni di Plus gratis", testo: "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Qui vedi quanti giorni restano. Alla fine scegli tu: ti abboni o resti su Gratis." },
     { id: "code-senza-cartella", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,

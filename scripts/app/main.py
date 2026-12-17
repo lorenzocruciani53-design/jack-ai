@@ -1456,6 +1456,7 @@ def api_whoami(request: Request):
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),
         "giorni_prova": piani.GIORNI_PROVA,
+        "media": piani.uso_media(user),  # foto di oggi e video della settimana: quanti usati e regole dei piani
         "creato": profilo.get("created_at"),
         "da_configurare": bool(preferenze.interni(user).get("_da_configurare")),
         "supporto_email": config.SUPPORTO_EMAIL,

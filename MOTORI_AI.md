@@ -62,7 +62,35 @@ Legenda prezzi: $/M = dollari per milione di token (lettura / scrittura).
 - **Fonti diverse, stesso modello, prezzi diversi**: lo stesso motore video può costare fino al 25% in più o in meno a seconda del sito da cui lo compri.
 - **I servizi gratuiti** possono usare i dati per addestrare i loro modelli. Va scritto nella privacy di Jack.
 
-## 4. Cosa ha già Jack e cosa manca
+## Divisione dei piani: foto e video (in vigore dal 17/12/2026)
+
+I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni › Piano, con le barre di quanto resta.
+
+| | Gratis | Plus (20 €) | Pro (100 €) | Max (200 €) |
+|---|---|---|---|---|
+| **Foto al giorno** | 10 | 30 | 80 | 200 |
+| **Di cui nella qualità del piano** | tutte standard | 10 in alta qualità | 25 in qualità molto alta | 15 in qualità massima |
+| **Video a settimana** | nessuno | 3 da 5 secondi, 720p | 7 da 8 secondi, 1080p con audio | 10 da 10 secondi, il modello migliore |
+| **Costo vero nel caso peggiore** (tutto usato ogni giorno) | 0 € | circa 5 $ al mese | circa 38 $ al mese | circa 110 $ al mese |
+| **Incasso netto** (tolti IVA e commissioni) | 0 € | circa 15 € | circa 76 € | circa 153 € |
+
+Come funziona:
+
+- **Le foto ripartono ogni giorno** a mezzanotte, ora italiana. **I video ripartono ogni lunedì.**
+- Finite le foto nella qualità del piano, Jack **continua in qualità standard** (gratuita) fino al limite
+  del giorno, e lo dice una volta. Così chi paga non resta mai a secco, ma il costo ha un tetto.
+- Finite foto o video, Jack lo dice e **propone il piano sopra** con i suoi numeri.
+- Gratis non ha video: se li chiede, Jack propone Plus e intanto offre un'immagine.
+- Una foto o un video non riuscito **non conta**.
+- Amministratori e sviluppatori non hanno limiti.
+- **Il modello di ogni piano si sceglie dal server**, senza toccare il codice: `FOTO_MODELLO_PLUS`,
+  `FOTO_MODELLO_PRO`, `FOTO_MODELLO_MAX`, `VIDEO_MODELLO_PLUS`, `VIDEO_MODELLO_PRO`, `VIDEO_MODELLO_MAX`
+  (vedi `.env.example`). Vuoti = tutti usano il modello gratuito; i video restano «immagine animata»
+  finché non c'è un modello video a pagamento.
+- I costi del caso peggiore usano i prezzi della tabella sopra (foto alta ~0,01 $, molto alta ~0,034 $,
+  massima ~0,14 $; video 0,03–0,11 $ al secondo). Quasi nessuno usa tutto ogni giorno: il costo medio
+  è molto più basso. A questi costi va aggiunta la chat.
+
 
 **Già fatto:**
 
