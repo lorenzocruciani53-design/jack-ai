@@ -403,6 +403,31 @@ def scarica_app(sistema: str):
     return RedirectResponse(indirizzo, status_code=302)
 
 
+_ICONE_ANDROID: tuple[float, str] | None = None
+
+
+def _versione_icone_android() -> str:
+    """La stessa impronta che mobile/prepara_android.py mette dentro l'APK: se quella dell'app sul
+    telefono e' diversa, il logo sulla schermata Home e' vecchio e c'e' un'app nuova da installare."""
+    global _ICONE_ANDROID
+    file = sorted((STATIC / "icons" / "app").glob("*-512.png"))
+    ultima = max((f.stat().st_mtime for f in file), default=0.0)
+    if _ICONE_ANDROID is None or _ICONE_ANDROID[0] != ultima:
+        impronta = hashlib.sha256()
+        for f in file:
+            impronta.update(f.read_bytes())
+        _ICONE_ANDROID = (ultima, impronta.hexdigest()[:8])
+    return _ICONE_ANDROID[1]
+
+
+@app.get("/api/versione-app")
+def versione_app():
+    """Per l'avviso «c'e' l'app nuova» (static/app-nuova.js): pubblico, non dice niente di nessuno."""
+    return JSONResponse({"android": _versione_icone_android(), "scarica_android": _APP_SCARICABILI["android"],
+                         "scarica_windows": _APP_SCARICABILI["windows"]},
+                        headers={"Cache-Control": "public, max-age=600"})
+
+
 async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:
     """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte."""
     token = await asyncio.to_thread(users.nuova_conferma, username, email if cambio else None)

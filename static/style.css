@@ -818,6 +818,31 @@ form.in-dettatura { display: none !important; }
 }
 .avviso-promemoria span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .avviso-promemoria button { padding: 9px 18px; border: none; border-radius: 10px; background: var(--accento); color: var(--accento-testo); font: inherit; font-weight: 600; cursor: pointer; }
+/* «C'e' l'app nuova di Jack» (app-nuova.js): una scheda sola, in alto, che si chiude con un tocco */
+.avviso-app {
+  position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 900;
+  display: flex; align-items: center; gap: 14px; width: min(460px, calc(100vw - 24px)); padding: 14px 14px 14px 18px;
+  border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
+  animation: avviso-app-entra 0.22s ease-out; transition: opacity 0.18s, transform 0.18s;
+}
+.avviso-app.via { opacity: 0; transform: translate(-50%, -8px); }
+@keyframes avviso-app-entra { from { opacity: 0; transform: translate(-50%, -8px); } }
+.avviso-app-testi { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.avviso-app-testi strong { font-size: 0.95em; }
+.avviso-app-testi span { font-size: 0.84em; color: var(--muto); line-height: 1.4; }
+.avviso-app-azioni { display: flex; gap: 6px; flex-shrink: 0; }
+.avviso-app-dopo, .avviso-app-scarica {
+  display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 10px;
+  font: inherit; font-size: 0.88em; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.avviso-app-dopo { border: none; background: none; color: var(--muto); }
+.avviso-app-dopo:hover { background: var(--bg-tenue); color: var(--testo); }
+.avviso-app-scarica { border: none; background: var(--accento); color: var(--accento-testo); }
+@media (max-width: 480px) {
+  .avviso-app { flex-direction: column; align-items: stretch; gap: 12px; }
+  .avviso-app-azioni { justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) { .avviso-app { animation: none; transition: none; } }
 .striscia-rete {
   position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 90;
   max-width: calc(100vw - 24px); padding: 7px 14px; border-radius: 999px; background: var(--testo); color: var(--bg);

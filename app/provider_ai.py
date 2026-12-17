@@ -198,6 +198,9 @@ def _pulito(messaggio: dict) -> dict:
     return {k: v for k, v in messaggio.items() if k in _CAMPI_MESSAGGIO}
 
 
+pulito = _pulito  # anche per chi chiama i servizi da se' (il gemello NVIDIA in ai_router)
+
+
 async def chiama(provider: Provider, messages: list[dict], model: str, tools: list[dict] | None,
                   timeout: int = 120, extra: dict | None = None) -> dict:
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o

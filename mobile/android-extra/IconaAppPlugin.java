@@ -22,6 +22,17 @@ public class IconaAppPlugin extends Plugin {
     private static final String DA_APPLICARE = "da_applicare";
     private static final String ATTUALE = "attuale";
 
+    // Impronta delle icone con cui e' stata compilata quest'app (la scrive mobile/prepara_android.py):
+    // il sito la confronta con la sua e, se il logo e' cambiato, propone l'app nuova.
+    private static final String VERSIONE_ICONE = "sviluppo";
+
+    @PluginMethod
+    public void versione(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("icone", VERSIONE_ICONE);
+        call.resolve(r);
+    }
+
     private SharedPreferences prefs() {
         return getContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }

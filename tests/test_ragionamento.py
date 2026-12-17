@@ -127,4 +127,42 @@ media = "Mi conviene comprare casa o restare in affitto? Ragiona sui pro e contr
 ok(rg.valuta(media).difficolta == 2, "decisione senza conti: livello 2")
 asyncio.run(r.chat_completion([], media, username="prova_ragionamento"))
 ok(pensieri[:1] == ["medio"], "livello 2: pensiero medio")
+
+# --- Il revisore cambia la risposta solo se sa dire qual e' l'errore.
+BOZZA = "In macchina: la macchina da lavare deve arrivare all'autolavaggio, a piedi resterebbe a casa sporca."
+
+
+def revisore(testo):
+    async def chiama(messages):
+        chiama.visto = messages[1]["content"]
+        return testo
+    return chiama
+
+
+async def parere(testo, insidiosa=False):
+    c = revisore(testo)
+    esito = await rg.secondo_parere("Devo lavare la macchina, l'autolavaggio e' a 50 metri: vado a piedi o in macchina?",
+                                    BOZZA, "", c, insidiosa=insidiosa)
+    return esito, c.visto
+
+
+LUNGA = "A piedi: sono solo 50 metri, e' piu' comodo e non consumi benzina per un tragitto cosi' breve."
+ok(asyncio.run(parere("OK"))[0] is None, "revisore: OK lascia la bozza")
+ok(asyncio.run(parere("CORRETTA:\n" + LUNGA))[0] is None, "revisore: senza dire l'errore non cambia niente")
+ok(asyncio.run(parere("ERRORE: boh\nCORRETTA:\n" + LUNGA))[0] is None, "revisore: errore troppo vago, niente cambio")
+esito = asyncio.run(parere("ERRORE: la bozza sbaglia il conto, 3 x 4 fa 12 e non 14 come scritto.\nCORRETTA:\n" + LUNGA))[0]
+ok(esito == LUNGA, "revisore: errore dimostrato, risposta corretta")
+ok(rg.AVVISO_TRABOCCHETTO in asyncio.run(parere("OK", insidiosa=True))[1], "revisore: avvisato che la domanda e' insidiosa")
+ok(rg.AVVISO_TRABOCCHETTO not in asyncio.run(parere("OK"))[1], "revisore: niente avviso sulle domande normali")
+
+# --- Conti sulle lettere: li fa l'app, esatti.
+ok("compare 3 volte" in rg.fatti_certi("Quante r ci sono in Ferrari?"), "lettere: r in ferrari = 3")
+ok("compare 3 volte" in rg.fatti_certi("Nella parola strawberry, quante r?"), "lettere: parola prima, lettera dopo")
+ok("ha 4 lettere" in rg.fatti_certi("Quante lettere ha la parola ciao?"), "lettere: lunghezza della parola")
+ok(rg.fatti_certi("Quante mele ci sono nel cesto?") == "" and rg.fatti_certi("Quante persone ci sono in Italia?") == "",
+   "lettere: le altre domande con «quante» non c'entrano")
+
+# --- Il gemello su NVIDIA: stesso modello, pensiero spento sul ramo veloce.
+ok(r._GEMELLI_NVIDIA.get(r.MODELLO_GENERICO, "").startswith("nvidia/nemotron-3.5-lightning"), "gemello del modello veloce")
+ok(r._GEMELLI_NVIDIA.get(r.MODELLO_FORTE, "").startswith("nvidia/nemotron-3-ultra"), "gemello del modello forte")
 print("tutto ok")

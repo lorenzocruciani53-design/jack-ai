@@ -33,11 +33,15 @@ jobs:
       - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, comtypes), icona vicino all'orologio (pystray) e PyInstaller
         run: python -m pip install --quiet pywebview websockets mss pillow pyautogui comtypes pystray pyinstaller
 
+      - name: Versione (il commit) per l'aggiornamento da solo
+        shell: bash
+        run: printf '%s' "${{ github.sha }}" > desktop/versione.txt
+
       - name: Compila Jack.exe
         working-directory: desktop
         run: >
           python -m PyInstaller --noconfirm --onefile --windowed --name Jack
-          --icon ../static/icons/jack.ico --add-data "../static/icons/jack.ico;."
+          --icon ../static/icons/jack.ico --add-data "../static/icons/jack.ico;." --add-data "versione.txt;."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi
           --hidden-import pystray._win32 --hidden-import comtypes.client --hidden-import pygetwindow
@@ -51,4 +55,6 @@ jobs:
           name: Jack per Windows
           body: Apri Jack.exe e Jack si apre nella sua finestra. Se Windows avvisa «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque».
           make_latest: false
-          files: dist/Jack.exe
+          files: |
+            dist/Jack.exe
+            desktop/versione.txt

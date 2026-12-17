@@ -3,9 +3,8 @@ Workers AI), usati in 2 modi:
 1) come RISERVA automatica quando OpenRouter esaurisce il limite giornaliero gratuito
    (vedi ai_router._chiama_con_riserve) - cosi' Jack continua a rispondere invece di
    fermarsi, usando la quota gratuita di un altro servizio;
-2) per il "consiglio di modelli" (vedi ai_router.consiglio_di_modelli): su una domanda
-   complessa, più modelli di servizi diversi rispondono alla stessa domanda in parallelo,
-   e uno forte sintetizza il meglio di tutti in una risposta finale.
+2) per un secondo parere sulle domande difficili (vedi ai_router._soluzione_indipendente e
+   _secondo_parere): un modello di un'altra famiglia risolve per conto suo o rilegge la bozza.
 
 Tutti e 4 sono compatibili con il formato "OpenAI" delle chiamate (stesso schema richiesta/
 risposta di OpenRouter), quindi li chiamiamo tutti con lo stesso codice, cambiando solo
@@ -199,8 +198,11 @@ def _pulito(messaggio: dict) -> dict:
     return {k: v for k, v in messaggio.items() if k in _CAMPI_MESSAGGIO}
 
 
+pulito = _pulito  # anche per chi chiama i servizi da se' (il gemello NVIDIA in ai_router)
+
+
 async def chiama(provider: Provider, messages: list[dict], model: str, tools: list[dict] | None,
-                  timeout: int = 120) -> dict:
+                  timeout: int = 120, extra: dict | None = None) -> dict:
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o
     httpx.RequestError in caso di problema: chi chiama decide come reagire (qui restiamo
     generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
@@ -208,6 +210,8 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    if extra:
+        payload.update(extra)  # es. reasoning_effort per i modelli che pensano
     headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
     async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(f"{provider.base_url}/chat/completions", json=payload, headers=headers)

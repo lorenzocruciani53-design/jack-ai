@@ -10,6 +10,7 @@ ripiega su Microsoft Edge / Google Chrome in modalita' "app" (finestra senza sch
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -287,15 +288,23 @@ def aggiorna_collegamenti() -> None:
     if not IN_WINDOWS:
         return
     icona = icona_scelta()
-    stato = f"{VERSIONE_COLLEGAMENTI}:{icona.name}"  # cambia se cambiano collegamenti o icona scelta
+    # Cambia se cambiano i collegamenti, l'icona scelta o il DISEGNO dell'icona: col logo nuovo il file
+    # si chiamava ancora jack.ico e il desktop restava col logo vecchio.
+    try:
+        disegno = hashlib.sha1(icona.read_bytes()).hexdigest()[:10]
+    except OSError:
+        disegno = ""
+    stato = f"{VERSIONE_COLLEGAMENTI}:{icona.name}:{disegno}"
     segno = DATI / "collegamenti.versione"
     try:
         if segno.read_text(encoding="utf-8").strip() == stato:
             return
     except OSError:
         pass
-    script = RADICE / "scripts" / "crea_collegamenti.ps1"
-    if not script.exists():
+    # Nella copia installata sta in scripts/; aprendo Jack dalla cartella del progetto, in scripts/scripts/.
+    script = next((p for p in (RADICE / "scripts" / "crea_collegamenti.ps1",
+                               RADICE / "scripts" / "scripts" / "crea_collegamenti.ps1") if p.exists()), None)
+    if script is None:
         return
     try:
         DATI.mkdir(exist_ok=True)

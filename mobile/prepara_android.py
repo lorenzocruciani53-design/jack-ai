@@ -98,6 +98,8 @@ def aggiungi_plugin(versione: str) -> None:
     plugin = (MOBILE / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
     plugin = plugin.replace('".Icona_" + id)', f'".Icona_" + id + "_{versione}")')
     assert f"_{versione}" in plugin, "IconaAppPlugin: nome degli alias non trovato"
+    plugin = plugin.replace('VERSIONE_ICONE = "sviluppo"', f'VERSIONE_ICONE = "{versione}"')
+    assert f'VERSIONE_ICONE = "{versione}"' in plugin, "IconaAppPlugin: VERSIONE_ICONE non trovata"
     (java / "IconaAppPlugin.java").write_text(plugin, encoding="utf-8")
     (java / "MainActivity.java").write_text(
         f"""package {PACCHETTO};

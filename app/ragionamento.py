@@ -118,6 +118,44 @@ def valuta(messaggio: str) -> Valutazione:
     return Valutazione(categoria, difficolta, motivi)
 
 
+# --- 1a. Fatti certi: le cose che i modelli sbagliano per come sono fatti e un programma no ---------
+# Un modello legge le parole a pezzi (token), non lettera per lettera: «quante r in ferrari?» lo fa
+# sbagliare anche quando e' bravo. Il conto lo fa l'app, esatto e istantaneo, e glielo passa.
+_LETTERA = r"[«\"'“‘]?([a-zà-ÿ])[»\"'”’]?"
+_PAROLA = r"[«\"'“‘]?([a-zà-ÿ]{2,40})[»\"'”’]?"
+_RE_CONTA_LETTERA = re.compile(
+    rf"\bquant[ei]\s+(?:volte\s+(?:compare|c'?\s*[eè]|appare|si\s+trova)\s+)?(?:(?:la\s+)?letter[ae]\s+)?{_LETTERA}"
+    rf"(?:\s+(?:ci\s+sono|compaiono|ha|contiene|ci\s+stanno|appaiono|trovi))?\s+(?:in|nella\s+parola|ne(?:l|lla)|dentro)\s+"
+    rf"(?:(?:la\s+)?parola\s+)?{_PAROLA}", re.IGNORECASE)
+_RE_CONTA_LETTERA_2 = re.compile(
+    rf"\b(?:la\s+)?parola\s+{_PAROLA}\s*,?\s*quant[ei]\s+(?:volte\s+)?(?:(?:la\s+)?letter[ae]\s+)?{_LETTERA}\b",
+    re.IGNORECASE)
+_RE_LUNGHEZZA = re.compile(rf"\bda\s+quante\s+lettere\s+(?:e'|è|e)\s+(?:fatta|composta)\s+(?:la\s+parola\s+)?{_PAROLA}|"
+                           rf"\bquante\s+lettere\s+(?:ha|ci\s+sono\s+in|contiene)\s+(?:la\s+parola\s+)?{_PAROLA}",
+                           re.IGNORECASE)
+
+
+def fatti_certi(messaggio: str) -> str:
+    """Note per il modello con i conti sulle lettere gia' fatti ("" se la domanda non ne chiede)."""
+    testo = messaggio or ""
+    note: list[str] = []
+    for m in _RE_CONTA_LETTERA.finditer(testo):
+        lettera, parola = m.group(1).lower(), m.group(2)
+        note.append(f"nella parola «{parola}» la lettera «{lettera}» compare {parola.lower().count(lettera)} volte "
+                    f"(lettera per lettera: {'-'.join(parola.lower())})")
+    for m in _RE_CONTA_LETTERA_2.finditer(testo):
+        parola, lettera = m.group(1), m.group(2).lower()
+        note.append(f"nella parola «{parola}» la lettera «{lettera}» compare {parola.lower().count(lettera)} volte "
+                    f"(lettera per lettera: {'-'.join(parola.lower())})")
+    for m in _RE_LUNGHEZZA.finditer(testo):
+        parola = m.group(1) or m.group(2)
+        note.append(f"la parola «{parola}» ha {len(parola)} lettere ({'-'.join(parola.lower())})")
+    if not note:
+        return ""
+    return ("\n\n[Nota dell'app, conto esatto fatto da un programma: " + "; ".join(dict.fromkeys(note))
+            + ". Usa questo numero, non ricontare a mente.]")
+
+
 METODO_PROFONDO = """
 
 QUESTA DOMANDA RICHIEDE RAGIONAMENTO (deciso dall'app). Metodo:
@@ -146,10 +184,11 @@ ISTRUZIONE_SEGNALE = f"""
 
 PRIMA DI RISPONDERE (regola dell'app): ora rispondi di getto, senza ragionare prima. Se la domanda e' un
 indovinello o a trabocchetto, un problema di logica, un conto da impostare (anche con i numeri scritti a
-parole), una scelta in cui la risposta che viene d'istinto potrebbe essere sbagliata, o una decisione che
-va pensata con calma, NON rispondere: scrivi soltanto {SEGNALE_PENSA} e nient'altro, e l'app ti fara'
-ragionare con calma. Per tutto il resto (saluti, fatti semplici, traduzioni, testi da scrivere,
-spiegazioni, ricerche) rispondi normalmente, senza segnale."""
+parole), una domanda pratica in cui la risposta che viene d'istinto potrebbe essere sbagliata (un dettaglio
+che cambia tutto), o una decisione importante da pesare (soldi, salute, lavoro, casa), NON rispondere:
+scrivi soltanto {SEGNALE_PENSA} e nient'altro, e l'app ti fara' ragionare con calma. Per tutto il resto
+rispondi normalmente, senza segnale: saluti e chiacchiere, fatti semplici, traduzioni, testi da scrivere,
+idee, consigli e ricette, riassunti, spiegazioni, ricerche."""
 
 _CORNICE = " \t\r\n*_`>\"'«"
 
@@ -282,18 +321,27 @@ strumenti e la bozza di risposta. Controlla con occhio critico:
 - se c'e' una SOLUZIONE INDIPENDENTE (un altro modello ha risolto la domanda per conto suo, senza vedere la
   bozza): i numeri e la conclusione coincidono? Se no, rifai tu i conti passo per passo per capire chi ha
   ragione. Correggi la bozza solo se e' lei a sbagliare; la soluzione indipendente puo' sbagliare anch'essa.
+La bozza e' stata ragionata con calma: NON cambiarne la conclusione solo perche' tu avresti risposto diversamente
+d'istinto (sulle domande a trabocchetto la risposta d'istinto e' proprio quella sbagliata). Un errore vero e'
+uno che sai dimostrare: un conto rifatto che da' un altro numero, un fatto contraddetto dai dati raccolti, una
+parte della domanda ignorata, un dettaglio della domanda che la bozza non ha considerato.
 Se la bozza va bene (anche se si potrebbe scrivere diversamente) rispondi esattamente: OK
 Solo se ci sono errori veri, rispondi con:
+ERRORE: <in una riga, qual e' l'errore e come lo dimostri>
 CORRETTA:
 <la risposta intera corretta, in italiano, nello stesso stile e formato della bozza, senza commenti sulla revisione>"""
 
+AVVISO_TRABOCCHETTO = ("ATTENZIONE: questa domanda sembra facile ma e' insidiosa (indovinello, trabocchetto o conto "
+                       "travestito). Rileggila parola per parola prima di giudicare la bozza.\n\n")
 
-async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipendente: str = "") -> str | None:
+
+async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipendente: str = "",
+                         insidiosa: bool = False) -> str | None:
     """Ritorna la risposta corretta oppure None se la bozza va bene (o il revisore non risponde
     in tempo: meglio consegnare la bozza che far aspettare). `chiama(messages)` -> testo."""
     if not bozza or len(bozza) < 40:
         return None
-    contenuto = f"DOMANDA:\n{domanda[:4000]}\n\n"
+    contenuto = (AVVISO_TRABOCCHETTO if insidiosa else "") + f"DOMANDA:\n{domanda[:4000]}\n\n"
     if dati:
         contenuto += f"DATI RACCOLTI CON GLI STRUMENTI:\n{dati[:6000]}\n\n"
     if indipendente:
@@ -305,8 +353,14 @@ async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipenden
     except Exception:  # noqa: BLE001 - revisione fallita: si consegna la bozza
         return None
     testo = (testo or "").strip()
-    m = re.match(r"^\**\s*CORRETTA\s*:?\**\s*\n?(.*)$", testo, re.DOTALL | re.IGNORECASE)
+    if re.match(r"^\W*OK\W*$", testo, re.IGNORECASE):
+        return None
+    m = re.search(r"^\**\s*CORRETTA\s*:?\**\s*\n?(.*)$", testo, re.DOTALL | re.IGNORECASE | re.MULTILINE)
     if not m:
+        return None
+    # Senza dire qual e' l'errore non si cambia niente: «avrei risposto diversamente» non basta.
+    errore = re.search(r"^\**\s*ERRORE\s*:?\**\s*(.+)$", testo[:m.start()], re.IGNORECASE | re.MULTILINE)
+    if not errore or len(errore.group(1).strip()) < 15:
         return None
     corretta = m.group(1).strip()
     # Un revisore che taglia mezza risposta non la sta correggendo: la sta peggiorando.

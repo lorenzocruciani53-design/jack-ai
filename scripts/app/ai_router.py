@@ -10,6 +10,7 @@ import json
 import re
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 from urllib.parse import urlparse
 
@@ -723,6 +724,11 @@ a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'ap
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
 (riscaricarla da «Scarica l'app» se lo schermo non risponde).
 
+VELOCITA' E APP (17/12): quando il servizio principale e' pieno rispondi con una copia dello stesso modello su
+NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di
+una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
+nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
+
 RAGIONAMENTO (17/12): quando una domanda sembra facile ma e' insidiosa (indovinelli, trabocchetti, conti
 con i numeri anche scritti a parole, «ci vado a piedi o in macchina?») te ne accorgi e ci ragioni con calma:
 l'utente vede il passo «Ci penso meglio…», poi un secondo modello ricontrolla. Le domande difficili hanno due
@@ -866,9 +872,11 @@ def _chiave_memoria(username: str) -> str:
 class AIRouterError(Exception):
     def __init__(
         self, messaggio: str, puo_ripiegare_senza_tool: bool = False, puo_cambiare_modello: bool = False,
-        puo_cambiare_servizio: bool = False,
+        puo_cambiare_servizio: bool = False, per_oggi: bool = False,
     ):
         super().__init__(messaggio)
+        # Il limite del GIORNO di OpenRouter (si azzera a mezzanotte UTC): inutile riprovarlo prima.
+        self.per_oggi = per_oggi
         # True per un rate limit "al minuto" o un errore del server: un altro modello gratuito
         # puo' rispondere subito. Non per il limite giornaliero (e' condiviso da tutti i modelli
         # DELLO STESSO servizio).
@@ -1052,7 +1060,7 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
                 "Abbiamo raggiunto il limite giornaliero gratuito di richieste AI (il piano gratuito di "
                 "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
                 "piccolo credito su OpenRouter per alzare il limite.",
-                puo_cambiare_servizio=True,
+                puo_cambiare_servizio=True, per_oggi=True,
             )
         return AIRouterError(
             "Il servizio AI è molto richiesto in questo momento: aspetta qualche secondo e riprova.",
@@ -1074,9 +1082,10 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
     return AIRouterError(f"Errore dal modello AI ({status}): {testo_grezzo[:200]}", puo_ripiegare_senza_tool=True)
 
 
-async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
+async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPENROUTER_URL) -> dict:
     """Come la chiamata normale ma legge la risposta a pezzi (SSE) e la ricompone nello
-    stesso formato, cosi' il resto del codice non cambia."""
+    stesso formato, cosi' il resto del codice non cambia. Va con ogni servizio in formato
+    OpenAI (OpenRouter, NVIDIA...): cambia solo `url`."""
     contenuto: list[str] = []
     chiamate: dict[int, dict] = {}
     mostrato = False
@@ -1085,7 +1094,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
     segnale = False
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
-            async with client.stream("POST", OPENROUTER_URL, json={**payload, "stream": True}, headers=headers) as r:
+            async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
                 if r.status_code >= 400:
                     raise _errore_http(r.status_code, (await r.aread()).decode("utf-8", "replace"))
                 async for riga in r.aiter_lines():
@@ -1102,7 +1111,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
                         raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
                     for scelta in dati.get("choices") or []:
                         delta = scelta.get("delta") or {}
-                        if delta.get("reasoning") and not mostrato and not pensa_mostrato:
+                        if (delta.get("reasoning") or delta.get("reasoning_content")) and not mostrato and not pensa_mostrato:
                             pensa_mostrato = True
                             _evento("stato", "Ci penso su…")
                         if delta.get("content"):
@@ -1231,6 +1240,13 @@ def openrouter_in_pausa() -> bool:
     return time.monotonic() < _openrouter_fermo_fino
 
 
+def _secondi_a_mezzanotte_utc() -> float:
+    """Il gratuito di OpenRouter si azzera a mezzanotte UTC: fino ad allora riprovarlo e' tempo perso."""
+    ora = datetime.now(timezone.utc)
+    domani = (ora + timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
+    return max(PAUSA_OPENROUTER, (domani - ora).total_seconds())
+
+
 STORIA_MASSIMA = 60_000   # caratteri di conversazione passati al modello
 _INTERI = 16              # gli ultimi messaggi restano sempre per intero
 
@@ -1261,6 +1277,43 @@ def compatta_storia(history: list[dict]) -> list[dict]:
 
 # 6: un modello che ha appena detto «troppe richieste» si lascia riposare invece di richiederglielo.
 _RIPOSA: dict[tuple, float] = {}
+
+# I Nemotron di OpenRouter esistono identici su NVIDIA NIM, con una quota tutta loro. Quando OpenRouter
+# non risponde (i 50 gratis del giorno finiscono presto) si usa lo stesso modello li': stessa qualita',
+# stessa velocita', risposta a pezzi, invece di saltare su modelli diversi e piu' lenti.
+_GEMELLI_NVIDIA = {
+    "nvidia/nemotron-3.5-lightning:free": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-ultra-550b-a55b:free": "nvidia/nemotron-3-ultra-550b-a55b",
+}
+
+
+async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, tools: list[dict] | None) -> dict | None:
+    """Lo stesso modello di OpenRouter, preso da NVIDIA. None se non c'e' o non risponde: si va avanti
+    con le altre riserve. Col pensiero «spento» il modello risponde di getto, come su OpenRouter."""
+    gemello = _GEMELLI_NVIDIA.get(model)
+    if not gemello or _RIPOSA.get(("nvidia_nim", gemello), 0) > time.monotonic():
+        return None
+    payload: dict = {"model": gemello, "messages": [provider_ai.pulito(m) for m in messages]}
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+    if _PENSIERO.get() == "spento":
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
+    url = f"{provider.base_url}/chat/completions"
+    try:
+        if _EVENTI.get():
+            return await _chiama_openrouter_stream(payload, headers, url=url)
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
+            r = await client.post(url, json=payload, headers=headers)
+        if r.status_code >= 400:
+            raise _errore_http(r.status_code, r.text)
+        return r.json()
+    except AIRouterError as exc:
+        if exc.puo_cambiare_modello or exc.puo_cambiare_servizio:
+            _RIPOSA[("nvidia_nim", gemello)] = time.monotonic() + RIPOSO_MODELLO
+        _evento("reset")
+        return None
 RIPOSO_MODELLO = 90
 
 
@@ -1312,16 +1365,25 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         except AIRouterError as exc:
             errore = exc
             if exc.puo_cambiare_servizio:
-                _openrouter_fermo_fino = time.monotonic() + PAUSA_OPENROUTER
+                _openrouter_fermo_fino = time.monotonic() + (_secondi_a_mezzanotte_utc() if exc.per_oggi else PAUSA_OPENROUTER)
             _evento("reset")
+    altri = _servizi_di_riserva()
+    nim = next((p for p in altri if p.id == "nvidia_nim"), None)
+    if nim and not veloce:
+        risultato = await _chiama_gemello_nvidia(nim, messages, model, tools)
+        if risultato is not None:
+            return risultato
     if _ATTENDI_SEGNALE.get() and messages and isinstance(messages[0].get("content"), str):
         # I modelli di riserva (gpt-oss, qwen...) ragionano gia' da se': col segnale ripartirebbero da capo
         # solo per metterci di piu'. Qui la regola si toglie e la risposta arriva diretta, come prima.
         messages = [{**messages[0], "content": messages[0]["content"].replace(ragionamento.ISTRUZIONE_SEGNALE, "")},
                     *messages[1:]]
-    altri = _servizi_di_riserva()
     categoria = _categoria_per_modello(model)
     for provider in altri:
+        if provider.id == "nvidia_nim" and veloce:
+            risultato = await _chiama_gemello_nvidia(provider, messages, model, tools)
+            if risultato is not None:
+                return risultato
         modelli = await provider_ai.modelli_disponibili(provider)
         if categoria == provider_ai.CAPACITA_VISIONE:
             # Con una foto servono modelli che la vedono: un modello solo testo
@@ -1632,7 +1694,9 @@ async def chat_completion(
         # di spesa del mese; gratis, il modello piu' grande, che prima di rispondere ci pensa davvero.
         if provider_claude.disponibile():
             model = MODELLO_CLAUDE
-        elif profonda and model == MODELLO_GENERICO:
+        elif model == MODELLO_GENERICO:
+            # Anche nei lavori in sottofondo: il veloce col pensiero acceso rimugina anche un minuto
+            # per passo, il forte ci mette pochi secondi e sbaglia meno.
             model = MODELLO_FORTE
     else:
         _PENSIERO.set("spento")
@@ -1664,7 +1728,10 @@ async def chat_completion(
         tools_base = [*tools_base, *TOOLS_CODICE]
     tools = _strumenti_attivi(tools_base, prefs)
     history = compatta_storia(history)
-    messages = [{"role": "system", "content": prompt_sistema}, *history, {"role": "user", "content": user_message}]
+    # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
+    certi = ragionamento.fatti_certi(user_message) if isinstance(user_message, str) else ""
+    messages = [{"role": "system", "content": prompt_sistema}, *history,
+                {"role": "user", "content": user_message + certi if certi else user_message}]
     stato = {
         "messages": messages, "model": model, "tools": tools,
         "nomi_attivi": {t["function"]["name"] for t in tools},
@@ -1723,6 +1790,7 @@ def _prepara_ripensamento(stato: dict) -> None:
     sistema = stato["messages"][0]
     sistema["content"] = sistema["content"].replace(ragionamento.ISTRUZIONE_SEGNALE, "") + ragionamento.METODO_PROFONDO
     stato["profonda"] = True
+    stato["ripensata"] = True  # per il revisore: la domanda e' insidiosa, la risposta d'istinto e' sospetta
     stato["max_giri"] = max(stato["max_giri"], stato["giri"] + MAX_GIRI_PROFONDO)
     _PENSIERO.set("medio")
     if provider_claude.disponibile():
@@ -1813,7 +1881,8 @@ def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
 async def _testo_senza_diretta(messages: list[dict]) -> str:
     """Una chiamata «di servizio» (es. il revisore): il suo testo non deve comparire in chat.
     Prima un modello diverso da quello che ha scritto la bozza (Groq, veloce), cosi' e' un
-    secondo parere vero; se non c'e', il modello di sempre."""
+    secondo parere vero; se non c'e', il modello forte. Non il veloce: col pensiero acceso
+    rimugina anche un minuto (misurato: 56 s contro gli 8 di quello forte, per dire «OK»)."""
     segno = _EVENTI.set(None)
     try:
         groq = next((p for p in _servizi_di_riserva() if p.id == "groq"), None)
@@ -1827,7 +1896,7 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
                     _RIPOSA[("groq", scelto)] = time.monotonic() + RIPOSO_MODELLO
             except Exception:  # noqa: BLE001 - si ripiega sul modello di sempre
                 pass
-        return provider_ai.testo_risposta(await _chiama_con_riserve(messages, MODELLO_GENERICO, None))
+        return provider_ai.testo_risposta(await _chiama_con_riserve(messages, MODELLO_FORTE, None))
     finally:
         _EVENTI.reset(segno)
 
@@ -1877,7 +1946,7 @@ async def _secondo_parere(stato: dict, content: str) -> str:
     if indipendente:
         _passo(stato, "Confronto con la soluzione di un altro modello")
     corretta = await ragionamento.secondo_parere(stato["user_message"], content, dati, _testo_senza_diretta,
-                                                 indipendente=indipendente)
+                                                 indipendente=indipendente, insidiosa=bool(stato.get("ripensata")))
     if not corretta:
         return content
     _passo(stato, "Ho corretto un errore prima di risponderti")
@@ -2386,8 +2455,12 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
             "in italiano. Rispondi SOLO con il titolo, nient'altro."
         ),
     }
+    # In fondo, l'ultima parola: i modelli piccoli seguono quella (prima capitava un titolo in inglese).
+    richiesta = {"role": "user", "content": "Ora scrivi solo il titolo di questa conversazione, in italiano."}
+    # Una chiamata di servizio: niente testo in chat, niente segnale «ci penso», risposta di getto.
+    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"))
     try:
-        data = await _chiama_con_riserve([istruzioni, *messaggi_recenti], MODELLO_GENERICO, tools=None)
+        data = await _chiama_con_riserve([istruzioni, *messaggi_recenti, richiesta], MODELLO_GENERICO, tools=None)
         testo = data["choices"][0]["message"].get("content")
         if not testo:
             return ""
@@ -2398,3 +2471,7 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
         return titolo[:60]
     except (AIRouterError, KeyError, IndexError):
         return ""
+    finally:
+        _PENSIERO.reset(segni[2])
+        _ATTENDI_SEGNALE.reset(segni[1])
+        _EVENTI.reset(segni[0])

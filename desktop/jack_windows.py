@@ -14,11 +14,14 @@ chi lo scarica dalla pagina /scarica lo apre e basta, senza installare Python.
   all'orologio (Apri Jack, Scollega questo PC, Esci). «Scollega» lo toglie e non si ricollega piu'
   da solo finche' non lo chiedi.
 - Jack.exe --cornice e' la cornice animata che si vede quando Jack usa lo schermo (app/cornice.py).
+- Si aggiorna da solo: all'avvio guarda se su GitHub c'e' un Jack.exe piu' nuovo, lo scarica in
+  sottofondo e lo mette al posto di questo; dalla volta dopo si apre quello (logo compreso).
 """
 from __future__ import annotations
 
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -35,6 +38,9 @@ PORTA_SFONDO = 8795  # ne gira uno solo
 # l'app di Jack del progetto (scripts/app_jack.py) li cambia con i suoi. None = niente sottofondo.
 COMANDO_SFONDO: list[str] | None = [sys.executable, "--sfondo"] if COMPILATO else None
 COMANDO_APRI: list[str] | None = [sys.executable] if COMPILATO else None
+
+# Gli aggiornamenti: la CI pubblica qui Jack.exe e versione.txt (il commit da cui e' compilato).
+RILASCIO = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-windows"
 
 # Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -74,6 +80,11 @@ class Ponte:
             agente_pc.avvia_in_thread(INDIRIZZO, codice)
         return self.stato_pc()
 
+    def versione_app(self) -> dict:
+        """C'e' (app nuova, che si aggiorna da sola) o manca (app vecchia): cosi' la pagina sa se
+        proporre di scaricare il nuovo Jack.exe."""
+        return {"versione": versione_mia(), "aggiornata": AGGIORNAMENTO.get("pronto", False)}
+
     def scollega_pc(self) -> dict:
         if agente_pc is not None:
             agente_pc.togli_config()
@@ -82,6 +93,69 @@ class Ponte:
             if not COMPILATO:
                 agente_pc.ferma_thread()
         return self.stato_pc()
+
+
+# ------------------------------------------------------------------ Aggiornamento da solo
+
+AGGIORNAMENTO: dict = {}
+
+
+def versione_mia() -> str:
+    """Il commit da cui e' compilato questo Jack.exe ("" provando dal codice)."""
+    try:
+        return (Path(getattr(sys, "_MEIPASS", "")) / "versione.txt").read_text(encoding="utf-8").strip() if COMPILATO else ""
+    except OSError:
+        return ""
+
+
+def aggiorna_da_solo() -> None:
+    """Scarica il Jack.exe nuovo, se c'e', e lo mette al posto di questo. Windows lascia rinominare
+    un .exe aperto: questo diventa Jack-vecchio.exe (si cancella all'avvio dopo) e il nuovo prende il
+    suo nome, quindi collegamenti, avvio con Windows e barra delle applicazioni restano validi.
+    Qualunque intoppo (niente rete, cartella protetta, file strano) lascia tutto com'era."""
+    mia = versione_mia()
+    if not mia or os.name != "nt":
+        return
+    exe = Path(sys.executable)
+    vecchio = exe.with_name(exe.stem + "-vecchio.exe")
+    nuovo = exe.with_name(exe.stem + "-nuovo.exe")
+    for resto in (vecchio, nuovo):  # avanzi della volta prima
+        try:
+            resto.unlink(missing_ok=True)
+        except OSError:
+            pass
+    try:
+        with urllib.request.urlopen(f"{RILASCIO}/versione.txt", timeout=20) as r:
+            ultima = r.read(100).decode("ascii", "replace").strip()
+    except Exception:  # noqa: BLE001
+        return
+    if not re.fullmatch(r"[0-9a-f]{40}", ultima) or ultima == mia:
+        return
+    try:
+        with urllib.request.urlopen(f"{RILASCIO}/Jack.exe", timeout=60) as r, open(nuovo, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        with open(nuovo, "rb") as f:
+            if f.read(2) != b"MZ" or nuovo.stat().st_size < 5_000_000:
+                raise ValueError("non e' un programma")
+        exe.replace(vecchio)
+        try:
+            nuovo.replace(exe)
+        except OSError:
+            vecchio.replace(exe)  # si rimette a posto quello di prima
+            raise
+    except Exception:  # noqa: BLE001
+        try:
+            nuovo.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+    AGGIORNAMENTO["pronto"] = True
+    # Windows tiene le icone in memoria: senza questo il collegamento mostrerebbe ancora il logo vecchio.
+    try:
+        subprocess.Popen(["ie4uinit.exe", "-show"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=0x08000000)
+    except OSError:
+        pass
 
 
 # ------------------------------------------------------------------ Jack in sottofondo
@@ -302,6 +376,8 @@ def main() -> None:
     finestra = webview.create_window("Jack", html=pagina("Sto aprendo Jack…"), width=1200, height=820,
                                      min_size=(420, 560), background_color="#1B1B1B", js_api=Ponte())
     assicura_sfondo()
+    if COMPILATO:
+        threading.Thread(target=aggiorna_da_solo, daemon=True).start()
     try:
         finestra.events.shown += lambda: scurisci_barra(finestra)
     except Exception:
