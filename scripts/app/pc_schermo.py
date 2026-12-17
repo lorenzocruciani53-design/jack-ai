@@ -223,7 +223,9 @@ def _trova_profilo(browser: str, cercato: str) -> dict:
     if len(simili) == 1:
         return simili[0]
     perche = "Ce n'e' piu' d'uno simile" if simili else f"Nessun profilo «{cercato}»"
-    raise ErroreSchermo(f"{perche}: chiedi all'utente quale. " + _descrivi_profili(browser, simili or elenco))
+    raise ErroreSchermo(f"{perche}: se uno di questi e' chiaramente quello (dal nome o dall'email, es. l'email di "
+                        "un'azienda per il lavoro) riapri con quello, se no chiedi all'utente quale. "
+                        + _descrivi_profili(browser, simili or elenco))
 
 
 def _eseguibile_browser(browser: str) -> str:

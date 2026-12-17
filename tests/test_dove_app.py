@@ -265,10 +265,53 @@ try:
         and invio["testo"].startswith("Oggetto: Riunione") and "ci vediamo domani" in invio["testo"], invio)
 finally:
     collegamento_pc.chiedi = vero_chiedi
+vero_modello = ai_router._chiama_con_riserve
+domande = []
+
+
+async def parere(messages, model, tools):
+    domande.append(messages[-1]["content"])
+    return {"choices": [{"message": {"content": "CHI: Calcetto per Marco -> no\nCONDIZIONI: nessuna\nTESTO: giusto\n"
+                                                "NO: e' il gruppo Calcetto, non Marco: chiedi all'utente quale Marco"
+                                                if "Calcetto" in messages[-1]["content"] else
+                                                "CHI: Mamma per Mamma -> giusto\nCONDIZIONI: nessuna\nTESTO: giusto\nOK"}}]}
+ai_router._chiama_con_riserve = parere
+try:
+    st_c = {"user_message": "scrivi a Marco che arrivo tardi", "messages": [
+        {"role": "user", "content": "scrivi a Marco che arrivo tardi"},
+        {"role": "tool", "content": "Adesso, finestra «WhatsApp»:\n11. pulsante: Calcetto - Luca, Marco, Tu"}]}
+    inv = {"a": "Marco su WhatsApp", "testo": "arrivo tardi", "app": "WhatsApp"}
+    dubbio = asyncio.run(ai_router._controlla_invio(st_c, inv, {"nome": "Invia"}))
+    chk("prima di mandare un secondo parere: il gruppo non e' Marco", "Calcetto" in dubbio and "finestra «WhatsApp»"
+        in domande[-1] and "scrivi a Marco" in domande[-1], dubbio)
+    chk("rifatta la stessa azione dopo il dubbio: decide Jack", asyncio.run(ai_router._controlla_invio(
+        st_c, inv, {"nome": "Invia"})) == "" and len(domande) == 1)
+    st_c["messages"][-1]["content"] = "Adesso, finestra «WhatsApp»:\n11. pulsante: Mamma - info contatto"
+    n = len(domande)
+    st_c["messages"][-1]["content"] = "Adesso, finestra «WhatsApp»:\n11. pulsante: Mamma - info contatto\n12. testo: Tu: Arrivo alle 8!"
+    chk("lo stesso messaggio e' gia' nella chat: si ferma subito, senza chiedere all'AI", "gia'" in asyncio.run(
+        ai_router._controlla_invio(st_c, {"a": "Mamma", "testo": "arrivo alle 8", "app": "WhatsApp"}, {})) and len(domande) == n)
+    st_c["messages"][-1]["content"] = ("Adesso, finestra «WhatsApp»:\n6. voce di elenco: Nonna - Tu: vi aspetto domenica\n"
+                                       "11. pulsante: Zio Carlo - info contatto")
+    chk("lo stesso messaggio a due persone: l'altra chat nell'elenco non conta", asyncio.run(ai_router._controlla_invio(
+        st_c, {"a": "Zio Carlo", "testo": "vi aspetto domenica", "app": "WhatsApp"}, {})) == "")
+    chk("se va bene, niente dubbio", asyncio.run(ai_router._controlla_invio(
+        st_c, {"a": "Mamma", "testo": "ciao", "app": "WhatsApp"}, {})) == "")
+finally:
+    ai_router._chiama_con_riserve = vero_modello
 st_pc = {"pc_utente": [{"acceso": True}], "nomi_attivi": {"pc_apri"}}
 chk("dice «ho letto il gruppo» senza aver usato strumenti: si riprova", ai_router._fatto_a_parole(
     st_pc, "Fatto: ho letto l'ultimo messaggio nel gruppo Calcetto") and ai_router._fatto_a_parole(
     st_pc, "Non posso controllare i messaggi perche' non mi hai chiesto di aprire l'app"))
+chk("«ho gia' pensato a tutto» senza strumenti: si riprova", ai_router._fatto_a_parole(
+    st_pc, "Mi occupo io del pallone. Ho già pensato a tutto."))
+chk("chat, gruppi e risposte vanno al modello forte col PC", all(ai_router._vuole_il_pc(x) for x in (
+    "chi c'è nel gruppo Regali per Babbo?", "rispondigli in privato che lo porto io", "dille che arrivo",
+    "manda dal mio account di lavoro una mail")) and not ai_router._vuole_il_pc("che tempo fa domani?"))
+chk("«dal mio account di lavoro» e' un account nominato", all(ai_router._ACCOUNT_NOMINATO.search(x) for x in (
+    "manda dal mio account di lavoro una mail a mario.rossi@example.com", "controlla la mail del lavoro",
+    "scrivi dalla posta personale")) and not any(ai_router._ACCOUNT_NOMINATO.search(x) for x in (
+    "manda una mail a mario.rossi@example.com", "scrivi a Giulia che domani lavoro da casa")))
 chk("una risposta normale va bene", not ai_router._fatto_a_parole(st_pc, "Ciao! Come posso aiutarti?")
     and not ai_router._fatto_a_parole({"pc_utente": [], "nomi_attivi": set()}, "Ho letto il libro"))
 chk("cliccare la casella del messaggio non e' mandarlo", asyncio.run(ai_router._invio_a_qualcuno(
@@ -303,6 +346,16 @@ try:
         "testo": "Nonna", "numero": 5, "nome": "campo di testo: Cerca o inizia una nuova chat"}), 20))
     chk("scrivere in un campo dato: prima il clic, poi il testo, in un passaggio solo",
         foto_fatte == ["schermo_clicca_elemento", "schermo_scrivi_testo"], foto_fatte)
+    foto_fatte.clear(); visti = []
+    async def registra(utente, pc_id, azione, a=None, attesa=0):
+        visti.append((azione, dict(a or {})))
+        return await pc_con_foto(utente, pc_id, azione, a, attesa)
+    collegamento_pc.chiedi = registra
+    asyncio.run(asyncio.wait_for(ai_router._esegui_schermo(st, "pc_scrivi_testo", {
+        "testo": "Arrivo alle 8", "numero": 13, "nome": "Scrivi un messaggio (contiene «ciao Mamm»)"}), 20))
+    collegamento_pc.chiedi = pc_con_foto
+    chk("nella casella del messaggio si scrive al posto della bozza lasciata li'",
+        any(az == "schermo_scrivi_testo" and x.get("sostituisci") for az, x in visti), visti)
     chk("Invio nella ricerca non e' un messaggio da confermare", asyncio.run(ai_router._invio_a_qualcuno(
         st, {"id": "pc"}, "pc_scrivi_testo", {"testo": "Nonna", "invio": True, "numero": 5,
                                               "nome": "Cerca o inizia una nuova chat"})) is None)

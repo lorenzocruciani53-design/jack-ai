@@ -556,8 +556,9 @@ TOOLS_SCHERMO = [
                 "spiegazione": _SPIEGA,
                 "browser": {"type": "string", "description": "chrome o edge: SOLO se l'utente nomina il browser"},
                 "profilo": {"type": "string", "description": "per Chrome o Edge: il profilo (account) da usare, col suo "
-                            "nome o la sua email: SOLO se l'utente nomina un account (senza, sceglie da solo quello "
-                            "dove l'utente usa il sito); «?» = elenco dei profili."}},
+                            "nome o la sua email, o la parola dell'utente («lavoro»): SOLO se l'utente nomina un "
+                            "account (senza, sceglie da solo quello dove l'utente usa il sito); «?» = elenco dei "
+                            "profili."}},
                ["cosa"]),
     _strumento("pc_finestre", "Elenca le finestre aperte sul PC (istantaneo) e, con «porta_davanti», mette davanti quella "
                "che ha quel testo nel titolo (es. «Chrome», «Excel»). Per le app e i servizi basta pc_apri col nome, "
@@ -793,7 +794,10 @@ aprono da soli nell'Editor. L'accesso (codice QR, password) lo fa sempre l'utent
 Gmail o Outlook (quello che l'utente usa); i messaggi, le chat e i gruppi li va a leggere davvero prima di
 rispondere; chiude da solo avvisi e pubblicita' che coprono quello che serve (mai abbonamenti o pagamenti); fa piu'
 cose in una richiesta (due messaggi, leggere una mail e girarla su WhatsApp) e segue le condizioni («se ha chiesto...
-se no non scrivere»). Se dopo l'invio il messaggio non compare, non dice «fatto».
+se no non scrivere»). Se dopo l'invio il messaggio non compare, non dice «fatto». Prima di mandare ricontrolla
+destinatario e testo (un gruppo non e' la persona, due persone con lo stesso nome: chiede quale; non manda due volte
+lo stesso messaggio; una bozza lasciata nella casella non parte insieme) e usa l'account che l'utente nomina («dal
+mio account di lavoro»).
 
 JACK CODE USA IL PC PER BENE (17/12): sui PC dell'utente Jack usa cio' che e' gia' aperto (pc_finestre mette
 davanti una finestra; WhatsApp Web nella sua scheda, non una seconda), apre Chrome o Edge sul profilo che l'utente
@@ -2248,7 +2252,8 @@ def _prompt_per_code(prompt: str) -> str:
 # Usare il PC (schermo, programmi, impostazioni) e' un lavoro a piu' passi: il modello veloce si perde
 # (gira a vuoto, si arrende, dice «fatto» senza esserlo); quello grande no. Per il resto resta il veloce.
 _PAROLE_PC = re.compile(
-    r"\b(apri|aprimi|chiudi|clicca|premi|scrivi a|scrivigli|scrivile|manda|mandagli|invia|inviagli|rispondi a|cerca su|"
+    r"\b(apri|aprimi|chiudi|clicca|premi|scrivi a|scrivigli|scrivile|manda|mandagli|invia|inviagli|rispond\w*|cerca su|"
+    r"digli|dille|inoltra|gruppo|gruppi|chat\b|messagg|contatt|batteria|account|posta\b|"
     r"vai su|entra|accedi|avvia|lancia|installa|disinstalla|spegni|accendi|riavvia|blocca|alza|abbassa|metti|imposta|"
     r"cambia|whatsapp|telegram|chrome|edge|firefox|browser|gmail|outlook|mail|youtube|spotify|excel|word|powerpoint|"
     r"teams|luminosit|volume|audio|muto|schermo|desktop|finestr|programm|wi-?fi|bluetooth|stampa|stampante|pc\d*|"
@@ -2308,7 +2313,9 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "davanti; se no apre l'app installata e, se li' l'accesso non c'e', il sito nel profilo di Chrome dove "
                   "l'utente lo usa davvero. Poi ti dice cosa ha fatto e cosa c'e' sullo schermo. Non cercarlo tu finestra "
                   "per finestra. Se l'utente nomina il sito o il browser («WhatsApp Web», «su Chrome») passa l'indirizzo "
-                  "(web.whatsapp.com) e «browser»; «profilo» solo se l'utente nomina un account;\n"
+                  "(web.whatsapp.com) e «browser». Se l'utente nomina un account («dal mio account di lavoro», «la mail "
+                  "personale», un indirizzo) passa «profilo» con quella parola: quello gia' aperto puo' essere l'account "
+                  "sbagliato (con «?» vedi i profili e le loro email);\n"
                   "- ogni azione (pc_apri, pc_clicca_elemento, pc_scrivi_testo, pc_premi_tasti, pc_finestre) ti risponde "
                   "gia' con quello che c'e' ADESSO nella finestra (pulsanti, campi con quello che contengono, testi, dove "
                   "sta il cursore), dopo aver aspettato che la pagina carichi: usa quei numeri, non serve pc_elementi. "
@@ -2328,8 +2335,13 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "OGGETTO&body=TESTO (testi codificati per gli indirizzi: spazio = %20, a capo = %0A): la mail e' gia' "
                   "scritta, poi clicca Invia; con Outlook https://outlook.live.com/mail/0/deeplink/compose?to=...&subject="
                   "...&body=...;\n"
-                  "- prima di scrivere a qualcuno controlla di essere nella chat GIUSTA (il nome in cima alla chat): "
-                  "attento a gruppi e contatti con nomi simili;\n"
+                  "- il destinatario deve essere ESATTAMENTE la persona che dice l'utente. Un gruppo non e' la persona, "
+                  "anche se lei ci e' dentro: nel gruppo scrivi solo se l'utente dice il gruppo («rispondi in privato» = "
+                  "la chat della persona). «Mio padre», «mia madre», «mia sorella» = la chat col nome che corrisponde "
+                  "(Babbo, Papa', Mamma...). Se l'utente aggiunge un dettaglio (del lavoro, un cognome) o nell'elenco "
+                  "non c'e' una chat con quel nome preciso, scrivi il nome nella casella «Cerca» e guarda TUTTI i "
+                  "risultati: se vanno bene piu' persone e niente nella richiesta dice quale, non mandare niente e chiedi "
+                  "all'utente quale, coi loro nomi. Prima di scrivere controlla il nome in cima alla chat;\n"
                   "- per mandare un messaggio, una mail o un post metti «manda_a» nell'azione che lo manda (Invio o "
                   "pulsante Invia): l'app mostra all'utente destinatario e testo e lo manda solo se conferma. Quindi "
                   "non chiedere tu in chat «vuoi che lo mandi?»: se te l'ha chiesto, procedi e conferma lui;\n"
@@ -2401,7 +2413,9 @@ async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> st
 
 
 _A_PAROLE = re.compile(
-    r"(?i)\b(ho (gia' |già )?(letto|controllato|guardato|visto|aperto|mandato|inviato|scritto|cliccato|cercato|risposto)\b|"
+    r"(?i)\b(ho (gia' |già )?(letto|controllato|guardato|visto|aperto|mandato|inviato|scritto|cliccato|cercato|risposto|"
+    r"pensato|sistemato|organizzato)\b|mi occupo io|non ho accesso|non posso accedere|"
+    r"(messaggio|mail)( \w+)? (inviat|mandat|spedit)|\b(inviat|mandat|spedit)[oa] a\b|"
     r"non mi hai chiesto di aprir|non posso (controllare|leggere|vedere|aprire) (i |le |il |la )?(tuoi |tue |messaggi|chat|"
     r"mail|gruppo|whatsapp))")
 _NON_L_HAI_FATTO = ("(Controllo automatico di Jack, non dell'utente) Nella risposta dici di aver letto o fatto qualcosa, "
@@ -2646,6 +2660,12 @@ def _azione_che_manda(stato: dict, nome: str, argomenti: dict) -> bool:
 
 
 _CAMPO_NON_MESSAGGIO = re.compile(r"(?i)^\s*(cerca|search|barra degli indirizzi|indirizzo|nome file)")
+# «dal mio account di lavoro», «la mail personale»: l'utente sceglie l'account (quello gia' aperto puo' essere l'altro).
+_ACCOUNT_NOMINATO = re.compile(r"(?i)\b(account|profilo|mail|posta|gmail|outlook|email)\b[^.?!]{0,25}?\b(di lavoro|del lavoro|"
+                               r"lavoro|ufficio|personale|aziend\w*|scuola|universit\w*)\b|\b(dal|col|con il|sul|nel) mio "
+                               r"(account|profilo)\b")
+_CASELLA_MESSAGGIO = re.compile(r"(?i)^\s*(scrivi un messaggio|digita un messaggio|type a message|messaggio\b|"
+                                r"scrivi una risposta)")
 _CASELLA = re.compile(r"(?i)^\s*(scrivi un messaggio|digita un messaggio|type a message|messaggio|cerca\b|search\b)")
 
 
@@ -2675,6 +2695,78 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
     if bozza and not testo.strip():  # la mail aperta gia' scritta: l'utente vede oggetto e testo
         testo = (f"Oggetto: {bozza['oggetto']}\n\n" if bozza.get("oggetto") else "") + bozza.get("testo", "")
     return {"a": manda_a or stato.get("manda_a") or bozza.get("a") or "", "app": titolo, "testo": testo}
+
+
+_CONTROLLO_INVIO = """Sei il controllo di Jack prima che mandi un messaggio dal PC dell'utente (poi l'utente conferma
+comunque). Conversazione (l'ultima riga e' la richiesta):
+{richiesta}
+
+Quello che Jack ha gia' fatto: {passi}
+Adesso sta per mandare a «{a}» questo testo: «{testo}».
+Cosa c'e' adesso nella finestra (l'ultimo elenco che Jack ha letto):
+{finestra}
+
+Controlla solo questo:
+1. CHI: la chat o la mail aperta (il nome in cima) e' esattamente chi ha detto l'utente. Un gruppo non e' una persona,
+   anche se lei ci e' dentro (il gruppo va bene solo se l'utente ha chiesto il gruppo). Se l'utente ha distinto la
+   persona con un dettaglio («quella del lavoro», un cognome, «zia») e il nome della chat non lo contiene, NON va bene
+   se Jack non ha prima cercato SOLO il nome (es. «Giulia», senza il dettaglio) con la casella «Cerca»: cosi' vede tutte
+   le persone con quel nome e sceglie quella col dettaglio; se nessuna ce l'ha, chiede all'utente.
+   «Mio padre» = Babbo/Papa', «mia madre» = Mamma e simili vanno bene.
+   ACCOUNT: se l'utente ha detto da quale account mandare («dal mio account di lavoro», «la mail personale»), la
+   finestra deve essere di quell'account (guarda il profilo o l'indirizzo nell'elenco, es. «Profilo: ...»).
+2. CONDIZIONI: solo se l'utente ne ha messa una («se non l'ho gia' scritto», «se qualcuno ha chiesto...»), giudicala da
+   quello che si vede: se nella chat c'e' gia' «Tu: ...» con lo stesso messaggio non va mandato di nuovo; se non si vede
+   niente che la smentisca, va bene.
+3. TESTO: dice quello che ha chiesto l'utente.
+Su quello che l'elenco non mostra non fare ipotesi. Rispondi cosi', breve:
+CHI: <nome in cima alla chat> per <chi ha detto l'utente, col suo dettaglio> -> giusto o no
+CONDIZIONI: <quale e se e' vera, oppure «nessuna»>
+TESTO: giusto o no
+e come ULTIMA riga «OK», oppure «NO: cosa non va e cosa deve fare Jack» (es. cercare il nome nella casella Cerca,
+chiedere all'utente quale, non mandare niente). Se Jack ha gia' cercato e c'e' una sola persona con quel nome, va bene."""
+
+
+async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
+    """Un secondo parere prima di mandare: la persona giusta, le condizioni dell'utente, il testo. Torna il dubbio, o ''.
+    Se Jack rifa' la stessa identica azione dopo il dubbio, decide lui (e l'utente con la conferma)."""
+    chiave = json.dumps([invio.get("a"), invio.get("testo"), argomenti.get("nome"), argomenti.get("tasti")], ensure_ascii=False)
+    if stato.get("invio_controllato") == chiave:
+        return ""
+    stato["invio_controllato"] = chiave
+    messaggi = stato.get("messages") or []
+    finestra = next((str(m.get("content") or "") for m in reversed(messaggi) if m.get("role") == "tool"
+                     and re.search(r"[Ff]inestra «", str(m.get("content") or ""))), "")
+    finestra = finestra[finestra.find("inestra «") - 1:] if "inestra «" in finestra else finestra
+    discorso = [f"{'Utente' if m['role'] == 'user' else 'Jack'}: {' '.join(str(m.get('content')).split())[:400]}"
+                for m in messaggi if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)
+                and m.get("content") and not re.search(r"(?i)^\(controllo automatico|nota automatica|^QUADERNO",
+                                                        str(m.get("content")))][-4:]
+    passi = [f"{c['function']['name']}({' '.join(str(c['function'].get('arguments') or '').split())[:140]})"
+             for m in messaggi if m.get("role") == "assistant" for c in m.get("tool_calls") or []][-8:]
+    piatto = lambda t: " ".join(re.sub(r"[^\w\s]", " ", str(t).lower()).split())
+    testo = piatto(invio.get("testo"))
+    # solo i messaggi della chat aperta («testo: Tu: ...»), non l'anteprima di un'altra chat nell'elenco
+    gia = [r for r in re.findall(r"(?m)^\s*\d+\.\s*[^:\n]+:\s*Tu: (.+)$", finestra) if testo and piatto(r) == testo]
+    if gia:  # lo stesso messaggio e' gia' nella chat: mandarlo di nuovo e' quasi sempre uno sbaglio
+        return (f"nella chat c'e' gia' «Tu: {gia[0][:120]}», lo stesso messaggio: se l'utente non ti ha chiesto di "
+                "mandarlo di nuovo, non mandarlo e digli che c'era gia'")
+    if not discorso or not discorso[-1].startswith("Utente"):
+        discorso.append("Utente: " + " ".join(str(stato.get("user_message") or "").split())[:400])
+    domanda = _CONTROLLO_INVIO.format(richiesta="\n".join(discorso), passi="; ".join(passi) or "niente",
+                                      a=invio.get("a") or "(non detto)",
+                                      testo=str(invio.get("testo") or "")[:600], finestra=finestra[:3500] or "(nessun elenco)")
+    try:
+        data = await asyncio.wait_for(_chiama_con_riserve([{"role": "user", "content": domanda}], MODELLO_FORTE, tools=None), 12)
+        risposta = str(data["choices"][0]["message"].get("content") or "").strip()
+    except Exception:  # noqa: BLE001 - il controllo non deve mai bloccare un invio: c'e' comunque la conferma
+        return ""
+    righe = [r for r in risposta.splitlines() if r.strip()]
+    no = re.match(r"(?i)\W*NO\b\W*(.+)", righe[-1]) if righe else None
+    if not no:
+        return ""
+    chi = next((r.strip() for r in righe if re.match(r"(?i)\W*CHI\b", r)), "")
+    return " ".join((no.group(1) + (f" ({chi})" if chi else "")).split())[:400]
 
 
 async def _conferma_messaggio(stato: dict, pc_nome: str, modo: str, invio: dict, argomenti: dict) -> str:
@@ -2767,6 +2859,13 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))
     invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
     if invio:
+        _evento("stato", "Controllo destinatario e testo…")
+        dubbio = await _controlla_invio(stato, invio, argomenti)
+        if dubbio:
+            return ("NON MANDATO (niente e' stato scritto ne' mandato): il controllo prima dell'invio ha un dubbio: "
+                    f"{dubbio}\nRicontrolla. Se ha ragione rimedia (cerca la chat giusta con la casella «Cerca», chiedi "
+                    "all'utente quale, oppure non mandare se non serve e diglielo). Se sbaglia, rifai la stessa identica "
+                    "azione.")
         no = await _conferma_messaggio(stato, pc_nome, modo, invio, argomenti)
         if no:
             return no
@@ -2782,6 +2881,13 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     stato["schermo_usato"] = True
     if nome == "pc_guarda_schermo":
         _evento("stato", "Guardo lo schermo…")
+    campo = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "" if argomenti.get("numero") else
+                                      stato.get("campo_cliccato") or ""))
+    if nome == "pc_scrivi_testo" and not a.get("sostituisci") and (a.get("numero") or not stato.get("testo_scritto")) and (
+            (a.get("invio") and invio) or _CASELLA_MESSAGGIO.search(campo)):
+        # Nella casella del messaggio puo' esserci una bozza lasciata li': partirebbe insieme al testo che l'utente
+        # ha confermato. Si scrive al suo posto.
+        a["sostituisci"] = True
     if nome == "pc_scrivi_testo" and a.get("numero") and a.get("nome"):
         # Prima il clic nel campo, poi si scrive: due azioni sul PC, un solo passaggio del modello.
         nome_campo = _TIPO_ELEMENTO.sub("", str(a.pop("nome")))
@@ -2819,12 +2925,25 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         stato["testo_scritto"] = prima + str(argomenti.get("testo") or "")
     elif nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre") and not invio:
         stato.pop("testo_scritto", None)  # un clic altrove: quello scritto prima non e' piu' nella casella giusta
+    if nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre"):
+        stato["campo_cliccato"] = a.get("nome", "") if nome == "pc_clicca_elemento" else ""
+    elif nome == "pc_scrivi_testo" and argomenti.get("numero"):
+        stato["campo_cliccato"] = campo
     if nome == "pc_apri":
         stato["bozza_mail"] = _bozza_mail(cosa)  # una mail aperta gia' scritta (link di Gmail/Outlook)
         if stato["bozza_mail"]:
             testo = ("La mail e' gia' scritta. Se l'utente ti ha chiesto di mandarla, clicca «Invia» mettendo «manda_a» "
                      "(destinatario): l'app mostra all'utente la mail e la manda solo se conferma, quindi non chiederglielo "
                      "tu in chat.\n\n" + testo)
+    account = _ACCOUNT_NOMINATO.search(str(stato.get("user_message") or ""))
+    if nome == "pc_apri" and account and not argomenti.get("profilo") and not str(argomenti.get("cosa") or "").startswith("?"):
+        testo = (f"NOTA: l'utente ha nominato l'account («{account.group(0)}»). Controlla nell'elenco qui sotto il profilo "
+                 "o l'indirizzo: se non e' quello, riapri con «profilo» (la sua parola, o «?» per vedere i profili e le "
+                 "loro email).\n\n" + testo)
+    if nome == "pc_scrivi_testo" and argomenti.get("manda_a") and not argomenti.get("invio"):
+        testo = ("NOTA: il messaggio e' solo SCRITTO nella casella, NON e' partito e l'utente non ha visto niente. Per "
+                 "mandarlo clicca il pulsante Invia (o premi Invio) mettendo «manda_a»: e' quello a chiedere la conferma "
+                 "all'utente.\n\n" + testo)
     if nome == "pc_clicca_elemento" and str(argomenti.get("testo") or "").strip():
         testo = ("NOTA: pc_clicca_elemento clicca soltanto, il testo NON e' stato scritto. Adesso scrivilo con "
                  "pc_scrivi_testo, poi manda con Invio o col pulsante Invia (con «manda_a»).\n\n" + testo)
