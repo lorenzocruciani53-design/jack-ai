@@ -116,7 +116,13 @@ Tutto in Impostazioni › Piano, come in Claude. Jack non vede mai la carta: si 
 
 - **Abbonati:** apre la pagina di Stripe. Il prezzo mensile di ogni piano Jack lo crea da solo su Stripe la prima
   volta (niente da preparare a mano); se un giorno cambia il prezzo, chi è già abbonato tiene il suo. Si rinnova da
-  solo ogni mese. Durante la prova di Plus ci si può abbonare: si paga da subito.
+  solo ogni mese. Durante la prova di Plus ci si può abbonare **senza perdere i giorni di prova**: abbonandosi a
+  Plus si paga solo quando la prova finisce (su Stripe è una prova fino a quella data; se si disdice prima non si
+  paga niente). Negli ultimi 2 giorni Stripe non lo permette, e si paga da subito. Pro e Max si pagano da subito
+  (la prova è di Plus: altrimenti sarebbe Max gratis); passando a Pro o Max durante la prova, la prova finisce lì e
+  si paga il piano nuovo intero.
+- **Piano regalato** (`PIANI_ASSEGNATI`): non ci si può abbonare allo stesso piano o a uno più basso (sarebbe
+  pagare per niente); a uno più alto sì, e vale quello pagato.
 - **Disdici:** resta fino alla fine del mese pagato, poi Gratis. **Riattiva** lo rimette.
 - **Cambio piano:** verso l'alto subito, e si paga adesso solo la differenza per i giorni che restano (prima di
   confermare Jack mostra quanto, circa). Se la banca chiede una conferma, si apre la fattura di Stripe e il piano
@@ -130,6 +136,20 @@ Tutto in Impostazioni › Piano, come in Claude. Jack non vede mai la carta: si 
   giorni non usati tornano come credito. Account eliminato: Jack chiude il cliente su Stripe (abbonamento fermato
   subito, carte tolte); se Stripe non risponde, l'account non si elimina.
 - **Costo in più:** Stripe Billing prende lo 0,7% degli abbonamenti, oltre alla commissione della carta.
+
+### Chat lunghe: il riassunto (dal 17/12/2026)
+
+Nelle chat lunghe Jack non rilegge tutto a ogni risposta (costerebbe sempre di più e i modelli dimenticano
+l'inizio). Codice in `app/riassunto_chat.py`.
+
+- **Quando:** oltre gli ultimi 8 messaggi tenuti interi, se la parte vecchia supera 24 messaggi o 24.000 caratteri.
+- **Le richieste dell'utente** sono copiate **parola per parola** dal codice, non dall'AI (le più vecchie, se sono
+  tantissime, accorciate). **Le risposte di Jack** le riassume un **modello gratuito** (mai Claude): non costa
+  crediti a nessuno. Se i modelli gratuiti non rispondono, resta l'inizio di ogni risposta, e si riprova dopo 10 minuti.
+- **Dove:** il riassunto si salva sul messaggio dove finisce (campo `extra`), con un'impronta dei messaggi: se la
+  chat cambia (un messaggio riscritto), si rifà. All'app, alle esportazioni e ai link condivisi non arriva mai.
+- **Senza far aspettare:** si rifà dopo la risposta, in sottofondo. Jack sa che è un riassunto: se gli manca un
+  dettaglio lo chiede invece di inventarlo.
 
 ### Crediti extra
 

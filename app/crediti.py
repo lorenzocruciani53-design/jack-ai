@@ -90,7 +90,7 @@ VOCI = {
     "lavoro": "Lavori in sottofondo e attività programmate",
 }
 GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
-CHAT_LUNGA_CARATTERI = 40_000   # oltre, Jack comincia ad accorciare i messaggi vecchi (ai_router.compatta_storia a 60k)
+CHAT_LUNGA_CARATTERI = 40_000   # a questo punto Jack ricorda gia' l'inizio con un riassunto (riassunto_chat.py)
 CHAT_LUNGA_MESSAGGI = 40
 
 
@@ -448,9 +448,9 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
         preferenze.aggiorna_interni(username, guarda)
     if (caratteri_prima < CHAT_LUNGA_CARATTERI <= caratteri_dopo
             or messaggi_prima < CHAT_LUNGA_MESSAGGI <= messaggi_prima + 2):
-        costo = ("le risposte di Claude usano più crediti e " if piano != "gratis" and not senza else "")
-        fuori.append({"tipo": "chat_lunga", "testo": "Questa chat è diventata lunga: a ogni risposta Jack la rilegge, quindi "
-                      f"{costo}l'inizio lo ricorda meno bene. Per un argomento nuovo conviene una chat nuova."})
+        costo = (", così usa meno crediti" if piano != "gratis" and not senza else "")
+        fuori.append({"tipo": "chat_lunga", "testo": "Questa chat è diventata lunga: Jack ora ne ricorda l'inizio con un riassunto "
+                      f"(le tue richieste restano parola per parola){costo}. Per un argomento nuovo conviene comunque una chat nuova."})
     return fuori
 
 

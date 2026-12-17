@@ -16,6 +16,11 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "chat-lunghe-riassunto", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Le chat lunghe non perdono il filo", testo: "Quando una chat diventa molto lunga, Jack ne ricorda l'inizio con un riassunto: le tue richieste restano parola per parola, le sue risposte in breve. Se gli manca un dettaglio, te lo chiede invece di inventarlo." },
+    { id: "abbonarsi-durante-la-prova", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.plus_paghi_dal,
+      titolo: "Abbonati senza perdere la prova", testo: "Se ti abboni a Plus mentre lo stai provando, paghi solo quando la prova finisce: i giorni gratis restano tuoi. E se disdici prima, non paghi niente." },
     // Solo quando i pagamenti sono accesi sul server: prima la pagina dice ancora «In arrivo».
     { id: "abbonamenti-e-ricarica", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.attivi && !statoAccount.amministratore,

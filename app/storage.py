@@ -156,6 +156,18 @@ class _BackendMemoria:
             for m in self._messaggi.get(conv_id, [])
         ]
 
+    def messaggi_per_ai(self, conv_id: str) -> list[dict]:
+        return [{"role": m["role"], "content": m["content"],
+                 **({"riassunto": m["extra"]["riassunto"]} if (m.get("extra") or {}).get("riassunto") else {})}
+                for m in self._messaggi.get(conv_id, [])]
+
+    def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
+        msgs = self._messaggi.get(conv_id, [])
+        if not 0 <= posizione < len(msgs):
+            return False
+        msgs[posizione]["extra"] = {**(msgs[posizione].get("extra") or {}), **campi}
+        return True
+
     def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
         """Elimina il messaggio in posizione da_indice e tutti quelli successivi."""
         if conv_id in self._messaggi:
@@ -382,6 +394,40 @@ class _BackendSupabase:
             for r in (resp.data or [])
         ]
 
+    PAGINA = 1000  # Supabase non da' piu' di 1000 righe per richiesta: le chat lunghissime si leggono a pezzi
+
+    def _righe_in_ordine(self, conv_id: str, colonne: str, da: int, a: int):
+        return (
+            self.client.table("messages")
+            .select(colonne)
+            .eq("conversation_id", conv_id)
+            .order("created_at")
+            .order("id")
+            .range(da, a)
+            .execute()
+        ).data or []
+
+    def messaggi_per_ai(self, conv_id: str) -> list[dict]:
+        # Del campo extra serve solo il riassunto: i passi e le fonti di ogni risposta qui non servono.
+        righe: list[dict] = []
+        while True:
+            pezzo = self._righe_in_ordine(conv_id, "role, content, riassunto:extra->riassunto", len(righe), len(righe) + self.PAGINA - 1)
+            righe.extend(pezzo)
+            if len(pezzo) < self.PAGINA:
+                break
+        return [{"role": r["role"], "content": r["content"], **({"riassunto": r["riassunto"]} if r.get("riassunto") else {})}
+                for r in righe]
+
+    def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
+        if posizione < 0:
+            return False
+        righe = self._righe_in_ordine(conv_id, "id, extra", posizione, posizione)  # solo quel messaggio
+        if not righe:
+            return False
+        extra = {**(righe[0].get("extra") or {}), **campi}
+        self.client.table("messages").update({"extra": extra}).eq("id", righe[0]["id"]).execute()
+        return True
+
     def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
         resp = (
             self.client.table("messages")
@@ -588,9 +634,36 @@ def messaggi(conv_id: str, limit: int | None = None) -> list[dict]:
     return _ottieni_backend().messaggi(conv_id, limit=limit or config.HISTORY_LIMIT)
 
 
+def messaggi_per_ai(conv_id: str) -> list[dict]:
+    """Tutti i messaggi della chat, dal primo, con il riassunto delle chat lunghe dove c'e' (riassunto_chat.py).
+    Se il database non risponde a questa lettura, quella di sempre (senza riassunti): la chat non si ferma."""
+    try:
+        return _ottieni_backend().messaggi_per_ai(conv_id)
+    except Exception as exc:  # noqa: BLE001
+        import sys
+
+        print(f"[storage] messaggi con riassunto non letti, uso quelli semplici: {exc!r}", file=sys.stderr)
+        return _ottieni_backend().messaggi(conv_id)
+
+
+def metti_riassunto(conv_id: str, posizione: int, riassunto: dict) -> bool:
+    """Salva il riassunto delle chat lunghe sul messaggio dove finisce (nel suo campo extra)."""
+    return _ottieni_backend().metti_extra(conv_id, posizione, {"riassunto": riassunto})
+
+
+def _senza_riassunto(m: dict) -> dict:
+    """Il riassunto e' per Jack: all'app, all'esportazione e ai link condivisi non serve."""
+    extra = m.get("extra")
+    if not isinstance(extra, dict) or "riassunto" not in extra:
+        return m
+    resto = {k: v for k, v in extra.items() if k != "riassunto"}
+    m = {k: v for k, v in m.items() if k != "extra"}
+    return {**m, "extra": resto} if resto else m
+
+
 def tutti_messaggi(conv_id: str) -> list[dict]:
     """Tutta la cronologia della conversazione, senza il limite usato per l'AI."""
-    return _ottieni_backend().tutti_messaggi(conv_id)
+    return [_senza_riassunto(m) for m in _ottieni_backend().tutti_messaggi(conv_id)]
 
 
 def tronca_messaggi(conv_id: str, da_indice: int) -> None:

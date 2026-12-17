@@ -1629,7 +1629,7 @@
       : !c.extra_utili ? h("small", { class: "piani-presto" }, "Da Plus in su")
       : ui.bottone("Compra", () => compraCrediti({ pacchetto: i })));
     return h("div", { class: "piani-extra" },
-      h("p", {}, "Per quando finisci i crediti e non vuoi aspettare la ricarica. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."
+      h("p", {}, "Per quando finisci i crediti del piano e non vuoi aspettare che tornino. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."
         + (c.pagamenti_attivi ? " Paghi sulla pagina sicura di Stripe: Jack non vede mai la tua carta." : "")),
       h("div", { class: "piani-pacchetti" }, c.pacchetti.map((x, i) => h("div", { class: "piani-pacchetto" },
         h("b", {}, `${numero(x.crediti)} crediti`), h("span", {}, x.prezzo), azione(i)))),
@@ -1671,7 +1671,7 @@
     if (!pag?.attivi || a.amministratore || !c?.extra_utili || c.senza_limiti) return null;
     const r = { ...pag.ricarica };
     const campi = (cambia) => [
-      campoNumero({ etichetta: "Quando ne restano meno di", valore: r.soglia, unita: "crediti", min: pag.limiti.soglia_min, max: pag.limiti.soglia_max,
+      campoNumero({ etichetta: "Quando gli extra scendono sotto", valore: r.soglia, unita: "crediti", min: pag.limiti.soglia_min, max: pag.limiti.soglia_max,
         cambia: cambia && ((n) => cambia({ soglia: n })) }),
       campoNumero({ etichetta: "Compra ogni volta", valore: r.euro, unita: "€", min: c.euro_min, max: c.euro_max,
         aiuto: (n) => `${numero(creditiPer(c, n))} crediti`, cambia: cambia && ((n) => cambia({ euro: n })) }),
@@ -1692,8 +1692,8 @@
     const primaVolta = () => {
       const nuovi = campi(null);
       modulo("Ricarica automatica", {
-        nota: "Quando i crediti extra stanno per finire, Jack ne compra altri con la tua carta. Ora ti porto sulla pagina sicura di Stripe "
-          + "per salvarla: adesso non paghi niente.",
+        nota: "Quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta. "
+          + "Scegli qui sotto quando e quanto; poi ti porto sulla pagina sicura di Stripe per salvare la carta: adesso non paghi niente.",
         campi: [h("div", { class: "piani-ricarica-campi" }, nuovi)],
         testo: "Salva la carta",
         invia: async () => {
@@ -1725,7 +1725,7 @@
       if (!pag.abbonamento && pag.cliente) dettagli.append(ui.bottone("Cambia carta", apriPortale, "testo"));
     }
     const interruttore = ui.interruttore("Ricarica automatica",
-      "Quando i crediti extra stanno per finire, Jack ne compra altri con la tua carta. Mai oltre il massimo del mese che scegli tu.",
+      "Quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta. Mai oltre il massimo del mese che scegli tu.",
       r.attiva, async (si) => {
         if (si && !pag.carta) { primaVolta(); return false; }
         const ok = await salva({ attiva: si });
@@ -1755,8 +1755,9 @@
     const differenza = inizio && fine > Date.now() ? (prezzi[id] - pagatoOra) * Math.min(1, (fine - Date.now()) / (fine - inizio)) : 0;
     const conCarta = carta ? `, con ${carta}` : "";
     let nota = resta ? `Annulli il passaggio a ${nomePiano(ab.piano)}: resti su ${nuovo} anche dopo il ${ab.rinnovo}, a ${prezzo} al mese.`
-      : sale && differenza > 0 ? `Passi subito a ${nuovo}. Adesso paghi circa ${numero(Math.max(1, Math.round(differenza / 100)))} €${conCarta}: la differenza per i giorni che restano fino al ${ab.rinnovo}. Poi ${prezzo} al mese.`
-      : sale ? `Passi subito a ${nuovo}. Adesso paghi solo la differenza per i giorni che restano fino al ${ab.rinnovo}${conCarta}; poi ${prezzo} al mese.`
+      : sale && ab.in_prova ? `Passi subito a ${nuovo}. La prova gratuita finisce qui: adesso paghi ${prezzo}${conCarta}, e poi ogni mese da oggi.`
+      : sale && differenza > 0 ? `Passi subito a ${nuovo}. Adesso paghi circa ${numero(Math.max(1, Math.round(differenza / 100)))} €${conCarta}: la differenza per i giorni che restano fino al ${ab.rinnovo}. Dal ${ab.rinnovo}, ${prezzo} al mese.`
+      : sale ? `Passi subito a ${nuovo}. Adesso paghi solo la differenza per i giorni che restano fino al ${ab.rinnovo}${conCarta}. Dal ${ab.rinnovo}, ${prezzo} al mese.`
       : `Fino al ${ab.rinnovo} resti su ${nomePiano(ab.piano_ora)}, che hai già pagato. Poi passi a ${nuovo}: ${prezzo} al mese.`;
     if (ab.disdetto) nota += " L'abbonamento si riattiva e si rinnova da solo.";
     modulo(resta ? `Restare su ${nuovo}?` : `Passare a ${nuovo}?`, {
@@ -1770,8 +1771,9 @@
   }
   function chiediDisdetta(ab) {
     modulo("Disdire l'abbonamento?", {
-      nota: `Resti su ${nomePiano(ab.piano_ora)} fino al ${ab.rinnovo}, poi torni a Gratis. Chat, memoria e progetti restano tutti, `
-        + "e ti riabboni quando vuoi. Non ti verrà addebitato più niente.",
+      nota: `Resti su ${nomePiano(ab.piano_ora)} fino al ${ab.rinnovo}, poi torni a Gratis. `
+        + (ab.in_prova ? "Non paghi niente: sei ancora in prova. " : "Non ti verrà addebitato più niente. ")
+        + "Chat, memoria, progetti e crediti extra restano tutti, e ti riabboni quando vuoi.",
       testo: "Disdici", variante: "pericolo",
       invia: async (chiudi) => {
         const r = await chiama("/api/pagamenti/disdici", { json: {} });
@@ -1822,7 +1824,8 @@
       const d = r.dati;
       if (d.pagato || d.attivo || d.salvata) {
         avviso(d.tipo === "crediti" ? `Fatto: ${numero(d.crediti)} crediti extra aggiunti. Ora ne hai ${numero(d.extra)}.`
-          : d.tipo === "abbonamento" ? `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni mese, e lo disdici quando vuoi.`
+          : d.tipo === "abbonamento" ? (d.paghi_dal ? `Fatto: ora hai ${nomePiano(d.piano)}. Fino al ${d.paghi_dal} è ancora gratis, poi si rinnova da solo ogni mese. Lo disdici quando vuoi.`
+            : `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni mese, e lo disdici quando vuoi.`)
           : `Carta salvata${d.ricarica ? ": la ricarica automatica è accesa" : ""}.`, 8000);
         await annunciaAccount();
         return apri("abbonamento");
@@ -1883,16 +1886,18 @@
           h("strong", {}, "Hai tutto compreso"), h("p", {}, "Ogni funzione di Jack, come nel piano Max, senza pagare."));
       } else if (ab) {
         const frase = ab.insoluto ? `L'ultimo rinnovo non è stato pagato: aggiorna la carta in «Carta e fatture» entro il ${ab.insoluto_fino}, se no il piano si ferma.`
+          : ab.disdetto && ab.in_prova ? `Disdetto: la prova gratuita finisce il ${ab.termina}, poi torni a Gratis. Non paghi niente.`
           : ab.disdetto ? `Disdetto: resta attivo fino al ${ab.termina}, poi torni a Gratis. Non ti verrà addebitato più niente.`
+          : ab.in_prova ? `Gratis fino al ${ab.rinnovo}, il giorno del primo addebito; poi si rinnova da solo ogni mese. Se disdici prima, non paghi niente.`
           : ab.cambio_il ? `Dal ${ab.cambio_il} passi a ${nomePiano(ab.piano)}: ${euro(ab.prezzo)} al mese.`
           : `Si rinnova da solo il ${ab.rinnovo}. Lo disdici quando vuoi, con un clic.`;
         testa = h("div", { class: "piani-testa" + (ab.insoluto ? " piani-attenzione" : "") },
-          h("span", { class: "piani-etichetta" }, ab.insoluto ? "Pagamento non riuscito" : "Il tuo abbonamento"),
+          h("span", { class: "piani-etichetta" }, ab.insoluto ? "Pagamento non riuscito" : ab.in_prova ? "Il tuo abbonamento · in prova" : "Il tuo abbonamento"),
           h("strong", {}, ab.cambio_il ? nomePiano(ab.piano_ora) : `${nomePiano(ab.piano_ora)} · ${euro(ab.prezzo)} al mese`),
           h("p", {}, frase),
           pag.carta && !ab.disdetto && h("p", { class: "piani-carta-salvata" }, `Paghi con ${pag.carta}.`),
           h("div", { class: "piani-testa-azioni" },
-            ui.bottone("Carta e fatture", apriPortale),
+            ui.bottone("Carta e fatture", apriPortale, ab.insoluto ? "primario" : ""),
             ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo")));
       } else if (prova) {
         const totale = new Date(prova.fino) - new Date(prova.iniziata || Date.now());
@@ -1901,7 +1906,8 @@
           h("strong", {}, `Stai provando Plus · ${giorniRimasti(prova)}`),
           h("div", { class: "piani-avanzamento", style: `--p:${fatto.toFixed(3)}` }, h("i")),
           h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."
-            + (pag.attivi ? " Se ti abboni adesso, paghi da oggi e la prova finisce lì." : "")));
+            + (!pag.attivi ? "" : pag.plus_paghi_dal ? ` Se ti abboni a Plus adesso non perdi la prova: paghi solo dal ${pag.plus_paghi_dal}.`
+              : " Se ti abboni adesso, paghi da oggi.")));
       } else if (puoProvare) {
         testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
           h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
@@ -1912,7 +1918,8 @@
           h("p", {}, "Chat, memoria e progetti restano tutti. Jack Code e il resto di Plus tornano quando ti abboni."));
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
-          h("strong", {}, nome), h("p", {}, pag.attivi ? (piano === "gratis" ? "Quando vuoi di più, scegli un piano qui sotto." : "Il tuo piano.")
+          h("strong", {}, nome), h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."
+            : pag.attivi ? "Quando vuoi di più, scegli un piano qui sotto."
             : "Durante la beta Jack è gratis per tutti. I piani a pagamento arriveranno presto."));
       }
 
@@ -1937,12 +1944,13 @@
         if (p.id === "gratis") return piano === "gratis" ? attivo("Il tuo piano") : null;
         if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
         if (p.id === piano && !prova) return attivo("Il tuo piano");
+        if (!prova && ORDINE_PIANI.indexOf(p.id) < ORDINE_PIANI.indexOf(piano)) return null;  // piano regalato: sotto non serve
         return abbonati(p);  // anche durante la prova
       };
       const carte = h("div", { class: "piani-carte" }, PIANI.map((p, i) => h("article", {
         class: "piani-carta" + (p.consigliato ? " consigliato" : "") + (p.id === piano ? " attuale" : ""), style: `--i:${i}`,
       },
-        p.consigliato && h("span", { class: "piani-nastro" }, "Il più scelto"),
+        p.consigliato && h("span", { class: "piani-nastro" }, "Consigliato"),
         h("header", {}, h("strong", {}, p.nome), h("span", { class: "piani-per" }, p.per)),
         h("div", { class: "piani-prezzo" }, h("b", {}, p.prezzo), p.id !== "gratis" && h("span", {}, "/mese")),
         h("ul", {}, puntiDi(p, a.media, a.crediti).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
@@ -1973,13 +1981,15 @@
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
           ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando ragiona Claude Opus 5.5 (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
-          ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: la batteria si ricarica da sola in 6 ore, la settimana riparte lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
+          ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: i crediti di queste ore tornano da soli in 6 ore, quelli della settimana lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
           ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ...(pag.attivi ? [
+            ["Posso abbonarmi durante la prova?", "Sì. Se scegli Plus non perdi i giorni di prova che restano: paghi solo quando la prova finisce (negli ultimi 2 giorni si paga da subito). Pro e Max partono da subito."],
             ["Come disdico?", "In alto in questa pagina, «Disdici». Resti sul tuo piano fino alla fine del mese già pagato, poi torni a Gratis. Niente penali, e lo riattivi quando vuoi."],
             ["Se cambio piano, cosa pago?", "Se sali, passi subito al piano nuovo e paghi adesso solo la differenza per i giorni che restano del mese. Se scendi, tieni fino alla fine del mese il piano che hai già pagato, poi paghi il prezzo nuovo."],
-            ["Cos'è la ricarica automatica?", "Da Plus in su: quando i crediti extra stanno per finire, Jack ne compra altri con la tua carta salvata. Scegli tu sotto quanti crediti, quanto comprare ogni volta e il massimo al mese. Se la carta non passa si spegne da sola e te lo dice."],
+            ["Cos'è la ricarica automatica?", "Da Plus in su: quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta salvata. Scegli tu sotto quanti crediti, quanto comprare ogni volta e il massimo al mese. Se la carta non passa si spegne da sola e te lo dice."],
+            ["E se un pagamento non va?", "Stripe riprova per qualche giorno e Jack te lo dice in chat. Intanto il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture»."],
             ["Dove trovo le fatture e come cambio carta?", "In «Carta e fatture», sulla pagina sicura di Stripe. Le ricevute ti arrivano anche per email."],
           ] : [["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."]]),
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));

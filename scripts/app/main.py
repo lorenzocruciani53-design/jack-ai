@@ -24,7 +24,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
     accesso_esterno, agente_pc, ai_router, attachments, auth, codice, collegamento_pc, condivisioni, config, crediti, email_sender,
-    immagini, media, memoria, pagamenti,
+    immagini, media, memoria, pagamenti, riassunto_chat,
     voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
 )
 
@@ -2997,17 +2997,18 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     # eliminati, ma solo dopo che la nuova risposta è arrivata (se l'AI fallisce,
     # la conversazione resta com'era).
     indice_troncamento: int | None = None
+    # Tutta la chat, dal primo messaggio: nelle chat lunghe i messaggi vecchi diventano un riassunto
+    # (riassunto_chat.py) e Jack rilegge per intero solo quelli recenti.
+    tutti = await asyncio.to_thread(storage.messaggi_per_ai, conv_id)
     if tronca_da.strip():
-        tutti = storage.tutti_messaggi(conv_id)
         try:
             indice_troncamento = int(tronca_da)
         except ValueError:
             return JSONResponse({"error": "posizione del messaggio non valida"}, status_code=400)
         indice_troncamento = _posizione_da_riscrivere(tutti, indice_troncamento, str(ctx.get("tronca_testo") or "").strip())
-        history = tutti[:indice_troncamento][-config.HISTORY_LIMIT:]
-    else:
-        history = storage.messaggi(conv_id)
-    e_primo_messaggio = len(history) == 0 and not indice_troncamento
+        tutti = tutti[:indice_troncamento]
+    history, riassunto_lungo, riassunto_breve = riassunto_chat.prepara(tutti)
+    e_primo_messaggio = len(tutti) == 0 and not indice_troncamento
 
     foto: list[tuple[bytes, str]] = []
     video_frames: list[str] | None = None
@@ -3118,6 +3119,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             progetto_codice=progetto_codice,
             luogo_pc=luogo_pc,
             modo_code=str(ctx.get("modo") or ""),
+            riassunto_chat=riassunto_breve if ctx.get("vocale") else riassunto_lungo,
         )
     except ai_router.AIRouterError as exc:
         await asyncio.to_thread(crediti.restituisci_messaggio, user, tipo_crediti)  # nessuna risposta: il credito torna
@@ -3148,9 +3150,10 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     risposta = {"reply": reply, "conversation_id": conv_id}
     # Come Claude: «stai finendo i crediti», «a questo ritmo finiscono giovedi'», «la chat e' lunga». Una volta sola.
     try:
-        caratteri_prima = sum(len(m["content"]) if isinstance(m.get("content"), str) else 500 for m in history)
+        # Tutta la chat, non solo quello che Jack rilegge: l'avviso dice che e' lunga e che Jack la riassume.
+        caratteri_prima = sum(len(m["content"]) if isinstance(m.get("content"), str) else 500 for m in tutti)
         caratteri_dopo = caratteri_prima + len(messaggio_utente_salvato) + len(reply or "")
-        avvisi = await asyncio.to_thread(crediti.avvisi, user, len(history), caratteri_prima, caratteri_dopo)
+        avvisi = await asyncio.to_thread(crediti.avvisi, user, len(tutti), caratteri_prima, caratteri_dopo)
         if avvisi:
             risposta["avvisi"] = avvisi
     except Exception as exc:  # noqa: BLE001 - un avviso mancato non deve mai rovinare una risposta
@@ -3158,6 +3161,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
 
     titolo_aggiornato = None
     scambio = [{"role": "user", "content": messaggio_utente_salvato}, {"role": "assistant", "content": reply}]
+    if riassunto_chat.serve([*tutti, *scambio]):  # chat diventata lunga: il riassunto si rifa' dopo, senza far aspettare
+        background_tasks.add_task(riassunto_chat.programma, conv_id)
     if e_primo_messaggio:
         # Sul primo scambio generiamo il titolo subito, così appare immediatamente in barra laterale.
         # ...ma senza far aspettare: se il modello e' lento il titolo arriva dopo, e intanto puoi

@@ -35,7 +35,7 @@ import hmac
 import os
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -44,6 +44,7 @@ from . import config, crediti, piani, preferenze, users
 API = "https://api.stripe.com/v1"
 # Forma delle risposte fissata: se Stripe esce con una versione nuova, Jack continua a leggere le stesse cose.
 VERSIONE = "2025-03-31.basil"
+PROVA_MINIMA = timedelta(hours=49)  # Stripe: la fine della prova almeno 48 ore avanti (piu' un'ora di margine)
 TOLLERANZA_FIRMA = 300  # secondi: un avviso piu' vecchio e' un tentativo di riusarlo
 EVENTI = (
     "checkout.session.completed", "checkout.session.async_payment_succeeded",
@@ -381,6 +382,7 @@ def _riassunto(sub: dict) -> dict:
         "id": str(sub.get("id") or ""), "piano": _piano_del_prezzo(prezzo), "stato": str(sub.get("status") or ""),
         "inizio": _iso(inizio), "fine": _iso(fine), "disdetto": bool(sub.get("cancel_at_period_end") or sub.get("cancel_at")),
         "fine_disdetta": _iso(sub.get("cancel_at")), "prezzo": prezzo.get("unit_amount"), "voce": str(voce.get("id") or ""),
+        "prova_fino": _iso(sub.get("trial_end")) if sub.get("status") == "trialing" else "",
         "creato": int(sub.get("created") or 0), "username": str((sub.get("metadata") or {}).get("username") or ""),
     }
 
@@ -421,7 +423,8 @@ def _applica_abbonamento(username: str, r: dict) -> tuple[dict, list[str]]:
         pf = _piano_fino_valido(ab.get("piano_fino"))
         if not pf or piani.ORDINE.index(r["piano"]) >= piani.ORDINE.index(pf["piano"]):
             ab.pop("piano_fino", None)  # scaduto, o gia' superato da un piano uguale o piu' alto
-        ab.update({k: r[k] for k in ("id", "piano", "stato", "inizio", "fine", "disdetto", "fine_disdetta", "prezzo", "voce", "creato")},
+        ab.update({k: r[k] for k in ("id", "piano", "stato", "inizio", "fine", "disdetto", "fine_disdetta", "prezzo", "voce", "creato",
+                                     "prova_fino")},
                   controllato=time.time())
         d["_abbonamento"] = ab
         salvato.update(ab)
@@ -465,7 +468,10 @@ async def _abbonamento_dal_checkout(sessione: dict, username: str) -> dict:
         with contextlib.suppress(PagamentoError):
             await _salva_carta(username, pm, imposta_cliente=cliente)
     piano = piani.piano_abbonamento(salvato)
-    return {"attivo": bool(piano), "piano": piano}
+    esito = {"attivo": bool(piano), "piano": piano}
+    if salvato.get("stato") == "trialing":  # abbonato durante la prova: paga quando finisce
+        esito["paghi_dal"] = _giorno(salvato.get("fine") or "")
+    return esito
 
 
 async def _rileggi_abbonamento(username: str) -> dict:
@@ -482,6 +488,23 @@ async def _rileggi_abbonamento(username: str) -> dict:
     return await _registra(username, sub) or ab
 
 
+def prova_da_tenere(username: str, piano: str, letti: dict | None = None) -> datetime | None:
+    """Chi si abbona a Plus durante la prova gratuita di Plus paga solo quando la prova finisce: non perde i giorni
+    che gli restano. Stripe vuole la fine della prova almeno 48 ore avanti: negli ultimi 2 giorni si paga da subito.
+    Per Pro e Max no: la prova e' di Plus (altrimenti Max gratis fino alla fine della prova)."""
+    if piano != piani.PIANO_PROVA:
+        return None
+    p = (letti if letti is not None else preferenze.interni(username)).get("_prova")
+    fino = piani._data(p.get("fino")) if isinstance(p, dict) else None
+    return fino if fino and fino - datetime.now(timezone.utc) >= PROVA_MINIMA else None
+
+
+def _quando_paga(ab: dict) -> str:
+    """«si rinnova da solo il 16 gennaio», o in prova «il primo addebito è il 22 dicembre»."""
+    data = _giorno(ab.get("fine") or "")
+    return f"il primo addebito è il {data}" if ab.get("stato") == "trialing" else f"si rinnova da solo il {data}"
+
+
 async def scegli_piano(username: str, piano: str, base: str = "") -> dict:
     """Abbonarsi a un piano, o passare a un altro se l'abbonamento c'e' gia'.
     Ritorna {"url": pagina di Stripe da aprire} oppure {"fatto": True, "testo": cosa e' cambiato}."""
@@ -494,8 +517,13 @@ async def scegli_piano(username: str, piano: str, base: str = "") -> dict:
     ab = await _rileggi_abbonamento(username)
     if ab.get("id") and ab.get("stato") in STATI_VIVI:
         return await _cambia_piano(username, ab, piano)
+    # Un piano regalato (non la prova): abbonarsi allo stesso o a uno piu' basso vorrebbe dire pagare per niente.
+    attuale = await asyncio.to_thread(piani.piano_di, username)
+    in_prova = attuale == piani.PIANO_PROVA and await asyncio.to_thread(piani.prova_attiva, username)
+    if attuale != "gratis" and not in_prova and piani.ORDINE.index(piano) <= piani.ORDINE.index(attuale):
+        raise PagamentoError(f"Hai già {piani.NOMI[attuale]} senza pagare: non serve abbonarti.")
     sito = _indirizzo(base)
-    url = await _pagina(username, {
+    dati = {
         "mode": "subscription",
         "line_items[0][price]": await _prezzo(piano),
         "line_items[0][quantity]": "1",
@@ -504,11 +532,14 @@ async def scegli_piano(username: str, piano: str, base: str = "") -> dict:
         "subscription_data[metadata][username]": username,
         "success_url": f"{sito}/chat?abbonamento=ok&sessione={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{sito}/chat?abbonamento=annullato",
-    })
-    return {"url": url}
+    }
+    fine_prova = await asyncio.to_thread(prova_da_tenere, username, piano)
+    if fine_prova:  # la pagina di Stripe dice «gratis fino al ...», poi il prezzo
+        dati["subscription_data[trial_end]"] = str(int(fine_prova.timestamp()))
+    return {"url": await _pagina(username, dati)}
 
 
-async def _metti_prezzo(ab: dict, piano: str, sale: bool) -> dict:
+async def _metti_prezzo(ab: dict, piano: str, sale: bool, finisci_prova: bool = False) -> dict:
     """Cambia il prezzo dell'abbonamento su Stripe. Sale: paga subito la differenza per i giorni che restano (se la
     banca vuole una conferma, il cambio resta in attesa finche' l'utente non paga). Scende: nessun conguaglio, il
     prezzo nuovo vale dal prossimo rinnovo."""
@@ -516,6 +547,8 @@ async def _metti_prezzo(ab: dict, piano: str, sale: bool) -> dict:
     if sale:
         dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete",
                      "expand[]": "latest_invoice"})
+        if finisci_prova:  # in prova: si paga adesso il piano nuovo, intero, e il mese parte da oggi
+            dati["trial_end"] = "now"
     else:
         dati["proration_behavior"] = "none"
     try:
@@ -534,7 +567,7 @@ async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
     if nuovo == pagato and attuale == pagato:
         if ab.get("disdetto"):
             ab = await _riattiva(username, ab)
-            return {"fatto": True, "testo": f"Abbonamento riattivato: si rinnova da solo il {_giorno(ab.get('fine') or '')}."}
+            return {"fatto": True, "testo": f"Abbonamento riattivato: {_quando_paga(ab)}."}
         raise PagamentoError(f"Hai già {piani.NOMI[nuovo]}.")
     if ab.get("disdetto"):
         ab = await _riattiva(username, ab)  # scegliere un altro piano vuol dire restare
@@ -561,14 +594,18 @@ async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
     # differenza si calcola da quello che ha gia' pagato, non da quello piu' basso.
     if attuale != pagato:
         ab = await _registra(username, await _metti_prezzo(ab, pagato, sale=False)) or ab
-    sub = await _metti_prezzo(ab, nuovo, sale=True)
+    in_prova = ab.get("stato") == "trialing"
+    sub = await _metti_prezzo(ab, nuovo, sale=True, finisci_prova=in_prova)
     if sub.get("pending_update"):
         fattura = sub.get("latest_invoice") if isinstance(sub.get("latest_invoice"), dict) else {}
         if fattura.get("hosted_invoice_url"):
             return {"url": fattura["hosted_invoice_url"],
                     "testo": f"Per passare a {piani.NOMI[nuovo]} la banca chiede una conferma: completala sulla pagina di Stripe."}
         raise PagamentoError("La banca non ha accettato il pagamento: controlla la carta in «Carta e fatture».")
-    await _registra(username, sub)
+    nuovo_ab = await _registra(username, sub) or {}
+    if in_prova:
+        return {"fatto": True, "testo": f"Fatto: ora hai {piani.NOMI[nuovo]}. La prova gratuita finisce qui: hai pagato "
+                f"{_euro(piani.PREZZI[nuovo])}, e si rinnova da solo il {_giorno(nuovo_ab.get('fine') or '')}."}
     return {"fatto": True, "testo": f"Fatto: ora hai {piani.NOMI[nuovo]}. Hai pagato solo la differenza per i giorni "
             f"che restano; dal {data} paghi {_euro(piani.PREZZI[nuovo])} al mese."}
 
@@ -594,7 +631,7 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
         if not ab.get("disdetto"):
             raise PagamentoError("L'abbonamento è già attivo.")
         ab = await _riattiva(username, ab)
-        return {"fatto": True, "testo": f"Abbonamento riattivato: si rinnova da solo il {_giorno(ab.get('fine') or '')}."}
+        return {"fatto": True, "testo": f"Abbonamento riattivato: {_quando_paga(ab)}."}
     if ab.get("disdetto"):
         raise PagamentoError("L'abbonamento è già disdetto.")
     try:
@@ -604,8 +641,8 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
     ab = await _registra(username, sub) or ab
     fine = _giorno(ab.get("fine_disdetta") or ab.get("fine") or "")
     piano = piani.NOMI[piani.piano_abbonamento(ab) or ab["piano"]]
-    return {"fatto": True, "testo": f"Abbonamento disdetto: resti su {piano} fino al {fine}, poi torni a Gratis. "
-            "Non ti verrà addebitato più niente."}
+    niente = "Non paghi niente: sei ancora in prova." if ab.get("stato") == "trialing" else "Non ti verrà addebitato più niente."
+    return {"fatto": True, "testo": f"Abbonamento disdetto: resti su {piano} fino al {fine}, poi torni a Gratis. {niente}"}
 
 
 async def portale(username: str, base: str = "") -> str:
@@ -675,7 +712,7 @@ async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
     euro = intero("euro", crediti.EXTRA_EURO_MIN, crediti.EXTRA_EURO_MAX,
                   f"«Compra ogni volta» va da {crediti.EXTRA_EURO_MIN} a {crediti.EXTRA_EURO_MAX} €, in euro interi.")
     soglia = intero("soglia", crediti.SOGLIA_MIN, crediti.SOGLIA_MAX,
-                    f"«Quando ne restano meno di» va da {_numero(crediti.SOGLIA_MIN)} a {_numero(crediti.SOGLIA_MAX)} crediti.")
+                    f"«Quando gli extra scendono sotto» va da {_numero(crediti.SOGLIA_MIN)} a {_numero(crediti.SOGLIA_MAX)} crediti.")
     tetto = intero("tetto", euro, crediti.TETTO_MAX,
                    f"«Al massimo al mese» va da {euro} € (almeno una ricarica intera) a {_numero(crediti.TETTO_MAX)} €.")
     if attiva and await asyncio.to_thread(piani.piano_di, username) == "gratis":
@@ -998,7 +1035,9 @@ def stato(username: str, letti: dict | None = None) -> dict:
             "cambio_il": _giorno(pf["fino"]) if pf and pf["piano"] != ab["piano"] else "",
             "insoluto": insoluto,
             "insoluto_fino": _giorno((dal + piani.GRAZIA_INSOLUTO).isoformat()) if insoluto and dal else "",
+            "in_prova": ab.get("stato") == "trialing",  # abbonato durante la prova: il primo addebito e' a «rinnovo»
         }
+    fine_prova = None if abbonamento else prova_da_tenere(username, piani.PIANO_PROVA, d)
     r = crediti.ricarica(d)
     st = d.get("_stripe") or {}
     return {
@@ -1007,6 +1046,7 @@ def stato(username: str, letti: dict | None = None) -> dict:
         "abbonamento": abbonamento,
         "carta": (st.get("carta") or {}).get("testo") or "",
         "cliente": bool(st.get("cliente")),
+        "plus_paghi_dal": _giorno(fine_prova.isoformat()) if fine_prova else "",  # abbonandosi a Plus adesso
         "ricarica": {**{k: r.get(k) for k in ("attiva", "euro", "soglia", "tetto", "speso", "errore", "in_attesa_carta")},
                      "ultima": r.get("ultima") or None},
         "limiti": {"soglia_min": crediti.SOGLIA_MIN, "soglia_max": crediti.SOGLIA_MAX, "tetto_max": crediti.TETTO_MAX},

@@ -129,6 +129,9 @@ class FintoStripe:
                         return 200, {**s, "pending_update": {"subscription_items": [{"price": nuovo["id"]}]}, "latest_invoice": fattura}
                     s["items"]["data"][0]["price"] = nuovo
                     s["ultimo_conguaglio"] = d.get("proration_behavior")
+                    if d.get("trial_end") == "now":  # la prova finisce: si paga adesso, il mese parte da oggi
+                        s.update(status="active", trial_end=None, fine_prova_ora=True)
+                        s["items"]["data"][0].update(current_period_start=int(time.time()), current_period_end=int(time.time()) + 30 * 86400)
                     if d.get("expand[]") == "latest_invoice":
                         return 200, {**s, "latest_invoice": self.nuovo("in", object="invoice", hosted_invoice_url="")}
                 return 200, s
@@ -166,9 +169,11 @@ class FintoStripe:
             s.update(payment_status="paid", amount_total=int(s["dati"]["line_items[0][price_data][unit_amount]"]), currency="eur")
         elif s["mode"] == "subscription":
             prezzo = self.ogg[s["dati"]["line_items[0][price]"]]
-            fine = int(time.time()) + 30 * 86400
+            prova = int(s["dati"].get("subscription_data[trial_end]") or 0)
+            fine = prova or int(time.time()) + 30 * 86400
             # Come nella versione «basil»: la fine del periodo sta sulla voce, non sull'abbonamento.
-            sub = self.nuovo("sub", object="subscription", status="active", customer=s["customer"], created=int(time.time()) + self.n,
+            sub = self.nuovo("sub", object="subscription", status="trialing" if prova else "active", trial_end=prova or None,
+                             customer=s["customer"], created=int(time.time()) + self.n,
                              cancel_at_period_end=False, cancel_at=None, default_payment_method=pm,
                              metadata={"username": s["dati"]["subscription_data[metadata][username]"]},
                              items={"data": [{"id": f"si_{self.n}", "price": prezzo, "current_period_start": int(time.time()), "current_period_end": fine}]})
@@ -564,6 +569,54 @@ S.rete_giu = 0
 chk("Stripe non risponde mentre Jack rilegge: errore, cosi' Stripe rimanda l'avviso", r.status_code == 503, r.text)
 r = avviso_stripe(cc, "evento.sconosciuto", {"id": "x"})
 chk("eventi che non servono: ignorati", r.status_code == 200)
+
+# ================================================================ abbonarsi durante la prova gratuita
+users.registra("fede", "fede@prova.it", "segreta123", confermata=True)
+chk("fede e' nella prova di Plus (7 giorni)", piani.piano_di("fede") == "plus" and piani.prova_attiva("fede"))
+cf = entra("fede")
+w = cf.get("/api/whoami").json()["pagamenti"]
+fine_prova = piani._data(piani.prova("fede")["fino"])
+chk("pagina Piano: abbonandosi a Plus adesso si paga dalla fine della prova", w["plus_paghi_dal"] == pagamenti._giorno(fine_prova.isoformat()), w)
+cf.post("/api/pagamenti/piano", json={"piano": "pro"})
+chk("Pro durante la prova: si paga da subito (la prova e' di Plus)", "subscription_data[trial_end]" not in S.ultima("POST", "/checkout/sessions"))
+cf.post("/api/pagamenti/piano", json={"piano": "plus"})
+inviati = S.ultima("POST", "/checkout/sessions")
+chk("Plus durante la prova: a Stripe la fine della prova, i giorni non si perdono",
+    inviati.get("subscription_data[trial_end]") == str(int(fine_prova.timestamp())), inviati)
+cs_fede = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
+r = cf.post("/api/pagamenti/conferma", json={"sessione": cs_fede["id"]})
+chk("ritorno: Plus attivo, e quando arriva il primo addebito",
+    r.json() == {"tipo": "abbonamento", "attivo": True, "piano": "plus", "paghi_dal": pagamenti._giorno(fine_prova.isoformat())}, r.text)
+ab = cf.get("/api/whoami").json()["pagamenti"]["abbonamento"]
+chk("pagina Piano: abbonamento in prova, primo addebito alla fine della prova",
+    ab["in_prova"] and ab["piano_ora"] == "plus" and ab["rinnovo"] == pagamenti._giorno(fine_prova.isoformat()), ab)
+r = cf.post("/api/pagamenti/disdici", json={})
+chk("disdire in prova: non si paga niente", "Non paghi niente" in r.json()["testo"], r.text)
+r = cf.post("/api/pagamenti/disdici", json={"riattiva": True})
+chk("riattivare in prova: dice quando arriva il primo addebito", "il primo addebito è il" in r.json()["testo"], r.text)
+r = cf.post("/api/pagamenti/piano", json={"piano": "pro"})
+cambio = S.ultima("POST", f"/subscriptions/{cs_fede['subscription']}")
+chk("da Plus in prova a Pro: la prova finisce, si paga Pro intero da oggi",
+    cambio.get("trial_end") == "now" and cambio["proration_behavior"] == "always_invoice" and piani.piano_di("fede") == "pro"
+    and "La prova gratuita finisce qui" in r.json()["testo"] and "100 €" in r.json()["testo"], (cambio, r.text))
+chk("e non e' piu' in prova", not cf.get("/api/whoami").json()["pagamenti"]["abbonamento"]["in_prova"])
+users.registra("gino", "gino@prova.it", "segreta123", confermata=True)
+preferenze.aggiorna_interni("gino", lambda d: d.__setitem__("_prova", {"piano": "plus", "fino": (datetime.now(timezone.utc) + timedelta(hours=30)).isoformat()}))
+cg = entra("gino")
+cg.post("/api/pagamenti/piano", json={"piano": "plus"})
+chk("prova che finisce entro 2 giorni: Stripe non la accetta, si paga da subito",
+    "subscription_data[trial_end]" not in S.ultima("POST", "/checkout/sessions") and cg.get("/api/whoami").json()["pagamenti"]["plus_paghi_dal"] == "")
+
+# ================================================================ piano regalato
+os.environ["PIANI_ASSEGNATI"] = "elio:pro"
+ce = entra("elio")
+r = ce.post("/api/pagamenti/piano", json={"piano": "plus"})
+chk("piano regalato Pro: abbonarsi a Plus sarebbe pagare per niente", r.status_code == 400 and "senza pagare" in r.json()["error"], r.text)
+r = ce.post("/api/pagamenti/piano", json={"piano": "max"})
+cs_elio = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
+ce.post("/api/pagamenti/conferma", json={"sessione": cs_elio["id"]})
+chk("...ma se paga Max, ha Max (il regalo non toglie quello che paga)", piani.piano_di("elio") == "max")
+os.environ["PIANI_ASSEGNATI"] = ""
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

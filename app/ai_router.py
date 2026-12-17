@@ -846,7 +846,9 @@ Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando a
 che restano; verso il basso il piano gia' pagato resta fino alla fine del mese. «Carta e fatture» apre la pagina di
 Stripe per cambiare carta e scaricare le fatture. Se un rinnovo non passa, il piano resta per 7 giorni mentre
 Stripe riprova: basta aggiornare la carta. Ogni account riceve da solo 7 giorni di Plus gratis, una volta sola,
-senza carta: alla fine torna a Gratis. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
+senza carta: alla fine torna a Gratis. Chi si abbona a Plus durante la prova paga solo quando la prova finisce
+(negli ultimi 2 giorni si paga da subito) e, se disdice prima, non paga niente; Pro e Max si pagano da subito, e
+passando a Pro o Max durante la prova questa finisce li'. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
 Foto al giorno (ripartono a mezzanotte): Gratis 20; Plus 100, le prime 20 in alta qualita'; Pro 300, 40 in
 qualita' molto alta; Max 1000, 15 in qualita' massima e 25 molto alta; finite quelle di qualita' le altre sono in
 qualita' standard. Video: per ora Jack non li crea (arriveranno piu' avanti, dal Plus in su). In Impostazioni > Piano si vede quanti ne restano.
@@ -862,7 +864,10 @@ quando i crediti extra servono e scendono sotto la soglia scelta, Jack ne compra
 l'utente sceglie la soglia, quanti euro ogni volta e il massimo al mese; se la carta non passa si spegne da sola e
 Jack lo dice in chat. Jack avvisa una volta quando i
 crediti di queste ore stanno finendo, quando a questo ritmo quelli della settimana finiscono prima di lunedi' e
-quando la chat diventa lunga (a ogni risposta la rilegge: meglio una chat nuova per un argomento nuovo). In
+quando la chat diventa lunga. Nelle chat lunghe Jack rilegge per intero solo i messaggi recenti: quelli vecchi li
+ricorda con un riassunto (le richieste dell'utente copiate parola per parola, le risposte di Jack riassunte da un
+modello gratuito che non usa crediti), cosi' spende meno e non dimentica l'inizio; per un argomento nuovo conviene
+comunque una chat nuova. In
 Impostazioni > Piano c'e' «Cosa consuma di piu'». Le foto hanno i loro limiti e non usano crediti. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
 amministratori hanno tutto come il Max, senza pagare.
 
@@ -1716,8 +1721,10 @@ async def chat_completion(
     progetto_codice: str = "",
     luogo_pc: dict | None = None,
     modo_code: str = "",
+    riassunto_chat: str = "",
 ) -> dict:
     """Ritorna {"reply": str, "passi": [...], "fonti": [...]}.
+    riassunto_chat: nelle chat lunghe, il riassunto dei messaggi vecchi (riassunto_chat.py), che `history` non ha.
     modo_code: la modalita' di autorizzazione di Jack Code (permessi_code.MODI).
     progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario).
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
@@ -1861,7 +1868,7 @@ async def chat_completion(
     history = compatta_storia(history)
     # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
     certi = ragionamento.fatti_certi(user_message) if isinstance(user_message, str) else ""
-    messages = [{"role": "system", "content": prompt_sistema}, *history,
+    messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi if certi else user_message}]
     stato = {
         "messages": messages, "model": model, "tools": tools,
@@ -2903,6 +2910,22 @@ async def indovina_nome(username: str, parte_email: str) -> dict:
         return {k: str(dati.get(k) or "").strip()[:40] for k in ("nome_completo", "nome_preferito")}
     except (AIRouterError, KeyError, IndexError, AttributeError, ValueError):
         return {}
+
+
+async def chiamata_di_servizio(messaggi: list[dict]) -> str:
+    """Una richiesta di servizio (es. il riassunto di una chat lunga) a un modello gratuito: niente testo in chat,
+    niente segnale «ci penso», mai Claude (non costa crediti a nessuno). '' se nessun servizio risponde."""
+    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _SOLO_VELOCE.set(False))
+    try:
+        data = await _chiama_con_riserve(messaggi, MODELLO_GENERICO, tools=None)
+        return str(data["choices"][0]["message"].get("content") or "")
+    except (AIRouterError, KeyError, IndexError, TypeError):
+        return ""
+    finally:
+        _SOLO_VELOCE.reset(segni[3])
+        _PENSIERO.reset(segni[2])
+        _ATTENDI_SEGNALE.reset(segni[1])
+        _EVENTI.reset(segni[0])
 
 
 async def genera_titolo(messaggi_recenti: list[dict]) -> str:

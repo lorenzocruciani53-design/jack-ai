@@ -192,24 +192,24 @@ def piano_di(username: str) -> str:
     if os.environ.get("JACK_PERSONALE") == "1":
         return "max"
     assegnato = _assegnati().get(username.lower())
-    if assegnato:
-        return assegnato
     profilo = _profilo(username)
-    if profilo is None:
-        return "gratis"
+    if profilo is None:  # database irraggiungibile: prudenti
+        return assegnato or "gratis"
     if amministratore(username, profilo):
-        return "max"
-    piano = str(profilo.get("piano") or "gratis").lower()
+        return assegnato or "max"  # chi gestisce Jack puo' farsi assegnare un piano per vedere com'e'
+    if not profilo:  # nome che non esiste: niente abbonamenti ne' prove
+        return assegnato or "gratis"
+    # Piano regalato (PIANI_ASSEGNATI o nel profilo), altrimenti Gratis.
+    piano = assegnato or str(profilo.get("piano") or "gratis").lower()
     piano = piano if piano in ORDINE else "gratis"
-    # Solo per un account vero (profilo trovato): niente abbonamenti ne' prove per nomi che non esistono.
-    if piano == "gratis" and profilo:
-        try:
-            letti = preferenze.interni(username)
-        except Exception:  # noqa: BLE001 - database irraggiungibile: ci pensa la prova (prudente)
-            letti = None
-        pagato = piano_abbonamento((letti or {}).get("_abbonamento"))
-        if pagato:
-            return pagato
+    try:
+        letti = preferenze.interni(username)
+    except Exception:  # noqa: BLE001 - database irraggiungibile: ci pensa la prova (prudente)
+        letti = None
+    pagato = piano_abbonamento((letti or {}).get("_abbonamento"))
+    if pagato and ORDINE.index(pagato) > ORDINE.index(piano):
+        return pagato  # chi ha un piano regalato e ne paga uno piu' alto, ha quello che paga
+    if piano == "gratis":
         p = _prova_automatica(username, letti)
         if _in_corso(p) and p.get("piano") in ORDINE:
             return p["piano"]
