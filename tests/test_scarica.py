@@ -32,6 +32,7 @@ flusso = (RADICE / ".github" / "workflows" / "build-windows.yml").read_text(enco
 chk("GitHub compila Jack.exe", "jack_windows.py" in flusso and "tag_name: jack-windows" in flusso)
 flusso = (RADICE / ".github" / "workflows" / "build-mac.yml").read_text(encoding="utf-8")
 chk("GitHub compila Jack.app", "jack_windows.py" in flusso and "tag_name: jack-mac" in flusso
-    and "Jack-Mac-Apple.zip" in flusso and "Jack-Mac-Intel.zip" in flusso)
+    and "Jack-Mac-Apple.zip" in flusso and "Jack-Mac-Intel.zip" in flusso and "macos-14" not in flusso
+    and "cp Jack-Mac-Intel.zip Jack-Mac-Apple.zip" in flusso)
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

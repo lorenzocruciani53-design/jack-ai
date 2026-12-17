@@ -176,15 +176,30 @@ def applica_aggiornamento_mac() -> None:
     os.execv(str(p / "Contents" / "MacOS" / p.stem), [str(p / "Contents" / "MacOS" / p.stem), *sys.argv[1:]])
 
 
+def tipi_mac() -> list[str]:
+    """Pacchetti adatti a questo Mac, il migliore prima. Coi chip Apple Jack Intel gira con Rosetta (macOS lo
+    fa sembrare Intel): appena c'e' il pacchetto per i chip Apple passa a quello, che va piu' veloce."""
+    import platform
+    if platform.machine() == "arm64":
+        return ["Apple"]
+    try:
+        rosetta = subprocess.run(["/usr/sbin/sysctl", "-n", "sysctl.proc_translated"], capture_output=True,
+                                 text=True, timeout=5, stdin=subprocess.DEVNULL).stdout.strip() == "1"
+    except Exception:  # noqa: BLE001
+        rosetta = False
+    return ["Apple", "Intel"] if rosetta else ["Intel"]
+
+
 def scarica_aggiornamento_mac() -> None:
     p = pacchetto_mac()
     mia = versione_mia()
     if not p or not mia or da_spostare():
         return
-    import platform
     import tempfile
-    tipo = "Apple" if platform.machine() == "arm64" else "Intel"
-    ultima = _ultima_versione(RILASCIO_MAC, f"versione-{tipo}.txt")
+    for tipo in tipi_mac():
+        ultima = _ultima_versione(RILASCIO_MAC, f"versione-{tipo}.txt")
+        if ultima:
+            break
     if not ultima or ultima == mia:
         return
     nome = f"Jack-Mac-{tipo}.zip"

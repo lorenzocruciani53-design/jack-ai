@@ -30,7 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
+          # La 14 GitHub l'ha tolta; macos-15 e' coi chip Apple (macos-15-intel e' Intel).
+          - runner: macos-15
             nome: Apple
           - runner: macos-15-intel
             nome: Intel
@@ -72,30 +73,23 @@ jobs:
       - name: Comprimi
         run: ditto -c -k --sequesterRsrc --keepParent dist/Jack.app "Jack-Mac-${{ matrix.nome }}.zip"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: jack-mac-${{ matrix.nome }}
-          path: Jack-Mac-${{ matrix.nome }}.zip
-          retention-days: 3
-
-  pubblica:
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: jack-mac-*
-          merge-multiple: true
-
-      # Una versione per tipo di Mac, scritta solo se quel pacchetto c'e': un Mac non scarica mai un pacchetto vecchio
-      # credendolo nuovo.
+      # Ogni Mac pubblica il suo appena e' pronto: le macchine coi chip Apple su GitHub a volte restano in coda
+      # e il pacchetto Intel non le aspetta. La versione si scrive solo accanto al suo pacchetto: un Mac non
+      # scarica mai un pacchetto vecchio credendolo nuovo.
       - name: Versione
+        run: printf '%s' "${{ github.sha }}" > "versione-${{ matrix.nome }}.txt"
+
+      # Finche' non c'e' mai stato il pacchetto per i chip Apple, quei Mac prendono quello Intel (gira con
+      # Rosetta) e passano da soli a quello nativo appena esce. Senza versione-Apple.txt: non e' il loro.
+      - name: Riserva per i Mac con chip Apple
+        if: ${{ matrix.nome == 'Intel' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la
-          for nome in Apple Intel; do
-            if [ -f "Jack-Mac-$nome.zip" ]; then printf '%s' "${{ github.sha }}" > "versione-$nome.txt"; fi
-          done
+          if ! gh release view jack-mac --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'versione-Apple.txt'; then
+            cp Jack-Mac-Intel.zip Jack-Mac-Apple.zip
+          fi
+          ls -la Jack-Mac-*.zip
 
       - name: Pubblica Jack per Mac come release scaricabile
         uses: softprops/action-gh-release@v2
@@ -106,7 +100,5 @@ jobs:
           make_latest: false
           fail_on_unmatched_files: false
           files: |
-            Jack-Mac-Apple.zip
-            Jack-Mac-Intel.zip
-            versione-Apple.txt
-            versione-Intel.txt
+            Jack-Mac-*.zip
+            versione-${{ matrix.nome }}.txt

@@ -167,6 +167,19 @@ with tempfile.TemporaryDirectory() as tmp:
         finally:
             jw.os.execv = os_vero
         chk("senza pacchetto nuovo non fa niente", not ripartito)
+        # Quale pacchetto: coi chip Apple il suo; Intel sotto Rosetta prima prova quello Apple, poi resta Intel.
+        import platform as _pf
+        macchina_vera, run_vero = _pf.machine, jw.subprocess.run
+        try:
+            _pf.machine = lambda: "arm64"
+            chk("chip Apple: pacchetto Apple", jw.tipi_mac() == ["Apple"])
+            _pf.machine = lambda: "x86_64"
+            jw.subprocess.run = lambda *a, **k: types.SimpleNamespace(stdout="1\n")
+            chk("Intel con Rosetta: passa ad Apple appena c'e'", jw.tipi_mac() == ["Apple", "Intel"])
+            jw.subprocess.run = lambda *a, **k: types.SimpleNamespace(stdout="0\n")
+            chk("Mac Intel: pacchetto Intel", jw.tipi_mac() == ["Intel"])
+        finally:
+            _pf.machine, jw.subprocess.run = macchina_vera, run_vero
         # Aperto da Download (copia temporanea di macOS): niente avvio all'accesso ne' aggiornamenti.
         strano = tmp / "AppTranslocation" / "X" / "d" / "Jack.app" / "Contents" / "MacOS"
         strano.mkdir(parents=True)
