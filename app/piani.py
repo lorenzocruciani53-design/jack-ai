@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 from datetime import datetime, timedelta, timezone
 
-from . import preferenze, users
+from . import config, preferenze, users
 
 GIORNI_PROVA = 7
 PIANO_PROVA = "plus"
@@ -202,6 +202,14 @@ def _modello(tipo: str, piano: str) -> str:
     return ""
 
 
+def video_attivi() -> bool:
+    """I video si offrono solo con un modello video vero (a pagamento, con la chiave Pollinations): senza,
+    sarebbero un'immagine con lo zoom. Basta impostare VIDEO_MODELLO_* (o POLLINATIONS_VIDEO_MODEL) e tornano."""
+    if not config.POLLINATIONS_API_KEY:
+        return False
+    return bool(config.POLLINATIONS_VIDEO_MODEL or any(os.environ.get(f"VIDEO_MODELLO_{p.upper()}", "").strip() for p in _SOPRA))
+
+
 class Limite(Exception):
     """Foto o video del piano finiti. Il messaggio e' per l'utente: Jack lo riferisce."""
 
@@ -319,6 +327,8 @@ def restituisci_foto(username: str, prenotazione: dict) -> None:
 
 def prenota_video(username: str) -> dict:
     """Conta un video prima di crearlo. Ritorna {'secondi', 'modello', 'qualita'}; Limite se non si puo'."""
+    if not video_attivi():
+        raise Limite("Per ora Jack non crea video: arriveranno più avanti. Intanto posso creare un'immagine.")
     if not username:
         raise Limite("I video sono compresi dal piano Plus in su.")
     if _senza_limiti(username):
@@ -365,6 +375,6 @@ def uso_media(username: str) -> dict:
         uso = _uso(preferenze.interni(username)) if username else _uso({})
     except Exception:  # noqa: BLE001
         uso = _uso({})
-    return {"senza_limiti": _senza_limiti(username) if username else False,
+    return {"senza_limiti": _senza_limiti(username) if username else False, "video_attivi": video_attivi(),
             "foto_usate": uso["foto"], "foto_qualita_usate": uso["foto_qualita"], "video_usati": uso["video"],
             "foto": FOTO, "video": VIDEO}

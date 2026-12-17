@@ -70,7 +70,7 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 |---|---|---|---|---|
 | **Foto al giorno** | 20 | 100 | 300 | 1000 |
 | **Di cui nella qualità del piano** | tutte standard | 20 in alta qualità | 40 in qualità molto alta | 15 in qualità massima, poi 25 molto alta |
-| **Video a settimana** | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
+| **Video a settimana** (spenti per ora, vedi sotto) | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
 | **Costo vero nel caso peggiore** (tutto usato ogni giorno) | 0 € | circa 10 $ al mese | circa 58 $ al mese | circa 155 $ al mese |
 | **Incasso netto** (tolti IVA e commissioni) | 0 € | circa 15 € | circa 76 € | circa 153 € |
 
@@ -91,6 +91,10 @@ settimana. Sui video Jack non può arrivare ai 3 al giorno di Gemini a 20 €: G
 compra a 3–11 centesimi al secondo. Fonti: [ChatGPT](https://whizi.io/resources/chatgpt-image-generation-limit/),
 [Gemini](https://whizi.io/resources/gemini-image-generation-limit/), [Gemini (maggio 2026)](https://omidsaffari.com/blog/gemini-usage-limits),
 [Grok](https://www.sloane.world/guides/grok-imagine-limits-2026), [Midjourney](https://grokautomate.com/blog/grok-imagine-vs-midjourney-2026).
+
+**Video spenti dal 17/12/2026** (decisione di Lorenzo): senza un modello video vero sarebbero solo un'immagine
+con lo zoom. Jack non li offre, la pagina Piano non li mostra. Tornano da soli, coi numeri qui sopra, appena sul
+server ci sono la chiave Pollinations e un modello video (`VIDEO_MODELLO_PLUS`, ecc.). Vedi `piani.video_attivi()`.
 
 Come funziona:
 

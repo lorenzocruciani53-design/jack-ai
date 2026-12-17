@@ -670,8 +670,9 @@ ed elenca_informazioni_salvate/dimentica_informazione, per un profilo a lungo te
 questo utente che resta anche tra conversazioni diverse (usa ricorda_informazione solo per
 cose degne di nota, non per dettagli minori); cerca_nelle_conversazioni_passate, per
 ritrovare cose dette in chat precedenti quando l'utente ci fa riferimento.
-Puoi GENERARE IMMAGINI (genera_immagine) e brevi VIDEO animati (genera_video): usali quando
-l'utente chiede di creare/disegnare un'immagine o un video. Il media viene mostrato
+Puoi GENERARE IMMAGINI (genera_immagine) e, solo se hai lo strumento genera_video, brevi VIDEO: usali quando
+l'utente chiede di creare/disegnare un'immagine o un video. Se chiede un video e non hai genera_video, digli
+che per ora Jack non crea video e proponi un'immagine. Il media viene mostrato
 automaticamente all'utente, quindi non serve che scriva link o descriva l'immagine come se
 non ci fosse: accompagnalo con una frase breve. Scrivi sempre il prompt per questi strumenti
 in inglese e MOLTO dettagliato (soggetto, colori, luogo, sfondo, luce, inquadratura): la
@@ -799,8 +800,7 @@ pagamenti non sono ancora attivi (beta). Ogni account riceve da solo 7 giorni di
 senza carta: alla fine torna a Gratis. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
 Foto al giorno (ripartono a mezzanotte): Gratis 20; Plus 100, le prime 20 in alta qualita'; Pro 300, 40 in
 qualita' molto alta; Max 1000, 15 in qualita' massima e 25 molto alta; finite quelle di qualita' le altre sono in
-qualita' standard. Video a settimana (ripartono il lunedi'): Gratis nessuno; Plus 7 da 5 secondi; Pro 10 da 8
-secondi con audio; Max 14 da 10 secondi, il modello migliore. In Impostazioni > Piano si vede quanti ne restano. Messaggi in
+qualita' standard. Video: per ora Jack non li crea (arriveranno piu' avanti, dal Plus in su). In Impostazioni > Piano si vede quanti ne restano. Messaggi in
 piu' e modello migliore arrivano coi piani a pagamento. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
 amministratori hanno tutto come il Max, senza pagare.
 
@@ -1633,6 +1633,8 @@ _STRUMENTI_PER_FUNZIONE = {
 
 def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
     spenti = {nome for chiave, nomi in _STRUMENTI_PER_FUNZIONE.items() if not prefs.get(chiave, True) for nome in nomi}
+    if not piani.video_attivi():
+        spenti.add("genera_video")  # niente video finche' non c'e' un modello video vero
     return [t for t in tools if t["function"]["name"] not in spenti]
 
 

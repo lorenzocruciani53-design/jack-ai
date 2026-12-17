@@ -1493,7 +1493,8 @@
   const fotoTesto = (f) => (f.livelli.length ? `${f.al_giorno} foto al giorno, ${livelliTesto(f)}` : `${f.al_giorno} foto al giorno`);
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
   function puntiDi(p, m) {
-    return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id]) : x === "video" ? m && videoTesto(m.video[p.id]) : x)).filter(Boolean);
+    return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id])
+      : x === "video" ? m && m.video_attivi && videoTesto(m.video[p.id]) : x)).filter(Boolean);
   }
   // [voce, gratis, plus, pro, max, arriva coi piani a pagamento?]
   function confronto(m) {
@@ -1502,8 +1503,8 @@
       ["Foto create al giorno", ...per((id) => String(m.foto[id].al_giorno))],
       ["Qualità delle foto", ...per((id) => (!m.foto[id].livelli.length ? "Standard"
         : m.foto[id].livelli.map((l, i) => `${i ? "poi " : ""}${i ? l.qualita : l.qualita[0].toUpperCase() + l.qualita.slice(1)} (${i ? "" : "le prime "}${l.quante})`).join(", ")))],
-      ["Video a settimana", ...per((id) => (m.video[id].a_settimana ? `${m.video[id].a_settimana} da ${m.video[id].secondi} s` : 0))],
-    ] : [];
+      m.video_attivi && ["Video a settimana", ...per((id) => (m.video[id].a_settimana ? `${m.video[id].a_settimana} da ${m.video[id].secondi} s` : 0))],
+    ].filter(Boolean) : [];
     return [
       ["Chat, ricerca sul web e lettura di file", 1, 1, 1, 1],
       ["Memoria e promemoria", 1, 1, 1, 1],
@@ -1532,7 +1533,7 @@
       : `${usate} di ${q} di qualità (${f.livelli.map((l) => `${l.quante} ${l.qualita}`).join(" e ")}), poi standard. Ripartono a mezzanotte.`;
     return h("div", { class: "piani-uso" },
       voce("Foto di oggi", m.foto_usate, f.al_giorno, qualita),
-      v.a_settimana ? voce("Video di questa settimana", m.video_usati, v.a_settimana, `Da ${v.secondi} secondi. Ripartono lunedì.`)
+      !m.video_attivi ? null : v.a_settimana ? voce("Video di questa settimana", m.video_usati, v.a_settimana, `Da ${v.secondi} secondi. Ripartono lunedì.`)
         : h("div", { class: "piani-uso-voce" }, h("div", { class: "piani-uso-riga" }, h("span", {}, "Video"), h("b", {}, "Dal piano Plus")),
           h("small", {}, `Con Plus ne crei ${m.video.plus.a_settimana} a settimana.`)));
   }
@@ -1633,11 +1634,11 @@
         uso && ui.gruppo("Il tuo uso", [uso]),
         h("section", { class: "imp-gruppo" }, carte),
         h("section", { class: "imp-gruppo" }, tabella,
-          h("p", { class: "imp-nota" }, "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic. Le foto ripartono ogni giorno a mezzanotte, i video ogni lunedì.")),
+          h("p", { class: "imp-nota" }, "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic. Le foto ripartono ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
-          ["Cosa succede quando finisco le foto o i video?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Le foto ripartono a mezzanotte, i video il lunedì. Con un piano più alto ne hai di più."],
+          ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."],
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });

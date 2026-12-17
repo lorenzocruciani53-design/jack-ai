@@ -13,7 +13,7 @@ import asyncio
 import threading
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
-from app import main, users, piani, preferenze, ai_router, generatore
+from app import main, users, piani, preferenze, ai_router, generatore, config
 
 ok = True
 def chk(n, c, extra=""):
@@ -40,6 +40,19 @@ fatte, errore = quante("gina", 22)
 chk("Gratis: 20 foto", len(fatte) == 20, len(fatte))
 chk("Gratis: tutte standard col modello gratuito, senza avvisi", all(f["qualita"] == "standard" and not f["modello"] and not f["nota"] for f in fatte))
 chk("Gratis: la ventunesima no, e dice quando ripartono e cosa da' Plus", errore and "mezzanotte" in errore and "Plus" in errore and "100" in errore, errore)
+# Senza un modello video vero i video sono spenti per tutti: niente strumento, niente promesse.
+nomi = lambda: {t["function"]["name"] for t in ai_router._strumenti_attivi(ai_router.TOOLS, {})}
+chk("video spenti senza modello vero", not piani.video_attivi() and "genera_video" not in nomi() and "genera_immagine" in nomi())
+for chi in ("paolo", "capo"):
+    try:
+        piani.prenota_video(chi); chk(f"video spenti anche per {chi}", False)
+    except piani.Limite as exc:
+        chk(f"video spenti anche per {chi}: Jack propone un'immagine", "Per ora" in str(exc) and "immagine" in str(exc), str(exc))
+chk("uso: video spenti", piani.uso_media("paolo")["video_attivi"] is False)
+config.POLLINATIONS_API_KEY = "finta"
+chk("solo la chiave non basta", not piani.video_attivi())
+os.environ["VIDEO_MODELLO_PLUS"] = "video-plus"
+chk("con chiave e modello video i video tornano da soli", piani.video_attivi() and "genera_video" in nomi() and piani.uso_media("paolo")["video_attivi"])
 try:
     piani.prenota_video("gina"); chk("Gratis: niente video", False)
 except piani.Limite as exc:
