@@ -171,9 +171,9 @@ def finestre(a: dict) -> str:
         mano.mio()
         if not riuscito:
             return (f"Ho provato a mettere davanti «{w.title.strip()[:90]}» ma Windows non me l'ha lasciato fare: "
-                    "cliccala nella barra delle applicazioni (guarda lo schermo).")
+                    "cliccala nella barra delle applicazioni (pc_elementi o pc_guarda_schermo per trovarla).")
         altre = f" (ce ne sono altre {len(trovate) - 1} simili)" if len(trovate) > 1 else ""
-        return f"Ora e' davanti «{w.title.strip()[:90]}»{altre}. Leggi i pulsanti con pc_elementi."
+        return f"Ora e' davanti «{w.title.strip()[:90]}»{altre}." + _dopo(3.0)
     davanti = finestra_davanti()
     righe = [("» " if w.title.strip() == davanti else "- ") + w.title.strip()[:90] for w in tutte[:30]]
     return "Finestre aperte (» = quella davanti):\n" + "\n".join(righe)
@@ -217,7 +217,7 @@ def _trova_profilo(browser: str, cercato: str) -> dict:
     elenco = profili(browser)
     if not elenco:
         raise ErroreSchermo(f"Non trovo i profili di {browser.title()} su questo PC: aprilo senza profilo.")
-    c = cercato.strip().lower()
+    c = re.sub(r"\s*\(.*?\)\s*$", "", cercato.replace("…", "")).strip().lower() or cercato.strip().lower()
     esatti = [p for p in elenco if c in (p["nome"].lower(), p["email"].lower(), p["cartella"].lower())]
     simili = esatti or [p for p in elenco if c and (c in p["nome"].lower() or c in p["email"].lower())]
     if len(simili) == 1:
@@ -408,7 +408,7 @@ def clicca(a: dict) -> str:
     mano.mio()
     time.sleep(0.45)
     tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")
-    return f"{tipo} fatto in ({a.get('x')}, {a.get('y')}). Se serve controllare il risultato, guarda di nuovo lo schermo."
+    return f"{tipo} fatto in ({a.get('x')}, {a.get('y')})." + _dopo(3.0)
 
 
 def clicca_elemento(a: dict) -> str:
@@ -423,13 +423,13 @@ def clicca_elemento(a: dict) -> str:
     pg.click(e["x"], e["y"], clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
     time.sleep(0.4)
-    return f"Cliccato «{(e['n'] or 'campo senza nome')[:50]}». Se serve controllare il risultato, guarda lo schermo."
+    return f"Cliccato «{(e['n'] or 'campo senza nome')[:50]}»." + _dopo(4.0)
 
 
 def leggi_elementi(a: dict) -> str:
     from . import elementi
     try:
-        return elementi.leggi(str(a.get("cerca") or ""))[0]
+        return elementi.leggi(str(a.get("cerca") or ""), pronto=2.5)[0]  # se sta caricando, aspetta un attimo
     except elementi.Errore as exc:
         raise ErroreSchermo(str(exc)) from exc
 
@@ -448,10 +448,16 @@ def scrivi_testo(a: dict) -> str:
     mano.prima_di_agire(tastiera=True)
     testo = str(a.get("testo") or "")
     invio = bool(a.get("invio"))
-    if not testo and not invio:
+    sostituisci = bool(a.get("sostituisci"))
+    if not testo and not invio and not sostituisci:
         raise ErroreSchermo("Manca il testo da scrivere.")
     if len(testo) > MAX_TESTO:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
+    if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
+        pg.hotkey("ctrl", "a")
+        if not testo:
+            pg.press("backspace")
+        mano.mio()
     if testo:
         # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio: i testi su piu' righe si incollano.
         if testo.isascii() and len(testo) <= 200 and "\n" not in testo and "\r" not in testo:
@@ -463,7 +469,7 @@ def scrivi_testo(a: dict) -> str:
                     mano.aspetta()
                     mano.mio()
                     return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + 8]}». "
-                            "Guarda lo schermo, controlla dove sei e scrivi il resto.")
+                            "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
         else:  # lettere accentate, piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
             _negli_appunti(testo)
             pg.hotkey("ctrl", "v")
@@ -472,7 +478,10 @@ def scrivi_testo(a: dict) -> str:
         pg.press("enter")
         mano.mio()
     time.sleep(0.35)
-    return f"Scritto ({len(testo)} caratteri){' e premuto Invio' if invio else ''}."
+    if invio:
+        return f"Scritto ({len(testo)} caratteri) e premuto Invio." + _dopo(3.0)
+    from . import elementi
+    return f"Scritto ({len(testo)} caratteri)." + elementi.dopo_azione(1.0, scritto=testo)
 
 
 _NOMI_TASTI = {
@@ -498,7 +507,7 @@ def premi_tasti(a: dict) -> str:
     pg.hotkey(*reali)
     mano.mio()
     time.sleep(0.45)
-    return f"Premuto {'+'.join(reali)}."
+    return f"Premuto {'+'.join(reali)}." + _dopo(3.0)
 
 
 def scorri(a: dict) -> str:
@@ -510,30 +519,67 @@ def scorri(a: dict) -> str:
     pg.scroll(passi if str(a.get("direzione") or "").lower().startswith("s") else -passi)
     mano.mio()
     time.sleep(0.35)
-    return "Pagina scorsa."
+    return "Pagina scorsa." + _dopo(1.0)
+
+
+def _dopo(pronto: float) -> str:
+    """Dopo un'azione, cosa c'e' adesso nella finestra davanti: Jack non deve chiederlo con un passaggio in piu'."""
+    from . import elementi
+    return elementi.dopo_azione(pronto)
+
+
+def _aspetta_davanti(prima: str, secondi: float = 6.0) -> None:
+    """Dopo aver aperto qualcosa: aspetta che la sua finestra venga davanti (al massimo qualche secondo)."""
+    fine = time.time() + secondi
+    while time.time() < fine:
+        if finestra_davanti() not in ("", prima):
+            return
+        time.sleep(0.25)
 
 
 def apri(a: dict) -> str:
-    """Un sito, un file o un programma (come da Start): Windows sceglie con cosa aprirlo."""
+    """Un'app, un sito, un file o un programma. Per i servizi noti (WhatsApp, Gmail...) ci va come una persona
+    (vedi dove_app): quello gia' aperto, l'app installata se ha l'accesso, se no il sito nel profilo giusto."""
+    from . import dove_app
     cosa = " ".join(str(a.get("cosa") or "").split())
     if not cosa:
         raise ErroreSchermo("Dimmi cosa aprire: un indirizzo, un file o il nome di un programma.")
     if not WINDOWS:
         raise ErroreSchermo("Aprire programmi da qui funziona solo su Windows.")
     profilo = " ".join(str(a.get("profilo") or "").split())
+    browser = " ".join(str(a.get("browser") or "").split()).lower()
+    if profilo == "?":  # l'elenco dei profili, qualunque cosa si volesse aprire
+        return _apri_col_profilo("edge" if "edge" in browser else cosa, "?")
+    via = dove_app.vai(cosa, browser, profilo)
+    if via is not None:
+        return via
     if profilo and (SITO.search(cosa) or cosa.lower().removesuffix(".exe") in ("chrome", "google chrome", "edge",
                                                                                  "msedge", "microsoft edge")):
-        return _apri_col_profilo(cosa, profilo)
+        return _apri_col_profilo(cosa, profilo) + _dopo(6.0)
+    prima = finestra_davanti()
     mano.mio()
+    da_start = ""
     try:
         if SITO.search(cosa):
-            os.startfile(cosa if cosa.lower().startswith("http") else "https://" + cosa)  # noqa: S606
+            url = cosa if cosa.lower().startswith("http") else "https://" + cosa
+            exe = _eseguibile_browser("edge" if "edge" in browser else "chrome") if browser else ""
+            subprocess.Popen([exe, url], close_fds=True) if exe else os.startfile(url)  # noqa: S603,S606
         else:
             os.startfile(os.path.expandvars(cosa))  # noqa: S606 - es. notepad, calc, excel, un percorso
     except OSError as exc:
-        raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'}.") from exc
-    time.sleep(1.2)
-    return f"Aperto {cosa}. Guarda lo schermo per controllare che sia comparso."
+        # Le app dello Store (WhatsApp, Spotify...) e i nomi del menu Start («Blocco note») per nome non si
+        # trovano: si cercano tra le app del menu Start, come farebbe l'utente.
+        app = None if SITO.search(cosa) or "\\" in cosa or "/" in cosa else dove_app.trova_app(cosa)
+        if isinstance(app, list):
+            raise ErroreSchermo(f"Ci sono piu' app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
+                                + ". Usa il nome esatto, o chiedi all'utente quale.") from exc
+        if not app:
+            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'} (e non e' tra le "
+                                "app del menu Start).") from exc
+        dove_app.apri_app(app)
+        da_start = app["nome"]
+    _aspetta_davanti(prima)
+    return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
 
 
 def delicato(a: dict) -> bool:
@@ -602,6 +648,8 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "nuova":
             cornice.nuova_richiesta()
             mano.nuova_richiesta()
+            from . import dove_app
+            dove_app.prepara()
             return {"ok": True}
         if nome == "guarda" or nome in _AZIONI_JACK:
             return {"ok": True, **_jack(nome, a)}

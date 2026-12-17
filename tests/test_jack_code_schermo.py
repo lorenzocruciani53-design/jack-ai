@@ -269,7 +269,8 @@ try:
         chk("«Sempre» non vale per i messaggi: ogni messaggio il suo si'", len(consensi) > 3 and "NON vuole" in out["ancora"], out["ancora"])
         chk("Invio nel Blocco note: niente conferma", out["blocco"].startswith("fatto") and len(consensi) == 4, (out["blocco"], len(consensi)))
         avvisi = [json.loads(d) for t, d in eventi3 if t == "avvertenza"]
-        chk("Ignora: lo manda, ma in chat resta l'avviso", out["ignora"].startswith("fatto") and len(consensi) == 4
+        chk("Ignora: lo manda, ma in chat resta l'avviso", out["ignora"].startswith("MESSAGGIO MANDATO")
+            and out["ignora"].endswith("fatto schermo_premi_tasti") and len(consensi) == 4
             and avvisi and avvisi[-1]["tipo"] == "messaggio", (out["ignora"], avvisi))
         chk("Pianificazione: niente messaggi", out["piano"].startswith("BLOCCATO"), out["piano"])
         chk("finestre gia' aperte: si mettono davanti", out["finestre"] == "fatto schermo_finestre"

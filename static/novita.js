@@ -25,6 +25,8 @@
     { id: "abbonamenti-e-ricarica", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.attivi && !statoAccount.amministratore,
       titolo: "Abbonamenti e ricarica automatica", testo: "Qui ti abboni a Plus, Pro o Max: si rinnova da solo ogni mese e lo disdici con un clic. I crediti extra li compri anche della cifra che vuoi, e con la ricarica automatica arrivano da soli quando stanno per finire, mai oltre il massimo che scegli tu." },
+    { id: "code-trova-le-app", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Jack trova le tue app", testo: "Dici «vai su WhatsApp» e fa come faresti tu: usa quello già aperto, se no apre l'app e, se lì non hai fatto l'accesso, va su WhatsApp Web nell'account di Chrome dove lo usi. Dopo ogni passo vede subito cosa c'è sullo schermo: è molto più veloce." },
     { id: "crediti-extra-e-avvisi", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Crediti extra e avvisi", testo: "Qui compri i crediti extra quando finiscono, e vedi cosa ne consuma di più. Jack ti avvisa in chat quando stanno per finire o quando una chat è diventata lunga." },
     { id: "code-usa-il-pc-bene", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),

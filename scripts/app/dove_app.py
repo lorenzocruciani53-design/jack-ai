@@ -1,0 +1,526 @@
+"""Dove sta un'app sul PC dell'utente, e la strada piu' corta per usarla: come farebbe una persona.
+
+«Vai su WhatsApp»: se e' gia' aperto (una finestra, o una scheda di Chrome o di Edge) lo porta davanti; se no
+apre l'app installata (anche quelle dello Store, che Windows per nome non trova) e, se li' l'accesso non c'e'
+(codice QR, password), va sul sito nel profilo del browser dove l'utente lo usa davvero. Si ricorda la strada
+che ha funzionato, per andarci dritto la volta dopo: sul PC, in %LOCALAPPDATA%\\Jack\\app_ricordate.json (solo
+il servizio, il browser e la cartella del profilo).
+
+Gira sul PC dell'utente dentro Jack: lo usa pc_schermo.apri. Le funzioni che parlano con Windows sono
+separate, cosi' le prove le possono sostituire.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import time
+import unicodedata
+from pathlib import Path
+from urllib.parse import urlparse
+
+from . import cornice, elementi, mano
+from . import pc_schermo as ps
+
+GIORNI_RICORDO = 7       # per una settimana non si riprova l'app che chiedeva l'accesso
+ATTESA_APP = 10.0        # secondi per veder comparire la finestra di un'app
+ATTESA_SITO = 12.0       # ... e quella del sito (WhatsApp Web ci mette un po' a caricare le chat)
+_EPOCA_CHROME = 11644473600  # Chrome conta i microsecondi dal 1601
+
+
+def _s(nome: str, app: tuple = (), web: str = "", siti: tuple = (), titolo: tuple = (), exe: tuple = (),
+       accesso: bool = True) -> dict:
+    return {"nome": nome, "app": app, "web": web, "siti": siti, "titolo": titolo or (nome.lower(),), "exe": exe,
+            "accesso": accesso}
+
+
+# I servizi che si usano sia da app sia da sito. «titolo» = come si chiama la scheda; «exe» = il programma.
+SERVIZI = {
+    "whatsapp": _s("WhatsApp", ("WhatsApp", "WhatsApp Beta"), "https://web.whatsapp.com/", ("web.whatsapp.com",),
+                   exe=("whatsapp.exe", "whatsapp.root.exe")),
+    "telegram": _s("Telegram", ("Telegram Desktop", "Telegram"), "https://web.telegram.org/", ("web.telegram.org",),
+                   ("telegram", "telegram web"), exe=("telegram.exe",)),
+    "gmail": _s("Gmail", (), "https://mail.google.com/", ("mail.google.com",)),
+    "outlook": _s("Outlook", ("Outlook (new)", "Outlook (nuovo)", "Outlook"), "https://outlook.live.com/mail/",
+                  ("outlook.live.com", "outlook.office.com", "outlook.office365.com"), exe=("olk.exe", "outlook.exe")),
+    "youtube": _s("YouTube", (), "https://www.youtube.com/", ("www.youtube.com", "youtube.com"), accesso=False),
+    "spotify": _s("Spotify", ("Spotify",), "https://open.spotify.com/", ("open.spotify.com",), exe=("spotify.exe",),
+                  accesso=False),
+    "instagram": _s("Instagram", ("Instagram",), "https://www.instagram.com/", ("www.instagram.com",)),
+    "facebook": _s("Facebook", ("Facebook",), "https://www.facebook.com/", ("www.facebook.com",)),
+    "messenger": _s("Messenger", ("Messenger",), "https://www.messenger.com/", ("www.messenger.com",)),
+    "discord": _s("Discord", ("Discord",), "https://discord.com/app", ("discord.com",), exe=("discord.exe",)),
+    "teams": _s("Microsoft Teams", ("Microsoft Teams", "Teams"), "https://teams.microsoft.com/",
+                ("teams.microsoft.com", "teams.live.com"), ("microsoft teams", "teams"), exe=("ms-teams.exe", "teams.exe")),
+    "netflix": _s("Netflix", ("Netflix",), "https://www.netflix.com/", ("www.netflix.com",)),
+    "chatgpt": _s("ChatGPT", ("ChatGPT",), "https://chatgpt.com/", ("chatgpt.com",), accesso=False),
+    "x": _s("X", (), "https://x.com/", ("x.com", "twitter.com"), ("x", "twitter")),
+    "linkedin": _s("LinkedIn", (), "https://www.linkedin.com/", ("www.linkedin.com",)),
+    "drive": _s("Google Drive", (), "https://drive.google.com/", ("drive.google.com",), ("google drive",)),
+    "tiktok": _s("TikTok", ("TikTok",), "https://www.tiktok.com/", ("www.tiktok.com",)),
+}
+ALIAS = {"whatsapp web": "whatsapp", "whatsapp desktop": "whatsapp", "telegram web": "telegram",
+         "google mail": "gmail", "posta di google": "gmail", "twitter": "x", "microsoft teams": "teams",
+         "google drive": "drive", "outlook web": "outlook", "hotmail": "outlook", "chat gpt": "chatgpt"}
+SOLO_SITO = {"whatsapp web", "telegram web", "outlook web"}
+_ACCESSO = re.compile(
+    r"(?i)scansiona|codice qr|qr code|scan (the |this )?qr|collega (un |il |questo )?dispositivo|link (a |with )?"
+    r"(phone|device)|accedi con (il )?(numero|telefono)|log ?in with phone|usa \w+ sul (tuo )?computer|"
+    r"use \w+ on your computer|scegli un account|choose an account|inserisci (la (tua )?)?password|"
+    r"enter (your )?password|email o (numero di )?telefono|email or phone|accedi a (whatsapp|telegram|gmail|google|"
+    r"outlook|microsoft|spotify|instagram|facebook|discord|teams|netflix)|sign in to|log in to")
+_NON_PROGRAMMI = re.compile(r"(?i)disinstall|uninstall|leggimi|readme|\bguida\b|\bhelp\b|sito web|website|manuale")
+
+
+def _piatto(testo: str) -> str:
+    t = unicodedata.normalize("NFKD", str(testo or "")).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.sub(r"[^a-z0-9.:/ ]", " ", t).split())
+
+
+# ------------------------------------------------------------------ quale servizio
+
+def servizio(cosa: str) -> dict | None:
+    """Se «cosa» e' un servizio noto (per nome o per indirizzo): cosa e', l'indirizzo, se si vuole proprio il
+    sito e se e' la pagina principale (allora va bene anche una scheda gia' aperta)."""
+    grezzo = " ".join(str(cosa or "").split())
+    if ps.SITO.search(grezzo):
+        url = grezzo if re.match(r"(?i)^https?://", grezzo) else "https://" + grezzo
+        p = urlparse(url)
+        host = (p.hostname or "").lower()
+        for chiave, s in SERVIZI.items():
+            if host.removeprefix("www.") in {x.removeprefix("www.") for x in s["siti"]}:
+                casa = not p.query and p.path.rstrip("/") in ("", urlparse(s["web"]).path.rstrip("/"))
+                return {"chiave": chiave, **s, "url": url, "sito": True, "casa": casa}
+        return None
+    c = re.sub(r"^(l ?app( di)?|app|il sito( di)?|sito( di)?|programma) ", "", _piatto(grezzo)).removesuffix(".exe")
+    chiave = ALIAS.get(c, c)
+    if chiave not in SERVIZI:
+        return None
+    s = SERVIZI[chiave]
+    return {"chiave": chiave, **s, "url": s["web"], "sito": c in SOLO_SITO or not s["app"], "casa": True}
+
+
+def _titolo_del(s: dict, titolo: str) -> bool:
+    """La scheda (o la finestra del browser) e' quella del servizio? «WhatsApp», «(3) WhatsApp», «Posta - Gmail»
+    si'; «come usare whatsapp - Cerca con Google» no."""
+    t = re.sub(r"(?i)\s*[-–]\s*(google chrome|microsoft\s*edge)$", "", titolo.replace("​", "")).strip().lower()
+    t = re.sub(r"^\(\d+\+?\)\s*", "", t)
+    return any(re.search(rf"(^|[-–|/•:]\s*){re.escape(k)}(\s*[-–|/•:]|$)", t) for k in s["titolo"])
+
+
+# ------------------------------------------------------------------ Windows (separato per le prove)
+
+def _exe(hwnd: int) -> str:
+    """Il programma di una finestra (es. chrome.exe): il titolo da solo puo' ingannare."""
+    if os.name != "nt":
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    pid = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, pid.value)  # solo il nome: PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        return os.path.basename(buf.value).lower() if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+    finally:
+        k.CloseHandle(h)
+
+
+def finestre() -> list[dict]:
+    """Le finestre aperte: maniglia, titolo e programma."""
+    try:
+        import pygetwindow
+        tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip() and w.visible
+                 and w.title.strip() != "Program Manager"]
+    except Exception:  # noqa: BLE001
+        return []
+    return [{"hwnd": int(w._hWnd), "titolo": w.title.strip(), "exe": _exe(int(w._hWnd))} for w in tutte]
+
+
+def schede(hwnd: int) -> list[dict]:
+    return elementi.schede(hwnd)
+
+
+def davanti(hwnd: int) -> bool:
+    return ps._metti_davanti(hwnd)
+
+
+def leggi(pronto: float) -> dict:
+    return elementi._leggi_dati(pronto)
+
+
+def clicca(x: int, y: int) -> None:
+    pg = ps._pg()
+    mano.prima_di_agire()
+    mano.muovi(x, y, 0.3)
+    pg.click(x, y)
+    mano.mio()
+    time.sleep(0.3)
+
+
+def avvia(cosa: str, argomenti: list[str] | None = None) -> None:
+    """Apre un programma: con «argomenti» = quell'eseguibile con quegli argomenti; se no come da Start."""
+    mano.mio()
+    if argomenti is not None:
+        subprocess.Popen([cosa, *argomenti], close_fds=True)  # noqa: S603 - il browser dell'utente
+    else:
+        os.startfile(cosa)  # noqa: S606
+
+
+_APPS: dict = {"t": 0.0, "v": []}
+
+
+def app_installate(forza: bool = False) -> list[dict]:
+    """Le app del menu Start (anche quelle dello Store): nome e AppID per aprirle. Si ricordano 10 minuti."""
+    if not forza and _APPS["v"] and time.time() - _APPS["t"] < 600:
+        return _APPS["v"]
+    if os.name != "nt":
+        return []
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | "
+             "ConvertTo-Json -Compress"],
+            capture_output=True, timeout=25, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        dati = json.loads(r.stdout.decode("utf-8", "replace") or "[]")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return _APPS["v"]
+    dati = [dati] if isinstance(dati, dict) else dati
+    _APPS.update(t=time.time(), v=[{"nome": str(d.get("Name") or "").strip(), "id": str(d.get("AppID") or "")}
+                                   for d in dati if isinstance(d, dict) and d.get("Name") and d.get("AppID")])
+    return _APPS["v"]
+
+
+def prepara() -> None:
+    """All'inizio di una richiesta: l'elenco delle app si prepara in sottofondo (la prima volta ci mette un secondo)."""
+    if not _APPS["v"] or time.time() - _APPS["t"] > 600:
+        import threading
+        threading.Thread(target=app_installate, daemon=True).start()
+
+
+def browser_predefinito() -> str:
+    if os.name != "nt":
+        return ""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations"
+                                                      r"\https\UserChoice") as k:
+            progid = str(winreg.QueryValueEx(k, "ProgId")[0]).lower()
+    except OSError:
+        return ""
+    return "chrome" if progid.startswith("chromehtml") else "edge" if progid.startswith("msedgehtm") else "altro"
+
+
+# ------------------------------------------------------------------ app installate
+
+def trova_app(cercato, esatta: bool = False):
+    """L'app del menu Start con quel nome (dict), piu' d'una se non si capisce quale (list), o None."""
+    nomi = (cercato,) if isinstance(cercato, str) else tuple(cercato)
+    apps = [a for a in app_installate() if not _NON_PROGRAMMI.search(a["nome"])]
+    for nome in nomi:  # per i servizi l'ordine conta: «WhatsApp» prima di «WhatsApp Beta»
+        uguali = [a for a in apps if _piatto(a["nome"]) == _piatto(nome)]
+        if uguali:
+            return uguali[0]
+    if esatta:
+        return None
+    c = _piatto(nomi[0])
+    if len(c) < 3:
+        return None
+    for prova in (lambda n: n.startswith(c), lambda n: all(p in n.split() for p in c.split())):
+        simili = [a for a in apps if prova(_piatto(a["nome"]))]
+        if len(simili) == 1:
+            return simili[0]
+        if simili:
+            return simili[:8]
+    return None
+
+
+def apri_app(app: dict) -> None:
+    avvia("shell:AppsFolder\\" + app["id"])
+
+
+# ------------------------------------------------------------------ profili del browser
+
+def _ultimo_uso(cartella: Path, siti) -> float:
+    """Quando quel profilo ha usato il sito l'ultima volta (microsecondi alla Chrome), dalle sue preferenze
+    («quanto usi un sito», che Chrome tiene per ogni profilo) e dai dati che il sito ci ha salvato."""
+    migliore = 0.0
+    try:
+        prefs = json.loads((cartella / "Preferences").read_text(encoding="utf-8"))
+        uso = prefs.get("profile", {}).get("content_settings", {}).get("exceptions", {}).get("site_engagement") or {}
+        for chiave, v in uso.items():
+            if (urlparse(chiave.split(",")[0]).hostname or "") in siti and isinstance(v, dict):
+                quando = (v.get("setting") or {}).get("lastEngagementTime") or v.get("last_modified") or 0
+                migliore = max(migliore, float(quando))
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    for host in siti:
+        for nome in (f"https_{host}_0.indexeddb.leveldb", f"https_{host}_0.indexeddb.blob"):
+            try:
+                migliore = max(migliore, (os.path.getmtime(cartella / "IndexedDB" / nome) + _EPOCA_CHROME) * 1e6)
+            except OSError:
+                pass
+    return migliore
+
+
+def profili_col_sito(browser: str, siti) -> list[dict]:
+    """I profili dove l'utente ha usato quel sito, dal piu' recente."""
+    cartella = ps._cartella_browser(browser) if browser in ps._BROWSER else None
+    if not cartella:
+        return []
+    usati = [{**p, "quando": q} for p in ps.profili(browser) if (q := _ultimo_uso(cartella / p["cartella"], siti))]
+    return sorted(usati, key=lambda p: -p["quando"])
+
+
+def _nome_profilo(p: dict) -> str:
+    return p.get("nome") or p.get("cartella") or "predefinito"
+
+
+# ------------------------------------------------------------------ ricordi (sul PC)
+
+def _file_ricordi() -> Path:
+    from .pc_strumenti import cartella_dati
+    return cartella_dati() / "app_ricordate.json"
+
+
+def _ricordi() -> dict:
+    try:
+        dati = json.loads(_file_ricordi().read_text(encoding="utf-8"))
+        return dati if isinstance(dati, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def ricordo(chiave: str) -> dict:
+    voce = _ricordi().get(chiave)
+    return voce if isinstance(voce, dict) else {}
+
+
+def ricorda(chiave: str, **dati) -> None:
+    tutti = _ricordi()
+    tutti[chiave] = {**(tutti.get(chiave) if isinstance(tutti.get(chiave), dict) else {}), **dati, "quando": time.time()}
+    try:
+        f = _file_ricordi()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(tutti, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+# ------------------------------------------------------------------ come ci si arriva
+
+def chiede_accesso(dati: dict) -> str:
+    """La frase che dice che qui l'accesso non c'e' (codice QR, password, scegli un account), o "".
+    Se si vede un elenco (chat, mail) l'accesso c'e': un messaggio che parla di QR non inganna."""
+    el = dati.get("elementi") or []
+    if sum(1 for e in el if e["t"] in ("ListItem", "DataItem", "TreeItem")) >= 4:
+        return ""
+    for e in el:
+        if len(e["n"]) <= 160 and _ACCESSO.search(e["n"]):
+            return " ".join(e["n"].split())[:100]
+    return ""
+
+
+def _aspetta(prova, secondi: float):
+    fine = time.time() + secondi
+    while True:
+        trovato = prova()
+        if trovato or time.time() >= fine:
+            return trovato
+        time.sleep(0.3)
+
+
+def _browser_di(f: dict) -> str:
+    b = {"chrome.exe": "chrome", "msedge.exe": "edge"}.get(f["exe"])
+    if b:
+        return b
+    t = f["titolo"].replace("​", "").lower()
+    return "chrome" if t.endswith("google chrome") else "edge" if re.search(r"microsoft\s*edge$", t) else ""
+
+
+def _e_app(f: dict, s: dict) -> bool:
+    return not _browser_di(f) and (f["exe"] in s["exe"] or f["titolo"].lower() == s["nome"].lower())
+
+
+def cerca_aperto(s: dict, browser: str = "", solo_sito: bool = False) -> list[dict]:
+    """Dove il servizio e' gia' aperto: la sua app, una finestra del browser che lo mostra, o una scheda
+    dietro le altre. Prima l'app (se va bene anche quella), poi le schede davanti, poi quelle dietro."""
+    tutte = finestre()
+    trovati = []
+    if not solo_sito:
+        trovati += [{"tipo": "app", "f": f, "dove": "nella sua app"} for f in tutte if _e_app(f, s)]
+    browser_aperti = [f for f in tutte if _browser_di(f) and (not browser or _browser_di(f) == browser)]
+    for f in browser_aperti:
+        if _titolo_del(s, f["titolo"]):
+            trovati.append({"tipo": "sito", "f": f, "dove": f"in {_browser_di(f).title()}"})
+    for f in browser_aperti:
+        if any(t["f"] is f for t in trovati):
+            continue
+        for scheda in schede(f["hwnd"]):
+            if _titolo_del(s, scheda["n"]):
+                trovati.append({"tipo": "sito", "f": f, "scheda": scheda, "dove": f"in una scheda di {_browser_di(f).title()}"})
+                break
+    return trovati
+
+
+def _usa_aperto(trovato: dict) -> dict:
+    davanti(trovato["f"]["hwnd"])
+    if trovato.get("scheda"):
+        # Riletta adesso che e' davanti: se il browser era ridotto a icona, prima la scheda non aveva una posizione vera.
+        nome = trovato["scheda"]["n"]
+        scheda = next((x for x in schede(trovato["f"]["hwnd"]) if x["n"] == nome), trovato["scheda"])
+        clicca(scheda["x"], scheda["y"])
+    return leggi(6.0)
+
+
+def _passo(frase: str) -> float:
+    return cornice.passo(frase)
+
+
+def _fine(racconto: list[str], dati: dict | None) -> str:
+    testo = "\n".join(r for r in racconto if r)
+    if dati is None:
+        return testo + "\nControlla con pc_elementi."
+    try:
+        return testo + "\n\n" + elementi.formatta(dati, dopo=True)
+    except Exception:  # noqa: BLE001
+        return testo + "\nControlla con pc_elementi (o pc_guarda_schermo se la finestra non si lascia leggere)."
+
+
+def _prova_app(s: dict) -> tuple[str, dict | None, str]:
+    """Apre l'app installata e guarda se ha l'accesso: ("ok"|"accesso"|"lenta"|"manca", dati, nome dell'app)."""
+    app = trova_app(s["app"], esatta=True)
+    if not isinstance(app, dict):
+        return "manca", None, ""
+    segno = _passo(f"Apro l'app {app['nome']}")
+    apri_app(app)
+    f = _aspetta(lambda: next((x for x in finestre() if _e_app(x, s)), None), ATTESA_APP)
+    if not f:
+        cornice.esito(segno, 2)
+        return "lenta", None, app["nome"]
+    davanti(f["hwnd"])
+    dati = leggi(8.0)
+    accesso = chiede_accesso(dati) if s["accesso"] else ""
+    cornice.esito(segno, 2 if accesso else 1)
+    return ("accesso" if accesso else "ok"), dati, app["nome"]
+
+
+def _profilo_per(browser: str, s: dict, voluto: str, ricordato: dict) -> tuple[str, str]:
+    """La cartella del profilo da usare e il perche', in parole (lo legge Jack)."""
+    if browser not in ps._BROWSER:
+        return "", ""
+    if voluto:
+        p = ps._trova_profilo(browser, voluto)
+        return p["cartella"], f"col profilo «{_nome_profilo(p)}» che hai chiesto"
+    elenco = ps.profili(browser)
+    if len(elenco) <= 1:
+        return (elenco[0]["cartella"] if elenco else ""), ""
+    usati = profili_col_sito(browser, s["siti"])
+    if usati:
+        altri = [_nome_profilo(p) for p in usati[1:]]
+        return usati[0]["cartella"], (f"col profilo «{_nome_profilo(usati[0])}»: e' quello dove usi {s['nome']}"
+                                      + (f" (l'hai usato anche in: {', '.join(altri)})" if altri else ""))
+    if ricordato.get("browser") == browser and any(p["cartella"] == ricordato.get("profilo") for p in elenco):
+        p = next(p for p in elenco if p["cartella"] == ricordato.get("profilo"))
+        return p["cartella"], f"col profilo «{_nome_profilo(p)}», quello che ha funzionato l'ultima volta"
+    nomi = ", ".join(_nome_profilo(p) for p in elenco)
+    return "", f"nel profilo che {browser.title()} usa di solito (profili: {nomi})"
+
+
+def _apri_sito(s: dict, browser: str, cartella_profilo: str) -> None:
+    exe = ps._eseguibile_browser(browser) if browser in ps._BROWSER else ""
+    if exe:
+        avvia(exe, ([f"--profile-directory={cartella_profilo}"] if cartella_profilo else []) + [s["url"]])
+    else:
+        avvia(s["url"])
+
+
+def _finestra_del_sito(s: dict, browser: str) -> dict | None:
+    for f in finestre():
+        if _browser_di(f) and (not browser or browser not in ps._BROWSER or _browser_di(f) == browser) \
+                and _titolo_del(s, f["titolo"]):
+            return f
+    return None
+
+
+def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
+    """Porta l'utente sul servizio come farebbe lui e racconta come (con l'elenco di cosa c'e' adesso nella
+    finestra). None = «cosa» non e' un servizio noto: si apre come un programma qualunque."""
+    s = servizio(cosa)
+    if not s:
+        return None
+    nome, chiave = s["nome"], s["chiave"]
+    browser = {"google chrome": "chrome", "microsoft edge": "edge", "msedge": "edge"}.get(
+        _piatto(browser), _piatto(browser))
+    ricordato = ricordo(chiave)
+    racconto: list[str] = []
+    provata_app = False
+
+    # 1. E' gia' aperto? (con un profilo chiesto apposta no: quella scheda potrebbe essere di un altro account)
+    if s["casa"] and not profilo:
+        for t in cerca_aperto(s, browser, solo_sito=s["sito"] or bool(browser)):
+            dati = _usa_aperto(t)
+            accesso = chiede_accesso(dati) if s["accesso"] else ""
+            if not accesso:
+                ricorda(chiave, modo=t["tipo"], **({"browser": _browser_di(t["f"])} if t["tipo"] == "sito" else {}))
+                return _fine(racconto + [f"{nome} era gia' aperto {t['dove']}: l'ho messo davanti."], dati)
+            racconto.append(f"{nome} era aperto {t['dove']} ma senza accesso (dice: «{accesso}»).")
+            provata_app = provata_app or t["tipo"] == "app"
+
+    # 2. L'app installata (se l'utente non ha chiesto il sito, e se di recente non chiedeva l'accesso)
+    senza_accesso = ricordato.get("app_senza_accesso", 0) > time.time() - GIORNI_RICORDO * 86400
+    saltata = False
+    if not (s["sito"] or browser or profilo or provata_app) and s["app"]:
+        if senza_accesso and s["web"]:
+            saltata = True
+        else:
+            esito, dati, nome_app = _prova_app(s)
+            provata_app = esito != "manca"
+            if esito == "ok":
+                ricorda(chiave, modo="app", app_senza_accesso=0)
+                return _fine(racconto + [f"Ho aperto l'app {nome_app}."], dati)
+            if esito == "accesso":
+                ricorda(chiave, app_senza_accesso=time.time())
+                racconto.append(f"L'app {nome_app} e' installata ma non ha fatto l'accesso (dice: «{chiede_accesso(dati)}»)"
+                                + (f", quindi vado su {nome} dal browser." if s["web"] else "."))
+            elif esito == "lenta":
+                racconto.append(f"L'app {nome_app} non si e' aperta in tempo.")
+    if not s["web"]:
+        return _fine(racconto + [f"Chiedi all'utente di fare l'accesso a {nome}."], None) if racconto else None
+
+    # 3. Il sito, nel browser e nel profilo dove l'utente lo usa davvero
+    b = browser or ricordato.get("browser") or browser_predefinito()
+    if b not in ps._BROWSER:
+        b = next((x for x in ("chrome", "edge") if ps._eseguibile_browser(x)), "") if b != "altro" else ""
+    cartella_profilo, perche = _profilo_per(b, s, profilo, ricordato)
+    segno = _passo(f"Apro {nome} in {b.title() if b else 'nel browser'}")
+    _apri_sito(s, b, cartella_profilo)
+    f = _aspetta(lambda: _finestra_del_sito(s, b), ATTESA_SITO)
+    if f:
+        davanti(f["hwnd"])
+    dati = leggi(ATTESA_SITO if s["chiave"] == "whatsapp" else 8.0)
+    accesso = chiede_accesso(dati) if s["accesso"] else ""
+    cornice.esito(segno, 2 if accesso else 1)
+    dove = f"{s['url']} in {b.title()}" if b else s["url"]
+    racconto.append(f"Ho aperto {dove}" + (f" {perche}" if perche else "") + ".")
+    if not accesso:
+        ricorda(chiave, modo="sito", browser=b, profilo=cartella_profilo)
+        return _fine(racconto, dati)
+    racconto.append(f"Ma qui {nome} chiede l'accesso: nella finestra c'e' scritto «{accesso}» (non serve guardare lo schermo).")
+    if saltata:  # l'app la settimana scorsa non aveva l'accesso: magari adesso si'
+        esito, dati_app, nome_app = _prova_app(s)
+        if esito == "ok":
+            ricorda(chiave, modo="app", app_senza_accesso=0)
+            return _fine(racconto + [f"Allora ho aperto l'app {nome_app}: li' l'accesso c'e'."], dati_app)
+        if esito == "accesso":
+            racconto.append(f"Anche l'app {nome_app} non ha l'accesso.")
+    altri = [_nome_profilo(p) for p in profili_col_sito(b, s["siti"]) if p["cartella"] != cartella_profilo]
+    if altri:
+        racconto.append(f"L'utente ha usato {nome} anche nei profili: {', '.join(altri)} (pc_apri con «profilo»).")
+    racconto.append("Se non c'e' altra strada, chiedi all'utente di fare l'accesso (es. scansionare il codice QR col "
+                    "telefono): non farlo tu.")
+    return _fine(racconto, dati)

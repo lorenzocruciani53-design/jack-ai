@@ -32,9 +32,10 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "6"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "7"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
-#                 6: finestre gia' aperte, profili del browser, input ai programmi
+#                 6: finestre gia' aperte, profili del browser, input ai programmi;
+#                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando

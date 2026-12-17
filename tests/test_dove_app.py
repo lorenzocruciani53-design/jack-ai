@@ -1,0 +1,290 @@
+"""Jack trova le app come una persona (app/dove_app.py) e legge la finestra dopo ogni azione (app/elementi.py).
+Tutto con un Windows finto: nessuna finestra, clic o programma veri."""
+import json
+import os
+import pathlib
+import shutil
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+PROVA = pathlib.Path(tempfile.mkdtemp(prefix="jack_dove_app_"))
+os.environ.update(JACK_SENZA_CORNICE="1", JACK_PC_DATI=str(PROVA / "dati"), LOCALAPPDATA=str(PROVA / "local"))
+
+from app import dove_app, elementi, pc_schermo as ps  # noqa: E402
+
+ok = True
+
+
+def chk(nome, condizione, extra=""):
+    global ok
+    print(("OK   " if condizione else "NO   ") + nome + ("" if condizione else f"  -> {extra}"))
+    ok = ok and bool(condizione)
+
+
+def el(t, n, v="", c=False, x=10, y=10):
+    return {"n": n, "t": t, "x": x, "y": y, "p": False, "v": v, "c": c}
+
+
+try:
+    # ------------------------------------------------------------ quale servizio
+    s = dove_app.servizio("whatsapp")
+    chk("«whatsapp» e' un servizio: prima l'app", s and s["chiave"] == "whatsapp" and not s["sito"] and s["casa"], s)
+    chk("«WhatsApp Web» = proprio il sito", dove_app.servizio("WhatsApp Web")["sito"])
+    chk("«l'app di WhatsApp» capito", dove_app.servizio("l'app di WhatsApp")["chiave"] == "whatsapp")
+    s = dove_app.servizio("web.whatsapp.com")
+    chk("l'indirizzo di WhatsApp Web: servizio, pagina principale", s["sito"] and s["casa"], s)
+    s = dove_app.servizio("https://mail.google.com/mail/?view=cm&fs=1&to=a@b.it&su=Ciao")
+    chk("una mail gia' scritta (link): Gmail, ma non si riusa una scheda", s["chiave"] == "gmail" and not s["casa"], s)
+    chk("un sito qualunque e un programma non sono servizi", dove_app.servizio("corriere.it") is None
+        and dove_app.servizio("notepad") is None)
+    chk("Gmail non ha app: va sul sito", dove_app.servizio("gmail")["sito"])
+
+    wa, gm = dove_app.SERVIZI["whatsapp"], dove_app.SERVIZI["gmail"]
+    chk("scheda di WhatsApp riconosciuta", dove_app._titolo_del(wa, "(3) WhatsApp - Google Chrome")
+        and dove_app._titolo_del(wa, "WhatsApp"))
+    chk("una ricerca su WhatsApp non e' WhatsApp", not dove_app._titolo_del(wa, "come usare whatsapp - Cerca con Google - Google Chrome"))
+    chk("Gmail dal titolo della scheda", dove_app._titolo_del(gm, "Posta in arrivo (12) - mario@example.com - Gmail - Google Chrome"))
+    chk("Telegram Web dal titolo", dove_app._titolo_del(dove_app.SERVIZI["telegram"], "Telegram Web"))
+
+    # ------------------------------------------------------------ accesso fatto o no
+    qr = {"elementi": [el("Text", "Accedi a WhatsApp"), el("Text", "Scansiona il codice QR con il telefono"),
+                       el("Hyperlink", "Accedi con il numero di telefono")]}
+    chk("schermata col codice QR: accesso non fatto", dove_app.chiede_accesso(qr), dove_app.chiede_accesso(qr))
+    chat = {"elementi": [el("ListItem", f"Chat {i} - ho scansionato il codice QR") for i in range(6)]}
+    chk("un elenco di chat che parla di QR: l'accesso c'e'", dove_app.chiede_accesso(chat) == "")
+
+    # ------------------------------------------------------------ app del menu Start
+    dove_app._APPS.update(t=9e18, v=[{"nome": n, "id": f"id.{n}"} for n in (
+        "WhatsApp", "WhatsApp Beta", "Spotify", "Disinstalla Spotify", "Blocco note", "Microsoft Word", "Microsoft Excel")])
+    chk("WhatsApp (Store) trovato per nome", dove_app.trova_app(("WhatsApp", "WhatsApp Beta"), esatta=True)["nome"] == "WhatsApp")
+    chk("Spotify: l'app, non il suo disinstallatore", dove_app.trova_app("spotify")["nome"] == "Spotify")
+    chk("«blocco note» come nel menu Start", dove_app.trova_app("blocco note")["nome"] == "Blocco note")
+    chk("nome che non c'e': niente", dove_app.trova_app("photoshop") is None)
+    chk("due app simili: si chiede quale", isinstance(dove_app.trova_app("microsoft"), list))
+
+    # ------------------------------------------------------------ profili di Chrome: dove usi il sito
+    dati_chrome = PROVA / "local" / "Google" / "Chrome" / "User Data"
+    for cartella in ("Default", "Profile 1"):
+        (dati_chrome / cartella).mkdir(parents=True)
+    (dati_chrome / "Local State").write_text(json.dumps({"profile": {"info_cache": {
+        "Default": {"name": "Lorenzo", "user_name": "lorenzo@example.com"},
+        "Profile 1": {"name": "Lavoro", "user_name": "info@azienda.example"}}}}), encoding="utf-8")
+    uso = lambda host, t: {"profile": {"content_settings": {"exceptions": {"site_engagement": {
+        f"https://{host}:443,*": {"last_modified": str(t), "setting": {"lastEngagementTime": t, "rawScore": 9.0}}}}}}}
+    (dati_chrome / "Default" / "Preferences").write_text(json.dumps(uso("web.whatsapp.com", 13380000000000000.0)), encoding="utf-8")
+    (dati_chrome / "Profile 1" / "Preferences").write_text(json.dumps(uso("mail.google.com", 13380000000000000.0)), encoding="utf-8")
+    chk("WhatsApp Web lo usi nel profilo Lorenzo", [p["nome"] for p in dove_app.profili_col_sito("chrome", wa["siti"])] == ["Lorenzo"])
+    chk("Gmail nel profilo Lavoro", [p["nome"] for p in dove_app.profili_col_sito("chrome", gm["siti"])] == ["Lavoro"])
+    chk("profilo copiato con l'email accorciata: capito", ps._trova_profilo("chrome", "Lavoro (inf…@azienda.example)")["cartella"] == "Profile 1")
+
+    # ------------------------------------------------------------ il Windows finto
+    class Finto:
+        def __init__(self, app_collegata=False, web_collegato=True):
+            self.finestre, self.azioni, self.davanti = [], [], None
+            self.app_collegata, self.web_collegato = app_collegata, web_collegato
+
+        def avvia(self, cosa, argomenti=None):
+            self.azioni.append(("avvia", cosa, tuple(argomenti or ())))
+            if cosa.startswith("shell:AppsFolder"):
+                self.finestre.append({"hwnd": 7, "titolo": "WhatsApp", "exe": "whatsapp.root.exe"})
+                self.davanti = 7
+            else:
+                self.finestre.append({"hwnd": 8, "titolo": "WhatsApp - Google Chrome", "exe": "chrome.exe"})
+                self.davanti = 8
+
+        def leggi(self, pronto):
+            f = next((x for x in self.finestre if x["hwnd"] == self.davanti), None)
+            if f and (f["hwnd"] == 7 and not self.app_collegata or f["hwnd"] in (8, 9) and not self.web_collegato):
+                return {"finestra": f["titolo"], "elementi": qr["elementi"]}
+            return {"finestra": f["titolo"] if f else "", "elementi": [el("Edit", "Cerca o inizia una nuova chat")]
+                    + [el("ListItem", n) for n in ("Mamma", "Babbo", "Regali per Babbo", "Calcetto")]}
+
+    def con(finto):
+        dove_app.finestre = lambda: list(finto.finestre)
+        dove_app.avvia = finto.avvia
+        dove_app.leggi = finto.leggi
+        dove_app.davanti = lambda h: (finto.azioni.append(("davanti", h)), setattr(finto, "davanti", h))
+        dove_app.clicca = lambda x, y: finto.azioni.append(("clicca", x, y))
+        dove_app.schede = lambda h: [el("TabItem", "Posta in arrivo - Gmail", x=100, y=10),
+                                     el("TabItem", "(2) WhatsApp", x=300, y=10)] if h == 9 else []
+        dove_app.browser_predefinito = lambda: "chrome"
+        ps._eseguibile_browser = lambda b: r"C:\Programmi\Google\Chrome\chrome.exe" if b == "chrome" else ""
+
+    dove_app.ATTESA_APP = dove_app.ATTESA_SITO = 0.3
+    # Il caso di Lorenzo: app installata senza accesso, Chrome chiuso, WhatsApp Web collegato nel profilo Lorenzo.
+    f = Finto()
+    con(f)
+    testo = dove_app.vai("whatsapp")
+    lanci = [a for a in f.azioni if a[0] == "avvia"]
+    chk("prima prova l'app, poi va su WhatsApp Web", len(lanci) == 2 and lanci[0][1].startswith("shell:AppsFolder")
+        and lanci[1][2] == ("--profile-directory=Default", "https://web.whatsapp.com/"), f.azioni)
+    chk("racconta perche' (app senza accesso, profilo dove lo usi)", "non ha fatto l'accesso" in testo and "Lorenzo" in testo
+        and "e' quello dove usi WhatsApp" in testo, testo)
+    chk("e mostra subito le chat, coi numeri", "Adesso, finestra" in testo and "voce di elenco: Babbo" in testo, testo)
+    chk("si ricorda la strada", dove_app.ricordo("whatsapp").get("modo") == "sito" and dove_app.ricordo("whatsapp").get("app_senza_accesso"))
+
+    f = Finto()
+    con(f)
+    dove_app.vai("whatsapp")
+    lanci = [a for a in f.azioni if a[0] == "avvia"]
+    chk("la volta dopo va dritto su WhatsApp Web (l'app non aveva l'accesso)", len(lanci) == 1 and "web.whatsapp.com" in lanci[0][2][-1], f.azioni)
+
+    # Una scheda di WhatsApp gia' aperta dietro Gmail: si usa quella, niente seconda scheda.
+    f = Finto()
+    f.finestre = [{"hwnd": 9, "titolo": "Posta in arrivo - Gmail - Google Chrome", "exe": "chrome.exe"}]
+    con(f)
+    testo = dove_app.vai("web.whatsapp.com")
+    chk("scheda gia' aperta: la mette davanti e ci clicca, non apre niente", ("davanti", 9) in f.azioni
+        and ("clicca", 300, 10) in f.azioni and not any(a[0] == "avvia" for a in f.azioni), f.azioni)
+    chk("e lo dice", "gia' aperto in una scheda di Chrome" in testo, testo)
+
+    # App collegata, sito no (la settimana scorsa l'app non lo era: si riprova lei).
+    f = Finto(app_collegata=True, web_collegato=False)
+    con(f)
+    testo = dove_app.vai("whatsapp")
+    chk("sito senza accesso: riprova l'app, che adesso ce l'ha", "l'accesso c'e'" in testo and "voce di elenco: Babbo" in testo, testo)
+    chk("e se lo ricorda", dove_app.ricordo("whatsapp").get("modo") == "app")
+
+    # Nessun accesso da nessuna parte: lo dice, e non prova a farlo da solo.
+    dove_app.ricorda("whatsapp", app_senza_accesso=0, modo="")
+    f = Finto(app_collegata=False, web_collegato=False)
+    con(f)
+    testo = dove_app.vai("whatsapp")
+    chk("niente accesso: chiedi all'utente (codice QR col telefono)", "chiedi all'utente di fare l'accesso" in testo, testo)
+
+    # Profilo chiesto dall'utente, copiato dall'elenco.
+    f = Finto()
+    con(f)
+    dove_app.vai("gmail", profilo="Lavoro (inf…@azienda.example)")
+    chk("profilo chiesto: si usa quello", any(a[0] == "avvia" and "--profile-directory=Profile 1" in a[2] for a in f.azioni), f.azioni)
+
+    # ------------------------------------------------------------ app del menu Start da pc_apri
+    aperte = []
+    vero_startfile = os.startfile
+    vero_davanti, vero_dopo = ps.finestra_davanti, elementi.dopo_azione
+    titoli = iter(["Jack", "Senza nome - Blocco note"] + ["Senza nome - Blocco note"] * 20)
+    ps.finestra_davanti = lambda: next(titoli)
+    elementi.dopo_azione = lambda pronto=4.0: "\n\nAdesso, finestra «Senza nome - Blocco note»"
+
+    def startfile(cosa):
+        aperte.append(cosa)
+        if not cosa.startswith("shell:"):
+            raise OSError(2, "Impossibile trovare il file specificato")
+    os.startfile = startfile
+    dove_app.avvia = lambda cosa, argomenti=None: os.startfile(cosa)
+    try:
+        testo = ps.apri({"cosa": "blocco note"})
+        chk("«blocco note» (nome del menu Start) si apre da li'", aperte[-1] == "shell:AppsFolder\\id.Blocco note" and "menu Start" in testo, (aperte, testo))
+        chk("e dopo dice cosa c'e'", "Adesso, finestra" in testo, testo)
+        chk("nome che non esiste: lo dice", "Non riesco ad aprire" in ps.esegui("schermo_apri", {"cosa": "programmafinto"}).get("errore", ""))
+    finally:
+        os.startfile = vero_startfile
+        ps.finestra_davanti, elementi.dopo_azione = vero_davanti, vero_dopo
+
+    # ------------------------------------------------------------ la finestra letta meglio
+    dati = {"finestra": "WhatsApp", "elementi": [
+        el("Edit", "Cerca o inizia una nuova chat", v="Zio", c=True), el("ListItem", "Babbo - Ci vediamo stasera?"),
+        el("Text", "Babbo"), el("Text", "Nessuna chat trovata per «Zio Peppe»"), el("Text", "Nessuna chat trovata per «Zio Peppe»"),
+        el("ProgressBar", "")]}
+    testo = elementi.formatta(dati, dopo=True)
+    chk("si vede cosa c'e' scritto nel campo e dove sta il cursore", "(contiene «Zio») [cursore qui]" in testo, testo)
+    chk("i testi utili ci sono, una volta sola; quelli ripetuti no", testo.count("Nessuna chat trovata") == 1
+        and "testo: Babbo" not in testo, testo)
+    chk("la barra di caricamento non e' da cliccare", "ProgressBar" not in testo)
+    chk("il nome copiato con le note si capisce", elementi._nome_pulito("1. campo di testo: Cerca o inizia una nuova chat (contiene «Zio») [cursore qui]")
+        == "Cerca o inizia una nuova chat")
+    chk("barra di caricamento = sta caricando", elementi.sta_caricando(dati))
+    try:
+        elementi.formatta(dati, filtro="Nonna")
+        chk("cercare un nome che non c'e': errore", False)
+    except elementi.Errore as exc:
+        chk("un nome che non c'e': cercalo con la casella «Cerca», non con la foto", "casella «Cerca»" in str(exc), str(exc))
+    chk("la ricerca a vuoto non cancella l'elenco di prima (i numeri valgono ancora)",
+        [e["n"] for e in elementi._ultimi][:2] == ["Cerca o inizia una nuova chat", "Babbo - Ci vediamo stasera?"],
+        elementi._ultimi)
+    pronto = {"elementi": [el("ListItem", f"Chat {i}") for i in range(5)]}
+    letture = iter([{"finestra": "W", "elementi": [el("Text", "Caricamento delle chat… 40%")] * 5}, pronto, pronto, pronto])
+    vero_interroga = elementi._interroga
+    elementi._interroga = lambda *a, **k: {"finestra": "W", **next(letture)}
+    try:
+        dati = elementi._leggi_dati(3.0)
+        chk("aspetta che la pagina abbia caricato", len(dati["elementi"]) == 5 and not dati["caricando"], dati)
+        vuoto = {"elementi": [el("Edit", "Cerca o inizia una nuova chat"), *[el("ListItem", f"Chat {i}") for i in range(5)]]}
+        elementi._interroga = lambda *a, **k: {"finestra": "WhatsApp", **vuoto}
+        chk("testo battuto senza un campo col cursore: lo dice", "non e' finito in un campo" in elementi.dopo_azione(
+            0, scritto="Nonna"))
+        dentro = {"elementi": [el("Edit", "Cerca o inizia una nuova chat", v="Nonna", c=True), el("ListItem", "Nonna")]}
+        elementi._interroga = lambda *a, **k: {"finestra": "WhatsApp", **dentro}
+        chk("testo finito nel campo: nessun avviso", "Attenzione" not in elementi.dopo_azione(0, scritto="Nonna"))
+    finally:
+        elementi._interroga = vero_interroga
+finally:
+    shutil.rmtree(PROVA, ignore_errors=True)
+
+# ---------------------------------------------------------------- il server: mail gia' scritte, editor da solo
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="",
+                  CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY="", BREVO_API_KEY="", JACK_PERSONALE="1")
+import asyncio  # noqa: E402
+from app import ai_router, collegamento_pc  # noqa: E402
+
+link = "https://mail.google.com/mail/?view=cm&fs=1&to=mario.rossi@example.com&su=Riunione&body=ci%20vediamo%20domani"
+chk("mail aperta da un link: a chi, oggetto e testo", ai_router._bozza_mail(link) == {
+    "a": "mario.rossi@example.com", "oggetto": "Riunione", "testo": "ci vediamo domani"})
+chk("un link normale non e' una mail", ai_router._bozza_mail("https://mail.google.com/") is None)
+vero_chiedi = collegamento_pc.chiedi
+
+
+async def titolo_gmail(utente, pc, azione, dati, attesa=0):
+    return {"ok": True, "titolo": "Nuovo messaggio - Gmail - Google Chrome"}
+collegamento_pc.chiedi = titolo_gmail
+try:
+    invio = asyncio.run(ai_router._invio_a_qualcuno({"username": "u", "bozza_mail": ai_router._bozza_mail(link)},
+                                                    {"id": "pc"}, "pc_clicca_elemento", {"numero": 9, "nome": "Invia"}))
+    chk("la conferma mostra destinatario, oggetto e testo", invio and invio["a"] == "mario.rossi@example.com"
+        and invio["testo"].startswith("Oggetto: Riunione") and "ci vediamo domani" in invio["testo"], invio)
+finally:
+    collegamento_pc.chiedi = vero_chiedi
+chk("i Jack di prima: un nome non trovato si cerca con «Cerca»", "casella «Cerca»" in ai_router._senza_foto(
+    "In «WhatsApp» non trovo niente con «Nonna» nel nome: usa pc_guarda_schermo."))
+chk("i Jack di prima non spingono piu' verso la foto lenta", "pc_elementi" in ai_router._senza_foto(
+    "Aperto notepad. Guarda lo schermo per controllare che sia comparso.") and "schermo" not in ai_router._senza_foto(
+    "Cliccato «Invia». Se serve controllare il risultato, guarda lo schermo."))
+chk("in una sessione su una cartella «fammi una pagina web» e' lavoro (modello grande)",
+    ai_router._vuole_lavoro("fammi una pagina web con un timer") and not ai_router._vuole_lavoro("ciao, come stai?"))
+foto_fatte = []
+
+
+async def pc_con_foto(utente, pc, azione, dati, attesa=0):
+    foto_fatte.append(azione)
+    return {"ok": True, "testo": "SCHERMO", "finestre": []}
+vero_descrivi = ai_router._descrivi_schermo
+collegamento_pc.chiedi = pc_con_foto
+ai_router._descrivi_schermo = lambda esito: asyncio.sleep(0, "descritto")
+try:
+    st = {"username": "u", "luogo_pc": {"pc": "pc", "pc_nome": "PC1"}, "schermo_usato": True, "schermo_ok": {"pc"},
+          "modo": "auto"}
+    collegamento_pc.elenco = lambda utente: [{"id": "pc", "nome": "PC1", "acceso": True, "alias": "PC1"}]
+    for _ in range(3):
+        ultimo = asyncio.run(asyncio.wait_for(ai_router._esegui_schermo(st, "pc_guarda_schermo", {}), 20))
+    chk("tre foto di fila senza fare niente: la terza non si fa", foto_fatte.count("schermo_guarda") == 2
+        and "uguale" in ultimo, (foto_fatte, ultimo))
+except Exception as exc:  # noqa: BLE001
+    chk("foto di fila", False, repr(exc))
+finally:
+    collegamento_pc.chiedi = vero_chiedi
+    ai_router._descrivi_schermo = vero_descrivi
+eventi = []
+ai_router._EVENTI.set(lambda tipo, dato: eventi.append((tipo, json.loads(dato))))
+ai_router._mostra_da_solo({"luogo_pc": {"pc": "x"}, "programmi_nuovi": ["utils.py", "gioco/main.py"]})
+chk("programma nuovo dimenticato: si apre da solo nell'editor (il file principale)", eventi == [("editor", {"percorso": "gioco/main.py"})], eventi)
+eventi.clear()
+ai_router._mostra_da_solo({"luogo_pc": {"pc": "x"}, "programmi_nuovi": ["a.py"], "editor_aperto": True, "pagine_nuove": ["index.html"]})
+chk("gia' aperto: non si riapre; la pagina nuova va nell'anteprima", eventi == [("anteprima", {"percorso": "index.html"})], eventi)
+eventi.clear()
+ai_router._mostra_da_solo({"luogo_pc": {"pc": "x", "telefono": True}, "programmi_nuovi": ["a.py"]})
+chk("dal telefono niente editor", eventi == [], eventi)
+ai_router._EVENTI.set(None)
+
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)
