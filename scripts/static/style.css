@@ -1126,19 +1126,78 @@ textarea.imp-input { resize: vertical; min-height: 96px; line-height: 1.5; }
 
 /* Connettori: le app collegate e quelle da collegare */
 .conn-intro { margin: 0 2px 18px; }
-.conn-bollino {
-  flex-shrink: 0; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
-  color: #fff; font-size: 0.76em; font-weight: 700; letter-spacing: -0.02em; line-height: 1; user-select: none;
+/* L'icona vera dell'app, su fondo bianco come sul telefono; «piena» = gia' col suo sfondo */
+.conn-icona {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; overflow: hidden;
+  background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); user-select: none;
 }
-.conn-bollino.chiaro { color: #1f2328; }
+.conn-icona img { display: block; width: 66%; height: 66%; object-fit: contain; pointer-events: none; }
+.conn-icona.piena { box-shadow: none; }
+.conn-icona.piena img { width: 100%; height: 100%; object-fit: cover; }
+.conn-icona.sigla { color: #fff; font-size: 0.76em; font-weight: 700; letter-spacing: -0.02em; line-height: 1; box-shadow: none; }
+.conn-icona.sigla.chiaro { color: #1f2328; }
+.conn-icona.grande { width: 56px; height: 56px; border-radius: 15px; }
+html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .conn-riga { gap: 14px; }
-.conn-riga[hidden], .conn-gruppo[hidden] { display: none; }
-.conn-riga.spento .conn-bollino { opacity: 0.45; filter: grayscale(0.6); }
-.conn-riga.spento .imp-titolo { color: var(--muto); }
+/* Email lunghe: si accorciano coi puntini invece di finire sotto «Da ricollegare» */
+.conn-riga .imp-titolo, .conn-riga .imp-descr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-riga.conn-nuovo { animation: conn-nuovo 2.6s ease-out; }
+@keyframes conn-nuovo { 0%, 35% { background: color-mix(in srgb, var(--ok) 12%, transparent); box-shadow: inset 3px 0 0 var(--ok); } }
 .conn-stato { flex-shrink: 0; font-size: 0.8em; color: var(--muto); }
 .conn-stato.rotto { color: var(--pericolo); font-weight: 500; }
-.conn-cerca-riga { position: sticky; top: -4px; z-index: 2; margin: 0 -2px 14px; padding: 4px 2px 8px; background: var(--bg); }
+/* Ricerca e linguette delle categorie: restano in cima scorrendo */
+.conn-cerca-riga { position: sticky; top: -4px; z-index: 2; margin: 0 -2px 12px; padding: 4px 2px 8px; background: var(--bg); }
 .conn-cerca { padding-left: 14px; border-radius: 12px; }
+.conn-linguette {
+  display: flex; gap: 6px; margin: 8px -2px 0; padding: 2px; overflow-x: auto; scrollbar-width: none;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+}
+.conn-linguette::-webkit-scrollbar { display: none; }
+.conn-linguetta {
+  flex: none; padding: 6px 13px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: var(--bg-card);
+  color: var(--testo); font: inherit; font-size: 0.84em; cursor: pointer; scroll-snap-align: start;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.conn-linguetta:hover { border-color: var(--muto); }
+.conn-linguetta[aria-pressed="true"] { border-color: var(--testo); background: var(--testo); color: var(--bg); }
+/* Le app, a riquadri */
+.conn-categoria { margin: 0 0 22px; }
+.conn-categoria[hidden], .conn-riquadro[hidden] { display: none; }
+.conn-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.conn-riquadro {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 12px 12px 13px;
+  border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); color: var(--testo);
+  font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+.conn-riquadro:hover { border-color: var(--bordo-forte); box-shadow: var(--ombra-piccola); }
+.conn-riquadro:active { transform: scale(0.97); }
+.conn-riquadro-testa { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; width: 100%; margin-bottom: 8px; }
+.conn-riquadro-nome { max-width: 100%; overflow: hidden; font-size: 0.9em; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.conn-riquadro-descr {
+  display: -webkit-box; overflow: hidden; color: var(--muto); font-size: 0.78em; line-height: 1.35;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.conn-riquadro.spento .conn-icona { opacity: 0.55; filter: grayscale(0.7); }
+.conn-riquadro.spento .conn-riquadro-nome { color: var(--muto); }
+.conn-segno { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ok); color: #fff; }
+.conn-segno .icona { width: 12px; height: 12px; stroke-width: 2.6; }
+.conn-pill { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--bg-tenue); color: var(--muto); font-size: 0.7em; font-weight: 600; white-space: nowrap; }
+.conn-pill.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+/* La scheda di un'app */
+.conn-scheda-testa { display: flex; align-items: center; gap: 14px; }
+.conn-scheda-testo { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.conn-scheda-testo p { margin: 0; color: var(--muto); font-size: 0.92em; line-height: 1.45; }
+.conn-sa { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.conn-sa li { display: flex; align-items: flex-start; gap: 10px; font-size: 0.92em; line-height: 1.4; }
+.conn-sa-segno { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--accento-tenue); color: var(--accento); }
+.conn-sa-segno .icona { width: 11px; height: 11px; stroke-width: 2.6; }
+.conn-scheda-azioni .imp-btn { flex: 1; padding-top: 11px; padding-bottom: 11px; }
+.conn-presto { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg-tenue); font-size: 0.9em; line-height: 1.45; }
+.conn-presto.ok { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.conn-alexa { display: flex; flex-direction: column; gap: 10px; }
+.conn-passi { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 22px; font-size: 0.92em; line-height: 1.4; }
+.imp-btn.in-corso { pointer-events: none; opacity: 0.75; }
 .conn-codice { gap: 10px; }
 .conn-codice .imp-campo { flex: 1; min-width: 0; }
 .conn-nessuno { margin: -6px 2px 22px; }
@@ -1147,8 +1206,12 @@ textarea.imp-input { resize: vertical; min-height: 96px; line-height: 1.5; }
 @media (max-width: 420px) {
   .conn-riga { gap: 12px; padding: 11px 12px; }
   .conn-riga .imp-btn { padding: 7px 11px; }
-  .conn-bollino { width: 30px; height: 30px; border-radius: 9px; }
+  .conn-griglia { gap: 8px; }
+  .conn-riquadro { padding: 11px 11px 12px; }
 }
+/* Nel permesso in chat: l'icona dell'app che Jack vuole usare */
+.cs-icona.cs-icona-app { background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.cs-icona.cs-icona-app img { display: block; width: 20px; height: 20px; object-fit: contain; }
 .imp-codice .imp-nota { margin: 0; color: var(--testo); }
 .imp-codice .imp-input { letter-spacing: 0.3em; font-variant-numeric: tabular-nums; font-size: 1.1em; }
 .imp-codice .imp-link { align-self: flex-start; }

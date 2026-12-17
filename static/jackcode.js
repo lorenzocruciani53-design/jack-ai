@@ -145,9 +145,11 @@
     const messaggio = tipo === "messaggio";
     const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat,
       connettore: IC.browser }[tipo];
+    // Le app collegate si riconoscono dalla loro icona vera (solo quelle di Jack, mai indirizzi esterni).
+    const iconaApp = !pericoloso && typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona);
     const riga = el("div", "riga jack riga-consenso");
     const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
-      <div class="cs-testa"><span class="cs-icona">${pericoloso ? IC.avviso : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
+      <div class="cs-testa"><span class="cs-icona${iconaApp ? " cs-icona-app" : ""}">${pericoloso ? IC.avviso : iconaApp ? `<img src="${esc(d.icona)}" alt="" width="20" height="20">` : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
       ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
       ${tipo === "schermo" ? `<div class="cs-nota">Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>`

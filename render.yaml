@@ -31,6 +31,31 @@ services:
         sync: false
       - key: MICROSOFT_CLIENT_SECRET
         sync: false
+      # Connettori con chiave propria (Slack, GitHub, Asana, Box, HubSpot) e skill di Alexa: vedi docs/.
+      - key: SLACK_CLIENT_ID
+        sync: false
+      - key: SLACK_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: ASANA_CLIENT_ID
+        sync: false
+      - key: ASANA_CLIENT_SECRET
+        sync: false
+      - key: BOX_CLIENT_ID
+        sync: false
+      - key: BOX_CLIENT_SECRET
+        sync: false
+      - key: HUBSPOT_CLIENT_ID
+        sync: false
+      - key: HUBSPOT_CLIENT_SECRET
+        sync: false
+      - key: ALEXA_SKILL_ID
+        sync: false
+      - key: ALEXA_CLIENT_SECRET
+        sync: false
       - key: APPLE_CLIENT_ID
         sync: false
       - key: APPLE_TEAM_ID

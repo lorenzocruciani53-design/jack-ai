@@ -1,0 +1,48 @@
+{
+  "manifest": {
+    "manifestVersion": "1.0",
+    "publishingInformation": {
+      "locales": {
+        "it-IT": {
+          "name": "Jack",
+          "summary": "Parla con Jack, il tuo assistente, dai dispositivi Echo.",
+          "description": "Jack è un assistente AI italiano. Con questa skill gli parli dagli Echo come faresti in chat: gli chiedi cosa hai in agenda, di leggerti l'ultima mail, di aggiungere una cosa da fare, o qualsiasi altra domanda. Jack usa le app che hai collegato in Impostazioni › Connettori (Gmail, Outlook, Google Calendar, Google Attività e altre) e ti chiede sempre prima di mandare o cambiare qualcosa. Le conversazioni restano nella chat «Alexa» di Jack. Serve un account di Jack: lo colleghi quando abiliti la skill.",
+          "examplePhrases": [
+            "Alexa, apri Jack",
+            "Alexa, chiedi a Jack cosa ho in agenda domani",
+            "Alexa, chiedi a Jack di leggermi l'ultima mail"
+          ],
+          "keywords": ["jack", "assistente", "agenda", "mail", "cose da fare", "intelligenza artificiale"],
+          "smallIconUri": "file://assets/images/jack-108.png",
+          "largeIconUri": "file://assets/images/jack-512.png"
+        }
+      },
+      "isAvailableWorldwide": false,
+      "distributionCountries": ["IT"],
+      "category": "ORGANIZERS_AND_ASSISTANTS",
+      "testingInstructions": "Abilita la skill e collega un account di Jack (registrazione gratuita su https://jack-ai-koka.onrender.com). Poi: «Alexa, apri Jack» e fai una domanda qualsiasi, per esempio «che giorno è oggi». Con un'app collegata in Jack (Impostazioni › Connettori) si può chiedere «cosa ho in agenda domani»."
+    },
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": true,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false,
+      "locales": {
+        "it-IT": {
+          "privacyPolicyUrl": "https://jack-ai-koka.onrender.com/privacy",
+          "termsOfUseUrl": "https://jack-ai-koka.onrender.com/termini"
+        }
+      }
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://jack-ai-koka.onrender.com/alexa",
+          "sslCertificateType": "Wildcard"
+        },
+        "interfaces": []
+      }
+    }
+  }
+}

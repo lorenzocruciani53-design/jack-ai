@@ -17,6 +17,7 @@ import io
 import json
 import re
 from datetime import datetime, timedelta
+from html import escape
 from email.message import EmailMessage
 from email.utils import getaddresses, parsedate_to_datetime
 from urllib.parse import quote
@@ -34,6 +35,9 @@ _DRIVE_SU = "https://www.googleapis.com/upload/drive/v3/files"
 _CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 _GRAPH = "https://graph.microsoft.com/v1.0/me"
 _SPOTIFY = "https://api.spotify.com/v1"
+_TASKS = "https://tasks.googleapis.com/tasks/v1"
+_PEOPLE = "https://people.googleapis.com/v1"
+_YT = "https://www.googleapis.com/youtube/v3"
 
 
 def _s(nome: str, descr: str, proprieta: dict, richiesti: list[str] | None = None) -> dict:
@@ -84,6 +88,34 @@ STRUMENTI = {
             "nome": {"type": "string", "description": "nome della playlist da creare"},
             "brani": {"type": "string"}, "volume": {"type": "integer"}, "account": _ACCOUNT}, ["azione"]),
     ],
+    "attivita": [
+        _s("attivita_elenco", "Le cose da fare dell'utente (Google Attività, Microsoft To Do), lista per lista. "
+           "Senza lista: tutte. con_fatte=true per vedere anche quelle spuntate.",
+           {"lista": {"type": "string"}, "cerca": {"type": "string"}, "con_fatte": {"type": "boolean"}, "account": _ACCOUNT}),
+        _s("attivita_aggiungi", "Aggiunge una cosa da fare (l'utente conferma col pulsante). scadenza AAAA-MM-GG; "
+           "senza lista va in quella principale.",
+           {"titolo": {"type": "string"}, "note": {"type": "string"}, "scadenza": {"type": "string"},
+            "lista": {"type": "string"}, "account": _ACCOUNT}, ["titolo"]),
+        _s("attivita_fatta", "Spunta come fatta una cosa da fare, dato l'id avuto da attivita_elenco (l'utente conferma).",
+           {"id": {"type": "string"}}, ["id"]),
+    ],
+    "contatti": [
+        _s("contatti_cerca", "Cerca nei contatti dell'utente (Google Contatti, Outlook) per nome, email o numero: per "
+           "sapere a che indirizzo o numero scrivere.", {"cerca": {"type": "string"}, "account": _ACCOUNT}, ["cerca"]),
+    ],
+    "video": [
+        _s("youtube", "YouTube dell'utente: cerca (video, con cosa), le_mie_playlist, playlist (i video di una playlist: "
+           "id), piaciuti, iscrizioni. Da' i link ai video.",
+           {"azione": {"type": "string", "enum": ["cerca", "le_mie_playlist", "playlist", "piaciuti", "iscrizioni"]},
+            "cosa": {"type": "string"}, "id": {"type": "string"}, "account": _ACCOUNT}, ["azione"]),
+    ],
+    "note": [
+        _s("note_cerca", "Cerca tra le pagine di OneNote dell'utente (per titolo). Vuoto = le ultime modificate.",
+           {"cerca": {"type": "string"}, "account": _ACCOUNT}),
+        _s("note_leggi", "Legge una pagina di OneNote dato l'id avuto da note_cerca.", {"id": {"type": "string"}}, ["id"]),
+        _s("note_crea", "Scrive una pagina nuova in OneNote, nella sezione predefinita (l'utente conferma col pulsante).",
+           {"titolo": {"type": "string"}, "testo": {"type": "string"}, "account": _ACCOUNT}, ["titolo", "testo"]),
+    ],
     "mcp": [
         _s("connettore_strumenti", "Elenca gli strumenti di un'app collegata via connettore (Notion, Dropbox, Canva...) "
            "con i loro parametri. Usalo prima di connettore_usa se non sai i parametri.",
@@ -100,7 +132,11 @@ _ETICHETTE = {
     "file_cerca": "Cerco nei file", "file_leggi": "Leggo il file", "documento_crea": "Creo il documento",
     "calendario_eventi": "Guardo il calendario", "calendario_crea": "Aggiungo l'evento", "musica": "Spotify",
     "connettore_strumenti": "Guardo cosa sa fare l'app", "connettore_usa": "Uso l'app collegata",
+    "attivita_elenco": "Guardo le cose da fare", "attivita_aggiungi": "Aggiungo una cosa da fare",
+    "attivita_fatta": "Spunto la cosa fatta", "contatti_cerca": "Cerco nei contatti", "youtube": "YouTube",
+    "note_cerca": "Cerco negli appunti", "note_leggi": "Leggo la pagina", "note_crea": "Scrivo la pagina",
 }
+GRUPPI = ("posta", "calendario", "contatti", "attivita", "file", "note", "musica", "video", "mcp")
 
 
 def strumenti_per(username: str) -> list[dict]:
@@ -109,7 +145,7 @@ def strumenti_per(username: str) -> list[dict]:
     for v in connettori.collegati(username):
         info = connettori.CATALOGO.get(v["servizio"], {"tipo": "mcp"})
         gruppi.update(["mcp"] if info["tipo"] == "mcp" else info.get("gruppi", []))
-    return [t for g in ("posta", "calendario", "file", "musica", "mcp") if g in gruppi for t in STRUMENTI[g]]
+    return [t for g in GRUPPI if g in gruppi for t in STRUMENTI[g]]
 
 
 def etichetta_passo(nome: str, argomenti: dict) -> str:
@@ -118,6 +154,10 @@ def etichetta_passo(nome: str, argomenti: dict) -> str:
         return f"Cerco nelle mail «{cerca}»"
     if nome == "file_cerca" and cerca:
         return f"Cerco nei file «{cerca}»"
+    if nome == "contatti_cerca" and cerca:
+        return f"Cerco «{cerca}» nei contatti"
+    if nome == "youtube" and argomenti.get("azione") == "cerca" and argomenti.get("cosa"):
+        return f"Cerco su YouTube «{' '.join(str(argomenti['cosa']).split())[:40]}»"
     if nome == "musica":
         azione = str(argomenti.get("azione") or "")
         cosa = " ".join(str(argomenti.get("cosa") or "").split())[:40]
@@ -394,7 +434,8 @@ async def posta_scrivi(stato, argomenti, consenso) -> str:
         return "Manca un indirizzo email valido a cui mandarla: chiedilo all'utente."
     if not bozza and not await consenso({"tipo": "messaggio", "a": a or "chi ha scritto la mail",
                                          "comando": (f"Oggetto: {oggetto}\n\n" if oggetto else "") + testo,
-                                         "pc": connettori.etichetta(voce), "app": "", "via": "app"}, False):
+                                         "pc": connettori.etichetta(voce), "app": "", "via": "app",
+                                         "icona": connettori.icona(voce["servizio"])}, False):
         return ("L'utente NON ha confermato: la mail non e' stata mandata. Non riprovare; chiedi se vuole cambiare "
                 "qualcosa o salvarla come bozza.")
     funzione = _gmail_manda if _tipo(voce) == "google" else _outlook_manda
@@ -652,7 +693,7 @@ async def calendario_crea(stato, argomenti, consenso) -> str:
     luogo, note = str(argomenti.get("luogo") or ""), str(argomenti.get("note") or "")
     quando = (f"{_GIORNI[inizio.weekday()]} {inizio:%d/%m/%Y}" + ("" if giornata else f", {inizio:%H:%M}–{fine:%H:%M}"))
     if not await consenso({"tipo": "connettore", "azione": "aggiungere un evento al calendario",
-                           "dove": connettori.etichetta(voce),
+                           "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
                            "comando": f"{titolo}\n{quando}" + (f"\n{luogo}" if luogo else ""), "rischio": "normale"}, True):
         return "L'utente NON ha confermato: l'evento non e' stato aggiunto. Non riprovare senza chiederglielo."
     if _tipo(voce) == "google":
@@ -861,11 +902,302 @@ async def connettore_usa(stato, argomenti, consenso) -> str:
                 ", ".join(t["name"] for t in elenco[:40]))
     if not mcp_client.solo_lettura(strumento):
         pericoloso = mcp_client.distruttivo(strumento)
-        if not await consenso({"tipo": "connettore", "azione": f"usare «{nome}»", "dove": connettori.etichetta(voce),
+        if not await consenso({"tipo": "connettore", "azione": f"usare «{nome}»", "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
                                "comando": json.dumps(dati, ensure_ascii=False, indent=1)[:1500],
                                "rischio": "pericoloso" if pericoloso else "normale"}, not pericoloso):
             return "L'utente NON ha dato il permesso: non e' stato fatto. Non riprovare senza chiederglielo."
     return await _mcp(stato, voce, mcp_client.usa, nome, dati)
+
+
+# ------------------------------------------------------------------ cose da fare (Google Attività, Microsoft To Do)
+
+def _scadenza(testo: str) -> str:
+    """«2026-12-20T00:00:00.000Z» -> «20/12/2026»."""
+    try:
+        return datetime.fromisoformat(str(testo)[:10]).strftime("%d/%m/%Y")
+    except ValueError:
+        return ""
+
+
+async def _liste(stato, voce) -> list[dict]:
+    """[{id, nome, principale}] delle liste di un account."""
+    if _tipo(voce) == "google":
+        r = await _chiama(stato, voce, "GET", f"{_TASKS}/users/@me/lists", params={"maxResults": 100})
+        liste = _controlla(r, voce, "leggere le liste").get("items") or []
+        return [{"id": x["id"], "nome": x.get("title") or "Le mie attività", "principale": i == 0} for i, x in enumerate(liste)]
+    r = await _chiama(stato, voce, "GET", f"{_GRAPH}/todo/lists")
+    liste = _controlla(r, voce, "leggere le liste").get("value") or []
+    return [{"id": x["id"], "nome": x.get("displayName") or "Attività",
+             "principale": x.get("wellknownListName") == "defaultList"} for x in liste]
+
+
+def _lista(liste: list[dict], nome: str) -> list[dict]:
+    nome = (nome or "").strip().lower()
+    if not nome:
+        return liste
+    scelte = [x for x in liste if nome == x["nome"].lower()] or [x for x in liste if nome in x["nome"].lower()]
+    if not scelte:
+        raise ErroreConnettore(f"Non c'e' una lista «{nome}». Liste: " + ", ".join(x["nome"] for x in liste))
+    return scelte
+
+
+async def _attivita_lista(stato, voce, lista: dict, cerca: str, con_fatte: bool) -> list[str]:
+    if _tipo(voce) == "google":
+        r = await _chiama(stato, voce, "GET", f"{_TASKS}/lists/{quote(lista['id'], safe='')}/tasks",
+                          params={"maxResults": 100, "showCompleted": str(con_fatte).lower(),
+                                  "showHidden": str(con_fatte).lower()})
+        voci = [(x["id"], x.get("title") or "", x.get("status") == "completed", x.get("due", ""), x.get("notes", ""))
+                for x in _controlla(r, voce, "leggere le cose da fare").get("items") or []]
+    else:
+        parametri = {"$top": 100} if con_fatte else {"$top": 100, "$filter": "status ne 'completed'"}
+        r = await _chiama(stato, voce, "GET", f"{_GRAPH}/todo/lists/{quote(lista['id'], safe='')}/tasks", params=parametri)
+        voci = [(x["id"], x.get("title") or "", x.get("status") == "completed",
+                 (x.get("dueDateTime") or {}).get("dateTime", ""), (x.get("body") or {}).get("content", ""))
+                for x in _controlla(r, voce, "leggere le cose da fare").get("value") or []]
+    righe = []
+    for tid, titolo, fatta, scade, note in voci:
+        if not titolo.strip() or (cerca and cerca not in (titolo + " " + note).lower()):
+            continue
+        riga = f"- [{'x' if fatta else ' '}] {titolo}"
+        if scade and _scadenza(scade):
+            riga += f" (scade {_scadenza(scade)})"
+        if note.strip():
+            riga += " — " + " ".join(note.split())[:120]
+        righe.append(riga + f" · id {voce['id']}:{lista['id']}|{tid}")
+    return righe
+
+
+async def _attivita_account(stato, voce, nome_lista: str, cerca: str, con_fatte: bool) -> str:
+    liste = _lista(await _liste(stato, voce), nome_lista)[:12]
+    blocchi = await asyncio.gather(*(_attivita_lista(stato, voce, x, cerca, con_fatte) for x in liste))
+    testo = [f"### {x['nome']}\n" + ("\n".join(b) or "(niente)") for x, b in zip(liste, blocchi) if b or not cerca]
+    return "\n\n".join(testo) or "Niente da fare qui."
+
+
+async def attivita_elenco(stato, argomenti) -> str:
+    voci = _scegli(stato, "attivita", str(argomenti.get("account") or ""), per_agire=False)
+    cerca = str(argomenti.get("cerca") or "").strip().lower()
+    lavori = [_attivita_account(stato, v, str(argomenti.get("lista") or ""), cerca, bool(argomenti.get("con_fatte")))
+              for v in voci]
+    return "\n\n".join(await _in_parallelo(lavori, voci))
+
+
+async def attivita_aggiungi(stato, argomenti, consenso) -> str:
+    voce = _scegli(stato, "attivita", str(argomenti.get("account") or ""), per_agire=True)[0]
+    titolo = " ".join(str(argomenti.get("titolo") or "").split())[:250]
+    if not titolo:
+        return "Manca cosa c'e' da fare."
+    note = str(argomenti.get("note") or "")[:4000]
+    liste = await _liste(stato, voce)
+    if not liste:
+        raise ErroreConnettore(f"{connettori.etichetta(voce)} non ha nessuna lista.")
+    lista = _lista(liste, str(argomenti.get("lista") or ""))[0] if argomenti.get("lista") else \
+        next((x for x in liste if x["principale"]), liste[0])
+    giorno = _data(str(argomenti["scadenza"]))[0].date() if argomenti.get("scadenza") else None
+    if not await consenso({"tipo": "connettore", "azione": "aggiungere una cosa da fare", "dove": connettori.etichetta(voce),
+                           "icona": connettori.icona(voce["servizio"]), "rischio": "normale",
+                           "comando": titolo + (f"\nentro {_GIORNI[giorno.weekday()]} {giorno:%d/%m/%Y}" if giorno else "")
+                           + f"\nlista: {lista['nome']}"}, True):
+        return "L'utente NON ha confermato: non e' stata aggiunta. Non riprovare senza chiederglielo."
+    if _tipo(voce) == "google":
+        corpo = {"title": titolo, "notes": note}
+        if giorno:
+            corpo["due"] = f"{giorno.isoformat()}T00:00:00.000Z"
+        r = await _chiama(stato, voce, "POST", f"{_TASKS}/lists/{quote(lista['id'], safe='')}/tasks", json=corpo)
+    else:
+        corpo = {"title": titolo, "body": {"content": note, "contentType": "text"}}
+        if giorno:
+            corpo["dueDateTime"] = {"dateTime": f"{giorno.isoformat()}T00:00:00", "timeZone": "Europe/Rome"}
+        r = await _chiama(stato, voce, "POST", f"{_GRAPH}/todo/lists/{quote(lista['id'], safe='')}/tasks", json=corpo)
+    _controlla(r, voce, "aggiungere la cosa da fare")
+    return f"Aggiunta in {connettori.etichetta(voce)}, lista «{lista['nome']}»: «{titolo}»."
+
+
+async def attivita_fatta(stato, argomenti, consenso) -> str:
+    voce, interno = _di_id(stato, str(argomenti.get("id") or ""))
+    lid, _, tid = interno.partition("|")
+    if not tid:
+        raise ErroreConnettore("Id non valido: usa quello dato da attivita_elenco.")
+    if _tipo(voce) == "google":
+        url = f"{_TASKS}/lists/{quote(lid, safe='')}/tasks/{quote(tid, safe='')}"
+    else:
+        url = f"{_GRAPH}/todo/lists/{quote(lid, safe='')}/tasks/{quote(tid, safe='')}"
+    titolo = _controlla(await _chiama(stato, voce, "GET", url), voce, "leggere la cosa da fare").get("title") or "?"
+    if not await consenso({"tipo": "connettore", "azione": "spuntare una cosa da fare", "dove": connettori.etichetta(voce),
+                           "icona": connettori.icona(voce["servizio"]), "comando": f"✓ {titolo}", "rischio": "normale"},
+                          True):
+        return "L'utente NON ha confermato: non e' stata spuntata."
+    _controlla(await _chiama(stato, voce, "PATCH", url, json={"status": "completed"}), voce, "spuntarla")
+    return f"Fatto: «{titolo}» spuntata in {connettori.etichetta(voce)}."
+
+
+# ------------------------------------------------------------------ contatti
+
+_CALDI: set[str] = set()  # account Google gia' «scaldati» (la ricerca nei contatti lo chiede una volta)
+
+
+def _riga_contatto(nome: str, email: list[str], telefoni: list[str], azienda: str = "") -> str:
+    pezzi = [nome or "(senza nome)"]
+    if azienda:
+        pezzi[0] += f" ({azienda})"
+    if email:
+        pezzi.append(", ".join(email[:3]))
+    if telefoni:
+        pezzi.append("tel " + ", ".join(telefoni[:3]))
+    return "- " + " · ".join(pezzi)
+
+
+async def _google_contatti(stato, voce, cerca: str) -> str:
+    maschera = "names,emailAddresses,phoneNumbers,organizations"
+    if voce["id"] not in _CALDI:
+        await _chiama(stato, voce, "GET", f"{_PEOPLE}/people:searchContacts", params={"query": "", "readMask": maschera})
+        _CALDI.add(voce["id"])
+    salvati, altri = await asyncio.gather(
+        _chiama(stato, voce, "GET", f"{_PEOPLE}/people:searchContacts",
+                params={"query": cerca, "readMask": maschera, "pageSize": 15}),
+        _chiama(stato, voce, "GET", f"{_PEOPLE}/otherContacts:search",
+                params={"query": cerca, "readMask": "names,emailAddresses,phoneNumbers", "pageSize": 10}))
+    righe, visti = [], set()
+    for r in (salvati, altri):
+        if r.status_code == 403 and r is altri:
+            continue  # «altri contatti» non permessi: bastano quelli salvati
+        for x in _controlla(r, voce, "cercare nei contatti").get("results") or []:
+            p = x.get("person") or {}
+            nome = ((p.get("names") or [{}])[0]).get("displayName", "")
+            email = [e.get("value", "") for e in p.get("emailAddresses") or [] if e.get("value")]
+            tel = [e.get("value", "") for e in p.get("phoneNumbers") or [] if e.get("value")]
+            chiave = (nome, tuple(email))
+            if chiave in visti or not (email or tel):
+                continue
+            visti.add(chiave)
+            righe.append(_riga_contatto(nome, email, tel, ((p.get("organizations") or [{}])[0]).get("name", "")))
+    return "\n".join(righe[:20]) or "Nessun contatto trovato."
+
+
+async def _outlook_contatti(stato, voce, cerca: str) -> str:
+    r = await _chiama(stato, voce, "GET", f"{_GRAPH}/contacts",
+                      params={"$top": 500, "$select": "displayName,emailAddresses,mobilePhone,businessPhones,homePhones,"
+                                                      "companyName"})
+    righe = []
+    for c in _controlla(r, voce, "cercare nei contatti").get("value") or []:
+        email = [e.get("address", "") for e in c.get("emailAddresses") or [] if e.get("address")]
+        tel = [x for x in [c.get("mobilePhone"), *(c.get("businessPhones") or []), *(c.get("homePhones") or [])] if x]
+        if cerca not in " ".join([c.get("displayName") or "", *email, *tel, c.get("companyName") or ""]).lower():
+            continue
+        righe.append(_riga_contatto(c.get("displayName") or "", email, tel, c.get("companyName") or ""))
+    return "\n".join(righe[:20]) or "Nessun contatto trovato."
+
+
+async def contatti_cerca(stato, argomenti) -> str:
+    voci = _scegli(stato, "contatti", str(argomenti.get("account") or ""), per_agire=False)
+    cerca = " ".join(str(argomenti.get("cerca") or "").split())[:80]
+    if not cerca:
+        return "Dimmi chi cercare (nome, email o numero)."
+    lavori = [(_google_contatti if _tipo(v) == "google" else _outlook_contatti)(stato, v, cerca if _tipo(v) == "google"
+                                                                                 else cerca.lower()) for v in voci]
+    return "\n\n".join(await _in_parallelo(lavori, voci))
+
+
+# ------------------------------------------------------------------ YouTube
+
+def _video(id_: str) -> str:
+    return f"https://www.youtube.com/watch?v={id_}"
+
+
+async def _youtube_account(stato, voce, azione: str, cosa: str, interno: str) -> str:
+    if azione == "le_mie_playlist":
+        r = await _chiama(stato, voce, "GET", f"{_YT}/playlists",
+                          params={"part": "snippet,contentDetails", "mine": "true", "maxResults": 25})
+        return "\n".join(f"- {x['snippet'].get('title')} ({x.get('contentDetails', {}).get('itemCount', '?')} video) · "
+                         f"id {voce['id']}:{x['id']} · https://www.youtube.com/playlist?list={x['id']}"
+                         for x in _controlla(r, voce, "leggere le playlist").get("items") or []) or "Nessuna playlist."
+    if azione == "playlist":
+        r = await _chiama(stato, voce, "GET", f"{_YT}/playlistItems",
+                          params={"part": "snippet", "playlistId": interno, "maxResults": 30})
+        return "\n".join(f"- {x['snippet'].get('title')} — {x['snippet'].get('videoOwnerChannelTitle', '')} "
+                         f"{_video(x['snippet'].get('resourceId', {}).get('videoId', ''))}"
+                         for x in _controlla(r, voce, "leggere la playlist").get("items") or []) or "Playlist vuota."
+    if azione == "piaciuti":
+        r = await _chiama(stato, voce, "GET", f"{_YT}/videos", params={"part": "snippet", "myRating": "like", "maxResults": 15})
+        return "\n".join(f"- {x['snippet'].get('title')} — {x['snippet'].get('channelTitle', '')} {_video(x['id'])}"
+                         for x in _controlla(r, voce, "leggere i video piaciuti").get("items") or []) or "Nessun video."
+    if azione == "iscrizioni":
+        r = await _chiama(stato, voce, "GET", f"{_YT}/subscriptions",
+                          params={"part": "snippet", "mine": "true", "maxResults": 50, "order": "alphabetical"})
+        return "\n".join(f"- {x['snippet'].get('title')} https://www.youtube.com/channel/"
+                         f"{x['snippet'].get('resourceId', {}).get('channelId', '')}"
+                         for x in _controlla(r, voce, "leggere le iscrizioni").get("items") or []) or "Nessuna iscrizione."
+    r = await _chiama(stato, voce, "GET", f"{_YT}/search",
+                      params={"part": "snippet", "q": cosa, "type": "video", "maxResults": 8, "relevanceLanguage": "it",
+                              "regionCode": "IT", "safeSearch": "moderate"})
+    righe = []
+    for x in _controlla(r, voce, "cercare su YouTube").get("items") or []:
+        s = x.get("snippet") or {}
+        righe.append(f"- {s.get('title')} — {s.get('channelTitle', '')} ({_scadenza(s.get('publishedAt', ''))}) "
+                     f"{_video((x.get('id') or {}).get('videoId', ''))}")
+    return "\n".join(righe) or "Nessun video trovato."
+
+
+async def youtube(stato, argomenti) -> str:
+    azione = str(argomenti.get("azione") or "cerca")
+    cosa = " ".join(str(argomenti.get("cosa") or "").split())[:150]
+    if azione == "cerca" and not cosa:
+        return "Dimmi cosa cercare."
+    if azione == "playlist":
+        voce, interno = _di_id(stato, str(argomenti.get("id") or ""))
+        return await _youtube_account(stato, voce, azione, cosa, interno)
+    voci = _scegli(stato, "video", str(argomenti.get("account") or ""), per_agire=False)
+    if azione == "cerca":
+        return await _youtube_account(stato, voci[0], azione, cosa, "")
+    return "\n\n".join(await _in_parallelo([_youtube_account(stato, v, azione, cosa, "") for v in voci], voci))
+
+
+# ------------------------------------------------------------------ appunti (OneNote)
+
+async def _note_account(stato, voce, cerca: str) -> str:
+    r = await _chiama(stato, voce, "GET", f"{_GRAPH}/onenote/pages",
+                      params={"$top": 100 if cerca else 15, "$select": "id,title,lastModifiedDateTime",
+                              "$orderby": "lastModifiedDateTime desc"})
+    righe = []
+    for x in _controlla(r, voce, "leggere gli appunti").get("value") or []:
+        titolo = x.get("title") or "(senza titolo)"
+        if cerca and cerca not in titolo.lower():
+            continue
+        righe.append(f"- {titolo} (modificata {_scadenza(x.get('lastModifiedDateTime', ''))}) · id {voce['id']}:{x['id']}")
+    return "\n".join(righe[:20]) or "Nessuna pagina trovata."
+
+
+async def note_cerca(stato, argomenti) -> str:
+    voci = _scegli(stato, "note", str(argomenti.get("account") or ""), per_agire=False)
+    cerca = str(argomenti.get("cerca") or "").strip().lower()
+    return "\n\n".join(await _in_parallelo([_note_account(stato, v, cerca) for v in voci], voci))
+
+
+async def note_leggi(stato, argomenti) -> str:
+    voce, pid = _di_id(stato, str(argomenti.get("id") or ""))
+    r = await _chiama(stato, voce, "GET", f"{_GRAPH}/onenote/pages/{quote(pid, safe='')}/content")
+    if r.status_code >= 400:
+        _controlla(r, voce, "leggere la pagina")
+    return _taglia(_testo_html(r.text))
+
+
+async def note_crea(stato, argomenti, consenso) -> str:
+    voce = _scegli(stato, "note", str(argomenti.get("account") or ""), per_agire=True)[0]
+    titolo = " ".join(str(argomenti.get("titolo") or "").split())[:200] or "Appunti"
+    testo = str(argomenti.get("testo") or "")[:20000]
+    if not await consenso({"tipo": "connettore", "azione": "scrivere una pagina", "dove": connettori.etichetta(voce),
+                           "icona": connettori.icona(voce["servizio"]), "rischio": "normale",
+                           "comando": f"{titolo}\n\n{testo[:600]}"}, True):
+        return "L'utente NON ha confermato: la pagina non e' stata scritta."
+    corpo = "".join(f"<p>{escape(riga)}</p>" if riga.strip() else "<br/>" for riga in testo.splitlines())
+    html = (f"<!DOCTYPE html><html><head><title>{escape(titolo)}</title>"
+            f"<meta name=\"created\" content=\"{datetime.now(FUSO).isoformat(timespec='seconds')}\"/></head>"
+            f"<body>{corpo}</body></html>")
+    r = await _chiama(stato, voce, "POST", f"{_GRAPH}/onenote/pages", content=html.encode("utf-8"),
+                      headers={"Content-Type": "text/html"})
+    p = _controlla(r, voce, "scrivere la pagina")
+    link = ((p.get("links") or {}).get("oneNoteWebUrl") or {}).get("href", "")
+    return f"Pagina «{titolo}» scritta in {connettori.etichetta(voce)}. {link}".strip()
 
 
 # ------------------------------------------------------------------ smistamento
@@ -891,6 +1223,22 @@ async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
             return await calendario_crea(stato, argomenti, consenso)
         if nome == "musica":
             return await musica(stato, argomenti)
+        if nome == "attivita_elenco":
+            return await attivita_elenco(stato, argomenti)
+        if nome == "attivita_aggiungi":
+            return await attivita_aggiungi(stato, argomenti, consenso)
+        if nome == "attivita_fatta":
+            return await attivita_fatta(stato, argomenti, consenso)
+        if nome == "contatti_cerca":
+            return await contatti_cerca(stato, argomenti)
+        if nome == "youtube":
+            return await youtube(stato, argomenti)
+        if nome == "note_cerca":
+            return await note_cerca(stato, argomenti)
+        if nome == "note_leggi":
+            return await note_leggi(stato, argomenti)
+        if nome == "note_crea":
+            return await note_crea(stato, argomenti, consenso)
         if nome == "connettore_strumenti":
             return await connettore_strumenti(stato, argomenti)
         if nome == "connettore_usa":

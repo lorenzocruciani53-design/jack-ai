@@ -1,0 +1,237 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "jack",
+      "intents": [
+        {
+          "name": "DomandaIntent",
+          "slots": [
+            {
+              "name": "domanda",
+              "type": "FRASE"
+            }
+          ],
+          "samples": [
+            "{domanda}",
+            "chiedi {domanda}",
+            "dimmi {domanda}",
+            "voglio sapere {domanda}",
+            "vorrei sapere {domanda}",
+            "mi dici {domanda}",
+            "sai dirmi {domanda}",
+            "ho una domanda {domanda}",
+            "per favore {domanda}",
+            "senti {domanda}",
+            "scusa {domanda}",
+            "ascolta {domanda}",
+            "puoi {domanda}",
+            "potresti {domanda}",
+            "fammi sapere {domanda}"
+          ]
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "FRASE",
+          "values": [
+            {
+              "name": {
+                "value": "che tempo fa domani a roma"
+              }
+            },
+            {
+              "name": {
+                "value": "cosa ho in agenda domani"
+              }
+            },
+            {
+              "name": {
+                "value": "leggimi l'ultima mail"
+              }
+            },
+            {
+              "name": {
+                "value": "ho mail nuove"
+              }
+            },
+            {
+              "name": {
+                "value": "aggiungi pane e latte alle cose da fare"
+              }
+            },
+            {
+              "name": {
+                "value": "ricordami di chiamare luca alle sei"
+              }
+            },
+            {
+              "name": {
+                "value": "quanto fa diciassette per ventitré"
+              }
+            },
+            {
+              "name": {
+                "value": "chi ha scritto i promessi sposi"
+              }
+            },
+            {
+              "name": {
+                "value": "come si fa la carbonara"
+              }
+            },
+            {
+              "name": {
+                "value": "traduci buongiorno in inglese"
+              }
+            },
+            {
+              "name": {
+                "value": "che giorno è oggi"
+              }
+            },
+            {
+              "name": {
+                "value": "le ultime notizie"
+              }
+            },
+            {
+              "name": {
+                "value": "un volo da roma a londra venerdì"
+              }
+            },
+            {
+              "name": {
+                "value": "un hotel a milano per sabato"
+              }
+            },
+            {
+              "name": {
+                "value": "scrivi a marco che arrivo tardi"
+              }
+            },
+            {
+              "name": {
+                "value": "cosa devo fare oggi"
+              }
+            },
+            {
+              "name": {
+                "value": "il numero di telefono di giulia"
+              }
+            },
+            {
+              "name": {
+                "value": "metti una canzone rilassante"
+              }
+            },
+            {
+              "name": {
+                "value": "spiegami la fotosintesi"
+              }
+            },
+            {
+              "name": {
+                "value": "dammi un consiglio per la cena"
+              }
+            },
+            {
+              "name": {
+                "value": "una barzelletta"
+              }
+            },
+            {
+              "name": {
+                "value": "quanti chilometri ci sono da napoli a bari"
+              }
+            },
+            {
+              "name": {
+                "value": "ciao"
+              }
+            },
+            {
+              "name": {
+                "value": "grazie"
+              }
+            },
+            {
+              "name": {
+                "value": "aggiungi una riunione giovedì alle dieci"
+              }
+            },
+            {
+              "name": {
+                "value": "cerca nei miei documenti il contratto d'affitto"
+              }
+            },
+            {
+              "name": {
+                "value": "riassumi le mail di oggi"
+              }
+            },
+            {
+              "name": {
+                "value": "che film posso vedere stasera"
+              }
+            },
+            {
+              "name": {
+                "value": "a che ora apre la farmacia"
+              }
+            },
+            {
+              "name": {
+                "value": "come sta andando la borsa"
+              }
+            },
+            {
+              "name": {
+                "value": "segna che ho pagato la bolletta della luce"
+              }
+            },
+            {
+              "name": {
+                "value": "inventa una storia per bambini con un drago"
+              }
+            },
+            {
+              "name": {
+                "value": "quando è il compleanno di mia sorella"
+              }
+            },
+            {
+              "name": {
+                "value": "dove ho parcheggiato"
+              }
+            },
+            {
+              "name": {
+                "value": "fammi un elenco delle cose da comprare per il viaggio"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

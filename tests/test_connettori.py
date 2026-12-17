@@ -263,6 +263,183 @@ fine, _ = s._data("2026-12-20", fine_giornata=True)
 ok(giornata and (fine - inizio).days == 1 and inizio.utcoffset().total_seconds() == 3600, "giornata intera, fuso italiano")
 ok(s._data("2026-07-01T15:30")[0].utcoffset().total_seconds() == 7200, "ora legale d'estate")
 
+# --- Catalogo: 65 app, ognuna con la sua icona vera e una categoria
+import re, secrets
+ids = [x for _, _, gruppo in c.CATEGORIE for x in gruppo]
+ok(len(c.CATALOGO) == 65 and len(ids) == len(set(ids)) and set(ids) == set(c.CATALOGO), "65 app, ognuna in una sola categoria")
+cartella = pathlib.Path(c.__file__).resolve().parent.parent / "static" / "connettori"
+ok(all(re.fullmatch(rf"/static/connettori/{x}\.(svg|png)\?v=[0-9a-f]{{10}}", c.icona(x)) for x in c.CATALOGO),
+   "ogni app ha la sua icona, con l'impronta per la cache")
+ok(all((cartella / c.icona(x).split("/")[-1].split("?")[0]).is_file() for x in c.CATALOGO) and c.ICONE_PIENE <= set(c.CATALOGO),
+   "i file delle icone ci sono")
+sporche = [f.name for f in cartella.glob("*.svg") if re.search(r"<script|javascript:|<foreignobject|<iframe|\son\w+\s*=|href=\"(?!#)",
+                                                                f.read_text(encoding="utf-8"), re.I)]
+ok(not sporche and all(f.stat().st_size < 64_000 for f in cartella.iterdir()), f"icone pulite e leggere {sporche}")
+schede = [x for g in c.catalogo() for x in g["servizi"]]
+ok(len(schede) == 65 and all({"icona", "piena", "sa", "tipo", "pubblico", "fornitore"} <= set(x) for x in schede),
+   "il catalogo per il browser ha icona, cosa sa fare, tipo e fornitore")
+ok(next(x for x in schede if x["id"] == "kiwi")["pubblico"] and next(x for x in schede if x["id"] == "youtube")["fornitore"] == "Google"
+   and next(x for x in schede if x["id"] == "alexa")["tipo"] == "alexa", "pubblici, fornitore e Alexa riconoscibili")
+ok(all(c.vista(v)["icona"] for v in c.collegati("mario") if v["servizio"] in c.CATALOGO), "anche le app collegate hanno l'icona")
+try:
+    run(c.inizia("mario", "alexa", RITORNO))
+    ok(False, "Alexa non si collega da qui")
+except c.ErroreConnettore as exc:
+    ok("app Alexa" in str(exc), "Alexa non si collega da qui: si dice di usare l'app Alexa")
+
+VISTO.update(segreti_chiave=[], tasks=[], fatte=[], onenote=[], caldi=0)
+
+
+def gestore_nuovi(req: httpx.Request):
+    host, path = req.url.host, req.url.path
+    corpo = lambda: json.loads(req.content or b"{}")  # noqa: E731
+    if host == "mcp.chiave.it" and path == "/mcp":
+        if not req.headers.get("authorization"):
+            return httpx.Response(401, headers={"WWW-Authenticate": 'Bearer resource_metadata="https://mcp.chiave.it/.well-known/oauth-protected-resource/mcp"'})
+        return risposta_mcp(req)
+    if host == "mcp.chiave.it" and path == "/.well-known/oauth-protected-resource/mcp":
+        return httpx.Response(200, json={"resource": "https://mcp.chiave.it/mcp", "authorization_servers": ["https://auth.chiave.it"]})
+    if host == "auth.chiave.it" and path == "/.well-known/oauth-authorization-server":  # niente registration_endpoint
+        return httpx.Response(200, json={"authorization_endpoint": "https://auth.chiave.it/authorize", "token_endpoint": "https://auth.chiave.it/token",
+                                         "token_endpoint_auth_methods_supported": ["client_secret_post"]})
+    if host == "auth.chiave.it" and path == "/token":
+        form = {k: v[0] for k, v in parse_qs(req.content.decode()).items()}
+        VISTO["segreti_chiave"].append((form["grant_type"], form.get("client_id"), form.get("client_secret")))
+        return httpx.Response(200, json={"access_token": "slack-acc", "refresh_token": "slack-ref", "expires_in": 3600, "team_name": "Squadra"})
+    if host == "mcp.pubblico.it" and path == "/mcp":
+        if req.method != "POST":
+            return httpx.Response(404)
+        msg = corpo()
+        if "id" not in msg:
+            return httpx.Response(202)
+        risultato = {"serverInfo": {"name": "Voli"}} if msg["method"] == "initialize" else {"tools": [
+            {"name": "search-flight", "description": "Cerca voli", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": True}}]}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": msg["id"], "result": risultato})
+    if host == "tasks.googleapis.com":
+        if path == "/tasks/v1/users/@me/lists":
+            return httpx.Response(200, json={"items": [{"id": "L1", "title": "Le mie attività"}, {"id": "L2", "title": "Spesa"}]})
+        if path == "/tasks/v1/lists/L1/tasks" and req.method == "POST":
+            VISTO["tasks"].append(corpo())
+            return httpx.Response(200, json={"id": "T9"})
+        if path == "/tasks/v1/lists/L1/tasks":
+            return httpx.Response(200, json={"items": [{"id": "T1", "title": "Chiamare Luca", "status": "needsAction", "due": "2026-12-20T00:00:00.000Z"}]})
+        if path == "/tasks/v1/lists/L2/tasks":
+            return httpx.Response(200, json={"items": [{"id": "T2", "title": "Pane", "status": "needsAction", "notes": "integrale"}]})
+        if path == "/tasks/v1/lists/L1/tasks/T1":
+            if req.method == "PATCH":
+                VISTO["fatte"].append(corpo())
+            return httpx.Response(200, json={"id": "T1", "title": "Chiamare Luca"})
+    if host == "people.googleapis.com":
+        if path == "/v1/people:searchContacts":
+            if not req.url.params.get("query"):
+                VISTO["caldi"] += 1
+                return httpx.Response(200, json={})
+            return httpx.Response(200, json={"results": [{"person": {"names": [{"displayName": "Giulia Rossi"}],
+                                                                       "emailAddresses": [{"value": "giulia@esempio.it"}],
+                                                                       "phoneNumbers": [{"value": "+39 333 1234567"}]}}]})
+        if path == "/v1/otherContacts:search":
+            return httpx.Response(403, json={"error": {"message": "non permesso"}})
+    if host == "www.googleapis.com" and path == "/youtube/v3/search":
+        ok(req.url.params.get("q") == "carbonara" and req.url.params.get("type") == "video", "YouTube: ricerca di video")
+        return httpx.Response(200, json={"items": [{"id": {"videoId": "abc123"}, "snippet": {"title": "Carbonara perfetta", "channelTitle": "Cucina",
+                                                                                         "publishedAt": "2026-01-02T00:00:00Z"}}]})
+    if host == "graph.microsoft.com":
+        if path == "/v1.0/me/onenote/pages" and req.method == "POST":
+            VISTO["onenote"].append(req.content.decode())
+            return httpx.Response(201, json={"links": {"oneNoteWebUrl": {"href": "https://onenote.esempio/p2"}}})
+        if path == "/v1.0/me/onenote/pages":
+            return httpx.Response(200, json={"value": [{"id": "P1", "title": "Idee viaggio", "lastModifiedDateTime": "2026-12-01T10:00:00Z"},
+                                                       {"id": "P2", "title": "Ricette", "lastModifiedDateTime": "2026-11-01T10:00:00Z"}]})
+        if path == "/v1.0/me/onenote/pages/P1/content":
+            return httpx.Response(200, text="<html><body><p>Lisbona a marzo</p><script>x()</script></body></html>")
+        if path == "/v1.0/me/contacts":
+            return httpx.Response(200, json={"value": [{"displayName": "Marco Bianchi", "emailAddresses": [{"address": "marco@lavoro.it"}],
+                                                        "mobilePhone": "+39 347 0000000"},
+                                                       {"displayName": "Altra Persona", "emailAddresses": [{"address": "x@y.it"}]}]})
+    return None
+
+
+c.TRASPORTO = httpx.MockTransport(lambda req: gestore_nuovi(req) or gestore(req))
+
+
+def collega_finto(utente, servizio, account, access):
+    return c._salva_collegamento(utente, {"id": "c" + secrets.token_hex(5), "servizio": servizio, "account": account, "nome": "", "dal": "",
+                                          "rotto": False, "segreto": c._cifra({"access": access, "refresh": "", "scade": 4e9})})
+
+
+# --- MCP con la chiave di Jack (Slack, GitHub...): niente registrazione, la chiave non resta nei dati della persona
+config.SLACK_CLIENT_ID = config.SLACK_CLIENT_SECRET = ""
+ok(not c.attivo("slack") and not next(x for x in c.catalogo()[6]["servizi"] if x["id"] == "slack")["attivo"], "Slack senza la chiave di Jack: «Presto»")
+config.SLACK_CLIENT_ID, config.SLACK_CLIENT_SECRET = "id-slack", "segreto-slack"
+ok(c.attivo("slack"), "con la chiave di Jack si accende")
+url_vero = c.CATALOGO["slack"]["url"]
+c.CATALOGO["slack"]["url"] = "https://mcp.chiave.it/mcp"
+prima = VISTO["registrazioni"]
+url = run(c.inizia("lucia", "slack", RITORNO))
+q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+ok(url.startswith("https://auth.chiave.it/authorize?") and q["client_id"] == "id-slack" and VISTO["registrazioni"] == prima,
+   "Slack: si usa la chiave di Jack, senza registrarsi")
+e = run(c.completa("lucia", q["state"], "cod-slack", ""))
+voce_slack = next(v for v in c.collegati("lucia") if v["servizio"] == "slack")
+ok(e["esito"] == "fatto" and voce_slack["account"] == "Squadra" and VISTO["segreti_chiave"][-1] == ("authorization_code", "id-slack", "segreto-slack"),
+   "Slack collegato con la chiave di Jack")
+ok("segreto-slack" not in json.dumps(c.segreto_di(voce_slack)), "la chiave di Jack non finisce nei gettoni della persona")
+config.SLACK_CLIENT_SECRET = "segreto-nuovo"
+ok(run(c.gettone("lucia", voce_slack, forza=True)) == "slack-acc" and VISTO["segreti_chiave"][-1] == ("refresh_token", "id-slack", "segreto-nuovo"),
+   "il rinnovo rilegge la chiave di Jack dalla configurazione")
+c.CATALOGO["slack"]["url"] = url_vero
+
+# --- MCP pubblico (Kiwi.com): si collega subito, senza nessuna pagina di consenso
+url_vero = c.CATALOGO["kiwi"]["url"]
+c.CATALOGO["kiwi"]["url"] = "https://mcp.pubblico.it/mcp"
+ok(run(c.inizia("lucia", "kiwi", RITORNO)) == "", "pubblico: nessuna pagina da aprire")
+kiwi = [v for v in c.collegati("lucia") if v["servizio"] == "kiwi"]
+ok(len(kiwi) == 1 and kiwi[0]["strumenti"] == ["search-flight"], "pubblico: collegato subito, con i suoi strumenti")
+run(c.inizia("lucia", "kiwi", RITORNO))
+ok(len([v for v in c.collegati("lucia") if v["servizio"] == "kiwi"]) == 1, "pubblico: non si collega due volte")
+c.CATALOGO["kiwi"]["url"] = url_vero
+
+# --- Cose da fare, contatti, YouTube, appunti
+config.MICROSOFT_CLIENT_ID, config.MICROSOFT_CLIENT_SECRET = "id-ms", "segreto-ms"
+collega_finto("sara", "google_tasks", "sara@gmail.com", "acc-tasks")
+collega_finto("sara", "google_contacts", "sara@gmail.com", "acc-contatti")
+collega_finto("sara", "youtube", "sara@gmail.com", "acc-yt")
+collega_finto("sara", "onenote", "sara@outlook.it", "acc-note")
+collega_finto("sara", "outlook", "sara@outlook.it", "acc-outlook")
+nomi = {t["function"]["name"] for t in s.strumenti_per("sara")}
+ok({"attivita_elenco", "attivita_aggiungi", "attivita_fatta", "contatti_cerca", "youtube", "note_cerca", "note_leggi", "note_crea"} <= nomi,
+   "strumenti nuovi per le app nuove")
+ok(not {"attivita_elenco", "youtube", "note_cerca"} & {t["function"]["name"] for t in s.strumenti_per("mario")}, "e solo a chi le ha collegate")
+stato_s = {"username": "sara", "conv_id": "c9"}
+elenco = run(s.esegui(stato_s, "attivita_elenco", {}, None))
+ok("Chiamare Luca (scade 20/12/2026)" in elenco and "Pane — integrale" in elenco and "### Spesa" in elenco, "elenca le cose da fare di tutte le liste")
+tid = re.search(r"id (c\w+:L1\|T1)", elenco).group(1)
+chiesto.clear()
+r = run(s.esegui(stato_s, "attivita_aggiungi", {"titolo": "Comprare il regalo", "scadenza": "2026-12-23"}, no))
+ok("NON" in r and not VISTO["tasks"] and chiesto[-1][0]["icona"].startswith("/static/connettori/google_tasks."), "aggiungere chiede (con l'icona dell'app)")
+r = run(s.esegui(stato_s, "attivita_aggiungi", {"titolo": "Comprare il regalo", "scadenza": "2026-12-23"}, si))
+ok("Aggiunta" in r and VISTO["tasks"][-1] == {"title": "Comprare il regalo", "notes": "", "due": "2026-12-23T00:00:00.000Z"}, "aggiunge nella lista principale, con la scadenza")
+r = run(s.esegui(stato_s, "attivita_fatta", {"id": tid}, si))
+ok("spuntata" in r and VISTO["fatte"][-1] == {"status": "completed"}, "spunta una cosa fatta")
+contatti = run(s.esegui(stato_s, "contatti_cerca", {"cerca": "Giulia"}, None))
+ok("Giulia Rossi · giulia@esempio.it · tel +39 333 1234567" in contatti and "Marco" not in contatti, "contatti Google (gli «altri contatti» non permessi non bloccano)")
+run(s.esegui(stato_s, "contatti_cerca", {"cerca": "Giulia"}, None))
+ok(VISTO["caldi"] == 1, "la ricerca nei contatti Google si «scalda» una volta sola")
+ok("Marco Bianchi · marco@lavoro.it · tel +39 347 0000000" in run(s.esegui(stato_s, "contatti_cerca", {"cerca": "marco"}, None)),
+   "contatti di Outlook")
+video = run(s.esegui(stato_s, "youtube", {"azione": "cerca", "cosa": "carbonara"}, None))
+ok("Carbonara perfetta — Cucina" in video and "https://www.youtube.com/watch?v=abc123" in video, "YouTube: video con link")
+note = run(s.esegui(stato_s, "note_cerca", {"cerca": "viaggio"}, None))
+ok("Idee viaggio" in note and "Ricette" not in note, "OneNote: cerca le pagine")
+pid = re.search(r"id (c\w+:P1)", note).group(1)
+letta = run(s.esegui(stato_s, "note_leggi", {"id": pid}, None))
+ok("Lisbona a marzo" in letta and "x()" not in letta, "OneNote: legge il testo, senza script")
+r = run(s.esegui(stato_s, "note_crea", {"titolo": "Spesa <casa>", "testo": "latte\npane"}, si))
+ok("scritta" in r and "<title>Spesa &lt;casa&gt;</title>" in VISTO["onenote"][-1] and "<p>pane</p>" in VISTO["onenote"][-1],
+   "OneNote: scrive la pagina (testo protetto)")
+testo_jack = c.per_jack("sara")
+ok("attivita_*" in testo_jack and "contatti" in testo_jack, "Jack sa usare cose da fare e contatti")
+
 # --- App Android: il ritorno con «Torna su Jack» apre l'app
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "mobile"))
 import prepara_android as pa

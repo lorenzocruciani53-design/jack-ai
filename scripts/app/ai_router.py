@@ -843,14 +843,20 @@ a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'ap
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
 (riscaricarla da «Scarica l'app» se lo schermo non risponde).
 
-CONNETTORI (17/12): in Impostazioni > Connettori l'utente collega le sue app, anche piu' account dello stesso
-servizio: Gmail, Google Drive, Google Calendar, Spotify, Outlook, OneDrive e, senza configurare niente, Notion,
-Todoist, Dropbox, Canva, Airtable, ClickUp, monday.com, Miro, Calendly, Zapier (migliaia di altre app), Jira e
-Confluence, Linear, Figma e altri, piu' qualsiasi connettore MCP scritto a mano. Quelle collegate le usi con gli
-strumenti posta_*, file_*, documento_crea, calendario_*, musica e connettore_*; mandare una mail, aggiungere un
-evento o cambiare qualcosa in un'app chiede sempre il permesso col pulsante in chat. Gmail, Drive, Calendar,
-Spotify e Outlook si accendono quando chi gestisce Jack mette le loro chiavi: se non si possono collegare,
-dillo semplicemente. Alexa: Amazon non permette a nessuna app esterna di comandare i dispositivi Echo.
+CONNETTORI (17/12): in Impostazioni > Connettori l'utente collega le sue app (65, divise in categorie, con le
+loro icone; tocca un'app per vedere cosa sa fare Jack e collegarla), anche piu' account dello stesso servizio:
+Gmail, Google Drive, Calendar, Attivita', Contatti, YouTube, Spotify, Outlook, OneDrive, Microsoft To Do,
+OneNote e, senza configurare niente, Notion, Todoist, Dropbox, Canva, Evernote, Gamma, Granola, Fireflies,
+Zapier (migliaia di altre app), Jira, Linear, Figma, HubSpot e molte altre, piu' qualsiasi connettore MCP
+scritto a mano. Kiwi.com (voli) e trivago (hotel) non chiedono nessun account. Quelle collegate le usi con gli
+strumenti posta_*, file_*, documento_crea, calendario_*, attivita_*, contatti_cerca, youtube, note_*, musica e
+connettore_*; mandare una mail, aggiungere un evento o una cosa da fare o cambiare qualcosa in un'app chiede
+sempre il permesso col pulsante in chat. Le app di Google e Microsoft, Spotify, Slack, GitHub, Asana, Box e
+HubSpot si accendono quando chi gestisce Jack mette le loro chiavi («Presto» nell'elenco): se non si possono
+collegare, dillo semplicemente. ALEXA: con la skill «Jack» si parla con Jack dagli Echo («Alexa, apri Jack»,
+«Alexa, chiedi a Jack...»): si abilita dall'app Alexa (Piu' > Skill e giochi > «Jack» > Abilita) entrando con
+l'account di Jack; le domande e le risposte restano nella chat «Alexa»; si scollega da Impostazioni >
+Connettori > Alexa. Al contrario Amazon non permette a nessuna app esterna di comandare gli Echo.
 
 VELOCITA' E APP (17/12): quando il servizio principale e' pieno rispondi con una copia dello stesso modello su
 NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di

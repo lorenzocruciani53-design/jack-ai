@@ -44,7 +44,10 @@ _SERVE_STRUMENTO = re.compile(
     r"blocca|account|internet|online|chat|abbiamo (detto|parlato)|"
     # app collegate (Impostazioni > Connettori): musica, mail, calendario, documenti
     r"spotify|musica|canzon|brano|suona|\bmetti\b|pausa|playlist|mail|posta|calendari|agenda|impegn|evento|"
-    r"documento|drive|notion|todoist|dropbox",
+    r"documento|drive|notion|todoist|dropbox|"
+    # cose da fare, contatti, viaggi, video e appunti (anche dagli Echo con la skill di Alexa)
+    r"attivit|da fare|devo fare|lista|contatt|numero di|telefon|\bvol[oi]\b|aere[oi]|hotel|albergh|youtube|appunt|\bnot[ae]\b|"
+    r"onenote|evernote|slack|riunion",
     re.IGNORECASE,
 )
 

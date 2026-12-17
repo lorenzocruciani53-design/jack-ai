@@ -84,9 +84,10 @@ def _candidati_autorizzazione(emittente: str) -> list[str]:
     return [f"{base}/.well-known/oauth-authorization-server", f"{base}/.well-known/openid-configuration"]
 
 
-async def scopri(url: str, controlla=None) -> dict:
+async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
     """Dove si chiede l'accesso per questo server MCP. controlla(url) blocca gli indirizzi non pubblici
-    (solo per gli indirizzi scritti a mano: quelli dell'elenco sono noti)."""
+    (solo per gli indirizzi scritti a mano: quelli dell'elenco sono noti). registrazione=False per i servizi
+    che usano la chiave di Jack (Slack, GitHub...): li' la registrazione automatica non serve."""
     www, risorsa_meta, scope = "", None, ""
     try:
         r = await _http().post(url, json={"jsonrpc": "2.0", "id": 0, "method": "initialize",
@@ -119,16 +120,16 @@ async def scopri(url: str, controlla=None) -> dict:
         base = _origine(emittente)
         meta = {"authorization_endpoint": f"{base}/authorize", "token_endpoint": f"{base}/token",
                 "registration_endpoint": f"{base}/register"}
-    if not meta.get("registration_endpoint"):
+    if registrazione and not meta.get("registration_endpoint"):
         raise ErroreMCP("Questo servizio non permette ancora a Jack di collegarsi da solo.")
     for chiave in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
-        if urlparse(meta[chiave]).scheme != "https" and not meta[chiave].startswith("http://127.0.0.1"):
+        if meta.get(chiave) and urlparse(meta[chiave]).scheme != "https" and not meta[chiave].startswith("http://127.0.0.1"):
             raise ErroreMCP("Il servizio usa un collegamento non sicuro: Jack non lo usa.")
     if not scope and risorsa_meta and isinstance(risorsa_meta.get("scopes_supported"), list):
         scope = " ".join(str(x) for x in risorsa_meta["scopes_supported"][:20])
     return {
         "authorization_endpoint": meta["authorization_endpoint"], "token_endpoint": meta["token_endpoint"],
-        "registration_endpoint": meta["registration_endpoint"],
+        "registration_endpoint": meta.get("registration_endpoint") or "",
         "resource": (risorsa_meta or {}).get("resource") or url, "scope": scope,
         "metodi_auth": meta.get("token_endpoint_auth_methods_supported") or [],
     }

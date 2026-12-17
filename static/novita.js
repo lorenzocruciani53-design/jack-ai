@@ -22,6 +22,8 @@
       titolo: "Si aggiorna da solo, anche sul Mac", testo: "Jack prende le novità da solo, senza reinstallare: se lo tieni aperto si rinnova mentre non lo guardi, e l'app del telefono si aggiorna con un tocco su «Aggiorna». E c'è Jack per Mac: scaricalo da «Scarica l'app» e il Mac si collega a Jack Code come un PC." },
     { id: "connettori-app-collegate", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
       titolo: "Collega le tue app", testo: "Nuovo in Impostazioni: Connettori. Collega Notion, Todoist, Dropbox, Canva e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su Dropbox». Prima di cambiare qualcosa Jack ti chiede sempre." },
+    { id: "connettori-icone-categorie-alexa", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
+      titolo: "65 app, con le loro icone", testo: "I Connettori sono divisi per categoria: tocca un'app per vedere cosa sa fare Jack e collegarla. Nuove: Google Attività e Contatti, YouTube, To Do, OneNote, voli con Kiwi.com e hotel con trivago. E presto parlerai con Jack anche dagli Echo: «Alexa, apri Jack»." },
     { id: "assistenza-che-risponde", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
       titolo: "L'assistenza ti risponde subito", testo: "In Assistenza c'è una piccola chat con le risposte pronte: scrivi «ho dimenticato la password», «disdire», «rimborso» o «eliminare l'account» e trovi il bottone per farlo da lì." },
     { id: "codice-via-email", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,

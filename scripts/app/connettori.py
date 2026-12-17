@@ -6,7 +6,12 @@ Due famiglie:
   nell'elenco come «non ancora attivi».
 - MCP (Notion, Dropbox, Canva, Todoist... e qualsiasi indirizzo MCP scritto a mano): Jack si
   registra da solo presso il servizio (registrazione dinamica OAuth) e usa gli strumenti che il
-  servizio offre. Niente chiavi da configurare. Vedi mcp_client.py.
+  servizio offre. Niente chiavi da configurare. Vedi mcp_client.py. Alcuni (Slack, GitHub, Asana,
+  Box, HubSpot) non accettano registrazioni automatiche: usano la chiave di Jack per quel servizio
+  («chiavi» nel catalogo, variabili <NOME>_CLIENT_ID e _CLIENT_SECRET). Quelli pubblici (Kiwi.com,
+  trivago...) non chiedono nessun accesso e si collegano subito.
+- Alexa non e' un'app che Jack usa ma il contrario: dagli Echo si parla con Jack (alexa.py). Sta nel
+  catalogo per farsi trovare, ma si collega dall'app Alexa.
 
 Sicurezza:
 - I gettoni (access/refresh token) stanno cifrati (Fernet, chiave derivata da SECRET_KEY) nei dati
@@ -29,6 +34,7 @@ import socket
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
 import httpx
@@ -57,21 +63,27 @@ _MS_BASE = ["offline_access", "openid", "email", "profile", "User.Read"]
 CATALOGO: dict[str, dict] = {
     "gmail": {"nome": "Gmail", "tipo": "google", "gruppi": ["posta"], "sigla": "M", "colore": "#EA4335",
               "descr": "Cerca, leggi e scrivi le tue mail",
+                "sa": ["Cerca e legge le mail, anche gli allegati", "Scrive e risponde (prima ti chiede)", "Prepara bozze da rivedere"],
               "scope": [_G + "gmail.readonly", _G + "gmail.compose"]},
     "google_drive": {"nome": "Google Drive", "tipo": "google", "gruppi": ["file"], "sigla": "D", "colore": "#1FA463",
                      "descr": "Documenti, fogli e file: li legge e ne crea di nuovi",
+                "sa": ["Cerca nei tuoi file", "Legge documenti, fogli, PDF e presentazioni", "Crea documenti e fogli nuovi"],
                      "scope": [_G + "drive.readonly", _G + "drive.file"]},
     "google_calendar": {"nome": "Google Calendar", "tipo": "google", "gruppi": ["calendario"], "sigla": "31",
                         "colore": "#4285F4", "descr": "I tuoi impegni: li guarda e ne aggiunge",
+                "sa": ["Ti dice cosa hai in programma", "Aggiunge impegni (prima ti chiede)"],
                         "scope": [_G + "calendar.events"]},
     "spotify": {"nome": "Spotify", "tipo": "spotify", "gruppi": ["musica"], "sigla": "S", "colore": "#1DB954",
                 "descr": "Cerca e fa partire la musica, crea playlist",
+                "sa": ["Fa partire brani, album e playlist", "Pausa, avanti, volume", "Crea playlist su misura (serve Premium per suonare)"],
                 "scope": ["user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state",
                           "user-read-currently-playing", "playlist-read-private", "playlist-modify-private",
                           "playlist-modify-public", "user-library-read", "user-top-read", "user-read-recently-played"]},
-    "outlook": {"nome": "Outlook", "tipo": "microsoft", "gruppi": ["posta", "calendario"], "sigla": "O", "colore": "#0F6CBD",
-                "descr": "Posta e calendario di Microsoft (anche Hotmail e Live)",
-                "scope": _MS_BASE + ["Mail.ReadWrite", "Mail.Send", "Calendars.ReadWrite"]},
+    "outlook": {"nome": "Outlook", "tipo": "microsoft", "gruppi": ["posta", "calendario", "contatti"], "sigla": "O",
+                "colore": "#0F6CBD", "descr": "Posta, calendario e contatti di Microsoft (anche Hotmail e Live)",
+                "sa": ["Cerca e legge le mail di tutte le caselle", "Scrive e risponde (prima ti chiede)",
+                       "Guarda gli impegni e ne aggiunge", "Trova email e numeri dei contatti"],
+                "scope": _MS_BASE + ["Mail.ReadWrite", "Mail.Send", "Calendars.ReadWrite", "Contacts.Read"]},
     "onedrive": {"nome": "OneDrive", "tipo": "microsoft", "gruppi": ["file"], "sigla": "1D", "colore": "#0364B8",
                  "descr": "I file di OneDrive, anche Word ed Excel",
                  "scope": _MS_BASE + ["Files.ReadWrite"]},
@@ -120,17 +132,142 @@ CATALOGO: dict[str, dict] = {
                "descr": "Errori delle tue app"},
     "cloudflare": {"nome": "Cloudflare", "tipo": "mcp", "url": "https://bindings.mcp.cloudflare.com/mcp", "sigla": "Cf",
                    "colore": "#F38020", "descr": "Worker, database e archivi"},
+    # Con le stesse chiavi di Google e Microsoft.
+    "google_tasks": {"nome": "Google Attività", "tipo": "google", "gruppi": ["attivita"], "sigla": "✓", "colore": "#2684FC",
+                     "descr": "Le tue liste di cose da fare", "scope": [_G + "tasks"],
+                     "sa": ["Ti dice cosa hai da fare", "Aggiunge cose da fare, anche con la scadenza", "Le spunta quando sono fatte"]},
+    "google_contacts": {"nome": "Google Contatti", "tipo": "google", "gruppi": ["contatti"], "sigla": "C", "colore": "#1A73E8",
+                        "descr": "Email e numeri dei tuoi contatti",
+                        "scope": [_G + "contacts.readonly", _G + "contacts.other.readonly"],
+                        "sa": ["Trova l'email o il numero di una persona", "Così puoi dire «scrivi a Marco» senza l'indirizzo"]},
+    "youtube": {"nome": "YouTube", "tipo": "google", "gruppi": ["video"], "sigla": "▶", "colore": "#FF0000",
+                "descr": "Video, le tue playlist e i canali che segui", "scope": [_G + "youtube.readonly"],
+                "sa": ["Cerca video", "Le tue playlist, i video che ti piacciono e le iscrizioni"]},
+    "microsoft_todo": {"nome": "Microsoft To Do", "tipo": "microsoft", "gruppi": ["attivita"], "sigla": "✓",
+                       "colore": "#2564CF", "descr": "Le tue liste di cose da fare", "scope": _MS_BASE + ["Tasks.ReadWrite"],
+                       "sa": ["Ti dice cosa hai da fare", "Aggiunge cose da fare, anche con la scadenza", "Le spunta quando sono fatte"]},
+    "onenote": {"nome": "OneNote", "tipo": "microsoft", "gruppi": ["note"], "sigla": "N", "colore": "#7719AA",
+                "descr": "I tuoi blocchi appunti", "scope": _MS_BASE + ["Notes.ReadWrite"],
+                "sa": ["Cerca e legge le pagine", "Scrive pagine nuove (prima ti chiede)"]},
+    # MCP che vogliono la chiave di Jack per quel servizio (niente registrazione automatica).
+    "slack": {"nome": "Slack", "tipo": "mcp", "url": "https://mcp.slack.com/mcp", "chiavi": "SLACK", "sigla": "S",
+              "colore": "#4A154B", "descr": "Messaggi, canali e persone del tuo Slack"},
+    "github": {"nome": "GitHub", "tipo": "mcp", "url": "https://api.githubcopilot.com/mcp/", "chiavi": "GITHUB", "sigla": "G",
+               "colore": "#181717", "descr": "Repository, issue e pull request"},
+    "asana": {"nome": "Asana", "tipo": "mcp", "url": "https://mcp.asana.com/v2/mcp", "chiavi": "ASANA", "sigla": "A",
+              "colore": "#F06A6A", "descr": "Progetti e attività del team"},
+    "box": {"nome": "Box", "tipo": "mcp", "url": "https://mcp.box.com", "chiavi": "BOX", "sigla": "B", "colore": "#0061D5",
+            "descr": "File e cartelle di Box"},
+    "hubspot": {"nome": "HubSpot", "tipo": "mcp", "url": "https://mcp.hubspot.com/", "chiavi": "HUBSPOT", "sigla": "H",
+                "colore": "#FF7A59", "descr": "Contatti, aziende e trattative"},
+    # MCP che si collegano da soli.
+    "evernote": {"nome": "Evernote", "tipo": "mcp", "url": "https://mcp.evernote.com/mcp", "sigla": "E", "colore": "#00A82D",
+                 "descr": "Note e taccuini"},
+    "gamma": {"nome": "Gamma", "tipo": "mcp", "url": "https://mcp.gamma.app/mcp", "sigla": "G", "colore": "#3B5BDB",
+              "descr": "Presentazioni, documenti e pagine web in un attimo"},
+    "granola": {"nome": "Granola", "tipo": "mcp", "url": "https://mcp.granola.ai/mcp", "sigla": "G", "colore": "#5B8C2A",
+                "descr": "Gli appunti delle tue riunioni"},
+    "fireflies": {"nome": "Fireflies", "tipo": "mcp", "url": "https://api.fireflies.ai/mcp", "sigla": "F", "colore": "#E3156D",
+                  "descr": "Trascrizioni e riassunti delle riunioni"},
+    "cal_com": {"nome": "Cal.com", "tipo": "mcp", "url": "https://mcp.cal.com/mcp", "sigla": "Ca", "colore": "#292929",
+                "descr": "Appuntamenti e prenotazioni"},
+    "coda": {"nome": "Coda", "tipo": "mcp", "url": "https://coda.io/apis/mcp", "sigla": "C", "colore": "#F46A54",
+             "descr": "Documenti e tabelle di Coda"},
+    "wordpress": {"nome": "WordPress.com", "tipo": "mcp", "url": "https://public-api.wordpress.com/wpcom/v2/mcp/v1",
+                  "sigla": "W", "colore": "#21759B", "descr": "Il tuo sito o blog su WordPress.com"},
+    "lucid": {"nome": "Lucid", "tipo": "mcp", "url": "https://mcp.lucid.app/mcp", "sigla": "L", "colore": "#282C33",
+              "descr": "Diagrammi di Lucidchart e lavagne di Lucidspark"},
+    "mermaid": {"nome": "Mermaid Chart", "tipo": "mcp", "url": "https://mcp.mermaidchart.com/mcp", "sigla": "M",
+                "colore": "#FF3670", "descr": "Diagrammi e schemi scritti come testo"},
+    "intercom": {"nome": "Intercom", "tipo": "mcp", "url": "https://mcp.intercom.com/mcp", "sigla": "I", "colore": "#1F8DED",
+                 "descr": "Conversazioni con i clienti e assistenza"},
+    "attio": {"nome": "Attio", "tipo": "mcp", "url": "https://mcp.attio.com/mcp", "sigla": "A", "colore": "#111111",
+              "descr": "Il CRM: contatti, aziende e trattative"},
+    "close": {"nome": "Close", "tipo": "mcp", "url": "https://mcp.close.com/mcp", "sigla": "C", "colore": "#2A5CAA",
+              "descr": "Il CRM per vendere: contatti e trattative"},
+    "klaviyo": {"nome": "Klaviyo", "tipo": "mcp", "url": "https://mcp.klaviyo.com/mcp", "sigla": "K", "colore": "#232426",
+                "descr": "Email e SMS di marketing"},
+    "posthog": {"nome": "PostHog", "tipo": "mcp", "url": "https://mcp.posthog.com/mcp", "sigla": "P", "colore": "#F54E00",
+                "descr": "Statistiche e analisi del prodotto"},
+    "amplitude": {"nome": "Amplitude", "tipo": "mcp", "url": "https://mcp.amplitude.com/mcp", "sigla": "A",
+                  "colore": "#1E61F0", "descr": "Analisi del prodotto e di chi lo usa"},
+    "mixpanel": {"nome": "Mixpanel", "tipo": "mcp", "url": "https://mcp.mixpanel.com/mcp", "sigla": "M", "colore": "#7856FF",
+                 "descr": "Analisi del prodotto e di chi lo usa"},
+    "neon": {"nome": "Neon", "tipo": "mcp", "url": "https://mcp.neon.tech/mcp", "sigla": "N", "colore": "#00E599",
+             "descr": "Database Postgres"},
+    "postman": {"nome": "Postman", "tipo": "mcp", "url": "https://mcp.postman.com/mcp", "sigla": "P", "colore": "#FF6C37",
+                "descr": "API, collezioni e prove"},
+    "sanity": {"nome": "Sanity", "tipo": "mcp", "url": "https://mcp.sanity.io", "sigla": "S", "colore": "#F03E2F",
+               "descr": "I contenuti del tuo sito"},
+    "apify": {"nome": "Apify", "tipo": "mcp", "url": "https://mcp.apify.com", "sigla": "Ap", "colore": "#246DFF",
+              "descr": "Raccoglie dati dai siti con migliaia di strumenti pronti"},
+    "context7": {"nome": "Context7", "tipo": "mcp", "url": "https://mcp.context7.com/mcp", "sigla": "C7", "colore": "#059669",
+                 "descr": "Documentazione aggiornata di librerie e framework"},
+    # Pubblici: nessun account, si collegano subito.
+    "kiwi": {"nome": "Kiwi.com", "tipo": "mcp", "url": "https://mcp.kiwi.com", "sigla": "K", "colore": "#00A991",
+             "descr": "Cerca voli: prezzi, orari e scali", "pubblico": True},
+    "trivago": {"nome": "trivago", "tipo": "mcp", "url": "https://mcp.trivago.com/mcp", "sigla": "t", "colore": "#E32851",
+                "descr": "Cerca hotel e confronta i prezzi", "pubblico": True},
+    "excalidraw": {"nome": "Excalidraw", "tipo": "mcp", "url": "https://mcp.excalidraw.com/mcp", "sigla": "Ex",
+                   "colore": "#6965DB", "descr": "Schemi e disegni a mano libera", "pubblico": True},
+    "deepwiki": {"nome": "DeepWiki", "tipo": "mcp", "url": "https://mcp.deepwiki.com/mcp", "sigla": "DW", "colore": "#111111",
+                 "descr": "Spiega i progetti open source di GitHub", "pubblico": True},
+    "mslearn": {"nome": "Microsoft Learn", "tipo": "mcp", "url": "https://learn.microsoft.com/api/mcp", "sigla": "ML",
+                "colore": "#0078D4", "descr": "La documentazione ufficiale di Microsoft", "pubblico": True},
+    # Il contrario di un'app collegata: dagli Echo si parla con Jack (alexa.py).
+    "alexa": {"nome": "Alexa", "tipo": "alexa", "sigla": "A", "colore": "#00CAFF",
+              "descr": "Parla con Jack dai tuoi Echo: «Alexa, apri Jack»",
+              "sa": ["Ti risponde a voce, come in chat", "Legge le tue app collegate: mail, impegni, cose da fare",
+                     "Le conversazioni restano nella chat «Alexa» di Jack"]},
 }
-# Gruppi dell'elenco nelle Impostazioni, nell'ordine in cui si vedono.
+# Gruppi dell'elenco nelle Impostazioni, nell'ordine in cui si vedono: titolo, nome corto della linguetta, app.
 CATEGORIE = [
-    ("Posta, calendario e file", ["gmail", "google_calendar", "google_drive", "outlook", "onedrive", "dropbox"]),
-    ("Musica", ["spotify"]),
-    ("Note e attività", ["notion", "todoist", "clickup", "monday", "airtable", "miro", "atlassian", "linear"]),
-    ("Grafica e moduli", ["canva", "figma", "jotform", "calendly"]),
-    ("Tante altre app", ["zapier"]),
-    ("Siti e sviluppo", ["wix", "webflow", "netlify", "vercel", "supabase", "sentry", "cloudflare", "huggingface"]),
+    ("Posta, calendario e contatti", "Posta", ["gmail", "outlook", "google_calendar", "google_contacts", "calendly", "cal_com"]),
+    ("File e note", "File", ["google_drive", "onedrive", "dropbox", "box", "notion", "evernote", "onenote", "coda"]),
+    ("Cose da fare e progetti", "Da fare", ["google_tasks", "microsoft_todo", "todoist", "asana", "clickup", "monday",
+                                            "airtable", "atlassian", "linear"]),
+    ("Musica, video e casa", "Musica", ["spotify", "youtube", "alexa"]),
+    ("Viaggi", "Viaggi", ["kiwi", "trivago"]),
+    ("Presentazioni, grafica e schemi", "Grafica", ["canva", "gamma", "figma", "miro", "lucid", "excalidraw", "mermaid",
+                                                    "jotform"]),
+    ("Squadra e riunioni", "Squadra", ["slack", "granola", "fireflies"]),
+    ("Clienti e vendite", "Clienti", ["hubspot", "attio", "close", "intercom", "klaviyo"]),
+    ("Automazioni", "Automazioni", ["zapier", "apify"]),
+    ("Siti", "Siti", ["wordpress", "wix", "webflow", "sanity"]),
+    ("Sviluppo e dati", "Sviluppo", ["github", "vercel", "netlify", "supabase", "neon", "sentry", "cloudflare", "postman",
+                                     "posthog", "amplitude", "mixpanel", "huggingface", "context7", "deepwiki", "mslearn"]),
 ]
 PERSONALIZZATO = "mcp"  # un server MCP scritto a mano
+
+
+# Le icone vere delle app (static/connettori/<id>.svg o .png). «Piene» = gia' a forma di icona d'app, col loro sfondo.
+_CARTELLA_ICONE = Path(__file__).resolve().parent.parent / "static" / "connettori"
+ICONE_PIENE = {"attio", "cal_com", "context7", "deepwiki", "kiwi", "granola", "zapier", "trivago", "jotform"}
+
+
+def _carica_icone() -> dict[str, str]:
+    icone = {}
+    if _CARTELLA_ICONE.is_dir():
+        for f in sorted(_CARTELLA_ICONE.iterdir()):
+            if f.suffix in (".svg", ".png"):
+                impronta = hashlib.sha1(f.read_bytes()).hexdigest()[:10]
+                icone[f.stem] = f"/static/connettori/{f.name}?v={impronta}"
+    return icone
+
+
+ICONE = _carica_icone()
+
+
+def icona(servizio: str) -> str:
+    return ICONE.get(servizio, "")
+
+
+def chiavi_servizio(servizio: str) -> tuple[str, str]:
+    """La chiave di Jack per un MCP che non accetta registrazioni automatiche (Slack, GitHub...)."""
+    nome = CATALOGO.get(servizio, {}).get("chiavi")
+    if not nome:
+        return "", ""
+    return getattr(config, f"{nome}_CLIENT_ID", ""), getattr(config, f"{nome}_CLIENT_SECRET", "")
 
 
 class ErroreConnettore(Exception):
@@ -153,6 +290,10 @@ def attivo(servizio: str) -> bool:
         return bool(config.SPOTIFY_CLIENT_ID and config.SPOTIFY_CLIENT_SECRET)
     if tipo == "microsoft":
         return bool(config.MICROSOFT_CLIENT_ID and config.MICROSOFT_CLIENT_SECRET)
+    if tipo == "alexa":
+        return bool(config.ALEXA_SKILL_ID and config.ALEXA_CLIENT_SECRET)
+    if voce.get("chiavi"):
+        return all(chiavi_servizio(servizio))
     return tipo == "mcp"
 
 
@@ -255,6 +396,7 @@ def vista(voce: dict) -> dict:
         "account": voce.get("account", ""), "nome": voce.get("nome", ""), "dal": voce.get("dal", ""),
         "rotto": bool(voce.get("rotto")), "sigla": info.get("sigla") or _nome_servizio(voce)[:1].upper(),
         "colore": info.get("colore") or "#6b7280", "url": voce.get("url", "") if voce["servizio"] == PERSONALIZZATO else "",
+        "icona": icona(voce["servizio"]), "piena": voce["servizio"] in ICONE_PIENE,
     }
 
 
@@ -267,14 +409,19 @@ def collegati(username: str) -> list[dict]:
     return list(_salvati(username)) if username else []
 
 
+def _scheda(s: str) -> dict:
+    info = CATALOGO[s]
+    tipo = info["tipo"]
+    return {"id": s, "nome": info["nome"], "descr": info["descr"].replace("'", "’"), "sigla": info["sigla"],
+            "colore": info["colore"], "attivo": attivo(s), "mcp": tipo == "mcp", "tipo": tipo,
+            "pubblico": bool(info.get("pubblico")), "icona": icona(s), "piena": s in ICONE_PIENE,
+            "sa": [x.replace("'", "’") for x in info.get("sa", [])],
+            "fornitore": {"google": "Google", "microsoft": "Microsoft", "spotify": "Spotify"}.get(tipo, info["nome"])}
+
+
 def catalogo() -> list[dict]:
-    gruppi = []
-    for titolo, ids in CATEGORIE:
-        gruppi.append({"titolo": titolo.replace("'", "’"), "servizi": [
-            {"id": s, "nome": CATALOGO[s]["nome"], "descr": CATALOGO[s]["descr"].replace("'", "’"),
-             "sigla": CATALOGO[s]["sigla"], "colore": CATALOGO[s]["colore"], "attivo": attivo(s),
-             "mcp": CATALOGO[s]["tipo"] == "mcp"} for s in ids]})
-    return gruppi
+    return [{"titolo": titolo.replace("'", "’"), "breve": breve, "servizi": [_scheda(s) for s in ids]}
+            for titolo, breve, ids in CATEGORIE]
 
 
 def rinomina(username: str, cid: str, nome: str) -> bool:
@@ -367,6 +514,8 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
     collegamento da rifare (es. scaduto): i gettoni nuovi vanno su quello invece di aggiungerne uno.
     Un server MCP pubblico (senza accesso) si collega subito: ritorna "" e il collegamento c'e' gia'."""
     _pulisci()
+    if CATALOGO.get(servizio, {}).get("tipo") == "alexa":
+        raise ErroreConnettore("Alexa si collega dall'app Alexa: cerca la skill «Jack» e premi «Abilita».")
     if len(_FLUSSI) > 5000:
         raise ErroreConnettore("Troppi collegamenti in corso: riprova tra qualche minuto.")
     if not attivo(servizio):
@@ -398,8 +547,13 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
     else:
         indirizzo = voce.get("url") or await asyncio.to_thread(controlla_url, url_mcp)
         try:
-            meta = await mcp_client.scopri(indirizzo, controlla=None if voce.get("url") else controlla_url)
-            cliente = await mcp_client.registra(meta, ritorno)
+            meta = await mcp_client.scopri(indirizzo, controlla=None if voce.get("url") else controlla_url,
+                                           registrazione=not voce.get("chiavi"))
+            if voce.get("chiavi"):  # niente registrazione automatica: la chiave di Jack per questo servizio
+                cid, segreto_cliente = chiavi_servizio(servizio)
+                cliente = {"client_id": cid, "client_secret": segreto_cliente, "auth_method": "client_secret_post"}
+            else:
+                cliente = await mcp_client.registra(meta, ritorno)
         except mcp_client.SenzaAccesso:
             await _collega_pubblico(username, servizio, indirizzo)
             return ""
@@ -527,6 +681,8 @@ async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
         m = flusso["mcp"]
         segreto["mcp"] = {k: m.get(k) for k in ("url", "token_endpoint", "client_id", "client_secret",
                                                  "auth_method", "resource") if m.get(k)}
+        if CATALOGO.get(flusso["servizio"], {}).get("chiavi"):
+            segreto["mcp"].pop("client_secret", None)  # la chiave di Jack resta solo nella configurazione
         nuova["url"] = m["url"] if flusso["servizio"] == PERSONALIZZATO else ""
         try:  # nome del servizio e strumenti che offre, per dirlo a Jack senza chiederli ogni volta
             info = await mcp_client.presentati(m["url"], gettoni["access"], nuova["id"])
@@ -645,6 +801,9 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
                         scope=" ".join(CATALOGO[voce["servizio"]]["scope"]))
         else:
             m = segreto.get("mcp") or {}
+            if CATALOGO.get(voce["servizio"], {}).get("chiavi"):
+                cid, segreto_cliente = chiavi_servizio(voce["servizio"])
+                m = {**m, "client_id": cid, "client_secret": segreto_cliente, "auth_method": "client_secret_post"}
             url = m.get("token_endpoint", "")
             dati.update(client_id=m.get("client_id", ""), resource=m.get("resource", ""))
             auth = mcp_client.autenticazione_cliente(m, dati)
@@ -715,6 +874,8 @@ def per_jack(username: str) -> str:
             riga += f" - connettore «{v['id']}»" + (f", strumenti: {nomi}" if nomi else "")
         righe.append(riga)
     return ("\n\nAPP COLLEGATE DALL'UTENTE (Impostazioni > Connettori): puoi usarle con gli strumenti posta_*, file_*, "
-            "calendario_*, musica, connettore_*. Con piu' account dello stesso tipo, se l'utente non dice quale e "
-            "conta (mandare, creare), chiediglielo; per cercare e leggere guarda in tutti. Non inventare mai "
-            "contenuti di mail, file o eventi: leggili con gli strumenti.\n" + "\n".join(righe))
+            "calendario_*, attivita_*, contatti_cerca, youtube, note_*, musica, connettore_*. Con piu' account dello "
+            "stesso tipo, se l'utente non dice quale e conta (mandare, creare), chiediglielo; per cercare e leggere "
+            "guarda in tutti. Se deve scrivere a qualcuno di cui non sai l'indirizzo, cercalo prima nei contatti. "
+            "Per voli e hotel usa i connettori di viaggio se ci sono. Non inventare mai contenuti di mail, file, "
+            "eventi o cose da fare: leggili con gli strumenti.\n" + "\n".join(righe))

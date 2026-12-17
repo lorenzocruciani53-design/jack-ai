@@ -46,6 +46,22 @@ SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
 SPOTIFY_CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
 MICROSOFT_CLIENT_ID = os.environ.get("MICROSOFT_CLIENT_ID", "")
 MICROSOFT_CLIENT_SECRET = os.environ.get("MICROSOFT_CLIENT_SECRET", "")
+# Connettori che non accettano registrazioni automatiche: la chiave di Jack per ognuno (docs/connettori.md).
+SLACK_CLIENT_ID = os.environ.get("SLACK_CLIENT_ID", "")
+SLACK_CLIENT_SECRET = os.environ.get("SLACK_CLIENT_SECRET", "")
+GITHUB_CLIENT_ID = os.environ.get("GITHUB_CLIENT_ID", "")
+GITHUB_CLIENT_SECRET = os.environ.get("GITHUB_CLIENT_SECRET", "")
+ASANA_CLIENT_ID = os.environ.get("ASANA_CLIENT_ID", "")
+ASANA_CLIENT_SECRET = os.environ.get("ASANA_CLIENT_SECRET", "")
+BOX_CLIENT_ID = os.environ.get("BOX_CLIENT_ID", "")
+BOX_CLIENT_SECRET = os.environ.get("BOX_CLIENT_SECRET", "")
+HUBSPOT_CLIENT_ID = os.environ.get("HUBSPOT_CLIENT_ID", "")
+HUBSPOT_CLIENT_SECRET = os.environ.get("HUBSPOT_CLIENT_SECRET", "")
+# Skill di Alexa (docs/alexa.md): l'id della skill (controlla che le richieste vengano da lei) e la coppia
+# client id / segreto che si scrive nel collegamento account della skill. Il client id ha un valore fisso.
+ALEXA_SKILL_ID = os.environ.get("ALEXA_SKILL_ID", "")
+ALEXA_CLIENT_ID = os.environ.get("ALEXA_CLIENT_ID", "jack-alexa")
+ALEXA_CLIENT_SECRET = os.environ.get("ALEXA_CLIENT_SECRET", "")
 # Accesso con Apple (developer.apple.com, serve l'Apple Developer Program): Services ID,
 # Team ID, Key ID e il testo della chiave .p8 (gli a capo si possono scrivere come \n).
 APPLE_CLIENT_ID = os.environ.get("APPLE_CLIENT_ID", "")

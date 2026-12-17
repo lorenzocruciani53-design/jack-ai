@@ -11,26 +11,37 @@ Le autorizzazioni (mai le password) stanno **cifrate** nell'account, con una chi
 ## Quelli che funzionano subito (MCP)
 
 Notion, Todoist, Dropbox, Canva, Airtable, ClickUp, monday.com, Miro, Calendly, Zapier, Jira e Confluence,
-Linear, Figma, Jotform, Wix, Webflow, Hugging Face, Netlify, Vercel, Supabase, Sentry, Cloudflare, più
-qualsiasi indirizzo MCP scritto a mano («Connettore personalizzato»).
+Linear, Figma, Jotform, Wix, Webflow, Hugging Face, Netlify, Vercel, Supabase, Sentry, Cloudflare, Evernote,
+Gamma, Granola, Fireflies, Cal.com, Coda, WordPress.com, Lucid, Mermaid Chart, Intercom, Attio, Close,
+Klaviyo, PostHog, Amplitude, Mixpanel, Neon, Postman, Sanity, Apify, Context7, più qualsiasi indirizzo MCP
+scritto a mano («Connettore personalizzato»).
 
 Non serve configurare niente: Jack si registra da solo presso il servizio (registrazione dinamica OAuth)
 e la persona dà il permesso sulla pagina del servizio. Gli strumenti sono quelli che offre il servizio.
+
+**Pubblici, senza account**: Kiwi.com (voli), trivago (hotel), Excalidraw (disegni), DeepWiki (progetti
+di GitHub), Microsoft Learn (documentazione). Si collegano con un tocco e non chiedono nessun permesso.
+
+Le icone delle app stanno in `static/connettori/<id>.svg` (o `.png`): loghi ufficiali dei servizi,
+puliti (niente script, niente collegamenti esterni). Un'app nuova nel catalogo vuole la sua icona lì,
+con lo stesso nome dell'id.
 
 ## Quelli che servono chiavi (da fare una volta su Render)
 
 Indirizzo di ritorno da registrare ovunque: **`https://jack-ai-koka.onrender.com/connettori/ritorno`**
 (se cambi dominio, cambia anche questo). Senza chiavi questi connettori restano nell'elenco come «Presto».
 
-### Gmail, Google Drive, Google Calendar → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+### Gmail, Drive, Calendar, Attività, Contatti, YouTube → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 
 Le stesse chiavi accendono anche «Entra con Google».
 
 1. [console.cloud.google.com](https://console.cloud.google.com) › crea un progetto (es. «Jack»).
-2. «API e servizi» › «Libreria»: abilita **Gmail API**, **Google Drive API**, **Google Calendar API**.
+2. «API e servizi» › «Libreria»: abilita **Gmail API**, **Google Drive API**, **Google Calendar API**,
+   **Google Tasks API**, **People API** e **YouTube Data API v3**.
 3. «Schermata consenso OAuth»: tipo **Esterno**, nome «Jack», email di assistenza, link a
    `https://jack-ai-koka.onrender.com/privacy` e `/termini`. Negli ambiti aggiungi:
-   `gmail.readonly`, `gmail.compose`, `drive.readonly`, `drive.file`, `calendar.events`, `openid`, `email`.
+   `gmail.readonly`, `gmail.compose`, `drive.readonly`, `drive.file`, `calendar.events`, `tasks`,
+   `contacts.readonly`, `contacts.other.readonly`, `youtube.readonly`, `openid`, `email`.
 4. «Credenziali» › «Crea credenziali» › **ID client OAuth** › «Applicazione web». URI di reindirizzamento:
    `https://jack-ai-koka.onrender.com/connettori/ritorno` e `https://jack-ai-koka.onrender.com/auth/google/callback`.
 5. Copia ID e segreto su Render (Environment) come `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
@@ -49,22 +60,45 @@ Le stesse chiavi accendono anche «Entra con Google».
 4. In modalità sviluppo funziona solo per gli account aggiunti in «User Management»; per aprirla a tutti
    va chiesta l'estensione a Spotify. Far partire la musica da Jack richiede **Spotify Premium**.
 
-### Outlook e OneDrive → `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`
+### Outlook, OneDrive, To Do, OneNote → `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`
 
 1. [portal.azure.com](https://portal.azure.com) › «Registrazioni app» › «Nuova registrazione».
 2. Tipi di account: **account in qualsiasi directory dell'organizzazione e account Microsoft personali**.
 3. URI di reindirizzamento, piattaforma **Web**: `https://jack-ai-koka.onrender.com/connettori/ritorno`.
 4. «Certificati e segreti» › nuovo segreto client (scade: segnati la data e rinnovalo prima).
 5. «Autorizzazioni API» › Microsoft Graph › delegate: `offline_access`, `openid`, `email`, `profile`,
-   `User.Read`, `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `Files.ReadWrite`.
+   `User.Read`, `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `Contacts.Read`, `Files.ReadWrite`,
+   `Tasks.ReadWrite`, `Notes.ReadWrite`.
 6. Su Render: «ID applicazione (client)» → `MICROSOFT_CLIENT_ID`, il valore del segreto → `MICROSOFT_CLIENT_SECRET`.
+
+### Slack, GitHub, Asana, Box, HubSpot → `<NOME>_CLIENT_ID`, `<NOME>_CLIENT_SECRET`
+
+Sono MCP ufficiali che non accettano la registrazione automatica: vogliono un'app registrata da Jack una
+volta. In tutti e cinque l'indirizzo di ritorno è `https://jack-ai-koka.onrender.com/connettori/ritorno`;
+i permessi li chiede Jack stesso al momento del collegamento (quelli che dichiara il servizio).
+
+- **Slack** (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`): [api.slack.com/apps](https://api.slack.com/apps) ›
+  «Create New App» › «From scratch» › «OAuth & Permissions»: aggiungi il Redirect URL; «Basic Information»:
+  Client ID e Client Secret. Segui la guida di Slack per i client MCP se chiede di attivare altro.
+- **GitHub** (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`): [github.com/settings/developers](https://github.com/settings/developers)
+  › «OAuth Apps» › «New OAuth App»: Homepage `https://jack-ai-koka.onrender.com`, Authorization callback URL
+  quello sopra; poi «Generate a new client secret».
+- **Asana** (`ASANA_CLIENT_ID`, `ASANA_CLIENT_SECRET`): [app.asana.com/0/my-apps](https://app.asana.com/0/my-apps)
+  › «Create new app» › «OAuth»: aggiungi il Redirect URL e copia Client ID e Client secret.
+- **Box** (`BOX_CLIENT_ID`, `BOX_CLIENT_SECRET`): [developer.box.com](https://developer.box.com) › «My Apps» ›
+  «Create Platform App» › autenticazione dell'utente (OAuth 2.0) › «Configuration»: Redirect URI, Client ID,
+  Client Secret.
+- **HubSpot** (`HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`): [developers.hubspot.com](https://developers.hubspot.com)
+  › crea un'app per il server MCP di HubSpot con il Redirect URL sopra e copia Client ID e Client secret.
+
+Finché le due chiavi di un servizio non ci sono, quel servizio resta «Presto». La chiave di Jack non
+finisce mai nei dati delle persone: si rilegge dalla configurazione a ogni rinnovo dell'accesso.
 
 ## Alexa
 
-Amazon non permette a nessuna app esterna di comandare i dispositivi Echo (niente API pubbliche per
-dare ordini ad Alexa o farla parlare). Le strade possibili sono il contrario («Alexa, chiedi a Jack…»,
-con una skill da pubblicare sullo sviluppatore Amazon) oppure passare da Home Assistant o Zapier
-collegati come connettori.
+Il contrario di un'app collegata: dagli Echo si parla con Jack («Alexa, apri Jack»). Si attiva con
+`ALEXA_SKILL_ID` e `ALEXA_CLIENT_SECRET` dopo aver creato la skill: tutti i passi sono in
+[docs/alexa.md](alexa.md). Amazon non permette invece a un'app esterna di comandare gli Echo.
 
 ## App Android
 

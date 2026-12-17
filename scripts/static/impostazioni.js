@@ -1182,28 +1182,52 @@
     const n = parseInt(String(colore).slice(1), 16);
     return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 160;
   };
-  const bollino = (sigla, colore) => h("span", { class: "conn-bollino" + (chiaro(colore) ? " chiaro" : ""), style: `background:${colore}`, "aria-hidden": "true" }, sigla);
+  // L'icona vera dell'app (static/connettori/). Il bollino con la sigla resta per i connettori scritti a mano.
+  const iconaApp = (s, grande = false) => {
+    const classe = "conn-icona" + (grande ? " grande" : "") + (s.piena ? " piena" : "");
+    if (!s.icona) {
+      return h("span", { class: classe + " sigla" + (chiaro(s.colore) ? " chiaro" : ""), style: `background:${s.colore}`, "aria-hidden": "true" }, s.sigla);
+    }
+    const lato = grande ? 56 : 36;
+    return h("span", { class: classe, "aria-hidden": "true" },
+      h("img", { src: s.icona, alt: "", width: lato, height: lato, loading: "lazy", decoding: "async", draggable: "false" }));
+  };
 
-  async function collegaConnettore(servizio, extra = {}) {
+  // «Collega»: la pagina del servizio (nell'app Android si apre in Chrome). Il bottone dice cosa sta succedendo.
+  async function collegaConnettore(servizio, extra = {}, bottone = null) {
+    const testo = bottone?.textContent;
+    const ripristina = () => { if (bottone) { bottone.classList.remove("in-corso"); bottone.textContent = testo; } };
+    if (bottone) { bottone.classList.add("in-corso"); bottone.textContent = "Un attimo…"; }
     const r = await chiama("/api/connettori/inizia", { json: { servizio, ...extra } });
-    if (!r.ok) { avviso(r.errore, 6000); return false; }
-    if (r.dati.fatto) { avviso("Collegato."); return true; }
-    window.location.href = r.dati.vai; // la pagina del servizio (nell'app Android si apre in Chrome)
+    if (!r.ok) { ripristina(); avviso(r.errore, 6000); return false; }
+    if (r.dati.fatto) { ripristina(); return true; }
+    if (bottone) bottone.textContent = "Apro la pagina…";
+    window.addEventListener("pageshow", ripristina, { once: true }); // tornando indietro il bottone torna normale
+    window.location.href = r.dati.vai;
     return false;
   }
 
   function sezioneConnettori(el, viva) {
     let filtro = "";
+    let linguetta = "";   // "" = tutte le categorie
+    let evidenzia = null; // il collegamento appena fatto: si illumina per un attimo
     const disegna = async (dati) => {
       if (!viva()) return;
       if (dati.esito) {
         const e = dati.esito;
         avviso(e.esito === "fatto" ? `${e.nome || "App"} collegato${e.account ? ": " + e.account : ""}.` : (e.messaggio || "Collegamento non riuscito."), 6000);
+        if (e.esito === "fatto") evidenzia = { servizio: e.servizio, account: e.account || "" };
       }
       const ricarica = async () => { const x = await chiama("/api/connettori"); if (x.ok && viva()) { el.replaceChildren(); disegna(x.dati); } };
+      const catalogo = dati.catalogo || [];
       const collegati = dati.collegati || [];
+      const alexa = dati.alexa || {};
       const perServizio = {};
       for (const c of collegati) (perServizio[c.servizio] ||= []).push(c);
+      const schede = {};
+      for (const g of catalogo) for (const s of g.servizi) schede[s.id] = s;
+      const quanteApp = Object.keys(schede).length;
+      const collegata = (s) => (s.tipo === "alexa" ? !!alexa.collegata : !!perServizio[s.id]?.length);
 
       const intro = h("p", { class: "imp-nota conn-intro" },
         "Collega le tue app: Jack le usa quando glielo chiedi, anche con più account. Prima di mandare una mail o cambiare qualcosa ti chiede sempre.");
@@ -1217,6 +1241,7 @@
           const x = await chiama("/api/connettori/codice", { json: { codice: campo.input.value } });
           if (!x.ok) return avviso(x.errore);
           avviso(`${x.dati.nome} collegato${x.dati.account ? ": " + x.dati.account : ""}.`);
+          evidenzia = { servizio: x.dati.servizio, account: x.dati.account || "" };
           ricarica();
         }, "primario");
         campo.input.addEventListener("keydown", (e) => { if (e.key === "Enter") conferma.click(); });
@@ -1224,7 +1249,7 @@
           "Scrivi il codice che vedi nella pagina dove hai dato il permesso.");
       }
 
-      // Le app già collegate: tocca per darle un nome («Lavoro»), ricollegarle o scollegarle.
+      // Un account già collegato: nome («Lavoro»), ricollega, scollega.
       const apriCollegato = (c) => {
         const nome = ui.campo({ etichetta: "Nome, per distinguerlo dagli altri", valore: c.nome, segnaposto: "Es. Lavoro, Personale", max: 30 });
         const chiudi = foglio(c.nome_servizio + (c.account ? " · " + c.account : ""),
@@ -1235,7 +1260,7 @@
               if (!x.ok) return avviso(x.errore);
               chiudi(); avviso(`${c.nome_servizio} scollegato.`); ricarica();
             }, "pericolo"),
-            ui.bottone("Ricollega", () => collegaConnettore(c.servizio, { rifai: c.id, url: c.url || "" })),
+            ui.bottone("Ricollega", (b) => collegaConnettore(c.servizio, { rifai: c.id, url: c.url || "" }, b)),
             ui.bottone("Salva", async () => {
               const x = await chiama("/api/connettori/" + encodeURIComponent(c.id), { method: "PATCH", json: { nome: nome.input.value } });
               if (!x.ok) return avviso(x.errore);
@@ -1243,58 +1268,167 @@
             }, "primario")));
         return chiudi;
       };
-      const rigaCollegato = (c) => h("button", { type: "button", class: "imp-riga imp-tocca conn-riga", onclick: () => apriCollegato(c) },
-        bollino(c.sigla, c.colore),
+      const rigaCollegato = (c, azione) => h("button", {
+        type: "button", class: "imp-riga imp-tocca conn-riga", dataset: { servizio: c.servizio, account: c.account || "" },
+        onclick: azione || (() => apriCollegato(c)),
+      },
+        iconaApp(c),
         ui.testo(c.nome_servizio + (c.nome ? ` · ${c.nome}` : ""), c.account || "Collegato"),
         c.rotto ? h("span", { class: "conn-stato rotto" }, "Da ricollegare") : null,
         h("span", { class: "imp-chevron", html: IC.freccia }));
-      const gruppoCollegati = collegati.length ? ui.gruppo("Collegate", collegati.map(rigaCollegato)) : null;
 
-      // Il catalogo, per gruppi, con la ricerca.
-      const rigaServizio = (s) => {
-        const gia = perServizio[s.id]?.length;
-        const azione = !s.attivo
-          ? h("span", { class: "conn-stato" }, "Presto")
-          : ui.bottone(gia ? "Altro account" : "Collega", () => collegaConnettore(s.id));
-        return h("div", { class: "imp-riga conn-riga" + (s.attivo ? "" : " spento"), dataset: { cerca: (s.nome + " " + s.descr).toLowerCase() } },
-          bollino(s.sigla, s.colore), ui.testo(s.nome, s.descr), azione);
+      // Alexa: non si collega da qui ma dall'app Alexa. Qui lo stato e i passi.
+      const parteAlexa = (chiudi) => {
+        if (!alexa.attiva) {
+          return h("p", { class: "conn-presto" }, "Presto: la skill di Jack per Alexa è in arrivo. Quando è pronta la trovi nell'app Alexa.");
+        }
+        if (alexa.collegata) {
+          const dal = alexa.dal ? " dal " + new Date(alexa.dal).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" }) : "";
+          return h("div", { class: "conn-alexa" },
+            h("p", { class: "conn-presto ok" }, `Collegata${dal}. Di' «Alexa, apri Jack» e parla.`),
+            h("div", { class: "imp-azioni" }, ui.bottone("Scollega Alexa", async () => {
+              const x = await chiama("/api/alexa", { method: "DELETE" });
+              if (!x.ok) return avviso(x.errore);
+              chiudi(); avviso("Alexa scollegata."); ricarica();
+            }, "pericolo")));
+        }
+        return h("div", { class: "conn-alexa" },
+          h("h4", { class: "imp-gruppo-titolo" }, "Come si collega"),
+          h("ol", { class: "conn-passi" }, [
+            "Apri l'app Amazon Alexa sul telefono",
+            "Vai in Più › Skill e giochi e cerca «Jack»",
+            "Premi «Abilita» ed entra con il tuo account di Jack",
+            "Di' «Alexa, apri Jack»",
+          ].map((p) => h("li", {}, p))));
       };
-      const gruppi = (dati.catalogo || []).map((g) => {
-        const sezione = ui.gruppo(g.titolo, g.servizi.map(rigaServizio));
-        sezione.classList.add("conn-gruppo");
-        return sezione;
-      });
+
+      // La scheda di un'app: cosa sa fare Jack, gli account collegati, Collega.
+      const apriScheda = (s) => {
+        const gia = perServizio[s.id] || [];
+        const puo = s.sa?.length ? s.sa
+          : s.pubblico ? ["Non serve un account: si collega subito", `Usa ${s.nome} quando glielo chiedi`]
+            : [`Usa gli strumenti che ${s.nome} mette a disposizione`, "Prima di creare o cambiare qualcosa ti chiede"];
+        let chiudi = () => {};
+        const stato = s.tipo === "alexa" ? null
+          : !s.attivo ? h("span", { class: "conn-pill" }, "Presto")
+            : gia.length ? h("span", { class: "conn-pill ok" }, gia.length > 1 ? `${gia.length} account` : "Collegata") : null;
+        const testa = h("div", { class: "conn-scheda-testa" }, iconaApp(s, true),
+          h("div", { class: "conn-scheda-testo" }, h("p", {}, s.descr), stato));
+        const cosa = h("div", {},
+          h("h4", { class: "imp-gruppo-titolo" }, "Cosa può fare Jack"),
+          h("ul", { class: "conn-sa" }, puo.map((x) => h("li", {}, h("span", { class: "conn-sa-segno", html: IC.spunta }), x))));
+        const account = gia.length
+          ? h("div", {}, h("h4", { class: "imp-gruppo-titolo" }, "Account collegati"),
+            h("div", { class: "imp-scheda" }, gia.map((c) => rigaCollegato(c, () => { chiudi(); apriCollegato(c); }))))
+          : null;
+        let azione = null;
+        let nota = null;
+        if (s.tipo === "alexa") azione = parteAlexa(() => chiudi());
+        else if (!s.attivo) azione = h("p", { class: "conn-presto" }, `Presto: il collegamento con ${s.nome} è quasi pronto e comparirà qui da solo.`);
+        else {
+          azione = h("div", { class: "imp-azioni conn-scheda-azioni" },
+            ui.bottone(gia.length ? "Collega un altro account" : `Collega ${s.nome}`, async (b) => {
+              if (await collegaConnettore(s.id, {}, b)) {
+                chiudi(); avviso(`${s.nome} collegato.`);
+                evidenzia = { servizio: s.id, account: "" };
+                ricarica();
+              }
+            }, "primario"));
+          nota = h("p", { class: "imp-nota" }, s.pubblico
+            ? "Non chiede nessun accesso: Jack lo usa per cercare quando glielo chiedi."
+            : `Si apre la pagina di ${s.fornitore}: lì scegli l'account e dai il permesso.`);
+        }
+        chiudi = foglio(s.nome, testa, cosa, account, azione, nota);
+      };
+
+      const righe = collegati.map((c) => rigaCollegato(c));
+      if (alexa.collegata && schede.alexa) {
+        righe.unshift(rigaCollegato({ ...schede.alexa, servizio: "alexa", nome_servizio: "Alexa", nome: "", account: "Parli con Jack dai tuoi Echo" },
+          () => apriScheda(schede.alexa)));
+      }
+      const gruppoCollegati = righe.length ? ui.gruppo("Collegate", righe) : null;
+
+      // Il catalogo: riquadri con le icone vere, divisi per categoria; linguette e ricerca in cima.
+      const riquadro = (s, g) => {
+        const si = collegata(s);
+        return h("button", {
+          type: "button", class: "conn-riquadro" + (s.attivo ? "" : " spento"),
+          dataset: { cerca: [s.nome, s.descr, g.breve, g.titolo, ...(s.sa || [])].join(" ").toLowerCase() },
+          "aria-label": `${s.nome}: ${s.descr}${si ? " (collegata)" : s.attivo ? "" : " (presto)"}`,
+          onclick: () => apriScheda(s),
+        },
+          h("span", { class: "conn-riquadro-testa" }, iconaApp(s),
+            si ? h("span", { class: "conn-segno", html: IC.spunta }) : !s.attivo ? h("span", { class: "conn-pill" }, "Presto") : null),
+          h("span", { class: "conn-riquadro-nome" }, s.nome),
+          h("span", { class: "conn-riquadro-descr" }, s.descr));
+      };
+      const sezioni = catalogo.map((g) => h("section", { class: "conn-categoria", dataset: { breve: g.breve } },
+        h("h4", { class: "imp-gruppo-titolo" }, g.titolo),
+        h("div", { class: "conn-griglia" }, g.servizi.map((s) => riquadro(s, g)))));
       const nessuno = h("p", { class: "imp-nota conn-nessuno", hidden: true }, "Nessuna app con questo nome: prova con un connettore personalizzato qui sotto.");
+      const cerca = h("input", { type: "search", class: "imp-input conn-cerca", placeholder: `Cerca fra ${quanteApp} app`, "aria-label": "Cerca un'app", value: filtro });
+      const linguette = h("div", { class: "conn-linguette", role: "group", "aria-label": "Categorie" },
+        [["", "Tutte"], ...catalogo.map((g) => [g.breve, g.breve])].map(([v, testo]) => h("button", {
+          type: "button", class: "conn-linguetta", dataset: { val: v },
+          onclick: (e) => {
+            linguetta = v;
+            if (filtro) { filtro = ""; cerca.value = ""; }
+            filtra();
+            e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+            torna();
+          },
+        }, testo)));
+      const barra = h("div", { class: "conn-cerca-riga" }, cerca, linguette);
+      const inizio = h("div", { class: "conn-inizio" });
+      // Cambiando categoria si riparte dall'inizio dell'elenco (se si era scesi più giù).
+      const torna = () => {
+        const c = $("imp-contenuto");
+        if (!c) return;
+        const sotto = inizio.getBoundingClientRect().top - c.getBoundingClientRect().top - barra.offsetHeight;
+        if (sotto < 0) c.scrollTop += sotto;
+      };
       const filtra = () => {
+        const attiva = filtro ? "" : linguetta;
+        for (const b of linguette.children) b.setAttribute("aria-pressed", String(b.dataset.val === attiva));
         let visibili = 0;
-        for (const g of gruppi) {
-          let qui = 0;
-          for (const r of g.querySelectorAll(".conn-riga")) {
-            const si = !filtro || r.dataset.cerca.includes(filtro);
+        for (const sez of sezioni) {
+          const qui = !attiva || sez.dataset.breve === attiva;
+          let n = 0;
+          for (const r of sez.querySelectorAll(".conn-riquadro")) {
+            const si = qui && (!filtro || r.dataset.cerca.includes(filtro));
             r.hidden = !si;
-            if (si) qui++;
+            if (si) n++;
           }
-          g.hidden = !qui;
-          visibili += qui;
+          sez.hidden = !n;
+          visibili += n;
         }
         nessuno.hidden = visibili > 0;
       };
-      const cerca = h("input", { type: "search", class: "imp-input conn-cerca", placeholder: "Cerca un'app", "aria-label": "Cerca un'app", value: filtro });
       cerca.addEventListener("input", () => { filtro = cerca.value.trim().toLowerCase(); filtra(); });
 
       // Un connettore MCP qualsiasi, dal suo indirizzo.
       const indirizzo = ui.campo({ segnaposto: "https://…", max: 500, tipo: "url" });
-      const aggiungi = ui.bottone("Collega", async () => {
+      const aggiungi = ui.bottone("Collega", async (b) => {
         const url = indirizzo.input.value.trim();
         if (!/^https:\/\//i.test(url)) return avviso("Scrivi un indirizzo che inizia con https://");
-        if (await collegaConnettore("mcp", { url })) ricarica();
+        if (await collegaConnettore("mcp", { url }, b)) { avviso("Collegato."); ricarica(); }
       });
       indirizzo.input.addEventListener("keydown", (e) => { if (e.key === "Enter") aggiungi.click(); });
       const personalizzato = ui.gruppo("Connettore personalizzato", [h("div", { class: "imp-riga conn-codice" }, indirizzo, aggiungi)],
         "L'indirizzo di un connettore MCP (lo trovi nelle istruzioni dell'app). Jack chiede il permesso all'app e poi ne usa gli strumenti.");
 
-      el.append(intro, attesa || "", gruppoCollegati || "", h("div", { class: "conn-cerca-riga" }, cerca), ...gruppi, nessuno, personalizzato);
+      el.append(intro, attesa || "", gruppoCollegati || "", barra, inizio, ...sezioni, nessuno, personalizzato);
       filtra();
+      if (evidenzia && gruppoCollegati) {
+        const tutte = [...gruppoCollegati.querySelectorAll(".conn-riga")].filter((r) => r.dataset.servizio === evidenzia.servizio);
+        const riga = tutte.find((r) => evidenzia.account && r.dataset.account === evidenzia.account) || tutte[tutte.length - 1];
+        evidenzia = null;
+        if (riga) {
+          riga.classList.add("conn-nuovo");
+          requestAnimationFrame(() => riga.scrollIntoView({ block: "center", behavior: "smooth" }));
+          setTimeout(() => riga.classList.remove("conn-nuovo"), 2600);
+        }
+      }
     };
     conDati(el, viva, async () => { const r = await chiama("/api/connettori"); return r.ok ? r.dati : null; }, disegna);
   }
