@@ -24,6 +24,8 @@
       titolo: "Più fluido", testo: "Le chat lunghe si aprono subito, senza ridisegnarsi due volte, e sul telefono il menu scorre liscio." },
     { id: "editor-code", dove: "#btn-editor-code", solo: () => !!document.getElementById("btn-editor-code")?.offsetParent,
       titolo: "L'editor, accanto alla chat", testo: "Al computer, dentro una sessione, «Editor» apre i file della cartella come in Visual Studio Code: schede, colori del codice e terminale. «Esegui» avvia il programma, Ctrl+S salva. Se chiedi «creami un programma e mostramelo», Jack lo apre da solo." },
+    { id: "niente-trabocchetti", dove: "#input-messaggio", titolo: "Jack non cade nei trabocchetti",
+      testo: "Indovinelli, conti travestiti da domande facili, «ci vado a piedi o in macchina?»: ora Jack se ne accorge da solo. Vedi «Ci penso meglio…», ragiona con calma e un secondo modello ricontrolla. Alle domande semplici risponde veloce come prima." },
     { id: "jack-usa-il-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack usa il PC come te", testo: "Chiedigli anche cose da fare sullo schermo («apri Excel e…»): ti chiede il permesso, poi guarda, clicca e scrive. Sul PC una cornice colorata mostra i passaggi in alto a destra e lo fermi quando vuoi (Ferma Jack, Esc o lo Stop qui). Lo schermo del PC lo vedi e lo usi anche tu dal telefono: «I tuoi PC» › Schermo." },
     { id: "pc-collegato-da-solo", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,

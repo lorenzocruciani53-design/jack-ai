@@ -14,7 +14,7 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 # lavori lunghi (vedi provider_claude.py). Senza, Jack usa solo i modelli gratuiti. Tetto: CLAUDE_TETTO_MESE.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Altri servizi AI gratuiti (senza carta di credito), usati come riserva quando OpenRouter
-# esaurisce il limite giornaliero gratuito, e per il "consiglio di modelli" (vedi ai_router.py).
+# esaurisce il limite giornaliero gratuito, e per il secondo parere (vedi ai_router.py).
 # Tutti e 3 opzionali: quelli non impostati vengono semplicemente saltati.
 NVIDIA_NIM_API_KEY = os.environ.get("NVIDIA_NIM_API_KEY", "")  # build.nvidia.com, gratis
 GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")  # aistudio.google.com, gratis

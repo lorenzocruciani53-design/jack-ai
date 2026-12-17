@@ -58,54 +58,11 @@ MODELLI_PREFERITI = {
 }
 MODELLI_VISIONE_ALTERNATIVI = ["google/gemma-4-31b-it:free", "particle-ai/particle-1:free"]
 
-PAROLE_CODICE = [
-    "codice", "funzione", "script", "bug", "debug", "errore di", "programma",
-    "python", "javascript", "typescript", "java ", "c++", "html", "css", "sql",
-    "classe ", "variabile", "compila", "libreria", "framework", "algoritmo", "api",
-]
-
 PAROLE_RICERCA = [
     "cerca", "oggi", "adesso", "ultime notizie", "notizie", "prezzo attuale",
     "quanto costa", "meteo", "previsioni", "chi ha vinto", "risultato", "classifica",
     "orari", "quando esce", "ultima versione", "in tempo reale", "quotazione", "borsa",
 ]
-
-# Domande per cui vale la pena usare il "consiglio di modelli" (vedi consiglio_di_modelli
-# in fondo al file): più modelli di servizi diversi rispondono alla stessa domanda, e uno
-# forte sintetizza il meglio di tutti. Costa più tempo e più quota gratuita di una singola
-# chiamata, quindi lo usiamo solo quando la domanda è davvero importante/complessa, non su
-# ogni messaggio (altrimenti l'app rallenta - va sempre fluidissima).
-PAROLE_CONSIGLIO = [
-    "analizza", "confronta", "confrontami", "pro e contro", "vantaggi e svantaggi",
-    "valuta se", "cosa mi consigli", "decisione importante", "spiegami a fondo",
-    "spiega in modo approfondito", "progetta", "programma complesso", "scrivimi un programma",
-    "scrivi un'applicazione", "piano completo", "strategia per", "qual è la cosa migliore",
-    "riflessione", "ragiona bene", "pensaci bene",
-]
-
-
-def _serve_probabilmente_consiglio(messaggio: str) -> bool:
-    """Decide da solo (Jack, non l'utente) se la domanda merita il ragionamento approfondito
-    (più modelli in parallelo + sintesi) invece della risposta normale veloce. Attivo sempre,
-    non dietro un interruttore nelle impostazioni: deve essere Jack a capire quando una domanda
-    è importante/complessa, non l'utente a doverlo accendere a mano."""
-    testo = messaggio.lower()
-    if len(messaggio) > 200 or any(p in testo for p in PAROLE_CONSIGLIO):
-        return True
-    # Una richiesta di codice sostanziosa (non una riga sola) merita la stessa cura: qui
-    # sbagliare o "inventare" conta di più che in una chiacchierata qualunque.
-    if len(messaggio) > 80 and any(p in testo for p in PAROLE_CODICE) and any(
-        v in testo for v in ("scrivi", "crea", "implementa", "genera", "fai", "costruisci", "sistema")
-    ):
-        return True
-    # Più domande in una volta sola (elenco di richieste) sono più facili da rispondere a metà:
-    # vale la pena del tempo extra per non lasciarne indietro una. Ma non per domande brevi e
-    # fattuali (data, calcolo, meteo): quelle le gestisce meglio il percorso normale CON
-    # strumenti veri (data_ora, calcola, meteo), che qui non sono disponibili - altrimenti il
-    # modello "inventa" di aver chiamato uno strumento invece di farlo davvero.
-    if testo.count("?") >= 2 and len(messaggio) > 100 and not any(p in testo for p in PAROLE_RICERCA):
-        return True
-    return False
 
 
 def _categoria_richiesta(messaggio: str) -> str:
@@ -766,6 +723,11 @@ a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'ap
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
 (riscaricarla da «Scarica l'app» se lo schermo non risponde).
 
+RAGIONAMENTO (17/12): quando una domanda sembra facile ma e' insidiosa (indovinelli, trabocchetti, conti
+con i numeri anche scritti a parole, «ci vado a piedi o in macchina?») te ne accorgi e ci ragioni con calma:
+l'utente vede il passo «Ci penso meglio…», poi un secondo modello ricontrolla. Le domande difficili hanno due
+livelli di pensiero (medio e, per le piu' complesse, alto). Alle domande semplici rispondi veloce come prima.
+
 GRAFICA (16/12): rifinita anche con un secondo parere di Gemini: anteprima di Jack Code staccata dal bordo,
 casella di scrittura piu' morbida, avatar neutro, pulsanti piu' grandi da toccare sul telefono.
 Sui dispositivi touch, il pulsante Invia ha un'area di tocco di 40 x 40 px.
@@ -866,8 +828,8 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - lavori lunghi in sottofondo (avvia_lavoro_in_sottofondo): li porti avanti da solo anche per molti
   minuti, fino a 3 insieme; il risultato arriva nella chat da cui sono partiti, con una notifica.
   L'utente li segue e li ferma col tasto dei lavori in alto;
-- ragionare con metodo sulle domande difficili: verifichi con gli strumenti e un secondo modello
-  rilegge la risposta prima che arrivi all'utente;
+- ragionare con metodo sulle domande difficili e accorgerti di quelle a trabocchetto: verifichi con gli
+  strumenti e un secondo modello rilegge la risposta prima che arrivi all'utente;
 - memoria di lungo periodo (quando senti qualcosa di importante chiedi se ricordarlo) e ricerca
   nelle chat passate, anche per significato;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi;
@@ -934,7 +896,7 @@ def scegli_modello(messaggio: str) -> str:
 def _categoria_per_modello(model: str) -> str:
     """L'inverso di scegli_modello: dato il modello OpenRouter già scelto (o MODELLO_VISIONE),
     la categoria da usare per cercare un modello equivalente su un altro servizio (riserva o
-    consiglio di modelli) - cosi' il cambio di servizio resta coerente col tipo di richiesta
+    revisore) - cosi' il cambio di servizio resta coerente col tipo di richiesta
     invece di prendere un modello a caso dall'altro provider."""
     if model == MODELLO_VISIONE:
         return provider_ai.CAPACITA_VISIONE
@@ -954,12 +916,15 @@ def _serve_probabilmente_ricerca(messaggio: str) -> bool:
 #   (il modello ha poi chiesto uno strumento), "stato" -> cosa sta facendo Jack.
 _EVENTI: contextvars.ContextVar = contextvars.ContextVar("jack_eventi", default=None)
 _SOLO_VELOCE: contextvars.ContextVar = contextvars.ContextVar("jack_veloce", default=False)
-# Vero dentro un lavoro in sottofondo (vedi lavori.py): piu' passaggi, niente consiglio di modelli
+# Vero dentro un lavoro in sottofondo (vedi lavori.py): piu' passaggi, pensiero «alto»
 # e niente strumenti per far partire altri lavori (un lavoro non ne apre altri a catena).
 _IN_LAVORO: contextvars.ContextVar = contextvars.ContextVar("jack_in_lavoro", default=False)
 # Quanto pensare prima di rispondere: "spento" (veloce), "medio" (domande difficili e codice in chat:
 # qualcuno aspetta) o "alto" (lavori in sottofondo: nessuno aspetta, conta solo la qualita').
 _PENSIERO: contextvars.ContextVar = contextvars.ContextVar("jack_pensiero", default="spento")
+# Vero sul ramo veloce, finche' il modello puo' ancora rispondere «[CI PENSO]» (ragionamento.SEGNALE_PENSA):
+# l'inizio della risposta si trattiene finche' potrebbe essere il segnale, cosi' l'utente non lo vede mai.
+_ATTENDI_SEGNALE: contextvars.ContextVar = contextvars.ContextVar("jack_attendi_segnale", default=False)
 
 
 def _parametro_pensiero(model: str) -> dict | None:
@@ -1116,6 +1081,8 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
     chiamate: dict[int, dict] = {}
     mostrato = False
     pensa_mostrato = False
+    trattieni = _ATTENDI_SEGNALE.get()  # l'inizio potrebbe essere «[CI PENSO]»: non si mostra ancora
+    segnale = False
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
             async with client.stream("POST", OPENROUTER_URL, json={**payload, "stream": True}, headers=headers) as r:
@@ -1140,8 +1107,17 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
                             _evento("stato", "Ci penso su…")
                         if delta.get("content"):
                             contenuto.append(delta["content"])
-                            mostrato = True
-                            _evento("testo", delta["content"])
+                            if trattieni:
+                                finora = "".join(contenuto)
+                                if ragionamento.e_segnale(finora):
+                                    segnale = True  # il resto non serve: si ricomincia col pensiero acceso
+                                elif not ragionamento.forse_segnale(finora):
+                                    trattieni = False
+                                    mostrato = True
+                                    _evento("testo", finora)
+                            else:
+                                mostrato = True
+                                _evento("testo", delta["content"])
                         for tc in delta.get("tool_calls") or []:
                             c = chiamate.setdefault(tc.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
                             if tc.get("id"):
@@ -1151,10 +1127,15 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict) -> dict:
                                 c["function"]["name"] += f["name"]
                             if f.get("arguments"):
                                 c["function"]["arguments"] += f["arguments"]
+                    if segnale:
+                        break  # chiudere subito fa risparmiare il resto della risposta inutile
     except httpx.RequestError as exc:
         raise AIRouterError(
             "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
         ) from exc
+    if trattieni and contenuto and not segnale and not chiamate:
+        mostrato = True  # una risposta cortissima rimasta in sospeso: non era il segnale, si mostra
+        _evento("testo", "".join(contenuto))
     msg: dict = {"role": "assistant", "content": "".join(contenuto) or None}
     if chiamate:
         msg["tool_calls"] = [chiamate[i] for i in sorted(chiamate)]
@@ -1218,8 +1199,8 @@ def _modello_ragionevole(
 ) -> str | None:
     """Tra i modelli elencati da un provider, sceglie quello più adatto alla categoria
     richiesta (vedi provider_ai.capacita_modello): un modello taggato per quella categoria
-    ha la precedenza su uno generico, cosi' il cambio di servizio (riserva o consiglio di
-    modelli) resta specializzato invece di prendere "il primo disponibile". Evita comunque
+    ha la precedenza su uno generico, cosi' il cambio di servizio (riserva o revisore)
+    resta specializzato invece di prendere "il primo disponibile". Evita comunque
     quelli etichettati come sperimentali/preview quando possibile, e se preferisci_piccolo
     sceglie tra quelli piccoli/veloci (euristica sul nome)."""
     if not modelli:
@@ -1321,7 +1302,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         risposta = await _chiama_claude(messages, tools)
         if risposta is not None:
             return risposta
-        model = MODELLO_GENERICO
+        # Claude non c'e': dove doveva pensare lui, pensa il modello gratuito piu' bravo.
+        model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
     if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and not veloce:
@@ -1332,6 +1314,11 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             if exc.puo_cambiare_servizio:
                 _openrouter_fermo_fino = time.monotonic() + PAUSA_OPENROUTER
             _evento("reset")
+    if _ATTENDI_SEGNALE.get() and messages and isinstance(messages[0].get("content"), str):
+        # I modelli di riserva (gpt-oss, qwen...) ragionano gia' da se': col segnale ripartirebbero da capo
+        # solo per metterci di piu'. Qui la regola si toglie e la risposta arriva diretta, come prima.
+        messages = [{**messages[0], "content": messages[0]["content"].replace(ragionamento.ISTRUZIONE_SEGNALE, "")},
+                    *messages[1:]]
     altri = _servizi_di_riserva()
     categoria = _categoria_per_modello(model)
     for provider in altri:
@@ -1368,7 +1355,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 continue
             if _EVENTI.get():
                 testo = provider_ai.testo_risposta(risultato)
-                if testo:
+                if testo and not (_ATTENDI_SEGNALE.get() and ragionamento.e_segnale(testo)):
                     _evento("testo", testo)
                     _evento("reset")
             return risultato
@@ -1381,78 +1368,6 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         if altri or config.OPENROUTER_API_KEY else
         "Nessun servizio AI configurato: serve almeno una chiave (OpenRouter, Groq, Gemini...)."
     )
-
-
-NUM_CONSIGLIO_MODELLI = 4  # quante bozze indipendenti raccogliere (in parallelo) prima della sintesi
-
-
-async def consiglio_di_modelli(messages: list[dict], categoria: str = provider_ai.CAPACITA_GENERICO) -> dict:
-    """"Consiglio di modelli": su domande importanti/complesse, invece di un solo modello,
-    più modelli di servizi AI diversi (OpenRouter, Groq, NVIDIA NIM, Gemini, Cloudflare -
-    quelli configurati) rispondono alla stessa domanda IN PARALLELO (il tempo di attesa resta
-    vicino a quello di una sola chiamata, non si somma), poi un modello forte legge tutte le
-    bozze e scrive la risposta finale, prendendo il meglio di ciascuna. Niente strumenti (web,
-    PC, ecc.) in questo percorso: è pensato per ragionamento puro, non per azioni.
-
-    categoria orienta la scelta del modello di ogni servizio verso quelli specializzati per
-    quel tipo di richiesta (es. "codice"), cosi' anche il parere di un servizio diverso da
-    OpenRouter resta pertinente invece di essere un modello generico a caso."""
-    candidati: list[tuple[provider_ai.Provider, str]] = []
-    servizi = _servizi_di_riserva()
-    if config.OPENROUTER_API_KEY and not openrouter_in_pausa():
-        servizi = [p for p in provider_ai.provider_configurati() if p.id == "openrouter"] + servizi
-    for provider in servizi:
-        modelli = await provider_ai.modelli_disponibili(provider)
-        scelti = [MODELLO_GENERICO] if provider.id == "openrouter" else _modelli_per(provider.id, modelli, categoria, quanti=1)
-        if scelti:
-            candidati.append((provider, scelti[0]))
-    if len(candidati) < 2:
-        # Con un solo parere disponibile non e' un vero "consiglio": risposta normale.
-        return await _chiama_con_riserve(messages, MODELLO_GENERICO, None)
-
-    campione = candidati[:NUM_CONSIGLIO_MODELLI]
-    _evento("stato", f"Consulto {len(campione)} modelli AI…")
-    # Timeout più basso del default (120s): un singolo servizio lento non deve far aspettare
-    # tutta la risposta finale (il senso del "consiglio" è restare vicino al tempo di UNA
-    # chiamata, non alla più lenta delle 4). Chi va in timeout viene semplicemente escluso.
-    # Non si aspetta il piu' lento: passati 15 secondi si va avanti con le bozze gia' arrivate
-    # (se sono almeno 2); altrimenti si aspetta fino a 2 bozze o al massimo 40 secondi.
-    compiti = {asyncio.ensure_future(provider_ai.chiama(p, messages, m, None, timeout=40)): p for p, m in campione}
-    bozze: list[tuple[str, str]] = []
-    inizio = time.monotonic()
-    in_attesa = set(compiti)
-    while in_attesa and len(bozze) < 3:
-        limite = 15 if len(bozze) >= 2 else 40
-        resta = limite - (time.monotonic() - inizio)
-        if resta <= 0:
-            break
-        fatti, in_attesa = await asyncio.wait(in_attesa, timeout=resta, return_when=asyncio.FIRST_COMPLETED)
-        for f in fatti:
-            if f.exception() is None:
-                testo = provider_ai.testo_risposta(f.result()).strip()
-                if testo:
-                    bozze.append((compiti[f].nome, testo))
-    for f in in_attesa:
-        f.cancel()
-
-    if not bozze:
-        return await _chiama_con_riserve(messages, MODELLO_GENERICO, None)
-    if len(bozze) == 1:
-        return {"choices": [{"message": {"role": "assistant", "content": bozze[0][1]}}]}
-
-    _evento("stato", "Metto insieme le risposte…")
-    testo_bozze = "\n\n".join(f"--- Parere {i + 1} ---\n{testo[:4000]}" for i, (_nome, testo) in enumerate(bozze))
-    prompt_sintesi = {
-        "role": "system",
-        "content": (
-            "Hai ricevuto più pareri indipendenti alla stessa domanda dell'utente, da modelli AI diversi. "
-            "Scrivi UNA risposta finale in italiano, come se rispondessi tu direttamente (non menzionare "
-            "gli altri pareri né il fatto che esistono più modelli): prendi il meglio di ciascun parere, "
-            "correggi gli errori che vedi, elimina le contraddizioni e scrivi la risposta più completa, "
-            "corretta e chiara possibile.\n\n" + testo_bozze
-        ),
-    }
-    return await _chiama_con_riserve(messages + [prompt_sintesi], MODELLO_GENERICO, None)
 
 
 async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
@@ -1626,6 +1541,7 @@ async def chat_completion(
     progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario).
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
     _SOLO_VELOCE.set(False)
+    _ATTENDI_SEGNALE.set(False)
     prefs = preferenze.ottieni(username)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
     prompt_memoria = (_prompt_memoria(_chiave_memoria(username), conv_protetta) + PROPONI_MEMORIA) if prefs["memoria"] else ""
@@ -1703,24 +1619,31 @@ async def chat_completion(
             return {"reply": detto, "passi": [], "fonti": []}
         _SOLO_VELOCE.set(True)
 
-    # Le domande difficili non vanno piu' al «consiglio di modelli» senza strumenti (ragionava a
-    # memoria proprio dove serve precisione): seguono il percorso normale CON gli strumenti, piu'
-    # il metodo di ragionamento e, alla fine, il secondo parere di un altro modello.
+    # Le domande difficili seguono il percorso normale CON gli strumenti (a memoria si sbaglia proprio
+    # dove serve precisione), piu' il metodo di ragionamento e, alla fine, il secondo parere di un altro modello.
     valutazione = ragionamento.valuta(user_message)
     profonda = valutazione.profonda and not vocale
     if profonda:
         prompt_sistema += ragionamento.METODO_PROFONDO
-    # Dove conta davvero (domande difficili, lavori in sottofondo) ragiona Claude, se la chiave
-    # e' configurata e non si e' superato il tetto di spesa del mese.
-    if not vocale and (profonda or _IN_LAVORO.get()) and provider_claude.disponibile():
-        model = MODELLO_CLAUDE
-    elif not vocale and (profonda or _IN_LAVORO.get()):
-        # Gratis: il modello piu' grande, che prima di rispondere ci pensa davvero.
-        _PENSIERO.set("alto" if _IN_LAVORO.get() else "medio")
-        if profonda and model == MODELLO_GENERICO:
+    # Quanto pensare segue la difficolta': 2 = «medio» (qualcuno aspetta), 3 e i lavori in sottofondo = «alto».
+    if not vocale and (profonda or _IN_LAVORO.get()):
+        _PENSIERO.set("alto" if (_IN_LAVORO.get() or valutazione.difficolta >= 3) else "medio")
+        # Dove conta davvero ragiona Claude, se la chiave e' configurata e non si e' superato il tetto
+        # di spesa del mese; gratis, il modello piu' grande, che prima di rispondere ci pensa davvero.
+        if provider_claude.disponibile():
+            model = MODELLO_CLAUDE
+        elif profonda and model == MODELLO_GENERICO:
             model = MODELLO_FORTE
     else:
         _PENSIERO.set("spento")
+    # Ramo veloce di una chat normale: se la domanda e' insidiosa il modello stesso lo dice con un segnale
+    # e si ricomincia col pensiero acceso (vedi _prepara_ripensamento). Non a voce, nei lavori, su un PC o
+    # in Jack Code: li' le risposte sono azioni con gli strumenti, non indovinelli.
+    attende_segnale = (not vocale and not profonda and not _IN_LAVORO.get() and not luogo_pc
+                       and not progetto_codice and valutazione.difficolta >= 1)
+    _ATTENDI_SEGNALE.set(attende_segnale)
+    if attende_segnale:
+        prompt_sistema += ragionamento.ISTRUZIONE_SEGNALE
     # Sui conti e sulle decisioni un altro modello, di un'altra famiglia, risolve lo stesso problema per
     # conto suo MENTRE Jack lavora (cosi' non si aspetta di piu'): alla fine si confrontano le conclusioni.
     indipendente = None
@@ -1775,12 +1698,41 @@ async def chat_completion(
         data = await _chiama_con_riserve(messages, model, tools=None)
 
     msg = data["choices"][0]["message"]
+    if not msg.get("tool_calls") and _ATTENDI_SEGNALE.get() and ragionamento.e_segnale(msg.get("content")):
+        _prepara_ripensamento(stato)
+        data = await _chiama_con_riserve(messages, stato["model"], tools=tools if supporta_tool else None)
+        msg = data["choices"][0]["message"]
     if supporta_tool and msg.get("tool_calls"):
         _commento(stato, msg)
         messages.append(msg)
         stato["coda"] = list(msg["tool_calls"])
         return await _prosegui(stato)
     return await _finale(stato, msg)
+
+
+# Il passo che l'utente vede quando una domanda che sembrava facile si rivela insidiosa.
+PASSO_RIPENSA = "Ci penso meglio…"
+
+
+def _prepara_ripensamento(stato: dict) -> None:
+    """Il ramo veloce ha risposto «[CI PENSO]»: la domanda e' piu' insidiosa di come sembrava. Si passa
+    al metodo delle domande difficili (pensiero acceso, modello forte o Claude, soluzione indipendente e
+    secondo parere), senza buttare via niente di quello che Jack ha gia' fatto con gli strumenti."""
+    _ATTENDI_SEGNALE.set(False)
+    _passo(stato, PASSO_RIPENSA)
+    sistema = stato["messages"][0]
+    sistema["content"] = sistema["content"].replace(ragionamento.ISTRUZIONE_SEGNALE, "") + ragionamento.METODO_PROFONDO
+    stato["profonda"] = True
+    stato["max_giri"] = max(stato["max_giri"], stato["giri"] + MAX_GIRI_PROFONDO)
+    _PENSIERO.set("medio")
+    if provider_claude.disponibile():
+        stato["model"] = MODELLO_CLAUDE
+        return
+    if stato["model"] == MODELLO_GENERICO:
+        stato["model"] = MODELLO_FORTE
+    if stato.get("indipendente") is None:
+        # Indovinelli e trabocchetti sono proprio dove una seconda soluzione, fatta per conto suo, salva.
+        stato["indipendente"] = asyncio.create_task(_soluzione_indipendente(stato["user_message"]))
 
 
 # Senza strumenti che agiscono, i giri servono per la ricerca web (cerca, apri un paio di
@@ -1816,7 +1768,7 @@ def _json_argomenti(call: dict) -> dict:
 
 def _commento(stato: dict, msg: dict) -> None:
     testo = " ".join((msg.get("content") or "").split())
-    if testo:
+    if testo and not ragionamento.e_segnale(testo):
         _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
         stato["pensiero_schermo"] = testo[:160]  # sul PC, nel pannello dei passaggi, col prossimo gesto
 
@@ -1965,6 +1917,10 @@ async def _prosegui(stato: dict) -> dict:
         _alleggerisci(messages)
         data = await _chiama_con_riserve(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
         msg = data["choices"][0]["message"]
+        if not msg.get("tool_calls") and _ATTENDI_SEGNALE.get() and ragionamento.e_segnale(msg.get("content")):
+            # Dopo aver cercato ha capito che va pensata: stesso lavoro, ma col pensiero acceso.
+            _prepara_ripensamento(stato)
+            continue
         if usa_tools and msg.get("tool_calls"):
             _commento(stato, msg)
             messages.append(msg)
@@ -2366,6 +2322,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
         asyncio.create_task(fine_schermo(stato["username"]))
     messages = stato["messages"]
     content = msg.get("content")
+    if ragionamento.e_segnale(content):
+        content = None  # il segnale interno non arriva mai all'utente
     if not content:
         # Capita, raramente, che dopo uno strumento andato in errore (es. una
         # ricerca web non riuscita) il modello non produca un testo finale: un
@@ -2376,6 +2334,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
             data = await _chiama_con_riserve(messages, stato["model"], tools=None)
             content = data["choices"][0]["message"].get("content")
         except AIRouterError:
+            content = None
+        if ragionamento.e_segnale(content):
             content = None
 
     if not content:

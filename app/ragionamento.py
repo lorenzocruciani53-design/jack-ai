@@ -5,6 +5,7 @@ dove serve davvero.
 
 Tre pezzi:
 1. valuta(): smistamento istantaneo (regole, zero attese) - categoria e difficolta' della domanda;
+   quello che le regole non vedono lo segnala il modello veloce stesso con «[CI PENSO]» (vedi 1b);
 2. Quaderno: la memoria di lavoro di una richiesta. Registra ogni strumento usato e com'e' andato;
    prima di ogni nuovo passo Jack rilegge il riassunto (obiettivo, fatto, fallito, cosa manca),
    cosi' non perde il filo anche quando i risultati vecchi vengono accorciati. Se un passo
@@ -37,12 +38,21 @@ _RE_RAGIONAMENTO = re.compile(
     r"\b(analizza\w*|confronta\w*|pro e contro|vantaggi e svantaggi|valuta|valutare|consigli\w*|conviene|"
     r"decid\w+|decisione|spiega\w* (?:a fondo|bene|nel dettaglio|perch[eé])|perch[eé]|come mai|dimostra\w*|"
     r"progetta\w*|pianifica\w*|strategia|ragiona\w*|pensaci|riflett\w+|calcola\w*|quanto (?:fa|viene|serve)|"
-    r"probabilit\w+|logic\w+|indovinello|problema|risolv\w+|ottimizz\w+|migliore|peggiore|differenza tra|"
-    r"cosa succede se|stima\w*|prevedi|ipotesi)\b", re.IGNORECASE)
+    r"probabilit\w+|logic\w+|indovinell\w|trabocchett\w|rompicap\w|enigm\w|tranell\w|problema|risolv\w+|"
+    r"ottimizz\w+|migliore|peggiore|differenza tra|cosa succede se|stima\w*|prevedi|ipotesi)\b", re.IGNORECASE)
 _RE_SALUTO = re.compile(
     r"^\s*(ciao|ehi|hey|salve|buongiorno|buonasera|buonanotte|grazie|ok|okay|va bene|perfetto|si|s[iì]|no|"
     r"come stai|chi sei|tutto bene)\b[\s!?.]*$", re.IGNORECASE)
 _RE_NUMERI = re.compile(r"\d+(?:[.,]\d+)?\s*(?:[-+*/^x×%]|euro|€|anni|mesi|km|kg)", re.IGNORECASE)
+# Quantita' anche scritte a parole («mezzo mattone», «il doppio», «la meta'»). «Un/uno/una» no: sono articoli;
+# «sei» nemmeno: e' quasi sempre il verbo.
+_RE_QUANTITA = re.compile(
+    r"\d+(?:[.,]\d+)*|\b(?:due|tre|quattro|cinque|sette|otto|nove|dieci|venti|trenta|cento|mille|"
+    r"mezz[oa]|doppio|triplo|met[aà])\b", re.IGNORECASE)
+# Domande che chiedono di arrivare a un numero, un'ora o un giorno: con piu' dati in mezzo sono un conto da impostare.
+_RE_CHIEDE_NUMERO = re.compile(
+    r"\b(?:quant[ieoa]|in quanti|a che ora|che ora|che giorno|che angolo|quanto (?:pesa|costa|tempo|ci mett\w+))\b",
+    re.IGNORECASE)
 
 
 @dataclass
@@ -84,9 +94,14 @@ def valuta(messaggio: str) -> Valutazione:
     if domande >= 2 or elenchi >= 3:
         punti += 1
         motivi.append("piu' richieste insieme")
-    if _RE_NUMERI.search(testo):
+    quantita = len(_RE_QUANTITA.findall(testo))
+    if _RE_NUMERI.search(testo) or quantita >= 2:
         punti += 1
         motivi.append("numeri da far tornare")
+        if quantita >= 2 and _RE_CHIEDE_NUMERO.search(testo):
+            # «Ho 3 mele, ne mangio 2…: quante ne ho?» sembra facile ed e' proprio dove si sbaglia di getto.
+            punti += 1
+            motivi.append("conto da impostare")
     if codice and len(testo) > 100 and re.search(r"\b(scrivi|crea|implementa|genera|costruisci|sistema|correggi|"
                                                  r"perch[eé] non funziona|errore)\b", testo, re.IGNORECASE):
         punti += 1
@@ -114,7 +129,41 @@ QUESTA DOMANDA RICHIEDE RAGIONAMENTO (deciso dall'app). Metodo:
 3. Ragiona per passi e controlla ogni passaggio. Considera almeno un'alternativa o un'obiezione
    prima di concludere: se cambia la risposta, dillo.
 4. Distingui cio' che sai per certo da cio' che e' una stima; sii onesto sui limiti.
-5. Chiudi con una conclusione chiara e pratica (cosa fare, qual e' la risposta), non solo un elenco."""
+5. Chiudi con una conclusione chiara e pratica (cosa fare, qual e' la risposta), non solo un elenco.
+6. Se sembra un indovinello o una domanda a trabocchetto, diffida della risposta che viene d'istinto:
+   rileggi ogni parola della domanda e controlla che la conclusione torni davvero con tutti i dati."""
+
+
+# ---------------------------------------------------------------- 1b. «ci penso»
+# Le regole qui sopra non vedono tutto: «ci vado a piedi o in macchina?» non ha parole da ragionamento ma
+# va pensata. Allora sul ramo veloce (che risponde di getto) e' il modello stesso a dirlo: se la domanda e'
+# insidiosa scrive solo il segnale e Jack ricomincia col pensiero acceso. Sulle domande facili non costa niente:
+# il modello risponde e basta; su quelle insidiose costa solo le prime parole del modello veloce.
+
+SEGNALE_PENSA = "[CI PENSO]"
+
+ISTRUZIONE_SEGNALE = f"""
+
+PRIMA DI RISPONDERE (regola dell'app): ora rispondi di getto, senza ragionare prima. Se la domanda e' un
+indovinello o a trabocchetto, un problema di logica, un conto da impostare (anche con i numeri scritti a
+parole), una scelta in cui la risposta che viene d'istinto potrebbe essere sbagliata, o una decisione che
+va pensata con calma, NON rispondere: scrivi soltanto {SEGNALE_PENSA} e nient'altro, e l'app ti fara'
+ragionare con calma. Per tutto il resto (saluti, fatti semplici, traduzioni, testi da scrivere,
+spiegazioni, ricerche) rispondi normalmente, senza segnale."""
+
+_CORNICE = " \t\r\n*_`>\"'«"
+
+
+def e_segnale(testo: str | None) -> bool:
+    """Vero se la risposta e' il segnale «ci penso» (anche se il modello lo mette in grassetto)."""
+    return bool(testo) and testo.lstrip(_CORNICE).upper().startswith(SEGNALE_PENSA)
+
+
+def forse_segnale(testo: str) -> bool:
+    """Vero finche' l'inizio di una risposta in arrivo potrebbe ancora essere il segnale: intanto non si
+    mostra niente, cosi' l'utente non vede mai comparire e sparire «[CI PENSO]»."""
+    inizio = testo.lstrip(_CORNICE).upper()
+    return SEGNALE_PENSA.startswith(inizio[: len(SEGNALE_PENSA)])
 
 # ---------------------------------------------------------------- 2. quaderno di lavoro
 

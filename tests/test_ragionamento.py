@@ -1,0 +1,130 @@
+import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="")  # Niente servizi veri nelle prove
+import asyncio, json, pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from app import ai_router as r, ragionamento as rg
+ok = lambda c, m: print(("OK  " if c else "FAIL"), m) or (c or sys.exit(1))
+
+# --- Smistamento: i conti travestiti da domande facili ora vanno pensati, il resto resta veloce.
+for domanda in ("Ho 3 mele, ne mangio 2 e poi ne compro il doppio di quelle che mi sono rimaste. Quante mele ho?",
+                "Anna ha 4 fratelli maschi e ognuno di loro ha 2 sorelle. Quante figlie femmine hanno i genitori?",
+                "Le ninfee raddoppiano ogni giorno e coprono il lago in 48 giorni. In quanti giorni ne coprono metà?",
+                "Un treno parte alle 9 e va a 120 km/h. A che ora arriva a 300 km?"):
+    ok(rg.valuta(domanda).profonda, f"va pensata: {domanda[:50]}")
+for domanda in ("Quanti giorni ha febbraio nel 2028?", "Qual è la capitale dell'Australia?", "Chi sei e cosa sai fare?",
+                "Dammi 5 idee per una festa di 30 persone", "Traduci in inglese: domani vado al mare"):
+    ok(not rg.valuta(domanda).profonda, f"resta veloce: {domanda}")
+ok(rg.valuta("È un indovinello: chi è più grande?").difficolta >= 1, "«indovinello» conta")
+
+# --- Il segnale
+ok(rg.e_segnale("[CI PENSO]") and rg.e_segnale("  **[ci penso]**") and not rg.e_segnale("Ci penso io!"), "segnale riconosciuto")
+ok(rg.forse_segnale("") and rg.forse_segnale("[C") and rg.forse_segnale("**[CI P"), "inizio ancora ambiguo: si aspetta")
+ok(not rg.forse_segnale("Ciao") and not rg.forse_segnale("[1, 2]"), "risposta vera: si mostra subito")
+
+
+# --- Streaming: l'utente non vede mai il segnale, e il resto arriva come prima.
+class Flusso:
+    def __init__(self, pezzi): self.pezzi, self.status_code = pezzi, 200
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def aiter_lines(self):
+        for p in self.pezzi:
+            yield "data: " + json.dumps({"choices": [{"delta": {"content": p}}]})
+        yield "data: [DONE]"
+
+
+PEZZI: list[str] = []
+
+
+class Client:
+    def __init__(self, *a, **k): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    def stream(self, *a, **k): return Flusso(PEZZI)
+
+
+r.httpx.AsyncClient = Client
+
+
+async def flusso(pezzi, attende=True):
+    PEZZI[:] = pezzi
+    visto: list[str] = []
+    r._EVENTI.set(lambda tipo, dato="": visto.append(dato) if tipo == "testo" else (visto.clear() if tipo == "reset" else None))
+    r._ATTENDI_SEGNALE.set(attende)
+    msg = (await r._chiama_openrouter_stream({}, {}))["choices"][0]["message"]
+    return msg.get("content"), "".join(visto)
+
+
+contenuto, visto = asyncio.run(flusso(["[CI", " PEN", "SO]"]))
+ok(rg.e_segnale(contenuto) and visto == "", "segnale a pezzi: riconosciuto e mai mostrato")
+contenuto, visto = asyncio.run(flusso(["**[CI PENSO]**"]))
+ok(visto == "", "segnale in grassetto: mai mostrato")
+contenuto, visto = asyncio.run(flusso(["Ciao", " a te!"]))
+ok(visto == "Ciao a te!" and contenuto == "Ciao a te!", "risposta normale: arriva intera")
+contenuto, visto = asyncio.run(flusso(["[", "1, 2]"]))
+ok(visto == "[1, 2]", "risposta che inizia con [: mostrata appena si capisce")
+contenuto, visto = asyncio.run(flusso(["[C"]))
+ok(visto == "[C", "risposta cortissima rimasta in sospeso: mostrata alla fine")
+contenuto, visto = asyncio.run(flusso(["[CI PENSO]"], attende=False))
+ok(visto == "[CI PENSO]", "fuori dal ramo veloce lo streaming resta com'era")
+r._EVENTI.set(None)
+
+# --- Il percorso intero: il ramo veloce dice «ci penso», Jack ricomincia col metodo profondo.
+chiamate: list[dict] = []
+
+
+async def finta(messages, model, tools):
+    sistema = messages[0]["content"]
+    if sistema.startswith(rg.PROMPT_REVISORE):
+        return {"choices": [{"message": {"role": "assistant", "content": "OK"}}]}
+    chiamate.append({"model": model, "pensiero": r._PENSIERO.get(), "segnale": rg.ISTRUZIONE_SEGNALE in sistema,
+                     "metodo": rg.METODO_PROFONDO in sistema})
+    testo = rg.SEGNALE_PENSA if len(chiamate) == 1 else "Ci vai in macchina: la macchina deve arrivare all'autolavaggio."
+    return {"choices": [{"message": {"role": "assistant", "content": testo}}]}
+
+
+r._chiama_con_riserve = finta
+esito = asyncio.run(r.chat_completion([], "Devo lavare la macchina e l'autolavaggio è a 50 metri. Ci vado a piedi o in macchina?",
+                                      username="prova_ragionamento"))
+ok(len(chiamate) == 2, "due chiamate: quella veloce e quella pensata")
+ok(chiamate[0]["segnale"] and chiamate[0]["pensiero"] == "spento" and chiamate[0]["model"] == r.MODELLO_GENERICO,
+   "prima: modello veloce, senza pensiero, con la regola del segnale")
+ok(not chiamate[1]["segnale"] and chiamate[1]["metodo"] and chiamate[1]["pensiero"] == "medio"
+   and chiamate[1]["model"] == r.MODELLO_FORTE, "poi: modello forte, pensiero acceso, metodo profondo")
+ok("macchina" in esito["reply"] and "[CI PENSO]" not in esito["reply"], "la risposta arriva, il segnale no")
+ok(r.PASSO_RIPENSA in esito["passi"] and "Ricontrollo la risposta" in esito["passi"], "passi: ci penso meglio e ricontrollo")
+
+# Una domanda facile che il modello non segnala: una sola chiamata, nessun passo in piu'.
+chiamate.clear()
+
+
+async def finta_facile(messages, model, tools):
+    chiamate.append(model)
+    return {"choices": [{"message": {"role": "assistant", "content": "Canberra."}}]}
+
+
+r._chiama_con_riserve = finta_facile
+esito = asyncio.run(r.chat_completion([], "Qual è la capitale dell'Australia?", username="prova_ragionamento"))
+ok(chiamate == [r.MODELLO_GENERICO] and esito["reply"] == "Canberra." and not esito["passi"], "domanda facile: una chiamata sola")
+
+# Livelli: 3 pensa piu' a fondo di 2.
+pensieri: list[str] = []
+
+
+async def finta_livello(messages, model, tools):
+    if not messages[0]["content"].startswith(rg.PROMPT_REVISORE):
+        pensieri.append(r._PENSIERO.get())
+    return {"choices": [{"message": {"role": "assistant", "content": "OK" if pensieri else "Risposta."}}]}
+
+
+r._chiama_con_riserve = finta_livello
+difficile = ("Guadagno 1800 euro al mese: mi conviene un mutuo da 150.000 euro a 25 anni al 3% o restare in affitto a 700 "
+             "euro? Analizza pro e contro e calcola la rata. Cosa mi consigli?")
+ok(rg.valuta(difficile).difficolta == 3, "decisione con conti e piu' richieste: livello 3")
+asyncio.run(r.chat_completion([], difficile, username="prova_ragionamento"))
+ok(pensieri[:1] == ["alto"], "livello 3: pensiero alto")
+pensieri.clear()
+media = "Mi conviene comprare casa o restare in affitto? Ragiona sui pro e contro"
+ok(rg.valuta(media).difficolta == 2, "decisione senza conti: livello 2")
+asyncio.run(r.chat_completion([], media, username="prova_ragionamento"))
+ok(pensieri[:1] == ["medio"], "livello 2: pensiero medio")
+print("tutto ok")

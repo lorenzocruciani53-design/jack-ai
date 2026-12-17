@@ -3,9 +3,8 @@ Workers AI), usati in 2 modi:
 1) come RISERVA automatica quando OpenRouter esaurisce il limite giornaliero gratuito
    (vedi ai_router._chiama_con_riserve) - cosi' Jack continua a rispondere invece di
    fermarsi, usando la quota gratuita di un altro servizio;
-2) per il "consiglio di modelli" (vedi ai_router.consiglio_di_modelli): su una domanda
-   complessa, più modelli di servizi diversi rispondono alla stessa domanda in parallelo,
-   e uno forte sintetizza il meglio di tutti in una risposta finale.
+2) per un secondo parere sulle domande difficili (vedi ai_router._soluzione_indipendente e
+   _secondo_parere): un modello di un'altra famiglia risolve per conto suo o rilegge la bozza.
 
 Tutti e 4 sono compatibili con il formato "OpenAI" delle chiamate (stesso schema richiesta/
 risposta di OpenRouter), quindi li chiamiamo tutti con lo stesso codice, cambiando solo
