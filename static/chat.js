@@ -852,6 +852,8 @@ function menuConv(conv, spanTitolo, x, y) {
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
   ];
+  // In Jack Code niente blocco col PIN e niente «Sposta»: una sessione resta dove sono i suoi file.
+  if (APP_CODE) voci.splice(2, 2);
   mostraMenu(x, y, voci);
 }
 

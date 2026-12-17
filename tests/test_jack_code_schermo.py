@@ -42,7 +42,8 @@ try:
         chk("nessuna chat creata", c.get("/api/conversations").json().get("conversations") in ([], None), c.get("/api/conversations").text[:200])
 
         s = c.post("/api/code/sessioni", json={"pc": "questo-pc", "cartella": str(LAVORO)}).json()
-        chk("sessione su Questo PC", s.get("tipo") == "codice" and s.get("luogo", {}).get("pc") == "questo-pc", s)
+        chk("sessione su Questo PC (con l'identita' vera del computer)",
+            s.get("tipo") == "codice" and s.get("luogo", {}).get("pc") == collegamento_pc.questo_id() and s.get("code") == "cartella", s)
         pid = s["id"]
         chk("sessione segnata come Code (anche senza colonna «tipo»)", pid in main.preferenze.interni("gianluca.neroni").get("_code_progetti", []))
         chk("riconosciuta come Code", main._e_codice("gianluca.neroni", {"id": pid, "tipo": "chat"}))
@@ -181,16 +182,19 @@ try:
 
     # ---------------------------------------------------------------- collegamento da solo: un'app alla volta
     occupato = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    turno_libero = True
     try:
         occupato.bind(("127.0.0.1", agente_pc.PORTA_TURNO))
         occupato.listen(1)
         chk("un'altra app tiene il turno: questa aspetta", agente_pc.prendi_turno() is False)
     except OSError:
-        print("--   porta del turno gia' in uso su questo PC: salto la prova")
+        turno_libero = False  # c'e' Jack vero acceso su questo PC: il turno e' suo
+        print("--   porta del turno gia' in uso su questo PC (Jack acceso): salto le prove del turno")
     finally:
         occupato.close()
-    chk("turno libero: preso", agente_pc.prendi_turno() is True)
-    chk("turno gia' mio: resta mio", agente_pc.prendi_turno() is True)
+    if turno_libero:
+        chk("turno libero: preso", agente_pc.prendi_turno() is True)
+        chk("turno gia' mio: resta mio", agente_pc.prendi_turno() is True)
     codice = collegamento_pc.nuovo_codice("gianluca.neroni")
     chk("di chi e' il codice", agente_pc.utente_del_codice(codice) == "gianluca.neroni" and agente_pc.utente_del_codice("x") == "")
     agente_pc.segna_rifiuto(True)
@@ -245,6 +249,54 @@ try:
         main._avvia_online, main._aspetta_online = vero_avvia, vero_aspetta
         os.environ["JACK_PERSONALE"] = "1"
         agente_pc.togli_config()
+
+    # ---------------------------------------------------------------- Jack Code senza cartella
+    import re as _re
+    documenti = PROVA / "Documenti"
+    documenti.mkdir()
+    vero_documenti = ps._documenti
+    ps._documenti = lambda: documenti
+    try:
+        mio = collegamento_pc.questo_id()
+        chk("questo computer ha un'identita'", len(mio) >= 16)
+        main.preferenze.aggiorna_interni("gianluca.neroni", lambda d: d.setdefault("_pc_code", {}).update(
+            {mio: {"nome": "PC1", "sistema": "Windows"}, "altro-pc-0123456789": {"nome": "PC2", "sistema": "Windows"}}))
+        voci = collegamento_pc.elenco("gianluca.neroni")
+        chk("«Questo PC» e PC1 sono una voce sola", [v["nome"] for v in voci] == ["Questo PC", "PC2"] and voci[0]["id"] == mio, voci)
+        chk("il proprio id si usa qui, senza Jack online", asyncio.run(collegamento_pc.chiedi("gianluca.neroni", mio, "info")).get("ok"))
+        chk("su questo PC si chiama «Questo PC»", collegamento_pc.nome_di("gianluca.neroni", mio) == "Questo PC")
+        main.preferenze.aggiorna_interni("gianluca.neroni", lambda d: d.setdefault("_code_luoghi", {}).update(
+            {"vecchia": {"pc": "questo-pc", "cartella": str(LAVORO)}}))
+        collegamento_pc.migra_questo_pc("gianluca.neroni")
+        chk("le vecchie sessioni prendono l'id vero (si aprono dal telefono)", collegamento_pc.luogo("gianluca.neroni", "vecchia")["pc"] == mio)
+
+        chk("spazio: nome pulito", _re.search(r"Jack Code[\\/]Crea un sito pizzeria da Mario$", ps.spazio("Crea un sito: pizzeria/da Mario?")["percorso"]))
+        chk("spazio: mai lo stesso", ps.spazio("Crea un sito: pizzeria/da Mario?")["percorso"].endswith("Mario 2"))
+        with TestClient(main.app) as c:
+            c.post("/login", data={"username": "gianluca.neroni", "password": "nuova-segreta-456"})
+            s = c.post("/api/code/sessioni", json={"pc": mio, "testo": "Fammi un gioco del tris"}).json()
+            chk("senza cartella: si parte subito", s.get("code") == "sessione" and s["luogo"]["tipo"] == "sessione", s)
+            spazio_s = _pl.Path(s["luogo"]["cartella"])
+            chk("i file stanno nello spazio di Jack", spazio_s.parent == documenti / "Jack Code" and spazio_s.is_dir(), spazio_s)
+            v = c.post("/api/code/editor", json={"progetto": s["id"], "azione": "salva", "percorso": "tris.py", "contenuto": "print('x')\n"})
+            chk("l'editor scrive nello spazio", v.status_code == 200 and (spazio_s / "tris.py").exists(), v.text[:200])
+            voci_ed = c.post("/api/code/editor", json={"progetto": s["id"], "azione": "voci"}).json().get("voci", [])
+            chk("l'editor vede solo i file della sessione", [x["nome"] for x in voci_ed] == ["tris.py"], voci_ed)
+            pr = c.post("/api/code/sessioni", json={"pc": "questo-pc", "progetto": "Sito della pizzeria"}).json()
+            chk("progetto: col suo nome e il suo spazio", pr.get("code") == "progetto" and _pl.Path(pr["luogo"]["cartella"]).name == "Sito della pizzeria", pr)
+            b = c.post("/api/code/sessioni", json={"pc": "browser", "testo": "ciao"}).json()
+            chk("nessun PC: si lavora nel browser", b.get("code") == "sessione" and not b.get("luogo"), b)
+            bp = c.post("/api/code/sessioni", json={"pc": "browser", "progetto": "Appunti"}).json()
+            pp = c.post("/api/code/sessioni", json={"pc": "pc-spento-0123456789", "testo": "ciao"}).json()
+            chk("PC spento: nel browser, con l'avviso", not pp.get("luogo") and "non" in pp.get("avviso", ""), pp)
+            elenco_p = {x["id"]: x for x in c.get("/api/conversations").json()["projects"]}
+            chk("nel menu: senza cartella, progetto, cartella",
+                (elenco_p[s["id"]].get("code"), elenco_p[pr["id"]].get("code"), elenco_p[b["id"]].get("code"), elenco_p[bp["id"]].get("code"))
+                == ("sessione", "progetto", "sessione", "progetto"), [elenco_p[k].get("code") for k in (s["id"], pr["id"], b["id"], bp["id"])])
+        testo = asyncio.run(ai_router._prompt_pc("gianluca.neroni", {"pc": mio, "pc_nome": "Questo PC", "cartella": str(spazio_s), "tipo": "sessione"}))
+        chk("Jack sa che e' il suo spazio (niente Desktop)", "NON ha scelto una sua cartella" in testo and "Desktop" in testo, testo[-400:])
+    finally:
+        ps._documenti = vero_documenti
 
     # ---------------------------------------------------------------- dal telefono: niente editor
     eventi_tel = []

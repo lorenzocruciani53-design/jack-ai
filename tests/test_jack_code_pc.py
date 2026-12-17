@@ -215,7 +215,8 @@ try:
     # ---------------------------------------------------------------- Questo PC e permesso dei comandi
     os.environ["JACK_PERSONALE"] = "1"
     try:
-        chk("«Questo PC» nell'app sul PC", collegamento_pc.elenco("gianluca.neroni")[0]["id"] == "questo-pc")
+        primo = collegamento_pc.elenco("gianluca.neroni")[0]
+        chk("«Questo PC» nell'app sul PC", primo["questo"] and primo["id"] == collegamento_pc.questo_id() and primo["nome"] == "Questo PC", primo)
         luogo = {"pc": "questo-pc", "pc_nome": "Questo PC", "cartella": str(LAVORO.resolve())}
         stato = {"luogo_pc": luogo, "username": "gianluca.neroni", "conv_id": "chat-1"}
         eventi = []

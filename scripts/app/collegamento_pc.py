@@ -40,6 +40,27 @@ def locale() -> bool:
     return os.environ.get("JACK_PERSONALE") == "1"
 
 
+def questo_id() -> str:
+    """App di Jack sul PC: l'identita' di questo computer, la stessa che usa con Jack online. Cosi'
+    «Questo PC» e «PC1» sono una voce sola, e le sessioni nate qui si aprono anche dal telefono."""
+    if not locale():
+        return ""
+    from . import agente_pc
+    try:
+        return agente_pc.pc_id()
+    except OSError:
+        return ""
+
+
+def e_questo(pc_id: str) -> bool:
+    return locale() and bool(pc_id) and pc_id in (QUESTO_PC, questo_id())
+
+
+def vero_pc(pc_id: str) -> str:
+    """«questo-pc» (vecchie sessioni e vecchie pagine) diventa l'identita' vera del computer."""
+    return (questo_id() or pc_id) if (locale() and pc_id == QUESTO_PC) else pc_id
+
+
 # ------------------------------------------------------------------ codice di collegamento
 
 def _firma(utente: str) -> str | None:
@@ -215,10 +236,13 @@ def ricevuto(agente: Agente, dati: dict) -> None:
 def elenco(utente: str) -> list[dict]:
     accesi = _AGENTI.get(utente, {})
     voci = []
+    mio = questo_id()
     if locale():
-        voci.append({"id": QUESTO_PC, "nome": "Questo PC", "acceso": True, "questo": True,
+        voci.append({"id": mio or QUESTO_PC, "nome": "Questo PC", "acceso": True, "questo": True,
                      "sistema": pc_strumenti.info()["sistema"]})
     for pc_id, v in _conosciuti(utente).items():
+        if pc_id == mio:
+            continue  # e' questo computer: c'e' gia' «Questo PC», sempre acceso
         voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi, "questo": False,
                      "sistema": v.get("sistema") or "", "visto": v.get("visto")})
     voci.sort(key=lambda x: (not x["questo"], not x["acceso"], x["nome"].lower()))
@@ -226,7 +250,7 @@ def elenco(utente: str) -> list[dict]:
 
 
 def nome_di(utente: str, pc_id: str) -> str:
-    if pc_id == QUESTO_PC:
+    if pc_id == QUESTO_PC or e_questo(pc_id):
         return "Questo PC"
     agente = _AGENTI.get(utente, {}).get(pc_id)
     if agente:
@@ -237,7 +261,7 @@ def nome_di(utente: str, pc_id: str) -> str:
 async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = None, attesa: float = ATTESA) -> dict:
     """Fa fare qualcosa a un PC dell'utente e ne ritorna l'esito ({"ok": ..., ...})."""
     argomenti = argomenti or {}
-    if pc_id == QUESTO_PC:
+    if pc_id == QUESTO_PC or e_questo(pc_id):
         if not locale():
             return {"ok": False, "errore": "«Questo PC» esiste solo nell'app di Jack sul computer."}
         return await asyncio.to_thread(pc_strumenti.esegui, azione, argomenti)
@@ -265,6 +289,43 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
 def luogo(utente: str, progetto_id: str) -> dict | None:
     voce = (preferenze.interni(utente).get("_code_luoghi") or {}).get(progetto_id)
     return voce if isinstance(voce, dict) and voce.get("pc") and voce.get("cartella") else None
+
+
+# Che cos'e' una sessione di Jack Code (si vede nel menu):
+#  - "sessione": nessuna cartella scelta; i file stanno nello spazio di Jack (Documenti\Jack Code\...)
+#    o, senza un PC acceso, su Jack online;
+#  - "progetto": un progetto creato da te, con il suo spazio e le sue sessioni;
+#  - "cartella": una cartella del PC scelta da te.
+def tipo_code(utente: str, progetto_id: str, voce_luogo: dict | None = None) -> str:
+    voce = voce_luogo if voce_luogo is not None else luogo(utente, progetto_id)
+    if voce:
+        return voce.get("tipo") or "cartella"
+    return "progetto" if progetto_id in (preferenze.interni(utente).get("_code_nominati") or []) else "sessione"
+
+
+def segna_nominato(utente: str, progetto_id: str) -> None:
+    """Un progetto di Jack Code creato col suo nome (senza PC): sta tra i Progetti, non tra le sessioni."""
+    def aggiorna(dati: dict) -> None:
+        nominati = [x for x in (dati.get("_code_nominati") or []) if x != progetto_id]
+        dati["_code_nominati"] = (nominati + [progetto_id])[-500:]
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+
+
+def migra_questo_pc(utente: str) -> None:
+    """App di Jack sul PC: le sessioni salvate come «questo-pc» prendono l'identita' vera del
+    computer, cosi' si aprono anche dal telefono (passando da Jack online)."""
+    mio = questo_id()
+    luoghi = preferenze.interni(utente).get("_code_luoghi") or {}
+    if not mio or not any(isinstance(v, dict) and v.get("pc") == QUESTO_PC for v in luoghi.values()):
+        return
+
+    def aggiorna(dati: dict) -> None:
+        for v in (dati.get("_code_luoghi") or {}).values():
+            if isinstance(v, dict) and v.get("pc") == QUESTO_PC:
+                v["pc"] = mio
+
+    preferenze.aggiorna_interni(utente, aggiorna)
 
 
 def progetto_per_luogo(utente: str, pc_id: str, cartella: str) -> str | None:
@@ -306,10 +367,10 @@ def leggi_anteprima(gettone: str) -> tuple[str, str] | None:
     return (utente, progetto_id) if hmac.compare_digest(giusta, firma) else None
 
 
-def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str) -> None:
+def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str, tipo: str = "") -> None:
     def aggiorna(dati: dict) -> None:
         luoghi = dati.get("_code_luoghi") or {}
-        luoghi[progetto_id] = {"pc": pc_id, "cartella": cartella}
+        luoghi[progetto_id] = {"pc": pc_id, "cartella": cartella, **({"tipo": tipo} if tipo else {})}
         dati["_code_luoghi"] = luoghi
 
     preferenze.aggiorna_interni(utente, aggiorna)

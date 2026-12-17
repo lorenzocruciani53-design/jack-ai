@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -31,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "3"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia)
+VERSIONE = "4"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -171,6 +172,28 @@ def scorciatoie() -> list[dict]:
     else:
         voci.append({"nome": "Cartella utente", "percorso": str(casa)})
     return voci
+
+
+def _documenti() -> Path:
+    casa = _casa()
+    onedrive = [Path(v) for v in (os.environ.get("OneDrive"), os.environ.get("OneDriveConsumer")) if v] + [casa / "OneDrive"]
+    for p in [od / s for od in onedrive for s in ("Documents", "Documenti")] + [casa / "Documents", casa / "Documenti"]:
+        if p.is_dir():
+            return p
+    return casa
+
+
+def spazio(nome: str) -> dict:
+    """Lo spazio di Jack Code per una sessione o un progetto senza una cartella scelta: una cartella
+    tutta sua in Documenti\\Jack Code, dove Jack scrive e avvia i file (nel menu non la vedi)."""
+    pulito = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", str(nome or "")).strip(" .")
+    pulito = re.sub(r"\s+", " ", pulito)[:40].strip(" .") or "Sessione"
+    base = _documenti() / "Jack Code"
+    p, n = base / pulito, 2
+    while p.exists():
+        p, n = base / f"{pulito} {n}", n + 1
+    p.mkdir(parents=True)
+    return {"percorso": str(p.resolve())}
 
 
 def cartelle(percorso: str = "") -> dict:
@@ -657,6 +680,8 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **info()}
         if azione == "cartelle":
             return {"ok": True, **cartelle(str(a.get("percorso") or ""))}
+        if azione == "spazio":
+            return {"ok": True, **spazio(str(a.get("nome") or ""))}
         if azione.startswith("schermo_"):
             from . import pc_schermo  # mss, Pillow e pyautogui servono solo qui
             return pc_schermo.esegui(azione, a)

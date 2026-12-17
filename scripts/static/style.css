@@ -2123,3 +2123,21 @@ html[data-animazioni="off"] .schermo-remoto { animation: none; }
    guardando il dispositivo, non la larghezza). Su telefono e tablet Jack Code e' la chat. */
 html:not(.computer) #pannello-pc, html:not(.computer) #pannello-code, html:not(.computer) #btn-editor-code,
 html:not(.computer) #btn-pannello-pc, html:not(.computer) #btn-pannello-code, html:not(.computer) .pc-riapri { display: none !important; }
+
+/* Jack Code al computer: «Editor» c'e' sempre, anche nella schermata iniziale (a destra, in alto). */
+html.computer body.app-code.code-home .header-azioni { display: flex; }
+body.app-code.code-home #btn-nuova-chat-header { display: none; }
+@media (min-width: 761px) {
+  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
+  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale #btn-menu,
+  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale header .marchio { display: none; }
+  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; }
+}
+.ec-vuoto .ec-nuovo { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 8px 14px; font-size: 0.9em; }
+.ec-vuoto .ec-nuovo .icona { width: 15px; height: 15px; }
+/* Menu di Code: il «+» accanto a «Progetti», e un progetto ancora senza sessioni. */
+.code-titolo-azione { display: flex; align-items: center; justify-content: space-between; padding-right: 4px; }
+.code-titolo-azione .icona-azione { width: 26px; height: 26px; }
+.code-titolo-azione .icona-azione .icona { width: 15px; height: 15px; }
+.code-gruppo-vuoto { padding: 4px 10px 8px 30px; font-size: 0.85em; }
+.code-nuovo-progetto .campo-pieno { width: 100%; margin: 4px 0 14px; }

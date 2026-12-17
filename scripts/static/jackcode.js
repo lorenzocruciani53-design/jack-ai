@@ -129,7 +129,9 @@
   let sessione = null;     // {id, nome, luogo} della sessione aperta, se e' su un PC
   let timerStato = 0;
   let pcScelto = localStorage.getItem("jack_code_pc") || "";
-  let cartelle = leggi("jack_code_cartelle", {});    // pc -> cartella scelta
+  // La cartella e' facoltativa: di base «Nessuna cartella». Se la scegli vale solo per la prossima
+  // sessione (non resta appiccicata alle volte dopo).
+  let cartellaScelta = null;                          // {pc, cartella}
   let recenti = leggi("jack_code_recenti", []);      // [{pc, cartella}]
   const chiusi = new Set(leggi("jack_code_chiusi", []));  // gruppi del menu chiusi
 
@@ -165,17 +167,17 @@
 
   const salvaScelte = () => {
     localStorage.setItem("jack_code_pc", pcScelto);
-    localStorage.setItem("jack_code_cartelle", JSON.stringify(cartelle));
     localStorage.setItem("jack_code_recenti", JSON.stringify(recenti.slice(0, 12)));
   };
 
-  // Su quale PC si lavora: quello scelto, se c'e' ancora; se no il primo acceso; se no nel browser.
+  // Su quale PC si lavora: quello scelto, se e' acceso; se no questo computer o il primo acceso;
+  // se nessuno e' acceso, nel browser (i file stanno su Jack). Cosi' si scrive e si invia e basta.
   function luogoAttuale() {
     if (pcScelto === "browser") return { id: "browser" };
-    const scelto = pcs.find((p) => p.id === pcScelto);
-    if (scelto) return scelto;
-    return pcs.find((p) => p.acceso) || pcs[0] || { id: "browser" };
+    const scelto = pcs.find((p) => p.id === pcScelto && p.acceso);
+    return scelto || pcs.find((p) => p.questo) || pcs.find((p) => p.acceso) || { id: "browser" };
   }
+  const cartellaDi = (l) => (cartellaScelta && cartellaScelta.pc === l.id ? cartellaScelta.cartella : "");
 
   // ------------------------------------------------------------------ PC: elenco e stato
   window.addEventListener("jack-pc-collegato", () => caricaPc());
@@ -210,70 +212,138 @@
     return new Date(t).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
   }
 
+  // Che cos'e' una sessione (dal server): "sessione" (nessuna cartella), "progetto", "cartella".
+  const tipoCode = (p) => p.code || (p.luogo ? (p.luogo.tipo || "cartella") : "sessione");
+
+  // Il menu di Code, come quello della chat ma senza blocchi: «Nessuna cartella» (le sessioni
+  // normali), poi le cartelle scelte da te, poi i Progetti.
   window.disegnaMenuCode = function (nav) {
     const tutte = typeof conversazioni !== "undefined" ? conversazioni : [];
-    const gruppi = [];
+    const libere = [], cartelleG = [], progettiG = [];
     for (const p of (typeof progetti !== "undefined" ? progetti : [])) {
       if (p.tipo !== "codice" || p.locked || p.nascosto) continue;
       const chat = tutte.filter((c) => c.project_id === p.id && !c.archived && !c.nascosta
         && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra));
-      if (!chat.length) continue;
       chat.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
-      gruppi.push({ p, chat });
+      const tipo = tipoCode(p);
+      if (tipo === "progetto") progettiG.push({ p, chat });
+      else if (!chat.length) continue;
+      else if (tipo === "cartella") cartelleG.push({ p, chat });
+      else libere.push(...chat);
     }
-    gruppi.sort((a, b) => String(b.chat[0].updated_at || "").localeCompare(String(a.chat[0].updated_at || "")));
+    const recente = (g) => String(g.chat[0]?.updated_at || "");
+    cartelleG.sort((a, b) => recente(b).localeCompare(recente(a)));
+    progettiG.sort((a, b) => recente(b).localeCompare(recente(a)) || String(a.p.name).localeCompare(String(b.p.name)));
+    libere.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+
+    const conOra = (c) => {
+      const n = nodoConv(c);
+      n.querySelector(".azioni-conversazione")?.before(el("span", "code-quando", esc(quando(c.updated_at))));
+      return n;
+    };
 
     const sez = el("div", "sezione-lista code-sessioni");
-    sez.appendChild(el("div", "sezione-titolo", "<span>Sessioni</span>"));
-    if (!gruppi.length) {
-      sez.appendChild(el("div", "lista-vuota", "Nessuna sessione per ora: scrivi a Jack qui accanto per iniziarne una."));
-    }
-    for (const { p, chat } of gruppi) {
+    sez.appendChild(el("div", "sezione-titolo", "<span>Nessuna cartella</span>"));
+    if (!libere.length) sez.appendChild(el("div", "lista-vuota", "Scrivi a Jack qui accanto: ogni sessione nuova finisce qui."));
+    for (const c of libere) sez.appendChild(conOra(c));
+    nav.appendChild(sez);
+
+    const gruppo = (g, nome, sotto, icona, titolo, tipNuova) => {
+      const { p, chat } = g;
       const attivo = chat.some((c) => c.id === conversazioneAttivaId);
       const chiuso = chiusi.has(p.id) && !attivo;
-      const g = el("div", "code-gruppo" + (chiuso ? " chiuso" : ""));
-      const dove = p.luogo ? (p.luogo.pc_nome || "PC") : "Nel browser";
-      const t = el("div", "code-gruppo-testa", `${IC.giu}${p.luogo ? IC.cartella : IC.browser}
-        <span class="code-gruppo-nome">${esc(p.luogo ? nomeCartella(p.luogo.cartella) : p.name)}</span>
-        <span class="code-gruppo-pc">${esc(dove)}</span>`);
+      const box = el("div", "code-gruppo" + (chiuso ? " chiuso" : ""));
+      const t = el("div", "code-gruppo-testa", `${IC.giu}${icona}<span class="code-gruppo-nome">${esc(nome)}</span>
+        <span class="code-gruppo-pc">${esc(sotto)}</span>`);
       t.setAttribute("role", "button");
       t.tabIndex = 0;
-      if (p.luogo) t.title = p.luogo.cartella;
+      if (titolo) t.title = titolo;
       const nuova = el("button", "icona-azione code-gruppo-nuova", IC.piu);
       nuova.type = "button";
-      nuova.dataset.tip = "Nuova sessione in questa cartella";
+      nuova.dataset.tip = tipNuova;
       nuova.addEventListener("click", (e) => { e.stopPropagation(); nuovaInCartella(p); });
       t.appendChild(nuova);
       const gira = () => {
         if (chiusi.has(p.id)) chiusi.delete(p.id); else chiusi.add(p.id);
         localStorage.setItem("jack_code_chiusi", JSON.stringify([...chiusi]));
-        g.classList.toggle("chiuso", chiusi.has(p.id));
+        box.classList.toggle("chiuso", chiusi.has(p.id));
       };
       t.addEventListener("click", gira);
       t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gira(); } });
       const corpo = el("div", "code-gruppo-sessioni");
-      for (const c of chat) {
-        const n = nodoConv(c);
-        const ora = el("span", "code-quando", esc(quando(c.updated_at)));
-        n.querySelector(".azioni-conversazione")?.before(ora);
-        corpo.appendChild(n);
+      for (const c of chat) corpo.appendChild(conOra(c));
+      if (!chat.length) corpo.appendChild(el("div", "lista-vuota code-gruppo-vuoto", "Nessuna sessione: tocca + per iniziarne una."));
+      box.append(t, corpo);
+      return box;
+    };
+
+    if (cartelleG.length) {
+      const s = el("div", "sezione-lista code-sessioni");
+      s.appendChild(el("div", "sezione-titolo", "<span>Cartelle</span>"));
+      for (const g of cartelleG) {
+        s.appendChild(gruppo(g, nomeCartella(g.p.luogo.cartella), g.p.luogo.pc_nome || "PC", IC.cartella, g.p.luogo.cartella, "Nuova sessione in questa cartella"));
       }
-      g.append(t, corpo);
-      sez.appendChild(g);
+      nav.appendChild(s);
     }
-    nav.appendChild(sez);
+
+    const sp = el("div", "sezione-lista code-sessioni");
+    const titoloP = el("div", "sezione-titolo code-titolo-azione", "<span>Progetti</span>");
+    const crea = el("button", "icona-azione", IC.piu);
+    crea.type = "button";
+    crea.dataset.tip = "Nuovo progetto";
+    crea.setAttribute("aria-label", "Nuovo progetto");
+    crea.addEventListener("click", nuovoProgettoCode);
+    titoloP.appendChild(crea);
+    sp.appendChild(titoloP);
+    if (!progettiG.length) sp.appendChild(el("div", "lista-vuota", "Un progetto tiene insieme più sessioni sugli stessi file."));
+    for (const g of progettiG) {
+      sp.appendChild(gruppo(g, g.p.name, g.p.luogo ? (g.p.luogo.pc_nome || "PC") : "Nel browser", IC.cartella, "", "Nuova sessione nel progetto"));
+    }
+    nav.appendChild(sp);
     sessioneCambiata();
   };
 
+  function nuovoProgettoCode() {
+    const l = luogoAttuale();
+    const f = finestra("code-nuovo-progetto", `
+      <h3>Nuovo progetto</h3>
+      <p class="code-f-sotto">Più sessioni sugli stessi file. ${l.id === "browser" ? "I file stanno su Jack." : `I file stanno su <b>${esc(l.nome)}</b>, nello spazio di Jack Code.`}</p>
+      <input type="text" class="campo-pieno" maxlength="60" placeholder="Nome del progetto" autocomplete="off">
+      <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Annulla</button><button type="button" class="btn-confermo">Crea</button></div>`);
+    const campo = f.pan.querySelector("input");
+    const ok = f.pan.querySelector(".btn-confermo");
+    f.pan.querySelector(".btn-annulla").addEventListener("click", f.chiudi);
+    const vai = async () => {
+      const nome = campo.value.trim();
+      if (!nome) { campo.focus(); return; }
+      ok.disabled = true;
+      const r = await api("/api/code/sessioni", { json: { pc: l.id, progetto: nome } });
+      ok.disabled = false;
+      if (!r.ok) { avviso(await erroreDa(r)); return; }
+      const p = await r.json();
+      if (p.avviso) avviso(p.avviso);
+      f.chiudi();
+      chiusi.delete(p.id);
+      await ricaricaElenco();
+      nuovaInCartella(p);
+    };
+    ok.addEventListener("click", vai);
+    campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); vai(); } });
+    setTimeout(() => campo.focus(), 30);
+  }
+
   function nuovaInCartella(p) {
-    if (p.luogo) {
+    if (p.luogo && (p.luogo.tipo || "cartella") === "cartella") {
       pcScelto = p.luogo.pc;
-      cartelle[p.luogo.pc] = p.luogo.cartella;
+      cartellaScelta = { pc: p.luogo.pc, cartella: p.luogo.cartella };
       salvaScelte();
       if (isMobile()) chiudiSidebar();
       apriHome();
     } else {
-      nuovaConversazione(p.id); // nel browser: una chat nuova nello stesso progetto (stessi file)
+      // Un progetto (sul PC o nel browser): una sessione nuova dentro, con gli stessi file.
+      if (isMobile()) chiudiSidebar();
+      esciHome();
+      nuovaConversazione(p.id);
     }
   }
 
@@ -293,12 +363,19 @@
     chipPc.addEventListener("click", () => menuPc(chipPc));
     luogoEl.appendChild(chipPc);
     if (l.id !== "browser") {
-      const c = cartelle[l.id];
-      const chipC = el("button", "code-chip" + (c ? "" : " da-scegliere"));
+      const c = cartellaDi(l);
+      const chipC = el("button", "code-chip" + (c ? "" : " code-chip-tenue"));
       chipC.type = "button";
-      chipC.innerHTML = `${IC.cartella}<span>${c ? esc(nomeCartella(c)) : "Scegli la cartella"}</span>${IC.giu}`;
-      if (c) chipC.dataset.tip = c;
-      chipC.addEventListener("click", () => sceltaCartella(l));
+      chipC.innerHTML = `${IC.cartella}<span>${c ? esc(nomeCartella(c)) : "Nessuna cartella"}</span>${IC.giu}`;
+      chipC.dataset.tip = c || "Facoltativa: Jack tiene i file della sessione in uno spazio suo. Tocca per lavorare in una tua cartella.";
+      chipC.addEventListener("click", () => {
+        if (!c) { sceltaCartella(l); return; }
+        const r = chipC.getBoundingClientRect();
+        mostraMenu(r.left, r.bottom + 6, [
+          { icona: IC.cartella, testo: "Cambia cartella", azione: () => sceltaCartella(l) },
+          { icona: IC.x, testo: "Nessuna cartella", azione: () => { cartellaScelta = null; disegnaLuogo(); } },
+        ]);
+      });
       luogoEl.appendChild(chipC);
     }
     if (!pcs.some((p) => !p.questo) && !(locale && online?.configurato)) {
@@ -313,7 +390,10 @@
     const voci = pcs.map((p) => ({
       icona: `<span class="code-punto${p.acceso ? " acceso" : ""}"></span>`,
       testo: p.acceso ? p.nome : `${p.nome} · spento`,
-      azione: () => { pcScelto = p.id; salvaScelte(); disegnaLuogo(); if (!cartelle[p.id] && p.acceso) sceltaCartella(p); },
+      azione: () => {
+        if (!p.acceso) { avviso(`${p.nome} è spento: accendilo con Jack aperto.`); return; }
+        pcScelto = p.id; salvaScelte(); disegnaLuogo();
+      },
       id: p.id,
     }));
     voci.push({ icona: IC.browser, testo: "Nel browser (senza PC)", azione: () => { pcScelto = "browser"; salvaScelte(); disegnaLuogo(); }, id: "browser" });
@@ -347,8 +427,8 @@
   function sceltaCartella(pc) {
     if (!pc.acceso) { avviso(`${pc.nome} è spento: accendilo e apri Jack, poi scegli la cartella.`); return; }
     const f = finestra("code-cartelle", `
-      <h3>Scegli la cartella</h3>
-      <p class="code-f-sotto">Jack lavorerà solo dentro questa cartella di <b>${esc(pc.nome)}</b>.</p>
+      <h3>Lavora in una tua cartella</h3>
+      <p class="code-f-sotto">Facoltativo: Jack lavorerà solo dentro questa cartella di <b>${esc(pc.nome)}</b>.</p>
       <div class="code-percorso"><button type="button" class="icona-azione code-su" title="Cartella sopra">${IC.indietro}</button><span class="code-percorso-testo"></span></div>
       <div class="code-elenco" role="listbox"></div>
       <p class="errore-conferma code-motivo" hidden></p>
@@ -395,15 +475,14 @@
     btnSu.addEventListener("click", () => vai(dove.su || ""));
     btnOk.addEventListener("click", () => {
       if (!dove.valida) return;
-      cartelle[pc.id] = dove.percorso;
+      cartellaScelta = { pc: pc.id, cartella: dove.percorso };
       pcScelto = pc.id;
       salvaScelte();
       f.chiudi();
       disegnaLuogo();
       input.focus();
     });
-    const partenza = cartelle[pc.id];
-    vai(partenza ? partenza : "");
+    vai(cartellaDi(pc));
   }
 
   function ricordaRecente(pc, cartella) {
@@ -579,6 +658,7 @@
   function entraHome() {
     home = true;
     document.body.classList.add("code-home");
+    aggiornaBtnEditor?.();
     input.placeholder = window.matchMedia("(max-width: 560px)").matches ? "Cosa programmiamo?" : "Cosa programmiamo oggi?";
     luogoEl.hidden = false;
     disegnaLuogo();
@@ -590,6 +670,7 @@
     if (!home) return;
     home = false;
     document.body.classList.remove("code-home");
+    aggiornaBtnEditor?.();
     input.placeholder = segnaposto;
     luogoEl.hidden = true;
     sorveglia();
@@ -612,23 +693,16 @@
     const testo = input.value.trim();
     if ((!testo && !fileInAttesa.length) || creando) return;
     const l = luogoAttuale();
+    const cartella = cartellaDi(l);
     creando = true;
+    luogoEl.classList.add("in-caricamento");
     try {
-      let p;
-      if (l.id === "browser") {
-        const nome = (testo || "Nuovo progetto").replace(/\s+/g, " ").slice(0, 60);
-        const r = await api("/api/projects", { json: { name: nome, tipo: "codice" } });
-        if (!r.ok) { avviso(await erroreDa(r)); return; }
-        p = await r.json();
-      } else {
-        const cartella = cartelle[l.id];
-        if (!l.acceso) { avviso(`${l.nome} è spento: accendilo con Jack aperto, oppure scegli un altro PC.`); return; }
-        if (!cartella) { sceltaCartella(l); return; }
-        const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella, testo: testo.slice(0, 80) } });
-        if (!r.ok) { avviso(await erroreDa(r)); return; }
-        p = await r.json();
-        ricordaRecente(l.id, cartella);
-      }
+      const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella, testo: (testo || "Nuova sessione").slice(0, 80) } });
+      if (!r.ok) { avviso(await erroreDa(r)); return; }
+      const p = await r.json();
+      if (p.avviso) avviso(p.avviso);
+      if (cartella) ricordaRecente(l.id, cartella);
+      cartellaScelta = null;
       chiusi.delete(p.id);
       await ricaricaElenco();
       await nuovaConversazione(p.id);
@@ -636,6 +710,7 @@
       form.requestSubmit();
     } finally {
       creando = false;
+      luogoEl.classList.remove("in-caricamento");
     }
   }, true);
 
@@ -646,16 +721,23 @@
     const pc = pcs.find((x) => x.id === l.pc);
     const acceso = pc ? pc.acceso : true;
     pill.hidden = false;
-    pill.innerHTML = `<span class="code-punto${acceso ? " acceso" : ""}"></span><span>${esc(pc?.nome || l.pc_nome || "PC")}</span><span class="code-pill-sep">·</span>${IC.cartella}<span>${esc(nomeCartella(l.cartella))}</span>`;
-    pill.dataset.tip = (acceso ? "" : "Spento · ") + l.cartella;
+    const tipo = l.tipo || "cartella";
+    // Senza una cartella scelta da te la cartella non si nomina: e' lo spazio di Jack per la sessione.
+    const dove = tipo === "cartella" ? `<span class="code-pill-sep">·</span>${IC.cartella}<span>${esc(nomeCartella(l.cartella))}</span>`
+      : tipo === "progetto" ? `<span class="code-pill-sep">·</span><span>${esc(sessione.nome || "Progetto")}</span>` : "";
+    pill.innerHTML = `<span class="code-punto${acceso ? " acceso" : ""}"></span><span>${esc(pc?.nome || l.pc_nome || "PC")}</span>${dove}`;
+    pill.dataset.tip = (acceso ? "" : "Spento · ") + (tipo === "cartella" ? l.cartella : "I file della sessione stanno sul PC, nello spazio di Jack Code");
   }
   pill.addEventListener("click", () => {
     if (!sessione) return;
     const l = sessione.luogo;
     const r = pill.getBoundingClientRect();
+    const tipo = l.tipo || "cartella";
     mostraMenu(r.left, r.bottom + 6, [
-      { icona: IC.copia, testo: "Copia il percorso", azione: () => navigator.clipboard?.writeText(l.cartella).then(() => avviso("Percorso copiato.")) },
-      { icona: IC.piu, testo: "Nuova sessione qui", azione: () => nuovaInCartella({ luogo: l }) },
+      ...(tipo === "cartella" ? [
+        { icona: IC.copia, testo: "Copia il percorso", azione: () => navigator.clipboard?.writeText(l.cartella).then(() => avviso("Percorso copiato.")) },
+        { icona: IC.piu, testo: "Nuova sessione qui", azione: () => nuovaInCartella({ luogo: l }) },
+      ] : tipo === "progetto" ? [{ icona: IC.piu, testo: "Nuova sessione nel progetto", azione: () => nuovaInCartella({ id: sessione.id, luogo: l }) }] : []),
       { icona: IC.schermo, testo: `Schermo di ${pcs.find((x) => x.id === l.pc)?.nome || l.pc_nome || "PC"}`, azione: () => apriSchermo(pcs.find((x) => x.id === l.pc) || { id: l.pc, nome: l.pc_nome || "PC" }) },
       { icona: IC.pc, testo: "I tuoi PC", azione: apriCollega },
     ]);
@@ -713,8 +795,9 @@
             <div class="ed-righe"><pre></pre></div>
             <div class="ed-area"><pre class="ed-colori" aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Codice"></textarea></div>
           </div>
-          <div class="pp-vuoto ec-vuoto"><div class="pp-vuoto-icona">${IC.codice}</div><div class="pp-vuoto-titolo">Apri un file</div>
-            <div class="pp-vuoto-testo">Scegli un file a sinistra, oppure chiedi a Jack «creami un programma e mostramelo».</div></div>
+          <div class="pp-vuoto ec-vuoto"><div class="pp-vuoto-icona">${IC.codice}</div><div class="pp-vuoto-titolo">Il tuo codice</div>
+            <div class="pp-vuoto-testo">Scrivi un file tuo, oppure chiedi a Jack «creami un programma e mostramelo»: lo vedi qui e lo avvii con «Esegui».</div>
+            <button type="button" class="btn-confermo ec-nuovo">${IC.piu}<span>Nuovo file</span></button></div>
         </div>
         <div class="ec-terminale">
           <div class="ec-term-testa">${IC.terminale}<span>Terminale</span><span class="pp-spazio"></span>
@@ -757,8 +840,14 @@
   const WEB = /\.(html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf)$/i;
 
   const aperto = () => !pannello.hidden;
+  // «Editor» al computer c'e' sempre: nella schermata iniziale e nelle sessioni sul PC (nel browser
+  // il codice lo mostra code.js col suo pannello).
+  function aggiornaBtnEditor() {
+    btnEditor.hidden = !COMPUTER || !(home || sessione);
+    btnPannello.hidden = !COMPUTER || !sessione;
+  }
   function mostraPannello(si, ricorda = true) {
-    if (si && (!sessione || !COMPUTER)) si = false;
+    if (si && (!COMPUTER || (!sessione && !home))) si = false;
     pannello.hidden = !si;
     document.body.classList.toggle("con-anteprima", si);
     btnPannello.classList.toggle("attiva", si);
@@ -768,7 +857,15 @@
     btnEditor.classList.toggle("attiva", si && vista === "codice");
     if (si) { misuraPannello(); carica(); }
   }
-  const carica = () => (vista === "anteprima" ? caricaAnteprima() : vista === "modifiche" ? caricaModifiche() : caricaEditor());
+  const carica = () => {
+    if (!sessione) {
+      if (vista !== "codice") { mostraVista("codice"); return; }
+      azzeraEditor();
+      albero.innerHTML = `<div class="ec-nota">Qui compaiono i file della sessione.</div>`;
+      return;
+    }
+    return vista === "anteprima" ? caricaAnteprima() : vista === "modifiche" ? caricaModifiche() : caricaEditor();
+  };
   btnEditor.addEventListener("click", () => {
     if (aperto() && vista === "codice") { mostraPannello(false); return; }
     mostraVista("codice");
@@ -848,8 +945,7 @@
     cornice.removeAttribute("src");
     conta.hidden = true;
     diffEl.hidden = true;
-    btnPannello.hidden = !sessione || !COMPUTER;
-    btnEditor.hidden = !sessione || !COMPUTER;
+    aggiornaBtnEditor();
     btnPannello.classList.remove("novita-file");
     if (!sessione) { mostraPannello(false, false); return; }
     pagina = localStorage.getItem("jack_code_pagina_" + sessione.id) || "";
@@ -1097,6 +1193,7 @@
   const rigaCmd = vistaCodice.querySelector(".ec-riga");
   const campoCmd = rigaCmd.querySelector("input");
   const btnEsegui = vistaCodice.querySelector(".ec-esegui");
+  vistaCodice.querySelector(".ec-nuovo").addEventListener("click", () => nuovoFileEd());
   const btnFinestra = vistaCodice.querySelector(".ec-finestra");
   let cartelleEd = new Map();     // cartella -> voci
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
@@ -1131,12 +1228,27 @@
     return true;
   }
 
+  // Nell'editor non si girano le cartelle del computer: ci sono solo i file della sessione.
+  // - senza cartella (o in un progetto): lo spazio di Jack della sessione, che contiene solo quelli;
+  // - in una cartella scelta da te: i file che Jack ha creato o cambiato qui, e quelli che hai aperto o creato.
+  const inCartellaTua = () => (sessione?.luogo?.tipo || "cartella") === "cartella";
+  async function caricaFileSessione() {
+    const id = sessione.id;
+    const r = await api("/api/code/modifiche", { json: { progetto: id, da: inizioSessione() } });
+    if (sessione?.id !== id) return false;
+    const cambiati = r.ok ? ((await r.json()).file || []).filter((f) => f.stato !== "eliminato").map((f) => f.percorso) : [];
+    const tutti = [...new Set([...cambiati, ...ordineEd])].sort((a, b) => a.localeCompare(b));
+    cartelleEd.set("", tutti.map((x) => ({ nome: x, percorso: x, cartella: false })));
+    return true;
+  }
+
   async function caricaEditor(ricarica) {
     if (!sessione) return;
     if (sessioneEd !== sessione.id) azzeraEditor();
     if (ricarica || !cartelleEd.has("")) {
       albero.classList.add("in-caricamento");
-      for (const c of [...aperteEd]) {
+      if (inCartellaTua()) await caricaFileSessione();
+      else for (const c of [...aperteEd]) {
         if (!(await caricaCartellaEd(c)) && c) aperteEd.delete(c);
       }
       albero.classList.remove("in-caricamento");
@@ -1149,7 +1261,8 @@
   function disegnaAlbero() {
     if (!sessione || !cartelleEd.has("")) return;
     const frammento = document.createDocumentFragment();
-    const testa = el("div", "ec-albero-testa", `<span title="${esc(sessione.luogo.cartella)}">${esc(nomeCartella(sessione.luogo.cartella) || "Cartella")}</span>`);
+    const nomeTesta = sessione.luogo.tipo === "progetto" ? (sessione.nome || "Progetto") : "File della sessione";
+    const testa = el("div", "ec-albero-testa", `<span>${esc(nomeTesta)}</span>`);
     const nuovo = el("button", "icona-azione", IC.piu);
     nuovo.type = "button";
     nuovo.dataset.tip = "Nuovo file";
@@ -1186,15 +1299,39 @@
       }
     };
     giro("", 0);
-    if (!(cartelleEd.get("") || []).length) frammento.appendChild(el("div", "ec-nota", "Cartella vuota: crea un file o chiedi a Jack."));
+    if (!(cartelleEd.get("") || []).length) frammento.appendChild(el("div", "ec-nota", "Ancora nessun file: crealo con + o chiedi a Jack."));
     albero.replaceChildren(frammento);
   }
   const ridisegnaAlberoPresto = () => { clearTimeout(timerAlberoEd); timerAlberoEd = setTimeout(() => caricaEditor(true), 400); };
 
-  function nuovoFileEd() {
+  // Dalla schermata iniziale «Nuovo file» fa nascere una sessione (senza cartella) e ci scrive il file.
+  async function sessioneDaEditor(nomeFile) {
+    if (creando) return false;
+    const l = luogoAttuale();
+    creando = true;
+    try {
+      const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella: cartellaDi(l), testo: nomeFile.replace(/\.[^./]+$/, "") } });
+      if (!r.ok) { avviso(await erroreDa(r)); return false; }
+      const p = await r.json();
+      if (p.avviso) avviso(p.avviso);
+      cartellaScelta = null;
+      await ricaricaElenco();
+      await nuovaConversazione(p.id);
+      esciHome();
+      if (!sessione) return false; // nel browser: i file li gestisce il pannello del browser
+      mostraVista("codice");
+      if (!aperto()) mostraPannello(true);
+      return true;
+    } finally {
+      creando = false;
+    }
+  }
+
+  async function nuovoFileEd() {
     const nome = prompt("Nome del nuovo file (anche con cartelle, es. src/app.py):");
     const p = String(nome || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
     if (!p) return;
+    if (!sessione && !(await sessioneDaEditor(p))) return;
     fileEd.set(p, { testo: "", salvato: null });
     if (!ordineEd.includes(p)) ordineEd.push(p);
     mostraFileEd(p);

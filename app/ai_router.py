@@ -742,6 +742,12 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+JACK CODE SENZA CARTELLA (17/12): in Jack Code si scrive e si invia subito, come in una chat: la cartella e'
+facoltativa (di base «Nessuna cartella»: Jack tiene i file in uno spazio suo sul PC, Documenti\\Jack Code, o su
+Jack online se nessun PC e' acceso). Menu di Code: «Nessuna cartella», le cartelle scelte, i Progetti (piu'
+sessioni sugli stessi file, col + accanto a Progetti); niente blocco col PIN. L'Editor al computer c'e' sempre e
+mostra solo i file della sessione, mai le cartelle del PC; nel computer «Questo PC» e' una voce sola.
+
 PC E TELEFONO SENZA CODICI (17/12): aprendo Jack sul computer (anche l'app di Jack sul PC) con lo stesso account
 del telefono, il PC si collega da solo, senza codici, e resta raggiungibile a Jack chiuso. Editor e pannello
 Codice/Anteprima/Modifiche ci sono SOLO sui computer (fissi e portatili): su telefono e tablet Jack Code e' la
@@ -1976,6 +1982,11 @@ async def _prompt_pc(utente: str, luogo: dict) -> str:
              if windows else "I comandi girano nella shell del sistema (sh).")
     testa = PROMPT_PC.format(pc=luogo.get("pc_nome") or "PC", sistema=sistema or "sistema sconosciuto",
                              cartella=luogo["cartella"], shell=shell)
+    if luogo.get("tipo") in ("sessione", "progetto"):
+        testa += ("Qui l'utente NON ha scelto una sua cartella: quella sopra e' lo spazio di Jack Code di questa "
+                  + ("sessione" if luogo.get("tipo") == "sessione" else "progetto") + " (Documenti\\Jack Code), "
+                  "tutto per i suoi file. Crea li' i file, senza chiedere dove; non parlare all'utente di cartelle, "
+                  "percorsi o Desktop: i file li vede nell'Editor di Jack Code.\n")
     if luogo.get("telefono"):
         testa += ("L'utente ti scrive dal TELEFONO o dal tablet: li' l'editor e l'anteprima non ci sono (solo al "
                   "computer). Non usare mostra_nell_editor ne' mostra_anteprima: digli cosa hai fatto, quali file e "

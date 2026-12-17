@@ -1602,6 +1602,7 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
     )
     luoghi = interni.get("_code_luoghi") or {}
     di_codice = set(interni.get("_code_progetti") or [])
+    nominati = set(interni.get("_code_nominati") or [])
     convs = []
     for c in tutte:
         protetta = c["id"] in protette
@@ -1618,8 +1619,11 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
             "tipo": "codice" if (luogo or p["id"] in di_codice) else (p.get("tipo") or "chat"),
         }
         if luogo and not nascosto:
-            voce["luogo"] = {"pc": luogo.get("pc"), "cartella": luogo.get("cartella"),
+            voce["luogo"] = {"pc": luogo.get("pc"), "cartella": luogo.get("cartella"), "tipo": luogo.get("tipo") or "",
                              "pc_nome": collegamento_pc.nome_di(user, str(luogo.get("pc") or ""))}
+        if voce["tipo"] == "codice":
+            voce["code"] = (luogo.get("tipo") or "cartella") if luogo else (
+                "progetto" if p["id"] in nominati else "sessione")
         progetti.append(voce)
     return {
         "conversations": convs,
@@ -2041,10 +2045,12 @@ async def _aspetta_online(secondi: float = 20) -> None:
 
 
 @app.get("/api/code/pc")
-def api_code_pc(request: Request):
+async def api_code_pc(request: Request):
     user, errore = _utente_code(request)
     if errore:
         return errore
+    if collegamento_pc.locale():
+        await asyncio.to_thread(collegamento_pc.migra_questo_pc, user)
     return {"pc": collegamento_pc.elenco(user), "locale": collegamento_pc.locale(), "online": _stato_online()}
 
 
@@ -2097,13 +2103,18 @@ async def api_code_cartelle(request: Request):
 
 @app.post("/api/code/sessioni")
 async def api_code_nuova_sessione(request: Request):
-    """Nuova sessione di Jack Code su un PC: un progetto di codice legato a PC e cartella."""
+    """Nuova sessione di Jack Code. La cartella e' facoltativa:
+    - con una cartella del PC: un progetto legato a PC e cartella (le sessioni li' stanno insieme);
+    - senza: una sessione con il suo spazio sul PC (Documenti\\Jack Code\\...), o un progetto col suo
+      nome se arriva «progetto»; se nessun PC e' acceso i file stanno su Jack online (nel browser)."""
     user, errore = _utente_code(request)
     if errore:
         return errore
     body = await _corpo_json(request)
-    pc = str(body.get("pc") or "")
+    pc = collegamento_pc.vero_pc(str(body.get("pc") or ""))
     cartella = str(body.get("cartella") or "").strip()
+    if not cartella:
+        return await _nuova_senza_cartella(user, pc, str(body.get("progetto") or "").strip(), str(body.get("testo") or ""))
     esito = await collegamento_pc.chiedi(user, pc, "cartelle", {"percorso": cartella}, attesa=30)
     if not esito.get("ok"):
         return JSONResponse({"error": esito.get("errore") or "Cartella non raggiungibile."}, status_code=400)
@@ -2114,18 +2125,42 @@ async def api_code_nuova_sessione(request: Request):
     gia = collegamento_pc.progetto_per_luogo(user, pc, cartella)
     vecchio = storage.ottieni_progetto(user, gia) if gia else None
     if vecchio and not vecchio.get("locked"):
-        return {"id": vecchio["id"], "name": _nome_leggibile(vecchio["name"]), "tipo": "codice",
+        return {"id": vecchio["id"], "name": _nome_leggibile(vecchio["name"]), "tipo": "codice", "code": "cartella",
                 "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
     nome_cartella = Path(cartella.replace("\\", "/")).name or cartella
     nome = nome_cartella if len(nome_cartella) <= 60 else nome_cartella[:59].rstrip() + "…"
+    p = _crea_progetto_code(user, nome)
+    collegamento_pc.imposta_luogo(user, p["id"], pc, cartella)
+    return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": "cartella",
+            "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
+
+
+def _crea_progetto_code(user: str, nome: str) -> dict:
     try:
         p = storage.crea_progetto(user, nome, "", "codice")
-    except Exception:  # noqa: BLE001 - database senza la colonna «tipo»: basta il luogo salvato
+    except Exception:  # noqa: BLE001 - database senza la colonna «tipo»: basta il segno di Code
         p = storage.crea_progetto(user, nome, "", "chat")
-    collegamento_pc.imposta_luogo(user, p["id"], pc, cartella)
     _segna_codice(user, p["id"])
-    return {"id": p["id"], "name": p["name"], "tipo": "codice",
-            "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
+    return p
+
+
+async def _nuova_senza_cartella(user: str, pc: str, nome_progetto: str, testo: str) -> dict:
+    tipo = "progetto" if nome_progetto else "sessione"
+    nome = re.sub(r"\s+", " ", nome_progetto or testo).strip()[:60].strip() or "Nuova sessione"
+    avviso = ""
+    if pc and pc != "browser":
+        esito = await collegamento_pc.chiedi(user, pc, "spazio", {"nome": nome}, attesa=30)
+        if esito.get("ok") and esito.get("percorso"):
+            p = _crea_progetto_code(user, nome)
+            collegamento_pc.imposta_luogo(user, p["id"], pc, esito["percorso"], tipo)
+            return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": tipo,
+                    "luogo": {"pc": pc, "cartella": esito["percorso"], "pc_nome": collegamento_pc.nome_di(user, pc), "tipo": tipo}}
+        avviso = f"{collegamento_pc.nome_di(user, pc)} non risponde: i file stanno su Jack e li provi qui con «Avvia»."
+    # Nessun PC acceso: i file stanno su Jack online e si provano nel browser.
+    p = _crea_progetto_code(user, nome)
+    if tipo == "progetto":
+        collegamento_pc.segna_nominato(user, p["id"])
+    return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": tipo, "avviso": avviso}
 
 
 def _luogo_di(user: str, body: dict) -> tuple[str, dict] | JSONResponse:
@@ -2301,7 +2336,7 @@ async def api_code_online_scollega(request: Request):
 # --- Jack Code: lo schermo di un PC dal telefono (come AnyDesk) e l'editor ------------------
 
 def _pc_dell_utente(user: str, pc: str) -> bool:
-    return any(x["id"] == pc for x in collegamento_pc.elenco(user))
+    return collegamento_pc.e_questo(pc) or any(x["id"] == pc for x in collegamento_pc.elenco(user))
 
 
 def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:

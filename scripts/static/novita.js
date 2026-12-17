@@ -16,6 +16,8 @@
   const PASSI = [
     { id: "plus-gratis-7-giorni", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "7 giorni di Plus gratis", testo: "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Qui vedi quanti giorni restano. Alla fine scegli tu: ti abboni o resti su Gratis." },
+    { id: "code-senza-cartella", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,
+      titolo: "Scrivi e invia, senza cartelle", testo: "In Jack Code la cartella ora è facoltativa: di base «Nessuna cartella» e Jack tiene i file in uno spazio suo. Nel menu trovi le sessioni, le tue cartelle e i Progetti. Al computer «Editor» c'è sempre e mostra solo i file della sessione, non le cartelle del PC." },
     { id: "pc-senza-codici", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
       titolo: "PC e telefono, senza codici", testo: "Apri Jack sul computer con lo stesso account del telefono: si collegano da soli, niente codici, e il PC resta raggiungibile anche con Jack chiuso. Editor e anteprima stanno solo sul computer; sul telefono e sul tablet Jack Code è la chat." },
     { id: "piu-fluido-ovunque", dove: "#form-invio",
