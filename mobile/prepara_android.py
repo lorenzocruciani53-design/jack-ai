@@ -127,7 +127,7 @@ def versione_app() -> str:
     return sha[:12] if re.fullmatch(r"[0-9a-f]{40}", sha) else "sviluppo"
 
 
-def aggiungi_plugin(versione: str) -> None:
+def aggiungi_plugin(versione: str, firmata: bool = False) -> None:
     java = ANDROID / "java" / Path(*PACCHETTO.split("."))
     java.mkdir(parents=True, exist_ok=True)
     shutil.copy(MOBILE / "android-extra" / "AggiornamentoFile.java", java / "AggiornamentoFile.java")
@@ -139,6 +139,9 @@ def aggiungi_plugin(versione: str) -> None:
     plugin = (MOBILE / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
     plugin = plugin.replace('VERSIONE_APP = "sviluppo"', f'VERSIONE_APP = "{versione_app()}"')
     assert f'VERSIONE_APP = "{versione_app()}"' in plugin, "IconaAppPlugin: VERSIONE_APP non trovata"
+    if firmata:
+        plugin = plugin.replace('FIRMA_APP = "prova"', 'FIRMA_APP = "jack"')
+        assert 'FIRMA_APP = "jack"' in plugin, "IconaAppPlugin: FIRMA_APP non trovata"
     plugin = plugin.replace('".Icona_" + id)', f'".Icona_" + id + "_{versione}")')
     assert f"_{versione}" in plugin, "IconaAppPlugin: nome degli alias non trovato"
     plugin = plugin.replace('VERSIONE_ICONE = "sviluppo"', f'VERSIONE_ICONE = "{versione}"')
@@ -200,8 +203,8 @@ def main() -> None:
     versione = versione_icone()
     scrivi_mipmap(ids)
     patch_manifest(ids, versione)
-    aggiungi_plugin(versione)
     firmata = firma()
+    aggiungi_plugin(versione, firmata)
     (MOBILE / "versione-android.json").write_text(
         json.dumps({"versione": versione_app(), "firma": "jack" if firmata else "prova", "icone": versione}),
         encoding="utf-8")

@@ -48,6 +48,8 @@ public class IconaAppPlugin extends Plugin {
     // Il commit da cui e' compilata (anche questa la scrive prepara_android.py): il sito la confronta con
     // quella pubblicata e, se ce n'e' una piu' nuova, propone «Aggiorna».
     private static final String VERSIONE_APP = "sviluppo";
+    // «jack» se firmata con la chiave fissa di Jack (si aggiorna sopra), «prova» se con quella che cambia ogni volta.
+    private static final String FIRMA_APP = "prova";
     private static final String APK =
             "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/Jack.apk";
 
@@ -56,6 +58,7 @@ public class IconaAppPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("icone", VERSIONE_ICONE);
         r.put("app", VERSIONE_APP);
+        r.put("firma", FIRMA_APP);
         call.resolve(r);
     }
 

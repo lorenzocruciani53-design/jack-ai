@@ -25,6 +25,7 @@ chk("stabile tra due richieste", c.get("/api/versione-sito").json()["v"] == v)
 js = (RADICE / "static" / "app-nuova.js").read_text(encoding="utf-8")
 chk("si ricarica solo se libera", all(x in js for x in ("inviandoOra", "input-messaggio", "voce-attiva", "scrivendo")))
 chk("si ricarica sulla stessa chat", 'searchParams.set("c", conversazioneAttivaId)' in js)
+chk("«Aggiorna» solo tra app con la firma fissa", 'mia.firma === "jack" && sito.android_firma === "jack"' in js)
 chk("pagina che usa lo script", "/static/app-nuova.js" in (RADICE / "static" / "chat.html").read_text(encoding="utf-8"))
 
 # ---- l'app Android pubblicata (dalla release su GitHub, finta)
@@ -106,11 +107,12 @@ try:
     chk("permesso di installare aggiornamenti", "android.permission.REQUEST_INSTALL_PACKAGES" in manifest)
     chk("FileProvider tutto suo", 'android:name="com.lorenzocruciani.jack.AggiornamentoFile"' in manifest
         and "${applicationId}.aggiornamento" in manifest and "AGG" in plugin and "XML" in plugin)
-    chk("plugin con la versione dell'app", 'VERSIONE_APP = "0123456789ab"' in plugin)
+    chk("plugin con la versione dell'app e la firma", 'VERSIONE_APP = "0123456789ab"' in plugin and 'FIRMA_APP = "jack"' in plugin)
     chk("firma fissa nel gradle", "signingConfigs.jack" in gradle and 'System.getenv("JACK_FIRMA")' in gradle)
     chk("versione pubblicata con la firma", versione == {"versione": "0123456789ab", "firma": "jack", "icone": versione["icone"]}, versione)
-    manifest2, gradle2, versione2, _ = prova_android(False)
-    chk("senza chiave: firma di prova", "signingConfigs" not in gradle2 and versione2["firma"] == "prova", versione2)
+    manifest2, gradle2, versione2, plugin2 = prova_android(False)
+    chk("senza chiave: firma di prova", "signingConfigs" not in gradle2 and versione2["firma"] == "prova"
+        and 'FIRMA_APP = "prova"' in plugin2, versione2)
 except Exception as e:  # noqa: BLE001
     chk("prepara_android", False, repr(e))
 sorgente = (RADICE / "mobile" / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")

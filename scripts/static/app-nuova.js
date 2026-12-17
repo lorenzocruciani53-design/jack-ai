@@ -91,7 +91,8 @@
     try { mia = (await C.Plugins.IconaApp.versione()) || {}; } catch { mia = {}; }
     const sito = await versioneApp();
     if (!sito) return null;
-    if (mia.app) {
+    // Con un tocco solo se l'app installata e quella nuova hanno la stessa firma fissa di Jack.
+    if (mia.firma === "jack" && sito.android_firma === "jack") {
       if (!sito.android_versione || sito.android_versione === mia.app || mia.app === "sviluppo") return null;
       return {
         titolo: "C'è Jack nuovo",
@@ -100,7 +101,7 @@
         azione: aggiornaTelefono,
       };
     }
-    if (sito.android_firma === "jack") {
+    if (sito.android_firma === "jack" && mia.firma !== "jack") {
       return {
         titolo: "L'ultima volta a mano",
         sotto: "Disinstalla questa app e installa quella nuova: da lì in poi Jack si aggiorna da solo, con un tocco.",
