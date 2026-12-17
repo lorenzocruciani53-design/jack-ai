@@ -83,6 +83,9 @@
       app: caricaAspetto().app,
     };
     let passo = 0;
+    // Ogni account nuovo parte con la prova di Plus: lo si dice nel benvenuto.
+    const provaInCorso = !!(account?.prova && new Date(account.prova.fino) > new Date() && account.piano !== "gratis");
+    const giorniProva = account?.giorni_prova || 7;
 
     const corpo = h("div", { class: "conf-corpo" });
     const puntini = h("div", { class: "conf-puntini", "aria-hidden": "true" }, [0, 1, 2, 3].map(() => h("span")));
@@ -192,7 +195,9 @@
       const esempi = [];
       for (const u of [...scelte.usi, "quotidiano", "studio", "lavoro"]) for (const e of ESEMPI[u] || []) if (!esempi.includes(e)) esempi.push(e);
       return [h("div", { class: "conf-festa", "aria-hidden": "true" }, "✨"),
-        titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!", "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."),
+        titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!",
+          (provaInCorso ? `Per ${giorniProva} giorni hai Plus gratis, Jack Code compreso. ` : "")
+          + "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."),
         h("div", { class: "conf-esempi" }, esempi.slice(0, 3).map((e) => h("button", {
           type: "button", class: "conf-esempio", onclick: () => fine(e),
         }, h("span", {}, e), h("span", { class: "conf-freccia", "aria-hidden": "true" }, "→"))))];

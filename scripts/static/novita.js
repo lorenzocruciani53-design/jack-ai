@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "plus-gratis-7-giorni", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      titolo: "7 giorni di Plus gratis", testo: "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Qui vedi quanti giorni restano. Alla fine scegli tu: ti abboni o resti su Gratis." },
     { id: "pc-senza-codici", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
       titolo: "PC e telefono, senza codici", testo: "Apri Jack sul computer con lo stesso account del telefono: si collegano da soli, niente codici, e il PC resta raggiungibile anche con Jack chiuso. Editor e anteprima stanno solo sul computer; sul telefono e sul tablet Jack Code è la chat." },
     { id: "piu-fluido-ovunque", dove: "#form-invio",
@@ -42,8 +44,6 @@
       titolo: "Jack si ricorda da solo", testo: "Quando gli racconti qualcosa di importante su di te, Jack se lo segna senza chiedertelo. In Memoria trovi i ricordi divisi per categoria: tocca per correggerli, la × per farglieli dimenticare." },
     { id: "impostazioni-nuove", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "Impostazioni rinnovate", testo: "In Account trovi tutto a colpo d'occhio, anche l'utilizzo: passa sopra un giorno del grafico per vedere cosa hai fatto. Il tema si sceglie da tre anteprime, la lingua da una tendina con «Automatica», e «Riconfigura Jack» rifà i primi passi." },
-    { id: "piani-e-prova", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "Prova Plus gratis", testo: "La pagina Piano ora confronta Gratis, Plus, Pro e Max. Puoi provare Plus gratis per 7 giorni, senza carta: compreso Jack Code. Alla fine torni a Gratis da solo." },
     { id: "barra-per-giorno", dove: "#elenco-conversazioni", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Chat divise per giorno", testo: "Nel menu le chat sono raggruppate in Oggi, Ieri, Ultimi 7 giorni e così via. I progetti stanno sotto, in una sezione che apri e chiudi toccando il titolo." },
     { id: "invio-piu-comodo-touch", dove: "#btn-invia", titolo: "Invia con un tocco",

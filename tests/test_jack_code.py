@@ -88,6 +88,11 @@ chk("chat normale senza strumenti di codice", "scrivi_file_progetto" not in vist
 # ---- API
 users.registra("abbonato", "a@example.com", "password-123", confermata=True)
 users.registra("gratuito", "g@example.com", "password-123", confermata=True)
+# Ogni account nuovo parte con 7 giorni di Plus: per provare Gratis la prova di «gratuito» e' gia' finita.
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+from app import preferenze
+preferenze.aggiorna_interni("gratuito", lambda d: d.__setitem__("_prova", {
+    "piano": "plus", "iniziata": (_dt.now(_tz.utc) - _td(days=8)).isoformat(), "fino": (_dt.now(_tz.utc) - _td(days=1)).isoformat()}))
 def cliente(nome):
     c = TestClient(main.app)
     r = c.post("/login", data={"username": nome, "password": "password-123"}, follow_redirects=False)

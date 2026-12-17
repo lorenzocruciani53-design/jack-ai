@@ -1508,6 +1508,20 @@
     return g <= 1 ? "ultimo giorno" : `mancano ${g} giorni`;
   }
 
+  // Ultimo giorno e fine della prova: un avviso solo, una volta per account (ricordato su questo dispositivo).
+  window.addEventListener("jack-account", (e) => {
+    const a = e.detail || {};
+    if (!a.prova || a.amministratore || a.da_configurare || !a.username) return;
+    const resta = new Date(a.prova.fino) - Date.now();
+    const momento = resta <= 0 ? (a.piano === "gratis" ? "finita" : null) : resta < 86400000 ? "ultimo" : null;
+    if (!momento) return;
+    const chiave = `jack-prova-${momento}:${a.username}:${a.prova.fino}`;
+    try { if (localStorage.getItem(chiave)) return; localStorage.setItem(chiave, "1"); } catch { return; }
+    setTimeout(() => avviso(momento === "ultimo"
+      ? "Ultimo giorno di Plus gratis: domani torni a Gratis. In Impostazioni › Piano vedi cosa cambia."
+      : "La prova di Plus è finita: ora sei su Gratis. Chat e progetti restano; Jack Code torna quando ti abboni.", 9000), 1200);
+  });
+
   async function iniziaProva() {
     const r = await chiama("/api/prova", { json: {} });
     if (!r.ok) return avviso(r.errore);
@@ -1536,11 +1550,15 @@
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova gratuita"),
           h("strong", {}, `Stai provando Plus · ${giorniRimasti(prova)}`),
           h("div", { class: "piani-avanzamento", style: `--p:${fatto.toFixed(3)}` }, h("i")),
-          h("p", {}, "Alla fine torni a Gratis da solo, senza pagare niente. Le chat e i progetti restano tutti."));
+          h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."));
       } else if (puoProvare) {
         testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
           h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
           ui.bottone("Inizia la prova gratuita", iniziaProva, "primario"));
+      } else if (piano === "gratis" && a.prova) {
+        testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova finita"),
+          h("strong", {}, "Ora sei su Gratis"),
+          h("p", {}, "Chat, memoria e progetti restano tutti. Jack Code e il resto di Plus tornano quando ti abboni."));
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, nome), h("p", {}, "Durante la beta Jack è gratis per tutti. I piani a pagamento arriveranno presto."));
@@ -1577,8 +1595,8 @@
         h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic. Durante la beta tutto quello che vedi in Gratis non ha limiti stretti.")),
         ui.gruppo("Domande", [
-          ["Devo mettere la carta per la prova?", "No. La prova si attiva con un tocco e finisce da sola."],
-          ["Cosa succede alla fine della prova?", "Torni a Gratis. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
+          ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
           ["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."],
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });

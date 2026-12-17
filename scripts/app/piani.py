@@ -9,7 +9,9 @@ Il Jack personale sul PC del proprietario (JACK_PERSONALE=1, lo mette app_jack.p
 Sviluppatori e amministratori: gli sviluppatori di Jack (SVILUPPATORI, per nome utente) e chi e'
 nella variabile AMMINISTRATORI (nomi utente o email, separati da virgola) hanno tutto, come il piano
 Max, senza pagare: Jack Code compreso.
-Prova gratuita: ogni account puo' provare Plus per GIORNI_PROVA giorni, una volta sola.
+Prova gratuita: ogni account riceve Plus per GIORNI_PROVA giorni, da solo, la prima volta che usa
+Jack (anche gli account creati prima di questa regola), una volta sola. Alla fine o si abbona o
+resta su Gratis.
 """
 from __future__ import annotations
 
@@ -75,14 +77,46 @@ def prova(username: str) -> dict | None:
         return None
 
 
+def _in_corso(p: dict | None) -> bool:
+    try:
+        return bool(p) and datetime.fromisoformat(p["fino"]) > datetime.now(timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def prova_attiva(username: str) -> dict | None:
     p = prova(username)
-    if not p:
-        return None
+    return p if _in_corso(p) else None
+
+
+def _nuova_prova() -> dict:
+    adesso = datetime.now(timezone.utc)
+    return {"piano": PIANO_PROVA, "fino": (adesso + timedelta(days=GIORNI_PROVA)).isoformat(),
+            "iniziata": adesso.isoformat()}
+
+
+def _prova_automatica(username: str) -> dict | None:
+    """La prova salvata; se l'account non l'ha mai avuta, la fa partire adesso (una volta sola).
+    None se il database non risponde: meglio Gratis per un momento che una prova regalata due volte."""
     try:
-        return p if datetime.fromisoformat(p["fino"]) > datetime.now(timezone.utc) else None
-    except (KeyError, TypeError, ValueError):
+        salvata = preferenze.interni(username).get("_prova")
+    except Exception:  # noqa: BLE001
         return None
+    if salvata:
+        return salvata
+    esito: dict = {}
+
+    def metti(dati: dict) -> None:
+        # Si ricontrolla dentro la serratura: due richieste insieme non fanno partire due prove.
+        if not dati.get("_prova"):
+            dati["_prova"] = _nuova_prova()
+        esito["prova"] = dati["_prova"]
+
+    try:
+        preferenze.aggiorna_interni(username, metti)
+    except Exception:  # noqa: BLE001
+        return None
+    return esito.get("prova")
 
 
 def avvia_prova(username: str) -> dict:
@@ -91,8 +125,7 @@ def avvia_prova(username: str) -> dict:
         raise ValueError("Hai già usato la prova gratuita.")
     if ORDINE.index(piano_di(username)) >= ORDINE.index(PIANO_PROVA):
         raise ValueError("Hai già tutto quello che la prova comprende.")
-    fino = (datetime.now(timezone.utc) + timedelta(days=GIORNI_PROVA)).isoformat()
-    dati = {"piano": PIANO_PROVA, "fino": fino, "iniziata": datetime.now(timezone.utc).isoformat()}
+    dati = _nuova_prova()
     preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_prova", dati))
     return dati
 
@@ -112,9 +145,10 @@ def piano_di(username: str) -> str:
         return "max"
     piano = str(profilo.get("piano") or "gratis").lower()
     piano = piano if piano in ORDINE else "gratis"
-    if piano == "gratis":
-        p = prova_attiva(username)
-        if p and p.get("piano") in ORDINE:
+    # Solo per un account vero (profilo trovato): niente prove per nomi che non esistono.
+    if piano == "gratis" and profilo:
+        p = _prova_automatica(username)
+        if _in_corso(p) and p.get("piano") in ORDINE:
             return p["piano"]
     return piano
 
