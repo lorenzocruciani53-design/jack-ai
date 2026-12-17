@@ -71,10 +71,58 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 | **Foto al giorno** | 20 | 100 | 300 | 1000 |
 | **Di cui nella qualità del piano** | tutte standard | 20 in alta qualità | 40 in qualità molto alta | 15 in qualità massima, poi 25 molto alta |
 | **Video a settimana** (spenti per ora, vedi sotto) | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
-| **Costo vero nel caso peggiore** (tutto usato ogni giorno) | 0 € | circa 10 $ al mese | circa 58 $ al mese | circa 155 $ al mese |
+| **Crediti** (batteria di 6 ore / settimana) | 30 / 200, solo modelli gratuiti | 300 / 1.500 | 1.100 / 5.500 | 2.000 / 10.000 |
+| **Costo vero nel caso peggiore** (foto + crediti tutti in Claude, ogni giorno) | 0 € | circa 12,5 $ al mese | circa 65 $ al mese | circa 132 $ al mese |
 | **Incasso netto** (tolti IVA e commissioni) | 0 € | circa 15 € | circa 76 € | circa 153 € |
 
-Il Max, se qualcuno usa davvero tutto ogni giorno, va circa in pari su foto e video; la media è molto più bassa.
+Anche se qualcuno usa davvero tutto ogni giorno, ogni piano guadagna almeno il 20% (i video sono spenti); la media
+è molto più bassa.
+
+## Crediti (in vigore dal 17/12/2026)
+
+I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, con due barre.
+
+- **1 credito = un messaggio semplice** coi modelli gratuiti. Quando ragiona **Claude Opus 5.5** (da Plus in su: domande
+  impegnative, lavori lunghi, problemi ostici) si aggiunge quello che costa davvero: **1 credito ogni 0,001 $**,
+  letto dalla risposta di Anthropic. Così il costo ha sempre un tetto, qualunque modello si usi.
+- **Due barre insieme**, diverse da Claude (che ha una finestra di 5 ore che si azzera tutta insieme):
+  - **batteria**: si ricarica da sola, un po' alla volta, ed è piena in **6 ore**;
+  - **settimana**: riparte il **lunedì a mezzanotte** (ora italiana), come i video.
+- **Gratis non usa mai Claude**: i suoi crediti sono messaggi coi modelli gratuiti, che non costano niente.
+- **Le foto** hanno i loro limiti al giorno e non usano crediti.
+- **Amministratori e sviluppatori**: senza limiti.
+
+| | Gratis | Plus | Pro | Max |
+|---|---|---|---|---|
+| Batteria (piena in 6 ore) | 30 | 300 | 1.100 | 2.000 |
+| Settimana | 200 | 1.500 | 5.500 | 10.000 |
+| Claude Opus 5.5 | no | sì | sì | sì |
+| Costo massimo dei crediti al mese | 0 $ | circa 6,5 $ | circa 24 $ | circa 43,5 $ |
+| Più foto nel caso peggiore | 0 $ | circa 6 $ | circa 41 $ | circa 88,5 $ |
+| Incasso netto | 0 € | circa 15 € | circa 76 € | circa 153 € |
+
+**Perché Plus ha Opus come Pro e Max:** il Pro di Claude (circa 19 €) dà Opus 5.5. Se Jack Plus desse solo modelli
+più piccoli costerebbe uguale e varrebbe meno. Coi crediti Opus non può far perdere soldi: i piani cambiano per
+quanti crediti hanno, non per il modello.
+
+**Quello che non si può pareggiare:** Anthropic fa girare Claude sui suoi computer, Jack lo paga a consumo. Una
+risposta di Opus che ragiona e usa gli strumenti costa circa 0,05–0,15 $, cioè 50–150 crediti: con Plus sono più o
+meno 10–30 risposte impegnative a settimana, più tutti i messaggi normali (1 credito l'uno). Per darne di più allo
+stesso prezzo servono risposte più leggere (meno ragionamento per le domande semplici, più cache).
+
+### Crediti extra
+
+Da Plus in su, per chi finisce i crediti e non vuole aspettare. Non scadono e si usano solo quando una barra è vuota.
+Con Gratis restano da parte. Si comprano coi pagamenti (non ancora attivi): `crediti.aggiungi_extra(utente, quanti)`.
+
+| Pacchetto | Prezzo (IVA inclusa) | Incasso netto | Costo nel caso peggiore | Guadagno |
+|---|---|---|---|---|
+| 2.000 crediti | 5 € | circa 3,8 € | 2 $ | circa 50% |
+| 4.500 crediti | 10 € | circa 7,8 € | 4,5 $ | circa 47% |
+| 12.000 crediti | 25 € | circa 19,9 € | 12 $ | circa 44% |
+
+Il tetto della spesa di Claude per tutto il server resta `CLAUDE_TETTO_MESE` (15 $ se non impostato): quando
+partono i pagamenti va alzato, e va messo anche nella Console di Anthropic.
 
 ### Confronto con le altre AI (dicembre 2026, numeri spesso stimati da siti terzi)
 

@@ -2616,6 +2616,21 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       if (dati.salvato) {
         conversazioneAttivaId = dati.conversation_id;
         await apriConversazione(conversazioneAttivaId);
+      } else if (dati.crediti_finiti) {
+        // Crediti finiti: non e' un errore. Il messaggio torna nella casella, da mandare quando si ricaricano.
+        if (!riscrittura) {
+          const righe = messaggiEl.querySelectorAll(".riga.utente");
+          if (righe.length) righe[righe.length - 1].remove();
+          if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
+        }
+        const avvisoCrediti = aggiungiMessaggio("errore", dati.error);
+        avvisoCrediti.parentElement.classList.add("crediti");
+        const vedi = document.createElement("button");
+        vedi.type = "button";
+        vedi.className = "vedi-crediti";
+        vedi.textContent = "Vedi i crediti";
+        vedi.onclick = () => window.apriImpostazioni && window.apriImpostazioni("abbonamento");
+        avvisoCrediti.append(" ", vedi);
       } else {
         aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
       }

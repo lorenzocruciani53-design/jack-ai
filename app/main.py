@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, attachments, auth, codice, collegamento_pc, condivisioni, config, email_sender,
+    accesso_esterno, agente_pc, ai_router, attachments, auth, codice, collegamento_pc, condivisioni, config, crediti, email_sender,
     immagini, media, memoria,
     voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
 )
@@ -1456,7 +1456,8 @@ def api_whoami(request: Request):
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),
         "giorni_prova": piani.GIORNI_PROVA,
-        "media": piani.uso_media(user),  # foto di oggi e video della settimana: quanti usati e regole dei piani
+        "media": piani.uso_media(user),
+        "crediti": crediti.stato(user),  # le due barre (batteria di 6 ore e settimana), crediti extra e regole  # foto di oggi e video della settimana: quanti usati e regole dei piani
         "creato": profilo.get("created_at"),
         "da_configurare": bool(preferenze.interni(user).get("_da_configurare")),
         "supporto_email": config.SUPPORTO_EMAIL,
@@ -2967,6 +2968,10 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     nota_allegato = (" ".join(note_allegato) + " ") if note_allegato else ""
     image_data_url = image_data_urls if len(image_data_urls) > 1 else (image_data_urls[0] if image_data_urls else None)
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    try:
+        await asyncio.to_thread(crediti.prenota_messaggio, user)  # 1 credito; finiti: si dice quando tornano
+    except crediti.Esauriti as exc:
+        return JSONResponse({"error": str(exc), "crediti_finiti": True}, status_code=429)
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
@@ -2996,6 +3001,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             modo_code=str(ctx.get("modo") or ""),
         )
     except ai_router.AIRouterError as exc:
+        await asyncio.to_thread(crediti.restituisci_messaggio, user)  # nessuna risposta: il credito torna
         corpo_errore = {"error": str(exc), "conversation_id": conv_id}
         if indice_troncamento is None:
             # il messaggio resta nella chat (si puo' rimandare), non sparisce

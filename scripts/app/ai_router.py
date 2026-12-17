@@ -18,7 +18,7 @@ import httpx
 
 from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, generatore, permessi_code, piani
+from . import collegamento_pc, crediti, generatore, permessi_code, piani
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -800,8 +800,13 @@ pagamenti non sono ancora attivi (beta). Ogni account riceve da solo 7 giorni di
 senza carta: alla fine torna a Gratis. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
 Foto al giorno (ripartono a mezzanotte): Gratis 20; Plus 100, le prime 20 in alta qualita'; Pro 300, 40 in
 qualita' molto alta; Max 1000, 15 in qualita' massima e 25 molto alta; finite quelle di qualita' le altre sono in
-qualita' standard. Video: per ora Jack non li crea (arriveranno piu' avanti, dal Plus in su). In Impostazioni > Piano si vede quanti ne restano. Messaggi in
-piu' e modello migliore arrivano coi piani a pagamento. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
+qualita' standard. Video: per ora Jack non li crea (arriveranno piu' avanti, dal Plus in su). In Impostazioni > Piano si vede quanti ne restano.
+CREDITI (17/12): ogni messaggio usa 1 credito; quando ragiona Claude Opus 5.5 (da Plus in su, per le domande
+impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quanto lavora. Due barre: la batteria,
+che si ricarica da sola in 6 ore, e la settimana, che riparte il lunedi'. Batteria / settimana: Gratis 30 / 200
+(solo modelli gratuiti, niente Claude); Plus 300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Finiti i crediti si
+aspetta la ricarica, oppure (da Plus in su) si comprano crediti extra, che non scadono: 2000 per 5 €, 4500 per
+10 €, 12000 per 25 € (i pagamenti arrivano presto). Le foto hanno i loro limiti e non usano crediti. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
 amministratori hanno tutto come il Max, senza pagare.
 
 MEMORIA AUTOMATICA (16/12): Jack salva da solo le cose stabili e utili che l'utente racconta di se', senza
@@ -1659,6 +1664,7 @@ async def chat_completion(
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
     _SOLO_VELOCE.set(False)
     _ATTENDI_SEGNALE.set(False)
+    await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = preferenze.ottieni(username)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
     prompt_memoria = (_prompt_memoria(_chiave_memoria(username), conv_protetta) + PROPONI_MEMORIA) if prefs["memoria"] else ""

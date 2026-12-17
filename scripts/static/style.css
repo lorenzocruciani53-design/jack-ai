@@ -321,6 +321,11 @@ main {
   background: var(--pericolo-tenue); color: var(--pericolo);
 }
 .errore { color: var(--pericolo); font-size: 0.86em; text-align: center; margin: 0; }
+.riga.errore.crediti .msg { max-width: 560px; background: var(--bg-card); color: var(--testo); border: 1px solid var(--bordo); }
+.vedi-crediti {
+  padding: 0; border: 0; background: none; color: var(--accento, var(--testo)); font: inherit; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
 .caricamento-conversazione { display: flex; justify-content: center; padding: 24px 0; color: var(--muto); font-size: 0.9em; }
 .btn-messaggi-precedenti {
   align-self: center; margin: 4px auto 0; padding: 7px 14px; border: 1px solid var(--bordo); border-radius: 999px;
@@ -1667,6 +1672,12 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 .piani-uso-riga { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 0.94em; }
 .piani-uso-riga b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .piani-uso small { color: var(--muto); font-size: 0.8em; line-height: 1.4; }
+.piani-extra { display: grid; gap: 12px; padding: 16px; }
+.piani-extra > p { margin: 0; color: var(--muto); font-size: 0.88em; line-height: 1.45; }
+.piani-pacchetti { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.piani-pacchetto { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--bordo); border-radius: 12px; }
+.piani-pacchetto b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.piani-pacchetto span { font-size: 0.94em; }
 .piani-carte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .piani-carta {
   position: relative; display: flex; flex-direction: column; gap: 12px; padding: 18px 16px 16px; border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card);

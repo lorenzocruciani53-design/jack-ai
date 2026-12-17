@@ -1479,26 +1479,34 @@
   // «foto» e «video» si riempiono coi numeri del server (account.media), sempre allineati ai limiti veri.
   const PIANI = [
     { id: "gratis", nome: "Gratis", prezzo: "0 €", per: "Per conoscere Jack",
-      punti: ["Chat, ricerca sul web e lettura di file", "foto", "Memoria, promemoria e voce"] },
+      punti: ["Chat, ricerca sul web e lettura di file", "crediti", "foto", "Memoria, promemoria e voce"] },
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
-      punti: ["Tutto quello di Gratis", "Jack Code: crei siti, giochi e programmi", "foto", "video"] },
+      punti: ["Tutto quello di Gratis", "Claude Opus 5.5, che ragiona a fondo", "Jack Code: crei siti, giochi e programmi", "crediti", "foto", "video"] },
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
-      punti: ["Tutto quello di Plus", "foto", "video", "Ragionamento più profondo"] },
+      punti: ["Tutto quello di Plus", "crediti", "foto", "video", "Ragionamento più profondo"] },
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
-      punti: ["Tutto quello di Pro", "foto", "video", "I limiti più alti e le novità in anteprima"] },
+      punti: ["Tutto quello di Pro", "crediti", "foto", "video", "I limiti più alti e le novità in anteprima"] },
   ];
   // Livelli di qualità di un piano: «15 in qualità massima e 25 molto alta».
   const livelliTesto = (f) => f.livelli.map((l, i) => (i ? `${l.quante} ${l.qualita}` : `${l.quante} in qualità ${l.qualita}`)).join(" e ");
   const fotoDiQualita = (f) => f.livelli.reduce((s, l) => s + l.quante, 0);
   const fotoTesto = (f) => (f.livelli.length ? `${f.al_giorno} foto al giorno, ${livelliTesto(f)}` : `${f.al_giorno} foto al giorno`);
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
-  function puntiDi(p, m) {
+  const numero = (n) => Number(n || 0).toLocaleString("it-IT");
+  // Gratis usa solo modelli gratuiti: lì un credito è un messaggio, e si dice così.
+  const creditiTesto = (c, id) => `${numero(c.piani[id].settimana)} ${id === "gratis" ? "messaggi" : "crediti"} a settimana`;
+  function puntiDi(p, m, c) {
     return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id])
-      : x === "video" ? m && m.video_attivi && videoTesto(m.video[p.id]) : x)).filter(Boolean);
+      : x === "video" ? m && m.video_attivi && videoTesto(m.video[p.id])
+      : x === "crediti" ? c && creditiTesto(c, p.id) : x)).filter(Boolean);
   }
   // [voce, gratis, plus, pro, max, arriva coi piani a pagamento?]
-  function confronto(m) {
+  function confronto(m, c) {
     const per = (f) => PIANI.map((p) => f(p.id));
+    const crediti = c ? [
+      [`Crediti ogni ${c.ore_batteria} ore`, ...per((id) => numero(c.piani[id].batteria))],
+      ["Crediti a settimana", ...per((id) => numero(c.piani[id].settimana))],
+    ] : [];
     const media = m ? [
       ["Foto create al giorno", ...per((id) => String(m.foto[id].al_giorno))],
       ["Qualità delle foto", ...per((id) => (!m.foto[id].livelli.length ? "Standard"
@@ -1510,9 +1518,10 @@
       ["Memoria e promemoria", 1, 1, 1, 1],
       ["Parla con Jack a voce", 1, 1, 1, 1],
       ...media,
+      ...crediti,
+      ["Claude Opus 5.5", 0, 1, 1, 1],
       ["Jack Code", 0, 1, 1, 1],
-      ["Messaggi", "Base", "Molti di più", "Ancora di più", "I più alti", true],
-      ["Modello", "Veloce", "Il più bravo", "Il più bravo", "Il più bravo", true],
+      ["Crediti extra quando finiscono", 0, 1, 1, 1, true],
       ["Ragionamento profondo", 0, 0, 1, 1, true],
       ["Lavori lunghi in sottofondo", 0, 0, 1, 1, true],
       ["Novità in anteprima", 0, 0, 0, 1, true],
@@ -1536,6 +1545,32 @@
       !m.video_attivi ? null : v.a_settimana ? voce("Video di questa settimana", m.video_usati, v.a_settimana, `Da ${v.secondi} secondi. Ripartono lunedì.`)
         : h("div", { class: "piani-uso-voce" }, h("div", { class: "piani-uso-riga" }, h("span", {}, "Video"), h("b", {}, "Dal piano Plus")),
           h("small", {}, `Con Plus ne crei ${m.video.plus.a_settimana} a settimana.`)));
+  }
+  // Le due barre dei crediti (batteria di poche ore e settimana) e gli extra.
+  function usoCrediti(c, piano) {
+    if (!c || c.senza_limiti || c.batteria_rimasti === undefined) return null;
+    const r = c.piani[piano];
+    const voce = (titolo, usati, totale, nota) => h("div", { class: "piani-uso-voce" },
+      h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, `${numero(Math.min(usati, totale))} di ${numero(totale)}`)),
+      h("div", { class: "piani-avanzamento", style: `--p:${Math.min(1, usati / totale).toFixed(3)}` }, h("i")),
+      h("small", {}, nota));
+    const usatiOra = r.batteria - c.batteria_rimasti;
+    return h("div", { class: "piani-uso" },
+      voce("Crediti di queste ore", usatiOra, r.batteria,
+        usatiOra > 0 ? `Si ricaricano da soli, un po' alla volta: pieni ${c.batteria_piena}.` : `Pieni. Dopo l'uso si ricaricano da soli in ${c.ore_batteria} ore.`),
+      voce("Crediti della settimana", r.settimana - c.settimana_rimasti, r.settimana, "Ripartono lunedì."),
+      (c.extra > 0 || c.extra_utili) && h("div", { class: "piani-uso-voce" },
+        h("div", { class: "piani-uso-riga" }, h("span", {}, "Crediti extra"), h("b", {}, numero(c.extra))),
+        h("small", {}, c.extra_utili ? "Si usano solo quando una barra è vuota. Non scadono."
+          : "Con Gratis restano da parte: si usano da Plus in su.")));
+  }
+  // Pacchetti di crediti extra: per non aspettare la ricarica. Si comprano coi pagamenti, che arrivano presto.
+  function pacchettiExtra(c) {
+    if (!c) return null;
+    return h("div", { class: "piani-extra" },
+      h("p", {}, "Per quando finisci i crediti e non vuoi aspettare la ricarica. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."),
+      h("div", { class: "piani-pacchetti" }, c.pacchetti.map((x) => h("div", { class: "piani-pacchetto" },
+        h("b", {}, `${numero(x.crediti)} crediti`), h("span", {}, x.prezzo), h("small", { class: "piani-presto" }, "In arrivo")))));
   }
   const durata = (s) => {
     const m = Math.round((s || 0) / 60);
@@ -1615,7 +1650,7 @@
         p.consigliato && h("span", { class: "piani-nastro" }, "Il più scelto"),
         h("header", {}, h("strong", {}, p.nome), h("span", { class: "piani-per" }, p.per)),
         h("div", { class: "piani-prezzo" }, h("b", {}, p.prezzo), p.id !== "gratis" && h("span", {}, "/mese")),
-        h("ul", {}, puntiDi(p, a.media).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
+        h("ul", {}, puntiDi(p, a.media, a.crediti).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
         h("footer", {}, bottonePer(p)))));
 
       const cella = (v) => (v === 1 ? h("span", { class: "piani-si", html: IC.spunta, "aria-label": "Sì" })
@@ -1624,20 +1659,24 @@
         h("summary", {}, "Confronta i piani", h("span", { html: IC.freccia })),
         h("div", { class: "piani-tabella-scorri" }, h("table", { class: "piani-tabella" },
           h("thead", {}, h("tr", {}, h("th", {}, ""), PIANI.map((p) => h("th", { class: p.id === piano ? "attuale" : "" }, p.nome)))),
-          h("tbody", {}, confronto(a.media).map(([voce, ...resto]) => h("tr", {},
+          h("tbody", {}, confronto(a.media, a.crediti).map(([voce, ...resto]) => h("tr", {},
             h("th", { scope: "row" }, voce, resto[4] && h("small", {}, "coi piani a pagamento")),
             resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v)))))))));
 
-      const uso = usoMedia(a.media, piano);
+      const uso = [usoCrediti(a.crediti, piano), usoMedia(a.media, piano)].filter(Boolean);
+      const extra = !a.amministratore && pacchettiExtra(a.crediti);
       el.append(
         h("section", { class: "imp-gruppo" }, testa),
-        uso && ui.gruppo("Il tuo uso", [uso]),
+        uso.length && ui.gruppo("Il tuo uso", uso),
         h("section", { class: "imp-gruppo" }, carte),
+        extra && ui.gruppo("Crediti extra", [extra]),
         h("section", { class: "imp-gruppo" }, tabella,
-          h("p", { class: "imp-nota" }, "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic. Le foto ripartono ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
+          h("p", { class: "imp-nota" }, "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic. I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando ragiona Claude Opus 5.5 (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
+          ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: la batteria si ricarica da sola in 6 ore, la settimana riparte lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono."],
           ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."],
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));

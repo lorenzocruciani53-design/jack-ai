@@ -28,7 +28,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import config
+from . import config, crediti
 
 MODELLO = "claude-opus-5-5"
 NOME = "Claude Opus 5.5"
@@ -116,13 +116,14 @@ def _pausa(secondi: float) -> None:
 
 
 def disponibile() -> bool:
-    """C'e' la chiave, non e' in pausa per un errore e non si e' superato il tetto del mese."""
+    """C'e' la chiave, non e' in pausa per un errore, non si e' superato il tetto del mese e chi sta usando
+    Jack puo' avere Claude (da Plus in su, finche' ha crediti: vedi crediti.py)."""
     import time
 
     if not getattr(config, "ANTHROPIC_API_KEY", "") or time.monotonic() < _ferma_fino:
         return False
     s = spesa()
-    return s["dollari"] < s["tetto"]
+    return s["dollari"] < s["tetto"] and crediti.claude_permesso()
 
 
 def _ottieni_client():
@@ -309,7 +310,7 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         except anthropic.APIConnectionError as exc:
             _pausa(60)
             raise ClaudeNonDisponibile("Claude: problema di rete") from exc
-    _conta(getattr(risposta, "usage", None))
+    await crediti.addebita_dollari(_conta(getattr(risposta, "usage", None)))  # i crediti di chi la usa
 
     if risposta.stop_reason == "refusal":
         return {"choices": [{"message": {"role": "assistant", "content": (
