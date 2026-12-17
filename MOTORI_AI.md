@@ -1,0 +1,105 @@
+# Motori AI di Jack: quale intelligenza artificiale per ogni lavoro
+
+Aggiornato a dicembre 2026.
+Le classifiche e i prezzi dei motori non Claude vengono da siti terzi che spesso non vanno d'accordo
+tra loro. Prima di attivare un motore a pagamento, controlla il prezzo sul sito ufficiale del fornitore.
+I prezzi Claude sono quelli ufficiali di Anthropic.
+
+## 1. Come funzionano i motori, in parole semplici
+
+| Tipo di motore | Cosa fa | Come si paga |
+|---|---|---|
+| **Modello di testo** | Legge e scrive testo un pezzetto alla volta (chat, codice, ragionamento). Più è grande, più è bravo, ma è anche più caro e più lento. Quelli "da ragionamento" pensano prima di rispondere. | A "token", circa ¾ di parola. Si paga di più per le parole che scrive che per quelle che legge. |
+| **Modello di immagini** | Parte da un'immagine fatta di puntini a caso e la ripulisce passo dopo passo seguendo la descrizione, finché diventa la foto chiesta. | A immagine. |
+| **Modello video** | Come quello delle immagini, ma anche nel tempo: tante immagini coerenti una dopo l'altra. È il lavoro più caro. | A secondo di video. |
+| **Voce che parla** | Trasforma il testo in voce. | A caratteri letti. |
+| **Voce che ascolta** | Trasforma la voce in testo (dettatura). | A minuto di audio. |
+| **Musica** | Crea una canzone o una base musicale dalla descrizione. | A canzone o a minuto. |
+| **Memoria per significato** | Trasforma le frasi in numeri, così Jack ritrova le cose simili anche se scritte con parole diverse. | Quasi niente. |
+| **Agente** (Jack Code, uso del PC) | Un modello di testo che usa strumenti in un ciclo: guarda, decide, agisce, ricontrolla, finché il lavoro è finito. | Come il testo, ma consuma molto di più, perché fa tanti giri. |
+
+## 2. La regola di Jack: smistare
+
+Jack non usa un solo motore. Prima capisce **che tipo di lavoro** gli chiedi, poi lo passa al motore
+più adatto. Per il testo sceglie anche **quanto è difficile**:
+
+- domanda facile: modello veloce ed economico;
+- lavoro difficile: modello forte;
+- piano Gratis: solo motori gratuiti, che costano 0 €.
+
+Ogni lavoro a pagamento consuma crediti (1 credito = 0,001 $ di costo vero) dalle barre di 5 ore e della settimana.
+
+## 3. Tabella: ogni lavoro e il suo motore
+
+Legenda prezzi: $/M = dollari per milione di token (lettura / scrittura).
+
+| Lavoro | Gratis (0 €) | Plus e Pro | Max (il meglio) | Costo indicativo |
+|---|---|---|---|---|
+| **Chat di tutti i giorni** (domande, consigli, riassunti) | Modelli gratuiti: Llama 3.3 70B e gpt-oss-120b su Groq, OpenRouter, Cloudflare | Claude Haiku 5.5 | Claude Sonnet 5.5 | Haiku 0,10/0,50 $/M: circa 0,0005 $ a risposta |
+| **Scrivere in italiano** (email, temi, testi lunghi) | gpt-oss-120b, Llama 70B | Claude Sonnet 5.5 | Claude Opus 5.5 | Sonnet 2/10 $/M · Opus 4/20 $/M |
+| **Studio e spiegazioni** (come funziona un motore, storia, scienze) | Modello gratuito + ricerca web | Sonnet 5.5, con schemi e immagini quando servono | Opus 5.5 | Una spiegazione lunga con Sonnet costa circa 0,01 $ |
+| **Matematica e problemi difficili** | Modello gratuito da ragionamento + la calcolatrice di Jack | Sonnet 5.5 con ragionamento | Opus 5.5, Fable 5.2 per i più duri, + secondo parere | Fable 8/40 $/M: solo quando serve davvero |
+| **Codice: creare progetti, siti, giochi** (Jack Code) | Niente Jack Code; piccoli pezzi di codice in chat | Plus: Sonnet 5.5 · Pro: Opus 5.5 | Opus 5.5, Fable 5.2 per i lavori più duri | Nelle classifiche di codice (SWE-bench) i Claude sono in testa |
+| **Trovare e correggere errori** (debugging) | Spiegazione dell'errore con un modello gratuito | Come per il codice, sempre con "prova, guarda l'errore, correggi, riprova" | Fable 5.2 + secondo parere da un'altra famiglia (GPT) | Come per il codice |
+| **Jack usa il PC** (mouse, tastiera, schermo) | No | Sonnet 5.5 | Opus 5.5 | Consuma tanto: ogni sguardo allo schermo è un'immagine da leggere |
+| **Leggere foto, PDF e documenti** | Modelli gratuiti che vedono (Cloudflare, OpenRouter) | Haiku 5.5 (vede le immagini) | Sonnet 5.5 o Opus 5.5 | Una foto letta costa meno di 0,002 $ |
+| **Ricerca sul web e notizie** | Ricerca gratuita già in Jack (più motori insieme) + modello gratuito che riassume | Uguale, con Sonnet per la ricerca approfondita | Ricerca approfondita con Opus | La ricerca è gratis; si paga solo il riassunto |
+| **Creare immagini** | Pollinations (già in Jack) e modelli aperti come Z-Image Turbo | Muse Image (circa 0,01 $) o Nano Banana 2.1 (circa 0,034 $) | GPT Image 2.5 o Nano Banana Pro (circa 0,13–0,15 $) | Da 10 a 150 crediti a immagine |
+| **Modificare foto** (sfondo, colori, oggetti) | Poche al giorno, se un servizio gratuito lo permette | Nano Banana 2.1 | Nano Banana Pro o GPT Image 2.5 | Come creare immagini |
+| **Creare video** | No: non esistono motori video gratis | Pochi secondi a settimana: Veo 3.1 Lite (circa 0,03 $/s a 720p) o Wan 2.6 (circa 0,05 $/s) | Pro: Kling 3.0 (0,08–0,17 $/s) · Max: Veo 3.1 con audio (circa 0,40 $/s) | 5 secondi con Veo Lite: circa 150 crediti |
+| **Voce che parla** | Voci gratuite già in Jack (edge-tts) | Uguale | ElevenLabs, voce più naturale (Flash: circa 50 $ per milione di caratteri) | Un minuto letto con ElevenLabs: circa 0,05 $ |
+| **Voce che ascolta** (dettatura) | Whisper gratuito su Groq o Cloudflare (già in Jack) | Uguale | Deepgram Nova-3 o gpt-transcribe (circa 0,0045 $/min), più preciso | Quasi niente |
+| **Musica** | No | No | Lyria 3 (0,04 $ a clip, 0,08 $ a canzone) o ElevenLabs Music (0,15 $/min, con licenza commerciale) | 40–80 crediti a canzone |
+| **Presentazioni, documenti, fogli di calcolo** | Un modello gratuito scrive il contenuto, il programma di Jack crea il file | Sonnet 5.5 scrive il contenuto | Opus 5.5 | Il file è gratis; si paga solo il testo |
+| **Memoria e ricerca nelle chat passate** | bge-m3 su Cloudflare (già in Jack) | Uguale | Uguale | Quasi niente |
+| **Consiglio dei modelli** (esclusiva Max) | No | No | Claude, GPT e Gemini rispondono insieme e Jack unisce il meglio (GPT-6.3 Astra, Gemini 4 Neon a 3/15 $/M) | Circa 3 volte una risposta normale |
+
+### Cose da sapere
+
+- **Gemini gratuito** non può servire utenti dell'Unione Europea. Per il piano Gratis non si può contare su di lui.
+- **Sora 2** (video di OpenAI): secondo alcune fonti la sua API è stata chiusa a settembre 2026. Non costruirci sopra.
+- **MiniMax** (musica) non accetta più nuovi clienti per l'API.
+- **Fonti diverse, stesso modello, prezzi diversi**: lo stesso motore video può costare fino al 25% in più o in meno a seconda del sito da cui lo compri.
+- **I servizi gratuiti** possono usare i dati per addestrare i loro modelli. Va scritto nella privacy di Jack.
+
+## 4. Cosa ha già Jack e cosa manca
+
+**Già fatto:**
+
+- chat con modelli gratuiti, e Claude Opus 5.5 per le domande difficili;
+- immagini con Pollinations;
+- voce che parla (edge-tts) e che ascolta (Whisper);
+- ricerca web e ricerca approfondita;
+- memoria per significato;
+- presentazioni;
+- Jack Code e uso del PC;
+- consiglio dei modelli.
+
+**Manca:**
+
+1. Usare **Haiku 5.5 e Sonnet 5.5**, non solo Opus 5.5: oggi c'è un solo modello Claude fisso
+   (`app/provider_claude.py`). Il modello va scelto in base al lavoro e al piano. Se ne occupa la chat del ragionamento (`ai_router.py`).
+2. **Immagini migliori per chi paga** (Muse Image o Nano Banana 2.1), con un fornitore a pagamento.
+3. **Modifica delle foto.**
+4. **Video** per Pro e Max: c'è già la parte di codice, ma è spenta; serve un fornitore e un tetto in crediti.
+5. **Musica** per Max.
+6. **Voce più naturale** per Max.
+
+## 5. Ordine consigliato
+
+1. Smistamento Claude per piano e difficoltà (Haiku, Sonnet, Opus): è la cosa che fa sembrare Jack bravo o scarso.
+2. Immagini migliori e modifica foto per Plus e più.
+3. Video per Pro e Max.
+4. Musica e voce più naturale per Max.
+
+Ogni nuovo motore a pagamento si attiva con un **tetto di spesa** dal fornitore, così non si può mai spendere più di quanto si è deciso.
+
+## Fonti (dicembre 2026, da verificare)
+
+- Prezzi e modelli Claude: listino ufficiale Anthropic.
+- Classifiche di codice: [BenchLM, SWE-bench Pro](https://benchlm.ai/benchmarks/swe-bench-pro), [BenchLM, codice](https://benchlm.ai/coding), [Benchleader](https://www.benchleader.com/benchmarks/coding), [Morph](https://www.morphllm.com/best-ai-model-for-coding)
+- Prezzo e prestazioni dei modelli di testo: [BenchLM](https://benchlm.ai/llm-price-performance), [Benchleader](https://www.benchleader.com/)
+- Immagini: [Artificial Analysis](https://artificialanalysis.ai/image/leaderboard/text-to-image), [awesome-ai-image-models](https://github.com/Anil-matcha/awesome-ai-image-models), [Movcl](https://movcl.com/blog/comparisons/ai-image-api-prices-compared/)
+- Video: [CometAPI](https://www.cometapi.com/ai-video-api-pricing/), [NodeTool](https://nodetool.ai/blog/ai-video-generation-cost), [DocumentaryTube](https://www.documentarytube.com/blog/which-ai-video-generation-api-gives-the-best-value-costs/)
+- Voce: [ElevenLabs API](https://elevenlabs.io/it/pricing/api), [Speechify](https://speechify.com/it/blog/best-text-to-speech-api-voice-quality-price/), [prezzi trascrizione](https://awesomeagents.ai/pricing/transcription-api-pricing/)
+- Musica: [Lyria](https://invideo.io/blog/lyria-ai-music-generator/), [CometAPI musica](https://www.cometapi.com/ai-music-api-pricing/)
