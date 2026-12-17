@@ -876,12 +876,26 @@ def api_preferenze(request: Request):
     return {"preferenze": preferenze.ottieni(user), "predefinite": preferenze.PREDEFINITE}
 
 
+# Chi torna dopo tanto (o entra la prima volta) non deve trovarsi un giro di 50 novità: vedi static/novita.js.
+ASSENZA_NOVITA = 10 * 24 * 3600  # una settimana e mezza
+
+
 @app.get("/api/novita")
-def api_novita(request: Request):
+async def api_novita(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"viste": preferenze.interni(user).get("_novita") or []}
+    interni = await run_in_threadpool(preferenze.interni, user)
+    viste = interni.get("_novita") or []
+    ultima = interni.get("_ultima_visita")
+    adesso = time.time()
+    if isinstance(ultima, (int, float)):
+        assente = adesso - ultima >= ASSENZA_NOVITA
+    else:
+        assente = not viste  # account nuovo: le «novità» di prima per lui non sono novità
+    if not isinstance(ultima, (int, float)) or adesso - ultima > 3600:  # una scrittura all'ora al massimo
+        await run_in_threadpool(preferenze.aggiorna_interni, user, lambda dati: dati.__setitem__("_ultima_visita", adesso))
+    return {"viste": viste, "assente": assente}
 
 
 @app.post("/api/novita")

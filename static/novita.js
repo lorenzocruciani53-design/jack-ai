@@ -1,6 +1,8 @@
 /* «Novità»: dopo un aggiornamento Jack fa un piccolo giro guidato. Illumina il punto preciso,
    apre quello che c'e' di nuovo e lo spiega. Ogni novità compare UNA volta sola: quelle viste
    sono ricordate sull'account (vale per PC, telefono e sito).
+   Mai un giro lungo: al massimo 5 passi, i piu' recenti (le altre si segnano viste). Chi torna dopo una
+   settimana e mezza (o entra la prima volta) le vede solo se sono meno di 6, se no niente giro.
    A OGNI MODIFICA CHE SI VEDE: aggiungi un passo con un `id` NUOVO (frasi brevi, parole semplici)
    e togli quelli vecchi. Non riusare un id e non cambiarlo: ricomparirebbe.
    `dove` = cosa illuminare, `apri` = cosa mostrare prima, `chiudi` = come rimetterlo a posto. */
@@ -236,13 +238,23 @@
     mostra();
   };
   // Prima si chiede all'account cosa e' gia' stato visto (su un altro dispositivo, o qui).
+  const MASSIMO = 5;
   async function avvia() {
+    let assente = false;
     try {
       const r = await fetch("/api/novita");
-      if (r.ok) (await r.json()).viste.forEach((id) => viste.add(id));
+      if (r.ok) {
+        const d = await r.json();
+        d.viste.forEach((id) => viste.add(id));
+        assente = !!d.assente;
+      }
     } catch {}
     // solo(): passi che valgono solo per qualcuno (es. Jack Code, dal piano Plus): gli altri non li vedono.
     daVedere = PASSI.filter((p) => !viste.has(p.id) && (!p.solo || p.solo()));
+    // Dopo tanto tempo (o al primo accesso) un giro lungo non serve: se sono 6 o piu', viste e basta.
+    if (assente && daVedere.length > MASSIMO) { segna(daVedere.map((p) => p.id)); daVedere = []; }
+    // Anche chi c'e' spesso ne vede al massimo 5, le piu' recenti (PASSI parte dalla piu' nuova).
+    if (daVedere.length > MASSIMO) { segna(daVedere.slice(MASSIMO).map((p) => p.id)); daVedere = daVedere.slice(0, MASSIMO); }
     if (daVedere.length && !saltata) mostra();
   }
   setTimeout(avvia, 900);

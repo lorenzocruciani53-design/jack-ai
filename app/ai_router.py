@@ -763,6 +763,10 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+GIRO DELLE NOVITA' (17/12): dopo un aggiornamento l'app mostra al massimo 5 novita', le piu' recenti (le
+altre le segna viste). Chi torna dopo una settimana e mezza o entra per la prima volta le vede solo se sono
+meno di 6. Si rivedono quando si vuole da Impostazioni > Assistenza.
+
 JACK CODE USA IL PC PER BENE (17/12): sui PC dell'utente Jack usa cio' che e' gia' aperto (pc_finestre mette
 davanti una finestra; WhatsApp Web nella sua scheda, non una seconda), apre Chrome o Edge sul profilo che l'utente
 dice (pc_apri con «profilo») e legge i pulsanti veri dei programmi (pc_elementi, istantaneo) prima di ricorrere
