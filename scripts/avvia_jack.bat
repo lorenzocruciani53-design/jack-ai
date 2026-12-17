@@ -2,6 +2,9 @@
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
+set "JACK_RADICE=%CD%"
+set "PEZZI=scripts"
+if exist "scripts\scripts\configura.py" set "PEZZI=scripts\scripts"
 title Jack
 
 echo ============================================================
@@ -48,7 +51,7 @@ if errorlevel 1 (
 
 rem --- 3) Prima configurazione ---------------------------------------------
 if not exist ".env" (
-  python scripts\configura.py
+  python "%PEZZI%\configura.py"
   if not exist ".env" (
     echo.
     echo Configurazione non completata.

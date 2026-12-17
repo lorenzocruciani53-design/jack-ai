@@ -2,6 +2,9 @@
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
+set "JACK_RADICE=%CD%"
+set "PEZZI=scripts"
+if exist "scripts\scripts\configura.py" set "PEZZI=scripts\scripts"
 title Installazione di Jack
 
 echo ============================================================
@@ -51,7 +54,7 @@ python -m pip install --quiet --disable-pip-version-check -r requirements_finest
 
 rem --- 3) Prima configurazione ---------------------------------------------
 if not exist ".env" (
-  python scripts\configura.py
+  python "%PEZZI%\configura.py"
   if not exist ".env" (
     echo.
     echo Configurazione non completata.
@@ -63,7 +66,7 @@ if not exist ".env" (
 rem --- 4) Icona sul desktop e nel menu Start ----------------------------
 echo.
 echo Creo l'icona di Jack sul desktop...
-powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\crea_collegamenti.ps1" -Radice "%CD%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PEZZI%\crea_collegamenti.ps1" -Radice "%CD%"
 if errorlevel 1 (
   echo Non sono riuscito a creare l'icona. Puoi comunque usare avvia_jack.bat.
   pause

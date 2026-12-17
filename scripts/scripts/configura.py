@@ -1,28 +1,20 @@
 """Configurazione guidata di Jack per l'uso sul proprio PC.
 
-Fa le domande necessarie e scrive il file .env (chiave di sessione casuale, il tuo
-account, la chiave del modello AI). Si lancia da solo la prima volta con avvia_jack.bat,
-oppure a mano: python scripts/configura.py
+Fa le domande necessarie e scrive il file .env (chiave di sessione casuale e chiave del
+modello AI). L'account si crea poi nella pagina d'accesso di Jack, come online. Si lancia da
+solo la prima volta con installa_jack.bat o avvia_jack.bat: sono loro a dire dove sta Jack
+(JACK_RADICE), perche' questo file sta in scripts/ nella copia installata e in scripts/scripts/ nel progetto.
 """
 from __future__ import annotations
 
 import getpass
+import os
 import secrets
 import sys
 from pathlib import Path
 
-import bcrypt
-
-RADICE = Path(__file__).resolve().parent.parent
+RADICE = Path(os.environ.get("JACK_RADICE") or Path(__file__).resolve().parent.parent)
 ENV = RADICE / ".env"
-
-
-def chiedi(testo: str, obbligatorio: bool = True) -> str:
-    while True:
-        valore = input(testo).strip()
-        if valore or not obbligatorio:
-            return valore
-        print("  Serve un valore.")
 
 
 def chiedi_nascosto(testo: str, obbligatorio: bool = True) -> str:
@@ -33,25 +25,8 @@ def chiedi_nascosto(testo: str, obbligatorio: bool = True) -> str:
         print("  Serve un valore.")
 
 
-def chiedi_password() -> str:
-    print("  (mentre scrivi non vedrai nulla: e' normale)")
-    while True:
-        p1 = chiedi_nascosto("  Password: ")
-        if len(p1) < 4:
-            print("  Almeno 4 caratteri.")
-            continue
-        p2 = chiedi_nascosto("  Ripetila: ")
-        if p1 == p2:
-            return p1
-        print("  Le due password non coincidono, riprova.")
-
-
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-
 def riga(chiave: str, valore: str) -> str:
-    # Apici singoli: l'hash bcrypt contiene dei "$" che non vanno interpretati.
+    # Apici singoli: eventuali "$" nelle chiavi non vanno interpretati.
     return f"{chiave}='{valore}'"
 
 
@@ -65,26 +40,18 @@ def main() -> int:
             print("Niente da fare, tengo quella esistente.")
             return 0
 
-    print("\n1) Il tuo account")
-    print("   Scegli un nome utente (senza spazi) e una password provvisoria:")
-    print("   la prima volta che entri Jack ti chiedera' di sceglierne una nuova.")
-    utente = chiedi("  Nome utente: ").replace(" ", "")
-    password = chiedi_password()
-
-    print("\n2) Chiave del modello AI (OpenRouter, gratis)")
+    print("\n1) Chiave del modello AI (OpenRouter, gratis)")
     print("   Registrati su https://openrouter.ai, poi 'Keys' > 'Create Key' e copia la chiave")
     print("   (inizia con sk-or-). Incollala qui: non vedrai nulla mentre incolli, e' normale.")
     openrouter = chiedi_nascosto("  Chiave OpenRouter: ")
 
-    print("\n3) Facoltativo (premi Invio per saltare)")
+    print("\n2) Facoltativo (premi Invio per saltare)")
     groq = chiedi_nascosto("  Chiave Groq per i messaggi vocali (console.groq.com): ", obbligatorio=False)
     pollinations = chiedi_nascosto("  Chiave Pollinations per immagini senza logo: ", obbligatorio=False)
 
     righe = [
         "# Creato da scripts/configura.py. Non condividere questo file: contiene le tue chiavi.",
         riga("SECRET_KEY", secrets.token_hex(32)),
-        riga("ADMIN1_USERNAME", utente),
-        riga("ADMIN1_PASSWORD_HASH", hash_password(password)),
         riga("OPENROUTER_API_KEY", openrouter),
         riga("SITE_URL", "http://127.0.0.1:8000"),
         "SITE_NAME=Jack",
@@ -102,7 +69,7 @@ def main() -> int:
         pass
 
     print("\nFatto! Configurazione salvata in .env")
-    print(f"Entrerai con il nome utente '{utente}' e la password appena scelta.")
+    print("Quando Jack si apre tocca «Registrati»: crei il tuo account con email e password.")
     return 0
 
 
