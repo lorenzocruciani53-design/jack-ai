@@ -1558,19 +1558,61 @@
     return h("div", { class: "piani-uso" },
       voce("Crediti di queste ore", usatiOra, r.batteria,
         usatiOra > 0 ? `Si ricaricano da soli, un po' alla volta: pieni ${c.batteria_piena}.` : `Pieni. Dopo l'uso si ricaricano da soli in ${c.ore_batteria} ore.`),
-      voce("Crediti della settimana", r.settimana - c.settimana_rimasti, r.settimana, "Ripartono lunedì."),
+      voce("Crediti della settimana", r.settimana - c.settimana_rimasti, r.settimana, `Ripartono lunedì.${c.previsione ? " " + c.previsione : ""}`),
       (c.extra > 0 || c.extra_utili) && h("div", { class: "piani-uso-voce" },
         h("div", { class: "piani-uso-riga" }, h("span", {}, "Crediti extra"), h("b", {}, numero(c.extra))),
         h("small", {}, c.extra_utili ? "Si usano solo quando una barra è vuota. Non scadono."
-          : "Con Gratis restano da parte: si usano da Plus in su.")));
+          : "Con Gratis restano da parte: si usano da Plus in su.")),
+      consumi(c));
   }
-  // Pacchetti di crediti extra: per non aspettare la ricarica. Si comprano coi pagamenti, che arrivano presto.
+  // Cosa ha usato piu' crediti questa settimana, e come farli durare di piu'.
+  function consumi(c) {
+    const voci = c.per_tipo || [];
+    const totale = voci.reduce((s, v) => s + v.crediti, 0);
+    if (!totale) return null;
+    return h("details", { class: "piani-consumi" },
+      h("summary", {}, "Cosa consuma di più", h("span", { html: IC.freccia })),
+      h("ul", {}, voci.map((v) => h("li", {}, h("span", {}, v.voce), h("b", {}, `${Math.round((v.crediti / totale) * 100)}%`)))),
+      h("p", {}, "Per farli durare di più: una chat nuova per ogni argomento (le chat lunghe costano di più a ogni risposta), "
+        + "e le domande semplici in poche parole. Claude Opus lavora sulle domande impegnative: lì vale la spesa."));
+  }
+  // Pacchetti di crediti extra: per non aspettare la ricarica. Si pagano sulla pagina di Stripe (Jack non vede la carta).
+  async function compraCrediti(i) {
+    const r = await chiama("/api/pagamenti/crediti", { json: { pacchetto: i } });
+    if (!r.ok) return avviso(r.errore);
+    window.location.href = r.dati.url;
+    await new Promise(() => {}); // il pulsante resta fermo mentre si apre la pagina di pagamento
+  }
   function pacchettiExtra(c) {
     if (!c) return null;
+    const azione = (i) => (!c.pagamenti_attivi ? h("small", { class: "piani-presto" }, "In arrivo")
+      : !c.extra_utili ? h("small", { class: "piani-presto" }, "Da Plus in su")
+      : ui.bottone("Compra", () => compraCrediti(i)));
     return h("div", { class: "piani-extra" },
-      h("p", {}, "Per quando finisci i crediti e non vuoi aspettare la ricarica. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."),
-      h("div", { class: "piani-pacchetti" }, c.pacchetti.map((x) => h("div", { class: "piani-pacchetto" },
-        h("b", {}, `${numero(x.crediti)} crediti`), h("span", {}, x.prezzo), h("small", { class: "piani-presto" }, "In arrivo")))));
+      h("p", {}, "Per quando finisci i crediti e non vuoi aspettare la ricarica. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."
+        + (c.pagamenti_attivi ? " Paghi sulla pagina sicura di Stripe: Jack non vede mai la tua carta." : "")),
+      h("div", { class: "piani-pacchetti" }, c.pacchetti.map((x, i) => h("div", { class: "piani-pacchetto" },
+        h("b", {}, `${numero(x.crediti)} crediti`), h("span", {}, x.prezzo), azione(i)))));
+  }
+  // Ritorno dalla pagina di pagamento: Jack chiede a Stripe com'e' andata e lo dice.
+  async function ritornoPagamento() {
+    const q = new URLSearchParams(location.search);
+    const esito = q.get("crediti");
+    if (!esito) return;
+    const sessione = q.get("sessione") || "";
+    q.delete("crediti"); q.delete("sessione");
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+    if (esito !== "ok") return avviso("Pagamento annullato: non ti è stato addebitato niente.", 6000);
+    for (let tentativo = 0; tentativo < 6; tentativo++) {
+      const r = await chiama("/api/pagamenti/conferma", { json: { sessione } });
+      if (!r.ok) return avviso(r.errore);
+      if (r.dati.pagato) {
+        avviso(`Fatto: ${numero(r.dati.crediti)} crediti extra aggiunti. Ora ne hai ${numero(r.dati.extra)}.`, 7000);
+        return apri("abbonamento");
+      }
+      await new Promise((ok) => setTimeout(ok, 2000)); // alcuni metodi di pagamento confermano dopo qualche secondo
+    }
+    avviso("Il pagamento è in lavorazione: i crediti arrivano appena Stripe lo conferma.", 8000);
   }
   const durata = (s) => {
     const m = Math.round((s || 0) / 60);
@@ -1855,6 +1897,7 @@
 
   $("btn-impostazioni").addEventListener("click", () => apri());
   window.apriImpostazioni = apri;
+  ritornoPagamento();
 
   // Le preferenze arrivano quando il browser e' libero: aprire le Impostazioni e' immediato.
   if (window.requestIdleCallback) window.requestIdleCallback(() => preferenze.carica(), { timeout: 5000 });

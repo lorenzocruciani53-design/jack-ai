@@ -24,7 +24,7 @@ finita = {"piano": "plus", "fino": (datetime.now(timezone.utc) - timedelta(days=
 for nome in ("gina", "folla", "lia"):
     preferenze.aggiorna_interni(nome, lambda d: d.__setitem__("_prova", dict(finita)))
 
-ADESSO = [1_900_000_000.0]
+ADESSO = [datetime(2030, 3, 13, 9, 0, tzinfo=piani._fuso()).timestamp()]  # mercoledi' mattina: niente cambio di settimana
 crediti._ora = lambda: ADESSO[0]
 
 def manda(nome, n):
@@ -130,7 +130,7 @@ chk("e Claude torna", asyncio.run(claude_per("paolo")) is True)
 crediti.restituisci_messaggio("paolo")
 
 # Max: niente piano sopra da proporre.
-preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": piani._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0]}))
+preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0]}))
 fatti, errore = manda("mara", 1)
 chk("Max finito: solo crediti extra", fatti == 0 and "crediti extra" in errore and "passare" not in errore, errore)
 chk("Max: 2000 nella batteria, 10000 a settimana", crediti.CREDITI["max"] == {"batteria": 2000, "settimana": 10000})

@@ -24,7 +24,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 
-from . import promemoria, push, storage
+from . import crediti, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
@@ -206,7 +206,9 @@ def _json_dal_testo(testo: str) -> dict | None:
 async def _testo(messages: list[dict]) -> str:
     from . import ai_router, provider_ai
 
-    data = await ai_router._chiama_con_riserve(messages, ai_router.MODELLO_GENERICO, None)
+    # Piano, sintesi e verifica di un lavoro lungo: nessuno aspetta, quindi il modello grande che ci pensa a fondo.
+    ai_router._PENSIERO.set("alto")
+    data = await ai_router._chiama_con_riserve(messages, ai_router.MODELLO_FORTE, None)
     return provider_ai.testo_risposta(data).strip()
 
 
@@ -244,6 +246,7 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
 
     ai_router._EVENTI.set(evento)  # vale solo dentro questo task
     ai_router._IN_LAVORO.set(True)
+    crediti.TIPO.set("lavoro")  # i crediti di Claude qui vanno sotto «Lavori in sottofondo»
     contesto = "" if sola else f"Fa parte di un lavoro piu' grande: «{lav['richiesta'][:1500]}»\n\n"
     try:
         esito = await asyncio.wait_for(ai_router.chat_completion(
@@ -267,7 +270,6 @@ async def _esegui(lav: dict) -> None:
     # questo, il piano e la sintesi del lavoro comparirebbero «in diretta» in quella chat.
     ai_router._EVENTI.set(None)
     ai_router._SOLO_VELOCE.set(False)
-    ai_router._AZIONE_PC.set(False)
     inizio = time.monotonic()
     try:
         await asyncio.wait_for(_lavora(lav), DURATA_MASSIMA)

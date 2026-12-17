@@ -14,6 +14,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "crediti-extra-e-avvisi", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      titolo: "Crediti extra e avvisi", testo: "Qui compri i crediti extra quando finiscono, e vedi cosa ne consuma di più. Jack ti avvisa in chat quando stanno per finire o quando una chat è diventata lunga." },
     { id: "crediti-per-ogni-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "I crediti", testo: "Ogni messaggio usa 1 credito; Claude Opus 5.5, da Plus in su, ne usa qualcuno in più. Si ricaricano da soli in 6 ore e ogni lunedì: qui vedi quanti te ne restano." },
     { id: "code-modalita-permessi", dove: ".code-modo", solo: () => !!document.querySelector(".code-modo")?.offsetParent,

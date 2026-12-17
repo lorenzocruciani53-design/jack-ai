@@ -806,7 +806,11 @@ impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quan
 che si ricarica da sola in 6 ore, e la settimana, che riparte il lunedi'. Batteria / settimana: Gratis 30 / 200
 (solo modelli gratuiti, niente Claude); Plus 300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Finiti i crediti si
 aspetta la ricarica, oppure (da Plus in su) si comprano crediti extra, che non scadono: 2000 per 5 €, 4500 per
-10 €, 12000 per 25 € (i pagamenti arrivano presto). Le foto hanno i loro limiti e non usano crediti. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
+10 €, 12000 per 25 €, in Impostazioni > Piano > Crediti extra: si pagano sulla pagina sicura di Stripe (Jack non
+vede la carta); se i pagamenti non sono ancora accesi c'e' scritto «In arrivo». Jack avvisa una volta quando i
+crediti di queste ore stanno finendo, quando a questo ritmo quelli della settimana finiscono prima di lunedi' e
+quando la chat diventa lunga (a ogni risposta la rilegge: meglio una chat nuova per un argomento nuovo). In
+Impostazioni > Piano c'e' «Cosa consuma di piu'». Le foto hanno i loro limiti e non usano crediti. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
 amministratori hanno tutto come il Max, senza pagare.
 
 MEMORIA AUTOMATICA (16/12): Jack salva da solo le cose stabili e utili che l'utente racconta di se', senza

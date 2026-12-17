@@ -113,7 +113,18 @@ stesso prezzo servono risposte più leggere (meno ragionamento per le domande se
 ### Crediti extra
 
 Da Plus in su, per chi finisce i crediti e non vuole aspettare. Non scadono e si usano solo quando una barra è vuota.
-Con Gratis restano da parte. Si comprano coi pagamenti (non ancora attivi): `crediti.aggiungi_extra(utente, quanti)`.
+Con Gratis restano da parte.
+
+**Pagamenti (Stripe, `app/pagamenti.py`):** «Compra» in Impostazioni › Piano apre la pagina di pagamento di Stripe
+(Jack non vede mai la carta). Il prezzo lo decide il server. Pagato, Stripe avvisa Jack (webhook firmato
+`/api/pagamenti/stripe`) e, al ritorno nella chat, Jack lo chiede anche lui a Stripe: i crediti si aggiungono una
+volta sola. Per accenderli, sul server: `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET` (webhook sull'evento
+`checkout.session.completed`). Prima si prova con le chiavi di test (`sk_test_...`) e la carta di prova di Stripe.
+
+**Avvisi in chat (come Claude), una volta sola ciascuno:** crediti di queste ore all'80% (o prima, se a questo ritmo
+finiscono entro mezz'ora); crediti della settimana al 75% e al 90% (al 50% solo se a questo ritmo non arrivano a
+lunedì), con la previsione del giorno in cui finiscono; chat lunga (40.000 caratteri o 40 messaggi), con il pulsante
+«Nuova chat». In Impostazioni › Piano c'è anche «Cosa consuma di più» (messaggi, Claude in chat, Jack Code, lavori).
 
 | Pacchetto | Prezzo (IVA inclusa) | Incasso netto | Costo nel caso peggiore | Guadagno |
 |---|---|---|---|---|

@@ -1695,6 +1695,23 @@ function creaBloccoFonti(fonti) {
   return cont;
 }
 
+// Avvisi come quelli di Claude (crediti quasi finiti, chat lunga): una riga sotto la risposta, non salvata nella chat.
+function mostraAvvisoCrediti(a) {
+  const div = aggiungiMessaggio("errore", a.testo);
+  div.parentElement.classList.add("crediti");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "vedi-crediti";
+  if (a.tipo === "chat_lunga") {
+    b.textContent = "Nuova chat";
+    b.onclick = () => nuovaConversazione(null);
+  } else {
+    b.textContent = "Vedi i crediti";
+    b.onclick = () => window.apriImpostazioni && window.apriImpostazioni("abbonamento");
+  }
+  div.append(" ", b);
+}
+
 function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
   const riga = document.createElement("div");
@@ -2623,14 +2640,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
           if (righe.length) righe[righe.length - 1].remove();
           if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
         }
-        const avvisoCrediti = aggiungiMessaggio("errore", dati.error);
-        avvisoCrediti.parentElement.classList.add("crediti");
-        const vedi = document.createElement("button");
-        vedi.type = "button";
-        vedi.className = "vedi-crediti";
-        vedi.textContent = "Vedi i crediti";
-        vedi.onclick = () => window.apriImpostazioni && window.apriImpostazioni("abbonamento");
-        avvisoCrediti.append(" ", vedi);
+        mostraAvvisoCrediti({ tipo: "crediti", testo: dati.error });
       } else {
         aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
       }
@@ -2649,6 +2659,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       renderizzaConversazioni();
     }
     aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
+    for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));

@@ -24,7 +24,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
     accesso_esterno, agente_pc, ai_router, attachments, auth, codice, collegamento_pc, condivisioni, config, crediti, email_sender,
-    immagini, media, memoria,
+    immagini, media, memoria, pagamenti,
     voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
 )
 
@@ -177,6 +177,7 @@ async def _esegui_attivita(p: dict) -> None:
     try:
         conv = await asyncio.to_thread(storage.crea_conversazione, user, None)
         await asyncio.to_thread(storage.salva_messaggio, conv["id"], "user", f"⏰ {richiesta}")
+        crediti.TIPO.set("lavoro")
         esito = await ai_router.chat_completion(
             [], f"E' l'ora di un'attività che ti avevo chiesto di fare: falla adesso e scrivi il risultato.\n{richiesta}",
             username=user, conv_id_corrente=conv["id"])
@@ -1289,6 +1290,48 @@ def api_avvia_prova(request: Request):
     return {"prova": dati, "piano": piani.piano_di(user)}
 
 
+@app.post("/api/pagamenti/crediti")
+async def api_compra_crediti(request: Request):
+    """Crea la pagina di pagamento Stripe per un pacchetto di crediti extra (il prezzo lo decide il server)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    corpo = await _corpo_json(request)
+    try:
+        url = await pagamenti.crea_pagamento(user, corpo.get("pacchetto"), str(request.base_url))
+    except pagamenti.PagamentoError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return {"url": url}
+
+
+@app.post("/api/pagamenti/conferma")
+async def api_conferma_pagamento(request: Request):
+    """Al ritorno da Stripe: chiede a Stripe se il pagamento e' andato e aggiunge i crediti (una volta sola)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    corpo = await _corpo_json(request)
+    try:
+        return await pagamenti.conferma(user, str(corpo.get("sessione") or ""))
+    except pagamenti.PagamentoError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.post("/api/pagamenti/stripe")
+async def api_avviso_stripe(request: Request):
+    """Webhook di Stripe: firmato col segreto STRIPE_WEBHOOK_SECRET, altrimenti si ignora."""
+    corpo = await request.body()
+    if not pagamenti.firma_valida(corpo, request.headers.get("stripe-signature", ""), os.environ.get("STRIPE_WEBHOOK_SECRET", "")):
+        return JSONResponse({"error": "firma non valida"}, status_code=400)
+    try:
+        evento = json.loads(corpo)
+    except ValueError:
+        return JSONResponse({"error": "non valido"}, status_code=400)
+    if evento.get("type") in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        await asyncio.to_thread(pagamenti.accredita, (evento.get("data") or {}).get("object") or {})
+    return {"ok": True}
+
+
 @app.get("/api/mio-utilizzo")
 def api_mio_utilizzo(request: Request):
     user = _require_user(request)
@@ -1457,7 +1500,7 @@ def api_whoami(request: Request):
         "prova": piani.prova(user),
         "giorni_prova": piani.GIORNI_PROVA,
         "media": piani.uso_media(user),
-        "crediti": crediti.stato(user),  # le due barre (batteria di 6 ore e settimana), crediti extra e regole  # foto di oggi e video della settimana: quanti usati e regole dei piani
+        "crediti": {**crediti.stato(user), "pagamenti_attivi": pagamenti.attivi()},  # le due barre (batteria di 6 ore e settimana), crediti extra e regole  # foto di oggi e video della settimana: quanti usati e regole dei piani
         "creato": profilo.get("created_at"),
         "da_configurare": bool(preferenze.interni(user).get("_da_configurare")),
         "supporto_email": config.SUPPORTO_EMAIL,
@@ -2968,8 +3011,10 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     nota_allegato = (" ".join(note_allegato) + " ") if note_allegato else ""
     image_data_url = image_data_urls if len(image_data_urls) > 1 else (image_data_urls[0] if image_data_urls else None)
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    tipo_crediti = "code" if (progetto_codice or luogo_pc) else "chat"
+    crediti.TIPO.set(tipo_crediti)  # per dire, in Impostazioni › Piano, cosa consuma di piu'
     try:
-        await asyncio.to_thread(crediti.prenota_messaggio, user)  # 1 credito; finiti: si dice quando tornano
+        await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti)  # 1 credito; finiti: si dice quando tornano
     except crediti.Esauriti as exc:
         return JSONResponse({"error": str(exc), "crediti_finiti": True}, status_code=429)
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
@@ -3001,7 +3046,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             modo_code=str(ctx.get("modo") or ""),
         )
     except ai_router.AIRouterError as exc:
-        await asyncio.to_thread(crediti.restituisci_messaggio, user)  # nessuna risposta: il credito torna
+        await asyncio.to_thread(crediti.restituisci_messaggio, user, tipo_crediti)  # nessuna risposta: il credito torna
         corpo_errore = {"error": str(exc), "conversation_id": conv_id}
         if indice_troncamento is None:
             # il messaggio resta nella chat (si puo' rimandare), non sparisce
@@ -3027,6 +3072,15 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
     risposta = {"reply": reply, "conversation_id": conv_id}
+    # Come Claude: «stai finendo i crediti», «a questo ritmo finiscono giovedi'», «la chat e' lunga». Una volta sola.
+    try:
+        caratteri_prima = sum(len(m["content"]) if isinstance(m.get("content"), str) else 500 for m in history)
+        caratteri_dopo = caratteri_prima + len(messaggio_utente_salvato) + len(reply or "")
+        avvisi = await asyncio.to_thread(crediti.avvisi, user, len(history), caratteri_prima, caratteri_dopo)
+        if avvisi:
+            risposta["avvisi"] = avvisi
+    except Exception as exc:  # noqa: BLE001 - un avviso mancato non deve mai rovinare una risposta
+        print(f"[crediti] avvisi non calcolati: {exc!r}", file=sys.stderr)
 
     titolo_aggiornato = None
     scambio = [{"role": "user", "content": messaggio_utente_salvato}, {"role": "assistant", "content": reply}]

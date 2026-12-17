@@ -1678,6 +1678,16 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 .piani-pacchetto { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--bordo); border-radius: 12px; }
 .piani-pacchetto b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .piani-pacchetto span { font-size: 0.94em; }
+.piani-pacchetto .imp-btn { margin-top: 6px; align-self: flex-start; }
+.piani-consumi { border-top: 1px solid var(--bordo); padding-top: 12px; }
+.piani-consumi summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: none; font-size: 0.94em; }
+.piani-consumi summary::-webkit-details-marker { display: none; }
+.piani-consumi summary span { display: inline-flex; transition: transform 0.2s; color: var(--muto); }
+.piani-consumi[open] summary span { transform: rotate(180deg); }
+.piani-consumi ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 0.9em; }
+.piani-consumi li { display: flex; justify-content: space-between; gap: 12px; }
+.piani-consumi li b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.piani-consumi p { margin: 10px 0 0; color: var(--muto); font-size: 0.84em; line-height: 1.45; }
 .piani-carte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .piani-carta {
   position: relative; display: flex; flex-direction: column; gap: 12px; padding: 18px 16px 16px; border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card);

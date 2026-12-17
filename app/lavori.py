@@ -24,7 +24,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 
-from . import promemoria, push, storage
+from . import crediti, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
@@ -246,6 +246,7 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
 
     ai_router._EVENTI.set(evento)  # vale solo dentro questo task
     ai_router._IN_LAVORO.set(True)
+    crediti.TIPO.set("lavoro")  # i crediti di Claude qui vanno sotto «Lavori in sottofondo»
     contesto = "" if sola else f"Fa parte di un lavoro piu' grande: «{lav['richiesta'][:1500]}»\n\n"
     try:
         esito = await asyncio.wait_for(ai_router.chat_completion(
