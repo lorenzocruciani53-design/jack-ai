@@ -108,10 +108,76 @@ let timerAvviso = null;
 function avviso(testo, ms = 4500) {
   const el = document.getElementById("avviso");
   el.textContent = testo;
+  el.classList.remove("esce");
   el.hidden = false;
+  // ricomincia l'entrata anche se un avviso era gia' a schermo
+  el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
   clearTimeout(timerAvviso);
-  timerAvviso = setTimeout(() => (el.hidden = true), ms);
+  timerAvviso = setTimeout(() => {
+    el.classList.add("esce");
+    timerAvviso = setTimeout(() => { el.hidden = true; el.classList.remove("esce"); }, 180);
+  }, ms);
 }
+
+// Finestre dell'app al posto di prompt() e confirm() di sistema: animate e coerenti con Jack.
+// chiediTesto -> il testo scritto (o null se annullato); chiediConferma -> true/false.
+function finestraApp(html) {
+  const ov = document.createElement("div");
+  ov.className = "overlay-conferma finestra-app";
+  ov.innerHTML = `<div class="pannello-conferma" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(ov);
+  return ov;
+}
+function chiudiFinestraApp(ov) {
+  ov.classList.add("esce");
+  setTimeout(() => ov.remove(), 160);
+}
+window.chiediTesto = function ({ titolo = "", testo = "", valore = "", segnaposto = "", ok = "OK", controlla = null } = {}) {
+  return new Promise((risolvi) => {
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const ov = finestraApp(`<h3>${esc(titolo)}</h3>${testo ? `<p>${esc(testo)}</p>` : ""}
+      <form class="finestra-app-form"><input type="text" autocomplete="off" spellcheck="false" placeholder="${esc(segnaposto)}">
+      <p class="errore-conferma" hidden></p>
+      <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Annulla</button><button type="submit" class="btn-confermo">${esc(ok)}</button></div></form>`);
+    const campo = ov.querySelector("input");
+    const errore = ov.querySelector(".errore-conferma");
+    campo.value = valore;
+    const fine = (v) => { document.removeEventListener("keydown", suEsc); chiudiFinestraApp(ov); risolvi(v); };
+    const suEsc = (e) => { if (e.key === "Escape") fine(null); };
+    document.addEventListener("keydown", suEsc);
+    ov.addEventListener("mousedown", (e) => { if (e.target === ov) fine(null); });
+    ov.querySelector(".btn-annulla").addEventListener("click", () => fine(null));
+    ov.querySelector("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = campo.value.trim();
+      const problema = !v ? "Scrivi qualcosa." : controlla?.(v);
+      if (problema) {
+        errore.textContent = problema;
+        errore.hidden = false;
+        campo.classList.remove("scuoti"); void campo.offsetWidth; campo.classList.add("scuoti");
+        return;
+      }
+      fine(v);
+    });
+    setTimeout(() => { campo.focus(); campo.select(); }, 30);
+  });
+};
+window.chiediConferma = function ({ titolo = "Confermi?", testo = "", ok = "Conferma", pericolo = false } = {}) {
+  return new Promise((risolvi) => {
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const ov = finestraApp(`${pericolo ? '<div class="finestra-app-icona pericolo"><svg viewBox="0 0 24 24" class="icona"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>' : ""}
+      <h3>${esc(titolo)}</h3>${testo ? `<p>${esc(testo).replace(/\n/g, "<br>")}</p>` : ""}
+      <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Annulla</button><button type="button" class="btn-confermo${pericolo ? " btn-pericolo" : ""}">${esc(ok)}</button></div>`);
+    const fine = (v) => { document.removeEventListener("keydown", suEsc); chiudiFinestraApp(ov); risolvi(v); };
+    const suEsc = (e) => { if (e.key === "Escape") fine(false); };
+    document.addEventListener("keydown", suEsc);
+    ov.addEventListener("mousedown", (e) => { if (e.target === ov) fine(false); });
+    ov.querySelector(".btn-annulla").addEventListener("click", () => fine(false));
+    const btnOk = ov.querySelector(".btn-confermo");
+    btnOk.addEventListener("click", () => fine(true));
+    setTimeout(() => btnOk.focus(), 30);
+  });
+};
 
 // Chiama l'API; se risponde 423 (chat/progetto bloccato) chiede il PIN e riprova una volta.
 async function api(url, opzioni = {}, riprova = true) {
@@ -2425,6 +2491,9 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     corpo.append("app", "code");
     // Al telefono e sul tablet editor e anteprima non ci sono: Jack lo sa e racconta invece di mostrare.
     if (typeof JACK_COMPUTER !== "undefined" && !JACK_COMPUTER) corpo.append("dispositivo", "telefono");
+    // La modalita' di autorizzazione scelta (Auto, Manuale, ...): decide cosa Jack fa da solo.
+    const modoCode = window.JackCode?.modo?.();
+    if (modoCode) corpo.append("modo", modoCode);
   }
   if (prossimoVocale) corpo.append("vocale", "1");
   prossimoVocale = false;
@@ -2496,6 +2565,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
     } else if (e.t === "consenso") {
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
+    } else if (e.t === "schermo-pc" || e.t === "avvertenza") {
+      window.dispatchEvent(new CustomEvent("jack-" + e.t, { detail: e.d })); // Jack Code: schermo del PC, avvisi
     } else if (e.t === "fonte") {
       try {
         const f = JSON.parse(e.d);

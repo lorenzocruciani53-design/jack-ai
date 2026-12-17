@@ -222,7 +222,7 @@
     ]);
   }
   async function rinomina(p) {
-    const nome = prompt("Nuovo nome del file", p);
+    const nome = await window.chiediTesto({ titolo: "Rinomina il file", valore: p, ok: "Rinomina" });
     if (!nome || nome.trim() === p) return;
     salvaSubito();
     const r = await api(`/api/codice/${progetto.id}/file`, { method: "PUT", json: { rinomina_da: p, percorso: nome.trim() } });

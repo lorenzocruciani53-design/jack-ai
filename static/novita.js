@@ -14,6 +14,12 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "code-modalita-permessi", dove: ".code-modo", solo: () => !!document.querySelector(".code-modo")?.offsetParent,
+      titolo: "Decidi tu cosa fa Jack da solo", testo: "Qui scegli la modalità, come in Claude Code: Auto, Manuale, Accetta modifiche, Pianificazione o Ignora autorizzazioni. Jack ti chiede il permesso solo quando serve, e i comandi pericolosi li vedi sempre in rosso. Al computer la cambi anche con Maiusc+Tab." },
+    { id: "code-pieno-controllo-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Jack comanda i tuoi PC", testo: "Jack sa quali PC sono collegati e li usa dalla chat: «abbassa la luminosità del PC1», «alza il volume», «apri Excel sul PC2». Quando usa lo schermo, in alto si apre una tendina col PC in diretta: la pieghi, la ingrandisci o la chiudi." },
+    { id: "editor-piu-bello", dove: "#btn-editor-code", solo: () => !!document.getElementById("btn-editor-code")?.offsetParent,
+      titolo: "Editor rinnovato", testo: "Ogni tipo di file ha il suo colore, le schede e «Esegui» sono più vivi, e gli avvisi sono finestre di Jack, non più quelle grigie del sistema." },
     { id: "foto-e-video-per-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Foto e video per ogni piano", testo: "Jack crea di nuovo foto e video. Con Gratis hai 10 foto al giorno; da Plus anche i video, e più il piano è alto più sono belli. Qui vedi quanti te ne restano." },
     { id: "plus-gratis-7-giorni", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
@@ -33,8 +39,6 @@
     { id: "app-logo-nuovo", dove: ".sidebar-riga-alta .marchio", apri: apriMenu, chiudi: chiudiMenu,
       solo: () => !!(window.Capacitor?.isNativePlatform?.() || window.pywebview),
       titolo: "Logo nuovo anche nell'app", testo: "Se sulla schermata Home vedi ancora il logo vecchio, Jack te lo dice e ti fa scaricare l'app nuova. Jack per Windows da ora si aggiorna da solo." },
-    { id: "jack-usa-il-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Jack usa il PC come te", testo: "Chiedigli anche cose da fare sullo schermo («apri Excel e…»): ti chiede il permesso, poi guarda, clicca e scrive. Sul PC una cornice colorata mostra i passaggi in alto a destra e lo fermi quando vuoi (Ferma Jack, Esc o lo Stop qui). Lo schermo del PC lo vedi e lo usi anche tu dal telefono: «I tuoi PC» › Schermo." },
     { id: "pc-collegato-da-solo", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
       titolo: "Il PC si collega da solo", testo: "Installa Jack per Windows ed entra col tuo account: il computer si collega da solo (PC1, PC2… e lo rinomini quando vuoi) e resta pronto anche con Jack chiuso, con la sua icona vicino all'orologio. Dal telefono, in Code, Jack ci scrive i file." },
     { id: "ogni-schermo", dove: "#form-invio",

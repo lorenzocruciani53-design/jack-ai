@@ -226,6 +226,9 @@ try:
         eventi = []
         ai_router._EVENTI.set(lambda t, d: eventi.append((t, d)))
 
+        # Un comando «normale» (echo da solo conta come lettura e non chiede mai il permesso).
+        guscio = "cmd /c" if os.name == "nt" else "sh -c"
+
         async def prova_strumenti():
             out = {}
             out["scrivi"] = await ai_router._esegui_pc(stato, "scrivi_file", {"percorso": "nota.txt", "contenuto": "ciao\n"})
@@ -238,15 +241,15 @@ try:
                 out["altro_utente"] = collegamento_pc.rispondi_consenso("carla", cid, "si")
                 collegamento_pc.rispondi_consenso("gianluca.neroni", cid, "no")
             asyncio.create_task(rispondi_no())
-            out["negato"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": "echo segreto", "perche": "prova"})
+            out["negato"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": f'{guscio} "echo segreto"', "perche": "prova"})
 
             async def rispondi_sempre():
                 while not collegamento_pc._CONSENSI:
                     await asyncio.sleep(0.01)
                 collegamento_pc.rispondi_consenso("gianluca.neroni", next(iter(collegamento_pc._CONSENSI)), "sempre")
             asyncio.create_task(rispondi_sempre())
-            out["sempre"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": "echo uno", "perche": "prova"})
-            out["poi"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": "echo due", "perche": "prova"})
+            out["sempre"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": f'{guscio} "echo uno"', "perche": "prova"})
+            out["poi"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": f'{guscio} "echo due"', "perche": "prova"})
             return out
 
         out = asyncio.run(prova_strumenti())
@@ -256,7 +259,7 @@ try:
         chk("comando negato: non eseguito", "NON ha dato il permesso" in out["negato"], out["negato"])
         chk("comando con permesso «sempre»", "uno" in out["sempre"] and "due" in out["poi"], out)
         consensi = [json.loads(d) for t, d in eventi if t == "consenso"]
-        chk("in chat arriva la richiesta di permesso col comando", len(consensi) == 2 and consensi[0]["comando"] == "echo segreto"
+        chk("in chat arriva la richiesta di permesso col comando", len(consensi) == 2 and consensi[0]["comando"] == f'{guscio} "echo segreto"'
             and consensi[0]["pc"] == "Questo PC", consensi)
         chk("in chat si sa quale file e' cambiato", any(t == "file-pc" and "nota.txt" in d for t, d in eventi))
         prompt = asyncio.run(ai_router._prompt_pc("gianluca.neroni", luogo))

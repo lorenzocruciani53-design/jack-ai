@@ -84,11 +84,11 @@ try:
             chk("schermo: risponde anche il secondo", "h" in g, g.keys())
         else:
             print("--   schermo non disponibile qui: salto il fotogramma")
-        # «Ferma» premuto sul PC: niente schermo e niente comandi finche' non passa.
+        # «Ferma» premuto sul PC: Jack non tocca piu' niente, ma guardare lo schermo si puo' sempre.
         from app import cornice
         cornice.ferma()
         r = c.post("/api/code/schermo", json={"pc": "questo-pc", "largo": 320})
-        chk("fermato dal PC: lo schermo non si vede", r.status_code == 409 and r.json().get("fermato"), r.text)
+        chk("dopo «Ferma» lo schermo si guarda lo stesso", r.status_code == 200 or "schermo" in r.text.lower(), r.status_code)
         r = c.post("/api/code/schermo/comando", json={"pc": "questo-pc", "tipo": "clic", "x": 0.5, "y": 0.5})
         chk("fermato dal PC: niente clic", r.status_code == 409, r.text)
         cornice.nuova_richiesta()
@@ -295,6 +295,86 @@ try:
                 == ("sessione", "progetto", "sessione", "progetto"), [elenco_p[k].get("code") for k in (s["id"], pr["id"], b["id"], bp["id"])])
         testo = asyncio.run(ai_router._prompt_pc("gianluca.neroni", {"pc": mio, "pc_nome": "Questo PC", "cartella": str(spazio_s), "tipo": "sessione"}))
         chk("Jack sa che e' il suo spazio (niente Desktop)", "NON ha scelto una sua cartella" in testo and "Desktop" in testo, testo[-400:])
+
+        # ------------------------------------------------------------ pieno controllo dei PC e modalita' di autorizzazione
+        # Nessun comando distruttivo viene mai eseguito qui: i blocchi si provano sulla decisione, e come
+        # comando «pericoloso» si usa attrib (che legge e basta).
+        from app import permessi_code as pm
+        chk("modalita': Auto fa le cose normali, chiede le pericolose, blocca le distruttive",
+            (pm.decidi("auto", "comando", "normale"), pm.decidi("auto", "comando", "pericoloso"), pm.decidi("auto", "comando", "vietato"))
+            == ("esegui", "chiedi", "blocca"))
+        chk("modalita': Manuale chiede per file e comandi, non per leggere",
+            (pm.decidi("manuale", "file"), pm.decidi("manuale", "comando", "normale"), pm.decidi("manuale", "comando", "lettura"))
+            == ("chiedi", "chiedi", "esegui"))
+        chk("modalita': Accetta modifiche fa i file, chiede i comandi", (pm.decidi("accetta", "file"), pm.decidi("accetta", "comando")) == ("esegui", "chiedi"))
+        chk("modalita': Pianificazione solo legge", (pm.decidi("piano", "file"), pm.decidi("piano", "comando", "lettura")) == ("blocca", "esegui"))
+        chk("modalita': Ignora fa tutto tranne distruggere il sistema",
+            (pm.decidi("ignora", "comando", "pericoloso"), pm.decidi("ignora", "comando", "vietato")) == ("esegui", "blocca"))
+        chk("modalita' sconosciuta = come prima", pm.valido("boh") == "accetta" and pm.valido("AUTO") == "auto")
+        chk("comandi riconosciuti", [pm.rischio_comando(x) for x in ("dir", "python app.py", "attrib app.py", "rd /s /q C:\\")]
+            == ["lettura", "normale", "pericoloso", "vietato"])
+        chk("schermo e impostazioni passano dal PC (prima rispondevano «Strumento non disponibile»)",
+            {"pc_guarda_schermo", "pc_clicca", "pc_impostazioni", "pc_comando"} <= ai_router._NOMI_PC_TUTTI)
+
+        pcs = collegamento_pc.elenco("gianluca.neroni")
+        chk("«Questo PC» si chiama anche PC1", pcs[0]["alias"] == "PC1", pcs[0])
+        base = {"username": "gianluca.neroni", "conv_id": "chat-pc", "pc_utente": pcs, "luogo_pc": None}
+        chk("PC scelto per nome (PC1 = questo)", ai_router._pc_scelto(base, "pc1")["id"] == mio)
+        chk("PC spento: si dice", "spento" in ai_router._pc_scelto(base, "PC2"))
+        chk("PC che non esiste: si dice quali ci sono", "PC2" in ai_router._pc_scelto(base, "PC9"))
+        chk("senza nome: l'unico acceso", ai_router._pc_scelto(base, "")["id"] == mio)
+        testo = ai_router._prompt_pc_utente(pcs, "auto")
+        chk("Jack sa quali PC ha e che li comanda", "I PC DELL'UTENTE" in testo and "PC1" in testo and "acceso" in testo
+            and "pieno controllo" in testo and "MODALITA' AUTO" in testo, testo)
+        chk("senza PC Jack lo sa", "nessuno" in ai_router._prompt_pc_utente([], "manuale"))
+
+        eventi = []
+        ai_router._EVENTI.set(lambda tipo, d: eventi.append((tipo, d)))
+        def prova(stato, nome, argomenti, risposta=None):
+            async def via():
+                if risposta:
+                    async def rispondi():
+                        for _ in range(100):
+                            await asyncio.sleep(0.02)
+                            if collegamento_pc._CONSENSI:
+                                collegamento_pc.rispondi_consenso("gianluca.neroni", next(iter(collegamento_pc._CONSENSI)), risposta)
+                                return
+                    asyncio.create_task(rispondi())
+                return await ai_router._esegui_pc(stato, nome, argomenti)
+            return asyncio.run(via())
+        luogo = {"pc": mio, "pc_nome": "Questo PC", "cartella": str(LAVORO)}
+        st = lambda modo: {**base, "luogo_pc": luogo, "modo": modo}
+        batteria = prova({**base, "modo": "manuale"}, "pc_impostazioni", {"cosa": "batteria", "pc": "PC1"})
+        chk("leggere la batteria non chiede niente", batteria.startswith("Questo PC: ") and "atteria" in batteria, batteria)
+        chk("Pianificazione: niente modifiche ai file", prova(st("piano"), "scrivi_file", {"percorso": "x.txt", "contenuto": "x"}).startswith("BLOCCATO")
+            and not (LAVORO / "x.txt").exists())
+        chk("Pianificazione: niente impostazioni", prova({**base, "modo": "piano"}, "pc_impostazioni", {"cosa": "luminosita", "valore": "-10"}).startswith("BLOCCATO"))
+        eventi.clear()
+        negato = prova(st("manuale"), "scrivi_file", {"percorso": "y.txt", "contenuto": "y"}, risposta="no")
+        consensi = [json.loads(d) for tipo, d in eventi if tipo == "consenso"]
+        chk("Manuale: chiede prima di scrivere un file", "NON ha dato il permesso" in negato and consensi and consensi[0]["tipo"] == "file"
+            and "y.txt" in consensi[0]["comando"] and not (LAVORO / "y.txt").exists(), (negato, consensi))
+        eventi.clear()
+        fatto = prova(st("auto"), "esegui_comando", {"comando": "echo automatico"})
+        chk("Auto: un comando normale va senza chiedere", "automatico" in fatto and not any(tipo == "consenso" for tipo, _ in eventi), fatto)
+        eventi.clear()
+        bloccato = asyncio.run(ai_router._autorizza(st("ignora"), "comando", "vietato", {"pc": "PC1", "cartella": "", "comando": "(distruttivo)"}))
+        chk("anche Ignora: un comando distruttivo resta bloccato, con avviso in chat", bloccato.startswith("BLOCCATO")
+            and any(tipo == "avvertenza" and '"bloccato"' in d for tipo, d in eventi), bloccato)
+        eventi.clear()
+        via = prova(st("ignora"), "esegui_comando", {"comando": "attrib app.py"})
+        chk("Ignora: un comando pericoloso va senza chiedere, ma con l'avviso", "app.py" in via
+            and any(tipo == "avvertenza" and '"pericoloso"' in d for tipo, d in eventi) and not any(tipo == "consenso" for tipo, _ in eventi), via)
+        eventi.clear()
+        chiesto = prova(st("auto"), "esegui_comando", {"comando": "attrib app.py"}, risposta="no")
+        consensi = [json.loads(d) for tipo, d in eventi if tipo == "consenso"]
+        chk("Auto: un comando pericoloso chiede", "NON ha dato" in chiesto and consensi and consensi[0]["rischio"] == "pericoloso", consensi)
+        comando_pc = prova({**base, "modo": "auto"}, "pc_comando", {"comando": "echo dalla-casa", "pc": "questo pc"})
+        chk("comando sul PC fuori dalla cartella", "dalla-casa" in comando_pc, comando_pc)
+        chk("progetto online in Pianificazione: niente modifiche", asyncio.run(ai_router._esegui_codice(
+            {"username": "gianluca.neroni", "progetto_codice": "nessuno", "modo": "piano"}, "scrivi_file_progetto",
+            {"percorso": "a.py", "contenuto": "x"})).startswith("BLOCCATO"))
+        ai_router._EVENTI.set(None)
     finally:
         ps._documenti = vero_documenti
 

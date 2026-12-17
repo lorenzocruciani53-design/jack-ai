@@ -18,7 +18,7 @@ import httpx
 
 from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, generatore, piani
+from . import collegamento_pc, generatore, permessi_code, piani
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -538,6 +538,37 @@ _AZIONI_SCHERMO = {"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "scherm
                    "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri"}
+# Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
+_PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
+              "sessione o l'unico acceso"}
+for _t in TOOLS_SCHERMO:
+    _t["function"]["parameters"]["properties"]["pc"] = _PC_SCELTA
+# Pieno controllo dei PC dell'utente da Jack Code: impostazioni e comandi, su qualunque PC acceso.
+TOOLS_SISTEMA = [
+    _strumento("pc_impostazioni", "Cambia o legge un'impostazione di un PC dell'utente: luminosita' dello schermo, "
+               "volume, audio muto, blocca il PC, spegni lo schermo, batteria. «Abbassa la luminosita'» = valore -20; "
+               "«alzala un po'» = +10; oppure un numero da 0 a 100.",
+               {"pc": _PC_SCELTA,
+                "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "blocca", "spegni_schermo", "batteria"]},
+                "valore": {"type": "string", "description": "luminosita'/volume: 0-100 oppure +10 / -10; vuoto = leggi"},
+                "spiegazione": _SPIEGA}, ["cosa"]),
+    _strumento("pc_comando", "Esegue un comando su un PC dell'utente partendo dalla sua cartella utente (non da una "
+               "cartella di progetto): per gestire il computer (programmi, processi, rete, file fuori dal progetto). "
+               "Su Windows gira in cmd.exe (per PowerShell: powershell -Command \"...\"). Per i comandi nella cartella "
+               "della sessione usa esegui_comando, se c'e'.",
+               {"pc": _PC_SCELTA, "comando": {"type": "string"},
+                "perche": {"type": "string", "description": "in poche parole a cosa serve (lo legge l'utente)"},
+                "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
+]
+_NOMI_SISTEMA = {t["function"]["name"] for t in TOOLS_SISTEMA}
+_NOMI_PC_TUTTI = _NOMI_PC | _NOMI_SCHERMO | _NOMI_SISTEMA
+_SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "elimina_file": "Elimina",
+                "ripristina_file": "Ripristina"}
+_SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
+                    "elimina_file_progetto": "Elimina"}
+_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi"}
+_COSE_SISTEMA = {"luminosita": "Luminosita'", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
+                 "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Sessioni in cui Jack sta usando uno schermo adesso: lo Stop in chat ferma anche la cornice sul PC.
 SCHERMI_IN_USO: dict[str, tuple[str, str]] = {}   # utente -> (pc, conversazione)
 
@@ -550,8 +581,7 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
 - Esplora prima di toccare: elenca_cartella, cerca_file, cerca_nel_codice; leggi un file prima di modificarlo.
 - Per piccoli cambi usa modifica_file; scrivi_file solo per file nuovi o riscritture complete.
 - Ogni modifica ha una copia di sicurezza: se l'utente vuole tornare indietro usa ripristina_file.
-- esegui_comando mostra all'utente un pulsante per il permesso (salvo che abbia scelto «Sempre in questa chat»):
-  usalo per provare davvero (test, build, lanciare lo script), git status/diff, installare pacchetti. Niente
+- esegui_comando (se serve il permesso lo decide la modalita' scelta dall'utente, vedi sotto): usalo per provare davvero (test, build, lanciare lo script), git status/diff, installare pacchetti. Niente
   comandi distruttivi (cancellare cartelle, git reset --hard, push) se l'utente non li chiede esplicitamente.
   {shell}
 - Non puoi aprire ne' modificare file con chiavi e password (.env, chiavi private): se servono, dillo e
@@ -565,7 +595,7 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
   e l'utente vuole vederlo, aprilo con mostra_nell_editor (il file principale): li' lo legge e lo avvia lui.
 - Usare il computer (strumenti pc_*): puoi guardare lo schermo e usare mouse e tastiera come una persona, per
   cose che i file e i comandi non fanno (aprire un programma e usarlo, compilare un modulo, provare l'app che
-  hai fatto, impostazioni). La prima volta l'utente da' il permesso; sul PC compare una cornice con i tuoi
+  hai fatto, impostazioni). Il permesso dipende dalla modalita'; sul PC compare una cornice con i tuoi
   passaggi e un pulsante per fermarti. Prima guarda (pc_guarda_schermo o pc_elementi), poi agisci, poi
   ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
   password, pagamenti o acquisti: se servono, chiedi all'utente di farli lui. Per i file usa gli strumenti
@@ -589,7 +619,8 @@ nell'editor accanto alla chat. In chat spiega in breve cosa hai fatto e come pro
     funzionano; niente accesso a disco, rete o pacchetti da installare con pip;
   * JavaScript da solo: un file .js gira come script, con console.log mostrato all'utente.
   Altri linguaggi (Java, C, PHP, ecc.) li puoi scrivere ma non si avviano qui: dillo.
-- Non hai accesso al computer dell'utente ne' a internet dal codice: tutto sta nel progetto.
+- Il codice del progetto non raggiunge internet ne' i file del computer: tutto sta nel progetto. I PC
+  dell'utente invece li comandi tu con gli strumenti pc_*, se ne ha di accesi (vedi «I PC DELL'UTENTE»).
 - Per un progetto nuovo parti da una struttura semplice (index.html + style.css + app.js, o main.py).
 File del progetto adesso:
 """
@@ -700,6 +731,18 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+JACK CODE: MODALITA' E PIENO CONTROLLO DEI PC (17/12): nella casella di Jack Code c'e' il pulsante della modalita'
+(come Claude Code; al computer anche Maiusc+Tab): Auto (fa da solo le cose sicure, chiede quelle rischiose, blocca
+quelle distruttive), Manuale (chiede prima di modificare file e di quasi ogni comando), Accetta modifiche (file
+senza chiedere, comandi chiedendo), Pianificazione (esplora e presenta un piano; poi l'utente lo approva con un
+tocco), Ignora autorizzazioni (esegue tutto, anche i comandi pericolosi, con un avviso rosso in chat). I comandi
+che distruggerebbero il sistema (formattare un disco, cancellare Windows...) restano bloccati in ogni modalita'.
+In Jack Code conosci i PC collegati dell'utente e li comandi dalla chat, anche senza cartella: impostazioni
+(luminosita', volume, muto, batteria, blocca, spegni lo schermo), comandi e programmi, mouse e tastiera. Quando
+usi lo schermo, in cima alla chat si apre una tendina col PC in diretta (si guarda soltanto: il PC lo comandi tu
+su richiesta). L'editor al computer ha i colori per tipo di file e pulsanti piu' vivi; tutti gli avvisi
+dell'app sono finestre di Jack, non quelle del sistema.
+
 JACK CODE SENZA CARTELLA (17/12): in Jack Code si scrive e si invia subito, come in una chat: la cartella e'
 facoltativa (di base «Nessuna cartella»: Jack tiene i file in uno spazio suo sul PC, Documenti\\Jack Code, o su
 Jack online se nessun PC e' acceso). Menu di Code: «Nessuna cartella», le cartelle scelte, i Progetti (piu'
@@ -715,10 +758,9 @@ telefono scorre piu' liscio.
 JACK CODE SUI PC (16/12): installando Jack per Windows ed entrando con l'account, il computer si collega da solo
 (nomi PC1, PC2... rinominabili dal telefono o dal PC, in «I tuoi PC») e resta collegato anche a finestra chiusa
 («Jack in sottofondo», parte con Windows, icona vicino all'orologio: Apri, Scollega, Esci). Dal telefono, in Jack
-Code, Jack lavora sui file di quel PC. «I tuoi PC» › Schermo: si vede lo schermo del PC e lo si usa (Guarda/Usa:
-tocco = clic, tieni premuto = tasto destro, trascina = scorri, due dita = zoom, tastiera e tasti speciali); sul
-PC compare la cornice «Schermo collegato al telefono» e chi e' davanti puo' fermare tutto. In una sessione su un
-PC Jack puo' anche usare mouse e tastiera (strumenti pc_*), con il permesso dell'utente; la cornice sul PC mostra i
+Code, Jack lavora sui file di quel PC. Lo schermo del PC si guarda nella tendina in cima alla chat (pulsante
+Schermo in alto, o «I tuoi PC» › Guarda lo schermo); il PC lo comanda Jack dalla chat. Jack puo' usare mouse e
+tastiera (strumenti pc_*) secondo la modalita' scelta; la cornice sul PC mostra i
 passaggi e si ferma con «Ferma Jack», Esc o lo Stop in chat. Editor (solo al computer, pulsante «Editor» in alto
 a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'app si adatta a ogni schermo
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
@@ -1010,6 +1052,12 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_scrivi_testo": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}"}.get(nome, "Uso il PC")
+        if nome == "pc_impostazioni":
+            dove = f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else ""
+            cosa = _COSE_SISTEMA.get(str(argomenti.get("cosa") or ""), "Impostazioni")
+            return f"{cosa}{dove}" + (f": {corto(argomenti['valore'], 12)}" if argomenti.get("valore") else "")
+        if nome == "pc_comando" and argomenti.get("comando"):
+            return f"Eseguo {corto(argomenti['comando'], 50)}" + (f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else "")
         if nome == "elenca_file_progetto":
             return "Guardo i file del progetto"
         if nome == "elenca_cartella":
@@ -1601,8 +1649,10 @@ async def chat_completion(
     vocale: bool = False,
     progetto_codice: str = "",
     luogo_pc: dict | None = None,
+    modo_code: str = "",
 ) -> dict:
     """Ritorna {"reply": str, "passi": [...], "fonti": [...]}.
+    modo_code: la modalita' di autorizzazione di Jack Code (permessi_code.MODI).
     progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario).
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
     _SOLO_VELOCE.set(False)
@@ -1677,6 +1727,11 @@ async def chat_completion(
         except codice.ErroreCodice as exc:
             elenco_file = f"(non disponibile: {exc})"
         prompt_sistema += PROMPT_CODICE + elenco_file
+    # Jack Code e' collegato ai PC dell'utente: li conosce tutti e li comanda (pieno controllo).
+    pc_utente: list[dict] = []
+    if (luogo_pc or progetto_codice) and not vocale:
+        pc_utente = await asyncio.to_thread(_pc_dell_utente, username)
+        prompt_sistema += _prompt_pc_utente(pc_utente, modo_code)
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t))
@@ -1726,9 +1781,11 @@ async def chat_completion(
     if _IN_LAVORO.get() or vocale or not conv_id_corrente:
         tools_base = [t for t in tools_base if t["function"]["name"] not in _STRUMENTI_LAVORI]
     if luogo_pc and not vocale:
-        tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO]
+        tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     elif progetto_codice and not vocale:
         tools_base = [*tools_base, *TOOLS_CODICE]
+        if any(p.get("acceso") for p in pc_utente):
+            tools_base = [*tools_base, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     tools = _strumenti_attivi(tools_base, prefs)
     history = compatta_storia(history)
     # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
@@ -1745,6 +1802,7 @@ async def chat_completion(
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
+        "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
         "media": [], "coda": [], "giri": 0,
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
@@ -2024,9 +2082,147 @@ async def _prompt_pc(utente: str, luogo: dict) -> str:
     return testa + str(esito.get("testo") or "")
 
 
+def _pc_dell_utente(utente: str) -> list[dict]:
+    try:
+        return collegamento_pc.elenco(utente)
+    except Exception:  # noqa: BLE001 - senza elenco si lavora come prima
+        return []
+
+
+def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
+    """I PC dell'utente (accesi o no) e la modalita' di autorizzazione: Jack sa sempre dove puo' agire."""
+    testa = "\n\nI PC DELL'UTENTE (Jack Code e' collegato a questi computer: li comandi tu, scegli il PC con «pc»):\n"
+    if not pcs:
+        testa += ("- nessuno. Per comandare un computer basta aprire Jack per Windows su quel PC con lo stesso "
+                  "account: si collega da solo. Finche' non c'e', non puoi toccare un computer: dillo se te lo chiede.\n")
+    for p in pcs:
+        nome = p["nome"] + (f" (detto anche {p['alias']})" if p.get("alias") else "")
+        sistema = f" ({p['sistema']})" if p.get("sistema") else ""
+        stato_pc = "acceso" if p.get("acceso") else "spento o senza Jack aperto"
+        if p.get("questo"):
+            stato_pc += ", e' il computer davanti a cui sta l'utente adesso"
+        testa += f"- {nome}{sistema}: {stato_pc}\n"
+    if any(p.get("acceso") for p in pcs):
+        testa += ("Sui PC accesi hai il pieno controllo: impostazioni (pc_impostazioni: luminosita', volume, muto, "
+                  "blocca, spegni lo schermo, batteria), programmi e siti (pc_apri), schermo, mouse e tastiera "
+                  "(pc_guarda_schermo, pc_clicca, pc_scrivi_testo...), comandi (pc_comando). Quando l'utente chiede "
+                  "qualcosa sul PC FALLO TU con gli strumenti, non spiegargli come farlo. Se ti chiede se sei collegato "
+                  "al PC rispondi in base a questo elenco (si', se e' acceso). L'utente puo' guardare lo schermo del "
+                  "PC in una tendina in cima alla chat.\n")
+    elif pcs:
+        testa += "Nessuno e' acceso adesso: per comandarli devono essere accesi con Jack per Windows aperto.\n"
+    return testa + permessi_code.PROMPT[permessi_code.valido(modo)] + "\n"
+
+
+def _nome_pc(testo) -> str:
+    return re.sub(r"[\s_\-'«»\"]+", "", str(testo or "").lower())
+
+
+def _pc_scelto(stato: dict, richiesto) -> dict | str:
+    """Il PC su cui agire: quello chiesto per nome, se no quello della sessione, se no l'unico acceso.
+    Una stringa = il motivo per cui non si puo' (da dire a Jack)."""
+    pcs = stato.get("pc_utente") or []
+    luogo = stato.get("luogo_pc") or {}
+    voluto = _nome_pc(richiesto)
+    p = None
+    if voluto:
+        for x in pcs:
+            if voluto in (_nome_pc(x.get("nome")), _nome_pc(x.get("alias")), _nome_pc(x.get("id"))) or (
+                    voluto in ("questo", "questopc", "ilmiopc") and x.get("questo")):
+                p = x
+                break
+        if not p:
+            nomi = ", ".join(x["nome"] + (f" ({x['alias']})" if x.get("alias") else "") for x in pcs) or "nessuno"
+            return f"Non trovo il PC «{richiesto}». I PC dell'utente: {nomi}."
+    elif luogo.get("pc"):
+        p = next((x for x in pcs if x["id"] == luogo["pc"]), None) or {
+            "id": luogo["pc"], "nome": luogo.get("pc_nome") or "PC", "acceso": True}
+    else:
+        accesi = [x for x in pcs if x.get("acceso")]
+        if len(accesi) > 1:
+            return ("L'utente ha piu' PC accesi (" + ", ".join(x["nome"] for x in accesi)
+                    + "): indica quale con «pc», o chiediglielo se non si capisce.")
+        p = accesi[0] if accesi else (pcs[0] if pcs else None)
+        if not p:
+            return "L'utente non ha PC collegati: serve Jack per Windows aperto sul computer (si collega da solo)."
+    if not p.get("acceso"):
+        return f"{p['nome']} e' spento o senza Jack aperto: per comandarlo deve essere acceso con Jack per Windows."
+    return p
+
+
+async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> str:
+    """La modalita' di autorizzazione decide: "" = si fa; altrimenti cosa rispondere a Jack."""
+    modo = stato.get("modo") or permessi_code.PREDEFINITO
+    decisione = permessi_code.decidi(modo, tipo, rischio)
+    if decisione == "blocca":
+        if rischio == "vietato":
+            _evento("avvertenza", json.dumps({"tipo": "bloccato", "modo": modo, **dettagli}, ensure_ascii=False))
+        return permessi_code.motivo_blocco(modo, rischio)
+    if decisione == "esegui":
+        if rischio == "pericoloso":  # «Ignora autorizzazioni»: si fa, ma l'utente lo vede bene
+            _evento("avvertenza", json.dumps({"tipo": "pericoloso", "modo": modo, **dettagli}, ensure_ascii=False))
+        return ""
+    chat = stato.get("conv_id") or ""
+    # «Sempre in questa chat» vale per un tipo di azione alla volta; mai per quelle pericolose.
+    chiave = chat + ("#pericoloso" if rischio == "pericoloso" else {"file": "#file", "schermo": "#schermo",
+                                                                     "sistema": "#sistema"}.get(tipo, ""))
+    if await collegamento_pc.chiedi_consenso(stato["username"], chiave, lambda d: _evento("consenso", d),
+                                             {"tipo": tipo, "rischio": rischio, "modo": modo, **dettagli}):
+        return ""
+    return ("L'utente NON ha dato il permesso: non e' stato fatto. Non riprovarlo; chiedi in chat se vuole "
+            "procedere in un altro modo.")
+
+
+async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
+    """Impostazioni e comandi su un PC dell'utente (pieno controllo, con la modalita' scelta)."""
+    pc = _pc_scelto(stato, argomenti.get("pc"))
+    if isinstance(pc, str):
+        return pc
+    utente = stato["username"]
+    if nome == "pc_comando":
+        comando = str(argomenti.get("comando") or "").strip()
+        if not comando:
+            return "Errore: comando vuoto."
+        no = await _autorizza(stato, "comando", permessi_code.rischio_comando(comando), {
+            "pc": pc["nome"], "cartella": "cartella utente", "comando": comando[:2000],
+            "perche": str(argomenti.get("perche") or "")[:300]})
+        if no:
+            return no
+        esito = await collegamento_pc.chiedi(utente, pc["id"], "comando_pc",
+                                             {"comando": comando, "secondi": argomenti.get("secondi") or 60})
+    else:
+        cosa = str(argomenti.get("cosa") or "").strip().lower().replace("à", "a").replace("'", "")
+        valore = "" if argomenti.get("valore") is None else str(argomenti.get("valore")).strip()
+        legge = cosa == "batteria" or (cosa in ("luminosita", "volume") and not valore)
+        if not legge:
+            no = await _autorizza(stato, "sistema", "normale", {
+                "tipo": "sistema", "pc": pc["nome"], "cartella": "",
+                "comando": _COSE_SISTEMA.get(cosa, cosa) + (f": {valore}" if valore else ""),
+                "perche": str(argomenti.get("spiegazione") or "")[:300]})
+            if no:
+                return no
+        esito = await collegamento_pc.chiedi(utente, pc["id"], "sistema", {"cosa": cosa, "valore": valore or None},
+                                             attesa=40)
+    if not esito.get("ok"):
+        errore = str(esito.get("errore") or "non riuscito")
+        basso = errore.lower()
+        if ("sconosciut" in basso and "impostazione" not in basso) or "scegli una cartella in cui lavorare" in basso:
+            errore = (f"Jack su {pc['nome']} e' una versione vecchia: chiedi all'utente di chiudere e riaprire Jack "
+                      "per Windows su quel PC (si aggiorna da solo).")
+        return f"Errore: {errore}"
+    return f"{pc['nome']}: {esito.get('testo') or 'fatto.'}"
+
+
 async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
-    """Strumenti di Jack Code su un PC collegato: tutto dentro la cartella della sessione."""
-    luogo = stato["luogo_pc"]
+    """Strumenti di Jack Code su un PC collegato: i file dentro la cartella della sessione; schermo,
+    impostazioni e comandi su qualunque PC acceso dell'utente."""
+    if nome in _NOMI_SCHERMO:
+        return await _esegui_schermo(stato, nome, argomenti)
+    if nome in _NOMI_SISTEMA:
+        return await _esegui_sistema(stato, nome, argomenti)
+    luogo = stato.get("luogo_pc")
+    if not luogo:
+        return "Questa sessione non ha una cartella su un PC: per i comandi sul computer usa pc_comando."
     utente = stato["username"]
     base = {"cartella": luogo["cartella"]}
     percorso = str(argomenti.get("percorso") or "")
@@ -2057,22 +2253,23 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
                     "aprendo Jack Code sul computer.")
         _evento("editor", json.dumps({"percorso": file}, ensure_ascii=False))
         return f"{file} aperto nell'editor accanto alla chat."
-    if nome in _NOMI_SCHERMO:
-        return await _esegui_schermo(stato, nome, argomenti)
     if nome not in azioni:
         return "Strumento sconosciuto."
     azione, a = azioni[nome]
+    dove = {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"]}
+    if nome in _SCRIVONO_PC:
+        no = await _autorizza(stato, "file", "normale", {**dove, "tipo": "file", "perche": "",
+                                                         "comando": f"{_SCRIVONO_PC[nome]} {percorso}"})
+        if no:
+            return no
     if nome == "esegui_comando":
         comando = a["comando"].strip()
         if not comando:
             return "Errore: comando vuoto."
-        permesso = await collegamento_pc.chiedi_consenso(utente, stato.get("conv_id") or "", lambda d: _evento("consenso", d), {
-            "comando": comando[:2000], "perche": str(argomenti.get("perche") or "")[:300],
-            "pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"],
-        })
-        if not permesso:
-            return ("L'utente NON ha dato il permesso: il comando non e' stato eseguito. Non riprovarlo; chiedi "
-                    "in chat se vuole procedere in un altro modo.")
+        no = await _autorizza(stato, "comando", permessi_code.rischio_comando(comando), {
+            **dove, "comando": comando[:2000], "perche": str(argomenti.get("perche") or "")[:300]})
+        if no:
+            return no
     esito = await collegamento_pc.chiedi(utente, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
         return f"Errore: {esito.get('errore') or 'non riuscito'}"
@@ -2123,39 +2320,52 @@ async def _descrivi_schermo(dati: dict) -> str:
 
 
 async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
-    """Jack usa schermo, mouse e tastiera del PC della sessione (col permesso dell'utente)."""
-    luogo = stato["luogo_pc"]
+    """Jack usa schermo, mouse e tastiera di un PC dell'utente (con la modalita' di autorizzazione scelta)."""
+    pc = _pc_scelto(stato, argomenti.get("pc"))
+    if isinstance(pc, str):
+        return pc
+    luogo = stato.get("luogo_pc") or {}
     utente = stato["username"]
     chat = stato.get("conv_id") or ""
-    pc_nome = luogo.get("pc_nome") or "PC"
+    pc_nome = pc["nome"]
+    cartella = luogo.get("cartella", "") if luogo.get("pc") == pc["id"] else ""
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
-    if not stato.get("schermo_ok"):
-        permesso = await collegamento_pc.chiedi_consenso(utente, chat + "#schermo", lambda d: _evento("consenso", d), {
-            "tipo": "schermo", "pc": pc_nome, "cartella": luogo["cartella"], "comando": "",
-            "perche": " ".join(str(argomenti.get("spiegazione") or stato.get("user_message") or "").split())[:300],
-        })
-        if not permesso:
-            return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
-                    "procedere (puoi lavorare sui file e coi comandi).")
-        stato["schermo_ok"] = True
-        await collegamento_pc.chiedi(utente, luogo["pc"], "schermo_nuova", {}, attesa=15)
+    modo = stato.get("modo") or permessi_code.PREDEFINITO
+    if modo == "piano" and nome not in _SCHERMO_LEGGE:
+        return permessi_code.motivo_blocco(modo, "normale")
+    usati = stato.setdefault("schermo_ok", set())
+    if pc["id"] not in usati:
+        if permessi_code.decidi(modo, "schermo") == "chiedi":
+            permesso = await collegamento_pc.chiedi_consenso(utente, chat + "#schermo", lambda d: _evento("consenso", d), {
+                "tipo": "schermo", "pc": pc_nome, "cartella": cartella, "comando": "", "modo": modo,
+                "perche": " ".join(str(argomenti.get("spiegazione") or stato.get("user_message") or "").split())[:300],
+            })
+            if not permesso:
+                return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
+                        "procedere (puoi lavorare sui file e coi comandi).")
+        usati.add(pc["id"])
+        await collegamento_pc.chiedi(utente, pc["id"], "schermo_nuova", {}, attesa=15)
+        # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
+        _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     if nome == "pc_apri" and cosa and (cosa.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com",
                                                              ".scr", ".lnk", ".jar", ".reg"))
                                        or (("\\" in cosa or "/" in cosa) and not cosa.lower().startswith(("http://", "https://")))):
-        if not await collegamento_pc.chiedi_consenso(utente, chat, lambda d: _evento("consenso", d), {
-                "comando": f"Apri {cosa}"[:2000], "perche": str(argomenti.get("spiegazione") or "")[:300],
-                "pc": pc_nome, "cartella": luogo["cartella"]}):
-            return "L'utente NON ha dato il permesso di aprirlo: non riprovare."
+        script = cosa.lower().endswith((".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".jar", ".reg"))
+        no = await _autorizza(stato, "comando", "pericoloso" if script else "normale", {
+            "pc": pc_nome, "cartella": cartella, "comando": f"Apri {cosa}"[:2000],
+            "perche": str(argomenti.get("spiegazione") or "")[:300]})
+        if no:
+            return no
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione")}
     a["pensiero"] = stato.pop("pensiero_schermo", "")
-    SCHERMI_IN_USO[utente] = (luogo["pc"], chat)
+    SCHERMI_IN_USO[utente] = (pc["id"], chat)
     stato["schermo_usato"] = True
     if nome == "pc_guarda_schermo":
         _evento("stato", "Guardo lo schermo…")
-    esito = await collegamento_pc.chiedi(utente, luogo["pc"], _AZIONI_SCHERMO[nome], a, attesa=120)
+    esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=120)
     if not esito.get("ok"):
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
@@ -2179,6 +2389,11 @@ async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
     """Strumenti di Jack Code: lavorano solo sui file del progetto, mai sul server o su un computer."""
     utente, pid = stato["username"], stato["progetto_codice"]
     percorso = str(argomenti.get("percorso") or "")
+    if nome in _SCRIVONO_CODICE:
+        no = await _autorizza(stato, "file", "normale", {"tipo": "file", "pc": "Jack online", "cartella": "", "perche": "",
+                                                         "comando": f"{_SCRIVONO_CODICE[nome]} {percorso}"})
+        if no:
+            return no
     try:
         if nome == "elenca_file_progetto":
             return await asyncio.to_thread(codice.schema, utente, pid, 300)
@@ -2225,7 +2440,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome not in stato["nomi_attivi"]:
         # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
-    elif nome in _NOMI_PC and stato.get("luogo_pc"):
+    elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         risposta(await _esegui_pc(stato, nome, argomenti))
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))

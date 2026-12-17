@@ -32,7 +32,8 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "4"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio
+VERSIONE = "5"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+#                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -671,6 +672,171 @@ def avvia(radice: Path, testo: str) -> str:
     return f"Avviato in una finestra a parte: {testo}"
 
 
+# ------------------------------------------------------------------ impostazioni del PC (pieno controllo)
+
+def _windows() -> bool:
+    return os.name == "nt"
+
+
+def _numero(valore, attuale: int | None = None, passo: int = 10) -> int:
+    """«40» -> 40; «+10»/«-10» rispetto ad adesso; «meno»/«piu'» = un passo. Sempre tra 0 e 100."""
+    testo = str(valore if valore is not None else "").strip().lower().replace("%", "")
+    if testo in ("meno", "giu", "giù", "abbassa", "-"):
+        testo = f"-{passo}"
+    elif testo in ("piu", "più", "piu'", "su", "alza", "+"):
+        testo = f"+{passo}"
+    try:
+        n = float(testo)
+    except ValueError:
+        raise ErrorePC("Valore non valido: un numero da 0 a 100, oppure +10 / -10.") from None
+    if testo.startswith(("+", "-")):
+        n = (attuale if attuale is not None else 50) + n
+    return int(max(0, min(100, round(n))))
+
+
+def _powershell(script: str, secondi: int = 20) -> str:
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                       timeout=secondi, stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0:
+        raise ErrorePC((r.stderr.decode("utf-8", "replace").strip().splitlines() or ["non riuscito"])[0][:200])
+    return r.stdout.decode("utf-8", "replace").strip()
+
+
+def _monitor_ddc():
+    """Gli schermi esterni che si regolano da Windows (DDC/CI): [(maniglia, minimo, attuale, massimo)]."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Fisico(ctypes.Structure):
+        _fields_ = [("maniglia", wintypes.HANDLE), ("descrizione", wintypes.WCHAR * 128)]
+
+    dxva2, user32 = ctypes.windll.dxva2, ctypes.windll.user32
+    trovati = []
+    PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+    def ogni(hmon, _hdc, _rect, _lp):
+        n = wintypes.DWORD()
+        if dxva2.GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, ctypes.byref(n)) and n.value:
+            fisici = (Fisico * n.value)()
+            if dxva2.GetPhysicalMonitorsFromHMONITOR(hmon, n.value, fisici):
+                for f in fisici:
+                    lo, ora, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
+                    if dxva2.GetMonitorBrightness(f.maniglia, ctypes.byref(lo), ctypes.byref(ora), ctypes.byref(hi)):
+                        trovati.append((f.maniglia, lo.value, ora.value, hi.value))
+                    else:
+                        dxva2.DestroyPhysicalMonitor(f.maniglia)
+        return True
+
+    user32.EnumDisplayMonitors(None, None, PROC(ogni), 0)
+    return trovati
+
+
+def luminosita(valore=None) -> dict:
+    """Legge o cambia la luminosita' dello schermo (portatili da Windows; monitor esterni via DDC/CI)."""
+    if not _windows():
+        raise ErrorePC("Per ora la luminosita' si cambia solo sui PC Windows.")
+    try:
+        ora = int(_powershell("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction Stop "
+                              "| Select-Object -First 1).CurrentBrightness"))
+        interno = True
+    except (ErrorePC, ValueError, subprocess.TimeoutExpired):
+        interno, ora = False, None
+    if interno:
+        if valore is None or str(valore).strip() == "":
+            return {"testo": f"Luminosita' dello schermo: {ora}%.", "valore": ora}
+        nuovo = _numero(valore, ora)
+        _powershell("Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | "
+                    f"ForEach-Object {{ Invoke-CimMethod -InputObject $_ -MethodName WmiSetBrightness "
+                    f"-Arguments @{{Timeout=[uint32]0; Brightness=[byte]{nuovo}}} | Out-Null }}")
+        return {"testo": f"Luminosita' portata da {ora}% a {nuovo}%.", "valore": nuovo}
+    import ctypes
+    from ctypes import wintypes
+    monitor = _monitor_ddc()
+    if not monitor:
+        raise ErrorePC("Questo schermo non si lascia regolare da Windows (succede con alcuni monitor esterni): "
+                       "la luminosita' si cambia dai tasti del monitor.")
+    try:
+        _m, lo, ora_m, hi = monitor[0]
+        ora = round((ora_m - lo) * 100 / max(1, hi - lo))
+        if valore is None or str(valore).strip() == "":
+            return {"testo": f"Luminosita' dello schermo: {ora}%.", "valore": ora}
+        nuovo = _numero(valore, ora)
+        for maniglia, lo, _o, hi in monitor:
+            ctypes.windll.dxva2.SetMonitorBrightness(maniglia, wintypes.DWORD(lo + round((hi - lo) * nuovo / 100)))
+        return {"testo": f"Luminosita' portata da {ora}% a {nuovo}%.", "valore": nuovo}
+    finally:
+        for maniglia, *_ in monitor:
+            ctypes.windll.dxva2.DestroyPhysicalMonitor(maniglia)
+
+
+def _tasto_media(codice: int, volte: int = 1) -> None:
+    import ctypes
+    for _ in range(max(0, volte)):
+        ctypes.windll.user32.keybd_event(codice, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(codice, 0, 2, 0)
+
+
+def volume(valore=None, muto=None) -> dict:
+    """Volume del PC coi tasti multimediali di Windows (ogni tasto = 2%)."""
+    if not _windows():
+        raise ErrorePC("Per ora il volume si cambia solo sui PC Windows.")
+    if muto is not None:
+        _tasto_media(0xAD)  # silenzia / riattiva
+        return {"testo": "Audio silenziato (o riattivato, se era gia' muto)."}
+    testo = str(valore if valore is not None else "").strip().lower()
+    if not testo:
+        raise ErrorePC("Dimmi il volume: un numero da 0 a 100, oppure +10 / -10.")
+    relativo = testo.startswith(("+", "-")) or testo in ("meno", "piu", "più", "piu'", "su", "giu", "giù", "alza", "abbassa")
+    if relativo:
+        passi = _numero(testo, 50) - 50
+        _tasto_media(0xAF if passi > 0 else 0xAE, round(abs(passi) / 2))
+        return {"testo": f"Volume {'alzato' if passi > 0 else 'abbassato'} di circa {abs(passi)}%."}
+    nuovo = _numero(testo)
+    _tasto_media(0xAE, 50)              # a zero...
+    _tasto_media(0xAF, round(nuovo / 2))  # ...poi su fino al valore
+    return {"testo": f"Volume al {nuovo}%.", "valore": nuovo}
+
+
+def batteria() -> dict:
+    if not _windows():
+        raise ErrorePC("Per ora la batteria si legge solo sui PC Windows.")
+    import ctypes
+
+    class Stato(ctypes.Structure):
+        _fields_ = [("rete", ctypes.c_byte), ("flag", ctypes.c_byte), ("percento", ctypes.c_byte),
+                    ("riservato", ctypes.c_byte), ("secondi", ctypes.c_ulong), ("pieni", ctypes.c_ulong)]
+
+    s = Stato()
+    ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s))
+    if s.flag & 128 or s.percento == -1 or s.percento == 255:
+        return {"testo": "Questo PC non ha una batteria (e' collegato alla corrente)."}
+    rete = "in carica" if s.rete == 1 else "a batteria"
+    return {"testo": f"Batteria al {s.percento & 0xFF}%, {rete}.", "valore": s.percento & 0xFF}
+
+
+def sistema(cosa: str, valore=None) -> dict:
+    """Le impostazioni del PC che Jack cambia su richiesta: luminosita', volume, muto, blocca, schermo, batteria."""
+    cosa = str(cosa or "").strip().lower().replace("à", "a").replace("'", "")
+    if cosa in ("luminosita", "luce"):
+        return luminosita(valore)
+    if cosa == "volume":
+        return volume(valore)
+    if cosa in ("muto", "silenzia", "audio"):
+        return volume(muto=True)
+    if cosa == "batteria":
+        return batteria()
+    if not _windows():
+        raise ErrorePC("Per ora questa impostazione si cambia solo sui PC Windows.")
+    import ctypes
+    if cosa in ("blocca", "blocca_pc"):
+        ctypes.windll.user32.LockWorkStation()
+        return {"testo": "PC bloccato: per riaprirlo serve il PIN o la password di Windows."}
+    if cosa in ("spegni_schermo", "schermo_spento"):
+        ctypes.windll.user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2)
+        return {"testo": "Schermo spento: si riaccende muovendo il mouse o premendo un tasto."}
+    raise ErrorePC("Impostazione sconosciuta: luminosita, volume, muto, blocca, spegni_schermo o batteria.")
+
+
 # ------------------------------------------------------------------ smistamento
 
 def esegui(azione: str, a: dict) -> dict:
@@ -682,6 +848,11 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **cartelle(str(a.get("percorso") or ""))}
         if azione == "spazio":
             return {"ok": True, **spazio(str(a.get("nome") or ""))}
+        if azione == "sistema":
+            return {"ok": True, **sistema(str(a.get("cosa") or ""), a.get("valore"))}
+        if azione == "comando_pc":
+            # Un comando sul PC fuori da una cartella di progetto: parte dalla cartella dell'utente.
+            return {"ok": True, "testo": comando(_casa(), str(a.get("comando") or ""), int(a.get("secondi") or 60))}
         if azione.startswith("schermo_"):
             from . import pc_schermo  # mss, Pillow e pyautogui servono solo qui
             return pc_schermo.esegui(azione, a)
@@ -722,6 +893,8 @@ def esegui(azione: str, a: dict) -> dict:
         return {"ok": False, "errore": "Azione sconosciuta."}
     except ErrorePC as exc:
         return {"ok": False, "errore": str(exc)}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "errore": "Windows non ha risposto in tempo: riprova."}
     except PermissionError:
         return {"ok": False, "errore": "Windows non mi da' il permesso su questo file (forse e' aperto in un altro programma)."}
     except OSError as exc:

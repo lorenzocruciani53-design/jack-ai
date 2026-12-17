@@ -2688,6 +2688,7 @@ async def api_chat(
     vocale: str = Form(""),
     app_code: str = Form("", alias="app"),
     dispositivo: str = Form(""),
+    modo: str = Form(""),
     file: list[UploadFile] | None = File(None),
 ):
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
@@ -2699,7 +2700,7 @@ async def api_chat(
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
                                 {"vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
-                                 "telefono": dispositivo == "telefono"})
+                                 "telefono": dispositivo == "telefono", "modo": modo})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
@@ -2707,7 +2708,7 @@ async def api_chat(
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
     ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
-                 "telefono": dispositivo == "telefono"}
+                 "telefono": dispositivo == "telefono", "modo": modo}
     utente = _require_user(request)
     bt = BackgroundTasks()
 
@@ -2992,6 +2993,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             conv_protetta=storage.conversazione_bloccata(user, conv_id),
             progetto_codice=progetto_codice,
             luogo_pc=luogo_pc,
+            modo_code=str(ctx.get("modo") or ""),
         )
     except ai_router.AIRouterError as exc:
         corpo_errore = {"error": str(exc), "conversation_id": conv_id}

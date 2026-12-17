@@ -42,6 +42,15 @@
     play: svg('<polygon points="7 4 19 12 7 20 7 4"/>'),
     lucchetto: svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
     file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/>'),
+    lampo: svg('<polygon points="13 2 4 14 11 14 10 22 20 9 13 9 13 2"/>'),
+    mano: svg('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5v-7a1.5 1.5 0 0 1 3 0V12"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0V12"/><path d="M17 11.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7L4.3 15.4a1.6 1.6 0 0 1 2.6-1.9L8 15"/>'),
+    piano: svg('<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>'),
+    avviso: svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'),
+    scudo: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+    luce: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+    espandi: svg('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'),
+    riduci: svg('<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>'),
+    su: svg('<polyline points="18 15 12 9 6 15"/>'),
   };
 
   const APP_CODE = document.body.classList.contains("app-code");
@@ -164,6 +173,129 @@
   pill.type = "button";
   pill.hidden = true;
   ($("pill-protetta") || marchioTesta)?.after(pill);
+
+  // ------------------------------------------------------------------ modalita' di autorizzazione (come Claude Code)
+  // Il pulsante nella casella: decide cosa Jack fa da solo e cosa ti chiede. Maiusc+Tab la cambia al volo.
+  const MODI = [
+    { id: "auto", nome: "Auto", testo: "Fa da solo le cose sicure, ti chiede solo quelle rischiose e blocca quelle distruttive.", icona: IC.lampo },
+    { id: "manuale", nome: "Manuale", testo: "Ti chiede conferma prima di modificare i file e prima di quasi ogni comando.", icona: IC.mano },
+    { id: "accetta", nome: "Accetta modifiche", testo: "Crea, modifica ed elimina i file della sessione senza chiedere; per i comandi chiede.", icona: IC.matita },
+    { id: "piano", nome: "Pianificazione", testo: "Esplora e ti presenta un piano: non cambia niente finché non lo approvi.", icona: IC.piano },
+    { id: "ignora", nome: "Ignora autorizzazioni", testo: "Esegue tutto senza chiedere, anche i comandi pericolosi. Ti avvisa quando lo fa.", icona: IC.avviso, pericolo: true },
+  ];
+  const modoSalvato = localStorage.getItem("jack_code_modo");
+  let modoCode = MODI.some((m) => m.id === modoSalvato) ? modoSalvato : "auto";
+  let modoPrimaDelPiano = modoCode === "piano" ? "auto" : modoCode;
+  let modoInviato = "";
+  const btnModo = el("button", "code-modo");
+  btnModo.type = "button";
+  btnModo.setAttribute("aria-haspopup", "menu");
+  form.querySelector(".piu-wrap")?.after(btnModo);
+  function disegnaModo() {
+    const m = MODI.find((x) => x.id === modoCode);
+    btnModo.dataset.modo = m.id;
+    btnModo.innerHTML = `${m.icona}<span>${esc(m.nome)}</span>${IC.giu}`;
+    btnModo.title = `${m.nome}: ${m.testo}`;
+    btnModo.setAttribute("aria-label", `Modalità: ${m.nome}`);
+  }
+  async function scegliModo(id) {
+    if (id === modoCode) return true;
+    if (id === "ignora" && !(await window.chiediConferma({
+      titolo: "Ignorare le autorizzazioni?",
+      testo: "Jack eseguirà ogni comando senza chiederti niente, anche quelli che cancellano file, installano programmi o cambiano il PC. Restano bloccati solo quelli che distruggerebbero il sistema.\nUsala solo se sai cosa stai facendo.",
+      ok: "Attiva", pericolo: true,
+    }))) return false;
+    if (id === "piano") modoPrimaDelPiano = modoCode;
+    modoCode = id;
+    localStorage.setItem("jack_code_modo", id);
+    disegnaModo();
+    btnModo.classList.remove("cambiato"); void btnModo.offsetWidth; btnModo.classList.add("cambiato");
+    return true;
+  }
+  const fuoriMenuModi = (e) => { if (!e.target.closest("#code-menu-modi, .code-modo")) chiudiMenuModi(); };
+  const escMenuModi = (e) => { if (e.key === "Escape") { chiudiMenuModi(); btnModo.focus(); } };
+  function chiudiMenuModi() {
+    const m = $("code-menu-modi");
+    if (m) { m.classList.add("esce"); setTimeout(() => m.remove(), 140); m.id = ""; }
+    btnModo.classList.remove("aperto");
+    document.removeEventListener("pointerdown", fuoriMenuModi);
+    document.removeEventListener("keydown", escMenuModi);
+  }
+  function menuModi() {
+    if ($("code-menu-modi")) { chiudiMenuModi(); return; }
+    const m = el("div", "code-menu-modi");
+    m.id = "code-menu-modi";
+    m.setAttribute("role", "menu");
+    m.innerHTML = `<div class="cmm-titolo">${IC.scudo}<span>Cosa può fare Jack da solo</span></div>` + MODI.map((x) => `
+      <button type="button" class="cmm-voce${x.id === modoCode ? " scelta" : ""}" data-modo="${x.id}" role="menuitemradio" aria-checked="${x.id === modoCode}">
+        <span class="cmm-icona">${x.icona}</span><span class="cmm-testi"><b>${esc(x.nome)}</b><small>${esc(x.testo)}</small></span>
+        <span class="cmm-spunta">${IC.spunta}</span></button>`).join("")
+      + (COMPUTER ? `<div class="cmm-nota"><kbd>Maiusc</kbd> + <kbd>Tab</kbd> nella casella per cambiare al volo</div>` : "");
+    document.body.appendChild(m);
+    const r = btnModo.getBoundingClientRect();
+    const largoPagina = document.documentElement.clientWidth;
+    const largo = Math.min(360, largoPagina - 16);
+    m.style.width = largo + "px";
+    m.style.left = Math.max(8, Math.min(r.left, largoPagina - largo - 8)) + "px";
+    // Sopra il pulsante; se sopra non c'e' posto (casella in mezzo alla pagina), sotto.
+    const alto = m.offsetHeight, sopra = r.top - 16, sotto = window.innerHeight - r.bottom - 16;
+    if (alto <= sopra || sopra >= sotto) {
+      m.style.bottom = window.innerHeight - r.top + 8 + "px";
+      m.style.maxHeight = sopra + "px";
+    } else {
+      m.style.top = r.bottom + 8 + "px";
+      m.style.maxHeight = sotto + "px";
+      m.classList.add("sotto");
+    }
+    btnModo.classList.add("aperto");
+    m.addEventListener("click", async (e) => {
+      const b = e.target.closest(".cmm-voce");
+      if (!b) return;
+      chiudiMenuModi();
+      if (await scegliModo(b.dataset.modo) && !mobile()) input.focus();
+    });
+    setTimeout(() => document.addEventListener("pointerdown", fuoriMenuModi), 0);
+    document.addEventListener("keydown", escMenuModi);
+    m.querySelector(".cmm-voce.scelta")?.focus({ preventScroll: true });
+  }
+  btnModo.addEventListener("click", (e) => { e.stopPropagation(); menuModi(); });
+  // Con l'editor aperto la casella si stringe: allora del pulsante resta solo l'icona.
+  new ResizeObserver(([v]) => btnModo.classList.toggle("stretto", v.contentRect.width < 520)).observe(form);
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || !e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    // Maiusc+Tab gira tra le modalita'; «Ignora» si sceglie solo dal menu (con l'avviso).
+    const giro = MODI.filter((x) => !x.pericolo);
+    const i = giro.findIndex((x) => x.id === modoCode);
+    scegliModo(giro[(i + 1) % giro.length].id);
+  });
+  // Il piano si approva con un tocco: si passa alla modalita' di prima e Jack procede.
+  form.addEventListener("submit", () => { modoInviato = modoCode; $("code-piano-ok")?.remove(); }, true);
+  window.addEventListener("jack-risposta", () => {
+    if (modoInviato !== "piano" || modoCode !== "piano") return;
+    $("code-piano-ok")?.remove();
+    const dopo = MODI.find((x) => x.id === (modoPrimaDelPiano === "piano" ? "auto" : modoPrimaDelPiano)) || MODI[0];
+    const riga = el("div", "riga jack code-piano", `<div class="cp-scheda">
+      <div class="cp-testa"><span class="cp-icona">${IC.piano}</span><span><b>Approvi il piano?</b><small>Jack procede in modalità «${esc(dopo.nome)}».</small></span></div>
+      <div class="cp-azioni"><button type="button" class="btn-confermo" data-va="${dopo.id}">${IC.spunta}<span>Sì, procedi</span></button>
+        <button type="button" class="btn-annulla" data-va="manuale">Sì, ma chiedimi prima</button>
+        <button type="button" class="btn-annulla cp-ancora" data-va="">Continua a pianificare</button></div></div>`);
+    riga.id = "code-piano-ok";
+    messaggi.appendChild(riga);
+    riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    riga.addEventListener("click", async (e) => {
+      const b = e.target.closest("button[data-va]");
+      if (!b) return;
+      riga.classList.add("esce");
+      setTimeout(() => riga.remove(), 160);
+      if (!b.dataset.va) { input.focus(); return; }
+      await scegliModo(b.dataset.va);
+      input.value = "Il piano va bene: procedi.";
+      input.dispatchEvent(new Event("input"));
+      form.requestSubmit();
+    });
+  });
+  disegnaModo();
 
   const salvaScelte = () => {
     localStorage.setItem("jack_code_pc", pcScelto);
@@ -512,7 +644,7 @@
         if (!p.questo && p.acceso) {
           const vedi = el("button", "icona-azione", IC.schermo);
           vedi.type = "button";
-          vedi.dataset.tip = "Vedi e usa lo schermo";
+          vedi.dataset.tip = "Guarda lo schermo";
           vedi.addEventListener("click", () => { f.chiudi(); apriSchermo(p); });
           riga.appendChild(vedi);
         }
@@ -525,7 +657,7 @@
           via.type = "button";
           via.dataset.tip = "Scollega";
           via.addEventListener("click", async () => {
-            if (!confirm(`Scollegare ${p.nome}? Jack non potrà più lavorarci finché non lo ricolleghi.`)) return;
+            if (!(await window.chiediConferma({ titolo: `Scollegare ${p.nome}?`, testo: "Jack non potrà più usarlo finché non lo ricolleghi.", ok: "Scollega", pericolo: true }))) return;
             await api(`/api/code/pc/${encodeURIComponent(p.id)}`, { method: "DELETE" });
             if (pcScelto === p.id) { pcScelto = ""; salvaScelte(); }
             await caricaPc();
@@ -797,7 +929,8 @@
           </div>
           <div class="pp-vuoto ec-vuoto"><div class="pp-vuoto-icona">${IC.codice}</div><div class="pp-vuoto-titolo">Il tuo codice</div>
             <div class="pp-vuoto-testo">Scrivi un file tuo, oppure chiedi a Jack «creami un programma e mostramelo»: lo vedi qui e lo avvii con «Esegui».</div>
-            <button type="button" class="btn-confermo ec-nuovo">${IC.piu}<span>Nuovo file</span></button></div>
+            <div class="ec-vuoto-azioni"><button type="button" class="btn-confermo ec-nuovo">${IC.piu}<span>Nuovo file</span></button>
+            <button type="button" class="btn-annulla ec-chiedi">${IC.chat}<span>Chiedi a Jack</span></button></div></div>
         </div>
         <div class="ec-terminale">
           <div class="ec-term-testa">${IC.terminale}<span>Terminale</span><span class="pp-spazio"></span>
@@ -1087,7 +1220,7 @@
 
   async function riporta(f) {
     const testo = f.stato === "nuovo" ? `Togliere ${f.percorso}? L'ha creato Jack in questa sessione.` : `Riportare ${f.percorso} com'era all'inizio della sessione?`;
-    if (!confirm(`${testo}\n\nLa versione di adesso resta tra le copie di Jack.`)) return;
+    if (!(await window.chiediConferma({ titolo: testo, testo: "La versione di adesso resta tra le copie di Jack.", ok: f.stato === "nuovo" ? "Togli" : "Riporta" }))) return;
     const r = await api("/api/code/modifiche", { json: { progetto: sessione.id, azione: "riporta", percorso: f.percorso, da: inizioSessione() } });
     if (!r.ok) { avviso(await erroreDa(r)); return; }
     avviso(`${f.percorso}: ${(await r.json()).esito || "fatto"}.`);
@@ -1139,25 +1272,30 @@
     if (base) mostraPagina(pagina); else caricaAnteprima();
   });
 
-  // ------------------------------------------------------------------ permesso per i comandi
+  // ------------------------------------------------------------------ permessi (secondo la modalita') e avvisi
+  const TITOLI_PERMESSO = {
+    schermo: (d) => `Jack vuole usare mouse e tastiera di <b>${esc(d.pc)}</b>`,
+    file: (d) => `Jack vuole cambiare un file${d.pc && d.pc !== "Jack online" ? ` su <b>${esc(d.pc)}</b>` : ""}`,
+    sistema: (d) => `Jack vuole cambiare un'impostazione di <b>${esc(d.pc)}</b>`,
+    comando: (d) => `Jack vuole eseguire un comando su <b>${esc(d.pc)}</b>`,
+  };
   window.addEventListener("jack-consenso", (e) => {
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
+    const tipo = TITOLI_PERMESSO[d.tipo] ? d.tipo : "comando";
+    const pericoloso = d.rischio === "pericoloso";
+    const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale }[tipo];
     const riga = el("div", "riga jack riga-consenso");
-    const schermo = d.tipo === "schermo";
-    const card = el("div", "code-consenso", schermo ? `
-      <div class="cs-testa">${IC.mouse}<span>Jack vuole usare mouse e tastiera di <b>${esc(d.pc)}</b></span></div>
+    const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
+      <div class="cs-testa"><span class="cs-icona">${pericoloso ? IC.avviso : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
+      ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>Comando pericoloso: può cancellare o cambiare molte cose.</span></div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
-      <div class="cs-nota">Sul PC compare una cornice colorata con i passaggi che fa. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>
+      ${tipo === "schermo" ? `<div class="cs-nota">Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>`
+        : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
+      ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo" data-scelta="si">Consenti</button>` : `
-      <div class="cs-testa">${IC.terminale}<span>Jack vuole eseguire un comando su <b>${esc(d.pc)}</b></span></div>
-      ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
-      <pre class="cs-comando"><code>${esc(d.comando)}</code></pre>
-      <div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>
-      <div class="cs-azioni">
-        <button type="button" class="btn-confermo" data-scelta="si">Esegui</button>
-        <button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>
+        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : "Consenti"}</button>
+        ${pericoloso ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
       </div>`);
     riga.appendChild(card);
@@ -1168,14 +1306,28 @@
       if (!b) return;
       const scelta = b.dataset.scelta;
       card.querySelectorAll(".cs-azioni button").forEach((x) => { x.disabled = true; });
+      b.classList.add("premuto");
       const r = await api("/api/code/consenso", { json: { id: d.id, scelta } });
       const valido = r.ok && (await r.json()).ok;
       card.classList.add("deciso", scelta === "no" ? "negato" : "concesso");
       card.querySelector(".cs-azioni").innerHTML = !valido
-        ? `<span class="cs-esito">Richiesta scaduta: ${schermo ? "Jack non ha usato il PC" : "il comando non è stato eseguito"}.</span>`
-        : scelta === "no" ? `<span class="cs-esito">${IC.x}${schermo ? "Non consentito" : "Non eseguito"}</span>`
-        : `<span class="cs-esito">${IC.spunta}${scelta === "sempre" ? "Permesso dato per tutta la chat" : "Permesso dato"}</span>`;
+        ? `<span class="cs-esito">Richiesta scaduta: non è stato fatto niente.</span>`
+        : scelta === "no" ? `<span class="cs-esito">${IC.x}No: Jack non lo fa</span>`
+        : `<span class="cs-esito">${IC.spunta}${scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
     });
+  });
+  // «Ignora autorizzazioni»: un comando pericoloso fatto senza chiedere si vede bene; uno distruttivo e' bloccato.
+  window.addEventListener("jack-avvertenza", (e) => {
+    let d;
+    try { d = JSON.parse(e.detail); } catch { return; }
+    const bloccato = d.tipo === "bloccato";
+    const riga = el("div", "riga jack riga-consenso");
+    riga.appendChild(el("div", "code-avvertenza" + (bloccato ? " bloccato" : ""), `
+      <div class="ca-testa">${bloccato ? IC.scudo : IC.avviso}<span>${bloccato ? "Bloccato: potrebbe distruggere il sistema" : "Comando pericoloso eseguito senza chiedere"}</span></div>
+      <pre class="cs-comando"><code>${esc(d.comando)}</code></pre>
+      <div class="ca-nota">${bloccato ? "Jack non lo esegue in nessuna modalità." : `Modalità «Ignora autorizzazioni»${d.pc ? " · " + esc(d.pc) : ""}`}</div>`));
+    messaggi.appendChild(riga);
+    riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
   });
 
   // ------------------------------------------------------------------ Editor (al computer): file, codice, terminale
@@ -1194,6 +1346,27 @@
   const campoCmd = rigaCmd.querySelector("input");
   const btnEsegui = vistaCodice.querySelector(".ec-esegui");
   vistaCodice.querySelector(".ec-nuovo").addEventListener("click", () => nuovoFileEd());
+  vistaCodice.querySelector(".ec-chiedi").addEventListener("click", () => {
+    input.placeholder = "Es. creami il gioco del tris in Python e mostramelo";
+    input.focus();
+    input.addEventListener("blur", () => { input.placeholder = segnaposto; }, { once: true });
+  });
+  // Ogni tipo di file ha il suo segno colorato, nell'albero e sulle schede.
+  const TIPI_FILE = {
+    py: ["py", "#3b82f6"], pyw: ["py", "#3b82f6"], js: ["js", "#d4a106"], mjs: ["js", "#d4a106"], cjs: ["js", "#d4a106"],
+    jsx: ["jsx", "#06b6d4"], ts: ["ts", "#2563eb"], tsx: ["tsx", "#2563eb"], html: ["<>", "#ea580c"], htm: ["<>", "#ea580c"],
+    css: ["#", "#8b5cf6"], scss: ["#", "#db2777"], json: ["{}", "#78716c"], md: ["M↓", "#64748b"], txt: ["≡", "#64748b"],
+    java: ["J", "#dc2626"], c: ["C", "#2563eb"], h: ["H", "#7c3aed"], cpp: ["C+", "#2563eb"], cs: ["C#", "#7c3aed"],
+    go: ["go", "#0891b2"], rs: ["rs", "#c2410c"], php: ["php", "#6366f1"], rb: ["rb", "#dc2626"], sh: ["$", "#16a34a"],
+    bat: ["$", "#16a34a"], cmd: ["$", "#16a34a"], ps1: ["ps", "#2563eb"], sql: ["db", "#0d9488"], csv: ["≡", "#16a34a"],
+    xml: ["<>", "#78716c"], yml: ["yml", "#78716c"], yaml: ["yml", "#78716c"], toml: ["≡", "#78716c"], svg: ["svg", "#f59e0b"],
+    png: ["img", "#a855f7"], jpg: ["img", "#a855f7"], jpeg: ["img", "#a855f7"], gif: ["img", "#a855f7"], ico: ["img", "#a855f7"],
+  };
+  const segnoFile = (nome) => {
+    const est = String(nome).toLowerCase().split(".").pop();
+    const x = String(nome).includes(".") && TIPI_FILE[est];
+    return x ? `<span class="ec-tipo" style="--c:${x[1]}">${esc(x[0])}</span>` : `<span class="ec-tipo ec-tipo-vuoto">${IC.file}</span>`;
+  };
   const btnFinestra = vistaCodice.querySelector(".ec-finestra");
   let cartelleEd = new Map();     // cartella -> voci
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
@@ -1289,7 +1462,7 @@
           frammento.appendChild(b);
           if (aperta) giro(v.percorso, livello + 1);
         } else {
-          b.innerHTML = `<span class="ec-freccia"></span>${v.segreto ? IC.lucchetto : IC.file}<span class="ec-nome">${esc(v.nome)}</span>`;
+          b.innerHTML = `<span class="ec-freccia"></span>${v.segreto ? IC.lucchetto : segnoFile(v.nome)}<span class="ec-nome">${esc(v.nome)}</span>`;
           b.addEventListener("click", () => {
             if (v.segreto) { avviso("File riservato (chiavi, password): per sicurezza si apre solo direttamente sul PC."); return; }
             apriFileEd(v.percorso);
@@ -1328,7 +1501,8 @@
   }
 
   async function nuovoFileEd() {
-    const nome = prompt("Nome del nuovo file (anche con cartelle, es. src/app.py):");
+    const nome = await window.chiediTesto({ titolo: "Nuovo file", testo: "Anche dentro una cartella, per esempio src/app.py.",
+      segnaposto: "app.py", ok: "Crea", controlla: (v) => (/[<>:"|?*]/.test(v.replace(/^[a-z]:/i, "")) ? "Il nome non può contenere < > : \" | ? *" : "") });
     const p = String(nome || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
     if (!p) return;
     if (!sessione && !(await sessioneDaEditor(p))) return;
@@ -1415,7 +1589,7 @@
       const s = el("div", "ec-scheda" + (p === attivoEd ? " attiva" : "") + (sporco(p) ? " sporca" : ""));
       s.setAttribute("role", "tab");
       s.title = p;
-      s.innerHTML = `<span class="ec-scheda-nome">${esc(p.split("/").pop())}</span>`;
+      s.innerHTML = `${segnoFile(p.split("/").pop())}<span class="ec-scheda-nome">${esc(p.split("/").pop())}</span>`;
       const x = el("button", "ec-scheda-x", IC.x);
       x.type = "button";
       x.setAttribute("aria-label", "Chiudi " + p);
@@ -1428,8 +1602,9 @@
     schedeEd.querySelector(".attiva")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  function chiudiFileEd(p, senzaChiedere) {
-    if (!senzaChiedere && sporco(p) && !confirm(`${p.split("/").pop()} ha modifiche non salvate. Chiuderlo senza salvare?`)) return;
+  async function chiudiFileEd(p, senzaChiedere) {
+    if (!senzaChiedere && sporco(p) && !(await window.chiediConferma({ titolo: `Chiudere ${p.split("/").pop()}?`,
+      testo: "Ha modifiche non salvate: se lo chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return;
     ordineEd = ordineEd.filter((x) => x !== p);
     fileEd.delete(p);
     if (attivoEd === p) mostraFileEd(ordineEd.at(-1) || "");
@@ -1506,7 +1681,7 @@
     cancelAnimationFrame(timerColoriEd);
     timerColoriEd = requestAnimationFrame(coloraEd);
     statoEd();
-    if (eraPulito) { disegnaSchedeEd(); disegnaAlbero(); }
+    if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); }
   });
   edTesto.addEventListener("scroll", sincronizzaEd, { passive: true });
   for (const ev of ["keyup", "click"]) edTesto.addEventListener(ev, statoEd);
@@ -1634,78 +1809,129 @@
     await apriFileEd(p);
   });
 
-  // ------------------------------------------------------------------ lo schermo di un PC (come AnyDesk)
-  const NOMI_TASTI = { esc: "Esc", tab: "Tab", invio: "Invio", backspace: "⌫", sinistra: "←", su: "↑", giu: "↓", destra: "→",
-    "ctrl+c": "Copia", "ctrl+v": "Incolla", "ctrl+z": "Annulla", "ctrl+a": "Tutto", "alt+tab": "Alt+Tab", win: "Start", "win+d": "Desktop" };
-  const TASTI_PC = { Enter: "invio", Tab: "tab", Backspace: "backspace", Delete: "canc", Escape: "esc", ArrowUp: "su", ArrowDown: "giu",
-    ArrowLeft: "sinistra", ArrowRight: "destra", Home: "home", End: "fine", PageUp: "pagsu", PageDown: "paggiu", F5: "f5", F11: "f11" };
-  const COMBINAZIONI = new Set(["ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+a", "ctrl+s", "ctrl+f", "ctrl+t", "ctrl+w", "ctrl+l"]);
+  // ------------------------------------------------------------------ lo schermo di un PC: una tendina in cima alla chat
+  // Si guarda e basta: il PC lo comanda Jack dalla chat («abbassa la luminosità del PC1»). Si apre da
+  // sola quando Jack usa lo schermo, si piega in una barretta o si chiude; con piu' PC si passa dall'uno all'altro.
+  let tendina = null;
+  const btnSchermo = el("button", "icona-azione btn-schermo-code", IC.schermo);
+  btnSchermo.id = "btn-schermo-code";
+  btnSchermo.type = "button";
+  btnSchermo.hidden = true;
+  btnSchermo.dataset.tip = "Schermo del PC";
+  document.querySelector("header .header-azioni")?.prepend(btnSchermo);
+  const pcDaGuardare = () => pcs.filter((p) => p.acceso && !p.questo);
+  function aggiornaBtnSchermo() {
+    btnSchermo.hidden = !pcDaGuardare().length;
+    tendina?.pc();
+  }
+  window.addEventListener("jack-code-pc", aggiornaBtnSchermo);
+  btnSchermo.addEventListener("click", () => {
+    if (tendina) { tendina.chiudi(); return; }
+    const l = sessione?.luogo;
+    const lista = pcDaGuardare();
+    apriSchermo(lista.find((p) => p.id === l?.pc) || lista[0]);
+  });
+  window.addEventListener("jack-schermo-pc", (e) => {
+    let d;
+    try { d = JSON.parse(e.detail); } catch { return; }
+    const p = pcs.find((x) => x.id === d.pc) || { id: d.pc, nome: d.nome || "PC", acceso: true };
+    if (p.questo) return; // sei davanti a quel PC: lo vedi gia'
+    apriSchermo(p);
+  });
 
   function apriSchermo(p) {
     if (!p?.id) return;
-    $("schermo-remoto")?.chiudi?.();
-    const ov = el("div", "schermo-remoto");
-    ov.id = "schermo-remoto";
-    ov.setAttribute("role", "dialog");
-    ov.setAttribute("aria-label", `Schermo di ${p.nome}`);
-    ov.innerHTML = `
-      <div class="sr-testa">
-        <button type="button" class="sr-btn sr-chiudi" aria-label="Chiudi">${IC.x}</button>
-        <div class="sr-titolo"><span class="code-punto"></span><span class="sr-nome">${esc(p.nome || "PC")}</span><span class="sr-stato">Mi collego…</span></div>
-        <div class="sr-modo" role="tablist">
-          <button type="button" data-modo="guarda" class="selezionato">Guarda</button>
-          <button type="button" data-modo="usa">Usa</button>
-        </div>
-        <button type="button" class="sr-btn sr-btn-tastiera" aria-label="Tastiera" hidden>${IC.tastiera}</button>
+    if (tendina) { tendina.vai(p); return; }
+    const t = el("section", "code-tendina");
+    t.setAttribute("aria-label", "Schermo del PC");
+    t.innerHTML = `
+      <div class="ct-testa">
+        <span class="ct-punto"></span>
+        <div class="ct-pc"></div>
+        <span class="ct-stato">Mi collego…</span>
+        <span class="pp-spazio"></span>
+        <button type="button" class="ct-btn ct-grande" aria-label="Più grande">${IC.espandi}</button>
+        <button type="button" class="ct-btn ct-piega" aria-label="Piega">${IC.su}</button>
+        <button type="button" class="ct-btn ct-chiudi" aria-label="Chiudi">${IC.x}</button>
       </div>
-      <div class="sr-corpo">
-        <img class="sr-img" alt="" draggable="false" hidden>
-        <div class="sr-attesa"><span class="sr-giro"></span><span class="sr-testo">Mi collego a ${esc(p.nome || "PC")}…</span></div>
-      </div>
-      <div class="sr-tastiera" hidden>
-        <form class="sr-scrivi"><input type="text" placeholder="Testo da scrivere sul PC" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><button type="submit" class="sr-invia">Scrivi</button></form>
-        <div class="sr-tasti">${Object.keys(NOMI_TASTI).map((k) => `<button type="button" data-tasto="${k}">${NOMI_TASTI[k]}</button>`).join("")}</div>
+      <div class="ct-corpo">
+        <img class="ct-img" alt="" draggable="false" hidden>
+        <div class="ct-attesa"><span class="sr-giro"></span><span class="ct-attesa-testo">Mi collego…</span></div>
       </div>`;
-    document.body.appendChild(ov);
-    document.body.classList.add("con-schermo");
-    const corpo = ov.querySelector(".sr-corpo");
-    const img = ov.querySelector(".sr-img");
-    const attesa = ov.querySelector(".sr-attesa");
-    const statoEl = ov.querySelector(".sr-stato");
-    const punto = ov.querySelector(".sr-titolo .code-punto");
-    const tastiera = ov.querySelector(".sr-tastiera");
-    const btnTastiera = ov.querySelector(".sr-btn-tastiera");
-    let vivo = true, modo = "guarda", impronta = "", fermo = false, sveglia = null;
-    const zoom = { s: 1, x: 0, y: 0 };
-
-    const dormi = (ms) => new Promise((ok) => { const t = setTimeout(ok, ms); sveglia = () => { clearTimeout(t); ok(); }; });
+    document.body.appendChild(t);
+    const corpo = t.querySelector(".ct-corpo");
+    const img = t.querySelector(".ct-img");
+    const attesa = t.querySelector(".ct-attesa");
+    const statoEl = t.querySelector(".ct-stato");
+    const scelta = t.querySelector(".ct-pc");
+    let vivo = true, piegata = false, impronta = "", sveglia = null, attuale = p, errori = 0;
+    const dormi = (ms) => new Promise((ok) => { const x = setTimeout(ok, ms); sveglia = () => { clearTimeout(x); ok(); }; });
     const presto = () => { const s = sveglia; sveglia = null; s?.(); };
-    function messaggio(testo, conRiprova) {
-      attesa.hidden = false;
-      attesa.innerHTML = `<span class="sr-testo">${esc(testo)}</span>`;
-      if (conRiprova) {
-        const b = el("button", "btn-confermo", "Riprova");
-        b.type = "button";
-        b.addEventListener("click", () => { fermo = false; attesa.innerHTML = `<span class="sr-giro"></span>`; ciclo(); });
-        attesa.appendChild(b);
-      }
-      punto.classList.remove("acceso");
-      statoEl.textContent = conRiprova ? "Fermo" : "Non collegato";
-    }
 
+    // Sta sopra la chat, centrata nella colonna dei messaggi (anche con l'editor aperto accanto).
+    function posiziona() {
+      const zona = messaggi.getBoundingClientRect();
+      const testaH = document.querySelector("header")?.getBoundingClientRect().bottom || 0;
+      const largo = Math.min(t.classList.contains("grande") ? 980 : 560, zona.width - 24);
+      t.style.width = largo + "px";
+      t.style.left = zona.left + (zona.width - largo) / 2 + "px";
+      t.style.top = Math.max(8, testaH + 8) + "px";
+    }
+    const osserva = new ResizeObserver(posiziona);
+    osserva.observe(messaggi);
+    window.addEventListener("resize", posiziona, { passive: true });
+
+    function disegnaScelta() {
+      const lista = pcDaGuardare();
+      if (!lista.some((x) => x.id === attuale.id)) lista.unshift(attuale);
+      scelta.innerHTML = lista.length > 1
+        ? lista.map((x) => `<button type="button" class="ct-pc-voce${x.id === attuale.id ? " scelto" : ""}" data-pc="${esc(x.id)}">${esc(x.nome)}</button>`).join("")
+        : `<b>${esc(attuale.nome || "PC")}</b>`;
+    }
+    scelta.addEventListener("click", (e) => {
+      const b = e.target.closest(".ct-pc-voce");
+      if (b && b.dataset.pc !== attuale.id) vai(pcs.find((x) => x.id === b.dataset.pc));
+    });
+    function messaggio(testo) {
+      attesa.hidden = false;
+      attesa.innerHTML = `<span class="ct-attesa-testo">${esc(testo)}</span>`;
+      t.classList.remove("in-diretta");
+      statoEl.textContent = "Non collegato";
+    }
+    function vai(nuovo) {
+      if (!nuovo) return;
+      attuale = nuovo;
+      impronta = "";
+      img.hidden = true;
+      attesa.hidden = false;
+      attesa.innerHTML = `<span class="sr-giro"></span><span class="ct-attesa-testo">Mi collego a ${esc(nuovo.nome || "PC")}…</span>`;
+      statoEl.textContent = "Mi collego…";
+      t.classList.remove("in-diretta");
+      if (piegata) piega(false);
+      disegnaScelta();
+      presto();
+    }
+    function piega(si) {
+      piegata = si;
+      t.classList.toggle("piegata", si);
+      t.querySelector(".ct-piega").innerHTML = si ? IC.giu : IC.su;
+      t.querySelector(".ct-piega").setAttribute("aria-label", si ? "Apri" : "Piega");
+      if (!si) presto();
+    }
     async function ciclo() {
-      let errori = 0;
-      while (vivo && !fermo) {
-        if (document.hidden) { await dormi(600); continue; }
+      while (vivo) {
+        if (document.hidden || piegata) { await dormi(700); continue; }
         const t0 = performance.now();
-        const largo = Math.min(1600, Math.max(640, Math.round(corpo.clientWidth * Math.min(2, window.devicePixelRatio || 1) * zoom.s)));
+        const pc = attuale;
+        const largo = Math.round(Math.min(1400, Math.max(480, corpo.clientWidth * Math.min(2, window.devicePixelRatio || 1))));
         let r = null;
-        try { r = await api("/api/code/schermo", { json: { pc: p.id, h: impronta, largo, qualita: mobile() ? 50 : 60 } }); } catch { /* rete */ }
+        try { r = await api("/api/code/schermo", { json: { pc: pc.id, h: impronta, largo, qualita: mobile() ? 50 : 58 } }); } catch { /* rete */ }
         if (!vivo) return;
+        if (pc !== attuale) continue;
         if (!r || !r.ok) {
           const testo = r ? await erroreDa(r) : "Connessione persa: riprovo…";
-          if (r && (r.status === 409 || /vecchia/.test(testo))) { fermo = true; messaggio(testo, r.status === 409); return; }
-          if (++errori >= 2 || img.hidden) messaggio(testo, false);
+          errori++;
+          if (errori >= 2 || img.hidden) messaggio(testo);
           await dormi(Math.min(8000, 1500 * errori));
           continue;
         }
@@ -1717,257 +1943,32 @@
         }
         impronta = d.h || "";
         attesa.hidden = true;
-        punto.classList.add("acceso");
-        statoEl.textContent = modo === "usa" ? "Lo stai usando" : "In diretta";
-        await dormi(Math.max(0, (d.img ? 70 : 160) - (performance.now() - t0)));
+        t.classList.add("in-diretta");
+        statoEl.textContent = "In diretta";
+        await dormi(Math.max(0, (d.img ? 110 : 240) - (performance.now() - t0)));
       }
     }
-
-    // --- comandi in fila, uno alla volta e nell'ordine giusto
-    const coda = [];
-    let inViaggio = false;
-    function comando(c) {
-      if (modo !== "usa" || fermo) return;
-      const ultimo = coda.at(-1);
-      if (ultimo && ultimo.tipo === c.tipo && c.tipo === "muovi") coda[coda.length - 1] = c;
-      else if (ultimo && ultimo.tipo === c.tipo && c.tipo === "scorri") ultimo.quanto += c.quanto;
-      else if (ultimo && ultimo.tipo === c.tipo && c.tipo === "scrivi") ultimo.testo += c.testo;
-      else coda.push(c);
-      pompa();
-    }
-    async function pompa() {
-      if (inViaggio) return;
-      inViaggio = true;
-      while (coda.length && vivo) {
-        const c = coda.shift();
-        let r = null;
-        try { r = await api("/api/code/schermo/comando", { json: { pc: p.id, ...c } }); } catch { /* rete */ }
-        if (r && !r.ok) {
-          const testo = await erroreDa(r);
-          coda.length = 0;
-          if (r.status === 409) { fermo = true; messaggio(testo, true); } else avviso(testo);
-        } else presto();
-      }
-      inViaggio = false;
-    }
-
-    function relativo(e) {
-      const r = img.getBoundingClientRect();
-      return { x: +Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)).toFixed(4), y: +Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)).toFixed(4) };
-    }
-    function anello(e, classe) {
-      const a = el("span", "sr-tocco" + (classe ? " " + classe : ""));
-      const c = corpo.getBoundingClientRect();
-      a.style.left = e.clientX - c.left + "px";
-      a.style.top = e.clientY - c.top + "px";
-      corpo.appendChild(a);
-      setTimeout(() => a.remove(), 450);
-    }
-
-    // --- zoom con due dita (anche guardando), spostamento con un dito quando si e' ingranditi
-    function applicaZoom() {
-      const w = img.offsetWidth, h = img.offsetHeight;
-      zoom.s = Math.max(1, Math.min(5, zoom.s));
-      if (zoom.s <= 1.01) { zoom.s = 1; zoom.x = 0; zoom.y = 0; }
-      zoom.x = Math.min(0, Math.max(w - w * zoom.s, zoom.x));
-      zoom.y = Math.min(0, Math.max(h - h * zoom.s, zoom.y));
-      img.style.transform = zoom.s === 1 ? "" : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
-    }
-    const dita = new Map();
-    let pinza = null, gesto = null, timerLungo = 0, tocco = null;
-    function clicDifferito(e, rel) {
-      // Un tocco = clic; due tocchi vicini = doppio clic (si aspetta un attimo per capirlo).
-      if (tocco && Date.now() - tocco.t < 320 && Math.hypot(e.clientX - tocco.cx, e.clientY - tocco.cy) < 30) {
-        clearTimeout(tocco.timer);
-        tocco = null;
-        comando({ tipo: "doppio", ...rel });
-        return;
-      }
-      const t = { t: Date.now(), cx: e.clientX, cy: e.clientY };
-      t.timer = setTimeout(() => { if (tocco === t) tocco = null; comando({ tipo: "clic", ...rel }); }, 230);
-      tocco = t;
-    }
-
-    img.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      img.setPointerCapture(e.pointerId);
-      dita.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (dita.size === 2) {
-        clearTimeout(timerLungo);
-        gesto = null;
-        const [a, b] = [...dita.values()];
-        const r = img.getBoundingClientRect();
-        pinza = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: zoom.s, x: zoom.x, y: zoom.y,
-          mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, bx: r.left - zoom.x, by: r.top - zoom.y };
-        return;
-      }
-      if (dita.size > 2) return;
-      gesto = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, mosso: false, lungo: false, tipo: e.pointerType, giu: false, accY: 0 };
-      if (e.pointerType !== "mouse" && modo === "usa") {
-        const rel = relativo(e);
-        timerLungo = setTimeout(() => {
-          if (!gesto || gesto.mosso) return;
-          gesto.lungo = true;
-          navigator.vibrate?.(15);
-          anello(e, "destro");
-          comando({ tipo: "destro", ...rel });
-        }, 550);
-      }
-    });
-    img.addEventListener("pointermove", (e) => {
-      if (dita.has(e.pointerId)) dita.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinza && dita.size === 2) {
-        const [a, b] = [...dita.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        const s = Math.max(1, Math.min(5, pinza.s * d / pinza.d));
-        const lx = (pinza.mx - pinza.bx - pinza.x) / pinza.s, ly = (pinza.my - pinza.by - pinza.y) / pinza.s;
-        zoom.s = s;
-        zoom.x = mx - pinza.bx - lx * s;
-        zoom.y = my - pinza.by - ly * s;
-        applicaZoom();
-        return;
-      }
-      if (!gesto) {
-        // Il mouse che passa sopra muove il puntatore del PC (al massimo un comando in viaggio).
-        if (e.pointerType === "mouse" && modo === "usa") comando({ tipo: "muovi", ...relativo(e) });
-        return;
-      }
-      const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y;
-      if (!gesto.mosso && Math.hypot(e.clientX - gesto.x0, e.clientY - gesto.y0) > (gesto.tipo === "mouse" ? 5 : 10)) {
-        gesto.mosso = true;
-        clearTimeout(timerLungo);
-        if (gesto.tipo === "mouse" && modo === "usa") { comando({ tipo: "giu", ...relativo({ clientX: gesto.x0, clientY: gesto.y0 }) }); gesto.giu = true; }
-      }
-      gesto.x = e.clientX;
-      gesto.y = e.clientY;
-      if (!gesto.mosso) return;
-      if (gesto.giu) { comando({ tipo: "muovi", ...relativo(e) }); return; }   // trascinare col mouse (selezioni, finestre)
-      if (zoom.s > 1 && (modo === "guarda" || gesto.tipo === "mouse")) { zoom.x += dx; zoom.y += dy; applicaZoom(); return; }
-      if (modo === "usa") {
-        // Un dito che trascina = la rotella del mouse sul PC.
-        gesto.accY += dy;
-        const passi = Math.trunc(gesto.accY / 36);
-        if (passi) { gesto.accY -= passi * 36; comando({ tipo: "scorri", ...relativo({ clientX: gesto.x0, clientY: gesto.y0 }), quanto: passi }); }
-      }
-    });
-    const finePuntatore = (e) => {
-      dita.delete(e.pointerId);
-      clearTimeout(timerLungo);
-      if (pinza) { if (dita.size < 2) { pinza = null; gesto = null; } return; }
-      const g = gesto;
-      gesto = null;
-      if (!g || e.type === "pointercancel") return;
-      if (g.giu) { comando({ tipo: "su", ...relativo(e) }); return; }
-      if (g.mosso || g.lungo) return;
-      if (modo !== "usa") {
-        // Guardando: doppio tocco = ingrandisci / torna intero.
-        if (g.tipo !== "mouse" && tocco && Date.now() - tocco.t < 320) {
-          tocco = null;
-          if (zoom.s > 1) { zoom.s = 1; applicaZoom(); }
-          else { const r = img.getBoundingClientRect(); zoom.s = 2.5; zoom.x = -(e.clientX - r.left) * 1.5; zoom.y = -(e.clientY - r.top) * 1.5; applicaZoom(); }
-        } else tocco = { t: Date.now(), cx: e.clientX, cy: e.clientY };
-        return;
-      }
-      anello(e);
-      clicDifferito(e, relativo(e));
-    };
-    img.addEventListener("pointerup", finePuntatore);
-    img.addEventListener("pointercancel", finePuntatore);
-    img.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      if (modo === "usa" && !gesto?.lungo) { anello(e, "destro"); comando({ tipo: "destro", ...relativo(e) }); }
-    });
-    let rotella = 0, timerRotella = 0;
-    corpo.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      if (e.ctrlKey) {  // pizzico sul touchpad = zoom
-        const r = img.getBoundingClientRect(), s0 = zoom.s;
-        zoom.s = Math.max(1, Math.min(5, zoom.s * Math.exp(-e.deltaY / 200)));
-        const bx = r.left - zoom.x, by = r.top - zoom.y, lx = (e.clientX - r.left) / s0, ly = (e.clientY - r.top) / s0;
-        zoom.x = e.clientX - bx - lx * zoom.s;
-        zoom.y = e.clientY - by - ly * zoom.s;
-        applicaZoom();
-        return;
-      }
-      if (modo !== "usa") return;
-      rotella += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-      const rel = relativo(e);
-      clearTimeout(timerRotella);
-      timerRotella = setTimeout(() => {
-        const passi = -Math.round(rotella / 100) || -Math.sign(rotella);
-        rotella = 0;
-        if (passi) comando({ tipo: "scorri", ...rel, quanto: passi });
-      }, 60);
-    }, { passive: false });
-
-    // --- tastiera: al computer quella vera, al telefono la casella e i tasti speciali
-    function tasto(e) {
-      if (modo !== "usa" || e.isComposing || e.target.closest?.("input, textarea")) return;
-      let nome = "";
-      if (TASTI_PC[e.key]) nome = TASTI_PC[e.key];
-      else if ((e.ctrlKey || e.metaKey) && e.key.length === 1 && COMBINAZIONI.has("ctrl+" + e.key.toLowerCase())) nome = "ctrl+" + e.key.toLowerCase();
-      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); comando({ tipo: "scrivi", testo: e.key }); return; }
-      if (!nome) return;
-      e.preventDefault();
-      comando({ tipo: "tasto", tasto: nome });
-    }
-    document.addEventListener("keydown", tasto);
-    ov.querySelector(".sr-scrivi").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const campo = e.target.querySelector("input");
-      if (campo.value) comando({ tipo: "scrivi", testo: campo.value });
-      else comando({ tipo: "tasto", tasto: "invio" });
-      campo.value = "";
-    });
-    ov.querySelector(".sr-tasti").addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-tasto]");
-      if (b) comando({ tipo: "tasto", tasto: b.dataset.tasto });
-    });
-    btnTastiera.addEventListener("click", () => {
-      tastiera.hidden = !tastiera.hidden;
-      btnTastiera.classList.toggle("attiva", !tastiera.hidden);
-      if (!tastiera.hidden && mobile()) tastiera.querySelector("input").focus();
-    });
-
-    ov.querySelector(".sr-modo").addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-modo]");
-      if (!b || b.dataset.modo === modo) return;
-      modo = b.dataset.modo;
-      ov.querySelectorAll(".sr-modo button").forEach((x) => x.classList.toggle("selezionato", x === b));
-      ov.classList.toggle("in-uso", modo === "usa");
-      btnTastiera.hidden = modo !== "usa";
-      if (modo !== "usa") { tastiera.hidden = true; btnTastiera.classList.remove("attiva"); }
-      if (!attesa.hidden) return;
-      statoEl.textContent = modo === "usa" ? "Lo stai usando" : "In diretta";
-      if (modo === "usa") avviso(matchMedia("(pointer: coarse)").matches
-        ? "Tocca = clic · due tocchi = doppio clic · tieni premuto = tasto destro · trascina = scorri · due dita = zoom"
-        : "Mouse e tastiera vanno al PC · rotella = scorri · Ctrl+rotella = zoom", 6000);
-    });
-
     function chiudi() {
       if (!vivo) return;
       vivo = false;
       presto();
-      clearTimeout(timerLungo);
-      document.removeEventListener("keydown", tasto);
-      document.removeEventListener("keydown", escChiudi);
-      window.removeEventListener("popstate", indietro);
-      window.removeEventListener("resize", applicaZoom);
-      document.body.classList.remove("con-schermo");
-      ov.classList.add("esce");
-      setTimeout(() => ov.remove(), 160);
-      if (history.state?.schermo) history.back();
+      osserva.disconnect();
+      window.removeEventListener("resize", posiziona);
+      t.classList.add("esce");
+      setTimeout(() => t.remove(), 200);
+      btnSchermo.classList.remove("attiva");
+      tendina = null;
     }
-    ov.chiudi = chiudi;
-    const escChiudi = (e) => { if (e.key === "Escape" && modo !== "usa") chiudi(); };
-    document.addEventListener("keydown", escChiudi);
-    // Il tasto «indietro» del telefono chiude lo schermo invece di lasciare Jack.
-    const indietro = () => { if (vivo) chiudi(); };
-    history.pushState({ schermo: true }, "");
-    window.addEventListener("popstate", indietro);
-    ov.querySelector(".sr-chiudi").addEventListener("click", chiudi);
-    window.addEventListener("resize", applicaZoom, { passive: true });
+    const grande = () => { t.classList.toggle("grande"); posiziona(); presto(); };
+    t.querySelector(".ct-chiudi").addEventListener("click", chiudi);
+    t.querySelector(".ct-piega").addEventListener("click", () => piega(!piegata));
+    t.querySelector(".ct-grande").addEventListener("click", grande);
+    t.querySelector(".ct-testa").addEventListener("click", (e) => { if (piegata && !e.target.closest("button")) piega(false); });
+    img.addEventListener("click", grande);
+    tendina = { vai: (x) => { vai(x); if (piegata) piega(false); }, chiudi, pc: disegnaScelta };
+    btnSchermo.classList.add("attiva");
+    disegnaScelta();
+    posiziona();
     ciclo();
   }
 
@@ -1975,6 +1976,7 @@
   if (typeof statoAccount !== "undefined" && statoAccount?.username) { aggiornaAccount(statoAccount); caricaPc(); }
   window.JackCode = {
     apriHome, apriCollega, caricaPc, apriSchermo,
+    modo: () => modoCode,
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
   };

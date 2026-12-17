@@ -115,9 +115,8 @@ def _jpeg(img, qualita: int) -> bytes:
 # ------------------------------------------------------------------ la diretta per il telefono
 
 def diretta(precedente: str = "", largo: int = 1100, qualita: int = 55) -> dict:
-    """Un fotogramma JPEG dello schermo (vuoto se uguale al precedente), col cursore disegnato."""
-    if cornice.fermato():
-        return {"fermato": True, "errore": "Fermato dal PC: chi e' davanti al computer ha premuto «Ferma»."}
+    """Un fotogramma JPEG dello schermo (vuoto se uguale al precedente), col cursore disegnato.
+    Guardare si puo' sempre: «Ferma» blocca solo le azioni di Jack, non chi guarda dal telefono."""
     cornice.remoto()
     from PIL import ImageDraw
     img, (sx, sy, sw, sh) = _cattura()

@@ -35,7 +35,7 @@
     input.addEventListener("change", () => {
       const f = input.files?.[0];
       if (!f) return;
-      if (f.size > PESO_MASSIMO) return alert("Il video è troppo lungo: registrane uno di pochi secondi (massimo 20 MB).");
+      if (f.size > PESO_MASSIMO) return window.avviso?.("Il video è troppo lungo: registrane uno di pochi secondi (massimo 20 MB).");
       usa(f);
     });
     input.click();

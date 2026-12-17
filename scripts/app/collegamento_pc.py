@@ -237,10 +237,12 @@ def elenco(utente: str) -> list[dict]:
     accesi = _AGENTI.get(utente, {})
     voci = []
     mio = questo_id()
+    conosciuti = _conosciuti(utente)
     if locale():
+        # «alias»: il nome con cui lo vedono gli altri dispositivi (PC1...), cosi' «PC1» funziona anche qui.
         voci.append({"id": mio or QUESTO_PC, "nome": "Questo PC", "acceso": True, "questo": True,
-                     "sistema": pc_strumenti.info()["sistema"]})
-    for pc_id, v in _conosciuti(utente).items():
+                     "sistema": pc_strumenti.info()["sistema"], "alias": (conosciuti.get(mio) or {}).get("nome") or ""})
+    for pc_id, v in conosciuti.items():
         if pc_id == mio:
             continue  # e' questo computer: c'e' gia' «Questo PC», sempre acceso
         voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi, "questo": False,
