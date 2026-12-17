@@ -168,24 +168,27 @@ def messaggio_blocco(funzione: str) -> str:
 
 
 # ---------------------------------------------------------------- Foto e video per piano
-# Foto: al giorno, si azzerano a mezzanotte (ora italiana). Le prime `in_qualita` usano il modello del
-# piano (a pagamento); le altre, fino a `al_giorno`, la qualita' standard gratuita: chi paga non resta
-# mai a secco e il costo vero ha un tetto. Video: a settimana (da lunedi'), solo dal Plus in su.
-# Costi nel caso peggiore e ragioni dei numeri: MOTORI_AI.md, «Divisione dei piani».
+# Foto: al giorno, si azzerano a mezzanotte (ora italiana). Le prime vanno nei `livelli` di qualita' del
+# piano, uno dopo l'altro (modelli a pagamento); le altre, fino a `al_giorno`, in qualita' standard
+# gratuita: chi paga non resta mai a secco e il costo vero ha un tetto. Video: a settimana (da lunedi'),
+# solo dal Plus in su. Numeri scelti guardando ChatGPT, Gemini, Grok e Midjourney, e i costi nel caso
+# peggiore: MOTORI_AI.md, «Divisione dei piani».
 FOTO = {
-    "gratis": {"al_giorno": 10, "in_qualita": 10, "qualita": "standard"},
-    "plus": {"al_giorno": 30, "in_qualita": 10, "qualita": "alta"},
-    "pro": {"al_giorno": 80, "in_qualita": 25, "qualita": "molto alta"},
-    "max": {"al_giorno": 200, "in_qualita": 15, "qualita": "massima"},
+    "gratis": {"al_giorno": 20, "livelli": []},
+    "plus": {"al_giorno": 100, "livelli": [{"quante": 20, "qualita": "alta"}]},
+    "pro": {"al_giorno": 300, "livelli": [{"quante": 40, "qualita": "molto alta"}]},
+    "max": {"al_giorno": 1000, "livelli": [{"quante": 15, "qualita": "massima"}, {"quante": 25, "qualita": "molto alta"}]},
 }
 VIDEO = {
     "gratis": {"a_settimana": 0, "secondi": 0, "qualita": ""},
-    "plus": {"a_settimana": 3, "secondi": 5, "qualita": "720p"},
-    "pro": {"a_settimana": 7, "secondi": 8, "qualita": "1080p con audio"},
-    "max": {"a_settimana": 10, "secondi": 10, "qualita": "1080p con audio, il modello migliore"},
+    "plus": {"a_settimana": 7, "secondi": 5, "qualita": "720p"},
+    "pro": {"a_settimana": 10, "secondi": 8, "qualita": "1080p con audio"},
+    "max": {"a_settimana": 14, "secondi": 10, "qualita": "1080p con audio, il modello migliore"},
 }
-# Il modello di ogni piano si sceglie dal server (FOTO_MODELLO_PLUS, VIDEO_MODELLO_MAX...): vuoto = quello
-# del piano sotto, fino al predefinito gratuito. Cosi' si accende un fornitore a pagamento senza toccare il codice.
+# Ogni qualita' ha il suo modello, scelto dal server: alta = FOTO_MODELLO_PLUS, molto alta = FOTO_MODELLO_PRO,
+# massima = FOTO_MODELLO_MAX (e VIDEO_MODELLO_* per i video). Vuoto = quello sotto, fino al predefinito
+# gratuito. Cosi' si accende un fornitore a pagamento senza toccare il codice.
+_PIANO_DELLA_QUALITA = {"alta": "plus", "molto alta": "pro", "massima": "max"}
 _SOPRA = ("plus", "pro", "max")
 
 
@@ -238,13 +241,27 @@ def _senza_limiti(username: str) -> bool:
     return os.environ.get("JACK_PERSONALE") == "1" or amministratore(username)
 
 
+def foto_di_qualita(piano: str) -> int:
+    return sum(livello["quante"] for livello in FOTO[piano]["livelli"])
+
+
+def _livello(regola: dict, usate: int) -> tuple[int, dict | None]:
+    """Il livello di qualita' della prossima foto, dopo `usate` foto di qualita' oggi. (-1, None) = standard."""
+    somma = 0
+    for i, livello in enumerate(regola["livelli"]):
+        somma += livello["quante"]
+        if usate < somma:
+            return i, livello
+    return -1, None
+
+
 def prenota_foto(username: str) -> dict:
     """Conta una foto prima di crearla. Ritorna {'qualita', 'modello', 'in_qualita', 'nota'}.
     Limite se le foto di oggi sono finite. Se poi la creazione non riesce: restituisci_foto."""
     if not username:
         return {"qualita": "standard", "modello": "", "in_qualita": False, "nota": ""}
     if _senza_limiti(username):
-        return {"qualita": FOTO["max"]["qualita"], "modello": _modello("FOTO", "max"), "in_qualita": True, "nota": ""}
+        return {"qualita": "massima", "modello": _modello("FOTO", "max"), "in_qualita": True, "nota": ""}
     piano = piano_di(username)
     regola = FOTO[piano]
     esito: dict = {}
@@ -253,13 +270,17 @@ def prenota_foto(username: str) -> dict:
         uso = _uso(dati)
         if uso["foto"] >= regola["al_giorno"]:
             return
-        in_qualita = piano != "gratis" and uso["foto_qualita"] < regola["in_qualita"]
+        i, livello = _livello(regola, uso["foto_qualita"])
+        # Il passaggio a un livello piu' basso si dice una volta, alla prima foto del livello nuovo.
+        cambio = None
+        if livello is not None and i > 0 and uso["foto_qualita"] == sum(l["quante"] for l in regola["livelli"][:i]):
+            cambio = (regola["livelli"][i - 1], livello)
+        elif livello is None and regola["livelli"] and uso["foto"] == uso["foto_qualita"]:
+            cambio = (regola["livelli"][-1], None)
         uso["foto"] += 1
-        uso["foto_qualita"] += 1 if in_qualita else 0
+        uso["foto_qualita"] += 1 if livello else 0
         dati["_uso_media"] = uso
-        # La prima foto in qualita' standard dopo quelle del piano: lo si dice una volta.
-        esito.update(in_qualita=in_qualita, appena_finite=not in_qualita and piano != "gratis"
-                     and uso["foto"] - uso["foto_qualita"] == 1)
+        esito.update(livello=livello, cambio=cambio)
 
     preferenze.aggiorna_interni(username, conta)
     if not esito:
@@ -268,12 +289,17 @@ def prenota_foto(username: str) -> dict:
         if dopo:
             msg += f" Con {NOMI[dopo]} ne hai {FOTO[dopo]['al_giorno']} al giorno."
         raise Limite(msg)
-    nota = ""
-    if esito["appena_finite"]:
-        nota = (f"Le {regola['in_qualita']} foto in qualità {regola['qualita']} di oggi sono finite: questa e le prossime "
-                f"sono in qualità standard. Ripartono a mezzanotte.")
-    return {"qualita": regola["qualita"] if esito["in_qualita"] else "standard",
-            "modello": _modello("FOTO", piano) if esito["in_qualita"] else "", "in_qualita": esito["in_qualita"], "nota": nota}
+    livello, nota = esito["livello"], ""
+    if esito["cambio"]:
+        prima, poi = esito["cambio"]
+        nota = (f"Le foto in qualità {prima['qualita']} di oggi sono finite: le prossime {poi['quante']} sono in "
+                f"qualità {poi['qualita']}." if poi else
+                f"Le {foto_di_qualita(piano)} foto di qualità di oggi sono finite: questa e le prossime sono in "
+                f"qualità standard. Ripartono a mezzanotte.")
+    if livello is None:
+        return {"qualita": "standard", "modello": "", "in_qualita": False, "nota": nota}
+    return {"qualita": livello["qualita"], "modello": _modello("FOTO", _PIANO_DELLA_QUALITA[livello["qualita"]]),
+            "in_qualita": True, "nota": nota}
 
 
 def restituisci_foto(username: str, prenotazione: dict) -> None:

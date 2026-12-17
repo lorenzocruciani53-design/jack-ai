@@ -797,10 +797,10 @@ sezione Funzioni, «Riduci le animazioni», «Archivia tutte le chat» e l'impos
 PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200). I
 pagamenti non sono ancora attivi (beta). Ogni account riceve da solo 7 giorni di Plus gratis, una volta sola,
 senza carta: alla fine torna a Gratis. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
-Foto al giorno (ripartono a mezzanotte): Gratis 10; Plus 30, le prime 10 in alta qualita'; Pro 80, 25 in
-qualita' molto alta; Max 200, 15 in qualita' massima; finite quelle di qualita' le altre sono in qualita'
-standard. Video a settimana (ripartono il lunedi'): Gratis nessuno; Plus 3 da 5 secondi; Pro 7 da 8 secondi con
-audio; Max 10 da 10 secondi, il modello migliore. In Impostazioni > Piano si vede quanti ne restano. Messaggi in
+Foto al giorno (ripartono a mezzanotte): Gratis 20; Plus 100, le prime 20 in alta qualita'; Pro 300, 40 in
+qualita' molto alta; Max 1000, 15 in qualita' massima e 25 molto alta; finite quelle di qualita' le altre sono in
+qualita' standard. Video a settimana (ripartono il lunedi'): Gratis nessuno; Plus 7 da 5 secondi; Pro 10 da 8
+secondi con audio; Max 14 da 10 secondi, il modello migliore. In Impostazioni > Piano si vede quanti ne restano. Messaggi in
 piu' e modello migliore arrivano coi piani a pagamento. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
 amministratori hanno tutto come il Max, senza pagare.
 

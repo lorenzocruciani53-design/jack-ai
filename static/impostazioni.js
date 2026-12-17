@@ -1487,8 +1487,10 @@
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
       punti: ["Tutto quello di Pro", "foto", "video", "I limiti più alti e le novità in anteprima"] },
   ];
-  const fotoTesto = (f) => (f.qualita === "standard" ? `${f.al_giorno} foto al giorno`
-    : `${f.al_giorno} foto al giorno, ${f.in_qualita} in qualità ${f.qualita}`);
+  // Livelli di qualità di un piano: «15 in qualità massima e 25 molto alta».
+  const livelliTesto = (f) => f.livelli.map((l, i) => (i ? `${l.quante} ${l.qualita}` : `${l.quante} in qualità ${l.qualita}`)).join(" e ");
+  const fotoDiQualita = (f) => f.livelli.reduce((s, l) => s + l.quante, 0);
+  const fotoTesto = (f) => (f.livelli.length ? `${f.al_giorno} foto al giorno, ${livelliTesto(f)}` : `${f.al_giorno} foto al giorno`);
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
   function puntiDi(p, m) {
     return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id]) : x === "video" ? m && videoTesto(m.video[p.id]) : x)).filter(Boolean);
@@ -1498,8 +1500,8 @@
     const per = (f) => PIANI.map((p) => f(p.id));
     const media = m ? [
       ["Foto create al giorno", ...per((id) => String(m.foto[id].al_giorno))],
-      ["Qualità delle foto", ...per((id) => (m.foto[id].qualita === "standard" ? "Standard"
-        : `${m.foto[id].qualita[0].toUpperCase()}${m.foto[id].qualita.slice(1)} (le prime ${m.foto[id].in_qualita})`))],
+      ["Qualità delle foto", ...per((id) => (!m.foto[id].livelli.length ? "Standard"
+        : m.foto[id].livelli.map((l, i) => `${i ? "poi " : ""}${i ? l.qualita : l.qualita[0].toUpperCase() + l.qualita.slice(1)} (${i ? "" : "le prime "}${l.quante})`).join(", ")))],
       ["Video a settimana", ...per((id) => (m.video[id].a_settimana ? `${m.video[id].a_settimana} da ${m.video[id].secondi} s` : 0))],
     ] : [];
     return [
@@ -1523,8 +1525,11 @@
       h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, `${Math.min(usati, totale)} di ${totale}`)),
       h("div", { class: "piani-avanzamento", style: `--p:${totale ? Math.min(1, usati / totale).toFixed(3) : 0}` }, h("i")),
       h("small", {}, nota));
-    const qualita = f.qualita === "standard" ? "Ripartono a mezzanotte."
-      : `${Math.min(m.foto_qualita_usate, f.in_qualita)} di ${f.in_qualita} in qualità ${f.qualita}, poi standard. Ripartono a mezzanotte.`;
+    const q = fotoDiQualita(f);
+    const usate = Math.min(m.foto_qualita_usate, q);
+    const qualita = !q ? "Ripartono a mezzanotte."
+      : f.livelli.length === 1 ? `${usate} di ${q} in qualità ${f.livelli[0].qualita}, poi standard. Ripartono a mezzanotte.`
+      : `${usate} di ${q} di qualità (${f.livelli.map((l) => `${l.quante} ${l.qualita}`).join(" e ")}), poi standard. Ripartono a mezzanotte.`;
     return h("div", { class: "piani-uso" },
       voce("Foto di oggi", m.foto_usate, f.al_giorno, qualita),
       v.a_settimana ? voce("Video di questa settimana", m.video_usati, v.a_settimana, `Da ${v.secondi} secondi. Ripartono lunedì.`)
@@ -1632,7 +1637,7 @@
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
-          ["Cosa succede quando finisco le foto o i video?", "Finite le foto in alta qualità, Jack continua in qualità standard fino al limite del giorno. Le foto ripartono a mezzanotte, i video il lunedì. Con un piano più alto ne hai di più."],
+          ["Cosa succede quando finisco le foto o i video?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Le foto ripartono a mezzanotte, i video il lunedì. Con un piano più alto ne hai di più."],
           ["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."],
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });

@@ -68,11 +68,29 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 
 | | Gratis | Plus (20 €) | Pro (100 €) | Max (200 €) |
 |---|---|---|---|---|
-| **Foto al giorno** | 10 | 30 | 80 | 200 |
-| **Di cui nella qualità del piano** | tutte standard | 10 in alta qualità | 25 in qualità molto alta | 15 in qualità massima |
-| **Video a settimana** | nessuno | 3 da 5 secondi, 720p | 7 da 8 secondi, 1080p con audio | 10 da 10 secondi, il modello migliore |
-| **Costo vero nel caso peggiore** (tutto usato ogni giorno) | 0 € | circa 5 $ al mese | circa 38 $ al mese | circa 110 $ al mese |
+| **Foto al giorno** | 20 | 100 | 300 | 1000 |
+| **Di cui nella qualità del piano** | tutte standard | 20 in alta qualità | 40 in qualità molto alta | 15 in qualità massima, poi 25 molto alta |
+| **Video a settimana** | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
+| **Costo vero nel caso peggiore** (tutto usato ogni giorno) | 0 € | circa 10 $ al mese | circa 58 $ al mese | circa 155 $ al mese |
 | **Incasso netto** (tolti IVA e commissioni) | 0 € | circa 15 € | circa 76 € | circa 153 € |
+
+Il Max, se qualcuno usa davvero tutto ogni giorno, va circa in pari su foto e video; la media è molto più bassa.
+
+### Confronto con le altre AI (dicembre 2026, numeri spesso stimati da siti terzi)
+
+| | Gratis | Piano da circa 20 € | Piani da 100–250 € |
+|---|---|---|---|
+| **ChatGPT** | 2–3 foto al giorno | Plus: non pubblicato, stime fino a circa 120 foto al giorno; video Sora incerti | Pro: foto «senza limite» (con limiti contro gli abusi) |
+| **Gemini** | circa 20 foto al giorno | AI Pro: circa 100 foto e 3 video al giorno | Ultra: circa 1000 foto e 5 video al giorno |
+| **Grok** | niente foto né video da marzo 2026 | SuperGrok: limiti non pubblicati, cambiati spesso | Heavy: molto alti |
+| **Midjourney** | – | Basic (10 $): circa 200 foto al mese | Mega (120 $): 60 ore veloci al mese |
+| **Jack** | 20 foto al giorno | Plus: 100 foto al giorno, 7 video a settimana | Pro 300 foto e 10 video; Max 1000 foto e 14 video |
+
+Da maggio 2026 Gemini, e in parte gli altri, non danno più numeri fissi: un'allowance di calcolo per 5 ore e per
+settimana. Sui video Jack non può arrivare ai 3 al giorno di Gemini a 20 €: Google li fa coi suoi computer, Jack li
+compra a 3–11 centesimi al secondo. Fonti: [ChatGPT](https://whizi.io/resources/chatgpt-image-generation-limit/),
+[Gemini](https://whizi.io/resources/gemini-image-generation-limit/), [Gemini (maggio 2026)](https://omidsaffari.com/blog/gemini-usage-limits),
+[Grok](https://www.sloane.world/guides/grok-imagine-limits-2026), [Midjourney](https://grokautomate.com/blog/grok-imagine-vs-midjourney-2026).
 
 Come funziona:
 
@@ -87,6 +105,7 @@ Come funziona:
   `FOTO_MODELLO_PRO`, `FOTO_MODELLO_MAX`, `VIDEO_MODELLO_PLUS`, `VIDEO_MODELLO_PRO`, `VIDEO_MODELLO_MAX`
   (vedi `.env.example`). Vuoti = tutti usano il modello gratuito; i video restano «immagine animata»
   finché non c'è un modello video a pagamento.
+- Le foto standard non costano niente, per questo se ne possono dare tante.
 - I costi del caso peggiore usano i prezzi della tabella sopra (foto alta ~0,01 $, molto alta ~0,034 $,
   massima ~0,14 $; video 0,03–0,11 $ al secondo). Quasi nessuno usa tutto ogni giorno: il costo medio
   è molto più basso. A questi costi va aggiunta la chat.

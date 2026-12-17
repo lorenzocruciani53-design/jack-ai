@@ -21,7 +21,7 @@
     { id: "editor-piu-bello", dove: "#btn-editor-code", solo: () => !!document.getElementById("btn-editor-code")?.offsetParent,
       titolo: "Editor rinnovato", testo: "Ogni tipo di file ha il suo colore, le schede e «Esegui» sono più vivi, e gli avvisi sono finestre di Jack, non più quelle grigie del sistema." },
     { id: "foto-e-video-per-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "Foto e video per ogni piano", testo: "Jack crea di nuovo foto e video. Con Gratis hai 10 foto al giorno; da Plus anche i video, e più il piano è alto più sono belli. Qui vedi quanti te ne restano." },
+      titolo: "Foto e video per ogni piano", testo: "Jack crea di nuovo foto e video. Con Gratis hai 20 foto al giorno; da Plus anche i video, e più il piano è alto più sono belli. Qui vedi quanti te ne restano." },
     { id: "plus-gratis-7-giorni", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "7 giorni di Plus gratis", testo: "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Qui vedi quanti giorni restano. Alla fine scegli tu: ti abboni o resti su Gratis." },
     { id: "code-senza-cartella", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,

@@ -2,7 +2,7 @@
 nessun limite per gli amministratori, contatori che ripartono, e Jack che li rispetta quando crea foto e video."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="pietro:pro", POLLINATIONS_API_KEY="")
+import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="pietro:pro,mara:max", POLLINATIONS_API_KEY="")
 os.environ["AMMINISTRATORI"] = "capo"
 for v in ("FOTO_MODELLO_PLUS", "FOTO_MODELLO_PRO", "FOTO_MODELLO_MAX", "VIDEO_MODELLO_PLUS", "VIDEO_MODELLO_PRO", "VIDEO_MODELLO_MAX"):
     os.environ.pop(v, None)
@@ -19,7 +19,7 @@ ok = True
 def chk(n, c, extra=""):
     global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
 
-for nome in ("gina", "paolo", "pietro", "capo", "gara"):
+for nome in ("gina", "paolo", "pietro", "capo", "gara", "mara"):
     users.registra(nome, f"{nome}@prova.it", "segreta123", confermata=True)
 finita = {"piano": "plus", "fino": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()}
 for nome in ("gina", "gara"):
@@ -34,42 +34,42 @@ def quante(nome, n):
             errore = str(exc); break
     return fatte, errore
 
-# Gratis: 10 foto al giorno in qualita' standard, poi basta.
+# Gratis: 20 foto al giorno in qualita' standard, poi basta.
 chk("gina e' su Gratis", piani.piano_di("gina") == "gratis")
-fatte, errore = quante("gina", 12)
-chk("Gratis: 10 foto", len(fatte) == 10, len(fatte))
-chk("Gratis: tutte standard col modello gratuito", all(f["qualita"] == "standard" and not f["modello"] for f in fatte))
-chk("Gratis: l'undicesima no, e dice quando ripartono e cosa da' Plus", errore and "mezzanotte" in errore and "Plus" in errore and "30" in errore, errore)
+fatte, errore = quante("gina", 22)
+chk("Gratis: 20 foto", len(fatte) == 20, len(fatte))
+chk("Gratis: tutte standard col modello gratuito, senza avvisi", all(f["qualita"] == "standard" and not f["modello"] and not f["nota"] for f in fatte))
+chk("Gratis: la ventunesima no, e dice quando ripartono e cosa da' Plus", errore and "mezzanotte" in errore and "Plus" in errore and "100" in errore, errore)
 try:
     piani.prenota_video("gina"); chk("Gratis: niente video", False)
 except piani.Limite as exc:
     chk("Gratis: niente video, Jack propone Plus", "Plus" in str(exc), str(exc))
 
-# Plus (la prova che parte da sola): 10 in alta qualita', poi standard fino a 30.
+# Plus (la prova che parte da sola): 20 in alta qualita', poi standard fino a 100.
 os.environ["FOTO_MODELLO_PLUS"] = "modello-plus"
 chk("paolo e' in prova Plus", piani.piano_di("paolo") == "plus")
-fatte, errore = quante("paolo", 31)
-chk("Plus: 30 foto", len(fatte) == 30, len(fatte))
-chk("Plus: le prime 10 in alta qualita' col modello del piano", all(f["in_qualita"] and f["qualita"] == "alta" and f["modello"] == "modello-plus" for f in fatte[:10]))
-chk("Plus: dalla undicesima standard, col modello gratuito", all(not f["in_qualita"] and f["qualita"] == "standard" and not f["modello"] for f in fatte[10:]))
-chk("Plus: l'avviso del passaggio a standard una volta sola, all'undicesima", [i for i, f in enumerate(fatte) if f["nota"]] == [10], [i for i, f in enumerate(fatte) if f["nota"]])
-chk("Plus: finite, propone Pro con 80", errore and "Pro" in errore and "80" in errore, errore)
+fatte, errore = quante("paolo", 101)
+chk("Plus: 100 foto", len(fatte) == 100, len(fatte))
+chk("Plus: le prime 20 in alta qualita' col modello del piano", all(f["in_qualita"] and f["qualita"] == "alta" and f["modello"] == "modello-plus" for f in fatte[:20]))
+chk("Plus: dalla ventunesima standard, col modello gratuito", all(not f["in_qualita"] and f["qualita"] == "standard" and not f["modello"] for f in fatte[20:]))
+chk("Plus: l'avviso del passaggio a standard una volta sola, alla ventunesima", [i for i, f in enumerate(fatte) if f["nota"]] == [20], [i for i, f in enumerate(fatte) if f["nota"]])
+chk("Plus: finite, propone Pro con 300", errore and "Pro" in errore and "300" in errore, errore)
 uso = piani.uso_media("paolo")
-chk("uso: 30 foto, 10 di qualita'", uso["foto_usate"] == 30 and uso["foto_qualita_usate"] == 10, uso)
+chk("uso: 100 foto, 20 di qualita'", uso["foto_usate"] == 100 and uso["foto_qualita_usate"] == 20, uso)
 piani.restituisci_foto("paolo", fatte[-1])
-chk("una foto non riuscita non conta", piani.uso_media("paolo")["foto_usate"] == 29)
+chk("una foto non riuscita non conta", piani.uso_media("paolo")["foto_usate"] == 99)
 
-# Video Plus: 3 a settimana da 5 secondi.
+# Video Plus: 7 a settimana da 5 secondi.
 video = []
-for _ in range(4):
+for _ in range(8):
     try:
         video.append(piani.prenota_video("paolo"))
     except piani.Limite as exc:
         errore_video = str(exc)
-chk("Plus: 3 video da 5 secondi", len(video) == 3 and all(v["secondi"] == 5 for v in video), video)
-chk("Plus: il quarto no, ripartono lunedi' e Pro ne ha 7", "lunedì" in errore_video and "7" in errore_video, errore_video)
+chk("Plus: 7 video da 5 secondi", len(video) == 7 and all(v["secondi"] == 5 for v in video), video)
+chk("Plus: l'ottavo no, ripartono lunedi' e Pro ne ha 10", "lunedì" in errore_video and "10" in errore_video, errore_video)
 piani.restituisci_video("paolo")
-chk("un video non riuscito non conta", piani.uso_media("paolo")["video_usati"] == 2)
+chk("un video non riuscito non conta", piani.uso_media("paolo")["video_usati"] == 6)
 
 # Pro: il modello del piano sotto se il suo non c'e'; 8 secondi.
 chk("pietro e' Pro", piani.piano_di("pietro") == "pro")
@@ -78,6 +78,16 @@ chk("Pro senza modello suo: usa quello di Plus", f["modello"] == "modello-plus" 
 os.environ["FOTO_MODELLO_PRO"] = "modello-pro"
 chk("Pro col modello suo", piani.prenota_foto("pietro")["modello"] == "modello-pro")
 chk("Pro: video da 8 secondi", piani.prenota_video("pietro")["secondi"] == 8)
+
+# Max: 15 in qualita' massima, poi 25 molto alta, poi standard; ogni qualita' col suo modello.
+os.environ["FOTO_MODELLO_MAX"] = "modello-max"
+fatte, errore = quante("mara", 42)
+chk("Max: 15 massima col modello Max", all(f["qualita"] == "massima" and f["modello"] == "modello-max" for f in fatte[:15]))
+chk("Max: poi 25 molto alta col modello Pro", all(f["qualita"] == "molto alta" and f["modello"] == "modello-pro" for f in fatte[15:40]))
+chk("Max: poi standard", all(f["qualita"] == "standard" and not f["modello"] for f in fatte[40:]))
+avvisi = [(i, f["nota"]) for i, f in enumerate(fatte) if f["nota"]]
+chk("Max: un avviso a ogni cambio di qualita'", [i for i, _ in avvisi] == [15, 40] and "25" in avvisi[0][1] and "standard" in avvisi[1][1], avvisi)
+chk("Max: 1000 al giorno", piani.FOTO["max"]["al_giorno"] == 1000 and errore is None)
 
 # Amministratori: nessun limite, il meglio.
 fatte, errore = quante("capo", 250)
@@ -102,7 +112,7 @@ def prova():
         pass
 fili = [threading.Thread(target=prova) for _ in range(25)]
 [t.start() for t in fili]; [t.join() for t in fili]
-chk("25 richieste insieme su Gratis: esattamente 10", len(riuscite) == 10, len(riuscite))
+chk("25 richieste insieme su Gratis: esattamente 20", len(riuscite) == 20, len(riuscite))
 
 # Il generatore riceve il modello e la durata del piano.
 chk("generatore: il modello del piano finisce nell'indirizzo", "model=modello-x" in generatore._url_con_chiave("gatto", 64, 64, None, "modello-x"))
@@ -145,7 +155,7 @@ chk("foto non riuscita: Jack lo dice e non conta", "Non sono riuscito" in testo 
 c = TestClient(main.app)
 chk("login paolo", c.post("/login", data={"username": "paolo", "password": "segreta123"}).status_code == 200)
 a = c.get("/api/whoami").json()
-chk("whoami: uso e regole di foto e video", a.get("media", {}).get("foto", {}).get("plus", {}).get("al_giorno") == 30 and "video_usati" in a["media"], a.get("media"))
+chk("whoami: uso e regole di foto e video", a.get("media", {}).get("foto", {}).get("plus", {}).get("al_giorno") == 100 and "video_usati" in a["media"], a.get("media"))
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)
