@@ -32,8 +32,9 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "5"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
-#                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella
+VERSIONE = "6"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+#                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
+#                 6: finestre gia' aperte, profili del browser, input ai programmi
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -631,7 +632,7 @@ def riporta(radice: Path, percorso: str, da: float = 0.0) -> dict:
 
 # ------------------------------------------------------------------ comandi
 
-def comando(radice: Path, testo: str, secondi: int = 60) -> str:
+def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> str:
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
@@ -642,8 +643,13 @@ def comando(radice: Path, testo: str, secondi: int = 60) -> str:
     ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1"}
     inizio = time.time()
     try:
+        # «ingresso»: le risposte che l'utente scriverebbe (per provare davvero un programma che chiede input).
+        if ingresso:
+            opzioni["input"] = (ingresso if ingresso.endswith("\n") else ingresso + "\n").encode("utf-8")
+        else:
+            opzioni["stdin"] = subprocess.DEVNULL
         r = subprocess.run(testo, shell=True, cwd=str(radice), capture_output=True, timeout=secondi,
-                           stdin=subprocess.DEVNULL, env=ambiente, **opzioni)
+                           env=ambiente, **opzioni)
     except subprocess.TimeoutExpired as exc:
         uscita = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf-8", "replace")
         return f"Fermato dopo {secondi} secondi (non finiva). Ultima uscita:\n{uscita[-MAX_USCITA:]}"
@@ -885,7 +891,8 @@ def esegui(azione: str, a: dict) -> dict:
         if azione == "riporta":
             return {"ok": True, **riporta(radice, str(a.get("percorso") or ""), float(a.get("da") or 0))}
         if azione == "comando":
-            return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60))}
+            return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60),
+                                                 str(a.get("ingresso") or ""))}
         if azione == "avvia":
             return {"ok": True, "testo": avvia(radice, str(a.get("comando") or ""))}
         if azione == "voci":

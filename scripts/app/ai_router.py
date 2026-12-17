@@ -8,6 +8,7 @@ import asyncio
 import contextvars
 import json
 import re
+import secrets
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -486,9 +487,12 @@ TOOLS_PC = [
     _strumento("ripristina_file", "Annulla l'ultima modifica di Jack a un file: lo riporta com'era (o lo toglie se "
                "l'aveva creato Jack, o lo rimette se l'aveva eliminato).", {"percorso": _PERCORSO_PC}, ["percorso"]),
     _strumento("esegui_comando", "Esegue un comando nella cartella del progetto sul PC (test, build, git, installare "
-               "pacchetti, avviare uno script che finisce). L'utente deve dare il permesso ogni volta: spiega in "
-               "«perche'» a cosa serve. Niente comandi che non finiscono (server, watcher): si fermano dopo 2 minuti.",
+               "pacchetti, avviare uno script che finisce). Se serve il permesso lo decide la modalita': spiega in "
+               "«perche'» a cosa serve. Niente comandi che non finiscono (server, watcher): si fermano dopo 2 minuti. "
+               "Un programma che chiede di scrivere (input) provalo passandogli le risposte in «ingresso».",
                {"comando": {"type": "string", "description": "il comando, es. npm test o python main.py"},
+                "ingresso": {"type": "string", "description": "facoltativo: cio' che l'utente scriverebbe al programma, "
+                             "una risposta per riga (es. per un gioco le mosse: «5\\n1\\n9\\nn»)"},
                 "perche": {"type": "string", "description": "in poche parole, a cosa serve (lo legge l'utente)"},
                 "secondi": {"type": "integer", "description": "tempo massimo, da 5 a 120 (predefinito 60)"}},
                ["comando", "perche"]),
@@ -507,13 +511,17 @@ MAX_GIRI_PC = 50
 # con i passaggi sul PC) e si ferma con «Ferma Jack», Esc o lo Stop in chat (app/pc_schermo.py).
 _SPIEGA = {"type": "string", "description": "in poche parole cosa fai e perche' (la legge l'utente sul PC)"}
 TOOLS_SCHERMO = [
-    _strumento("pc_guarda_schermo", "Guarda lo schermo del PC: ricevi la descrizione di cosa c'e', le finestre aperte "
-               "e i pulsanti con le coordinate [x,y] da usare con pc_clicca. Chiamalo prima di cliccare e dopo "
-               "ogni azione importante per controllare il risultato.", {"spiegazione": _SPIEGA}, []),
-    _strumento("pc_elementi", "Legge i pulsanti, i campi e i link VERI della finestra in primo piano (accessibilita' di "
-               "Windows), numerati: piu' preciso dell'immagine. Poi usa pc_clicca_elemento.",
+    _strumento("pc_guarda_schermo", "Guarda lo schermo del PC: una foto descritta da un altro modello, con le finestre "
+               "aperte e i pulsanti con le coordinate [x,y] da usare con pc_clicca. E' LENTA (circa 20 secondi): per "
+               "siti e programmi usa prima pc_elementi; questa serve quando pc_elementi non basta (giochi, immagini, "
+               "finestre che non si lasciano leggere) o per vedere com'e' fatta la pagina.", {"spiegazione": _SPIEGA}, []),
+    _strumento("pc_elementi", "VELOCE (meno di un secondo) ed esatto: legge i pulsanti, i campi, le schede e i link VERI "
+               "della finestra in primo piano (accessibilita' di Windows), numerati. Usalo PER PRIMO per siti e "
+               "programmi (browser, WhatsApp Web, Gmail, Office...), poi pc_clicca_elemento. Se la finestra giusta "
+               "non e' davanti, prima pc_finestre.",
                {"cerca": {"type": "string", "description": "facoltativo: solo quelli che contengono questo testo"}}, []),
-    _strumento("pc_clicca_elemento", "Clicca un pulsante/campo letto con pc_elementi (numero E nome esatti dell'elenco).",
+    _strumento("pc_clicca_elemento", "Clicca un pulsante/campo letto con pc_elementi: «numero» e' il numero a sinistra "
+               "nell'elenco (NON le coordinate), «nome» il testo dopo i due punti, identico.",
                {"numero": {"type": "integer"}, "nome": {"type": "string"},
                 "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
                 "doppio": {"type": "boolean"}, "spiegazione": _SPIEGA}, ["numero", "nome"]),
@@ -530,19 +538,36 @@ TOOLS_SCHERMO = [
                {"direzione": {"type": "string", "description": "su o giu"}, "quantita": {"type": "integer"},
                 "x": {"type": "integer"}, "y": {"type": "integer"}}, ["direzione"]),
     _strumento("pc_apri", "Apre un sito (https://...), un file o un programma per nome (notepad, calc, excel, chrome, "
-               "explorer...): come dal menu Start. Un percorso di un programma (.exe, .bat...) chiede il permesso.",
-               {"cosa": {"type": "string"}, "spiegazione": _SPIEGA}, ["cosa"]),
+               "explorer...): come dal menu Start. Un percorso di un programma (.exe, .bat...) chiede il permesso. Se il "
+               "sito o il programma e' GIA' aperto non riaprirlo: pc_finestre per portarlo davanti, poi la sua scheda "
+               "(WhatsApp Web aperto due volte si blocca).",
+               {"cosa": {"type": "string"}, "spiegazione": _SPIEGA,
+                "profilo": {"type": "string", "description": "per Chrome o Edge: il profilo (account) da usare, col suo "
+                            "nome o la sua email; «?» = elenco dei profili. Vale con cosa = chrome, edge o un sito."}},
+               ["cosa"]),
+    _strumento("pc_finestre", "Elenca le finestre aperte sul PC (istantaneo) e, con «porta_davanti», mette davanti quella "
+               "che ha quel testo nel titolo (es. «WhatsApp», «Chrome», «Excel»). Per usare un programma gia' aperto "
+               "invece di aprirlo di nuovo.",
+               {"porta_davanti": {"type": "string", "description": "facoltativo: parte del titolo della finestra"},
+                "spiegazione": _SPIEGA}, []),
 ]
 _NOMI_SCHERMO = {t["function"]["name"] for t in TOOLS_SCHERMO}
 _AZIONI_SCHERMO = {"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "schermo_elementi",
                    "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
-                   "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri"}
+                   "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
               "sessione o l'unico acceso"}
 for _t in TOOLS_SCHERMO:
     _t["function"]["parameters"]["properties"]["pc"] = _PC_SCELTA
+# Mandare un messaggio a qualcuno non si fa mai senza che l'utente veda a chi e cosa (vedi _invio_a_qualcuno).
+_MANDA_A = {"type": "string", "description": "SOLO se questa azione MANDA un messaggio, una mail o un post a qualcuno "
+            "(Invio nella chat, pulsante Invia/Pubblica): a chi e dove, es. «Babbo su WhatsApp». L'app mostra "
+            "all'utente destinatario e testo e lo manda solo se conferma."}
+for _t in TOOLS_SCHERMO:
+    if _t["function"]["name"] in ("pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti"):
+        _t["function"]["parameters"]["properties"]["manda_a"] = _MANDA_A
 # Pieno controllo dei PC dell'utente da Jack Code: impostazioni e comandi, su qualunque PC acceso.
 TOOLS_SISTEMA = [
     _strumento("pc_impostazioni", "Cambia o legge un'impostazione di un PC dell'utente: luminosita' dello schermo, "
@@ -566,7 +591,7 @@ _SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "
                 "ripristina_file": "Ripristina"}
 _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
                     "elimina_file_progetto": "Elimina"}
-_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi"}
+_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi", "pc_finestre"}
 _COSE_SISTEMA = {"luminosita": "Luminosita'", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Sessioni in cui Jack sta usando uno schermo adesso: lo Stop in chat ferma anche la cornice sul PC.
@@ -591,16 +616,22 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
   si aggiorna da sola quando cambi i file. Dopo aver creato o cambiato una pagina, aprila con mostra_anteprima.
   L'anteprima mostra file statici (HTML, CSS, JS, immagini) con percorsi relativi (style.css, non /style.css);
   un server (npm run dev) li' non si vede. Il pannello «Modifiche» mostra all'utente cosa hai cambiato.
-- Editor: l'utente al computer ha l'editor (codice, file, terminale) accanto alla chat. Quando scrivi un programma
-  e l'utente vuole vederlo, aprilo con mostra_nell_editor (il file principale): li' lo legge e lo avvia lui.
+- Editor: l'utente al computer ha l'editor (codice, file, terminale) accanto alla chat. Quando hai scritto un
+  programma, aprilo con mostra_nell_editor (il file principale): li' lo legge e lo avvia lui con «Esegui».
 - Usare il computer (strumenti pc_*): puoi guardare lo schermo e usare mouse e tastiera come una persona, per
   cose che i file e i comandi non fanno (aprire un programma e usarlo, compilare un modulo, provare l'app che
   hai fatto, impostazioni). Il permesso dipende dalla modalita'; sul PC compare una cornice con i tuoi
-  passaggi e un pulsante per fermarti. Prima guarda (pc_guarda_schermo o pc_elementi), poi agisci, poi
-  ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
+  passaggi e un pulsante per fermarti. Prima guarda (pc_elementi, istantaneo; pc_guarda_schermo solo se
+  serve: e' lento), poi agisci, poi ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
   password, pagamenti o acquisti: se servono, chiedi all'utente di farli lui. Per i file usa gli strumenti
   dei file, non la tastiera.
-- In chat spiega in breve cosa hai fatto, quali file hai toccato e come provarlo. Non incollare file interi.
+- Prova i programmi DAVVERO prima di dire che funzionano: se chiedono di scrivere qualcosa (input), passa le
+  risposte con «ingresso» di esegui_comando e controlla che l'uscita sia giusta (per un gioco, una partita
+  intera). Un EOFError o un altro errore vuol dire che NON l'hai provato: sistemalo o riprova con «ingresso»,
+  non dire che e' normale.
+- In chat spiega in breve cosa hai fatto, quali file hai toccato e come provarlo: «e' aperto nell'Editor, premi
+  Esegui» (i programmi che chiedono di scrivere si aprono in una finestra). Niente comandi da terminale come
+  «python file.py» o «npm start» e niente cartelle da aprire: per l'utente c'e' Esegui. Non incollare file interi.
 Cartella adesso:
 """
 
@@ -731,6 +762,15 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+
+JACK CODE USA IL PC PER BENE (17/12): sui PC dell'utente Jack usa cio' che e' gia' aperto (pc_finestre mette
+davanti una finestra; WhatsApp Web nella sua scheda, non una seconda), apre Chrome o Edge sul profilo che l'utente
+dice (pc_apri con «profilo») e legge i pulsanti veri dei programmi (pc_elementi, istantaneo) prima di ricorrere
+alla foto dello schermo (piu' lenta). Prima di mandare un messaggio, una mail o un post a qualcuno l'app mostra
+all'utente destinatario e testo con «Manda» e «No», ogni volta (in «Ignora autorizzazioni» lo manda con un avviso
+in chat, in Pianificazione mai); dopo, Jack controlla che sia arrivato prima di dire «fatto». I programmi che
+chiedono di scrivere Jack li prova passando le risposte (esegui_comando con «ingresso»); nell'Editor «Esegui» li
+apre in una finestra sul PC, dove l'utente risponde.
 
 JACK CODE: MODALITA' E PIENO CONTROLLO DEI PC (17/12): nella casella di Jack Code c'e' il pulsante della modalita'
 (come Claude Code; al computer anche Maiusc+Tab): Auto (fa da solo le cose sicure, chiede quelle rischiose, blocca
@@ -1060,7 +1100,9 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_clicca_elemento": f"Clicco «{corto(argomenti.get('nome'), 40)}»", "pc_clicca": "Clicco sullo schermo",
                     "pc_scrivi_testo": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
-                    "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}"}.get(nome, "Uso il PC")
+                    "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
+                    "pc_finestre": (f"Porto davanti «{corto(argomenti.get('porta_davanti'), 40)}»"
+                                    if argomenti.get("porta_davanti") else "Guardo le finestre aperte")}.get(nome, "Uso il PC")
         if nome == "pc_impostazioni":
             dove = f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else ""
             cosa = _COSE_SISTEMA.get(str(argomenti.get("cosa") or ""), "Impostazioni")
@@ -1744,6 +1786,10 @@ async def chat_completion(
     if (luogo_pc or progetto_codice) and not vocale:
         pc_utente = await asyncio.to_thread(_pc_dell_utente, username)
         prompt_sistema += _prompt_pc_utente(pc_utente, modo_code)
+        prompt_sistema = _prompt_per_code(prompt_sistema)
+        if model == MODELLO_GENERICO and _vuole_il_pc(user_message) and (
+                luogo_pc or any(p.get("acceso") for p in pc_utente)):
+            model = MODELLO_FORTE
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t))
@@ -2094,6 +2140,33 @@ async def _prompt_pc(utente: str, luogo: dict) -> str:
     return testa + str(esito.get("testo") or "")
 
 
+# Le istruzioni di base (chat normale) dicono che Jack non tocca i dispositivi: in Jack Code e' il contrario.
+# Il modello veloce, con le due frasi insieme, a volte rispondeva «non posso aprire Chrome».
+_LIMITE_DISPOSITIVI = ("Non hai accesso al computer, al telefono o ad altri dispositivi dell'utente: lavori solo dentro la\n"
+                       "chat. Se te lo chiedono, dillo con chiarezza.")
+_LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
+_IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
+                 "sotto). Usali: non dire mai che non puoi usare il computer se c'e' un PC acceso.")
+
+
+def _prompt_per_code(prompt: str) -> str:
+    return prompt.replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "")
+
+
+# Usare il PC (schermo, programmi, impostazioni) e' un lavoro a piu' passi: il modello veloce si perde
+# (gira a vuoto, si arrende, dice «fatto» senza esserlo); quello grande no. Per il resto resta il veloce.
+_PAROLE_PC = re.compile(
+    r"\b(apri|aprimi|chiudi|clicca|premi|scrivi a|scrivigli|scrivile|manda|mandagli|invia|inviagli|rispondi a|cerca su|"
+    r"vai su|entra|accedi|avvia|lancia|installa|disinstalla|spegni|accendi|riavvia|blocca|alza|abbassa|metti|imposta|"
+    r"cambia|whatsapp|telegram|chrome|edge|firefox|browser|gmail|outlook|mail|youtube|spotify|excel|word|powerpoint|"
+    r"teams|luminosit|volume|audio|muto|schermo|desktop|finestr|programm|wi-?fi|bluetooth|stampa|stampante|pc\d*|"
+    r"computer|cartell|file)", re.I)
+
+
+def _vuole_il_pc(messaggio) -> bool:
+    return isinstance(messaggio, str) and bool(_PAROLE_PC.search(messaggio))
+
+
 def _pc_dell_utente(utente: str) -> list[dict]:
     try:
         return collegamento_pc.elenco(utente)
@@ -2117,10 +2190,24 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
     if any(p.get("acceso") for p in pcs):
         testa += ("Sui PC accesi hai il pieno controllo: impostazioni (pc_impostazioni: luminosita', volume, muto, "
                   "blocca, spegni lo schermo, batteria), programmi e siti (pc_apri), schermo, mouse e tastiera "
-                  "(pc_guarda_schermo, pc_clicca, pc_scrivi_testo...), comandi (pc_comando). Quando l'utente chiede "
-                  "qualcosa sul PC FALLO TU con gli strumenti, non spiegargli come farlo. Se ti chiede se sei collegato "
-                  "al PC rispondi in base a questo elenco (si', se e' acceso). L'utente puo' guardare lo schermo del "
-                  "PC in una tendina in cima alla chat.\n")
+                  "(pc_elementi, pc_clicca_elemento, pc_scrivi_testo...), finestre gia' aperte (pc_finestre), comandi "
+                  "(pc_comando). Quando l'utente chiede qualcosa sul PC FALLO TU con gli strumenti, non spiegargli come "
+                  "farlo e non dire che non puoi: sono i PC e gli account dell'utente stesso, usarli quando te lo chiede "
+                  "e' lecito. Se ti chiede se sei collegato al PC rispondi in base a questo elenco (si', se e' acceso). "
+                  "L'utente puo' guardare lo schermo del PC in una tendina in cima alla chat.\n"
+                  "Come lavorare bene sul PC:\n"
+                  "- se il programma o il sito e' gia' aperto usa quello: pc_finestre per portarlo davanti, poi la sua "
+                  "scheda. «Sul mio account» in Chrome = pc_apri con «profilo» («?» per vedere quali ci sono; se sono "
+                  "piu' d'uno e non sai quale, chiedi);\n"
+                  "- leggi con pc_elementi (istantaneo ed esatto) e clicca con pc_clicca_elemento; pc_guarda_schermo "
+                  "(circa 20 secondi) solo quando pc_elementi non basta;\n"
+                  "- prima di scrivere a qualcuno controlla di essere nella chat GIUSTA (il nome in cima alla chat): "
+                  "attento a gruppi e contatti con nomi simili;\n"
+                  "- per mandare un messaggio, una mail o un post metti «manda_a» nell'azione che lo manda (Invio o "
+                  "pulsante Invia): l'app mostra all'utente destinatario e testo e lo manda solo se conferma;\n"
+                  "- dopo ogni azione che conta (messaggio mandato, impostazione cambiata, file salvato) RICONTROLLA che "
+                  "sia andata davvero e di' «fatto» solo se l'hai visto; se qualcosa non riesce dillo chiaramente. Mai "
+                  "dire che e' andata se non l'hai controllato.\n")
     elif pcs:
         testa += "Nessuno e' acceso adesso: per comandarli devono essere accesi con Jack per Windows aperto.\n"
     return testa + permessi_code.PROMPT[permessi_code.valido(modo)] + "\n"
@@ -2185,11 +2272,18 @@ async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> st
             "procedere in un altro modo.")
 
 
+def _cervello_grande(stato: dict) -> None:
+    """Appena Jack usa il PC davvero, i passi dopo li decide il modello grande (il veloce si perde)."""
+    if stato.get("model") == MODELLO_GENERICO:
+        stato["model"] = MODELLO_FORTE
+
+
 async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     """Impostazioni e comandi su un PC dell'utente (pieno controllo, con la modalita' scelta)."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):
         return pc
+    _cervello_grande(stato)
     utente = stato["username"]
     if nome == "pc_comando":
         comando = str(argomenti.get("comando") or "").strip()
@@ -2250,7 +2344,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         "elimina_file": ("elimina", {"percorso": percorso}),
         "ripristina_file": ("ripristina", {"percorso": percorso}),
         "esegui_comando": ("comando", {"comando": str(argomenti.get("comando") or ""),
-                                       "secondi": argomenti.get("secondi") or 60}),
+                                       "secondi": argomenti.get("secondi") or 60,
+                                       "ingresso": str(argomenti.get("ingresso") or "")[:20000]}),
     }
     if nome == "mostra_anteprima":
         pagina = percorso.strip().lstrip("/").replace("\\", "/") or "index.html"
@@ -2331,11 +2426,89 @@ async def _descrivi_schermo(dati: dict) -> str:
             f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}")
 
 
+# Programmi e siti dove Invio o «Invia» mandano qualcosa a qualcuno (dal titolo della finestra davanti).
+_APP_MESSAGGI = re.compile(
+    r"whats\s?app|telegram|messenger|signal|discord|slack|\bteams\b|skype|gmail|outlook|thunderbird|posta in arrivo|"
+    r"\bmail\b|instagram|facebook|twitter|x\.com|linkedin|tiktok|reddit|collegamento al telefono|phone link|wechat|viber",
+    re.I)
+_PULSANTE_INVIO = re.compile(r"^\W*(invia|inviare|manda|send|pubblica|post|tweet|posta il tweet)\b", re.I)
+_TASTI_INVIO = {"invio", "enter", "return", "ctrl+invio", "ctrl+enter", "ctrl+return"}
+_TIPO_ELEMENTO = re.compile(r"^\s*(?:\d+\.\s*)?(?:pulsante|campo di testo|area di testo|link|voce di elenco|voce di menu|"
+                            r"voce|scheda|casella|scelta|menu a tendina)\s*:\s*", re.I)
+# Uguale a pc_schermo.SITO (il server non carica quel file: serve mouse e tastiera).
+_SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
+                   r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
+_RIGA_SCHERMO = re.compile(r"^\s*-\s*\[(\d+),(\d+)\]\s*(.+)$", re.M)
+
+
+def _etichetta_vicina(stato: dict, x, y) -> str:
+    """Il pulsante piu' vicino al punto (x, y) nell'ultima descrizione dello schermo, se c'e'."""
+    try:
+        x, y = int(x), int(y)
+    except (TypeError, ValueError):
+        return ""
+    migliore, distanza = "", 45 ** 2
+    for m in _RIGA_SCHERMO.finditer(stato.get("ultimo_schermo") or ""):
+        d = (int(m.group(1)) - x) ** 2 + (int(m.group(2)) - y) ** 2
+        if d <= distanza:
+            migliore, distanza = m.group(3), d
+    return migliore
+
+
+def _azione_che_manda(stato: dict, nome: str, argomenti: dict) -> bool:
+    if nome == "pc_scrivi_testo":
+        return bool(argomenti.get("invio"))
+    if nome == "pc_premi_tasti":
+        return re.sub(r"\s+", "", str(argomenti.get("tasti") or "").lower()) in _TASTI_INVIO
+    if nome == "pc_clicca_elemento":
+        return bool(_PULSANTE_INVIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))))
+    if nome == "pc_clicca":
+        etichetta = _etichetta_vicina(stato, argomenti.get("x"), argomenti.get("y"))
+        return bool(re.search(r"\b(invia|send|manda|pubblica)\b", etichetta, re.I))
+    return False
+
+
+async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -> dict | None:
+    """Se questa azione manda un messaggio (Invio in una chat, «Invia» in una mail...): a chi, dove e cosa.
+    Lo dice Jack con «manda_a»; se se ne dimentica, lo capisce l'app dal titolo della finestra davanti."""
+    manda_a = " ".join(str(argomenti.get("manda_a") or "").split())[:120]
+    if manda_a:
+        stato["manda_a"] = manda_a
+    if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
+        return None  # scrive soltanto: si manda dopo, con Invio o col pulsante
+    if not (_azione_che_manda(stato, nome, argomenti) or (manda_a and nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti"))):
+        return None
+    esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "schermo_finestra", {}, attesa=10)
+    titolo = str(esito.get("titolo") or "") if esito.get("ok") else ""
+    titolo = titolo or stato.get("finestra_vista") or ""
+    if not manda_a and not _APP_MESSAGGI.search(titolo):
+        return None
+    testo = str(stato.get("testo_scritto") or "") + (str(argomenti.get("testo") or "") if nome == "pc_scrivi_testo" else "")
+    return {"a": manda_a or stato.get("manda_a") or "", "app": titolo, "testo": testo}
+
+
+async def _conferma_messaggio(stato: dict, pc_nome: str, modo: str, invio: dict, argomenti: dict) -> str:
+    """Prima di mandare un messaggio a qualcuno l'utente vede a chi e cosa, e decide lui (tranne in «Ignora»)."""
+    dettagli = {"tipo": "messaggio", "rischio": "messaggio", "pc": pc_nome, "a": invio["a"], "app": invio["app"][:120],
+                "comando": invio["testo"][:2000] or "(il testo gia' scritto nella casella)", "modo": modo, "cartella": "",
+                "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300]}
+    if modo == "ignora":
+        _evento("avvertenza", json.dumps(dettagli, ensure_ascii=False))
+        return ""
+    chiave = f"{stato.get('conv_id') or ''}#messaggio#{secrets.token_hex(8)}"  # ogni messaggio il suo «si'»: mai «sempre»
+    if await collegamento_pc.chiedi_consenso(stato["username"], chiave, lambda d: _evento("consenso", d), dettagli):
+        return ""
+    stato.pop("testo_scritto", None)
+    return ("L'utente NON vuole che tu mandi questo messaggio: non mandarlo e non riprovare. Chiedigli in chat se vuole "
+            "cambiare il testo o il destinatario.")
+
+
 async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     """Jack usa schermo, mouse e tastiera di un PC dell'utente (con la modalita' di autorizzazione scelta)."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):
         return pc
+    _cervello_grande(stato)
     luogo = stato.get("luogo_pc") or {}
     utente = stato["username"]
     chat = stato.get("conv_id") or ""
@@ -2361,9 +2534,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
-    if nome == "pc_apri" and cosa and (cosa.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com",
-                                                             ".scr", ".lnk", ".jar", ".reg"))
-                                       or (("\\" in cosa or "/" in cosa) and not cosa.lower().startswith(("http://", "https://")))):
+    sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
+    if nome == "pc_apri" and cosa and not sito and (
+            cosa.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg"))
+            or "\\" in cosa or "/" in cosa):
         script = cosa.lower().endswith((".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".jar", ".reg"))
         no = await _autorizza(stato, "comando", "pericoloso" if script else "normale", {
             "pc": pc_nome, "cartella": cartella, "comando": f"Apri {cosa}"[:2000],
@@ -2371,7 +2545,16 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if no:
             return no
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
-                                                     "quantita", "cerca", "numero", "nome", "cosa", "spiegazione")}
+                                                     "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
+                                                     "porta_davanti", "profilo")}
+    if nome == "pc_clicca_elemento":
+        # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
+        a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))
+    invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
+    if invio:
+        no = await _conferma_messaggio(stato, pc_nome, modo, invio, argomenti)
+        if no:
+            return no
     a["pensiero"] = stato.pop("pensiero_schermo", "")
     SCHERMI_IN_USO[utente] = (pc["id"], chat)
     stato["schermo_usato"] = True
@@ -2386,8 +2569,29 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             errore = f"Jack su {pc_nome} e' una versione vecchia: chiedi all'utente di riaprire o riscaricare Jack per Windows."
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
     if nome == "pc_guarda_schermo":
-        return await _descrivi_schermo(esito)
-    return str(esito.get("testo") or "Fatto.")
+        davanti = next((f[2:] for f in esito.get("finestre") or [] if str(f).startswith("» ")), "")
+        if davanti:
+            stato["finestra_vista"] = davanti
+        descrizione = await _descrivi_schermo(esito)
+        stato["ultimo_schermo"] = descrizione
+        return descrizione
+    testo = str(esito.get("testo") or "Fatto.")
+    if nome == "pc_elementi":
+        finestra = re.match(r"Finestra «(.+?)»", testo)
+        if finestra:
+            stato["finestra_vista"] = finestra.group(1)
+    if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
+        stato["testo_scritto"] = str(stato.get("testo_scritto") or "") + str(argomenti.get("testo") or "")
+    elif nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre") and not invio:
+        stato.pop("testo_scritto", None)  # un clic altrove: quello scritto prima non e' piu' nella casella giusta
+    if invio:
+        stato.pop("testo_scritto", None)
+        stato.pop("manda_a", None)
+        testo += ("\nMESSAGGIO MANDATO (l'utente l'aveva confermato). Ora controlla che compaia nella chat giusta: con "
+                  "pc_elementi cerca il nome della chat (nell'elenco delle chat, accanto al nome, c'e' l'ultimo messaggio) "
+                  "oppure guarda lo schermo. Se lo vedi di' che e' arrivato; se non riesci a vederlo di' che l'hai mandato "
+                  "ma non sei riuscito a controllarlo: non dire «fatto» o «arrivato» senza averlo visto.")
+    return testo
 
 
 async def fine_schermo(utente: str, fermato: bool = False) -> None:

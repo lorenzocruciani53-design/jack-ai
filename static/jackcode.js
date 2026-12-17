@@ -1278,24 +1278,29 @@
     file: (d) => `Jack vuole cambiare un file${d.pc && d.pc !== "Jack online" ? ` su <b>${esc(d.pc)}</b>` : ""}`,
     sistema: (d) => `Jack vuole cambiare un'impostazione di <b>${esc(d.pc)}</b>`,
     comando: (d) => `Jack vuole eseguire un comando su <b>${esc(d.pc)}</b>`,
+    messaggio: (d) => d.a ? `Jack vuole mandare un messaggio a <b>${esc(d.a)}</b>` : `Jack vuole mandare un messaggio`,
   };
+  // Un messaggio a qualcuno: si vede a chi e cosa, e si decide ogni volta (niente «Sempre»).
+  const bollaMessaggio = (d) => `<div class="cs-messaggio">${esc(d.comando)}</div>
+      <div class="cs-dove">${IC.pc}<span>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>`;
   window.addEventListener("jack-consenso", (e) => {
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     const tipo = TITOLI_PERMESSO[d.tipo] ? d.tipo : "comando";
     const pericoloso = d.rischio === "pericoloso";
-    const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale }[tipo];
+    const messaggio = tipo === "messaggio";
+    const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat }[tipo];
     const riga = el("div", "riga jack riga-consenso");
     const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
       <div class="cs-testa"><span class="cs-icona">${pericoloso ? IC.avviso : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
       ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>Comando pericoloso: può cancellare o cambiare molte cose.</span></div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
       ${tipo === "schermo" ? `<div class="cs-nota">Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>`
-        : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
+        : messaggio ? bollaMessaggio(d) : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
       ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : "Consenti"}</button>
-        ${pericoloso ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
+        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : "Consenti"}</button>
+        ${pericoloso || messaggio ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
       </div>`);
     riga.appendChild(card);
@@ -1312,8 +1317,8 @@
       card.classList.add("deciso", scelta === "no" ? "negato" : "concesso");
       card.querySelector(".cs-azioni").innerHTML = !valido
         ? `<span class="cs-esito">Richiesta scaduta: non è stato fatto niente.</span>`
-        : scelta === "no" ? `<span class="cs-esito">${IC.x}No: Jack non lo fa</span>`
-        : `<span class="cs-esito">${IC.spunta}${scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
+        : scelta === "no" ? `<span class="cs-esito">${IC.x}${messaggio ? "No: Jack non lo manda" : "No: Jack non lo fa"}</span>`
+        : `<span class="cs-esito">${IC.spunta}${messaggio ? "Ok: Jack lo manda e controlla che arrivi" : scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
     });
   });
   // «Ignora autorizzazioni»: un comando pericoloso fatto senza chiedere si vede bene; uno distruttivo e' bloccato.
@@ -1322,6 +1327,15 @@
     try { d = JSON.parse(e.detail); } catch { return; }
     const bloccato = d.tipo === "bloccato";
     const riga = el("div", "riga jack riga-consenso");
+    if (d.tipo === "messaggio") {
+      riga.appendChild(el("div", "code-avvertenza", `
+      <div class="ca-testa">${IC.chat}<span>Messaggio mandato senza chiedere${d.a ? ` a <b>${esc(d.a)}</b>` : ""}</span></div>
+      ${bollaMessaggio(d)}
+      <div class="ca-nota">Modalità «Ignora autorizzazioni»</div>`));
+      messaggi.appendChild(riga);
+      riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return;
+    }
     riga.appendChild(el("div", "code-avvertenza" + (bloccato ? " bloccato" : ""), `
       <div class="ca-testa">${bloccato ? IC.scudo : IC.avviso}<span>${bloccato ? "Bloccato: potrebbe distruggere il sistema" : "Comando pericoloso eseguito senza chiedere"}</span></div>
       <pre class="cs-comando"><code>${esc(d.comando)}</code></pre>
@@ -1735,8 +1749,13 @@
       if (base) mostraPagina(pagina);
       return;
     }
-    lancia(inFinestra ? "avvia" : "comando", cmd);
+    // Un programma che chiede di scrivere (un gioco, una calcolatrice...) nel terminale qui sotto si fermerebbe
+    // subito: si apre in una finestra sul PC, dove gli si risponde.
+    const chiede = CHIEDE_INPUT.test(edTesto.value);
+    if (chiede && !inFinestra) scriviUscita("info", `Questo programma ti chiede di scrivere: lo apro in una finestra su ${sessione?.luogo?.pc_nome || "PC"}.`);
+    lancia(inFinestra || chiede ? "avvia" : "comando", cmd);
   }
+  const CHIEDE_INPUT = /\binput\s*\(|sys\.stdin|\bnew\s+Scanner\s*\(|\bcin\s*>>|\bscanf\s*\(|\breadline\s*\(|\bRead-Host\b|\bset\s+\/p\b|\bConsole\.ReadLine\s*\(|\bgets\s*[\(\.]/;
   btnEsegui.addEventListener("click", () => eseguiEd(false));
   btnFinestra.addEventListener("click", () => eseguiEd(true));
 

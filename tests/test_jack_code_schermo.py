@@ -31,6 +31,14 @@ ok = True
 def chk(n, c, extra=""):
     global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
 
+
+def _errore(f):
+    try:
+        f()
+    except Exception:  # noqa: BLE001
+        return True
+    return False
+
 try:
     users.registra("gianluca.neroni", "g@prova.it", "segreta123", confermata=True)
     with TestClient(main.app) as c:
@@ -179,6 +187,116 @@ try:
     chk("PC: stato dello schermo", ps.esegui("schermo_stato", {}).get("ok") is True)
     chk("schermo: azione sconosciuta", ps.esegui("schermo_formatta", {}).get("ok") is False)
     chk("schermo: un .exe e' delicato", pc_schermo.delicato({"cosa": r"C:\x\y.exe"}) and not pc_schermo.delicato({"cosa": "notepad"}))
+
+    # ---------------------------------------------------------------- Jack usa il PC bene (17/12): WhatsApp, programmi
+    chk("un sito .com non e' un programma", not pc_schermo.delicato({"cosa": "https://web.whatsapp.com"})
+        and not pc_schermo.delicato({"cosa": "web.whatsapp.com"}) and pc_schermo.delicato({"cosa": r"C:\x\gioco.com"}))
+    base_chat = ai_router.SYSTEM_PROMPT + ai_router.NOVITA_E_LIMITI
+    in_code = ai_router._prompt_per_code(base_chat)
+    chk("in Jack Code niente «non hai accesso al computer»", "Non hai accesso al computer" in base_chat
+        and "Non hai accesso al computer" not in in_code and "JACK CODE" in in_code and "non esegui codice e non vedi" not in in_code)
+    con_pc = ai_router._prompt_pc_utente([{"id": "x", "nome": "PC1", "acceso": True}], "auto")
+    chk("PC: Jack sa che sono i PC e gli account dell'utente", "lecito" in con_pc and "RICONTROLLA" in con_pc
+        and "manda_a" in con_pc, con_pc[-600:])
+    chk("richieste sul PC riconosciute", ai_router._vuole_il_pc("apri Chrome e scrivi a Babbo ciao sono Jack")
+        and ai_router._vuole_il_pc("abbassa la luminosita' del PC1") and not ai_router._vuole_il_pc("ciao, come stai?"))
+    chk("manda_a negli strumenti che possono mandare", all("manda_a" in t["function"]["parameters"]["properties"]
+        for t in ai_router.TOOLS_SCHERMO if t["function"]["name"] in ("pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti")))
+    chk("esegui_comando accetta l'input del programma", "ingresso" in next(
+        t for t in ai_router.TOOLS_PC if t["function"]["name"] == "esegui_comando")["function"]["parameters"]["properties"])
+
+    finestra = {"titolo": "WhatsApp - Google Chrome"}
+    chiamate2 = []
+    async def chiedi_pc(utente, pc, azione, args, attesa=60):
+        chiamate2.append((azione, args))
+        if azione == "schermo_finestra":
+            return {"ok": True, **finestra}
+        return {"ok": True, "testo": f"fatto {azione}"}
+    vero_chiedi3 = collegamento_pc.chiedi
+    collegamento_pc.chiedi = chiedi_pc
+    eventi3 = []
+    ai_router._EVENTI.set(lambda t, d: eventi3.append((t, d)))
+    try:
+        luogo3 = {"pc": "pc-finto", "pc_nome": "PC2", "cartella": str(LAVORO)}
+        def stato3(modo):
+            return {"luogo_pc": luogo3, "username": "gianluca.neroni", "conv_id": "chat-wa", "modo": modo,
+                    "model": ai_router.MODELLO_GENERICO, "schermo_ok": {"pc-finto"}}
+
+        async def risposta(scelta):
+            while not collegamento_pc._CONSENSI:
+                await asyncio.sleep(0.01)
+            collegamento_pc.rispondi_consenso("gianluca.neroni", next(iter(collegamento_pc._CONSENSI)), scelta)
+
+        async def giro():
+            out = {}
+            s = stato3("auto")
+            out["elementi"] = await ai_router._esegui_schermo(s, "pc_elementi", {})
+            out["modello"] = s["model"]
+            out["sito"] = await ai_router._esegui_schermo(s, "pc_apri", {"cosa": "web.whatsapp.com"})
+            out["scritto"] = await ai_router._esegui_schermo(s, "pc_scrivi_testo", {"testo": "ciao sono Jack"})
+            asyncio.create_task(risposta("no"))
+            out["negato"] = await ai_router._esegui_schermo(s, "pc_premi_tasti", {"tasti": "Invio"})
+            out["dopo_no"] = [a for a, _ in chiamate2]
+            asyncio.create_task(risposta("si"))
+            out["mandato"] = await ai_router._esegui_schermo(s, "pc_scrivi_testo", {"testo": "ciao sono Jack", "invio": True,
+                                                                                   "manda_a": "Babbo su WhatsApp"})
+            asyncio.create_task(risposta("sempre"))
+            out["pulsante"] = await ai_router._esegui_schermo(s, "pc_clicca_elemento", {"numero": 7, "nome": "pulsante: Invia"})
+            asyncio.create_task(risposta("no"))
+            out["ancora"] = await ai_router._esegui_schermo(s, "pc_premi_tasti", {"tasti": "invio"})
+            finestra["titolo"] = "Senza nome - Blocco note"
+            out["blocco"] = await ai_router._esegui_schermo(s, "pc_premi_tasti", {"tasti": "invio"})
+            finestra["titolo"] = "WhatsApp - Google Chrome"
+            out["ignora"] = await ai_router._esegui_schermo(stato3("ignora"), "pc_premi_tasti", {"tasti": "invio"})
+            out["piano"] = await ai_router._esegui_schermo(stato3("piano"), "pc_premi_tasti", {"tasti": "invio"})
+            out["finestre"] = await ai_router._esegui_schermo(stato3("piano"), "pc_finestre", {"porta_davanti": "WhatsApp"})
+            return out
+
+        out = asyncio.run(giro())
+        consensi = [json.loads(d) for t, d in eventi3 if t == "consenso"]
+        azioni3 = [a for a, _ in chiamate2]
+        chk("appena usa il PC lavora il cervello grande", out["modello"] == ai_router.MODELLO_FORTE, out["modello"])
+        chk("web.whatsapp.com si apre senza chiedere (non e' un programma .com)", out["sito"].startswith("fatto schermo_apri")
+            and not consensi[:1] or consensi[0]["tipo"] == "messaggio", (out["sito"], consensi[:1]))
+        chk("scrivere nella casella non chiede niente", out["scritto"].startswith("fatto"), out["scritto"])
+        chk("Invio in WhatsApp: prima chiede, col testo e la finestra", consensi and consensi[0]["tipo"] == "messaggio"
+            and consensi[0]["comando"] == "ciao sono Jack" and "WhatsApp" in consensi[0]["app"], consensi[:1])
+        chk("detto no: il messaggio non parte", "NON vuole" in out["negato"] and "schermo_premi_tasti" not in out["dopo_no"], out["negato"])
+        chk("con manda_a: si vede a chi va", len(consensi) > 1 and consensi[1]["a"] == "Babbo su WhatsApp", consensi[1:2])
+        chk("dopo l'invio Jack deve ricontrollare", "MESSAGGIO MANDATO" in out["mandato"] and "controlla" in out["mandato"], out["mandato"])
+        clic = [a for n, a in chiamate2 if n == "schermo_clicca_elemento"]
+        chk("il pulsante Invia chiede, e il nome arriva pulito", len(consensi) > 2 and clic and clic[0]["nome"] == "Invia", (clic, len(consensi)))
+        chk("«Sempre» non vale per i messaggi: ogni messaggio il suo si'", len(consensi) > 3 and "NON vuole" in out["ancora"], out["ancora"])
+        chk("Invio nel Blocco note: niente conferma", out["blocco"].startswith("fatto") and len(consensi) == 4, (out["blocco"], len(consensi)))
+        avvisi = [json.loads(d) for t, d in eventi3 if t == "avvertenza"]
+        chk("Ignora: lo manda, ma in chat resta l'avviso", out["ignora"].startswith("fatto") and len(consensi) == 4
+            and avvisi and avvisi[-1]["tipo"] == "messaggio", (out["ignora"], avvisi))
+        chk("Pianificazione: niente messaggi", out["piano"].startswith("BLOCCATO"), out["piano"])
+        chk("finestre gia' aperte: si mettono davanti", out["finestre"] == "fatto schermo_finestre"
+            and dict(chiamate2)["schermo_finestre"].get("porta_davanti") == "WhatsApp", out["finestre"])
+        chk("mai mandato senza un si'", azioni3.count("schermo_premi_tasti") == 2 and azioni3.count("schermo_scrivi_testo") == 2, azioni3)
+    finally:
+        collegamento_pc.chiedi = vero_chiedi3
+        ai_router._EVENTI.set(None)
+
+    from app import elementi
+    elementi._ultimi[:] = [{"n": "Cerca", "t": "Edit", "x": 1, "y": 1, "p": 0}, {"n": "Babbo", "t": "ListItem", "x": 5, "y": 5, "p": 0},
+                           {"n": "Regali per Babbo", "t": "ListItem", "x": 9, "y": 9, "p": 0}]
+    vero_interroga = elementi._interroga
+    elementi._interroga = lambda: {"finestra": "WhatsApp", "elementi": list(elementi._ultimi)}
+    try:
+        chk("nome col tipo davanti: capito lo stesso", elementi.elemento(2, "voce di elenco: Babbo")["n"] == "Babbo")
+        chk("numero sbagliato ma nome unico: l'elemento giusto", elementi.elemento(266, "Babbo")["n"] == "Babbo")
+        chk("nome che non c'e': errore, niente clic a caso", _errore(lambda: elementi.elemento(1, "Mamma")))
+    finally:
+        elementi._interroga = vero_interroga
+
+    prova_input = LAVORO / "chiede.py"
+    prova_input.write_text("n = input('Numero: ')\nprint('doppio', int(n) * 2)\n", encoding="utf-8")
+    senza = ps.comando(LAVORO, f'"{sys.executable}" chiede.py', 30)
+    con = ps.comando(LAVORO, f'"{sys.executable}" chiede.py', 30, ingresso="21")
+    chk("un programma che chiede input si prova con «ingresso»", "EOFError" in senza and "doppio 42" in con, (senza[-200:], con))
+    prova_input.unlink()
 
     # ---------------------------------------------------------------- collegamento da solo: un'app alla volta
     occupato = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

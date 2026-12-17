@@ -16,6 +16,8 @@
   const PASSI = [
     { id: "crediti-extra-e-avvisi", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Crediti extra e avvisi", testo: "Qui compri i crediti extra quando finiscono, e vedi cosa ne consuma di più. Jack ti avvisa in chat quando stanno per finire o quando una chat è diventata lunga." },
+    { id: "code-usa-il-pc-bene", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Jack usa il PC per bene", testo: "Usa le finestre già aperte, il tuo profilo di Chrome e i pulsanti veri dei programmi: è molto più veloce e preciso. Prima di mandare un messaggio a qualcuno ti mostra a chi e cosa, parte solo se premi «Manda», e poi controlla che sia arrivato. I programmi li prova davvero prima di dirti che funzionano." },
     { id: "crediti-per-ogni-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "I crediti", testo: "Ogni messaggio usa 1 credito; Claude Opus 5.5, da Plus in su, ne usa qualcuno in più. Si ricaricano da soli in 6 ore e ogni lunedì: qui vedi quanti te ne restano." },
     { id: "code-modalita-permessi", dove: ".code-modo", solo: () => !!document.querySelector(".code-modo")?.offsetParent,

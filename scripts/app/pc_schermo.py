@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -32,6 +33,10 @@ LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
 MAX_TESTO = 5000
 WINDOWS = os.name == "nt"
 PROGRAMMI = (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg")
+# Un sito, anche senza https:// davanti: web.whatsapp.com non e' un programma «.com».
+SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
+                  r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
+_BROWSER = {"chrome": (r"Google\Chrome", "chrome.exe"), "edge": (r"Microsoft\Edge", "msedge.exe")}
 
 
 class ErroreSchermo(Exception):
@@ -104,6 +109,149 @@ def finestre_aperte() -> list[str]:
             visti.add(t)
             out.append(("» " if t == nome_attiva else "") + t)
     return out[:25]
+
+
+def finestra_davanti() -> str:
+    """Il titolo della finestra in primo piano (per capire se Invio manda un messaggio)."""
+    if not WINDOWS:
+        return ""
+    import ctypes
+    u = ctypes.windll.user32
+    h = u.GetForegroundWindow()
+    buf = ctypes.create_unicode_buffer(512)
+    u.GetWindowTextW(h, buf, 512)
+    return buf.value.strip()
+
+
+def _metti_davanti(hwnd: int) -> bool:
+    """Windows non lascia rubare il primo piano a un programma in sottofondo: ci si aggancia per un
+    attimo alla finestra che e' davanti adesso, come fa Alt+Tab."""
+    import ctypes
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)  # ripristina se ridotta a icona
+    davanti = u.GetForegroundWindow()
+    suo = u.GetWindowThreadProcessId(davanti, None)
+    mio = k.GetCurrentThreadId()
+    agganciato = bool(suo and suo != mio and u.AttachThreadInput(mio, suo, True))
+    try:
+        u.BringWindowToTop(hwnd)
+        u.SetForegroundWindow(hwnd)
+    finally:
+        if agganciato:
+            u.AttachThreadInput(mio, suo, False)
+    if u.GetForegroundWindow() != hwnd:  # ultimo tentativo: un Alt «finto» sblocca SetForegroundWindow
+        u.keybd_event(0x12, 0, 0, 0)
+        u.keybd_event(0x12, 0, 2, 0)
+        u.SetForegroundWindow(hwnd)
+    time.sleep(0.3)
+    return u.GetForegroundWindow() == hwnd
+
+
+def finestre(a: dict) -> str:
+    """Le finestre aperte e, se richiesto, quella da mettere davanti (per usare cio' che e' gia' aperto)."""
+    cerca = " ".join(str(a.get("porta_davanti") or "").split()).lower()
+    if not WINDOWS:
+        raise ErroreSchermo("Le finestre si leggono solo su Windows.")
+    try:
+        import pygetwindow
+        tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip()
+                 and w.title.strip() != "Program Manager" and w.visible]
+    except Exception as exc:  # noqa: BLE001
+        raise ErroreSchermo("Non riesco a leggere le finestre aperte: usa pc_guarda_schermo.") from exc
+    if cerca:
+        trovate = [w for w in tutte if cerca in w.title.lower()]
+        if not trovate:
+            elenco = "\n".join(f"- {w.title.strip()[:90]}" for w in tutte[:25])
+            return (f"Nessuna finestra aperta con «{cerca}» nel titolo (se e' una scheda di un browser, metti davanti "
+                    f"il browser e cerca la scheda con pc_elementi). Finestre aperte:\n{elenco}")
+        w = trovate[0]
+        mano.prima_di_agire()
+        riuscito = _metti_davanti(int(w._hWnd))
+        mano.mio()
+        if not riuscito:
+            return (f"Ho provato a mettere davanti «{w.title.strip()[:90]}» ma Windows non me l'ha lasciato fare: "
+                    "cliccala nella barra delle applicazioni (guarda lo schermo).")
+        altre = f" (ce ne sono altre {len(trovate) - 1} simili)" if len(trovate) > 1 else ""
+        return f"Ora e' davanti «{w.title.strip()[:90]}»{altre}. Leggi i pulsanti con pc_elementi."
+    davanti = finestra_davanti()
+    righe = [("» " if w.title.strip() == davanti else "- ") + w.title.strip()[:90] for w in tutte[:30]]
+    return "Finestre aperte (» = quella davanti):\n" + "\n".join(righe)
+
+
+# ------------------------------------------------------------------ profili di Chrome e Edge
+
+def _cartella_browser(browser: str) -> Path | None:
+    from pathlib import Path
+    base = os.environ.get("LOCALAPPDATA") or ""
+    cartella = Path(base) / _BROWSER[browser][0] / "User Data"
+    return cartella if base and cartella.is_dir() else None
+
+
+def profili(browser: str = "chrome") -> list[dict]:
+    """I profili (account) del browser, dal file «Local State»: nome, email e cartella."""
+    cartella = _cartella_browser(browser)
+    if not cartella:
+        return []
+    try:
+        dati = json.loads((cartella / "Local State").read_text(encoding="utf-8"))
+        cache = dati["profile"]["info_cache"]
+    except Exception:  # noqa: BLE001
+        return []
+    return [{"cartella": k, "nome": str(v.get("name") or "").strip(), "email": str(v.get("user_name") or "").strip()}
+            for k, v in sorted(cache.items())]
+
+
+def _email_corta(email: str) -> str:
+    """Nell'elenco basta riconoscerla: l'indirizzo intero non serve (chi lo scrive per intero viene capito lo stesso)."""
+    nome, chiocciola, dominio = email.partition("@")
+    return f"{nome[:3]}…@{dominio}" if chiocciola else ""
+
+
+def _descrivi_profili(browser: str, elenco: list[dict]) -> str:
+    righe = [f"- {p['nome'] or p['cartella']}" + (f" ({_email_corta(p['email'])})" if p["email"] else "") for p in elenco]
+    return f"Profili di {browser.title()}:\n" + "\n".join(righe)
+
+
+def _trova_profilo(browser: str, cercato: str) -> dict:
+    elenco = profili(browser)
+    if not elenco:
+        raise ErroreSchermo(f"Non trovo i profili di {browser.title()} su questo PC: aprilo senza profilo.")
+    c = cercato.strip().lower()
+    esatti = [p for p in elenco if c in (p["nome"].lower(), p["email"].lower(), p["cartella"].lower())]
+    simili = esatti or [p for p in elenco if c and (c in p["nome"].lower() or c in p["email"].lower())]
+    if len(simili) == 1:
+        return simili[0]
+    perche = "Ce n'e' piu' d'uno simile" if simili else f"Nessun profilo «{cercato}»"
+    raise ErroreSchermo(f"{perche}: chiedi all'utente quale. " + _descrivi_profili(browser, simili or elenco))
+
+
+def _eseguibile_browser(browser: str) -> str:
+    import shutil
+    sotto, exe = _BROWSER[browser]
+    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
+        if base and os.path.isfile(os.path.join(base, sotto, "Application", exe)):
+            return os.path.join(base, sotto, "Application", exe)
+    return shutil.which(exe) or ""
+
+
+def _apri_col_profilo(cosa: str, profilo: str) -> str:
+    browser = "edge" if "edge" in cosa.lower() and not SITO.search(cosa) else "chrome"
+    if profilo.strip() == "?":
+        elenco = profili(browser)
+        return _descrivi_profili(browser, elenco) if elenco else f"Non trovo profili di {browser.title()} su questo PC."
+    scelto = _trova_profilo(browser, profilo)
+    exe = _eseguibile_browser(browser)
+    if not exe:
+        raise ErroreSchermo(f"Non trovo {browser.title()} su questo PC.")
+    argomenti = [exe, f"--profile-directory={scelto['cartella']}"]
+    if SITO.search(cosa):
+        argomenti.append(cosa if re.match(r"(?i)^https?://", cosa) else "https://" + cosa)
+    mano.mio()
+    subprocess.Popen(argomenti, close_fds=True)  # noqa: S603 - il browser dell'utente, col suo profilo
+    time.sleep(1.5)
+    return (f"Aperto {browser.title()} col profilo «{scelto['nome'] or scelto['cartella']}»"
+            + (f" su {cosa}" if SITO.search(cosa) else "") + ". Controlla con pc_elementi.")
 
 
 def _jpeg(img, qualita: int) -> bytes:
@@ -305,7 +453,8 @@ def scrivi_testo(a: dict) -> str:
     if len(testo) > MAX_TESTO:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
     if testo:
-        if testo.isascii() and len(testo) <= 200:
+        # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio: i testi su piu' righe si incollano.
+        if testo.isascii() and len(testo) <= 200 and "\n" not in testo and "\r" not in testo:
             for i in range(0, len(testo), 8):
                 pg.write(testo[i:i + 8], interval=0.01)
                 mano.mio()
@@ -315,7 +464,7 @@ def scrivi_testo(a: dict) -> str:
                     mano.mio()
                     return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + 8]}». "
                             "Guarda lo schermo, controlla dove sei e scrivi il resto.")
-        else:  # lettere accentate e testi lunghi: si incolla, che e' anche piu' veloce
+        else:  # lettere accentate, piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
             _negli_appunti(testo)
             pg.hotkey("ctrl", "v")
             mano.mio()
@@ -371,9 +520,13 @@ def apri(a: dict) -> str:
         raise ErroreSchermo("Dimmi cosa aprire: un indirizzo, un file o il nome di un programma.")
     if not WINDOWS:
         raise ErroreSchermo("Aprire programmi da qui funziona solo su Windows.")
+    profilo = " ".join(str(a.get("profilo") or "").split())
+    if profilo and (SITO.search(cosa) or cosa.lower().removesuffix(".exe") in ("chrome", "google chrome", "edge",
+                                                                                 "msedge", "microsoft edge")):
+        return _apri_col_profilo(cosa, profilo)
     mano.mio()
     try:
-        if re.match(r"(?i)^(https?://|www\.)", cosa):
+        if SITO.search(cosa):
             os.startfile(cosa if cosa.lower().startswith("http") else "https://" + cosa)  # noqa: S606
         else:
             os.startfile(os.path.expandvars(cosa))  # noqa: S606 - es. notepad, calc, excel, un percorso
@@ -386,12 +539,14 @@ def apri(a: dict) -> str:
 def delicato(a: dict) -> bool:
     """Aprire un programma da un percorso (.exe, script...) chiede sempre il permesso."""
     cosa = str(a.get("cosa") or "").lower().strip().strip('"')
-    return cosa.endswith(PROGRAMMI) or ("\\" in cosa or "/" in cosa) and not cosa.startswith(("http://", "https://"))
+    if SITO.search(cosa):
+        return False
+    return cosa.endswith(PROGRAMMI) or "\\" in cosa or "/" in cosa
 
 
 _AZIONI_JACK = {
     "clicca": clicca, "clicca_elemento": clicca_elemento, "elementi": leggi_elementi, "scrivi_testo": scrivi_testo,
-    "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri,
+    "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri, "finestre": finestre,
 }
 
 
@@ -442,6 +597,8 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "ferma":
             cornice.ferma()
             return {"ok": True}
+        if nome == "finestra":  # solo il titolo: niente cornice, niente mouse
+            return {"ok": True, "titolo": finestra_davanti()}
         if nome == "nuova":
             cornice.nuova_richiesta()
             mano.nuova_richiesta()

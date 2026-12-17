@@ -2255,6 +2255,8 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .cs-azioni button:not(:disabled):active { transform: scale(0.96); }
 .cs-azioni button.premuto { opacity: 1; }
 .cs-esito { animation: code-entra 0.22s ease-out; }
+/* Il messaggio che Jack sta per mandare: si legge come in chat, poi si decide */
+.cs-messaggio { margin: 11px 0 8px; padding: 10px 13px; max-height: 180px; overflow: auto; border-radius: 14px 14px 14px 4px; background: var(--accento-tenue); font-size: 0.92em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-consenso.deciso { opacity: 0.85; }
 .code-avvertenza {
   width: 100%; max-width: 580px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #d97706 45%, var(--bordo)); border-radius: 14px;

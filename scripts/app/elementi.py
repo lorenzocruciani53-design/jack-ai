@@ -6,6 +6,7 @@ serve: niente resta salvato.
 from __future__ import annotations
 
 import os
+import re
 import time
 
 MASSIMO = 120
@@ -87,14 +88,29 @@ def leggi(filtro: str = "") -> tuple[str, str]:
             + "\n".join(righe)), f"Letti i pulsanti di «{dati['finestra'][:60]}»"
 
 
+def _nome_pulito(nome) -> str:
+    """Il nome come compare nell'elenco, anche se Jack ha copiato il numero o il tipo («3. pulsante: Invia»)."""
+    n = str(nome or "").replace("(senza nome)", "").replace("[password]", "").strip()
+    tipi = "|".join(sorted({re.escape(t) for t in TIPI.values()}, key=len, reverse=True))
+    return re.sub(rf"(?i)^\s*(?:\d+\.\s*)?(?:{tipi})\s*:\s*", "", n).strip()
+
+
 def elemento(numero, nome: str) -> dict:
     """L'elemento scelto, riletto adesso: se la finestra e' cambiata non si clicca alla cieca."""
+    nome = _nome_pulito(nome)[:80]
     try:
         scelto = _ultimi[int(numero) - 1] if int(numero) >= 1 else None
     except (IndexError, TypeError, ValueError):
         scelto = None
-    if not scelto or scelto["n"][:80] != str(nome or "").replace("(senza nome)", ""):
-        raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi.")
+    if not scelto or scelto["n"][:80].strip() != nome:
+        # Numero sbagliato (o le coordinate al posto del numero) ma nome chiaro: si usa l'unico con quel nome.
+        uguali = [e for e in _ultimi if nome and e["n"][:80].strip() == nome]
+        if not uguali and len(nome) >= 3:
+            uguali = [e for e in _ultimi if e["n"].lower().startswith(nome.lower())]
+        scelto = uguali[0] if len(uguali) == 1 else None
+    if not scelto:
+        raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
+                     "a sinistra e il nome dopo i due punti.")
     try:
         adesso = [e for e in _interroga()["elementi"] if e["n"] == scelto["n"] and e["t"] == scelto["t"]]
     except Errore:

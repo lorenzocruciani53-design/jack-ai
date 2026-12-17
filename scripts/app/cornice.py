@@ -133,6 +133,8 @@ def frase(nome: str, a: dict) -> str:
         return "Scorro in su" if str(a.get("direzione", "")).lower().startswith("su") else "Scorro in giù"
     if nome == "apri":
         return f"Apro {corto('cosa')}"
+    if nome == "finestre":
+        return f"Porto davanti {corto('porta_davanti')}" if a.get("porta_davanti") else "Guardo le finestre aperte"
     if nome == "clicca_elemento" and a.get("nome"):
         return f"Clicco {str(a['nome'])[:40]}"
     fisse = {"guarda": "Guardo lo schermo", "clicca": "Clicco", "elementi": "Leggo i pulsanti"}
