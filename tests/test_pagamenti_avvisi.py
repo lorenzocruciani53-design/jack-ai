@@ -127,6 +127,8 @@ SESSIONI = {
 }
 def finto_stripe(req: httpx.Request) -> httpx.Response:
     richieste.append(req)
+    if req.method == "POST" and req.url.path == "/v1/customers":  # un cliente Stripe per utente, creato la prima volta
+        return httpx.Response(200, json={"id": "cus_test_ugo", "object": "customer"})
     if req.method == "POST" and req.url.path == "/v1/checkout/sessions":
         return httpx.Response(200, json={"id": "cs_test_nuova", "url": "https://checkout.stripe.com/c/pay/cs_test_nuova"})
     nome = req.url.path.rsplit("/", 1)[-1]
@@ -143,20 +145,21 @@ chk("a Stripe: 10 € in euro, 4500 crediti, chi compra, ritorno con l'id della 
     inviati["line_items[0][price_data][unit_amount]"] == ["1000"] and inviati["line_items[0][price_data][currency]"] == ["eur"]
     and inviati["metadata[crediti]"] == ["4500"] and inviati["metadata[username]"] == ["ugo"]
     and inviati["success_url"] == ["https://jack.prova/chat?crediti=ok&sessione={CHECKOUT_SESSION_ID}"]
-    and inviati["customer_email"] == ["ugo@prova.it"] and richieste[-1].headers["authorization"] == "Bearer sk_test_finta", inviati)
+    and inviati["customer"] == ["cus_test_ugo"] and richieste[-1].headers["authorization"] == "Bearer sk_test_finta"
+    and parse_qs(richieste[-2].content.decode())["email"] == ["ugo@prova.it"], inviati)
 for sbagliato in (7, -1, True, "0", None):
     r = c.post("/api/pagamenti/crediti", json={"pacchetto": sbagliato})
     chk(f"pacchetto {sbagliato!r}: rifiutato", r.status_code == 400, r.text)
 
 prima = crediti.stato("ugo")["extra"]
 r = c.post("/api/pagamenti/conferma", json={"sessione": "cs_test_1"})
-chk("ritorno dal pagamento: 2000 crediti aggiunti", r.status_code == 200 and r.json() == {"pagato": True, "crediti": 2000, "extra": prima + 2000}, r.text)
+chk("ritorno dal pagamento: 2000 crediti aggiunti", r.status_code == 200 and r.json() == {"tipo": "crediti", "pagato": True, "crediti": 2000, "extra": prima + 2000}, r.text)
 r = c.post("/api/pagamenti/conferma", json={"sessione": "cs_test_1"})
 chk("ricaricando la pagina non si aggiungono due volte", r.json()["extra"] == prima + 2000, r.text)
 r = c.post("/api/pagamenti/conferma", json={"sessione": "cs_test_rita"})
 chk("il pagamento di un altro non si puo' riscuotere", r.status_code == 400 and crediti.stato("rita")["extra"] == 0, r.text)
 r = c.post("/api/pagamenti/conferma", json={"sessione": "cs_test_attesa"})
-chk("pagamento non ancora concluso: niente crediti", r.json() == {"pagato": False}, r.text)
+chk("pagamento non ancora concluso: niente crediti", r.json() == {"tipo": "crediti", "pagato": False}, r.text)
 r = c.post("/api/pagamenti/conferma", json={"sessione": "../../v1/charges"})
 chk("id strani: rifiutati", r.status_code == 400)
 

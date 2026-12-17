@@ -16,6 +16,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    // Solo quando i pagamenti sono accesi sul server: prima la pagina dice ancora «In arrivo».
+    { id: "abbonamenti-e-ricarica", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.attivi && !statoAccount.amministratore,
+      titolo: "Abbonamenti e ricarica automatica", testo: "Qui ti abboni a Plus, Pro o Max: si rinnova da solo ogni mese e lo disdici con un clic. I crediti extra li compri anche della cifra che vuoi, e con la ricarica automatica arrivano da soli quando stanno per finire, mai oltre il massimo che scegli tu." },
     { id: "crediti-extra-e-avvisi", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Crediti extra e avvisi", testo: "Qui compri i crediti extra quando finiscono, e vedi cosa ne consuma di più. Jack ti avvisa in chat quando stanno per finire o quando una chat è diventata lunga." },
     { id: "code-usa-il-pc-bene", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
@@ -152,8 +156,9 @@
 
   function mostra() {
     if (saltata) return;
-    // Prima vengono le richieste obbligatorie (password, email, PIN): si aspetta.
-    if ($(".overlay-conferma:not([hidden])")) return setTimeout(mostra, 1500);
+    // Prima vengono le richieste obbligatorie (password, email, PIN): si aspetta. E anche le Impostazioni aperte
+    // (es. al ritorno da un pagamento): il giro parte quando l'utente le chiude, non sopra.
+    if ($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])")) return setTimeout(mostra, 1500);
     segna(daVedere.map((p) => p.id));
     const giro = document.createElement("div");
     giro.id = "novita";

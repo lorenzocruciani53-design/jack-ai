@@ -1,140 +1,1016 @@
-"""Pagamenti dei crediti extra con Stripe (pagina di pagamento di Stripe: Jack non vede mai la carta).
+"""Pagamenti di Jack con Stripe: crediti extra, ricarica automatica e abbonamenti che si rinnovano da soli.
+Jack non vede mai la carta: la scrive l'utente sulle pagine di Stripe.
 
-Come funziona:
-1. Impostazioni › Piano › «Compra»: il server crea una pagina di pagamento Stripe (Checkout) col prezzo del
-   pacchetto deciso QUI (mai quello mandato dal browser) e chi lo compra nei metadati.
-2. L'utente paga sulla pagina di Stripe (carta, Apple Pay, Google Pay... quelli accesi nella dashboard).
-3. Stripe avvisa Jack (webhook /api/pagamenti/stripe, firmato): i crediti extra si aggiungono.
-   Anche al ritorno sulla chat Jack chiede a Stripe se il pagamento e' andato: cosi' funziona anche se il
-   webhook tarda. I crediti si aggiungono una volta sola per pagamento (crediti.accredita_pagamento).
+Ogni pezzo, come in Claude:
+1. CREDITI EXTRA (da Plus in su): «Compra» un pacchetto (5, 10, 25 €) o un'altra cifra (da 5 a 200 €, euro interi).
+   Si apre la pagina di pagamento di Stripe col prezzo deciso QUI (mai quello mandato dal browser); pagato, i crediti
+   si aggiungono una volta sola (crediti.accredita_pagamento), sia dall'avviso di Stripe sia dal ritorno in chat.
+2. RICARICA AUTOMATICA: l'utente sceglie la soglia («quando ne restano meno di 500»), quanto comprare («10 €») e il
+   tetto del mese («al massimo 50 €»). Quando i crediti extra servono davvero (le barre del piano sono vuote) e
+   scendono sotto la soglia, Jack ne compra altri con la carta salvata (pagamento «off_session»). Una ricarica alla
+   volta, mai oltre il tetto. Se la banca rifiuta o chiede una conferma, la ricarica si spegne e Jack lo dice in chat.
+   La carta si salva una volta sulla pagina di Stripe (Checkout «setup»), oppure e' quella dell'abbonamento.
+3. ABBONAMENTO Plus/Pro/Max al mese (Checkout «subscription»): si rinnova da solo (lo fa Stripe); «Disdici» con un
+   clic (resta fino alla fine del mese pagato, poi Gratis); cambio di piano: verso l'alto si paga subito solo la
+   differenza per i giorni che restano, verso il basso il piano pagato resta fino alla fine del mese. «Carta e
+   fatture» apre il portale clienti di Stripe. Il piano che vale lo calcola piani.piano_abbonamento.
+4. AVVISI DI STRIPE (webhook /api/pagamenti/stripe, firmato): per gli abbonamenti Jack rilegge da Stripe lo stato
+   vero (gli avvisi possono arrivare in disordine) e allinea i suoi dati. Al ritorno dalle pagine di Stripe chiede
+   lui com'e' andata, cosi' funziona anche se l'avviso tarda; e se un rinnovo non arriva, chiede lui (sincronizza).
+
+Dati salvati in preferenze.interni: «_stripe» {cliente, carta}, «_abbonamento», «_ricarica» (scelte e spesa del
+mese, vedi crediti.ricarica), «_pagamenti» (pagamenti gia' accreditati), «_da_dire» (avvisi per la chat).
 
 Da impostare sul server: STRIPE_SECRET_KEY (sk_test_... per provare, sk_live_... per i soldi veri) e
-STRIPE_WEBHOOK_SECRET (whsec_..., dalla dashboard Stripe › Webhook, evento checkout.session.completed).
-Senza STRIPE_SECRET_KEY i pacchetti restano «In arrivo».
+STRIPE_WEBHOOK_SECRET (whsec_...). Nella dashboard di Stripe: il webhook verso /api/pagamenti/stripe con gli
+eventi in EVENTI, e il portale clienti (Impostazioni › Billing › Customer portal) salvato almeno una volta.
+Senza STRIPE_SECRET_KEY i pagamenti restano «In arrivo».
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import os
 import time
+import uuid
+from datetime import datetime, timezone
 
 import httpx
 
-from . import config, crediti, piani, users
+from . import config, crediti, piani, preferenze, users
 
 API = "https://api.stripe.com/v1"
+# Forma delle risposte fissata: se Stripe esce con una versione nuova, Jack continua a leggere le stesse cose.
+VERSIONE = "2025-03-31.basil"
 TOLLERANZA_FIRMA = 300  # secondi: un avviso piu' vecchio e' un tentativo di riusarlo
+EVENTI = (
+    "checkout.session.completed", "checkout.session.async_payment_succeeded",
+    "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
+    "invoice.paid", "invoice.payment_failed",
+    "payment_intent.succeeded", "payment_intent.payment_failed",
+    "customer.updated",
+)
+STATI_VIVI = ("active", "trialing", "past_due")  # abbonamento in piedi (past_due: Stripe sta riprovando a incassare)
+MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+        "novembre", "dicembre")
+MARCHE = {"visa": "Visa", "mastercard": "Mastercard", "amex": "American Express", "maestro": "Maestro",
+          "discover": "Discover", "jcb": "JCB", "unionpay": "UnionPay", "diners": "Diners", "cartes_bancaires": "Carte Bancaire"}
+METODI = {"sepa_debit": "Addebito SEPA", "paypal": "PayPal", "link": "Link", "revolut_pay": "Revolut Pay",
+          "amazon_pay": "Amazon Pay", "klarna": "Klarna"}
+PERCHE = {
+    "authentication_required": "la banca chiede una conferma che si può dare solo con te presente.",
+    "insufficient_funds": "sulla carta non ci sono fondi sufficienti.",
+    "expired_card": "la carta è scaduta.",
+    "incorrect_cvc": "la carta è stata rifiutata.",
+    "card_declined": "la carta è stata rifiutata.",
+    "do_not_honor": "la carta è stata rifiutata.",
+    "generic_decline": "la carta è stata rifiutata.",
+    "senza_carta": "non c'è una carta salvata.",
+}
 _trasporto = None  # nei test: un httpx.MockTransport al posto di Stripe
+_PREZZI: dict[str, str] = {}  # lookup_key -> id del prezzo su Stripe (si cerca una volta sola)
+_COMPITI: set = set()  # lavori in sottofondo ancora vivi (se no Python li butterebbe a meta')
 
 
 class PagamentoError(Exception):
-    pass
+    """Qualcosa non e' andato: il messaggio e' per l'utente."""
+
+
+class ErroreStripe(PagamentoError):
+    """Risposta d'errore di Stripe (stato HTTP e codice, es. card_declined) o Stripe irraggiungibile (codice «rete»)."""
+
+    def __init__(self, messaggio: str, stato: int = 0, codice: str = ""):
+        super().__init__(messaggio)
+        self.stato, self.codice = stato, codice
 
 
 def attivi() -> bool:
     return bool(os.environ.get("STRIPE_SECRET_KEY", "").strip())
 
 
-async def _stripe(metodo: str, percorso: str, dati: dict | None = None) -> dict:
+def _chiave(cosa: str) -> str:
+    """Chiave anti-doppione (Idempotency-Key) nuova per ogni operazione. Stripe ricorda una chiave per 24 ore: se
+    contenesse solo il nome, un account eliminato e ricreato con lo stesso nome nello stesso giorno riceverebbe le
+    risposte di quello vecchio (per esempio un addebito già fatto, mai pagato dal nuovo)."""
+    return f"jack-{cosa}-{uuid.uuid4().hex}"
+
+
+async def _stripe(metodo: str, percorso: str, dati=None, chiave_unica: str | None = None) -> dict:
+    """Una richiesta a Stripe. chiave_unica (Idempotency-Key): se la rete cade, si riprova con la stessa chiave e
+    Stripe non fa mai la stessa cosa due volte (niente doppi addebiti). Le letture si riprovano sempre."""
     chiave = os.environ.get("STRIPE_SECRET_KEY", "").strip()
     if not chiave:
         raise PagamentoError("I pagamenti non sono ancora attivi.")
-    try:
-        async with httpx.AsyncClient(base_url=API, timeout=20, transport=_trasporto) as client:
-            r = await client.request(metodo, percorso, data=dati, headers={"Authorization": f"Bearer {chiave}"})
-    except httpx.HTTPError as exc:
-        raise PagamentoError("Stripe non risponde: riprova tra poco.") from exc
+    intestazioni = {"Authorization": f"Bearer {chiave}", "Stripe-Version": VERSIONE}
+    if chiave_unica:
+        intestazioni["Idempotency-Key"] = chiave_unica
+    tentativi = 3 if (chiave_unica or metodo == "GET") else 1
+    for n in range(tentativi):
+        try:
+            async with httpx.AsyncClient(base_url=API, timeout=20, transport=_trasporto) as client:
+                if metodo == "GET":
+                    r = await client.get(percorso, params=dati, headers=intestazioni)
+                else:
+                    r = await client.request(metodo, percorso, data=dati, headers=intestazioni)
+            break
+        except httpx.HTTPError as exc:
+            if n + 1 == tentativi:
+                print(f"[pagamenti] Stripe non risponde ({metodo} {percorso}): {exc!r}")
+                raise ErroreStripe("Stripe non risponde: riprova tra poco.", 0, "rete") from exc
+            await asyncio.sleep(0.5 * (n + 1))
     if r.status_code >= 400:
         try:
-            dettaglio = r.json().get("error", {}).get("message", "")
+            errore = r.json().get("error") or {}
         except ValueError:
-            dettaglio = r.text[:200]
-        print(f"[pagamenti] Stripe {r.status_code}: {dettaglio}")
-        raise PagamentoError("Il pagamento non è partito: riprova tra poco.")
+            errore = {"message": r.text[:200]}
+        codice = str(errore.get("decline_code") or errore.get("code") or "")
+        print(f"[pagamenti] Stripe {r.status_code} {metodo} {percorso}: {codice} {errore.get('message', '')}")
+        raise ErroreStripe("Il pagamento non è partito: riprova tra poco.", r.status_code, codice)
     return r.json()
+
+
+# ---------------------------------------------------------------- piccoli aiuti
+
+def _id(x) -> str:
+    """L'id di un oggetto di Stripe, che arrivi intero (espanso) o solo come id."""
+    return str(x.get("id") or "") if isinstance(x, dict) else str(x or "")
+
+
+def _euro(centesimi: int) -> str:
+    return f"{centesimi // 100} €" if centesimi % 100 == 0 else f"{centesimi / 100:.2f} €".replace(".", ",")
+
+
+def _numero(n: int) -> str:
+    return f"{int(n):,}".replace(",", ".")
+
+
+def _iso(secondi) -> str:
+    return datetime.fromtimestamp(int(secondi), timezone.utc).isoformat() if secondi else ""
+
+
+def _giorno(iso: str) -> str:
+    """«17 gennaio» (ora italiana)."""
+    d = piani._data(iso)
+    if not d:
+        return ""
+    d = d.astimezone(piani._fuso())
+    return f"{d.day} {MESI[d.month - 1]}"
 
 
 def _indirizzo(base: str) -> str:
     return (os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or base or config.SITE_URL).rstrip("/")
 
 
-async def crea_pagamento(username: str, indice: int, base: str = "") -> str:
-    """Crea la pagina di pagamento Stripe per un pacchetto di crediti extra. Ritorna l'indirizzo dove andare."""
-    if not attivi():
-        raise PagamentoError("I pagamenti non sono ancora attivi.")
-    if isinstance(indice, bool) or not isinstance(indice, int) or not 0 <= indice < len(crediti.PACCHETTI):
-        raise PagamentoError("Pacchetto non valido.")
-    if await asyncio.to_thread(piani.piano_di, username) == "gratis":
-        raise PagamentoError("I crediti extra sono da Plus in su.")
-    pacchetto = crediti.PACCHETTI[indice]
-    quanti = pacchetto["crediti"]
-    sito = _indirizzo(base)
-    dati = {
-        "mode": "payment",
-        "locale": "it",
-        "line_items[0][quantity]": "1",
-        "line_items[0][price_data][currency]": "eur",
-        "line_items[0][price_data][unit_amount]": str(pacchetto["centesimi"]),
-        "line_items[0][price_data][product_data][name]": f"Jack · {quanti:,} crediti extra".replace(",", "."),
-        "line_items[0][price_data][product_data][description]": "Non scadono. Si usano quando i crediti del piano sono finiti.",
-        "metadata[username]": username,
-        "metadata[crediti]": str(quanti),
-        "payment_intent_data[metadata][username]": username,
-        "payment_intent_data[metadata][crediti]": str(quanti),
-        "success_url": f"{sito}/chat?crediti=ok&sessione={{CHECKOUT_SESSION_ID}}",
-        "cancel_url": f"{sito}/chat?crediti=annullato",
-    }
+def _aggiorna(username: str, funzione) -> None:
+    preferenze.aggiorna_interni(username, funzione)
+
+
+def _avvia(coro) -> None:
+    """Un lavoro in sottofondo che non deve far aspettare nessuno (e i cui errori finiscono nel registro)."""
+    async def sicuro():
+        try:
+            await coro
+        except Exception as exc:  # noqa: BLE001 - in sottofondo: si annota e basta
+            print(f"[pagamenti] lavoro in sottofondo non riuscito: {exc!r}")
+
+    try:
+        compito = asyncio.get_running_loop().create_task(sicuro())
+    except RuntimeError:  # nessun ciclo in corso (non dovrebbe succedere): niente
+        coro.close()
+        return
+    _COMPITI.add(compito)
+    compito.add_done_callback(_COMPITI.discard)
+
+
+# ---------------------------------------------------------------- cliente e carta
+
+async def _cliente(username: str) -> str:
+    """Il cliente Stripe dell'utente (lo stesso per crediti, abbonamento e ricarica); creato la prima volta."""
+    gia = ((await asyncio.to_thread(preferenze.interni, username)).get("_stripe") or {}).get("cliente")
+    if gia:
+        return gia
     profilo = await asyncio.to_thread(users.ottieni_utente, username)
-    email = (profilo or {}).get("email") or ""
+    if not profilo:
+        raise PagamentoError("Account non trovato.")
+    email = str(profilo.get("email") or "")
+    dati = {"metadata[username]": username, "preferred_locales[0]": "it"}
     if "@" in email:
-        dati["customer_email"] = email  # Stripe le manda la ricevuta
-    sessione = await _stripe("POST", "/checkout/sessions", dati)
+        dati["email"] = email  # Stripe le manda ricevute e fatture
+    # Stessa chiave per lo stesso account (due richieste insieme: un cliente solo), diversa se l'account viene
+    # eliminato e ricreato con lo stesso nome (cambia la data di creazione).
+    impronta = hashlib.sha256(f"{profilo.get('created_at') or ''}|{email}".encode()).hexdigest()[:12]
+    nuovo = _id(await _stripe("POST", "/customers", dati, chiave_unica=f"jack-cliente-{username}-{impronta}"))
+    tenuto: list[str] = []
+
+    def metti(d: dict) -> None:
+        st = dict(d.get("_stripe") or {})
+        if not st.get("cliente"):  # due richieste insieme: resta il primo
+            st["cliente"] = nuovo
+        d["_stripe"] = st
+        tenuto.append(st["cliente"])
+
+    await asyncio.to_thread(_aggiorna, username, metti)
+    return tenuto[0]
+
+
+def _testo_carta(pm: dict) -> str:
+    """«Visa •••• 4242», «Addebito SEPA •••• 3000», «PayPal»."""
+    tipo = pm.get("type") or ""
+    if tipo == "card":
+        c = pm.get("card") or {}
+        marca = MARCHE.get(str(c.get("brand") or ""), str(c.get("brand") or "Carta").title())
+        return f"{marca} •••• {c.get('last4') or ''}".strip(" •")
+    dettagli = pm.get(tipo) or {}
+    nome = METODI.get(tipo, "Metodo di pagamento")
+    return f"{nome} •••• {dettagli['last4']}" if dettagli.get("last4") else nome
+
+
+async def _salva_carta(username: str, pm_id: str, imposta_cliente: str = "") -> str:
+    """Si ricorda la carta (id e nome da mostrare). imposta_cliente: la rende anche quella del cliente su Stripe,
+    usata per i rinnovi dell'abbonamento e per la ricarica automatica."""
+    if imposta_cliente:
+        await _stripe("POST", f"/customers/{imposta_cliente}", {"invoice_settings[default_payment_method]": pm_id})
+    testo = _testo_carta(await _stripe("GET", f"/payment_methods/{pm_id}"))
+
+    def metti(d: dict) -> None:
+        st = dict(d.get("_stripe") or {})
+        st["carta"] = {"id": pm_id, "testo": testo}
+        if imposta_cliente and not st.get("cliente"):
+            st["cliente"] = imposta_cliente
+        d["_stripe"] = st
+
+    await asyncio.to_thread(_aggiorna, username, metti)
+    return testo
+
+
+async def _pagina(username: str, dati: dict) -> str:
+    """Crea una pagina di Stripe (Checkout) per l'utente e ritorna l'indirizzo dove andare."""
+    sessione = await _stripe("POST", "/checkout/sessions", {
+        "locale": "it", "customer": await _cliente(username), "metadata[username]": username, **dati})
     if not sessione.get("url"):
         raise PagamentoError("Il pagamento non è partito: riprova tra poco.")
     return sessione["url"]
 
 
-def _pacchetto_valido(sessione: dict) -> int:
-    """Crediti del pagamento, solo se corrispondono davvero a un pacchetto e al suo prezzo (euro)."""
+async def _utente_di(oggetto: dict) -> str:
+    """Di chi e' un oggetto di Stripe (dai metadati, o da quelli del cliente). Vuoto se l'account non c'e' piu'."""
+    nome = str((oggetto.get("metadata") or {}).get("username") or "")
+    cliente = _id(oggetto.get("customer"))
+    if not nome and cliente:
+        nome = str(((await _stripe("GET", f"/customers/{cliente}")).get("metadata") or {}).get("username") or "")
+    if nome and await asyncio.to_thread(users.ottieni_utente, nome):
+        return nome
+    if nome:
+        print(f"[pagamenti] avviso di Stripe per «{nome}», che non ha piu' un account: ignorato")
+    return ""
+
+
+# ---------------------------------------------------------------- crediti extra
+
+async def crea_pagamento(username: str, scelta, base: str = "") -> str:
+    """La pagina di pagamento Stripe per dei crediti extra. scelta: {"euro": 15} (cifra libera, euro interi) o
+    {"pacchetto": 0}. Ritorna l'indirizzo dove andare."""
+    if not attivi():
+        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    scelta = scelta if isinstance(scelta, dict) else {}
+    euro = scelta.get("euro")
+    if euro is None:
+        i = scelta.get("pacchetto")
+        if isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(crediti.PACCHETTI):
+            raise PagamentoError("Pacchetto non valido.")
+        euro = crediti.PACCHETTI[i]["euro"]
+    if not crediti.euro_valido(euro):
+        raise PagamentoError(f"Scegli una cifra intera tra {crediti.EXTRA_EURO_MIN} e {crediti.EXTRA_EURO_MAX} €.")
+    if await asyncio.to_thread(piani.piano_di, username) == "gratis":
+        raise PagamentoError("I crediti extra sono da Plus in su.")
+    quanti = crediti.crediti_per_euro(euro)
+    sito = _indirizzo(base)
+    return await _pagina(username, {
+        "mode": "payment",
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": str(euro * 100),
+        "line_items[0][price_data][product_data][name]": f"Jack · {_numero(quanti)} crediti extra",
+        "line_items[0][price_data][product_data][description]": "Non scadono. Si usano quando i crediti del piano sono finiti.",
+        "metadata[crediti]": str(quanti),
+        "metadata[tipo]": "crediti",
+        "payment_intent_data[metadata][username]": username,
+        "payment_intent_data[metadata][crediti]": str(quanti),
+        "payment_intent_data[metadata][tipo]": "crediti",
+        "success_url": f"{sito}/chat?crediti=ok&sessione={{CHECKOUT_SESSION_ID}}",
+        "cancel_url": f"{sito}/chat?crediti=annullato",
+    })
+
+
+def _crediti_validi(sessione: dict) -> int:
+    """Crediti di un pagamento, solo se tornano col prezzo pagato (in euro)."""
     try:
         quanti = int((sessione.get("metadata") or {}).get("crediti") or 0)
     except (TypeError, ValueError):
         return 0
-    for p in crediti.PACCHETTI:
-        if (p["crediti"] == quanti and sessione.get("amount_total") == p["centesimi"]
-                and str(sessione.get("currency") or "").lower() == "eur"):
-            return quanti
-    return 0
+    if str(sessione.get("currency") or "").lower() != "eur" or not crediti.cifra_giusta(sessione.get("amount_total"), quanti):
+        return 0
+    return quanti
 
 
 def accredita(sessione: dict) -> tuple[str, int, bool, int] | None:
     """Da una sessione di Checkout pagata: (utente, crediti, aggiunti adesso?, totale extra). None se non e' pagata
-    o non torna (pacchetto o prezzo sbagliati)."""
+    o non torna (cifra o prezzo sbagliati)."""
     if sessione.get("payment_status") != "paid":
         return None
     username = str((sessione.get("metadata") or {}).get("username") or "")
-    quanti = _pacchetto_valido(sessione)
+    quanti = _crediti_validi(sessione)
     if not username or not quanti or not sessione.get("id"):
         print(f"[pagamenti] sessione {sessione.get('id')} pagata ma non riconosciuta: controllala in Stripe")
+        return None
+    if not users.ottieni_utente(username):
+        print(f"[pagamenti] sessione {sessione.get('id')} pagata da «{username}», che non ha piu' un account")
         return None
     aggiunti, totale = crediti.accredita_pagamento(username, quanti, str(sessione["id"]))
     return username, quanti, aggiunti, totale
 
 
+# ---------------------------------------------------------------- abbonamento
+
+def _piano_del_prezzo(prezzo) -> str | None:
+    """Il piano di un prezzo di Stripe, solo se e' un prezzo di Jack: euro, al mese, col piano nei metadati."""
+    if not isinstance(prezzo, dict) or str(prezzo.get("currency") or "").lower() != "eur":
+        return None
+    if (prezzo.get("recurring") or {}).get("interval") != "month":
+        return None
+    piano = (prezzo.get("metadata") or {}).get("piano")
+    if piano in piani.ORDINE[1:]:
+        return piano
+    chiave = str(prezzo.get("lookup_key") or "")
+    return next((p for p in piani.ORDINE[1:] if chiave.startswith(f"jack_{p}_mese_")), None)
+
+
+async def _prezzo(piano: str) -> str:
+    """L'id del prezzo mensile del piano su Stripe. Si crea da solo la prima volta (niente da preparare a mano
+    nella dashboard); cambiando piani.PREZZI se ne crea uno nuovo e chi e' gia' abbonato tiene il suo."""
+    centesimi = piani.PREZZI[piano]
+    chiave = f"jack_{piano}_mese_{centesimi}"
+    if chiave in _PREZZI:
+        return _PREZZI[chiave]
+    trovati = await _stripe("GET", "/prices", [("lookup_keys[]", chiave), ("active", "true"), ("limit", "1")])
+    prezzo = next(iter(trovati.get("data") or []), None)
+    if not prezzo:
+        prezzo = await _stripe("POST", "/prices", {
+            "currency": "eur", "unit_amount": str(centesimi), "recurring[interval]": "month",
+            "product_data[name]": f"Jack {piani.NOMI[piano]}", "lookup_key": chiave, "transfer_lookup_key": "true",
+            "metadata[piano]": piano, "tax_behavior": "inclusive",
+        }, chiave_unica=f"jack-prezzo-{chiave}")  # uguale per tutti: due server insieme creano un prezzo solo
+    if _piano_del_prezzo(prezzo) != piano or prezzo.get("unit_amount") != centesimi:
+        print(f"[pagamenti] il prezzo {prezzo.get('id')} ({chiave}) non torna: controllalo in Stripe")
+        raise PagamentoError("Il pagamento non è partito: riprova tra poco.")
+    _PREZZI[chiave] = prezzo["id"]
+    return prezzo["id"]
+
+
+def _riassunto(sub: dict) -> dict:
+    """Quello che serve a Jack di un abbonamento di Stripe."""
+    voci = (sub.get("items") or {}).get("data") or []
+    voce = voci[0] if voci else {}
+    prezzo = voce.get("price") or {}
+    # Dalla versione «basil» inizio e fine del mese pagato stanno sulla voce, non sull'abbonamento.
+    inizio = sub.get("current_period_start") or voce.get("current_period_start")
+    fine = sub.get("current_period_end") or voce.get("current_period_end")
+    return {
+        "id": str(sub.get("id") or ""), "piano": _piano_del_prezzo(prezzo), "stato": str(sub.get("status") or ""),
+        "inizio": _iso(inizio), "fine": _iso(fine), "disdetto": bool(sub.get("cancel_at_period_end") or sub.get("cancel_at")),
+        "fine_disdetta": _iso(sub.get("cancel_at")), "prezzo": prezzo.get("unit_amount"), "voce": str(voce.get("id") or ""),
+        "creato": int(sub.get("created") or 0), "username": str((sub.get("metadata") or {}).get("username") or ""),
+    }
+
+
+def _piano_fino_valido(pf) -> dict | None:
+    if not isinstance(pf, dict) or pf.get("piano") not in piani.ORDINE[1:]:
+        return None
+    fino = piani._data(pf.get("fino"))
+    return pf if fino and fino > datetime.now(timezone.utc) else None
+
+
+def _applica_abbonamento(username: str, r: dict) -> tuple[dict, list[str]]:
+    """Salva l'abbonamento letto da Stripe. Ritorna (abbonamento salvato, abbonamenti doppi da chiudere)."""
+    salvato: dict = {}
+    doppi: list[str] = []
+
+    def metti(d: dict) -> None:
+        ab = dict(d.get("_abbonamento") or {})
+        if ab.get("id") and ab["id"] != r["id"]:
+            vivo_salvato, vivo_nuovo = ab.get("stato") in STATI_VIVI, r["stato"] in STATI_VIVI
+            if vivo_salvato and vivo_nuovo:
+                # Due abbonamenti insieme (es. pagato da due schede): resta il piu' recente, l'altro si chiude.
+                if r["creato"] < int(ab.get("creato") or 0):
+                    doppi.append(r["id"])
+                    salvato.update(ab)
+                    return
+                doppi.append(ab["id"])
+                ab = {}
+            elif vivo_salvato:
+                salvato.update(ab)  # notizia di un abbonamento vecchio, gia' chiuso: non tocca quello buono
+                return
+            else:
+                ab = {}  # quello salvato e' finito: vale il nuovo
+        if r["stato"] == "past_due":
+            ab["insoluto_dal"] = ab.get("insoluto_dal") or datetime.now(timezone.utc).isoformat()
+        else:
+            ab.pop("insoluto_dal", None)
+        pf = _piano_fino_valido(ab.get("piano_fino"))
+        if not pf or piani.ORDINE.index(r["piano"]) >= piani.ORDINE.index(pf["piano"]):
+            ab.pop("piano_fino", None)  # scaduto, o gia' superato da un piano uguale o piu' alto
+        ab.update({k: r[k] for k in ("id", "piano", "stato", "inizio", "fine", "disdetto", "fine_disdetta", "prezzo", "voce", "creato")},
+                  controllato=time.time())
+        d["_abbonamento"] = ab
+        salvato.update(ab)
+
+    _aggiorna(username, metti)
+    return salvato, doppi
+
+
+async def _registra(username: str, sub: dict) -> dict | None:
+    """Allinea Jack a un abbonamento di Stripe (appena letto da Stripe)."""
+    r = _riassunto(sub)
+    if not r["id"] or not r["piano"]:
+        print(f"[pagamenti] abbonamento {r['id']} con un prezzo che non e' di Jack: controllalo in Stripe")
+        return None
+    if r["username"] and r["username"] != username:
+        print(f"[pagamenti] abbonamento {r['id']} di «{r['username']}», non di «{username}»: ignorato")
+        return None
+    salvato, doppi = await asyncio.to_thread(_applica_abbonamento, username, r)
+    for vecchio in doppi:
+        try:
+            # prorate: i giorni non usati tornano come credito sul cliente, scalato dal prossimo rinnovo
+            await _stripe("DELETE", f"/subscriptions/{vecchio}", {"prorate": "true"})
+            print(f"[pagamenti] «{username}» aveva due abbonamenti: chiuso {vecchio}")
+        except PagamentoError:
+            print(f"[pagamenti] «{username}» ha due abbonamenti e {vecchio} non si chiude: chiudilo in Stripe")
+    return salvato
+
+
+async def _abbonamento_dal_checkout(sessione: dict, username: str) -> dict:
+    """Dopo la pagina di Stripe dell'abbonamento (ritorno in chat o avviso di Stripe)."""
+    id_sub = _id(sessione.get("subscription"))
+    if sessione.get("status") != "complete" or not id_sub:
+        return {"attivo": False}
+    sub = await _stripe("GET", f"/subscriptions/{id_sub}")
+    salvato = await _registra(username, sub) or {}
+    # La carta dell'abbonamento diventa quella del cliente: serve anche alla ricarica automatica.
+    pm = _id(sub.get("default_payment_method"))
+    cliente = _id(sessione.get("customer")) or _id(sub.get("customer"))
+    gia = ((await asyncio.to_thread(preferenze.interni, username)).get("_stripe") or {}).get("carta") or {}
+    if pm and cliente and gia.get("id") != pm:
+        with contextlib.suppress(PagamentoError):
+            await _salva_carta(username, pm, imposta_cliente=cliente)
+    piano = piani.piano_abbonamento(salvato)
+    return {"attivo": bool(piano), "piano": piano}
+
+
+async def _rileggi_abbonamento(username: str) -> dict:
+    """L'abbonamento salvato, riletto da Stripe (prima di un cambio: i dati di Jack potrebbero essere vecchi)."""
+    ab = (await asyncio.to_thread(preferenze.interni, username)).get("_abbonamento") or {}
+    if not ab.get("id"):
+        return {}
+    try:
+        sub = await _stripe("GET", f"/subscriptions/{ab['id']}")
+    except ErroreStripe as exc:
+        if exc.stato != 404:
+            raise
+        return {}  # su Stripe non c'e' piu': si puo' ripartire da capo
+    return await _registra(username, sub) or ab
+
+
+async def scegli_piano(username: str, piano: str, base: str = "") -> dict:
+    """Abbonarsi a un piano, o passare a un altro se l'abbonamento c'e' gia'.
+    Ritorna {"url": pagina di Stripe da aprire} oppure {"fatto": True, "testo": cosa e' cambiato}."""
+    if not attivi():
+        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    if piano not in piani.ORDINE[1:]:
+        raise PagamentoError("Piano non valido.")
+    if await asyncio.to_thread(piani.amministratore, username):
+        raise PagamentoError("Hai già tutto compreso, senza pagare.")
+    ab = await _rileggi_abbonamento(username)
+    if ab.get("id") and ab.get("stato") in STATI_VIVI:
+        return await _cambia_piano(username, ab, piano)
+    sito = _indirizzo(base)
+    url = await _pagina(username, {
+        "mode": "subscription",
+        "line_items[0][price]": await _prezzo(piano),
+        "line_items[0][quantity]": "1",
+        "metadata[tipo]": "abbonamento",
+        "metadata[piano]": piano,
+        "subscription_data[metadata][username]": username,
+        "success_url": f"{sito}/chat?abbonamento=ok&sessione={{CHECKOUT_SESSION_ID}}",
+        "cancel_url": f"{sito}/chat?abbonamento=annullato",
+    })
+    return {"url": url}
+
+
+async def _metti_prezzo(ab: dict, piano: str, sale: bool) -> dict:
+    """Cambia il prezzo dell'abbonamento su Stripe. Sale: paga subito la differenza per i giorni che restano (se la
+    banca vuole una conferma, il cambio resta in attesa finche' l'utente non paga). Scende: nessun conguaglio, il
+    prezzo nuovo vale dal prossimo rinnovo."""
+    dati = {"items[0][id]": ab["voce"], "items[0][price]": await _prezzo(piano)}
+    if sale:
+        dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete",
+                     "expand[]": "latest_invoice"})
+    else:
+        dati["proration_behavior"] = "none"
+    try:
+        return await _stripe("POST", f"/subscriptions/{ab['id']}", dati)
+    except ErroreStripe as exc:
+        raise PagamentoError("Il cambio di piano non è riuscito: riprova tra poco.") from exc
+
+
+async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
+    if ab.get("stato") == "past_due":
+        raise PagamentoError("L'ultimo rinnovo non è stato pagato: prima aggiorna la carta in «Carta e fatture».")
+    attuale = ab["piano"]  # quello che Stripe fara' pagare al prossimo rinnovo
+    pf = _piano_fino_valido(ab.get("piano_fino"))
+    su = piani.ORDINE.index
+    pagato = pf["piano"] if pf and su(pf["piano"]) > su(attuale) else attuale  # quello gia' pagato per questo mese
+    if nuovo == pagato and attuale == pagato:
+        if ab.get("disdetto"):
+            ab = await _riattiva(username, ab)
+            return {"fatto": True, "testo": f"Abbonamento riattivato: si rinnova da solo il {_giorno(ab.get('fine') or '')}."}
+        raise PagamentoError(f"Hai già {piani.NOMI[nuovo]}.")
+    if ab.get("disdetto"):
+        ab = await _riattiva(username, ab)  # scegliere un altro piano vuol dire restare
+    data = _giorno(ab.get("fine") or "")
+    if nuovo == pagato:
+        # Era stato chiesto di scendere: si annulla, resta il piano gia' pagato.
+        await _registra(username, await _metti_prezzo(ab, pagato, sale=False))
+        return {"fatto": True, "testo": f"Fatto: resti su {piani.NOMI[pagato]}, anche dopo il {data}."}
+    if su(nuovo) < su(pagato):
+        if nuovo == attuale:
+            raise PagamentoError(f"Dal {data} passi già a {piani.NOMI[nuovo]}.")
+        await _registra(username, await _metti_prezzo(ab, nuovo, sale=False))
+
+        def tieni(d: dict) -> None:
+            salvato = dict(d.get("_abbonamento") or {})
+            if salvato.get("id") == ab["id"]:
+                salvato["piano_fino"] = {"piano": pagato, "fino": ab.get("fine")}
+                d["_abbonamento"] = salvato
+
+        await asyncio.to_thread(_aggiorna, username, tieni)
+        return {"fatto": True, "testo": f"Fatto: fino al {data} resti su {piani.NOMI[pagato]}, poi passi a "
+                f"{piani.NOMI[nuovo]} ({_euro(piani.PREZZI[nuovo])} al mese)."}
+    # Sale. Se prima era stato chiesto di scendere, si torna al piano pagato (senza conguaglio): cosi' la
+    # differenza si calcola da quello che ha gia' pagato, non da quello piu' basso.
+    if attuale != pagato:
+        ab = await _registra(username, await _metti_prezzo(ab, pagato, sale=False)) or ab
+    sub = await _metti_prezzo(ab, nuovo, sale=True)
+    if sub.get("pending_update"):
+        fattura = sub.get("latest_invoice") if isinstance(sub.get("latest_invoice"), dict) else {}
+        if fattura.get("hosted_invoice_url"):
+            return {"url": fattura["hosted_invoice_url"],
+                    "testo": f"Per passare a {piani.NOMI[nuovo]} la banca chiede una conferma: completala sulla pagina di Stripe."}
+        raise PagamentoError("La banca non ha accettato il pagamento: controlla la carta in «Carta e fatture».")
+    await _registra(username, sub)
+    return {"fatto": True, "testo": f"Fatto: ora hai {piani.NOMI[nuovo]}. Hai pagato solo la differenza per i giorni "
+            f"che restano; dal {data} paghi {_euro(piani.PREZZI[nuovo])} al mese."}
+
+
+async def _riattiva(username: str, ab: dict) -> dict:
+    try:
+        sub = await _stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at_period_end": "false"})
+        if sub.get("cancel_at"):  # disdetta messa con una data precisa (es. dal portale): si toglie anche quella
+            sub = await _stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at": ""})
+    except ErroreStripe as exc:
+        raise PagamentoError("Non sono riuscito a riattivare l'abbonamento: riprova tra poco.") from exc
+    return await _registra(username, sub) or ab
+
+
+async def disdici(username: str, riattiva: bool = False) -> dict:
+    """«Disdici»: l'abbonamento resta fino alla fine del mese pagato, poi Gratis. riattiva: lo si tiene."""
+    if not attivi():
+        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    ab = await _rileggi_abbonamento(username)
+    if not ab.get("id") or ab.get("stato") not in STATI_VIVI:
+        raise PagamentoError("Non hai un abbonamento attivo.")
+    if riattiva:
+        if not ab.get("disdetto"):
+            raise PagamentoError("L'abbonamento è già attivo.")
+        ab = await _riattiva(username, ab)
+        return {"fatto": True, "testo": f"Abbonamento riattivato: si rinnova da solo il {_giorno(ab.get('fine') or '')}."}
+    if ab.get("disdetto"):
+        raise PagamentoError("L'abbonamento è già disdetto.")
+    try:
+        sub = await _stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at_period_end": "true"})
+    except ErroreStripe as exc:
+        raise PagamentoError("Non sono riuscito a disdire: riprova tra poco.") from exc
+    ab = await _registra(username, sub) or ab
+    fine = _giorno(ab.get("fine_disdetta") or ab.get("fine") or "")
+    piano = piani.NOMI[piani.piano_abbonamento(ab) or ab["piano"]]
+    return {"fatto": True, "testo": f"Abbonamento disdetto: resti su {piano} fino al {fine}, poi torni a Gratis. "
+            "Non ti verrà addebitato più niente."}
+
+
+async def portale(username: str, base: str = "") -> str:
+    """«Carta e fatture»: il portale clienti di Stripe (cambiare carta, scaricare le fatture)."""
+    if not attivi():
+        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    cliente = ((await asyncio.to_thread(preferenze.interni, username)).get("_stripe") or {}).get("cliente")
+    if not cliente:
+        raise PagamentoError("Non hai ancora pagato niente con Jack.")
+    try:
+        sessione = await _stripe("POST", "/billing_portal/sessions", {
+            "customer": cliente, "return_url": f"{_indirizzo(base)}/chat?pagamenti=portale", "locale": "it"})
+    except ErroreStripe as exc:
+        if exc.stato == 400:
+            print("[pagamenti] il portale clienti non e' pronto: salvalo in Stripe › Impostazioni › Billing › Customer portal")
+        raise PagamentoError("La pagina per carta e fatture non è ancora pronta: riprova più tardi.") from exc
+    return sessione["url"]
+
+
+async def sincronizza(username: str) -> dict:
+    """Chiede a Stripe com'e' l'abbonamento e qual e' la carta (ritorno dal portale, o un rinnovo che tarda)."""
+    if not attivi():
+        return stato(username)
+    d = await asyncio.to_thread(preferenze.interni, username)
+    ab, st = d.get("_abbonamento") or {}, d.get("_stripe") or {}
+    if ab.get("id"):
+        try:
+            await _registra(username, await _stripe("GET", f"/subscriptions/{ab['id']}"))
+        except ErroreStripe as exc:
+            def segna(dati: dict) -> None:  # per non richiedere a ogni messaggio
+                salvato = dict(dati.get("_abbonamento") or {})
+                if salvato.get("id") != ab["id"]:
+                    return
+                if exc.stato == 404:
+                    salvato["stato"] = "canceled"  # su Stripe non c'e' piu'
+                salvato["controllato"] = time.time()
+                dati["_abbonamento"] = salvato
+
+            await asyncio.to_thread(_aggiorna, username, segna)
+    if st.get("cliente"):
+        with contextlib.suppress(PagamentoError):
+            cliente = await _stripe("GET", f"/customers/{st['cliente']}")
+            pm = _id((cliente.get("invoice_settings") or {}).get("default_payment_method"))
+            if pm and pm != (st.get("carta") or {}).get("id"):
+                await _salva_carta(username, pm)
+    return await asyncio.to_thread(stato, username)
+
+
+# ---------------------------------------------------------------- ricarica automatica
+
+async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
+    """Salva le scelte della ricarica automatica: {attiva, euro, soglia, tetto}. Se va accesa e non c'e' ancora una
+    carta, ritorna {"url"} della pagina di Stripe dove salvarla (si accende al ritorno); se no {"ricarica": stato}."""
+    if not attivi():
+        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    corpo = corpo if isinstance(corpo, dict) else {}
+
+    def intero(nome: str, minimo: int, massimo: int, errore: str) -> int:
+        v = corpo.get(nome)
+        if isinstance(v, bool) or not isinstance(v, int) or not minimo <= v <= massimo:
+            raise PagamentoError(errore)
+        return v
+
+    attiva = corpo.get("attiva")
+    if not isinstance(attiva, bool):
+        raise PagamentoError("Scelta non valida.")
+    euro = intero("euro", crediti.EXTRA_EURO_MIN, crediti.EXTRA_EURO_MAX,
+                  f"«Compra ogni volta» va da {crediti.EXTRA_EURO_MIN} a {crediti.EXTRA_EURO_MAX} €, in euro interi.")
+    soglia = intero("soglia", crediti.SOGLIA_MIN, crediti.SOGLIA_MAX,
+                    f"«Quando ne restano meno di» va da {_numero(crediti.SOGLIA_MIN)} a {_numero(crediti.SOGLIA_MAX)} crediti.")
+    tetto = intero("tetto", euro, crediti.TETTO_MAX,
+                   f"«Al massimo al mese» va da {euro} € (almeno una ricarica intera) a {_numero(crediti.TETTO_MAX)} €.")
+    if attiva and await asyncio.to_thread(piani.piano_di, username) == "gratis":
+        raise PagamentoError("La ricarica automatica è da Plus in su.")
+    d = await asyncio.to_thread(preferenze.interni, username)
+    serve_carta = attiva and not ((d.get("_stripe") or {}).get("carta") or {}).get("id")
+
+    def metti(dati: dict) -> None:
+        r = crediti.ricarica(dati)
+        r.update(euro=euro, soglia=soglia, tetto=tetto, attiva=attiva and not serve_carta, in_attesa_carta=serve_carta,
+                 avviso_tetto=False)
+        if r["attiva"]:
+            r["errore"] = ""  # riaccesa: l'errore di prima non conta piu'
+        dati[crediti._RICARICA] = r
+
+    await asyncio.to_thread(_aggiorna, username, metti)
+    if serve_carta:
+        sito = _indirizzo(base)
+        return {"url": await _pagina(username, {
+            "mode": "setup", "currency": "eur", "metadata[tipo]": "carta",
+            "success_url": f"{sito}/chat?carta=ok&sessione={{CHECKOUT_SESSION_ID}}",
+            "cancel_url": f"{sito}/chat?carta=annullato",
+        })}
+    return {"ricarica": (await asyncio.to_thread(stato, username))["ricarica"]}
+
+
+async def _carta_dal_checkout(sessione: dict, username: str) -> dict:
+    """Dopo la pagina di Stripe che salva la carta: diventa quella del cliente e la ricarica in attesa si accende."""
+    si = sessione.get("setup_intent")
+    if si and not isinstance(si, dict):
+        si = await _stripe("GET", f"/setup_intents/{si}")  # nell'avviso di Stripe arriva solo l'id
+    if sessione.get("status") != "complete" or not si or si.get("status") != "succeeded" or not si.get("payment_method"):
+        return {"salvata": False}
+    pm = _id(si.get("payment_method"))
+    st = (await asyncio.to_thread(preferenze.interni, username)).get("_stripe") or {}
+    testo = (st.get("carta") or {}).get("testo") if (st.get("carta") or {}).get("id") == pm else ""
+    if not testo:  # ritorno in chat e avviso di Stripe arrivano entrambi: la seconda volta non serve rifarlo
+        testo = await _salva_carta(username, pm, imposta_cliente=_id(sessione.get("customer")) or st.get("cliente", ""))
+    accesa: list[bool] = []
+
+    def accendi(d: dict) -> None:
+        r = crediti.ricarica(d)
+        if r.get("in_attesa_carta"):
+            r.update(attiva=True, in_attesa_carta=False, errore="")
+            d[crediti._RICARICA] = r
+        accesa.append(bool(r.get("attiva")))
+
+    await asyncio.to_thread(_aggiorna, username, accendi)
+    return {"salvata": True, "carta": testo, "ricarica": accesa[0]}
+
+
+def _perche(codice: str) -> str:
+    return PERCHE.get(codice, "il pagamento non è andato.")
+
+
+def _ricarica_riuscita(username: str, pi: dict) -> None:
+    """Pagamento della ricarica riuscito: crediti extra aggiunti (una volta sola) e spesa del mese aggiornata."""
+    try:
+        quanti = int((pi.get("metadata") or {}).get("crediti") or 0)
+    except (TypeError, ValueError):
+        quanti = 0
+    importo = pi.get("amount")
+    if str(pi.get("currency") or "").lower() != "eur" or not crediti.cifra_giusta(importo, quanti) or not pi.get("id"):
+        print(f"[pagamenti] ricarica {pi.get('id')} pagata ma non riconosciuta: controllala in Stripe")
+        return
+    piano = piani.piano_di(username)
+
+    def metti(d: dict) -> None:
+        aggiunti, totale = crediti.accredita_in(d, piano, quanti, str(pi["id"]))
+        if not aggiunti:
+            return  # gia' contata (ritorno e avviso di Stripe): niente da cambiare
+        r = crediti.ricarica(d)
+        r.update(in_corso=0, pi="", ultima_ts=crediti._ora(), speso=int(r.get("speso") or 0) + int(importo),
+                 ultima={"quando": datetime.now(timezone.utc).isoformat(), "euro": importo // 100, "crediti": quanti})
+        crediti.da_dire(d, f"Ricarica automatica: {_numero(quanti)} crediti extra aggiunti ({_euro(importo)}). "
+                           f"Ora ne hai {_numero(totale)}.")
+        d[crediti._RICARICA] = r
+
+    _aggiorna(username, metti)
+
+
+def _ricarica_fallita(username: str, perche: str, solo_se_pi: str = "") -> None:
+    """Ricarica non riuscita: si spegne (niente tentativi a ripetizione sulla carta) e Jack lo dice in chat.
+    solo_se_pi: dall'avviso di Stripe, vale solo per il pagamento che Jack sta ancora aspettando."""
+    def metti(d: dict) -> None:
+        r = crediti.ricarica(d)
+        if solo_se_pi and r.get("pi") != solo_se_pi:
+            return
+        r.update(attiva=False, in_corso=0, pi="", errore=perche[0].upper() + perche[1:],
+                 errore_quando=datetime.now(timezone.utc).isoformat())
+        crediti.da_dire(d, f"La ricarica automatica non è riuscita: {perche} L'ho spenta: la riattivi quando vuoi in "
+                           "Impostazioni › Piano.")
+        d[crediti._RICARICA] = r
+
+    _aggiorna(username, metti)
+
+
+async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
+    """Compra i crediti extra della ricarica automatica, se servono e le regole dell'utente lo permettono.
+    bloccato: il messaggio e' fermo perche' i crediti sono finiti (allora basta che ne manchi anche uno solo).
+    Ritorna (adesso ci sono crediti extra?, frase da aggiungere al messaggio «crediti finiti»)."""
+    if not attivi():
+        return False, ""
+    piano = await asyncio.to_thread(piani.piano_di, username)
+    if piano == "gratis":
+        return False, ""
+    pronto: dict = {}
+
+    def riserva(d: dict) -> None:
+        r = crediti.ricarica(d)
+        if not r.get("attiva"):
+            return
+        s = crediti._stato(d, piano)
+        if s["extra"] >= (1 if bloccato else int(r["soglia"])):
+            pronto["gia"] = True  # un'altra ricarica e' appena arrivata
+            return
+        ora = crediti._ora()
+        if not crediti.ricarica_possibile(r, ora):
+            if int(r.get("speso") or 0) + int(r["euro"]) * 100 > int(r["tetto"]) * 100:
+                pronto["motivo"] = f" La ricarica automatica è arrivata al tetto di {r['tetto']} € di questo mese."
+                if not r.get("avviso_tetto"):
+                    r["avviso_tetto"] = True
+                    prossimo = crediti._adesso().month % 12  # dicembre -> gennaio
+                    crediti.da_dire(d, f"La ricarica automatica è arrivata al tetto di {r['tetto']} € che hai scelto "
+                                       f"per questo mese: riparte il 1° {MESI[prossimo]}. Puoi alzarlo in Impostazioni › Piano.")
+                    d[crediti._RICARICA] = r
+            elif ora - float(r.get("in_corso") or 0) < 600:
+                pronto["motivo"] = " Sto già comprando i crediti extra: riprova tra qualche secondo."
+            return
+        st = d.get("_stripe") or {}
+        if not st.get("cliente"):
+            r.update(attiva=False, errore="Manca una carta salvata.")
+            d[crediti._RICARICA] = r
+            return
+        r["in_corso"] = ora  # una alla volta: le altre richieste aspettano questa
+        d[crediti._RICARICA] = r
+        pronto.update(euro=int(r["euro"]), cliente=st["cliente"], carta=(st.get("carta") or {}).get("id") or "",
+                      chiave=_chiave("ricarica"))
+
+    await asyncio.to_thread(_aggiorna, username, riserva)
+    if pronto.get("gia"):
+        return True, ""
+    if "euro" not in pronto:
+        return False, pronto.get("motivo", "")
+    euro = pronto["euro"]
+    quanti = crediti.crediti_per_euro(euro)
+    try:
+        # La carta di adesso del cliente (se l'ha cambiata nel portale vale la nuova), se no quella salvata da Jack.
+        cliente = await _stripe("GET", f"/customers/{pronto['cliente']}")
+        pm = _id((cliente.get("invoice_settings") or {}).get("default_payment_method")) or pronto["carta"]
+        if not pm:
+            raise ErroreStripe("", 0, "senza_carta")
+        pi = await _stripe("POST", "/payment_intents", {
+            "amount": str(euro * 100), "currency": "eur", "customer": pronto["cliente"], "payment_method": pm,
+            "off_session": "true", "confirm": "true",
+            "automatic_payment_methods[enabled]": "true", "automatic_payment_methods[allow_redirects]": "never",
+            "description": f"Jack · ricarica automatica: {_numero(quanti)} crediti extra",
+            "metadata[username]": username, "metadata[crediti]": str(quanti), "metadata[tipo]": "ricarica",
+        }, chiave_unica=pronto["chiave"])
+    except ErroreStripe as exc:
+        if exc.codice == "rete":
+            # Esito sconosciuto: resta «in corso» (niente secondo addebito); lo chiarisce l'avviso di Stripe.
+            return False, " Sto comprando i crediti extra: riprova tra poco."
+        await asyncio.to_thread(_ricarica_fallita, username, _perche(exc.codice))
+        return False, " La ricarica automatica non è riuscita: trovi il motivo in Impostazioni › Piano."
+    if pi.get("status") == "succeeded":
+        await asyncio.to_thread(_ricarica_riuscita, username, pi)
+        return True, ""
+    if pi.get("status") == "processing":  # alcuni metodi (es. addebito SEPA) confermano dopo: arriva l'avviso di Stripe
+        def aspetta(d: dict) -> None:
+            r = crediti.ricarica(d)
+            r["pi"] = pi.get("id") or ""
+            d[crediti._RICARICA] = r
+
+        await asyncio.to_thread(_aggiorna, username, aspetta)
+        return False, " Sto comprando i crediti extra: arrivano appena la banca conferma."
+    # La banca vuole l'utente presente (o il pagamento non e' andato): si annulla e la ricarica si spegne.
+    with contextlib.suppress(PagamentoError):
+        await _stripe("POST", f"/payment_intents/{pi.get('id')}/cancel")
+    await asyncio.to_thread(_ricarica_fallita, username, _perche("authentication_required"))
+    return False, " La ricarica automatica non è riuscita: trovi il motivo in Impostazioni › Piano."
+
+
+def programma_ricarica(username: str) -> None:
+    """Da crediti.addebita_dollari: i crediti extra stanno finendo. In sottofondo: la risposta non aspetta."""
+    _avvia(ricarica(username))
+
+
+async def dopo_il_messaggio(username: str, dopo: dict) -> None:
+    """Dopo una risposta in chat (in sottofondo): la ricarica, se serve, e il controllo del rinnovo, se tarda."""
+    try:
+        if dopo.get("ricarica"):
+            await ricarica(username)
+        if dopo.get("abbonamento"):
+            await sincronizza(username)
+    except Exception as exc:  # noqa: BLE001 - in sottofondo: si annota e basta
+        print(f"[pagamenti] dopo il messaggio di «{username}»: {exc!r}")
+
+
+crediti.ricarica_automatica = programma_ricarica
+
+
+# ---------------------------------------------------------------- ritorno dalle pagine di Stripe e avvisi
+
 async def conferma(username: str, id_sessione: str) -> dict:
-    """Al ritorno dalla pagina di pagamento: Jack chiede a Stripe com'e' andata (non si fida dell'indirizzo)."""
-    if not id_sessione.startswith("cs_") or len(id_sessione) > 300:
+    """Al ritorno da una pagina di Stripe: Jack chiede a Stripe com'e' andata (non si fida dell'indirizzo)."""
+    if not id_sessione.startswith("cs_") or len(id_sessione) > 300 or not id_sessione.replace("_", "").isalnum():
         raise PagamentoError("Pagamento non trovato.")
-    sessione = await _stripe("GET", f"/checkout/sessions/{id_sessione}")
+    sessione = await _stripe("GET", f"/checkout/sessions/{id_sessione}", [("expand[]", "setup_intent")])
     if str((sessione.get("metadata") or {}).get("username") or "") != username:
         raise PagamentoError("Pagamento non trovato.")
+    if sessione.get("mode") == "subscription":
+        return {"tipo": "abbonamento", **await _abbonamento_dal_checkout(sessione, username)}
+    if sessione.get("mode") == "setup":
+        return {"tipo": "carta", **await _carta_dal_checkout(sessione, username)}
     esito = await asyncio.to_thread(accredita, sessione)
     if not esito:
-        return {"pagato": False}
+        return {"tipo": "crediti", "pagato": False}
     _, quanti, _, totale = esito
-    return {"pagato": True, "crediti": quanti, "extra": totale}
+    return {"tipo": "crediti", "pagato": True, "crediti": quanti, "extra": totale}
+
+
+async def gestisci_evento(evento: dict) -> None:
+    """Un avviso di Stripe (gia' controllato con la firma). PagamentoError se Stripe va richiamato: si risponde con
+    un errore e Stripe lo rimanda piu' tardi."""
+    tipo = str(evento.get("type") or "")
+    ogg = (evento.get("data") or {}).get("object") or {}
+    if tipo in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        if ogg.get("mode") not in ("subscription", "setup"):
+            await asyncio.to_thread(accredita, ogg)
+            return
+        nome = await _utente_di(ogg)
+        if nome and ogg.get("mode") == "subscription":
+            await _abbonamento_dal_checkout(ogg, nome)
+        elif nome:
+            await _carta_dal_checkout(ogg, nome)
+    elif tipo.startswith("customer.subscription."):
+        nome = await _utente_di(ogg)
+        if nome:  # si rilegge da Stripe: gli avvisi possono arrivare in disordine
+            await _registra(nome, await _stripe("GET", f"/subscriptions/{_id(ogg)}"))
+    elif tipo in ("invoice.paid", "invoice.payment_failed"):
+        dettagli = (ogg.get("parent") or {}).get("subscription_details") or {}
+        id_sub = _id(ogg.get("subscription")) or _id(dettagli.get("subscription"))
+        if not id_sub:
+            return
+        sub = await _stripe("GET", f"/subscriptions/{id_sub}")
+        nome = await _utente_di(sub)
+        if not nome:
+            return
+        salvato = await _registra(nome, sub) or {}
+        if tipo == "invoice.payment_failed" and ogg.get("billing_reason") == "subscription_cycle" and ogg.get("id"):
+            def avvisa(d: dict) -> None:
+                ab = dict(d.get("_abbonamento") or {})
+                if ab.get("fattura_avvisata") == ogg["id"]:
+                    return  # Stripe riprova piu' volte: si dice una volta sola
+                ab["fattura_avvisata"] = ogg["id"]
+                d["_abbonamento"] = ab
+                crediti.da_dire(d, f"Il rinnovo di {piani.NOMI.get(salvato.get('piano'), 'Jack')} non è stato pagato: "
+                                   "la banca l'ha rifiutato. Stripe riprova nei prossimi giorni; intanto aggiorna la carta "
+                                   "in Impostazioni › Piano › Carta e fatture, se no il piano si ferma.")
+
+            await asyncio.to_thread(_aggiorna, nome, avvisa)
+    elif tipo in ("payment_intent.succeeded", "payment_intent.payment_failed"):
+        if (ogg.get("metadata") or {}).get("tipo") != "ricarica":
+            return  # i pagamenti dalle pagine di Stripe arrivano con checkout.session.completed
+        nome = await _utente_di(ogg)
+        if nome and tipo == "payment_intent.succeeded":
+            await asyncio.to_thread(_ricarica_riuscita, nome, ogg)
+        elif nome:
+            errore = ogg.get("last_payment_error") or {}
+            await asyncio.to_thread(_ricarica_fallita, nome, _perche(str(errore.get("decline_code") or errore.get("code") or "")),
+                                    _id(ogg))
+    elif tipo == "customer.updated":
+        nome = await _utente_di(ogg)
+        pm = _id((ogg.get("invoice_settings") or {}).get("default_payment_method"))
+        if nome and pm:
+            gia = ((await asyncio.to_thread(preferenze.interni, nome)).get("_stripe") or {}).get("carta") or {}
+            if gia.get("id") != pm:  # carta cambiata nel portale
+                await _salva_carta(nome, pm)
+
+
+async def chiudi_tutto(username: str) -> None:
+    """Account eliminato: si chiude il cliente su Stripe, che ferma subito l'abbonamento e toglie le carte salvate.
+    PagamentoError se non si riesce: meglio non eliminare l'account che lasciare un abbonamento che addebita."""
+    d = await asyncio.to_thread(preferenze.interni, username)
+    cliente = (d.get("_stripe") or {}).get("cliente")
+    if not cliente:
+        return
+    if not attivi():
+        if piani.piano_abbonamento(d.get("_abbonamento")):
+            raise PagamentoError("Non riesco a fermare l'abbonamento in questo momento: scrivi all'assistenza. "
+                                 "L'account non è stato eliminato.")
+        return
+    try:
+        await _stripe("DELETE", f"/customers/{cliente}")
+    except ErroreStripe as exc:
+        if exc.stato != 404:  # 404: gia' chiuso
+            raise PagamentoError("Non riesco a fermare l'abbonamento in questo momento: riprova tra poco. "
+                                 "L'account non è stato eliminato.") from exc
+
+
+def stato(username: str, letti: dict | None = None) -> dict:
+    """Per Impostazioni › Piano: abbonamento, carta salvata, ricarica automatica, prezzi e limiti."""
+    d = letti if letti is not None else (preferenze.interni(username) if username else {})
+    ab = d.get("_abbonamento") or {}
+    piano = piani.piano_abbonamento(ab)
+    abbonamento = None
+    if piano:
+        pf = _piano_fino_valido(ab.get("piano_fino"))
+        insoluto = ab.get("stato") == "past_due"
+        dal = piani._data(ab.get("insoluto_dal"))
+        abbonamento = {
+            "piano": ab["piano"],  # quello che si paga al prossimo rinnovo
+            "piano_ora": piano,    # quello che vale adesso (puo' essere piu' alto fino alla fine del mese)
+            "prezzo": ab.get("prezzo") or piani.PREZZI[ab["piano"]],
+            "rinnovo": _giorno(ab.get("fine") or ""),
+            "periodo": [ab.get("inizio") or "", ab.get("fine") or ""],  # per stimare la differenza di un cambio verso l'alto
+            "disdetto": bool(ab.get("disdetto")),
+            "termina": _giorno(ab.get("fine_disdetta") or ab.get("fine") or "") if ab.get("disdetto") else "",
+            "cambio_il": _giorno(pf["fino"]) if pf and pf["piano"] != ab["piano"] else "",
+            "insoluto": insoluto,
+            "insoluto_fino": _giorno((dal + piani.GRAZIA_INSOLUTO).isoformat()) if insoluto and dal else "",
+        }
+    r = crediti.ricarica(d)
+    st = d.get("_stripe") or {}
+    return {
+        "attivi": attivi(),
+        "prezzi": piani.PREZZI,
+        "abbonamento": abbonamento,
+        "carta": (st.get("carta") or {}).get("testo") or "",
+        "cliente": bool(st.get("cliente")),
+        "ricarica": {**{k: r.get(k) for k in ("attiva", "euro", "soglia", "tetto", "speso", "errore", "in_attesa_carta")},
+                     "ultima": r.get("ultima") or None},
+        "limiti": {"soglia_min": crediti.SOGLIA_MIN, "soglia_max": crediti.SOGLIA_MAX, "tetto_max": crediti.TETTO_MAX},
+    }
 
 
 def firma_valida(corpo: bytes, intestazione: str, segreto: str, adesso: float | None = None) -> bool:

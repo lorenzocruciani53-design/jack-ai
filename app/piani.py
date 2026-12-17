@@ -1,10 +1,10 @@
 """Piani di Jack (Gratis, Plus, Pro, Max) e funzioni che ciascuno sblocca.
 
-Finche' i pagamenti non ci sono, il piano di ognuno e' quello salvato nel suo profilo (colonna
-`piano` della tabella users, vuota = Gratis) oppure quello assegnato a mano con la variabile
-d'ambiente PIANI_ASSEGNATI, ad esempio «lorenzo:max,amico:plus» (utile per il proprietario e
-per chi prova in anteprima). Quando arriveranno i pagamenti, il webhook aggiornera' la colonna.
-Il Jack personale sul PC del proprietario (JACK_PERSONALE=1, lo mette app_jack.py) ha tutto acceso.
+Il piano di ognuno, nell'ordine: quello assegnato a mano con la variabile d'ambiente PIANI_ASSEGNATI,
+ad esempio «lorenzo:max,amico:plus» (utile per il proprietario e per chi prova in anteprima); quello
+salvato a mano nel profilo (colonna `piano` della tabella users, vuota = Gratis); quello dell'ABBONAMENTO
+pagato con Stripe (lo salva pagamenti.py in preferenze.interni «_abbonamento»: vedi piano_abbonamento);
+la prova gratuita. Il Jack personale sul PC del proprietario (JACK_PERSONALE=1) ha tutto acceso.
 
 Sviluppatori e amministratori: gli sviluppatori di Jack (SVILUPPATORI, per nome utente) e chi e'
 nella variabile AMMINISTRATORI (nomi utente o email, separati da virgola) hanno tutto, come il piano
@@ -25,6 +25,14 @@ PIANO_PROVA = "plus"
 
 ORDINE = ("gratis", "plus", "pro", "max")
 NOMI = {"gratis": "Gratis", "plus": "Plus", "pro": "Pro", "max": "Max"}
+# Prezzi al mese in centesimi, IVA inclusa: li mostra la pagina Piano e li fa pagare Stripe (pagamenti.py).
+# Cambiarli vale per chi si abbona dopo: chi e' gia' abbonato continua a pagare il prezzo che ha scelto.
+PREZZI = {"gratis": 0, "plus": 2000, "pro": 10000, "max": 20000}
+
+# Abbonamento pagato (stati di Stripe). Due margini di sicurezza:
+GRAZIA_RINNOVO = timedelta(days=3)   # l'avviso del rinnovo e' in ritardo: chi ha pagato non perde il piano
+GRAZIA_INSOLUTO = timedelta(days=7)  # il rinnovo non e' stato pagato: una settimana per sistemare la carta
+STATI_ATTIVI = ("active", "trialing")
 
 # Funzione -> piano piu' basso che la comprende.
 FUNZIONI = {
@@ -69,6 +77,53 @@ def amministratore(username: str, profilo: dict | None = None) -> bool:
     return str((profilo or {}).get("email") or "").lower() in admin
 
 
+def _data(testo) -> datetime | None:
+    try:
+        d = datetime.fromisoformat(str(testo))
+    except (TypeError, ValueError):
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def piano_abbonamento(ab: dict | None, adesso: datetime | None = None) -> str | None:
+    """Il piano che l'abbonamento fa valere adesso, o None. `ab` e' quello salvato da pagamenti.py:
+    {piano, stato, fine (fine del mese pagato), insoluto_dal, piano_fino {piano, fino}}.
+    piano_fino: chi passa a un piano piu' basso tiene quello gia' pagato fino alla fine del mese."""
+    if not isinstance(ab, dict) or ab.get("piano") not in ORDINE[1:]:
+        return None
+    adesso = adesso or datetime.now(timezone.utc)
+    stato = ab.get("stato")
+    if stato in STATI_ATTIVI:
+        fine = _data(ab.get("fine"))
+        vale = fine is not None and adesso < fine + GRAZIA_RINNOVO
+    elif stato == "past_due":
+        dal = _data(ab.get("insoluto_dal"))
+        vale = dal is not None and adesso < dal + GRAZIA_INSOLUTO
+    else:  # canceled, unpaid, incomplete, incomplete_expired, paused
+        vale = False
+    if not vale:
+        return None
+    piano = ab["piano"]
+    pf = ab.get("piano_fino") if isinstance(ab.get("piano_fino"), dict) else {}
+    fino = _data(pf.get("fino"))
+    if pf.get("piano") in ORDINE[1:] and fino and adesso < fino and ORDINE.index(pf["piano"]) > ORDINE.index(piano):
+        piano = pf["piano"]
+    return piano
+
+
+def abbonamento_da_controllare(ab: dict | None, adesso: float) -> bool:
+    """Il mese pagato e' finito (o il rinnovo non e' andato) e Stripe non ha ancora detto com'e' andata: si
+    chiede a Stripe, al massimo una volta l'ora (pagamenti.sincronizza). Cosi' un avviso perso non toglie il piano."""
+    if not isinstance(ab, dict) or not ab.get("id"):
+        return False
+    if adesso - float(ab.get("controllato") or 0) < 3600:
+        return False
+    if ab.get("stato") == "past_due":
+        return True
+    fine = _data(ab.get("fine"))
+    return ab.get("stato") in STATI_ATTIVI and fine is not None and adesso >= fine.timestamp() - 600
+
+
 def prova(username: str) -> dict | None:
     """La prova gratuita salvata ({'piano', 'fino'}), anche se gia' finita. None se mai iniziata."""
     try:
@@ -95,11 +150,12 @@ def _nuova_prova() -> dict:
             "iniziata": adesso.isoformat()}
 
 
-def _prova_automatica(username: str) -> dict | None:
+def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
     """La prova salvata; se l'account non l'ha mai avuta, la fa partire adesso (una volta sola).
-    None se il database non risponde: meglio Gratis per un momento che una prova regalata due volte."""
+    None se il database non risponde: meglio Gratis per un momento che una prova regalata due volte.
+    `letti`: i dati interni gia' letti (si evita di rileggerli)."""
     try:
-        salvata = preferenze.interni(username).get("_prova")
+        salvata = (letti if letti is not None else preferenze.interni(username)).get("_prova")
     except Exception:  # noqa: BLE001
         return None
     if salvata:
@@ -145,9 +201,16 @@ def piano_di(username: str) -> str:
         return "max"
     piano = str(profilo.get("piano") or "gratis").lower()
     piano = piano if piano in ORDINE else "gratis"
-    # Solo per un account vero (profilo trovato): niente prove per nomi che non esistono.
+    # Solo per un account vero (profilo trovato): niente abbonamenti ne' prove per nomi che non esistono.
     if piano == "gratis" and profilo:
-        p = _prova_automatica(username)
+        try:
+            letti = preferenze.interni(username)
+        except Exception:  # noqa: BLE001 - database irraggiungibile: ci pensa la prova (prudente)
+            letti = None
+        pagato = piano_abbonamento((letti or {}).get("_abbonamento"))
+        if pagato:
+            return pagato
+        p = _prova_automatica(username, letti)
         if _in_corso(p) and p.get("piano") in ORDINE:
             return p["piano"]
     return piano

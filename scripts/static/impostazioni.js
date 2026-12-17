@@ -515,7 +515,9 @@
   function rigaPiano(a) {
     const nome = PIANI.find((p) => p.id === a.piano)?.nome || "Gratis";
     const prova = provaAttiva(a);
+    const ab = a.pagamenti?.abbonamento;
     const descr = a.amministratore ? "Amministratore: tutto compreso, senza pagare."
+      : ab ? (ab.insoluto ? "Pagamento non riuscito: aggiorna la carta." : ab.disdetto ? `Disdetto: attivo fino al ${ab.termina}.` : `Si rinnova da solo il ${ab.rinnovo}.`)
       : prova ? `Prova gratuita: ${giorniRimasti(prova)}.`
         : a.piano === "gratis" ? (a.prova ? "Scopri cosa comprendono gli altri piani." : `Prova Plus gratis per ${a.giorni_prova || 7} giorni.`)
           : "Il tuo abbonamento.";
@@ -1576,43 +1578,260 @@
       h("p", {}, "Per farli durare di più: una chat nuova per ogni argomento (le chat lunghe costano di più a ogni risposta), "
         + "e le domande semplici in poche parole. Claude Opus lavora sulle domande impegnative: lì vale la spesa."));
   }
-  // Pacchetti di crediti extra: per non aspettare la ricarica. Si pagano sulla pagina di Stripe (Jack non vede la carta).
-  async function compraCrediti(i) {
-    const r = await chiama("/api/pagamenti/crediti", { json: { pacchetto: i } });
+  // ---------------------------------------------------------------- pagamenti (pagine di Stripe: Jack non vede mai la carta)
+  const euro = (centesimi) => `${numero(Math.round((centesimi || 0) / 100))} €`;
+  const nomePiano = (id) => PIANI.find((p) => p.id === id)?.nome || "Gratis";
+  const ORDINE_PIANI = PIANI.map((p) => p.id);
+  // Su una pagina di Stripe: il pulsante resta fermo mentre si apre.
+  async function vaiA(url) {
+    window.location.href = url;
+    await new Promise(() => {});
+  }
+  // Dopo un pagamento o un cambio: dati nuovi e menu allineato (Jack Code compare o sparisce).
+  async function annunciaAccount() {
+    await caricaAccount();
+    window.dispatchEvent(new CustomEvent("jack-account", { detail: statoAccount }));
+  }
+  async function aggiornaPiano() {
+    await annunciaAccount();
+    if (!radice.hidden) mostra("abbonamento", false, true);
+  }
+
+  // Crediti extra: un pacchetto o la cifra che vuoi. Il prezzo lo decide il server.
+  async function compraCrediti(scelta) {
+    const r = await chiama("/api/pagamenti/crediti", { json: scelta });
     if (!r.ok) return avviso(r.errore);
-    window.location.href = r.dati.url;
-    await new Promise(() => {}); // il pulsante resta fermo mentre si apre la pagina di pagamento
+    await vaiA(r.dati.url);
+  }
+  // La stessa regola del server: piu' euro, piu' crediti per ogni euro.
+  const creditiPer = (c, e) => { const f = (c.fasce || []).find(([da]) => e >= da); return f ? e * f[1] : 0; };
+  function cifraLibera(c) {
+    const campo = h("input", { type: "number", class: "imp-input", min: c.euro_min, max: c.euro_max, step: 1, inputmode: "numeric", value: 15, "aria-label": "Euro da spendere" });
+    const anteprima = h("span", { class: "piani-cifra-crediti", "aria-live": "polite" });
+    const valida = () => { const e = Number(campo.value); return campo.value.trim() && Number.isInteger(e) && e >= c.euro_min && e <= c.euro_max ? e : 0; };
+    const compra = ui.bottone("Compra", () => valida() && compraCrediti({ euro: valida() }));
+    const aggiorna = () => {
+      const e = valida();
+      anteprima.textContent = e ? `${numero(creditiPer(c, e))} crediti` : `Da ${c.euro_min} a ${c.euro_max} €, interi`;
+      anteprima.classList.toggle("errore", !e);
+      compra.disabled = !e;
+    };
+    campo.addEventListener("input", aggiorna);
+    campo.addEventListener("keydown", (e) => { if (e.key === "Enter") compra.click(); });
+    aggiorna();
+    return h("div", { class: "piani-cifra" },
+      h("label", { class: "piani-cifra-campo" }, h("span", {}, "Un'altra cifra"), h("span", { class: "piani-cifra-euro" }, campo, "€")),
+      anteprima, compra);
   }
   function pacchettiExtra(c) {
     if (!c) return null;
     const azione = (i) => (!c.pagamenti_attivi ? h("small", { class: "piani-presto" }, "In arrivo")
       : !c.extra_utili ? h("small", { class: "piani-presto" }, "Da Plus in su")
-      : ui.bottone("Compra", () => compraCrediti(i)));
+      : ui.bottone("Compra", () => compraCrediti({ pacchetto: i })));
     return h("div", { class: "piani-extra" },
       h("p", {}, "Per quando finisci i crediti e non vuoi aspettare la ricarica. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."
         + (c.pagamenti_attivi ? " Paghi sulla pagina sicura di Stripe: Jack non vede mai la tua carta." : "")),
       h("div", { class: "piani-pacchetti" }, c.pacchetti.map((x, i) => h("div", { class: "piani-pacchetto" },
-        h("b", {}, `${numero(x.crediti)} crediti`), h("span", {}, x.prezzo), azione(i)))));
+        h("b", {}, `${numero(x.crediti)} crediti`), h("span", {}, x.prezzo), azione(i)))),
+      c.pagamenti_attivi && c.extra_utili && cifraLibera(c));
   }
-  // Ritorno dalla pagina di pagamento: Jack chiede a Stripe com'e' andata e lo dice.
+
+  // Un numero intero con l'unita' accanto e una riga d'aiuto sotto. cambia(n): salva subito (false per annullare).
+  function campoNumero({ etichetta, valore, unita, min, max, aiuto, cambia }) {
+    const input = h("input", { type: "number", class: "imp-input", min, max, step: 1, inputmode: "numeric", value: String(valore) });
+    const nota = h("small", { class: "piani-campo-aiuto" });
+    const el = h("label", { class: "piani-campo-numero" }, h("span", { class: "piani-campo-nome" }, etichetta),
+      h("span", { class: "piani-campo-valore" }, input, h("span", {}, unita)), nota);
+    el.valore = () => { const n = Number(input.value); return input.value.trim() && Number.isInteger(n) && n >= min && n <= max ? n : null; };
+    const ridisegna = () => {
+      const n = el.valore();
+      nota.textContent = n === null ? `Da ${numero(min)} a ${numero(max)}, intero` : aiuto ? aiuto(n) : "";
+      nota.classList.toggle("errore", n === null);
+    };
+    input.addEventListener("input", ridisegna);
+    if (cambia) {
+      let ultimo = input.value;
+      input.addEventListener("change", async () => {
+        if (input.value === ultimo) return;
+        const n = el.valore();
+        if (n === null) { input.value = ultimo; ridisegna(); return; }
+        if ((await cambia(n)) === false) input.value = ultimo; else ultimo = input.value;
+        ridisegna();
+      });
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+    }
+    ridisegna();
+    el.input = input;
+    return el;
+  }
+
+  // Ricarica automatica, come in Claude: quando gli extra stanno per finire Jack ne compra altri, mai oltre il tetto del mese.
+  function ricaricaAutomatica(a) {
+    const pag = a.pagamenti, c = a.crediti;
+    if (!pag?.attivi || a.amministratore || !c?.extra_utili || c.senza_limiti) return null;
+    const r = { ...pag.ricarica };
+    const campi = (cambia) => [
+      campoNumero({ etichetta: "Quando ne restano meno di", valore: r.soglia, unita: "crediti", min: pag.limiti.soglia_min, max: pag.limiti.soglia_max,
+        cambia: cambia && ((n) => cambia({ soglia: n })) }),
+      campoNumero({ etichetta: "Compra ogni volta", valore: r.euro, unita: "€", min: c.euro_min, max: c.euro_max,
+        aiuto: (n) => `${numero(creditiPer(c, n))} crediti`, cambia: cambia && ((n) => cambia({ euro: n })) }),
+      campoNumero({ etichetta: "Al massimo al mese", valore: r.tetto, unita: "€", min: c.euro_min, max: pag.limiti.tetto_max,
+        aiuto: () => "Poi si ferma fino al mese dopo", cambia: cambia && ((n) => cambia({ tetto: n })) }),
+    ];
+    const scelte = (nuovo) => ({ attiva: r.attiva, euro: r.euro, soglia: r.soglia, tetto: r.tetto, ...nuovo });
+    const salva = async (nuovo) => {
+      const esito = await chiama("/api/pagamenti/ricarica", { json: scelte(nuovo) });
+      if (!esito.ok) { avviso(esito.errore); return false; }
+      if (esito.dati.url) return vaiA(esito.dati.url);
+      Object.assign(r, esito.dati.ricarica);
+      segnalaSalvato();
+      riassunto();
+      return true;
+    };
+    // Accesa la prima volta: si sceglie tutto, poi si salva la carta sulla pagina di Stripe (senza pagare niente).
+    const primaVolta = () => {
+      const nuovi = campi(null);
+      modulo("Ricarica automatica", {
+        nota: "Quando i crediti extra stanno per finire, Jack ne compra altri con la tua carta. Ora ti porto sulla pagina sicura di Stripe "
+          + "per salvarla: adesso non paghi niente.",
+        campi: [h("div", { class: "piani-ricarica-campi" }, nuovi)],
+        testo: "Salva la carta",
+        invia: async () => {
+          const [soglia, euroOgni, tetto] = nuovi.map((x) => x.valore());
+          if ([soglia, euroOgni, tetto].includes(null)) return "Controlla i numeri: devono essere interi, nei limiti scritti sotto.";
+          const esito = await chiama("/api/pagamenti/ricarica", { json: { attiva: true, soglia, euro: euroOgni, tetto } });
+          if (!esito.ok) return esito.errore;
+          if (esito.dati.url) return vaiA(esito.dati.url);
+          Object.assign(r, esito.dati.ricarica);
+          return aggiornaPiano();
+        },
+      });
+    };
+    const dettagli = h("div", { class: "piani-ricarica" });
+    const testo = h("p", { class: "piani-ricarica-riassunto" });
+    function riassunto() {
+      const pezzi = [`Questo mese: ${euro(r.speso)} di ${numero(r.tetto)} €.`];
+      if (r.ultima) pezzi.push(`Ultima: ${numero(r.ultima.crediti)} crediti il ${new Date(r.ultima.quando).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}.`);
+      if (pag.carta) pezzi.push(`Con ${pag.carta}.`);
+      testo.textContent = pezzi.join(" ");
+    }
+    function disegna() {
+      dettagli.replaceChildren();
+      dettagli.hidden = !r.attiva && !r.errore;
+      if (r.errore && !r.attiva) dettagli.append(h("p", { class: "piani-avviso" }, `L'ultima ricarica non è riuscita: ${r.errore[0].toLowerCase()}${r.errore.slice(1)} Riaccendila quando vuoi.`));
+      if (!r.attiva) return;
+      riassunto();
+      dettagli.append(h("div", { class: "piani-ricarica-campi" }, campi(salva)), testo);
+      if (!pag.abbonamento && pag.cliente) dettagli.append(ui.bottone("Cambia carta", apriPortale, "testo"));
+    }
+    const interruttore = ui.interruttore("Ricarica automatica",
+      "Quando i crediti extra stanno per finire, Jack ne compra altri con la tua carta. Mai oltre il massimo del mese che scegli tu.",
+      r.attiva, async (si) => {
+        if (si && !pag.carta) { primaVolta(); return false; }
+        const ok = await salva({ attiva: si });
+        if (ok !== false) disegna();
+        return ok;
+      });
+    disegna();
+    return [interruttore, dettagli];
+  }
+
+  // Abbonamento: si apre la pagina di Stripe, oppure (se c'e' gia') si cambia piano subito.
+  async function scegliPiano(id) {
+    const r = await chiama("/api/pagamenti/piano", { json: { piano: id } });
+    if (!r.ok) return r.errore;
+    if (r.dati.testo) avviso(r.dati.testo, 9000);
+    if (r.dati.url) return vaiA(r.dati.url);
+    await aggiornaPiano();
+    return null;
+  }
+  function chiediCambio(ab, id, prezzi, carta) {
+    const nuovo = nomePiano(id), prezzo = euro(prezzi[id]);
+    const resta = id === ab.piano_ora;  // c'era un passaggio a un piano piu' basso: si annulla
+    const sale = ORDINE_PIANI.indexOf(id) > ORDINE_PIANI.indexOf(ab.piano_ora);
+    // Quanto si paga adesso salendo: la differenza di prezzo per la parte di mese che resta (come la calcola Stripe).
+    const [inizio, fine] = (ab.periodo || []).map((x) => Date.parse(x));
+    const pagatoOra = ab.piano === ab.piano_ora ? ab.prezzo : prezzi[ab.piano_ora];
+    const differenza = inizio && fine > Date.now() ? (prezzi[id] - pagatoOra) * Math.min(1, (fine - Date.now()) / (fine - inizio)) : 0;
+    const conCarta = carta ? `, con ${carta}` : "";
+    let nota = resta ? `Annulli il passaggio a ${nomePiano(ab.piano)}: resti su ${nuovo} anche dopo il ${ab.rinnovo}, a ${prezzo} al mese.`
+      : sale && differenza > 0 ? `Passi subito a ${nuovo}. Adesso paghi circa ${numero(Math.max(1, Math.round(differenza / 100)))} €${conCarta}: la differenza per i giorni che restano fino al ${ab.rinnovo}. Poi ${prezzo} al mese.`
+      : sale ? `Passi subito a ${nuovo}. Adesso paghi solo la differenza per i giorni che restano fino al ${ab.rinnovo}${conCarta}; poi ${prezzo} al mese.`
+      : `Fino al ${ab.rinnovo} resti su ${nomePiano(ab.piano_ora)}, che hai già pagato. Poi passi a ${nuovo}: ${prezzo} al mese.`;
+    if (ab.disdetto) nota += " L'abbonamento si riattiva e si rinnova da solo.";
+    modulo(resta ? `Restare su ${nuovo}?` : `Passare a ${nuovo}?`, {
+      nota, testo: resta ? `Resta su ${nuovo}` : `Passa a ${nuovo}`,
+      invia: async (chiudi) => {
+        const errore = await scegliPiano(id);
+        if (errore) return errore;
+        chiudi();
+      },
+    });
+  }
+  function chiediDisdetta(ab) {
+    modulo("Disdire l'abbonamento?", {
+      nota: `Resti su ${nomePiano(ab.piano_ora)} fino al ${ab.rinnovo}, poi torni a Gratis. Chat, memoria e progetti restano tutti, `
+        + "e ti riabboni quando vuoi. Non ti verrà addebitato più niente.",
+      testo: "Disdici", variante: "pericolo",
+      invia: async (chiudi) => {
+        const r = await chiama("/api/pagamenti/disdici", { json: {} });
+        if (!r.ok) return r.errore;
+        chiudi();
+        avviso(r.dati.testo, 9000);
+        await aggiornaPiano();
+      },
+    });
+  }
+  async function riattiva() {
+    const r = await chiama("/api/pagamenti/disdici", { json: { riattiva: true } });
+    if (!r.ok) return avviso(r.errore);
+    avviso(r.dati.testo, 7000);
+    await aggiornaPiano();
+  }
+  // «Carta e fatture»: il portale clienti di Stripe.
+  async function apriPortale() {
+    const r = await chiama("/api/pagamenti/portale", { json: {} });
+    if (!r.ok) return avviso(r.errore);
+    await vaiA(r.dati.url);
+  }
+
+  // Ritorno da una pagina di Stripe: Jack chiede a Stripe com'e' andata (non si fida dell'indirizzo) e lo dice.
   async function ritornoPagamento() {
     const q = new URLSearchParams(location.search);
-    const esito = q.get("crediti");
-    if (!esito) return;
+    const tipo = ["crediti", "abbonamento", "carta", "pagamenti"].find((k) => q.has(k));
+    if (!tipo) return;
+    const esito = q.get(tipo);
     const sessione = q.get("sessione") || "";
-    q.delete("crediti"); q.delete("sessione");
+    q.delete(tipo); q.delete("sessione");
     history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
-    if (esito !== "ok") return avviso("Pagamento annullato: non ti è stato addebitato niente.", 6000);
+    if (tipo === "pagamenti") {  // dal portale di Stripe: la carta o l'abbonamento possono essere cambiati
+      await chiama("/api/pagamenti/sincronizza", { json: {} });
+      await annunciaAccount();
+      return apri("abbonamento");
+    }
+    if (esito !== "ok") {
+      return avviso({
+        crediti: "Pagamento annullato: non ti è stato addebitato niente.",
+        abbonamento: "Abbonamento non attivato: non ti è stato addebitato niente.",
+        carta: "Carta non salvata: la ricarica automatica resta spenta.",
+      }[tipo], 6000);
+    }
     for (let tentativo = 0; tentativo < 6; tentativo++) {
       const r = await chiama("/api/pagamenti/conferma", { json: { sessione } });
       if (!r.ok) return avviso(r.errore);
-      if (r.dati.pagato) {
-        avviso(`Fatto: ${numero(r.dati.crediti)} crediti extra aggiunti. Ora ne hai ${numero(r.dati.extra)}.`, 7000);
+      const d = r.dati;
+      if (d.pagato || d.attivo || d.salvata) {
+        avviso(d.tipo === "crediti" ? `Fatto: ${numero(d.crediti)} crediti extra aggiunti. Ora ne hai ${numero(d.extra)}.`
+          : d.tipo === "abbonamento" ? `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni mese, e lo disdici quando vuoi.`
+          : `Carta salvata${d.ricarica ? ": la ricarica automatica è accesa" : ""}.`, 8000);
+        await annunciaAccount();
         return apri("abbonamento");
       }
       await new Promise((ok) => setTimeout(ok, 2000)); // alcuni metodi di pagamento confermano dopo qualche secondo
     }
-    avviso("Il pagamento è in lavorazione: i crediti arrivano appena Stripe lo conferma.", 8000);
+    avviso(tipo === "crediti" ? "Il pagamento è in lavorazione: i crediti arrivano appena Stripe lo conferma."
+      : tipo === "abbonamento" ? "Il pagamento è in lavorazione: il piano si attiva appena Stripe lo conferma."
+      : "La carta non risulta salvata: riprova da Impostazioni › Piano.", 8000);
   }
   const durata = (s) => {
     const m = Math.round((s || 0) / 60);
@@ -1654,19 +1873,35 @@
       const puoProvare = !a.prova && piano === "gratis" && !a.amministratore;
       const giorni = a.giorni_prova || 7;
       const nome = PIANI.find((p) => p.id === piano)?.nome || "Gratis";
+      const pag = a.pagamenti || {};
+      const ab = pag.abbonamento;
 
       // In alto: dove sei adesso, e la prova se la puoi fare.
       let testa;
       if (a.amministratore) {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Amministratore"),
           h("strong", {}, "Hai tutto compreso"), h("p", {}, "Ogni funzione di Jack, come nel piano Max, senza pagare."));
+      } else if (ab) {
+        const frase = ab.insoluto ? `L'ultimo rinnovo non è stato pagato: aggiorna la carta in «Carta e fatture» entro il ${ab.insoluto_fino}, se no il piano si ferma.`
+          : ab.disdetto ? `Disdetto: resta attivo fino al ${ab.termina}, poi torni a Gratis. Non ti verrà addebitato più niente.`
+          : ab.cambio_il ? `Dal ${ab.cambio_il} passi a ${nomePiano(ab.piano)}: ${euro(ab.prezzo)} al mese.`
+          : `Si rinnova da solo il ${ab.rinnovo}. Lo disdici quando vuoi, con un clic.`;
+        testa = h("div", { class: "piani-testa" + (ab.insoluto ? " piani-attenzione" : "") },
+          h("span", { class: "piani-etichetta" }, ab.insoluto ? "Pagamento non riuscito" : "Il tuo abbonamento"),
+          h("strong", {}, ab.cambio_il ? nomePiano(ab.piano_ora) : `${nomePiano(ab.piano_ora)} · ${euro(ab.prezzo)} al mese`),
+          h("p", {}, frase),
+          pag.carta && !ab.disdetto && h("p", { class: "piani-carta-salvata" }, `Paghi con ${pag.carta}.`),
+          h("div", { class: "piani-testa-azioni" },
+            ui.bottone("Carta e fatture", apriPortale),
+            ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo")));
       } else if (prova) {
         const totale = new Date(prova.fino) - new Date(prova.iniziata || Date.now());
         const fatto = Math.min(1, Math.max(0, 1 - (new Date(prova.fino) - Date.now()) / (totale || 1)));
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova gratuita"),
           h("strong", {}, `Stai provando Plus · ${giorniRimasti(prova)}`),
           h("div", { class: "piani-avanzamento", style: `--p:${fatto.toFixed(3)}` }, h("i")),
-          h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."));
+          h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."
+            + (pag.attivi ? " Se ti abboni adesso, paghi da oggi e la prova finisce lì." : "")));
       } else if (puoProvare) {
         testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
           h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
@@ -1677,14 +1912,32 @@
           h("p", {}, "Chat, memoria e progetti restano tutti. Jack Code e il resto di Plus tornano quando ti abboni."));
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
-          h("strong", {}, nome), h("p", {}, "Durante la beta Jack è gratis per tutti. I piani a pagamento arriveranno presto."));
+          h("strong", {}, nome), h("p", {}, pag.attivi ? (piano === "gratis" ? "Quando vuoi di più, scegli un piano qui sotto." : "Il tuo piano.")
+            : "Durante la beta Jack è gratis per tutti. I piani a pagamento arriveranno presto."));
       }
 
+      const attivo = (testo) => h("span", { class: "piani-attivo" }, h("span", { html: IC.spunta }), testo);
+      const abbonati = (p) => ui.bottone("Abbonati", async () => { const errore = await scegliPiano(p.id); if (errore) avviso(errore); },
+        p.consigliato || p.id === piano ? "primario" : "");
       const bottonePer = (p) => {
-        if (p.id === piano) return h("span", { class: "piani-attivo" }, h("span", { html: IC.spunta }), prova ? "In prova" : "Il tuo piano");
+        if (a.amministratore) return p.id === piano ? attivo("Il tuo piano") : null;
+        if (!pag.attivi) {
+          if (p.id === piano) return attivo(prova ? "In prova" : "Il tuo piano");
+          if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
+          return p.id === "gratis" ? null : h("span", { class: "piani-presto" }, "In arrivo");
+        }
+        if (ab) {  // gia' abbonato: si cambia piano
+          if (p.id === ab.piano_ora) {  // se ha chiesto di scendere, qui ci ripensa
+            return ab.cambio_il ? ui.bottone(`Resta su ${p.nome}`, () => chiediCambio(ab, p.id, pag.prezzi, pag.carta), "primario") : attivo("Il tuo piano");
+          }
+          if (p.id === "gratis") return null;
+          if (p.id === ab.piano) return h("span", { class: "piani-presto" }, `Dal ${ab.cambio_il}`);
+          return ui.bottone(`Passa a ${p.nome}`, () => chiediCambio(ab, p.id, pag.prezzi, pag.carta), p.consigliato ? "primario" : "");
+        }
+        if (p.id === "gratis") return piano === "gratis" ? attivo("Il tuo piano") : null;
         if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
-        if (p.id === "gratis") return null;
-        return h("span", { class: "piani-presto" }, "In arrivo");
+        if (p.id === piano && !prova) return attivo("Il tuo piano");
+        return abbonati(p);  // anche durante la prova
       };
       const carte = h("div", { class: "piani-carte" }, PIANI.map((p, i) => h("article", {
         class: "piani-carta" + (p.consigliato ? " consigliato" : "") + (p.id === piano ? " attuale" : ""), style: `--i:${i}`,
@@ -1707,20 +1960,28 @@
 
       const uso = [usoCrediti(a.crediti, piano), usoMedia(a.media, piano)].filter(Boolean);
       const extra = !a.amministratore && pacchettiExtra(a.crediti);
+      const ricarica = extra && ricaricaAutomatica(a);
       el.append(
         h("section", { class: "imp-gruppo" }, testa),
-        uso.length && ui.gruppo("Il tuo uso", uso),
+        uso.length ? ui.gruppo("Il tuo uso", uso) : "",  // append() scriverebbe «0» o «false»
         h("section", { class: "imp-gruppo" }, carte),
-        extra && ui.gruppo("Crediti extra", [extra]),
+        extra ? ui.gruppo("Crediti extra", [extra, ricarica]) : "",
         h("section", { class: "imp-gruppo" }, tabella,
-          h("p", { class: "imp-nota" }, "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic. I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
+          h("p", { class: "imp-nota" }, (pag.attivi ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
+            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
           ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando ragiona Claude Opus 5.5 (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
-          ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: la batteria si ricarica da sola in 6 ore, la settimana riparte lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono."],
+          ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: la batteria si ricarica da sola in 6 ore, la settimana riparte lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
+            + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
           ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],
-          ["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."],
+          ...(pag.attivi ? [
+            ["Come disdico?", "In alto in questa pagina, «Disdici». Resti sul tuo piano fino alla fine del mese già pagato, poi torni a Gratis. Niente penali, e lo riattivi quando vuoi."],
+            ["Se cambio piano, cosa pago?", "Se sali, passi subito al piano nuovo e paghi adesso solo la differenza per i giorni che restano del mese. Se scendi, tieni fino alla fine del mese il piano che hai già pagato, poi paghi il prezzo nuovo."],
+            ["Cos'è la ricarica automatica?", "Da Plus in su: quando i crediti extra stanno per finire, Jack ne compra altri con la tua carta salvata. Scegli tu sotto quanti crediti, quanto comprare ogni volta e il massimo al mese. Se la carta non passa si spegne da sola e te lo dice."],
+            ["Dove trovo le fatture e come cambio carta?", "In «Carta e fatture», sulla pagina sicura di Stripe. Le ricevute ti arrivano anche per email."],
+          ] : [["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."]]),
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });
   }

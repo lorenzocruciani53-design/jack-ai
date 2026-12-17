@@ -1712,6 +1712,48 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 .piani-carta footer .imp-btn { width: 100%; justify-content: center; }
 .piani-attivo { display: inline-flex; align-items: center; gap: 6px; color: var(--accento); font-size: 0.88em; font-weight: 650; }
 .piani-presto { color: var(--muto); font-size: 0.86em; }
+.piani-testa .piani-carta-salvata { font-size: 0.84em; }
+.piani-testa-azioni { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.piani-testa .piani-testa-azioni .imp-btn { margin-top: 0; }
+.piani-attenzione { border-color: color-mix(in srgb, var(--pericolo) 45%, var(--bordo)); }
+.piani-attenzione .piani-etichetta { background: var(--pericolo-tenue); color: var(--pericolo); }
+.piani-cifra { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px; }
+.piani-cifra-campo { display: flex; align-items: center; gap: 10px; font-size: 0.94em; }
+.piani-cifra-euro { display: inline-flex; align-items: center; gap: 6px; }
+.piani-cifra-euro .imp-input { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+.piani-cifra-crediti { color: var(--muto); font-size: 0.86em; font-variant-numeric: tabular-nums; }
+.piani-cifra-crediti.errore, .piani-campo-aiuto.errore { color: var(--pericolo); }
+.piani-ricarica { display: grid; gap: 12px; padding: 2px 16px 16px; }
+.piani-ricarica[hidden] { display: none; }
+.piani-ricarica-campi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.piani-campo-numero { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px; }
+.piani-campo-nome { color: var(--muto); font-size: 0.8em; line-height: 1.3; }
+.piani-campo-valore { display: flex; align-items: center; gap: 6px; font-size: 0.92em; }
+.piani-campo-valore .imp-input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.piani-campo-aiuto { min-height: 1.2em; color: var(--muto); font-size: 0.76em; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.piani-ricarica-riassunto { margin: 0; color: var(--muto); font-size: 0.84em; line-height: 1.45; }
+.piani-ricarica > .imp-btn { justify-self: start; }
+.piani-avviso { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--pericolo-tenue); color: var(--pericolo); font-size: 0.86em; line-height: 1.45; }
+/* Nella finestra della prima accensione: un valore per riga, nome a sinistra e numero a destra. */
+.imp-foglio .piani-ricarica-campi { grid-template-columns: none; gap: 6px; margin: 4px 0 2px; }
+.imp-foglio .piani-campo-numero { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "nome valore" "aiuto valore"; align-items: center; column-gap: 12px; row-gap: 2px; }
+.imp-foglio .piani-campo-nome { grid-area: nome; color: var(--testo); font-size: 0.9em; }
+.imp-foglio .piani-campo-valore { grid-area: valore; }
+.imp-foglio .piani-campo-valore .imp-input { width: 92px; text-align: right; }
+.imp-foglio .piani-campo-valore > span { min-width: 3.4em; }  /* «crediti» ed «€» larghi uguale: numeri allineati */
+.imp-foglio .piani-campo-aiuto { grid-area: aiuto; min-height: 0; }
+@media (max-width: 560px) {  /* sul telefono come nella finestra: un valore per riga */
+  .piani-ricarica-campi { grid-template-columns: none; gap: 6px; }
+  .piani-campo-numero { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "nome valore" "aiuto valore"; align-items: center; column-gap: 12px; row-gap: 2px; }
+  .piani-campo-nome { grid-area: nome; color: var(--testo); font-size: 0.9em; }
+  .piani-campo-valore { grid-area: valore; }
+  .piani-campo-valore .imp-input { width: 88px; text-align: right; }
+  .piani-campo-valore > span { min-width: 3.4em; }
+  .piani-campo-aiuto { grid-area: aiuto; min-height: 0; }
+  .piani-cifra { grid-template-columns: 1fr auto; }
+  .piani-cifra-crediti { grid-column: 1; grid-row: 2; }
+  .piani-cifra .imp-btn { grid-row: 1 / 3; grid-column: 2; }
+}
 .piani-confronto { border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); overflow: hidden; }
 .piani-confronto summary { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; font-weight: 600; cursor: pointer; list-style: none; }
 .piani-confronto summary::-webkit-details-marker { display: none; }

@@ -1304,36 +1304,78 @@ def api_avvia_prova(request: Request):
     return {"prova": dati, "piano": piani.piano_di(user)}
 
 
-@app.post("/api/pagamenti/crediti")
-async def api_compra_crediti(request: Request):
-    """Crea la pagina di pagamento Stripe per un pacchetto di crediti extra (il prezzo lo decide il server)."""
+async def _pagamento(request: Request, fare):
+    """Le richieste di Impostazioni › Piano che passano da Stripe: utente, corpo JSON e errori per l'utente."""
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     corpo = await _corpo_json(request)
     try:
-        url = await pagamenti.crea_pagamento(user, corpo.get("pacchetto"), str(request.base_url))
+        return await fare(user, corpo if isinstance(corpo, dict) else {})
     except pagamenti.PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-    return {"url": url}
+
+
+@app.post("/api/pagamenti/crediti")
+async def api_compra_crediti(request: Request):
+    """Pagina di pagamento Stripe per dei crediti extra: {"pacchetto": 0} o {"euro": 15} (il prezzo lo decide il server)."""
+    async def fare(user, corpo):
+        return {"url": await pagamenti.crea_pagamento(user, corpo, str(request.base_url))}
+    return await _pagamento(request, fare)
+
+
+@app.post("/api/pagamenti/piano")
+async def api_scegli_piano(request: Request):
+    """Abbonarsi a {"piano"}, o passarci se l'abbonamento c'e' gia': {"url"} da aprire o {"fatto", "testo"}."""
+    async def fare(user, corpo):
+        return await pagamenti.scegli_piano(user, str(corpo.get("piano") or ""), str(request.base_url))
+    return await _pagamento(request, fare)
+
+
+@app.post("/api/pagamenti/disdici")
+async def api_disdici(request: Request):
+    """Disdice l'abbonamento (resta fino alla fine del mese pagato); {"riattiva": true} lo riattiva."""
+    async def fare(user, corpo):
+        return await pagamenti.disdici(user, corpo.get("riattiva") is True)
+    return await _pagamento(request, fare)
+
+
+@app.post("/api/pagamenti/portale")
+async def api_portale_pagamenti(request: Request):
+    """«Carta e fatture»: indirizzo del portale clienti di Stripe."""
+    async def fare(user, corpo):
+        return {"url": await pagamenti.portale(user, str(request.base_url))}
+    return await _pagamento(request, fare)
+
+
+@app.post("/api/pagamenti/ricarica")
+async def api_ricarica_automatica(request: Request):
+    """Scelte della ricarica automatica {attiva, euro, soglia, tetto}: {"ricarica"} o {"url"} per salvare la carta."""
+    async def fare(user, corpo):
+        return await pagamenti.imposta_ricarica(user, corpo, str(request.base_url))
+    return await _pagamento(request, fare)
+
+
+@app.post("/api/pagamenti/sincronizza")
+async def api_sincronizza_pagamenti(request: Request):
+    """Ritorno dal portale di Stripe: rilegge abbonamento e carta."""
+    async def fare(user, corpo):
+        return await pagamenti.sincronizza(user)
+    return await _pagamento(request, fare)
 
 
 @app.post("/api/pagamenti/conferma")
 async def api_conferma_pagamento(request: Request):
-    """Al ritorno da Stripe: chiede a Stripe se il pagamento e' andato e aggiunge i crediti (una volta sola)."""
-    user = _require_user(request)
-    if not user:
-        return JSONResponse({"error": "non autenticato"}, status_code=401)
-    corpo = await _corpo_json(request)
-    try:
+    """Al ritorno da una pagina di Stripe: chiede a Stripe com'e' andata (crediti, abbonamento o carta)."""
+    async def fare(user, corpo):
         return await pagamenti.conferma(user, str(corpo.get("sessione") or ""))
-    except pagamenti.PagamentoError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
+    return await _pagamento(request, fare)
 
 
 @app.post("/api/pagamenti/stripe")
 async def api_avviso_stripe(request: Request):
-    """Webhook di Stripe: firmato col segreto STRIPE_WEBHOOK_SECRET, altrimenti si ignora."""
+    """Webhook di Stripe: firmato col segreto STRIPE_WEBHOOK_SECRET, altrimenti si ignora. Se qualcosa non va
+    (es. Stripe non risponde mentre Jack rilegge l'abbonamento) si risponde con un errore: Stripe lo rimanda."""
     corpo = await request.body()
     if not pagamenti.firma_valida(corpo, request.headers.get("stripe-signature", ""), os.environ.get("STRIPE_WEBHOOK_SECRET", "")):
         return JSONResponse({"error": "firma non valida"}, status_code=400)
@@ -1341,8 +1383,11 @@ async def api_avviso_stripe(request: Request):
         evento = json.loads(corpo)
     except ValueError:
         return JSONResponse({"error": "non valido"}, status_code=400)
-    if evento.get("type") in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
-        await asyncio.to_thread(pagamenti.accredita, (evento.get("data") or {}).get("object") or {})
+    try:
+        await pagamenti.gestisci_evento(evento if isinstance(evento, dict) else {})
+    except pagamenti.PagamentoError as exc:
+        print(f"[pagamenti] avviso {evento.get('type')} da riprovare: {exc}")
+        return JSONResponse({"error": "riprova"}, status_code=503)
     return {"ok": True}
 
 
@@ -1498,6 +1543,7 @@ def api_whoami(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     profilo = users.ottieni_utente(user) or {}
+    interni = preferenze.interni(user)
     return {
         "username": user,
         "deve_cambiare_password": profilo.get("deve_cambiare_password", False),
@@ -1515,8 +1561,9 @@ def api_whoami(request: Request):
         "giorni_prova": piani.GIORNI_PROVA,
         "media": piani.uso_media(user),
         "crediti": {**crediti.stato(user), "pagamenti_attivi": pagamenti.attivi()},  # le due barre (batteria di 6 ore e settimana), crediti extra e regole  # foto di oggi e video della settimana: quanti usati e regole dei piani
+        "pagamenti": pagamenti.stato(user, interni),  # abbonamento, carta salvata, ricarica automatica, prezzi
         "creato": profilo.get("created_at"),
-        "da_configurare": bool(preferenze.interni(user).get("_da_configurare")),
+        "da_configurare": bool(interni.get("_da_configurare")),
         "supporto_email": config.SUPPORTO_EMAIL,
     }
 
@@ -1623,6 +1670,10 @@ async def api_elimina_account(request: Request):
     errore = _controlla_password(user, body.get("password") or "")
     if errore:
         return errore
+    try:
+        await pagamenti.chiudi_tutto(user)  # prima si ferma l'abbonamento: niente addebiti a un account che non c'e' piu'
+    except pagamenti.PagamentoError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
     await asyncio.to_thread(_elimina_tutto_di, user)
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE_NAME)
@@ -3028,9 +3079,18 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     tipo_crediti = "code" if (progetto_codice or luogo_pc) else "chat"
     crediti.TIPO.set(tipo_crediti)  # per dire, in Impostazioni › Piano, cosa consuma di piu'
     try:
-        await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti)  # 1 credito; finiti: si dice quando tornano
+        dopo = await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti)  # 1 credito; finiti: si dice quando tornano
     except crediti.Esauriti as exc:
-        return JSONResponse({"error": str(exc), "crediti_finiti": True}, status_code=429)
+        # Ricarica automatica accesa: si comprano adesso i crediti extra e si riprova, una volta sola.
+        ricaricato, motivo = await pagamenti.ricarica(user, bloccato=True)
+        try:
+            if not ricaricato:
+                raise exc
+            dopo = await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti)
+        except crediti.Esauriti as finiti:
+            return JSONResponse({"error": str(finiti) + motivo, "crediti_finiti": True}, status_code=429)
+    if dopo.get("ricarica") or dopo.get("abbonamento"):
+        background_tasks.add_task(pagamenti.dopo_il_messaggio, user, dopo)  # dopo la risposta: nessuno aspetta
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()

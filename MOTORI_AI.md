@@ -110,16 +110,59 @@ risposta di Opus che ragiona e usa gli strumenti costa circa 0,05–0,15 $, cio�
 meno 10–30 risposte impegnative a settimana, più tutti i messaggi normali (1 credito l'uno). Per darne di più allo
 stesso prezzo servono risposte più leggere (meno ragionamento per le domande semplici, più cache).
 
+### Abbonamento mensile (Stripe)
+
+Tutto in Impostazioni › Piano, come in Claude. Jack non vede mai la carta: si scrive sulle pagine di Stripe.
+
+- **Abbonati:** apre la pagina di Stripe. Il prezzo mensile di ogni piano Jack lo crea da solo su Stripe la prima
+  volta (niente da preparare a mano); se un giorno cambia il prezzo, chi è già abbonato tiene il suo. Si rinnova da
+  solo ogni mese. Durante la prova di Plus ci si può abbonare: si paga da subito.
+- **Disdici:** resta fino alla fine del mese pagato, poi Gratis. **Riattiva** lo rimette.
+- **Cambio piano:** verso l'alto subito, e si paga adesso solo la differenza per i giorni che restano (prima di
+  confermare Jack mostra quanto, circa). Se la banca chiede una conferma, si apre la fattura di Stripe e il piano
+  cambia quando è pagata. Verso il basso: niente rimborsi, il piano pagato resta fino alla fine del mese, poi il
+  prezzo nuovo; «Resta su …» annulla il cambio.
+- **Carta e fatture:** il portale clienti di Stripe (cambiare carta, scaricare le fatture).
+- **Rinnovo non pagato:** Stripe riprova per qualche giorno; Jack lascia il piano per 7 giorni e lo dice in chat e
+  in Impostazioni. Se l'avviso di un rinnovo non arriva, Jack lo chiede lui a Stripe (in sottofondo, al massimo una
+  volta l'ora); senza notizie il piano resta 3 giorni oltre la fine del mese.
+- **Casi storti:** due abbonamenti per sbaglio (pagato da due schede): resta il più recente, l'altro si chiude e i
+  giorni non usati tornano come credito. Account eliminato: Jack chiude il cliente su Stripe (abbonamento fermato
+  subito, carte tolte); se Stripe non risponde, l'account non si elimina.
+- **Costo in più:** Stripe Billing prende lo 0,7% degli abbonamenti, oltre alla commissione della carta.
+
 ### Crediti extra
 
 Da Plus in su, per chi finisce i crediti e non vuole aspettare. Non scadono e si usano solo quando una barra è vuota.
 Con Gratis restano da parte.
 
-**Pagamenti (Stripe, `app/pagamenti.py`):** «Compra» in Impostazioni › Piano apre la pagina di pagamento di Stripe
-(Jack non vede mai la carta). Il prezzo lo decide il server. Pagato, Stripe avvisa Jack (webhook firmato
-`/api/pagamenti/stripe`) e, al ritorno nella chat, Jack lo chiede anche lui a Stripe: i crediti si aggiungono una
-volta sola. Per accenderli, sul server: `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET` (webhook sull'evento
-`checkout.session.completed`). Prima si prova con le chiavi di test (`sk_test_...`) e la carta di prova di Stripe.
+**Cifra libera:** oltre ai pacchetti, una cifra a scelta da 5 a 200 € (euro interi), con la stessa regola dei
+pacchetti: 400 crediti per euro, 450 da 10 €, 480 da 25 €. Nel caso peggiore si guadagna almeno il 44% (a 200 €:
+96.000 crediti, costo massimo 96 $).
+
+**Ricarica automatica (come Claude):** l'utente sceglie sotto quanti crediti (es. 500), quanto comprare ogni volta
+(es. 10 €) e il massimo al mese (es. 50 €). Jack compra solo quando gli extra servono davvero (le barre del piano
+sono vuote) e scendono sotto la soglia, oppure quando un messaggio è fermo per crediti finiti. Una ricarica alla
+volta, almeno un minuto tra due, mai oltre il massimo del mese (Jack lo dice in chat quando ci arriva). La carta si
+salva una volta sulla pagina di Stripe, senza pagare, oppure è quella dell'abbonamento. Se la banca rifiuta o chiede
+una conferma, la ricarica si spegne e Jack lo dice in chat. Ogni addebito ha una chiave unica: se la rete cade,
+Stripe non addebita due volte.
+
+**Pagamenti (Stripe, `app/pagamenti.py`):** «Compra» apre la pagina di pagamento di Stripe; il prezzo lo decide il
+server. Pagato, Stripe avvisa Jack (webhook firmato `/api/pagamenti/stripe`) e, al ritorno nella chat, Jack lo
+chiede anche lui a Stripe: i crediti si aggiungono una volta sola.
+
+**Da fare su Stripe, una volta:**
+1. Sul server `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET`. Prima le chiavi di test (`sk_test_...`) e la carta di
+   prova di Stripe, poi quelle vere.
+2. Un webhook verso `https://<indirizzo di Jack>/api/pagamenti/stripe` con questi eventi:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
+   `payment_intent.succeeded`, `payment_intent.payment_failed`, `customer.updated`.
+3. Impostazioni › Billing › Customer portal: salvarlo almeno una volta (cambio carta e fatture; disdetta e cambio
+   piano conviene farli da Jack).
+4. Impostazioni › Email ai clienti: ricevute accese.
+5. Fatture e IVA: chiedere al commercialista.
 
 **Avvisi in chat (come Claude), una volta sola ciascuno:** crediti di queste ore all'80% (o prima, se a questo ritmo
 finiscono entro mezz'ora); crediti della settimana al 75% e al 90% (al 50% solo se a questo ritmo non arrivano a

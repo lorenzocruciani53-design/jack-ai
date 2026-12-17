@@ -1706,7 +1706,7 @@ function mostraAvvisoCrediti(a) {
     b.textContent = "Nuova chat";
     b.onclick = () => nuovaConversazione(null);
   } else {
-    b.textContent = "Vedi i crediti";
+    b.textContent = a.tipo === "pagamenti" ? "Vedi il piano" : "Vedi i crediti"; // ricarica automatica, rinnovo non pagato
     b.onclick = () => window.apriImpostazioni && window.apriImpostazioni("abbonamento");
   }
   div.append(" ", b);

@@ -839,8 +839,13 @@ compaiono solo con le notifiche permesse. Assistenza: «Segnala un problema o un
 sezione Funzioni, «Riduci le animazioni», «Archivia tutte le chat» e l'impostazione del tasto Invio
 (Invio manda, Maiusc+Invio va a capo).
 
-PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200). I
-pagamenti non sono ancora attivi (beta). Ogni account riceve da solo 7 giorni di Plus gratis, una volta sola,
+PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200).
+Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
+Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino alla fine del mese pagato, poi
+Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando adesso solo la differenza per i giorni
+che restano; verso il basso il piano gia' pagato resta fino alla fine del mese. «Carta e fatture» apre la pagina di
+Stripe per cambiare carta e scaricare le fatture. Se un rinnovo non passa, il piano resta per 7 giorni mentre
+Stripe riprova: basta aggiornare la carta. Ogni account riceve da solo 7 giorni di Plus gratis, una volta sola,
 senza carta: alla fine torna a Gratis. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
 Foto al giorno (ripartono a mezzanotte): Gratis 20; Plus 100, le prime 20 in alta qualita'; Pro 300, 40 in
 qualita' molto alta; Max 1000, 15 in qualita' massima e 25 molto alta; finite quelle di qualita' le altre sono in
@@ -850,8 +855,12 @@ impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quan
 che si ricarica da sola in 6 ore, e la settimana, che riparte il lunedi'. Batteria / settimana: Gratis 30 / 200
 (solo modelli gratuiti, niente Claude); Plus 300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Finiti i crediti si
 aspetta la ricarica, oppure (da Plus in su) si comprano crediti extra, che non scadono: 2000 per 5 €, 4500 per
-10 €, 12000 per 25 €, in Impostazioni > Piano > Crediti extra: si pagano sulla pagina sicura di Stripe (Jack non
-vede la carta); se i pagamenti non sono ancora accesi c'e' scritto «In arrivo». Jack avvisa una volta quando i
+10 €, 12000 per 25 €, oppure un'altra cifra da 5 a 200 € in euro interi (400 crediti per euro, 450 da 10 €, 480 da
+25 €), in Impostazioni > Piano > Crediti extra: si pagano sulla pagina sicura di Stripe (Jack non vede la carta); se
+i pagamenti non sono ancora accesi c'e' scritto «In arrivo». Li' c'e' anche la ricarica automatica (da Plus in su):
+quando i crediti extra servono e scendono sotto la soglia scelta, Jack ne compra altri con la carta salvata;
+l'utente sceglie la soglia, quanti euro ogni volta e il massimo al mese; se la carta non passa si spegne da sola e
+Jack lo dice in chat. Jack avvisa una volta quando i
 crediti di queste ore stanno finendo, quando a questo ritmo quelli della settimana finiscono prima di lunedi' e
 quando la chat diventa lunga (a ogni risposta la rilegge: meglio una chat nuova per un argomento nuovo). In
 Impostazioni > Piano c'e' «Cosa consuma di piu'». Le foto hanno i loro limiti e non usano crediti. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
