@@ -6,8 +6,9 @@ codice di collegamento dell'account, resta in ascolto e si ricollega da solo se 
 il server si riavvia. Le operazioni vere stanno in app/pc_strumenti.py, che decide da se' cosa
 e' permesso (cartella della sessione, file con chiavi, copie di sicurezza).
 
-Il collegamento parte da solo: aprendo Jack.exe con un account che ha Jack Code, il PC si collega a
-quell'account (si puo' anche scollegare). Resta salvato in collegamento.json, nella cartella dei
+La prima volta Jack chiede «Avviare la connessione?» (sul PC e sul telefono); poi il PC si collega da
+solo. Si scollega «per ora» (in pausa: pausa.json, si riprende con un tocco da qualunque dispositivo)
+o «per sempre» (niente piu' collegamento finche' non lo chiedi da questo PC). Resta salvato in collegamento.json, nella cartella dei
 dati di Jack su questo PC; in Jack.exe lo tiene acceso un processo in sottofondo (Jack.exe --sfondo,
 che parte con Windows), cosi' Jack ci lavora anche con la finestra chiusa.
 Su un PC si collega una sola app di Jack alla volta (porta locale PORTA_TURNO): se ce ne sono due
@@ -93,6 +94,64 @@ def segna_rifiuto(si: bool) -> None:
         pass
 
 
+# «Scollega per ora»: il PC resta in linea solo per poterlo ricollegare, ma non fa niente di quello che Jack
+# chiede. Sta su file: la finestra, l'app sul PC e «Jack in sottofondo» sono processi diversi. «da_dire» =
+# cambiata qui, il server non lo sa ancora (glielo dice il collegamento, appena c'e').
+
+def _file_pausa():
+    return pc_strumenti.cartella_dati() / "pausa.json"
+
+
+def _leggi_pausa() -> dict:
+    try:
+        dati = json.loads(_file_pausa().read_text(encoding="utf-8"))
+        return dati if isinstance(dati, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def in_pausa() -> bool:
+    return bool(_leggi_pausa().get("pausa"))
+
+
+def metti_pausa(si: bool, da_dire: bool = True) -> None:
+    try:
+        if si or da_dire:
+            _file_pausa().parent.mkdir(parents=True, exist_ok=True)
+            _file_pausa().write_text(json.dumps({"pausa": bool(si), "da_dire": bool(da_dire)}), encoding="utf-8")
+        else:
+            _file_pausa().unlink(missing_ok=True)
+    except OSError:
+        pass
+    if si:
+        _ferma_schermo()
+
+
+def _ferma_schermo() -> None:
+    """Se Jack sta usando mouse e tastiera di questo PC, smette subito. (Solo se li sta usando: se no
+    non si carica nemmeno il modulo dello schermo.)"""
+    import sys
+    if f"{__package__}.pc_schermo" not in sys.modules:
+        return
+    try:
+        pc_strumenti.esegui("schermo_ferma", {})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+_addio = {"per_sempre": False}
+
+
+def scollega_per_sempre() -> None:
+    """Dal menu vicino all'orologio: il collegamento lo dice al server (cosi' il PC sparisce dall'elenco) e
+    si chiude. Non si ricollega finche' non lo chiedi da questo PC."""
+    _addio["per_sempre"] = STATO.get("stato") == "collegato"
+    _ferma_schermo()
+    togli_config()
+    metti_pausa(False, da_dire=False)
+    segna_rifiuto(True)
+
+
 def utente_del_codice(codice: str) -> str:
     """Di che account e' il codice salvato (serve a ricollegare il PC se cambia account)."""
     import base64
@@ -134,6 +193,13 @@ def leggi_config() -> dict | None:
     return None
 
 
+def _quando_config() -> int:
+    try:
+        return _file_config().stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def salva_config(server: str, codice: str) -> None:
     f = _file_config()
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -169,7 +235,10 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
             await asyncio.sleep(1)
 
     async def rispondi(ws, dati: dict) -> None:
-        esito = await asyncio.to_thread(pc_strumenti.esegui, str(dati.get("azione") or ""), dati.get("argomenti") or {})
+        if in_pausa():
+            esito = {"ok": False, "pausa": True, "errore": "Questo PC e' scollegato per ora."}
+        else:
+            esito = await asyncio.to_thread(pc_strumenti.esegui, str(dati.get("azione") or ""), dati.get("argomenti") or {})
         async with serratura:
             await ws.send(json.dumps({"tipo": "esito", "id": dati.get("id"), "esito": esito}, ensure_ascii=False))
 
@@ -178,40 +247,64 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
         try:
             async with websockets.connect(_indirizzo_ws(server), max_size=16 * 2**20, ping_interval=20,
                                           ping_timeout=40, open_timeout=60) as ws:
+                pausa = _leggi_pausa()
                 await ws.send(json.dumps({"codice": codice, "pc_id": pc_id(), "host": socket.gethostname(),
                                           "sistema": f"{platform.system()} {platform.release()}".strip(),
-                                          "versione": pc_strumenti.VERSIONE}))
+                                          "versione": pc_strumenti.VERSIONE,
+                                          **({"pausa": bool(pausa.get("pausa"))} if pausa.get("da_dire") else {})}))
                 ciao = json.loads(await asyncio.wait_for(ws.recv(), 60))
                 if not ciao.get("ok"):
                     _stato(stato="errore", messaggio=ciao.get("errore") or "Collegamento rifiutato.")
                     if ciao.get("definitivo"):
                         return
                     raise ConnectionError(STATO["messaggio"])
+                if "pausa" in ciao and _leggi_pausa() == pausa:  # vale quella del server (puo' averla cambiata il telefono)
+                    metti_pausa(bool(ciao["pausa"]), da_dire=False)
                 _stato(stato="collegato", nome=ciao.get("nome") or "", messaggio="")
                 attesa = 2
-                if fermo:
-                    async def sorveglia() -> None:  # «Scollega» o codice cambiato: chiude subito
-                        while not fermo.is_set():
-                            await asyncio.sleep(1)
-                        await ws.close()
-                    asyncio.create_task(sorveglia())
-                async for testo in ws:
-                    if fermo and fermo.is_set():
-                        return
-                    try:
-                        dati = json.loads(testo)
-                    except ValueError:
-                        continue
-                    tipo = dati.get("tipo")
-                    if tipo == "richiesta":
-                        asyncio.create_task(rispondi(ws, dati))
-                    elif tipo == "nome":
-                        _stato(nome=str(dati.get("nome") or ""))
-                    elif tipo == "scollega":
-                        togli_config()
-                        segna_rifiuto(True)  # tolto dall'elenco dei PC: non si ricollega da solo
-                        _stato(stato="spento", messaggio="Scollegato da Jack online.")
-                        return
+
+                async def sorveglia() -> None:
+                    """Chi lo scollega (o cambia codice) chiude subito; la pausa messa qui si dice al server."""
+                    while not (fermo and fermo.is_set()):
+                        p = _leggi_pausa()
+                        if p.get("da_dire"):
+                            async with serratura:
+                                await ws.send(json.dumps({"tipo": "pausa", "valore": bool(p.get("pausa"))}))
+                            if _leggi_pausa() == p:
+                                metti_pausa(bool(p.get("pausa")), da_dire=False)
+                        await asyncio.sleep(1)
+                    if _addio["per_sempre"]:
+                        _addio["per_sempre"] = False
+                        async with serratura:
+                            await ws.send(json.dumps({"tipo": "dimentica"}))
+                    await ws.close()
+
+                guardia = asyncio.create_task(sorveglia())
+                try:
+                    async for testo in ws:
+                        if fermo and fermo.is_set():
+                            await asyncio.wait({guardia}, timeout=3)  # prima finisce di salutare il server
+                            return
+                        try:
+                            dati = json.loads(testo)
+                        except ValueError:
+                            continue
+                        tipo = dati.get("tipo")
+                        if tipo == "richiesta":
+                            asyncio.create_task(rispondi(ws, dati))
+                        elif tipo == "nome":
+                            _stato(nome=str(dati.get("nome") or ""))
+                        elif tipo == "pausa":
+                            metti_pausa(bool(dati.get("valore")), da_dire=False)
+                        elif tipo == "scollega":
+                            _ferma_schermo()
+                            togli_config()
+                            metti_pausa(False, da_dire=False)
+                            segna_rifiuto(True)  # tolto dall'elenco dei PC: non si ricollega da solo
+                            _stato(stato="spento", messaggio="Scollegato da Jack online.")
+                            return
+                finally:
+                    guardia.cancel()
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -253,19 +346,24 @@ def ferma_thread() -> None:
 def servizio(server: str, fermo: threading.Event) -> None:
     """Jack.exe in sottofondo: tiene il PC collegato secondo collegamento.json (che la finestra di
     Jack scrive e toglie) finche' non lo si chiude. Si accorge da solo dei cambi."""
-    attuale = None
+    attuale, scritta = None, 0
     while not fermo.is_set():
         cfg = leggi_config()
+        adesso = _quando_config()
         codice = cfg["codice"] if cfg and cfg.get("server", "").rstrip("/") == server.rstrip("/") else None
         if codice != attuale:
             if codice:
                 avvia_in_thread(server, codice)
             else:
                 ferma_thread()
-            attuale = codice
+            attuale, scritta = codice, adesso
         elif codice and not (_thread["t"] and _thread["t"].is_alive()):
-            attuale = None  # il collegamento si e' fermato (es. codice non piu' valido): riprova piu' tardi
-            fermo.wait(30)
+            # Il collegamento si e' fermato (es. codice non piu' valido): riprova piu' tardi, o subito se
+            # intanto hai toccato «Collega» (config riscritta, magari con lo stesso codice).
+            attuale = None
+            for _ in range(30):
+                if _quando_config() != scritta or fermo.wait(1):
+                    break
             continue
         if STATO["stato"] != "spento" or codice:
             _stato()  # «sono vivo»: la finestra sa che il sottofondo c'e'

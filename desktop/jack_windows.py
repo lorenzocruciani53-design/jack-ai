@@ -11,12 +11,13 @@ Sul Mac: i dati stanno in ~/Library/Application Support/Jack; «Jack in sottofon
   caricamento con il logo invece di una pagina bianca.
 - I link esterni si aprono nel browser vero; i file esportati si possono scaricare.
 - Serve WebView2, gia' presente in Windows 10 e 11 aggiornati.
-- Jack Code: appena entri con un account che ha Jack Code, questo computer si collega da solo a
-  quell'account (app/agente_pc.py) e prende un nome (PC1, PC2...). Dal telefono Jack ci lavora sui
+- Jack Code: la prima volta che entri con un account che ha Jack Code la pagina chiede «Avviare la
+  connessione?»; col si' questo computer si collega a quell'account (app/agente_pc.py), prende un nome
+  (PC1, PC2...) e da li' in poi si collega da solo. Dal telefono Jack ci lavora sui
   file, ne vede lo schermo e lo puo' usare. Il collegamento lo tiene acceso «Jack in sottofondo»
   (Jack.exe --sfondo): parte con Windows, resta anche a finestra chiusa e ha la sua icona vicino
-  all'orologio (Apri Jack, Scollega questo PC, Esci). «Scollega» lo toglie e non si ricollega piu'
-  da solo finche' non lo chiedi.
+  all'orologio (Apri Jack, Scollega per ora / Ricollega, Scollega per sempre, Esci). «Per ora» si
+  ricollega con un tocco da qualunque dispositivo; «per sempre» lo toglie finche' non lo chiedi da qui.
 - Jack.exe --cornice e' la cornice animata che si vede quando Jack usa lo schermo (app/cornice.py).
 - Si aggiorna da solo: all'avvio guarda se su GitHub c'e' un Jack.exe piu' nuovo, lo scarica in
   sottofondo e lo mette al posto di questo; dalla volta dopo si apre quello (logo compreso).
@@ -70,6 +71,7 @@ class Ponte:
         return {"stato": s.get("stato") or "spento", "messaggio": s.get("messaggio") or "", "nome": s.get("nome") or "",
                 "configurato": bool(cfg), "pc_id": agente_pc.pc_id(), "rifiutato": agente_pc.rifiutato(),
                 "utente": agente_pc.utente_del_codice(cfg["codice"]) if cfg else "", "sottofondo": COMPILATO,
+                "pausa": bool(cfg) and agente_pc.in_pausa(), "host": socket.gethostname(),
                 "sistema": "mac" if MAC else ("windows" if os.name == "nt" else "linux"), "da_spostare": da_spostare()}
 
     def collega_pc(self, server: str, codice: str) -> dict:
@@ -80,6 +82,7 @@ class Ponte:
         codice = str(codice or "").strip()
         if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}", codice):
             return {**self.stato_pc(), "stato": "errore", "messaggio": "Codice non valido."}
+        agente_pc.metti_pausa(False)
         agente_pc.salva_config(INDIRIZZO, codice)
         agente_pc.segna_rifiuto(False)
         if COMPILATO:
@@ -97,6 +100,7 @@ class Ponte:
     def scollega_pc(self) -> dict:
         if agente_pc is not None:
             agente_pc.togli_config()
+            agente_pc.metti_pausa(False, da_dire=False)
             agente_pc.segna_rifiuto(True)
             avvio_automatico(False)
             if not COMPILATO:
@@ -375,6 +379,8 @@ def _testo_stato() -> str:
     s = agente_pc.STATO
     if not agente_pc.leggi_config():
         return "Questo PC non e' collegato"
+    if agente_pc.in_pausa():
+        return "Scollegato per ora"
     if s.get("stato") == "collegato":
         return f"Collegato come {s.get('nome') or 'PC'}"
     if s.get("stato") == "altrove":
@@ -396,10 +402,20 @@ def vassoio(fermo: threading.Event) -> None:
         if COMANDO_APRI:
             subprocess.Popen(COMANDO_APRI, close_fds=True)
 
+    def pausa(si: bool):
+        def fai(icon=None, item=None):
+            agente_pc.metti_pausa(si)
+            if icon:
+                icon.title = f"Jack · {_testo_stato()}"
+                icon.update_menu()
+        return fai
+
     def scollega(icon=None, item=None):
-        agente_pc.togli_config()
-        agente_pc.segna_rifiuto(True)
+        agente_pc.scollega_per_sempre()
         avvio_automatico(False)
+
+    def collegato(item=None) -> bool:
+        return bool(agente_pc.leggi_config())
 
     def esci(icon, item=None):
         fermo.set()
@@ -413,7 +429,9 @@ def vassoio(fermo: threading.Event) -> None:
         pystray.MenuItem(lambda item: _testo_stato(), None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Apri Jack", apri, default=True),
-        pystray.MenuItem("Scollega questo PC", scollega, visible=lambda item: bool(agente_pc.leggi_config())),
+        pystray.MenuItem("Ricollega questo PC", pausa(False), visible=lambda item: collegato() and agente_pc.in_pausa()),
+        pystray.MenuItem("Scollega per ora", pausa(True), visible=lambda item: collegato() and not agente_pc.in_pausa()),
+        pystray.MenuItem("Scollega per sempre", scollega, visible=collegato),
         pystray.MenuItem("Esci da Jack", esci),
     ))
 

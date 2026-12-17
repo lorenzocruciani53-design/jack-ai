@@ -3456,9 +3456,12 @@ for (const evento of ["load", "loadedmetadata"]) {
 async function controllaPromemoria() {
   if (document.visibilityState !== "visible" || document.getElementById("avviso-promemoria")) return;
   try {
-    const r = await fetch("/api/promemoria/dovuti");
+    // Sul telefono, nello stesso giro: c'e' un computer che aspetta «Avviare la connessione?» (jackcode.js)
+    const r = await fetch("/api/promemoria/dovuti" + (window.jackChiediPc?.() ? "?pc=1" : ""));
     if (!r.ok) return;
-    const [p] = (await r.json()).promemoria;
+    const dati = await r.json();
+    if (dati.pc?.[0]) window.dispatchEvent(new CustomEvent("jack-pc-proposto", { detail: dati.pc[0] }));
+    const [p] = dati.promemoria;
     if (!p || document.getElementById("avviso-promemoria")) return;
     const box = document.createElement("div");
     box.id = "avviso-promemoria";

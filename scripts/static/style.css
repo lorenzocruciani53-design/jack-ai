@@ -415,6 +415,7 @@ main {
 
 /* Etichetta che compare passandoci sopra (al posto del riquadro grigio del sistema): sotto il
    pulsante, cosi' non copre il messaggio */
+:where([data-tip]) { position: relative; } /* se no l'etichetta finisce sotto la pagina e la fa spostare */
 [data-tip]::after {
   content: attr(data-tip); position: absolute; left: 50%; top: calc(100% + 5px); z-index: 30;
   padding: 4px 8px; border-radius: 7px; background: var(--testo); color: var(--bg);
@@ -1987,6 +1988,9 @@ body.app-code .code-testa { display: flex; flex-direction: column; align-items: 
 .code-chip-tenue .icona:last-child { width: 15px; height: 15px; }
 .code-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--muto) 55%, transparent); }
 .code-punto.acceso { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
+.code-punto.pausa { background: none; border: 2px solid var(--muto); }
+.code-punto.attesa { background: var(--accento); animation: punto-attesa 1.6s ease-in-out infinite; }
+@keyframes punto-attesa { 50% { opacity: 0.35; } }
 .voce-menu.code-scelta { background: var(--bg-tenue); font-weight: 600; }
 .voce-menu .code-punto { margin: 0 3px; }
 
@@ -2038,8 +2042,17 @@ body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .
 .code-elenco-pc[hidden] { display: none; }
 .code-riga-pc { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 2px; border-bottom: 1px solid var(--bordo); }
 .code-riga-pc:last-child { border-bottom: none; }
-.code-rp-nome { font-weight: 600; white-space: nowrap; }
+.code-rp-testi { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; }
+.code-rp-nome { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .code-rp-stato { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muto); font-size: 0.85em; }
+@media (max-width: 560px) {
+  .code-rp-testi { flex-direction: column; align-items: stretch; gap: 0; }
+  .code-rp-stato { flex: none; white-space: normal; line-height: 1.3; }
+}
+.code-rp-btn { flex: none; padding: 7px 13px; border: none; border-radius: 10px; background: var(--accento); color: var(--accento-testo); font: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.12s; }
+.code-rp-btn:hover { opacity: 0.9; }
+.code-rp-btn:active { transform: scale(0.96); }
+.code-rp-btn:disabled { opacity: 0.6; cursor: default; }
 .code-rp-campo { flex: 0 1 180px; min-width: 0; padding: 6px 9px; border: 1px solid var(--accento); border-radius: 8px; background: var(--bg-input); color: var(--testo); font: inherit; font-size: 0.9em; outline: none; }
 .code-box { margin: 12px 0 14px; padding: 14px; border-radius: 14px; background: var(--bg-tenue); }
 .code-box p { margin: 6px 0 12px; }
@@ -2326,6 +2339,47 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 @keyframes avviso-entra { from { opacity: 0; transform: translate(-50%, 14px) scale(0.94); } }
 @keyframes avviso-esce { to { opacity: 0; transform: translate(-50%, 8px) scale(0.97); } }
 
+/* ================================================================== «Avviare la connessione?» e «Scollega» */
+.filo .pannello-conferma { max-width: 400px; text-align: center; }
+.filo-riga { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 18px; }
+.filo-lato {
+  display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 16px;
+  background: var(--bg-tenue); color: var(--testo); transition: background 0.3s, color 0.3s;
+}
+.filo-lato .icona { width: 25px; height: 25px; }
+.filo-punti { display: flex; gap: 7px; }
+.filo-punti i { width: 6px; height: 6px; border-radius: 50%; background: var(--bordo-forte); transition: background 0.3s; }
+.filo.in-corso .filo-punti i { background: var(--accento); animation: filo-passa 1s ease-in-out infinite; }
+.filo.in-corso .filo-punti i:nth-child(2) { animation-delay: 0.15s; }
+.filo.in-corso .filo-punti i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes filo-passa { 0%, 60%, 100% { opacity: 0.25; transform: none; } 30% { opacity: 1; transform: scale(1.35); } }
+.filo.collegati .filo-punti i { background: #22c55e; }
+.filo.collegati .filo-lato { background: rgba(34, 197, 94, 0.14); color: #16a34a; }
+.filo .pannello-conferma:focus { outline: none; }
+.filo .filo-testo, .filo .filo-nota, .cs-scelta small { text-wrap: pretty; }
+.filo .filo-testo { text-wrap: balance; }
+.filo .filo-testo b { display: inline-block; max-width: 100%; overflow-wrap: anywhere; color: var(--testo); font-weight: 600; }
+.filo.in-corso .filo-nota { display: none; }
+.filo p.filo-nota { margin-top: -6px; font-size: 0.82em; }
+.filo .pannello-conferma-azioni[hidden] { display: none; }
+.filo .pannello-conferma-azioni button { flex: 1; padding-block: 11px; }
+
+.code-scollega h3 { margin-bottom: 14px; }
+.cs-scelta {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; margin-bottom: 8px; padding: 13px 14px; border: 1px solid var(--bordo);
+  border-radius: 14px; background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+.cs-scelta:hover, .cs-scelta:focus-visible { background: var(--bg-tenue); border-color: var(--bordo-forte); outline: none; }
+.cs-scelta:active { transform: scale(0.985); }
+.cs-tondo { display: flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 11px; background: var(--bg-tenue); color: var(--testo); }
+.cs-tondo .icona { width: 17px; height: 17px; }
+.cs-scelta:hover .cs-tondo { background: var(--bg-card); }
+.cs-scelta.cs-sempre .cs-tondo { background: color-mix(in srgb, var(--pericolo) 12%, transparent); color: var(--pericolo); }
+.cs-scelta b { display: block; margin-bottom: 2px; font-weight: 600; }
+.cs-scelta small { display: block; color: var(--muto); font-size: 0.85em; line-height: 1.45; }
+.code-scollega .pannello-conferma-azioni { margin-top: 10px; }
+
 /* ================================================================== Jack Code: modalita' di autorizzazione */
 .code-modo {
   --m: var(--accento);
@@ -2542,4 +2596,5 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 html[data-animazioni="off"] .overlay-conferma, html[data-animazioni="off"] .pannello-conferma, html[data-animazioni="off"] .avviso,
 html[data-animazioni="off"] .code-menu-modi, html[data-animazioni="off"] .cmm-voce, html[data-animazioni="off"] .code-tendina,
 html[data-animazioni="off"] .riga-consenso, html[data-animazioni="off"] .code-piano, html[data-animazioni="off"] .ec-scheda,
+html[data-animazioni="off"] .filo-punti i, html[data-animazioni="off"] .code-punto.attesa,
 html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona, html[data-animazioni="off"] .ec-esegui { animation: none !important; }

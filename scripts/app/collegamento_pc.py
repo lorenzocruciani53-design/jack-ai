@@ -11,6 +11,10 @@
   che lavora direttamente, senza filo. Sul server pubblico «Questo PC» non esiste MAI: li' non
   ci sono file dell'utente.
 - I comandi chiedono sempre il permesso all'utente (pulsante in chat), salvo «Sempre in questa chat».
+- La prima volta il PC non si collega di nascosto: chiede «Avviare la connessione?» (proposte), sul PC e
+  sul telefono; basta un si' da una parte. Poi si collega da solo.
+- Scollegare: «per ora» (in pausa: il filo resta per poterlo ricollegare con un tocco da qualunque
+  dispositivo, ma Jack non ci fa niente) o «per sempre» (via dall'elenco: si rimette solo da quel PC).
 """
 from __future__ import annotations
 
@@ -132,10 +136,23 @@ def _conosciuti(utente: str) -> dict:
 
 
 def nome_registrato(utente: str, pc_id: str, sistema: str) -> str:
-    """Il nome del PC (PC1, PC2... alla prima volta) e quando e' stato visto l'ultima volta."""
+    return accogli(utente, pc_id, sistema)["nome"]
+
+
+def accogli(utente: str, pc_id: str, sistema: str, pausa: bool | None = None) -> dict:
+    """Un PC si e' collegato: il suo nome (PC1, PC2... alla prima volta) e se e' in pausa.
+    `pausa`: l'ha cambiata l'utente su quel PC mentre era senza rete (None = vale quella salvata).
+    «tolto»: scollegato per sempre da un altro dispositivo mentre era spento, glielo si dice adesso."""
     risultato = {}
 
     def aggiorna(dati: dict) -> None:
+        tolti = dati.get("_pc_tolti") or {}
+        if pc_id in tolti:
+            tolti.pop(pc_id)
+            dati["_pc_tolti"] = tolti
+            risultato.update(nome="", pausa=False, tolto=True)
+            return
+        (dati.get("_pc_proposte") or {}).pop(pc_id, None)
         pcs = dati.get("_pc_code") or {}
         voce = pcs.get(pc_id)
         if not voce:
@@ -146,12 +163,14 @@ def nome_registrato(utente: str, pc_id: str, sistema: str) -> str:
             voce = {"nome": f"PC{n}"}
         voce["sistema"] = sistema[:60]
         voce["visto"] = int(time.time())
+        if pausa is not None:
+            voce["pausa"] = bool(pausa)
         pcs[pc_id] = voce
         dati["_pc_code"] = pcs
-        risultato["nome"] = voce["nome"]
+        risultato.update(nome=voce["nome"], pausa=bool(voce.get("pausa")), tolto=False)
 
     preferenze.aggiorna_interni(utente, aggiorna)
-    return risultato["nome"]
+    return risultato
 
 
 def rinomina(utente: str, pc_id: str, nome: str) -> str:
@@ -175,25 +194,142 @@ def rinomina(utente: str, pc_id: str, nome: str) -> str:
 
 
 async def dimentica(utente: str, pc_id: str) -> None:
-    """Scollega un PC e lo toglie dall'elenco: l'app su quel PC smette di riprovare."""
+    """Scollega un PC per sempre e lo toglie dall'elenco: l'app su quel PC smette di riprovare. Se adesso
+    e' spento lo si segna, e glielo si dice la prossima volta che prova a collegarsi (vedi accogli)."""
     agente = _AGENTI.get(utente, {}).get(pc_id)
+    avvisato = False
     if agente:
+        _lascia_perdere(agente, f"{agente.nome} e' stato scollegato.")
         try:
             await agente.manda({"tipo": "scollega"})
+            avvisato = True
         except Exception:
             pass
 
     def aggiorna(dati: dict) -> None:
-        (dati.get("_pc_code") or {}).pop(pc_id, None)
+        c_era = (dati.get("_pc_code") or {}).pop(pc_id, None)
+        (dati.get("_pc_proposte") or {}).pop(pc_id, None)
+        if c_era and not avvisato:
+            tolti = {**(dati.get("_pc_tolti") or {}), pc_id: int(time.time())}
+            dati["_pc_tolti"] = dict(sorted(tolti.items(), key=lambda x: x[1])[-20:])
+
+    await asyncio.to_thread(preferenze.aggiorna_interni, utente, aggiorna)
+
+
+async def riammetti(utente: str, pc_id: str) -> None:
+    """L'utente ha toccato «Collega» su quel PC: non e' piu' tra quelli tolti per sempre, ne' in pausa."""
+    dati = await asyncio.to_thread(preferenze.interni, utente)
+    if pc_id in (dati.get("_pc_tolti") or {}):
+        await asyncio.to_thread(preferenze.aggiorna_interni, utente,
+                                lambda d: (d.get("_pc_tolti") or {}).pop(pc_id, None))
+    if ((dati.get("_pc_code") or {}).get(pc_id) or {}).get("pausa"):
+        await metti_pausa(utente, pc_id, False)
+
+
+def _lascia_perdere(agente: "Agente", motivo: str) -> None:
+    """Quello che Jack stava aspettando da questo PC finisce subito, col motivo."""
+    for f in list(agente.attese.values()):
+        if not f.done():
+            f.set_exception(ErroreCollegamento(motivo))
+
+
+def _segna_pausa(utente: str, pc_id: str, si: bool) -> None:
+    def aggiorna(dati: dict) -> None:
+        voce = (dati.get("_pc_code") or {}).get(pc_id)
+        if voce is not None:
+            voce["pausa"] = si
 
     preferenze.aggiorna_interni(utente, aggiorna)
+
+
+async def metti_pausa(utente: str, pc_id: str, si: bool, dal_pc: bool = False) -> str:
+    """«Scollega per ora» / «Ricollega». Ritorna il nome del PC. Con il PC spento vale da quando si accende."""
+    voce = (await asyncio.to_thread(_conosciuti, utente)).get(pc_id)
+    if voce is None:
+        raise ErroreCollegamento("Computer non trovato.")
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    if agente:
+        agente.pausa = si  # subito: da adesso Jack non gli chiede piu' niente
+        if si:
+            _lascia_perdere(agente, f"{agente.nome} e' stato scollegato.")
+    if bool(voce.get("pausa")) != si:
+        await asyncio.to_thread(_segna_pausa, utente, pc_id, si)
+    if agente:
+        agente.pausa = si  # (elenco() puo' aver letto quella vecchia mentre si salvava)
+    if agente and not dal_pc:
+        try:
+            await agente.manda({"tipo": "pausa", "valore": si})
+        except Exception:
+            pass  # il PC lo sapra' quando si ricollega
+    return voce.get("nome") or "PC"
+
+
+# ------------------------------------------------------------------ «Avviare la connessione?»
+# Jack aperto su un computer non ancora collegato: la pagina su quel PC lo annuncia (proponi) e la domanda
+# compare li' e sui telefoni dell'account. La risposta data dal telefono la legge il PC, che si collega lui.
+
+PROPOSTA_VIVA = 10 * 60            # il PC si fa sentire ogni pochi minuti: oltre, Jack li' e' chiuso
+PROPOSTA_SI = 60 * 60              # un si' dato dal telefono vale un'ora, poi si richiede
+PROPOSTA_RIMANDATA = 7 * 24 * 3600  # «Non ora»: per una settimana non si chiede piu' da soli
+
+
+def proponi(utente: str, pc_id: str, sistema: str, host: str = "") -> tuple[str, bool]:
+    """(stato, nuova): stato = «attesa», «si», «no» o «collegato»; nuova = la prima volta che si chiede."""
+    adesso = int(time.time())
+    if pc_id in _AGENTI.get(utente, {}):
+        return "collegato", False
+    voce = (preferenze.interni(utente).get("_pc_proposte") or {}).get(pc_id)
+    scaduta = voce and ((voce.get("stato") == "si" and adesso - int(voce.get("deciso") or 0) > PROPOSTA_SI)
+                        or (voce.get("stato") == "no" and adesso - int(voce.get("deciso") or 0) > PROPOSTA_RIMANDATA))
+    if voce and not scaduta and adesso - int(voce.get("visto") or 0) < 240:
+        return voce.get("stato") or "attesa", False
+    nuova = not voce or bool(scaduta)
+    risultato = {"stato": "attesa"}
+
+    def aggiorna(dati: dict) -> None:
+        proposte_ = dict(dati.get("_pc_proposte") or {})
+        # Si riparte da quella salvata adesso: il telefono puo' aver risposto nel frattempo.
+        attuale = {"stato": "attesa"} if nuova else dict(proposte_.get(pc_id) or {"stato": "attesa"})
+        attuale.update(sistema=str(sistema or "")[:60], host=" ".join(str(host or "").split())[:40], visto=adesso)
+        proposte_[pc_id] = attuale
+        dati["_pc_proposte"] = dict(sorted(proposte_.items(), key=lambda x: x[1].get("visto") or 0)[-5:])
+        risultato["stato"] = attuale["stato"]
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+    return risultato["stato"], nuova
+
+
+def proposte(utente: str, dati: dict | None = None) -> list[dict]:
+    """I computer con Jack aperto che aspettano un si'. «rimandata»: gia' detto «Non ora» (resta
+    nell'elenco dei PC, ma non esce piu' la domanda)."""
+    dati = preferenze.interni(utente) if dati is None else dati
+    adesso = time.time()
+    return [{"id": pc_id, "sistema": v.get("sistema") or "", "host": v.get("host") or "",
+             "rimandata": v.get("stato") == "no"}
+            for pc_id, v in (dati.get("_pc_proposte") or {}).items()
+            if v.get("stato") != "si" and adesso - int(v.get("visto") or 0) < PROPOSTA_VIVA
+            and pc_id not in _AGENTI.get(utente, {})]
+
+
+def rispondi_proposta(utente: str, pc_id: str, si: bool) -> bool:
+    if pc_id not in (preferenze.interni(utente).get("_pc_proposte") or {}):
+        return False
+
+    def aggiorna(dati: dict) -> None:
+        voce = (dati.get("_pc_proposte") or {}).get(pc_id)
+        if voce is not None:
+            voce.update(stato="si" if si else "no", deciso=int(time.time()))
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+    return True
 
 
 # ------------------------------------------------------------------ PC accesi adesso
 
 class Agente:
-    def __init__(self, utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = ""):
+    def __init__(self, utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "", pausa: bool = False):
         self.utente, self.pc_id, self.nome, self.sistema, self.ws, self.host = utente, pc_id, nome, sistema, ws, host
+        self.pausa = pausa  # «Scollega per ora»: il filo c'e', ma Jack non gli chiede niente
         self.attese: dict[str, asyncio.Future] = {}
         self.serratura = asyncio.Lock()
         self.da = time.time()
@@ -207,13 +343,13 @@ _AGENTI: dict[str, dict[str, Agente]] = {}
 _contatore = itertools.count(1)
 
 
-def registra(utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "") -> Agente:
+def registra(utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "", pausa: bool = False) -> Agente:
     vecchio = _AGENTI.get(utente, {}).get(pc_id)
     if vecchio:
         for f in vecchio.attese.values():
             if not f.done():
                 f.set_exception(ErroreCollegamento("Il PC si e' ricollegato: riprova."))
-    agente = Agente(utente, pc_id, nome, sistema, ws, host)
+    agente = Agente(utente, pc_id, nome, sistema, ws, host, pausa)
     _AGENTI.setdefault(utente, {})[pc_id] = agente
     return agente
 
@@ -233,21 +369,30 @@ def ricevuto(agente: Agente, dati: dict) -> None:
         f.set_result(dati.get("esito") if isinstance(dati.get("esito"), dict) else {"ok": False, "errore": "Risposta non valida."})
 
 
-def elenco(utente: str) -> list[dict]:
+def elenco(utente: str, dati: dict | None = None) -> list[dict]:
     accesi = _AGENTI.get(utente, {})
     voci = []
     mio = questo_id()
-    conosciuti = _conosciuti(utente)
+    dati = preferenze.interni(utente) if dati is None else dati
+    conosciuti = dati.get("_pc_code") or {}
+    # L'app di Jack su un PC scrive nello stesso database senza passare da qui: pausa o «per sempre» decisi
+    # da li' valgono anche per i PC gia' in linea.
+    for pc_id, agente in accesi.items():
+        agente.pausa = bool((conosciuti.get(pc_id) or {"pausa": True}).get("pausa"))
     if locale():
         # «alias»: il nome con cui lo vedono gli altri dispositivi (PC1...), cosi' «PC1» funziona anche qui.
-        voci.append({"id": mio or QUESTO_PC, "nome": "Questo PC", "acceso": True, "questo": True,
+        # Qui non va mai in pausa: «Scollega» vale per gli altri dispositivi, non per chi ci sta davanti.
+        voci.append({"id": mio or QUESTO_PC, "nome": "Questo PC", "acceso": True, "questo": True, "pausa": False,
                      "sistema": pc_strumenti.info()["sistema"], "alias": (conosciuti.get(mio) or {}).get("nome") or ""})
     for pc_id, v in conosciuti.items():
         if pc_id == mio:
             continue  # e' questo computer: c'e' gia' «Questo PC», sempre acceso
-        voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi, "questo": False,
+        # «acceso» = Jack ci puo' lavorare adesso. In pausa no, anche se il PC risponde (in_linea).
+        pausa = bool(v.get("pausa"))
+        voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi and not pausa, "questo": False,
+                     "pausa": pausa, "in_linea": pc_id in accesi,
                      "sistema": v.get("sistema") or "", "visto": v.get("visto")})
-    voci.sort(key=lambda x: (not x["questo"], not x["acceso"], x["nome"].lower()))
+    voci.sort(key=lambda x: (not x["questo"], not x["acceso"], not x.get("in_linea"), x["nome"].lower()))
     return voci
 
 
@@ -260,6 +405,10 @@ def nome_di(utente: str, pc_id: str) -> str:
     return (_conosciuti(utente).get(pc_id) or {}).get("nome") or "PC"
 
 
+def in_pausa(nome: str) -> str:
+    return f"{nome} e' scollegato per ora: ricollegalo con un tocco da Jack Code, in «I tuoi PC»."
+
+
 async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = None, attesa: float = ATTESA) -> dict:
     """Fa fare qualcosa a un PC dell'utente e ne ritorna l'esito ({"ok": ..., ...})."""
     argomenti = argomenti or {}
@@ -268,6 +417,8 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
             return {"ok": False, "errore": "«Questo PC» esiste solo nell'app di Jack sul computer."}
         return await asyncio.to_thread(pc_strumenti.esegui, azione, argomenti)
     agente = _AGENTI.get(utente, {}).get(pc_id)
+    if agente.pausa if agente else (_conosciuti(utente).get(pc_id) or {}).get("pausa"):
+        return {"ok": False, "pausa": True, "errore": in_pausa(nome_di(utente, pc_id))}
     if not agente:
         return {"ok": False, "errore": f"{nome_di(utente, pc_id)} non e' collegato: deve essere acceso con Jack aperto."}
     rid = f"{next(_contatore)}-{secrets.token_hex(4)}"

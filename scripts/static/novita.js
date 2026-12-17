@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "collega-scollega-i-pc", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,
+      titolo: "Collega e scollega i PC con un tocco", testo: "Apri Jack su un computer nuovo e ti chiede «Avviare la connessione?», lì e sul telefono. Da qui apri «I tuoi PC»: scolleghi «Per ora», e lo ricolleghi con un tocco da dove vuoi, oppure «Per sempre»." },
     { id: "code-ricontrolla-prima-di-mandare", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Ricontrolla prima di mandare", testo: "Prima di mandare un messaggio Jack ricontrolla: la persona giusta (non il gruppo dove c'è, non un'altra con lo stesso nome), le tue condizioni come «se non gliel'ho già scritto» e il testo. Se hai due Marco ti chiede quale." },
     { id: "si-aggiorna-da-solo-e-mac", dove: "#form-invio",
@@ -74,8 +76,6 @@
     { id: "app-logo-nuovo", dove: ".sidebar-riga-alta .marchio", apri: apriMenu, chiudi: chiudiMenu,
       solo: () => !!(window.Capacitor?.isNativePlatform?.() || window.pywebview),
       titolo: "Logo nuovo anche nell'app", testo: "Se sulla schermata Home vedi ancora il logo vecchio, Jack te lo dice e ti fa scaricare l'app nuova. Jack per Windows da ora si aggiorna da solo." },
-    { id: "pc-collegato-da-solo", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,
-      titolo: "Il PC si collega da solo", testo: "Installa Jack per Windows ed entra col tuo account: il computer si collega da solo (PC1, PC2… e lo rinomini quando vuoi) e resta pronto anche con Jack chiuso, con la sua icona vicino all'orologio. Dal telefono, in Code, Jack ci scrive i file." },
     { id: "ogni-schermo", dove: "#form-invio",
       titolo: "Fatto per ogni schermo", testo: "Jack si adatta ai telefoni piccoli e grandi, agli iPhone col notch, ai pieghevoli e agli schermi doppi come il Surface Duo: niente pezzi tagliati o fuori posto." },
     { id: "jack-code-app", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,

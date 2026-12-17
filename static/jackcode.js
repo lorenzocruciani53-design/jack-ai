@@ -51,6 +51,7 @@
     espandi: svg('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'),
     riduci: svg('<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>'),
     su: svg('<polyline points="18 15 12 9 6 15"/>'),
+    pausa: svg('<line x1="9" y1="6" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="18"/>'),
   };
 
   const APP_CODE = document.body.classList.contains("app-code");
@@ -61,6 +62,7 @@
   const nomeCartella = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 
   let account = null;
+  let pcCercato = false;
   const btnSidebar = $("btn-jack-code");
 
   // ------------------------------------------------------------------ Chat | Code, in alto nel menu
@@ -86,39 +88,235 @@
     localStorage.setItem("jack_code_ok", ok ? "1" : "0");
     cambia.hidden = !ok && !APP_CODE;
     collegaDaSolo();
+    if (ok && !COMPUTER && !pcCercato) { pcCercato = true; setTimeout(() => window.controllaPromemoria?.(), 1500); }
   }
   window.addEventListener("jack-account", (e) => {
     aggiornaAccount(e.detail);
     if (APP_CODE && account?.jack_code) caricaPc();
   });
 
-  // Dentro Jack.exe: questo computer si collega da solo all'account con cui sei entrato (e si
-  // ricollega se cambi account). Se l'hai scollegato tu, resta scollegato finche' non lo chiedi.
+  // Dentro Jack.exe (o nell'app di Jack sul PC): la prima volta che entri con un account la pagina chiede
+  // «Avviare la connessione?», qui e sui telefoni dell'account; basta un si' da una parte. Da li' in poi il PC
+  // si collega da solo. Se l'hai scollegato per sempre non lo chiede piu': si rifa' da «I tuoi PC».
   const ponte = () => (window.pywebview && window.pywebview.api && window.pywebview.api.collega_pc ? window.pywebview.api : null);
+  const aspetta = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const nomeSistema = (s) => (/darwin|mac/i.test(s || "") ? "Mac" : /windows/i.test(s || "") ? (/\d/.test(s) ? s : "Windows") : s || "");
+  async function elencoPc() {
+    try { const r = await fetch("/api/code/pc"); return r.ok ? await r.json() : null; } catch { return null; }
+  }
+  // Aspetta che un PC compaia in linea (si e' collegato davvero).
+  async function aspettaPc(id, secondi) {
+    for (const fine = Date.now() + secondi * 1000; Date.now() < fine;) {
+      const pc = (await elencoPc())?.pc?.find((x) => x.id === id);
+      if (pc?.in_linea) return pc;
+      await aspetta(1200);
+    }
+    return null;
+  }
+  // Collega questo computer all'account aperto. Ritorna {nome, id} oppure {errore}.
+  async function collegaQuesto() {
+    const p = ponte();
+    try {
+      if (p) {
+        const st = (await p.stato_pc()) || {};
+        const r = await api("/api/code/pc/codice", { json: { pc_id: st.pc_id || "" } });
+        if (!r.ok) return { errore: await erroreDa(r) };
+        const dopo = await p.collega_pc(location.origin, (await r.json()).codice);
+        if (dopo && !dopo.configurato) return { errore: dopo.messaggio || "Non riesco a collegare questo PC." };
+        const pc = await aspettaPc(st.pc_id, 25);
+        return pc ? { nome: pc.nome, id: pc.id } : { errore: "Ci sta mettendo più del solito: appena è pronto lo trovi in «I tuoi PC»." };
+      }
+      const r = await api("/api/code/online/auto", { json: { manuale: true } });
+      if (!r.ok) return { errore: await erroreDa(r) };
+      const o = await r.json();
+      return o.stato === "collegato" ? { nome: o.nome } : { errore: o.messaggio || "Jack online non risponde: riprova tra poco." };
+    } catch { return { errore: "Non riesco a collegare questo PC: riprova tra poco." }; }
+  }
+  // Una domanda alla volta: mai sopra il giro delle Novità, la prima configurazione, la voce o un'altra
+  // finestra, e mai mentre stai scrivendo.
+  const OCCUPATO = ".novita, .conf, .voce-schermo, .cam, .foglio-selezione, .imp-foglio, .overlay-conferma, .overlay-media, .overlay-cerca, #imp"
+    .split(", ").map((s) => s + ":not([hidden])").join(", ");
+  let ultimoTasto = 0;
+  document.addEventListener("keydown", () => { ultimoTasto = Date.now(); }, { capture: true, passive: true });
+  async function quandoLibero() {
+    while (document.hidden || Date.now() - ultimoTasto < 3000 || document.querySelector(OCCUPATO)) await aspetta(800);
+  }
+
+  // La scheda «Avviare la connessione?»: i due dispositivi e il filo che si accende quando si collegano.
+  const LATO_PC = svg('<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/>');
+  const LATO_TELEFONO = svg('<rect x="7" y="2.5" width="10" height="19" rx="2.4"/><line x1="11" y1="18.5" x2="13" y2="18.5"/>');
+  function schedaConnessione({ testo, nota = "", avvia, nonOra }) {
+    const ov = el("div", "overlay-conferma finestra-app filo");
+    ov.innerHTML = `<div class="pannello-conferma" role="dialog" aria-modal="true" aria-labelledby="filo-titolo" tabindex="-1">
+      <div class="filo-riga" aria-hidden="true"><span class="filo-lato">${LATO_TELEFONO}</span><span class="filo-punti"><i></i><i></i><i></i></span><span class="filo-lato">${LATO_PC}</span></div>
+      <h3 id="filo-titolo">Avviare la connessione?</h3>
+      <p class="filo-testo" aria-live="polite">${testo}</p>${nota ? `<p class="filo-nota">${nota}</p>` : ""}
+      <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Non ora</button><button type="button" class="btn-confermo">Avvia</button></div></div>`;
+    document.body.appendChild(ov);
+    const titolo = ov.querySelector("h3"), corpo = ov.querySelector(".filo-testo"), azioni = ov.querySelector(".pannello-conferma-azioni");
+    const ok = azioni.querySelector(".btn-confermo");
+    let finita = false, inCorso = false;
+    const chiudi = () => {
+      if (finita) return;
+      finita = true;
+      document.removeEventListener("keydown", suEsc);
+      ov.classList.add("esce");
+      setTimeout(() => ov.remove(), 160);
+    };
+    const rimanda = () => { if (!inCorso && !finita) { chiudi(); nonOra(); } };
+    const suEsc = (e) => { if (e.key === "Escape") rimanda(); };
+    const scheda = {
+      chiudi,
+      aperta: () => !finita,
+      occupata: () => inCorso,
+      fatto(nome) {
+        if (finita) return;
+        inCorso = true;
+        ov.classList.remove("in-corso");
+        ov.classList.add("collegati");
+        ov.querySelector(".filo-nota")?.remove();
+        titolo.textContent = "Collegati";
+        corpo.innerHTML = nome ? `In Jack Code lo trovi come <b>${esc(nome)}</b>.` : "Lo trovi in Jack Code, in «I tuoi PC».";
+        azioni.hidden = true;
+        setTimeout(chiudi, 2200);
+      },
+      async parti() {
+        if (inCorso || finita) return;
+        inCorso = true;
+        ov.classList.add("in-corso");
+        titolo.textContent = "Mi collego…";
+        azioni.hidden = true;
+        const esito = await avvia();
+        if (finita) return;
+        if (!esito.errore) { scheda.fatto(esito.nome); return; }
+        inCorso = false;
+        ov.classList.remove("in-corso");
+        titolo.textContent = "Non si è collegato";
+        corpo.textContent = esito.errore;
+        ok.textContent = "Riprova";
+        azioni.hidden = false;
+      },
+    };
+    document.addEventListener("keydown", suEsc);
+    azioni.querySelector(".btn-annulla").addEventListener("click", rimanda);
+    ok.addEventListener("click", scheda.parti);
+    // Compare da sola: il fuoco va sulla scheda, non su «Avvia» (un Invio di troppo non deve collegare niente).
+    setTimeout(() => ov.firstElementChild.focus({ preventScroll: true }), 30);
+    return scheda;
+  }
+
+  // --- su questo computer
+  const RIMANDATO = "jack_pc_rimandato"; // «Non ora»: per una settimana non si richiede
+  const rimandato = () => { const x = leggi(RIMANDATO, null); return !!x && x.u === account?.username && Date.now() - x.t < 7 * 86400e3; };
   let collegamentoTentato = false;
+  let idQui = ""; // l'identita' di questo computer, quando Jack e' aperto come app
   async function collegaDaSolo() {
     const p = ponte();
-    if (collegamentoTentato || !account?.jack_code || !account?.username) return;
-    if (!p && account.pc_locale) {
-      // App di Jack sul PC: si collega a Jack online da sola (stesso account, nessun codice).
-      collegamentoTentato = true;
+    if (collegamentoTentato || !account?.jack_code || !account?.username || (!p && !account.pc_locale)) return;
+    collegamentoTentato = true;
+    let mio = {}, altro = false;
+    if (p) {
+      let st = {};
+      try { st = (await p.stato_pc()) || {}; } catch { return; }
+      if (st.rifiutato || !st.pc_id) return;
+      altro = !!st.configurato;
+      if (altro && (!st.utente || st.utente === account.username)) return; // gia' collegato a questo account
+      idQui = st.pc_id;
+      mio = { pc_id: st.pc_id, sistema: nomeSistema(st.sistema), host: st.host || "" };
+    } else {
+      // App di Jack sul PC: se e' gia' collegata si assicura che resti accesa, se no risponde «proposta».
       try {
         const r = await api("/api/code/online/auto", { json: {} });
-        if (r.ok) window.dispatchEvent(new CustomEvent("jack-pc-collegato", { detail: await r.json() }));
-      } catch {}
-      return;
+        if (!r.ok) return;
+        const o = await r.json();
+        if (!o.proposta) { window.dispatchEvent(new CustomEvent("jack-pc-collegato")); return; }
+        altro = !!o.configurato;
+      } catch { return; }
     }
-    if (!p) return;
-    collegamentoTentato = true;
-    let st = {};
-    try { st = (await p.stato_pc()) || {}; } catch { return; }
-    if (st.rifiutato) return;
-    if (st.configurato && (!st.utente || st.utente === account.username)) return;
-    const r = await api("/api/code/pc/codice", { method: "POST" });
-    if (!r.ok) return;
-    const { codice } = await r.json();
-    try { await p.collega_pc(location.origin, codice); } catch { return; }
+    proponiQuesto(mio, altro);
+  }
+  async function proponiQuesto(mio, altro) {
+    let scheda = null, finito = false, giri = 0;
+    const collega = async () => {
+      const esito = await collegaQuesto();
+      if (!esito.errore) { finito = true; window.dispatchEvent(new CustomEvent("jack-pc-collegato")); }
+      return esito;
+    };
+    const rispondi = (si) => api(`/api/code/pc/proposta/${encodeURIComponent(mio.pc_id)}`, { json: { si } }).catch(() => {});
+    // Lo annuncia (cosi' la domanda esce anche sul telefono) e ascolta se da li' hanno detto di si'.
+    const annuncia = async () => {
+      if (finito) return;
+      let stato = "";
+      try {
+        const r = await api("/api/code/pc/proposta", { json: mio });
+        if (r.ok) { const d = await r.json(); stato = d.stato; mio.pc_id = idQui = d.pc_id; }
+      } catch { /* senza rete si riprova */ }
+      if (finito) return;
+      if (stato === "collegato") { finito = true; scheda?.fatto(""); return; }
+      if (stato === "si" && !scheda?.occupata()) {
+        if (scheda?.aperta()) await scheda.parti();
+        else {
+          const esito = await collega();
+          avviso(esito.errore || `Questo computer è collegato: si chiama ${esito.nome || "PC"}.`);
+        }
+        if (!finito) await rispondi(false); // non riuscito: niente tentativi a ripetizione
+      }
+      if (!finito) setTimeout(annuncia, ++giri < 40 ? 5000 : 20000);
+    };
+    annuncia();
+    if (rimandato()) return;
+    await quandoLibero();
+    if (finito) return;
+    scheda = schedaConnessione({
+      testo: altro ? "Questo computer adesso è collegato a un altro account di Jack: se avvii, passa a questo."
+        : "Collega questo computer al tuo account: Jack ci lavora anche quando gli scrivi dal telefono. Lo scolleghi quando vuoi.",
+      avvia: collega,
+      nonOra() {
+        localStorage.setItem(RIMANDATO, JSON.stringify({ u: account.username, t: Date.now() }));
+        if (mio.pc_id) rispondi(false);
+        avviso("Va bene. Quando vuoi lo colleghi da Jack Code, in «I tuoi PC».");
+      },
+    });
+  }
+
+  // --- sul telefono (e sul tablet): un computer ha aperto Jack con questo account
+  window.jackChiediPc = () => !COMPUTER && !!account?.jack_code; // chat.js lo chiede insieme ai promemoria
+  let domandaAperta = false;
+  const giaChiesti = new Set();
+  async function domandaDalTelefono(pc) {
+    if (COMPUTER || domandaAperta || !pc?.id || giaChiesti.has(pc.id)) return;
+    domandaAperta = true;
+    await quandoLibero();
+    giaChiesti.add(pc.id);
+    const tipo = nomeSistema(pc.sistema);
+    const scheda = schedaConnessione({
+      testo: `Hai aperto Jack su ${pc.host ? `<b>${esc(pc.host)}</b>` : `un computer ${esc(tipo)}`.trim()}. Collegalo: Jack ci lavora anche quando gli scrivi da qui.`,
+      nota: "Non sei stato tu? Non collegarlo e cambia la password.",
+      avvia: () => collegaDaLontano(pc),
+      nonOra() { api(`/api/code/pc/proposta/${encodeURIComponent(pc.id)}`, { json: { si: false } }).catch(() => {}); },
+    });
+    // Se intanto rispondi dal computer, la domanda qui si chiude da sola.
+    while (scheda.aperta()) {
+      await aspetta(4000);
+      if (!scheda.aperta() || scheda.occupata() || document.hidden) continue;
+      const d = await elencoPc();
+      if (!d || scheda.occupata()) continue;
+      const fatto = (d.pc || []).find((x) => x.id === pc.id && x.in_linea);
+      if (fatto) scheda.fatto(fatto.nome);
+      else if (!(d.proposte || []).some((x) => x.id === pc.id && !x.rimandata)) scheda.chiudi();
+    }
+    domandaAperta = false;
     window.dispatchEvent(new CustomEvent("jack-pc-collegato"));
+  }
+  window.addEventListener("jack-pc-proposto", (e) => domandaDalTelefono(e.detail));
+  // Dice di si' a un computer che aspetta, e guarda che si colleghi davvero.
+  async function collegaDaLontano(pc) {
+    try {
+      const r = await api(`/api/code/pc/proposta/${encodeURIComponent(pc.id)}`, { json: { si: true } });
+      if (!r.ok) return { errore: await erroreDa(r) };
+      const fatto = await aspettaPc(pc.id, 60);
+      return fatto ? { nome: fatto.nome } : { errore: "Il computer non risponde: controlla che Jack sia ancora aperto lì." };
+    } catch { return { errore: "Non c'è rete: riprova tra poco." }; }
   }
   window.addEventListener("pywebviewready", () => collegaDaSolo());
   btnSidebar?.addEventListener("click", () => { location.href = "/code"; });
@@ -208,7 +406,8 @@
   }
 
   // =================================================================== da qui: l'app Jack Code
-  let pcs = [];            // [{id, nome, acceso, questo, sistema}]
+  let pcs = [];            // [{id, nome, acceso, questo, sistema, pausa, in_linea}]
+  let inAttesa = [];       // computer con Jack aperto che aspettano «Avviare la connessione?»
   let locale = false;      // il server e' questo PC (app di Jack sul computer)
   let online = null;       // app sul PC: collegamento a Jack online
   let home = false;
@@ -397,12 +596,15 @@
       if (!r.ok) return;
       const d = await r.json();
       pcs = d.pc || [];
+      inAttesa = d.proposte || [];
       locale = !!d.locale;
       online = d.online || null;
     } catch { return; }
     if (home) disegnaLuogo();
     if (sessione) disegnaPill();
     window.dispatchEvent(new CustomEvent("jack-code-pc", { detail: pcs }));
+    const nuovo = inAttesa.find((x) => !x.rimandata);
+    if (nuovo) domandaDalTelefono(nuovo);
   }
   function sorveglia() {
     clearInterval(timerStato);
@@ -613,6 +815,14 @@
       });
       luogoEl.appendChild(chipC);
     }
+    const fermo = pcs.find((p) => p.pausa);
+    if (fermo) {
+      const b = el("button", "code-chip code-chip-tenue", `${IC.ricarica}<span>Ricollega ${esc(fermo.nome)}</span>`);
+      b.type = "button";
+      b.dataset.tip = "Scollegato per ora: un tocco e torna";
+      b.addEventListener("click", () => { b.disabled = true; ricollega(fermo); });
+      luogoEl.appendChild(b);
+    }
     if (!pcs.some((p) => !p.questo) && !(locale && online?.configurato)) {
       const collega = el("button", "code-chip code-chip-tenue", `${IC.piu}<span>${locale ? "Collega al telefono" : etichettaCollega()}</span>`);
       collega.type = "button";
@@ -623,9 +833,10 @@
 
   function menuPc(ancora) {
     const voci = pcs.map((p) => ({
-      icona: `<span class="code-punto${p.acceso ? " acceso" : ""}"></span>`,
-      testo: p.acceso ? p.nome : `${p.nome} · spento`,
-      azione: () => {
+      icona: puntoPc(p),
+      testo: p.acceso ? p.nome : p.pausa ? `Ricollega ${p.nome}` : `${p.nome} · spento`,
+      azione: async () => {
+        if (p.pausa) { if (await ricollega(p)) { pcScelto = p.id; salvaScelte(); disegnaLuogo(); } return; }
         if (!p.acceso) { avviso(`${p.nome} è spento: accendilo con Jack aperto.`); return; }
         pcScelto = p.id; salvaScelte(); disegnaLuogo();
       },
@@ -647,13 +858,14 @@
   }
 
   // ------------------------------------------------------------------ scelta della cartella
-  function finestra(classe, html) {
+  function finestra(classe, html, allaChiusura = null) {
     const ov = el("div", "overlay-conferma code-finestra-sfondo");
     const pan = el("div", "pannello-conferma pannello-largo " + classe, html);
     ov.appendChild(pan);
     document.body.appendChild(ov);
-    const chiudi = () => { ov.remove(); document.removeEventListener("keydown", esc_); };
-    const esc_ = (e) => { if (e.key === "Escape") chiudi(); };
+    const chiudi = () => { ov.remove(); document.removeEventListener("keydown", esc_); allaChiusura?.(); };
+    // Con due finestre una sull'altra Esc chiude solo quella davanti.
+    const esc_ = (e) => { if (e.key === "Escape" && [...document.querySelectorAll(".overlay-conferma:not([hidden]):not(.esce)")].pop() === ov) { e.stopImmediatePropagation(); chiudi(); } };
     document.addEventListener("keydown", esc_);
     ov.addEventListener("mousedown", (e) => { if (e.target === ov) chiudi(); });
     return { ov, pan, chiudi };
@@ -725,7 +937,50 @@
     salvaScelte();
   }
 
-  // ------------------------------------------------------------------ collegare un PC
+  // ------------------------------------------------------------------ collegare, scollegare e ricollegare un PC
+  const puntoPc = (p) => `<span class="code-punto${p.acceso ? " acceso" : p.pausa ? " pausa" : ""}"></span>`;
+  // Un tocco, da qualunque dispositivo: il PC si ricorda del collegamento.
+  async function ricollega(p) {
+    const r = await api(`/api/code/pc/${encodeURIComponent(p.id)}/pausa`, { json: { pausa: false } });
+    if (!r.ok) { avviso(await erroreDa(r)); await caricaPc(); return false; }
+    await caricaPc();
+    const ora = pcs.find((x) => x.id === p.id);
+    avviso(p.questo || ora?.acceso ? `${p.questo ? "Questo computer" : p.nome} è di nuovo collegato.` : `${p.nome} si ricollega da solo appena lo accendi.`);
+    return true;
+  }
+  // «Per ora» o «Per sempre»: ritorna "ora", "sempre" o "".
+  function chiediScollega(nome, qui) {
+    return new Promise((risolvi) => {
+      const f = finestra("code-scollega", `
+        <h3>Scollegare ${esc(nome)}?</h3>
+        <button type="button" class="cs-scelta" data-come="ora"><span class="cs-tondo">${IC.pausa}</span><span><b>Per ora</b><small>Jack non lo usa più, ma se lo ricorda: lo ricolleghi con un tocco da qui o da un altro dispositivo.</small></span></button>
+        <button type="button" class="cs-scelta cs-sempre" data-come="sempre"><span class="cs-tondo">${IC.x}</span><span><b>Per sempre</b><small>Sparisce dall'elenco e Jack non te lo chiede più. ${qui ? "Per rimetterlo torni qui e tocchi «Collega»." : "Per rimetterlo apri Jack su quel computer, in «I tuoi PC»."}</small></span></button>
+        <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Annulla</button></div>`, () => risolvi(""));
+      f.pan.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        risolvi(b.dataset.come || "");
+        f.chiudi();
+      });
+    });
+  }
+  async function scollega(p, qui = false) {
+    const come = await chiediScollega(p.questo || qui ? "questo computer" : p.nome, qui);
+    if (!come) return false;
+    if (come === "ora") {
+      const r = await api(`/api/code/pc/${encodeURIComponent(p.id)}/pausa`, { json: { pausa: true } });
+      if (!r.ok) { avviso(await erroreDa(r)); return false; }
+    } else await togliPerSempre(p, qui);
+    if (pcScelto === p.id && !p.questo) { pcScelto = ""; salvaScelte(); }
+    await caricaPc();
+    return true;
+  }
+  async function togliPerSempre(p, qui) {
+    if (p.questo) { await api("/api/code/online", { method: "DELETE" }); return; }
+    if (qui) { try { await ponte()?.scollega_pc(); } catch { /* ci pensa il server */ } }
+    await api(`/api/code/pc/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+  }
+
   async function apriCollega() {
     await caricaPc();
     const f = finestra("code-collega", `
@@ -735,15 +990,55 @@
       <div class="code-collega-qui"></div>
       <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Chiudi</button></div>`);
     f.pan.querySelector(".btn-annulla").addEventListener("click", () => { f.chiudi(); if (home) disegnaLuogo(); });
-    const elencoPc = f.pan.querySelector(".code-elenco-pc");
+    const elencoEl = f.pan.querySelector(".code-elenco-pc");
     const qui = f.pan.querySelector(".code-collega-qui");
+    let mioId = idQui;       // dentro Jack.exe: quale dei PC e' questo computer
+    let vista = "";          // l'ultimo elenco disegnato: se non cambia niente non si ridisegna
+
+    const daDisegnare = () => JSON.stringify([pcs.map((p) => [p.id, p.nome, p.acceso, p.pausa]), inAttesa.map((x) => x.id), online?.stato, online?.pausa, online?.configurato]);
+    // L'elenco si aggiorna da solo (un PC che si accende, o scollegato da un altro dispositivo), ma mai
+    // mentre stai scrivendo un nome o aspettando un collegamento.
+    const aggiorna = () => {
+      if (!f.ov.isConnected) { window.removeEventListener("jack-code-pc", aggiorna); clearInterval(giro); return; }
+      if (daDisegnare() === vista || f.pan.querySelector(".code-rp-campo, .in-corso, button:disabled")) return;
+      disegnaElenco();
+      disegnaQui();
+    };
+    window.addEventListener("jack-code-pc", aggiorna);
+    const giro = setInterval(() => { if (!f.ov.isConnected) aggiorna(); else if (!document.hidden) caricaPc(); }, 5000);
 
     function disegnaElenco() {
-      elencoPc.innerHTML = "";
+      vista = daDisegnare();
+      elencoEl.innerHTML = "";
+      const altri = inAttesa.filter((x) => x.id !== mioId); // questo computer ha gia' il suo riquadro qui sotto
+      for (const x of altri) {
+        const riga = el("div", "code-riga-pc", `<span class="code-punto attesa"></span><span class="code-rp-testi"><span class="code-rp-nome">${esc(x.host || "Un computer")}</span>
+          <span class="code-rp-stato">Jack è aperto lì${x.sistema ? " · " + esc(nomeSistema(x.sistema)) : ""}</span></span>`);
+        const b = el("button", "code-rp-btn", "Collega");
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          b.textContent = "Mi collego…";
+          riga.classList.add("in-corso");
+          const esito = await collegaDaLontano(x);
+          avviso(esito.errore || `Collegato: si chiama ${esito.nome}.`);
+          await caricaPc();
+          disegnaElenco();
+        });
+        riga.appendChild(b);
+        elencoEl.appendChild(riga);
+      }
       for (const p of pcs) {
         const riga = el("div", "code-riga-pc");
-        riga.innerHTML = `<span class="code-punto${p.acceso ? " acceso" : ""}"></span><span class="code-rp-nome">${esc(p.nome)}</span>
-          <span class="code-rp-stato">${p.questo ? "sempre pronto" : p.acceso ? "collegato" : "spento"}${p.sistema ? " · " + esc(p.sistema) : ""}</span>`;
+        const stato = p.questo ? "sempre pronto" : p.acceso ? "collegato" : p.pausa ? "scollegato per ora" : "spento";
+        riga.innerHTML = `${puntoPc(p)}<span class="code-rp-testi"><span class="code-rp-nome">${esc(p.nome)}</span>
+          <span class="code-rp-stato">${p.id === mioId ? "questo computer · " : ""}${stato}${p.sistema && !p.pausa ? " · " + esc(nomeSistema(p.sistema)) : ""}</span></span>`;
+        if (p.pausa && p.id !== mioId) {
+          const b = el("button", "code-rp-btn", "Ricollega");
+          b.type = "button";
+          b.addEventListener("click", async () => { b.disabled = true; await ricollega(p); disegnaElenco(); disegnaQui(); });
+          riga.appendChild(b);
+        }
         if (!p.questo && p.acceso) {
           const vedi = el("button", "icona-azione", IC.schermo);
           vedi.type = "button";
@@ -758,25 +1053,25 @@
           rin.addEventListener("click", () => rinomina(riga, p));
           const via = el("button", "icona-azione", IC.x);
           via.type = "button";
-          via.dataset.tip = "Scollega";
+          via.dataset.tip = p.pausa ? "Togli per sempre" : "Scollega";
+          via.setAttribute("aria-label", `${p.pausa ? "Togli per sempre" : "Scollega"} ${p.nome}`);
+          rin.setAttribute("aria-label", `Rinomina ${p.nome}`);
           via.addEventListener("click", async () => {
-            if (!(await window.chiediConferma({ titolo: `Scollegare ${p.nome}?`, testo: "Jack non potrà più usarlo finché non lo ricolleghi.", ok: "Scollega", pericolo: true }))) return;
-            await api(`/api/code/pc/${encodeURIComponent(p.id)}`, { method: "DELETE" });
-            if (pcScelto === p.id) { pcScelto = ""; salvaScelte(); }
-            await caricaPc();
+            const questo = p.id === mioId;
+            if (p.pausa) { // e' gia' scollegato per ora: resta solo «per sempre»
+              if (!(await window.chiediConferma({ titolo: `Togliere ${p.nome} per sempre?`, testo: questo ? "Sparisce dall'elenco. Per rimetterlo torni qui e tocchi «Collega»." : "Sparisce dall'elenco. Per rimetterlo apri Jack su quel computer, in «I tuoi PC».", ok: "Togli", pericolo: true }))) return;
+              await togliPerSempre(p, questo);
+              await caricaPc();
+            } else if (!(await scollega(p, questo))) return;
             disegnaElenco();
+            disegnaQui();
           });
           riga.append(rin, via);
         }
         riga.dataset.pc = p.id;
-        elencoPc.appendChild(riga);
+        elencoEl.appendChild(riga);
       }
-      elencoPc.hidden = !pcs.length;
-      // Dentro Jack.exe: quale e' questo computer (lo si rinomina da qui, come dal telefono).
-      ponte()?.stato_pc().then((st) => {
-        const riga = st?.pc_id && elencoPc.querySelector(`[data-pc="${CSS.escape(st.pc_id)}"] .code-rp-stato`);
-        if (riga) riga.insertAdjacentText("afterbegin", "questo computer · ");
-      }).catch(() => {});
+      elencoEl.hidden = !pcs.length && !altri.length;
     }
     function rinomina(riga, p) {
       const campo = el("input", "code-rp-campo");
@@ -796,41 +1091,42 @@
         await caricaPc();
         disegnaElenco();
       };
-      campo.addEventListener("keydown", (e) => { if (e.key === "Enter") salva(); if (e.key === "Escape") { fatto = true; disegnaElenco(); } });
+      campo.addEventListener("keydown", (e) => { if (e.key === "Enter") salva(); if (e.key === "Escape") { e.stopPropagation(); fatto = true; disegnaElenco(); } });
       campo.addEventListener("blur", salva);
     }
 
+    let disegno = 0;
     async function disegnaQui() {
-      qui.innerHTML = "";
+      const mio = ++disegno;
       const p = ponte();
       if (p) {
         // Dentro Jack.exe: questo PC si collega con un tocco.
         let st = {};
         try { st = (await p.stato_pc()) || {}; } catch {}
-        const collegato = st.configurato;
+        if (mio !== disegno) return; // intanto e' partito un disegno piu' nuovo
+        qui.innerHTML = "";
+        if (st.pc_id && st.pc_id !== mioId) { mioId = st.pc_id; disegnaElenco(); }
+        const mioPc = pcs.find((x) => x.id === st.pc_id);
+        const collegato = st.configurato && (!st.utente || st.utente === account?.username);
+        const pausa = collegato && (mioPc ? mioPc.pausa : st.pausa);
         const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>
-          <p>${collegato ? (st.stato === "collegato" ? `Collegato come <b>${esc(st.nome || "PC")}</b>.` : esc(st.messaggio || "Mi collego…")) : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
+          <p>${pausa ? "Scollegato per ora: Jack se lo ricorda, basta un tocco."
+            : collegato ? (mioPc?.acceso ? `Collegato come <b>${esc(mioPc.nome)}</b>: Jack lo usa anche quando gli scrivi dal telefono.` : esc(st.messaggio || "Mi collego…"))
+            : st.configurato ? "Adesso è collegato a un altro account di Jack." : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
           ${st.da_spostare ? `<p class="code-box-nota">Sposta <b>Jack</b> nella cartella <b>Applicazioni</b> e riaprilo da lì: così resta collegato quando accendi il Mac e si aggiorna da solo.</p>` : ""}`);
         const mac = st.sistema === "mac";
-        const b = el("button", collegato ? "btn-annulla" : "btn-confermo", collegato ? (mac ? "Scollega questo Mac" : "Scollega questo PC") : (mac ? "Collega questo Mac" : "Collega questo PC"));
+        const questo = mac ? "questo Mac" : "questo PC";
+        const b = el("button", collegato && !pausa ? "btn-annulla" : "btn-confermo", `${pausa ? "Ricollega" : collegato ? "Scollega" : "Collega"} ${questo}`);
         b.type = "button";
         b.addEventListener("click", async () => {
           b.disabled = true;
-          if (collegato) {
-            try { await p.scollega_pc(); } catch {}
-            const mio = pcs.find((x) => x.id === st.pc_id);
-            if (mio) await api(`/api/code/pc/${encodeURIComponent(mio.id)}`, { method: "DELETE" });
-          } else {
-            const r = await api("/api/code/pc/codice", { method: "POST" });
-            if (!r.ok) { avviso(await erroreDa(r)); b.disabled = false; return; }
-            const { codice } = await r.json();
-            try { await p.collega_pc(location.origin, codice); } catch { avviso("Non riesco a collegare questo PC."); }
-            for (let i = 0; i < 20; i++) {
-              await new Promise((ok) => setTimeout(ok, 700));
-              await caricaPc();
-              const mio = pcs.find((x) => x.id === st.pc_id || (x.acceso && !x.questo));
-              if (mio && mio.acceso) { pcScelto = mio.id; salvaScelte(); break; }
-            }
+          if (pausa) await ricollega(mioPc || { id: st.pc_id, nome: "Questo computer" });
+          else if (collegato) await scollega(mioPc || { id: st.pc_id, nome: questo }, true);
+          else {
+            b.textContent = "Mi collego…";
+            const esito = await collegaQuesto();
+            if (esito.errore) avviso(esito.errore);
+            else { pcScelto = esito.id; salvaScelte(); }
           }
           await caricaPc();
           disegnaElenco();
@@ -840,32 +1136,37 @@
         qui.appendChild(box);
         return;
       }
+      qui.innerHTML = "";
       if (locale) {
-        // App di Jack sul PC: si collega da sola a Jack online col tuo account (niente codici).
+        // App di Jack sul PC: si collega a Jack online col tuo account (niente codici).
         const o = online || {};
         const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>`);
         const testo = el("p", "");
         const b = el("button", "btn-annulla", "");
         b.type = "button";
-        if (o.configurato) {
+        const mioPc = pcs.find((x) => x.questo) || { id: "questo-pc", nome: "Questo PC", questo: true };
+        if (o.configurato && o.pausa) {
+          testo.textContent = "Scollegato per ora: Jack qui lavora lo stesso, ma dagli altri dispositivi no. Basta un tocco, qui o da lì.";
+          b.className = "btn-confermo";
+          b.textContent = "Ricollega questo PC";
+          b.addEventListener("click", async () => { b.disabled = true; await ricollega(mioPc); disegnaElenco(); disegnaQui(); });
+        } else if (o.configurato) {
           testo.innerHTML = o.stato === "collegato"
             ? `Collegato come <b>${esc(o.nome || "PC")}</b>: dal telefono lo trovi in Jack Code, anche con Jack chiuso.`
             : esc(o.messaggio || "Mi collego a Jack online…");
           b.textContent = "Scollega questo PC";
-          b.addEventListener("click", async () => { b.disabled = true; await api("/api/code/online", { method: "DELETE" }); await caricaPc(); disegnaQui(); });
+          b.addEventListener("click", async () => { b.disabled = true; await scollega(mioPc, true); disegnaElenco(); disegnaQui(); });
         } else {
-          testo.textContent = o.rifiutato ? "Scollegato: dal telefono non lo vedi finché non lo ricolleghi." : "Mi collego a Jack online…";
+          testo.textContent = "Collegalo per usarlo con Jack anche dal telefono.";
           b.className = "btn-confermo";
           b.textContent = "Collega questo PC";
-          b.hidden = !o.rifiutato;
           b.addEventListener("click", async () => {
             b.disabled = true;
             b.textContent = "Mi collego…";
-            const r = await api("/api/code/online/auto", { json: { manuale: true } });
-            if (!r.ok) avviso(await erroreDa(r));
-            else online = await r.json();
-            if (online?.stato === "errore") avviso(online.messaggio || "Collegamento rifiutato.");
+            const esito = await collegaQuesto();
+            if (esito.errore) avviso(esito.errore);
             await caricaPc();
+            disegnaElenco();
             disegnaQui();
           });
         }
@@ -873,7 +1174,7 @@
         qui.appendChild(box);
         return;
       }
-      // Sito o telefono: un computer si collega da solo appena ci apri l'app di Jack col tuo account. Nel
+      // Sito o telefono: un computer si collega aprendoci l'app di Jack col tuo account. Nel
       // browser no (Safari, Chrome... non possono toccare file e schermo): per questo serve l'app.
       const dove = dispositivo();
       const azioni = el("div", "code-box-azioni");
@@ -881,7 +1182,7 @@
       if (dove === "mac") {
         box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega questo Mac</span></div>
           <p class="code-box-nota">Qui Jack è aperto nel browser, che non può lavorare sui file del Mac: serve l'app.</p>
-          <ol class="code-passi"><li>Scarica <b>Jack per Mac</b> e trascina Jack in <b>Applicazioni</b>.</li><li>Aprilo. La prima volta macOS lo ferma: <b>Impostazioni di Sistema</b> › <b>Privacy e sicurezza</b> › <b>Apri comunque</b>.</li><li>Entra con questo account: il Mac si collega da solo e si aggiorna da solo.</li></ol>`);
+          <ol class="code-passi"><li>Scarica <b>Jack per Mac</b> e trascina Jack in <b>Applicazioni</b>.</li><li>Aprilo. La prima volta macOS lo ferma: <b>Impostazioni di Sistema</b> › <b>Privacy e sicurezza</b> › <b>Apri comunque</b>.</li><li>Entra con questo account e tocca <b>Avvia</b>: da lì in poi si collega e si aggiorna da solo.</li></ol>`);
         const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>${macConIntel() ? "Scarica per Mac (Intel)" : "Scarica per Mac"}</span>`);
         scarica.href = macConIntel() ? "/scarica/mac-intel" : "/scarica/mac";
         const altro = el("a", "code-link code-link-tenue", macConIntel() ? "Mac con chip Apple?" : "Mac con Intel?");
@@ -889,13 +1190,13 @@
         azioni.append(scarica, altro);
       } else if (dove === "windows") {
         box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega questo PC</span></div>
-          <ol class="code-passi"><li>Scarica <b>Jack per Windows</b> e aprilo.</li><li>Entra con questo account.</li><li>Si collega da solo: lo ritrovi qui, anche con Jack chiuso. Si aggiorna da solo.</li></ol>`);
+          <ol class="code-passi"><li>Scarica <b>Jack per Windows</b> e aprilo.</li><li>Entra con questo account.</li><li>Tocca <b>Avvia</b>: da lì in poi si collega da solo, anche con Jack chiuso, e si aggiorna da solo.</li></ol>`);
         const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>Scarica per Windows</span>`);
         scarica.href = "/scarica/windows";
         azioni.append(scarica);
       } else {
         box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega un computer</span></div>
-          <ol class="code-passi"><li>Sul computer apri <b>${esc(location.host)}/scarica</b> e scarica Jack per <b>Windows</b> o per <b>Mac</b>.</li><li>Aprilo ed entra con questo account.</li><li>Si collega da solo: lo ritrovi qui, anche con Jack chiuso.</li></ol>`);
+          <ol class="code-passi"><li>Sul computer apri <b>${esc(location.host)}/scarica</b> e scarica Jack per <b>Windows</b> o per <b>Mac</b>.</li><li>Aprilo ed entra con questo account.</li><li>Tocca <b>Avvia</b>, lì o qui: da quel momento si collega da solo, anche con Jack chiuso.</li></ol>`);
         const copia = el("button", "btn-confermo code-link", `${IC.copia}<span>Copia il link</span>`);
         copia.type = "button";
         copia.addEventListener("click", () => navigator.clipboard?.writeText(`${location.origin}/scarica`)
@@ -984,15 +1285,17 @@
     // Senza una cartella scelta da te la cartella non si nomina: e' lo spazio di Jack per la sessione.
     const dove = tipo === "cartella" ? `<span class="code-pill-sep">·</span>${IC.cartella}<span>${esc(nomeCartella(l.cartella))}</span>`
       : tipo === "progetto" ? `<span class="code-pill-sep">·</span><span>${esc(sessione.nome || "Progetto")}</span>` : "";
-    pill.innerHTML = `<span class="code-punto${acceso ? " acceso" : ""}"></span><span>${esc(pc?.nome || l.pc_nome || "PC")}</span>${dove}`;
-    pill.dataset.tip = (acceso ? "" : "Spento · ") + (tipo === "cartella" ? l.cartella : "I file della sessione stanno sul PC, nello spazio di Jack Code");
+    pill.innerHTML = `${puntoPc({ acceso, pausa: pc?.pausa })}<span>${esc(pc?.nome || l.pc_nome || "PC")}</span>${dove}`;
+    pill.dataset.tip = (acceso ? "" : pc?.pausa ? "Scollegato per ora · " : "Spento · ") + (tipo === "cartella" ? l.cartella : "I file della sessione stanno sul PC, nello spazio di Jack Code");
   }
   pill.addEventListener("click", () => {
     if (!sessione) return;
     const l = sessione.luogo;
     const r = pill.getBoundingClientRect();
     const tipo = l.tipo || "cartella";
+    const pc = pcs.find((x) => x.id === l.pc);
     mostraMenu(r.left, r.bottom + 6, [
+      ...(pc?.pausa ? [{ icona: IC.ricarica, testo: `Ricollega ${pc.nome}`, azione: () => ricollega(pc) }] : []),
       ...(tipo === "cartella" ? [
         { icona: IC.copia, testo: "Copia il percorso", azione: () => navigator.clipboard?.writeText(l.cartella).then(() => avviso("Percorso copiato.")) },
         { icona: IC.piu, testo: "Nuova sessione qui", azione: () => nuovaInCartella({ luogo: l }) },
@@ -1244,7 +1547,8 @@
       base = d.base; baseQuando = Date.now(); pagine = d.pagine || [];
       if (!d.acceso) {
         const nome = sessione.luogo.pc_nome || "Il PC";
-        mostraVuoto(`${nome} non risponde`, "Accendilo con Jack aperto per vedere l'anteprima dei siti.");
+        if (pcs.find((x) => x.id === sessione.luogo.pc)?.pausa) mostraVuoto(`${nome} è scollegato per ora`, "Ricollegalo con un tocco sul suo nome, in alto, per vedere l'anteprima dei siti.");
+        else mostraVuoto(`${nome} non risponde`, "Accendilo con Jack aperto per vedere l'anteprima dei siti.");
         return;
       }
     }

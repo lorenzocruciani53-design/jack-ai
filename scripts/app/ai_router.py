@@ -827,14 +827,19 @@ sessioni sugli stessi file, col + accanto a Progetti); niente blocco col PIN. L'
 mostra solo i file della sessione, mai le cartelle del PC; nel computer «Questo PC» e' una voce sola.
 
 PC E TELEFONO SENZA CODICI (17/12): aprendo Jack sul computer (anche l'app di Jack sul PC) con lo stesso account
-del telefono, il PC si collega da solo, senza codici, e resta raggiungibile a Jack chiuso. Editor e pannello
+del telefono, il PC si collega con un tocco, senza codici, e resta raggiungibile a Jack chiuso. Editor e pannello
 Codice/Anteprima/Modifiche ci sono SOLO sui computer (fissi e portatili): su telefono e tablet Jack Code e' la
 chat, e Jack racconta cosa ha fatto invece di aprire l'editor. Le chat lunghe si aprono piu' in fretta e il menu sul
 telefono scorre piu' liscio.
 
-JACK CODE SUI PC (16/12): installando Jack per Windows ed entrando con l'account, il computer si collega da solo
+COLLEGARE E SCOLLEGARE I PC (17/12): la prima volta che apri Jack su un computer con il tuo account esce «Avviare la
+connessione?», li' e sul telefono: basta «Avvia» da una parte. In Jack Code > I tuoi PC (anche dal menu vicino
+all'orologio su Windows) si scollega «Per ora» (Jack non lo usa ma se lo ricorda: «Ricollega» con un tocco, dal PC, dal
+telefono o da un altro dispositivo, anche a PC spento) o «Per sempre» (via dall'elenco, si rimette da quel computer).
+
+JACK CODE SUI PC (16/12): installando Jack per Windows ed entrando con l'account, il computer si collega con un tocco
 (nomi PC1, PC2... rinominabili dal telefono o dal PC, in «I tuoi PC») e resta collegato anche a finestra chiusa
-(«Jack in sottofondo», parte con Windows, icona vicino all'orologio: Apri, Scollega, Esci). Dal telefono, in Jack
+(«Jack in sottofondo», parte con Windows, icona vicino all'orologio: Apri, Scollega/Ricollega, Esci). Dal telefono, in Jack
 Code, Jack lavora sui file di quel PC. Lo schermo del PC si guarda nella tendina in cima alla chat (pulsante
 Schermo in alto, o «I tuoi PC» › Guarda lo schermo); il PC lo comanda Jack dalla chat. Jack puo' usare mouse e
 tastiera (strumenti pc_*) secondo la modalita' scelta; la cornice sul PC mostra i
@@ -870,7 +875,7 @@ gli aggiornamenti si installano con un tocco su «Aggiorna» (Android chiede sol
 l'app vecchia deve disinstallarla e installare la nuova un'ultima volta. Jack per Windows e Jack per Mac si
 aggiornano da soli. JACK PER MAC (nuovo, pagina /scarica): zip per Mac con chip Apple o con Intel; si apre,
 si trascina Jack in Applicazioni; la prima volta macOS lo blocca perche' non e' firmato da Apple: Impostazioni
-di Sistema > Privacy e sicurezza > «Apri comunque». Entrando con l'account il Mac si collega da solo a Jack
+di Sistema > Privacy e sicurezza > «Apri comunque». Entrando con l'account e toccando «Avvia» il Mac si collega a Jack
 Code (come Windows), resta collegato anche a finestra chiusa e si scollega da Jack Code > I tuoi PC. Il Mac
 non si collega solo perche' Jack e' aperto in Safari: il browser non puo' toccare file e schermo, serve l'app.
 Sul Mac lo schermo e il mouse chiedono i permessi Registrazione schermo e Accessibilita' (Impostazioni di
@@ -995,8 +1000,10 @@ sola mentre Jack li cambia, e «Modifiche», i file cambiati in questa sessione 
   sicurezza e «annulla»), e esegue comandi li' solo dopo che l'utente tocca «Esegui» in chat (o «Sempre in
   questa chat»). Un account puo' avere piu' PC insieme (PC1, PC2... rinominabili) e lavorarci anche dal
   telefono. Per collegare un PC basta scaricare Jack per Windows o per Mac (pagina /scarica), aprirlo ed entrare con
-  lo stesso account: si collega da solo, senza codici, e resta raggiungibile anche con Jack chiuso. Vale
-  anche per l'app di Jack sul PC. Dopo «Scollega questo PC» non si ricollega finche' non lo si chiede.
+  lo stesso account: chiede «Avviare la connessione?» (li' e sul telefono), basta «Avvia», senza codici; poi
+  si collega da solo e resta raggiungibile anche con Jack chiuso. Vale anche per l'app di Jack sul PC. In
+  «I tuoi PC» si scollega «Per ora» (si ricollega con un tocco da qualunque dispositivo) o «Per sempre»
+  (sparisce dall'elenco; si rimette solo da quel computer).
   Non apre i file con chiavi e password (.env, chiavi private). C'e' per Windows e per Mac (vedi sotto).
 - Nel browser (senza PC): Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»
   (pagine web, Python con Pyodide, JavaScript), in una cornice isolata.
@@ -2309,11 +2316,13 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
     testa = "\n\nI PC DELL'UTENTE (Jack Code e' collegato a questi computer: li comandi tu, scegli il PC con «pc»):\n"
     if not pcs:
         testa += ("- nessuno. Per comandare un computer basta aprire Jack per Windows o per Mac su quel computer con "
-                  "lo stesso account: si collega da solo. Finche' non c'e', non puoi toccare un computer: dillo se te lo chiede.\n")
+                  "lo stesso account e toccare «Avvia» quando chiede «Avviare la connessione?» (li' o sul telefono). "
+                  "Finche' non c'e', non puoi toccare un computer: dillo se te lo chiede.\n")
     for p in pcs:
         nome = p["nome"] + (f" (detto anche {p['alias']})" if p.get("alias") else "")
         sistema = f" ({p['sistema']})" if p.get("sistema") else ""
-        stato_pc = "acceso" if p.get("acceso") else "spento o senza Jack aperto"
+        stato_pc = ("acceso" if p.get("acceso") else "scollegato per ora dall'utente: non lo puoi usare finche' non tocca "
+                    "«Ricollega» in Jack Code (I tuoi PC)" if p.get("pausa") else "spento o senza Jack aperto")
         if p.get("questo"):
             stato_pc += ", e' il computer davanti a cui sta l'utente adesso"
         testa += f"- {nome}{sistema}: {stato_pc}\n"
@@ -2404,7 +2413,10 @@ def _pc_scelto(stato: dict, richiesto) -> dict | str:
                     + "): indica quale con «pc», o chiediglielo se non si capisce.")
         p = accesi[0] if accesi else (pcs[0] if pcs else None)
         if not p:
-            return "L'utente non ha PC collegati: serve Jack per Windows o per Mac aperto sul computer (si collega da solo)."
+            return ("L'utente non ha PC collegati: serve Jack per Windows o per Mac aperto sul computer, e un tocco su "
+                    "«Avvia» quando chiede di collegarlo.")
+    if p.get("pausa"):
+        return collegamento_pc.in_pausa(p["nome"])
     if not p.get("acceso"):
         return f"{p['nome']} e' spento o senza Jack aperto: per comandarlo deve essere acceso con Jack aperto."
     return p

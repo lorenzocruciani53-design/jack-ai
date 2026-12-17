@@ -338,7 +338,7 @@ try:
     chk("password cambiata: la chiave vecchia non vale piu'", collegamento_pc.utente_da_codice(chiave) is None)
 
     avviati = []
-    vero_avvia, vero_aspetta = main._avvia_online, main._aspetta_online
+    vero_avvia, vero_aspetta, vero_persistente = main._avvia_online, main._aspetta_online, main.storage.is_persistente
     async def aspetta_finto(secondi=20):
         agente_pc._stato(stato="collegato", nome="PC1")
     main._avvia_online = lambda server, codice: avviati.append((server, codice))
@@ -349,8 +349,12 @@ try:
         with TestClient(main.app) as c:
             chk("login (password nuova)", c.post("/login", data={"username": "gianluca.neroni", "password": "nuova-segreta-456"}).status_code == 200)
             chk("l'account dice che e' l'app del PC", c.get("/api/whoami").json().get("pc_locale") is True)
+            main.storage.is_persistente = lambda: True  # come col database in comune con Jack online
             s = c.post("/api/code/online/auto", json={}).json()
-            chk("si collega da solo, senza codici", s.get("configurato") and s.get("stato") == "collegato" and s.get("utente") == "gianluca.neroni", s)
+            main.storage.is_persistente = vero_persistente
+            chk("la prima volta non si collega di nascosto: lo propone", s.get("proposta") is True and not s.get("configurato") and not avviati, s)
+            s = c.post("/api/code/online/auto", json={"manuale": True}).json()
+            chk("col si' si collega, senza codici", s.get("configurato") and s.get("stato") == "collegato" and s.get("utente") == "gianluca.neroni", s)
             chk("acceso verso Jack online con una chiave valida",
                 len(avviati) == 1 and collegamento_pc.utente_da_codice(avviati[0][1]) == "gianluca.neroni", avviati)
             c.post("/api/code/online/auto", json={})

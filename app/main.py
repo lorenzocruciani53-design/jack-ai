@@ -1188,7 +1188,11 @@ def api_promemoria_dovuti(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"promemoria": [{"id": p["id"], "testo": p["testo"]} for p in promemoria.dovuti(user)]}
+    # Il telefono chiede anche se c'e' un computer che aspetta «Avviare la connessione?» (un giro solo per due cose).
+    pc = []
+    if request.query_params.get("pc") and piani.ammette(user, "jack_code"):
+        pc = [x for x in collegamento_pc.proposte(user) if not x["rimandata"]][:1]
+    return {"promemoria": [{"id": p["id"], "testo": p["testo"]} for p in promemoria.dovuti(user)], "pc": pc}
 
 
 @app.post("/api/promemoria/{pid}/visto")
@@ -2548,7 +2552,7 @@ def _stato_online() -> dict | None:
     return {"configurato": bool(cfg), "server": cfg.get("server", ""), "stato": s.get("stato", "spento") if cfg else "spento",
             "messaggio": s.get("messaggio", "") if cfg else "", "nome": s.get("nome", "") if cfg else "",
             "utente": agente_pc.utente_del_codice(cfg.get("codice", "")) if cfg else "",
-            "rifiutato": agente_pc.rifiutato()}
+            "rifiutato": agente_pc.rifiutato(), "pausa": bool(cfg) and agente_pc.in_pausa()}
 
 
 async def _aspetta_online(secondi: float = 20) -> None:
@@ -2565,19 +2569,82 @@ async def api_code_pc(request: Request):
         return errore
     if collegamento_pc.locale():
         await asyncio.to_thread(collegamento_pc.migra_questo_pc, user)
-    return {"pc": collegamento_pc.elenco(user), "locale": collegamento_pc.locale(), "online": _stato_online()}
+    dati = await asyncio.to_thread(preferenze.interni, user)
+    mio = collegamento_pc.questo_id()
+    return {"pc": collegamento_pc.elenco(user, dati), "locale": collegamento_pc.locale(), "online": _stato_online(),
+            "proposte": [x for x in collegamento_pc.proposte(user, dati) if x["id"] != mio]}
+
+
+_PC_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
 
 
 @app.post("/api/code/pc/codice")
-def api_code_pc_codice(request: Request):
-    """Il codice con cui un PC si collega a questo account (Jack.exe lo chiede da solo)."""
+async def api_code_pc_codice(request: Request):
+    """Il codice con cui un PC si collega a questo account: lo chiede Jack.exe quando l'utente tocca
+    «Collega» (li' o sul telefono). Con «pc_id» il PC torna tra quelli buoni anche se era stato tolto."""
     user, errore = _utente_code(request)
     if errore:
         return errore
+    body = await _corpo_json(request)
+    pc_id = str(body.get("pc_id") or "")
+    if _PC_ID.fullmatch(pc_id):
+        await collegamento_pc.riammetti(user, pc_id)
     try:
-        return {"codice": collegamento_pc.nuovo_codice(user)}
+        return {"codice": await asyncio.to_thread(collegamento_pc.nuovo_codice, user)}
     except collegamento_pc.ErroreCollegamento as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.post("/api/code/pc/proposta")
+async def api_code_pc_proposta(request: Request, dopo: BackgroundTasks):
+    """Jack aperto su un computer non ancora collegato: lo annuncia, cosi' «Avviare la connessione?» compare
+    anche sul telefono, e intanto sa se dal telefono hanno gia' detto di si'."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pc_id, sistema, host = str(body.get("pc_id") or ""), str(body.get("sistema") or ""), str(body.get("host") or "")
+    if collegamento_pc.locale():
+        import socket
+
+        pc_id, sistema, host = collegamento_pc.questo_id(), collegamento_pc.pc_strumenti.info()["sistema"], socket.gethostname()
+    if not _PC_ID.fullmatch(pc_id):
+        return JSONResponse({"error": "PC non riconosciuto."}, status_code=400)
+    stato, nuova = await asyncio.to_thread(collegamento_pc.proponi, user, pc_id, sistema, host)
+    if nuova:  # una notifica sola, la prima volta
+        dopo.add_task(push.manda, user, "Jack", "Hai aperto Jack su un computer. Avviare la connessione?", "/code")
+    return {"stato": stato, "pc_id": pc_id}
+
+
+@app.post("/api/code/pc/proposta/{pc_id}")
+async def api_code_pc_proposta_risposta(request: Request, pc_id: str):
+    """La risposta dal telefono (o da un altro dispositivo): {"si": true|false}."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    if not await asyncio.to_thread(collegamento_pc.rispondi_proposta, user, pc_id, body.get("si") is True):
+        return JSONResponse({"error": "Su quel computer Jack e' stato chiuso: riaprilo e riprova."}, status_code=404)
+    return {"ok": True}
+
+
+@app.post("/api/code/pc/{pc_id}/pausa")
+async def api_code_pc_pausa(request: Request, pc_id: str):
+    """{"pausa": true} = «Scollega per ora», false = «Ricollega». Da qualunque dispositivo dell'account."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    si = body.get("pausa") is True
+    pc_id = collegamento_pc.vero_pc(pc_id)
+    if collegamento_pc.e_questo(pc_id):
+        agente_pc.metti_pausa(si)  # l'app sul PC: lo dice lei a Jack online
+    try:
+        await collegamento_pc.metti_pausa(user, pc_id, si)
+    except collegamento_pc.ErroreCollegamento as exc:
+        if not collegamento_pc.e_questo(pc_id):
+            return JSONResponse({"error": str(exc)}, status_code=404)
+    return {"pausa": si}
 
 
 @app.patch("/api/code/pc/{pc_id}")
@@ -2799,6 +2866,7 @@ async def api_code_online(request: Request):
     if not server.startswith("https://"):
         return JSONResponse({"error": "Indirizzo di Jack online non valido."}, status_code=400)
     agente_pc.segna_rifiuto(False)
+    agente_pc.metti_pausa(False)
     agente_pc.salva_config(server, codice)
     _avvia_online(server, codice)
     await _aspetta_online()
@@ -2807,9 +2875,10 @@ async def api_code_online(request: Request):
 
 @app.post("/api/code/online/auto")
 async def api_code_online_auto(request: Request):
-    """App di Jack sul PC: collega questo computer all'account aperto, da solo, senza codici da
-    copiare (il database e' lo stesso di Jack online). Dopo «Scollega» non lo rifa' da solo:
-    serve {"manuale": true}, cioe' il pulsante «Collega»."""
+    """App di Jack sul PC: collega questo computer all'account aperto, senza codici da copiare (il
+    database e' lo stesso di Jack online). La prima volta (o se cambia account) non lo fa di nascosto:
+    risponde «proposta» e la pagina chiede «Avviare la connessione?»; col si' arriva {"manuale": true}.
+    Dopo «Scollega per sempre» non lo propone piu': serve il pulsante «Collega»."""
     user, errore = _utente_code(request)
     if errore:
         return errore
@@ -2824,11 +2893,15 @@ async def api_code_online_auto(request: Request):
     if cfg and stato.get("utente") == user and not manuale:
         _avvia_online(cfg["server"], cfg["codice"])  # gia' collegato: si assicura che sia acceso
         return stato
+    if not manuale:
+        return {**stato, "proposta": storage.is_persistente()}  # senza il database in comune non serve chiedere
+    await collegamento_pc.riammetti(user, collegamento_pc.questo_id())
     try:
         codice = collegamento_pc.nuova_chiave(user)
     except collegamento_pc.ErroreCollegamento as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     agente_pc.segna_rifiuto(False)
+    agente_pc.metti_pausa(False)
     agente_pc.salva_config(JACK_ONLINE, codice)
     _avvia_online(JACK_ONLINE, codice)
     await _aspetta_online(25)
@@ -2843,7 +2916,11 @@ async def api_code_online_scollega(request: Request):
     if not collegamento_pc.locale():
         return JSONResponse({"error": "Si fa dall'app di Jack sul computer."}, status_code=400)
     _ferma_online()
-    agente_pc.segna_rifiuto(True)  # scollegato a mano: non si ricollega da solo
+    agente_pc.metti_pausa(False, da_dire=False)
+    agente_pc.segna_rifiuto(True)  # scollegato per sempre: non si ricollega da solo
+    mio = collegamento_pc.questo_id()
+    if mio:  # sparisce anche dall'elenco sugli altri dispositivi
+        await asyncio.to_thread(preferenze.aggiorna_interni, user, lambda d: (d.get("_pc_code") or {}).pop(mio, None))
     return _stato_online()
 
 
@@ -2950,16 +3027,29 @@ async def ws_pc(ws: WebSocket):
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "PC non riconosciuto."}))
             return
         sistema = str(ciao.get("sistema") or "")[:60]
-        nome = await asyncio.to_thread(collegamento_pc.nome_registrato, utente, pc_id, sistema)
-        await ws.send_text(json.dumps({"ok": True, "nome": nome}))
-        agente = collegamento_pc.registra(utente, pc_id, nome, sistema, ws, str(ciao.get("host") or "")[:60])
+        pausa = ciao.get("pausa") if isinstance(ciao.get("pausa"), bool) else None
+        voce = await asyncio.to_thread(collegamento_pc.accogli, utente, pc_id, sistema, pausa)
+        await ws.send_text(json.dumps({"ok": True, "nome": voce["nome"], "pausa": voce["pausa"]}))
+        if voce["tolto"]:  # scollegato per sempre mentre era spento
+            await ws.send_text(json.dumps({"tipo": "scollega"}))
+            return
+        agente = collegamento_pc.registra(utente, pc_id, voce["nome"], sistema, ws, str(ciao.get("host") or "")[:60],
+                                          voce["pausa"])
         while True:
             try:
                 dati = json.loads(await ws.receive_text())
             except ValueError:
                 continue
-            if isinstance(dati, dict) and dati.get("tipo") == "esito":
+            if not isinstance(dati, dict):
+                continue
+            if dati.get("tipo") == "esito":
                 collegamento_pc.ricevuto(agente, dati)
+            elif dati.get("tipo") == "pausa":  # dal menu vicino all'orologio o dall'app sul PC
+                with contextlib.suppress(collegamento_pc.ErroreCollegamento):
+                    await collegamento_pc.metti_pausa(utente, pc_id, dati.get("valore") is True, dal_pc=True)
+            elif dati.get("tipo") == "dimentica":
+                await collegamento_pc.dimentica(utente, pc_id)
+                return
     except (WebSocketDisconnect, asyncio.TimeoutError, ValueError, RuntimeError):
         pass
     finally:
