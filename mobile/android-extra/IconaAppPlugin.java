@@ -2,8 +2,24 @@ package com.lorenzocruciani.jack;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+
+import androidx.core.content.FileProvider;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Arrays;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -12,6 +28,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
+ * Aggiorna l'app con un tocco: scarica l'APK nuovo (solo dal rilascio di Jack su GitHub, l'indirizzo e'
+ * scritto qui e la pagina non lo puo' cambiare), controlla che sia Jack con la stessa firma e lo passa
+ * all'installatore di Android, che chiede solo «Aggiorna». Chat, accesso e impostazioni restano.
+ *
  * Cambia l'icona di Jack nella schermata Home. Ogni icona e' un "activity-alias" nel
  * manifest (vedi mobile/prepara_android.py): se ne tiene acceso uno solo.
  * Il cambio si applica quando si esce dall'app, cosi' il launcher non la chiude mentre la usi.
@@ -25,12 +45,107 @@ public class IconaAppPlugin extends Plugin {
     // Impronta delle icone con cui e' stata compilata quest'app (la scrive mobile/prepara_android.py):
     // il sito la confronta con la sua e, se il logo e' cambiato, propone l'app nuova.
     private static final String VERSIONE_ICONE = "sviluppo";
+    // Il commit da cui e' compilata (anche questa la scrive prepara_android.py): il sito la confronta con
+    // quella pubblicata e, se ce n'e' una piu' nuova, propone «Aggiorna».
+    private static final String VERSIONE_APP = "sviluppo";
+    private static final String APK =
+            "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/Jack.apk";
 
     @PluginMethod
     public void versione(PluginCall call) {
         JSObject r = new JSObject();
         r.put("icone", VERSIONE_ICONE);
+        r.put("app", VERSIONE_APP);
         call.resolve(r);
+    }
+
+    @PluginMethod
+    public void aggiorna(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) {
+            // La prima volta Android vuole il permesso di installare aggiornamenti da Jack.
+            Intent permesso = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + ctx.getPackageName()));
+            permesso.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(permesso);
+            JSObject r = new JSObject();
+            r.put("stato", "permesso");
+            call.resolve(r);
+            return;
+        }
+        new Thread(() -> {
+            try {
+                File cartella = new File(ctx.getCacheDir(), "aggiornamento");
+                cartella.mkdirs();
+                File apk = new File(cartella, "Jack.apk");
+                scarica(apk);
+                controlla(ctx, apk);
+                Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".aggiornamento", apk);
+                Intent installa = new Intent(Intent.ACTION_VIEW);
+                installa.setDataAndType(uri, "application/vnd.android.package-archive");
+                installa.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(installa);
+                JSObject r = new JSObject();
+                r.put("stato", "installa");
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Non sono riuscito a scaricare Jack nuovo.");
+            }
+        }).start();
+    }
+
+    private static void scarica(File destinazione) throws Exception {
+        String indirizzo = APK;
+        HttpURLConnection c = null;
+        // GitHub manda a un altro indirizzo per il file vero: si seguono i rinvii (solo https).
+        for (int salti = 0; salti < 5; salti++) {
+            c = (HttpURLConnection) new URL(indirizzo).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(60000);
+            int codice = c.getResponseCode();
+            if (codice >= 300 && codice < 400) {
+                String dove = c.getHeaderField("Location");
+                c.disconnect();
+                if (dove == null || !dove.startsWith("https://")) throw new Exception("Indirizzo dell'aggiornamento non valido.");
+                indirizzo = dove;
+                continue;
+            }
+            if (codice != 200) throw new Exception("Aggiornamento non disponibile adesso (" + codice + ").");
+            break;
+        }
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(destinazione)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            long totale = 0;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                totale += n;
+                if (totale > 200L * 1024 * 1024) throw new Exception("File troppo grande.");
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void controlla(Context ctx, File apk) throws Exception {
+        PackageManager pm = ctx.getPackageManager();
+        int flag = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo nuovo = pm.getPackageArchiveInfo(apk.getPath(), flag);
+        if (nuovo == null || !ctx.getPackageName().equals(nuovo.packageName)) throw new Exception("Il file scaricato non è Jack.");
+        PackageInfo mio = pm.getPackageInfo(ctx.getPackageName(), flag);
+        Signature[] a = firme(mio);
+        Signature[] b = firme(nuovo);
+        if (a != null && b != null && b.length > 0 && !Arrays.equals(a, b)) {
+            throw new Exception("Quest'app ha la firma vecchia: disinstallala e installa Jack nuovo da jack-ai-koka.onrender.com/scarica (solo questa volta).");
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Signature[] firme(PackageInfo p) {
+        if (Build.VERSION.SDK_INT >= 28 && p.signingInfo != null) return p.signingInfo.getApkContentsSigners();
+        return p.signatures;
     }
 
     private SharedPreferences prefs() {

@@ -42,20 +42,48 @@ jobs:
         working-directory: mobile
         run: npx cap sync android
 
-      - name: Icone di Jack e cambio icona dalle Impostazioni
+      # La firma fissa di Jack (segreti ANDROID_FIRMA, il file .p12 in base64, e ANDROID_FIRMA_PASSWORD):
+      # ogni APK nuovo si installa sopra quello di prima e l'app si aggiorna con un tocco. Senza i
+      # segreti si compila come prima, con la firma di prova (che cambia a ogni compilazione).
+      - name: Chiave di firma
+        env:
+          FIRMA: ${{ secrets.ANDROID_FIRMA }}
+          PASSWORD: ${{ secrets.ANDROID_FIRMA_PASSWORD }}
+        run: |
+          if [ -n "$FIRMA" ] && [ -n "$PASSWORD" ]; then
+            printf '%s' "$FIRMA" | base64 -d > "$RUNNER_TEMP/jack-firma.p12"
+            echo "JACK_FIRMA=$RUNNER_TEMP/jack-firma.p12" >> "$GITHUB_ENV"
+            echo "JACK_FIRMA_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+            echo "Firma di Jack pronta"
+          else
+            echo "Nessuna chiave nei segreti: firma di prova"
+          fi
+
+      - name: Icone di Jack, aggiornamento con un tocco e firma
         run: |
           python3 -m pip install --quiet pillow
           python3 mobile/prepara_android.py
 
       - name: Compila APK
         working-directory: mobile/android
-        run: ./gradlew assembleDebug
+        run: |
+          if [ -n "$JACK_FIRMA" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../Jack.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../Jack.apk
+          fi
+          cp ../Jack.apk ../app-debug.apk  # il nome di prima, per i link gia' in giro
 
       - name: Pubblica APK come release scaricabile
         uses: softprops/action-gh-release@v2
         with:
           tag_name: jack-android
           name: Jack per Android
-          body: APK pronto da installare sul telefono (scarica app-debug.apk e aprilo).
+          body: APK pronto da installare sul telefono (scarica Jack.apk e aprilo). Dopo, Jack si aggiorna da solo con un tocco.
           make_latest: true
-          files: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            mobile/Jack.apk
+            mobile/app-debug.apk
+            mobile/versione-android.json

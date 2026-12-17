@@ -1,35 +1,155 @@
-// «C'è l'app nuova di Jack». Le app del telefono (APK) e del PC (Jack.exe) mostrano il sito, quindi
-// si aggiornano da sole, tranne cio' che sta dentro il file installato: l'icona sulla schermata Home
-// e, sul PC, la finestra stessa. Quando quello e' vecchio lo diciamo, con calma e una volta ogni tanto.
+// Jack si aggiorna da solo.
+// 1. La pagina: le app (telefono, PC, Mac) mostrano il sito, quindi prendono ogni novità appena la
+//    pagina si ricarica. Chi la tiene aperta per giorni (l'app sul telefono resta in memoria) non se ne
+//    accorgerebbe: qui la pagina si ricarica da sola quando c'e' un Jack nuovo, nel momento giusto
+//    (mentre non la guardi o appena ci torni, mai mentre scrivi o Jack risponde), sulla stessa chat.
+// 2. Il guscio dell'app: cio' che sta dentro il file installato (icona, permessi). Su Android con
+//    l'app nuova basta un tocco su «Aggiorna» (resta tutto com'è); il PC e il Mac si aggiornano da soli.
 (() => {
+  // ------------------------------------------------------------------ 1. la pagina
+  const pagina = { mia: null, nuova: false, ultimo: 0 };
+
+  async function versioneSito() {
+    try {
+      const r = await fetch("/api/versione-sito", { cache: "no-store" });
+      return r.ok ? (await r.json()).v : null;
+    } catch { return null; }
+  }
+
+  // Si ricarica solo se non si perde niente: niente testo a meta', Jack fermo, nessun pannello aperto.
+  function libera() {
+    if (typeof inviandoOra !== "undefined" && inviandoOra) return false;
+    const b = document.body.classList;
+    if (b.contains("scrivendo") || b.contains("voce-attiva") || b.contains("trascinando")) return false;
+    if (document.getElementById("input-messaggio")?.value.trim()) return false;
+    const imp = document.getElementById("imp");
+    if (imp && !imp.hidden) return false;
+    // Finestre e fogli aperti (alcuni stanno sempre nella pagina, nascosti: contano solo quelli che si vedono).
+    const aperti = document.querySelectorAll(".overlay-conferma, .imp-foglio, .novita, dialog[open], .code-editor-aperto");
+    if ([...aperti].some((el) => !el.hidden && el.getClientRects().length)) return false;
+    const attivo = document.activeElement;
+    if (attivo && /^(INPUT|TEXTAREA)$/.test(attivo.tagName) && attivo.value) return false;
+    return true;
+  }
+
+  function ricarica() {
+    const u = new URL(location.href);
+    if (typeof conversazioneAttivaId !== "undefined" && conversazioneAttivaId) u.searchParams.set("c", conversazioneAttivaId);
+    location.replace(u.toString());
+  }
+
+  async function guardaSito() {
+    if (Date.now() - pagina.ultimo < 60e3) return;
+    pagina.ultimo = Date.now();
+    const v = await versioneSito();
+    if (!v) return;
+    if (pagina.mia === null) pagina.mia = v;
+    else if (v !== pagina.mia) pagina.nuova = true;
+  }
+
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "hidden") {
+      if (pagina.nuova && libera()) ricarica(); // mentre non la guardi: al ritorno e' gia' nuova
+      return;
+    }
+    await guardaSito();
+    if (pagina.nuova && libera()) ricarica();
+  });
+  // Ogni tanto anche a pagina aperta; se arriva un Jack nuovo si aspetta un momento tranquillo.
+  let ultimoTocco = 0;
+  for (const ev of ["pointerdown", "keydown"]) {
+    addEventListener(ev, () => { ultimoTocco = Date.now(); }, { passive: true, capture: true });
+  }
+  setInterval(async () => {
+    if (document.visibilityState !== "visible") return;
+    await guardaSito();
+    if (pagina.nuova && libera() && Date.now() - ultimoTocco > 120e3) ricarica();
+  }, 10 * 60e3);
+  versioneSito().then((v) => { if (pagina.mia === null) pagina.mia = v; });
+
+  // ------------------------------------------------------------------ 2. il guscio dell'app
   const CHIAVE = "jack_app_nuova_rimandata";
-  const RIMANDA_GIORNI = 3;
+  const RIMANDA_GIORNI = 1;
 
   function rimandata() {
     try { return Date.now() - Number(localStorage.getItem(CHIAVE) || 0) < RIMANDA_GIORNI * 86400e3; } catch { return false; }
   }
 
-  async function versioneSito() {
+  async function versioneApp() {
     try {
       const r = await fetch("/api/versione-app");
       return r.ok ? await r.json() : null;
     } catch { return null; }
   }
 
-  // Telefono: l'app nuova sa dire con quale logo e' stata compilata; quella vecchia no.
+  // Telefono Android. L'app nuova sa dire con quale versione e' compilata e si aggiorna da sola
+  // (un tocco: Android chiede solo conferma). Quella vecchia ha la firma di prova: va tolta una volta.
   async function telefono() {
     const C = window.Capacitor;
     if (!C?.isNativePlatform?.() || C.getPlatform?.() !== "android") return null;
-    let mia = null;
-    try { mia = (await C.Plugins.IconaApp.versione())?.icone || null; } catch { mia = null; }
-    const sito = await versioneSito();
-    if (!sito || (mia && mia === sito.android)) return null;
+    let mia = {};
+    try { mia = (await C.Plugins.IconaApp.versione()) || {}; } catch { mia = {}; }
+    const sito = await versioneApp();
+    if (!sito) return null;
+    if (mia.app) {
+      if (!sito.android_versione || sito.android_versione === mia.app || mia.app === "sviluppo") return null;
+      return {
+        titolo: "C'è Jack nuovo",
+        sotto: "Un tocco e si aggiorna: chat, accesso e impostazioni restano come sono.",
+        bottone: "Aggiorna",
+        azione: aggiornaTelefono,
+      };
+    }
+    if (sito.android_firma === "jack") {
+      return {
+        titolo: "L'ultima volta a mano",
+        sotto: "Disinstalla questa app e installa quella nuova: da lì in poi Jack si aggiorna da solo, con un tocco.",
+        bottone: "Scarica",
+        link: sito.scarica_android,
+      };
+    }
+    if (!mia.icone || mia.icone === sito.android) return null;
     return {
       titolo: "C'è l'app nuova di Jack",
       sotto: "Col logo nuovo. Disinstalla quella che hai, poi apri il file scaricato: ritrovi tutto entrando.",
+      bottone: "Scarica",
       link: sito.scarica_android,
-      fuori: false, // nell'app del telefono un link a un altro sito si apre gia' nel browser
     };
+  }
+
+  async function aggiornaTelefono(scheda) {
+    const plugin = window.Capacitor?.Plugins?.IconaApp;
+    const testo = scheda.querySelector(".avviso-app-testi span");
+    const bottone = scheda.querySelector(".avviso-app-scarica");
+    const prova = async (ritentato) => {
+      bottone.disabled = true;
+      bottone.textContent = "Scarico…";
+      try {
+        const r = await plugin.aggiorna();
+        if (r?.stato === "permesso") {
+          testo.textContent = "Consenti a Jack di installare gli aggiornamenti, poi torna qui: riparte da solo.";
+          bottone.textContent = "Aggiorna";
+          bottone.disabled = false;
+          if (!ritentato) {
+            const torna = () => {
+              if (document.visibilityState !== "visible") return;
+              document.removeEventListener("visibilitychange", torna);
+              prova(true);
+            };
+            document.addEventListener("visibilitychange", torna);
+          }
+          return;
+        }
+        testo.textContent = "Tocca «Aggiorna» nella finestra di Android: Jack si riapre nuovo.";
+        bottone.textContent = "Fatto";
+        setTimeout(() => scheda.querySelector(".avviso-app-dopo")?.click(), 6000);
+      } catch (e) {
+        testo.textContent = (e?.message || "Non sono riuscito a scaricarlo.") + " Riprova tra poco.";
+        bottone.textContent = "Riprova";
+        bottone.disabled = false;
+      }
+    };
+    await prova(false);
   }
 
   // Computer: il nuovo Jack.exe si aggiorna da solo; il vecchio non sa nemmeno dire la sua versione.
@@ -38,10 +158,11 @@
       const prova = async () => {
         const api = window.pywebview?.api;
         if (!api || typeof api.versione_app === "function") return fine(null);
-        const sito = await versioneSito();
+        const sito = await versioneApp();
         fine(sito && {
           titolo: "C'è il nuovo Jack per Windows",
           sotto: "Col logo nuovo, e da ora si aggiorna da solo. Usa il file scaricato al posto di questo.",
+          bottone: "Scarica",
           link: sito.scarica_windows,
           fuori: true,
         });
@@ -55,7 +176,7 @@
     });
   }
 
-  function mostra({ titolo, sotto, link, fuori }) {
+  function mostra({ titolo, sotto, bottone, link, fuori, azione }) {
     if (document.querySelector(".avviso-app")) return;
     const scheda = document.createElement("div");
     scheda.className = "avviso-app";
@@ -77,15 +198,22 @@
     dopo.className = "avviso-app-dopo";
     dopo.textContent = "Più tardi";
     dopo.onclick = chiudi;
-    const scarica = document.createElement("a");
-    scarica.className = "avviso-app-scarica";
-    scarica.href = link;
-    if (fuori) { scarica.target = "_blank"; scarica.rel = "noopener"; }
-    scarica.textContent = "Scarica";
-    scarica.onclick = () => setTimeout(chiudi, 300);
+    let fai;
+    if (azione) {
+      fai = document.createElement("button");
+      fai.type = "button";
+      fai.onclick = () => azione(scheda);
+    } else {
+      fai = document.createElement("a");
+      fai.href = link;
+      if (fuori) { fai.target = "_blank"; fai.rel = "noopener"; }
+      fai.onclick = () => setTimeout(chiudi, 300);
+    }
+    fai.className = "avviso-app-scarica";
+    fai.textContent = bottone;
     const azioni = document.createElement("div");
     azioni.className = "avviso-app-azioni";
-    azioni.append(dopo, scarica);
+    azioni.append(dopo, fai);
     scheda.append(testi, azioni);
     document.body.appendChild(scheda);
   }

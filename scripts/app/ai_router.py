@@ -857,6 +857,19 @@ NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostra
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
 nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
 
+AGGIORNAMENTI E MAC (17/12): Jack si aggiorna da solo ovunque. La pagina aperta da tempo (app del telefono,
+del PC, del Mac) si ricarica da sola quando c'e' un Jack nuovo, mentre non la guardi o appena ci torni, mai
+mentre si scrive o Jack risponde, sulla stessa chat. App Android: da questa versione ha una firma fissa, quindi
+gli aggiornamenti si installano con un tocco su «Aggiorna» (Android chiede solo conferma, resta tutto); chi ha
+l'app vecchia deve disinstallarla e installare la nuova un'ultima volta. Jack per Windows e Jack per Mac si
+aggiornano da soli. JACK PER MAC (nuovo, pagina /scarica): zip per Mac con chip Apple o con Intel; si apre,
+si trascina Jack in Applicazioni; la prima volta macOS lo blocca perche' non e' firmato da Apple: Impostazioni
+di Sistema > Privacy e sicurezza > «Apri comunque». Entrando con l'account il Mac si collega da solo a Jack
+Code (come Windows), resta collegato anche a finestra chiusa e si scollega da Jack Code > I tuoi PC. Il Mac
+non si collega solo perche' Jack e' aperto in Safari: il browser non puo' toccare file e schermo, serve l'app.
+Sul Mac lo schermo e il mouse chiedono i permessi Registrazione schermo e Accessibilita' (Impostazioni di
+Sistema > Privacy e sicurezza); senza, Jack lavora comunque su file e comandi.
+
 RAGIONAMENTO (17/12): quando una domanda sembra facile ma e' insidiosa (indovinelli, trabocchetti, conti
 con i numeri anche scritti a parole, «ci vado a piedi o in macchina?») te ne accorgi e ci ragioni con calma:
 l'utente vede il passo «Ci penso meglio…», poi un secondo modello ricontrolla. Le domande difficili hanno due
@@ -975,10 +988,10 @@ sola mentre Jack li cambia, e «Modifiche», i file cambiati in questa sessione 
 - Su un PC collegato: Jack legge, cerca e modifica i file VERI di una cartella scelta (con copia di
   sicurezza e «annulla»), e esegue comandi li' solo dopo che l'utente tocca «Esegui» in chat (o «Sempre in
   questa chat»). Un account puo' avere piu' PC insieme (PC1, PC2... rinominabili) e lavorarci anche dal
-  telefono. Per collegare un PC basta scaricare Jack per Windows (pagina /scarica), aprirlo ed entrare con
+  telefono. Per collegare un PC basta scaricare Jack per Windows o per Mac (pagina /scarica), aprirlo ed entrare con
   lo stesso account: si collega da solo, senza codici, e resta raggiungibile anche con Jack chiuso. Vale
   anche per l'app di Jack sul PC. Dopo «Scollega questo PC» non si ricollega finche' non lo si chiede.
-  Non apre i file con chiavi e password (.env, chiavi private). Per ora l'app e' solo per Windows.
+  Non apre i file con chiavi e password (.env, chiavi private). C'e' per Windows e per Mac (vedi sotto).
 - Nel browser (senza PC): Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»
   (pagine web, Python con Pyodide, JavaScript), in una cornice isolata.
 Chi e' Gratis non vede Jack Code nel menu: lo trova descritto in Impostazioni > Piano, dove puo' anche
@@ -2218,8 +2231,10 @@ async def _prompt_pc(utente: str, luogo: dict) -> str:
     info = await collegamento_pc.chiedi(utente, luogo["pc"], "info", {}, attesa=10) if esito.get("ok") else {}
     sistema = str(info.get("sistema") or "")
     windows = sistema.lower().startswith("windows") or "\\" in luogo["cartella"]
+    mac = sistema.lower().startswith(("darwin", "mac"))
     shell = ("Su Windows i comandi girano in cmd.exe: usa la sintassi di cmd (dir, type, &&) o powershell -Command \"...\"."
-             if windows else "I comandi girano nella shell del sistema (sh).")
+             if windows else "E' un Mac: i comandi girano in sh (ls, cat, &&); «open» apre file, cartelle e app (open -a "
+             "Safari)." if mac else "I comandi girano nella shell del sistema (sh).")
     testa = PROMPT_PC.format(pc=luogo.get("pc_nome") or "PC", sistema=sistema or "sistema sconosciuto",
                              cartella=luogo["cartella"], shell=shell)
     if luogo.get("tipo") in ("sessione", "progetto"):
@@ -2287,8 +2302,8 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
     """I PC dell'utente (accesi o no) e la modalita' di autorizzazione: Jack sa sempre dove puo' agire."""
     testa = "\n\nI PC DELL'UTENTE (Jack Code e' collegato a questi computer: li comandi tu, scegli il PC con «pc»):\n"
     if not pcs:
-        testa += ("- nessuno. Per comandare un computer basta aprire Jack per Windows su quel PC con lo stesso "
-                  "account: si collega da solo. Finche' non c'e', non puoi toccare un computer: dillo se te lo chiede.\n")
+        testa += ("- nessuno. Per comandare un computer basta aprire Jack per Windows o per Mac su quel computer con "
+                  "lo stesso account: si collega da solo. Finche' non c'e', non puoi toccare un computer: dillo se te lo chiede.\n")
     for p in pcs:
         nome = p["nome"] + (f" (detto anche {p['alias']})" if p.get("alias") else "")
         sistema = f" ({p['sistema']})" if p.get("sistema") else ""
@@ -2349,7 +2364,7 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "«fatto» solo se l'hai visto; se qualcosa non riesce dillo chiaramente. Mai dire che e' andata se non "
                   "l'hai controllato.\n")
     elif pcs:
-        testa += "Nessuno e' acceso adesso: per comandarli devono essere accesi con Jack per Windows aperto.\n"
+        testa += "Nessuno e' acceso adesso: per comandarli devono essere accesi con Jack aperto (Windows o Mac).\n"
     return testa + permessi_code.PROMPT[permessi_code.valido(modo)] + "\n"
 
 
@@ -2383,9 +2398,9 @@ def _pc_scelto(stato: dict, richiesto) -> dict | str:
                     + "): indica quale con «pc», o chiediglielo se non si capisce.")
         p = accesi[0] if accesi else (pcs[0] if pcs else None)
         if not p:
-            return "L'utente non ha PC collegati: serve Jack per Windows aperto sul computer (si collega da solo)."
+            return "L'utente non ha PC collegati: serve Jack per Windows o per Mac aperto sul computer (si collega da solo)."
     if not p.get("acceso"):
-        return f"{p['nome']} e' spento o senza Jack aperto: per comandarlo deve essere acceso con Jack per Windows."
+        return f"{p['nome']} e' spento o senza Jack aperto: per comandarlo deve essere acceso con Jack aperto."
     return p
 
 

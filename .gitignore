@@ -17,3 +17,8 @@ mobile/ios/
 # Chiavi da compilare a mano (mai su GitHub)
 chiavi_nuove.env
 anteprime/
+
+# App compilate in CI (Android)
+mobile/Jack.apk
+mobile/app-debug.apk
+mobile/versione-android.json

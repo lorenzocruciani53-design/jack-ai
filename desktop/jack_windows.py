@@ -1,6 +1,10 @@
-"""Jack per Windows: una finestra tutta sua che apre Jack (il sito pubblico), senza barre del
-browser. Si compila in un solo Jack.exe con PyInstaller (vedi .github/workflows/build-windows.yml):
-chi lo scarica dalla pagina /scarica lo apre e basta, senza installare Python.
+"""Jack per Windows e per Mac: una finestra tutta sua che apre Jack (il sito pubblico), senza barre
+del browser. Si compila con PyInstaller: un solo Jack.exe su Windows (.github/workflows/build-windows.yml)
+e Jack.app sul Mac (.github/workflows/build-mac.yml). Chi lo scarica dalla pagina /scarica lo apre e
+basta, senza installare Python.
+
+Sul Mac: i dati stanno in ~/Library/Application Support/Jack; «Jack in sottofondo» parte all'accesso
+(LaunchAgent) senza icona; l'aggiornamento si scarica mentre usi Jack e si applica alla riapertura.
 
 - L'accesso e le scelte restano salvati in %LOCALAPPDATA%\\Jack (come in un browser).
 - Mentre il server si sveglia (il piano gratuito di Render dorme dopo un po') si vede un
@@ -31,7 +35,9 @@ import urllib.request
 from pathlib import Path
 
 INDIRIZZO = os.environ.get("JACK_INDIRIZZO", "https://jack-ai-koka.onrender.com").rstrip("/")
-DATI = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jack"
+MAC = sys.platform == "darwin"
+DATI = (Path.home() / "Library" / "Application Support" / "Jack") if MAC else \
+    Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jack"
 COMPILATO = bool(getattr(sys, "frozen", False))  # dentro Jack.exe (non nelle prove dal codice)
 PORTA_SFONDO = 8795  # ne gira uno solo
 # Come si accende Jack in sottofondo e come si riapre la finestra. Dentro Jack.exe e' Jack.exe stesso;
@@ -41,6 +47,8 @@ COMANDO_APRI: list[str] | None = [sys.executable] if COMPILATO else None
 
 # Gli aggiornamenti: la CI pubblica qui Jack.exe e versione.txt (il commit da cui e' compilato).
 RILASCIO = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-windows"
+RILASCIO_MAC = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-mac"
+AGENTE_MAC = Path.home() / "Library" / "LaunchAgents" / "com.lorenzocruciani.jack.sfondo.plist"
 
 # Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -61,7 +69,8 @@ class Ponte:
         s = agente_pc.leggi_stato() if COMPILATO else agente_pc.STATO
         return {"stato": s.get("stato") or "spento", "messaggio": s.get("messaggio") or "", "nome": s.get("nome") or "",
                 "configurato": bool(cfg), "pc_id": agente_pc.pc_id(), "rifiutato": agente_pc.rifiutato(),
-                "utente": agente_pc.utente_del_codice(cfg["codice"]) if cfg else "", "sottofondo": COMPILATO}
+                "utente": agente_pc.utente_del_codice(cfg["codice"]) if cfg else "", "sottofondo": COMPILATO,
+                "sistema": "mac" if MAC else ("windows" if os.name == "nt" else "linux"), "da_spostare": da_spostare()}
 
     def collega_pc(self, server: str, codice: str) -> dict:
         if agente_pc is None:
@@ -74,7 +83,7 @@ class Ponte:
         agente_pc.salva_config(INDIRIZZO, codice)
         agente_pc.segna_rifiuto(False)
         if COMPILATO:
-            avvio_con_windows(True)
+            avvio_automatico(True)
             assicura_sfondo()
         else:
             agente_pc.avvia_in_thread(INDIRIZZO, codice)
@@ -89,7 +98,7 @@ class Ponte:
         if agente_pc is not None:
             agente_pc.togli_config()
             agente_pc.segna_rifiuto(True)
-            avvio_con_windows(False)
+            avvio_automatico(False)
             if not COMPILATO:
                 agente_pc.ferma_thread()
         return self.stato_pc()
@@ -108,11 +117,105 @@ def versione_mia() -> str:
         return ""
 
 
+def _ultima_versione(rilascio: str, file: str = "versione.txt") -> str:
+    try:
+        with urllib.request.urlopen(f"{rilascio}/{file}", timeout=20) as r:
+            ultima = r.read(100).decode("ascii", "replace").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+    return ultima if re.fullmatch(r"[0-9a-f]{40}", ultima) else ""
+
+
+# ---- Mac: Jack.app non si puo' cambiare mentre gira (i pezzi si caricano man mano dal pacchetto). Il nuovo
+# si scarica accanto (.Jack-nuovo.app) e prende il posto del vecchio alla prossima apertura, prima di tutto.
+
+def pacchetto_mac() -> Path | None:
+    """Jack.app che sta girando (None provando dal codice o se non e' un pacchetto vero)."""
+    if not (MAC and COMPILATO):
+        return None
+    p = Path(sys.executable).resolve().parents[2]
+    return p if p.suffix == ".app" else None
+
+
+def da_spostare() -> bool:
+    """Mac: Jack aperto direttamente da Download senza spostarlo in Applicazioni. macOS lo fa girare da una
+    copia temporanea in sola lettura: niente aggiornamenti e niente avvio all'accesso finche' non lo sposti."""
+    p = pacchetto_mac()
+    return bool(p and ("AppTranslocation" in str(p) or not os.access(p.parent, os.W_OK)))
+
+
+def applica_aggiornamento_mac() -> None:
+    """All'apertura: se c'e' un Jack.app nuovo gia' scaricato, prende il posto di questo e si riparte da li'."""
+    p = pacchetto_mac()
+    if not p or da_spostare():
+        return
+    nuovo = p.with_name(".Jack-nuovo.app")
+    vecchio = p.with_name(".Jack-vecchio.app")
+    shutil.rmtree(vecchio, ignore_errors=True)
+    eseguibile = nuovo / "Contents" / "MacOS" / p.stem
+    if not eseguibile.is_file():
+        return
+    try:
+        p.rename(vecchio)
+        try:
+            nuovo.rename(p)
+        except OSError:
+            vecchio.rename(p)
+            raise
+    except OSError:
+        return
+    shutil.rmtree(vecchio, ignore_errors=True)
+    # Anche Jack in sottofondo deve ripartire dal pacchetto nuovo.
+    try:
+        pid = int((agente_pc.leggi_stato() if agente_pc else {}).get("pid") or 0)
+        if pid and pid != os.getpid() and sfondo_acceso():
+            os.kill(pid, 15)
+            time.sleep(0.5)
+    except (OSError, ValueError):
+        pass
+    os.execv(str(p / "Contents" / "MacOS" / p.stem), [str(p / "Contents" / "MacOS" / p.stem), *sys.argv[1:]])
+
+
+def scarica_aggiornamento_mac() -> None:
+    p = pacchetto_mac()
+    mia = versione_mia()
+    if not p or not mia or da_spostare():
+        return
+    import platform
+    import tempfile
+    tipo = "Apple" if platform.machine() == "arm64" else "Intel"
+    ultima = _ultima_versione(RILASCIO_MAC, f"versione-{tipo}.txt")
+    if not ultima or ultima == mia:
+        return
+    nome = f"Jack-Mac-{tipo}.zip"
+    nuovo = p.with_name(".Jack-nuovo.app")
+    try:
+        with tempfile.TemporaryDirectory(dir=p.parent, prefix=".jack-") as tmp:
+            archivio = Path(tmp) / nome
+            with urllib.request.urlopen(f"{RILASCIO_MAC}/{nome}", timeout=60) as r, open(archivio, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            fuori = Path(tmp) / "fuori"
+            subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archivio), str(fuori)], check=True, timeout=120,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            app = next(fuori.glob("*.app"))
+            if not (app / "Contents" / "MacOS" / p.stem).is_file():
+                raise ValueError("pacchetto strano")
+            shutil.rmtree(nuovo, ignore_errors=True)
+            app.rename(nuovo)
+    except Exception:  # noqa: BLE001 - qualunque intoppo: si riprova la prossima volta
+        shutil.rmtree(nuovo, ignore_errors=True)
+        return
+    AGGIORNAMENTO["pronto"] = True
+
+
 def aggiorna_da_solo() -> None:
     """Scarica il Jack.exe nuovo, se c'e', e lo mette al posto di questo. Windows lascia rinominare
     un .exe aperto: questo diventa Jack-vecchio.exe (si cancella all'avvio dopo) e il nuovo prende il
     suo nome, quindi collegamenti, avvio con Windows e barra delle applicazioni restano validi.
     Qualunque intoppo (niente rete, cartella protetta, file strano) lascia tutto com'era."""
+    if MAC:
+        scarica_aggiornamento_mac()
+        return
     mia = versione_mia()
     if not mia or os.name != "nt":
         return
@@ -124,12 +227,8 @@ def aggiorna_da_solo() -> None:
             resto.unlink(missing_ok=True)
         except OSError:
             pass
-    try:
-        with urllib.request.urlopen(f"{RILASCIO}/versione.txt", timeout=20) as r:
-            ultima = r.read(100).decode("ascii", "replace").strip()
-    except Exception:  # noqa: BLE001
-        return
-    if not re.fullmatch(r"[0-9a-f]{40}", ultima) or ultima == mia:
+    ultima = _ultima_versione(RILASCIO)
+    if not ultima or ultima == mia:
         return
     try:
         with urllib.request.urlopen(f"{RILASCIO}/Jack.exe", timeout=60) as r, open(nuovo, "wb") as f:
@@ -160,9 +259,15 @@ def aggiorna_da_solo() -> None:
 
 # ------------------------------------------------------------------ Jack in sottofondo
 
-def avvio_con_windows(si: bool) -> None:
-    """Jack in sottofondo parte all'accesso a Windows (chiave «Esegui» dell'utente, niente amministratore)."""
-    if not COMANDO_SFONDO or os.name != "nt":
+def avvio_automatico(si: bool) -> None:
+    """Jack in sottofondo parte all'accesso: su Windows con la chiave «Esegui» dell'utente, sul Mac con un
+    LaunchAgent dell'utente (niente amministratore in nessuno dei due)."""
+    if not COMANDO_SFONDO:
+        return
+    if MAC:
+        _avvio_mac(si)
+        return
+    if os.name != "nt":
         return
     try:
         import winreg
@@ -176,6 +281,21 @@ def avvio_con_windows(si: bool) -> None:
                 except FileNotFoundError:
                     pass
     except OSError:
+        pass
+
+
+def _avvio_mac(si: bool) -> None:
+    import plistlib
+    try:
+        if not si or da_spostare():
+            AGENTE_MAC.unlink(missing_ok=True)
+            return
+        AGENTE_MAC.parent.mkdir(parents=True, exist_ok=True)
+        dati = {"Label": "com.lorenzocruciani.jack.sfondo", "ProgramArguments": list(COMANDO_SFONDO),
+                "RunAtLoad": True, "ProcessType": "Background"}
+        if not AGENTE_MAC.exists() or plistlib.loads(AGENTE_MAC.read_bytes()) != dati:
+            AGENTE_MAC.write_bytes(plistlib.dumps(dati))
+    except (OSError, ValueError):
         pass
 
 
@@ -199,10 +319,14 @@ def assicura_sfondo() -> None:
         return
     if not agente_pc.leggi_config() or sfondo_acceso():
         return
-    avvio_con_windows(True)
-    subprocess.Popen(COMANDO_SFONDO, close_fds=True, stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
+    avvio_automatico(True)
+    if os.name == "nt":
+        subprocess.Popen(COMANDO_SFONDO, close_fds=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
+    else:
+        subprocess.Popen(COMANDO_SFONDO, close_fds=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def sfondo() -> int:
@@ -219,7 +343,13 @@ def sfondo() -> int:
     fermo = threading.Event()
     threading.Thread(target=agente_pc.servizio, args=(INDIRIZZO, fermo), daemon=True, name="jack-sottofondo").start()
     if agente_pc.leggi_config():
-        avvio_con_windows(True)
+        avvio_automatico(True)
+    if MAC:
+        # Sul Mac niente icona nella barra: un processo con l'icona conterebbe come Jack aperto e il clic
+        # sull'app non aprirebbe la finestra. Si scollega dalla finestra di Jack (Jack Code > I tuoi PC).
+        while not fermo.is_set():
+            fermo.wait(3600)
+        return 0
     vassoio(fermo)
     fermo.set()
     time.sleep(0.5)
@@ -254,7 +384,7 @@ def vassoio(fermo: threading.Event) -> None:
     def scollega(icon=None, item=None):
         agente_pc.togli_config()
         agente_pc.segna_rifiuto(True)
-        avvio_con_windows(False)
+        avvio_automatico(False)
 
     def esci(icon, item=None):
         fermo.set()
@@ -336,6 +466,8 @@ def server_sveglio(attesa: float = 75) -> bool:
 
 def scurisci_barra(finestra) -> None:
     """Barra del titolo scura come Jack (Windows 11), invece di quella chiara di sistema."""
+    if os.name != "nt":
+        return
     try:
         import ctypes
 
@@ -366,6 +498,7 @@ def icona() -> str | None:
 
 
 def main() -> None:
+    applica_aggiornamento_mac()
     import webview
 
     try:
@@ -390,7 +523,9 @@ def main() -> None:
         finestra.load_html(pagina("Jack non risponde: controlla la connessione a Internet e riapri l'app."))
 
     DATI.mkdir(parents=True, exist_ok=True)
-    opzioni = {"gui": "edgechromium", "private_mode": False, "storage_path": str(DATI / "profilo")}
+    opzioni = {"private_mode": False, "storage_path": str(DATI / "profilo")}
+    if os.name == "nt":
+        opzioni["gui"] = "edgechromium"
     if icona():
         opzioni["icon"] = icona()
     try:

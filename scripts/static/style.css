@@ -845,6 +845,7 @@ form.in-dettatura { display: none !important; }
 .avviso-app-dopo { border: none; background: none; color: var(--muto); }
 .avviso-app-dopo:hover { background: var(--bg-tenue); color: var(--testo); }
 .avviso-app-scarica { border: none; background: var(--accento); color: var(--accento-testo); }
+.avviso-app-scarica:disabled { opacity: 0.7; cursor: default; }
 @media (max-width: 480px) {
   .avviso-app { flex-direction: column; align-items: stretch; gap: 12px; }
   .avviso-app-azioni { justify-content: flex-end; }
@@ -1991,6 +1992,10 @@ body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .
 .code-box .btn-annulla { background: var(--bg-card); }
 .code-box .code-link .icona { width: 16px; height: 16px; }
 .code-box button:disabled { opacity: 0.6; cursor: default; }
+.code-box .code-box-nota { margin: 6px 0 4px; color: var(--muto); font-size: 0.88em; line-height: 1.5; }
+.code-box .code-box-nota b { color: var(--testo); font-weight: 600; }
+.code-box .code-link-tenue { background: none; color: var(--muto); font-weight: 500; padding-inline: 8px; }
+.code-box .code-link-tenue:hover { color: var(--testo); }
 .code-riga-codice { display: flex; gap: 8px; }
 .code-riga-codice .campo-pieno { flex: 1; min-width: 0; margin: 0; font-family: var(--font-codice); font-size: 0.85em; }
 

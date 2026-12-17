@@ -18,6 +18,8 @@
   const PASSI = [
     { id: "code-ricontrolla-prima-di-mandare", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Ricontrolla prima di mandare", testo: "Prima di mandare un messaggio Jack ricontrolla: la persona giusta (non il gruppo dove c'è, non un'altra con lo stesso nome), le tue condizioni come «se non gliel'ho già scritto» e il testo. Se hai due Marco ti chiede quale." },
+    { id: "si-aggiorna-da-solo-e-mac", dove: "#form-invio",
+      titolo: "Si aggiorna da solo, anche sul Mac", testo: "Jack prende le novità da solo, senza reinstallare: se lo tieni aperto si rinnova mentre non lo guardi, e l'app del telefono si aggiorna con un tocco su «Aggiorna». E c'è Jack per Mac: scaricalo da «Scarica l'app» e il Mac si collega a Jack Code come un PC." },
     { id: "connettori-app-collegate", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
       titolo: "Collega le tue app", testo: "Nuovo in Impostazioni: Connettori. Collega Notion, Todoist, Dropbox, Canva e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su Dropbox». Prima di cambiare qualcosa Jack ti chiede sempre." },
     { id: "assistenza-che-risponde", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,

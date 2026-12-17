@@ -435,9 +435,13 @@ def pagina_vendita():
 
 
 # Le app da scaricare le compila GitHub (vedi .github/workflows): qui solo un indirizzo stabile.
+_RILASCI = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download"
 _APP_SCARICABILI = {
-    "windows": "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-windows/Jack.exe",
-    "android": "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/app-debug.apk",
+    "windows": f"{_RILASCI}/jack-windows/Jack.exe",
+    "android": f"{_RILASCI}/jack-android/Jack.apk",
+    # Due Mac: quelli con chip Apple (dal 2020) e quelli con Intel.
+    "mac": f"{_RILASCI}/jack-mac/Jack-Mac-Apple.zip",
+    "mac-intel": f"{_RILASCI}/jack-mac/Jack-Mac-Intel.zip",
 }
 
 
@@ -472,12 +476,54 @@ def _versione_icone_android() -> str:
     return _ICONE_ANDROID[1]
 
 
+# L'app Android pubblicata adesso (la scrive la CI accanto all'APK): con quale commit e' compilata e se
+# ha la firma fissa di Jack (allora si aggiorna sopra quella di prima, senza disinstallare).
+_ANDROID_PUBBLICATA: dict = {"quando": 0.0, "dati": {}}
+
+
+async def _android_pubblicata() -> dict:
+    if time.time() - _ANDROID_PUBBLICATA["quando"] < 600:
+        return _ANDROID_PUBBLICATA["dati"]
+    _ANDROID_PUBBLICATA["quando"] = time.time()
+    try:
+        async with httpx.AsyncClient(timeout=6, follow_redirects=True) as client:
+            r = await client.get(f"{_RILASCI}/jack-android/versione-android.json")
+        dati = r.json() if r.status_code == 200 else {}
+        if isinstance(dati, dict) and re.fullmatch(r"[0-9a-f]{7,40}", str(dati.get("versione", ""))):
+            _ANDROID_PUBBLICATA["dati"] = {"versione": dati["versione"], "firma": str(dati.get("firma") or "")[:10]}
+    except (httpx.HTTPError, ValueError):
+        _ANDROID_PUBBLICATA["quando"] = time.time() - 480  # rete giu': si riprova fra un paio di minuti
+    return _ANDROID_PUBBLICATA["dati"]
+
+
 @app.get("/api/versione-app")
-def versione_app():
+async def versione_app():
     """Per l'avviso «c'e' l'app nuova» (static/app-nuova.js): pubblico, non dice niente di nessuno."""
-    return JSONResponse({"android": _versione_icone_android(), "scarica_android": _APP_SCARICABILI["android"],
-                         "scarica_windows": _APP_SCARICABILI["windows"]},
+    pubblicata = await _android_pubblicata()
+    return JSONResponse({"android": _versione_icone_android(), "android_versione": pubblicata.get("versione", ""),
+                         "android_firma": pubblicata.get("firma", ""), "scarica_android": _APP_SCARICABILI["android"],
+                         "scarica_windows": _APP_SCARICABILI["windows"], "scarica_mac": "/scarica/mac"},
                         headers={"Cache-Control": "public, max-age=600"})
+
+
+_VERSIONE_SITO: list[str] = []
+
+
+def versione_sito() -> str:
+    """Cambia quando cambia qualcosa che si vede (pagine, script, stili): le pagine aperte da tempo (l'app
+    sul telefono resta aperta per giorni) se ne accorgono e si ricaricano da sole al momento giusto."""
+    if not _VERSIONE_SITO:
+        impronta = hashlib.sha1()
+        for f in sorted(STATIC.rglob("*")):
+            if f.is_file() and f.suffix in (".js", ".css", ".html", ".svg", ".png", ".webp", ".json"):
+                impronta.update(f.relative_to(STATIC).as_posix().encode() + b"\0" + f.read_bytes())
+        _VERSIONE_SITO.append(impronta.hexdigest()[:12])
+    return _VERSIONE_SITO[0]
+
+
+@app.get("/api/versione-sito")
+def api_versione_sito():
+    return JSONResponse({"v": versione_sito()}, headers={"Cache-Control": "no-store"})
 
 
 async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:

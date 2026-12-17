@@ -101,12 +101,12 @@
       nota: "<b>Senza scaricare niente:</b> in Edge o Chrome apri Jack e scegli dal menu <kbd>⋯</kbd> › <b>App</b> › <b>Installa Jack</b>.",
     },
     mac: {
-      nome: "Mac", titolo: "Jack per Mac", sotto: "Nel Dock e nel Launchpad, come le altre app.",
+      nome: "Mac", titolo: "Jack per Mac", sotto: "Un'app vera, nel Dock: collega il Mac a Jack Code e si aggiorna da sola.",
       azioni: [],
-      passi: ["Apri <b>jack</b> in <b>Safari</b> e accedi.",
-        "Dal menu in alto scegli <b>File</b> › <b>Aggiungi al Dock</b> (macOS Sonoma o successivo).",
-        "In <b>Chrome</b> o <b>Edge</b>: tocca l'icona di installazione nella barra dell'indirizzo, oppure menu › <b>Installa Jack</b>."],
-      nota: "Un'app da scaricare per Mac arriverà più avanti: serve l'iscrizione al programma per sviluppatori di Apple.",
+      passi: ["Apri il file scaricato e trascina <b>Jack</b> nella cartella <b>Applicazioni</b>.",
+        "Apri Jack. La prima volta macOS lo ferma perché non viene dall'App Store: vai in <b>Impostazioni di Sistema</b> › <b>Privacy e sicurezza</b> e scegli <b>Apri comunque</b>.",
+        "Accedi: il Mac si collega da solo a Jack Code, anche a finestra chiusa. Gli aggiornamenti arrivano da soli."],
+      nota: "<b>Senza scaricare niente:</b> apri <b>jack</b> in Safari e scegli <b>File</b> › <b>Aggiungi al Dock</b>. Così però il Mac non si collega a Jack Code: il browser non può lavorare sui file.",
     },
     android: {
       nome: "Android", titolo: "Jack per Android", sotto: "L'app sul telefono, con le notifiche dei promemoria.",
@@ -143,6 +143,18 @@
     return "linux";
   }
 
+  // Mac col chip Apple (dal 2020) o con Intel: lo dice la scheda grafica, quando il browser la mostra.
+  function macConIntel() {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl");
+      const info = gl && gl.getExtension("WEBGL_debug_renderer_info");
+      return !!info && /Intel|AMD|Radeon|NVIDIA/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || ""));
+    } catch { return false; }
+  }
+  SISTEMI.mac.azioni = macConIntel()
+    ? [["Scarica per Mac (Intel)", "/scarica/mac-intel", IC.scarica], ["Mac con chip Apple", "/scarica/mac", IC.mac]]
+    : [["Scarica per Mac", "/scarica/mac", IC.scarica], ["Mac con Intel", "/scarica/mac-intel", IC.mac]];
+
   let scelto = rileva();
   const scelte = document.getElementById("scelte");
   const carta = document.getElementById("carta");
@@ -162,7 +174,7 @@
 
   function disegnaCarta(anima) {
     const s = SISTEMI[scelto];
-    const azioni = s.azioni.map(([testo, url, icona]) => `<a class="bottone" href="${url}" rel="noopener">${icona}<span>${testo}</span></a>`);
+    const azioni = s.azioni.map(([testo, url, icona], i) => `<a class="bottone${i ? " secondario" : ""}" href="${url}" rel="noopener">${icona}<span>${testo}</span></a>`);
     if (promptInstalla && scelto === rileva()) azioni.push(`<button type="button" class="bottone${s.azioni.length ? " secondario" : ""}" id="installa">${IC.installa}<span>Installa ora</span></button>`);
     carta.innerHTML = `<h2>${s.titolo}</h2><p class="sotto">${s.sotto}</p>`
       + (azioni.length ? `<div class="azioni">${azioni.join("")}</div>` : "")

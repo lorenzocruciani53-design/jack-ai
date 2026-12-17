@@ -1,0 +1,112 @@
+name: Build app Mac Jack
+
+# Jack.app: la stessa app di Windows (desktop/jack_windows.py) compilata sul Mac, in due versioni:
+# per i Mac col chip Apple (M1, M2...) e per quelli con Intel. Collega il Mac a Jack Code da sola e si
+# aggiorna da sola (scarica il nuovo pacchetto e lo usa dalla volta dopo).
+# Non e' firmata da Apple (serve l'Apple Developer Program): la prima volta macOS chiede di confermare
+# da Impostazioni di Sistema > Privacy e sicurezza > «Apri comunque». Gli aggiornamenti dopo no.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "app/agente_pc.py"
+      - "app/pc_strumenti.py"
+      - "app/pc_schermo.py"
+      - "app/cornice.py"
+      - "app/mano.py"
+      - "app/elementi.py"
+      - "app/dove_app.py"
+      - "static/icons/app/atomo-512.png"
+      - ".github/workflows/build-mac.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            nome: Apple
+          - runner: macos-15-intel
+            nome: Intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui) e PyInstaller
+        run: python -m pip install --quiet pywebview websockets mss pillow pyautogui pyinstaller
+
+      - name: Versione (il commit) per l'aggiornamento da solo
+        run: printf '%s' "${{ github.sha }}" > desktop/versione.txt
+
+      - name: Compila Jack.app
+        working-directory: desktop
+        run: >
+          python -m PyInstaller --noconfirm --windowed --onedir --name Jack
+          --icon ../static/icons/app/atomo-512.png --osx-bundle-identifier com.lorenzocruciani.jack
+          --add-data "versione.txt:."
+          --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti
+          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app
+          --collect-submodules websockets
+          --distpath ../dist jack_windows.py
+
+      - name: Permessi nel pacchetto (microfono per la voce) e firma locale
+        run: |
+          PLIST=dist/Jack.app/Contents/Info.plist
+          plutil -replace NSMicrophoneUsageDescription -string "Per parlare con Jack a voce." "$PLIST"
+          plutil -replace NSHighResolutionCapable -bool true "$PLIST"
+          plutil -replace CFBundleDisplayName -string "Jack" "$PLIST"
+          plutil -replace CFBundleShortVersionString -string "1.0" "$PLIST"
+          codesign --force --deep --sign - dist/Jack.app
+          codesign --verify --deep dist/Jack.app
+
+      - name: Comprimi
+        run: ditto -c -k --sequesterRsrc --keepParent dist/Jack.app "Jack-Mac-${{ matrix.nome }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jack-mac-${{ matrix.nome }}
+          path: Jack-Mac-${{ matrix.nome }}.zip
+          retention-days: 3
+
+  pubblica:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jack-mac-*
+          merge-multiple: true
+
+      # Una versione per tipo di Mac, scritta solo se quel pacchetto c'e': un Mac non scarica mai un pacchetto vecchio
+      # credendolo nuovo.
+      - name: Versione
+        run: |
+          ls -la
+          for nome in Apple Intel; do
+            if [ -f "Jack-Mac-$nome.zip" ]; then printf '%s' "${{ github.sha }}" > "versione-$nome.txt"; fi
+          done
+
+      - name: Pubblica Jack per Mac come release scaricabile
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jack-mac
+          name: Jack per Mac
+          body: Scarica Jack-Mac-Apple.zip (Mac con chip Apple, dal 2020) o Jack-Mac-Intel.zip, aprilo e trascina Jack in Applicazioni. La prima volta conferma da Impostazioni di Sistema › Privacy e sicurezza › «Apri comunque».
+          make_latest: false
+          fail_on_unmatched_files: false
+          files: |
+            Jack-Mac-Apple.zip
+            Jack-Mac-Intel.zip
+            versione-Apple.txt
+            versione-Intel.txt

@@ -2,12 +2,17 @@
 
 - icona di Jack (atomo) al posto di quella predefinita di Capacitor;
 - un'icona Home per ognuna di quelle in static/icons/app (activity-alias, una sola accesa);
-- il plugin IconaApp, che le cambia su richiesta dalle Impostazioni.
+- il plugin IconaApp, che le cambia su richiesta dalle Impostazioni e aggiorna l'app con un tocco;
+- la firma fissa di Jack (se la CI ha la chiave: JACK_FIRMA e JACK_FIRMA_PASSWORD), cosi' ogni APK nuovo
+  si installa sopra quello vecchio invece di chiedere di disinstallarlo;
+- versione-android.json, che la CI pubblica accanto all'APK: il sito lo legge per proporre «Aggiorna».
 Richiede Pillow.
 """
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -96,18 +101,44 @@ def patch_manifest(ids: list[str], versione: str) -> None:
         </activity>'''
         testo = testo.replace("</activity>", profondo, 1)
         assert f'android:scheme="{PACCHETTO}"' in testo, "AndroidManifest: MainActivity non trovata"
-    # Microfono per la conversazione vocale, orario preciso per i promemoria.
-    for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM"):
+    # Aggiornamento con un tocco: l'APK scaricato passa all'installatore da un FileProvider tutto suo.
+    if ".AggiornamentoFile" not in testo:
+        fornitore = f"""
+        <provider
+            android:name="{PACCHETTO}.AggiornamentoFile"
+            android:authorities="${{applicationId}}.aggiornamento"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/jack_aggiornamento" />
+        </provider>
+    </application>"""
+        testo = testo.replace("</application>", fornitore, 1)
+    # Microfono per la conversazione vocale, orario preciso per i promemoria, aggiornamenti dall'app.
+    for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM", "REQUEST_INSTALL_PACKAGES"):
         riga = f'<uses-permission android:name="android.permission.{permesso}" />'
         if f"android.permission.{permesso}" not in testo:
             testo = testo.replace("<application", riga + "\n    <application", 1)
     manifest.write_text(testo, encoding="utf-8")
 
 
+def versione_app() -> str:
+    """Il commit da cui si compila (nella CI); provando a mano resta «sviluppo» e non propone aggiornamenti."""
+    sha = os.environ.get("GITHUB_SHA", "")
+    return sha[:12] if re.fullmatch(r"[0-9a-f]{40}", sha) else "sviluppo"
+
+
 def aggiungi_plugin(versione: str) -> None:
     java = ANDROID / "java" / Path(*PACCHETTO.split("."))
     java.mkdir(parents=True, exist_ok=True)
+    shutil.copy(MOBILE / "android-extra" / "AggiornamentoFile.java", java / "AggiornamentoFile.java")
+    xml = ANDROID / "res" / "xml"
+    xml.mkdir(parents=True, exist_ok=True)
+    (xml / "jack_aggiornamento.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n    <cache-path name="aggiornamento" path="aggiornamento/" />\n</paths>\n',
+        encoding="utf-8")
     plugin = (MOBILE / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
+    plugin = plugin.replace('VERSIONE_APP = "sviluppo"', f'VERSIONE_APP = "{versione_app()}"')
+    assert f'VERSIONE_APP = "{versione_app()}"' in plugin, "IconaAppPlugin: VERSIONE_APP non trovata"
     plugin = plugin.replace('".Icona_" + id)', f'".Icona_" + id + "_{versione}")')
     assert f"_{versione}" in plugin, "IconaAppPlugin: nome degli alias non trovato"
     plugin = plugin.replace('VERSIONE_ICONE = "sviluppo"', f'VERSIONE_ICONE = "{versione}"')
@@ -131,13 +162,50 @@ public class MainActivity extends BridgeActivity {{
     )
 
 
+FIRMA_GRADLE = """
+// Firma fissa di Jack (mobile/prepara_android.py): ogni APK nuovo si installa sopra quello di prima.
+android {
+    signingConfigs {
+        jack {
+            storeFile file(System.getenv("JACK_FIRMA"))
+            storePassword System.getenv("JACK_FIRMA_PASSWORD")
+            keyAlias "jack"
+            keyPassword System.getenv("JACK_FIRMA_PASSWORD")
+            storeType "pkcs12"
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.jack
+        }
+    }
+}
+"""
+
+
+def firma() -> bool:
+    """Con la chiave di Jack (dai segreti della CI) l'APK si firma sempre allo stesso modo."""
+    chiave = os.environ.get("JACK_FIRMA", "")
+    if not (chiave and Path(chiave).is_file() and os.environ.get("JACK_FIRMA_PASSWORD")):
+        return False
+    gradle = ANDROID.parents[1] / "build.gradle"
+    testo = gradle.read_text(encoding="utf-8")
+    if "signingConfigs.jack" not in testo:
+        gradle.write_text(testo + FIRMA_GRADLE, encoding="utf-8")
+    return True
+
+
 def main() -> None:
     ids = icone()
     versione = versione_icone()
     scrivi_mipmap(ids)
     patch_manifest(ids, versione)
     aggiungi_plugin(versione)
-    print(f"Android pronto: {len(ids)} icone")
+    firmata = firma()
+    (MOBILE / "versione-android.json").write_text(
+        json.dumps({"versione": versione_app(), "firma": "jack" if firmata else "prova", "icone": versione}),
+        encoding="utf-8")
+    print(f"Android pronto: {len(ids)} icone, versione {versione_app()}, firma {'di Jack' if firmata else 'di prova'}")
 
 
 if __name__ == "__main__":

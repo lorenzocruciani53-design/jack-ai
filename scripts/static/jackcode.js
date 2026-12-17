@@ -555,6 +555,31 @@
     }
   }
 
+  // Su che cosa e' aperto Jack: il riquadro «Collega» spiega la cosa giusta (Mac, Windows o telefono).
+  function dispositivo() {
+    const ua = navigator.userAgent;
+    if (/iPhone|iPad|iPod|Android/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "telefono";
+    if (/Macintosh|Mac OS X/.test(ua)) return "mac";
+    if (/Windows/.test(ua)) return "windows";
+    return "altro";
+  }
+  // I Mac con Intel (prima del 2020) si riconoscono dalla scheda grafica, quando il browser la dice.
+  let intel = null;
+  function macConIntel() {
+    if (intel !== null) return intel;
+    intel = false;
+    try {
+      const gl = document.createElement("canvas").getContext("webgl");
+      const info = gl && gl.getExtension("WEBGL_debug_renderer_info");
+      intel = !!info && /Intel|AMD|Radeon|NVIDIA/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || ""));
+    } catch { intel = false; }
+    return intel;
+  }
+  function etichettaCollega() {
+    const dove = dispositivo();
+    return dove === "mac" ? "Collega questo Mac" : dove === "windows" ? "Collega questo PC" : "Collega un computer";
+  }
+
   // ------------------------------------------------------------------ barra sotto la casella
   function disegnaLuogo() {
     const l = luogoAttuale();
@@ -587,7 +612,7 @@
       luogoEl.appendChild(chipC);
     }
     if (!pcs.some((p) => !p.questo) && !(locale && online?.configurato)) {
-      const collega = el("button", "code-chip code-chip-tenue", `${IC.piu}<span>${locale ? "Collega al telefono" : "Collega un PC"}</span>`);
+      const collega = el("button", "code-chip code-chip-tenue", `${IC.piu}<span>${locale ? "Collega al telefono" : etichettaCollega()}</span>`);
       collega.type = "button";
       collega.addEventListener("click", apriCollega);
       luogoEl.appendChild(collega);
@@ -606,7 +631,7 @@
     }));
     voci.push({ icona: IC.browser, testo: "Nel browser (senza PC)", azione: () => { pcScelto = "browser"; salvaScelte(); disegnaLuogo(); }, id: "browser" });
     voci.push({ separatore: true });
-    voci.push({ icona: IC.piu, testo: pcs.some((p) => !p.questo) ? "Collega o gestisci i PC" : (locale ? "Questo PC e il telefono" : "Collega un PC"), azione: apriCollega });
+    voci.push({ icona: IC.piu, testo: pcs.some((p) => !p.questo) ? "Collega o gestisci i PC" : (locale ? "Questo PC e il telefono" : etichettaCollega()), azione: apriCollega });
     const r = ancora.getBoundingClientRect();
     mostraMenu(r.left, r.bottom + 6, voci);
     const menu = $("menu-contestuale");
@@ -782,8 +807,10 @@
         try { st = (await p.stato_pc()) || {}; } catch {}
         const collegato = st.configurato;
         const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>
-          <p>${collegato ? (st.stato === "collegato" ? `Collegato come <b>${esc(st.nome || "PC")}</b>.` : esc(st.messaggio || "Mi collego…")) : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>`);
-        const b = el("button", collegato ? "btn-annulla" : "btn-confermo", collegato ? "Scollega questo PC" : "Collega questo PC");
+          <p>${collegato ? (st.stato === "collegato" ? `Collegato come <b>${esc(st.nome || "PC")}</b>.` : esc(st.messaggio || "Mi collego…")) : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
+          ${st.da_spostare ? `<p class="code-box-nota">Sposta <b>Jack</b> nella cartella <b>Applicazioni</b> e riaprilo da lì: così resta collegato quando accendi il Mac e si aggiorna da solo.</p>` : ""}`);
+        const mac = st.sistema === "mac";
+        const b = el("button", collegato ? "btn-annulla" : "btn-confermo", collegato ? (mac ? "Scollega questo Mac" : "Scollega questo PC") : (mac ? "Collega questo Mac" : "Collega questo PC"));
         b.type = "button";
         b.addEventListener("click", async () => {
           b.disabled = true;
@@ -844,13 +871,35 @@
         qui.appendChild(box);
         return;
       }
-      // Sito o telefono: un PC si collega da solo appena ci apri Jack col tuo account.
-      const box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega un PC</span></div>
-        <ol class="code-passi"><li>Sul computer scarica <b>Jack per Windows</b>.</li><li>Aprilo ed entra con questo account.</li><li>Si collega da solo: lo ritrovi qui, anche con Jack chiuso.</li></ol>`);
+      // Sito o telefono: un computer si collega da solo appena ci apri l'app di Jack col tuo account. Nel
+      // browser no (Safari, Chrome... non possono toccare file e schermo): per questo serve l'app.
+      const dove = dispositivo();
       const azioni = el("div", "code-box-azioni");
-      const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>Scarica per Windows</span>`);
-      scarica.href = "/scarica/windows";
-      azioni.append(scarica);
+      let box;
+      if (dove === "mac") {
+        box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega questo Mac</span></div>
+          <p class="code-box-nota">Qui Jack è aperto nel browser, che non può lavorare sui file del Mac: serve l'app.</p>
+          <ol class="code-passi"><li>Scarica <b>Jack per Mac</b> e trascina Jack in <b>Applicazioni</b>.</li><li>Aprilo. La prima volta macOS lo ferma: <b>Impostazioni di Sistema</b> › <b>Privacy e sicurezza</b> › <b>Apri comunque</b>.</li><li>Entra con questo account: il Mac si collega da solo e si aggiorna da solo.</li></ol>`);
+        const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>${macConIntel() ? "Scarica per Mac (Intel)" : "Scarica per Mac"}</span>`);
+        scarica.href = macConIntel() ? "/scarica/mac-intel" : "/scarica/mac";
+        const altro = el("a", "code-link code-link-tenue", macConIntel() ? "Mac con chip Apple?" : "Mac con Intel?");
+        altro.href = macConIntel() ? "/scarica/mac" : "/scarica/mac-intel";
+        azioni.append(scarica, altro);
+      } else if (dove === "windows") {
+        box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega questo PC</span></div>
+          <ol class="code-passi"><li>Scarica <b>Jack per Windows</b> e aprilo.</li><li>Entra con questo account.</li><li>Si collega da solo: lo ritrovi qui, anche con Jack chiuso. Si aggiorna da solo.</li></ol>`);
+        const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>Scarica per Windows</span>`);
+        scarica.href = "/scarica/windows";
+        azioni.append(scarica);
+      } else {
+        box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega un computer</span></div>
+          <ol class="code-passi"><li>Sul computer apri <b>${esc(location.host)}/scarica</b> e scarica Jack per <b>Windows</b> o per <b>Mac</b>.</li><li>Aprilo ed entra con questo account.</li><li>Si collega da solo: lo ritrovi qui, anche con Jack chiuso.</li></ol>`);
+        const copia = el("button", "btn-confermo code-link", `${IC.copia}<span>Copia il link</span>`);
+        copia.type = "button";
+        copia.addEventListener("click", () => navigator.clipboard?.writeText(`${location.origin}/scarica`)
+          .then(() => avviso("Link copiato: aprilo sul computer.")).catch(() => avviso(`${location.origin}/scarica`)));
+        azioni.append(copia);
+      }
       box.appendChild(azioni);
       qui.appendChild(box);
     }
