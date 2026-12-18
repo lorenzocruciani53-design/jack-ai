@@ -1530,7 +1530,7 @@
       if (!r.ok || !r.dati.disponibile) return promemoria.replaceWith(ui.riga("Promemoria", "Non ancora disponibili."));
       let iscritto = false;
       try {
-        const reg = await navigator.serviceWorker.ready;
+        const reg = await swPronto();
         iscritto = !!(await reg.pushManager.getSubscription()) && stato === "si";
       } catch { /* resta spento */ }
       if (viva()) promemoria.replaceWith(ui.interruttore("Promemoria", spiega, iscritto, (v) => (v ? attivaPush(r.dati.chiave_pubblica) : disattivaPush())));
@@ -1608,6 +1608,11 @@
   }
   setTimeout(invitoNotifiche, 5000);
 
+  // serviceWorker.ready non finisce mai se nessun service worker copre la pagina: meglio un errore chiaro.
+  function swPronto() {
+    return Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(
+      () => no(new Error("il servizio delle notifiche non è pronto: chiudi e riapri Jack, poi riprova")), 10000))]);
+  }
   function base64UrlABuffer(b64) {
     const base64 = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
     return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -1615,7 +1620,7 @@
   async function attivaPush(chiave) {
     try {
       if ((await Notification.requestPermission()) !== "granted") { avviso("Permesso negato: puoi cambiarlo dalle impostazioni del browser."); return false; }
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await swPronto();
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlABuffer(chiave) });
       const r = await chiama("/api/push/sottoscrivi", { json: sub.toJSON() });
       if (!r.ok) { try { await sub.unsubscribe(); } catch { /* gia' annullata */ } avviso(r.errore); return false; }
@@ -1628,7 +1633,7 @@
   }
   async function disattivaPush() {
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await swPronto();
       const sub = await reg.pushManager.getSubscription();
       if (sub) { await chiama("/api/push/annulla", { json: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
     } catch { /* il server la togliera' da solo alla prima consegna fallita */ }

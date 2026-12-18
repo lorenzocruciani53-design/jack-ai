@@ -907,6 +907,12 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+JACK COME APP VERA SU ANDROID (18/12): prima Jack installato dalla Home di Android poteva diventare una semplice
+scorciatoia, con le notifiche grigie e impossibili da accendere, e «Promemoria» nelle Impostazioni poteva restare
+in attesa. Ora si installa come app vera, con le sue notifiche, e si apre anche senza rete (l'ultima versione
+vista). Chi aveva le notifiche grigie deve togliere l'icona e reinstallare Jack da Chrome (menu ⋮ › Installa app)
+una volta sola. I promemoria gia' attivi continuano ad arrivare senza fare niente.
+
 FILE DA SCARICARE (18/12): oltre ai PowerPoint Jack crea file veri da scaricare: documenti Word, fogli Excel (i
 numeri sono numeri veri, si possono sommare), PDF e file di testo (crea_file). Sotto la risposta compare il pulsante
 per scaricarlo. Il PDF e' semplice (testo, titoli, elenchi, tabelle): niente immagini dentro.

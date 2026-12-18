@@ -163,6 +163,8 @@
       titolo: "Ti avvisa lui", testo: "Se chiudi Jack mentre risponde, con le notifiche attive ti avvisa quando ha finito. E in alto ti dice se manca la rete." },
     { id: "file-da-scaricare", dove: "#input-messaggio",
       titolo: "Word, Excel e PDF", testo: "Prova: «fammi un PDF con la lettera per il condominio» o «un Excel delle spese del mese». Sotto la risposta trovi il pulsante per scaricarlo." },
+    { id: "app-vera-android", dove: "#input-messaggio",
+      titolo: "Jack come app vera", testo: "Su Android, se le notifiche dell'icona di Jack erano grigie: toglila e reinstalla Jack da Chrome (⋮ › Installa app). Ora diventa un'app vera, con le sue notifiche. E si apre anche senza rete." },
   ];
   const CHIAVE = "jack_novita_viste";
   const viste = new Set();

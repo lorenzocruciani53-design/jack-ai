@@ -1361,6 +1361,15 @@ def manifest_app(request: Request):
     return JSONResponse(dati, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/sw.js")
+def service_worker():
+    """Il service worker servito dalla radice, cosi' copre tutte le pagine (/chat compresa). Da /static/sw.js
+    copriva solo /static/: Android non poteva installare Jack come app vera (niente canale delle notifiche) e
+    serviceWorker.ready non arrivava mai, quindi i promemoria non si potevano attivare."""
+    return Response((STATIC / "sw.js").read_bytes(), media_type="text/javascript",
+                    headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
 @app.get("/api/memoria")
 def api_memoria(request: Request):
     user = _require_user(request)

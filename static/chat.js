@@ -3678,8 +3678,41 @@ controllaPromemoria();
 setInterval(controllaPromemoria, 30000);
 document.addEventListener("visibilitychange", controllaPromemoria);
 
+// Il service worker sta alla radice (/sw.js), cosi' copre /chat: serve per installare Jack come app vera su
+// Android (con le sue notifiche) e perche' serviceWorker.ready arrivi. Prima era /static/sw.js, che copriva solo
+// /static/: chi aveva i promemoria attivi li ritrova spostati sul nuovo, senza fare niente.
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+  (async () => {
+    try {
+      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const vecchie = (await navigator.serviceWorker.getRegistrations()).filter((r) => new URL(r.scope).pathname === "/static/");
+      for (const vecchia of vecchie) {
+        let sub = null;
+        try { sub = await vecchia.pushManager.getSubscription(); } catch { /* nessuna */ }
+        if (sub) {
+          // Con un'iscrizione ai promemoria il vecchio si toglie solo dopo averla spostata: se qualcosa non va
+          // (permesso, rete) resta com'e' e i promemoria continuano ad arrivare; ci si riprova alla prossima apertura.
+          try {
+            if (!("Notification" in window) || Notification.permission !== "granted") continue;
+            const stato = await (await fetch("/api/push/stato")).json();
+            if (!stato.disponibile || !stato.chiave_pubblica) continue;
+            await navigator.serviceWorker.ready;
+            let nuova = await reg.pushManager.getSubscription();
+            if (!nuova) {
+              const b64 = stato.chiave_pubblica + "=".repeat((4 - (stato.chiave_pubblica.length % 4)) % 4);
+              const chiave = Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+              nuova = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chiave });
+            }
+            const ok = await fetch("/api/push/sottoscrivi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nuova.toJSON()) });
+            if (!ok.ok) continue;
+            await fetch("/api/push/annulla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+            await sub.unsubscribe();
+          } catch { continue; }
+        }
+        await vecchia.unregister();
+      }
+    } catch { /* browser senza service worker: Jack funziona lo stesso */ }
+  })();
 }
 
 // --- Tasto Indietro: chiude il riquadro aperto invece di uscire dalla pagina ---

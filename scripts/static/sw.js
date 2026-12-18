@@ -1,6 +1,6 @@
 // Cambiare il nome quando cambia la logica di questo file: in "activate" vengono
 // eliminate tutte le cache con un nome diverso.
-const CACHE = "jack-v4";
+const CACHE = "jack-v5";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -37,6 +37,9 @@ async function primaLaRete(request) {
   }
 }
 
+// Le pagine dell'app: si aprono anche senza rete (l'ultima versione vista).
+const PAGINE_APP = new Set(["/", "/chat", "/code"]);
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -44,10 +47,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/static/") && url.searchParams.has("v")) {
     event.respondWith(primaLaCache(req));
-  } else if (req.mode === "navigate") {
+  } else if (req.mode === "navigate" && PAGINE_APP.has(url.pathname)) {
     event.respondWith(primaLaRete(req));
   }
-  // Tutto il resto (API, media, ...) va in rete normalmente, senza passare di qui.
+  // Tutto il resto (API, media, download, accesso con Google...) va in rete normalmente, senza passare di qui:
+  // un video o un'app scaricata non deve finire nella cache del telefono.
 });
 
 // Notifica push di un promemoria (vedi app/push.py): arriva anche se Jack non è aperto.
