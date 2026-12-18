@@ -1501,6 +1501,44 @@ def api_voci(request: Request):
     return {"voci": voce.VOCI}
 
 
+# --- Interprete a tavola (app/interprete.py, static/interprete.js): traduce e lo dice nella lingua dell'altro ---
+@app.get("/api/interprete/lingue")
+async def api_interprete_lingue(request: Request):
+    from . import interprete
+    if not _require_user(request):
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"lingue": interprete.elenco()}
+
+
+@app.post("/api/interprete/traduci")
+async def api_interprete_traduci(request: Request):
+    from . import interprete
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    if not interprete.conta(user):
+        return JSONResponse({"error": "Per oggi l'interprete ha tradotto tantissimo: riprende domani."}, status_code=429)
+    try:
+        tradotto = await interprete.traduci(str(body.get("testo") or ""), str(body.get("da") or ""), str(body.get("a") or ""))
+    except interprete.ErroreInterprete as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400 if "Lingua" in str(exc) or "sentito" in str(exc) else 503)
+    return {"traduzione": tradotto}
+
+
+@app.post("/api/interprete/parla")
+async def api_interprete_parla(request: Request):
+    from . import interprete
+    if not _require_user(request):
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    try:
+        audio = await interprete.parla(str(body.get("testo") or ""), str(body.get("lingua") or ""))
+    except interprete.ErroreInterprete as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/voce/parla")
 async def api_voce_parla(request: Request):
     """Mp3 con la voce scelta dall'utente (o quella indicata, per l'anteprima)."""
@@ -1545,7 +1583,7 @@ async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), li
         if n > MAX_RICHIAMI_GIORNO:
             return JSONResponse({"error": "«Ehi Jack» ha ascoltato abbastanza per oggi: tocca il pulsante della voce."}, status_code=429)
     try:
-        testo = await voce.trascrivi(dati, audio.filename or "voce.webm", lingua if lingua in ("it", "en", "es", "fr", "de") else "auto")
+        testo = await voce.trascrivi(dati, audio.filename or "voce.webm", lingua if re.fullmatch(r"[a-z]{2}", lingua or "") else "auto")  # l'interprete usa anche altre lingue
     except (voce.VoceError, attachments.AttachmentError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     return {"testo": testo}

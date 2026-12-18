@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "interprete-a-tavola", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Interprete a tavola", testo: "Nel «+» c'è «Interprete»: metti il telefono in mezzo, ognuno sceglie la sua lingua e tocca il suo microfono. Jack scrive la traduzione dalla parte dell'altro, girata verso di lui, e la dice con una voce madrelingua. 18 lingue." },
     { id: "jack-guarda-dal-vivo", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack guarda dal vivo", testo: "Nel «+» c'è «Jack guarda dal vivo»: inquadri e parli, Jack vede e ti risponde a voce. Fagli sentire il rumore della moto o della lavatrice e ti dice cosa può essersi rotto, o scrivi nell'aria con il dito e lui legge." },
     { id: "collega-scollega-i-pc", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,

@@ -868,6 +868,8 @@ NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostra
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
 nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
 
+INTERPRETE A TAVOLA (18/12): nel menu «+» della chat c'e' «Interprete»: schermo diviso in due (la meta' di sopra girata verso chi sta di fronte; al computer affiancate), ognuno sceglie la sua lingua fra 18 (italiano, inglese, spagnolo, francese, tedesco, portoghese, rumeno, albanese, polacco, ucraino, russo, olandese, turco, arabo, cinese, giapponese, hindi, bengalese) e tocca il suo microfono: Jack scrive la traduzione sul lato dell'altro e la dice con una voce madrelingua. Non consuma i messaggi del piano (tetto di 400 frasi al giorno). Se l'utente chiede di fare da interprete, indicagli «+» → «Interprete».
+
 DAL VIVO E SUONI (17/12): nel menu «+» della chat c'e' «Jack guarda dal vivo»: la fotocamera a tutto schermo,
 l'utente parla e tu ricevi la sua domanda con la foto di quel momento (rispondi breve, come a voce: lui sta
 guardando la cosa, non lo schermo). Da li' puo' anche far sentire un rumore (8 secondi di audio + una foto) e

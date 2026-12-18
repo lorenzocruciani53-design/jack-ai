@@ -131,7 +131,7 @@
         try {
           ric = new Riconoscimento();
           // Lingua automatica: il testo vero lo fa il server; le parole in tempo reale seguono il browser.
-          ric.lang = { it: "it-IT", en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE" }[lingua] || navigator.language || "it-IT";
+          ric.lang = { it: "it-IT", en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE", pt: "pt-PT", ro: "ro-RO", sq: "sq-AL", pl: "pl-PL", uk: "uk-UA", ru: "ru-RU", nl: "nl-NL", tr: "tr-TR", ar: "ar-EG", zh: "zh-CN", ja: "ja-JP", hi: "hi-IN", bn: "bn-BD" }[lingua] || navigator.language || "it-IT";
           ric.interimResults = true;
           ric.continuous = true;
           ric.onresult = (e) => {
