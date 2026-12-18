@@ -146,10 +146,10 @@ def scollega_per_sempre() -> None:
     """Dal menu vicino all'orologio: il collegamento lo dice al server (cosi' il PC sparisce dall'elenco) e
     si chiude. Non si ricollega finche' non lo chiedi da questo PC."""
     _addio["per_sempre"] = STATO.get("stato") == "collegato"
+    segna_rifiuto(True)  # prima il «non ricollegarti», poi via il collegamento: mai un attimo senza nessuno dei due
     _ferma_schermo()
     togli_config()
     metti_pausa(False, da_dire=False)
-    segna_rifiuto(True)
 
 
 def utente_del_codice(codice: str) -> str:
@@ -297,10 +297,10 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                         elif tipo == "pausa":
                             metti_pausa(bool(dati.get("valore")), da_dire=False)
                         elif tipo == "scollega":
+                            segna_rifiuto(True)  # tolto dall'elenco dei PC: non si ricollega da solo (prima di tutto)
                             _ferma_schermo()
                             togli_config()
                             metti_pausa(False, da_dire=False)
-                            segna_rifiuto(True)  # tolto dall'elenco dei PC: non si ricollega da solo
                             _stato(stato="spento", messaggio="Scollegato da Jack online.")
                             return
                 finally:
