@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import codice, config, documenti, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import codice, config, documenti, immagini, media, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
@@ -467,6 +467,75 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "registra_nel_registro",
+            "description": (
+                "Scrive nel registro personale dell'utente (spese, allenamenti, abitudini, peso, sonno, letture, "
+                "ore di lavoro...). Usala quando l'utente ti dice di segnare/registrare/annotare qualcosa da tenere "
+                "nel tempo («ho speso 30 euro di benzina», «oggi 5 km di corsa», «segna che peso 72 kg»), o quando "
+                "ti manda la foto di uno scontrino o di una fattura e vuole registrarla: leggila tu e metti una "
+                "voce per il totale (o una per riga, se lo chiede). Categorie brevi e sempre uguali (spese, "
+                "allenamenti, peso...): per le spese metti il tipo nella descrizione (benzina, supermercato). Dopo, "
+                "conferma in una frase cosa hai registrato."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "voci": {
+                        "type": "array",
+                        "items": {"type": "object", "properties": {
+                            "categoria": {"type": "string"},
+                            "descrizione": {"type": "string"},
+                            "valore": {"type": "number"},
+                            "unita": {"type": "string", "description": "es. €, km, kg, min, ore, pagine"},
+                            "data": {"type": "string", "description": "vuota (o «oggi») per oggi, «ieri», oppure AAAA-MM-GG"}},
+                            "required": ["categoria"]},
+                    },
+                },
+                "required": ["voci"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_registro",
+            "description": (
+                "Rilegge il registro personale con totali, medie e confronto tra i mesi. Usala per domande come "
+                "«quanto ho speso questo mese?», «come vanno gli allenamenti?», «sto spendendo di piu'?», e prima di "
+                "eliminare una voce (ti serve il suo id). Se vedi un andamento interessante (spese in aumento, "
+                "allenamenti saltati) dillo tu, in breve."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "categoria": {"type": "string"},
+                    "da": {"type": "string", "description": "data iniziale AAAA-MM-GG"},
+                    "a": {"type": "string", "description": "data finale AAAA-MM-GG"},
+                    "cerca": {"type": "string", "description": "parola nella descrizione"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elimina_dal_registro",
+            "description": (
+                "Elimina voci dal registro: per id (li trovi con leggi_registro) oppure un'intera categoria, ma "
+                "SOLO se l'utente ha chiesto esplicitamente di cancellare tutta quella categoria."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ids": {"type": "array", "items": {"type": "string"}},
+                    "categoria_intera": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "genera_immagine",
             "description": (
                 "Genera un'immagine a partire da una descrizione e la mostra all'utente. Usala "
@@ -907,6 +976,12 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+IL REGISTRO (18/12): Jack tiene un registro personale per ogni utente: spese, allenamenti, abitudini, peso,
+letture... («ho speso 30 euro di benzina», «oggi 5 km di corsa», o la foto di uno scontrino). Poi risponde a
+«quanto ho speso questo mese?» con totali, medie e il confronto col mese prima, e se nota un andamento lo dice.
+Con «avvisami se...» puo' anche controllarlo da solo (es. se le spese del mese superano una cifra). Le voci si
+vedono e si cancellano chiedendolo a Jack; sono nel file «Scarica i tuoi dati» e si cancellano con l'account.
+
 JACK COME APP VERA SU ANDROID (18/12): prima Jack installato dalla Home di Android poteva diventare una semplice
 scorciatoia, con le notifiche grigie e impossibili da accendere, e «Promemoria» nelle Impostazioni poteva restare
 in attesa. Ora si installa come app vera, con le sue notifiche, e si apre anche senza rete (l'ultima versione
@@ -1187,6 +1262,8 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
 - creare immagini e video (a volte il «video» e' un'immagine animata: dillo), presentazioni
   PowerPoint e file da scaricare: Word, Excel, PDF, testo (crea_file);
+- tenere il registro personale dell'utente (spese, allenamenti, abitudini, peso...), anche dalla foto di uno
+  scontrino, e rileggerlo con totali e andamento (registra_nel_registro, leggi_registro);
 - promemoria (notifica se attivata, altrimenti avviso dentro l'app), anche ripetuti, e attivita'
   che esegui da solo a un orario lasciando il risultato in una chat nuova;
 - lavori lunghi in sottofondo (avvia_lavoro_in_sottofondo): li porti avanti da solo anche per molti
@@ -1285,6 +1362,23 @@ def novita_per(messaggio, history: list[dict] | None = None) -> str:
     return "\n\n" + "\n\n".join(scelti) + "\n"
 
 
+_GIORNI = ("lunedi'", "martedi'", "mercoledi'", "giovedi'", "venerdi'", "sabato", "domenica")
+_MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+         "novembre", "dicembre")
+
+
+def oggi_per_jack() -> str:
+    """La data di oggi in fondo alle istruzioni: senza, i modelli usano quella del loro addestramento («oggi» diventava
+    luglio 2025). Solo il giorno, non l'ora: cosi' le istruzioni restano uguali tutto il giorno (cache)."""
+    try:
+        from zoneinfo import ZoneInfo
+        d = datetime.now(ZoneInfo("Europe/Rome")).date()
+    except Exception:
+        d = datetime.now().date()
+    return (f"\n\nOggi e' {_GIORNI[d.weekday()]} {d.day} {_MESI[d.month - 1]} {d.year} (ora italiana). Usa questa data per "
+            "«oggi», «ieri», «domani», «questo mese»; per l'ora esatta usa data_ora.")
+
+
 def _chiave_memoria(username: str) -> str:
     return username
 
@@ -1366,7 +1460,8 @@ def _parametro_pensiero(model: str) -> dict | None:
 
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
-    "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
+    "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "registra_nel_registro": "Lo segno nel registro…",
+    "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
     "leggi_allegato": "Rileggo l'allegato…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
@@ -2142,7 +2237,8 @@ async def chat_completion(
         for frame in video_frames or []:
             contenuto.append({"type": "image_url", "image_url": {"url": frame}})
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria}, *history, {"role": "user", "content": contenuto}
+            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria + oggi_per_jack()}, *history,
+            {"role": "user", "content": contenuto}
         ]
         data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
         msg = data["choices"][0]["message"]
@@ -2152,7 +2248,7 @@ async def chat_completion(
     model = scegli_modello(user_message)
     # Su un PC e in Jack Code servono tutte (sono le regole per usare i PC); in chat solo quelle della domanda.
     novita = NOVITA_E_LIMITI if (luogo_pc or progetto_codice) else novita_per(user_message, history)
-    prompt_sistema = SYSTEM_PROMPT + novita + prompt_memoria
+    prompt_sistema = SYSTEM_PROMPT + novita + prompt_memoria + oggi_per_jack()
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc)
     elif progetto_codice and not vocale:
@@ -3682,6 +3778,25 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                      "tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il file: {exc}")
+    elif nome == "registra_nel_registro":
+        try:
+            fatte = await asyncio.to_thread(registro.aggiungi, username, argomenti.get("voci"))
+            risposta("Registrato: " + "; ".join(
+                f"{v['data']} {v['categoria']} {v['descrizione']}"
+                + (f" {v['valore']:g}{(' ' + v['unita']) if v['unita'] else ''}" if v["valore"] is not None else "")
+                for v in fatte) + ". Confermalo all'utente in una frase.")
+        except ValueError as exc:
+            risposta(f"Non registrato: {exc}")
+    elif nome == "leggi_registro":
+        try:
+            risposta(await asyncio.to_thread(registro.riepilogo, username, argomenti.get("categoria", ""),
+                                             argomenti.get("da", ""), argomenti.get("a", ""), argomenti.get("cerca", "")))
+        except ValueError as exc:
+            risposta(str(exc))
+    elif nome == "elimina_dal_registro":
+        tolte = await asyncio.to_thread(registro.elimina, username, argomenti.get("ids"),
+                                        argomenti.get("categoria_intera", ""))
+        risposta(f"Voci eliminate: {tolte}." if tolte else "Nessuna voce eliminata: controlla gli id con leggi_registro.")
     elif nome == "leggi_allegato":
         try:
             parte = int(argomenti.get("parte") or 1)

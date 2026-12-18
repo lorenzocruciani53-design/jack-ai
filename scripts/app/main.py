@@ -27,7 +27,7 @@ from . import (
     crediti, connettori,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
-    voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
+    voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, registro, segnalazioni, storage, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1473,6 +1473,7 @@ def api_esporta(request: Request):
         "account": {"utente": user, "email": profilo.get("email")},
         "preferenze": preferenze.ottieni(user),
         "memoria": [f["testo"] for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))],
+        "registro": registro.tutte(user),
         "progetti": progetti,
         "conversazioni": chat,
         "conversazioni_protette_escluse": escluse,
