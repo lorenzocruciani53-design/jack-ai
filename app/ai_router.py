@@ -669,6 +669,18 @@ TOOLS_SISTEMA = [
                {"pc": _PC_SCELTA, "comando": {"type": "string"},
                 "perche": {"type": "string", "description": "in poche parole a cosa serve (lo legge l'utente)"},
                 "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
+    # «Guardami e rifallo» (app/guardami.py, app/pc_guardami.py)
+    _strumento("pc_guardami", "Impara un'operazione guardando l'utente farla a mano sul PC, e poi la rifa' da solo. "
+               "«Guardami/impara come faccio X»: azione inizia (Jack fa una foto a ogni clic e Invio, non registra i tasti, "
+               "massimo 3 minuti), l'utente fa l'operazione e scrive «fatto»: azione fine con un nome, e la procedura a "
+               "passi viene salvata. «Rifai X»: azione rifai col nome (e i dati che cambiano): ricevi i passi e li esegui "
+               "con gli strumenti dello schermo. Anche elenca, elimina, e correggi (passi riscritti).",
+               {"pc": _PC_SCELTA,
+                "azione": {"type": "string", "enum": ["inizia", "fine", "rifai", "elenca", "elimina", "correggi"]},
+                "nome": {"type": "string", "description": "nome della procedura, es. «fattura del mese»"},
+                "nota": {"type": "string", "description": "per fine: cosa ha detto l'utente dell'operazione"},
+                "dati": {"type": "string", "description": "per rifai: i dati che cambiano questa volta (nome, data...)"},
+                "passi": {"type": "string", "description": "per correggi: i passi riscritti"}}, ["azione"]),
 ]
 _NOMI_SISTEMA = {t["function"]["name"] for t in TOOLS_SISTEMA}
 _NOMI_PC_TUTTI = _NOMI_PC | _NOMI_SCHERMO | _NOMI_SISTEMA
@@ -948,6 +960,8 @@ VELOCITA' E APP (17/12): quando il servizio principale e' pieno rispondi con una
 NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
 nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
+
+GUARDAMI E RIFALLO (18/12): con pc_guardami Jack impara un'operazione guardando l'utente farla a mano sul PC Windows (foto a ogni clic e Invio, non registra i tasti, massimo 3 minuti), la salva come procedura con un nome e poi la rifa' da solo con gli strumenti dello schermo («rifai la fattura del mese per Rossi»). Serve Jack aggiornato su quel PC.
 
 IDEA → APP ONLINE (18/12): con pubblica_app scrivi una piccola app o pagina (un solo HTML curato, adatto al telefono) e la metti online a un link /app/<id> che chiunque apre senza account; si aggiorna ripubblicando con lo stesso id, app_online le elenca o le ritira. Gira isolata (niente cookie ne' accesso di Jack), con una barra «Fatta con Jack»; i dati restano nel browser di chi la usa: niente server, pagamenti o raccolta di password. Massimo 20 app per account.
 
@@ -2682,6 +2696,66 @@ def _cervello_grande(stato: dict) -> None:
         stato["model"] = MODELLO_FORTE
 
 
+async def _esegui_guardami(stato: dict, argomenti: dict) -> str:
+    """«Guardami e rifallo»: impara un'operazione dalle foto fatte sul PC mentre l'utente la fa (app/guardami.py)."""
+    from . import guardami
+    utente = stato["username"]
+    azione = str(argomenti.get("azione") or "")
+    nome = str(argomenti.get("nome") or "")
+    if azione == "elenca":
+        return guardami.elenco_per_jack(utente)
+    if azione == "elimina":
+        return "Procedura eliminata." if guardami.elimina(utente, nome) else "Non trovo quella procedura. " + guardami.elenco_per_jack(utente)
+    if azione == "correggi":
+        trovata = guardami.trova(utente, nome)
+        passi = str(argomenti.get("passi") or "").strip()
+        if not trovata or not passi:
+            return "Servono il nome di una procedura salvata e i passi riscritti."
+        guardami.salva(utente, trovata[0], passi, trovata[1].get("pc", ""))
+        return f"Procedura «{trovata[0]}» corretta."
+    if azione == "rifai":
+        trovata = guardami.trova(utente, nome)
+        if not trovata:
+            return "Non trovo quella procedura. " + guardami.elenco_per_jack(utente)
+        _cervello_grande(stato)
+        return guardami.istruzioni_per_rifare(trovata[0], trovata[1], str(argomenti.get("dati") or ""))
+    pc = _pc_scelto(stato, argomenti.get("pc"))
+    if isinstance(pc, str):
+        return pc
+    if azione == "inizia":
+        esito = await collegamento_pc.chiedi(utente, pc["id"], "schermo_guardami_inizia", {}, attesa=20)
+        if not esito.get("ok"):
+            errore = str(esito.get("errore") or "non riuscito")
+            if "sconosciut" in errore.lower():
+                errore = f"Jack su {pc['nome']} e' una versione vecchia: chiedi all'utente di aggiornarlo o riaprirlo."
+            return f"Errore: {errore}"
+        return (f"Sto guardando lo schermo di {pc['nome']}. Di' all'utente di fare l'operazione con calma: faccio una foto a "
+                "ogni clic e a ogni Invio (non registro i tasti premuti), per al massimo 3 minuti. Quando ha finito "
+                "scrive «fatto» e tu chiami pc_guardami con azione fine e un nome breve per la procedura.")
+    if azione != "fine":
+        return "Azione sconosciuta: inizia, fine, rifai, elenca, elimina o correggi."
+    _evento("stato", "Guardo cosa hai fatto…")
+    esito = await collegamento_pc.chiedi(utente, pc["id"], "schermo_guardami_fine", {}, attesa=60)
+    foto = [f for f in esito.get("foto") or [] if str(f.get("img") or "").startswith("data:image/")]
+    if not esito.get("ok") or len(foto) < 2:
+        return ("Non ho visto abbastanza: forse non era partito o l'operazione non ha avuto clic. Rifai pc_guardami "
+                "con azione inizia e chiedi all'utente di ripeterla.")
+    try:
+        risposta = await _chiama_con_riserve(guardami.richiesta_al_modello(guardami.scegli_foto(foto), nome,
+                                             str(argomenti.get("nota") or "")), MODELLO_VISIONE, None)
+    except AIRouterError as exc:
+        return f"Non sono riuscito a capire le foto ({exc}): riprova tra poco."
+    passi = guardami.pulisci_passi(provider_ai.testo_risposta(risposta))
+    if not passi:
+        return "Il modello non ha descritto l'operazione: riprova."
+    try:
+        salvato = guardami.salva(utente, nome, passi, pc["nome"])
+    except ValueError as exc:
+        return f"Non ho potuto salvarla: {exc}"
+    return (f"Procedura «{salvato}» salvata ({len(foto)} foto guardate). Mostrala all'utente in breve e chiedigli se e' "
+            "giusta; se no correggila con azione correggi. D'ora in poi basta dire «rifai " + salvato + "».\n\n" + passi)
+
+
 async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     """Impostazioni e comandi su un PC dell'utente (pieno controllo, con la modalita' scelta)."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
@@ -2728,6 +2802,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     impostazioni e comandi su qualunque PC acceso dell'utente."""
     if nome in _NOMI_SCHERMO:
         return await _esegui_schermo(stato, nome, argomenti)
+    if nome == "pc_guardami":
+        return await _esegui_guardami(stato, argomenti)
     if nome in _NOMI_SISTEMA:
         return await _esegui_sistema(stato, nome, argomenti)
     _cervello_grande(stato)  # lavorare sui file: i passi dopo li decide il modello grande

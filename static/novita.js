@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "guardami-e-rifallo", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Guardami e rifallo", testo: "Scrivi «guardami: ti faccio vedere come preparo la fattura» e falla a mano sul PC: Jack fa una foto a ogni clic (non registra i tasti), impara i passi e li salva. Poi basta «rifai la fattura per Rossi» e la fa lui." },
     { id: "app-online-con-un-link", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Un'idea diventa un'app con un link", testo: "Scrivi «fammi un'app per dividere le spese della cena» e Jack la crea e la mette online: ti dà un link che apre chiunque dal telefono, anche senza Jack. Chiedi una modifica e si aggiorna allo stesso link." },
     { id: "avvisami-se-e-buongiorno", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

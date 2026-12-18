@@ -653,6 +653,9 @@ def esegui(azione: str, a: dict) -> dict:
             from . import dove_app
             dove_app.prepara()
             return {"ok": True}
+        if nome.startswith("guardami_"):  # «Guardami e rifallo»: foto a ogni clic e Invio (pc_guardami.py)
+            from . import pc_guardami
+            return pc_guardami.esegui(nome)
         if nome == "guarda" or nome in _AZIONI_JACK:
             return {"ok": True, **_jack(nome, a)}
         return {"ok": False, "errore": "Azione dello schermo sconosciuta: aggiorna Jack su questo PC."}

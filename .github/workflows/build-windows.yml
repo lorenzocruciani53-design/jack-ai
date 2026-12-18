@@ -43,7 +43,7 @@ jobs:
           python -m PyInstaller --noconfirm --onefile --windowed --name Jack
           --icon ../static/icons/jack.ico --add-data "../static/icons/jack.ico;." --add-data "versione.txt;."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti
-          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app
+          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_guardami
           --hidden-import pystray._win32 --hidden-import comtypes.client --hidden-import pygetwindow
           --collect-submodules websockets
           --distpath ../dist jack_windows.py
