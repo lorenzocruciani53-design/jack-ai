@@ -85,7 +85,8 @@ TOOLS = [
             "description": (
                 "Calcolatrice esatta: usala per OGNI calcolo numerico non banale (percentuali, interessi, "
                 "potenze, radici, trigonometria) invece di fare i conti a mente. Operatori + - * / // % ** e "
-                "funzioni sqrt, sin, cos, tan, log, ln, exp, abs, round, min, max, fattoriale; costanti pi, e."
+                "funzioni sqrt, sin, cos, tan, log, ln, exp, abs, round, min, max, fattoriale; costanti pi, e. "
+                "Se l'utente chiede di usare la Calcolatrice del PC, usa quella (pc_apri «calcolatrice»), non questa."
             ),
             "parameters": {
                 "type": "object",
@@ -488,7 +489,8 @@ TOOLS_PC = [
     _strumento("ripristina_file", "Annulla l'ultima modifica di Jack a un file: lo riporta com'era (o lo toglie se "
                "l'aveva creato Jack, o lo rimette se l'aveva eliminato).", {"percorso": _PERCORSO_PC}, ["percorso"]),
     _strumento("esegui_comando", "Esegue un comando nella cartella del progetto sul PC (test, build, git, installare "
-               "pacchetti, avviare uno script che finisce). Se serve il permesso lo decide la modalita': spiega in "
+               "pacchetti, avviare uno script che finisce). Parte SEMPRE dalla cartella principale (un cd di un comando "
+               "prima non vale): per lavorare in una sottocartella usa «cd sottocartella && ...» o i suoi percorsi. Se serve il permesso lo decide la modalita': spiega in "
                "«perche'» a cosa serve. Niente comandi che non finiscono (server, watcher): si fermano dopo 2 minuti. "
                "Un programma che chiede di scrivere (input) provalo passandogli le risposte in «ingresso».",
                {"comando": {"type": "string", "description": "il comando, es. npm test o python main.py"},
@@ -619,9 +621,18 @@ JACK CODE SUL PC. Questa sessione lavora sul computer «{pc}» ({sistema}), nell
 Hai gli strumenti per esplorare, leggere, cercare, creare e modificare i file di quella cartella ed eseguire
 comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il minimo necessario, poi verifichi.
 - Esplora prima di toccare: elenca_cartella, cerca_file, cerca_nel_codice; leggi un file prima di modificarlo.
+- Lo schema della cartella qui sotto dice solo nomi e dimensioni: per rispondere su cosa c'e' DENTRO i file
+  (righe, contenuto, conclusioni, quali sono uguali) leggili o fai i conti con un comando; mai a occhio. Due file
+  con la stessa dimensione possono essere uguali: confrontane il contenuto.
+- Ogni comando parte dalla cartella principale: per cartelle e file dentro una sottocartella scrivi il percorso
+  intero (mkdir download\\Immagini, move download\\mare.jpg download\\Immagini\\). Se qualcosa e' finito nel posto
+  sbagliato, rimedia (spostalo dove l'utente lo voleva e togli quello che hai creato per errore): non adattare il
+  lavoro al tuo sbaglio.
 - Se l'utente ti chiede di fare qualcosa (un programma, una pagina, uno script), crealo DAVVERO nella cartella con
   scrivi_file: non scrivere il codice in chat e non dirgli di salvarlo lui.
-- Per piccoli cambi usa modifica_file; scrivi_file solo per file nuovi o riscritture complete.
+- Per piccoli cambi usa modifica_file; scrivi_file solo per file nuovi o riscritture complete. Per copiare un file
+  (una copia di sicurezza) usa un comando (copy a b; su Mac cp a b): riscriverlo e' lento e la copia puo' uscire
+  diversa.
 - Ogni modifica ha una copia di sicurezza: se l'utente vuole tornare indietro usa ripristina_file.
 - esegui_comando (se serve il permesso lo decide la modalita' scelta dall'utente, vedi sotto): usalo per provare davvero (test, build, lanciare lo script), git status/diff, installare pacchetti. Niente
   comandi distruttivi (cancellare cartelle, git reset --hard, push) se l'utente non li chiede esplicitamente.
@@ -797,7 +808,9 @@ cose in una richiesta (due messaggi, leggere una mail e girarla su WhatsApp) e s
 se no non scrivere»). Se dopo l'invio il messaggio non compare, non dice «fatto». Prima di mandare ricontrolla
 destinatario e testo (un gruppo non e' la persona, due persone con lo stesso nome: chiede quale; non manda due volte
 lo stesso messaggio; una bozza lasciata nella casella non parte insieme) e usa l'account che l'utente nomina («dal
-mio account di lavoro»).
+mio account di lavoro»). Si ricorda dove l'accesso manca: se WhatsApp non e' collegato nell'app o in un
+profilo di Chrome, prova da solo l'altro profilo (o Edge) dove l'utente lo usa e la volta dopo va dritto dove
+funziona; all'utente chiede di collegarsi solo se non c'e' da nessuna parte.
 
 JACK CODE USA IL PC PER BENE (17/12): sui PC dell'utente Jack usa cio' che e' gia' aperto (pc_finestre mette
 davanti una finestra; WhatsApp Web nella sua scheda, non una seconda), apre Chrome o Edge sul profilo che l'utente
@@ -2014,10 +2027,19 @@ async def chat_completion(
         _prepara_ripensamento(stato)
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools if supporta_tool else None)
         msg = data["choices"][0]["message"]
-    if supporta_tool and not msg.get("tool_calls") and _fatto_a_parole(stato, msg.get("content")):
-        # Dice di aver letto o fatto qualcosa sul PC senza aver usato uno strumento: non e' vero. Si riprova una volta.
+    nota_prima = ""
+    if supporta_tool and not msg.get("tool_calls"):
+        passo = _annuncia_e_si_ferma(stato, msg.get("content"))
+        nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
+                      _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
+                      passo)
+    if nota_prima:
+        # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o annuncia un passo e si ferma: si riprova
+        # una volta.
         _cervello_grande(stato)
-        messages.append({"role": "user", "content": _NON_L_HAI_FATTO})
+        if msg.get("content"):
+            messages.append({"role": "assistant", "content": msg["content"]})
+        messages.append({"role": "user", "content": nota_prima})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
     if supporta_tool and msg.get("tool_calls"):
@@ -2246,6 +2268,11 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
+        passo = _annuncia_e_si_ferma(stato, msg.get("content")) if usa_tools else ""
+        if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
+            messages.append({"role": "assistant", "content": msg.get("content") or ""})
+            messages.append({"role": "user", "content": passo})
+            continue
         return await _finale(stato, msg)
 
 
@@ -2295,7 +2322,8 @@ _PAROLE_PC = re.compile(
     r"vai su|entra|accedi|avvia|lancia|installa|disinstalla|spegni|accendi|riavvia|blocca|alza|abbassa|metti|imposta|"
     r"cambia|whatsapp|telegram|chrome|edge|firefox|browser|gmail|outlook|mail|youtube|spotify|excel|word|powerpoint|"
     r"teams|luminosit|volume|audio|muto|schermo|desktop|finestr|programm|wi-?fi|bluetooth|stampa|stampante|pc\d*|"
-    r"computer|cartell|file)", re.I)
+    r"computer|cartell|file|disco|dischi|spazio libero|memoria|ram\b|process[oi]|indirizzo ip|\bip\b|rete\b|internet|"
+    r"connession|calcolatric|blocco note|notepad|download|documenti)", re.I)
 
 
 def _vuole_il_pc(messaggio) -> bool:
@@ -2307,11 +2335,20 @@ def _vuole_il_pc(messaggio) -> bool:
 _PAROLE_LAVORO = re.compile(
     r"\b(fa(i|mmi|cciamo|re)|crea\w*|costruisc\w*|svilupp\w*|scriv\w*|gener\w*|modific\w*|sistem\w*|aggiung\w*|"
     r"corregg\w*|miglior\w*|prov\w*|test\w*|esegu\w*|pagin\w*|sito|siti|app|gioc\w*|script|codice|html|css|python|"
-    r"javascript|progett\w*|bug|errore|funzion\w*)\b", re.I)
+    r"javascript|progett\w*|bug|errore|funzion\w*|legg\w*|elenc\w*|cerc\w*|trov\w*|cont[ai]\w*|righe|riga|dati|"
+    r"csv|json|log|database|calcol\w*|riassum\w*|analizz\w*|spieg\w*|ordin\w*|rinomin\w*|spost\w*|elimin\w*|"
+    r"cancell\w*|copi\w*|unisci|trasform\w*|convert\w*)\b|\b[\w-]+\.[a-z][a-z0-9]{1,4}\b", re.I)
+
+
+# Saluti e ringraziamenti: il modello veloce basta (un «si', procedi» invece continua un lavoro). In una cartella tutto il resto puo' riguardare i file: il veloce
+# rispondeva a memoria («dati.txt ha 27 righe», «non ci sono file doppi») senza guardare.
+_CHIACCHIERA = re.compile(
+    r"(?i)^\s*(ciao|salve|buon(giorno|asera|anotte)|hey|ehi|grazie\w*|a dopo|arrivederci|come stai|chi sei|tutto bene)"
+    r"\b[\s\w!.,?'’]{0,30}$")
 
 
 def _vuole_lavoro(messaggio) -> bool:
-    return isinstance(messaggio, str) and bool(_PAROLE_LAVORO.search(messaggio))
+    return isinstance(messaggio, str) and bool(_PAROLE_LAVORO.search(messaggio) or not _CHIACCHIERA.match(messaggio))
 
 
 def _pc_dell_utente(utente: str) -> list[dict]:
@@ -2355,7 +2392,10 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "per finestra. Se l'utente nomina il sito o il browser («WhatsApp Web», «su Chrome») passa l'indirizzo "
                   "(web.whatsapp.com) e «browser». Se l'utente nomina un account («dal mio account di lavoro», «la mail "
                   "personale», un indirizzo) passa «profilo» con quella parola: quello gia' aperto puo' essere l'account "
-                  "sbagliato (con «?» vedi i profili e le loro email);\n"
+                  "sbagliato (con «?» vedi i profili e le loro email). Se l'utente dice di usare un programma preciso "
+                  "(«usa la calcolatrice», «col blocco note», «su Excel») usa QUEL programma sul PC, non uno strumento tuo. "
+                  "Nella Calcolatrice scrivi il conto intero in una volta con pc_scrivi_testo («1234*5678=»), non un "
+                  "tasto alla volta;\n"
                   "- ogni azione (pc_apri, pc_clicca_elemento, pc_scrivi_testo, pc_premi_tasti, pc_finestre) ti risponde "
                   "gia' con quello che c'e' ADESSO nella finestra (pulsanti, campi con quello che contengono, testi, dove "
                   "sta il cursore), dopo aver aspettato che la pagina carichi: usa quei numeri, non serve pc_elementi. "
@@ -2466,6 +2506,54 @@ _NON_L_HAI_FATTO = ("(Controllo automatico di Jack, non dell'utente) Nella rispo
                     "se la richiesta riguarda le sue app, i suoi messaggi o le sue mail, vai a guardare adesso con gli "
                     "strumenti pc_* (pc_apri «whatsapp», «posta»...). Se invece non serve il PC, rispondi senza dire di "
                     "aver fatto qualcosa che non hai fatto.")
+
+
+_NON_L_HAI_LETTO = ("(Controllo automatico di Jack, non dell'utente) Rispondi su un file della cartella senza averlo "
+                    "letto: aprilo adesso con leggi_file (o elenca_cartella, o un comando) e rispondi con quello che c'e' "
+                    "davvero scritto.")
+_FILE_NOMINATO = re.compile(
+    r"(?i)\b[\w-]+\.(txt|csv|json|py|js|ts|md|log|html?|css|xml|ini|cfg|ya?ml|db|sql|docx?|xlsx?|pdf|bat|ps1)\b")
+_DICE_IL_CONTENUTO = re.compile(r"(?i)contien|c'[eè] scritt|\bdice\b|\d+ righe|conclusion|riassun|parla d|spiega|"
+                                r"\bha (scritto|dentro)|uguali|doppi|identic")
+
+
+def _file_a_memoria(stato: dict, testo) -> bool:
+    """Prima risposta, senza strumenti, in una sessione su una cartella: racconta cosa c'e' in un file mai aperto."""
+    return bool(stato.get("luogo_pc") and isinstance(testo, str) and _FILE_NOMINATO.search(testo)
+                and _DICE_IL_CONTENUTO.search(testo) and "leggi_file" in str(stato.get("nomi_attivi") or ""))
+
+
+# «Provo con python -m pip.» e poi niente: annuncia il passo dopo e si ferma.
+_ANNUNCIA_E_SI_FERMA = re.compile(
+    r"(?i)(^|[.!:\n]\s*)(ora |adesso |allora |quindi |poi )?(provo|riprovo|procedo|passo a|vado a|lancio|eseguo|installo|"
+    r"controllo|faccio subito|lo faccio|me ne occupo|sposto|creo|scrivo|apro|leggo|cerco|sistemo|correggo|aggiorno|"
+    r"modifico|cancello|elimino|copio|rinomino|verifico)\b[^.!?\n]{0,160}[.:…]?\s*$")
+_FAI_QUELLO_CHE_DICI = ("(Controllo automatico di Jack, non dell'utente) Hai scritto che fai un altro passo («{passo}») "
+                        "ma ti sei fermato. Fallo adesso con gli strumenti; se invece hai finito, rispondi all'utente "
+                        "senza annunciare altro.")
+
+
+# La chiamata scritta come testo in fondo alla risposta (a volte con un errore inventato): non e' mai partita.
+_CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arguments|espressione)"\s*:.*\}\s*$')
+_CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chiamata allo strumento l'hai scritta come testo "
+                         "(o con un errore inventato): non e' partita e non e' successo niente. Falla adesso come chiamata "
+                         "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
+
+
+def _annuncia_e_si_ferma(stato: dict, testo) -> str:
+    """La nota per rimettere in moto Jack quando annuncia un passo e si ferma («Provo con python -m pip.») o scrive la
+    chiamata come testo; "" se non serve. Al massimo due volte per richiesta."""
+    if stato.get("spinta_annuncio", 0) >= 2 or not isinstance(testo, str) or not stato.get("luogo_pc"):
+        return ""
+    testo = testo.strip()
+    scritta = _CHIAMATA_SCRITTA.search(testo)
+    m = None if scritta else _ANNUNCIA_E_SI_FERMA.search(testo)
+    if not (scritta or m):
+        return ""
+    stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
+    if scritta:
+        return _CHIAMATA_NON_PARTITA
+    return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
 
 
 def _fatto_a_parole(stato: dict, testo) -> bool:
@@ -2978,6 +3066,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             testo = ("La mail e' gia' scritta. Se l'utente ti ha chiesto di mandarla, clicca «Invia» mettendo «manda_a» "
                      "(destinatario): l'app mostra all'utente la mail e la manda solo se conferma, quindi non chiederglielo "
                      "tu in chat.\n\n" + testo)
+        if re.search(r"(?i)\bcalc(olatrice|ulator)?\b", cosa) or "finestra «Calcolatrice»" in testo:
+            # tasto per tasto erano 10 giri del modello (un minuto): il conto intero si scrive in una volta
+            testo += ("\n\nPer fare il conto scrivilo intero in una volta con pc_scrivi_testo (es. «1234*5678=», "
+                      "«2380*0,15=») e leggi il risultato nel display: non cliccare un tasto alla volta.")
     account = _ACCOUNT_NOMINATO.search(str(stato.get("user_message") or ""))
     if nome == "pc_apri" and account and not argomenti.get("profilo") and not str(argomenti.get("cosa") or "").startswith("?"):
         testo = (f"NOTA: l'utente ha nominato l'account («{account.group(0)}»). Controlla nell'elenco qui sotto il profilo "
@@ -3091,7 +3183,16 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))
     elif nome == "calcola":
-        risposta(strumenti.calcola(str(argomenti.get("espressione", ""))))
+        esito = strumenti.calcola(str(argomenti.get("espressione", "")))
+        if (stato.get("luogo_pc") or any(p.get("acceso") for p in stato.get("pc_utente") or [])) and isinstance(
+                user_message, str) and re.search(r"(?i)\b(usa|con|apri|sulla|nella) (la )?calcolatrice", user_message) \
+                and "pc_apri" in str(stato.get("nomi_attivi") or "") and not stato.get("calcolatrice_detta"):
+            # L'utente ha chiesto la Calcolatrice del PC: il conto si fa li'. Col risultato in mano il modello la saltava,
+            # quindi qui non lo riceve (dopo, per controllare, si').
+            stato["calcolatrice_detta"] = True
+            esito = ("Non qui: l'utente ha chiesto di usare la Calcolatrice del PC. Aprila (pc_apri «calcolatrice»), "
+                     "digita il conto e leggi il risultato sul display.")
+        risposta(esito)
     elif nome == "data_ora":
         risposta(strumenti.data_ora(str(argomenti.get("fuso", ""))))
     elif nome == "meteo":

@@ -412,26 +412,49 @@ def _prova_app(s: dict) -> tuple[str, dict | None, str]:
     return ("accesso" if accesso else "ok"), dati, app["nome"]
 
 
-def _profilo_per(browser: str, s: dict, voluto: str, ricordato: dict) -> tuple[str, str]:
-    """La cartella del profilo da usare e il perche', in parole (lo legge Jack)."""
+def sito_senza_accesso(ricordato: dict) -> dict:
+    """{"chrome|Profile 1": quando}: i profili dove di recente il sito chiedeva l'accesso."""
+    v = ricordato.get("sito_senza_accesso")
+    limite = time.time() - GIORNI_RICORDO * 86400
+    return {k: t for k, t in v.items() if isinstance(t, (int, float)) and t > limite} if isinstance(v, dict) else {}
+
+
+def ordina_profili(browser: str, tutte: list[str], usate: list[str], ricordato: dict) -> list[str]:
+    """Le cartelle dei profili da provare, in ordine: quella dove il sito ha funzionato l'ultima volta, poi quelle
+    dove l'utente lo usa (dalla piu' recente); in fondo quelle che di recente chiedevano l'accesso."""
+    no = {k.split("|", 1)[1] for k in sito_senza_accesso(ricordato) if k.startswith(browser + "|")}
+    buono = ricordato.get("profilo") if ricordato.get("modo") == "sito" and ricordato.get("browser") == browser else None
+    ordine = ([buono] if buono in tutte and buono not in no else []) + [c for c in usate if c not in no]
+    return list(dict.fromkeys(ordine + [c for c in usate if c in no]))
+
+
+def _profilo_per(browser: str, s: dict, voluto: str, ricordato: dict) -> tuple[str, str, list[str]]:
+    """La cartella del profilo da usare, il perche' in parole (lo legge Jack) e gli altri profili dove l'utente usa
+    il sito (da provare se nel primo manca l'accesso)."""
     if browser not in ps._BROWSER:
-        return "", ""
+        return "", "", []
     if voluto:
         p = ps._trova_profilo(browser, voluto)
-        return p["cartella"], f"col profilo «{_nome_profilo(p)}» che hai chiesto"
+        return p["cartella"], f"col profilo «{_nome_profilo(p)}» che hai chiesto", []
     elenco = ps.profili(browser)
     if len(elenco) <= 1:
-        return (elenco[0]["cartella"] if elenco else ""), ""
-    usati = profili_col_sito(browser, s["siti"])
-    if usati:
-        altri = [_nome_profilo(p) for p in usati[1:]]
-        return usati[0]["cartella"], (f"col profilo «{_nome_profilo(usati[0])}»: e' quello dove usi {s['nome']}"
-                                      + (f" (l'hai usato anche in: {', '.join(altri)})" if altri else ""))
-    if ricordato.get("browser") == browser and any(p["cartella"] == ricordato.get("profilo") for p in elenco):
-        p = next(p for p in elenco if p["cartella"] == ricordato.get("profilo"))
-        return p["cartella"], f"col profilo «{_nome_profilo(p)}», quello che ha funzionato l'ultima volta"
+        return (elenco[0]["cartella"] if elenco else ""), "", []
+    per_cartella = {p["cartella"]: p for p in elenco}
+    usati = [p["cartella"] for p in profili_col_sito(browser, s["siti"])]
+    ordine = ordina_profili(browser, list(per_cartella), usati, ricordato)
+    if ordine:
+        primo = per_cartella[ordine[0]]
+        no = {k.split("|", 1)[1] for k in sito_senza_accesso(ricordato) if k.startswith(browser + "|")}
+        if ordine[0] == ricordato.get("profilo") and ricordato.get("modo") == "sito":
+            perche = f"col profilo «{_nome_profilo(primo)}»: li' {s['nome']} ha funzionato l'ultima volta"
+        elif no and ordine[0] not in no:
+            perche = (f"col profilo «{_nome_profilo(primo)}» (in «{', '.join(_nome_profilo(per_cartella[c]) for c in no if c in per_cartella)}» "
+                      f"l'ultima volta chiedeva l'accesso)")
+        else:
+            perche = f"col profilo «{_nome_profilo(primo)}»: e' quello dove usi {s['nome']}"
+        return ordine[0], perche, [c for c in ordine[1:] if c in usati and c not in no]
     nomi = ", ".join(_nome_profilo(p) for p in elenco)
-    return "", f"nel profilo che {browser.title()} usa di solito (profili: {nomi})"
+    return "", f"nel profilo che {browser.title()} usa di solito (profili: {nomi})", []
 
 
 def _apri_sito(s: dict, browser: str, cartella_profilo: str) -> None:
@@ -498,6 +521,8 @@ def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
     if not (s["sito"] or browser or profilo or provata_app) and s["app"]:
         if senza_accesso and s["web"]:
             saltata = True
+            quando = time.strftime("%d/%m", time.localtime(ricordato["app_senza_accesso"]))
+            racconto.append(f"Ricordo che l'app {s['app'][0]} non aveva l'accesso (il {quando}): vado diretto sul sito.")
         else:
             esito, dati, nome_app = _prova_app(s)
             provata_app = esito != "manca"
@@ -517,29 +542,73 @@ def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
     b = browser or ricordato.get("browser") or browser_predefinito()
     if b not in ps._BROWSER:
         b = next((x for x in ("chrome", "edge") if ps._eseguibile_browser(x)), "") if b != "altro" else ""
-    cartella_profilo, perche = _profilo_per(b, s, profilo, ricordato)
-    segno = _passo(f"Apro {nome} in {b.title() if b else 'nel browser'}")
-    _apri_sito(s, b, cartella_profilo)
-    f = _aspetta(lambda: _finestra_del_sito(s, b), ATTESA_SITO)
-    if f:
-        davanti(f["hwnd"])
-    dati = leggi(ATTESA_SITO if s["chiave"] == "whatsapp" else 8.0)
-    accesso = chiede_accesso(dati) if s["accesso"] else ""
-    cornice.esito(segno, 2 if accesso else 1)
+    cartella_profilo, perche, altri_profili = _profilo_per(b, s, profilo, ricordato)
+
+    def apri_e_guarda(cartella: str, frase: str) -> tuple[dict, str]:
+        segno = _passo(frase)
+        _apri_sito(s, b, cartella)
+        f = _aspetta(lambda: _finestra_del_sito(s, b), ATTESA_SITO)
+        if f:
+            davanti(f["hwnd"])
+        letti = leggi(ATTESA_SITO if s["chiave"] == "whatsapp" else 8.0)
+        manca = chiede_accesso(letti) if s["accesso"] else ""
+        cornice.esito(segno, 2 if manca else 1)
+        return letti, manca
+
+    def segna(cartella: str, ok: bool) -> None:
+        """Si ricorda dove il sito ha l'accesso e dove no (per non riprovare ogni volta la strada sbagliata)."""
+        no = sito_senza_accesso(ricordo(chiave))
+        no.pop(f"{b}|{cartella}", None)
+        if ok:
+            ricorda(chiave, modo="sito", browser=b, profilo=cartella, sito_senza_accesso=no)
+        else:
+            ricorda(chiave, sito_senza_accesso={**no, f"{b}|{cartella}": time.time()})
+
+    dati, accesso = apri_e_guarda(cartella_profilo, f"Apro {nome} in {b.title() if b else 'nel browser'}")
     dove = f"{s['url']} in {b.title()}" if b else s["url"]
     racconto.append(f"Ho aperto {dove}" + (f" {perche}" if perche else "") + ".")
     if not accesso:
-        ricorda(chiave, modo="sito", browser=b, profilo=cartella_profilo)
+        segna(cartella_profilo, True)
         return _fine(racconto, dati)
+    segna(cartella_profilo, False)
     racconto.append(f"Ma qui {nome} chiede l'accesso: nella finestra c'e' scritto «{accesso}» (non serve guardare lo schermo).")
+    if altri_profili:  # come una persona: prova l'altro profilo dove usa il sito
+        nomi = {p["cartella"]: _nome_profilo(p) for p in ps.profili(b)}
+        alt = altri_profili[0]
+        dati_alt, accesso_alt = apri_e_guarda(alt, f"Provo {nome} nel profilo {nomi.get(alt, alt)}")
+        if not accesso_alt:
+            segna(alt, True)
+            return _fine(racconto + [f"Allora l'ho aperto nel profilo «{nomi.get(alt, alt)}», dove usi {nome}: li' "
+                                     "l'accesso c'e' (me lo ricordo per la prossima volta)."], dati_alt)
+        segna(alt, False)
+        racconto.append(f"Anche nel profilo «{nomi.get(alt, alt)}» chiede l'accesso.")
+        dati = dati_alt
+    if not browser and not profilo:  # e l'altro browser, se l'utente ci usa il sito (es. WhatsApp su Edge)
+        for ob in (x for x in ps._BROWSER if x != b and ps._eseguibile_browser(x)):
+            no_ob = {k.split("|", 1)[1] for k in sito_senza_accesso(ricordo(chiave)) if k.startswith(ob + "|")}
+            usati_ob = [p for p in profili_col_sito(ob, s["siti"]) if p["cartella"] not in no_ob]
+            if not usati_ob:
+                continue
+            b_prima, b = b, ob
+            dati_ob, accesso_ob = apri_e_guarda(usati_ob[0]["cartella"], f"Provo {nome} in {ob.title()}")
+            if not accesso_ob:
+                segna(usati_ob[0]["cartella"], True)
+                return _fine(racconto + [f"Allora l'ho aperto in {ob.title()} (profilo «{_nome_profilo(usati_ob[0])}»), dove "
+                                         f"usi {nome}: li' l'accesso c'e' (me lo ricordo per la prossima volta)."], dati_ob)
+            segna(usati_ob[0]["cartella"], False)
+            racconto.append(f"Anche in {ob.title()} chiede l'accesso.")
+            b, dati = b_prima, dati_ob
+            break
     if saltata:  # l'app la settimana scorsa non aveva l'accesso: magari adesso si'
         esito, dati_app, nome_app = _prova_app(s)
         if esito == "ok":
             ricorda(chiave, modo="app", app_senza_accesso=0)
             return _fine(racconto + [f"Allora ho aperto l'app {nome_app}: li' l'accesso c'e'."], dati_app)
         if esito == "accesso":
+            ricorda(chiave, app_senza_accesso=time.time())
             racconto.append(f"Anche l'app {nome_app} non ha l'accesso.")
-    altri = [_nome_profilo(p) for p in profili_col_sito(b, s["siti"]) if p["cartella"] != cartella_profilo]
+    gia = {cartella_profilo, *altri_profili[:1]}
+    altri = [_nome_profilo(p) for p in profili_col_sito(b, s["siti"]) if p["cartella"] not in gia]
     if altri:
         racconto.append(f"L'utente ha usato {nome} anche nei profili: {', '.join(altri)} (pc_apri con «profilo»).")
     racconto.append("Se non c'e' altra strada, chiedi all'utente di fare l'accesso (es. scansionare il codice QR col "

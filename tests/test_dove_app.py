@@ -1,6 +1,7 @@
 """Jack trova le app come una persona (app/dove_app.py) e legge la finestra dopo ogni azione (app/elementi.py).
 Tutto con un Windows finto: nessuna finestra, clic o programma veri."""
 import json
+import time
 import os
 import pathlib
 import shutil
@@ -174,6 +175,92 @@ try:
     dove_app.vai("gmail", profilo="Lavoro (inf…@azienda.example)")
     chk("profilo chiesto: si usa quello", any(a[0] == "avvia" and "--profile-directory=Profile 1" in a[2] for a in f.azioni), f.azioni)
 
+    # WhatsApp usato in due profili: in quello piu' recente l'accesso non c'e', nell'altro si'.
+    # Jack prova da solo l'altro profilo e la volta dopo va dritto li'.
+    piu = lambda host, t: {"site_engagement": {f"https://{host}:443,*": {"last_modified": str(t), "setting": {
+        "lastEngagementTime": t, "rawScore": 9.0}}}}
+    (dati_chrome / "Profile 1" / "Preferences").write_text(json.dumps({"profile": {"content_settings": {"exceptions": {
+        "site_engagement": {**piu("mail.google.com", 13380000000000000.0)["site_engagement"],
+                            **piu("web.whatsapp.com", 13370000000000000.0)["site_engagement"]}}}}}), encoding="utf-8")
+
+    class FintoProfili(Finto):
+        def __init__(self, collegati):
+            super().__init__(app_collegata=False)
+            self.collegati, self.profilo = collegati, ""
+
+        def avvia(self, cosa, argomenti=None):
+            super().avvia(cosa, argomenti)
+            self.profilo = next((a.split("=", 1)[1] for a in argomenti or () if a.startswith("--profile-directory=")), "")
+
+        def leggi(self, pronto):
+            self.web_collegato = self.profilo in self.collegati
+            return super().leggi(pronto)
+    dove_app.ricorda("whatsapp", app_senza_accesso=time.time(), modo="", profilo="", sito_senza_accesso={})
+    f = FintoProfili({"Profile 1"})
+    con(f)
+    testo = dove_app.vai("whatsapp")
+    lanci = [a[2][0] for a in f.azioni if a[0] == "avvia"]
+    chk("ricorda che l'app non aveva l'accesso e lo dice", "Ricordo che l'app WhatsApp non aveva l'accesso" in testo, testo)
+    chk("Lorenzo chiede il QR: prova da solo il profilo Lavoro, dove l'accesso c'e'", lanci == [
+        "--profile-directory=Default", "--profile-directory=Profile 1"] and "nel profilo «Lavoro»" in testo
+        and "voce di elenco: Babbo" in testo, (lanci, testo))
+    chk("e se lo ricorda: Lavoro funziona, Lorenzo no", dove_app.ricordo("whatsapp").get("profilo") == "Profile 1"
+        and "chrome|Default" in dove_app.ricordo("whatsapp").get("sito_senza_accesso", {}))
+    f = FintoProfili({"Profile 1"})
+    con(f)
+    testo = dove_app.vai("whatsapp")
+    lanci = [a[2][0] for a in f.azioni if a[0] == "avvia"]
+    chk("la volta dopo va dritto nel profilo Lavoro", lanci == ["--profile-directory=Profile 1"]
+        and "ha funzionato l'ultima volta" in testo, (lanci, testo))
+    # Nessun profilo di Chrome ha l'accesso, Edge si': come una persona prova anche Edge, e se lo ricorda.
+    dati_edge = PROVA / "local" / "Microsoft" / "Edge" / "User Data"
+    (dati_edge / "Default").mkdir(parents=True)
+    (dati_edge / "Local State").write_text(json.dumps({"profile": {"info_cache": {
+        "Default": {"name": "Personale", "user_name": ""}}}}), encoding="utf-8")
+    (dati_edge / "Default" / "Preferences").write_text(json.dumps(uso("web.whatsapp.com", 13360000000000000.0)), encoding="utf-8")
+
+    class FintoEdge(FintoProfili):
+        def avvia(self, cosa, argomenti=None):
+            super().avvia(cosa, argomenti)
+            if "msedge" in cosa:
+                self.finestre[-1] = {"hwnd": 10, "titolo": "WhatsApp - Microsoft Edge", "exe": "msedge.exe"}
+                self.davanti, self.profilo = 10, "edge:" + self.profilo
+
+        def leggi(self, pronto):
+            self.web_collegato = self.profilo in self.collegati
+            if self.davanti == 10:
+                self.davanti = 8
+                try:
+                    return Finto.leggi(self, pronto)
+                finally:
+                    self.davanti = 10
+            return Finto.leggi(self, pronto)
+    vero_exe = ps._eseguibile_browser
+    ps._eseguibile_browser = lambda b: {"chrome": r"C:\Programmi\Google\Chrome\chrome.exe",
+                                        "edge": r"C:\Programmi\Microsoft\Edge\msedge.exe"}.get(b, "")
+    dove_app.ricorda("whatsapp", app_senza_accesso=time.time(), modo="", profilo="", browser="", sito_senza_accesso={})
+    f = FintoEdge({"edge:Default"})
+    con(f)
+    ps._eseguibile_browser = lambda b: {"chrome": r"C:\Programmi\Google\Chrome\chrome.exe",
+                                        "edge": r"C:\Programmi\Microsoft\Edge\msedge.exe"}.get(b, "")
+    testo = dove_app.vai("whatsapp")
+    chk("Chrome senza accesso in tutti e due i profili: prova Edge, dove l'accesso c'e'", "l'ho aperto in Edge" in testo
+        and "voce di elenco: Babbo" in testo, testo)
+    chk("e se lo ricorda: la prossima volta Edge", dove_app.ricordo("whatsapp").get("browser") == "edge", dove_app.ricordo("whatsapp"))
+    f = FintoEdge({"edge:Default"})
+    con(f)
+    ps._eseguibile_browser = lambda b: {"chrome": r"C:\Programmi\Google\Chrome\chrome.exe",
+                                        "edge": r"C:\Programmi\Microsoft\Edge\msedge.exe"}.get(b, "")
+    dove_app.vai("whatsapp")
+    lanci = [a[1] for a in f.azioni if a[0] == "avvia"]
+    chk("la volta dopo: dritto su Edge, senza app ne' Chrome", len(lanci) == 1 and "msedge" in lanci[0], f.azioni)
+    ps._eseguibile_browser = vero_exe
+    shutil.rmtree(dati_edge.parent)
+    dove_app.ricorda("whatsapp", app_senza_accesso=0, modo="", profilo="", sito_senza_accesso={})
+    chk("in fondo i profili che chiedevano l'accesso", dove_app.ordina_profili(
+        "chrome", ["Default", "Profile 1"], ["Default", "Profile 1"], {"sito_senza_accesso": {"chrome|Default": time.time()}})
+        == ["Profile 1", "Default"])
+
     # ------------------------------------------------------------ app del menu Start da pc_apri
     aperte = []
     vero_startfile = os.startfile
@@ -324,6 +411,36 @@ chk("i Jack di prima non spingono piu' verso la foto lenta", "pc_elementi" in ai
     "Cliccato «Invia». Se serve controllare il risultato, guarda lo schermo."))
 chk("in una sessione su una cartella «fammi una pagina web» e' lavoro (modello grande)",
     ai_router._vuole_lavoro("fammi una pagina web con un timer") and not ai_router._vuole_lavoro("ciao, come stai?"))
+chk("in una cartella le domande sui file vanno al modello grande (il veloce rispondeva a memoria)", all(
+    ai_router._vuole_lavoro(x) for x in ("quante righe ha dati.txt?", "dimmi qual è la conclusione della relazione",
+                                         "sì, procedi", "ok")) and not ai_router._vuole_lavoro("grazie mille!"))
+chk("disco, memoria, IP e calcolatrice sono cose del PC", all(ai_router._vuole_il_pc(x) for x in (
+    "quanto spazio libero ho sul disco C?", "quale programma usa più memoria?", "qual è il mio indirizzo IP?",
+    "usa la calcolatrice")))
+st = {"luogo_pc": {"cartella": "x"}, "nomi_attivi": "leggi_file elenca_cartella"}
+chk("descrive un file mai aperto: lo deve leggere", ai_router._file_a_memoria(
+    st, "Il file leggimi.txt contiene una spiegazione sull'orto.") and not ai_router._file_a_memoria(st, "Ho creato ciao.txt."))
+chk("«Provo con python -m pip.» e si ferma: lo deve fare", "«Provo con python -m pip»" in ai_router._annuncia_e_si_ferma(
+    st, "pip non è nel PATH. Provo con python -m pip."))
+chk("la chiamata scritta come testo, con un errore inventato, non e' partita: la rifa'", "non e' partita" in
+    ai_router._annuncia_e_si_ferma(st, 'Ora sposto i file.\n\n{"error": {"code": "E_ARG", "message": "Invalid"}}'))
+chk("...al massimo due volte per richiesta", ai_router._annuncia_e_si_ferma(st, "Ora lancio i test.") == "")
+st.pop("spinta_annuncio")
+chk("«se vuoi, provo...» o «fatto» non sono passi lasciati a meta'", not ai_router._annuncia_e_si_ferma(
+    st, "Fatto. Se vuoi, provo con un altro metodo.") and not ai_router._annuncia_e_si_ferma(st, "Fatto: i test passano."))
+st_calc = {"messages": [], "username": "u", "prefs": {}, "luogo_pc": {"cartella": "x"}, "pc_utente": [],
+           "user_message": "usa la calcolatrice per fare 1234 per 5678", "nomi_attivi": {"pc_apri", "calcola"}}
+conto = {"id": "c1", "function": {"name": "calcola", "arguments": '{"espressione": "1234 * 5678"}'}}
+asyncio.run(ai_router._esegui_chiamata(st_calc, conto))
+asyncio.run(ai_router._esegui_chiamata(st_calc, {**conto, "id": "c2"}))
+chk("«usa la calcolatrice»: il risultato arriva solo dalla Calcolatrice del PC (poi, per controllare, si')",
+    "pc_apri «calcolatrice»" in st_calc["messages"][0]["content"] and "7006652" not in st_calc["messages"][0]["content"]
+    and "7006652" in st_calc["messages"][1]["content"], st_calc["messages"])
+from app import pc_strumenti  # noqa: E402
+RIGHE = pathlib.Path(tempfile.mkdtemp(prefix="jack_righe_"))
+(RIGHE / "dati.txt").write_text("".join(f"riga {i}\n" for i in range(1, 38)), encoding="utf-8")
+chk("un file di 37 righe (con l'a capo finale) ha 37 righe, non 38", "(37 righe;" in pc_strumenti.leggi(RIGHE, "dati.txt"))
+shutil.rmtree(RIGHE, ignore_errors=True)
 foto_fatte = []
 
 

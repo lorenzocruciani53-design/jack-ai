@@ -322,6 +322,8 @@ def leggi(radice: Path, percorso: str, da: int = 0, a: int = 0) -> str:
         raise ErrorePC(f"{p.name} e' troppo grande ({_dim(p.stat().st_size)}).")
     testo, _ = _testo_di(p)
     righe = testo.split("\n")
+    if len(righe) > 1 and righe[-1] == "":  # l'a capo finale non e' una riga in piu' («37 righe», non 38)
+        righe.pop()
     inizio = max(1, int(da or 1))
     fine = min(len(righe), int(a or len(righe)))
     pezzo = righe[inizio - 1:fine]

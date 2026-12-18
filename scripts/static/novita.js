@@ -22,6 +22,8 @@
       titolo: "Jack guarda dal vivo", testo: "Nel «+» c'è «Jack guarda dal vivo»: inquadri e parli, Jack vede e ti risponde a voce. Fagli sentire il rumore della moto o della lavatrice e ti dice cosa può essersi rotto, o scrivi nell'aria con il dito e lui legge." },
     { id: "collega-scollega-i-pc", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,
       titolo: "Collega e scollega i PC con un tocco", testo: "Apri Jack su un computer nuovo e ti chiede «Avviare la connessione?», lì e sul telefono. Da qui apri «I tuoi PC»: scolleghi «Per ora», e lo ricolleghi con un tocco da dove vuoi, oppure «Per sempre»." },
+    { id: "code-ricorda-dove-hai-accesso", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Si ricorda dove sei collegato", testo: "Se WhatsApp non è collegato nell'app o in un profilo di Chrome, Jack prova da solo l'altro profilo (o Edge) dove lo usi, e la volta dopo va dritto lì. Ti chiede di collegarti solo se non c'è da nessuna parte." },
     { id: "code-ricontrolla-prima-di-mandare", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Ricontrolla prima di mandare", testo: "Prima di mandare un messaggio Jack ricontrolla: la persona giusta (non il gruppo dove c'è, non un'altra con lo stesso nome), le tue condizioni come «se non gliel'ho già scritto» e il testo. Se hai due Marco ti chiede quale." },
     { id: "si-aggiorna-da-solo-e-mac", dove: "#form-invio",
