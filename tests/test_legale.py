@@ -15,6 +15,7 @@ def chk(n, c, extra=""):
 
 c = TestClient(main.app)
 config.TITOLARE_NOME, config.SUPPORTO_EMAIL = "Mario Rossi", "aiuto@example.com"
+os.environ.update(TITOLARE_NOME="Mario Rossi", SUPPORTO_EMAIL="aiuto@example.com")  # le pagine leggono da qui
 for pagina, parola in (("privacy", "Garante"), ("termini", "Codice del Consumo")):
     r = c.get(f"/{pagina}")
     chk(f"/{pagina} pubblica", r.status_code == 200 and parola in r.text)

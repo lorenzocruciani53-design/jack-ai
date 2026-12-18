@@ -616,10 +616,14 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
     esistente = users.trova_da_email(email)
     if esistente:
         if not users.email_confermata(esistente):
-            # Registrazione rimasta a meta': si ricomincia da capo con la password nuova.
-            users.imposta_password(esistente["username"], password)
+            # Registrazione rimasta a meta'. La password NON si cambia qui: chiunque conosca l'email
+            # metterebbe la sua. Parte un link «scegli la password» (conferma anche l'email), uno al minuto.
+            if time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) < 60:
+                return _pagina_accesso("inviata", email=email)
+            _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
             try:
-                await _manda_conferma(request, esistente["username"], email)
+                token = users.genera_reset(esistente["username"])
+                await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
             except email_sender.EmailError:
                 return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                        email, stato=503)
@@ -1079,8 +1083,15 @@ async def api_due_passaggi_azione(azione: str, request: Request):
             return JSONResponse({"error": "È già acceso."}, status_code=400)
         segreto, link = due_passaggi.inizia(user)
         return {"segreto": segreto, "link": link}
+    # Come per PIN e password: dopo 5 codici sbagliati una pausa, se no si provano tutti.
+    chiave = f"2fa:{user}"
+    attesa = _pin_in_pausa(chiave)
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
     if not due_passaggi.verifica(user, codice):
+        _pin_errato(chiave)
         return JSONResponse({"error": "Codice sbagliato o già usato."}, status_code=400)
+    _TENTATIVI_PIN.pop(chiave, None)
     due_passaggi.spegni(user)
     conferme.avvisa(user, "due-passaggi-spento", accesso_esterno.indirizzo_base(request))
     return {"ok": True}
@@ -1590,7 +1601,9 @@ async def api_password_dimenticata(request: Request):
     email = str(body.get("email") or "").strip()
     messaggio_generico = "Se l'indirizzo è collegato a un account, riceverai un'email con le istruzioni."
     utente = users.trova_da_email(email) if email else None
-    if utente:
+    # Un link al minuto per indirizzo, come dal modulo: se no chiunque brucia le email del giorno.
+    if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) > 60:
+        _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
         token = users.genera_reset(utente["username"])
         link = f"{config.SITE_URL}/reset-password/{token}"
         try:
@@ -2220,7 +2233,7 @@ def api_condividi_crea(request: Request, conv_id: str):
     conv = storage.ottieni_conversazione(user, conv_id)
     if not conv:
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
-    if conv.get("locked"):
+    if storage.conversazione_bloccata(user, conv_id):  # bloccata lei, o il progetto in cui sta
         return JSONResponse({"error": "Una chat bloccata col PIN non si può condividere: togli prima il blocco."}, status_code=400)
     token = condivisioni.crea(user, conv_id)
     return {"token": token, "url": f"{config.SITE_URL}/condivisi/{token}"}
@@ -2246,7 +2259,7 @@ def api_condivisi_pubblico(token: str):
     if not voce:
         return JSONResponse({"error": "Link non valido o non più attivo."}, status_code=404)
     conv = storage.ottieni_conversazione(voce["username"], voce["conv_id"])
-    if not conv or conv.get("locked"):
+    if not conv or storage.conversazione_bloccata(voce["username"], voce["conv_id"]):
         return JSONResponse({"error": "Link non valido o non più attivo."}, status_code=404)
     return {
         "titolo": conv.get("title") or "Conversazione condivisa",
@@ -2342,7 +2355,7 @@ def api_condivisioni(request: Request):
         elenco.append({
             "conv_id": v["conv_id"], "url": f"{config.SITE_URL}/condivisi/{v['token']}",
             "titolo": "Chat protetta" if nascosta else (conv.get("title") or "Chat senza titolo"),
-            "attivo": not conv.get("locked"),
+            "attivo": v["conv_id"] not in protette,
         })
     return {"condivisioni": elenco}
 

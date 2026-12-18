@@ -191,9 +191,14 @@ class _BackendSupabase:
         return True
 
     def trova_da_email(self, email: str) -> dict | None:
-        resp = self.client.table("users").select("*").ilike("email", email).limit(1).execute()
-        righe = resp.data or []
-        return righe[0] if righe else None
+        # In ILIKE «_» e «%» (e per PostgREST «*») valgono «qualsiasi carattere»: senza protezione
+        # mario_rossi@... trovava anche mario.rossi@... Si cerca col jolly spento e si confronta per intero.
+        modello = re.sub(r"([\\%_])", r"\\\1", email)
+        resp = self.client.table("users").select("*").ilike("email", modello).limit(20).execute()
+        for riga in resp.data or []:
+            if str(riga.get("email") or "").lower() == email.lower():
+                return riga
+        return None
 
     def elimina_utente(self, username: str) -> bool:
         if not self.ottieni_utente(username):

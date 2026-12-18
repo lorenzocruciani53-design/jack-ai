@@ -98,12 +98,14 @@ ver(c.get(f"/conferma/{token}").headers["location"] == "/?errore=link-scaduto", 
 c.cookies.clear()
 ver(c.post("/login", data={"username": "anna@esempio.it", "password": "anna-12345"}).status_code == 303, "dopo la conferma si entra")
 c.cookies.clear()
-# Registrazione rimasta a meta' con la stessa email: si ricomincia
+# Registrazione rimasta a meta' con la stessa email: parte un link per scegliere la password, e quella
+# vecchia non la cambia chi scrive l'email di un altro nel modulo
 c.post("/registrati", data={"accetto": "1", "email": "bruno@esempio.it", "password": "bruno-12345"})
 main._ULTIMO_INVIO.clear()
 r = c.post("/registrati", data={"accetto": "1", "email": "bruno@esempio.it", "password": "nuova-12345"})
-ver(r.status_code == 200 and 'data-modo="inviata"' in r.text and users.verifica_password(users.trova_da_email("bruno@esempio.it")["username"], "nuova-12345"),
-    "registrazione a meta': si ricomincia")
+ver(r.status_code == 200 and 'data-modo="inviata"' in r.text and users.verifica_password(users.trova_da_email("bruno@esempio.it")["username"], "bruno-12345")
+    and not users.verifica_password(users.trova_da_email("bruno@esempio.it")["username"], "nuova-12345"),
+    "registrazione a meta': la password non la cambia il modulo")
 
 # --- Password dimenticata
 ver('data-modo="dimenticata"' in c.get("/password-dimenticata").text, "pagina password dimenticata")
