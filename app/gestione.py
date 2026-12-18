@@ -1,0 +1,177 @@
+"""Il gestionale di Jack (Impostazioni › Gestione), solo per chi gestisce Jack (`piani.amministratore`).
+
+- `servizi()`: quali chiavi e servizi sono accesi sul server e cosa non funziona senza.
+- `numeri()`: quanti account, nuovi negli ultimi 7 giorni, segnalazioni.
+- `cerca()` / `scheda()`: trovare un utente e vederne lo stato (mai password, codici o chat).
+- `agisci()`: aiutare chi non riesce piu' a entrare (link per la password, esci dappertutto, togli i due
+  passaggi, sospendi/riattiva). Ogni azione finisce nel registro dell'utente: chi, cosa, quando.
+- segnalazioni lette: ricordate sull'account di chi gestisce.
+"""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timedelta, timezone
+
+from . import (accesso_esterno, alexa, archivio, assistenza, config, dispositivi, due_passaggi, email_sender,
+               pagamenti, piani, preferenze, push, segnalazioni, users)
+
+AZIONI = {
+    "link-password": "Mandato il link per una nuova password",
+    "esci-ovunque": "Scollegato da tutti i dispositivi",
+    "togli-due-passaggi": "Tolta la verifica in due passaggi",
+    "sospendi": "Account sospeso",
+    "riattiva": "Account riattivato",
+}
+MAX_REGISTRO = 50
+
+
+def _c(nome: str) -> bool:
+    return bool(os.environ.get(nome, "").strip())
+
+
+def servizi() -> list[dict]:
+    """Ogni servizio: acceso o no, a cosa serve e quali chiavi mettere su Render se manca."""
+    voci = [
+        ("Database (Supabase)", bool(config.SUPABASE_URL and config.SUPABASE_KEY),
+         "Account, chat e impostazioni restano salvati.", "SUPABASE_URL, SUPABASE_KEY", True),
+        ("Invio email", bool(email_sender.servizio_configurato()),
+         "Codici di sicurezza, password dimenticata, avvisi, copia settimanale, segnalazioni.", "BREVO_API_KEY, EMAIL_MITTENTE", True),
+        ("Email di Jack", bool(config.SUPPORTO_EMAIL),
+         "Mostrata in Assistenza; ci arrivano idee e problemi.", "SUPPORTO_EMAIL", True),
+        ("OpenRouter", bool(config.OPENROUTER_API_KEY), "Il cervello principale gratuito.", "OPENROUTER_API_KEY", True),
+        ("Groq", bool(config.GROQ_API_KEY), "Trascrizione di audio e video, secondo parere, riserva.", "GROQ_API_KEY", True),
+        ("NVIDIA", bool(config.NVIDIA_NIM_API_KEY), "Ragionamento sulle domande difficili, riserva.", "NVIDIA_NIM_API_KEY", True),
+        ("Cloudflare AI", bool(config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN),
+         "Modifica delle foto, riserva.", "CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN", True),
+        ("Google Gemini", bool(config.GOOGLE_API_KEY), "Riserva e visione.", "GOOGLE_API_KEY", False),
+        ("Claude (a pagamento)", bool(config.ANTHROPIC_API_KEY), "Il cervello forte per i piani a pagamento.", "ANTHROPIC_API_KEY", False),
+        ("Archivio dei file (R2)", archivio.attivo(),
+         "Allegati grandi per piano (video di un'ora, 500 MB). Senza: 20 MB al massimo.", "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY", True),
+        ("Pagamenti (Stripe)", pagamenti.attivi(),
+         "Abbonamenti e crediti extra." + (" Ci sono le chiavi ma mancano i dati di chi vende." if pagamenti.manca_venditore() else ""),
+         "STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, TITOLARE_INDIRIZZO, TITOLARE_PIVA", False),
+        ("Notifiche push", push.disponibile(), "Promemoria e avvisi sul telefono.", "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY_PEM", True),
+        ("Accesso con Google", accesso_esterno.attivo("google"), "Il pulsante «Continua con Google».", "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET", True),
+        ("Accesso con Apple", accesso_esterno.attivo("apple"), "Il pulsante «Continua con Apple».", "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY", False),
+        ("Immagini senza logo", bool(config.POLLINATIONS_API_KEY), "Immagini più grandi e senza il logo di Pollinations.", "POLLINATIONS_API_KEY", False),
+        ("Alexa", alexa.attivo(), "«Alexa, apri Jack».", "ALEXA_SKILL_ID, ALEXA_CLIENT_SECRET", False),
+    ]
+    return [{"nome": n, "acceso": bool(a), "serve": s, "chiavi": k, "importante": i} for n, a, s, k, i in voci]
+
+
+def numeri() -> dict:
+    settimana = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    try:
+        totale, nuovi = users.conta(), users.conta(settimana)
+    except Exception:  # noqa: BLE001
+        totale = nuovi = None
+    try:
+        recenti = segnalazioni.elenco(200)
+    except Exception:  # noqa: BLE001
+        recenti = []
+    return {"utenti": totale, "nuovi_7_giorni": nuovi,
+            "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana)}
+
+
+def _riga(u: dict) -> dict:
+    return {"username": u.get("username"), "email": u.get("email") or "", "creato": u.get("created_at") or "",
+            "sospeso": users.e_bloccato(u)}
+
+
+def cerca(testo: str) -> list[dict]:
+    return [_riga(u) for u in users.cerca(testo, 25)]
+
+
+def scheda(username: str) -> dict | None:
+    profilo = users.ottieni_utente(username)
+    if not profilo:
+        return None
+    q = assistenza._quadro(username)
+    problemi = assistenza.controllo(username, q)
+    interni = preferenze.interni(username)
+    return {
+        **_riga(profilo),
+        "email_confermata": users.email_confermata(profilo),
+        "email_in_attesa": profilo.get("email_in_attesa") or "",
+        "accesso": [x for x, ok in (("password", users.ha_password(profilo)), ("Google", bool(profilo.get("google_sub"))),
+                                    ("Apple", bool(profilo.get("apple_sub")))) if ok],
+        "piano": piani.NOMI.get(q["piano"], q["piano"]),
+        # Le righe sullo stato (i problemi sono gia' nelle schede sopra).
+        "stato": [r for r in assistenza._stato_testo(username, q, problemi).splitlines() if r.startswith("- ") and "controllo" not in r],
+        "problemi": problemi,
+        "due_passaggi": q["due_passaggi"],
+        "dispositivi": [{"nome": d.get("nome") or "Dispositivo", "ultimo": d.get("ultimo") or ""}
+                        for d in dispositivi.elenco(username, None)],
+        "registro": list(reversed(interni.get("_registro_gestione") or []))[:20],
+        "segnalazioni": [{"tipo": s.get("tipo"), "testo": s.get("testo"), "quando": s.get("creata_at")}
+                         for s in segnalazioni.elenco(10, username=username)],
+    }
+
+
+def _annota(username: str, chi: str, azione: str, nota: str = "") -> None:
+    voce = {"quando": datetime.now(timezone.utc).isoformat(), "chi": chi, "azione": AZIONI.get(azione, azione), "nota": nota}
+
+    def metti(d: dict) -> None:
+        d["_registro_gestione"] = ((d.get("_registro_gestione") or []) + [voce])[-MAX_REGISTRO:]
+
+    preferenze.aggiorna_interni(username, metti)
+    print(f"[gestione] {chi} -> {username}: {voce['azione']} {nota}".strip())
+
+
+def _esci_ovunque(username: str) -> int:
+    elenco = dispositivi.elenco(username, None)
+    for d in elenco:
+        dispositivi.rimuovi(username, d["id"])
+    dispositivi.chiudi_tutte(username)  # anche le sessioni di dispositivi mai segnati
+    return len(elenco)
+
+
+async def agisci(chi: str, username: str, azione: str, base: str = "") -> str:
+    """Esegue l'azione e ritorna cosa e' successo (per chi gestisce). ValueError se non si puo'."""
+    profilo = users.ottieni_utente(username)
+    if not profilo:
+        raise ValueError("Utente non trovato.")
+    if azione not in AZIONI:
+        raise ValueError("Azione sconosciuta.")
+    if username == chi and azione in ("sospendi", "esci-ovunque"):
+        raise ValueError("Non su te stesso: usa le tue impostazioni.")
+    nota = ""
+    if azione == "link-password":
+        if not profilo.get("email"):
+            raise ValueError("L'account non ha un'email: non c'è dove mandare il link.")
+        if not email_sender.servizio_configurato():
+            raise ValueError("L'invio delle email non è attivo sul server (BREVO_API_KEY ed EMAIL_MITTENTE).")
+        token = users.genera_reset(username)
+        await email_sender.invia_email_reset(profilo["email"], f"{(base or config.SITE_URL).rstrip('/')}/reset-password/{token}")
+        nota = f"a {profilo['email']}"
+        esito = f"Link mandato a {profilo['email']}: vale un'ora."
+    elif azione == "esci-ovunque":
+        n = _esci_ovunque(username)
+        esito = f"Scollegato da {n} {'dispositivo' if n == 1 else 'dispositivi'}."
+    elif azione == "togli-due-passaggi":
+        if not due_passaggi.attivo(username):
+            raise ValueError("La verifica in due passaggi è già spenta.")
+        due_passaggi.spegni(username)
+        esito = "Verifica in due passaggi tolta: ora entra solo con la password."
+    elif azione == "sospendi":
+        users.imposta_stato(username, "bloccato")
+        n = _esci_ovunque(username)
+        esito = f"Account sospeso e scollegato da {n} {'dispositivo' if n == 1 else 'dispositivi'}."
+    else:  # riattiva
+        users.imposta_stato(username, "attivo")
+        esito = "Account riattivato: può entrare di nuovo."
+    _annota(username, chi, azione, nota)
+    return esito
+
+
+def segnalazioni_con_lette(chi: str, tipo: str = "") -> list[dict]:
+    lette = set(preferenze.interni(chi).get("_segnalazioni_lette") or [])
+    return [{**s, "letta": s.get("id") in lette} for s in segnalazioni.elenco(150, tipo)]
+
+
+def segna_letta(chi: str, sid: str, letta: bool) -> None:
+    def metti(d: dict) -> None:
+        lette = [x for x in d.get("_segnalazioni_lette") or [] if x != sid]
+        d["_segnalazioni_lette"] = (lette + [sid])[-1000:] if letta else lette
+
+    preferenze.aggiorna_interni(chi, metti)

@@ -1323,6 +1323,30 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .assist-faq-elenco { padding: 0 0 6px 10px; }
 .assist-faq-elenco .imp-domanda summary { padding: 10px 16px; font-weight: 400; font-size: 0.93em; }
 .assist-faq-elenco .imp-domanda:not([open]) summary .icona { transform: none; }
+/* Gestione (solo chi gestisce Jack): numeri, utenti, segnalazioni, stato del server */
+.gest-numeri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 22px; }
+.gest-cifra { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--bordo); border-radius: 14px; }
+.gest-cifra b { font-size: 1.5em; font-weight: 600; }
+.gest-cifra span { color: var(--muto); font-size: 0.85em; }
+.gest-vuoto { padding: 12px 16px; margin: 0; }
+.gest-scheda { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.gest-scheda > .assist-chip { align-self: flex-start; padding-left: 0; }
+.gest-nome { display: flex; align-items: center; gap: 8px; font-size: 1.1em; }
+.gest-etichetta { padding: 2px 8px; border-radius: 999px; background: #d93025; color: #fff; font-size: 0.75em; font-weight: 600; }
+.gest-elenco { margin: 0; padding-left: 18px; color: var(--muto); font-size: 0.9em; line-height: 1.6; }
+.gest-dettagli { border: 1px solid var(--bordo); border-radius: 12px; }
+.gest-dettagli .gest-elenco { padding: 0 16px 12px 32px; }
+.gest-servizio { justify-content: flex-start; gap: 12px; }
+.gest-pallino { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muto); }
+.gest-pallino.acceso { background: #1e8e3e; }
+.gest-pallino.spento-importante { background: #d93025; }
+.gest-pallino.spento { background: #e8a317; }
+.gest-segnalazione { align-items: flex-start; gap: 12px; }
+.gest-segnalazione.letta { opacity: 0.55; }
+.gest-segn-testo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gest-segn-corpo { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.93em; line-height: 1.5; }
+.gest-segn-azioni { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+@media (max-width: 760px) { .gest-numeri { grid-template-columns: 1fr 1fr; } }
 @keyframes assist-entra { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .assist-msg, .imp-codice, .assist-puntini i { animation: none; } }
 /* Recesso: il contratto da cui si recede */

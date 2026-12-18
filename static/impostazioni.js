@@ -36,6 +36,7 @@
     privacy: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
     abbonamento: svg('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>'),
     connettori: svg('<path d="M9 3v4M15 3v4"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v5"/>'),
+    gestione: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     assistenza: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/>'),
     freccia: svg('<path d="M9 6l6 6-6 6"/>'),
     piu: svg('<path d="M12 6v12M6 12h12"/>'),
@@ -2926,6 +2927,138 @@
     });
   }
 
+  // ================================================================ Gestione (solo chi gestisce Jack)
+  // Numeri, utenti (cerca, scheda, azioni d'aiuto con conferma e registro), segnalazioni e stato del server.
+  async function sezioneGestione(el, viva) {
+    if (!account.username) { el.append(ui.caricamento()); await caricaAccount(); if (!viva()) return; el.replaceChildren(); }
+    if (!account.amministratore) {
+      el.append(h("p", { class: "imp-nota" }, "Questa sezione è solo per chi gestisce Jack."));
+      return;
+    }
+    const numeri = h("div", { class: "gest-numeri" }, ui.caricamento());
+    const campo = h("input", { class: "imp-input", type: "search", placeholder: "Cerca per nome o email", "aria-label": "Cerca un utente", autocomplete: "off" });
+    const utenti = h("div", { class: "gest-utenti" }, ui.caricamento());
+    const segnalazioni = h("div", {}, ui.caricamento());
+    const servizi = h("div", {}, ui.caricamento());
+    let tipo = "";
+    const nota = (t) => h("p", { class: "imp-nota gest-vuoto" }, t);
+    const quando = (iso) => (iso ? new Date(iso).toLocaleString("it-IT", { dateStyle: "medium", timeStyle: "short" }) : "");
+    const NOMI_TIPO = { problema: "Problema", idea: "Idea", altro: "Messaggio" };
+
+    el.append(
+      numeri,
+      ui.gruppo("Utenti", [h("div", { class: "imp-riga imp-colonna" }, campo), utenti]),
+      ui.gruppo("Segnalazioni", [h("div", { class: "imp-riga imp-colonna" },
+        ui.segmenti([["", "Tutte"], ["problema", "Problemi"], ["idea", "Idee"], ["altro", "Altro"]], "", (v) => { tipo = v; caricaSegnalazioni(); }, "Tipo di segnalazione")),
+      segnalazioni]),
+      servizi);
+
+    // ---- numeri e stato del server
+    chiama("/api/gestione/panoramica").then((r) => {
+      if (!viva()) return;
+      if (!r.ok) { numeri.replaceChildren(nota(r.errore)); servizi.replaceChildren(); return; }
+      const n = r.dati.numeri;
+      const cifra = (v, t) => h("div", { class: "gest-cifra" }, h("b", {}, v ?? "—"), h("span", {}, t));
+      numeri.replaceChildren(cifra(n.utenti, "account"), cifra(n.nuovi_7_giorni, "nuovi in 7 giorni"), cifra(n.segnalazioni_7_giorni, "segnalazioni in 7 giorni"));
+      const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
+      const spenti = elenco.filter((s) => !s.acceso);
+      servizi.replaceChildren(ui.gruppo("Stato del server", elenco.map((s) => h("div", { class: "imp-riga gest-servizio" },
+        h("span", { class: `gest-pallino ${s.acceso ? "acceso" : s.importante ? "spento-importante" : "spento"}`, "aria-label": s.acceso ? "acceso" : "spento" }),
+        ui.testo(s.nome, s.acceso ? s.serve : `${s.serve} Manca su Render: ${s.chiavi}.`))),
+      spenti.length ? `${spenti.length} ${spenti.length === 1 ? "servizio spento" : "servizi spenti"}. Le chiavi vanno nel pannello di Render (Environment), mai in chat.`
+        : "Tutto acceso."));
+    });
+
+    // ---- utenti
+    let timer = 0;
+    async function cerca() {
+      const r = await chiama("/api/gestione/utenti?q=" + encodeURIComponent(campo.value.trim()));
+      if (!viva()) return;
+      if (!r.ok) return utenti.replaceChildren(nota(r.errore));
+      utenti.replaceChildren(...(r.dati.utenti.length
+        ? r.dati.utenti.map((u) => ui.tocca(u.username + (u.sospeso ? " · sospeso" : ""), `${u.email || "senza email"} · dal ${quando(u.creato)}`, () => apriUtente(u.username)))
+        : [nota("Nessun utente trovato.")]));
+    }
+    campo.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(cerca, 250); });
+    cerca();
+
+    function chiediAzione(u, azione, titolo, spiegazione, testo, variante) {
+      modulo(titolo, {
+        nota: spiegazione, testo, variante,
+        invia: async (chiudi) => {
+          const r = await chiama(`/api/gestione/utenti/${encodeURIComponent(u.username)}/azione`, { json: { azione } });
+          if (!r.ok) return r.errore;
+          chiudi();
+          avviso(r.dati.esito);
+          apriUtente(u.username);
+          return null;
+        },
+      });
+    }
+
+    async function apriUtente(nome) {
+      utenti.replaceChildren(ui.caricamento());
+      utenti.closest(".imp-gruppo")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      const r = await chiama("/api/gestione/utenti/" + encodeURIComponent(nome));
+      if (!viva()) return;
+      if (!r.ok) return utenti.replaceChildren(nota(r.errore), ui.bottone("‹ Torna ai risultati", cerca, "testo"));
+      const u = r.dati;
+      const io = u.username === account.username;
+      const azioni = [
+        u.email && ui.bottone("Manda il link per la password", () => chiediAzione(u, "link-password", "Mandare il link?",
+          `Arriva a ${u.email} e vale un'ora: con quello sceglie una password nuova.`, "Manda", "primario")),
+        !io && ui.bottone("Esci da tutti i dispositivi", () => chiediAzione(u, "esci-ovunque", `Scollegare ${u.username}?`,
+          "Esce da ogni telefono e computer: dovrà rientrare. Utile se ha perso un dispositivo.", "Scollega", "pericolo")),
+        u.due_passaggi && ui.bottone("Togli la verifica in due passaggi", () => chiediAzione(u, "togli-due-passaggi", "Togliere la verifica in due passaggi?",
+          "Solo se hai verificato che è davvero lui (per esempio risponde dalla sua email) e ha perso l'app dei codici.", "Togli", "pericolo")),
+        u.sospeso
+          ? ui.bottone("Riattiva l'account", () => chiediAzione(u, "riattiva", `Riattivare ${u.username}?`, "Potrà entrare di nuovo.", "Riattiva", "primario"))
+          : !io && ui.bottone("Sospendi l'account", () => chiediAzione(u, "sospendi", `Sospendere ${u.username}?`,
+            "Non potrà più entrare finché non lo riattivi, ed esce subito da tutti i dispositivi. I suoi dati restano.", "Sospendi", "pericolo")),
+      ].filter(Boolean);
+      const elenco = (titolo, righe) => (righe.length ? h("details", { class: "imp-domanda gest-dettagli" },
+        h("summary", {}, `${titolo} (${righe.length})`, h("span", { html: IC.freccia })), h("ul", { class: "gest-elenco" }, righe)) : null);
+      utenti.replaceChildren(h("div", { class: "gest-scheda" },
+        h("button", { type: "button", class: "assist-chip assist-chip-muto", onclick: cerca }, "‹ Torna ai risultati"),
+        h("div", { class: "gest-nome" }, h("b", {}, u.username), u.sospeso ? h("span", { class: "gest-etichetta" }, "Sospeso") : null),
+        h("p", { class: "imp-nota" }, `${u.email || "senza email"}${u.email && !u.email_confermata ? " (non confermata)" : ""}`
+          + ` · entra con ${u.accesso.join(" e ") || "niente"} · dal ${quando(u.creato)}`),
+        u.problemi.length ? h("div", { class: "assist-problemi" }, u.problemi.map((p) => h("div", { class: `assist-problema assist-${p.livello}` },
+          h("div", {}, h("b", {}, p.titolo), h("span", {}, p.testo))))) : null,
+        h("ul", { class: "gest-elenco" }, u.stato.map((riga) => h("li", {}, riga.replace(/^- /, "")))),
+        h("div", { class: "assist-azioni" }, azioni),
+        elenco("Dispositivi", u.dispositivi.map((d) => h("li", {}, `${d.nome}${d.ultimo ? " · " + quando(d.ultimo) : ""}`))),
+        elenco("Segnalazioni", u.segnalazioni.map((s) => h("li", {}, h("b", {}, `${NOMI_TIPO[s.tipo] || "Messaggio"} · ${quando(s.quando)}: `), s.testo))),
+        elenco("Registro delle azioni", u.registro.map((v) => h("li", {}, `${quando(v.quando)} · ${v.chi}: ${v.azione}${v.nota ? " " + v.nota : ""}`)))));
+    }
+
+    // ---- segnalazioni
+    async function caricaSegnalazioni() {
+      segnalazioni.replaceChildren(ui.caricamento());
+      const r = await chiama("/api/gestione/segnalazioni" + (tipo ? "?tipo=" + tipo : ""));
+      if (!viva()) return;
+      if (!r.ok) return segnalazioni.replaceChildren(nota(r.errore));
+      const righe = r.dati.segnalazioni;
+      if (!righe.length) return segnalazioni.replaceChildren(nota("Nessuna segnalazione."));
+      segnalazioni.replaceChildren(...righe.map((s) => {
+        const riga = h("div", { class: "imp-riga gest-segnalazione" + (s.letta ? " letta" : "") },
+          h("div", { class: "gest-segn-testo" },
+            h("span", { class: "imp-descr" }, `${NOMI_TIPO[s.tipo] || "Messaggio"} · ${s.username} · ${quando(s.creata_at)}`),
+            h("span", { class: "gest-segn-corpo" }, s.testo)),
+          h("div", { class: "gest-segn-azioni" },
+            h("button", { type: "button", class: "imp-link", onclick: () => apriUtente(s.username) }, "Utente"),
+            h("button", { type: "button", class: "imp-link", onclick: async (e) => {
+              s.letta = !s.letta;
+              riga.classList.toggle("letta", s.letta);
+              e.currentTarget.textContent = s.letta ? "Da leggere" : "Letta";
+              await chiama(`/api/gestione/segnalazioni/${encodeURIComponent(s.id)}`, { json: { letta: s.letta } });
+            } }, s.letta ? "Da leggere" : "Letta")));
+        return riga;
+      }));
+    }
+    caricaSegnalazioni();
+  }
+
   // ================================================================ FINESTRA
   const SEZIONI = [
     { id: "account", titolo: "Account", disegna: sezioneAccount },
@@ -2939,6 +3072,7 @@
     { id: "privacy", titolo: "Privacy e sicurezza", disegna: sezionePrivacy },
     { id: "abbonamento", titolo: "Piano", disegna: sezioneAbbonamento },
     { id: "assistenza", titolo: "Assistenza", disegna: sezioneAssistenza },
+    { id: "gestione", titolo: "Gestione", disegna: sezioneGestione, soloGestori: true },
   ];
   // Nomi vecchi (link e giri delle novita' di prima).
   const ALIAS = { app: "connettori", profilo: "account", internet: "personalizza", funzioni: "personalizza", dispositivi: "privacy", benessere: "notifiche", piano: "abbonamento" };
@@ -2958,6 +3092,10 @@
     h("span", { class: "imp-voce-testo" }, s.titolo),
     h("span", { class: "imp-voce-chevron", html: IC.freccia })));
   nav.append(...vociNav);
+  // «Gestione» si vede solo a chi gestisce Jack (il server comunque risponde solo a loro).
+  const vociSoloGestori = vociNav.filter((v) => SEZIONI.find((x) => x.id === v.dataset.sezione)?.soloGestori);
+  const aggiornaVociGestori = () => { for (const v of vociSoloGestori) v.hidden = !(account.amministratore || statoAccount.amministratore); };
+  aggiornaVociGestori();
 
   function mostra(id, daUtente, forza) {
     id = ALIAS[id] || id;
@@ -2992,6 +3130,8 @@
     if (!radice.hidden) { if (sezione) mostra(sezione, true); return; }
     aspetto = caricaAspetto();
     radice.hidden = false;
+    aggiornaVociGestori();
+    caricaAccount().then(aggiornaVociGestori);
     document.body.classList.add("imp-aperte");
     radice.classList.remove("in-pagina");
     spingiStoria();

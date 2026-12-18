@@ -63,6 +63,28 @@ def revocato(username: str, sid: str) -> bool:
     return sid in elenco
 
 
+_chiuse: dict[str, tuple[float, float]] = {}  # utente -> (scadenza della cache, sessioni chiuse fino a)
+
+
+def chiusa(username: str, firmata: float) -> bool:
+    """La sessione firmata a quell'ora e' stata chiusa da `chiudi_tutte` (sospensione, gestione)?"""
+    scadenza, fino = _chiuse.get(username, (0, 0.0))
+    if time.monotonic() > scadenza:
+        try:
+            fino = float(preferenze.interni(username).get("_sessioni_chiuse_fino") or 0)
+        except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima risposta nota
+            return firmata <= fino
+        _chiuse[username] = (time.monotonic() + _DURATA_CACHE, fino)
+    return firmata <= fino
+
+
+def chiudi_tutte(username: str) -> None:
+    """Chiude ogni sessione aperta fino a adesso, anche quelle di dispositivi mai segnati nell'elenco."""
+    adesso = time.time()
+    preferenze.aggiorna_interni(username, lambda d: d.update({"_sessioni_chiuse_fino": adesso, "_dispositivi": {}}))
+    _chiuse.pop(username, None)
+
+
 def segna(username: str, sid: str, user_agent: str, secondi: int = 0) -> None:
     """Il dispositivo si e' fatto vivo; `secondi` = tempo in cui Jack e' stato usato."""
     adesso = _adesso()

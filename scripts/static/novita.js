@@ -16,6 +16,9 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "gestione-utenti", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount.amministratore,
+      titolo: "Gestione: utenti e server", testo: "Solo per chi gestisce Jack. Cerca un utente e aiutalo se non riesce a entrare: link per la password, esci da tutti i dispositivi, togli i due passaggi, sospendi. Ogni azione resta nel suo registro. Qui leggi anche le segnalazioni e vedi quali servizi del server sono spenti e che chiavi mancano." },
     { id: "assistenza-guidata-e-scrivici", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
       titolo: "Un'assistenza che ti segue", testo: "In Assistenza scegli l'argomento e la domanda, senza scrivere niente. Jack controlla anche il tuo account e ti dice se c'è qualcosa da sistemare. Se non trovi la risposta tocca «Altro…» e scrivi con parole tue. Le idee e i problemi in «Scrivici» arrivano a chi sviluppa Jack." },
     { id: "pensa-prima-di-rispondere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

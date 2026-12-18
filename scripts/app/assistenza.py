@@ -13,7 +13,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import crediti, dispositivi, due_passaggi, email_sender, pagamenti, piani, preferenze, users
+from . import archivio, crediti, dispositivi, due_passaggi, email_sender, pagamenti, piani, preferenze, users
 
 DOMANDE_AL_GIORNO = 40
 MAX_DOMANDA = 500
@@ -193,6 +193,12 @@ def _stato_testo(user: str, q: dict, problemi: list[dict]) -> str:
     elif "batteria_rimasti" in cr:
         righe.append(f"- Crediti: {cr.get('batteria_rimasti')} nella batteria di 6 ore, {cr.get('settimana_rimasti')} per la settimana, "
                      f"{cr.get('extra', 0)} extra")
+    try:
+        _, al = piani.regole_allegati(user, archivio.attivo())
+        righe.append(f"- Allegati col suo piano: video fino a {al['video_minuti']} minuti e {al['video_mb']} MB, documenti e audio fino a "
+                     f"{al['file_mb']} MB, {al['per_messaggio']} file in un messaggio, {al['al_giorno']} al giorno")
+    except Exception:  # noqa: BLE001
+        pass
     if pag.get("recesso"):
         righe.append("- Può ancora recedere (14 giorni) da: " + "; ".join(r.get("testo", "") for r in pag["recesso"]))
     if problemi:

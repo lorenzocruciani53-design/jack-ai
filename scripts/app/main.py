@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, codice, collegamento_pc, condivisioni, config, conferme,
+    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, gestione, codice, collegamento_pc, condivisioni, config, conferme,
     crediti, connettori,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
@@ -1251,6 +1251,77 @@ async def api_segnalazione(request: Request):
         oggetto, corpo = segnalazioni.email_html(riga, profilo.get("email") or "", stato,
                                                  str(body.get("conversazione") or "")[:segnalazioni.MAX_CONVERSAZIONE])
         email_sender.in_sottofondo(email_sender.invia_email(config.SEGNALAZIONI_EMAIL, oggetto, corpo))
+    return {"ok": True}
+
+
+# --- Gestione (solo per chi gestisce Jack) ---------------------------------------------
+
+def _gestore(request: Request) -> str | None:
+    user = _require_user(request)
+    return user if user and piani.amministratore(user) else None
+
+
+_NON_GESTORE = {"error": "Solo per chi gestisce Jack."}
+
+
+@app.get("/api/gestione/panoramica")
+async def api_gestione_panoramica(request: Request):
+    chi = _gestore(request)
+    if not chi:
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    servizi, numeri = await asyncio.gather(asyncio.to_thread(gestione.servizi), asyncio.to_thread(gestione.numeri))
+    return {"servizi": servizi, "numeri": numeri}
+
+
+@app.get("/api/gestione/utenti")
+async def api_gestione_utenti(request: Request, q: str = ""):
+    chi = _gestore(request)
+    if not chi:
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    return {"utenti": await asyncio.to_thread(gestione.cerca, q)}
+
+
+@app.get("/api/gestione/utenti/{username}")
+async def api_gestione_scheda(request: Request, username: str):
+    chi = _gestore(request)
+    if not chi:
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    scheda = await asyncio.to_thread(gestione.scheda, username)
+    if not scheda:
+        return JSONResponse({"error": "Utente non trovato."}, status_code=404)
+    return scheda
+
+
+@app.post("/api/gestione/utenti/{username}/azione")
+async def api_gestione_azione(request: Request, username: str):
+    chi = _gestore(request)
+    if not chi:
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    body = await _corpo_json(request)
+    try:
+        esito = await gestione.agisci(chi, username, str(body.get("azione") or ""), accesso_esterno.indirizzo_base(request))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except email_sender.EmailError as exc:
+        return JSONResponse({"error": f"Email non partita: {exc}"}, status_code=502)
+    return {"esito": esito}
+
+
+@app.get("/api/gestione/segnalazioni")
+async def api_gestione_segnalazioni(request: Request, tipo: str = ""):
+    chi = _gestore(request)
+    if not chi:
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    return {"segnalazioni": await asyncio.to_thread(gestione.segnalazioni_con_lette, chi, tipo)}
+
+
+@app.post("/api/gestione/segnalazioni/{sid}")
+async def api_gestione_segnalazione_letta(request: Request, sid: str):
+    chi = _gestore(request)
+    if not chi:
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    body = await _corpo_json(request)
+    await asyncio.to_thread(gestione.segna_letta, chi, sid[:64], bool(body.get("letta", True)))
     return {"ok": True}
 
 

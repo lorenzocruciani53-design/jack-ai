@@ -91,6 +91,15 @@ class _BackendMemoria:
         u.update(campi)
         return True
 
+    def cerca(self, testo: str, limite: int = 20) -> list[dict]:
+        t = testo.lower()
+        trovati = [dict(u) for u in self._utenti.values()
+                   if not t or t in u["username"].lower() or t in str(u.get("email") or "").lower()]
+        return sorted(trovati, key=lambda u: u.get("created_at") or "", reverse=True)[:limite]
+
+    def conta(self, dal: str = "") -> int:
+        return sum(1 for u in self._utenti.values() if not dal or (u.get("created_at") or "") >= dal)
+
     def trova_da_email(self, email: str) -> dict | None:
         for u in self._utenti.values():
             if u.get("email") and u["email"].lower() == email.lower():
@@ -189,6 +198,20 @@ class _BackendSupabase:
             return False
         self.client.table("users").update(campi).eq("username", username).execute()
         return True
+
+    def cerca(self, testo: str, limite: int = 20) -> list[dict]:
+        q = self.client.table("users").select("*")
+        if testo:
+            # Solo caratteri sicuri dentro il filtro di PostgREST (virgole e parentesi lo romperebbero).
+            t = re.sub(r"[^A-Za-z0-9@._+-]", "", testo)
+            q = q.or_(f"username.ilike.*{t}*,email.ilike.*{t}*")
+        return q.order("created_at", desc=True).limit(limite).execute().data or []
+
+    def conta(self, dal: str = "") -> int:
+        q = self.client.table("users").select("username", count="exact")
+        if dal:
+            q = q.gte("created_at", dal)
+        return q.limit(1).execute().count or 0
 
     def trova_da_email(self, email: str) -> dict | None:
         # In ILIKE «_» e «%» (e per PostgREST «*») valgono «qualsiasi carattere»: senza protezione
@@ -393,6 +416,21 @@ def collega_accesso(username: str, fornitore: str, identificativo: str, togli_pa
 
 def ottieni_utente(username: str) -> dict | None:
     return _ottieni_backend().ottieni_utente(username)
+
+
+def cerca(testo: str, limite: int = 20) -> list[dict]:
+    """Per il gestionale: utenti il cui nome o email contiene il testo (i piu' recenti prima)."""
+    return _ottieni_backend().cerca((testo or "").strip()[:80], limite)
+
+
+def conta(dal: str = "") -> int:
+    """Quanti account (dal: solo quelli creati da quella data ISO in poi)."""
+    return _ottieni_backend().conta(dal)
+
+
+def imposta_stato(username: str, stato: str) -> bool:
+    """«attivo» o «bloccato» (sospeso: non entra piu')."""
+    return _ottieni_backend().aggiorna(username, {"stato": stato})
 
 
 def trova_da_email(email: str) -> dict | None:

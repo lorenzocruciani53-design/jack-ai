@@ -84,10 +84,12 @@ def create_session_token(username: str, sid: str | None = None) -> str:
 
 def read_session(token: str) -> dict | None:
     try:
-        sessione = _serializer().loads(token, max_age=COOKIE_MAX_AGE)
+        sessione, firmata = _serializer().loads(token, max_age=COOKIE_MAX_AGE, return_timestamp=True)
     except (BadSignature, SignatureExpired):
         return None
     if sessione.get("s") and dispositivi.revocato(sessione.get("u", ""), sessione["s"]):
+        return None
+    if dispositivi.chiusa(sessione.get("u", ""), firmata.timestamp()):  # sospeso o scollegato da chi gestisce
         return None
     return sessione
 

@@ -25,6 +25,10 @@ class _BackendMemoria:
     def conta_recenti(self, username: str, dal: str) -> int:
         return sum(1 for s in self._segnalazioni if s["username"] == username and s["creata_at"] >= dal)
 
+    def elenco(self, limite: int, tipo: str = "", username: str = "") -> list[dict]:
+        righe = [dict(s) for s in self._segnalazioni if (not tipo or s["tipo"] == tipo) and (not username or s["username"] == username)]
+        return sorted(righe, key=lambda s: s["creata_at"], reverse=True)[:limite]
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -36,6 +40,14 @@ class _BackendSupabase:
     def conta_recenti(self, username: str, dal: str) -> int:
         resp = self.client.table("segnalazioni").select("id").eq("username", username).gte("creata_at", dal).execute()
         return len(resp.data or [])
+
+    def elenco(self, limite: int, tipo: str = "", username: str = "") -> list[dict]:
+        q = self.client.table("segnalazioni").select("*")
+        if tipo:
+            q = q.eq("tipo", tipo)
+        if username:
+            q = q.eq("username", username)
+        return q.order("creata_at", desc=True).limit(limite).execute().data or []
 
 
 _backend = None
@@ -82,6 +94,11 @@ def email_html(riga: dict, email_utente: str, stato: list[str], conversazione: s
     corpo = ('<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;'
              'padding:24px;color:#1f1f1f;line-height:1.5">' + "".join(blocchi) + "</div>")
     return oggetto, corpo
+
+
+def elenco(limite: int = 100, tipo: str = "", username: str = "") -> list[dict]:
+    """Le segnalazioni piu' recenti, per il gestionale (tipo e utente facoltativi)."""
+    return _ottieni_backend().elenco(limite, tipo if tipo in TIPI else "", username)
 
 
 def invia(username: str, tipo: str, testo: str, dove: str = "") -> dict:
