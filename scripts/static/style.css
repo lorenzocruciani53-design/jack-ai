@@ -2660,3 +2660,41 @@ html[data-animazioni="off"] .code-menu-modi, html[data-animazioni="off"] .cmm-vo
 html[data-animazioni="off"] .riga-consenso, html[data-animazioni="off"] .code-piano, html[data-animazioni="off"] .ec-scheda,
 html[data-animazioni="off"] .filo-punti i, html[data-animazioni="off"] .code-punto.attesa,
 html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona, html[data-animazioni="off"] .ec-esegui { animation: none !important; }
+
+/* Allegati grandi: avanzamento del caricamento sotto il messaggio, e un video allegato che non c'e' piu' */
+.carica-avanzamento {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+  margin: 6px 4px 0 auto;
+  width: min(260px, 70%);
+  color: var(--muto);
+  font-size: 12px;
+}
+.carica-avanzamento small { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.carica-barra {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--bordo);
+  overflow: hidden;
+}
+.carica-barra span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accento);
+  transition: width 0.25s ease;
+}
+.media-sparito {
+  padding: 10px 12px;
+  border: 1px dashed var(--bordo-forte);
+  border-radius: 12px;
+  color: var(--muto);
+  font-size: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .carica-barra span { transition: none; }
+}

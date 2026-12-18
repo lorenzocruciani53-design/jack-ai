@@ -78,6 +78,36 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 Anche se qualcuno usa davvero tutto ogni giorno, ogni piano guadagna almeno il 20% (i video sono spenti); la media
 è molto più bassa.
 
+## Allegati per piano (in vigore dal 18/12/2026)
+
+I numeri veri stanno in `app/piani.py` (`ALLEGATI`); si vedono in Impostazioni › Piano. Confrontati con le AI
+vere (dicembre 2026):
+- Claude: 500 MB a file, 20 file per chat;
+- ChatGPT: 512 MB a file, foto 20 MB, 80 file ogni 3 ore;
+- Gemini: 10 file per messaggio, video fino a 2 GB, 5 minuti gratis e un'ora a pagamento;
+- Grok: circa 150 MB.
+
+| | Gratis | Plus | Pro | Max |
+|---|---|---|---|---|
+| **Video** | 5 minuti, 500 MB, restano 1 giorno | 1 ora, 2 GB | 1 ora, 2 GB | 1 ora, 2 GB |
+| **Documenti e audio** | 100 MB (audio: 10 minuti) | 500 MB (audio: 1 ora) | 500 MB | 500 MB |
+| **Foto** | 20 MB | 20 MB | 20 MB | 20 MB |
+| **File in un messaggio** | 10 | 20 | 20 | 20 |
+| **File al giorno** | 20 | 200 | 500 | 1000 |
+| **Spazio per i file** | 1 GB | 25 GB | 50 GB | 100 GB |
+| **Testo letto subito** (il resto con `leggi_allegato`) | 30.000 caratteri | 100.000 | 150.000 | 200.000 |
+
+Come funziona:
+- I file grandi vanno nell'archivio Cloudflare R2 (`app/archivio.py`, guida in `docs/archivio.md`).
+  Senza le chiavi di R2 tutto resta com'era, a 20 MB per tutti.
+- Un PDF si legge fino a 1000 pagine. Di un video si guardano da 4 a 16 fotogrammi, messi in fogli,
+  e si trascrive l'audio a pezzi di 10 minuti con Groq.
+- Il testo ricavato si salva accanto al file: nei messaggi dopo Jack lo rilegge con `leggi_allegato`,
+  a parti di 25.000 caratteri o cercando una parola.
+- Costi:
+  - archivio: R2 regala 10 GB, poi 0,015 $ al mese per GB, e scaricare non costa;
+  - trascrizioni: Groq gratis, circa 8 ore di audio al giorno per tutti insieme.
+
 ## Crediti (in vigore dal 17/12/2026)
 
 I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, con due barre.

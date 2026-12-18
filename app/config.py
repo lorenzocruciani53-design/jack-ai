@@ -36,6 +36,18 @@ TITOLARE_PIVA = os.environ.get("TITOLARE_PIVA", "")
 TITOLARE_PEC = os.environ.get("TITOLARE_PEC", "")
 TITOLARE_REA = os.environ.get("TITOLARE_REA", "")
 
+# Archivio dei file su Cloudflare R2 (app/archivio.py): allegati grandi (video fino a 2 GB, documenti fino a
+# 500 MB) e media creati da Jack. Dashboard Cloudflare -> R2 -> «Gestisci token API» -> token con permesso
+# «Admin Read & Write»: copia Access Key ID e Secret Access Key. L'account e' CLOUDFLARE_ACCOUNT_ID (o
+# R2_ACCOUNT_ID); il bucket lo crea Jack da solo, con CORS e la pulizia dei video del piano Gratis.
+# Senza queste chiavi i file passano dal server come prima (massimo 20 MB) e finiscono nel database.
+R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
+R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY", "")
+R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "") or CLOUDFLARE_ACCOUNT_ID
+R2_BUCKET = os.environ.get("R2_BUCKET", "jack-allegati")
+# Facoltativo: per un bucket nella giurisdizione UE l'indirizzo e' <account>.eu.r2.cloudflarestorage.com.
+R2_ENDPOINT = os.environ.get("R2_ENDPOINT", "")
+
 # Accesso con Google (console.cloud.google.com -> Credenziali -> ID client OAuth, "Applicazione web").
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")

@@ -20,7 +20,7 @@ import httpx
 from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
-from . import connettori, connettori_strumenti
+from . import allegati, connettori, connettori_strumenti
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -434,6 +434,27 @@ TOOLS = [
                     "prompt": {"type": "string", "description": "descrizione dettagliata del video, in inglese"}
                 },
                 "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_allegato",
+            "description": (
+                "Rilegge un file che l'utente ha allegato in questa chat, anche in un messaggio vecchio: il testo di "
+                "un documento (PDF, Word, Excel, PowerPoint, testo, codice) o la trascrizione di un audio o di un "
+                "video. Usala quando ti serve una parte che non hai davanti: il seguito di un file lungo (te lo dice "
+                "la nota «Il file continua»), o un allegato di un messaggio precedente. Non serve per le foto."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "description": "l'indirizzo /media/... dell'allegato (o il suo nome)"},
+                    "parte": {"type": "integer", "description": "quale parte leggere: 1, 2, 3... (25.000 caratteri l'una)"},
+                    "cerca": {"type": "string", "description": "parola o frase da trovare nel file, al posto di parte"},
+                },
+                "required": ["file"],
             },
         },
     },
@@ -952,6 +973,16 @@ passando a Pro o Max durante la prova questa finisce li'. Jack Code e' dal Plus 
 Foto al giorno (ripartono a mezzanotte): Gratis 20; Plus 100, le prime 20 in alta qualita'; Pro 300, 40 in
 qualita' molto alta; Max 1000, 15 in qualita' massima e 25 molto alta; finite quelle di qualita' le altre sono in
 qualita' standard. Video: per ora Jack non li crea (arriveranno piu' avanti, dal Plus in su). In Impostazioni > Piano si vede quanti ne restano.
+ALLEGATI PER PIANO (18/12): quanto si allega in chat. Gratis: video fino a 500 MB e 5 minuti (si cancellano da
+soli il giorno dopo), documenti e audio fino a 100 MB (audio: ascolti i primi 10 minuti), foto 20 MB, 10 file per
+messaggio, 20 al giorno, 1 GB di spazio. Plus: video fino a 2 GB e 1 ora, documenti e audio 500 MB (audio: 1 ora),
+20 file per messaggio, 200 al giorno, 25 GB. Pro: come Plus ma 500 al giorno e 50 GB. Max: 1000 al giorno e 100 GB.
+I file al giorno ripartono a mezzanotte; lo spazio si libera cancellando le chat (i loro file se ne vanno con
+loro, e tutti con l'account). Finche' l'archivio dei file non e' acceso ogni file arriva al massimo a 20 MB: la
+pagina Piano mostra i numeri veri. Dei file lunghi leggi subito l'inizio (Gratis circa 30.000 caratteri a
+messaggio, Plus 100.000, Pro 150.000, Max 200.000) e il resto con leggi_allegato, anche nei messaggi dopo. Di un
+video guardi fino a 16 fotogrammi e leggi la trascrizione dell'audio; se il servizio di trascrizione e' al
+limite ne trascrivi solo una parte e lo dici.
 CREDITI (17/12): ogni messaggio usa 1 credito; quando ragiona Claude Opus 5.5 (da Plus in su, per le domande
 impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quanto lavora. Due barre: la batteria,
 che si ricarica da sola in 6 ore, e la settimana, che riparte il lunedi'. Batteria / settimana: Gratis 30 / 200
@@ -1052,8 +1083,9 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - cercare sul web e leggere le pagine, anche con piu' ricerche di seguito, citando le fonti; leggere
   piu' fonti insieme per le cose da verificare (ricerca_approfondita);
 - meteo, data e ora, calcoli esatti, prezzi aggiornati di azioni, criptovalute e valute;
-- leggere allegati: foto (anche decine, oltre 5 le vedi unite in fogli numerati), PDF, Word, Excel,
-  PowerPoint, CSV, file di codice, audio e video; scattare foto e registrare video dal «+»;
+- leggere allegati: foto (anche decine, oltre 5 le vedi unite in fogli numerati), PDF (fino a 1000 pagine),
+  Word, Excel, PowerPoint, CSV, file di codice, audio e video anche di un'ora (fotogrammi e trascrizione);
+  rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
 - creare immagini e video (a volte il «video» e' un'immagine animata: dillo) e presentazioni
   PowerPoint da scaricare;
 - promemoria (notifica se attivata, altrimenti avviso dentro l'app), anche ripetuti, e attivita'
@@ -1174,6 +1206,7 @@ def _parametro_pensiero(model: str) -> dict | None:
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
+    "leggi_allegato": "Rileggo l'allegato…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -1265,6 +1298,10 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return f"Controllo il prezzo di {corto(argomenti['simbolo'], 30).upper()}"
         if nome == "cerca_nelle_conversazioni_passate" and argomenti.get("query"):
             return f"Cerco nelle chat passate «{corto(argomenti['query'], 40)}»"
+        if nome == "leggi_allegato":
+            if argomenti.get("cerca"):
+                return f"Cerco «{corto(argomenti['cerca'], 30)}» nell'allegato"
+            return f"Rileggo l'allegato, parte {argomenti['parte']}" if argomenti.get("parte") else _STATO_STRUMENTI[nome]
         if nome == "calcola" and argomenti.get("espressione"):
             return f"Calcolo {corto(argomenti['espressione'], 40)}"
         if nome == "meteo" and argomenti.get("luogo"):
@@ -1824,6 +1861,28 @@ def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
     return [t for t in tools if t["function"]["name"] not in spenti]
 
 
+def _ha_allegati(history: list[dict], user_message) -> bool:
+    """La chat ha degli allegati (indirizzi /media/…)? Solo allora Jack riceve lo strumento leggi_allegato."""
+    testi = [m.get("content") for m in history] + [user_message]
+    return any(isinstance(x, str) and "/media/" in x for x in testi)
+
+
+_RE_ALLEGATO = re.compile(r"!\[([^\]]*)\]\((/media/[^)\s]+)\)|«([^»]*)» \((/media/[^)\s]+)\)")
+
+
+def _trova_allegato(stato: dict, cosa: str) -> str:
+    """L'indirizzo /media/… di un allegato dato per indirizzo o per nome (cercato nei messaggi della chat)."""
+    if "/media/" in cosa:
+        return cosa
+    nome = cosa.strip().lower()
+    for m in reversed(stato.get("messages") or []):
+        testo = m.get("content") if isinstance(m.get("content"), str) else ""
+        for a, b, c, d in _RE_ALLEGATO.findall(testo):
+            if nome and nome in (a or c).lower():
+                return b or d
+    return cosa
+
+
 def _app_collegate(username: str) -> list[dict]:
     try:
         return connettori.collegati(username)
@@ -1990,6 +2049,8 @@ async def chat_completion(
         tools_base = [*tools_base, *TOOLS_CODICE]
         if any(p.get("acceso") for p in pc_utente):
             tools_base = [*tools_base, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
+    if not _ha_allegati(history, user_message):
+        tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
     tools = _strumenti_attivi(tools_base, prefs)
     # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
     app_collegate = await lettura_app if lettura_app else []
@@ -3351,6 +3412,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
+    elif nome == "leggi_allegato":
+        try:
+            parte = int(argomenti.get("parte") or 1)
+        except (TypeError, ValueError):
+            parte = 1
+        file = _trova_allegato(stato, str(argomenti.get("file") or ""))
+        risposta(await asyncio.to_thread(allegati.leggi_parte, username, file, parte, str(argomenti.get("cerca") or "")))
     elif nome == "genera_video":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:

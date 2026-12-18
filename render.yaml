@@ -69,6 +69,14 @@ services:
         sync: false
       - key: SUPABASE_KEY
         sync: false
+      # Archivio degli allegati grandi (Cloudflare R2, guida in docs/archivio.md). Senza queste due chiavi
+      # gli allegati restano nel database e arrivano al massimo a 20 MB.
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
       # Email di recupero password: chiave gratuita su https://www.brevo.com (nessun dominio richiesto).
       - key: BREVO_API_KEY
         sync: false

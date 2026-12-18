@@ -1,0 +1,301 @@
+"""Gli allegati di un messaggio in chat: controlli del piano, salvataggio e lettura (usato da main.py).
+
+Arrivano in due modi:
+- dentro il messaggio (campo «file»): senza archivio R2, o dai client vecchi. Massimo 20 MB l'uno.
+- gia' caricati (campo «allegati»: [{url, nome}]): il browser li ha mandati direttamente nell'archivio
+  (/api/allegati/prepara), oppure sono gli allegati di un messaggio di prima che si rimanda o si modifica
+  (niente da riscaricare e ricaricare).
+
+Jack riceve le foto (rimpicciolite), i fotogrammi del primo video, il testo dei documenti e le trascrizioni
+di audio e video: subito fino a `leggi_subito` caratteri del piano, divisi tra gli allegati. Il testo intero
+si salva accanto al file (media.salva_testo): il resto, e gli allegati dei messaggi vecchi, Jack li legge
+con lo strumento leggi_allegato.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import archivio, attachments, immagini, media, piani, suoni
+
+log = logging.getLogger(__name__)
+
+PARTE = 25_000  # caratteri di una «parte» letta con leggi_allegato
+
+
+class ErroreAllegati(Exception):
+    def __init__(self, messaggio: str, stato: int = 400):
+        super().__init__(messaggio)
+        self.stato = stato
+
+
+@dataclass
+class Letti:
+    foto: list = field(default_factory=list)          # (byte, tipo) delle foto
+    video_frames: list | None = None                   # fotogrammi (o fogli di fotogrammi) del primo video
+    pezzi: list = field(default_factory=list)          # testi per Jack (contenuti, trascrizioni, note)
+    marcatori: list = field(default_factory=list)      # ![nome](/media/…) che restano nel messaggio
+    contati: int = 0                                   # file contati oggi in questo messaggio
+
+
+def tipo_da(nome: str, tipo: str) -> str:
+    """Il tipo con cui si salva un file. CSV e codice arrivano con tipi strani (o nessuno): diventano testo
+    semplice, cosi' riaprendoli il browser non li esegue mai."""
+    if Path(nome or "").suffix.lower() in attachments.ESTENSIONI_TESTO:
+        return "text/plain"
+    tipo = (tipo or "").split(";")[0].strip().lower()
+    if not tipo or tipo == "application/octet-stream":
+        # PDF e file di Office mandati «senza tipo» (succede da alcuni telefoni e app): si guarda l'estensione.
+        import mimetypes
+
+        est = Path(nome or "").suffix.lower().lstrip(".")
+        tipo = (media.TIPO_DI.get(est) or mimetypes.guess_type(nome or "")[0] or "application/octet-stream").lower()
+    return tipo
+
+
+def nome_marcatore(nome: str) -> str:
+    """Il nome dentro ![nome](/media/…): senza parentesi quadre ne' a capo, che lo romperebbero."""
+    return " ".join(str(nome or "file").replace("[", "(").replace("]", ")").split())[:200] or "file"
+
+
+def numero(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def blocco(titolo: str, nome: str, url: str, testo: str, quanti: int, nota: str = "") -> str:
+    """Il testo di un allegato per Jack: tutto, o l'inizio con le istruzioni per leggere il resto."""
+    testa = f"{titolo} «{nome}» ({url}):\n"
+    if len(testo) <= quanti:
+        corpo, coda = testo, ""
+    else:
+        corpo = testo[:quanti]
+        pagine = max(1, round(len(testo) / 3000))
+        coda = (f"\n[…Il file continua: {numero(len(testo))} caratteri in tutto (circa {pagine} pagine); qui sopra "
+                f"c'è l'inizio. Per leggere il resto usa leggi_allegato con file=\"{url}\" e parte={quanti // PARTE + 1} "
+                f"(parti da {numero(PARTE)} caratteri), oppure cerca=\"parola\". Se adesso non hai lo strumento, dì "
+                "all'utente che il resto lo leggi nel prossimo messaggio.]")
+    if nota:
+        coda += f"\n({nota})"
+    return testa + corpo + coda
+
+
+async def _salva_testo(user: str, url: str, testo: str) -> None:
+    try:
+        await asyncio.to_thread(media.salva_testo, user, url, testo[:attachments.TESTO_MASSIMO])
+    except Exception as exc:  # noqa: BLE001 - senza, Jack non lo rilegge dopo: non e' un motivo per fermarsi
+        log.warning("Non riesco a salvare il testo di %s: %s", url, exc)
+
+
+async def _su_disco(v: dict, cartella: str) -> str:
+    """Il percorso di un file su disco: scritto dalla memoria, o scaricato dall'archivio a pezzi."""
+    percorso = str(Path(cartella) / f"{len(list(Path(cartella).iterdir()))}{Path(v['url']).suffix}")
+    if v["dati"] is not None:
+        Path(percorso).write_bytes(v["dati"])
+    else:
+        await asyncio.to_thread(archivio.scarica_su_file, v["chiave"], percorso, v["peso"] + 1024 * 1024)
+    return percorso
+
+
+async def _sorgente_media(v: dict, cartella: str) -> str:
+    """Per ffmpeg: l'indirizzo firmato del file nell'archivio (legge solo i pezzi che servono, anche di un
+    video da 2 GB); se ffmpeg non riesce ad aprirlo, il file scaricato su disco."""
+    if v["chiave"]:
+        indirizzo = archivio.indirizzo_firmato("GET", v["chiave"], 7200)
+        try:
+            await asyncio.to_thread(attachments.durata, indirizzo)
+            return indirizzo
+        except attachments.AttachmentError:
+            pass
+    return await _su_disco(v, cartella)
+
+
+async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict, archivio_on: bool) -> tuple[list[dict], int]:
+    """Controlla, conta e salva gli allegati. Ritorna (voci, contati)."""
+    letti_form = []
+    for f in files:
+        dati = await f.read()
+        nome = f.filename or "file"
+        if len(dati) > attachments.MAX_FILE_SIZE:
+            raise ErroreAllegati(f"file troppo grande (max {attachments.MAX_FILE_SIZE // 1024 // 1024} MB): {nome}")
+        letti_form.append((nome, tipo_da(nome, f.content_type), dati))
+    contati = 0
+    if letti_form:
+        spazio = await asyncio.to_thread(media.spazio_usato, user) if archivio_on else None
+        try:
+            await asyncio.to_thread(piani.prenota_allegati, user,
+                                    [{"nome": n, "tipo": t, "peso": len(d)} for n, t, d in letti_form], archivio_on, spazio)
+        except piani.Limite as exc:
+            raise ErroreAllegati(str(exc)) from exc
+        contati = len(letti_form)
+    voci: list[dict] = []
+
+    async def salva(nome: str, tipo: str, dati: bytes) -> dict:
+        ridotta = tipo.startswith("image/")
+        if ridotta:  # fuori dal giro principale: con tante foto il server resta reattivo
+            dati, tipo = await asyncio.to_thread(immagini.riduci, dati, tipo)
+        url = await asyncio.to_thread(media.salva_media, user, tipo or "application/octet-stream", dati)
+        return {"nome": nome, "tipo": tipo, "url": url, "dati": dati, "chiave": None, "peso": len(dati), "ridotta": ridotta}
+
+    try:
+        # Tutte insieme (in ordine): 20 foto grandi si riducono in parallelo invece che una dopo l'altra.
+        voci += await asyncio.gather(*(salva(n, t, d) for n, t, d in letti_form))
+        for r in riferimenti:
+            url = str(r.get("url") or "")
+            nome = str(r.get("nome") or "file")[:200]
+            indirizzi = media.indirizzi_in(url)
+            if not indirizzi or not await asyncio.to_thread(media.proprietario_ok, indirizzi[0], user):
+                raise ErroreAllegati(f"Non trovo «{nome}»: allegalo di nuovo.")
+            url = indirizzi[0]
+            tipo = media.tipo_di(url)
+            chiave = media.chiave_di(url)
+            if chiave:
+                info = await asyncio.to_thread(archivio.info, chiave)
+                if not info:
+                    raise ErroreAllegati(f"«{nome}» non è arrivato del tutto: allegalo di nuovo.")
+                massimo = piani.peso_massimo(regola, piani.genere_allegato(tipo, nome))
+                if info["peso"] > massimo:
+                    with contextlib.suppress(Exception):
+                        await asyncio.to_thread(media.elimina_media, user, [url])
+                    raise ErroreAllegati(f"«{nome}» pesa {piani.peso_leggibile(info['peso'])}: il tuo piano arriva a "
+                                         f"{piani.peso_leggibile(massimo)}.")
+                voci.append({"nome": nome, "tipo": tipo, "url": url, "dati": None, "chiave": chiave, "peso": info["peso"]})
+            else:
+                trovato = await asyncio.to_thread(media.ottieni_media, url.rsplit("/", 1)[-1])
+                if not trovato:
+                    raise ErroreAllegati(f"«{nome}» non c'è più: allegalo di nuovo.")
+                voci.append({"nome": nome, "tipo": trovato[0] or tipo, "url": url, "dati": trovato[1], "chiave": None,
+                             "peso": len(trovato[1])})
+    except Exception:
+        await asyncio.to_thread(piani.restituisci_allegati, user, contati)
+        raise
+    return voci, contati
+
+
+async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda testo: None, domanda: str = "") -> Letti:
+    """Tutti gli allegati di un messaggio, pronti per Jack. ErroreAllegati (messaggio per l'utente) se no."""
+    archivio_on = media.archivio_attivo()
+    piano, regola = piani.regole_allegati(user, archivio_on)
+    if len(files) + len(riferimenti) > regola["per_messaggio"]:
+        raise ErroreAllegati(f"In un messaggio puoi allegare fino a {regola['per_messaggio']} file con il piano "
+                             f"{piani.NOMI[piano]}.")
+    voci, contati = await _ricevi(user, files, riferimenti, regola, archivio_on)
+    letti = Letti(contati=contati)
+    generi = [piani.genere_allegato(v["tipo"], v["nome"]) for v in voci]
+    con_testo = sum(1 for v, g in zip(voci, generi) if g in ("video", "audio") or attachments.e_documento(v["tipo"]))
+    quanti = max(6000, regola["leggi_subito"] // max(1, con_testo))
+    try:
+        with tempfile.TemporaryDirectory() as cartella:
+            for i, (v, genere) in enumerate(zip(voci, generi)):
+                nome, url = v["nome"], v["url"]
+                letti.marcatori.append(f"![{nome_marcatore(nome)}]({url})")
+                if genere == "foto":
+                    dati = v["dati"] if v["dati"] is not None else await asyncio.to_thread(archivio.scarica, v["chiave"])
+                    if dati and v.get("ridotta"):
+                        letti.foto.append((dati, v["tipo"]))  # gia' ridotta appena arrivata
+                    elif dati:
+                        letti.foto.append(await asyncio.to_thread(immagini.riduci, dati, v["tipo"]))
+                elif genere == "video":
+                    if letti.video_frames is not None:
+                        letti.pezzi.append(f"(Altro video allegato: «{nome}» ({url}). Non l'hai guardato perché c'è già "
+                                           "un video in questo messaggio: se serve, chiedi di rimandarlo da solo.)")
+                        continue
+                    stato(f"Guardo il video «{nome}»…")
+                    sorgente = v["dati"] if v["dati"] is not None else await _sorgente_media(v, cartella)
+                    analisi = await attachments.analizza_video(sorgente, nome, regola["video_minuti"] * 60)
+                    letti.video_frames = analisi["frames"]
+                    if analisi["trascrizione"]:
+                        await _salva_testo(user, url, analisi["trascrizione"])
+                        letti.pezzi.append(blocco("Trascrizione dell'audio del video", nome, url,
+                                                  analisi["trascrizione"], quanti, analisi["nota"]))
+                    elif analisi["nota"]:
+                        letti.pezzi.append(f"(Sul video «{nome}»: {analisi['nota']})")
+                    if suoni.serve_ascoltare(domanda):
+                        stato(f"Ascolto i suoni del video «{nome}»…")
+                        descrizione = await suoni.descrivi(sorgente, domanda)
+                        if descrizione:
+                            letti.pezzi.append(suoni.per_jack(nome, descrizione))
+                elif genere == "audio":
+                    stato(f"Ascolto «{nome}»…")
+                    sorgente = await (_su_disco(v, cartella) if v["dati"] is not None else _sorgente_media(v, cartella))
+                    massimo = regola["audio_minuti"] * 60
+                    try:
+                        totale = await asyncio.to_thread(attachments.durata, sorgente)
+                    except attachments.AttachmentError:
+                        totale = 0
+                    sotto = Path(cartella) / f"audio{i}"
+                    sotto.mkdir()
+                    testo, nota = await attachments.trascrivi_lungo(sorgente, int(min(totale or massimo, massimo)) + 1, str(sotto))
+                    if totale > massimo + 2:
+                        nota = (f"L'audio dura {attachments.tempo_leggibile(totale)}: con il piano dell'utente ascolti i "
+                                f"primi {regola['audio_minuti']} minuti. Dillo. " + nota).strip()
+                    descrizione = ""
+                    if suoni.serve_ascoltare(domanda, testo):
+                        stato(f"Ascolto i suoni di «{nome}»…")
+                        descrizione = await suoni.descrivi(sorgente, domanda)
+                        if descrizione:
+                            letti.pezzi.append(suoni.per_jack(nome, descrizione))
+                    if not testo:
+                        if not descrizione:
+                            letti.pezzi.append(f"(Audio allegato «{nome}» ({url}): non ci sono parole da trascrivere. {nota})".strip())
+                        continue
+                    await _salva_testo(user, url, testo)
+                    letti.pezzi.append(blocco("Trascrizione dell'audio allegato", nome, url, testo, quanti, nota))
+                elif attachments.e_documento(v["tipo"]):
+                    stato(f"Leggo «{nome}»…")
+                    if v["dati"] is not None:
+                        sorgente = v["dati"]
+                    elif v["tipo"].startswith("text/"):
+                        sorgente = await asyncio.to_thread(archivio.scarica, v["chiave"], attachments.TESTO_MASSIMO * 2) or b""
+                    else:
+                        sorgente = await _su_disco(v, cartella)
+                    testo, nota = await asyncio.to_thread(attachments.estrai_testo, sorgente, v["tipo"])
+                    await _salva_testo(user, url, testo)
+                    letti.pezzi.append(blocco("Contenuto del file allegato", nome, url, testo, quanti, nota))
+                else:
+                    letti.pezzi.append(f"(L'utente ha allegato un file di tipo non riconosciuto: {nome})")
+    except attachments.AttachmentError as exc:
+        await asyncio.to_thread(piani.restituisci_allegati, user, contati)
+        raise ErroreAllegati(str(exc)) from exc
+    except archivio.ErroreArchivio as exc:
+        await asyncio.to_thread(piani.restituisci_allegati, user, contati)
+        log.warning("Allegati: archivio non raggiungibile: %s", exc)
+        raise ErroreAllegati("Non riesco a prendere gli allegati dall'archivio in questo momento: riprova tra poco.", 503) from exc
+    return letti
+
+
+# ---------------------------------------------------------------- lo strumento leggi_allegato
+def leggi_parte(user: str, url: str, parte: int = 1, cerca: str = "") -> str:
+    """Per lo strumento leggi_allegato: una parte del testo salvato di un allegato, o i punti dove compare
+    una parola. Il risultato e' per Jack."""
+    indirizzi = media.indirizzi_in(url)
+    if not indirizzi or not media.proprietario_ok(indirizzi[0], user):
+        return "Non trovo questo allegato tra quelli dell'utente: controlla l'indirizzo /media/… nel messaggio."
+    try:
+        testo = media.leggi_testo(indirizzi[0])
+    except Exception:  # noqa: BLE001
+        testo = None
+    if not testo:
+        return ("Di questo allegato non ho il testo salvato (è una foto, o è stato allegato prima che Jack salvasse il "
+                "testo, o è un video del piano Gratis già cancellato): chiedi all'utente di allegarlo di nuovo.")
+    totale = max(1, -(-len(testo) // PARTE))
+    if cerca.strip():
+        parola = cerca.strip().lower()
+        basso = testo.lower()
+        trovati, inizio = [], 0
+        while len(trovati) < 15:
+            pos = basso.find(parola, inizio)
+            if pos < 0:
+                break
+            trovati.append(f"- parte {pos // PARTE + 1}: …{testo[max(0, pos - 300):pos + 300]}…")
+            inizio = pos + len(parola)
+        if not trovati:
+            return f"«{cerca}» non compare nel file ({numero(len(testo))} caratteri, {totale} parti)."
+        return f"«{cerca}» compare qui (prime {len(trovati)} volte, il file ha {totale} parti):\n" + "\n".join(trovati)
+    parte = max(1, min(int(parte or 1), totale))
+    pezzo = testo[(parte - 1) * PARTE: parte * PARTE]
+    seguito = f" Per continuare: parte={parte + 1}." if parte < totale else " È l'ultima parte."
+    return f"Parte {parte} di {totale} del file.{seguito}\n\n{pezzo}"

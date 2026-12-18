@@ -1,8 +1,15 @@
 // Fotocamera dentro Jack: scatta foto e registra video senza uscire dall'app. Se il telefono
 // non lascia usare la fotocamera alla pagina, si apre quella del telefono con un tocco.
 (() => {
-  const DURATA_MASSIMA = 60; // secondi: con questa qualita' il video resta sotto i 20 MB
-  const PESO_MASSIMO = 20 * 1024 * 1024;
+  // Quanto si puo' registrare: il limite dei video del piano (Impostazioni › Piano), al massimo 10 minuti
+  // (finche' non parte, il video resta nella memoria del telefono). Con questa qualita' un minuto pesa
+  // circa 14 MB. Senza limiti letti (la chat non li ha ancora chiesti): 1 minuto e 20 MB, come prima.
+  const limiti = () => window.limitiAllegatiJack?.()?.mio;
+  const pesoMassimo = () => (limiti()?.video_mb || 20) * 1024 * 1024;
+  const durataMassima = () => {
+    const l = limiti();
+    return l ? Math.max(30, Math.min(l.video_minuti * 60, Math.floor(pesoMassimo() / 245000), 600)) : 60;
+  };
   let aperta = null;
 
   const ICONE = {
@@ -35,7 +42,10 @@
     input.addEventListener("change", () => {
       const f = input.files?.[0];
       if (!f) return;
-      if (f.size > PESO_MASSIMO) return window.avviso?.("Il video è troppo lungo: registrane uno di pochi secondi (massimo 20 MB).");
+      if (f.size > pesoMassimo()) {
+        const mb = Math.round(pesoMassimo() / 1048576);
+        return window.avviso?.(`Il video è troppo lungo: con il tuo piano arriva a ${mb >= 1024 ? Math.round(mb / 1024) + " GB" : mb + " MB"}.`);
+      }
       usa(f);
     });
     input.click();
@@ -183,7 +193,7 @@
       const segna = () => {
         const s = Math.floor((Date.now() - inizio) / 1000);
         tempo.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-        if (s >= DURATA_MASSIMA && registratore.state === "recording") registratore.stop();
+        if (s >= durataMassima() && registratore.state === "recording") registratore.stop();
       };
       tempo.hidden = false;
       segna();

@@ -10,23 +10,25 @@ modello con visione riceve sia le immagini che il testo parlato.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
+import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import httpx
 
 from . import config
 
-MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB: i file che passano dal server (senza archivio R2)
+TESTO_MASSIMO = 2_000_000  # caratteri salvati di un allegato (circa 700 pagine fitte)
+PAGINE_MASSIME = 1000      # di un PDF, come Claude
+SECONDI_LETTURA = 90       # oltre, si tiene quello che si e' letto
+SEGMENTO_AUDIO = 600       # secondi: pezzi da 10 minuti (circa 2,4 MB a 32 kbit/s, sotto i 25 MB di Groq)
 
 GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-
-# Istanti del video (come frazione della durata totale) da cui estrarre un
-# fotogramma: pochi punti ben distribuiti bastano a farsi un'idea del
-# contenuto visivo senza appesantire troppo la richiesta al modello.
-FRAME_FRAZIONI_TEMPO = (0.1, 0.4, 0.7, 0.92)
 
 
 class AttachmentError(Exception):
@@ -43,27 +45,47 @@ def image_to_data_url(data: bytes, content_type: str) -> str:
     return f"data:{content_type};base64,{b64}"
 
 
-def extract_pdf_text(data: bytes, max_chars: int = 12000) -> str:
-    from pypdf import PdfReader
+def _apri(sorgente):
+    """I lettori accettano sia i byte (file piccoli, in memoria) sia il percorso di un file su disco
+    (file grandi presi dall'archivio: non stanno in memoria)."""
     from io import BytesIO
 
+    return BytesIO(sorgente) if isinstance(sorgente, (bytes, bytearray)) else sorgente
+
+
+def testo_pdf(sorgente, max_chars: int = TESTO_MASSIMO) -> tuple[str, str]:
+    """(testo, nota). Al massimo PAGINE_MASSIME pagine e SECONDI_LETTURA secondi."""
+    from pypdf import PdfReader
+
     try:
-        reader = PdfReader(BytesIO(data))
-        testo = "\n".join(page.extract_text() or "" for page in reader.pages)
+        reader = PdfReader(_apri(sorgente))
+        totale = len(reader.pages)
+        pezzi, lunghezza, lette = [], 0, 0
+        scadenza = time.monotonic() + SECONDI_LETTURA
+        for pagina in reader.pages[:PAGINE_MASSIME]:
+            testo_pagina = pagina.extract_text() or ""
+            lette += 1
+            pezzi.append(f"[Pagina {lette}]\n{testo_pagina}" if totale > 1 else testo_pagina)
+            lunghezza += len(testo_pagina)
+            if lunghezza >= max_chars or time.monotonic() > scadenza:
+                break
     except Exception as exc:
         raise AttachmentError(f"non sono riuscito a leggere il PDF: {exc}") from exc
-    testo = testo.strip()
-    if not testo:
+    testo = "\n".join(pezzi).strip()
+    if not "".join(p.split("]", 1)[-1] for p in pezzi).strip():
         raise AttachmentError("il PDF non contiene testo estraibile (forse è una scansione/immagine)")
-    return testo[:max_chars]
+    nota = f"Lette le prime {lette} pagine su {totale}." if lette < totale else ""
+    return testo[:max_chars], nota
 
 
-def extract_docx_text(data: bytes, max_chars: int = 12000) -> str:
+def extract_pdf_text(data: bytes, max_chars: int = 12000) -> str:
+    return testo_pdf(data, max_chars)[0]
+
+
+def extract_docx_text(data, max_chars: int = 12000) -> str:
     from docx import Document
-    from io import BytesIO
-
     try:
-        doc = Document(BytesIO(data))
+        doc = Document(_apri(data))
         pezzi = [p.text for p in doc.paragraphs]
         # Le tabelle (molto comuni nei documenti Word) non erano lette per niente:
         # un documento con il contenuto principale dentro una tabella risultava vuoto.
@@ -81,12 +103,10 @@ def extract_docx_text(data: bytes, max_chars: int = 12000) -> str:
     return testo[:max_chars]
 
 
-def extract_xlsx_text(data: bytes, max_chars: int = 12000) -> str:
+def extract_xlsx_text(data, max_chars: int = 12000) -> str:
     from openpyxl import load_workbook
-    from io import BytesIO
-
     try:
-        cartella = load_workbook(BytesIO(data), read_only=True, data_only=True)
+        cartella = load_workbook(_apri(data), read_only=True, data_only=True)
         righe = []
         for foglio in cartella.worksheets:
             righe.append(f"[Foglio: {foglio.title}]")
@@ -103,12 +123,10 @@ def extract_xlsx_text(data: bytes, max_chars: int = 12000) -> str:
     return testo[:max_chars]
 
 
-def extract_pptx_text(data: bytes, max_chars: int = 12000) -> str:
+def extract_pptx_text(data, max_chars: int = 12000) -> str:
     from pptx import Presentation
-    from io import BytesIO
-
     try:
-        pres = Presentation(BytesIO(data))
+        pres = Presentation(_apri(data))
         diapositive = []
         for i, slide in enumerate(pres.slides, start=1):
             testi = [shape.text for shape in slide.shapes if getattr(shape, "has_text_frame", False) and shape.text.strip()]
@@ -128,6 +146,53 @@ def extract_pptx_text(data: bytes, max_chars: int = 12000) -> str:
         raise AttachmentError("la presentazione PowerPoint non contiene testo estraibile")
     return testo[:max_chars]
 
+
+TIPI_DOCUMENTO = {
+    "application/pdf": "pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+}
+
+
+def e_documento(tipo: str) -> bool:
+    return tipo in TIPI_DOCUMENTO or tipo.startswith("text/")
+
+
+def decodifica_testo(dati: bytes) -> str:
+    """Il testo di un file, qualunque codifica abbia: UTF-16 col BOM (Excel «Testo Unicode»), UTF-8 (anche
+    tagliato a meta' di un carattere, se e' solo l'inizio del file) e Windows-1252 (Blocco note e CSV di
+    Excel vecchi: accenti ed euro)."""
+    if dati.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return dati.decode("utf-16", errors="replace")
+    if dati.startswith(b"\xef\xbb\xbf"):
+        dati = dati[3:]
+    try:
+        return dati.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if exc.start >= len(dati) - 3 and exc.reason == "unexpected end of data":
+            return dati[:exc.start].decode("utf-8", errors="replace")
+        return dati.decode("cp1252", errors="replace")
+
+
+def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
+    """(testo, nota) di un documento: i byte, o il percorso del file su disco. Fino a TESTO_MASSIMO
+    caratteri. AttachmentError se non si riesce a leggere."""
+    if tipo == "application/pdf":
+        return testo_pdf(sorgente)
+    lettori = {"docx": extract_docx_text, "xlsx": extract_xlsx_text, "pptx": extract_pptx_text}
+    if TIPI_DOCUMENTO.get(tipo) in lettori:
+        return lettori[TIPI_DOCUMENTO[tipo]](sorgente, TESTO_MASSIMO), ""
+    if tipo.startswith("text/"):
+        if isinstance(sorgente, (bytes, bytearray)):
+            dati = bytes(sorgente)
+        else:
+            with open(sorgente, "rb") as f:
+                dati = f.read(TESTO_MASSIMO * 2)
+        testo = decodifica_testo(dati)
+        nota = f"Letti i primi {TESTO_MASSIMO:,} caratteri.".replace(",", ".") if len(testo) > TESTO_MASSIMO else ""
+        return testo[:TESTO_MASSIMO], nota
+    raise AttachmentError("tipo di file non riconosciuto")
 
 # Il primo e' il piu' preciso; il secondo prende il suo posto se e' al limite delle richieste.
 _MODELLI_VOCE = ("whisper-large-v3", "whisper-large-v3-turbo")
@@ -192,66 +257,164 @@ def _ffmpeg_exe() -> str:
 
 
 def _durata_video(percorso: str) -> float:
-    import re
-
+    """Durata in secondi di un video o di un audio (file su disco o indirizzo)."""
     try:
-        r = subprocess.run([_ffmpeg_exe(), "-i", percorso], capture_output=True, text=True, timeout=20)
+        r = subprocess.run([_ffmpeg_exe(), "-hide_banner", "-i", percorso], capture_output=True, text=True,
+                           encoding="utf-8", errors="ignore", timeout=60)
     except subprocess.TimeoutExpired as exc:
         raise AttachmentError("il video ha impiegato troppo tempo da analizzare.") from exc
-    m = re.search(r"Duration: (\d+):(\d+):(\d+\.\d+)", r.stderr)
+    m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", r.stderr or "")
     if not m:
         raise AttachmentError("non riesco a leggere questo video (formato non riconosciuto).")
     ore, minuti, secondi = m.groups()
     return int(ore) * 3600 + int(minuti) * 60 + float(secondi)
 
 
-async def analizza_video(data: bytes, filename: str) -> dict:
-    """Estrae alcuni fotogrammi (come immagini) e trascrive l'audio (se presente,
-    con Groq) da un video allegato, così Jack può analizzarne davvero il contenuto
-    invece di sapere solo che è stato allegato. Ritorna
-    {"frames": [data_url, ...], "trascrizione": str | None}."""
-    with tempfile.TemporaryDirectory() as tmp:
-        suffisso = Path(filename or "").suffix
-        if not suffisso or len(suffisso) > 6:
-            suffisso = ".mp4"
-        ingresso = str(Path(tmp) / f"input{suffisso}")
-        Path(ingresso).write_bytes(data)
+def durata(sorgente: str) -> float:
+    return _durata_video(sorgente)
 
-        durata = _durata_video(ingresso)
 
-        frames: list[str] = []
-        for i, frazione in enumerate(FRAME_FRAZIONI_TEMPO):
-            istante = max(0.0, min(durata * frazione, max(durata - 0.1, 0.0)))
-            uscita = str(Path(tmp) / f"frame_{i}.jpg")
+def tempo_leggibile(secondi: float) -> str:
+    secondi = int(secondi)
+    if secondi >= 3600:
+        return f"{secondi // 3600}:{secondi % 3600 // 60:02d}:{secondi % 60:02d}"
+    return f"{secondi // 60}:{secondi % 60:02d}"
+
+
+def _quanti_fotogrammi(secondi: float) -> int:
+    """Uno ogni 20 secondi circa: da 4 (video brevi) a 16 (video lunghi)."""
+    return max(4, min(16, round(secondi / 20)))
+
+
+def _fotogramma(sorgente: str, istante: float, uscita: str) -> bytes | None:
+    try:
+        subprocess.run(
+            [_ffmpeg_exe(), "-hide_banner", "-ss", f"{istante:.2f}", "-i", sorgente,
+             "-frames:v", "1", "-vf", "scale=512:-2", "-q:v", "5", "-y", uscita],
+            capture_output=True, timeout=45, check=True,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return None
+    percorso = Path(uscita)
+    return percorso.read_bytes() if percorso.exists() and percorso.stat().st_size else None
+
+
+def _fogli_fotogrammi(fotogrammi: list[tuple[bytes, float]]) -> list[str]:
+    """Fino a 4 fotogrammi passano uno per uno; di piu' si uniscono in fogli da 6 (3 per 2), ognuno col
+    minuto in alto a sinistra: i modelli gratuiti accettano poche immagini per volta."""
+    if len(fotogrammi) <= 4:
+        return [image_to_data_url(b, "image/jpeg") for b, _ in fotogrammi]
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    colonne, righe_max, cella = 3, 2, 512
+    fogli = []
+    carattere = ImageFont.load_default(size=30)
+    for inizio in range(0, len(fotogrammi), colonne * righe_max):
+        gruppo = fotogrammi[inizio:inizio + colonne * righe_max]
+        immagini = []
+        for dati, _ in gruppo:
             try:
-                subprocess.run(
-                    [
-                        _ffmpeg_exe(), "-ss", f"{istante:.2f}", "-i", ingresso,
-                        "-frames:v", "1", "-vf", "scale=512:-2", "-q:v", "5", "-y", uscita,
-                    ],
-                    capture_output=True, timeout=20, check=True,
-                )
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                continue
-            if Path(uscita).exists():
-                frames.append(image_to_data_url(Path(uscita).read_bytes(), "image/jpeg"))
+                img = Image.open(io.BytesIO(dati)).convert("RGB")
+                img.thumbnail((cella, cella))
+                immagini.append(img)
+            except Exception:  # noqa: BLE001
+                immagini.append(Image.new("RGB", (cella, cella * 9 // 16), (30, 30, 30)))
+        alto = max(i.height for i in immagini)
+        righe = (len(gruppo) + colonne - 1) // colonne
+        foglio = Image.new("RGB", (colonne * cella, righe * alto), (20, 20, 20))
+        penna = ImageDraw.Draw(foglio)
+        for i, (img, (_, istante)) in enumerate(zip(immagini, gruppo)):
+            x, y = (i % colonne) * cella, (i // colonne) * alto
+            foglio.paste(img, (x + (cella - img.width) // 2, y + (alto - img.height) // 2))
+            etichetta = tempo_leggibile(istante)
+            penna.rectangle([x + 6, y + 6, x + 18 + 18 * len(etichetta), y + 46], fill=(0, 0, 0))
+            penna.text((x + 12, y + 8), etichetta, fill="white", font=carattere)
+        uscita = io.BytesIO()
+        foglio.save(uscita, "JPEG", quality=80)
+        fogli.append(image_to_data_url(uscita.getvalue(), "image/jpeg"))
+    return fogli
 
-        if not frames:
+
+async def trascrivi_lungo(sorgente: str, secondi_massimi: int, cartella: str) -> tuple[str | None, str]:
+    """Trascrive un audio, o l'audio di un video, anche di un'ora: ffmpeg lo riduce a pezzi da 10 minuti
+    (voce, mono, leggeri) e Groq li trascrive uno dopo l'altro. Ritorna (testo o None, nota per Jack).
+    Se il servizio e' al limite o ci vuole troppo, tiene quello che ha gia' trascritto e lo dice."""
+    if not config.GROQ_API_KEY:
+        return None, ""
+    uscite = str(Path(cartella) / "pezzo%03d.mp3")
+    tagliato = False
+    try:
+        await asyncio.to_thread(
+            subprocess.run,
+            [_ffmpeg_exe(), "-hide_banner", "-i", sorgente, "-t", str(int(secondi_massimi)), "-vn", "-ac", "1",
+             "-ar", "16000", "-b:a", "32k", "-f", "segment", "-segment_time", str(SEGMENTO_AUDIO),
+             "-reset_timestamps", "1", "-y", uscite],
+            capture_output=True, timeout=60 + secondi_massimi / 6,
+        )
+    except subprocess.TimeoutExpired:
+        tagliato = True  # il server e' lento: si usano i pezzi gia' pronti
+    pezzi = [p for p in sorted(Path(cartella).glob("pezzo*.mp3")) if p.stat().st_size > 2000]
+    if tagliato and pezzi:
+        pezzi = pezzi[:-1]  # l'ultimo e' a meta'
+    if not pezzi:
+        return None, ""
+    testi: list[str] = []
+    nota = ""
+    async with httpx.AsyncClient(timeout=180) as client:
+        for i, pezzo in enumerate(pezzi):
+            try:
+                testo, _ = await _trascrivi_groq(client, pezzo.read_bytes(), pezzo.name, "auto")
+            except (AttachmentError, httpx.HTTPError):
+                nota = (f"Dell'audio ho trascritto solo i primi {i * SEGMENTO_AUDIO // 60} minuti: il servizio di "
+                        "trascrizione adesso è al limite. Dillo all'utente: tra un po' può rimandarlo.")
+                break
+            if testo and not _solo_inventata(testo):
+                testi.append(f"[{tempo_leggibile(i * SEGMENTO_AUDIO)}] {testo}" if len(pezzi) > 1 else testo)
+    if tagliato and not nota:
+        nota = (f"Dell'audio ho trascritto i primi {len(pezzi) * SEGMENTO_AUDIO // 60} minuti: il resto richiedeva "
+                "troppo tempo al server.")
+    return ("\n\n".join(testi) or None), nota
+
+
+async def analizza_video(data, filename: str, secondi_massimi: int | None = None) -> dict:
+    """Estrae fotogrammi (immagini, piu' numerosi se il video e' lungo) e trascrive l'audio (con Groq) di
+    un video allegato, cosi' Jack ne vede davvero il contenuto. `data`: i byte del video oppure il
+    percorso di un file o un indirizzo (i video grandi dell'archivio). Con `secondi_massimi` guarda solo
+    l'inizio (il limite del piano). Ritorna {"frames", "trascrizione", "durata", "nota"}.
+    Il lavoro pesante gira fuori dal giro principale: intanto il server risponde agli altri."""
+    with tempfile.TemporaryDirectory() as tmp:
+        if isinstance(data, (bytes, bytearray)):
+            suffisso = Path(filename or "").suffix
+            if not suffisso or len(suffisso) > 6:
+                suffisso = ".mp4"
+            sorgente = str(Path(tmp) / f"input{suffisso}")
+            Path(sorgente).write_bytes(data)
+        else:
+            sorgente = str(data)
+
+        totale = await asyncio.to_thread(_durata_video, sorgente)
+        guardati = min(totale, secondi_massimi) if secondi_massimi else totale
+        n = _quanti_fotogrammi(guardati)
+        fotogrammi: list[tuple[bytes, float]] = []
+        for i in range(n):
+            istante = max(0.0, min(guardati * (i + 0.5) / n, max(totale - 0.1, 0.0)))
+            dati = await asyncio.to_thread(_fotogramma, sorgente, istante, str(Path(tmp) / f"frame_{i}.jpg"))
+            if dati:
+                fotogrammi.append((dati, istante))
+        if not fotogrammi:
             raise AttachmentError("non sono riuscito a estrarre nessun fotogramma da questo video.")
+        frames = await asyncio.to_thread(_fogli_fotogrammi, fotogrammi)
 
-        trascrizione = None
-        audio_out = str(Path(tmp) / "audio.mp3")
         try:
-            subprocess.run(
-                [_ffmpeg_exe(), "-i", ingresso, "-vn", "-acodec", "libmp3lame", "-q:a", "5", "-y", audio_out],
-                capture_output=True, timeout=30, check=True,
-            )
-            audio_bytes = Path(audio_out).read_bytes()
-            if audio_bytes:
-                trascrizione = await transcribe_audio(audio_bytes, "audio.mp3")
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            pass  # il video non ha una traccia audio utilizzabile: va bene, si procede solo con i fotogrammi
-        except AttachmentError:
-            pass  # niente GROQ_API_KEY o trascrizione non riuscita: idem, si procede solo con i fotogrammi
-
-        return {"frames": frames, "trascrizione": trascrizione}
+            trascrizione, nota = await trascrivi_lungo(sorgente, int(guardati) + 1, tmp)
+        except Exception:  # noqa: BLE001 - senza audio va bene lo stesso: si guardano i fotogrammi
+            trascrizione, nota = None, ""
+        if secondi_massimi and totale > secondi_massimi + 2:
+            nota = (f"Il video dura {tempo_leggibile(totale)}: con il piano dell'utente guardi solo i primi "
+                    f"{secondi_massimi // 60} minuti. Dillo. " + nota).strip()
+        if len(fotogrammi) > 4:
+            nota = (f"I fotogrammi ({len(fotogrammi)}) sono uniti in fogli, ognuno col minuto in alto a sinistra. "
+                    + nota).strip()
+        return {"frames": frames, "trascrizione": trascrizione, "durata": totale, "nota": nota}

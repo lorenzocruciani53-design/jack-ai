@@ -1803,13 +1803,13 @@
   // «foto» e «video» si riempiono coi numeri del server (account.media), sempre allineati ai limiti veri.
   const PIANI = [
     { id: "gratis", nome: "Gratis", prezzo: "0 €", per: "Per conoscere Jack",
-      punti: ["Chat, ricerca sul web e lettura di file", "crediti", "foto", "Memoria, promemoria e voce"] },
+      punti: ["Chat, ricerca sul web e lettura di file", "crediti", "foto", "allegati", "Memoria, promemoria e voce"] },
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
-      punti: ["Tutto quello di Gratis", "Claude Opus 5.5, che ragiona a fondo", "Jack Code: crei siti, giochi e programmi", "crediti", "foto", "video"] },
+      punti: ["Tutto quello di Gratis", "Claude Opus 5.5, che ragiona a fondo", "Jack Code: crei siti, giochi e programmi", "crediti", "foto", "video", "allegati"] },
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
-      punti: ["Tutto quello di Plus", "crediti", "foto", "video", "Ragionamento più profondo"] },
+      punti: ["Tutto quello di Plus", "crediti", "foto", "video", "allegati", "Ragionamento più profondo"] },
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
-      punti: ["Tutto quello di Pro", "crediti", "foto", "video", "I limiti più alti e le novità in anteprima"] },
+      punti: ["Tutto quello di Pro", "crediti", "foto", "video", "allegati", "I limiti più alti e le novità in anteprima"] },
   ];
   // Livelli di qualità di un piano: «15 in qualità massima e 25 molto alta».
   const livelliTesto = (f) => f.livelli.map((l, i) => (i ? `${l.quante} ${l.qualita}` : `${l.quante} in qualità ${l.qualita}`)).join(" e ");
@@ -1819,14 +1819,27 @@
   const numero = (n) => Number(n || 0).toLocaleString("it-IT");
   // Gratis usa solo modelli gratuiti: lì un credito è un messaggio, e si dice così.
   const creditiTesto = (c, id) => `${numero(c.piani[id].settimana)} ${id === "gratis" ? "messaggi" : "crediti"} a settimana`;
-  function puntiDi(p, m, c) {
+  // Allegati: «video di 1 ora (2 GB) e file fino a 500 MB, 25 GB per i tuoi file».
+  const mbTesto = (mb) => (mb >= 1024 ? `${String(+(mb / 1024).toFixed(1)).replace(".", ",")} GB` : `${mb} MB`);
+  const minutiTesto = (n) => (n >= 60 ? (n === 60 ? "1 ora" : `${n / 60} ore`) : `${n} minuti`);
+  const allegatiTesto = (r, archivio) => `Allegati: video di ${minutiTesto(r.video_minuti)} (${mbTesto(r.video_mb)}), file fino a ${mbTesto(r.file_mb)}`
+    + (archivio ? `, ${r.spazio_gb} GB di spazio` : "");
+  function puntiDi(p, m, c, al) {
     return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id])
       : x === "video" ? m && m.video_attivi && videoTesto(m.video[p.id])
+      : x === "allegati" ? al && allegatiTesto(al.piani[p.id], al.archivio)
       : x === "crediti" ? c && creditiTesto(c, p.id) : x)).filter(Boolean);
   }
   // [voce, gratis, plus, pro, max, arriva coi piani a pagamento?]
-  function confronto(m, c) {
+  function confronto(m, c, al) {
     const per = (f) => PIANI.map((p) => f(p.id));
+    const allegati = al ? [
+      ["Video allegati", ...per((id) => `${minutiTesto(al.piani[id].video_minuti)}, ${mbTesto(al.piani[id].video_mb)}`)],
+      ["Documenti e audio", ...per((id) => `fino a ${mbTesto(al.piani[id].file_mb)}`)],
+      ["File in un messaggio", ...per((id) => String(al.piani[id].per_messaggio))],
+      ["File allegati al giorno", ...per((id) => numero(al.piani[id].al_giorno))],
+      al.archivio && ["Spazio per i tuoi file", ...per((id) => `${al.piani[id].spazio_gb} GB`)],
+    ].filter(Boolean) : [];
     const crediti = c ? [
       [`Crediti ogni ${c.ore_batteria} ore`, ...per((id) => numero(c.piani[id].batteria))],
       ["Crediti a settimana", ...per((id) => numero(c.piani[id].settimana))],
@@ -1842,6 +1855,7 @@
       ["Memoria e promemoria", 1, 1, 1, 1],
       ["Parla con Jack a voce", 1, 1, 1, 1],
       ...media,
+      ...allegati,
       ...crediti,
       ["Claude Opus 5.5", 0, 1, 1, 1],
       ["Jack Code", 0, 1, 1, 1],
@@ -1869,6 +1883,40 @@
       !m.video_attivi ? null : v.a_settimana ? voce("Video di questa settimana", m.video_usati, v.a_settimana, `Da ${v.secondi} secondi. Ripartono lunedì.`)
         : h("div", { class: "piani-uso-voce" }, h("div", { class: "piani-uso-riga" }, h("span", {}, "Video"), h("b", {}, "Dal piano Plus")),
           h("small", {}, `Con Plus ne crei ${m.video.plus.a_settimana} a settimana.`)));
+  }
+  // File allegati oggi e spazio occupato dai tuoi file. Lo spazio, se il server non l'ha ancora contato, arriva dopo.
+  function usoAllegati(al) {
+    if (!al || al.senza_limiti) return null;
+    const r = al.mio;
+    const barra = (usati, totale) => h("div", { class: "piani-avanzamento", style: `--p:${totale ? Math.min(1, usati / totale).toFixed(3) : 0}` }, h("i"));
+    const spazio = h("div", { class: "piani-uso-voce" });
+    const disegnaSpazio = (usato) => {
+      const totale = r.spazio_gb * 1073741824;
+      const testo = usato >= 1073741824 ? `${String(+(usato / 1073741824).toFixed(1)).replace(".", ",")} GB` : `${Math.round(usato / 1048576)} MB`;
+      spazio.replaceChildren(
+        h("div", { class: "piani-uso-riga" }, h("span", {}, "Spazio per i tuoi file"), h("b", {}, `${testo} di ${r.spazio_gb} GB`)),
+        barra(usato, totale),
+        h("small", {}, "Cancellando una chat se ne vanno anche i suoi file." + (r.video_un_giorno ? " I video allegati restano un giorno." : "")));
+    };
+    if (al.archivio) {
+      if (al.spazio_usato !== null && al.spazio_usato !== undefined) disegnaSpazio(al.spazio_usato);
+      else fetch("/api/allegati/limiti").then((x) => (x.ok ? x.json() : null)).then((d) => d && d.spazio_usato !== null && disegnaSpazio(d.spazio_usato)).catch(() => {});
+    }
+    return h("div", { class: "piani-uso" },
+      h("div", { class: "piani-uso-voce" },
+        h("div", { class: "piani-uso-riga" }, h("span", {}, "File allegati oggi"), h("b", {}, `${numero(Math.min(al.usati_oggi, r.al_giorno))} di ${numero(r.al_giorno)}`)),
+        barra(al.usati_oggi, r.al_giorno),
+        h("small", {}, `Ripartono a mezzanotte. Fino a ${r.per_messaggio} in un messaggio.`)),
+      al.archivio ? spazio : null);
+  }
+  function quantoAllegare(al) {
+    const r = al.mio;
+    return `Con il tuo piano: video fino a ${minutiTesto(r.video_minuti)} e ${mbTesto(r.video_mb)}, documenti e audio fino a ${mbTesto(r.file_mb)}, `
+      + `foto fino a ${mbTesto(r.foto_mb)}; ${r.per_messaggio} file in un messaggio e ${numero(r.al_giorno)} al giorno.`
+      + (al.archivio ? ` I tuoi file possono occupare ${r.spazio_gb} GB.` : "")
+      + " Dei file lunghi Jack legge subito l'inizio e il resto quando serve, anche nei messaggi dopo."
+      + (r.video_un_giorno ? " Con Gratis i video allegati restano un giorno, poi si cancellano da soli." : "")
+      + " Cancellando una chat se ne vanno anche i suoi file.";
   }
   // Le due barre dei crediti (batteria di poche ore e settimana) e gli extra.
   function usoCrediti(c, piano) {
@@ -2369,7 +2417,7 @@
         p.consigliato && h("span", { class: "piani-nastro" }, "Consigliato"),
         h("header", {}, h("strong", {}, p.nome), h("span", { class: "piani-per" }, p.per)),
         h("div", { class: "piani-prezzo" }, h("b", {}, p.prezzo), p.id !== "gratis" && h("span", {}, "/mese")),
-        h("ul", {}, puntiDi(p, a.media, a.crediti).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
+        h("ul", {}, puntiDi(p, a.media, a.crediti, a.allegati).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
         h("footer", {}, bottonePer(p)))));
 
       const cella = (v) => (v === 1 ? h("span", { class: "piani-si", html: IC.spunta, "aria-label": "Sì" })
@@ -2378,11 +2426,11 @@
         h("summary", {}, "Confronta i piani", h("span", { html: IC.freccia })),
         h("div", { class: "piani-tabella-scorri" }, h("table", { class: "piani-tabella" },
           h("thead", {}, h("tr", {}, h("th", {}, ""), PIANI.map((p) => h("th", { class: p.id === piano ? "attuale" : "" }, p.nome)))),
-          h("tbody", {}, confronto(a.media, a.crediti).map(([voce, ...resto]) => h("tr", {},
+          h("tbody", {}, confronto(a.media, a.crediti, a.allegati).map(([voce, ...resto]) => h("tr", {},
             h("th", { scope: "row" }, voce, resto[4] && h("small", {}, "coi piani a pagamento")),
             resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v)))))))));
 
-      const uso = [usoCrediti(a.crediti, piano), usoMedia(a.media, piano)].filter(Boolean);
+      const uso = [usoCrediti(a.crediti, piano), usoMedia(a.media, piano), usoAllegati(a.allegati)].filter(Boolean);
       // Nei 14 giorni dopo un acquisto: il recesso, ben visibile e sempre nello stesso posto.
       const recessi = pag.recesso || [];
       const recesso = recessi.length && ui.gruppo("Diritto di recesso", [ui.riga(
@@ -2403,7 +2451,7 @@
         extra ? ui.gruppo("Crediti extra", [extra, ricarica]) : "",
         h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, (pag.attivi ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
-            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
+            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
@@ -2411,6 +2459,7 @@
           ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: i crediti di queste ore tornano da soli in 6 ore, quelli della settimana lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
           ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],
+          ...(a.allegati ? [["Quanto posso allegare?", quantoAllegare(a.allegati)]] : []),
           ...(pag.attivi ? [
             ["Posso abbonarmi durante la prova?", "Sì. Se scegli Plus non perdi i giorni di prova che restano: paghi solo quando la prova finisce (negli ultimi 2 giorni si paga da subito). Pro e Max partono da subito."],
             ["Come disdico?", "In alto in questa pagina, «Disdici». Resti sul tuo piano fino alla fine del mese già pagato, poi torni a Gratis. Niente penali, e lo riattivi quando vuoi."],
@@ -2515,6 +2564,9 @@
       { id: "crediti", domanda: "Ho finito i crediti", parole: ["credit", "limite", "finit", "esaurit", "messaggi rimasti", "ricarica", "non posso scrivere"],
         risposta: `Ogni messaggio usa 1 credito. Quelli di queste ore tornano da soli in ${a.crediti?.ore_batteria || 6} ore, quelli della settimana lunedì. Da Plus in su puoi prendere dei crediti extra, che non scadono, o accendere la ricarica automatica.`,
         azioni: [["Vedi i miei crediti", apri("abbonamento"), "primario"]], poi: ["piano"] },
+      { id: "allegati", domanda: "Quanto posso allegare?", parole: ["allega", "file grand", "video lung", "troppo grand", "troppo pesant", "pesa troppo", "caricare un file", "caricare un video", "pdf lung", "spazio", "dimensione", "megabyte", "giga"],
+        risposta: a.allegati ? quantoAllegare(a.allegati) : "Quanto puoi allegare col tuo piano (peso dei file, durata dei video, file al giorno) lo vedi in Impostazioni › Piano.",
+        azioni: [["Vedi il mio piano", apri("abbonamento"), "primario"]], poi: ["piano"] },
       { id: "prova", domanda: "La prova gratuita", parole: ["prova", "gratis", "gratuit", "trial"],
         risposta: `Ogni account ha ${giorni} giorni di Plus gratis, senza carta. Alla fine torni a Gratis da solo: non paghi niente se non ti abboni. Se ti abboni a Plus durante la prova, non perdi i giorni che restano.`,
         azioni: [["Vedi il mio piano", apri("abbonamento")]] },

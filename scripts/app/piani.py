@@ -297,9 +297,10 @@ def _settimana() -> str:
 def _uso(dati: dict) -> dict:
     uso = dict(dati.get("_uso_media") or {})
     if uso.get("giorno") != _oggi():
-        uso.update(giorno=_oggi(), foto=0, foto_qualita=0)
+        uso.update(giorno=_oggi(), foto=0, foto_qualita=0, allegati=0)
     if uso.get("settimana") != _settimana():
         uso.update(settimana=_settimana(), video=0)
+    uso.setdefault("allegati", 0)
     return uso
 
 
@@ -441,3 +442,163 @@ def uso_media(username: str) -> dict:
     return {"senza_limiti": _senza_limiti(username) if username else False, "video_attivi": video_attivi(),
             "foto_usate": uso["foto"], "foto_qualita_usate": uso["foto_qualita"], "video_usati": uso["video"],
             "foto": FOTO, "video": VIDEO}
+
+
+# ---------------------------------------------------------------- Allegati per piano
+# Quanto si puo' allegare in chat. Numeri scelti guardando Claude (500 MB a file, 20 per chat), ChatGPT
+# (512 MB, 80 file ogni 3 ore, 25 GB di spazio) e Gemini (video da 2 GB, 5 minuti gratis e 1 ora coi piani
+# a pagamento): MOTORI_AI.md, «Allegati per piano». I file grandi stanno nell'archivio R2 (archivio.py): senza,
+# passano dal server e restano al massimo SENZA_ARCHIVIO_MB (e la pagina Piano dice quello, non di piu').
+# video_un_giorno: i video del piano Gratis si cancellano da soli il giorno dopo (lo spazio costa).
+# leggi_subito: quanti caratteri degli allegati Jack legge subito in un messaggio; il resto lo legge quando
+# serve con lo strumento leggi_allegato (anche nei messaggi dopo).
+MB = 1024 * 1024
+GB = 1024 * MB
+ALLEGATI = {
+    "gratis": {"video_mb": 500, "video_minuti": 5, "file_mb": 100, "audio_minuti": 10, "foto_mb": 20,
+               "per_messaggio": 10, "al_giorno": 20, "spazio_gb": 1, "leggi_subito": 30_000, "video_un_giorno": True},
+    "plus": {"video_mb": 2048, "video_minuti": 60, "file_mb": 500, "audio_minuti": 60, "foto_mb": 20,
+             "per_messaggio": 20, "al_giorno": 200, "spazio_gb": 25, "leggi_subito": 100_000, "video_un_giorno": False},
+    "pro": {"video_mb": 2048, "video_minuti": 60, "file_mb": 500, "audio_minuti": 60, "foto_mb": 20,
+            "per_messaggio": 20, "al_giorno": 500, "spazio_gb": 50, "leggi_subito": 150_000, "video_un_giorno": False},
+    "max": {"video_mb": 2048, "video_minuti": 60, "file_mb": 500, "audio_minuti": 60, "foto_mb": 20,
+            "per_messaggio": 20, "al_giorno": 1000, "spazio_gb": 100, "leggi_subito": 200_000, "video_un_giorno": False},
+}
+SENZA_ARCHIVIO_MB = 20
+_ESTENSIONI_GENERE = {
+    "foto": ("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "avif"),
+    "video": ("mp4", "mov", "webm", "mkv", "m4v", "avi", "3gp"),
+    "audio": ("mp3", "wav", "m4a", "ogg", "oga", "opus", "aac", "flac", "weba", "amr"),
+}
+_NOME_GENERE = {"foto": "le foto", "video": "i video", "audio": "gli audio", "file": "i file"}
+
+
+def genere_allegato(tipo: str, nome: str = "") -> str:
+    """foto, video, audio o file (documenti e tutto il resto)."""
+    tipo = (tipo or "").split(";")[0].strip().lower()
+    for genere, prefisso in (("foto", "image/"), ("video", "video/"), ("audio", "audio/")):
+        if tipo.startswith(prefisso):
+            return genere
+    est = nome.rsplit(".", 1)[-1].lower() if "." in (nome or "") else ""
+    for genere, estensioni in _ESTENSIONI_GENERE.items():
+        if est in estensioni:
+            return genere
+    return "file"
+
+
+def _limiti_veri(regola: dict, archivio: bool) -> dict:
+    regola = dict(regola)
+    if not archivio:
+        for campo in ("video_mb", "file_mb", "foto_mb"):
+            regola[campo] = min(regola[campo], SENZA_ARCHIVIO_MB)
+    return regola
+
+
+def regole_allegati(username: str, archivio: bool) -> tuple[str, dict]:
+    """(piano, limiti) di chi allega. Chi gestisce Jack ha quelli di Max, senza tetto al giorno."""
+    piano = "max" if username and _senza_limiti(username) else piano_di(username)
+    return piano, _limiti_veri(ALLEGATI[piano], archivio)
+
+
+def peso_massimo(regola: dict, genere: str) -> int:
+    return regola["video_mb" if genere == "video" else "foto_mb" if genere == "foto" else "file_mb"] * MB
+
+
+def peso_leggibile(byte: float) -> str:
+    if byte >= GB:
+        return f"{byte / GB:.1f} GB".replace(".0 ", " ").replace(".", ",")
+    if byte >= MB:
+        return f"{max(1, round(byte / MB))} MB"
+    return f"{max(1, round(byte / 1024))} KB"
+
+
+def _invece(piano: str, campo: str, archivio: bool) -> str:
+    """«Con Plus arrivano a 2 GB.» se un piano piu' alto ha di piu'."""
+    dopo = _successivo(piano)
+    if not dopo or not archivio or ALLEGATI[dopo][campo] <= ALLEGATI[piano][campo]:
+        return ""
+    valore = ALLEGATI[dopo][campo]
+    if campo.endswith("_mb"):
+        return f" Con {NOMI[dopo]} arrivano a {peso_leggibile(valore * MB)}."
+    if campo == "video_minuti":
+        return f" Con {NOMI[dopo]} arrivano a {'1 ora' if valore == 60 else f'{valore} minuti'}."
+    if campo == "spazio_gb":
+        return f" Con {NOMI[dopo]} hai {valore} GB."
+    return f" Con {NOMI[dopo]} ne hai {valore}."
+
+
+def controlla_allegati(username: str, elenco: list[dict], archivio: bool, spazio_usato: int | None = None) -> None:
+    """Limite (messaggio per l'utente) se questi file non si possono allegare. elenco: [{nome, tipo, peso, durata}]."""
+    piano, r = regole_allegati(username, archivio)
+    nome_piano = NOMI[piano]
+    if len(elenco) > r["per_messaggio"]:
+        raise Limite(f"In un messaggio puoi allegare fino a {r['per_messaggio']} file con il piano {nome_piano}."
+                     + _invece(piano, "per_messaggio", archivio))
+    for f in elenco:
+        genere = genere_allegato(f.get("tipo", ""), f.get("nome", ""))
+        massimo = peso_massimo(r, genere)
+        campo = "video_mb" if genere == "video" else "foto_mb" if genere == "foto" else "file_mb"
+        if int(f.get("peso") or 0) > massimo:
+            msg = (f"«{f.get('nome') or 'Il file'}» pesa {peso_leggibile(int(f['peso']))}: con il piano {nome_piano} "
+                   f"{_NOME_GENERE[genere]} possono arrivare a {peso_leggibile(massimo)}.")
+            if not archivio and ALLEGATI[piano][campo] > SENZA_ARCHIVIO_MB:
+                msg = (f"«{f.get('nome') or 'Il file'}» pesa {peso_leggibile(int(f['peso']))}: per ora i file "
+                       f"possono arrivare a {SENZA_ARCHIVIO_MB} MB.")
+            raise Limite(msg + ("" if not archivio else _invece(piano, campo, archivio)))
+        durata = float(f.get("durata") or 0)
+        if genere == "video" and durata > r["video_minuti"] * 60 + 2:
+            raise Limite(f"«{f.get('nome') or 'Il video'}» dura {round(durata / 60)} minuti: con il piano {nome_piano} "
+                         f"i video possono durare fino a {'1 ora' if r['video_minuti'] == 60 else str(r['video_minuti']) + ' minuti'}."
+                         + _invece(piano, "video_minuti", archivio))
+    if spazio_usato is not None:
+        nuovi = sum(int(f.get("peso") or 0) for f in elenco)
+        if spazio_usato + nuovi > r["spazio_gb"] * GB:
+            raise Limite(f"Lo spazio per i tuoi file è pieno ({peso_leggibile(spazio_usato)} di {r['spazio_gb']} GB): "
+                         "cancella qualche chat con allegati grandi e i loro file se ne vanno."
+                         + _invece(piano, "spazio_gb", archivio))
+
+
+def prenota_allegati(username: str, elenco: list[dict], archivio: bool, spazio_usato: int | None = None) -> None:
+    """Controlla e conta i file allegati oggi (ripartono a mezzanotte). Limite se non si puo'."""
+    controlla_allegati(username, elenco, archivio, spazio_usato)
+    if not username or _senza_limiti(username) or not elenco:
+        return
+    piano, r = regole_allegati(username, archivio)
+    contati: list[bool] = []
+
+    def conta(dati: dict) -> None:
+        uso = _uso(dati)
+        if uso["allegati"] + len(elenco) <= r["al_giorno"]:
+            uso["allegati"] += len(elenco)
+            dati["_uso_media"] = uso
+            contati.append(True)
+
+    preferenze.aggiorna_interni(username, conta)
+    if not contati:
+        raise Limite(f"Hai allegato i {r['al_giorno']} file di oggi del piano {NOMI[piano]}: ripartono a mezzanotte."
+                     + _invece(piano, "al_giorno", archivio))
+
+
+def restituisci_allegati(username: str, quanti: int) -> None:
+    """File contati ma mai arrivati (caricamento annullato o non riuscito)."""
+    if not username or quanti <= 0 or _senza_limiti(username):
+        return
+
+    def togli(dati: dict) -> None:
+        uso = _uso(dati)
+        uso["allegati"] = max(0, uso["allegati"] - quanti)
+        dati["_uso_media"] = uso
+
+    preferenze.aggiorna_interni(username, togli)
+
+
+def uso_allegati(username: str, archivio: bool, spazio_usato: int | None = None) -> dict:
+    """Per la chat (controlli prima di caricare) e la pagina Piano: limiti di ognuno e quanto si e' usato."""
+    piano, mio = regole_allegati(username, archivio)
+    try:
+        uso = _uso(preferenze.interni(username)) if username else _uso({})
+    except Exception:  # noqa: BLE001
+        uso = _uso({})
+    return {"piano": piano, "mio": mio, "usati_oggi": uso["allegati"], "spazio_usato": spazio_usato,
+            "archivio": archivio, "senza_limiti": bool(username) and _senza_limiti(username),
+            "piani": {p: _limiti_veri(r, archivio) for p, r in ALLEGATI.items()}}

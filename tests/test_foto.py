@@ -1,4 +1,4 @@
-# Tante foto insieme: si rimpiccioliscono, al modello ne arrivano al massimo 5, il messaggio
+# Tante foto insieme (fino a 20 in un messaggio, il limite di Plus): si rimpiccioliscono, al modello ne arrivano al massimo 5, il messaggio
 # resta salvato anche se la risposta si rompe e la chat non viene scartata come vuota.
 import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="")  # Niente servizi veri nelle prove
 import base64, io, pathlib, sys, tempfile, time
@@ -25,18 +25,22 @@ foto = [("file", (f"foto{i}.jpg", grande, "image/jpeg")) for i in range(30)]
 c = TestClient(main.app); c.__enter__()
 c.post("/login", data={"username": "prova", "password": "prova-12345"})
 
+r = c.post("/api/chat", data={"message": "guarda queste"}, files=foto)
+ok(r.status_code == 400 and "fino a 20 file" in r.json().get("error", "") and not c.get("/api/conversations").json()["conversations"],
+   "30 foto in un messaggio: troppe per Plus, lo dice e non apre chat")
+foto = foto[:20]
 t = time.time()
 r = c.post("/api/chat", data={"message": "guarda queste"}, files=foto)
-ok(r.status_code == 200 and r.json()["reply"] == "Le ho viste.", f"30 foto da {len(grande) // 1024} KB: risponde in {time.time() - t:.1f}s")
+ok(r.status_code == 200 and r.json()["reply"] == "Le ho viste.", f"20 foto da {len(grande) // 1024} KB: risponde in {time.time() - t:.1f}s")
 urls = visto["immagini"]
 peso = sum(len(u) for u in urls)
 ok(len(urls) == 5 and peso < 4_000_000, f"al modello 5 fogli, {peso // 1024} KB in tutto")
-ok("30" in visto["testo"] and "numero" in visto["testo"], "sa che sono 30 e numerate")
+ok("20" in visto["testo"] and "numero" in visto["testo"], "sa che sono 20 e numerate")
 lato = Image.open(io.BytesIO(base64.b64decode(urls[0].split(",", 1)[1]))).size
 ok(max(lato) <= immagini.LATO_MASSIMO, f"foglio {lato[0]}x{lato[1]}")
 conv = r.json()["conversation_id"]
 m = c.get(f"/api/conversations/{conv}/messages").json()["messages"]
-ok(len(m) == 2 and m[0]["content"].count("/media/") == 30, "chat con le 30 foto, senza doppioni")
+ok(len(m) == 2 and m[0]["content"].count("/media/") == 20, "chat con le 20 foto, senza doppioni")
 salvata = c.get(m[0]["content"].split("](")[1].split(")")[0]).content
 ok(len(salvata) < len(grande) / 3, f"salvata alleggerita: {len(salvata) // 1024} KB")
 

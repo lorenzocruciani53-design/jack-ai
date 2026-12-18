@@ -1452,6 +1452,15 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       v.src = url;
       v.controls = true;
       v.className = "media-generato";
+      v.addEventListener("error", () => {
+        if (!url.startsWith("/media/")) return;
+        const nota = document.createElement("div");
+        nota.className = "media-sparito";
+        nota.textContent = url.startsWith("/media/rb")
+          ? "Questo video non c'è più: con il piano Gratis i video allegati restano un giorno."
+          : "Questo video non si riesce a caricare.";
+        contenitore.replaceWith(nota);
+      }, { once: true });
       contenitore.appendChild(v);
       contenitore.appendChild(
         creaPulsanteEspandi(() => apriOverlayMedia(nome, url, "video"))
@@ -1854,6 +1863,8 @@ async function rigeneraRisposta(rigaUtente) {
 async function fileDegliAllegati(allegati) {
   return Promise.all(allegati.map(async (a) => {
     if (a.file) return a.file;
+    // Gia' sul server: si rimanda il suo indirizzo, senza riscaricarlo e ricaricarlo (anche un video da 2 GB).
+    if (/^\/media\/[A-Za-z0-9]+\.\w+$/.test(a.url || "")) return { nome: a.nome, url: a.url };
     const r = await fetch(a.url);
     if (!r.ok) throw new Error(`non riesco a riprendere ${a.nome}`);
     const blob = await r.blob();
@@ -2212,6 +2223,69 @@ function alleggerisci(file) {
   return fotoRidotte.get(file);
 }
 
+// Quanto si puo' allegare col proprio piano (Impostazioni › Piano): si chiede al server una volta e si
+// richiede dopo gli invii con allegati. Finche' non c'e', i controlli li fa solo il server.
+let limitiAllegati = null;
+let limitiInArrivo = null;
+function caricaLimitiAllegati(forza = false) {
+  if (limitiInArrivo && !forza) return limitiInArrivo;
+  limitiInArrivo = fetch("/api/allegati/limiti")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d) limitiAllegati = d; return limitiAllegati; })
+    .catch(() => limitiAllegati);
+  return limitiInArrivo;
+}
+window.limitiAllegatiJack = () => limitiAllegati;
+(window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(() => caricaLimitiAllegati());
+const NOMI_PIANI = { gratis: "Gratis", plus: "Plus", pro: "Pro", max: "Max" };
+const DURATE_VIDEO = new WeakMap(); // secondi di ogni video scelto: il server li controlla prima di caricarli
+function genereFile(f) {
+  const t = (f.type || "").toLowerCase();
+  if (t.startsWith("image/")) return "foto";
+  if (t.startsWith("video/")) return "video";
+  if (t.startsWith("audio/")) return "audio";
+  return "file";
+}
+function pesoLeggibile(b) {
+  if (b >= 1073741824) return `${(b / 1073741824).toFixed(1).replace(".0", "").replace(".", ",")} GB`;
+  return b >= 1048576 ? `${Math.max(1, Math.round(b / 1048576))} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+}
+// Il motivo per cui un file non si puo' allegare col proprio piano, o null.
+function problemaAllegato(file) {
+  const l = limitiAllegati?.mio;
+  if (!l) return null;
+  const genere = genereFile(file);
+  // Le foto si rimpiccioliscono prima di partire: conta il peso solo di quelle che non si possono ridurre.
+  if (genere === "foto" && /^image\/(jpe?g|png|webp|bmp)$/i.test(file.type)) return null;
+  const massimo = (genere === "video" ? l.video_mb : genere === "foto" ? l.foto_mb : l.file_mb) * 1048576;
+  const piano = NOMI_PIANI[limitiAllegati.piano] || limitiAllegati.piano;
+  const cosa = { foto: "le foto", video: "i video", audio: "gli audio", file: "i file" }[genere];
+  if (file.size > massimo) return `«${file.name}» pesa ${pesoLeggibile(file.size)}: con il piano ${piano} ${cosa} arrivano a ${pesoLeggibile(massimo)}.`;
+  const durata = DURATE_VIDEO.get(file);
+  if (genere === "video" && durata > l.video_minuti * 60 + 2) {
+    return `«${file.name}» dura ${Math.round(durata / 60)} minuti: con il piano ${piano} i video arrivano a ${l.video_minuti === 60 ? "1 ora" : l.video_minuti + " minuti"}.`;
+  }
+  return null;
+}
+// Toglie dalla casella i file che il piano non permette, e lo dice.
+function scartaNonPermessi() {
+  const problemi = [];
+  fileInAttesa = fileInAttesa.filter((v) => {
+    const p = problemaAllegato(v.file);
+    if (p) { problemi.push(p); if (v.anteprimaUrl) URL.revokeObjectURL(v.anteprimaUrl); }
+    return !p;
+  });
+  const quanti = limitiAllegati?.mio?.per_messaggio;
+  if (quanti && fileInAttesa.length > quanti) {
+    fileInAttesa.splice(quanti).forEach((v) => v.anteprimaUrl && URL.revokeObjectURL(v.anteprimaUrl));
+    problemi.push(`In un messaggio puoi allegare fino a ${quanti} file con il piano ${NOMI_PIANI[limitiAllegati.piano] || ""}: gli altri mandali nel prossimo.`);
+  }
+  if (problemi.length) {
+    avviso(problemi.join(" "), 7000);
+    disegnaAllegati();
+  }
+}
+
 function aggiungiFiles(elenco) {
   for (const file of elenco) {
     let tipo = "documento";
@@ -2221,6 +2295,15 @@ function aggiungiFiles(elenco) {
     } else if (file.type.startsWith("video/")) {
       tipo = "video";
       anteprimaUrl = URL.createObjectURL(file);
+      // La durata si legge dall'inizio del file (subito, anche per un video da 2 GB).
+      const sonda = document.createElement("video");
+      sonda.preload = "metadata";
+      sonda.onloadedmetadata = () => {
+        if (Number.isFinite(sonda.duration)) DURATE_VIDEO.set(file, sonda.duration);
+        sonda.removeAttribute("src");
+        scartaNonPermessi();
+      };
+      sonda.src = anteprimaUrl;
     }
     const voce = { file, tipo, anteprimaUrl };
     fileInAttesa.push(voce);
@@ -2234,6 +2317,80 @@ function aggiungiFiles(elenco) {
     }
   }
   disegnaAllegati();
+  if (limitiAllegati) scartaNonPermessi();
+  else caricaLimitiAllegati().then(scartaNonPermessi);
+}
+
+// --- Caricamento diretto nell'archivio (con l'archivio acceso): il file va da qui all'archivio, non
+// passa dal server. Si vede l'avanzamento sotto il messaggio; «Stop» lo ferma.
+function caricaUno(file, indirizzo, suAvanzamento, segnale) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", indirizzo);
+    if (file.type) x.setRequestHeader("Content-Type", file.type);
+    x.upload.onprogress = (ev) => { if (ev.lengthComputable) suAvanzamento(ev.loaded); };
+    x.onload = () => (x.status >= 200 && x.status < 300 ? ok() : no(new Error(`l'archivio ha risposto ${x.status}`)));
+    x.onerror = () => no(new Error("connessione interrotta"));
+    x.onabort = () => no(new DOMException("Annullato", "AbortError"));
+    if (segnale?.aborted) return x.onabort();
+    segnale?.addEventListener("abort", () => x.abort(), { once: true });
+    x.send(file);
+  });
+}
+function barraCaricamento(riga, totale) {
+  if (!riga || totale < 1500000) return () => {};
+  const box = document.createElement("div");
+  box.className = "carica-avanzamento";
+  box.innerHTML = '<div class="carica-barra"><span></span></div><small></small>';
+  riga.appendChild(box);
+  const barra = box.querySelector("span");
+  const scritta = box.querySelector("small");
+  let ultimo = -1;
+  return (quota) => {
+    if (quota === null) return box.remove();
+    const p = Math.min(100, Math.floor(quota * 100));
+    if (p === ultimo) return;
+    ultimo = p;
+    barra.style.width = p + "%";
+    scritta.textContent = p < 100 ? `Carico ${pesoLeggibile(totale)}: ${p}%` : "Caricato";
+  };
+}
+async function caricaNellArchivio(files, riga, segnale) {
+  const r = await fetch("/api/allegati/prepara", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file: files.map((f) => ({ nome: f.name, tipo: f.type, peso: f.size, durata: DURATE_VIDEO.get(f) || 0 })) }),
+    signal: segnale,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const errore = new Error(d.error || "Non riesco a caricare gli allegati: riprova.");
+    errore.limiteAllegati = true;
+    throw errore;
+  }
+  const totale = files.reduce((s, f) => s + f.size, 0);
+  const fatti = files.map(() => 0);
+  const avanza = barraCaricamento(riga, totale);
+  let prossimo = 0;
+  const lavoratore = async () => {
+    while (prossimo < files.length) {
+      const i = prossimo++;
+      await caricaUno(files[i], d.file[i].carica, (n) => { fatti[i] = n; avanza(fatti.reduce((a, b) => a + b, 0) / (totale || 1)); }, segnale);
+      fatti[i] = files[i].size;
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, files.length) }, lavoratore)); // 3 alla volta
+  } catch (e) {
+    fetch("/api/allegati/annulla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: d.file.map((x) => x.url) }) }).catch(() => {});
+    if (e.name === "AbortError") throw e;
+    const errore = new Error(`Caricamento non riuscito (${e.message}): riprova.`);
+    errore.limiteAllegati = true;
+    throw errore;
+  } finally {
+    avanza(null);
+  }
+  return d.file.map((x) => ({ url: x.url, nome: x.nome }));
 }
 
 // "Sto pensando": una riga sola, allineata, con il testo che luccica; sotto compaiono
@@ -2483,8 +2640,11 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   // Gli indirizzi delle foto di messaggi non piu' a schermo si liberano adesso; quelli visibili
   // restano validi (altrimenti la foto appena inviata si rompeva e non si ingrandiva).
   urlTemporanei = urlTemporanei.filter((u) => messaggiEl.querySelector(`[src="${u}"]`) || (URL.revokeObjectURL(u), false));
-  const blobTemporanei = lista.map((f) => URL.createObjectURL(f));
-  const marker = lista.map((f, i) => `![${f.name}](${blobTemporanei[i]})`).join(" ");
+  // Nella lista ci sono File scelti adesso e allegati gia' sul server ({nome, url}, rimandando un messaggio).
+  const blobTemporanei = lista.map((f) => (f instanceof Blob ? URL.createObjectURL(f) : null));
+  // Nel nome niente parentesi quadre ne' a capo: romperebbero ![nome](indirizzo) e si vedrebbe il codice.
+  const nomeMarcatore = (x) => String(x || "file").replace(/\[/g, "(").replace(/\]/g, ")").replace(/\s+/g, " ").trim() || "file";
+  const marker = lista.map((f, i) => `![${nomeMarcatore(f.name || f.nome)}](${blobTemporanei[i] || f.url})`).join(" ");
   const bollaUtente = aggiungiMessaggio(
     "user",
     lista.length ? `${marker}${testo ? " " + testo : ""}` : testo,
@@ -2495,7 +2655,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   rigaUtente?.classList.add("appena-inviata");
   if (lista.length) rigaUtente?.classList.add("in-invio");
   if (lista.length && rigaUtente) {
-    rigaUtente._allegati = lista.map((f, i) => ({ nome: f.name, file: f, url: blobTemporanei[i] }));
+    rigaUtente._allegati = lista.map((f, i) => (f instanceof Blob ? { nome: f.name, file: f, url: blobTemporanei[i] } : { nome: f.nome, url: f.url }));
   }
   aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
@@ -2522,7 +2682,13 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   const idInvio = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   corpo.append("id_invio", idInvio);
   let riaggancia = false;
-  for (const f of lista) corpo.append("file", f);
+  const riferimenti = lista.filter((f) => !(f instanceof Blob)).map((f) => ({ url: f.url, nome: f.nome }));
+  const daCaricare = lista.filter((f) => f instanceof Blob);
+  const usaArchivio = daCaricare.length > 0 && !!(await caricaLimitiAllegati())?.archivio;
+  if (!usaArchivio) {
+    for (const f of daCaricare) corpo.append("file", f);
+    if (riferimenti.length) corpo.append("allegati", JSON.stringify(riferimenti));
+  }
   const controllo = new AbortController();
   fermaRisposta = () => {
     // Stop vero: lo si dice al server (chiudere l'app invece lascia che Jack finisca)
@@ -2614,6 +2780,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     }
   };
   try {
+    if (usaArchivio) {
+      const caricati = await caricaNellArchivio(daCaricare, rigaUtente, controllo.signal);
+      corpo.append("allegati", JSON.stringify([...riferimenti, ...caricati]));
+    }
     const r = await fetch("/api/chat", { method: "POST", body: corpo, signal: controllo.signal });
     rigaUtente?.classList.remove("in-invio"); // il server ha ricevuto tutto
     let dati, esito = r.status;
@@ -2642,6 +2812,9 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
           if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
         }
         mostraAvvisoCrediti({ tipo: "crediti", testo: dati.error });
+      } else if (dati.limite_allegati) {
+        rimettiNellaCasella(riscrittura, testo, lista);
+        avviso(dati.error, 8000);
       } else {
         aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
       }
@@ -2668,7 +2841,12 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     const scritto = vista.testo;
     if (vista.riga) vista.riga.remove();
     rigaCaricamento.remove();
-    if (e.name === "AbortError") {
+    if (e.limiteAllegati) {
+      // Gli allegati non sono partiti (limite del piano, archivio non raggiungibile): tutto torna nella casella.
+      if (riscrittura) await apriConversazione(conversazioneAttivaId);
+      else rimettiNellaCasella(false, testo, lista);
+      avviso(e.message, 8000);
+    } else if (e.name === "AbortError") {
       // Stop: il server salva la parte di risposta gia' scritta.
       if (scritto.trim()) {
         await new Promise((ok) => setTimeout(ok, 900));
@@ -2707,7 +2885,18 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
     if (riaggancia) seguiRispostaInCorso(conversazioneAttivaId, testo);
     else svuotaCodaMessaggi();
+    if (lista.length) caricaLimitiAllegati(true); // i file di oggi e lo spazio sono cambiati
   }
+}
+
+// Il messaggio non e' partito: testo e allegati tornano nella casella, da correggere e rimandare.
+function rimettiNellaCasella(riscrittura, testo, lista) {
+  if (riscrittura) return;
+  const righe = messaggiEl.querySelectorAll(".riga.utente");
+  if (righe.length) righe[righe.length - 1].remove();
+  if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
+  const files = lista.filter((f) => f instanceof Blob);
+  if (files.length && !fileInAttesa.length) aggiungiFiles(files);
 }
 
 // Jack sta rispondendo senza che questa pagina riceva il testo (app chiusa e riaperta, rete

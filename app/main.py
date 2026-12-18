@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, alexa, attachments, auth, codice, collegamento_pc, condivisioni, config, conferme,
+    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, attachments, auth, codice, collegamento_pc, condivisioni, config, conferme,
     crediti, connettori,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
@@ -375,7 +375,7 @@ def _segna_da_configurare(username: str) -> None:
 # --- Informativa privacy e termini di servizio --------------------------------------
 
 VERSIONE_LEGALE = "2026-12-17"
-_DATA_LEGALE = "17 dicembre 2026"  # condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email
+_DATA_LEGALE = "17 dicembre 2026"  # condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita"}
 
 
@@ -1719,13 +1719,132 @@ async def api_reset_password(request: Request):
 def serve_media(request: Request, nome: str):
     # I media generati (immagini/video creati da Jack) sono accessibili solo da
     # chi è loggato: non sono URL pubblici.
-    if not _require_user(request):
+    user = _require_user(request)
+    if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    risultato = media.ottieni_media(nome)
+    # Solo i file del proprio account: un indirizzo /media/ passato a qualcun altro non apre niente.
+    # (Le chat condivise mostrano i loro file da una strada a parte.)
+    if media.e_archivio(nome):
+        # Nell'archivio R2: si manda li', con un indirizzo firmato che vale un'ora (anche per scorrere un video).
+        mio = media.proprietario_ok(nome, user)
+        indirizzo = media.indirizzo_lettura(nome) if mio and media.archivio_attivo() else None
+        if not indirizzo:
+            return JSONResponse({"error": "media non trovato"}, status_code=404)
+        return RedirectResponse(indirizzo, status_code=302, headers={"Cache-Control": "private, max-age=600"})
+    risultato = media.ottieni_media(nome, user)
     if not risultato:
         return JSONResponse({"error": "media non trovato"}, status_code=404)
-    content_type, dati = risultato
-    return Response(content=dati, media_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+    return risposta_media(request, *risultato)
+
+
+def risposta_media(request: Request, content_type: str, dati: bytes, cache: str = "private, max-age=86400") -> Response:
+    """Un file salvato nel database. HTML, SVG e gli altri tipi che il browser eseguirebbe si scaricano
+    soltanto; video e audio si danno a pezzi (Range), se no su iPhone e iPad non partono."""
+    tipo, in_linea = media.tipo_sicuro(content_type)
+    intestazioni = {"Cache-Control": cache, "X-Content-Type-Options": "nosniff", "Accept-Ranges": "bytes"}
+    if not in_linea:
+        intestazioni["Content-Disposition"] = "attachment"
+    pezzo = re.fullmatch(r"bytes=(\d*)-(\d*)", (request.headers.get("range") or "").strip())
+    totale = len(dati)
+    if pezzo and (pezzo[1] or pezzo[2]):
+        if pezzo[1]:
+            inizio, fine = int(pezzo[1]), min(int(pezzo[2]) if pezzo[2] else totale - 1, totale - 1)
+        else:
+            inizio, fine = max(0, totale - int(pezzo[2])), totale - 1
+        if inizio >= totale or inizio > fine:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{totale}"})
+        intestazioni["Content-Range"] = f"bytes {inizio}-{fine}/{totale}"
+        return Response(content=dati[inizio:fine + 1], status_code=206, media_type=tipo, headers=intestazioni)
+    return Response(content=dati, media_type=tipo, headers=intestazioni)
+
+
+# --- Allegati: limiti del piano e caricamento diretto nell'archivio ---------------------------------
+
+@app.get("/api/allegati/limiti")
+def api_allegati_limiti(request: Request):
+    """Per la chat (controlli prima di caricare) e per la pagina Piano."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        spazio = media.spazio_usato(user)
+    except archivio.ErroreArchivio:
+        spazio = None
+    return piani.uso_allegati(user, media.archivio_attivo(), spazio)
+
+
+@app.post("/api/allegati/prepara")
+async def api_allegati_prepara(request: Request):
+    """Il browser sta per allegare dei file: si controllano i limiti del piano e per ognuno si da' un indirizzo
+    firmato a cui mandarlo direttamente (archivio R2), senza passare dal server. Contano come allegati di oggi."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not media.archivio_attivo():
+        return JSONResponse({"error": "archivio spento", "diretto": True}, status_code=409)
+    body = await _corpo_json(request)
+    elenco = []
+    for f in (body.get("file") or [])[:50]:
+        if not isinstance(f, dict):
+            continue
+        nome = str(f.get("nome") or "file")[:200]
+        try:
+            peso, durata = max(0, int(f.get("peso") or 0)), max(0.0, float(f.get("durata") or 0))
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "dati del file non validi"}, status_code=400)
+        elenco.append({"nome": nome, "tipo": allegati.tipo_da(nome, str(f.get("tipo") or "")), "peso": peso, "durata": durata})
+    if not elenco:
+        return JSONResponse({"error": "nessun file"}, status_code=400)
+    try:
+        await asyncio.to_thread(archivio.prepara)  # la prima volta: bucket, CORS e pulizia automatica
+        spazio = await asyncio.to_thread(media.spazio_usato, user)
+        await asyncio.to_thread(piani.prenota_allegati, user, elenco, True, spazio)
+    except piani.Limite as exc:
+        return JSONResponse({"error": str(exc), "limite_allegati": True}, status_code=400)
+    except archivio.ErroreArchivio:
+        return JSONResponse({"error": "L'archivio dei file non risponde: riprova tra poco."}, status_code=503)
+    breve = piani.regole_allegati(user, True)[1]["video_un_giorno"]
+    pronti = []
+    for f in elenco:
+        url, chiave = media.nuovo_nel_archivio(user, f["tipo"], breve=breve and piani.genere_allegato(f["tipo"], f["nome"]) == "video")
+        pronti.append({"url": url, "nome": f["nome"], "carica": archivio.indirizzo_caricamento(chiave)})
+    media.aggiungi_spazio(user, sum(f["peso"] for f in elenco))
+    return {"file": pronti}
+
+
+@app.post("/api/allegati/annulla")
+async def api_allegati_annulla(request: Request):
+    """Caricamento non riuscito o annullato: i file mezzi caricati si cancellano e non contano."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    indirizzi = [str(u) for u in (body.get("file") or [])[:50] if media.e_archivio(str(u))]
+    miei = [u for u in indirizzi if media.proprietario_ok(u, user)]
+    if miei:
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(media.elimina_media, user, miei)
+        await asyncio.to_thread(piani.restituisci_allegati, user, len(miei))
+    return {"ok": True}
+
+
+def _file_delle_chat(conv_ids: list[str]) -> list[str]:
+    """Gli indirizzi /media/… nei messaggi di queste chat: allegati e immagini create da Jack."""
+    indirizzi: list[str] = []
+    for cid in conv_ids:
+        with contextlib.suppress(Exception):
+            for m in storage.messaggi_per_ai(cid):
+                indirizzi += media.indirizzi_in(m.get("content") or "")
+    return indirizzi
+
+
+def _cancella_file(user: str, indirizzi: list[str]) -> None:
+    """In sottofondo, dopo aver risposto: la chat e' gia' sparita, i suoi file la seguono."""
+    if indirizzi:
+        try:
+            media.elimina_media(user, indirizzi)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[media] non riesco a cancellare i file di una chat eliminata: {exc}", file=sys.stderr)
 
 
 @app.post("/api/prova")
@@ -2008,6 +2127,8 @@ def api_whoami(request: Request):
         "prova": piani.prova(user),
         "giorni_prova": piani.GIORNI_PROVA,
         "media": piani.uso_media(user),
+        # Quanto si puo' allegare e quanto si e' usato (lo spazio solo se gia' contato: la pagina si apre subito).
+        "allegati": piani.uso_allegati(user, media.archivio_attivo(), media.spazio_usato(user, solo_se_noto=True)),
         "crediti": {**crediti.stato(user), "pagamenti_attivi": pagamenti.attivi()},  # le due barre (batteria di 6 ore e settimana), crediti extra e regole  # foto di oggi e video della settimana: quanti usati e regole dei piani
         "pagamenti": pagamenti.stato(user, interni),  # abbonamento, carta salvata, ricarica automatica, prezzi
         "creato": profilo.get("created_at"),
@@ -2150,6 +2271,8 @@ def _elimina_tutto_di(user: str) -> None:
     with contextlib.suppress(Exception):
         for s in push.sottoscrizioni_di(user):
             push.annulla_sottoscrizione(s["endpoint"])
+    with contextlib.suppress(Exception):
+        media.elimina_tutti(user)  # allegati e immagini create da Jack, nel database e nell'archivio
     preferenze.elimina_tutto(user)
     users.elimina_utente(user)
 
@@ -2431,7 +2554,7 @@ def api_revoca_tutte(request: Request):
 
 
 @app.delete("/api/conversations/{conv_id}")
-def api_delete_conversation(request: Request, conv_id: str, solo_vuota: bool = False):
+def api_delete_conversation(request: Request, conv_id: str, background_tasks: BackgroundTasks, solo_vuota: bool = False):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -2442,7 +2565,9 @@ def api_delete_conversation(request: Request, conv_id: str, solo_vuota: bool = F
     # La pulizia automatica delle chat vuote non tocca mai quelle piene o con Jack al lavoro.
     if solo_vuota and (conv_id in _IN_CORSO.get(user, {}) or storage.messaggi(conv_id)):
         return {"ok": False}
+    indirizzi = _file_delle_chat([conv_id])
     storage.elimina_conversazione(user, conv_id)
+    background_tasks.add_task(_cancella_file, user, indirizzi)
     return {"ok": True}
 
 
@@ -2519,7 +2644,7 @@ async def api_update_project(request: Request, pid: str):
 
 
 @app.delete("/api/projects/{pid}")
-def api_delete_project(request: Request, pid: str, chat: str = "sposta"):
+def api_delete_project(request: Request, pid: str, background_tasks: BackgroundTasks, chat: str = "sposta"):
     """chat=sposta (predefinito): le chat del progetto tornano tra quelle normali;
     chat=elimina: vengono eliminate insieme al progetto."""
     user = _require_user(request)
@@ -2530,7 +2655,11 @@ def api_delete_project(request: Request, pid: str, chat: str = "sposta"):
         return JSONResponse({"error": "progetto non trovato"}, status_code=404)
     if p.get("locked") and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
+    indirizzi = []
+    if chat == "elimina":
+        indirizzi = _file_delle_chat([c["id"] for c in storage.elenca_conversazioni(user) if c.get("project_id") == pid])
     storage.elimina_progetto(user, pid, elimina_chat=(chat == "elimina"))
+    background_tasks.add_task(_cancella_file, user, indirizzi)
     if _e_codice(user, p):
         codice.elimina_progetto(user, pid)  # con Supabase ci pensa gia' la cascata
     return {"ok": True}
@@ -3349,6 +3478,18 @@ class _FileLetto:
         return self._dati
 
 
+def _riferimenti_allegati(testo: str) -> list[dict]:
+    """Il campo «allegati» di /api/chat: [{url: /media/…, nome}] (al massimo 50)."""
+    try:
+        elenco = json.loads(testo) if testo else []
+    except ValueError:
+        return []
+    if not isinstance(elenco, list):
+        return []
+    return [{"url": str(a.get("url") or ""), "nome": str(a.get("nome") or "file")[:200]}
+            for a in elenco[:50] if isinstance(a, dict) and a.get("url")]
+
+
 def _sse(tipo: str, dato) -> bytes:
     return f"data: {json.dumps({'t': tipo, 'd': dato}, ensure_ascii=False)}\n\n".encode("utf-8")
 
@@ -3368,6 +3509,7 @@ async def api_chat(
     app_code: str = Form("", alias="app"),
     dispositivo: str = Form(""),
     modo: str = Form(""),
+    allegati_caricati: str = Form("", alias="allegati"),
     file: list[UploadFile] | None = File(None),
 ):
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
@@ -3376,10 +3518,11 @@ async def api_chat(
     files: list[UploadFile] = []
     if file is not None:
         files = file if isinstance(file, list) else [file]
+    riferimenti = _riferimenti_allegati(allegati_caricati)
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
                                 {"vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
-                                 "telefono": dispositivo == "telefono", "modo": modo})
+                                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
@@ -3387,7 +3530,7 @@ async def api_chat(
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
     ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
-                 "telefono": dispositivo == "telefono", "modo": modo}
+                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti}
     utente = _require_user(request)
     bt = BackgroundTasks()
 
@@ -3521,7 +3664,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         return JSONResponse({"error": "Il tuo account è sospeso."}, status_code=403)
 
     message = message.strip()
-    if not message and not files:
+    riferimenti = ctx.get("allegati") or []
+    if not message and not files and not riferimenti:
         return JSONResponse({"error": "messaggio vuoto"}, status_code=400)
     # Da Jack Code un messaggio senza sessione non deve mai diventare una chat normale.
     if ctx.get("app") == "code" and not conversation_id and not project_id:
@@ -3580,59 +3724,19 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     history, riassunto_lungo, riassunto_breve = riassunto_chat.prepara(tutti)
     e_primo_messaggio = len(tutti) == 0 and not indice_troncamento
 
-    foto: list[tuple[bytes, str]] = []
-    video_frames: list[str] | None = None
-    video_transcript: str | None = None
-    pezzi_testo_allegati: list[str] = []
-    note_allegato: list[str] = []
-
-    for file in files:
-        dati = await file.read()
-        if len(dati) > attachments.MAX_FILE_SIZE:
-            return JSONResponse({"error": f"file troppo grande (max 20 MB): {file.filename}"}, status_code=400)
-        tipo = (file.content_type or "").split(";")[0].strip().lower()
-        nome_file = file.filename or "file"
-        try:
-            # CSV e codice arrivano con tipi strani (o nessuno): decide l'estensione. Salvati
-            # come testo semplice, cosi' riaprendoli il browser non li esegue mai.
-            if Path(nome_file).suffix.lower() in attachments.ESTENSIONI_TESTO:
-                tipo = "text/plain"
-            # Fuori dal giro principale: con tante foto il server deve restare reattivo.
-            if tipo.startswith("image/"):
-                dati, tipo = await asyncio.to_thread(immagini.riduci, dati, tipo)
-            url_media = await asyncio.to_thread(media.salva_media, user, tipo or "application/octet-stream", dati)
-            marker = f"![{nome_file}]({url_media})"
-            note_allegato.append(marker)
-            if tipo.startswith("image/"):
-                foto.append((dati, tipo))
-            elif tipo.startswith("audio/"):
-                trascritto = await attachments.transcribe_audio(dati, file.filename or "audio")
-                pezzi_testo_allegati.append(f"Trascrizione dell'audio allegato ({nome_file}):\n{trascritto}")
-            elif tipo == "application/pdf":
-                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_pdf_text(dati)}")
-            elif tipo.startswith("text/"):
-                testo_file = dati.decode("utf-8", errors="ignore")
-                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{testo_file[:12000]}")
-            elif tipo == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_docx_text(dati)}")
-            elif tipo == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
-                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_xlsx_text(dati)}")
-            elif tipo == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-                pezzi_testo_allegati.append(f"Contenuto del file allegato ({nome_file}):\n{attachments.extract_pptx_text(dati)}")
-            elif tipo.startswith("video/"):
-                # Un solo video per messaggio (l'analisi dei fotogrammi e' pesante sul server
-                # free). Se ce ne sono piu' di uno, gli altri video restano salvati come link,
-                # senza analisi dei fotogrammi.
-                if video_frames is None:
-                    analisi = await attachments.analizza_video(dati, file.filename or "video")
-                    video_frames = analisi["frames"]
-                    video_transcript = analisi["trascrizione"]
-                else:
-                    pezzi_testo_allegati.append(f"(Altro video allegato: {nome_file} - non analizzato nei fotogrammi perche' c'e' gia' un video principale.)")
-            else:
-                pezzi_testo_allegati.append(f"(L'utente ha allegato un file di tipo non riconosciuto: {nome_file})")
-        except attachments.AttachmentError as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+    # Allegati: controlli del piano, salvataggio e lettura (documenti, audio e video anche lunghi).
+    try:
+        letti = await allegati.leggi(user, files, riferimenti, lambda testo: ai_router._evento("stato", testo), message or "")
+    except allegati.ErroreAllegati as exc:
+        if not conversation_id and not tutti:  # chat appena nata per questo messaggio: non resta vuota
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(storage.elimina_conversazione, user, conv_id)
+        return JSONResponse({"error": str(exc), "limite_allegati": True}, status_code=exc.stato)
+    foto = letti.foto
+    video_frames = letti.video_frames
+    video_transcript = None
+    pezzi_testo_allegati = letti.pezzi
+    note_allegato = letti.marcatori
 
     immagini_ai = await asyncio.to_thread(immagini.fogli, foto)
     image_data_urls = [attachments.image_to_data_url(d, t) for d, t in immagini_ai]
@@ -3669,7 +3773,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     _TESTI_IN_CORSO[(user, conv_id)] = messaggio_utente_salvato
     # Con degli allegati il messaggio si salva subito: se la risposta si pianta o il server si
     # riavvia, la chat non resta vuota (e quindi non viene scartata).
-    gia_salvato = bool(files) and indice_troncamento is None
+    gia_salvato = bool(note_allegato) and indice_troncamento is None
     if gia_salvato:
         storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
         ctx["utente_salvato"] = True
