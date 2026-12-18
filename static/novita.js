@@ -163,6 +163,8 @@
       titolo: "Ti avvisa lui", testo: "Se chiudi Jack mentre risponde, con le notifiche attive ti avvisa quando ha finito. E in alto ti dice se manca la rete." },
     { id: "file-da-scaricare", dove: "#input-messaggio",
       titolo: "Word, Excel e PDF", testo: "Prova: «fammi un PDF con la lettera per il condominio» o «un Excel delle spese del mese». Sotto la risposta trovi il pulsante per scaricarlo." },
+    { id: "modifica-foto", dove: "#btn-allega",
+      titolo: "Modifica le tue foto", testo: "Manda una foto e scrivi «togli il sole e metti un arcobaleno» o «sfondo al mare»: Jack cambia solo quello. Poi puoi chiedere altre modifiche." },
     { id: "registro", dove: "#input-messaggio",
       titolo: "Il tuo registro", testo: "Di' «ho speso 30 euro di benzina» o «oggi 5 km di corsa», anche con la foto di uno scontrino: Jack lo segna. Poi chiedi «quanto ho speso questo mese?»." },
     { id: "app-vera-android", dove: "#input-messaggio",

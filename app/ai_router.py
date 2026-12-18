@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import base64
 import re
 import secrets
 import sys
@@ -17,7 +18,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import codice, config, documenti, immagini, media, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
@@ -536,6 +537,26 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "modifica_immagine",
+            "description": (
+                "Modifica una foto che l'utente ha mandato in questa chat o un'immagine creata prima (togliere o "
+                "aggiungere cose, cambiare colori, sfondo, stagione, stile). Parte da quella foto e cambia solo "
+                "quello che si chiede: usala invece di genera_immagine quando l'utente vuole cambiare un'immagine "
+                "che c'e' gia'. Le istruzioni scrivile chiare e complete (anche in italiano), dicendo cosa tenere uguale."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "istruzioni": {"type": "string", "description": "cosa cambiare, es. «togli il sole, metti un arcobaleno»"},
+                    "immagine": {"type": "string", "description": "nome o indirizzo /media/ della foto; vuoto = l'ultima della chat"},
+                },
+                "required": ["istruzioni"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "genera_immagine",
             "description": (
                 "Genera un'immagine a partire da una descrizione e la mostra all'utente. Usala "
@@ -976,6 +997,12 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+MODIFICARE LE FOTO (18/12): Jack modifica una foto che l'utente manda o un'immagine creata prima («togli il sole»,
+«sfondo al mare», «rendila invernale», «colora la casa di verde»): parte da quella e cambia solo quello che si
+chiede (modifica_immagine; con la foto allegata insieme alla richiesta la modifica parte subito). Gratis con FLUX.2
+su Cloudflare, conta come una foto del piano. Una modifica per richiesta (fino a tre se si chiedono piu' versioni).
+Limiti: i volti e le scritte possono cambiare un po'; la foto esce al massimo di 1024 pixel di lato.
+
 IL REGISTRO (18/12): Jack tiene un registro personale per ogni utente: spese, allenamenti, abitudini, peso,
 letture... («ho speso 30 euro di benzina», «oggi 5 km di corsa», o la foto di uno scontrino). Poi risponde a
 «quanto ho speso questo mese?» con totali, medie e il confronto col mese prima, e se nota un andamento lo dice.
@@ -1261,7 +1288,8 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   Word, Excel, PowerPoint, CSV, file di codice, audio e video anche di un'ora (fotogrammi e trascrizione);
   rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
 - creare immagini e video (a volte il «video» e' un'immagine animata: dillo), presentazioni
-  PowerPoint e file da scaricare: Word, Excel, PDF, testo (crea_file);
+  PowerPoint e file da scaricare: Word, Excel, PDF, testo (crea_file); modificare una foto che l'utente
+  manda o un'immagine creata prima (modifica_immagine);
 - tenere il registro personale dell'utente (spese, allenamenti, abitudini, peso...), anche dalla foto di uno
   scontrino, e rileggerlo con totali e andamento (registra_nel_registro, leggi_registro);
 - promemoria (notifica se attivata, altrimenti avviso dentro l'app), anche ripetuti, e attivita'
@@ -1460,7 +1488,7 @@ def _parametro_pensiero(model: str) -> dict | None:
 
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
-    "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "registra_nel_registro": "Lo segno nel registro…",
+    "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "modifica_immagine": "Modifico la foto…", "registra_nel_registro": "Lo segno nel registro…",
     "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
     "leggi_allegato": "Rileggo l'allegato…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
@@ -2116,7 +2144,7 @@ _PROMPT_STILE = {
 _STRUMENTI_PER_FUNZIONE = {
     "ricerca_web": ("ricerca_web", "ricerca_approfondita", "meteo"),
     "leggi_link": ("leggi_pagina_web",),
-    "immagini_video": ("genera_immagine", "genera_video"),
+    "immagini_video": ("genera_immagine", "genera_video", "modifica_immagine"),
     "memoria": ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione"),
     "cerca_chat": ("cerca_nelle_conversazioni_passate",),
 }
@@ -2126,6 +2154,8 @@ def _strumenti_attivi(tools: list[dict], prefs: dict) -> list[dict]:
     spenti = {nome for chiave, nomi in _STRUMENTI_PER_FUNZIONE.items() if not prefs.get(chiave, True) for nome in nomi}
     if not piani.video_attivi():
         spenti.add("genera_video")  # niente video finche' non c'e' un modello video vero
+    if not modifica_foto.disponibile():
+        spenti.add("modifica_immagine")
     return [t for t in tools if t["function"]["name"] not in spenti]
 
 
@@ -2236,6 +2266,16 @@ async def chat_completion(
             contenuto.append({"type": "image_url", "image_url": {"url": url}})
         for frame in video_frames or []:
             contenuto.append({"type": "image_url", "image_url": {"url": frame}})
+        if (urls_immagini and not video_frames and modifica_foto.disponibile() and prefs.get("immagini_video", True)
+                and modifica_foto.vuole_modifica(user_message)):
+            # «Rendila invernale» con la foto allegata: la si modifica davvero (il modello che guarda non ha strumenti).
+            _evento("stato", "Modifico la foto…")
+            stato_foto = {"username": username, "media": []}
+            dati_foto = base64.b64decode(urls_immagini[0].split(",", 1)[-1])
+            esito_foto = await _modifica_e_salva(stato_foto, dati_foto, user_message)
+            if stato_foto["media"]:
+                return {**_chiudi(stato_foto, "Ecco la foto modificata."), "passi": ["Modifico la foto…"]}
+            return {"reply": esito_foto, "passi": [], "fonti": []}
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria + oggi_per_jack()}, *history,
             {"role": "user", "content": contenuto}
@@ -3760,6 +3800,17 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             except generatore.ImmagineError as exc:
                 await asyncio.to_thread(piani.restituisci_foto, username, scelta)
                 risposta(f"Non sono riuscito a generare l'immagine: {exc}")
+    elif nome == "modifica_immagine" and stato.get("foto_modificate", 0) >= (
+            3 if re.search(r"\b(due|tre|2|3|varianti|versioni|alternative)\b", str(user_message), re.I) else 1):
+        risposta("La foto modificata e' gia' mostrata all'utente: non rifarla. Rispondi all'utente in una frase.")
+    elif nome == "modifica_immagine":
+        stato["foto_modificate"] = stato.get("foto_modificate", 0) + 1
+        percorso = _ultima_immagine(stato, str(argomenti.get("immagine") or ""))
+        trovata = await asyncio.to_thread(media.ottieni_media, percorso.rsplit("/", 1)[-1], username) if percorso else None
+        if not trovata or not str(trovata[0]).startswith("image/"):
+            risposta("Non trovo la foto da modificare in questa chat: chiedi all'utente di mandarla.")
+        else:
+            risposta(await _modifica_e_salva(stato, trovata[1], str(argomenti.get("istruzioni") or user_message or "")))
     elif nome == "crea_presentazione":
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
@@ -3833,8 +3884,53 @@ _DA_SCARICARE = {"pptx": "Scarica la presentazione", "docx": "Scarica il documen
                  "pdf": "Scarica il PDF", "txt": "Scarica il file di testo"}
 
 
+_RE_IMMAGINE = re.compile(r"\((/media/[^)\s]+\.(?:jpe?g|png|webp|gif|heic|heif|avif|bmp))\)", re.I)
+
+
+def _ultima_immagine(stato: dict, cosa: str) -> str:
+    """L'indirizzo della foto da modificare: quella nominata, se no l'ultima della chat (mandata o creata)."""
+    if cosa.strip():
+        trovata = _trova_allegato(stato, cosa)
+        if "/media/" in trovata:
+            return trovata
+    for percorso in reversed(stato.get("media") or []):
+        if _RE_IMMAGINE.search(f"({percorso})"):
+            return percorso
+    for m in reversed(stato.get("messages") or []):
+        testo = m.get("content") if isinstance(m.get("content"), str) else ""
+        trovate = _RE_IMMAGINE.findall(testo)
+        if trovate:
+            return trovate[-1]
+    return ""
+
+
+async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str) -> str:
+    """Modifica la foto, la mostra e ritorna l'esito per il modello (o per l'utente). Conta come una foto del piano."""
+    username = stato.get("username") or ""
+    try:
+        scelta = await asyncio.to_thread(piani.prenota_foto, username)
+    except piani.Limite as exc:
+        return f"Nessuna foto modificata: limite del piano. Dillo all'utente con queste parole: «{exc}»"
+    try:
+        tipo, nuova = await asyncio.to_thread(modifica_foto.modifica, dati, istruzioni)
+    except modifica_foto.ErroreModifica as exc:
+        await asyncio.to_thread(piani.restituisci_foto, username, scelta)
+        return f"Non sono riuscito a modificare la foto: {exc}"
+    stato.setdefault("media", []).append(media.salva_media(username or "anonimo", tipo, nuova))
+    return "Foto modificata e gia' mostrata all'utente."
+
+
+_RE_MEDIA_COPIATO = re.compile(r"\n*!\[media\]\((/media/[^)\s]+)\)")
+
+
 def _chiudi(stato: dict, testo: str) -> dict:
-    content = testo
+    # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
+    vecchi = " ".join(m.get("content") for m in stato.get("messages") or [] if isinstance(m.get("content"), str))
+    content = testo or ""
+    if "![media](" in content:
+        pulito = _RE_MEDIA_COPIATO.sub(
+            lambda m: "" if m.group(1) in vecchi and m.group(1) not in stato["media"] else m.group(0), content)
+        content = pulito.rstrip() if pulito != content else content
     for percorso in stato["media"]:
         estensione = percorso.split("?")[0].rsplit(".", 1)[-1].lower()
         if estensione in _DA_SCARICARE:
