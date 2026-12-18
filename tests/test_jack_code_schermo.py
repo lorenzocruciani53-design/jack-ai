@@ -4,7 +4,7 @@ del PC dal telefono, Jack che usa mouse e tastiera (col permesso), il collegamen
 Niente mouse o tastiera veri: le azioni sullo schermo passano da un PC finto."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="1", PIANI_ASSEGNATI="", AMMINISTRATORI="", JACK_SENZA_CORNICE="1")
+import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", OPENROUTER_API_KEY="", JACK_PERSONALE="1", PIANI_ASSEGNATI="", AMMINISTRATORI="", JACK_SENZA_CORNICE="1")
 import sys
 sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")
@@ -279,6 +279,39 @@ try:
     finally:
         collegamento_pc.chiedi = vero_chiedi3
         ai_router._EVENTI.set(None)
+
+    # Il controllo prima dell'invio con un modello finto: mai l'AI vera nelle prove (consuma la quota gratuita).
+    vero_chiama = ai_router._chiama_con_riserve
+    risposte_finte = []
+
+    async def finto_modello(messaggi, modello, tools=None, **k):
+        risposte_finte.append(messaggi[0]["content"])
+        return {"choices": [{"message": {"content": risposte[0]}}]}
+
+    ai_router._chiama_con_riserve = finto_modello
+    try:
+        def controlla(testo_modello, testo="ciao", a="Babbo su WhatsApp"):
+            risposte[:] = [testo_modello]
+            s = {"messages": [{"role": "user", "content": "scrivi ciao a Babbo"}], "user_message": "scrivi ciao a Babbo"}
+            return asyncio.run(ai_router._controlla_invio(s, {"a": a, "testo": testo}, {}))
+        risposte = []
+        chk("controllo invio: OK -> nessun dubbio", controlla("CHI: Babbo -> giusto\nTESTO: giusto\nOK") == "")
+        dubbio = controlla("CHI: Mamma per Babbo -> no\nNO: la chat aperta e' di Mamma, cerca Babbo")
+        chk("controllo invio: NO -> il dubbio arriva a Jack, col CHI", "Mamma" in dubbio and "cerca Babbo" in dubbio, dubbio)
+        chk("controllo invio: il modello vede richiesta e destinatario", "Babbo su WhatsApp" in risposte_finte[-1]
+            and "scrivi ciao a Babbo" in risposte_finte[-1])
+        s = {"messages": [], "user_message": "x"}
+        risposte[:] = ["NO: sbagliato"]
+        primo = asyncio.run(ai_router._controlla_invio(s, {"a": "Babbo", "testo": "ciao"}, {}))
+        secondo = asyncio.run(ai_router._controlla_invio(s, {"a": "Babbo", "testo": "ciao"}, {}))
+        chk("controllo invio: rifatta la stessa azione, decide Jack", primo and secondo == "", (primo, secondo))
+
+        async def rotto(*a, **k):
+            raise RuntimeError("AI giu'")
+        ai_router._chiama_con_riserve = rotto
+        chk("controllo invio: AI giu' -> non blocca l'invio", controlla("") == "")
+    finally:
+        ai_router._chiama_con_riserve = vero_chiama
 
     from app import elementi
     elementi._ultimi[:] = [{"n": "Cerca", "t": "Edit", "x": 1, "y": 1, "p": 0}, {"n": "Babbo", "t": "ListItem", "x": 5, "y": 5, "p": 0},

@@ -1,5 +1,5 @@
 # La ricerca approfondita: piu' fonti insieme, solo i passi che rispondono, con la fonte.
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="")  # Niente servizi veri nelle prove
+import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="")  # Niente servizi veri nelle prove
 import asyncio, pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from app import ai_router as r, ricerca_profonda as rp

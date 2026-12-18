@@ -2,7 +2,7 @@
 nessun limite per gli amministratori, contatori che ripartono, e Jack che li rispetta quando crea foto e video."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="pietro:pro,mara:max", POLLINATIONS_API_KEY="")
+import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="pietro:pro,mara:max", POLLINATIONS_API_KEY="")
 os.environ["AMMINISTRATORI"] = "capo"
 for v in ("FOTO_MODELLO_PLUS", "FOTO_MODELLO_PRO", "FOTO_MODELLO_MAX", "VIDEO_MODELLO_PLUS", "VIDEO_MODELLO_PRO", "VIDEO_MODELLO_MAX"):
     os.environ.pop(v, None)

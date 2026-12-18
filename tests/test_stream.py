@@ -14,6 +14,34 @@ def chk(n, c, extra=""):
     ok &= bool(c)
 
 
+# I due server finti (OpenRouter finto e Jack collegato a lui) partono da soli se non sono gia' accesi.
+import atexit
+import pathlib
+import subprocess
+
+_CARTELLA = pathlib.Path(__file__).resolve().parent
+_accesi = []
+
+
+def _risponde(url):
+    try:
+        return httpx.get(url, timeout=1).status_code < 500
+    except httpx.HTTPError:
+        return False
+
+
+for _script, _url in (("fake_or.py", "http://127.0.0.1:8130/log"), ("server_stream.py", B + "/login")):
+    if not _risponde(_url):
+        _accesi.append(subprocess.Popen([sys.executable, str(_CARTELLA / _script)], stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL))
+        for _ in range(120):
+            if _risponde(_url):
+                break
+            time.sleep(0.25)
+        else:
+            sys.exit(f"{_script} non parte")
+atexit.register(lambda: [p.terminate() for p in _accesi])
+
 c = httpx.Client(base_url=B, timeout=30, follow_redirects=False)
 r = c.post("/login", data={"username": "lorenzo.cruciani", "password": "testpass"})
 assert r.status_code in (200, 303), r.status_code

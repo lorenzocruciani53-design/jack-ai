@@ -1,4 +1,4 @@
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", SECRET_KEY="prova-alexa")  # Niente servizi veri nelle prove
+import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", SECRET_KEY="prova-alexa")  # Niente servizi veri nelle prove
 """Alexa: collegamento dell'account (OAuth con Jack come fornitore), verifica della firma di Amazon con una
 catena di certificati generata qui, risposte della skill, crediti, chat «Alexa» e risposte lente. Tutto finto."""
 import asyncio, base64, datetime as dt, json, pathlib, re, sys, time

@@ -1,7 +1,7 @@
 """Pagina «Scarica l'app»: pubblica, con i link alle app compilate da GitHub."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="")
+import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="")
 import sys
 sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")

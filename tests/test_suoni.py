@@ -1,4 +1,4 @@
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GOOGLE_API_KEY="")  # Niente servizi veri nelle prove
+import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GOOGLE_API_KEY="")  # Niente servizi veri nelle prove
 """Jack ascolta i suoni: quando serve, conversione dell'audio, richiesta a Gemini (finto) e testo per Jack."""
 import asyncio, base64, io, json, math, pathlib, struct, sys, wave
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))

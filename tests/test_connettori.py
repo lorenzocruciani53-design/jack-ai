@@ -1,4 +1,4 @@
-import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", SECRET_KEY="prova-connettori")  # Niente servizi veri nelle prove
+import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", SECRET_KEY="prova-connettori")  # Niente servizi veri nelle prove
 """Connettori: collegamenti OAuth (anche piu' account), ritorno senza sessione col codice, gettoni cifrati e
 rinnovati, client MCP (scoperta, registrazione, SSE), strumenti di posta e conferme. Tutto contro server finti."""
 import asyncio, base64, json, pathlib, sys, tempfile

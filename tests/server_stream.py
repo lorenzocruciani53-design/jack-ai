@@ -16,5 +16,7 @@ import uvicorn
 from app import ai_router, main, users
 
 ai_router.OPENROUTER_URL = "http://127.0.0.1:8130/chat/completions"
+# lo streaming ha l'indirizzo come valore di partenza, fissato quando la funzione nasce: va cambiato anche li'
+ai_router._chiama_openrouter_stream.__defaults__ = (ai_router.OPENROUTER_URL,)
 users.registra("lorenzo.cruciani", "lorenzo@example.com", "testpass", confermata=True)
 uvicorn.run(main.app, host="127.0.0.1", port=int(os.environ.get("PORTA", "8131")), log_level="warning")
