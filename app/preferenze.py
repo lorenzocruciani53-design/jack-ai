@@ -200,7 +200,10 @@ def _ottieni_backend():
     if config.SUPABASE_URL and config.SUPABASE_KEY:
         from supabase import create_client
 
-        _backend = _BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY))
+        from .cache_breve import Cache
+
+        # Si rilegge tante volte per messaggio: qualche secondo di memoria evita i viaggi in rete.
+        _backend = Cache(_BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY)), {"leggi"})
     else:
         _backend = persistenza_locale.collega("preferenze", _BackendMemoria(), ["_dati"])
     return _backend

@@ -1378,6 +1378,28 @@ def _novita_divise() -> list[tuple[str, set[str], set[str], bool]]:
     return _NOVITA_DIVISE
 
 
+# Domande d'aiuto su Jack stesso («non mi arrivano i promemoria», «come disdico»): senza una guida il modello
+# improvvisava cause e limiti che non esistono (es. «i promemoria durano 30 giorni»). Qui va la stessa guida
+# compatta dell'Assistenza, con la regola di non inventare.
+_RE_AIUTO_SU_JACK = re.compile(
+    r"promemori|notific|non mi arriv|non arrivan|non riesco a (entrare|accedere|pagare|allegare|caricare)|"
+    r"password|\bpin\b|il mio account|accedere|abbonament|crediti|disdic|disdir|disdett|rimbors|due passaggi|dispositiv|"
+    r"impostazion|\bjack\b", re.I)
+
+
+def guida_jack(messaggio, history: list[dict] | None = None) -> str:
+    """La guida di Jack (impostazioni, piani, sicurezza) se la domanda chiede aiuto su Jack, se no ''."""
+    testi = [messaggio if isinstance(messaggio, str) else ""]
+    testi += [m["content"][:300] for m in (history or [])[-2:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    if not any(_RE_AIUTO_SU_JACK.search(t) for t in testi):
+        return ""
+    from .assistenza import CONOSCENZA  # qui: assistenza legge piani e pagamenti, niente giri di import
+
+    return ("\n\nCOME FUNZIONA JACK (per le domande su Jack e i problemi con Jack usa SOLO questo e le novita': non "
+            "inventare durate, limiti, menu, passaggi o cause. Se una cosa non e' scritta qui, di' che non ne sei sicuro "
+            "e indica Impostazioni › Assistenza, dove Jack controlla l'account e si scrive a chi lo sviluppa):\n" + CONOSCENZA)
+
+
 def novita_per(messaggio, history: list[dict] | None = None) -> str:
     """Le novita' e i limiti che servono per questa domanda (vedi sopra). Contano anche l'ultima domanda e
     l'ultima risposta: «e come la attivo?» segue l'argomento di prima."""
@@ -2293,7 +2315,7 @@ async def chat_completion(
     model = scegli_modello(user_message)
     # Su un PC e in Jack Code servono tutte (sono le regole per usare i PC); in chat solo quelle della domanda.
     novita = NOVITA_E_LIMITI if (luogo_pc or progetto_codice) else novita_per(user_message, history)
-    prompt_sistema = SYSTEM_PROMPT + novita + prompt_memoria + oggi_per_jack()
+    prompt_sistema = SYSTEM_PROMPT + novita + guida_jack(user_message, history) + prompt_memoria + oggi_per_jack()
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc)
     elif progetto_codice and not vocale:
@@ -2412,7 +2434,7 @@ async def chat_completion(
         supporta_tool = False
         if prefs["ricerca_web"] and _serve_probabilmente_ricerca(user_message):
             _passo(stato, _STATO_STRUMENTI["ricerca_web"])
-            risultati = search.web_search(user_message)
+            risultati = await asyncio.to_thread(search.web_search, user_message)  # mai il server fermo per tutti
             _emetti_fonti(stato, risultati)
             messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
         data = await _chiama_con_riserve(messages, model, tools=None)
@@ -3658,7 +3680,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(await strumenti.prezzo_finanziario(str(argomenti.get("tipo", "")), str(argomenti.get("simbolo", ""))))
     elif nome == "ricerca_web":
         stato["letto_web"] = True
-        testo_ricerca = search.web_search(argomenti.get("query", user_message))
+        testo_ricerca = await asyncio.to_thread(search.web_search, argomenti.get("query", user_message))
         risposta(testo_ricerca)
         _emetti_fonti(stato, testo_ricerca)
     elif nome == "ricerca_approfondita":
