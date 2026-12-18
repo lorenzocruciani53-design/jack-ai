@@ -1522,6 +1522,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     pensa_mostrato = False
     trattieni = _ATTENDI_SEGNALE.get()  # l'inizio potrebbe essere «[CI PENSO]»: non si mostra ancora
     segnale = False
+    filtro = provider_ai.FiltroPensieri()  # <think>…</think> di certi modelli gratuiti: non e' per l'utente
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
@@ -1544,8 +1545,12 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                         if (delta.get("reasoning") or delta.get("reasoning_content")) and not mostrato and not pensa_mostrato:
                             pensa_mostrato = True
                             _evento("stato", "Ci penso su…")
-                        if delta.get("content"):
-                            contenuto.append(delta["content"])
+                        pezzo = filtro.metti(delta["content"]) if delta.get("content") else ""
+                        if filtro.pensa and not mostrato and not pensa_mostrato:
+                            pensa_mostrato = True
+                            _evento("stato", "Ci penso su…")
+                        if pezzo:
+                            contenuto.append(pezzo)
                             if trattieni:
                                 finora = "".join(contenuto)
                                 if ragionamento.e_segnale(finora):
@@ -1556,7 +1561,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                                     _evento("testo", finora)
                             else:
                                 mostrato = True
-                                _evento("testo", delta["content"])
+                                _evento("testo", pezzo)
                         for tc in delta.get("tool_calls") or []:
                             c = chiamate.setdefault(tc.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
                             if tc.get("id"):
@@ -1572,6 +1577,12 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         raise AIRouterError(
             "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
         ) from exc
+    resto = "" if segnale else filtro.fine()
+    if resto:
+        contenuto.append(resto)
+        if not trattieni:
+            mostrato = True
+            _evento("testo", resto)
     if trattieni and contenuto and not segnale and not chiamate:
         mostrato = True  # una risposta cortissima rimasta in sospeso: non era il segnale, si mostra
         _evento("testo", "".join(contenuto))

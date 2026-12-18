@@ -16,6 +16,7 @@ NON li scriviamo fissi nel codice: li chiediamo al servizio stesso (endpoint /mo
 teniamo in cache per un'ora, cosi' restano sempre aggiornati da soli."""
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Callable
@@ -216,11 +217,83 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(f"{provider.base_url}/chat/completions", json=payload, headers=headers)
     r.raise_for_status()
-    return r.json()
+    dati = r.json()
+    try:
+        messaggio = dati["choices"][0]["message"]
+        if isinstance(messaggio.get("content"), str):
+            messaggio["content"] = togli_pensieri(messaggio["content"])
+    except (KeyError, IndexError, TypeError):
+        pass
+    return dati
 
 
 def testo_risposta(risultato: dict) -> str:
     try:
-        return risultato["choices"][0]["message"].get("content") or ""
+        return togli_pensieri(risultato["choices"][0]["message"].get("content") or "")
     except (KeyError, IndexError, TypeError):
         return ""
+
+
+# Alcuni modelli gratuiti (Gemma, DeepSeek, Qwen...) scrivono il loro ragionamento dentro la risposta, tra
+# <think>…</think> o <thought>…</thought>: non e' per l'utente.
+_TAG_PENSIERO = ("think", "thought", "thinking")
+_RE_APERTO = re.compile(r"^\s*<(think|thought|thinking)>", re.I)
+
+
+def togli_pensieri(testo: str) -> str:
+    if not testo or "<" not in testo:
+        return testo
+    if _RE_APERTO.match(testo):
+        filtro = FiltroPensieri()
+        return (filtro.metti(testo) + filtro.fine()).lstrip()
+    chiusa = re.search(r"</(think|thought|thinking)>", testo, re.I)
+    if chiusa and not re.search(r"<(think|thought|thinking)>", testo, re.I):
+        return testo[chiusa.end():].lstrip()  # modelli che scordano l'apertura e mettono solo la chiusura
+    return testo
+
+
+class FiltroPensieri:
+    """Toglie il pensiero grezzo all'inizio della risposta anche quando arriva a pezzi (in diretta): trattiene
+    solo i primi caratteri finche' non e' chiaro se iniziano con <think>, cosi' la diretta non rallenta.
+    metti(pezzo) -> quello che si puo' mostrare subito; fine() -> l'eventuale resto. «pensa» = sta pensando."""
+
+    def __init__(self) -> None:
+        self.stato = "inizio"  # inizio -> dentro -> fuori
+        self.attesa = ""
+        self.chiusura = ""
+        self.pensa = False
+        self.pensiero = []  # se il modello non chiude mai il pensiero, meglio quello che niente
+
+    def metti(self, pezzo: str) -> str:
+        if self.stato == "fuori":
+            return pezzo
+        self.attesa += pezzo
+        if self.stato == "inizio":
+            m = _RE_APERTO.match(self.attesa)
+            if m:
+                self.stato, self.pensa = "dentro", True
+                self.chiusura = f"</{m.group(1).lower()}>"
+                self.attesa = self.attesa[m.end():]
+            else:
+                testa = self.attesa.lstrip().lower()
+                if not testa or any(f"<{t}>".startswith(testa) for t in _TAG_PENSIERO):
+                    return ""  # potrebbe essere l'inizio di <think>: ancora un pezzetto
+                self.stato = "fuori"
+                fuori, self.attesa = self.attesa, ""
+                return fuori
+        i = self.attesa.lower().find(self.chiusura)
+        if i < 0:
+            coda = len(self.chiusura)
+            if len(self.attesa) > coda:  # il pensiero non si mostra: si tiene a parte, qui solo la coda
+                self.pensiero.append(self.attesa[:-coda])
+                self.attesa = self.attesa[-coda:]
+            return ""
+        self.stato, self.pensa = "fuori", False
+        fuori, self.attesa = self.attesa[i + len(self.chiusura):].lstrip(), ""
+        return fuori
+
+    def fine(self) -> str:
+        fuori = self.attesa if self.stato == "inizio" else (
+            ("".join(self.pensiero) + self.attesa).strip() if self.stato == "dentro" else "")
+        self.attesa, self.pensiero = "", []
+        return fuori
