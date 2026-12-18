@@ -82,6 +82,9 @@ services:
         sync: false
       - key: EMAIL_MITTENTE
         sync: false
+      # L'email di Jack: mostrata in Assistenza, ci arrivano idee e problemi mandati da «Scrivici».
+      - key: SUPPORTO_EMAIL
+        sync: false
       - key: SITE_NAME
         value: Jack
       - key: PYTHON_VERSION

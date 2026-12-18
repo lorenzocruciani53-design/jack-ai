@@ -26,6 +26,8 @@ SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
 # Email a cui scrivono gli utenti dalla sezione Assistenza (vuota = la sezione lo dice).
 SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")
+# Dove arrivano idee e problemi mandati da Impostazioni › Assistenza › «Scrivici» (vuota = SUPPORTO_EMAIL).
+SEGNALAZIONI_EMAIL = os.environ.get("SEGNALAZIONI_EMAIL", "") or SUPPORTO_EMAIL
 # Chi gestisce Jack: nome e cognome mostrati in informativa privacy e termini (/privacy, /termini).
 TITOLARE_NOME = os.environ.get("TITOLARE_NOME", "")
 # Chi vende gli abbonamenti (Codice del consumo art. 49 e D.Lgs. 70/2003 art. 7): indirizzo, partita IVA e,

@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "assistenza-guidata-e-scrivici", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
+      titolo: "Un'assistenza che ti segue", testo: "In Assistenza scegli l'argomento e la domanda, senza scrivere niente. Jack controlla anche il tuo account e ti dice se c'è qualcosa da sistemare. Se non trovi la risposta tocca «Altro…» e scrivi con parole tue. Le idee e i problemi in «Scrivici» arrivano a chi sviluppa Jack." },
     { id: "pensa-prima-di-rispondere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack pensa prima di rispondere", testo: "Alle domande vere Jack ora ci pensa un attimo prima di rispondere: cade molto meno nei trabocchetti e nei conti (nelle nostre prove da 26 a 29 giuste su 30). Ai saluti risponde subito, come prima." },
     { id: "guardami-e-rifallo", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
@@ -42,8 +44,6 @@
       titolo: "65 app, con le loro icone", testo: "I Connettori sono divisi per categoria: tocca un'app per vedere cosa sa fare Jack e collegarla. Nuove: Google Attività e Contatti, YouTube, To Do, OneNote, voli con Kiwi.com e hotel con trivago. E presto parlerai con Jack anche dagli Echo: «Alexa, apri Jack»." },
     { id: "allegati-piu-grandi", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Allega anche file grandi", testo: "Ora puoi allegare video, documenti e audio più lunghi: Jack li legge per intero e, se dopo gli fai un'altra domanda, li riapre da solo. Quanto puoi allegare col tuo piano lo vedi in Impostazioni › Piano." },
-    { id: "assistenza-che-risponde", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
-      titolo: "L'assistenza ti risponde subito", testo: "In Assistenza c'è una piccola chat con le risposte pronte: scrivi «ho dimenticato la password», «disdire», «rimborso» o «eliminare l'account» e trovi il bottone per farlo da lì." },
     { id: "codice-via-email", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.email,
       titolo: "Un codice per le cose importanti", testo: "Per cambiare password o email, scegliere un PIN nuovo o eliminare l'account ti mandiamo un codice per email. E se qualcuno entra da un dispositivo nuovo, te lo diciamo subito." },

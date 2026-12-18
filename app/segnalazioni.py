@@ -54,8 +54,38 @@ def _ottieni_backend():
     return _backend
 
 
-def invia(username: str, tipo: str, testo: str, dove: str = "") -> None:
-    """Salva la segnalazione. Solleva ValueError con un messaggio per l'utente se non va bene."""
+NOMI_TIPI = {"problema": "Problema", "idea": "Idea", "altro": "Messaggio"}
+MAX_CONVERSAZIONE = 4000
+
+
+def email_html(riga: dict, email_utente: str, stato: list[str], conversazione: str = "") -> tuple[str, str]:
+    """(oggetto, corpo) dell'email che arriva a chi gestisce Jack. Tutto il testo dell'utente e' reso sicuro."""
+    from .email_sender import sicuro
+
+    tipo = NOMI_TIPI.get(riga["tipo"], "Messaggio")
+    anteprima = " ".join(riga["testo"].split())[:60]
+    oggetto = f"[Jack] {tipo} da {riga['username']}: {anteprima}"
+    risposta = (f'<a href="mailto:{sicuro(email_utente)}?subject={sicuro("Re: " + tipo + " su Jack")}">{sicuro(email_utente)}</a>'
+                if email_utente else "nessuna email collegata")
+    blocchi = [
+        f'<h2 style="margin:0 0 6px">{sicuro(tipo)}</h2>',
+        f'<p style="color:#555;margin:0 0 18px">da <b>{sicuro(riga["username"])}</b> · rispondi a {risposta}</p>',
+        f'<div style="white-space:pre-wrap;background:#f4f4f4;border-radius:12px;padding:14px 16px">{sicuro(riga["testo"])}</div>',
+        '<h3 style="margin:22px 0 6px;font-size:15px">Account</h3>',
+        '<ul style="padding-left:20px;margin:0">' + "".join(f"<li>{sicuro(r.lstrip('- '))}</li>" for r in stato) + "</ul>",
+    ]
+    if conversazione:
+        blocchi += ['<h3 style="margin:22px 0 6px;font-size:15px">Conversazione con l\'assistenza</h3>',
+                    f'<div style="white-space:pre-wrap;color:#333;font-size:14px">{sicuro(conversazione[:MAX_CONVERSAZIONE])}</div>']
+    blocchi.append(f'<p style="color:#777;font-size:12px;margin-top:22px">{sicuro(riga["creata_at"][:16].replace("T", " "))} UTC · '
+                   f'{sicuro(riga.get("dove") or "dispositivo sconosciuto")}</p>')
+    corpo = ('<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;'
+             'padding:24px;color:#1f1f1f;line-height:1.5">' + "".join(blocchi) + "</div>")
+    return oggetto, corpo
+
+
+def invia(username: str, tipo: str, testo: str, dove: str = "") -> dict:
+    """Salva la segnalazione e la ritorna. Solleva ValueError con un messaggio per l'utente se non va bene."""
     testo = (testo or "").strip()
     if tipo not in TIPI:
         tipo = "altro"
@@ -77,3 +107,4 @@ def invia(username: str, tipo: str, testo: str, dove: str = "") -> None:
         raise
     except Exception as exc:  # tabella mancante o database giu': resta nel log qui sopra
         print(f"[segnalazione] non salvata nel database: {exc!r}", file=sys.stderr)
+    return riga

@@ -1,0 +1,260 @@
+"""L'assistenza di Jack (Impostazioni › Assistenza).
+
+Due cose:
+- `controllo(user)`: guarda l'account (email, sicurezza, abbonamento, crediti, prova, dispositivi) e dice cosa non va,
+  ognuna con l'argomento dell'assistente che la risolve (gli id sono quelli di `argomentiAssistenza` in impostazioni.js).
+- `rispondi(user, domanda, storia)`: quando l'utente scrive una domanda sua («Altro…»), risponde un modello gratuito
+  che conosce tutte le impostazioni di Jack e lo stato dell'account. Mai Claude, non scala crediti: l'assistenza
+  deve funzionare anche a crediti finiti. Al massimo DOMANDE_AL_GIORNO al giorno per persona.
+"""
+from __future__ import annotations
+
+import re
+import time
+from datetime import datetime, timezone
+
+from . import crediti, dispositivi, due_passaggi, email_sender, pagamenti, piani, preferenze, users
+
+DOMANDE_AL_GIORNO = 40
+MAX_DOMANDA = 500
+
+# Cosa c'e' in Jack e dove: e' la "conoscenza" dell'assistente. Va tenuta allineata alle Impostazioni.
+CONOSCENZA = """\
+JACK: un assistente AI (chat, voce, foto, file, promemoria, Jack Code). Si usa dal sito, dall'app Android, da Jack.exe per Windows e da Jack per Mac. NON esiste un'app per iPhone/iPad: lì si usa dal sito in Safari (Condividi › Aggiungi a Home).
+
+IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
+- Account: nome con cui Jack ti chiama e foto; Accesso (password, Google); Utilizzo; Piano; «Elimina l'account».
+- Aspetto: tema chiaro/scuro, colori dell'app e dei tuoi messaggi, dimensione del testo, icona dell'app.
+- Personalizzazione: lingua delle risposte, istruzioni per Jack (come deve risponderti), «Riconfigura Jack».
+- Voce: con che voce legge le risposte, «Interrompimi parlando», «Ehi Jack», conversazione a voce.
+- Chat: chat archiviate (Riprendi, Elimina, Archivia tutte) e link condivisi (Copia, Revoca, Revoca tutti).
+- Memoria: «Ricorda tra una chat e l'altra», «Rileggi le chat passate», ricordi divisi per categoria, da correggere o cancellare, «Aggiungi un ricordo».
+- Connettori: 65 app collegabili (Gmail, Drive, Calendar, Spotify, Outlook, Notion, Dropbox...), anche più account; connettore personalizzato.
+- Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
+- Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
+- Piano: piano attuale, crediti (batteria che si ricarica in 6 ore + limite settimanale che riparte il lunedì), crediti extra (da Plus in su, non scadono), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
+- Assistenza: questa pagina.
+
+PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. Jack Code e Claude Opus da Plus in su. Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni/crediti non usati.
+
+ACCESSO E SICUREZZA: password dimenticata → link via email (vale un'ora). Cambi importanti (password, email, PIN nuovo, eliminare l'account) chiedono un codice di 6 cifre via email, valido 10 minuti; se non arriva guardare in Spam/Promozioni e dopo un minuto chiederne un altro. Senza email collegata non si può recuperare la password. Accesso sospetto: cambiare password, uscire dagli altri dispositivi, accendere la verifica in due passaggi. Nessuno di Jack chiede mai password o codici.
+
+COSE UTILI DA SAPERE: Jack può sbagliare come tutte le AI. Le chat le vede solo l'utente; per rispondere i messaggi passano dai fornitori di AI (Informativa privacy). Per installare l'app vera su Android: Chrome › ⋮ › Installa app. Se Jack è lento ad aprirsi la prima volta può essere il server che si risveglia: aspettare qualche secondo e ricaricare.
+"""
+
+_ISTRUZIONI = """\
+Sei l'assistenza clienti di Jack, dentro Impostazioni › Assistenza. Rispondi SOLO in italiano (mai parole inglesi), \
+con frasi brevi e parole semplici, al massimo 5 frasi. Dai del tu. Usa SOLO le informazioni qui sotto e lo STATO DELL'ACCOUNT: se non sai \
+una cosa, o serve una persona (account bloccato, addebiti strani, dati da recuperare, bug), dillo e proponi \
+«Scrivici». Non inventare funzioni, prezzi, date o pagine. Non chiedere mai password o codici. Se la domanda non \
+riguarda Jack, rispondi che qui aiuti solo con Jack e che per il resto può chiedere a Jack nella chat.
+Quasi sempre c'è un bottone utile (apre la sezione giusta o fa la cosa): scegli fino a 3 bottoni dall'ELENCO DEI \
+BOTTONI e mettili nell'ultima riga così:
+BOTTONI: id1, id2
+Se nessun bottone serve, non scrivere quella riga.
+
+{conoscenza}
+STATO DELL'ACCOUNT (dati veri, usali per capire il problema):
+{stato}
+
+ELENCO DEI BOTTONI (id: cosa fa):
+{bottoni}
+"""
+
+_uso: dict[str, list[float]] = {}
+
+
+def _giorno(iso: str) -> str:
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _giorni_a(iso: str) -> float | None:
+    try:
+        d = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return (d - datetime.now(timezone.utc)).total_seconds() / 86400
+
+
+def _quadro(user: str) -> dict:
+    """Tutto quello che serve sapere dell'account, letto una volta sola."""
+    profilo = users.ottieni_utente(user) or {}
+    interni = preferenze.interni(user)
+    try:
+        pag = pagamenti.stato(user, interni)
+    except Exception:  # noqa: BLE001 - l'assistenza non deve cadere se Stripe o il database fanno capricci
+        pag = {}
+    try:
+        cr = crediti.stato(user)
+    except Exception:  # noqa: BLE001
+        cr = {}
+    return {
+        "profilo": profilo,
+        "piano": piani.piano_di(user),
+        "prova": piani.prova(user),
+        "pagamenti": pag,
+        "crediti": cr,
+        "due_passaggi": due_passaggi.attivo(user),
+        "dispositivi": len(dispositivi.elenco(user, None)),
+        "email_attiva": bool(email_sender.servizio_configurato()),
+        "ha_password": users.ha_password(profilo),
+        "google": bool(profilo.get("google_sub")),
+    }
+
+
+def controllo(user: str, quadro: dict | None = None) -> list[dict]:
+    """I problemi e i consigli per l'account, dal piu' urgente. livello: «urgente», «attenzione» o «consiglio».
+    azione: l'argomento dell'assistente che lo risolve (o '')."""
+    q = quadro or _quadro(user)
+    p = q["profilo"]
+    pag = q["pagamenti"] or {}
+    ab = pag.get("abbonamento") or {}
+    cr = q["crediti"] or {}
+    fuori: list[dict] = []
+
+    def metti(livello: str, titolo: str, testo: str, azione: str = "") -> None:
+        fuori.append({"livello": livello, "titolo": titolo, "testo": testo, "azione": azione})
+
+    if ab.get("insoluto"):
+        metti("urgente", "L'ultimo pagamento non è andato",
+              f"Il piano resta attivo fino al {ab.get('insoluto_fino') or 'termine di grazia'}: aggiorna la carta per non perderlo.",
+              "pagamento-fallito")
+    if p.get("deve_cambiare_password"):
+        metti("urgente", "Devi cambiare la password", "Per sicurezza ti chiediamo di sceglierne una nuova.", "cambia-password")
+    if not p.get("email"):
+        metti("urgente", "Nessuna email collegata",
+              "Senza email non puoi recuperare l'account se dimentichi la password, e non ricevi i codici di sicurezza.",
+              "cambia-email")
+    if p.get("email_in_attesa"):
+        metti("attenzione", "Email da confermare",
+              "Ti abbiamo mandato un link alla nuova email: finché non lo apri resta quella di prima.", "codice")
+    ricarica = pag.get("ricarica") or {}
+    if ricarica.get("errore"):
+        metti("attenzione", "La ricarica automatica si è fermata", "La carta non è passata: aggiornala in «Carta e fatture».",
+              "pagamento-fallito")
+    if not cr.get("senza_limiti") and "batteria_rimasti" in cr:
+        if cr.get("settimana_rimasti", 1) <= 0 and not cr.get("extra"):
+            metti("attenzione", "Crediti della settimana finiti", "Ripartono lunedì. Da Plus in su puoi prendere crediti extra.",
+                  "crediti")
+        elif cr.get("batteria_rimasti", 1) <= 0 and not cr.get("extra"):
+            quando = cr.get("batteria_piena") or ""
+            metti("attenzione", "Crediti di queste ore finiti",
+                  "Tornano da soli" + (f" ({quando})." if quando else " entro qualche ora."), "crediti")
+    if ab.get("disdetto") and ab.get("termina"):
+        metti("consiglio", "Abbonamento disdetto", f"Resta attivo fino al {ab['termina']}, poi torni a Gratis.", "disdici")
+    prova = q["prova"] or {}
+    if not ab and prova.get("fino"):
+        giorni = _giorni_a(prova["fino"])
+        if giorni is not None and 0 < giorni <= 2:
+            metti("consiglio", "La prova di Plus sta finendo",
+                  f"Finisce il {_giorno(prova['fino'])}: poi torni a Gratis da solo, senza pagare niente.", "prova")
+    if pag.get("recesso"):
+        metti("consiglio", "Puoi ancora ripensarci", "Sei nei 14 giorni dall'acquisto: puoi recedere e avere il rimborso.",
+              "rimborso")
+    if q["dispositivi"] >= 6:
+        metti("consiglio", f"Sei collegato da {q['dispositivi']} dispositivi",
+              "Se qualcuno non lo usi più, esci da lì: è più sicuro.", "esci")
+    if not q["due_passaggi"] and q["ha_password"]:
+        metti("consiglio", "Verifica in due passaggi spenta",
+              "Accendila: anche chi scopre la password non riesce a entrare.", "due-passaggi")
+    return fuori
+
+
+def _stato_testo(user: str, q: dict, problemi: list[dict]) -> str:
+    p = q["profilo"]
+    pag = q["pagamenti"] or {}
+    ab = pag.get("abbonamento") or {}
+    cr = q["crediti"] or {}
+    righe = [
+        f"- Piano attuale: {piani.NOMI.get(q['piano'], q['piano'])}",
+        f"- Email collegata: {'sì' if p.get('email') else 'no'}" + (" (una nuova in attesa di conferma)" if p.get("email_in_attesa") else ""),
+        f"- Entra con: {', '.join([x for x, ok in (('password', q['ha_password']), ('Google', q['google'])) if ok]) or 'nessun metodo'}",
+        f"- Verifica in due passaggi: {'accesa' if q['due_passaggi'] else 'spenta'}",
+        f"- Dispositivi collegati: {q['dispositivi']}",
+        f"- Invio email del server: {'attivo' if q['email_attiva'] else 'NON attivo (codici e link via email non partono)'}",
+    ]
+    if ab:
+        righe.append(f"- Abbonamento: {piani.NOMI.get(ab.get('piano'), ab.get('piano'))}, "
+                     + (f"disdetto, attivo fino al {ab.get('termina')}" if ab.get("disdetto") else f"si rinnova il {ab.get('rinnovo')}")
+                     + (", PAGAMENTO NON RIUSCITO" if ab.get("insoluto") else ""))
+    else:
+        righe.append("- Abbonamento: nessuno" + ("" if pag.get("attivi") else " (i pagamenti non sono ancora aperti)"))
+    prova = q["prova"] or {}
+    if prova.get("fino"):
+        giorni = _giorni_a(prova["fino"])
+        righe.append(f"- Prova gratuita di Plus: {'in corso, finisce il ' + _giorno(prova['fino']) if giorni and giorni > 0 else 'già usata'}")
+    if cr.get("senza_limiti"):
+        righe.append("- Crediti: senza limiti")
+    elif "batteria_rimasti" in cr:
+        righe.append(f"- Crediti: {cr.get('batteria_rimasti')} nella batteria di 6 ore, {cr.get('settimana_rimasti')} per la settimana, "
+                     f"{cr.get('extra', 0)} extra")
+    if pag.get("recesso"):
+        righe.append("- Può ancora recedere (14 giorni) da: " + "; ".join(r.get("testo", "") for r in pag["recesso"]))
+    if problemi:
+        righe.append("- Problemi trovati dal controllo: " + "; ".join(f"{x['titolo']} ({x['testo']})" for x in problemi))
+    else:
+        righe.append("- Il controllo dell'account non ha trovato problemi.")
+    return "\n".join(righe)
+
+
+def _pulisci_risposta(testo: str) -> str:
+    testo = re.sub(r"<(think|thought)>.*?</\1>", "", testo or "", flags=re.S | re.I)
+    testo = re.sub(r"^.*?</(think|thought)>", "", testo, flags=re.S | re.I)
+    return testo.strip()
+
+
+def leggi_bottoni(testo: str, ammessi: set[str]) -> tuple[str, list[str]]:
+    """Toglie la riga «BOTTONI: ...» dalla risposta e ritorna (testo, id validi)."""
+    trovata = re.search(r"^\s*\**\s*BOTTONI\s*\**\s*:\s*(.*)$", testo, flags=re.M | re.I)
+    if not trovata:
+        return testo.strip(), []
+    ids = [x.strip(" `*[]\"'.") for x in trovata.group(1).split(",")]
+    validi = list(dict.fromkeys(i for i in ids if i in ammessi))[:3]
+    return (testo[:trovata.start()] + testo[trovata.end():]).strip(), validi
+
+
+def puo_chiedere(user: str) -> bool:
+    adesso = time.time()
+    recenti = [t for t in _uso.get(user, []) if adesso - t < 86400]
+    _uso[user] = recenti
+    if len(recenti) >= DOMANDE_AL_GIORNO:
+        return False
+    recenti.append(adesso)
+    return True
+
+
+async def rispondi(user: str, domanda: str, storia: list[dict], bottoni: list[dict]) -> dict:
+    """{'risposta': testo, 'azioni': [id]}; risposta '' se nessun modello risponde (la pagina usa le risposte pronte)."""
+    from . import ai_router  # pesante: solo quando serve
+
+    domanda = (domanda or "").strip()[:MAX_DOMANDA]
+    q = _quadro(user)
+    problemi = controllo(user, q)
+    ammessi = {str(b.get("id")) for b in bottoni if b.get("id")}
+    elenco = "\n".join(f"- {b['id']}: {str(b.get('domanda') or '')[:80]}" for b in bottoni if b.get("id"))[:4000]
+    sistema = _ISTRUZIONI.format(conoscenza=CONOSCENZA, stato=_stato_testo(user, q, problemi), bottoni=elenco or "(nessuno)")
+    messaggi = [{"role": "system", "content": sistema}]
+    for m in (storia or [])[-8:]:
+        testo = str(m.get("testo") or "").strip()[:600]
+        if testo:
+            messaggi.append({"role": "user" if m.get("chi") == "tu" else "assistant", "content": testo})
+    messaggi.append({"role": "user", "content": domanda})
+    testo = _pulisci_risposta(await ai_router.chiamata_di_servizio(messaggi))
+    if not testo:
+        return {"risposta": "", "azioni": []}
+    testo, azioni = leggi_bottoni(testo, ammessi)
+    return {"risposta": testo[:1500], "azioni": azioni}
+
+
+def riassunto_per_email(user: str) -> list[str]:
+    """Le righe sull'account che accompagnano una segnalazione (per capire subito il problema)."""
+    try:
+        q = _quadro(user)
+        return _stato_testo(user, q, controllo(user, q)).splitlines()
+    except Exception as exc:  # noqa: BLE001
+        return [f"- (stato dell'account non letto: {exc!r})"]

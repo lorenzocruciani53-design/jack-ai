@@ -2492,9 +2492,8 @@
   }
 
   // ================================================================ Assistenza
-  // ================================================================ Assistenza: l'assistente con risposte pronte
-  // Niente AI: risponde subito, non costa niente e funziona anche coi crediti finiti. Capisce le parole chiave e,
-  // dove serve, mette i bottoni per fare le cose (link per la password, disdetta, recesso, eliminare l'account...).
+  // Le risposte pronte: subito, gratis e anche coi crediti finiti. Ognuna, dove serve, ha i bottoni per fare le cose
+  // (link per la password, disdetta, recesso, eliminare l'account...). Le usa l'assistente e le Domande frequenti.
   const normale = (t) => " " + String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, " ").trim() + " ";
 
@@ -2631,7 +2630,14 @@
     ];
   }
 
-  const PRIME_DOMANDE = ["password-dimenticata", "cambia-email", "disdici", "rimborso", "elimina", "persona"];
+  // Le domande raccolte per argomento: sono le scelte dell'assistente e le Domande frequenti.
+  const CATEGORIE_ASSISTENZA = [
+    { id: "accesso", nome: "Accesso e password", argomenti: ["password-dimenticata", "cambia-password", "cambia-email", "codice", "pin", "telefono"] },
+    { id: "pagamenti", nome: "Abbonamento e pagamenti", argomenti: ["piano", "disdici", "rimborso", "fatture", "pagamento-fallito", "crediti", "prova", "allegati"] },
+    { id: "sicurezza", nome: "Sicurezza e privacy", argomenti: ["accesso-strano", "due-passaggi", "esci", "proteggi", "privacy", "dati", "elimina", "documenti"] },
+    { id: "uso", nome: "Chat e impostazioni", argomenti: ["cancella-chat", "archivia", "condividi", "memoria", "promemoria", "lingua", "aspetto", "voce", "profilo", "code", "sbaglia", "novita"] },
+  ];
+  const LIVELLI_PROBLEMA = { urgente: 0, attenzione: 1, consiglio: 2 };
 
   // La domanda piu' vicina: conta le parole chiave trovate (all'inizio di una parola), le piu' lunghe valgono di piu'.
   function cercaArgomento(testo, argomenti) {
@@ -2640,15 +2646,34 @@
       .filter((r) => r.punti > 0).sort((a, b) => b.punti - a.punti);
   }
 
+  // Il testo che scrive l'AI: righe e **grassetto**, mai HTML.
+  const paragrafi = (testo) => String(testo || "").split("\n").map((r) => r.trim()).filter(Boolean)
+    .map((riga) => h("p", {}, riga.replace(/^[-*•]\s+/, "• ").split(/\*\*(.+?)\*\*/).map((pezzo, i) => (i % 2 ? h("b", {}, pezzo) : pezzo))));
+
+  // Quello che solo il browser sa (le notifiche bloccate), insieme al controllo del server.
+  function problemiDelBrowser() {
+    const fuori = [];
+    if ("Notification" in window && Notification.permission === "denied") {
+      fuori.push({ livello: "attenzione", titolo: "Notifiche bloccate", azione: "promemoria",
+        testo: "Il browser blocca le notifiche di Jack, quindi i promemoria non ti arrivano. Riattivale dal lucchetto vicino all'indirizzo, o dalle impostazioni del telefono." });
+    }
+    return fuori;
+  }
+
+  // L'assistente: si sceglie tra le domande pronte (niente da scrivere); con «Altro…» si scrive e risponde l'AI,
+  // che conosce le impostazioni e lo stato dell'account. Se l'AI non risponde, le risposte pronte per parole chiave.
   function assistente(a) {
     const argomenti = argomentiAssistenza(a);
     const perId = Object.fromEntries(argomenti.map((x) => [x.id, x]));
     const storia = h("div", { class: "assist-storia", role: "log", "aria-live": "polite", "aria-label": "Conversazione con l'assistenza" });
     const proposte = h("div", { class: "assist-proposte" });
-    const campo = h("input", { class: "imp-input assist-campo", type: "text", maxlength: 300, autocomplete: "off",
+    const campo = h("input", { class: "imp-input assist-campo", type: "text", maxlength: 500, autocomplete: "off",
       placeholder: "Scrivi cosa ti serve…", "aria-label": "Scrivi cosa ti serve" });
     const manda = h("button", { type: "submit", class: "assist-manda", "aria-label": "Manda", html: IC.manda });
-    const scrivi = h("form", { class: "assist-scrivi" }, campo, manda);
+    const scrivi = h("form", { class: "assist-scrivi", hidden: true }, campo, manda);
+    const conversazione = [];  // {chi, testo}: per l'AI e per chi legge la segnalazione
+    let occupato = false;
+    let controllo = null;
     const giu = () => requestAnimationFrame(() => { storia.scrollTop = storia.scrollHeight; });
 
     const fumetto = (chi, ...contenuto) => {
@@ -2657,50 +2682,163 @@
       giu();
       return el;
     };
-    const suggerisci = (ids, quante = 4) => {
-      proposte.replaceChildren(...[...new Set(ids)].filter((id) => perId[id]).slice(0, quante)
-        .map((id) => h("button", { type: "button", class: "assist-chip", onclick: () => chiedi(perId[id].domanda, perId[id]) }, perId[id].domanda)));
+    const ricorda = (chi, testo) => {
+      conversazione.push({ chi, testo: String(testo || "").slice(0, 600) });
+      if (conversazione.length > 30) conversazione.shift();
     };
-    const rispondi = (x) => {
-      const bottoni = x.azioni.map(([etichetta, fai, variante]) => ui.bottone(etichetta, async () => {
-        const esito = await fai();
-        if (typeof esito === "string") fumetto("jack", esito);
-      }, variante || ""));
-      fumetto("jack", h("p", {}, x.risposta), bottoni.length && h("div", { class: "assist-azioni" }, bottoni));
-    };
-    function chiedi(testo, scelto) {
-      const domanda = String(testo || "").trim();
-      if (!domanda) return;
-      fumetto("tu", domanda);
-      campo.value = "";
-      if (scelto) { rispondi(scelto); suggerisci([...(scelto.poi || []), "persona"].filter((id) => id !== scelto.id)); return; }
+    const detto = (chi, testo) => { fumetto(chi, chi === "tu" ? testo : h("p", {}, testo)); ricorda(chi, testo); };
+    const trascrizione = () => conversazione.map((m) => `${m.chi === "tu" ? "Utente" : "Assistenza"}: ${m.testo}`).join("\n");
+    const scrivici = (tipo, testo = "") => segnalaProblema(testo, { tipo, conversazione: trascrizione() });
+    const puntini = () => fumetto("jack", h("span", { class: "assist-puntini", "aria-label": "Sto scrivendo" }, h("i"), h("i"), h("i")));
+
+    const chip = (etichetta, fai, extra = "") => h("button", { type: "button", class: `assist-chip ${extra}`.trim(), onclick: fai }, etichetta);
+    const scelte = (...chips) => proposte.replaceChildren(...chips.filter(Boolean));
+    const chipArgomento = (id) => perId[id] && chip(perId[id].domanda, () => scegli(perId[id]));
+    const chipAltro = () => chip("Altro…", apriScrittura, "assist-chip-altro");
+    const chipInizio = () => chip("‹ Torna all'inizio", inizio, "assist-chip-muto");
+    const bottoniDi = (x) => x.azioni.map(([etichetta, fai, variante]) => ui.bottone(etichetta, async () => {
+      const esito = await fai();
+      if (typeof esito === "string") detto("jack", esito);
+    }, variante || ""));
+    const conBottoni = (bottoni) => (bottoni.length ? h("div", { class: "assist-azioni" }, bottoni) : null);
+
+    const menu = () => scelte(...CATEGORIE_ASSISTENZA.map((c) => chip(c.nome, () => categoria(c))),
+      chip("Controlla il mio account", () => controlla(true)), chip("Qualcosa non funziona", nonFunziona), chipAltro());
+
+    function rispondi(x) {
+      fumetto("jack", h("p", {}, x.risposta), conBottoni(bottoniDi(x)));
+      ricorda("jack", x.risposta);
+    }
+    function scegli(x) {
+      detto("tu", x.domanda);
+      rispondi(x);
+      scelte(...[...(x.poi || []), "persona"].filter((id) => id !== x.id).slice(0, 3).map(chipArgomento), chipAltro(), chipInizio());
+    }
+    function categoria(c) {
+      detto("tu", c.nome);
+      detto("jack", "Su cosa ti serve aiuto?");
+      scelte(...c.argomenti.map(chipArgomento), chipAltro(), chipInizio());
+    }
+    function inizio() {
+      scrivi.hidden = true;
+      detto("jack", "Di cos'altro hai bisogno?");
+      menu();
+    }
+    function apriScrittura() {
+      if (scrivi.hidden) {
+        scrivi.hidden = false;
+        detto("jack", "Scrivimi cosa ti serve, con parole tue: guardo anche come è messo il tuo account.");
+      }
+      scelte(chipInizio());
+      campo.focus({ preventScroll: true });  // subito: se no i tasti finirebbero nella chat dietro
+      giu();
+    }
+
+    // ---- il controllo dell'account
+    const leggiControllo = () => (controllo ||= chiama("/api/assistenza/controllo").then((r) => (r.ok
+      ? [...problemiDelBrowser(), ...(r.dati.problemi || [])].sort((x, y) => (LIVELLI_PROBLEMA[x.livello] ?? 3) - (LIVELLI_PROBLEMA[y.livello] ?? 3))
+      : (controllo = null))));
+    const problemaVisto = (p) => h("div", { class: `assist-problema assist-${p.livello}` },
+      h("div", {}, h("b", {}, p.titolo), h("span", {}, p.testo)),
+      perId[p.azione] ? h("button", { type: "button", class: "assist-sistema", onclick: () => scegli(perId[p.azione]) }, "Sistema") : null);
+    const seri = (problemi) => problemi.filter((p) => p.livello !== "consiglio");
+
+    async function controlla(chiesto) {
+      if (chiesto) detto("tu", "Controlla il mio account");
+      const attesa = chiesto ? puntini() : null;
+      const problemi = await leggiControllo();
+      attesa?.remove();
+      if (!problemi) {
+        if (chiesto) detto("jack", "Adesso non riesco a controllare il tuo account: riprova tra poco.");
+        return;
+      }
+      const mostrati = chiesto ? problemi : seri(problemi);
+      if (!mostrati.length) {
+        if (chiesto) detto("jack", "Ho controllato il tuo account: è tutto a posto.");
+        return;
+      }
+      fumetto("jack", h("p", {}, chiesto ? "Ho controllato il tuo account:" : "Ho dato un'occhiata al tuo account: c'è qualcosa da sistemare."),
+        h("div", { class: "assist-problemi" }, mostrati.map(problemaVisto)));
+      ricorda("jack", "Controllo dell'account: " + mostrati.map((p) => p.titolo).join("; "));
+      if (chiesto) scelte(chipAltro(), chipInizio());
+    }
+
+    async function nonFunziona() {
+      detto("tu", "Qualcosa non funziona");
+      const attesa = puntini();
+      const trovati = seri((await leggiControllo()) || []);
+      attesa.remove();
+      const testo = trovati.length ? "Ho guardato il tuo account: forse dipende da questo."
+        : "Dal tuo account non vedo problemi. Raccontami cosa succede con «Altro…», oppure mandalo direttamente a chi sviluppa Jack: insieme arrivano il tuo piano e il tipo di dispositivo, così si capisce prima.";
+      fumetto("jack", h("p", {}, testo), trovati.length ? h("div", { class: "assist-problemi" }, trovati.map(problemaVisto)) : null,
+        conBottoni([ui.bottone("Segnala il problema", () => scrivici("problema"), "primario")]));
+      ricorda("jack", testo);
+      scelte(chipAltro(), chipInizio());
+    }
+
+    // ---- la domanda scritta: risponde l'AI, se no le risposte pronte
+    function rispostaPronta(domanda) {
       const t = normale(domanda);
-      if (/^ (ciao|salve|buongiorno|buonasera|hey|ehi|hello)\b/.test(t) && t.split(" ").filter(Boolean).length <= 3) {
-        fumetto("jack", h("p", {}, "Ciao! Dimmi pure cosa ti serve, oppure scegli qui sotto."));
-        return suggerisci(PRIME_DOMANDE, 6);
-      }
-      if (/ (grazie|perfetto|ok|okay|va bene) /.test(t) && t.split(" ").filter(Boolean).length <= 4) {
-        fumetto("jack", h("p", {}, "Figurati! Se ti serve altro, sono qui."));
-        return suggerisci(PRIME_DOMANDE, 6);
-      }
+      const parole = t.split(" ").filter(Boolean).length;
+      if (/^ (ciao|salve|buongiorno|buonasera|hey|ehi|hello)\b/.test(t) && parole <= 3) return "Ciao! Dimmi pure cosa ti serve.";
+      if (/ (grazie|perfetto|ok|okay|va bene) /.test(t) && parole <= 4) return "Figurati! Se ti serve altro, sono qui.";
+      return "";
+    }
+    function senzaAI(domanda) {
       const trovati = cercaArgomento(domanda, argomenti);
       if (!trovati.length) {
-        fumetto("jack", h("p", {}, "Non ho una risposta pronta per questo. Prova con altre parole, oppure scrivilo a noi: ti risponde una persona."),
-          h("div", { class: "assist-azioni" }, ui.bottone("Manda la domanda", () => segnalaProblema(domanda), "primario")));
-        return suggerisci(PRIME_DOMANDE, 6);
+        fumetto("jack", h("p", {}, "Non ho una risposta pronta per questo. Prova con altre parole, oppure mandalo a noi: ti risponde una persona."),
+          conBottoni([ui.bottone("Manda la domanda", () => scrivici("altro", domanda), "primario")]));
+        ricorda("jack", "Nessuna risposta pronta.");
+        return scelte(chipInizio());
       }
       const [primo, ...altri] = trovati;
       rispondi(primo.x);
-      // Se un'altra risposta era quasi altrettanto vicina, la propone per prima.
       const vicini = altri.filter((r) => r.punti >= primo.punti * 0.7).map((r) => r.x.id);
-      suggerisci([...vicini, ...(primo.x.poi || []), "persona"].filter((id) => id !== primo.x.id));
+      scelte(...[...vicini, ...(primo.x.poi || []), "persona"].filter((id) => id !== primo.x.id).slice(0, 3).map(chipArgomento), chipInizio());
     }
-    scrivi.addEventListener("submit", (e) => { e.preventDefault(); chiedi(campo.value); });
+    async function chiediScritto(testo) {
+      const domanda = String(testo || "").trim();
+      if (!domanda || occupato) return;
+      campo.value = "";
+      const prima = conversazione.slice(-8);
+      detto("tu", domanda);
+      const pronta = rispostaPronta(domanda);
+      if (pronta) return detto("jack", pronta);
+      occupato = true;
+      manda.disabled = true;
+      const attesa = puntini();
+      const r = await chiama("/api/assistenza/chiedi", { json: { domanda, storia: prima, bottoni: argomenti.map(({ id, domanda: d }) => ({ id, domanda: d })) } });
+      attesa.remove();
+      occupato = false;
+      manda.disabled = false;
+      if (!r.ok || !r.dati?.risposta) return senzaAI(domanda);
+      // I bottoni scelti dall'AI; se non ne ha scelti, quelli della risposta pronta piu' vicina alla domanda.
+      let azioni = (r.dati.azioni || []).map((id) => perId[id]).filter(Boolean);
+      if (!azioni.length) azioni = cercaArgomento(domanda, argomenti).slice(0, 2).map((t) => t.x);
+      const visti = new Set();
+      const bottoni = azioni.flatMap((x) => bottoniDi(x).slice(0, 2)).filter((b) => !visti.has(b.textContent) && visti.add(b.textContent)).slice(0, 4);
+      fumetto("jack", paragrafi(r.dati.risposta), conBottoni(bottoni));
+      ricorda("jack", r.dati.risposta);
+      scelte(chip("Non ho risolto: scrivi a una persona", () => scrivici("problema", domanda)), chipInizio());
+    }
+    scrivi.addEventListener("submit", (e) => { e.preventDefault(); chiediScritto(campo.value); });
 
     const nome = (preferenze.dati?.nome_preferito || "").trim();
-    fumetto("jack", h("p", {}, `Ciao${nome ? " " + nome : ""}! Sono l'assistenza di Jack. Scegli una domanda o scrivi cosa ti serve: password, email, abbonamento, rimborsi, account…`));
-    suggerisci(PRIME_DOMANDE, 6);
+    detto("jack", `Ciao${nome ? " " + nome : ""}! Sono l'assistenza di Jack. Scegli un argomento qui sotto; se non trovi quello che cerchi, tocca «Altro…» e scrivimi.`);
+    menu();
+    controlla(false);
     return h("section", { class: "imp-gruppo" }, h("div", { class: "imp-scheda assist" }, storia, proposte, scrivi));
+  }
+
+  // Le Domande frequenti, divise per argomento: da leggere con calma, senza la chat.
+  function domandeFrequenti(a) {
+    const perId = Object.fromEntries(argomentiAssistenza(a).map((x) => [x.id, x]));
+    const freccia = () => h("span", { html: IC.freccia });
+    return ui.gruppo("Domande frequenti", CATEGORIE_ASSISTENZA.map((c) => h("details", { class: "imp-domanda assist-faq" },
+      h("summary", {}, c.nome, freccia()),
+      h("div", { class: "assist-faq-elenco" }, c.argomenti.filter((id) => perId[id]).map((id) => h("details", { class: "imp-domanda" },
+        h("summary", {}, perId[id].domanda, freccia()), h("p", {}, perId[id].risposta)))))));
   }
 
   // PIN dimenticato: password dell'account, PIN nuovo e codice via email.
@@ -2725,20 +2863,29 @@
     });
   }
 
-  function segnalaProblema(iniziale = "") {
-    let tipo = "problema";
-    const tipi = ui.segmenti([["problema", "Qualcosa non va"], ["idea", "Un'idea"], ["altro", "Altro"]], tipo, (v) => { tipo = v; }, "Tipo di segnalazione");
-    const testo = ui.campo({ righe: 5, max: 2000, segnaposto: "Racconta cosa è successo o cosa vorresti. Più dettagli ci dai, prima lo sistemiamo." });
+  // «Scrivici»: problema, idea o altro. Arriva per email a chi sviluppa Jack, col piano e il tipo di dispositivo
+  // (e la conversazione con l'assistenza, se si parte da li').
+  const SEGNAPOSTO_SCRIVICI = {
+    problema: "Cosa è successo? Dove eri, cosa hai toccato, cosa ti aspettavi. Più dettagli ci dai, prima lo sistemiamo.",
+    idea: "Cosa vorresti che Jack sapesse fare, o cosa cambieresti?",
+    altro: "Scrivi pure quello che vuoi dirci.",
+  };
+  function segnalaProblema(iniziale = "", { tipo: tipoIniziale = "problema", conversazione = "" } = {}) {
+    let tipo = SEGNAPOSTO_SCRIVICI[tipoIniziale] ? tipoIniziale : "problema";
+    const testo = ui.campo({ righe: 5, max: 2000, segnaposto: SEGNAPOSTO_SCRIVICI[tipo] });
+    const tipi = ui.segmenti([["problema", "Qualcosa non va"], ["idea", "Un'idea"], ["altro", "Altro"]], tipo,
+      (v) => { tipo = v; testo.input.placeholder = SEGNAPOSTO_SCRIVICI[v]; }, "Tipo di messaggio");
     testo.input.value = typeof iniziale === "string" ? iniziale : "";
     modulo("Scrivici", {
-      nota: "Non scrivere password o dati sensibili.",
+      nota: "Arriva a chi sviluppa Jack, insieme al tuo piano e al tipo di dispositivo"
+        + (conversazione ? " e alla conversazione con l'assistenza" : "") + ". Se serve ti rispondiamo per email. Non scrivere password.",
       campi: [tipi, testo],
       testo: "Manda",
       invia: async (chiudi) => {
-        const r = await chiama("/api/segnalazioni", { json: { tipo, testo: testo.input.value, dove: navigator.userAgent.slice(0, 200) } });
+        const r = await chiama("/api/segnalazioni", { json: { tipo, testo: testo.input.value, conversazione, dove: navigator.userAgent.slice(0, 200) } });
         if (!r.ok) return r.errore;
         chiudi();
-        avviso("Grazie! La tua segnalazione è arrivata.");
+        avviso(tipo === "idea" ? "Grazie dell'idea! L'abbiamo ricevuta." : "Grazie! Il tuo messaggio è arrivato.");
         return null;
       },
     });
@@ -2747,24 +2894,34 @@
   function sezioneAssistenza(el, viva) {
     const contatto = h("div", {}, ui.caricamento());
     const chat = h("div", { class: "assist-posto" }, ui.caricamento());
+    const faq = h("div", {});
+    const disegna = (a) => {
+      if (chat.isConnected) chat.replaceChildren(assistente(a));
+      faq.replaceChildren(domandeFrequenti(a));
+    };
     el.append(
       chat,
-      ui.gruppo("Serve altro?", [contatto,
-        ui.tocca("Segnala un problema o un'idea", "Arriva direttamente a chi sviluppa Jack.", () => segnalaProblema()),
-        ui.tocca("Le ultime novità", "Rivedi il giro delle cose nuove.", () => { chiudi(); setTimeout(() => window.rivediNovita?.(), 250); })]),
+      faq,
+      ui.gruppo("Scrivici", [
+        ui.tocca("Qualcosa non va", "Raccontaci il problema: arriva direttamente a chi sviluppa Jack.", () => segnalaProblema("", { tipo: "problema" })),
+        ui.tocca("Ho un'idea", "Una cosa che manca o che faresti diversa.", () => segnalaProblema("", { tipo: "idea" })),
+        ui.tocca("Altro", "Qualsiasi altra cosa vuoi dirci.", () => segnalaProblema("", { tipo: "altro" })),
+        contatto]),
       ui.gruppo("Documenti", [
         ui.tocca("Informativa privacy", "Quali dati usa Jack, a chi li manda e i tuoi diritti.", () => window.open("/privacy", "_blank", "noopener")),
         ui.tocca("Termini di servizio", "Le regole per usare Jack.", () => window.open("/termini", "_blank", "noopener")),
-        ui.tocca("Condizioni di vendita", "Prezzi, rinnovo, disdetta e recesso entro 14 giorni.", () => window.open("/vendita", "_blank", "noopener"))]),
+        ui.tocca("Condizioni di vendita", "Prezzi, rinnovo, disdetta e recesso entro 14 giorni.", () => window.open("/vendita", "_blank", "noopener")),
+        ui.tocca("Le ultime novità", "Rivedi il giro delle cose nuove.", () => { chiudi(); setTimeout(() => window.rivediNovita?.(), 250); })]),
       h("p", { class: "imp-versione" }, "Jack · versione beta"));
     // L'assistente compare subito coi dati gia' letti; se non ci sono ancora, appena arrivano.
-    if (account.username) chat.replaceWith(assistente(account));
+    let disegnato = false;
+    if (account.username) { disegna(account); disegnato = true; }
     caricaAccount().then((a) => {
       if (!viva()) return;
-      if (chat.isConnected) chat.replaceWith(assistente(a || {}));
+      if (!disegnato) disegna(a || {});
       const email = a && a.supporto_email;
       if (!email) return contatto.remove();
-      contatto.replaceChildren(ui.riga("Email dell'assistenza", "Ti rispondiamo per email, di solito entro un giorno.",
+      contatto.replaceChildren(ui.riga("Email dell'assistenza", "Ti risponde una persona, di solito entro un giorno.",
         h("a", { class: "imp-btn", href: `mailto:${email}?subject=${encodeURIComponent("Aiuto con Jack")}` }, "Scrivi")));
     });
   }

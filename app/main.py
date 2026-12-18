@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, attachments, auth, backup, codice, collegamento_pc, condivisioni, config, conferme,
+    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, codice, collegamento_pc, condivisioni, config, conferme,
     crediti, connettori,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
@@ -1240,11 +1240,48 @@ async def api_segnalazione(request: Request):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
     try:
-        await asyncio.to_thread(segnalazioni.invia, user, str(body.get("tipo") or ""), str(body.get("testo") or ""),
-                                str(body.get("dove") or ""))
+        riga = await asyncio.to_thread(segnalazioni.invia, user, str(body.get("tipo") or ""), str(body.get("testo") or ""),
+                                       str(body.get("dove") or ""))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+    # Arriva anche per email a chi gestisce Jack, con lo stato dell'account (per capire subito il problema).
+    if config.SEGNALAZIONI_EMAIL and email_sender.servizio_configurato():
+        profilo = await asyncio.to_thread(users.ottieni_utente, user) or {}
+        stato = await asyncio.to_thread(assistenza.riassunto_per_email, user)
+        oggetto, corpo = segnalazioni.email_html(riga, profilo.get("email") or "", stato,
+                                                 str(body.get("conversazione") or "")[:segnalazioni.MAX_CONVERSAZIONE])
+        email_sender.in_sottofondo(email_sender.invia_email(config.SEGNALAZIONI_EMAIL, oggetto, corpo))
     return {"ok": True}
+
+
+@app.get("/api/assistenza/controllo")
+async def api_assistenza_controllo(request: Request):
+    """Il controllo dell'account per Impostazioni › Assistenza: cosa non va e cosa conviene sistemare."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"problemi": await asyncio.to_thread(assistenza.controllo, user)}
+
+
+@app.post("/api/assistenza/chiedi")
+async def api_assistenza_chiedi(request: Request):
+    """Una domanda scritta all'assistenza («Altro…»): risponde un modello gratuito, senza scalare crediti."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    domanda = str(body.get("domanda") or "").strip()
+    if len(domanda) < 2:
+        return JSONResponse({"error": "Scrivi la tua domanda."}, status_code=400)
+    if not assistenza.puo_chiedere(user):
+        return {"risposta": "", "azioni": [], "limite": True}
+    storia = [m for m in (body.get("storia") or []) if isinstance(m, dict)][:20]
+    bottoni = [b for b in (body.get("bottoni") or []) if isinstance(b, dict)][:60]
+    try:
+        return await assistenza.rispondi(user, domanda, storia, bottoni)
+    except Exception as exc:  # noqa: BLE001 - la pagina ripiega sulle risposte pronte
+        print(f"[assistenza] risposta non riuscita: {exc!r}", file=sys.stderr)
+        return {"risposta": "", "azioni": []}
 
 
 @app.get("/api/promemoria/dovuti")

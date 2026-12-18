@@ -1300,8 +1300,31 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .assist-manda { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: none; border-radius: 50%; background: var(--accento); color: #fff; cursor: pointer; transition: opacity 0.15s; }
 .assist-manda:hover { opacity: 0.88; }
 .assist-manda .icona { width: 18px; height: 18px; }
+.assist-msg p + p { margin-top: 6px; }
+.assist-scrivi[hidden] { display: none; }
+.assist-chip-altro { border-style: dashed; }
+.assist-chip-muto { border-color: transparent; color: var(--muto); }
+.assist-chip-muto:hover { border-color: var(--bordo-forte); background: none; }
+.assist-problemi { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.assist-problema { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--accento-tenue); border-left: 3px solid var(--muto); font-size: 0.9em; line-height: 1.45; }
+.assist-problema > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.assist-problema span { color: var(--muto); }
+.assist-urgente { border-left-color: #d93025; }
+.assist-attenzione { border-left-color: #e8a317; }
+.assist-consiglio { border-left-color: var(--accento); }
+.assist-sistema { flex: none; padding: 5px 12px; border: none; border-radius: 999px; background: var(--accento); color: #fff; font: inherit; font-size: 0.86em; font-weight: 500; cursor: pointer; }
+.assist-sistema:hover { opacity: 0.88; }
+.assist-puntini { display: inline-flex; gap: 4px; padding: 6px 2px; }
+.assist-puntini i { width: 6px; height: 6px; border-radius: 50%; background: var(--muto); animation: assist-puntino 1s infinite ease-in-out; }
+.assist-puntini i:nth-child(2) { animation-delay: 0.15s; }
+.assist-puntini i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes assist-puntino { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+.assist-faq > summary { font-weight: 600; }
+.assist-faq-elenco { padding: 0 0 6px 10px; }
+.assist-faq-elenco .imp-domanda summary { padding: 10px 16px; font-weight: 400; font-size: 0.93em; }
+.assist-faq-elenco .imp-domanda:not([open]) summary .icona { transform: none; }
 @keyframes assist-entra { from { opacity: 0; transform: translateY(4px); } }
-@media (prefers-reduced-motion: reduce) { .assist-msg, .imp-codice { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .assist-msg, .imp-codice, .assist-puntini i { animation: none; } }
 /* Recesso: il contratto da cui si recede */
 .imp-recesso-contratto { display: flex; flex-direction: column; gap: 2px; }
 .imp-recesso-scelta { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: none; }
