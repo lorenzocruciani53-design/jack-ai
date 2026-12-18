@@ -161,6 +161,8 @@
       titolo: "A voce senza toccare", testo: "Qui puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi." },
     { id: "risposta-pronta", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Ti avvisa lui", testo: "Se chiudi Jack mentre risponde, con le notifiche attive ti avvisa quando ha finito. E in alto ti dice se manca la rete." },
+    { id: "file-da-scaricare", dove: "#input-messaggio",
+      titolo: "Word, Excel e PDF", testo: "Prova: «fammi un PDF con la lettera per il condominio» o «un Excel delle spese del mese». Sotto la risposta trovi il pulsante per scaricarlo." },
   ];
   const CHIAVE = "jack_novita_viste";
   const viste = new Set();

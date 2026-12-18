@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import codice, config, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import codice, config, documenti, immagini, media, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
@@ -425,6 +425,42 @@ TOOLS = [
                     },
                 },
                 "required": ["titolo", "diapositive"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crea_file",
+            "description": (
+                "Crea un file vero da scaricare: documento Word, foglio Excel, PDF o file di testo. Usala quando "
+                "l'utente chiede un file, un documento, un PDF, un Word, un foglio di calcolo, una tabella da "
+                "scaricare, un curriculum, una lettera, un modulo, un elenco spese ecc. (per le slide usa "
+                "crea_presentazione). Scrivi tu tutto il contenuto, completo e curato: niente segnaposto. Word, PDF "
+                "e testo: «sezioni» (titolo e testo; righe che iniziano con «- » diventano elenchi) e, se serve, "
+                "una «tabella». Excel: «fogli», ognuno con le «righe» (la prima riga sono i nomi delle colonne; "
+                "i numeri scrivili come numeri, cosi' si possono sommare)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "formato": {"type": "string", "enum": ["word", "excel", "pdf", "testo"]},
+                    "titolo": {"type": "string"},
+                    "sezioni": {
+                        "type": "array",
+                        "items": {"type": "object", "properties": {"titolo": {"type": "string"},
+                                                                    "testo": {"type": "string"}}},
+                    },
+                    "tabella": {"type": "array", "items": {"type": "array", "items": {}},
+                                "description": "Righe della tabella, la prima con i nomi delle colonne"},
+                    "fogli": {
+                        "type": "array",
+                        "items": {"type": "object", "properties": {
+                            "nome": {"type": "string"},
+                            "righe": {"type": "array", "items": {"type": "array", "items": {}}}}},
+                    },
+                },
+                "required": ["formato", "titolo"],
             },
         },
     },
@@ -871,6 +907,10 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+FILE DA SCARICARE (18/12): oltre ai PowerPoint Jack crea file veri da scaricare: documenti Word, fogli Excel (i
+numeri sono numeri veri, si possono sommare), PDF e file di testo (crea_file). Sotto la risposta compare il pulsante
+per scaricarlo. Il PDF e' semplice (testo, titoli, elenchi, tabelle): niente immagini dentro.
+
 GIRO DELLE NOVITA' (17/12): dopo un aggiornamento l'app mostra al massimo 5 novita', le piu' recenti (le
 altre le segna viste). Chi torna dopo una settimana e mezza o entra per la prima volta le vede solo se sono
 meno di 6. Si rivedono quando si vuole da Impostazioni > Assistenza.
@@ -1139,8 +1179,8 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - leggere allegati: foto (anche decine, oltre 5 le vedi unite in fogli numerati), PDF (fino a 1000 pagine),
   Word, Excel, PowerPoint, CSV, file di codice, audio e video anche di un'ora (fotogrammi e trascrizione);
   rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
-- creare immagini e video (a volte il «video» e' un'immagine animata: dillo) e presentazioni
-  PowerPoint da scaricare;
+- creare immagini e video (a volte il «video» e' un'immagine animata: dillo), presentazioni
+  PowerPoint e file da scaricare: Word, Excel, PDF, testo (crea_file);
 - promemoria (notifica se attivata, altrimenti avviso dentro l'app), anche ripetuti, e attivita'
   che esegui da solo a un orario lasciando il risultato in una chat nuova;
 - lavori lunghi in sottofondo (avvia_lavoro_in_sottofondo): li porti avanti da solo anche per molti
@@ -1320,7 +1360,7 @@ def _parametro_pensiero(model: str) -> dict | None:
 
 _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
-    "crea_presentazione": "Preparo le diapositive…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
+    "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
     "leggi_allegato": "Rileggo l'allegato…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
@@ -3615,6 +3655,16 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
+    elif nome == "crea_file":
+        try:
+            tipo, dati, descrizione = await asyncio.to_thread(
+                documenti.crea, argomenti.get("formato", ""), argomenti.get("titolo", ""), argomenti.get("sezioni"),
+                argomenti.get("fogli"), argomenti.get("tabella"))
+            stato["media"].append(media.salva_media(username or "anonimo", tipo, dati))
+            risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
+                     "tua risposta. Non scrivere link.")
+        except ValueError as exc:
+            risposta(f"Non sono riuscito a creare il file: {exc}")
     elif nome == "leggi_allegato":
         try:
             parte = int(argomenti.get("parte") or 1)
@@ -3647,11 +3697,16 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta("Strumento non disponibile.")
 
 
+_DA_SCARICARE = {"pptx": "Scarica la presentazione", "docx": "Scarica il documento Word", "xlsx": "Scarica il foglio Excel",
+                 "pdf": "Scarica il PDF", "txt": "Scarica il file di testo"}
+
+
 def _chiudi(stato: dict, testo: str) -> dict:
     content = testo
     for percorso in stato["media"]:
-        if percorso.endswith(".pptx"):
-            content += f"\n\n[📎 Scarica la presentazione]({percorso})"
+        estensione = percorso.split("?")[0].rsplit(".", 1)[-1].lower()
+        if estensione in _DA_SCARICARE:
+            content += f"\n\n[📎 {_DA_SCARICARE[estensione]}]({percorso})"
         else:
             content += f"\n\n![media]({percorso})"
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", []))}
