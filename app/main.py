@@ -232,6 +232,7 @@ def _manda_promemoria_scaduti() -> list[dict]:
 async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_promemoria())
     asyncio.create_task(_ciclo_sveglia())
+    asyncio.create_task(_ciclo_resta_acceso())
     # Jack sul PC collegato a Jack online (Jack Code dal telefono): si ricollega da solo.
     if collegamento_pc.locale():
         cfg = agente_pc.leggi_config()
@@ -264,6 +265,25 @@ def _qualcosa_in_sospeso() -> bool:
         return promemoria.ce_ne_in_attesa()
     except Exception:  # noqa: BLE001 - nel dubbio meglio restare svegli
         return True
+
+
+async def _ciclo_resta_acceso() -> None:
+    """Render gratis spegne il server dopo 15 minuti senza visite, e riaccenderlo costa 30-60 secondi
+    a chi apre Jack. Il «tocco» da GitHub (sveglia.yml) GitHub lo fa partire ogni 3-7 ore, non ogni 10
+    minuti: troppo poco. Cosi' il server si tocca da solo ogni 9 minuti passando dall'indirizzo pubblico
+    (conta come una visita). Solo su Render: RENDER_EXTERNAL_URL c'e' solo li'."""
+    indirizzo = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not indirizzo.startswith("https://"):
+        return
+    import httpx
+
+    while True:
+        await asyncio.sleep(9 * 60)
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                await client.get(f"{indirizzo}/salute")
+        except Exception:  # noqa: BLE001 - un tocco perso non importa, c'e' il prossimo
+            pass
 
 
 async def _ciclo_sveglia() -> None:
