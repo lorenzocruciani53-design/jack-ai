@@ -68,7 +68,8 @@ contenuto, visto = asyncio.run(flusso(["[CI PENSO]"], attende=False))
 ok(visto == "[CI PENSO]", "fuori dal ramo veloce lo streaming resta com'era")
 r._EVENTI.set(None)
 
-# --- Il percorso intero: il ramo veloce dice «ci penso», Jack ricomincia col metodo profondo.
+# --- Il percorso intero: una domanda insidiosa non aspetta piu' che il modello veloce se ne accorga (quasi mai
+# succedeva): pensa subito, in una chiamata sola, senza la regola del segnale.
 chiamate: list[dict] = []
 
 
@@ -78,20 +79,18 @@ async def finta(messages, model, tools):
         return {"choices": [{"message": {"role": "assistant", "content": "OK"}}]}
     chiamate.append({"model": model, "pensiero": r._PENSIERO.get(), "segnale": rg.ISTRUZIONE_SEGNALE in sistema,
                      "metodo": rg.METODO_PROFONDO in sistema})
-    testo = rg.SEGNALE_PENSA if len(chiamate) == 1 else "Ci vai in macchina: la macchina deve arrivare all'autolavaggio."
-    return {"choices": [{"message": {"role": "assistant", "content": testo}}]}
+    return {"choices": [{"message": {"role": "assistant", "content": "Ci vai in macchina: la macchina deve arrivare all'autolavaggio."}}]}
 
 
 r._chiama_con_riserve = finta
 esito = asyncio.run(r.chat_completion([], "Devo lavare la macchina e l'autolavaggio è a 50 metri. Ci vado a piedi o in macchina?",
                                       username="prova_ragionamento"))
-ok(len(chiamate) == 2, "due chiamate: quella veloce e quella pensata")
-ok(chiamate[0]["segnale"] and chiamate[0]["pensiero"] == "spento" and chiamate[0]["model"] == r.MODELLO_GENERICO,
-   "prima: modello veloce, senza pensiero, con la regola del segnale")
-ok(not chiamate[1]["segnale"] and chiamate[1]["metodo"] and chiamate[1]["pensiero"] == "medio"
-   and chiamate[1]["model"] == r.MODELLO_FORTE, "poi: modello forte, pensiero acceso, metodo profondo")
-ok("macchina" in esito["reply"] and "[CI PENSO]" not in esito["reply"], "la risposta arriva, il segnale no")
-ok(r.PASSO_RIPENSA in esito["passi"] and "Ricontrollo la risposta" in esito["passi"], "passi: ci penso meglio e ricontrollo")
+ok(len(chiamate) == 1 and chiamate[0]["model"] == r.MODELLO_GENERICO and chiamate[0]["pensiero"] == "medio"
+   and not chiamate[0]["segnale"], "domanda insidiosa: modello veloce che pensa subito, una chiamata")
+ok("macchina" in esito["reply"], "la risposta arriva")
+ok(rg.e_segnale("**CI PENSO**.") and rg.e_segnale("[CI PENSO]") and not rg.e_segnale("Ci penso io!"),
+   "il segnale senza quadre e' sempre il segnale, mai una risposta")
+ok(rg.forse_segnale("**CI P") and not rg.forse_segnale("Ciao"), "segnale senza quadre in arrivo: non si mostra")
 
 # Una domanda facile che il modello non segnala: una sola chiamata, nessun passo in piu'.
 chiamate.clear()

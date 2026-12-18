@@ -195,14 +195,20 @@ _CORNICE = " \t\r\n*_`>\"'«"
 
 def e_segnale(testo: str | None) -> bool:
     """Vero se la risposta e' il segnale «ci penso» (anche se il modello lo mette in grassetto)."""
-    return bool(testo) and testo.lstrip(_CORNICE).upper().startswith(SEGNALE_PENSA)
+    if not testo:
+        return False
+    # A volte il modello toglie le quadre («**CI PENSO**.»): e' lo stesso segnale, non una risposta da mostrare.
+    return (testo.lstrip(_CORNICE).upper().startswith(SEGNALE_PENSA)
+            or testo.strip(_CORNICE + "[].!…").upper() == SEGNALE_PENSA.strip("[]"))
 
 
 def forse_segnale(testo: str) -> bool:
     """Vero finche' l'inizio di una risposta in arrivo potrebbe ancora essere il segnale: intanto non si
     mostra niente, cosi' l'utente non vede mai comparire e sparire «[CI PENSO]»."""
     inizio = testo.lstrip(_CORNICE).upper()
-    return SEGNALE_PENSA.startswith(inizio[: len(SEGNALE_PENSA)])
+    nudo = SEGNALE_PENSA.strip("[]")
+    return (SEGNALE_PENSA.startswith(inizio[: len(SEGNALE_PENSA)])
+            or nudo.startswith(inizio.lstrip("[")[: len(nudo)]))
 
 # ---------------------------------------------------------------- 2. quaderno di lavoro
 

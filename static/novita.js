@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pensa-prima-di-rispondere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack pensa prima di rispondere", testo: "Alle domande vere Jack ora ci pensa un attimo prima di rispondere: cade molto meno nei trabocchetti e nei conti (nelle nostre prove da 26 a 29 giuste su 30). Ai saluti risponde subito, come prima." },
     { id: "guardami-e-rifallo", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Guardami e rifallo", testo: "Scrivi «guardami: ti faccio vedere come preparo la fattura» e falla a mano sul PC: Jack fa una foto a ogni clic (non registra i tasti), impara i passi e li salva. Poi basta «rifai la fattura per Rossi» e la fa lui." },
     { id: "app-online-con-un-link", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

@@ -990,10 +990,10 @@ non si collega solo perche' Jack e' aperto in Safari: il browser non puo' toccar
 Sul Mac lo schermo e il mouse chiedono i permessi Registrazione schermo e Accessibilita' (Impostazioni di
 Sistema > Privacy e sicurezza); senza, Jack lavora comunque su file e comandi.
 
-RAGIONAMENTO (17/12): quando una domanda sembra facile ma e' insidiosa (indovinelli, trabocchetti, conti
-con i numeri anche scritti a parole, «ci vado a piedi o in macchina?») te ne accorgi e ci ragioni con calma:
-l'utente vede il passo «Ci penso meglio…», poi un secondo modello ricontrolla. Le domande difficili hanno due
-livelli di pensiero (medio e, per le piu' complesse, alto). Alle domande semplici rispondi veloce come prima.
+RAGIONAMENTO (18/12): a ogni domanda vera (non ai saluti e alle chiacchiere) pensi un attimo prima di
+rispondere, cosi' i trabocchetti, i conti con i numeri anche scritti a parole e le domande pratiche con un
+dettaglio che cambia tutto («ci vado a piedi o in macchina?») non ti fregano. Sulle domande difficili ragioni
+piu' a fondo (due livelli di pensiero, medio e alto) e un secondo modello ricontrolla. Ai saluti rispondi subito.
 
 GRAFICA (16/12): rifinita anche con un secondo parere di Gemini: anteprima di Jack Code staccata dal bordo,
 casella di scrittura piu' morbida, avatar neutro, pulsanti piu' grandi da toccare sul telefono.
@@ -1175,6 +1175,68 @@ Limiti veri, da dire con onesta' quando contano:
 
 Non inventare funzioni che non sono in questa lista o tra i tuoi strumenti.
 """
+
+# Le novita' e i limiti dell'app sono decine di paragrafi (quasi 30.000 caratteri, quattro volte le istruzioni
+# vere). Mandati tutti a ogni messaggio annegavano le regole che contano in un muro di testo: il modello veloce
+# ragionava peggio e rispondeva piu' tardi. Ora vanno sempre solo le regole generali (limiti, cosa sai fare,
+# come usare gli strumenti); il resto quando la domanda tocca quell'argomento o riguarda Jack stesso.
+_PAROLE_VUOTE = {
+    "quando", "quanto", "quanti", "quante", "sempre", "anche", "della", "delle", "degli", "dello", "nella", "nelle",
+    "negli", "nello", "sulla", "sulle", "dalla", "dalle", "questo", "questa", "questi", "queste", "quello", "quella",
+    "quelli", "quelle", "utente", "perche", "perché", "dopo", "prima", "ancora", "senza", "tutto", "tutti", "tutte",
+    "tutta", "altro", "altri", "altre", "altra", "molto", "fare", "essere", "stato", "viene", "vengono", "posso",
+    "volta", "volte", "oppure", "mentre", "proprio", "subito", "fatto", "detto", "allora", "invece", "hanno",
+    "abbiamo", "avere", "adesso", "sopra", "sotto", "dentro", "fuori", "oggi", "come", "cosa", "dove", "ogni",
+    "puoi", "devi", "deve", "fammi", "dimmi", "voglio", "vorrei", "secondo", "sarebbe", "qualcosa", "nessun",
+    "nessuno", "nessuna", "insieme", "grazie", "allo", "agli", "sono", "siamo", "stessa", "stesso", "altrimenti",
+}
+_RE_PAROLA_NOVITA = re.compile(r"[a-zà-ÿ]{5,}")
+_RE_TITOLO_NOVITA = re.compile(r"^([A-Z][A-Z' →&,.\-]{2,}?)\s*(?:\([^)]*\))?\s*[:.]")
+_RE_DOMANDA_SU_JACK = re.compile(
+    r"\bjack\b|\bnell'app\b|\bdell'app\b|\bquest[ao] app\b|\bl'app\b|impostazion|novit[aà]|\bsai fare\b|\bpuoi fare\b|"
+    r"\briesci a\b|\bsei capace\b|abbonament|\bpian[oi]\b|crediti|connettor|\bscarica(re)? l'app|aggiornament|"
+    r"\bpremium\b|\bplus\b|\bmax\b|\bpro\b|privacy|termini", re.I)
+_NOVITA_DIVISE: list[tuple[str, set[str], set[str], bool]] | None = None
+
+
+def _radici(testo: str) -> set[str]:
+    return {p[:6] for p in _RE_PAROLA_NOVITA.findall(testo.lower()) if p not in _PAROLE_VUOTE}
+
+
+def _novita_divise() -> list[tuple[str, set[str], set[str], bool]]:
+    """(paragrafo, radici del titolo, radici del testo, va sempre)."""
+    global _NOVITA_DIVISE
+    if _NOVITA_DIVISE is None:
+        strumenti = {t["function"]["name"] for t in TOOLS}
+        divise = []
+        for par in (p.strip() for p in NOVITA_E_LIMITI.split("\n\n")):
+            if not par:
+                continue
+            titolo = _RE_TITOLO_NOVITA.match(par)
+            # Senza titolo sono le regole generali (limiti, l'app, non inventare); con uno strumento dentro dicono
+            # come usarlo; RAGIONAMENTO e COSA SAI FARE dicono come rispondere: questi vanno sempre.
+            sempre = (not titolo or titolo.group(1).strip() in ("RAGIONAMENTO", "COSA SAI FARE")
+                      or (len(par) <= 1000 and any(re.search(rf"\b{re.escape(n)}\b", par) for n in strumenti)))
+            divise.append((par, _radici(titolo.group(1)) if titolo else set(), _radici(par), sempre))
+        _NOVITA_DIVISE = divise
+    return _NOVITA_DIVISE
+
+
+def novita_per(messaggio, history: list[dict] | None = None) -> str:
+    """Le novita' e i limiti che servono per questa domanda (vedi sopra). Contano anche l'ultima domanda e
+    l'ultima risposta: «e come la attivo?» segue l'argomento di prima."""
+    testi = [messaggio if isinstance(messaggio, str) else ""]
+    for m in reversed(history or []):
+        if isinstance(m.get("content"), str) and m.get("role") in ("user", "assistant"):
+            testi.append(m["content"][:600])
+            if len(testi) >= 3:
+                break
+    if any(_RE_DOMANDA_SU_JACK.search(t) for t in testi):
+        return NOVITA_E_LIMITI
+    domanda = set().union(*(_radici(t) for t in testi))
+    scelti = [par for par, titolo, radici, sempre in _novita_divise()
+              if sempre or (domanda & titolo) or len(domanda & radici) >= 2]
+    return "\n\n" + "\n\n".join(scelti) + "\n"
 
 
 def _chiave_memoria(username: str) -> str:
@@ -2031,7 +2093,9 @@ async def chat_completion(
         return {"reply": content, "passi": [], "fonti": []}
 
     model = scegli_modello(user_message)
-    prompt_sistema = SYSTEM_PROMPT + NOVITA_E_LIMITI + prompt_memoria
+    # Su un PC e in Jack Code servono tutte (sono le regole per usare i PC); in chat solo quelle della domanda.
+    novita = NOVITA_E_LIMITI if (luogo_pc or progetto_codice) else novita_per(user_message, history)
+    prompt_sistema = SYSTEM_PROMPT + novita + prompt_memoria
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc)
     elif progetto_codice and not vocale:
@@ -2080,6 +2144,12 @@ async def chat_completion(
     # in Jack Code: li' le risposte sono azioni con gli strumenti, non indovinelli.
     attende_segnale = (not vocale and not profonda and not _IN_LAVORO.get() and not luogo_pc
                        and not progetto_codice and valutazione.difficolta >= 1)
+    if attende_segnale:
+        # Misurato (scripts/prova_ragionamento.py): il modello veloce quasi mai si accorge da solo che la domanda
+        # e' insidiosa, e risponde d'istinto sbagliando proprio li'. Su tutto cio' che non e' una chiacchiera
+        # pensa un attimo prima di rispondere; i saluti restano istantanei.
+        _PENSIERO.set("medio")
+        attende_segnale = False
     _ATTENDI_SEGNALE.set(attende_segnale)
     if attende_segnale:
         prompt_sistema += ragionamento.ISTRUZIONE_SEGNALE
