@@ -544,6 +544,12 @@ async def gestisci(dati: dict, arrivo: float) -> dict:
                         attributi={**attributi, "aperta": True})
     if nome == "AMAZON.NavigateHomeIntent":
         return risposta("Dimmi pure.", fine=False, attributi={**attributi, "aperta": True})
+    if nome == "BuongiornoIntent":  # il buongiorno preparato stamattina (compiti.py), o uno fatto adesso
+        from . import compiti
+        pronto = await asyncio.to_thread(compiti.buongiorno_di_oggi, username)
+        if pronto:
+            return risposta(per_voce(pronto), fine=not aperta, attributi=attributi, scheda=voce.testo_parlabile(pronto))
+        return await rispondi_domanda(username, compiti.BRIEFING, dati, attributi, aperta, arrivo)
     domanda = ""
     for slot in (intento.get("slots") or {}).values():
         if isinstance(slot, dict) and slot.get("value"):

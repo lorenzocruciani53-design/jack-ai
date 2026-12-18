@@ -129,7 +129,7 @@ def _ottieni_backend():
 
 # La ripetizione e il «fallo tu» stanno scritti in testa al testo, leggibili anche in elenco:
 # cosi' non serve cambiare la tabella.
-_PREFISSI = {"giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] "}
+_PREFISSI = {"ore": "[ogni 3 ore] ", "giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] "}
 _DA_FARE = "[da fare] "
 MAX_ATTIVITA = 10
 
@@ -149,7 +149,7 @@ def _prossima(quando_iso: str, ogni: str) -> str:
     q = datetime.fromisoformat(quando_iso).astimezone(FUSO)
     adesso = datetime.now(FUSO)
     while True:
-        q += timedelta(days=7 if ogni == "settimana" else 1)
+        q += timedelta(hours=3) if ogni == "ore" else timedelta(days=7 if ogni == "settimana" else 1)
         if q > adesso and not (ogni == "lavorativi" and q.weekday() >= 5):
             return q.astimezone(timezone.utc).isoformat()
 

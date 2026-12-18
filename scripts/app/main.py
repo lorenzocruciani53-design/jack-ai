@@ -163,6 +163,7 @@ async def _ciclo_promemoria() -> None:
 
 async def _esegui_attivita(p: dict) -> None:
     """All'ora stabilita Jack fa il lavoro richiesto e lo lascia in una chat nuova (mai sul computer)."""
+    from . import compiti
     user, richiesta = p["username"], promemoria.da_eseguire(p)
     ripresa = lavori.da_riprendere(richiesta)
     if ripresa:  # un lavoro in sottofondo interrotto da un riavvio del server: riparte
@@ -176,14 +177,34 @@ async def _esegui_attivita(p: dict) -> None:
         except Exception as exc:  # noqa: BLE001
             print(f"[lavori] ripresa fallita: {exc!r}", file=sys.stderr)
         return
+    # Compiti di notte (app/compiti.py): «avvisami se…» tace finché la condizione non è vera; il buongiorno resta pronto per Alexa
+    tipo, condizione, compito, scadenza = compiti.leggi(richiesta)
+    if tipo == "sorveglia" and compiti.scaduta(scadenza):
+        await asyncio.to_thread(promemoria.elimina, user, p["id"])
+        return
     try:
-        conv = await asyncio.to_thread(storage.crea_conversazione, user, None)
-        await asyncio.to_thread(storage.salva_messaggio, conv["id"], "user", f"⏰ {richiesta}")
         crediti.TIPO.set("lavoro")
+        if tipo == "sorveglia":
+            esito = await ai_router.chat_completion([], compiti.istruzioni(tipo, condizione, compito), username=user)
+            avverato, testo = compiti.esito(esito.get("reply") or "")
+            if not avverato:
+                return
+            await asyncio.to_thread(promemoria.elimina, user, p["id"])
+            conv = await asyncio.to_thread(storage.crea_conversazione, user, None)
+            await asyncio.to_thread(storage.salva_messaggio, conv["id"], "user", f"🔔 Avvisami se {condizione}\n{compito}")
+            await asyncio.to_thread(storage.salva_messaggio, conv["id"], "assistant", testo)
+            await asyncio.to_thread(push.manda, user, "Jack", f"🔔 È successo: {condizione[:90]}", "/chat")
+            return
+        conv = await asyncio.to_thread(storage.crea_conversazione, user, None)
+        await asyncio.to_thread(storage.salva_messaggio, conv["id"], "user", f"{'☀️' if tipo == 'buongiorno' else '⏰'} {compito}")
         esito = await ai_router.chat_completion(
-            [], f"E' l'ora di un'attività che ti avevo chiesto di fare: falla adesso e scrivi il risultato.\n{richiesta}",
+            [], compiti.istruzioni(tipo, condizione, compito),
             username=user, conv_id_corrente=conv["id"])
         await asyncio.to_thread(storage.salva_messaggio, conv["id"], "assistant", esito["reply"])
+        if tipo == "buongiorno":
+            await asyncio.to_thread(compiti.salva_buongiorno, user, esito["reply"])
+            await asyncio.to_thread(push.manda, user, "☀️ Buongiorno", (esito["reply"] or "")[:120], "/chat")
+            return
         await asyncio.to_thread(push.manda, user, "Jack", f"Ho fatto: {richiesta[:80]}", "/chat")
     except Exception as exc:  # noqa: BLE001
         print(f"[attivita] {p.get('id')} fallita: {exc!r}", file=sys.stderr)

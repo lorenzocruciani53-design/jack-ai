@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "avvisami-se-e-buongiorno", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Avvisami se… e il buongiorno", testo: "Scrivi «avvisami se il volo per Londra scende sotto 80 €»: Jack controlla da solo ogni tanto, anche di notte, e ti scrive solo quando succede. Oppure «fammi il buongiorno ogni mattina alle 7»: tempo, impegni e notizie, e «Alexa, chiedi a Jack il buongiorno» te lo legge." },
     { id: "interprete-a-tavola", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Interprete a tavola", testo: "Nel «+» c'è «Interprete»: metti il telefono in mezzo, ognuno sceglie la sua lingua e tocca il suo microfono. Jack scrive la traduzione dalla parte dell'altro, girata verso di lui, e la dice con una voce madrelingua. 18 lingue." },
     { id: "jack-guarda-dal-vivo", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),

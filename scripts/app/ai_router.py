@@ -322,8 +322,18 @@ TOOLS = [
                 "properties": {
                     "testo": {"type": "string", "description": "cosa ricordare, breve e chiaro"},
                     "quando": {"type": "string", "description": "data e ora nel futuro, ISO 8601, es. 2026-12-10T09:00:00"},
-                    "ripeti": {"type": "string", "enum": ["", "giorno", "settimana", "lavorativi"],
-                               "description": "solo se deve ripetersi: ogni giorno, ogni settimana o dal lunedi' al venerdi'"},
+                    "ripeti": {"type": "string", "enum": ["", "ore", "giorno", "settimana", "lavorativi"],
+                               "description": "solo se deve ripetersi: ogni 3 ore (solo con avvisa_se), ogni giorno, ogni "
+                                              "settimana o dal lunedi' al venerdi'"},
+                    "avvisa_se": {"type": "string",
+                                  "description": "compiti di notte: per «avvisami se/quando…» (il volo scende sotto 300 €, "
+                                                 "esce il biglietto, cambia il risultato). Metti qui la condizione, in testo "
+                                                 "cosa controllare, esegui=true e ripeti (ore o giorno). Jack controlla da "
+                                                 "solo e avvisa SOLO quando e' vera, poi smette; dura al massimo 30 giorni."},
+                    "buongiorno": {"type": "boolean",
+                                   "description": "true per il buongiorno di ogni mattina (tempo, impegni, notizie): ripeti "
+                                                  "giorno, esegui true, testo vuoto o con le richieste in piu'. Resta pronto "
+                                                  "anche per «Alexa, chiedi a Jack il buongiorno»."},
                     "esegui": {"type": "boolean",
                                "description": "true se a quell'ora devi FARE tu il lavoro (cercare notizie, preparare un "
                                               "riassunto...) e far trovare il risultato, non solo ricordarlo. Allora in "
@@ -880,6 +890,8 @@ VELOCITA' E APP (17/12): quando il servizio principale e' pieno rispondi con una
 NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
 nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
+
+COMPITI DI NOTTE E BUONGIORNO (18/12): con crea_promemoria puoi fare controlli da solo: avvisa_se = la condizione (es. «il volo Roma-Londra del 3 marzo scende sotto 80 €»), ripeti «ore» (ogni 3 ore) o «giorno»: Jack controlla, tace finche' non e' vera, poi lascia il risultato in una chat nuova, manda la notifica e smette (massimo 3 attivi, durano 30 giorni). buongiorno=true prepara ogni mattina il riepilogo (tempo, impegni, notizie) con notifica, e «Alexa, chiedi a Jack il buongiorno» lo legge subito.
 
 INTERPRETE A TAVOLA (18/12): nel menu «+» della chat c'e' «Interprete»: schermo diviso in due (la meta' di sopra girata verso chi sta di fronte; al computer affiancate), ognuno sceglie la sua lingua fra 18 (italiano, inglese, spagnolo, francese, tedesco, portoghese, rumeno, albanese, polacco, ucraino, russo, olandese, turco, arabo, cinese, giapponese, hindi, bengalese) e tocca il suo microfono: Jack scrive la traduzione sul lato dell'altro e la dice con una voce madrelingua. Non consuma i messaggi del piano (tetto di 400 frasi al giorno). Se l'utente chiede di fare da interprete, indicagli «+» → «Interprete».
 
@@ -3287,8 +3299,17 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta("Lavoro fermato." if ok_ferma else "Non ho trovato un lavoro in corso con quell'id.")
     elif nome == "crea_promemoria" and username:
         try:
-            p = promemoria.crea(username, argomenti.get("testo", ""), argomenti.get("quando", ""),
-                                ripeti=str(argomenti.get("ripeti") or ""), esegui=argomenti.get("esegui") in (True, "true"))
+            from . import compiti  # compiti di notte e buongiorno
+            buongiorno = argomenti.get("buongiorno") in (True, "true")
+            avvisa_se = str(argomenti.get("avvisa_se") or "").strip()
+            ripeti = str(argomenti.get("ripeti") or "")
+            if avvisa_se and compiti.sorveglianze(promemoria.elenca(username)) >= compiti.MAX_SORVEGLIANZE:
+                raise ValueError(f"ci sono già {compiti.MAX_SORVEGLIANZE} «avvisami se» attivi: eliminane uno prima")
+            if ripeti == "ore" and not avvisa_se:
+                ripeti = "giorno"
+            testo = compiti.componi(str(argomenti.get("testo") or ""), avvisa_se, buongiorno)
+            p = promemoria.crea(username, testo, argomenti.get("quando", ""), ripeti=ripeti or ("giorno" if buongiorno else ""),
+                                esegui=buongiorno or bool(avvisa_se) or argomenti.get("esegui") in (True, "true"))
             avviso = "" if push.disponibile() and push.sottoscrizioni_di(username) else (
                 " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "
                 "apre (diglielo, e che puo' attivarle in Impostazioni > Notifiche)."

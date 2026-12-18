@@ -30,6 +30,21 @@
           ]
         },
         {
+          "name": "BuongiornoIntent",
+          "slots": [],
+          "samples": [
+            "buongiorno",
+            "il buongiorno",
+            "dammi il buongiorno",
+            "dimmi il buongiorno",
+            "il mio buongiorno",
+            "com'è la mia giornata",
+            "cosa mi aspetta oggi",
+            "il riepilogo di oggi",
+            "il riassunto della giornata"
+          ]
+        },
+        {
           "name": "AMAZON.CancelIntent",
           "samples": []
         },
