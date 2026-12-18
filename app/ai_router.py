@@ -997,6 +997,11 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+COPIA SETTIMANALE DEI DATI (18/12): in Impostazioni > Privacy e sicurezza > I tuoi dati c'e' «Copia ogni settimana per email»: ogni
+settimana arriva all'email dell'account un file zip con i propri dati (come «Scarica i miei dati»: account,
+preferenze, memoria, registro, progetti e chat; quelle protette dal PIN restano fuori). La prima arriva subito.
+Serve un'email confermata; se il server non sa mandare email l'interruttore non compare.
+
 MODIFICARE LE FOTO (18/12): Jack modifica una foto che l'utente manda o un'immagine creata prima («togli il sole»,
 «sfondo al mare», «rendila invernale», «colora la casa di verde»): parte da quella e cambia solo quello che si
 chiede (modifica_immagine; con la foto allegata insieme alla richiesta la modifica parte subito). Gratis con FLUX.2

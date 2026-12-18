@@ -14,6 +14,7 @@ Se nessuno è configurato, invia_email solleva EmailError con un messaggio chiar
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
 import os
 import smtplib
@@ -46,26 +47,30 @@ def servizio_configurato() -> str:
     return ""
 
 
-async def _brevo(destinatario: str, oggetto: str, corpo_html: str) -> None:
+async def _brevo(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:
     payload = {
         "sender": {"name": config.SITE_NAME or "Jack", "email": _env("EMAIL_MITTENTE")},
         "to": [{"email": destinatario}],
         "subject": oggetto,
         "htmlContent": corpo_html,
     }
+    if allegati:
+        payload["attachment"] = [{"name": n, "content": base64.b64encode(d).decode()} for n, d in allegati]
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(BREVO_URL, json=payload, headers={"api-key": _env("BREVO_API_KEY"), "accept": "application/json"})
     if r.status_code >= 400:
         raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}")
 
 
-def _smtp_sincrono(destinatario: str, oggetto: str, corpo_html: str) -> None:
+def _smtp_sincrono(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:
     msg = EmailMessage()
     msg["From"] = f"{config.SITE_NAME or 'Jack'} <{_env('EMAIL_MITTENTE') or _env('SMTP_USER')}>"
     msg["To"] = destinatario
     msg["Subject"] = oggetto
     msg.set_content("Apri questa email con un programma che mostra l'HTML.")
     msg.add_alternative(corpo_html, subtype="html")
+    for nome, dati in allegati or []:
+        msg.add_attachment(dati, maintype="application", subtype="octet-stream", filename=nome)
     porta = int(_env("SMTP_PORT") or "587")
     try:
         if porta == 465:
@@ -81,22 +86,25 @@ def _smtp_sincrono(destinatario: str, oggetto: str, corpo_html: str) -> None:
         raise EmailError(f"Invio email fallito: {exc}") from exc
 
 
-async def _resend(destinatario: str, oggetto: str, corpo_html: str) -> None:
+async def _resend(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:
     payload = {"from": config.RESEND_FROM_EMAIL, "to": [destinatario], "subject": oggetto, "html": corpo_html}
+    if allegati:
+        payload["attachments"] = [{"filename": n, "content": base64.b64encode(d).decode()} for n, d in allegati]
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(RESEND_URL, json=payload, headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"})
     if r.status_code >= 400:
         raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}")
 
 
-async def invia_email(destinatario: str, oggetto: str, corpo_html: str) -> None:
+async def invia_email(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:
+    """allegati: [(nome_file, bytes)], facoltativi."""
     servizio = servizio_configurato()
     if servizio == "brevo":
-        await _brevo(destinatario, oggetto, corpo_html)
+        await _brevo(destinatario, oggetto, corpo_html, allegati)
     elif servizio == "smtp":
-        await asyncio.to_thread(_smtp_sincrono, destinatario, oggetto, corpo_html)
+        await asyncio.to_thread(_smtp_sincrono, destinatario, oggetto, corpo_html, allegati)
     elif servizio == "resend":
-        await _resend(destinatario, oggetto, corpo_html)
+        await _resend(destinatario, oggetto, corpo_html, allegati)
     else:
         raise EmailError(
             "L'invio delle email non è ancora attivo: serve una chiave gratuita di Brevo "

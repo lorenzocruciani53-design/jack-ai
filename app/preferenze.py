@@ -31,6 +31,7 @@ PREDEFINITE: dict = {
     "tono": "",                 # "" (decide Jack) | amichevole | formale
     "usi": [],                  # a cosa serve Jack: vedi USI
     "lingua": "",               # lingua delle risposte: "" (quella in cui scrivi) o una di LINGUE
+    "backup_settimanale": False,  # ogni settimana una copia dei propri dati all'email dell'account (app/backup.py)
 }
 LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese",
           "ro": "rumeno", "uk": "ucraino", "ar": "arabo", "zh": "cinese"}
@@ -52,7 +53,7 @@ MAX_NOME_PREFERITO = 40
 MAX_FOTO_PROFILO = 300_000  # ~300 KB: basta per un'anteprima piccola, niente upload pesanti
 _RE_FOTO_PROFILO = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,")
 _BOOLEANE = (
-    "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat",
+    "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "backup_settimanale",
 )
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
@@ -166,6 +167,9 @@ class _BackendMemoria:
     def elimina(self, username: str) -> None:
         self._dati.pop(username, None)
 
+    def con_attivo(self, chiave: str) -> list[str]:
+        return [u for u, d in self._dati.items() if d.get(chiave) is True]
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -180,6 +184,10 @@ class _BackendSupabase:
 
     def elimina(self, username: str) -> None:
         self.client.table("preferenze_utente").delete().eq("username", username).execute()
+
+    def con_attivo(self, chiave: str) -> list[str]:
+        righe = self.client.table("preferenze_utente").select("username").eq(f"dati->>{chiave}", "true").execute().data
+        return [r["username"] for r in righe or []]
 
 
 _backend = None
@@ -240,6 +248,13 @@ def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
         attuali.update(puliti)
         _ottieni_backend().scrivi(username, attuali)
     return ottieni(username), None
+
+
+def utenti_con(chiave: str) -> list[str]:
+    """Gli utenti che hanno acceso una funzione (es. il backup settimanale): una sola lettura, solo quei nomi."""
+    if chiave not in _BOOLEANE:
+        return []
+    return _ottieni_backend().con_attivo(chiave)
 
 
 def elimina_tutto(username: str) -> None:

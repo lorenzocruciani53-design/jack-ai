@@ -102,7 +102,7 @@
     },
     async aggiorna() {
       const r = await leggi("/api/preferenze");
-      if (r.ok && r.dati) this.dati = r.dati.preferenze;
+      if (r.ok && r.dati) { this.dati = r.dati.preferenze; this.backup = !!r.dati.backup_disponibile; }
       return this.dati;
     },
     async salva(parziale) {
@@ -1765,10 +1765,23 @@
     }, { pericolo: true })], "Se non riconosci un dispositivo, scollegalo e cambia la password.");
   }
 
+  // Copia settimanale per email: compare solo se il server sa mandare email.
+  function rigaBackup() {
+    const posto = h("div");
+    preferenze.carica().then((d) => {
+      if (!d || !preferenze.backup) return posto.remove();
+      posto.replaceWith(ui.interruttore("Copia ogni settimana per email",
+        "I tuoi dati in un file zip, all'email del tuo account. La prima arriva subito.", !!d.backup_settimanale,
+        pref("backup_settimanale")));
+    });
+    return posto;
+  }
+
   function gruppoDati() {
     return ui.gruppo("I tuoi dati", [
       ui.riga("Scarica i miei dati", "Account, preferenze, memoria, progetti e chat in un file.",
         h("a", { href: "/api/esporta", class: "imp-btn", download: "" }, "Scarica")),
+      rigaBackup(),
       ui.riga("Cancella tutte le chat", "I progetti restano. Non si può annullare.", ui.bottone("Cancella", async () => {
         let esito = null;
         const ok = await modalePassword({

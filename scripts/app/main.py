@@ -23,11 +23,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, attachments, auth, codice, collegamento_pc, condivisioni, config, conferme,
+    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, attachments, auth, backup, codice, collegamento_pc, condivisioni, config, conferme,
     crediti, connettori,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
-    voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, registro, segnalazioni, storage, users,
+    voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -228,11 +228,23 @@ def _manda_promemoria_scaduti() -> list[dict]:
     return attivita
 
 
+async def _ciclo_backup() -> None:
+    """Ogni ora: la copia settimanale dei dati a chi l'ha accesa (app/backup.py). Non rallenta l'avvio."""
+    await asyncio.sleep(300)
+    while True:
+        try:
+            await backup.giro()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[backup] giro fallito: {exc!r}", file=sys.stderr)
+        await asyncio.sleep(3600)
+
+
 @app.on_event("startup")
 async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_promemoria())
     asyncio.create_task(_ciclo_sveglia())
     asyncio.create_task(_ciclo_resta_acceso())
+    asyncio.create_task(_ciclo_backup())
     # Jack sul PC collegato a Jack online (Jack Code dal telefono): si ricollega da solo.
     if collegamento_pc.locale():
         cfg = agente_pc.leggi_config()
@@ -1282,7 +1294,8 @@ def api_preferenze(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"preferenze": preferenze.ottieni(user), "predefinite": preferenze.PREDEFINITE}
+    return {"preferenze": preferenze.ottieni(user), "predefinite": preferenze.PREDEFINITE,
+            "backup_disponibile": backup.disponibile()}
 
 
 # Chi torna dopo tanto (o entra la prima volta) non deve trovarsi un giro di 50 novità: vedi static/novita.js.
@@ -1334,9 +1347,14 @@ async def api_aggiorna_preferenze(request: Request):
     body = await _corpo_json(request)
     if not isinstance(body, dict):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    accende_backup = body.get("backup_settimanale") is True and not preferenze.ottieni(user).get("backup_settimanale")
+    if accende_backup and (motivo := backup.puo_attivarlo(user)):
+        return JSONResponse({"error": motivo}, status_code=400)
     nuove, errore = preferenze.imposta(user, body)
     if errore:
         return JSONResponse({"error": errore}, status_code=400)
+    if accende_backup:  # la prima copia parte subito: cosi' si vede che arriva
+        asyncio.create_task(backup.giro())
     return {"preferenze": nuove}
 
 
@@ -1452,32 +1470,7 @@ def api_esporta(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    sbloccato = auth.pin_sbloccato(request, user)
-    protette = storage.conv_bloccate(user)
-    profilo = users.ottieni_utente(user) or {}
-    chat, escluse = [], 0
-    for c in storage.elenca_conversazioni(user):
-        if c["id"] in protette and not sbloccato:
-            escluse += 1
-            continue
-        chat.append({
-            "titolo": c["title"], "progetto": c.get("project_id"), "fissata": bool(c.get("pinned")),
-            "messaggi": [{"ruolo": m["role"], "testo": m["content"]} for m in storage.tutti_messaggi(c["id"])],
-        })
-    progetti = [
-        {"id": p["id"], "nome": p["name"], "istruzioni": p.get("instructions", "")}
-        for p in storage.elenca_progetti(user) if not (p.get("locked") and not sbloccato)
-    ]
-    dati = {
-        "esportato_il": datetime.now(timezone.utc).isoformat(),
-        "account": {"utente": user, "email": profilo.get("email")},
-        "preferenze": preferenze.ottieni(user),
-        "memoria": [f["testo"] for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))],
-        "registro": registro.tutte(user),
-        "progetti": progetti,
-        "conversazioni": chat,
-        "conversazioni_protette_escluse": escluse,
-    }
+    dati = backup.dati_utente(user, con_protette=auth.pin_sbloccato(request, user))
     return JSONResponse(dati, headers={"Content-Disposition": 'attachment; filename="jack-i-miei-dati.json"'})
 
 
