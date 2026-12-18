@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "app-online-con-un-link", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Un'idea diventa un'app con un link", testo: "Scrivi «fammi un'app per dividere le spese della cena» e Jack la crea e la mette online: ti dà un link che apre chiunque dal telefono, anche senza Jack. Chiedi una modifica e si aggiorna allo stesso link." },
     { id: "avvisami-se-e-buongiorno", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Avvisami se… e il buongiorno", testo: "Scrivi «avvisami se il volo per Londra scende sotto 80 €»: Jack controlla da solo ogni tanto, anche di notte, e ti scrive solo quando succede. Oppure «fammi il buongiorno ogni mattina alle 7»: tempo, impegni e notizie, e «Alexa, chiedi a Jack il buongiorno» te lo legge." },
     { id: "interprete-a-tavola", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),

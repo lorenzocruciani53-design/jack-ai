@@ -2273,6 +2273,9 @@ def _elimina_tutto_di(user: str) -> None:
             push.annulla_sottoscrizione(s["endpoint"])
     with contextlib.suppress(Exception):
         media.elimina_tutti(user)  # allegati e immagini create da Jack, nel database e nell'archivio
+    with contextlib.suppress(Exception):
+        from . import pubblicate  # le app online dell'account vanno via con lui
+        pubblicate.ritira_tutte(user)
     preferenze.elimina_tutto(user)
     users.elimina_utente(user)
 
@@ -2994,6 +2997,61 @@ def _risposta_anteprima(contenuto: bytes, tipo: str, stato: int = 200) -> Respon
         # La pagina isolata ha un'origine «null»: senza questo i suoi moduli JS e fetch('dati.json') non partono.
         "Access-Control-Allow-Origin": "*",
     })
+
+
+# --- App online (app/pubblicate.py): l'app che Jack ha scritto, aperta da chiunque abbia il link ---
+_CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>{titolo}</title><link rel="icon" href="/static/icona.svg">
+<style>html,body{{margin:0;height:100%;background:#fff}}body{{display:flex;flex-direction:column;font:13px system-ui,-apple-system,sans-serif}}
+.barra{{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid #e6e6e6;color:#555;background:#fafafa}}
+.barra b{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#222;font-weight:600}}
+.barra a{{color:#555;text-decoration:none;white-space:nowrap}}.barra a:hover{{color:#111}}
+iframe{{flex:1;width:100%;border:0}}@media (prefers-color-scheme:dark){{.barra{{background:#1c1c1c;border-color:#333;color:#aaa}}.barra b{{color:#eee}}.barra a{{color:#aaa}}}}</style></head>
+<body><div class="barra"><b>{titolo}</b><a href="/" target="_blank" rel="noopener" title="Pagina creata da un utente con Jack: non inserire qui le tue password">Fatta con Jack ↗</a></div>
+<iframe src="/app/{app_id}/pagina" title="{titolo}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" allow="fullscreen"></iframe></body></html>"""
+
+
+@app.get("/app/{app_id}")
+async def app_pubblicata(app_id: str):
+    from . import pubblicate
+    trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
+    if not trovata:
+        return HTMLResponse("<p style='font:15px system-ui;color:#888;padding:24px'>Questa app non è più online.</p>", status_code=404)
+    titolo = html.escape(trovata[0])
+    return HTMLResponse(_CORNICE_APP.format(titolo=titolo, app_id=html.escape(app_id)), headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'",
+        "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+
+@app.get("/app/{app_id}/pagina")
+async def app_pubblicata_pagina(app_id: str):
+    from . import pubblicate
+    trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
+    if not trovata:
+        return _risposta_anteprima(b"", "text/plain", 404)
+    risposta = _risposta_anteprima(trovata[1], "text/html; charset=utf-8")
+    risposta.headers["X-Robots-Tag"] = "noindex"
+    return risposta
+
+
+@app.get("/api/app-pubblicate")
+async def api_app_pubblicate(request: Request):
+    from . import pubblicate
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"app": await asyncio.to_thread(pubblicate.elenca, user)}
+
+
+@app.delete("/api/app-pubblicate/{app_id}")
+async def api_app_pubblicate_ritira(request: Request, app_id: str):
+    from . import pubblicate
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not await asyncio.to_thread(pubblicate.ritira, user, app_id):
+        return JSONResponse({"error": "App non trovata."}, status_code=404)
+    return {"ok": True}
 
 
 @app.get("/code/anteprima/{gettone}/")

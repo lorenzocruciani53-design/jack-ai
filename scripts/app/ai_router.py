@@ -343,6 +343,43 @@ TOOLS = [
             },
         },
     },
+    {  # Idea → app online (app/pubblicate.py)
+        "type": "function",
+        "function": {
+            "name": "pubblica_app",
+            "description": (
+                "Mette ONLINE una piccola app o pagina web che scrivi tu (gioco, calcolatore, invito, lista, quiz, sito "
+                "di una pagina...) e da' un link che chiunque puo' aprire dal telefono, anche senza Jack. Usala quando "
+                "l'utente vuole un'app/sito/pagina «da mandare», «online», «con un link», o dice «fammi un'app che...». "
+                "Scrivi UN SOLO file HTML completo e curato, con CSS e JavaScript dentro (niente file esterni tranne "
+                "librerie da CDN), adatto al telefono, in italiano. I dati restano nel browser di chi la usa "
+                "(localStorage): niente server, niente password. Per correggerla ripubblica con lo stesso id."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titolo": {"type": "string", "description": "nome breve dell'app"},
+                    "html": {"type": "string", "description": "il file HTML completo"},
+                    "id": {"type": "string", "description": "solo per aggiornare un'app gia' online: il suo id (stesso link)"},
+                },
+                "required": ["titolo", "html"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "app_online",
+            "description": "Elenca le app che l'utente ha messo online con i loro link, o ne ritira una (il link smette di funzionare).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "azione": {"type": "string", "enum": ["elenca", "ritira"]},
+                    "id": {"type": "string", "description": "per ritira: l'id dell'app"},
+                },
+                "required": ["azione"],
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -912,6 +949,8 @@ NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostra
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
 nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
 
+IDEA → APP ONLINE (18/12): con pubblica_app scrivi una piccola app o pagina (un solo HTML curato, adatto al telefono) e la metti online a un link /app/<id> che chiunque apre senza account; si aggiorna ripubblicando con lo stesso id, app_online le elenca o le ritira. Gira isolata (niente cookie ne' accesso di Jack), con una barra «Fatta con Jack»; i dati restano nel browser di chi la usa: niente server, pagamenti o raccolta di password. Massimo 20 app per account.
+
 COMPITI DI NOTTE E BUONGIORNO (18/12): con crea_promemoria puoi fare controlli da solo: avvisa_se = la condizione (es. «il volo Roma-Londra del 3 marzo scende sotto 80 €»), ripeti «ore» (ogni 3 ore) o «giorno»: Jack controlla, tace finche' non e' vera, poi lascia il risultato in una chat nuova, manda la notifica e smette (massimo 3 attivi, durano 30 giorni). buongiorno=true prepara ogni mattina il riepilogo (tempo, impegni, notizie) con notifica, e «Alexa, chiedi a Jack il buongiorno» lo legge subito.
 
 INTERPRETE A TAVOLA (18/12): nel menu «+» della chat c'e' «Interprete»: schermo diviso in due (la meta' di sopra girata verso chi sta di fronte; al computer affiancate), ognuno sceglie la sua lingua fra 18 (italiano, inglese, spagnolo, francese, tedesco, portoghese, rumeno, albanese, polacco, ucraino, russo, olandese, turco, arabo, cinese, giapponese, hindi, bengalese) e tocca il suo microfono: Jack scrive la traduzione sul lato dell'altro e la dice con una voce madrelingua. Non consuma i messaggi del piano (tetto di 400 frasi al giorno). Se l'utente chiede di fare da interprete, indicagli «+» → «Interprete».
@@ -1212,6 +1251,7 @@ _STATO_STRUMENTI = {
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
     "elenca_informazioni_salvate": "Guardo cosa ricordo di te…",
     "dimentica_informazione": "Dimentico questa informazione…", "prezzo_finanziario": "Controllo il prezzo…",
+    "pubblica_app": "Metto l'app online…", "app_online": "Guardo le tue app online…",
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
     "elimina_promemoria": "Elimino il promemoria…",
     "avvia_lavoro_in_sottofondo": "Preparo il lavoro in sottofondo…", "lavori_in_sottofondo": "Guardo i lavori in corso…",
@@ -3378,6 +3418,23 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {promemoria.ora_locale(p['quando'])}.{avviso}")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il promemoria: {exc}")
+    elif nome == "pubblica_app" and username:
+        from . import pubblicate  # idea → app online
+        try:
+            pubblicata = await asyncio.to_thread(pubblicate.pubblica, username, str(argomenti.get("titolo") or ""),
+                                                 str(argomenti.get("html") or ""), str(argomenti.get("id") or "").strip())
+            link = f"{config.SITE_URL}{pubblicata['url']}"
+            risposta(f"App online (id {pubblicata['id']}): {link}\nDai all'utente il link cliccabile, di' in una riga cosa fa e "
+                     "che puo' mandarlo a chiunque; per correggerla ripubblica con lo stesso id. Non incollare il codice.")
+        except pubblicate.ErroreApp as exc:
+            risposta(f"Non sono riuscito a metterla online: {exc}")
+    elif nome == "app_online" and username:
+        from . import pubblicate
+        if argomenti.get("azione") == "ritira":
+            fatto = await asyncio.to_thread(pubblicate.ritira, username, str(argomenti.get("id") or "").strip())
+            risposta("App ritirata: il link non funziona piu'." if fatto else "Non ho trovato quell'app tra le sue.")
+        else:
+            risposta(await asyncio.to_thread(pubblicate.descrivi_per_jack, username, config.SITE_URL))
     elif nome == "elenca_promemoria" and username:
         elenco_promemoria = promemoria.elenca(username)
         risposta(
