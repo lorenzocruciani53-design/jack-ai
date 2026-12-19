@@ -566,7 +566,9 @@ TOOLS = [
                 "Scrivi la descrizione (prompt) in inglese e MOLTO dettagliata: soggetto con "
                 "colori e materiali, luogo, persone/elementi sullo sfondo, ora del giorno e luce, "
                 "inquadratura e obiettivo (es. '35mm lens, low angle'), atmosfera. Se l'utente "
-                "non chiede un disegno/cartone/illustrazione, descrivi una FOTOGRAFIA realistica."
+                "non chiede un disegno/cartone/illustrazione, descrivi una FOTOGRAFIA realistica. Se chiede "
+                "di disegnarla o dipingerla IN PAINT sul suo PC, usa SEMPRE pc_disegna_testo (crea lui l'opera e la "
+                "dipinge fedele in Paint), anche se chiede un risultato da artista."
             ),
             "parameters": {
                 "type": "object",
@@ -709,6 +711,12 @@ MAX_GIRI_PC = 50
 # Jack usa il computer come una persona: guarda lo schermo, clicca, scrive. Si vede (cornice animata
 # con i passaggi sul PC) e si ferma con «Ferma Jack», Esc o lo Stop in chat (app/pc_schermo.py).
 _SPIEGA = {"type": "string", "description": "in poche parole cosa fai e perche' (la legge l'utente sul PC)"}
+_DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
+                      "description": "alto (predefinito, 5-12 minuti) = quasi identica vista intera, ma nelle foto piene "
+                                     "di particolari (citta', folla, ringhiere) i dettagli piccoli diventano macchie; "
+                                     "massimo = quasi identica anche nei particolari, ma DA MEZZ'ORA A DUE ORE: SOLO se "
+                                     "l'utente lo chiede (massimo dettaglio, ogni particolare...); medio e basso = piu' "
+                                     "veloce, piu' a macchie, SOLO se vuole fare in fretta."}
 TOOLS_SCHERMO = [
     _strumento("pc_guarda_schermo", "Guarda lo schermo del PC: una foto descritta da un altro modello, con le finestre "
                "aperte e i pulsanti con le coordinate [x,y] da usare con pc_clicca (NON con pc_clicca_elemento). E' "
@@ -772,15 +780,28 @@ TOOLS_SCHERMO = [
                "per colore, riga per riga, come un pittore. Usalo SEMPRE quando l'utente chiede di disegnare, ricopiare o "
                "replicare una foto (una macchina, un quadro, un tramonto...): non aprire Paint prima e non disegnare a "
                "mano. Ci mette qualche minuto (dettaglio alto: 5-12 minuti; massimo: da mezz'ora a due ore): dillo all'utente e "
-               "che non tocchi il mouse; Esc o «Ferma Jack» lo fermano. Alla fine il disegno NON e' salvato.",
+               "che non tocchi il mouse; Esc o «Ferma Jack» lo fermano. Disegna in un foglio nuovo di Paint (non tocca "
+               "quelli aperti) con le proporzioni della foto. Alla fine il disegno NON e' salvato.",
                {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
-                "dettaglio": {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
-                              "description": "alto (predefinito, 3-6 minuti) = quasi identica vista intera, ma nelle foto "
-                                             "piene di particolari (citta', folla, ringhiere) i dettagli piccoli diventano "
-                                             "macchie; massimo = quasi identica anche nei particolari, ma CIRCA UN'ORA: "
-                                             "SOLO se l'utente lo chiede (massimo dettaglio, ogni particolare...); medio "
-                                             "e basso = piu' veloce, piu' a macchie, SOLO se vuole fare in fretta."},
+                "dettaglio": _DETTAGLIO_DISEGNO,
                 "spiegazione": _SPIEGA}, []),
+    _strumento("pc_disegna_testo", "Dipinge in Paint, col mouse, un'OPERA D'ARTE inventata da una descrizione: per "
+               "quando l'utente chiede di disegnare o dipingere in Paint (o sul PC) QUALCOSA senza mandare una foto (un "
+               "drago, il mare al tramonto, un ritratto di fantasia...), anche «da artista» o «da professionista». Prima "
+               "crea un'opera di livello professionale, che l'utente vede subito in chat, poi la ricopia FEDELE in Paint "
+               "in un foglio nuovo, come pc_disegna_foto (stessi tempi; non tocchi il mouse): il risultato e' il quadro "
+               "vero, non uno scarabocchio a mano. Non sostituirlo con genera_immagine se l'utente nomina Paint. La descrizione scrivila IN INGLESE da art director, ricca e precisa: soggetto e cosa fa, "
+               "ambientazione, composizione (inquadratura, punto focale), luce (ora, direzione), tavolozza di colori, "
+               "atmosfera. Niente scritte nell'opera. Lo stile mettilo in «stile», non nella descrizione.",
+               {"descrizione": {"type": "string", "description": "il soggetto dell'opera, in inglese, molto dettagliato"},
+                "stile": {"type": "string", "enum": ["automatico", "olio", "acquerello", "impressionismo",
+                                                     "illustrazione", "concept_art", "carboncino", "pop_art", "anime",
+                                                     "fotografia"],
+                          "description": "quello che chiede l'utente; se non dice niente: automatico (quadro d'artista)"},
+                "formato": {"type": "string", "enum": ["orizzontale", "verticale", "quadrato"],
+                            "description": "orizzontale per paesaggi e scene, verticale per ritratti e figure in piedi"},
+                "dettaglio": _DETTAGLIO_DISEGNO,
+                "spiegazione": _SPIEGA}, ["descrizione"]),
     _strumento("pc_finestre", "Elenca le finestre aperte sul PC (istantaneo) e, con «porta_davanti», mette davanti quella "
                "che ha quel testo nel titolo (es. «Chrome», «Excel»). Per le app e i servizi basta pc_apri col nome, "
                "che usa da solo quelli gia' aperti.",
@@ -792,7 +813,8 @@ _AZIONI_SCHERMO = {"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "scherm
                    "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
-                   "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna"}
+                   "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna",
+                   "pc_disegna_testo": "schermo_disegna"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
               "sessione o l'unico acceso"}
@@ -881,6 +903,30 @@ def _foto_da_disegnare(stato: dict, quale=None) -> str:
         return base64.b64encode(buf.getvalue()).decode()
     except Exception:  # noqa: BLE001 - foto rovinata
         return ""
+
+async def _opera_da_dipingere(stato: dict, argomenti: dict) -> str:
+    """pc_disegna_testo: crea l'opera (conta come una foto del piano), la mostra in chat, la ricorda per la chat
+    («rifalla piu' grande») e ritorna la foto per il PC (base64 JPEG); se non si puo', il motivo per il modello."""
+    username = stato.get("username") or ""
+    try:
+        scelta = await asyncio.to_thread(piani.prenota_foto, username)
+    except piani.Limite as exc:
+        return f"Nessun disegno: limite del piano. Dillo all'utente con queste parole: «{exc}»"
+    _evento("stato", "Creo l'opera da dipingere…")
+    try:
+        prompt = generatore.prompt_artistico(str(argomenti.get("descrizione") or ""), str(argomenti.get("stile") or ""))
+        formato = str(argomenti.get("formato") or "orizzontale")
+        tipo, dati = await asyncio.to_thread(generatore.genera_opera, prompt, formato)
+    except generatore.ImmagineError as exc:
+        await asyncio.to_thread(piani.restituisci_foto, username, scelta)
+        return f"Non sono riuscito a creare l'opera da dipingere: {exc}"
+    stato.setdefault("media", []).append(media.salva_media(username or "anonimo", tipo, dati))
+    chiave = (username, stato.get("conv_id") or "")
+    prima = _FOTO_CHAT.get(chiave)
+    gia = prima[1] if prima and time.time() - prima[0] <= DURATA_FOTO_CHAT else []
+    _ricorda_foto(username, chiave[1], (gia + [f"data:{tipo};base64,{base64.b64encode(dati).decode()}"])[-8:])
+    return _foto_da_disegnare(stato) or "Non sono riuscito a preparare l'opera per Paint."
+
 
 PROMPT_PC = """
 
@@ -1744,6 +1790,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_scrivi_testo": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
                     "pc_trascina": "Trascino il mouse", "pc_disegna_foto": "Ricopio la foto in Paint",
+                    "pc_disegna_testo": "Dipingo in Paint",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
                     "pc_finestre": (f"Porto davanti «{corto(argomenti.get('porta_davanti'), 40)}»"
                                     if argomenti.get("porta_davanti") else "Guardo le finestre aperte")}.get(nome, "Uso il PC")
@@ -3795,12 +3842,18 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             return ("Non ho nessuna foto da ricopiare in questa chat: chiedi all'utente di mandarla (allegata al "
                     "messaggio) e poi richiama pc_disegna_foto.")
         a["immagine"] = foto
+    if nome == "pc_disegna_testo":
+        foto = await _opera_da_dipingere(stato, argomenti)
+        if not foto.startswith("/9j") and not foto.startswith("iVBOR"):
+            return foto  # non e' un'immagine: e' il motivo per cui non si dipinge
+        a["immagine"] = foto
+    if nome in ("pc_disegna_foto", "pc_disegna_testo"):
         if str(argomenti.get("dettaglio") or "").lower() == "massimo":
             attesa = 3 * 3600  # fino a quasi due ore di mouse (prova vera del 19/12), con margine
-            _evento("stato", "Ricopio la foto in Paint al massimo dettaglio: ci vorrà anche più di un'ora, non toccare il mouse…")
+            _evento("stato", "Ricopio in Paint al massimo dettaglio: ci vorrà anche più di un'ora, non toccare il mouse…")
         else:
             attesa = 1800  # qualche minuto di mouse: il PC risponde quando ha finito
-            _evento("stato", "Ricopio la foto in Paint: qualche minuto, non toccare il mouse…")
+            _evento("stato", "Ricopio in Paint: qualche minuto, non toccare il mouse…")
     if nome == "pc_clicca_elemento":
         # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))

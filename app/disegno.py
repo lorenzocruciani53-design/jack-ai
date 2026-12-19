@@ -29,8 +29,10 @@ WINDOWS = os.name == "nt"
 # di colore); oltre MAX_TRATTI si rimpicciolisce il disegno, cosi' resta di pochi minuti. Nelle foto piene di cose
 # (citta' di notte, folla, ringhiere) rimpicciolire perde i particolari: «massimo» usa tutta la tela con la punta
 # piu' fine e 96 colori, quasi identica anche ingrandendo, ma ci mette da mezz'ora a due ore (solo se l'utente lo chiede).
-DETTAGLI = {"basso": (20, 150, True, 40000), "medio": (40, 260, True, 40000), "alto": (64, 400, False, 40000),
-            "massimo": (96, 1000, False, 900000)}
+# Prova del 19/12 sui tramonti: con 64 colori il cielo fa gradini; 96 li ammorbidisce con pochi tratti in piu'
+# (la retinatura li toglie del tutto ma triplica i tratti: non conviene).
+DETTAGLI = {"basso": (24, 150, True, 40000), "medio": (48, 260, True, 40000), "alto": (96, 400, False, 45000),
+            "massimo": (128, 1000, False, 900000)}
 PREDEFINITO = "alto"
 PUNTA = {"basso": 5, "medio": 3, "alto": 2, "massimo": 1}   # spessore della matita che si cerca in Paint
 BIANCO = 246          # piu' chiaro di cosi' e' gia' il bianco della tela: non si passa
@@ -191,15 +193,27 @@ def _guardia(u, x: int | None = None, y: int | None = None) -> None:
 
     if a_posto():
         return
-    if mano.toccato():
-        raise ErroreDisegno("Hai usato il PC e Paint non e' piu' davanti: mi sono fermato per non disegnare o "
-                            "scrivere in un'altra finestra.")
-    from . import pc_schermo
-    pc_schermo._metti_davanti(hwnd)
-    time.sleep(0.5)
-    if not a_posto():
-        raise ErroreDisegno("Un'altra finestra e' passata davanti a Paint e non riesco a rimettere Paint davanti: "
-                            "mi sono fermato per non disegnare o scrivere altrove.")
+    # Un avviso di Windows (o un'altra finestra comparsa da sola) copre Paint: si aspetta che se ne vada, rimettendo
+    # davanti Paint ogni tanto, fino a un minuto. Se e' l'utente ad aver cambiato finestra, ci si ferma.
+    from . import cornice, pc_schermo
+    fine = time.time() + 60
+    rimesso = 0.0
+    while time.time() < fine:
+        if mano.toccato() and not di_paint(int(u.GetForegroundWindow() or 0)):
+            raise ErroreDisegno("Hai usato il PC e Paint non e' piu' davanti: mi sono fermato per non disegnare o "
+                                "scrivere in un'altra finestra.")
+        if cornice.fermato():
+            raise _Fermato()
+        if not di_paint(int(u.GetForegroundWindow() or 0)) and time.time() - rimesso > 8:
+            pc_schermo._metti_davanti(hwnd)
+            _segna_mio()
+            rimesso = time.time()
+        time.sleep(0.5)
+        if a_posto():
+            time.sleep(0.2)
+            return
+    raise ErroreDisegno("Da un minuto una finestra o un avviso resta sopra Paint: mi sono fermato per non disegnare o "
+                        "scrivere altrove. Chiudilo e chiedimi di continuare.")
 
 
 def _segna_mio() -> None:
@@ -251,6 +265,86 @@ def _trova_tela(img, finestra: tuple | None = None) -> tuple[int, int, int, int]
     return (x * passo + margine, y * passo + margine, lw * passo - 2 * margine, lh * passo - 2 * margine)
 
 
+def _bordi_tela(img, tela: tuple) -> tuple[int, int, int, int]:
+    """I bordi esatti (sinistra, alto, destra, basso, inclusi) della tela bianca, dal suo centro verso fuori."""
+    px = img.load()
+    w, h = img.size
+    cx, cy = tela[0] + tela[2] // 2, tela[1] + tela[3] // 2
+
+    def bianco(x, y):
+        return 0 <= x < w and 0 <= y < h and min(px[x, y][:3]) > 248
+
+    sx, dx, su, giu = cx, cx, cy, cy
+    while bianco(dx + 1, cy):
+        dx += 1
+    while bianco(sx - 1, cy):
+        sx -= 1
+    while bianco(cx, giu + 1):
+        giu += 1
+    while bianco(cx, su - 1):
+        su -= 1
+    return sx, su, dx, giu
+
+
+def _spazio_tela(u) -> tuple[int, int, float]:
+    """Larghezza e altezza massime della tela perche' si veda tutta (a 100%), e la scala dello schermo."""
+    try:
+        scala = u.GetDpiForWindow(_PAINT["hwnd"] or u.GetForegroundWindow()) / 96
+    except Exception:  # noqa: BLE001
+        scala = 1.0
+    wl, wt, wr, wb = _centro_finestra(u)
+    bordo = round(8 * scala) if u.IsZoomed(u.GetForegroundWindow()) else 0  # le finestre ingrandite sbordano
+    wl, wt, wr, wb = wl + bordo, wt + bordo, wr - bordo, wb - bordo
+    img, sx, sy = _schermo()
+    l, t, r, b = _bordi_tela(img, _trova_tela(img))
+    cx, cy = sx + (l + r) // 2, sy + (b + t) // 2
+    # Lo spazio intorno al centro della tela: a sinistra i cursori di Paint, in alto i comandi, in basso la barra
+    # (con un margine: una tela che sfiora la barra fa comparire le barre di scorrimento).
+    mezza_l = min(cx - (wl + 120 * scala), (wr - 40 * scala) - cx)
+    mezza_a = min(cy - (wt + 190 * scala), (wb - 80 * scala) - cy)
+    return max(200, int(2 * mezza_l)), max(200, int(2 * mezza_a)), scala
+
+
+def _porta_tela(u, vl: int, va: int, scala: float) -> None:
+    """La tela grande vl x va (pixel dello schermo, Paint al 100%): si trascina la sua maniglia in basso a destra
+    (Paint poi la rimette al centro). Best effort: se qualcosa non torna, la tela resta com'e'."""
+    wl, wt, wr, wb = _centro_finestra(u)
+    maniglia = max(2, round(3.6 * scala))
+    for _ in range(3):
+        img, sx, sy = _schermo()
+        l, t, r, b = _bordi_tela(img, _trova_tela(img))
+        if abs(r - l + 1 - vl) <= 3 and abs(b - t + 1 - va) <= 3:
+            return
+        if min(img.getpixel((r + maniglia, b + maniglia))[:3]) < 200:
+            return  # la maniglia non e' dove si aspetta: meglio non toccare
+        mx, my = sx + r + maniglia, sy + b + maniglia
+        # In un trascinamento l'angolo in alto a sinistra resta fermo: non si va oltre la finestra (poi Paint
+        # ricentra la tela e si ripete).
+        ax = min(sx + l + vl - 1 + maniglia, wr - 40 * scala)
+        ay = min(sy + t + va - 1 + maniglia, wb - 60 * scala)
+        _guardia(u, mx, my)
+        _muovi(u, mx, my)
+        time.sleep(0.15)
+        _muovi(u, mx, my, 0x0002)
+        time.sleep(0.15)
+        for i in range(1, 21):
+            _muovi(u, int(mx + (ax - mx) * i / 20), int(my + (ay - my) * i / 20))
+            time.sleep(0.015)
+        time.sleep(0.2)
+        _muovi(u, int(ax), int(ay), 0x0004)
+        _segna_mio()
+        time.sleep(0.9)
+
+
+def _adatta_tela(u, rapporto: float) -> None:
+    """La tela con le proporzioni della foto e grande quanto lo spazio di Paint."""
+    max_l, max_a, scala = _spazio_tela(u)
+    if rapporto >= max_l / max_a:
+        _porta_tela(u, max_l, int(max_l / rapporto), scala)
+    else:
+        _porta_tela(u, int(max_a * rapporto), max_a, scala)
+
+
 def _elementi_paint() -> list[dict]:
     from . import elementi
     return elementi._interroga().get("elementi") or []
@@ -271,29 +365,6 @@ def _trova(el: list[dict], nomi: str, tipi: tuple = ()) -> dict | None:
         if giusto.search(e.get("n") or "") and (not tipi or e.get("t") in tipi):
             return e
     return None
-
-
-def _porta_davanti_paint(u) -> None:
-    from . import pc_schermo
-    titolo = pc_schermo.finestra_davanti()
-    if re.search(r"\bpaint\b", titolo, re.I):
-        return
-    try:
-        pc_schermo.finestre({"porta_davanti": "Paint"})
-        time.sleep(0.6)
-    except Exception:  # noqa: BLE001 - nessuna finestra di Paint: si apre
-        pass
-    if re.search(r"\bpaint\b", pc_schermo.finestra_davanti(), re.I):
-        return
-    if not _apri_paint():
-        raise ErroreDisegno(NON_INSTALLATO)
-    for _ in range(60):
-        time.sleep(0.25)
-        if re.search(r"\bpaint\b", pc_schermo.finestra_davanti(), re.I):
-            time.sleep(1.2)  # che finisca di disegnarsi
-            break
-    else:
-        raise ErroreDisegno("Paint non si apre su questo PC.")
 
 
 # Su alcuni Windows 11 Paint non c'e' (tolto o mai installato): si installa gratis dal Microsoft Store.
@@ -339,8 +410,52 @@ def _apri_paint() -> bool:
         return False
 
 
-def _ingrandisci(u) -> None:
-    hwnd = u.GetForegroundWindow()
+def _finestre_paint(u) -> set:
+    """Le finestre di Paint aperte adesso (processo mspaint.exe)."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.windll.kernel32
+    trovate: set = set()
+
+    def guarda(h, _):
+        if not u.IsWindowVisible(h) or u.GetWindowTextLengthW(h) == 0:
+            return True
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        processo = k.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if processo:
+            buf = ctypes.create_unicode_buffer(520)
+            n = wintypes.DWORD(520)
+            if k.QueryFullProcessImageNameW(processo, 0, buf, ctypes.byref(n)) and \
+                    buf.value.lower().endswith("\\mspaint.exe"):
+                trovate.add(int(h))
+            k.CloseHandle(processo)
+        return True
+
+    u.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(guarda), 0)
+    return trovate
+
+
+def _paint_nuovo(u) -> int:
+    """Un Paint nuovo, tutto per il disegno: non si tocca mai un foglio dove l'utente sta lavorando.
+    Ritorna la finestra (gia' davanti)."""
+    from . import pc_schermo
+    prima = _finestre_paint(u)
+    if not _apri_paint():
+        raise ErroreDisegno(NON_INSTALLATO)
+    for _ in range(80):
+        time.sleep(0.25)
+        nuove = _finestre_paint(u) - prima
+        if nuove:
+            hwnd = max(nuove)
+            time.sleep(1.2)  # che finisca di disegnarsi
+            if int(u.GetForegroundWindow() or 0) != hwnd:
+                pc_schermo._metti_davanti(hwnd)
+            return hwnd
+    raise ErroreDisegno("Paint non si apre su questo PC.")
+
+
+def _ingrandisci(u, hwnd: int) -> None:
     u.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
     time.sleep(0.6)
 
@@ -435,53 +550,130 @@ def _misura_punta(u, tela: tuple, sx: int, sy: int) -> int:
     return max(1, min(alti, 30))
 
 
-# Il dialogo «Modifica colori» del Paint di Windows 11 sta al centro della finestra: dal centro, in punti dello
-# schermo a 100% (si moltiplica per la scala del monitor), la casella col codice esadecimale e il pulsante OK.
-# Misurati il 19/12/2026 (Paint 11.2609, schermo al 125%).
-_CASELLA_HEX = (117.6, -241.6)
-_PULSANTE_OK = (-156.8, 283.2)
+# Dove stanno, nel dialogo «Modifica colori», la casella del codice (o Rosso/Verde/Blu) e OK: si cercano UNA volta
+# per disegno guardando «cosa c'e' in questo punto» (ElementFromPoint) a cerchi dal centro della finestra, perche'
+# leggere tutto il dialogo in una volta blocca Paint (prova del 19/12). Vale per ogni versione, lingua e scala dello
+# schermo: i campi si riconoscono dal nome tecnico (HexTextBox, PrimaryButton...) o da quello scritto.
+_DIALOGO: dict = {}
+
+
+def _cosa_ce(auto, x: int, y: int):
+    from ctypes import wintypes
+    try:
+        e = auto.ElementFromPoint(wintypes.POINT(int(x), int(y)))
+        b = e.CurrentBoundingRectangle
+        return ((e.CurrentAutomationId or "").lower(), (e.CurrentName or "").strip().lower(), e.CurrentControlType,
+                ((b.left + b.right) // 2, (b.top + b.bottom) // 2))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _quale_campo(info) -> str:
+    if not info:
+        return ""
+    aid, nome, tipo, _ = info
+    if tipo == 50004:  # casella di testo
+        if "hex" in aid or re.match(r"(hex|esadecimal|codice)", nome):
+            return "hex"
+        for chiave, ids, nomi in (("r", "red", r"(rosso|red|rot|rouge|rojo)$"), ("g", "green", r"(verde|green|gr[uü]n|vert)$"),
+                                  ("b", "blue", r"(blu|blue|blau|bleu|azul)$")):
+            if ids in aid or re.match(nomi, nome):
+                return chiave
+    if tipo == 50000 and (aid == "primarybutton" or nome in ("ok", "fine", "applica", "done")):
+        return "ok"
+    return ""
+
+
+def _centro_finestra(u) -> tuple[int, int, int, int]:
+    import ctypes
+    from ctypes import wintypes
+    r = wintypes.RECT()
+    u.GetWindowRect(u.GetForegroundWindow(), ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def _cerca_campi(u, auto) -> dict:
+    """A cerchi dal centro della finestra, finche' non ci sono il codice (o R, G, B) e OK. Pochi secondi."""
+    l, t, r, b = _centro_finestra(u)
+    cx, cy = (l + r) // 2, (t + b) // 2
+    passo = 14
+    trovati: dict = {}
+    raggio = 0
+    while raggio < max(r - l, b - t):
+        punti = [(cx, cy)] if raggio == 0 else (
+            [(cx + dx, cy - raggio) for dx in range(-raggio, raggio + 1, passo)]
+            + [(cx + dx, cy + raggio) for dx in range(-raggio, raggio + 1, passo)]
+            + [(cx - raggio, cy + dy) for dy in range(-raggio + passo, raggio, passo)]
+            + [(cx + raggio, cy + dy) for dy in range(-raggio + passo, raggio, passo)])
+        for x, y in punti:
+            if not (l + 5 < x < r - 5 and t + 5 < y < b - 5):
+                continue
+            info = _cosa_ce(auto, x, y)
+            campo = _quale_campo(info)
+            if campo and campo not in trovati:
+                trovati[campo] = info[3]
+            if "ok" in trovati and ("hex" in trovati or all(k in trovati for k in "rgb")):
+                return {k: (v[0] - cx, v[1] - cy) for k, v in trovati.items()}
+        raggio += passo
+    return {}
 
 
 def _imposta_colore(u, colore: str, posti: dict) -> None:
-    """«Modifica colori» > codice esadecimale > OK, senza leggere niente dentro il dialogo (bloccherebbe Paint):
-    il dialogo si trova col «cosa c'e' in questo punto» al centro della finestra, il resto per posizione.
-    Poi si controlla sul campione «Colore 1» che il colore sia quello giusto."""
-    import ctypes
-    from ctypes import wintypes
+    """«Modifica colori» > codice esadecimale (o Rosso/Verde/Blu) > OK. Poi si controlla sul campione «Colore 1»."""
     from . import elementi
+    _, auto, _ = elementi._uia()
     bottone = posti["colori"]
     for prova in range(2):
-        _clicca(u, bottone["x"], bottone["y"], 0.9 + prova * 0.6)
-        hwnd = u.GetForegroundWindow()
-        rett = wintypes.RECT()
-        u.GetWindowRect(hwnd, ctypes.byref(rett))
-        try:
-            _, auto, _ = elementi._uia()
-            riquadro = auto.ElementFromPoint(wintypes.POINT((rett.left + rett.right) // 2, (rett.top + rett.bottom) // 2))
-            b = riquadro.CurrentBoundingRectangle
-            cx, cy = (b.left + b.right) / 2, (b.top + b.bottom) / 2
-        except Exception:  # noqa: BLE001
-            cx, cy = (rett.left + rett.right) / 2, (rett.top + rett.bottom) / 2
-        try:
-            scala = u.GetDpiForWindow(hwnd) / 96
-        except Exception:  # noqa: BLE001
-            scala = 1.0
-        _clicca(u, round(cx + _CASELLA_HEX[0] * scala), round(cy + _CASELLA_HEX[1] * scala), 0.25)
-        _tasto("ctrl+a")
-        _scrivi(colore.lstrip("#"))
-        _tasto("tab")
-        time.sleep(0.15)
-        _clicca(u, round(cx + _PULSANTE_OK[0] * scala), round(cy + _PULSANTE_OK[1] * scala), 0.45)
+        _clicca(u, bottone["x"], bottone["y"], 0.15)
+        l, t, r, b = _centro_finestra(u)
+        cx, cy = (l + r) // 2, (t + b) // 2
+        chiave = (r - l, b - t)
+        campi = _DIALOGO.get(chiave)
+        # Si aspetta che il dialogo sia aperto: la casella del codice (gia' trovata) risponde al suo nome.
+        pronto = False
+        fine = time.time() + 3
+        while campi and time.time() < fine:
+            primo = "hex" if "hex" in campi else "r"
+            if _quale_campo(_cosa_ce(auto, cx + campi[primo][0], cy + campi[primo][1])) == primo:
+                pronto = True
+                break
+            time.sleep(0.1)
+        if not pronto:
+            time.sleep(0.8)
+            campi = _cerca_campi(u, auto)
+            if not campi:
+                _tasto("esc")
+                time.sleep(0.4)
+                continue
+            _DIALOGO[chiave] = campi
+        if "hex" in campi:
+            _clicca(u, cx + campi["hex"][0], cy + campi["hex"][1], 0.12)
+            _tasto("ctrl+a")
+            _scrivi(colore.lstrip("#"))
+            _tasto("tab")
+        else:
+            for k, v in zip("rgb", (int(colore[i:i + 2], 16) for i in (1, 3, 5))):
+                _clicca(u, cx + campi[k][0], cy + campi[k][1], 0.1)
+                _tasto("ctrl+a")
+                _scrivi(str(v))
+                _tasto("tab")
+        time.sleep(0.1)
+        _clicca(u, cx + campi["ok"][0], cy + campi["ok"][1], 0.2)
         campione = posti.get("colore1")
         if not campione:
+            time.sleep(0.3)
             return
-        visto, sx, sy = _schermo()
-        if _vicino(visto.getpixel((campione["x"] - sx, campione["y"] - sy)), colore, 4):
-            return
+        fine = time.time() + 1.5
+        while time.time() < fine:
+            visto, sx, sy = _schermo()
+            if _vicino(visto.getpixel((campione["x"] - sx, campione["y"] - sy)), colore, 4):
+                return
+            time.sleep(0.15)
         _tasto("esc")  # se il dialogo e' rimasto aperto
         time.sleep(0.4)
-    raise ErroreDisegno(f"Paint non prende il colore {colore}: la finestra «Modifica colori» di questa versione di "
-                        "Paint e' diversa da quella che conosco.")
+        _DIALOGO.pop(chiave, None)
+    raise ErroreDisegno(f"Paint non prende il colore {colore}: nella finestra «Modifica colori» non trovo dove "
+                        "scrivere il colore.")
 
 
 def _vicino(a: tuple, colore: str, tolleranza: int = 14) -> bool:
@@ -499,23 +691,29 @@ def disegna(a: dict, avanza=None) -> str:
     dettaglio = str(a.get("dettaglio") or PREDEFINITO).lower()
     if dettaglio not in DETTAGLI:
         dettaglio = PREDEFINITO
+    import ctypes
     u = _user32()
     mano.prima_di_agire()
-    avanza("Apro Paint")
+    avanza("Apro un foglio nuovo in Paint")
     _PAINT["hwnd"] = 0
-    _porta_davanti_paint(u)
-    _ingrandisci(u)
-    _PAINT["hwnd"] = int(u.GetForegroundWindow() or 0)
-    _PAINT["processo"] = _processo(u, _PAINT["hwnd"])
+    hwnd = _paint_nuovo(u)
+    _PAINT["hwnd"] = hwnd
+    _PAINT["processo"] = _processo(u, hwnd)
+    _ingrandisci(u, hwnd)
+    # Il PC resta sveglio (niente schermo spento o sospensione) finche' Jack disegna.
+    stato_sveglio = ctypes.windll.kernel32.SetThreadExecutionState
+    stato_sveglio(0x80000000 | 0x00000001 | 0x00000002)  # ES_CONTINUOUS | SYSTEM_REQUIRED | DISPLAY_REQUIRED
     try:
         return _disegna_in_paint(u, foto, dettaglio, avanza)
     finally:
+        stato_sveglio(0x80000000)
         _PAINT["hwnd"] = 0
 
 
 def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
     from . import cornice, mano
     posti = _prepara_paint(u, PUNTA[dettaglio])
+    _adatta_tela(u, foto.width / foto.height)
     # La tela PRIMA dello spessore: cambiandolo, Paint mostra per un attimo la punta al centro della tela, e la
     # tela sembrava meta' (prova del 19/12).
     img, sx, sy = _schermo()
@@ -527,6 +725,20 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
     time.sleep(1.0)  # che sparisca l'anteprima della punta
     passo = _misura_punta(u, tela, sx, sy)
     piano = pianifica(foto, tela[2], tela[3], passo, dettaglio)
+    # Per restare nei tempi il disegno puo' venire piu' piccolo della tela: allora la tela si stringe al disegno,
+    # cosi' il quadro riempie il foglio senza un bordo bianco (prova del faro, 19/12).
+    _, _, dw, dh = piano["disegno"]
+    if dw < tela[2] - 2 or dh < tela[3] - 2:
+        _, _, scala = _spazio_tela(u)
+        _porta_tela(u, dw, dh, scala)
+        img, sx, sy = _schermo()
+        # Ora i bordi esatti (non quelli col margine di sicurezza): il quadro arriva fino al bordo del foglio.
+        l, t, r, b = _bordi_tela(img, _trova_tela(img))
+        tela = (l, t, r - l + 1, b - t + 1)
+        # Dopo aver mosso la maniglia il primo tratto resta un puntino (prova del 19/12): il trattino di prova
+        # (poi annullato) rimette Paint a disegnare.
+        passo = _misura_punta(u, tela, sx, sy)
+        piano = pianifica(foto, tela[2], tela[3], passo, dettaglio)
     ox, oy = sx + tela[0], sy + tela[1]
     inizio = time.time()
     fatti = 0
@@ -547,9 +759,15 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
                 _tratto(u, ox + x0, oy + y, ox + x1)
                 fatti += 1
                 if n == 0:
-                    time.sleep(0.12)  # il primo tratto di un colore: si controlla che sia quello giusto
-                    visto, _, _ = _schermo()
-                    punto = visto.getpixel((ox - sx + (x0 + x1) // 2, oy - sy + y))
+                    # Il primo tratto di un colore: si controlla che sia quello giusto (se non si vede, si ripassa).
+                    for ripasso in range(3):
+                        time.sleep(0.12 + 0.2 * ripasso)
+                        visto, _, _ = _schermo()
+                        punto = visto.getpixel((ox - sx + (x0 + x1) // 2, oy - sy + y))
+                        if _vicino(punto, strato["colore"], 30) or ripasso == 2:
+                            break
+                        _guardia(u, ox + x0, oy + y)
+                        _tratto(u, ox + x0, oy + y, ox + x1)
                     if not _vicino(punto, strato["colore"], 30):
                         raise ErroreDisegno(f"Paint non prende il colore {strato['colore']} (sullo schermo c'e' "
                                             f"RGB{punto}): mi fermo al colore {i}.")

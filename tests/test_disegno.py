@@ -51,7 +51,7 @@ chk("il bianco non si passa (la tela e' gia' bianca)", all(min(int(s["colore"][i
                                                            < disegno.BIANCO for s in piano["strati"]))
 chk("tratti dentro la tela", all(0 <= t[0] <= t[1] < 600 and 0 <= t[2] < 400 for s in piano["strati"] for t in s["tratti"]))
 veloce = disegno.pianifica(img, 600, 400, 5, "basso")
-chk("dettaglio basso: meno colori e meno tratti", len(veloce["strati"]) <= 20 and veloce["tratti"] < piano["tratti"],
+chk("dettaglio basso: meno colori e meno tratti", len(veloce["strati"]) <= disegno.DETTAGLI["basso"][0] and veloce["tratti"] < piano["tratti"],
     (len(veloce["strati"]), veloce["tratti"], piano["tratti"]))
 fine = disegno.pianifica(img, 1200, 900, 1, "alto")
 chk("con la punta fine il disegno resta sotto il massimo dei tratti", fine["tratti"] <= disegno.MAX_TRATTI, fine["tratti"])
@@ -82,7 +82,7 @@ chk("tela trovata", abs(tx - 20) <= 8 and abs(ty - 140) <= 8 and abs(tw - 1240) 
 
 # ---------------------------------------------------------------- gli strumenti di Jack
 nomi = {t["function"]["name"] for t in ai_router.TOOLS_SCHERMO}
-chk("strumenti pc_disegna_foto e pc_trascina", {"pc_disegna_foto", "pc_trascina"} <= nomi)
+chk("strumenti pc_disegna_foto, pc_disegna_testo e pc_trascina", {"pc_disegna_foto", "pc_disegna_testo", "pc_trascina"} <= nomi)
 chk("arrivano al PC come schermo_disegna e schermo_trascina",
     ai_router._AZIONI_SCHERMO["pc_disegna_foto"] == "schermo_disegna" and ai_router._AZIONI_SCHERMO["pc_trascina"] == "schermo_trascina")
 
@@ -123,6 +123,89 @@ try:
     asyncio.run(ai_router._esegui_schermo(stato("chat-1"), "pc_trascina", {"punti": [[10, 10], [50, 60]]}))
     chk("pc_trascina passa i punti", chiamate[-1][0] == "schermo_trascina" and chiamate[-1][1].get("punti") == [[10, 10], [50, 60]],
         chiamate[-1])
+
+    # Disegno da un testo: si crea l'opera (conta come foto del piano), si mostra in chat e va al PC.
+    from app import generatore, media, piani
+    veri = (generatore.genera_opera, piani.prenota_foto, piani.restituisci_foto, media.salva_media)
+    usati: dict = {}
+
+    def genera_finta(prompt, formato="orizzontale"):
+        usati["prompt"], usati["formato"] = prompt, formato
+        if "ERRORE" in prompt:
+            raise generatore.ImmagineError("servizio giu'")
+        buf = io.BytesIO()
+        Image.new("RGB", (576, 1024), (180, 40, 30)).save(buf, "PNG")
+        return "image/png", buf.getvalue()
+    restituite: list = []
+    generatore.genera_opera = genera_finta
+    piani.prenota_foto = lambda u: {"modello": "", "nota": ""}
+    piani.restituisci_foto = lambda u, s: restituite.append(s)
+    media.salva_media = lambda u, t, d: "/media/opera.png"
+    try:
+        st = stato("chat-arte")
+        prima = len(chiamate)
+        asyncio.run(ai_router._esegui_schermo(st, "pc_disegna_testo", {
+            "descrizione": "a red dragon over a castle at dusk", "stile": "olio", "formato": "verticale"}))
+        azione, args, attesa = chiamate[-1]
+        opera = Image.open(io.BytesIO(base64.b64decode(args.get("immagine") or "")))
+        chk("da un testo: al PC arriva l'opera creata", len(chiamate) == prima + 1 and azione == "schermo_disegna"
+            and abs(opera.width / opera.height - 576 / 1024) < 0.02 and attesa >= 900, (azione, opera.size, attesa))
+        chk("l'opera ha la mano dell'artista e niente scritte", "oil painting" in usati["prompt"]
+            and "red dragon" in usati["prompt"] and "no text" in usati["prompt"] and usati["formato"] == "verticale",
+            usati)
+        chk("l'opera si vede in chat e resta per «rifalla»", st.get("media") == ["/media/opera.png"]
+            and ai_router._foto_da_disegnare(st) != "")
+        prima = len(chiamate)
+        esito = asyncio.run(ai_router._esegui_schermo(stato("chat-arte2"), "pc_disegna_testo", {"descrizione": "ERRORE"}))
+        chk("se l'opera non si crea: lo dice, foto restituita, PC non toccato",
+            "Non sono riuscito" in esito and restituite and len(chiamate) == prima, esito)
+    finally:
+        generatore.genera_opera, piani.prenota_foto, piani.restituisci_foto, media.salva_media = veri
+    # Quale modello crea l'opera: prima il piu' economico buono, poi la riserva; mai il servizio col logo.
+    import httpx as _httpx
+    from app import config as _config
+    vero_post, vere_chiavi = _httpx.post, (_config.CLOUDFLARE_ACCOUNT_ID, _config.CLOUDFLARE_API_TOKEN,
+                                           _config.POLLINATIONS_API_KEY)
+    provati: list = []
+
+    class _Risposta:
+        def __init__(self, codice, corpo):
+            self.status_code, self._corpo = codice, corpo
+
+        def json(self):
+            return self._corpo
+
+    def post_finto(url, **k):
+        provati.append(url.rsplit("/", 1)[-1])
+        if "klein" in url:
+            return _Risposta(429, {"errors": [{"message": "neuroni finiti"}]})
+        buf = io.BytesIO()
+        Image.new("RGB", (1024, 1024), (10, 80, 160)).save(buf, "PNG")
+        return _Risposta(200, {"result": {"image": base64.b64encode(buf.getvalue()).decode()}})
+    _httpx.post = post_finto
+    _config.CLOUDFLARE_ACCOUNT_ID, _config.CLOUDFLARE_API_TOKEN, _config.POLLINATIONS_API_KEY = "acc", "tok", ""
+    try:
+        tipo_o, dati_o = generatore.genera_opera("a lighthouse, oil painting", "orizzontale")
+        opera_o = Image.open(io.BytesIO(dati_o))
+        chk("opera: klein finito, si passa a schnell, ritagliata in orizzontale",
+            provati == ["flux-2-klein-4b", "flux-1-schnell"] and abs(opera_o.width / opera_o.height - 1344 / 768) < 0.03,
+            (provati, opera_o.size))
+        _httpx.post = lambda url, **k: _Risposta(429, {})
+        try:
+            generatore.genera_opera("a lighthouse, oil painting")
+            chk("quota finita e niente chiave: lo dice, niente logo", False)
+        except generatore.ImmagineError as exc:
+            chk("quota finita e niente chiave: lo dice, niente logo", "domani" in str(exc), exc)
+    finally:
+        _httpx.post = vero_post
+        _config.CLOUDFLARE_ACCOUNT_ID, _config.CLOUDFLARE_API_TOKEN, _config.POLLINATIONS_API_KEY = vere_chiavi
+    chk("stile fotografia: niente pennello", generatore.prompt_artistico("a cat", "fotografia") == "a cat")
+    chk("stile sconosciuto: quadro d'artista", "fine art painting" in generatore.prompt_artistico("a cat", "boh"))
+    try:
+        generatore.prompt_artistico("  ", "olio")
+        chk("descrizione vuota: errore", False)
+    except generatore.ImmagineError:
+        chk("descrizione vuota: errore", True)
 
     # In Jack Code una foto non spegne gli strumenti: il modello che lavora la riceve descritta e puo' disegnarla.
     async def descrivi_finta(urls, richiesta):

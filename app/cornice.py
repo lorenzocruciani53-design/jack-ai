@@ -138,7 +138,7 @@ def frase(nome: str, a: dict) -> str:
     if nome == "clicca_elemento" and a.get("nome"):
         return f"Clicco {str(a['nome'])[:40]}"
     fisse = {"guarda": "Guardo lo schermo", "clicca": "Clicco", "elementi": "Leggo i pulsanti",
-             "disegna": "Ricopio la foto in Paint", "trascina": "Trascino il mouse"}
+             "disegna": "Disegno in Paint", "trascina": "Trascino il mouse"}
     return fisse.get(nome, "Lavoro sul PC")
 
 
