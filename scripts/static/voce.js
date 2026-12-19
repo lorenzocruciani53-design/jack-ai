@@ -162,26 +162,24 @@
       eco *= 0.999; // la voce di Jack non e' sempre uguale: l'eco imparato cala piano piano
       const soglia = Math.max(0.025, ambiente * 4, eco * 1.8);
       sopra = v > soglia ? sopra + 1 : Math.max(0, sopra - 1);
-      if (sopra >= 5) { smettiDiControllare(); ascolta(); } // circa 0,3 s di voce
+      if (sopra >= 5) { smettiDiControllare(); interrompi(); } // circa 0,3 s di voce
     }, 60);
   }
 
   // --- «Ehi Jack» per aprire la voce senza toccare (solo sul computer) ---------------------------
-  // Dove il browser sa riconoscere le parole (Chrome, Edge, Safari) si usa quello. Dove non sa
-  // farlo (app di Jack per il PC, Firefox) si ascolta solo il volume: le frasi brevi, da mezzo
-  // secondo a due e mezzo, vanno al server per sapere se era «Ehi Jack».
-  const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Si ascolta solo il volume, qui sul dispositivo: finche' nessuno parla non parte niente. Quando
+  // si sente una voce (abbastanza forte per almeno un quarto di secondo) si registra quella frase
+  // e solo le frasi brevi, da mezzo secondo a due e mezzo, vanno al server per sapere se era
+  // «Ehi Jack». (Il riconoscimento del browser invece mandava fuori tutto l'audio della stanza.)
   const SU_TELEFONO = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  const NELLA_FINESTRA_PC = ["127.0.0.1", "localhost"].includes(location.hostname); // WebView2: niente parole
   // Come la trascrizione scrive «Ehi Jack»: "Ehi Jack", "Hey Jack!", "Ajak", "e Jack"...
   const NOME = "(jack|jak|jac|jach|jeck|jek|jeff|giac|giak|gek|jeik)";
-  // Nel parlato continuo servono le parole intere (in "la jacuzzi" non c'e' nessun richiamo).
-  const RICHIAMO = new RegExp(`\\b((ehi|hey|hei|ei|ehy|ok|okay|ciao)[\\s,.!]*${NOME}|a${NOME})\\b`, "i");
   const SOLO_RICHIAMO = new RegExp(`^(ehi|hey|hei|ei|ehy|ok|okay|ciao|ai|e|i|a)?${NOME}$`);
   const lettere = (testo) => (testo || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
   let richiamo = null; // {ferma()}
   let microfonoOccupato = false;
-  let conParole = !!Riconoscimento && !NELLA_FINESTRA_PC; // si spegne da sola se il browser rifiuta
+  let guastiRichiamo = 0; // il microfono si e' spento o non parte: dopo 3 volte ci si ferma
+  let pausaRichiamoFino = 0; // troppe frasi mandate (limite del server): si aspetta un po'
 
   function richiamoServe() {
     return !SU_TELEFONO && localStorage.getItem(CH_CHIAMA) === "1" && stato === "spento" && !document.hidden && !microfonoOccupato;
@@ -190,37 +188,21 @@
   function aggiornaRichiamo() {
     if (!richiamoServe()) {
       if (richiamo) { const r = richiamo; richiamo = null; r.ferma(); }
-      if (localStorage.getItem(CH_CHIAMA) !== "1" && statoRichiamo !== "permesso") segnaRichiamo("spento");
+      if (localStorage.getItem(CH_CHIAMA) !== "1" && statoRichiamo !== "permesso" && statoRichiamo !== "microfono") segnaRichiamo("spento");
+      else if (statoRichiamo === "attivo") segnaRichiamo("fermo"); // acceso ma in pausa (voce aperta, scheda nascosta...)
       return;
     }
     if (richiamo) return;
-    richiamo = conParole ? richiamoConParole() : richiamoColVolume();
+    richiamo = richiamoColVolume();
   }
 
-  function richiamoConParole() {
-    const r = new Riconoscimento();
-    let fermo = false;
-    r.lang = navigator.language?.startsWith("it") ? "it-IT" : (navigator.language || "it-IT");
-    r.continuous = true;
-    r.interimResults = true;
-    r.onresult = (e) => {
-      const detto = [...e.results].slice(e.resultIndex).map((x) => x[0].transcript).join(" ");
-      if (RICHIAMO.test(detto.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) apri();
-    };
-    r.onerror = (e) => {
-      // Il browser non vuole (servizio assente o bloccato): si passa all'ascolto del volume.
-      if (["not-allowed", "service-not-allowed", "network", "language-not-supported"].includes(e.error)) {
-        if (e.error === "not-allowed") return segnaRichiamo("permesso");
-        conParole = false;
-      }
-    };
-    r.onend = () => {
-      if (fermo) return;
-      richiamo = null;
-      setTimeout(aggiornaRichiamo, 800); // il browser lo chiude ogni tanto
-    };
-    try { r.start(); segnaRichiamo("attivo"); } catch { conParole = false; setTimeout(aggiornaRichiamo, 100); }
-    return { ferma() { fermo = true; r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch { /* gia' fermo */ } } };
+  function guastoRichiamo(comando) {
+    if (richiamo !== comando) return;
+    richiamo = null;
+    guastiRichiamo += 1;
+    if (guastiRichiamo >= 3) { segnaRichiamo("microfono"); return; } // niente giri infiniti senza microfono
+    segnaRichiamo("fermo");
+    setTimeout(aggiornaRichiamo, 1500 * guastiRichiamo);
   }
 
   function richiamoColVolume() {
@@ -235,51 +217,68 @@
         fermo = true;
         clearInterval(timer);
         try { if (reg?.state === "recording") { reg.onstop = null; reg.stop(); } } catch { /* gia' ferma */ }
-        flusso?.getTracks().forEach((t) => t.stop());
+        flusso?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
         contesto?.close().catch(() => {});
       },
     };
+    const guasto = () => { if (fermo) return; comando.ferma(); guastoRichiamo(comando); };
     (async () => {
       try {
         flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      } catch {
-        segnaRichiamo("permesso");
+      } catch (e) {
+        if (fermo) return;
+        const nome = e?.name || "";
+        if (["NotAllowedError", "SecurityError", "NotFoundError", "OverconstrainedError"].includes(nome)) {
+          if (richiamo === comando) richiamo = null;
+          segnaRichiamo(nome === "NotAllowedError" || nome === "SecurityError" ? "permesso" : "microfono");
+        } else guastoRichiamo(comando); // microfono occupato o altro: si riprova poche volte
         return;
       }
       if (fermo) { flusso.getTracks().forEach((t) => t.stop()); return; }
-      segnaRichiamo("attivo");
-      contesto = new (window.AudioContext || window.webkitAudioContext)();
+      // Microfono staccato o preso da un altro programma: si riprova poche volte, poi ci si ferma.
+      flusso.getAudioTracks().forEach((t) => { t.onended = guasto; });
+      try {
+        contesto = new (window.AudioContext || window.webkitAudioContext)();
+      } catch {
+        guasto();
+        return;
+      }
       if (contesto.state === "suspended") contesto.resume().catch(() => {});
+      segnaRichiamo("attivo");
       const analisi = contesto.createAnalyser();
       analisi.fftSize = 1024;
       contesto.createMediaStreamSource(flusso).connect(analisi);
       const campioni = new Uint8Array(analisi.fftSize);
       const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((x) => window.MediaRecorder?.isTypeSupported?.(x)) || "";
       let rumore = 0.006;
-      let inizio = 0;
       let quieto = 0;
+      let frase = null; // {inizio, forti}: forti = istanti da 60 ms con la voce sopra il rumore
       timer = setInterval(() => {
         const v = misura(analisi, campioni);
         const forte = v > Math.max(0.018, rumore * 3.5);
         if (!reg) {
           if (!forte) { rumore = rumore * 0.97 + v * 0.03; return; }
+          if (Date.now() < pausaRichiamoFino) return;
           const pezzi = [];
-          inizio = performance.now();
+          const questa = (frase = { inizio: performance.now(), forti: 1 });
           quieto = 0;
-          try { reg = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined); } catch { return; }
+          try { reg = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined); } catch { guasto(); return; }
           reg.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
           reg.onstop = () => {
-            const durata = performance.now() - inizio;
+            const durata = performance.now() - questa.inizio;
             const ora = Date.now();
-            if (fermo || durata < 450 || durata > 2700 || ora - ultimoInvio < 2500) return;
+            // Un colpo (porta, tazza) non e' una voce: serve almeno un quarto di secondo sopra il rumore.
+            if (fermo || questa.forti < 4 || durata < 450 || durata > 2700 || ora - ultimoInvio < 2500) return;
             ultimoInvio = ora;
+            guastiRichiamo = 0; // il microfono funziona
             controllaRichiamo(new Blob(pezzi, { type: tipo || "audio/webm" }), tipo);
           };
           reg.start();
           return;
         }
+        if (forte) frase.forti += 1;
         quieto = forte ? 0 : quieto + 60;
-        if (quieto >= 420 || performance.now() - inizio > 3000) { const r = reg; reg = null; try { r.stop(); } catch { /* gia' ferma */ } }
+        if (quieto >= 420 || performance.now() - frase.inizio > 3000) { const r = reg; reg = null; try { r.stop(); } catch { /* gia' ferma */ } }
       }, 60);
     })();
     return comando;
@@ -292,16 +291,21 @@
     dati.append("audio", blob, (tipo || "").includes("mp4") ? "voce.m4a" : "voce.webm");
     try {
       const r = await fetch("/api/voce/trascrivi", { method: "POST", body: dati });
+      if (r.status === 429) { pausaRichiamoFino = Date.now() + 60000; return; } // troppe frasi: un minuto di pausa
       const d = await r.json().catch(() => ({}));
       if (r.ok && SOLO_RICHIAMO.test(lettere(d.testo)) && richiamoServe()) apri();
     } catch { /* senza rete si riprova alla prossima frase */ }
   }
 
-  // Le Impostazioni sanno se «Ehi Jack» sta davvero ascoltando.
+  // Le Impostazioni sanno se «Ehi Jack» sta davvero ascoltando: spento | attivo | fermo (acceso,
+  // in pausa) | permesso (manca il permesso) | microfono (nessun microfono che funzioni).
+  // E il pulsante della voce ha un puntino finche' il microfono ascolta.
   let statoRichiamo = "spento";
   function segnaRichiamo(s) {
     statoRichiamo = s;
-    if (s === "permesso") localStorage.setItem(CH_CHIAMA, "0");
+    if (s === "permesso" || s === "microfono") localStorage.setItem(CH_CHIAMA, "0");
+    btn.classList.toggle("richiamo-attivo", s === "attivo");
+    btn.title = s === "attivo" ? "Parla con Jack · «Ehi Jack» ti ascolta" : "Parla con Jack";
     window.dispatchEvent(new CustomEvent("jack-richiamo", { detail: s }));
   }
   window.JackVoce = {
@@ -370,11 +374,17 @@
     lettore.play().catch(() => {});
   }
 
+  // Chi aspetta la fine della frase in corso: fermando l'audio la si chiude comunque, se no la
+  // lettura della risposta restava ferma per sempre (es. scegliendo una voce mentre Jack parlava).
+  let finePendente = null;
   function fermaAudio() {
     if (!lettore) return;
     lettore.onended = lettore.onerror = lettore.onpause = null;
     lettore.pause();
     if (lettore.src.startsWith("blob:") && lettore.src !== SILENZIO) URL.revokeObjectURL(lettore.src);
+    const fine = finePendente;
+    finePendente = null;
+    fine?.();
   }
 
   async function mp3(testo) {
@@ -387,32 +397,31 @@
     return r.blob();
   }
 
-  function suona(blob) {
-    return new Promise((fatto) => {
-      fermaAudio();
-      lettore.src = URL.createObjectURL(blob);
-      const fine = () => { lettore.onended = lettore.onerror = null; fatto(); };
-      lettore.onended = fine;
-      lettore.onerror = fine;
-      lettore.play().catch(fine);
-    });
-  }
-
-  // La prova di una voce e' un file gia' pronto: parte subito.
+  // Suona un indirizzo; la promessa finisce quando l'audio finisce, si rompe o viene fermato.
   function suonaFile(indirizzo) {
     return new Promise((fatto) => {
       fermaAudio();
       lettore.src = indirizzo;
-      const fine = () => { lettore.onended = lettore.onerror = null; fatto(); };
+      let finita = false;
+      const fine = () => {
+        if (finita) return;
+        finita = true;
+        if (finePendente === fine) finePendente = null;
+        if (lettore.onended === fine) lettore.onended = lettore.onerror = null;
+        fatto();
+      };
+      finePendente = fine;
       lettore.onended = lettore.onerror = fine;
       lettore.play().catch(fine);
     });
   }
+  const suona = (blob) => suonaFile(URL.createObjectURL(blob));
 
-  async function anteprima(voce) {
-    fermaAudio();
-    lettore.src = `/static/voci/${voce}.mp3?v=2`;
-    lettore.play().catch(() => {});
+  // La prova di una voce e' un file gia' pronto: parte subito. Mentre Jack parla (o sta per
+  // farlo) non lo copre: la voce nuova si sente dalla sua prossima frase.
+  function anteprima(voce) {
+    if (stato === "parla" || stato === "pensa" || !lettore) return;
+    suonaFile(`/static/voci/${voce}.mp3?v=2`);
   }
 
   // --- Risposta letta a frasi --------------------------------------------------------------
@@ -429,7 +438,9 @@
   }
 
   function nuovaRisposta() {
-    risposta = { turno, tutto: "", letto: 0, codice: false, frasi: [], finita: false, inCorso: false, avvisa: null, detto: false };
+    // partita: la domanda e' davvero partita (prima si aspetta che si fermi la risposta interrotta,
+    // e i pezzi di quella non devono finire qui).
+    risposta = { turno, tutto: "", letto: 0, codice: false, frasi: [], finita: false, inCorso: false, avvisa: null, detto: false, partita: false };
   }
 
   // Divide il testo in frasi da leggere, saltando i blocchi di codice.
@@ -510,29 +521,35 @@
     ascolta();
   }
 
+  const rispostaAttesa = () => risposta && stato !== "spento" && risposta.turno === turno && risposta.partita;
   window.addEventListener("jack-pezzo", (e) => {
-    if (!risposta || stato === "spento" || risposta.turno !== turno) return;
+    if (!rispostaAttesa()) return;
     risposta.tutto += e.detail || "";
     estraiFrasi(false);
   });
   window.addEventListener("jack-pezzo-reset", () => {
     // Jack ricomincia la risposta (ha cambiato servizio AI): si riparte da capo, in silenzio.
-    if (!risposta || risposta.turno !== turno) return;
+    if (!rispostaAttesa()) return;
     if (!risposta.detto && !risposta.letto) { risposta.tutto = ""; return; } // non aveva ancora detto niente
     fermaAudio();
     turno += 1;
     nuovaRisposta();
+    risposta.partita = true; // e' la stessa domanda, gia' partita
     imposta("pensa");
   });
   window.addEventListener("jack-risposta", (e) => {
-    if (!risposta || stato === "spento" || risposta.turno !== turno) return;
+    if (!rispostaAttesa()) return;
     // Se il testo non e' arrivato a pezzi (o era diverso), si legge quello finale.
     if (!risposta.tutto.trim()) risposta.tutto = e.detail || "";
     estraiFrasi(true);
   });
   window.addEventListener("jack-invio-finito", () => {
+    // Deve essere la fine della domanda di adesso: quella di una risposta interrotta arriva
+    // prima che la nuova parta, e non conta.
+    if (!rispostaAttesa()) return;
+    const r = risposta;
     setTimeout(() => {
-      if (!risposta || stato === "spento" || risposta.turno !== turno || risposta.finita) return;
+      if (r !== risposta || !rispostaAttesa() || risposta.finita) return;
       // Nessuna risposta normale (errore, conferma da dare, Stop): si legge quello che c'e'.
       estraiFrasi(true);
       if (!risposta.frasi.length && !risposta.inCorso && !risposta.detto) {
@@ -586,6 +603,8 @@
   }
 
   // --- Domanda e risposta ------------------------------------------------------------------
+  // Se Jack stava ancora scrivendo la risposta di prima (l'hai interrotto), chat.js la ferma e
+  // poi manda questa: partito() dice a voce.js da quando i pezzi in arrivo sono della nuova.
   function invia(testo) {
     smettiDiAscoltare();
     sottotitola(testo, "tu");
@@ -593,9 +612,10 @@
     if (meta) return naviga(meta[1]);
     turno += 1;
     nuovaRisposta();
+    const r = risposta;
     imposta("pensa");
-    avvisaSeTarda(risposta);
-    window.inviaMessaggioJack(testo, { vocale: true, guida });
+    avvisaSeTarda(r);
+    window.inviaMessaggioJack(testo, { vocale: true, guida, interrompi: true, partito: () => { r.partita = true; } });
   }
 
   // In guida «portami a…» non passa dall'AI: si apre subito il navigatore (sul telefono, l'app delle mappe).
@@ -609,6 +629,15 @@
     if (mio !== turno) return;
     window.open(link, "_blank", "noopener");
     imposta("pausa", "Navigatore aperto. Tocca per parlare.");
+  }
+
+  // Interrompere Jack (tocco sulla sfera o parlandogli sopra): si zittisce, si ferma anche la
+  // risposta che stava ancora scrivendo, e si ascolta la domanda nuova.
+  function interrompi() {
+    const r = risposta;
+    fermaAudio();
+    if (r?.partita && !r.finita) window.fermaRispostaJack?.();
+    ascolta();
   }
 
   // --- Apri / chiudi -----------------------------------------------------------------------
@@ -650,7 +679,7 @@
     } else if (azione === "sfera") {
       elenco.hidden = true;
       sbloccaAudio();
-      if (stato === "parla") ascolta(); // interrompi Jack e parla tu
+      if (stato === "parla") interrompi(); // interrompi Jack e parla tu
       else if (stato === "ascolto") {
         // Tocco mentre ascolto: "ho finito di parlare".
         ascolto?.stop();
@@ -660,7 +689,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) chiudi(); });
   btn.addEventListener("click", () => apri());
   window.addEventListener("jack-microfono", (e) => { microfonoOccupato = !!e.detail; aggiornaRichiamo(); });
-  window.addEventListener("jack-voce-opzioni", aggiornaRichiamo);
+  window.addEventListener("jack-voce-opzioni", () => { guastiRichiamo = 0; pausaRichiamoFino = 0; aggiornaRichiamo(); });
   document.addEventListener("visibilitychange", aggiornaRichiamo);
   aggiornaRichiamo();
 })();

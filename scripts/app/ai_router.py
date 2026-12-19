@@ -1003,6 +1003,14 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+VOCE (19/12): nella conversazione a voce, se interrompi Jack (tocco o parlandogli sopra) la risposta vecchia si
+ferma davvero e parte subito la tua nuova domanda. Ogni frase detta va a trascrivere una volta sola, quando hai
+finito di parlare (prima partivano tante richieste e la voce si bloccava). «Ehi Jack» ascolta sul computer e manda
+l'audio solo quando sente qualcuno parlare; senza microfono si ferma e lo dice. Cambiare voce mentre Jack parla non
+blocca piu' la conversazione. «Leggi ad alta voce» usa la voce scelta in Impostazioni, e dettare col microfono
+aggiunge al testo gia' scritto invece di cancellarlo. Nell'interprete, toccare l'altro microfono finisce e traduce
+la frase di chi stava parlando. C'e' un limite per persona sulla voce, largo: chi va a raffica aspetta qualche secondo.
+
 JACK CODE PIU' SICURO (19/12): «Stop» in chat ferma davvero il comando che gira sul PC (e i programmi che ha avviato);
 un comando che non finisce si chiude allo scadere del tempo anche su Windows. Leggere file di chiavi (.env) o fuori
 dalla cartella, e comandi che sembrano letture ma cambiano qualcosa, seguono la modalita' scelta (in Manuale si

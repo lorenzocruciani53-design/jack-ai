@@ -949,11 +949,11 @@
       const statoEhi = h("span", { class: "imp-stato" });
       const scriviStatoEhi = () => {
         const s = JV.statoRichiamo?.() || "spento";
-        statoEhi.textContent = { attivo: "In ascolto", permesso: "Manca il permesso del microfono" }[s] || "";
+        statoEhi.textContent = { attivo: "In ascolto", permesso: "Manca il permesso del microfono", microfono: "Microfono non trovato: si è fermato" }[s] || "";
         statoEhi.classList.toggle("acceso", s === "attivo");
       };
       const ehi = ui.interruttore("«Ehi Jack»", JV.suTelefono ? "Solo sul computer: sul telefono tocca il pulsante della voce."
-        : "Con Jack aperto sul computer, di' «Ehi Jack» e parte la conversazione a voce.",
+        : "Con Jack aperto sul computer, di' «Ehi Jack» e parte la conversazione a voce. Il microfono ascolta qui, e l'audio parte solo quando qualcuno parla.",
         !JV.suTelefono && localStorage.getItem("jack_voce_chiama") === "1", async (v) => {
           if (JV.suTelefono) return false;
           if (!(await conMicrofono(v))) return false;

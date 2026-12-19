@@ -2127,34 +2127,84 @@ function avviaModificaMessaggio(riga) {
   });
 }
 
-// Legge un testo ad alta voce a comando (pulsante su un singolo messaggio).
-// Molti WebView (es. l'app Android) non hanno un motore di sintesi vocale installato:
-// in quel caso avvisa invece di restare in silenzio senza spiegazioni.
-// Usato dalla conversazione vocale (voce.js): passa dallo stesso invio della casella di testo.
+// Usato dalla conversazione vocale (voce.js) e dagli esempi: manda il testo come un messaggio
+// scritto, ma senza passare dalla casella (quello che avevi scritto li' resta dov'e').
 // Con { vocale: true } Jack sa che la risposta sara' letta ad alta voce (risponde breve,
 // senza elenchi) e manda il testo a pezzi a voce.js mentre lo scrive.
+// Con { interrompi: true } una risposta ancora in corso si ferma prima (gli hai parlato sopra);
+// partito() viene chiamata quando la domanda parte davvero.
 let prossimoVocale = false;
 window.apriConversazioneJack = (id) => apriConversazione(id); // «Jack guarda dal vivo» riapre la sua chat
+window.fermaRispostaJack = () => { if (fermaRisposta) fermaRisposta(); };
 window.inviaMessaggioJack = (testo, opzioni = {}) => {
-  prossimoVocale = opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false;
-  inputEl.value = testo;
-  ridimensionaInputMessaggio();
-  formEl.requestSubmit();
-};
-
-function parlaTesto(testo) {
-  if (!("speechSynthesis" in window)) {
-    avviso("Lettura a voce non disponibile in questa app. Provala nel sito da un browser (Chrome/Edge).");
+  testo = String(testo || "").trim();
+  if (!testo) return;
+  const tentativi = opzioni.tentativi || 0;
+  if (opzioni.interrompi && inviandoOra && tentativi < 3) {
+    if (fermaRisposta) fermaRisposta();
+    let fatto = false;
+    const riprova = () => {
+      if (fatto) return;
+      fatto = true;
+      window.removeEventListener("jack-invio-finito", riprova);
+      setTimeout(() => window.inviaMessaggioJack(testo, { ...opzioni, tentativi: tentativi + 1 }), 0);
+    };
+    window.addEventListener("jack-invio-finito", riprova);
+    setTimeout(riprova, 4000); // se lo Stop tarda, non si resta fermi
     return;
   }
-  window.speechSynthesis.cancel();
+  opzioni.partito?.();
+  if (inviandoOra) {
+    codaMessaggi.push({ testo, files: [], chat: conversazioneAttivaId, vocale: opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false });
+    aggiornaCodaMessaggio();
+    return;
+  }
+  prossimoVocale = opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false;
+  inviaMessaggio(testo, []);
+};
+
+// «Leggi ad alta voce» su un messaggio: con la stessa voce della conversazione a voce
+// (Impostazioni › Voce, la sceglie il server), e nella lingua del testo. Un secondo tocco ferma.
+let letturaInCorso = null; // { controllo, audio, url }
+function fermaLettura() {
+  const l = letturaInCorso;
+  letturaInCorso = null;
+  if (!l) return false;
+  l.controllo.abort();
+  if (l.audio) { l.audio.onended = l.audio.onerror = null; l.audio.pause(); }
+  if (l.url) URL.revokeObjectURL(l.url);
+  return true;
+}
+async function parlaTesto(testo) {
+  if (fermaLettura()) return;
   // Non leggere ad alta voce i marker dei media generati.
   const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
   if (!pulito) return;
-  const u = new SpeechSynthesisUtterance(pulito);
-  u.lang = "it-IT";
-  u.onerror = () => avviso("Lettura a voce non disponibile in questa app. Provala nel sito da un browser (Chrome/Edge).");
-  window.speechSynthesis.speak(u);
+  const l = { controllo: new AbortController(), audio: null, url: "" };
+  letturaInCorso = l;
+  try {
+    const r = await fetch("/api/voce/parla", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ testo: pulito.slice(0, 6000) }),
+      signal: l.controllo.signal,
+    });
+    if (!r.ok) {
+      const e = new Error((await r.json().catch(() => ({}))).error || "");
+      e.dalServer = true;
+      throw e;
+    }
+    const blob = await r.blob();
+    if (letturaInCorso !== l) return;
+    l.url = URL.createObjectURL(blob);
+    l.audio = new Audio(l.url);
+    l.audio.onended = l.audio.onerror = () => { if (letturaInCorso === l) fermaLettura(); };
+    await l.audio.play();
+  } catch (e) {
+    if (letturaInCorso !== l) return; // fermata a mano
+    fermaLettura();
+    avviso((e?.dalServer && e.message) || "Non riesco a leggerlo ad alta voce adesso: riprova tra poco.");
+  }
 }
 
 // Svuota tutti gli allegati scelti e libera gli URL temporanei delle miniature
@@ -2552,6 +2602,7 @@ function svuotaCodaMessaggi() {
     if (prossimo.files?.length) aggiungiFiles(prossimo.files);
     return;
   }
+  prossimoVocale = prossimo.vocale || false;
   inviaMessaggio(prossimo.testo, prossimo.files);
 }
 
@@ -2657,8 +2708,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   const riscrittura = troncaDa !== undefined && troncaDa !== null;
   if (APP_CODE && !conversazioneAttivaId && !riscrittura) {
     // In Jack Code un messaggio senza sessione non diventa mai una chat normale: si torna a
-    // scegliere PC e cartella, col testo ancora nella casella.
-    inputEl.value = testo;
+    // scegliere PC e cartella, col testo ancora nella casella (accanto a quello gia' scritto).
+    inputEl.value = [inputEl.value.trim(), testo].filter(Boolean).join("\n");
     ridimensionaInputMessaggio();
     window.JackCode?.inviaDaCapo?.();
     return;
@@ -2914,13 +2965,13 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       } else if (lista.length && conversazioneAttivaId) {
         // Con allegati il messaggio e' gia' salvato nella chat: si ricarica.
         await apriConversazione(conversazioneAttivaId);
-        if (numMessaggi <= posizioneUtente) { inputEl.value = testo; ridimensionaInputMessaggio(); }
+        if (numMessaggi <= posizioneUtente && !inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
       } else {
         // Niente di scritto: il messaggio non e' stato salvato, torna nella casella.
         const righe = messaggiEl.querySelectorAll(".riga.utente");
         if (righe.length) righe[righe.length - 1].remove();
-        inputEl.value = testo;
-        ridimensionaInputMessaggio();
+        // Non sopra quello che stai scrivendo (es. una domanda a voce interrotta).
+        if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
       }
     } else if (conversazioneAttivaId && ricevuto) {
       riaggancia = true; // connessione caduta (app in secondo piano): Jack sta andando avanti lo stesso

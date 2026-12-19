@@ -243,11 +243,26 @@ async def transcribe_audio(data: bytes, filename: str, lingua: str = "auto") -> 
             "GROQ_API_KEY non impostata: registrati gratis su console.groq.com per "
             "trascrivere i messaggi vocali, poi metti la chiave nelle variabili d'ambiente."
         )
-    async with httpx.AsyncClient(timeout=120) as client:
-        testo, riconosciuta = await _trascrivi_groq(client, data, filename, lingua)
-        if lingua == "auto" and riconosciuta in _CUGINE_ITALIANO and len(testo.split()) <= 6:
-            testo, _ = await _trascrivi_groq(client, data, filename, "it")
+    client = _client_trascrizione()
+    testo, riconosciuta = await _trascrivi_groq(client, data, filename, lingua)
+    if lingua == "auto" and riconosciuta in _CUGINE_ITALIANO and len(testo.split()) <= 6:
+        testo, _ = await _trascrivi_groq(client, data, filename, "it")
     return "" if _solo_inventata(testo) else testo
+
+
+# Una sola connessione per le trascrizioni, riusata frase dopo frase: aprirne una nuova ogni
+# volta costava la stretta di mano col server a ogni frase detta. Legata al ciclo che la usa.
+_CLIENT_TRASCRIZIONE: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
+
+
+def _client_trascrizione() -> httpx.AsyncClient:
+    global _CLIENT_TRASCRIZIONE
+    ciclo = asyncio.get_running_loop()
+    attuale = _CLIENT_TRASCRIZIONE
+    if attuale is None or attuale[0] is not ciclo or attuale[1].is_closed:
+        attuale = (ciclo, httpx.AsyncClient(timeout=120))
+        _CLIENT_TRASCRIZIONE = attuale
+    return attuale[1]
 
 
 def _ffmpeg_exe() -> str:

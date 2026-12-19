@@ -1772,6 +1772,23 @@ _TESTI_IN_CORSO: dict[tuple, str] = {}
 
 # --- Conversazione vocale ---
 
+# Limite per persona sulla voce (frasi dette e frasi ascoltate): largo per una conversazione
+# normale, ma un programma che chiede a raffica non consuma la quota gratuita di tutti.
+_VOCE_USO: dict[tuple[str, str], list[float]] = {}
+VOCE_MAX_AL_MINUTO = 60
+_VOCE_TROPPO = "Stai usando la voce molto in fretta: aspetta qualche secondo e riprova."
+
+
+def _voce_troppo(user: str, tipo: str) -> bool:
+    """True se `user` ha gia' fatto troppe richieste di `tipo` nell'ultimo minuto."""
+    adesso = time.monotonic()
+    recenti = [t for t in _VOCE_USO.get((user, tipo), ()) if adesso - t < 60]
+    troppe = len(recenti) >= VOCE_MAX_AL_MINUTO
+    if not troppe:
+        recenti.append(adesso)
+    _VOCE_USO[(user, tipo)] = recenti
+    return troppe
+
 
 @app.get("/api/voce/voci")
 def api_voci(request: Request):
@@ -1808,8 +1825,11 @@ async def api_interprete_traduci(request: Request):
 @app.post("/api/interprete/parla")
 async def api_interprete_parla(request: Request):
     from . import interprete
-    if not _require_user(request):
+    user = _require_user(request)
+    if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if _voce_troppo(user, "parla"):
+        return JSONResponse({"error": _VOCE_TROPPO}, status_code=429)
     body = await _corpo_json(request)
     try:
         audio = await interprete.parla(str(body.get("testo") or ""), str(body.get("lingua") or ""))
@@ -1824,6 +1844,8 @@ async def api_voce_parla(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if _voce_troppo(user, "parla"):
+        return JSONResponse({"error": _VOCE_TROPPO}, status_code=429)
     body = await _corpo_json(request)
     # La voce arriva dall'app: leggere le preferenze a ogni frase rallentava. Il ritmo e' sempre
     # quello naturale (la scelta della velocita' non c'e' piu').
@@ -1847,6 +1869,8 @@ async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), li
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if _voce_troppo(user, "trascrivi"):
+        return JSONResponse({"error": _VOCE_TROPPO}, status_code=429)
     dati = await audio.read()
     if not dati or len(dati) > 15 * 1024 * 1024:
         return JSONResponse({"error": "Audio vuoto o troppo lungo."}, status_code=400)

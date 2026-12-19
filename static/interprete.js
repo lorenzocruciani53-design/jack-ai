@@ -45,7 +45,9 @@
     let ascolto = null;
     let lettore = null;
     let chiuso = false;
-    let giro = 0;
+    // Un giro per lato: toccando il microfono dell'altro, la frase di chi parlava finisce e si
+    // traduce lo stesso (prima un giro unico la buttava via).
+    const giri = { mio: 0, loro: 0 };
 
     function fermaVoce() {
       if (lettore) { lettore.onended = lettore.onerror = null; lettore.pause(); URL.revokeObjectURL(lettore.src); lettore = null; }
@@ -86,7 +88,13 @@
     // Una persona parla dal suo lato: si ascolta nella sua lingua, si traduce, si scrive e si dice all'altra.
     function parla(chi) {
       const io = lati[chi], altro = lati[chi === "mio" ? "loro" : "mio"];
-      if (ascolto) { const prima = ascolto; ascolto = null; prima.stop(); if (io.mic.classList.contains("attivo")) return; }
+      if (ascolto) {
+        // Chi stava parlando ha finito: la sua frase si chiude e va tradotta (stop, non annulla).
+        const prima = ascolto;
+        ascolto = null;
+        prima.stop();
+        if (io.mic.classList.contains("attivo")) return; // ritoccato il proprio: ho finito
+      }
       fermaVoce();
       for (const l of Object.values(lati)) l.mic.classList.remove("attivo");
       io.mic.classList.add("attivo");
@@ -94,16 +102,17 @@
       io.piccolo.textContent = "";
       io.grande.dataset.pieno = "";
       io.grande.textContent = frase(da, "ascolto");
-      const mio = ++giro;
+      const mio = ++giri[chi];
+      const giro = () => giri[chi];
       const comando = window.JackAscolto?.avvia({
         lingua: da,
         silenzio: 1100,
         attesa: 10000,
-        parole: (t) => { if (t && mio === giro) io.grande.textContent = t; },
+        parole: (t) => { if (t && mio === giro()) io.grande.textContent = t; },
         fine: async (testo) => {
           if (ascolto === comando) ascolto = null;
           io.mic.classList.remove("attivo");
-          if (chiuso || mio !== giro) return;
+          if (chiuso || mio !== giro()) return;
           if (!testo) { delete io.grande.dataset.pieno; io.grande.textContent = frase(da, "tocca"); return; }
           io.grande.textContent = testo;
           io.piccolo.textContent = "";
@@ -114,17 +123,17 @@
             const r = await fetch("/api/interprete/traduci", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo, da, a }) });
             const d = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(d.error || "Non riesco a tradurre: riprova.");
-            if (chiuso || mio !== giro) return;
+            if (chiuso || mio !== giro()) return;
             io.piccolo.textContent = "";
             altro.grande.textContent = d.traduzione;
             altro.piccolo.textContent = testo;
             altro.box.classList.remove("nuovo"); void altro.box.offsetWidth; altro.box.classList.add("nuovo");
             await dici(d.traduzione, a);
           } catch (e) {
-            if (!chiuso && mio === giro) altro.grande.textContent = e.message;
+            if (!chiuso && mio === giro()) altro.grande.textContent = e.message;
           }
         },
-        errore: (m) => { ascolto = null; io.mic.classList.remove("attivo"); io.grande.textContent = m; },
+        errore: (m) => { if (ascolto === comando) ascolto = null; io.mic.classList.remove("attivo"); io.grande.textContent = m; },
       });
       ascolto = comando;
     }
@@ -164,7 +173,7 @@
     function esci() {
       if (chiuso) return;
       chiuso = true;
-      giro++;
+      giri.mio++; giri.loro++;
       ascolto?.annulla();
       fermaVoce();
       document.removeEventListener("keydown", tasti);

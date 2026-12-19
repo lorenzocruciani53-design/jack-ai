@@ -1886,6 +1886,9 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 
 .imp-stato { flex-shrink: 0; font-size: 0.82em; color: var(--muto); }
 .imp-stato.acceso { color: var(--ok, #16a34a); font-weight: 600; }
+/* «Ehi Jack» acceso: un puntino sul pulsante della voce dice che il microfono sta ascoltando. */
+#btn-voce.richiamo-attivo { position: relative; }
+#btn-voce.richiamo-attivo::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok, #16a34a); box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
 
 /* Utilizzo */
 .imp-uso { display: flex; flex-direction: column; gap: 14px; width: 100%; margin-top: 6px; }

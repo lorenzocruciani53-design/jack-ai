@@ -84,15 +84,22 @@
 
     const mostraStato = (t) => { stato.textContent = t; stato.hidden = !t; };
 
+    // Due tocchi veloci su «Cambia fotocamera» (o la chiusura mentre si accende) fanno arrivare
+    // piu' fotocamere: tiene solo l'ultima, le altre si spengono subito.
+    let accensioni = 0;
     async function accendi() {
+      const mia = ++accensioni;
       flusso?.getTracks().forEach((t) => t.stop());
+      flusso = null;
+      let nuovo;
       try {
-        flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: fronte ? "user" : "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        nuovo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: fronte ? "user" : "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       } catch {
-        mostraStato("Serve il permesso della fotocamera: consentilo e riprova.");
+        if (!chiusa && mia === accensioni) mostraStato("Serve il permesso della fotocamera: consentilo e riprova.");
         return;
       }
-      if (chiusa) return flusso.getTracks().forEach((t) => t.stop());
+      if (chiusa || mia !== accensioni) return nuovo.getTracks().forEach((t) => t.stop());
+      flusso = nuovo;
       video.srcObject = flusso;
       video.classList.toggle("specchio", fronte);
       tela.classList.toggle("specchio", fronte);
@@ -229,23 +236,34 @@
       ascolta();
     });
 
+    let regRumore = null; // la registrazione del rumore in corso: si ferma anche chiudendo
     // Rumore: il suono così com'è (senza filtri che lo pulirebbero) + una foto di cosa fa rumore.
     rumore.addEventListener("click", async () => {
       if (rumore.disabled) return;
       ascolto?.annulla(); ascolto = null; chiedi.classList.remove("attivo");
       fermaVoce(); continua = false;
+      rumore.disabled = true; // subito: due tocchi veloci aprivano due microfoni
       let mic;
       try {
         mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       } catch {
+        rumore.disabled = false;
         return mostraStato("Serve il permesso del microfono.");
       }
+      if (chiusa) return mic.getTracks().forEach((t) => t.stop()); // chiusa mentre chiedeva il microfono
       const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || "";
-      const reg = new MediaRecorder(mic, tipo ? { mimeType: tipo } : undefined);
+      let reg;
+      try {
+        reg = new MediaRecorder(mic, tipo ? { mimeType: tipo } : undefined);
+      } catch {
+        mic.getTracks().forEach((t) => t.stop());
+        rumore.disabled = false;
+        return mostraStato("Qui non si può registrare il suono.");
+      }
+      regRumore = reg;
       const pezzi = [];
       reg.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
       const foto = scatto();
-      rumore.disabled = true;
       rumore.classList.add("attivo");
       let resta = SECONDI_RUMORE;
       mostraStato(`Ascolto il rumore… ${resta}`);
@@ -424,7 +442,9 @@
       ascolto?.annulla();
       inCorso?.abort();
       fermaVoce();
+      accensioni += 1;
       flusso?.getTracks().forEach((t) => t.stop());
+      if (regRumore?.state === "recording") regRumore.stop(); // il suo onstop spegne il microfono
       document.removeEventListener("keydown", tasti);
       document.body.classList.remove("vista-aperta");
       dlg.remove();

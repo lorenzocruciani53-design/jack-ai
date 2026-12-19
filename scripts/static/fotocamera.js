@@ -95,9 +95,11 @@
     let preso = null; // il file appena scattato, da confermare
     let indirizzo = "";
     let finita = false;
+    let accensioni = 0; // solo l'ultima accensione tiene la fotocamera: le altre si spengono appena arrivano
 
-    const spegni = () => { flusso?.getTracks().forEach((t) => t.stop()); flusso = null; };
+    const spegni = () => { accensioni += 1; flusso?.getTracks().forEach((t) => t.stop()); flusso = null; };
     function chiusa() {
+      if (finita) return;
       finita = true;
       clearInterval(orologio);
       if (registratore?.state === "recording") { registratore.onstop = null; registratore.stop(); }
@@ -122,20 +124,23 @@
       avviso.replaceChildren(crea("p", "", testo), b);
     }
 
+    // Due tocchi veloci (Foto/Video, Gira, Chiudi) fanno partire piu' richieste insieme: ogni
+    // fotocamera ottenuta dopo un'altra accensione, uno spegnimento o la chiusura si spegne subito.
     async function accendi() {
       spegni();
+      const mia = accensioni;
       try {
         const nuovo = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: lato, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: modo === "video",
         });
-        if (finita) return nuovo.getTracks().forEach((t) => t.stop());
+        if (finita || mia !== accensioni) return nuovo.getTracks().forEach((t) => t.stop());
         flusso = nuovo;
         vista.srcObject = nuovo;
         vista.classList.toggle("specchio", lato === "user");
         vista.play().catch(() => {});
       } catch {
-        if (!finita) non("Non posso usare la fotocamera da qui (permesso negato o nessuna fotocamera).");
+        if (!finita && mia === accensioni) non("Non posso usare la fotocamera da qui (permesso negato o nessuna fotocamera).");
       }
     }
 

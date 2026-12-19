@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "voce-interrompi-e-ehi-jack", dove: "#btn-voce",
+      titolo: "La voce, più affidabile", testo: "Se interrompi Jack mentre parla, si ferma davvero e risponde alla tua nuova domanda. «Ehi Jack» manda l'audio solo quando qualcuno parla (il puntino sul pulsante ti dice che ascolta). «Leggi ad alta voce» usa la voce che hai scelto, e quello che avevi scritto nella casella non si perde più." },
     { id: "jack-nella-vita-di-tutti-i-giorni", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack per tutti i giorni", testo: "Prova a dire: «il passaporto è nel secondo cassetto» (anche con la foto) e mesi dopo «dov'è il passaporto?». «Fammi le schede di questi appunti» e poi «interrogami». «Chiamami alle 7»: il telefono suona come una chiamata. E ogni primo del mese ti arriva il resoconto delle spese." },
     { id: "riunione-e-modalita-guida", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
@@ -205,11 +207,32 @@
     fetch("/api/novita", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viste: [...viste] }) }).catch(() => {});
   }
 
+  // Si vede davvero: ha una misura, sta nello schermo, non e' nascosto e niente gli sta sopra
+  // (sul telefono le Impostazioni aprono la pagina sopra l'elenco delle sezioni).
   const visibile = (el) => {
     if (!el) return false;
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
+    if (!(r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight)) return false;
+    if (getComputedStyle(el).visibility === "hidden") return false;
+    const x = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1);
+    const y = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
+    const sopra = document.elementsFromPoint(x, y).find((e) => !e.closest(".novita"));
+    return !sopra || el.contains(sopra) || sopra.contains(el);
   };
+  // Il punto da illuminare: quello del passo; nelle Impostazioni del telefono, se la sezione e'
+  // coperta dalla sua pagina, il titolo della pagina. Se non si vede niente: nessun alone.
+  const bersaglio = (p) => {
+    const el = $(p.dove);
+    if (visibile(el)) return el;
+    if (p.dove.startsWith("[data-sezione=")) {
+      const titolo = $("#imp:not([hidden]) #imp-pagina-titolo");
+      if (visibile(titolo)) return titolo;
+    }
+    return null;
+  };
+  // Sopra la voce, l'interprete o la fotocamera il giro non parte: aspetta che si chiudano.
+  const occupato = () => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
+    || $("dialog.interprete, dialog.vista, .cam"));
 
   let saltata = false;
   window.saltaNovita = () => {
@@ -221,8 +244,8 @@
   function mostra() {
     if (saltata) return;
     // Prima vengono le richieste obbligatorie (password, email, PIN): si aspetta. E anche le Impostazioni aperte
-    // (es. al ritorno da un pagamento): il giro parte quando l'utente le chiude, non sopra.
-    if ($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])")) return setTimeout(mostra, 1500);
+    // (es. al ritorno da un pagamento), la voce, l'interprete e la fotocamera: il giro parte quando si chiudono.
+    if (occupato()) return setTimeout(mostra, 1500);
     segna(daVedere.map((p) => p.id));
     const giro = document.createElement("div");
     giro.id = "novita";
@@ -245,8 +268,8 @@
     let timer = null;
 
     function posiziona() {
-      const el = $(daVedere[n].dove);
-      const r = visibile(el) ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+      const el = bersaglio(daVedere[n]);
+      const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
       const m = r.width ? 6 : 0;
       // Se il punto non e' sullo schermo, niente alone: solo la scheda al centro.
       Object.assign(luce.style, { left: r.left - m + "px", top: (r.width ? r.top - m : -200) + "px", width: r.width + m * 2 + "px", height: r.height + m * 2 + "px" });
@@ -276,7 +299,7 @@
         posiziona();
         scheda.classList.add("pronta");
         ok.focus({ preventScroll: true });
-      }, 280);
+      }, p.apri ? 420 : 280); // sul telefono la pagina delle Impostazioni scorre dentro: si aspetta che sia ferma
     }
 
     const esc = (e) => { if (e.key === "Escape") chiudi(); };
@@ -303,7 +326,9 @@
   window.rivediNovita = () => {
     if ($("#novita")) return;
     saltata = false;
-    daVedere = PASSI.slice(0, 5);
+    // Come al primo giro: ognuno rivede solo i passi che valgono per lui (Gestione solo a chi
+    // gestisce, quelli di Jack Code solo in Code...).
+    daVedere = PASSI.filter((p) => !p.solo || p.solo()).slice(0, 5);
     mostra();
   };
   // Prima si chiede all'account cosa e' gia' stato visto (su un altro dispositivo, o qui).

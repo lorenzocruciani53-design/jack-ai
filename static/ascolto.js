@@ -1,15 +1,15 @@
 // Ascolto della voce, usato sia dalla conversazione vocale sia dal microfono della chat.
 //
-// Registra sempre l'audio (funziona ovunque, anche nell'app Android) e mostra le parole
-// mentre parli: subito con il riconoscimento del browser, se c'e' e risponde; altrimenti
-// mandando ogni pochi secondi al server quello registrato fin li'. Il testo finale lo fa
-// il server; se non risponde, resta quello del browser.
+// Registra sempre l'audio (funziona ovunque, anche nell'app Android). Le parole mentre parli
+// arrivano solo dal riconoscimento del browser, se c'e'. Al server va UNA richiesta per frase,
+// quando hai finito di parlare: prima partivano richieste a ogni pausa e ogni 3 secondi, e la
+// quota gratuita di trascrizione (la stessa per tutti) finiva e bloccava la voce.
+// Il testo finale lo fa il server; se non risponde, resta quello del browser.
 (() => {
   "use strict";
 
   const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
   const SU_TELEFONO = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  const OGNI_QUANTO = 3000; // il servizio gratuito accetta circa 20 richieste al minuto
   let contesto = null;
 
   function audio() {
@@ -149,10 +149,6 @@
       let rumore = 0.008;
       let parlato = false;
       let ultimoSuono = inizio;
-      let ultimaRichiesta = inizio - OGNI_QUANTO + 1500; // le prime parole arrivano presto
-      let inVolo = false;
-      let ultimoGiro = inizio;
-      let anticipo = null; // trascrizione avviata alla prima pausa: {da, testo}
       controllo = setInterval(() => {
         analizzatore.getByteTimeDomainData(campioni);
         let somma = 0;
@@ -164,26 +160,6 @@
         const soglia = Math.min(0.045, Math.max(0.012, rumore * 2.2));
         if (v > soglia) { parlato = true; ultimoSuono = ora; }
         else rumore = rumore * 0.95 + v * 0.05;
-        // Parole dal server, se il browser non ne sta dando.
-        if (parole && parlato && !dalBrowser && !inVolo && ora - ultimaRichiesta > OGNI_QUANTO && ora - ultimoGiro < 1000 && pezzi.length) {
-          inVolo = true;
-          ultimaRichiesta = ora;
-          trascrivi(pezzi.slice(), tipo, lingua)
-            .then((t) => { if (t && !fermato && !dalBrowser) parole(t); })
-            .catch(() => {})
-            .finally(() => { inVolo = false; });
-        }
-        ultimoGiro = ora;
-        // Appena fai una pausa si comincia a trascrivere: se hai finito, il testo e' gia' pronto.
-        if (parlato && ora - ultimoSuono > 200) {
-          if (!anticipo || anticipo.da !== ultimoSuono) {
-            anticipo = { da: ultimoSuono, testo: null };
-            if (registratore.state === "recording") registratore.requestData();
-          } else if (!anticipo.testo && pezzi.length) {
-            anticipo.testo = trascrivi(pezzi.slice(), tipo, lingua);
-            anticipo.testo.catch(() => {});
-          }
-        }
         if ((parlato && ora - ultimoSuono > silenzio) || (!parlato && !dalBrowser && ora - inizio > attesa) || ora - inizio > 300000) comando.stop();
       }, 70);
 
@@ -193,8 +169,7 @@
         if (!parlato && !dalBrowser) { fine(""); return; }
         chiuso();
         try {
-          const pronto = anticipo?.da === ultimoSuono && anticipo.testo;
-          const testo = await (pronto ? pronto.catch(() => trascrivi(pezzi, tipo, lingua)) : trascrivi(pezzi, tipo, lingua));
+          const testo = await trascrivi(pezzi, tipo, lingua); // l'unica richiesta di questa frase
           if (!annullato) fine(testo || dalBrowser);
         } catch (e) {
           if (annullato) return;
