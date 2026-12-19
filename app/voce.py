@@ -18,17 +18,18 @@ import httpx
 from . import attachments, config
 
 # Voci tra cui scegliere (Lorenzo, 19/12): 8 voci naturali di Google (Gemini TTS), 4 donne e 4 uomini con
-# toni diversi. Parlano da sole la lingua del testo. Nomi descrittivi, mai di fantasia.
+# toni diversi, con nomi corti come quelle di Grok. Parlano da sole la lingua del testo. Si scelgono nella
+# conversazione a voce (carte da scorrere, ognuna si presenta: static/voci/<id>.mp3); "colori" e' la sfera.
 # Se Google non risponde (o la quota e' finita) si usa la voce di riserva (edge-tts, gratis) dello stesso genere.
 VOCI = [
-    {"id": "gemini-Sulafat", "nome": "Donna · calda", "descr": "Calda e accogliente.", "genere": "f"},
-    {"id": "gemini-Achernar", "nome": "Donna · dolce", "descr": "Morbida e tranquilla.", "genere": "f"},
-    {"id": "gemini-Laomedeia", "nome": "Donna · allegra", "descr": "Vivace e sorridente.", "genere": "f"},
-    {"id": "gemini-Kore", "nome": "Donna · decisa", "descr": "Sicura e diretta.", "genere": "f"},
-    {"id": "gemini-Achird", "nome": "Uomo · amichevole", "descr": "Alla mano, come un amico.", "genere": "m"},
-    {"id": "gemini-Charon", "nome": "Uomo · chiaro", "descr": "Limpido e preciso.", "genere": "m"},
-    {"id": "gemini-Algenib", "nome": "Uomo · profondo", "descr": "Voce bassa e piena.", "genere": "m"},
-    {"id": "gemini-Puck", "nome": "Uomo · vivace", "descr": "Energico e brillante.", "genere": "m"},
+    {"id": "gemini-Achernar", "nome": "Sofia", "descr": "Dolce e tranquilla", "genere": "f", "colori": ["#f4b6c8", "#b7a6f0"]},
+    {"id": "gemini-Sulafat", "nome": "Giulia", "descr": "Calda e accogliente", "genere": "f", "colori": ["#ffb37a", "#f2708a"]},
+    {"id": "gemini-Laomedeia", "nome": "Marta", "descr": "Allegra e vivace", "genere": "f", "colori": ["#ffe07a", "#ff9f5a"]},
+    {"id": "gemini-Kore", "nome": "Elena", "descr": "Decisa e diretta", "genere": "f", "colori": ["#9ad0ff", "#5a6cf0"]},
+    {"id": "gemini-Achird", "nome": "Luca", "descr": "Amichevole, alla mano", "genere": "m", "colori": ["#8fe3b0", "#3fb6a8"]},
+    {"id": "gemini-Charon", "nome": "Marco", "descr": "Chiaro e preciso", "genere": "m", "colori": ["#b8f0ff", "#4aa8e8"]},
+    {"id": "gemini-Algenib", "nome": "Pietro", "descr": "Profondo e pacato", "genere": "m", "colori": ["#8a7cf0", "#3a2f8f"]},
+    {"id": "gemini-Puck", "nome": "Nico", "descr": "Energico e brillante", "genere": "m", "colori": ["#ff8a5c", "#e8458b"]},
 ]
 VOCI_VALIDE = {v["id"] for v in VOCI}
 VOCE_PREDEFINITA = "gemini-Sulafat"

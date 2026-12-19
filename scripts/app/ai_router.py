@@ -1267,8 +1267,9 @@ Ricerca sul web, lettura dei link e immagini sono sempre attive (non si spengono
 
 VOCE RINNOVATA (16/12): il microfono capisce da solo la lingua in cui si parla (non si sceglie piu'); la
 velocita' della voce non si sceglie piu', il ritmo e' sempre naturale. Dal 19/12 le voci sono 8, naturali
-(Google): Donna calda, dolce, allegra, decisa; Uomo amichevole, chiaro, profondo, vivace (si scelgono in
-Impostazioni > Voce, col tasto per ascoltarle). Ognuna parla da sola qualsiasi lingua col suo tono. Se un momento
+(Google): Sofia (dolce), Giulia (calda), Marta (allegra), Elena (decisa), Luca (amichevole), Marco (chiaro),
+Pietro (profondo), Nico (energico). Si scelgono nella conversazione a voce toccando il nome in alto: carte da
+scorrere, ognuna si presenta da sola (anche da Impostazioni > Voce > Cambia). Ognuna parla da sola qualsiasi lingua col suo tono. Se un momento
 non sono disponibili, Jack parla con una voce di riserva dello stesso genere. Nella conversazione a voce si vedono le parole dell'utente e la
 frase che Jack sta dicendo. In Impostazioni > Voce: «Interrompimi parlando» (meglio con le cuffie) e «Ehi Jack»
 (solo sul computer, anche nell'app per il PC; chiede il permesso del microfono e dice se e' «In ascolto»).

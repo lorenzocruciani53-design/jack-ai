@@ -944,16 +944,61 @@ form.in-dettatura { display: none !important; }
 .voce-tasto .icona { width: 26px; height: 26px; }
 .voce-chiudi { background: #e5484d; border-color: #e5484d; color: #fff; }
 .voce-schermo[data-stato="pausa"] [data-azione="muto"] { background: var(--accento); border-color: var(--accento); color: var(--accento-testo); }
-.voce-elenco {
-  position: absolute; top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(92vw, 380px); max-height: 60vh;
-  overflow-y: auto; padding: 6px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); box-shadow: var(--ombra-grande);
+.voce-pill-sfera { width: 14px; height: 14px; border-radius: 50%; background: var(--muto); flex-shrink: 0; }
+
+/* Scegli la voce: carte da scorrere, una sfera per voce (voce.js, apriGalleria) */
+.voce-galleria {
+  --carta: min(56vw, 240px);
+  position: fixed; inset: 0; z-index: 950; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: calc(14px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom));
+  background: var(--bg); color: var(--testo); animation: vg-entra 0.22s ease-out;
 }
-.voce-scelta {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 11px 14px; border: none; border-radius: 12px;
-  background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer;
+@keyframes vg-entra { from { opacity: 0; transform: scale(0.985); } }
+.vg-alto { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; width: 100%; max-width: 640px; padding: 0 14px; box-sizing: border-box; }
+.vg-titolo { text-align: center; font-weight: 650; letter-spacing: -0.01em; }
+.vg-chiudi, .vg-freccia {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: none; border-radius: 50%;
+  background: none; color: var(--testo); cursor: pointer;
 }
-.voce-scelta:hover { background: var(--bg-tenue); }
-.voce-scelta span { color: var(--muto); font-size: 0.88em; }
+.vg-chiudi:hover, .vg-freccia:hover { background: var(--bg-tenue); }
+.vg-corpo { display: flex; align-items: center; width: 100%; max-width: 900px; }
+.vg-freccia { flex-shrink: 0; margin: 0 6px; }
+.vg-freccia .icona { width: 22px; height: 22px; }
+@media (hover: none) { .vg-freccia { display: none; } }
+.vg-pista {
+  display: flex; flex: 1; min-width: 0; gap: 4px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  padding: 24px calc(50% - var(--carta) / 2);
+}
+.vg-pista::-webkit-scrollbar { display: none; }
+.vg-carta {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 0 0 var(--carta); scroll-snap-align: center;
+  padding: 0; border: none; background: none; color: var(--testo); font: inherit; cursor: pointer;
+  opacity: 0.35; transform: scale(0.8); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vg-carta.attiva { opacity: 1; transform: scale(1); }
+.vg-sfera { position: relative; width: calc(var(--carta) * 0.72); aspect-ratio: 1; margin-bottom: 18px; border-radius: 50%; background: var(--sfera); }
+.vg-sfera::after { content: ""; position: absolute; inset: 8%; z-index: -1; border-radius: 50%; background: var(--sfera); filter: blur(28px); opacity: 0; transition: opacity 0.4s; }
+.vg-carta.attiva .vg-sfera { animation: vg-respira 3.2s ease-in-out infinite; }
+.vg-carta.attiva .vg-sfera::after { opacity: 0.55; }
+@keyframes vg-respira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.vg-carta strong { font-size: 1.7em; font-weight: 650; letter-spacing: -0.02em; }
+.vg-descr { color: var(--muto); font-size: 0.95em; }
+.vg-punti { display: flex; gap: 7px; }
+.vg-punti i { width: 6px; height: 6px; border-radius: 50%; background: var(--bordo); transition: background 0.2s, width 0.2s; }
+.vg-punti i.attivo { width: 18px; border-radius: 3px; background: var(--testo); }
+.vg-scegli {
+  min-width: min(80vw, 300px); margin-top: 18px; padding: 15px 26px; border: none; border-radius: 999px;
+  background: var(--testo); color: var(--bg); font: inherit; font-weight: 650; cursor: pointer; transition: transform 0.15s;
+}
+.vg-scegli:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .vg-carta.attiva .vg-sfera { animation: none; } .vg-carta { transition: none; } }
+
+/* Impostazioni > Voce: la voce attuale, apre le carte */
+.imp-voce-attuale { display: flex; align-items: center; gap: 14px; width: 100%; border: none; background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer; }
+.imp-voce-sfera { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; }
+.imp-voce-testi { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.imp-voce-descr { color: var(--muto); font-size: 0.88em; }
+.imp-voce-cambia { color: var(--accento); font-weight: 600; font-size: 0.92em; }
 
 /* --------------------------------------------------------------------------
    Fotocamera

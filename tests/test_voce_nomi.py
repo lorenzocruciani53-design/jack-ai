@@ -17,7 +17,8 @@ def chk(n, c, extra=""):
 nomi = [v["nome"] for v in voce.VOCI]
 chk("niente nomi di fantasia", not {"Miele", "Velluto", "Cometa", "Brezza", "Vulcano"} & set(nomi), nomi)
 chk("8 voci, 4 donne e 4 uomini", len(nomi) == 8 and sum(v["genere"] == "f" for v in voce.VOCI) == 4, nomi)
-chk("nomi descrittivi", all(n.startswith(("Donna · ", "Uomo · ")) for n in nomi), nomi)
+chk("nomi corti come Grok (scelti da Lorenzo il 19/12)", nomi == ["Sofia", "Giulia", "Marta", "Elena", "Luca", "Marco", "Pietro", "Nico"], nomi)
+chk("ogni voce ha i colori della sfera", all(len(v["colori"]) == 2 for v in voce.VOCI))
 chk("ogni voce ha anteprima e «un attimo»", all((RADICE / "static/voci" / f"{v['id']}.mp3").exists() and (RADICE / "static/voci" / f"{v['id']}-attimo.mp3").exists() for v in voce.VOCI))
 chk("voci con accento tolte", voce.voce_valida("en-US-AvaMultilingualNeural") == "gemini-Sulafat" and voce.voce_valida("en-AU-WilliamMultilingualNeural") == "gemini-Achird")
 chk("ogni voce ha il genere", all(v["genere"] in ("f", "m") for v in voce.VOCI))

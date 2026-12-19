@@ -46,7 +46,7 @@
     <div class="voce-alto">
       <span class="voce-titolo">Parla con Jack</span>
       <button type="button" class="voce-pill" data-azione="voci" aria-label="Scegli la voce">
-        <span class="voce-pill-nome">Voce</span>
+        <i class="voce-pill-sfera"></i><span class="voce-pill-nome">Voce</span>
         <svg viewBox="0 0 24 24" class="icona"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
@@ -71,13 +71,12 @@
         <span class="voce-etichetta">Termina</span>
       </div>
     </div>
-    <div class="voce-elenco" hidden></div>`;
+    `;
   document.body.appendChild(el);
   if (leggero) el.classList.add("statica");
   const $ = (sel) => el.querySelector(sel);
   const testoStato = $(".voce-stato");
   const sottotitolo = $(".voce-sottotitolo");
-  const elenco = $(".voce-elenco");
 
   // Sottotitolo piccolo sotto lo stato: "tu" (le tue parole) o "jack" (la frase che dice).
   function sottotitola(testo, chi = "") {
@@ -322,6 +321,8 @@
       }
     },
     suTelefono: SU_TELEFONO,
+    // Dalle Impostazioni: apre le carte delle voci (anche senza conversazione).
+    scegliVoce: () => apriGalleria(),
   };
 
   // --- Voci -----------------------------------------------------------------------------
@@ -341,27 +342,128 @@
   function aggiornaPill() {
     const v = (voci || []).find((x) => x.id === vocePref);
     $(".voce-pill-nome").textContent = v ? v.nome : "Voce";
+    if (v?.colori) $(".voce-pill-sfera").style.background = sferaColori(v.colori);
   }
-  async function apriElencoVoci() {
+  const sferaColori = ([a, b]) => `radial-gradient(circle at 30% 28%, #fff8 0, transparent 38%), linear-gradient(140deg, ${a}, ${b})`;
+
+  // --- Scegli la voce: carte da scorrere, ognuna con la sua sfera, e si presenta da sola ------
+  // Si apre dal nome della voce in alto nella conversazione (o dalle Impostazioni). Mentre e' aperta
+  // la conversazione resta in pausa; si riprende chiudendo.
+  const galleria = document.createElement("div");
+  galleria.className = "voce-galleria";
+  galleria.hidden = true;
+  galleria.setAttribute("role", "dialog");
+  galleria.setAttribute("aria-label", "Scegli la voce");
+  galleria.innerHTML = `
+    <div class="vg-alto">
+      <button type="button" class="vg-chiudi" aria-label="Chiudi"><svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <span class="vg-titolo">Scegli la voce</span><span class="vg-vuoto"></span>
+    </div>
+    <div class="vg-corpo">
+      <button type="button" class="vg-freccia" data-passo="-1" aria-label="Voce precedente"><svg viewBox="0 0 24 24" class="icona"><polyline points="15 18 9 12 15 6"/></svg></button>
+      <div class="vg-pista"></div>
+      <button type="button" class="vg-freccia" data-passo="1" aria-label="Voce successiva"><svg viewBox="0 0 24 24" class="icona"><polyline points="9 18 15 12 9 6"/></svg></button>
+    </div>
+    <div class="vg-punti" aria-hidden="true"></div>
+    <button type="button" class="vg-scegli">Scegli</button>`;
+  document.body.appendChild(galleria);
+  const pista = galleria.querySelector(".vg-pista");
+  const punti = galleria.querySelector(".vg-punti");
+  const tastoScegli = galleria.querySelector(".vg-scegli");
+  let lettoreProva = null;
+  let indiceGalleria = -1;
+  let riprendiDopo = false;
+  let fermaScorri = 0;
+
+  function provaVoce(v) {
+    if (!lettoreProva) { lettoreProva = new Audio(); lettoreProva.setAttribute("playsinline", ""); }
+    lettoreProva.pause();
+    lettoreProva.src = `/static/voci/${v.id}.mp3?v=3`;
+    lettoreProva.play().catch(() => {});
+  }
+  function evidenzia(i, suona) {
+    if (i === indiceGalleria || !voci[i]) return;
+    indiceGalleria = i;
+    [...pista.children].forEach((c, k) => c.classList.toggle("attiva", k === i));
+    [...punti.children].forEach((c, k) => c.classList.toggle("attivo", k === i));
+    tastoScegli.textContent = voci[i].id === vocePref ? `Continua con ${voci[i].nome}` : `Scegli ${voci[i].nome}`;
+    if (suona) provaVoce(voci[i]);
+  }
+  function vaiA(i, liscio = true) {
+    const c = pista.children[Math.max(0, Math.min(voci.length - 1, i))];
+    if (c) pista.scrollTo({ left: c.offsetLeft - (pista.clientWidth - c.clientWidth) / 2, behavior: liscio ? "smooth" : "auto" });
+  }
+  function centrale() {
+    const mezzo = pista.scrollLeft + pista.clientWidth / 2;
+    let migliore = 0, distanza = Infinity;
+    [...pista.children].forEach((c, k) => {
+      const d = Math.abs(c.offsetLeft + c.clientWidth / 2 - mezzo);
+      if (d < distanza) { distanza = d; migliore = k; }
+    });
+    return migliore;
+  }
+  pista.addEventListener("scroll", () => {
+    clearTimeout(fermaScorri);
+    // Mentre scorri si accende la carta al centro; la voce parte quando ti fermi.
+    const i = centrale();
+    if (i !== indiceGalleria) {
+      [...pista.children].forEach((c, k) => c.classList.toggle("attiva", k === i));
+      [...punti.children].forEach((c, k) => c.classList.toggle("attivo", k === i));
+    }
+    fermaScorri = setTimeout(() => evidenzia(centrale(), true), 140);
+  }, { passive: true });
+
+  async function apriGalleria() {
     await caricaVoci();
-    elenco.replaceChildren(...voci.map((v) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "voce-scelta" + (v.id === vocePref ? " selezionata" : "");
-      b.innerHTML = `<strong></strong><span></span>`;
-      b.querySelector("strong").textContent = v.nome;
-      b.querySelector("span").textContent = v.descr;
-      b.addEventListener("click", () => {
-        vocePref = v.id;
-        aggiornaPill();
-        for (const x of elenco.children) x.classList.toggle("selezionata", x === b);
-        fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) });
-        anteprima(v.id);
-      });
-      return b;
+    if (!voci.length) return;
+    // In pausa la conversazione (se c'e'): niente microfono ne' voce di Jack mentre scegli.
+    riprendiDopo = !el.hidden && stato !== "pausa" && stato !== "spento";
+    if (!el.hidden) { turno += 1; smettiDiAscoltare(); fermaAudio(); imposta("pausa", "In pausa"); }
+    pista.replaceChildren(...voci.map((v, k) => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "vg-carta";
+      c.style.setProperty("--sfera", sferaColori(v.colori || ["#999", "#555"]));
+      c.innerHTML = `<span class="vg-sfera"><i></i></span><strong></strong><span class="vg-descr"></span>`;
+      c.querySelector("strong").textContent = v.nome;
+      c.querySelector(".vg-descr").textContent = v.descr;
+      c.addEventListener("click", () => (k === indiceGalleria ? provaVoce(v) : vaiA(k)));
+      return c;
     }));
-    elenco.hidden = !elenco.hidden;
+    punti.replaceChildren(...voci.map(() => document.createElement("i")));
+    galleria.hidden = false;
+    document.body.classList.add("galleria-voci-aperta");
+    indiceGalleria = -1;
+    const i = Math.max(0, voci.findIndex((v) => v.id === vocePref));
+    requestAnimationFrame(() => { vaiA(i, false); evidenzia(i, true); });
   }
+  function chiudiGalleria() {
+    if (galleria.hidden) return;
+    galleria.hidden = true;
+    document.body.classList.remove("galleria-voci-aperta");
+    lettoreProva?.pause();
+    if (riprendiDopo && !el.hidden) { sbloccaAudio(); ascolta(); }
+    riprendiDopo = false;
+  }
+  galleria.addEventListener("click", (e) => {
+    if (e.target.closest(".vg-chiudi")) chiudiGalleria();
+    const passo = e.target.closest(".vg-freccia")?.dataset.passo;
+    if (passo) vaiA(indiceGalleria + Number(passo));
+  });
+  galleria.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); vaiA(indiceGalleria + (e.key === "ArrowLeft" ? -1 : 1)); }
+    if (e.key === "Escape") { e.stopPropagation(); chiudiGalleria(); }
+  });
+  tastoScegli.addEventListener("click", () => {
+    const v = voci[indiceGalleria];
+    if (v && v.id !== vocePref) {
+      vocePref = v.id;
+      aggiornaPill();
+      fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) });
+      window.dispatchEvent(new CustomEvent("jack-voce-scelta", { detail: v }));
+    }
+    chiudiGalleria();
+  });
 
   // --- Audio ------------------------------------------------------------------------------
   function sbloccaAudio() {
@@ -417,13 +519,6 @@
   }
   const suona = (blob) => suonaFile(URL.createObjectURL(blob));
 
-  // La prova di una voce e' un file gia' pronto: parte subito. Mentre Jack parla (o sta per
-  // farlo) non lo copre: la voce nuova si sente dalla sua prossima frase.
-  function anteprima(voce) {
-    if (stato === "parla" || stato === "pensa" || !lettore) return;
-    suonaFile(`/static/voci/${voce}.mp3?v=2`);
-  }
-
   // --- Risposta letta a frasi --------------------------------------------------------------
   // tutto: il testo arrivato finora; letto: fin dove e' gia' stato diviso in frasi.
   let risposta = null;
@@ -441,7 +536,7 @@
     r.avvisoDato = true;
     setTimeout(() => {
       if (r !== risposta || r.turno !== turno || stato !== "pensa" || r.detto || r.frasi.length) return;
-      r.avviso = suonaFile(`/static/voci/${vocePref}-attimo.mp3?v=2`);
+      r.avviso = suonaFile(`/static/voci/${vocePref}-attimo.mp3?v=3`);
     }, ATTESA_PRIMA_DI_AVVISARE);
   });
 
@@ -654,7 +749,6 @@
     el.classList.toggle("voce-guida", guida);
     $(".voce-titolo").textContent = guida ? "Modalità guida" : "Parla con Jack";
     el.hidden = false;
-    elenco.hidden = true;
     document.body.classList.add("voce-attiva");
     window.JACK_VOCE_ATTIVA = true;
     sbloccaAudio();
@@ -679,13 +773,12 @@
   el.addEventListener("click", (e) => {
     const azione = e.target.closest("[data-azione]")?.dataset.azione;
     if (azione === "chiudi") chiudi();
-    else if (azione === "voci") apriElencoVoci();
+    else if (azione === "voci") apriGalleria();
     else if (azione === "muto") {
       if (stato === "ascolto") { smettiDiAscoltare(); imposta("pausa"); }
       else if (stato === "parla" || stato === "pensa") { turno += 1; fermaAudio(); imposta("pausa"); }
       else if (stato === "pausa") { sbloccaAudio(); ascolta(); }
     } else if (azione === "sfera") {
-      elenco.hidden = true;
       sbloccaAudio();
       if (stato === "parla") interrompi(); // interrompi Jack e parla tu
       else if (stato === "ascolto") {
@@ -694,7 +787,7 @@
       } else if (stato === "pausa") ascolta();
     }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) chiudi(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden && galleria.hidden) chiudi(); });
   btn.addEventListener("click", () => apri());
   window.addEventListener("jack-microfono", (e) => { microfonoOccupato = !!e.detail; aggiornaRichiamo(); });
   window.addEventListener("jack-voce-opzioni", () => { guastiRichiamo = 0; pausaRichiamoFino = 0; aggiornaRichiamo(); });

@@ -121,6 +121,8 @@
       return false;
     },
   };
+  // Voce scelta dalle carte (voce.js): la si tiene uguale anche qui, anche se le Impostazioni sono chiuse.
+  window.addEventListener("jack-voce-scelta", (e) => { if (preferenze.dati) preferenze.dati.voce = e.detail.id; });
   const pref = (chiave) => (v) => preferenze.salva({ [chiave]: v });
 
   let account = {};
@@ -902,35 +904,33 @@
   }
 
   // ================================================================ Voce
-  let lettoreProva = null;
-  async function prova(voce) {
-    lettoreProva = lettoreProva || new Audio();
-    lettoreProva.pause();
-    lettoreProva.src = `/static/voci/${voce}.mp3?v=2`;
-    try { await lettoreProva.play(); } catch { /* toccata un'altra voce nel frattempo */ }
-  }
-
   function sezioneVoce(el, viva) {
     conDati(el, viva, async () => {
       const [d, v] = await Promise.all([preferenze.carica(), leggiSubito("/api/voce/voci")]);
       return d ? { d, voci: v.ok ? v.dati.voci : [] } : null;
     }, ({ d, voci }) => {
-      const righe = voci.map((v) => {
-        const riga = h("div", { class: "imp-riga imp-scelta-riga imp-voce-carta", role: "radio", tabindex: "0", dataset: { voce: v.id } },
-          h("button", { type: "button", class: "imp-voce-prova", "aria-label": "Ascolta " + v.nome, onclick: (e) => { e.stopPropagation(); prova(v.id); } }, "▶"),
-          ui.testo(v.nome, v.descr),
-          h("span", { class: "imp-spunta", html: IC.spunta }));
-        const scegli = async () => {
-          segna(v.id);
-          prova(v.id);
-          if (await preferenze.salva({ voce: v.id })) d.voce = v.id; else segna(d.voce);
-        };
-        riga.addEventListener("click", scegli);
-        riga.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); scegli(); } });
-        return riga;
-      });
-      const segna = (id) => { for (const r of righe) { const si = r.dataset.voce === id; r.classList.toggle("scelta", si); r.setAttribute("aria-checked", String(si)); } };
-      segna(d.voce);
+      // La voce si sceglie dalle carte (le stesse della conversazione a voce): qui solo quella attuale.
+      const attuale = () => voci.find((v) => v.id === d.voce) || voci[0];
+      const sfera = h("span", { class: "imp-voce-sfera" });
+      const nome = h("strong");
+      const descr = h("span", { class: "imp-voce-descr" });
+      const disegnaAttuale = () => {
+        const v = attuale();
+        if (!v) return;
+        nome.textContent = v.nome;
+        descr.textContent = v.descr;
+        sfera.style.background = `radial-gradient(circle at 30% 28%, #fff8 0, transparent 38%), linear-gradient(140deg, ${v.colori[0]}, ${v.colori[1]})`;
+      };
+      disegnaAttuale();
+      const alScegliere = (e) => {
+        if (!viva()) return window.removeEventListener("jack-voce-scelta", alScegliere);
+        d.voce = e.detail.id;
+        disegnaAttuale();
+        segnalaSalvato();
+      };
+      window.addEventListener("jack-voce-scelta", alScegliere);
+      const rigaVoce = h("button", { type: "button", class: "imp-riga imp-voce-attuale", onclick: () => window.JackVoce?.scegliVoce?.() },
+        sfera, h("span", { class: "imp-voce-testi" }, nome, descr), h("span", { class: "imp-voce-cambia" }, "Cambia"));
       const JV = window.JackVoce || {};
       // Accendendo, il permesso del microfono si chiede subito (serve un tocco per chiederlo).
       const conMicrofono = async (v) => {
@@ -971,9 +971,8 @@
         ui.gruppo("Conversazione a voce", [interrompi, ehi],
           "Jack capisce da solo la lingua in cui parli e risponde con un ritmo naturale. Questi interruttori valgono solo su questo dispositivo."),
         h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Voce di Jack"),
-          righe.length ? h("div", { class: "imp-voci", role: "radiogroup", "aria-label": "Voce di Jack" }, righe)
-            : h("p", { class: "imp-vuoto" }, "Voci non disponibili al momento."),
-          h("p", { class: "imp-nota" }, "Tocca ▶ per sentirla. Se Jack ti risponde in un'altra lingua, una voce italiana passa da sola a quella internazionale.")));
+          voci.length ? h("div", { class: "imp-voci" }, rigaVoce) : h("p", { class: "imp-vuoto" }, "Voci non disponibili al momento."),
+          h("p", { class: "imp-nota" }, "8 voci, ognuna con il suo carattere: scorrile e ognuna si presenta. Parlano qualsiasi lingua.")));
     });
   }
 
