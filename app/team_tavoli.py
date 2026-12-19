@@ -29,6 +29,13 @@ GIRI_MASSIMI = 3
 MAX_TAVOLI = 200
 MAX_INTERVENTO = 1500
 _compiti_in_corso: dict[str, asyncio.Task] = {}
+_ciclo: asyncio.AbstractEventLoop | None = None  # il ciclo del server: i giri partono li' anche se chiede un thread
+
+
+def ricorda_ciclo() -> None:
+    """All'avvio del server: cosi' un Tavolo rimasto a meta' riparte anche quando lo si apre da un thread."""
+    global _ciclo
+    _ciclo = asyncio.get_running_loop()
 
 
 def _iso() -> str:
@@ -132,6 +139,9 @@ def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MAS
     partecipanti = [username] + sorted({p for p in persone or [] if p in t["membri"] and p != username})
     if len(partecipanti) < 2:
         raise ValueError("Scegli almeno un'altra persona.")
+    if t["tipo"] != "soci" and not any(team.ruolo(t, u) == "titolare" for u in partecipanti):
+        # in azienda decide il titolare: e' sempre al Tavolo, se no la decisione non si potrebbe prendere
+        partecipanti += [u for u in t["membri"] if team.ruolo(t, u) == "titolare" and u not in partecipanti]
     v = {"id": uuid.uuid4().hex[:10], "obiettivo": obiettivo, "partecipanti": partecipanti, "creato_da": username,
          "creato": _iso(), "aggiornato": _iso(), "stato": "discussione", "giri_previsti": max(1, min(int(giri or 3), GIRI_MASSIMI)),
          "giri": [], "interventi": [], "sintesi": None, "voti": {}, "pareri": {}, "decisione": None, "compiti": []}
@@ -272,6 +282,8 @@ def avvia_giri(tid: str, vid: str) -> None:
     try:
         ciclo = asyncio.get_running_loop()
     except RuntimeError:
+        if _ciclo and _ciclo.is_running():  # chiamato da un thread (le rotte GET): si parte nel ciclo del server
+            _ciclo.call_soon_threadsafe(avvia_giri, tid, vid)
         return  # fuori dal server (test sincroni): li fa girare chi chiama esegui_giri
     if vid in _compiti_in_corso:
         return
@@ -284,34 +296,58 @@ async def esegui_giri(tid: str, vid: str) -> None:
     """Fa i giri che mancano, uno alla volta (in ogni giro parlano tutti i Jack, insieme), poi la sintesi.
     Salva dopo ogni giro: se il server riparte, si riprende da li'."""
     while True:
-        t = team.leggi(tid)
+        # letture e scritture (Supabase e' lontano) in un thread: il ciclo del server resta libero per tutti
+        t = await asyncio.to_thread(team.leggi, tid)
         if not t:
             return
-        dati = _leggi(tid)
+        dati = await asyncio.to_thread(_leggi, tid)
         v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
         if not v or v["stato"] != "discussione":
             return
         if len(v["giri"]) >= v["giri_previsti"]:
+            interventi_prima = len(v["interventi"])
             sintesi = await _sintesi(t, v)
-            with team.serratura(tid):
-                dati = _leggi(tid)
-                v = next(x for x in dati["tavoli"] if x["id"] == vid)
-                v["sintesi"], v["stato"], v["aggiornato"] = sintesi, "sintesi", _iso()
-                _scrivi(tid, dati)
-            _avvisa(t, v, "", f"Il Tavolo «{v['obiettivo'][:80]}» ha la sintesi: ci sono le proposte da decidere.")
-            return
+            esito = await asyncio.to_thread(_salva_sintesi, tid, vid, sintesi, interventi_prima)
+            if esito == "fatto":
+                await asyncio.to_thread(_avvisa, t, v, "", f"Il Tavolo «{v['obiettivo'][:80]}» ha la sintesi: ci sono le proposte da decidere.")
+                return
+            if esito == "basta":
+                return
+            continue  # qualcuno ha detto la sua mentre si faceva la sintesi: un altro giro, poi la sintesi nuova
         voci = await asyncio.gather(*[_parla(t, v, u) for u in v["partecipanti"]], return_exceptions=True)
         giro = {"n": len(v["giri"]) + 1, "quando": _iso(),
                 "voci": [{"di": u, "testo": x if isinstance(x, str) and x else "(non è riuscito a parlare in questo giro)"}
                          for u, x in zip(v["partecipanti"], voci)]}
-        with team.serratura(tid):
-            dati = _leggi(tid)
-            v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
-            if not v or v["stato"] != "discussione":
-                return
-            v["giri"].append(giro)
-            v["aggiornato"] = _iso()
+        if not await asyncio.to_thread(_salva_giro, tid, vid, giro):
+            return
+
+
+def _salva_giro(tid: str, vid: str, giro: dict) -> bool:
+    with team.serratura(tid):
+        dati = _leggi(tid)
+        v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
+        if not v or v["stato"] != "discussione":
+            return False  # chiuso, fermato in un altro modo o eliminato nel frattempo
+        v["giri"].append(giro)
+        v["aggiornato"] = _iso()
+        _scrivi(tid, dati)
+    return True
+
+
+def _salva_sintesi(tid: str, vid: str, sintesi: dict, interventi_prima: int) -> str:
+    """«fatto», «basta» (il Tavolo non e' piu' in discussione: chiuso intanto) o «ancora» (nuovi interventi)."""
+    with team.serratura(tid):
+        dati = _leggi(tid)
+        v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
+        if not v or v["stato"] != "discussione":
+            return "basta"
+        if len(v["interventi"]) > interventi_prima and len(v["giri"]) < GIRI_MASSIMI + 2:
+            v["giri_previsti"] = len(v["giri"]) + 1
             _scrivi(tid, dati)
+            return "ancora"
+        v["sintesi"], v["stato"], v["aggiornato"] = sintesi, "sintesi", _iso()
+        _scrivi(tid, dati)
+    return "fatto"
 
 
 # --- decidere, verbale, compiti ---------------------------------------------------------------------------------
@@ -402,7 +438,10 @@ def compito(username: str, vid: str, indice: int | None, testo: str = "", chi: s
         if indice is None:
             v["compiti"].append({"testo": "", "chi": "", "scadenza": "", "fatto": False})
             indice = len(v["compiti"]) - 1
+        if not 0 <= int(indice) < len(v["compiti"]):
+            raise ValueError("Questo compito non c'è più.")
         c = v["compiti"][int(indice)]
+        prima = (c.get("chi"), c.get("scadenza"), c.get("fatto"))
         if testo:
             c["testo"] = str(testo).strip()[:300]
         if chi and chi in v["partecipanti"]:
@@ -411,12 +450,25 @@ def compito(username: str, vid: str, indice: int | None, testo: str = "", chi: s
             c["scadenza"] = str(scadenza)[:16]
         if fatto is not None:
             c["fatto"] = bool(fatto)
+        vecchio = c.get("promemoria") if (c["chi"], c["scadenza"], c["fatto"]) != prima or not c["testo"] else None
+        if vecchio:  # cambiati persona, scadenza o fatto: il promemoria di prima non vale piu'
+            c.pop("promemoria", None)
         if not c["testo"]:
             v["compiti"].pop(int(indice))
             _scrivi(t["id"], dati)
+            if isinstance(vecchio, str) and prima[0]:
+                try:
+                    promemoria.elimina(prima[0], vecchio)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[team_tavoli] promemoria vecchio: {exc}")
             return vista(t, v, username)
         manda_promemoria = c["chi"] and c["scadenza"] and not c.get("promemoria") and not c["fatto"]
         _scrivi(t["id"], dati)
+    if isinstance(vecchio, str) and prima[0]:
+        try:
+            promemoria.elimina(prima[0], vecchio)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[team_tavoli] promemoria vecchio: {exc}")
     if manda_promemoria:
         quando = c["scadenza"] if "T" in c["scadenza"] else c["scadenza"] + "T09:00"
         try:

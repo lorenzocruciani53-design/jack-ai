@@ -115,6 +115,14 @@ def _errore(exc: ValueError):
     return JSONResponse({"error": str(exc)}, status_code=400)
 
 
+def _intero(v, base: int = 0) -> int:
+    """Un numero intero da quello che manda il browser; se non lo e', ValueError con un messaggio chiaro."""
+    try:
+        return int(v if v not in (None, "") else base)
+    except (TypeError, ValueError):
+        raise ValueError("Numero non valido.") from None
+
+
 @router.get("/api/team/schede/{modulo}")
 def api_schede(request: Request, modulo: str):
     user = _require_user(request)
@@ -170,7 +178,7 @@ async def api_righe_azione(request: Request, modulo: str, scheda: str):
             return {"riga": await asyncio.to_thread(team_schede.segna_fatto, user, modulo, scheda, rid, str(body.get("quando") or ""))}
         if azione == "procedura":
             return {"riga": await asyncio.to_thread(team_schede.spunta_procedura, user, modulo, scheda, rid,
-                                                    str(body.get("procedura") or ""), int(body.get("passo") or 0),
+                                                    str(body.get("procedura") or ""), _intero(body.get("passo")),
                                                     bool(body.get("fatto")))}
         if azione == "registro":
             return {"registro": await asyncio.to_thread(team_schede.registro, user, modulo, scheda, rid)}
@@ -278,7 +286,7 @@ async def api_documenti_azione(request: Request):
         "nota": lambda: {"documento": F.nota_di_credito(user, did)},
         "pagamento": lambda: {"documento": F.segna_pagamento(user, did, body.get("importo") or 0, str(body.get("quando") or ""),
                                                              str(body.get("metodo") or "bonifico"))},
-        "togli_pagamento": lambda: {"documento": F.togli_pagamento(user, did, int(body.get("indice") or 0))},
+        "togli_pagamento": lambda: {"documento": F.togli_pagamento(user, did, _intero(body.get("indice")))},
         "stato": lambda: {"documento": F.cambia_stato(user, did, str(body.get("stato") or ""))},
         "link": lambda: {"link": F.link_cliente(user, did)},
         "proposta": lambda: F.segna_proposta(user, str(body.get("proposta") or ""), str(body.get("esito") or "fatto")) or {"ok": True},
@@ -462,7 +470,7 @@ async def api_chat_messaggio(request: Request, cid: str):
             return {"ok": True}
         if azione in ("modifica", "cancella"):
             testo = str(body.get("testo") or "") if azione == "modifica" else None
-            return {"messaggio": await asyncio.to_thread(team_chat.modifica, user, cid, int(body.get("id") or 0), testo)}
+            return {"messaggio": await asyncio.to_thread(team_chat.modifica, user, cid, _intero(body.get("id")), testo)}
         if azione == "silenzia":
             await asyncio.to_thread(team_chat.silenzia, user, cid, bool(body.get("si")))
             return {"ok": True}
@@ -520,10 +528,11 @@ async def api_tavoli_azione(request: Request):
     b = await _corpo_json(request)
     azione, vid = str(b.get("azione") or ""), str(b.get("id") or "")
     proposta = b.get("proposta")
-    proposta = int(proposta) if isinstance(proposta, (int, float)) and not isinstance(proposta, bool) else None
+    proposta = int(proposta) if isinstance(proposta, (int, float)) and not isinstance(proposta, bool) and abs(proposta) < 1000 else None
+    persone = b.get("persone") if isinstance(b.get("persone"), list) else []
     V = team_tavoli
     azioni = {
-        "apri": lambda: V.apri(user, str(b.get("obiettivo") or ""), [str(p) for p in b.get("persone") or []], int(b.get("giri") or 3)),
+        "apri": lambda: V.apri(user, str(b.get("obiettivo") or ""), [str(p) for p in persone], _intero(b.get("giri"), 3)),
         "intervieni": lambda: V.intervieni(user, vid, str(b.get("testo") or "")),
         "ferma": lambda: V.ferma(user, vid),
         "vota": lambda: V.vota(user, vid, proposta, str(b.get("parere") or "")),
@@ -596,10 +605,19 @@ async def api_esporta(request: Request):
     if not user:
         return _non_autenticato()
     try:
-        nome, dati = await asyncio.to_thread(team_resoconto.esporta, user)
+        nome, f = await asyncio.to_thread(team_resoconto.esporta_su_file, user)
     except ValueError as exc:
         return _errore(exc)
     from urllib.parse import quote
-    return Response(dati, media_type="application/zip", headers={
-        "Content-Disposition": f"attachment; filename=\"jack-team.zip\"; filename*=UTF-8''{quote(nome)}", "Cache-Control": "no-store"})
+    from starlette.background import BackgroundTask
+    from starlette.responses import StreamingResponse
+
+    def pezzi():  # dal file temporaneo, a pezzi: l'archivio non passa mai tutto in memoria
+        f.seek(0)
+        while blocco := f.read(256 * 1024):
+            yield blocco
+    dimensione = f.seek(0, 2)
+    return StreamingResponse(pezzi(), media_type="application/zip", background=BackgroundTask(f.close), headers={
+        "Content-Disposition": f"attachment; filename=\"jack-team.zip\"; filename*=UTF-8''{quote(nome)}",
+        "Content-Length": str(dimensione), "Cache-Control": "no-store"})
 

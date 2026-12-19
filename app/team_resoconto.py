@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import io
 import re
+import tempfile
+import threading
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 
@@ -57,7 +59,7 @@ def resoconto(username: str, mese: str = "") -> dict:
         raise ValueError("Il resoconto lo vede chi gestisce il Team.")
     mese = mese if re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", mese or "") else _mese_prima(_oggi())
     dal, al = _confini(mese)
-    dentro = lambda iso: bool(iso) and dal <= date.fromisoformat(str(iso)[:10]) <= al
+    dentro = lambda iso: (g := _giorno_italiano(iso)) is not None and dal <= g <= al  # noqa: E731
     out: dict = {"mese": mese, "nome_mese": nome_mese(mese), "dal": dal.isoformat(), "al": al.isoformat()}
 
     soldi = "fatture" in t["moduli"] and team.livello(t, username, "fatture") == "gestisce"
@@ -83,7 +85,7 @@ def resoconto(username: str, mese: str = "") -> dict:
                      "titoli": [v["obiettivo"] for v in tavoli][:10]}
     ab = t.get("abbonamento") or {}
     if team.decide_soldi(t, username) and ab.get("prezzo"):
-        out["costo"] = round(ab["prezzo"] / 100 / (10 if ab.get("periodo") == "anno" else 1), 2)  # al mese
+        out["costo"] = round(ab["prezzo"] / 100 / (12 if ab.get("periodo") == "anno" else 1), 2)  # al mese (l'anno ne ha 12)
     minuti = (documenti * MINUTI["documento"] + sum(x["nuove"] for x in schede) * MINUTI["scheda"]
               + (out.get("soldi") or {}).get("solleciti", 0) * MINUTI["sollecito"] + len(tavoli) * MINUTI["tavolo"])
     out["stima_ore"] = round(minuti / 60, 1)
@@ -91,6 +93,21 @@ def resoconto(username: str, mese: str = "") -> dict:
                          f"{MINUTI['sollecito']} per sollecito, {MINUTI['tavolo']} per Tavolo deciso.")
     out["vuoto"] = not (documenti or schede or tavoli or any((out.get("soldi") or {}).values()))
     return out
+
+
+def _giorno_italiano(iso) -> date | None:
+    """Il giorno in Italia di una data salvata (gli orari sono in UTC: le 23:30 del 31 in Italia sono gia' il mese
+    dopo per UTC... e viceversa). None se la data non si legge."""
+    if not iso:
+        return None
+    try:
+        if "T" in str(iso):
+            from zoneinfo import ZoneInfo
+            quando = datetime.fromisoformat(str(iso))
+            return (quando.astimezone(ZoneInfo("Europe/Rome")) if quando.tzinfo else quando).date()
+        return date.fromisoformat(str(iso)[:10])
+    except ValueError:
+        return None
 
 
 def per_oggi(username: str) -> dict | None:
@@ -103,14 +120,26 @@ def per_oggi(username: str) -> dict | None:
     mese = _mese_prima(oggi)
     if (t.get("creato") or "")[:7] > mese:
         return None  # il Team non c'era ancora
-    if t.get("resoconto_avvisato") != mese:
-        def segna(x: dict):
-            gia = x.get("resoconto_avvisato") == mese
-            x["resoconto_avvisato"] = mese
-            return "gia" if gia else "nuovo"
-        if team.cambia(t["id"], segna) == "nuovo":
-            _avvisa(t, mese)
+    avvisa_se_serve(t)
     return {"mese": mese, "nome_mese": nome_mese(mese)}
+
+
+def avvisa_se_serve(t: dict) -> bool:
+    """Nei primi 7 giorni del mese, una volta sola: «il resoconto e' pronto» a chi gestisce. Lo chiama anche il giro
+    del server (main.py), cosi' l'avviso arriva il primo del mese anche se nessuno apre l'app."""
+    oggi = _oggi()
+    mese = _mese_prima(oggi)
+    if not t or oggi.day > 7 or (t.get("creato") or "")[:7] > mese or t.get("resoconto_avvisato") == mese:
+        return False
+
+    def segna(x: dict):
+        gia = x.get("resoconto_avvisato") == mese
+        x["resoconto_avvisato"] = mese
+        return "gia" if gia else "nuovo"
+    if team.cambia(t["id"], segna) == "nuovo":
+        _avvisa(t, mese)
+        return True
+    return False
 
 
 def _avvisa(t: dict, mese: str) -> None:
@@ -128,7 +157,7 @@ def _nome(s: str, n: int = 60) -> str:
     return (re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", str(s or "")).strip() or "senza nome")[:n].strip()
 
 
-def _excel(t: dict, modulo: str, scheda: str, righe: list[dict], liv: str) -> bytes:
+def _excel(t: dict, modulo: str, scheda: str, righe: list[dict], liv: str, username: str = "") -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font
     from . import team_schede
@@ -136,8 +165,10 @@ def _excel(t: dict, modulo: str, scheda: str, righe: list[dict], liv: str) -> by
     campi = [c for c in team_schede.campi_visibili(modulo, scheda, liv) if c["tipo"] not in ("foto", "firma")]
     titoli = {}
     for c in campi:
-        if c["tipo"] == "rif" and c.get("rif"):
-            m, _, s = c["rif"].partition(".")
+        if c["tipo"] == "rif" and c.get("a"):  # nel catalogo la scheda collegata e' in «a» (es. clienti.clienti)
+            m, _, s = c["a"].partition(".")
+            if team.livello(t, username, m) == "niente":
+                continue  # la scheda collegata non e' tra le sue: restano gli id, come nell'app
             titoli.update({r["id"]: team_schede.titolo_riga(m, s, r["valori"]) for r in team_schede._leggi(t["id"], m, s)["righe"]})
     wb = Workbook()
     ws = wb.active
@@ -150,28 +181,64 @@ def _excel(t: dict, modulo: str, scheda: str, righe: list[dict], liv: str) -> by
         for c in campi:
             v = r["valori"].get(c["id"])
             if c["tipo"] == "rif":
-                v = titoli.get(v, v or "")
+                v = titoli.get(v, "")  # mai gli id interni nel file
             elif c["tipo"] == "persona":
                 v = team.nome_di(v) if v else ""
             elif c["tipo"] == "spunta":
                 v = "sì" if v else ""
             elif isinstance(v, (list, dict)):
                 v = ", ".join(map(str, v)) if isinstance(v, list) else str(v)
-            fila.append(v)
-        ws.append(fila + [(r.get("creato") or "")[:10], team.nome_di(r.get("creato_da") or "")])
+            fila.append(team_schede.cella_excel(v))
+        ws.append(fila + [(r.get("creato") or "")[:10], team_schede.cella_excel(team.nome_di(r.get("creato_da") or ""))])
     uscita = io.BytesIO()
     wb.save(uscita)
     return uscita.getvalue()
 
 
+_una_alla_volta = threading.Semaphore(1)  # il server gratuito ha poca memoria: un archivio alla volta
+
+
 def esporta(username: str) -> tuple[str, bytes]:
-    """Tutto il Team in un archivio ZIP: (nome del file, byte)."""
-    from . import team_chat, team_fatture, team_schede, team_tavoli  # noqa: F401
+    """Tutto il Team in un archivio ZIP: (nome del file, byte). Per i test e per archivi piccoli."""
+    nome, f = esporta_su_file(username)
+    with f:
+        f.seek(0)
+        return nome, f.read()
+
+
+def esporta_su_file(username: str):
+    """Tutto il Team in un archivio ZIP scritto su un file temporaneo (non tutto in memoria): (nome, file aperto).
+    Chi lo riceve lo chiude (e il file sparisce)."""
     t = team.di(username)
     if not puo_vedere(t, username):
         raise ValueError("L'esportazione la fa chi gestisce il Team o chi paga.")
+    if not _una_alla_volta.acquire(timeout=60):
+        raise ValueError("Si sta già preparando un altro archivio: riprova tra qualche minuto.")
+    f = tempfile.TemporaryFile()
+    try:
+        nome = _scrivi_archivio(t, username, f)
+    except BaseException:
+        f.close()
+        raise
+    finally:
+        _una_alla_volta.release()
+    return nome, f
+
+
+def _scrivi_archivio(t: dict, username: str, zbuf) -> str:
+    from . import team_chat, team_fatture, team_schede, team_tavoli  # noqa: F401
     tid = t["id"]
-    zbuf = io.BytesIO()
+    usati: set[str] = set()
+
+    def unico(percorso: str) -> str:
+        """Due file con lo stesso nome nello ZIP si sovrascrivono quando si apre: il secondo diventa «(2)»."""
+        base, punto, est = percorso.rpartition(".")
+        n, nuovo = 1, percorso
+        while nuovo.lower() in usati:
+            n += 1
+            nuovo = f"{base} ({n}).{est}" if punto else f"{percorso} ({n})"
+        usati.add(nuovo.lower())
+        return nuovo
     leggimi = [f"Team {t['nome']} · esportato il {_oggi().strftime('%d/%m/%Y')} da {team.nome_di(username)}", "",
                "Schede/: un Excel per ogni scheda dei moduli (foto e firme restano nell'app).",
                "Documenti/: i PDF dei preventivi, delle fatture e delle note di credito.",
@@ -186,26 +253,26 @@ def esporta(username: str) -> tuple[str, bytes]:
             for sid, s in team_catalogo.MODULI[m].get("schede", {}).items():
                 righe = team_schede._leggi(tid, m, sid)["righe"]
                 if righe:
-                    z.writestr(f"Schede/{_nome(team_catalogo.MODULI[m]['nome'])} - {_nome(s['nome'])}.xlsx", _excel(t, m, sid, righe, liv))
+                    z.writestr(unico(f"Schede/{_nome(team_catalogo.MODULI[m]['nome'])} - {_nome(s['nome'])}.xlsx"), _excel(t, m, sid, righe, liv, username))
         if team.livello(t, username, "fatture") == "gestisce":
             for d in team_fatture._leggi(tid)["documenti"]:
                 if d["stato"] == "storico":
                     continue
                 try:
-                    z.writestr(f"Documenti/{team_fatture._nome_file(t, d, 'pdf')}", team_fatture.crea_pdf(t, d))
+                    z.writestr(unico(f"Documenti/{team_fatture._nome_file(t, d, 'pdf')}"), team_fatture.crea_pdf(t, d))
                 except Exception as exc:  # noqa: BLE001 - un documento rotto non ferma l'esportazione
                     saltati.append(f"PDF di {team_fatture.numero_leggibile(d)}: {exc}")
                 if d["tipo"] in ("fattura", "nota") and d["stato"] not in ("bozza",):
                     try:
                         nome, dati = team_fatture.crea_xml(t, d)
-                        z.writestr(f"Fattura elettronica/{nome}", dati)
+                        z.writestr(unico(f"Fattura elettronica/{nome}"), dati)
                     except Exception as exc:  # noqa: BLE001
                         saltati.append(f"XML di {team_fatture.numero_leggibile(d)}: {exc}")
         for v in team_tavoli._leggi(tid)["tavoli"]:
             if username not in v["partecipanti"]:
                 continue  # come nell'app: i Tavoli li vede chi c'era
             try:
-                z.writestr(f"Tavoli/{v['creato'][:10]} {_nome(v['obiettivo'])}.txt", team_tavoli.verbale(username, v["id"]))
+                z.writestr(unico(f"Tavoli/{v['creato'][:10]} {_nome(v['obiettivo'])}.txt"), team_tavoli.verbale(username, v["id"]))
             except ValueError:
                 continue
         indice = team_chat._indice(tid)
@@ -222,8 +289,8 @@ def esporta(username: str) -> tuple[str, bytes]:
                     righe.append(f"[{msg['quando'][:16].replace('T', ' ')}] {autore}: {msg['testo']}"
                                  + (" (foto)" if msg.get("file") else ""))
             if righe:
-                z.writestr(f"Chat/{_nome(nome)}.txt", "\n".join(righe) + "\n")
+                z.writestr(unico(f"Chat/{_nome(nome)}.txt"), "\n".join(righe) + "\n")
         if saltati:
             leggimi += ["Non esportati (da controllare nell'app):"] + [f"- {x}" for x in saltati]
         z.writestr("LEGGIMI.txt", "\n".join(leggimi) + "\n")
-    return f"Jack Team {_nome(t['nome'], 40)} {_oggi().isoformat()}.zip", zbuf.getvalue()
+    return f"Jack Team {_nome(t['nome'], 40)} {_oggi().isoformat()}.zip"

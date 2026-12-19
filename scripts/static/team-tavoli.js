@@ -96,7 +96,7 @@
       const testo = h("textarea", { class: "tm-campo", rows: "2", placeholder: v.stato === "sintesi" ? "Vuoi aggiungere qualcosa? Riapre un giro." : "Di' la tua, o «insistete su…»" });
       parti.push(h("div", { class: "tm-tavolo-intervieni" }, testo, h("div", { class: "tm-azioni" },
         v.stato === "discussione" ? h("button", { type: "button", class: "tm-bottone-leggero", testo: "Basta, fate la sintesi", onclick: () => azione({ azione: "ferma", id: v.id }) }) : null,
-        h("button", { type: "button", class: "tm-bottone", testo: "Intervieni", onclick: () => { if (testo.value.trim()) { inviato = true; azione({ azione: "intervieni", id: v.id, testo: testo.value }); } } }))));
+        h("button", { type: "button", class: "tm-bottone", testo: "Intervieni", onclick: () => { if (testo.value.trim()) { inviato = true; azione({ azione: "intervieni", id: v.id, testo: testo.value }).then((r) => { if (!r) inviato = false; }); } } }))));
     }
 
     // Sintesi e decisione

@@ -54,10 +54,30 @@
     T.metti(`Resoconto di ${r.nome_mese}`, ...parti);
   };
 
+  // «Esporta tutto»: si scarica dalla pagina, cosi' un errore diventa un messaggio (non un file di errore scaricato).
+  async function esportaTutto(ev) {
+    const bottone = ev.currentTarget;
+    bottone.disabled = true;
+    const prima = bottone.textContent;
+    bottone.textContent = "Preparo l'archivio…";
+    try {
+      const r = await fetch("/api/team/esporta");
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Non è andata: riprova tra poco.");
+      const nome = decodeURIComponent((r.headers.get("Content-Disposition") || "").split("UTF-8''")[1] || "jack-team.zip");
+      const url = URL.createObjectURL(await r.blob());
+      const a = h("a", { href: url, download: nome });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { T.avviso(e.message, true); }
+    finally { bottone.disabled = false; bottone.textContent = prima; }
+  }
+
   // In Impostazioni: «Esporta tutto»
   T.sezioneEsporta = () => h("section", { class: "tm-sezione" }, h("h2", { testo: "I vostri dati" }),
     h("p", { class: "tm-muto", testo: "Un archivio con un Excel per ogni scheda, i PDF di preventivi e fatture, i file per la fattura elettronica, i verbali dei Tavoli e le chat che puoi leggere. I dati sono vostri: si scaricano anche col Team fermo." }),
     h("div", { class: "tm-azioni tm-azioni-sinistra" },
-      h("a", { class: "tm-bottone-leggero", href: "/api/team/esporta", download: "", testo: "Esporta tutto" }),
+      h("button", { type: "button", class: "tm-bottone-leggero", testo: "Esporta tutto", onclick: esportaTutto }),
       h("a", { class: "tm-bottone-leggero", href: "#resoconto", testo: "Resoconti dei mesi" })));
 })();

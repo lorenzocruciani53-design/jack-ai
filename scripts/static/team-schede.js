@@ -37,7 +37,9 @@
 
   async function caricaRighe() {
     const q = new URLSearchParams({ cerca: stato.cerca, limite: "200" });
-    const r = await api(`/api/team/righe/${stato.modulo.id}/${stato.scheda.id}?${q}`);
+    let r;
+    try { r = await api(`/api/team/righe/${stato.modulo.id}/${stato.scheda.id}?${q}`); }
+    catch (e) { avviso(e.message, true); r = { righe: [], totale: 0, etichette: {} }; }  // la pagina resta in piedi
     stato.righe = r.righe;
     stato.totale = r.totale;
     stato.etichette = r.etichette || {};
@@ -158,7 +160,9 @@
       storia.addEventListener("toggle", async () => {
         if (!storia.open || storia.dataset.caricato) return;
         storia.dataset.caricato = "1";
-        const { registro } = await api(`/api/team/righe/${m.id}/${scheda.id}`, { azione: "registro", id: riga.id });
+        let registro;
+        try { ({ registro } = await api(`/api/team/righe/${m.id}/${scheda.id}`, { azione: "registro", id: riga.id })); }
+        catch (e) { storia.dataset.caricato = ""; avviso(e.message, true); return; }
         storia.append(h("ul", {}, registro.map((r) => h("li", {}, h("span", { class: "tm-muto", testo: T.formatoData(r.quando, true) + " · " }), h("span", { testo: `${r.nome} ${r.cosa}` })))));
       });
       parti.push(storia);
@@ -289,7 +293,10 @@
       for (const f of [...lista].slice(0, 8 - foto.length)) {
         const piccola = await rimpicciolisci(f);
         try { foto.push(await caricaFile(piccola, "foto")); }
-        catch { foto.push(await comeDataUrl(piccola)); }  // senza rete: resta nel telefono e parte dopo
+        catch (e) {
+          if (e instanceof TypeError) foto.push(await comeDataUrl(piccola));  // senza rete: resta nel telefono e parte dopo
+          else avviso(e.message, true);  // il server l'ha rifiutata: lo si dice, niente foto persa in silenzio
+        }
         disegna();
       }
     };

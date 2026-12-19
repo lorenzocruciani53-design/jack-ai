@@ -16,12 +16,12 @@
   const numero = (v) => {  // all'italiana: «1.450,50», «1.450» (migliaia), «40,5», «40.5»
     let t = String(v ?? "").trim().replace(/\s|€/g, "");
     if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
-    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+    else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");  // «0.500» resta mezzo
     const n = parseFloat(t);
     return Number.isFinite(n) ? n : 0;
   };
   const COLORE = { bozza: "", mandato: "blu", accettato: "verde", fatturato: "verde", rifiutato: "rosso", scaduto: "rosso",
-    emessa: "blu", pagata: "verde", "in parte": "giallo", scaduta: "rosso", storico: "" };
+    emessa: "blu", pagata: "verde", "in parte": "giallo", scaduta: "rosso", storico: "", stornata: "" };
   const pillola = (s, nome) => h("span", { class: "tm-stato " + (COLORE[s] || ""), testo: nome });
 
   T.disegnaFatture = async (m) => {
@@ -170,16 +170,22 @@
       });
     };
     const aggiornaConti = () => {
-      let imponibile = 0, iva = 0, senza = 0;
+      // Gli stessi conti del server (app/team_fatture.py, totali): IVA per aliquota, bollo solo sulle operazioni
+      // senza IVA che lo richiedono, e nel totale solo se e' a carico del cliente.
+      const cent = (x) => Math.round((x + 1e-9) * 100) / 100;
+      let imponibile = 0, senza = 0;
+      const perAliquota = {};
       for (const r of righe) {
-        const imp = Math.round(numero(r.quantita || 1) * numero(r.prezzo) * (1 - numero(r.sconto) / 100) * 100) / 100;
+        const imp = cent(numero(r.quantita || 1) * numero(r.prezzo) * (1 - numero(r.sconto) / 100));
         const aliq = regime === "forfettario" ? 0 : Number(r.iva ?? 22);
-        imponibile += imp;
-        iva += Math.round(imp * aliq) / 100;
-        if (!aliq) senza += imp;
+        const nat = aliq ? "" : (regime === "forfettario" ? "N2.2" : (r.natura || "N2.2"));
+        imponibile = cent(imponibile + imp);
+        perAliquota[aliq] = cent((perAliquota[aliq] || 0) + imp);
+        if (!aliq && !["N6.1", "N6.3", "N6.7", "N3.1", "N3.2"].includes(nat)) senza = cent(senza + imp);
       }
-      const bollo = senza > 77.47 ? 2 : 0;
-      const totale = imponibile + iva + bollo;
+      const iva = cent(Object.entries(perAliquota).reduce((s, [a, imp]) => s + cent(imp * Number(a) / 100), 0));
+      const bollo = senza > 77.47 && d.bollo !== false ? 2 : 0;
+      const totale = cent(imponibile + iva + (d.bollo_al_cliente === false ? 0 : bollo));
       const rit = ritenuta.checked && regime !== "forfettario" ? Math.round(imponibile * 20) / 100 : 0;
       const voce = (nome, v, forte) => h("div", { class: "tm-doc-voce" + (forte ? " forte" : "") }, h("span", { testo: nome }), h("span", { testo: v }));
       conti.replaceChildren(...[voce("Imponibile", euro(imponibile)), iva ? voce("IVA", euro(iva)) : null, bollo ? voce("Bollo", euro(bollo)) : null,

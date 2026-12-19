@@ -87,6 +87,14 @@ ver(o and o["mese"] == "2026-12", "il 3 gennaio: resoconto di dicembre", o)
 R.per_oggi("capo")
 ver(len([n for n in notifiche if "resoconto" in n[1]]) == 1 and notifiche[0][0] == "capo", "una notifica sola, a chi gestisce", notifiche)
 ver(R.per_oggi("garzone") is None, "il dipendente no")
+ver(t["id"] in team.tutti_gli_id(), "il Team è nell'elenco per i giri del server")
+from app import main as _main
+team.cambia(t["id"], lambda x: x.pop("resoconto_avvisato", None))
+notifiche.clear()
+_main._giro_team()
+ver(len([n for n in notifiche if "resoconto" in n[1]]) == 1, "il giro del server avvisa il primo del mese anche senza aprire l'app", notifiche)
+_main._giro_team()
+ver(len([n for n in notifiche if "resoconto" in n[1]]) == 1, "e una volta sola")
 R._oggi = lambda: date(2027, 1, 12)
 ver(R.per_oggi("capo") is None, "dopo il 7 non c'è più")
 
@@ -106,6 +114,10 @@ ver("Domani si parte" in testi and "uscire prima" in testi, "le chat che il tito
 from openpyxl import load_workbook
 wb = load_workbook(io.BytesIO(z.read(next(n for n in nomi if "Clienti" in n))))
 ver(wb.active.cell(2, 1).value == "Officina Bianchi", "l'Excel ha i dati", wb.active.cell(2, 1).value)
+ver(len(nomi) == len({n.lower() for n in nomi}), "nessun nome doppio nell'archivio", nomi)
+from app import team_schede
+ver(team_schede.cella_excel("=HYPERLINK(\"x\")") == "'=HYPERLINK(\"x\")" and team_schede.cella_excel("a\x01b") == "ab"
+    and team_schede.cella_excel(5) == 5, "Excel: niente formule né caratteri di controllo dai dati")
 
 # Un socio non vede le chat a due degli altri, ne' i Tavoli a cui non ha partecipato
 soci = team.crea("socio2", "Studio", "soci", "commercialisti")

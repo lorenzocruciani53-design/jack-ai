@@ -214,7 +214,8 @@
           h("option", { value: "niente", testo: "Non lo vede" }));
         scelta.value = p.permessi?.[mid] || "";
         scelta.addEventListener("change", async () => {
-          try { aggiorna((await api("/api/team", { azione: "permesso", persona: p.id, modulo: mid, livello: scelta.value })).team); avviso("Salvato"); }
+          // si resta nella pagina dei permessi: solo i dati del Team si aggiornano (e il menu)
+          try { team = (await api("/api/team", { azione: "permesso", persona: p.id, modulo: mid, livello: scelta.value })).team; disegnaMenu(); avviso("Salvato"); }
           catch (e) { avviso(e.message, true); }
         });
         righe.push(h("label", { class: "tm-riga-permesso" }, h("span", { testo: m.nome }), scelta));
@@ -223,7 +224,12 @@
     const ruolo = h("button", { type: "button", class: "tm-bottone-leggero",
       testo: p.ruolo === "dipendente" ? "Rendi amministratore" : "Rendi dipendente",
       onclick: async () => {
-        try { aggiorna((await api("/api/team", { azione: "ruolo", persona: p.id, ruolo: p.ruolo === "dipendente" ? "amministratore" : "dipendente" })).team); }
+        try {
+          team = (await api("/api/team", { azione: "ruolo", persona: p.id, ruolo: p.ruolo === "dipendente" ? "amministratore" : "dipendente" })).team;
+          disegnaMenu();
+          const nuovo = (team.membri || []).find((x) => x.id === p.id);
+          if (nuovo) permessi(nuovo); else mostra();
+        }
         catch (e) { avviso(e.message, true); }
       } });
     metti(p.nome,

@@ -13,7 +13,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from . import agente_pc, ai_router, backup, collegamento_pc, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
-from . import preferenze, voce  # noqa: F401
+from . import preferenze, team_tavoli, voce  # noqa: F401
 from .rotte_accesso import _TENTATIVI_PIN, _ULTIMO_INVIO, _manda_conferma  # noqa: F401
 from .rotte_account import _elimina_tutto_di  # noqa: F401
 from .rotte_code import _aspetta_online, _avvia_online  # noqa: F401
@@ -204,6 +204,34 @@ async def _ciclo_proattivo() -> None:
         await asyncio.sleep(20 * 60)
 
 
+def _giro_team() -> list[tuple[str, str]]:
+    """Per ogni Team: l'avviso del resoconto il primo del mese, e i Tavoli rimasti a meta' (da riprendere)."""
+    from . import team, team_resoconto
+    da_riprendere = []
+    for tid in team.tutti_gli_id():
+        try:
+            t = team.leggi(tid)
+            if not t:
+                continue
+            team_resoconto.avvisa_se_serve(t)
+            da_riprendere += [(tid, v["id"]) for v in team_tavoli._leggi(tid)["tavoli"] if v.get("stato") == "discussione"]
+        except Exception as exc:  # noqa: BLE001 - un Team rotto non ferma gli altri
+            print(f"[team] giro {tid}: {exc!r}", file=sys.stderr)
+    return da_riprendere
+
+
+async def _ciclo_team() -> None:
+    """Ogni 2 ore (e poco dopo l'avvio): Jack Team senza che nessuno apra l'app. Niente AI: non costa niente."""
+    await asyncio.sleep(120)
+    while True:
+        try:
+            for tid, vid in await asyncio.to_thread(_giro_team):
+                team_tavoli.avvia_giri(tid, vid)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[team] giro fallito: {exc!r}", file=sys.stderr)
+        await asyncio.sleep(2 * 3600)
+
+
 @app.on_event("startup")
 async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_promemoria())
@@ -211,6 +239,8 @@ async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_sveglia())
     asyncio.create_task(_ciclo_resta_acceso())
     asyncio.create_task(_ciclo_backup())
+    team_tavoli.ricorda_ciclo()  # i Tavoli rimasti a meta' ripartono appena qualcuno li apre
+    asyncio.create_task(_ciclo_team())
     # Jack sul PC collegato a Jack online (Jack Code dal telefono): si ricollega da solo.
     if collegamento_pc.locale():
         cfg = agente_pc.leggi_config()

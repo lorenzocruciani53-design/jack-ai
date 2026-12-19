@@ -16,6 +16,7 @@ Regole:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -196,9 +197,13 @@ def apri_a_due(username: str, persona: str) -> dict:
     t = _team(username)
     if persona not in t["membri"] or persona == username:
         raise ValueError("Persona non trovata nel Team.")
-    cid = "d" + "_".join(sorted((username, persona))).replace(".", "-")[:80]
+    coppia = sorted((username, persona))
     with team.serratura(t["id"]):
         indice = _indice(t["id"])
+        # quella che c'e' gia' tra queste due persone (anche col nome vecchio); se no un nome che non si confonde mai:
+        # «abc»+«def_ghi» e «abc_def»+«ghi» davano lo stesso nome, e uno vedeva la chat degli altri due
+        cid = next((k for k, c in indice["conversazioni"].items() if c.get("tipo") == "due" and sorted(c.get("membri", [])) == coppia),
+                   None) or "d" + hashlib.sha256("\n".join(coppia).encode()).hexdigest()[:24]
         if cid not in indice["conversazioni"]:
             indice["conversazioni"][cid] = {"id": cid, "tipo": "due", "nome": "", "membri": sorted((username, persona)),
                                             "creato": _iso(), "creato_da": username, "n": 0, "ultimo": None, "mesi": []}
@@ -340,6 +345,9 @@ def modifica(username: str, cid: str, mid: int, testo: str | None) -> dict:
             m["modificato"] = _iso()
         m["versione"] = int(m.get("versione", 0)) + 1
         _scrivi_messaggi(t["id"], cid, mese, blob)
+        if m.get("id") == c.get("n") and c.get("ultimo"):  # era l'ultimo: l'anteprima nell'elenco non lo mostra piu'
+            c["ultimo"] = {**c["ultimo"], "testo": "Messaggio cancellato" if testo is None else testo[:120]}
+            _scrivi_indice(t["id"], indice)
     return _vista_msg(m, username)
 
 
@@ -479,6 +487,8 @@ def testo_evento(t: dict, username: str, evento: dict) -> str:
     modulo = evento.get("modulo", "")
     if not modulo or team.livello_minimo(t, list(t["membri"]), modulo) == "niente":
         return ""
+    if team_catalogo.MODULI.get(modulo, {}).get("propri") and team.livello_minimo(t, list(t["membri"]), modulo) != "gestisce":
+        return ""  # moduli dove ognuno vede solo le sue righe (turni): in bacheca non vanno a tutti
     if evento.get("testo"):
         return str(evento["testo"])
     if evento.get("tipo") == "aggiunta" and evento.get("riga"):
@@ -527,6 +537,25 @@ def _testo_chat(t: dict, messaggi: list[dict]) -> str:
     return "\n".join(righe)
 
 
+# Quante volte si chiama Jack (in chat e «Cosa mi sono perso»): i modelli gratuiti hanno una quota al giorno condivisa
+# con tutto Jack, e una persona sola non deve poterla finire per tutti.
+PER_PERSONA_ORA, PER_TEAM_ORA = 20, 60
+_chiamate: dict[str, list[float]] = {}
+
+
+def _entro_il_limite(tid: str, username: str) -> bool:
+    ora = time.monotonic()
+    with _serratura_cache:
+        for chiave, tetto in ((username, PER_PERSONA_ORA), ("team:" + tid, PER_TEAM_ORA)):
+            recenti = [x for x in _chiamate.get(chiave, []) if ora - x < 3600]
+            _chiamate[chiave] = recenti
+            if len(recenti) >= tetto:
+                return False
+        for chiave in (username, "team:" + tid):
+            _chiamate[chiave].append(ora)
+    return True
+
+
 async def risposta_di_jack(username: str, cid: str) -> dict | None:
     """Chiamato con «@Jack» o «Intervieni»: legge gli ultimi messaggi e risponde nella chat. Modello gratuito."""
     import asyncio
@@ -536,6 +565,9 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
     c = _conv(t, indice, cid, username)
     if c["tipo"] == "bacheca":
         return None
+    if not _entro_il_limite(t["id"], username):  # lo dice nella chat (senza AI): chi ha chiamato lo vede
+        return await asyncio.to_thread(manda, username, cid, "Mi avete chiamato tante volte in quest'ora: "
+                                       "riprovate tra un po'.", None, False, JACK)
     ultimi = []
     for mese in c["mesi"][-2:]:
         ultimi += _messaggi(t["id"], cid, mese)["messaggi"]
@@ -570,6 +602,8 @@ async def cosa_mi_sono_perso(username: str) -> str:
             pezzi.append(f"## {nome}\n" + _testo_chat(t, nuovi[-60:]))
     if not pezzi:
         return "Niente di nuovo: hai letto tutto."
+    if not _entro_il_limite(t["id"], username):
+        return "Hai chiesto tanti riassunti in quest'ora: riprova tra un po'."
     testo = "\n\n".join(pezzi)[:18000]
     risposta = await ai_router.chiamata_di_servizio([
         {"role": "system", "content": "Riassumi in italiano, in pochi punti, cosa e' successo in queste chat di lavoro: "

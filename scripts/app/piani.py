@@ -245,6 +245,12 @@ def _dal_team(username: str) -> bool:
     return team.attivo(team.di(username))
 
 
+def _team_attivo(username: str, tid: str) -> bool:
+    from . import team
+    t = team.leggi(tid)
+    return bool(t and username in t.get("membri", {}) and team.attivo(t))
+
+
 def _piano_proprio(username: str) -> str:
     if not username:
         return "gratis"
@@ -268,6 +274,8 @@ def _piano_proprio(username: str) -> str:
     pagato = piano_abbonamento((letti or {}).get("_abbonamento"))
     if pagato and ORDINE.index(pagato) > ORDINE.index(piano):
         return pagato  # chi ha un piano regalato e ne paga uno piu' alto, ha quello che paga
+    if piano == "gratis" and (letti or {}).get("_team") and not (letti or {}).get("_prova") and _team_attivo(username, letti["_team"]):
+        return "gratis"  # ha gia' Plus dal suo Team: la prova personale resta per quando ne avra' bisogno
     if piano == "gratis":
         p = _prova_automatica(username, letti)
         if _in_corso(p) and p.get("piano") in ORDINE:

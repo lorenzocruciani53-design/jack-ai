@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -33,6 +34,7 @@ TEAM_FASCE = {5: 4900, 15: 9900, 50: 19900}      # persone: centesimi al mese
 MESI_ANNO = 10                                     # l'anno costa 10 mesi
 MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del monte, per fascia
 MONTE_PROVA = 2000                                 # in prova: un assaggio
+VERSIONE_CONDIZIONI_TEAM = "2026-12-19"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
 PACCHETTI_TEAM = (25, 50, 100)                     # euro: crediti in piu' per il Team (crediti.crediti_per_euro)
 PERIODI = ("mese", "anno")
 STATI_VIVI = ("active", "trialing", "past_due")
@@ -133,15 +135,41 @@ def _riassunto(sub: dict) -> dict:
             "prezzo": int((voce.get("price") or {}).get("unit_amount") or 0), "creato": int(sub.get("created") or 0)}
 
 
-def _salva(tid: str, r: dict) -> dict:
-    """Salva nel Team l'abbonamento letto da Stripe. «piano: plus» fa valere team.attivo e piani.piano_abbonamento."""
+def persone_fino_valide(ab: dict) -> int:
+    """Dopo essere scesi di fascia, fino al rinnovo resta quella gia' pagata: quante persone, o 0."""
+    pf = (ab or {}).get("persone_fino") or {}
+    try:
+        if pf and datetime.fromisoformat(pf.get("fino") or "") > datetime.now(timezone.utc):
+            return int(pf.get("persone") or 0)
+    except ValueError:
+        pass
+    return 0
+
+
+def _salva(tid: str, r: dict) -> tuple[dict, list[str]]:
+    """Salva nel Team l'abbonamento letto da Stripe. «piano: plus» fa valere team.attivo e piani.piano_abbonamento.
+    Ritorna anche gli abbonamenti doppi da chiudere (due pagine di Stripe pagate insieme: resta il piu' recente)."""
     salvato: dict = {}
+    doppi: list[str] = []
 
     def metti(t: dict) -> None:
         ab = dict(t.get("abbonamento") or {})
-        if ab.get("id") and ab["id"] != r["id"] and ab.get("stato") in STATI_VIVI and r["stato"] not in STATI_VIVI:
-            salvato.update(ab)  # notizia di un abbonamento vecchio, gia' chiuso
-            return
+        if ab.get("id") and ab["id"] != r["id"]:
+            vivo_salvato, vivo_nuovo = ab.get("stato") in STATI_VIVI, r["stato"] in STATI_VIVI
+            if vivo_salvato and vivo_nuovo:
+                if r["creato"] < int(ab.get("creato") or 0):
+                    doppi.append(r["id"])
+                    salvato.update(ab)
+                    return
+                doppi.append(ab["id"])
+                ab = {}
+            elif vivo_salvato:
+                salvato.update(ab)  # notizia di un abbonamento vecchio, gia' chiuso
+                return
+            else:
+                ab = {}
+        if not persone_fino_valide(ab) or r["persone"] >= int((ab.get("persone_fino") or {}).get("persone") or 0):
+            ab.pop("persone_fino", None)
         if r["stato"] == "past_due":
             ab["insoluto_dal"] = ab.get("insoluto_dal") or datetime.now(timezone.utc).isoformat()
         else:
@@ -154,7 +182,7 @@ def _salva(tid: str, r: dict) -> dict:
         salvato.update(ab)
 
     team.cambia(tid, metti)
-    return salvato
+    return salvato, doppi
 
 
 async def _registra(sub: dict) -> dict | None:
@@ -162,7 +190,32 @@ async def _registra(sub: dict) -> dict | None:
     if not r["id"] or not r["persone"] or not r["team"] or not team.leggi(r["team"]):
         print(f"[team_pagamenti] abbonamento {r['id']} senza Team riconoscibile: controllalo in Stripe")
         return None
-    return await asyncio.to_thread(_salva, r["team"], r)
+    salvato, doppi = await asyncio.to_thread(_salva, r["team"], r)
+    for vecchio in doppi:
+        try:
+            # prorate: i giorni non usati tornano come credito sul cliente del Team, scalato dal prossimo rinnovo
+            await _pg()._stripe("DELETE", f"/subscriptions/{vecchio}", {"prorate": "true"})
+            print(f"[team_pagamenti] il Team {r['team']} aveva due abbonamenti: chiuso {vecchio}")
+        except _pg().PagamentoError:
+            print(f"[team_pagamenti] il Team {r['team']} ha due abbonamenti e {vecchio} non si chiude: chiudilo in Stripe")
+    return salvato
+
+
+async def _abbonamento_gia_vivo(t: dict) -> dict | None:
+    """Prima di aprire una pagina di Stripe: se il Team ha gia' un abbonamento vivo (pagato da un'altra scheda e
+    l'avviso non e' ancora arrivato), si usa quello invece di farne pagare un secondo."""
+    pg = _pg()
+    cliente = (t.get("stripe") or {}).get("cliente")
+    if not cliente:
+        return None
+    try:
+        elenco = await pg._stripe("GET", "/subscriptions", {"customer": cliente, "status": "all", "limit": "10"})
+    except pg.ErroreStripe:
+        return None
+    for sub in elenco.get("data") or []:
+        if sub.get("status") in STATI_VIVI and (sub.get("metadata") or {}).get("team") == t["id"]:
+            return await _registra(sub)
+    return None
 
 
 def _controlla(username: str) -> dict:
@@ -186,6 +239,8 @@ async def scegli(username: str, persone: int, periodo: str, base: str = "", acce
     if len(t["membri"]) > persone:
         raise pg.PagamentoError(f"Nel Team siete in {len(t['membri'])}: scegli una fascia più grande.")
     ab = t.get("abbonamento") or {}
+    if not (ab.get("id") and ab.get("stato") in STATI_VIVI):
+        ab = await _abbonamento_gia_vivo(t) or ab
     if ab.get("id") and ab.get("stato") in STATI_VIVI:
         return await _cambia(t, ab, persone, periodo)
     if not accetto:
@@ -194,7 +249,7 @@ async def scegli(username: str, persone: int, periodo: str, base: str = "", acce
 
     def segna(x: dict) -> None:
         x.setdefault("condizioni", []).append({"chi": username, "quando": datetime.now(timezone.utc).isoformat(),
-                                               "versione": pg.VERSIONE_CONDIZIONI})
+                                               "versione": VERSIONE_CONDIZIONI_TEAM})
         del x["condizioni"][:-20]
 
     await asyncio.to_thread(team.cambia, t["id"], segna)
@@ -227,7 +282,9 @@ async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
         raise pg.PagamentoError("L'ultimo rinnovo non è stato pagato: prima aggiorna la carta in «Carta e fatture».")
     if (ab.get("persone"), ab.get("periodo")) == (persone, periodo):
         return {"fatto": True, "testo": "È già la fascia del Team."}
-    sale = prezzo(persone, periodo) > int(ab.get("prezzo") or 0) or periodo != ab.get("periodo")
+    # Si paga subito solo quando si sale di prezzo: passare dall'anno al mese (o scendere di fascia) vale dal
+    # rinnovo, e intanto resta quello che e' gia' pagato.
+    sale = prezzo(persone, periodo) > int(ab.get("prezzo") or 0) and not (ab.get("periodo") == "anno" and periodo == "mese")
     dati = {"items[0][id]": ab["voce"], "items[0][price]": await _prezzo_stripe(persone, periodo)}
     if sale:
         dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
@@ -239,10 +296,17 @@ async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
         raise pg.PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
     if sub.get("pending_update"):
         return {"fatto": False, "testo": "La banca chiede una conferma: apri «Carta e fatture» per completare il pagamento."}
+    scende = int(persone) < int(ab.get("persone") or 0) and ab.get("stato") != "trialing"
+    if scende and ab.get("fine"):  # fino al rinnovo resta la fascia gia' pagata (persone e crediti)
+        pf = {"persone": max(int(ab.get("persone") or 0), persone_fino_valide(ab)), "fino": ab["fine"]}
+        await asyncio.to_thread(team.cambia, t["id"], lambda x: x.setdefault("abbonamento", {}).__setitem__("persone_fino", pf))
     await _registra(sub)
     quanto = pg._euro(prezzo(persone, periodo)) + (" all'anno" if periodo == "anno" else " al mese")
+    if not sale:
+        return {"fatto": True, "testo": f"Fatto: dal rinnovo del {pg._giorno(ab.get('fine') or '')} il Team è fino a "
+                f"{persone} persone, {quanto}. Fino ad allora resta quello che avete già pagato."}
     return {"fatto": True, "testo": f"Fatto: ora il Team è fino a {persone} persone, {quanto}."
-            + (" La differenza per i giorni che restano è stata addebitata adesso." if sale and ab.get("stato") != "trialing" else "")}
+            + (" La differenza per i giorni che restano è stata addebitata adesso." if ab.get("stato") != "trialing" else "")}
 
 
 async def disdici(username: str, riattiva: bool = False) -> dict:
@@ -292,7 +356,7 @@ async def _dal_checkout(s: dict) -> dict:
         if not quanti:
             print(f"[team_pagamenti] sessione {s.get('id')} pagata ma non torna: controllala in Stripe")
             return {"tipo": "crediti", "pagato": False}
-        totale = await asyncio.to_thread(aggiungi_extra, meta["team"], quanti, str(s["id"]))
+        totale = await asyncio.to_thread(aggiungi_extra, meta["team"], quanti, str(s["id"]), pg._id(s.get("payment_intent")))
         return {"tipo": "crediti", "pagato": True, "crediti": quanti, "extra": totale}
     id_sub = pg._id(s.get("subscription"))
     if s.get("status") != "complete" or not id_sub:
@@ -320,6 +384,8 @@ async def compra_crediti(username: str, euro: int, base: str = "", ok: bool = Fa
         raise pg.PagamentoError("Pacchetto non valido.")
     if not ok:
         raise pg.PagamentoError("Conferma l'acquisto per continuare.")
+    if team.in_prova(t) or not team.attivo(t) or (t.get("abbonamento") or {}).get("stato") not in ("active", "past_due"):
+        raise pg.PagamentoError("I crediti in più si aggiungono quando il Team ha un abbonamento attivo.")
     quanti = crediti.crediti_per_euro(euro)
     sito = pg._indirizzo(base)
     s = await pg._stripe("POST", "/checkout/sessions", {
@@ -330,6 +396,7 @@ async def compra_crediti(username: str, euro: int, base: str = "", ok: bool = Fa
         "line_items[0][price_data][product_data][description]": "Per tutto il Team. Non scadono.",
         "metadata[tipo]": "team_crediti", "metadata[team]": t["id"], "metadata[crediti]": str(quanti), "metadata[chi]": username,
         "payment_intent_data[metadata][tipo]": "team_crediti", "payment_intent_data[metadata][team]": t["id"],
+        "payment_intent_data[metadata][crediti]": str(quanti),
         "invoice_creation[enabled]": "true",
         "success_url": f"{sito}/team?pagamento=ok&sessione={{CHECKOUT_SESSION_ID}}#impostazioni",
         "cancel_url": f"{sito}/team?pagamento=annullato#impostazioni",
@@ -362,12 +429,73 @@ async def gestisci(tipo: str, ogg: dict) -> bool:
             return False
         await _registra(sub)
         if tipo == "invoice.payment_failed" and ogg.get("billing_reason") == "subscription_cycle":
-            _avvisa_chi_paga(_riassunto(sub)["team"], "Il rinnovo del Team non è stato pagato: Stripe riprova nei prossimi "
-                             "giorni. Aggiorna la carta in Team › Impostazioni › Carta e fatture, se no il Team si ferma.")
+            tid, fattura = _riassunto(sub)["team"], str(ogg.get("id") or "")
+            nuova = []
+
+            def segna(x: dict) -> None:  # Stripe riprova piu' volte la stessa fattura: l'avviso parte una volta
+                ab = x.setdefault("abbonamento", {})
+                if ab.get("fattura_avvisata") != fattura:
+                    ab["fattura_avvisata"] = fattura
+                    nuova.append(True)
+            await asyncio.to_thread(team.cambia, tid, segna)
+            if nuova:
+                await asyncio.to_thread(
+                    _avvisa_chi_paga, tid, "Il rinnovo del Team non è stato pagato: Stripe riprova nei prossimi "
+                    "giorni. Aggiorna la carta in Team › Impostazioni › Carta e fatture, se no il Team si ferma.")
         return True
+    if tipo in ("charge.refunded", "charge.dispute.created"):
+        return await _rimborso_o_contestazione(tipo, ogg)
     if tipo in ("payment_intent.succeeded", "payment_intent.payment_failed"):
         return str(meta.get("tipo") or "").startswith("team")
     return False
+
+
+async def _rimborso_o_contestazione(tipo: str, ogg: dict) -> bool:
+    """Rimborso o contestazione di un pagamento del Team: True se era del Team. Crediti extra: si tolgono in
+    proporzione. Abbonamento rimborsato del tutto o contestato: si chiude (come per il piano personale)."""
+    pg = _pg()
+    carica = ogg if tipo == "charge.refunded" else await pg._stripe("GET", f"/charges/{pg._id(ogg.get('charge'))}")
+    meta = carica.get("metadata") or {}
+    tid = str(meta.get("team") or "")
+    pi = pg._id(carica.get("payment_intent"))
+    if not tid and pg._id(carica.get("customer")):
+        cliente = await pg._stripe("GET", f"/customers/{pg._id(carica.get('customer'))}")
+        tid = str((cliente.get("metadata") or {}).get("team") or "")
+    if not tid:
+        return False  # non e' del Team: lo gestisce pagamenti.py
+    totale = int(carica.get("amount") or 0)
+    quota = 1.0 if tipo != "charge.refunded" else ((int(carica.get("amount_refunded") or 0) / totale) if totale else 1.0)
+    if pi:
+        await asyncio.to_thread(_togli_rimborsati, tid, pi, quota)
+    fattura = pg._id(carica.get("invoice"))
+    if fattura and quota >= 0.999:
+        f = await pg._stripe("GET", f"/invoices/{fattura}")
+        dettagli = (f.get("parent") or {}).get("subscription_details") or {}
+        id_sub = pg._id(f.get("subscription")) or pg._id(dettagli.get("subscription"))
+        if id_sub:
+            sub = await pg._stripe("GET", f"/subscriptions/{id_sub}")
+            if (sub.get("metadata") or {}).get("team") == tid:
+                if sub.get("status") not in ("canceled", "incomplete_expired"):
+                    sub = await pg._stripe("DELETE", f"/subscriptions/{id_sub}")
+                await _registra(sub)
+                print(f"[team_pagamenti] abbonamento {id_sub} del Team {tid} chiuso: addebito rimborsato o contestato")
+    return True
+
+
+def _togli_rimborsati(tid: str, pi: str, quota: float) -> int:
+    with team.serratura("monte" + tid):
+        m = _leggi_monte(tid)
+        voce = (m.get("acquisti") or {}).get(pi)
+        if not voce:
+            return 0
+        dovuti = min(int(voce["crediti"]), math.ceil(int(voce["crediti"]) * max(0.0, min(1.0, quota))))
+        nuovi = dovuti - int(voce.get("tolti") or 0)
+        if nuovi <= 0:
+            return 0
+        voce["tolti"] = dovuti
+        m["extra"] = max(0, m["extra"] - nuovi)
+        _scrivi_monte(tid, m)
+        return nuovi
 
 
 # --- monte crediti ---------------------------------------------------------------------------------------------
@@ -407,10 +535,10 @@ def _scrivi_monte(tid: str, m: dict) -> None:
 
 
 def monte_settimana(t: dict) -> int:
-    if team.in_prova(t):
-        return MONTE_PROVA
     ab = t.get("abbonamento") or {}
-    return MONTE.get(int(ab.get("persone") or 0), MONTE_PROVA)
+    if team.in_prova(t) or ab.get("stato") == "trialing":
+        return MONTE_PROVA  # in prova (anche quella gestita da Stripe) il monte piccolo: niente paga, niente fascia piena
+    return MONTE.get(max(int(ab.get("persone") or 0), persone_fino_valide(ab)), MONTE_PROVA)
 
 
 def dal_monte(username: str) -> str:
@@ -427,11 +555,13 @@ def puo_ragionare(tid: str, username: str) -> bool:
     t = team.leggi(tid)
     if not t:
         return False
-    m = _leggi_monte(tid)
-    if m["usati"] >= monte_settimana(t) and m["extra"] <= 0:
+    with team.serratura("monte" + tid):
+        m = _leggi_monte(tid)
+        usati, extra, mio = m["usati"], m["extra"], int(m["per_persona"].get(username) or 0)
+    if usati >= monte_settimana(t) and extra <= 0:
         return False
     limite = int((t.get("impostazioni") or {}).get("limite_persona") or 0)
-    return not limite or int(m["per_persona"].get(username) or 0) < limite
+    return not limite or mio < limite
 
 
 def addebita(tid: str, username: str, quanti: int) -> None:
@@ -460,12 +590,16 @@ def addebita(tid: str, username: str, quanti: int) -> None:
         _avvisa_chi_paga(tid, avviso)
 
 
-def aggiungi_extra(tid: str, quanti: int, id_pagamento: str) -> int:
+def aggiungi_extra(tid: str, quanti: int, id_pagamento: str, pi: str = "") -> int:
     with team.serratura("monte" + tid):
         m = _leggi_monte(tid)
         if id_pagamento not in m["pagamenti"]:
             m["extra"] += int(quanti)
             m["pagamenti"] = (m["pagamenti"] + [id_pagamento])[-200:]
+            if pi:  # per un eventuale rimborso: quanti crediti erano
+                m.setdefault("acquisti", {})[pi] = {"crediti": int(quanti), "tolti": 0}
+                if len(m["acquisti"]) > 200:
+                    m["acquisti"] = dict(list(m["acquisti"].items())[-200:])
             m["avviso"] = min(m["avviso"], 80)
             _scrivi_monte(tid, m)
         return m["extra"]
@@ -476,7 +610,8 @@ def stato(username: str) -> dict:
     t = team.di(username)
     if not t:
         return {}
-    m = _leggi_monte(t["id"])
+    with team.serratura("monte" + t["id"]):
+        m = json.loads(json.dumps(_leggi_monte(t["id"])))  # una copia: un altro thread puo' cambiarlo intanto
     tetto = monte_settimana(t)
     out = {"monte": {"settimana": tetto, "usati": m["usati"], "extra": m["extra"], "mio": int(m["per_persona"].get(username) or 0),
                      "limite_persona": int((t.get("impostazioni") or {}).get("limite_persona") or 0)},

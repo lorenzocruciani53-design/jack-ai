@@ -131,6 +131,36 @@ n = F.nota_di_credito("capo", f["id"])
 ver(n["tipo"] == "nota" and n["rif_fattura"]["numero"] == f["numero_leggibile"], "nota di credito legata alla fattura")
 n = F.emetti("capo", n["id"])
 ver(n["numero"] == 2, "la nota prende il numero dopo la fattura (stessa serie)", n["numero"])
+fs = F.leggi("capo", f["id"])
+ver(fs["stato_attuale"] == "stornata", "dopo la nota la fattura è stornata", fs["stato_attuale"])
+ver(not any(d["id"] == f["id"] for d in F.elenco("capo", stato="emessa")["documenti"]), "stornata: non più da incassare")
+try:
+    F.nota_di_credito("capo", f["id"]); ver(False, "seconda nota bloccata")
+except ValueError:
+    ver(True, "seconda nota bloccata")
+try:
+    F.da_preventivo("capo", p["id"]); ver(False, "seconda fattura dallo stesso preventivo bloccata")
+except ValueError:
+    ver(True, "seconda fattura dallo stesso preventivo bloccata")
+try:
+    F.cambia_stato("capo", p["id"], "bozza"); ver(False, "preventivo fatturato non torna in bozza")
+except ValueError:
+    ver(True, "preventivo fatturato non torna in bozza")
+ver(F.progressivo_file({"anno": 2025, "numero": 1}) != F.progressivo_file({"anno": 2026, "numero": 1})
+    and len(F.progressivo_file({"anno": 2099, "numero": 99999})) == 5, "nome del file XML diverso per anno, 5 caratteri")
+ver(F._dec(0.125) == "0.125" and F._dec(3) == "3.00" and F._dec(0.1234) == "0.1234", "XML: quantità e prezzo coi decimali giusti")
+ver([F.numero_progressivo(x, 2026) for x in ("7", "7/2026", "2026/7", "FT 7", "7/A", "")] == [7, 7, 7, 7, 7, 0], "numeri importati capiti")
+try:
+    F.crea("capo", "fattura", {"righe": [{"descrizione": "x", "quantita": "nan", "prezzo": 1}]}); ver(False, "NaN rifiutato")
+except ValueError:
+    ver(True, "NaN rifiutato")
+bz = F.crea("capo", "fattura", {"righe": [{"descrizione": "Prima", "prezzo": 10}]})
+try:
+    F.modifica("capo", bz["id"], {"righe": [{"descrizione": "CAMBIATA", "prezzo": 10}], "ritenuta": {"aliquota": "venti"}})
+except ValueError as e:
+    ver("percentuale" in str(e), "ritenuta sbagliata: messaggio chiaro", str(e))
+ver(F.leggi("capo", bz["id"])["righe"][0]["descrizione"] == "Prima", "modifica fallita: l'archivio resta com'era")
+F.elimina("capo", bz["id"])
 
 # --- PDF col logo e il QR
 from PIL import Image
@@ -172,13 +202,15 @@ x = ET.fromstring(F.xml("capo", ff["id"])[1])
 ver(x.findtext(".//RegimeFiscale") == "RF19" and x.findtext(".//BolloVirtuale") == "SI", "XML forfettario col bollo")
 ver({e.findtext("Natura") for e in x.findall(".//DatiRiepilogo")} == {"N2.2", "N1"}, "nature N2.2 e N1 (bollo)")
 team.cambia_azienda("capo", {"regime": "ordinario"})
+ver(F.leggi("capo", ff["id"])["totali"]["totale"] == 502.0, "fattura emessa: il cambio di regime non la cambia")
 
 # --- solleciti e preventivi fermi
 oggi = date.today()
 dopo = oggi + timedelta(days=45)
 proposte = F.proposte(team.leggi(t["id"]), dopo)
 soll = [x for x in proposte if x["tipo"] == "sollecito"]
-ver(any(x["doc"] == f["id"] for x in soll), "fattura scaduta: sollecito proposto", proposte)
+ver(any(x["doc"] == ff["id"] for x in soll), "fattura scaduta: sollecito proposto", proposte)
+ver(not any(x["doc"] == f["id"] for x in soll), "fattura stornata: nessun sollecito")
 ver(any("forse è sfuggita" in x["testo"] and "IT60X" in x["testo"] for x in soll), "testo gentile con l'IBAN")
 fermi = [x for x in proposte if x["tipo"] == "preventivo_fermo"]
 F.link_cliente("capo", lunga["id"])

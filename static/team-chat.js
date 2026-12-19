@@ -240,15 +240,19 @@
   }
 
   // ------------------------------------------------------------------ aggiornamento: solo a pagina visibile
+  // Ogni avvio ha il suo numero: un giro rimasto in attesa della risposta, se intanto si e' cambiata chat,
+  // non riparte (se no si accumulano aggiornamenti ogni 4 secondi che non si fermano piu').
+  let generazione = 0;
   function avviaAggiornamento() {
     fermaAggiornamento();
+    const mia = generazione;
     const giro = async () => {
       if (!document.hidden && st.cid && location.hash.startsWith("#chat")) await carica();
-      st.timer = setTimeout(giro, OGNI);
+      if (mia === generazione) st.timer = setTimeout(giro, OGNI);
     };
     st.timer = setTimeout(giro, OGNI);
   }
-  function fermaAggiornamento() { clearTimeout(st.timer); st.timer = 0; }
+  function fermaAggiornamento() { generazione++; clearTimeout(st.timer); st.timer = 0; }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && st.timer && st.cid) carica(); });
 
   // Il numero dei non letti accanto a «Chat» nel menu (all'apertura e ogni minuto, se la pagina si vede).

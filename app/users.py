@@ -385,7 +385,7 @@ def nome_da_email(email: str) -> str:
     # Mai un nome riservato (amministratori, piani regalati): chi si registrava con <nome di un amministratore>@qualsiasi.it
     # diventava amministratore con Max gratis, perche' quei privilegi sono legati al nome utente.
     from . import piani
-    riservati = piani._amministratori() | set(piani._assegnati())
+    riservati = piani._amministratori() | set(piani._assegnati()) | {"jack"}  # «jack» e' Jack nelle chat del Team
     if base.startswith("banco_"):  # i nomi del banco di prova non contano crediti: mai a una persona
         base = "utente_" + base
     nome, n = base, 1

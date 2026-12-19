@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 import time
 import uuid
@@ -119,9 +120,12 @@ def _numero(v) -> float | None:
     else:
         testo = testo.replace(",", ".")
     try:
-        return float(testo)
+        n = float(testo)
     except ValueError as exc:
         raise ValueError("non è un numero") from exc
+    if not math.isfinite(n) or abs(n) > 1e15:  # «nan», «inf», «1e400»: rompono la scheda per tutti
+        raise ValueError("non è un numero")
+    return n
 
 
 def _data(v, con_ora: bool = False) -> str:
@@ -246,7 +250,7 @@ def _avvisa(t: dict, username: str, evento: dict) -> None:
 
 # --- lettura ---------------------------------------------------------------------------------------------------
 def elenca(username: str, modulo: str, scheda: str, cerca: str = "", filtri: dict | None = None,
-           da: int = 0, limite: int = 200) -> dict:
+           da: int = 0, limite: int = 200, tetto: int = 500) -> dict:
     t, liv = _permesso(username, modulo)
     definizione(modulo, scheda)
     dati = _leggi(t["id"], modulo, scheda)
@@ -265,7 +269,7 @@ def elenca(username: str, modulo: str, scheda: str, cerca: str = "", filtri: dic
         righe.append(v)
     righe.sort(key=lambda r: r.get("modificato") or r.get("creato") or "", reverse=True)
     totale = len(righe)
-    pagina = righe[max(0, da):max(0, da) + max(1, min(limite, 500))]
+    pagina = righe[max(0, da):max(0, da) + max(1, min(limite, tetto))]
     return {"righe": pagina, "totale": totale, "etichette": _etichette(t, username, modulo, scheda, pagina)}
 
 
@@ -293,14 +297,17 @@ def _etichette(t: dict, username: str, modulo: str, scheda: str, righe: list[dic
 
 def scelte_rif(username: str, rif: str) -> list[dict]:
     """Le righe di un'altra scheda da scegliere in un campo «rif» (solo id e nome)."""
-    modulo, scheda = rif.split(".")
-    t, _liv = _permesso(username, modulo)
+    modulo, _, scheda = str(rif or "").partition(".")
+    t, liv = _permesso(username, modulo)
+    definizione(modulo, scheda)  # solo schede del catalogo: nomi inventati non riempiono la memoria
     return sorted(({"id": r["id"], "nome": titolo_riga(modulo, scheda, r["valori"])}
-                   for r in _leggi(t["id"], modulo, scheda)["righe"]), key=lambda x: x["nome"].lower())
+                   for r in _leggi(t["id"], modulo, scheda)["righe"]
+                   if liv == "gestisce" or _sua(r, modulo, username)), key=lambda x: x["nome"].lower())
 
 
 def leggi_riga(username: str, modulo: str, scheda: str, rid: str) -> dict:
     t, liv = _permesso(username, modulo)
+    definizione(modulo, scheda)
     for r in _leggi(t["id"], modulo, scheda)["righe"]:
         if r["id"] == rid and (liv == "gestisce" or _sua(r, modulo, username)):
             return _visibile(r, modulo, scheda, liv, username)
@@ -312,10 +319,10 @@ def aggiungi(username: str, modulo: str, scheda: str, valori: dict) -> dict:
     t, liv = _permesso(username, modulo)
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
-    pulite = _valori(t, modulo, scheda, liv, valori)
     campo_propri = team_catalogo.MODULI[modulo].get("propri")
     if campo_propri and liv != "gestisce":
-        pulite[campo_propri] = username  # chi usa scrive solo per se'
+        valori = {**(valori or {}), campo_propri: username}  # chi usa scrive solo per se'
+    pulite = _valori(t, modulo, scheda, liv, valori)
     ora = _adesso().isoformat(timespec="seconds")
     riga = {"id": uuid.uuid4().hex[:12], "valori": pulite, "creato": ora, "creato_da": username,
             "modificato": ora, "modificato_da": username}
@@ -340,6 +347,9 @@ def modifica(username: str, modulo: str, scheda: str, rid: str, valori: dict) ->
         if not riga or (liv != "gestisce" and not _sua(riga, modulo, username)):
             raise ValueError("Questa riga non c'è più.")
         prima = dict(riga["valori"])
+        campo_propri = team_catalogo.MODULI[modulo].get("propri")
+        if campo_propri and liv != "gestisce":
+            valori = {**(valori or {}), campo_propri: username}  # non si passa il proprio turno a un altro
         riga["valori"] = _valori(t, modulo, scheda, liv, valori, riga["valori"])
         riga["modificato"], riga["modificato_da"] = _adesso().isoformat(timespec="seconds"), username
         vuoto = lambda x: None if x in (None, "", []) else x  # noqa: E731 - vuoto prima e vuoto dopo: niente cambio
@@ -389,6 +399,9 @@ def segna_fatto(username: str, modulo: str, scheda: str, rid: str, quando: str =
 
 def spunta_procedura(username: str, modulo: str, scheda: str, rid: str, procedura: str, passo: int, fatto: bool) -> dict:
     t, liv = _permesso(username, modulo)
+    if not team.attivo(t):
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
+    definizione(modulo, scheda)
     proc = next((p for p in team_catalogo.MODULI[modulo].get("procedure", []) if p["nome"] == procedura), None)
     if not proc or not 0 <= passo < len(proc["passi"]):
         raise ValueError("Passo sconosciuto.")
@@ -398,6 +411,7 @@ def spunta_procedura(username: str, modulo: str, scheda: str, rid: str, procedur
         if not riga or (liv != "gestisce" and not _sua(riga, modulo, username)):
             raise ValueError("Questa riga non c'è più.")
         stato = riga.setdefault("procedure", {}).setdefault(procedura, [False] * len(proc["passi"]))
+        stato.extend([False] * (len(proc["passi"]) - len(stato)))  # passi aggiunti nel catalogo dopo
         stato[passo] = bool(fatto)
         if all(stato):
             _annota(dati, username, f"ha completato «{procedura}» per «{titolo_riga(modulo, scheda, riga['valori'])}»", rid)
@@ -407,6 +421,7 @@ def spunta_procedura(username: str, modulo: str, scheda: str, rid: str, procedur
 
 def registro(username: str, modulo: str, scheda: str, rid: str = "") -> list[dict]:
     t, _liv = _permesso(username, modulo, "gestisce")
+    definizione(modulo, scheda)
     voci = [v for v in _leggi(t["id"], modulo, scheda).get("registro", []) if not rid or v.get("riga") == rid]
     return [{**v, "nome": team.nome_di(v["chi"])} for v in voci[-100:][::-1]]
 
@@ -533,9 +548,13 @@ def anteprima_import(username: str, modulo: str, scheda: str, dati: bytes, nome:
 def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: dict, nome: str = "") -> dict:
     """Aggiunge le righe del file. Le righe con errori si saltano e si contano (con i primi motivi)."""
     t, liv = _permesso(username, modulo, "gestisce")
+    if not team.attivo(t):
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     righe = _tabella_da_file(dati, nome)[1:]
     campi = {c["id"]: c for c in definizione(modulo, scheda)["campi"]}
-    abbinamento = {int(k): v for k, v in (abbinamento or {}).items() if v in campi and str(k).isdigit()}
+    if not isinstance(abbinamento, dict):
+        abbinamento = {}
+    abbinamento = {int(k): v for k, v in abbinamento.items() if isinstance(v, str) and v in campi and str(k).isdigit()}
     if not abbinamento:
         raise ValueError("Scegli almeno una colonna da importare.")
     nuove, saltate, motivi = [], 0, []
@@ -565,13 +584,26 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
     return {"aggiunte": len(nuove), "saltate": saltate, "motivi": motivi}
 
 
+_CONTROLLO = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def cella_excel(v):
+    """Un valore sicuro per Excel: senza caratteri di controllo (che bloccano il file) e, se un testo comincia come
+    una formula (= + - @), con l'apostrofo davanti: chi apre il file non fa partire niente che qualcuno ha scritto."""
+    if isinstance(v, str):
+        v = _CONTROLLO.sub("", v)
+        if v[:1] in ("=", "+", "-", "@"):
+            v = "'" + v
+    return v
+
+
 def esporta(username: str, modulo: str, scheda: str) -> bytes:
     """Un Excel con le righe e le colonne che la persona puo' vedere."""
     t, liv = _permesso(username, modulo, "gestisce")
     from openpyxl import Workbook
     from openpyxl.styles import Font
     campi = [c for c in campi_visibili(modulo, scheda, liv) if c["tipo"] not in ("foto", "firma")]
-    righe = elenca(username, modulo, scheda, limite=MAX_RIGHE)
+    righe = elenca(username, modulo, scheda, limite=MAX_RIGHE, tetto=MAX_RIGHE)
     etichette = _etichette(t, username, modulo, scheda, righe["righe"])
     wb = Workbook()
     ws = wb.active
@@ -587,7 +619,7 @@ def esporta(username: str, modulo: str, scheda: str) -> bytes:
                 v = etichette.get(v, v or "")
             elif c["tipo"] == "spunta":
                 v = "sì" if v else ""
-            fila.append(v)
+            fila.append(cella_excel(v))
         ws.append(fila)
     for i, c in enumerate(campi, start=1):
         ws.column_dimensions[ws.cell(1, i).column_letter].width = 36 if c["tipo"] == "testo_lungo" else 18
@@ -602,31 +634,41 @@ def salva_file(username: str, dati: bytes, tipo: str) -> str:
     t = team.di(username)
     if not t:
         raise ValueError("Non sei in un Team.")
+    if not team.attivo(t):
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     if len(dati) > 15 * 1024 * 1024:
         raise ValueError("File troppo grande (massimo 15 MB).")
     from PIL import Image, ImageOps
+    uscita = io.BytesIO()
     try:
         img = Image.open(io.BytesIO(dati))
+        if img.width * img.height > 60_000_000:  # oltre una foto da 60 megapixel: troppa memoria per il server
+            raise ValueError("Immagine troppo grande.")
+        img.draft("RGB", (3200, 3200))  # i JPEG enormi si aprono gia' ridotti: meno memoria
         img = ImageOps.exif_transpose(img)
+        if tipo == "firma":
+            img = img.convert("RGBA")  # anche da CMYK o con tavolozza
+            img.thumbnail((900, 400))
+            img.save(uscita, "PNG", optimize=True)
+            ct = "image/png"
+        else:
+            img = img.convert("RGB")
+            img.thumbnail((1600, 1600))
+            img.save(uscita, "JPEG", quality=84)
+            ct = "image/jpeg"
+    except ValueError:
+        raise
     except Exception as exc:  # noqa: BLE001
         raise ValueError("Non riesco ad aprire questa immagine.") from exc
-    uscita = io.BytesIO()
-    if tipo == "firma":
-        img.thumbnail((900, 400))
-        img.save(uscita, "PNG", optimize=True)
-        ct = "image/png"
-    else:
-        img = img.convert("RGB")
-        img.thumbnail((1600, 1600))
-        img.save(uscita, "JPEG", quality=84)
-        ct = "image/jpeg"
     return media._ottieni_backend().salva(team.proprietario(t["id"]), ct, uscita.getvalue(),
                                           media_id="tf" + t["id"][:8] + uuid.uuid4().hex[:16])
 
 
 def leggi_file(username: str, mid: str) -> tuple[str, bytes] | None:
     t = team.di(username)
-    if not t or not re.fullmatch(r"[A-Za-z0-9_-]{6,60}", mid or ""):
+    # Solo le foto e le firme caricate (id «tf» + Team + caso) e il logo: mai gli altri dati del Team (chat, schede,
+    # Tavoli), che hanno lo stesso proprietario ma nomi prevedibili e si leggono solo dalle loro API con i permessi.
+    if not t or not (re.fullmatch(r"tf" + re.escape(t["id"][:8]) + r"[0-9a-f]{16}", mid or "") or mid == "tlogo" + t["id"]):
         return None
     trovato = media._ottieni_backend().ottieni(mid, con_proprietario=True)
     if not trovato or trovato[2] != team.proprietario(t["id"]):

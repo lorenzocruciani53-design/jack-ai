@@ -209,6 +209,31 @@ cs2 = dict(cs, id="cs_furbo", amount_total=500)
 a(pagamenti.gestisci_evento({"type": "checkout.session.completed", "data": {"object": cs2}}))
 ver(TP.stato("capo")["monte"]["extra"] == prima + crediti.crediti_per_euro(50), "cifra che non torna: niente crediti")
 
+# --- correzioni della revisione
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+domani = (_dt.now(_tz.utc) + _td(days=1)).isoformat()
+ver(TP.monte_settimana({"abbonamento": {"stato": "trialing", "persone": 50, "piano": "plus"}, "prova_fino": ""}) == TP.MONTE_PROVA,
+    "in prova di Stripe: il monte piccolo, non la fascia piena")
+ver(TP.persone_fino_valide({"persone_fino": {"persone": 15, "fino": domani}}) == 15
+    and TP.persone_fino_valide({"persone_fino": {"persone": 15, "fino": "2020-01-01T00:00:00+00:00"}}) == 0,
+    "fascia già pagata valida fino al rinnovo")
+ver(team.limite_persone({"abbonamento": {"persone": 5, "persone_fino": {"persone": 15, "fino": domani}}}) == 15,
+    "scesi di fascia: fino al rinnovo restano le persone pagate")
+ab_ora = dict(team.leggi(tid)["abbonamento"])
+base_r = {k: ab_ora.get(k) for k in ("persone", "periodo", "voce", "fine", "disdetto", "prova_fino", "prezzo")}
+r_doppio = {**base_r, "id": "sub_doppio", "team": tid, "stato": "active", "creato": int(ab_ora.get("creato") or 0) + 10}
+salvato, doppi = TP._salva(tid, r_doppio)
+ver(doppi == [ab_ora["id"]] and salvato["id"] == "sub_doppio", "due abbonamenti vivi: resta il più recente, l'altro si chiude", doppi)
+_, doppi = TP._salva(tid, {**r_doppio, "id": "sub_vecchio", "creato": 1})
+ver(doppi == ["sub_vecchio"] and team.leggi(tid)["abbonamento"]["id"] == "sub_doppio", "l'avviso di quello più vecchio non lo rimette")
+TP._salva(tid, {**base_r, "id": ab_ora["id"], "team": tid, "stato": ab_ora["stato"], "creato": int(ab_ora.get("creato") or 0) + 20})
+with team.serratura("monte" + tid):
+    TP._leggi_monte(tid)["acquisti"] = {"pi_prova": {"crediti": 100, "tolti": 0}}
+    TP._leggi_monte(tid)["extra"] += 100
+prima = TP.stato("capo")["monte"]["extra"]
+ver(TP._togli_rimborsati(tid, "pi_prova", 0.5) == 50 and TP._togli_rimborsati(tid, "pi_prova", 0.5) == 0
+    and TP.stato("capo")["monte"]["extra"] == prima - 50, "rimborso a metà: tolti metà dei crediti, una volta sola")
+
 # --- rotte
 from fastapi.testclient import TestClient
 from app import auth, main

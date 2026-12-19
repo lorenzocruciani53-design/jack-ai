@@ -19,8 +19,10 @@ Tutto sta in un archivio JSON del Team (come le schede), con la stessa serratura
 """
 from __future__ import annotations
 
+import copy
 import html
 import io
+import math
 import json
 import re
 import secrets
@@ -109,7 +111,9 @@ def _annota(dati: dict, username: str, cosa: str, did: str = "") -> None:
 
 # --- conti ------------------------------------------------------------------------------------------------------
 def totali(doc: dict, regime: str = "ordinario") -> dict:
-    """Imponibile, IVA per aliquota, bollo, ritenuta, totale del documento e quanto il cliente paga davvero."""
+    """Imponibile, IVA per aliquota, bollo, ritenuta, totale del documento e quanto il cliente paga davvero.
+    Le fatture emesse tengono il regime di quando sono uscite: se poi il Team cambia regime, non cambiano."""
+    regime = doc.get("regime") or regime
     riepilogo: dict[tuple, dict] = {}
     righe = []
     for r in doc.get("righe", []):
@@ -147,6 +151,8 @@ def stato_attuale(doc: dict, regime: str = "ordinario", oggi: date | None = None
     """Lo stato da mostrare: quello salvato, piu' quello che si calcola (pagata, in parte, scaduta)."""
     oggi = oggi or _oggi()
     s = doc.get("stato", "bozza")
+    if doc["tipo"] == "fattura" and s == "emessa" and doc.get("stornata_da"):
+        return "stornata"
     if doc["tipo"] == "fattura" and s == "emessa":
         t = totali(doc, regime)
         if t["pagato"] >= t["da_pagare"] > 0:
@@ -163,7 +169,8 @@ def stato_attuale(doc: dict, regime: str = "ordinario", oggi: date | None = None
 
 NOMI_STATI = {"bozza": "Bozza", "mandato": "Mandato", "accettato": "Accettato", "rifiutato": "Rifiutato",
               "fatturato": "Fatturato", "scaduto": "Scaduto", "emessa": "Emessa", "pagata": "Pagata",
-              "in parte": "Pagata in parte", "scaduta": "Scaduta", "storico": "Archivio"}
+              "in parte": "Pagata in parte", "scaduta": "Scaduta", "storico": "Archivio",
+              "stornata": "Stornata"}
 
 
 # --- dati del documento -----------------------------------------------------------------------------------------
@@ -210,8 +217,10 @@ def _pulisci_righe(righe) -> list[dict]:
             prezzo = float(str(r.get("prezzo", 0)).replace(",", ".") or 0)
             sconto = float(str(r.get("sconto", 0) or 0).replace(",", "."))
             iva = int(float(str(r.get("iva", 22)).replace(",", ".")))
-        except ValueError as exc:
+        except (ValueError, OverflowError) as exc:
             raise ValueError(f"Riga «{descrizione[:40]}»: quantità, prezzo, sconto e IVA sono numeri.") from exc
+        if not all(math.isfinite(x) and abs(x) < 1e9 for x in (q, prezzo, sconto)):
+            raise ValueError(f"Riga «{descrizione[:40]}»: quantità, prezzo, sconto e IVA sono numeri.")
         if iva not in ALIQUOTE:
             raise ValueError(f"Riga «{descrizione[:40]}»: l'IVA può essere {', '.join(map(str, ALIQUOTE))}.")
         if not 0 <= sconto <= 100:
@@ -247,8 +256,14 @@ def _pulisci(doc: dict, entrata: dict, t: dict) -> None:
         doc["oggetto"] = " ".join(str(entrata["oggetto"] or "").split())[:200]
     if "ritenuta" in entrata:
         rit = entrata["ritenuta"] or {}
-        aliquota = float(rit.get("aliquota") or 0) if isinstance(rit, dict) else 0
-        doc["ritenuta"] = {"aliquota": aliquota, "base": float(rit.get("base") or 100),
+        try:
+            aliquota = float(str(rit.get("aliquota") or 0).replace(",", ".")) if isinstance(rit, dict) else 0
+            base = float(str(rit.get("base") or 100).replace(",", ".")) if isinstance(rit, dict) else 100
+        except ValueError as exc:
+            raise ValueError("La ritenuta d'acconto è una percentuale, per esempio 20.") from exc
+        if not (0 <= aliquota <= 100 and 0 < base <= 100):  # anche NaN e infinito: non passano questi controlli
+            raise ValueError("La ritenuta d'acconto è una percentuale, per esempio 20.")
+        doc["ritenuta"] = {"aliquota": aliquota, "base": base,
                            "tipo": rit.get("tipo") if rit.get("tipo") in ("RT01", "RT02") else "RT01"} if aliquota else None
     for k in ("bollo", "bollo_al_cliente"):
         if k in entrata:
@@ -263,7 +278,28 @@ def _prossimo_numero(dati: dict, tipo: str, anno: int) -> int:
 
 
 def numero_leggibile(doc: dict) -> str:
+    if doc.get("numero_esterno"):  # importata dallo storico: il numero che aveva
+        return str(doc["numero_esterno"])
     return f"{doc['numero']}/{doc['anno']}" if doc.get("numero") else "bozza"
+
+
+def numero_progressivo(numero, anno) -> int:
+    """Da un numero scritto a mano («7», «7/2026», «2026/7», «FT 7», «7/A») il progressivo: 7. 0 se non si capisce."""
+    gruppi = re.findall(r"\d+", str(numero or ""))
+    anni = {str(anno or ""), str(anno or "")[-2:]}
+    utili = [g for g in gruppi if g not in anni] or gruppi[:1]
+    return int(utili[0]) if utili and len(utili[0]) <= 7 else 0
+
+
+def progressivo_file(doc: dict) -> str:
+    """Il progressivo nel nome del file per lo SDI: 5 caratteri, unico per anno e numero (in base 36), cosi' la
+    fattura 1 del 2025 e la 1 del 2026 non hanno mai lo stesso nome."""
+    n = (int(doc.get("anno") or 0) % 100) * 100000 + int(doc.get("numero") or 0)
+    cifre = ""
+    while n:
+        n, r = divmod(n, 36)
+        cifre = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[r] + cifre
+    return cifre.rjust(5, "0")[-5:]
 
 
 # --- operazioni -------------------------------------------------------------------------------------------------
@@ -312,8 +348,10 @@ def modifica(username: str, did: str, entrata: dict) -> dict:
             raise ValueError("Una fattura emessa non si cambia: fai una nota di credito.")
         if doc["tipo"] == "preventivo" and doc["stato"] in ("accettato", "fatturato"):
             raise ValueError("Questo preventivo è già stato accettato: fanne uno nuovo.")
-        _pulisci(doc, entrata, t)
-        doc["modificato"] = _adesso().isoformat(timespec="seconds")
+        nuovo = copy.deepcopy(doc)  # su una copia: se un campo e' sbagliato, l'archivio resta com'era
+        _pulisci(nuovo, entrata, t)
+        nuovo["modificato"] = _adesso().isoformat(timespec="seconds")
+        dati["documenti"][dati["documenti"].index(doc)] = doc = nuovo
         _scrivi(t["id"], dati)
     return vista(t, doc, liv)
 
@@ -325,6 +363,8 @@ def elimina(username: str, did: str) -> None:
         doc = _trova(dati, did, liv)
         if doc["tipo"] != "preventivo" and doc["stato"] != "bozza":
             raise ValueError("Una fattura emessa non si cancella: fai una nota di credito.")
+        if doc["tipo"] == "preventivo" and (doc["stato"] == "fatturato" or (doc["stato"] == "accettato" and liv != "gestisce")):
+            raise ValueError("Questo preventivo è già accettato: lo cancella solo chi gestisce i preventivi, se non è fatturato.")
         dati["documenti"].remove(doc)
         _annota(dati, username, f"ha eliminato {TIPI[doc['tipo']].lower()} {numero_leggibile(doc)}", did)
         _scrivi(t["id"], dati)
@@ -345,6 +385,17 @@ def controlla(t: dict, doc: dict) -> list[str]:
         manca.append("il nome del cliente")
     if not c.get("piva") and not c.get("cf"):
         manca.append("la partita IVA o il codice fiscale del cliente")
+    if a.get("cap") and not re.fullmatch(r"\d{5}", a["cap"]):
+        manca.append("un vostro CAP di 5 cifre (Impostazioni › Dati dell'azienda)")
+    if a.get("provincia") and not re.fullmatch(r"[A-Z]{2}", a["provincia"]):
+        manca.append("la vostra provincia in 2 lettere, per esempio RM (Impostazioni › Dati dell'azienda)")
+    if (c.get("nazione") or "IT") == "IT":
+        if c.get("cap") and not re.fullmatch(r"\d{5}", c["cap"]):
+            manca.append("un CAP del cliente di 5 cifre")
+        if c.get("provincia") and not re.fullmatch(r"[A-Z]{2}", c["provincia"]):
+            manca.append("la provincia del cliente in 2 lettere, per esempio MI")
+    if doc.get("data") and doc.get("stato") == "bozza" and doc["data"] > _oggi().isoformat():
+        manca.append("una data che non sia nel futuro")
     if c.get("piva") and (c.get("nazione") or "IT") == "IT" and not team.partita_iva_valida(c["piva"]):
         manca.append("una partita IVA del cliente giusta")
     if c.get("cf") and not c.get("piva") and not team.codice_fiscale_valido(c["cf"]):
@@ -371,7 +422,12 @@ def emetti(username: str, did: str) -> dict:
         doc["numero"] = _prossimo_numero(dati, doc["tipo"], doc["anno"])
         doc["stato"] = "emessa"
         doc["emessa"] = _adesso().isoformat(timespec="seconds")
-        doc["progressivo_invio"] = f"{doc['anno'] % 100:02d}{doc['numero']:05d}"[-10:]
+        doc["regime"] = t["azienda"].get("regime", "ordinario")  # da qui i conti non cambiano piu'
+        doc["progressivo_invio"] = progressivo_file(doc)
+        if doc["tipo"] == "nota" and doc.get("rif_fattura"):
+            f = next((d for d in dati["documenti"] if d["id"] == doc["rif_fattura"].get("id")), None)
+            if f:
+                f["stornata_da"] = {"id": doc["id"], "numero": numero_leggibile(doc)}
         if doc.get("da_preventivo"):
             p = next((d for d in dati["documenti"] if d["id"] == doc["da_preventivo"]), None)
             if p:
@@ -388,6 +444,11 @@ def da_preventivo(username: str, did: str) -> dict:
     p = _trova(dati, did, liv)
     if p["tipo"] != "preventivo":
         raise ValueError("Questo non è un preventivo.")
+    gia = next((d for d in dati["documenti"] if d.get("da_preventivo") == p["id"] and d["tipo"] == "fattura"), None)
+    if gia and gia["stato"] == "bozza":
+        return vista(t, gia, liv)  # c'e' gia' la bozza: si riapre quella, niente doppioni
+    if gia:
+        raise ValueError(f"Da questo preventivo c'è già la fattura {numero_leggibile(gia)}.")
     nuova = crea(username, "fattura", {"righe": p["righe"], "note": p.get("note", ""), "oggetto": p.get("oggetto", "")})
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
@@ -405,6 +466,11 @@ def nota_di_credito(username: str, did: str) -> dict:
     f = _trova(dati, did, liv)
     if f["tipo"] != "fattura" or f["stato"] == "bozza":
         raise ValueError("La nota di credito si fa su una fattura emessa.")
+    gia = next((d for d in dati["documenti"] if d["tipo"] == "nota" and (d.get("rif_fattura") or {}).get("id") == f["id"]), None)
+    if gia and gia["stato"] == "bozza":
+        return vista(t, gia, liv)
+    if gia:
+        raise ValueError(f"Questa fattura è già stornata con la nota {numero_leggibile(gia)}.")
     nota = crea(username, "nota", {"righe": f["righe"], "oggetto": f"Storno fattura {numero_leggibile(f)} del {f['data']}"})
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
@@ -460,6 +526,8 @@ def cambia_stato(username: str, did: str, stato: str) -> dict:
         doc = _trova(dati, did, liv)
         if doc["tipo"] != "preventivo":
             raise ValueError("Lo stato si cambia a mano solo nei preventivi.")
+        if doc["stato"] == "fatturato":
+            raise ValueError("Da questo preventivo è già uscita la fattura: non si cambia più.")
         doc["stato"] = stato
         if stato == "mandato":
             doc["mandato"] = _adesso().isoformat(timespec="seconds")
@@ -506,7 +574,7 @@ def elenco(username: str, tipo: str = "", stato: str = "", cerca: str = "") -> d
     uscita.sort(key=lambda x: (x["data"] or "", x["numero_leggibile"]), reverse=True)
     riassunto = {}
     if liv == "gestisce":
-        fatture = [x for x in uscita if x["tipo"] == "fattura" and x["stato"] not in ("bozza", "storico")]
+        fatture = [x for x in uscita if x["tipo"] == "fattura" and x["stato"] not in ("bozza", "storico", "stornata")]
         riassunto = {"da_incassare": _soldi(sum(x["resta"] for x in fatture)),
                      "scadute": _soldi(sum(x["resta"] for x in fatture if x["stato"] == "scaduta")),
                      "n_scadute": len([x for x in fatture if x["stato"] == "scaduta"])}
@@ -580,9 +648,13 @@ def accetta_pubblico(token: str, nome: str) -> str | None:
     t, doc = trovato
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
-        doc = next(d for d in dati["documenti"] if d["id"] == doc["id"])
+        doc = next((d for d in dati["documenti"] if d["id"] == doc["id"]), None)
+        if not doc:
+            return None
         if doc["stato"] in ("accettato", "fatturato"):
             return _html_preventivo(t, doc)
+        if doc["stato"] != "mandato":  # rifiutato, o tornato in bozza perche' lo stanno cambiando
+            raise ValueError("Questo preventivo non si può più accettare: chiedine uno aggiornato.")
         if stato_attuale(doc, t["azienda"].get("regime", "ordinario")) == "scaduto":
             raise ValueError("Questo preventivo è scaduto: chiedine uno aggiornato.")
         doc["stato"] = "accettato"
@@ -694,7 +766,7 @@ def _nome_file(t: dict, doc: dict, estensione: str) -> str:
 def crea_pdf(t: dict, doc: dict) -> bytes:
     from .documenti import _a_capo, _larghezza, _pdf_str
     a, c = t.get("azienda", {}), doc.get("cliente", {})
-    regime = a.get("regime", "ordinario")
+    regime = doc.get("regime") or a.get("regime", "ordinario")
     tot = totali(doc, regime)
     L, A, M = 595.0, 842.0, 48.0
     pagine: list[list[str]] = [[]]
@@ -907,11 +979,19 @@ def _f2(x) -> str:
     return f"{_soldi(x):.2f}"
 
 
+def _dec(x) -> str:
+    """Quantita' e prezzo unitario: da 2 a 8 decimali, cosi' quantita' x prezzo torna col PrezzoTotale (0,125 resta 0,125)."""
+    s = f"{float(x):.8f}".rstrip("0")
+    intero, _, decimali = s.partition(".")
+    return f"{intero}.{decimali.ljust(2, '0')}"
+
+
 def _testo_xml(s: str, n: int) -> str:
     """Solo caratteri che lo SDI accetta (Latin-1 senza controlli), al massimo n."""
     s = " ".join(str(s or "").split())
     s = s.replace("€", "EUR").replace("’", "'").replace("“", '"').replace("”", '"').replace("–", "-").replace("—", "-")
-    s = s.encode("latin-1", "replace").decode("latin-1").replace("?", "?")
+    s = s.encode("latin-1", "replace").decode("latin-1")
+    s = "".join(ch for ch in s if ch >= " " and not "\x7f" <= ch <= "\x9f")  # niente caratteri di controllo
     return s[:n]
 
 
@@ -920,7 +1000,7 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
     if manca:
         raise ValueError("Per il file della fattura elettronica manca: " + "; ".join(manca) + ".")
     a, c = t["azienda"], doc["cliente"]
-    regime = a.get("regime", "ordinario")
+    regime = doc.get("regime") or a.get("regime", "ordinario")
     tot = totali(doc, regime)
     ET.register_namespace("p", NS)
     radice = ET.Element(f"{{{NS}}}FatturaElettronica", {"versione": "FPR12"})
@@ -936,7 +1016,7 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
     idt = sotto(tr, "IdTrasmittente")
     sotto(idt, "IdPaese", "IT")
     sotto(idt, "IdCodice", a.get("cf") or a["piva"])
-    sotto(tr, "ProgressivoInvio", doc.get("progressivo_invio") or f"{doc['numero']:05d}")
+    sotto(tr, "ProgressivoInvio", progressivo_file(doc))
     sotto(tr, "FormatoTrasmissione", "FPR12")
     estero = (c.get("nazione") or "IT") != "IT"
     sotto(tr, "CodiceDestinatario", "XXXXXXX" if estero else (c.get("sdi") or "0000000"))
@@ -966,6 +1046,10 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
         fi = sotto(da, "IdFiscaleIVA")
         sotto(fi, "IdPaese", c.get("nazione") or "IT")
         sotto(fi, "IdCodice", c["piva"])
+    elif estero:  # privato estero senza partita IVA: il suo codice nel Paese, o il codice convenzionale
+        fi = sotto(da, "IdFiscaleIVA")
+        sotto(fi, "IdPaese", c.get("nazione"))
+        sotto(fi, "IdCodice", re.sub(r"[^A-Za-z0-9]", "", c.get("cf") or "")[:28] or "99999999999")
     if c.get("cf") and not estero:
         sotto(da, "CodiceFiscale", c["cf"])
     sotto(sotto(da, "Anagrafica"), "Denominazione", _testo_xml(c["nome"], 80))
@@ -1010,10 +1094,10 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
         linea = sotto(beni, "DettaglioLinee")
         sotto(linea, "NumeroLinea", n)
         sotto(linea, "Descrizione", _testo_xml(r["descrizione"], 1000))
-        sotto(linea, "Quantita", f"{float(r['quantita']):.2f}")
+        sotto(linea, "Quantita", _dec(r["quantita"]))
         if r.get("unita"):
             sotto(linea, "UnitaMisura", _testo_xml(r["unita"], 10))
-        sotto(linea, "PrezzoUnitario", f"{float(r['prezzo']):.2f}")
+        sotto(linea, "PrezzoUnitario", _dec(r["prezzo"]))
         if r.get("sconto"):
             sm = sotto(linea, "ScontoMaggiorazione")
             sotto(sm, "Tipo", "SC")
@@ -1053,7 +1137,7 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
 
     ET.indent(radice)
     dati = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(radice, encoding="utf-8")
-    nome = f"IT{a['piva']}_{(doc.get('progressivo_invio') or str(doc['numero']))[-5:].rjust(5, '0')}.xml"
+    nome = f"IT{a['piva']}_{progressivo_file(doc)}.xml"
     return nome, dati
 
 
@@ -1091,9 +1175,16 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
     if dati[:2] == b"PK":
         try:
             with zipfile.ZipFile(io.BytesIO(dati)) as z:
+                spazio = 150 * 1024 * 1024  # in tutto, una volta aperti: uno ZIP pieno di zeri non riempie la memoria
                 for info in z.infolist()[:5000]:
                     if info.file_size < 5 * 1024 * 1024 and re.search(r"\.(xml|p7m)$", info.filename, re.I):
-                        file_xml.append(z.read(info))
+                        spazio -= info.file_size
+                        if spazio < 0:
+                            raise ValueError("Lo ZIP è troppo grande: dividilo in più parti.")
+                        with z.open(info) as f:
+                            contenuto = f.read(5 * 1024 * 1024 + 1)  # mai oltre quello che dichiara
+                        if len(contenuto) <= 5 * 1024 * 1024:
+                            file_xml.append(contenuto)
         except zipfile.BadZipFile as exc:
             raise ValueError("Lo ZIP è rovinato.") from exc
     else:
@@ -1162,6 +1253,12 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
         with team.serratura(t["id"]):
             archivio = _leggi(t["id"])
             archivio["documenti"].extend(nuovi_doc[:MAX_DOCUMENTI - len(archivio["documenti"])])
+            # la numerazione riparte dopo l'ultima importata: mai due fatture con lo stesso numero nello stesso anno
+            for d in nuovi_doc:
+                n = numero_progressivo(d.get("numero_esterno"), d.get("anno"))
+                if n and d.get("anno"):
+                    numeri = archivio["numeri"].setdefault(str(d["anno"]), {})
+                    numeri["fattura"] = max(int(numeri.get("fattura", 0)), n)
             _annota(archivio, username, f"ha importato {len(nuovi_doc)} fatture vecchie")
             _scrivi(t["id"], archivio)
     return esito

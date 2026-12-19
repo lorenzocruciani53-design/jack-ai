@@ -91,6 +91,33 @@ def scrivi(team: dict) -> None:
     corpo = json.dumps(team, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     media._ottieni_backend().salva(proprietario(team["id"]), "application/json", corpo, media_id=_mid(team["id"]))
     _cache[team["id"]] = (time.monotonic(), json.loads(corpo))
+    _nell_elenco(team["id"])
+
+
+# L'elenco di tutti i Team (solo gli id): serve ai giri del server (resoconto del mese, Tavoli da riprendere).
+# Un Team ci entra alla prima scrittura; una volta per avvio si controlla, poi resta in memoria.
+_ELENCO = "teamelenco"
+_conosciuti: set[str] = set()
+
+
+def tutti_gli_id() -> list[str]:
+    trovato = media._ottieni_backend().ottieni(_ELENCO)
+    try:
+        ids = json.loads(trovato[1].decode("utf-8")) if trovato else []
+    except (ValueError, UnicodeDecodeError):
+        ids = []
+    return [x for x in ids if isinstance(x, str)] if isinstance(ids, list) else []
+
+
+def _nell_elenco(tid: str) -> None:
+    if tid in _conosciuti:
+        return
+    with serratura("_elenco"):
+        ids = tutti_gli_id()
+        if tid not in ids:
+            ids.append(tid)
+            media._ottieni_backend().salva("team:_elenco", "application/json", json.dumps(ids).encode("utf-8"), media_id=_ELENCO)
+        _conosciuti.update(ids)
 
 
 def cambia(tid: str, funzione) -> dict:
@@ -259,7 +286,8 @@ def _aggiungi_membro(tid: str, username: str, ruolo: str) -> dict:
 def limite_persone(team: dict) -> int:
     """Quante persone puo' avere il Team: dalla fascia pagata, in prova il massimo."""
     ab = team.get("abbonamento") or {}
-    return int(ab.get("persone") or MAX_MEMBRI)
+    from .team_pagamenti import persone_fino_valide  # scesi di fascia: fino al rinnovo resta quella pagata
+    return max(int(ab.get("persone") or MAX_MEMBRI), persone_fino_valide(ab))
 
 
 def _annota(team: dict, username: str, cosa: str) -> None:
@@ -338,6 +366,8 @@ def imposta(username: str, impostazioni: dict) -> dict:
     team = di(username)
     if not gestisce_team(team, username):
         raise ValueError("Solo chi gestisce il Team può cambiare le impostazioni.")
+    if not isinstance(impostazioni, dict):
+        raise ValueError("Impostazioni non valide.")
 
     def fai(t):
         imp = t["impostazioni"]
@@ -350,8 +380,11 @@ def imposta(username: str, impostazioni: dict) -> dict:
             imp["voto"] = impostazioni["voto"]
         orario = impostazioni.get("orario")
         if isinstance(orario, dict):
-            dalle, alle = int(orario.get("dalle", imp["orario"]["dalle"])), int(orario.get("alle", imp["orario"]["alle"]))
-            giorni = sorted({int(g) for g in orario.get("giorni", imp["orario"]["giorni"]) if 0 <= int(g) <= 6})
+            try:
+                dalle, alle = int(orario.get("dalle", imp["orario"]["dalle"])), int(orario.get("alle", imp["orario"]["alle"]))
+                giorni = sorted({int(g) for g in orario.get("giorni", imp["orario"]["giorni"]) if 0 <= int(g) <= 6})
+            except (TypeError, ValueError):
+                raise ValueError("Orario di lavoro non valido.") from None
             if not (0 <= dalle < alle <= 24) or not giorni:
                 raise ValueError("Orario di lavoro non valido.")
             imp["orario"] = {"dalle": dalle, "alle": alle, "giorni": giorni}
@@ -371,17 +404,19 @@ def cambia_moduli(username: str, accendi: list[str] | None = None, spegni: list[
     team = di(username)
     if not gestisce_team(team, username):
         raise ValueError("Solo chi gestisce il Team può accendere o spegnere i moduli.")
-    for m in spegni or []:
+    accendi = accendi if isinstance(accendi, list) else []
+    spegni = spegni if isinstance(spegni, list) else []
+    for m in spegni:
         if m in team_catalogo.SEMPRE:
             raise ValueError(f"«{team_catalogo.MODULI[m]['nome']}» c'è sempre.")
 
     def fai(t):
         for m in accendi or []:
-            if m in team_catalogo.MODULI and m not in t["moduli"]:
+            if isinstance(m, str) and m in team_catalogo.MODULI and m not in t["moduli"]:
                 t["moduli"].append(m)
                 _annota(t, username, f"ha acceso «{team_catalogo.MODULI[m]['nome']}»")
         for m in spegni or []:
-            if m in t["moduli"]:
+            if isinstance(m, str) and m in t["moduli"]:
                 t["moduli"].remove(m)  # i dati restano: riaccendendolo si ritrovano
                 _annota(t, username, f"ha spento «{team_catalogo.MODULI[m]['nome']}»")
     return cambia(team["id"], fai)
