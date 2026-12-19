@@ -32,10 +32,10 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Connettori: 65 app collegabili (Gmail, Drive, Calendar, Spotify, Outlook, Notion, Dropbox...), anche più account; connettore personalizzato.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
-- Piano: piano attuale, crediti (batteria che si ricarica in 6 ore + limite settimanale che riparte il lunedì), crediti extra (da Plus in su, non scadono), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
+- Piano: piano attuale, «Il tuo uso» in percentuale (limite di poche ore che si ricarica da solo in 6 ore + limite settimanale che riparte il lunedì), uso extra in euro (da Plus in su, non scade), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
 - Assistenza: questa pagina.
 
-PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. Jack Code e Claude Opus da Plus in su. Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni/crediti non usati.
+PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. Jack Code e Claude Opus da Plus in su. Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni o dell'uso extra non usati. Nell'app l'uso si mostra in percentuale: non dire mai numeri di crediti; come si misura, piano per piano, è nei Termini di servizio (/termini).
 
 ACCESSO E SICUREZZA: password dimenticata → link via email (vale un'ora). Cambi importanti (password, email, PIN nuovo, eliminare l'account) chiedono un codice di 6 cifre via email, valido 10 minuti; se non arriva guardare in Spam/Promozioni e dopo un minuto chiederne un altro. Senza email collegata non si può recuperare la password. Accesso sospetto: cambiare password, uscire dagli altri dispositivi, accendere la verifica in due passaggi. Nessuno di Jack chiede mai password o codici.
 
@@ -139,12 +139,12 @@ def controllo(user: str, quadro: dict | None = None) -> list[dict]:
               "pagamento-fallito")
     if not cr.get("senza_limiti") and "batteria_rimasti" in cr:
         if cr.get("settimana_rimasti", 1) <= 0 and not cr.get("extra"):
-            metti("attenzione", "Crediti della settimana finiti", "Ripartono lunedì. Da Plus in su puoi prendere crediti extra.",
+            metti("attenzione", "Limite della settimana raggiunto", "Riparte lunedì. Da Plus in su puoi prendere dell'uso extra.",
                   "crediti")
         elif cr.get("batteria_rimasti", 1) <= 0 and not cr.get("extra"):
             quando = cr.get("batteria_piena") or ""
-            metti("attenzione", "Crediti di queste ore finiti",
-                  "Tornano da soli" + (f" ({quando})." if quando else " entro qualche ora."), "crediti")
+            metti("attenzione", "Limite di queste ore raggiunto",
+                  "Si ricarica da solo" + (f" ({quando})." if quando else " entro qualche ora."), "crediti")
     if ab.get("disdetto") and ab.get("termina"):
         metti("consiglio", "Abbonamento disdetto", f"Resta attivo fino al {ab['termina']}, poi torni a Gratis.", "disdici")
     prova = q["prova"] or {}

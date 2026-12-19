@@ -16,7 +16,7 @@
     history.replaceState(null, "", location.pathname + location.hash);
     if (sessione) {
       api("/api/team/pagamento", { azione: "conferma", sessione }).then((r) => {
-        avviso(r.tipo === "crediti" ? (r.pagato ? `Aggiunti ${numero(r.crediti)} crediti al Team.` : "Il pagamento non è andato a buon fine.")
+        avviso(r.tipo === "crediti" ? (r.pagato ? "Fatto: uso extra aggiunto al Team." : "Il pagamento non è andato a buon fine.")
           : (r.attivo ? "Fatto: il Team è attivo." : "Il pagamento non è andato a buon fine."), !(r.pagato || r.attivo));
         T.ricarica?.();
       }).catch((e) => avviso(e.message, true));
@@ -55,14 +55,14 @@
     // Le fasce
     let periodo = ab?.periodo || "mese";
     const fasce = h("div", { class: "tm-fasce" });
-    const disegnaFasce = () => fasce.replaceChildren(...d.fasce.map((f) => {
+    const disegnaFasce = () => fasce.replaceChildren(...d.fasce.map((f, i) => {
       const attuale = ab && ab.persone === f.persone && ab.periodo === periodo;
       const troppo = d.persone > f.persone;
       return h("div", { class: "tm-fascia-scelta" + (attuale ? " attuale" : "") + (f.persone === d.consigliata && !ab ? " consigliata" : "") },
         h("strong", { testo: `Fino a ${f.persone} persone` }),
         h("div", { class: "tm-fascia-prezzo", testo: prezzo((periodo === "anno" ? f.anno : f.mese) / 100, periodo) }),
         periodo === "anno" ? h("div", { class: "tm-muto tm-piccolo", testo: "2 mesi gratis" }) : null,
-        h("div", { class: "tm-muto tm-piccolo", testo: `${numero(f.monte)} crediti a settimana per il ragionamento profondo, per tutto il Team` }),
+        h("div", { class: "tm-muto tm-piccolo", testo: i ? `Ragionamento profondo in comune: ${String(+(f.monte / d.fasce[i - 1].monte).toFixed(1)).replace(".", ",")} volte la fascia sotto` : "Ragionamento profondo in comune per tutto il Team" }),
         attuale ? h("span", { class: "tm-stato verde", testo: "La vostra" })
           : h("button", { type: "button", class: "tm-bottone" + (ab ? "-leggero" : ""), disabled: troppo || !d.pagamenti_attivi ? "" : null,
             title: troppo ? `Siete in ${d.persone}` : "", testo: ab ? "Passa a questa" : "Scegli",
@@ -96,28 +96,31 @@
         } })));
     }
 
-    // Il monte crediti
+    // Il monte in comune: si mostra in percentuale, mai in crediti (i numeri sono nelle condizioni del Team).
     const m = d.monte;
     const quota = m.settimana ? Math.min(100, Math.round((m.usati / m.settimana) * 100)) : 0;
-    parti.push(h("h2", { testo: "Crediti del Team" }),
-      h("p", { class: "tm-muto", testo: "Ognuno scrive a Jack con i crediti di Plus. Il ragionamento profondo, che costa, si prende da un monte in comune che riparte ogni lunedì. Chi ha un suo piano usa il suo." }),
+    const parte = (n) => (m.settimana ? `${Math.round((n / m.settimana) * 100)}%` : "0%");
+    parti.push(h("h2", { testo: "Uso del Team" }),
+      h("p", { class: "tm-muto", testo: "Ognuno scrive a Jack con l'uso di Plus. Il ragionamento profondo si prende da una scorta in comune che riparte ogni lunedì. Chi ha un suo piano usa il suo." }),
       h("div", { class: "tm-monte", role: "progressbar", "aria-valuenow": String(quota), "aria-valuemin": "0", "aria-valuemax": "100" },
         h("div", { class: "tm-monte-pieno" + (quota >= 80 ? " quasi" : ""), style: `width:${quota}%` })),
-      h("p", { class: "tm-piccolo", testo: `${numero(m.usati)} di ${numero(m.settimana)} usati questa settimana` + (m.extra ? ` · ${numero(m.extra)} crediti in più` : "") }));
+      h("p", { class: "tm-piccolo", testo: `${quota}% usato questa settimana` + (m.extra ? " · più l'uso extra comprato" : "") }));
     if (d.per_persona?.length) {
       parti.push(h("details", {}, h("summary", { testo: "Chi li usa" }),
-        h("ul", {}, d.per_persona.map((x) => h("li", { testo: `${x.nome}: ${numero(x.usati)}` })))));
+        h("ul", {}, d.per_persona.map((x) => h("li", { testo: `${x.nome}: ${parte(x.usati)}` })))));
     }
-    const limite = h("input", { class: "tm-campo tm-campo-corto", type: "number", min: "0", step: "100", value: String(m.limite_persona || 0), "aria-label": "Limite per persona" });
-    parti.push(h("div", { class: "tm-riga" }, h("span", { testo: "Al massimo per persona, a settimana" }), limite,
+    // Il limite il server lo tiene in crediti: qui si sceglie in percentuale della scorta settimanale.
+    const limite = h("input", { class: "tm-campo tm-campo-corto", type: "number", min: "0", max: "100", step: "5",
+      value: String(m.settimana && m.limite_persona ? Math.min(100, Math.round((m.limite_persona / m.settimana) * 100)) : 0), "aria-label": "Limite per persona, in percentuale" });
+    parti.push(h("div", { class: "tm-riga" }, h("span", { testo: "Al massimo per persona, a settimana (%)" }), limite,
       h("button", { type: "button", class: "tm-bottone-leggero", testo: "Salva", onclick: async () => {
-        try { T.aggiorna((await api("/api/team", { azione: "impostazioni", impostazioni: { limite_persona: Number(limite.value) || 0 } })).team); avviso("Salvato"); }
+        try { T.aggiorna((await api("/api/team", { azione: "impostazioni", impostazioni: { limite_persona: Math.round((Math.min(100, Math.max(0, Number(limite.value) || 0)) / 100) * (m.settimana || 0)) } })).team); avviso("Salvato"); }
         catch (e) { avviso(e.message, true); }
       } })), h("p", { class: "tm-muto tm-piccolo", testo: "0 = nessun limite." }));
     if (ab && d.pagamenti_attivi) {
       parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" }, d.pacchetti.map((p) => h("button", { type: "button", class: "tm-bottone-leggero",
-        testo: `+${numero(p.crediti)} · ${formatoEuro(p.euro)}`, onclick: (e) => {
-          if (confirm(`Comprare ${numero(p.crediti)} crediti in più per il Team a ${formatoEuro(p.euro)}? Non scadono.`)) vaiA({ azione: "crediti", euro: p.euro, ok: true }, e.target);
+        testo: `Uso extra · ${formatoEuro(p.euro)}`, onclick: (e) => {
+          if (confirm(`Comprare uso extra per il Team a ${formatoEuro(p.euro)}? Non scade.`)) vaiA({ azione: "crediti", euro: p.euro, ok: true }, e.target);
         } }))));
     }
     s.replaceChildren(...parti);

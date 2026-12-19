@@ -123,7 +123,7 @@ async def lavoro_lungo():
     return crediti.claude_permesso()
 chk("crediti finiti a meta': Claude si spegne", asyncio.run(lavoro_lungo()) is False)
 fatti, errore = manda("paolo", 1)
-chk("Plus finito: propone crediti extra o Pro", fatti == 0 and "crediti extra" in errore and "Pro" in errore, errore)
+chk("Plus finito: propone uso extra o Pro", fatti == 0 and "uso extra" in errore and "credit" not in errore and "Pro" in errore, errore)
 crediti.aggiungi_extra("paolo", 2000)
 chk("con i crediti extra si riparte", manda("paolo", 1)[0] == 1 and crediti.stato("paolo")["extra"] == 1999, crediti.stato("paolo"))
 chk("e Claude torna", asyncio.run(claude_per("paolo")) is True)
@@ -132,7 +132,7 @@ crediti.restituisci_messaggio("paolo")
 # Max: niente piano sopra da proporre.
 preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0]}))
 fatti, errore = manda("mara", 1)
-chk("Max finito: solo crediti extra", fatti == 0 and "crediti extra" in errore and "passare" not in errore, errore)
+chk("Max finito: solo uso extra", fatti == 0 and "uso extra" in errore and "passare" not in errore, errore)
 chk("Max: 2000 nella batteria, 10000 a settimana", crediti.CREDITI["max"] == {"batteria": 2000, "settimana": 10000})
 
 # Amministratore: mai fermato.

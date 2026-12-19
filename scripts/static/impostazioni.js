@@ -1863,7 +1863,7 @@
       punti: ["Chat, ricerca sul web e lettura di file", "crediti", "foto", "allegati", "Memoria, promemoria e voce"] },
     // Dal Plus in su ogni carta dice cosa c'è IN PIÙ del piano sotto: le funzioni nuove e i numeri che crescono.
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
-      funzioni: ["Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "Crediti extra quando finiscono, se vuoi anche in automatico"] },
+      funzioni: ["Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "Uso extra quando finisce, se vuoi anche in automatico"] },
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili", funzioni: [] },
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri", funzioni: [] },
   ];
@@ -1873,8 +1873,14 @@
   const fotoTesto = (f) => (f.livelli.length ? `${f.al_giorno} foto al giorno, ${livelliTesto(f)}` : `${f.al_giorno} foto al giorno`);
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
   const numero = (n) => Number(n || 0).toLocaleString(window.LOCALE_APP || "it-IT");
-  // Gratis usa solo modelli gratuiti: lì un credito è un messaggio, e si dice così.
-  const creditiTesto = (c, id) => `${numero(c.piani[id].settimana)} ${id === "gratis" ? "messaggi" : "crediti"} a settimana`;
+  // I crediti non si mostrano mai: si parla di «uso», in percentuale o in confronto tra piani. I numeri sono nei Termini.
+  const creditiTesto = () => "Un uso di base, che si ricarica da solo ogni poche ore";
+  const volte = (r) => String(+r.toFixed(1)).replace(".", ",");
+  // L'uso extra in euro (al prezzo base): «circa 12 €».
+  const baseExtra = (c) => (c?.fasce?.length ? c.fasce[c.fasce.length - 1][1] : 400);
+  const euroExtra = (c, n) => { const e = n / baseExtra(c); return e < 1 ? "meno di 1 €" : `circa ${numero(Math.round(e))} €`; };
+  // Più euro, più uso per ogni euro: «12% di uso in più».
+  const bonusExtra = (c, e) => { const f = (c.fasce || []).find(([da]) => e >= da); return f ? Math.round((f[1] / baseExtra(c) - 1) * 100) : 0; };
   // Allegati: «video di 1 ora (2 GB) e file fino a 500 MB, 25 GB per i tuoi file».
   const mbTesto = (mb) => (mb >= 1024 ? `${String(+(mb / 1024).toFixed(1)).replace(".", ",")} GB` : `${mb} MB`);
   const minutiTesto = (n) => (n >= 60 ? (n === 60 ? "1 ora" : `${n / 60} ore`) : `${n} minuti`);
@@ -1891,10 +1897,11 @@
     const sotto = PIANI[PIANI.findIndex((x) => x.id === p.id) - 1];
     const punti = [...p.funzioni];
     if (c) {
-      const ora = c.piani[p.id].settimana, r = ora / c.piani[sotto.id].settimana;
-      punti.push(r >= 2.05 ? `${numero(ora)} crediti a settimana, ${String(+r.toFixed(1)).replace(".", ",")} volte quelli di ${sotto.nome}`
-        : r >= 1.95 ? `${numero(ora)} crediti a settimana, il doppio di ${sotto.nome}`
-        : `${numero(ora)} crediti a settimana, quasi il doppio di ${sotto.nome}`);
+      const r = c.piani[p.id].settimana / c.piani[sotto.id].settimana;
+      punti.push(sotto.id === "gratis" ? "Molto più uso di Gratis, anche col ragionamento profondo"
+        : r >= 2.05 ? `${volte(r)} volte l'uso di ${sotto.nome}`
+        : r >= 1.95 ? `Il doppio dell'uso di ${sotto.nome}`
+        : `Quasi il doppio dell'uso di ${sotto.nome}`);
     }
     if (m) {
       const f = m.foto[p.id], fs = m.foto[sotto.id];
@@ -1929,8 +1936,8 @@
       al.archivio && ["Spazio per i tuoi file", ...per((id) => `${al.piani[id].spazio_gb} GB`)],
     ].filter(Boolean) : [];
     const crediti = c ? [
-      [`Crediti ogni ${c.ore_batteria} ore`, ...per((id) => numero(c.piani[id].batteria))],
-      ["Crediti a settimana", ...per((id) => numero(c.piani[id].settimana))],
+      ["Uso incluso", ...per((id) => (id === "gratis" ? "Di base" : id === "plus" ? "Ampio"
+        : `${volte(c.piani[id].settimana / c.piani.plus.settimana)} volte Plus`))],
     ] : [];
     const media = m ? [
       ["Foto create al giorno", ...per((id) => String(m.foto[id].al_giorno))],
@@ -1946,7 +1953,7 @@
       ["Parla con Jack a voce", 1, 1, 1, 1],
       ["Ragionamento profondo", 0, 1, 1, 1],
       ["Jack Code", 0, 1, 1, 1],
-      ...(crediti.length ? [["Crediti"], ...crediti, ["Crediti extra quando finiscono", 0, 1, 1, 1, true]] : []),
+      ...(crediti.length ? [["Uso"], ...crediti, ["Uso extra quando finisce", 0, 1, 1, 1, true]] : []),
       ...(media.length ? [["Foto e video creati da Jack"], ...media] : []),
       ...(allegati.length ? [["File che alleghi"], ...allegati] : []),
     ];
@@ -2004,26 +2011,26 @@
       + (r.video_un_giorno ? " Con Gratis i video allegati restano un giorno, poi si cancellano da soli." : "")
       + " Cancellando una chat se ne vanno anche i suoi file.";
   }
-  // Le due barre dei crediti (batteria di poche ore e settimana) e gli extra.
+  // Le due barre dell'uso (poche ore e settimana), in percentuale, e l'uso extra in euro.
   function usoCrediti(c, piano) {
     if (!c || c.senza_limiti || c.batteria_rimasti === undefined) return null;
     const r = c.piani[piano];
     const voce = (titolo, usati, totale, nota) => h("div", { class: "piani-uso-voce" },
-      h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, `${numero(Math.min(usati, totale))} di ${numero(totale)}`)),
+      h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, `${Math.round(Math.min(1, Math.max(0, usati / totale)) * 100)}% usato`)),
       h("div", { class: "piani-avanzamento", style: `--p:${Math.min(1, usati / totale).toFixed(3)}` }, h("i")),
       h("small", {}, nota));
     const usatiOra = r.batteria - c.batteria_rimasti;
     return h("div", { class: "piani-uso" },
-      voce("Crediti di queste ore", usatiOra, r.batteria,
-        usatiOra > 0 ? `Si ricaricano da soli, un po' alla volta: pieni ${c.batteria_piena}.` : `Pieni. Dopo l'uso si ricaricano da soli in ${c.ore_batteria} ore.`),
-      voce("Crediti della settimana", r.settimana - c.settimana_rimasti, r.settimana, `Ripartono lunedì.${c.previsione ? " " + c.previsione : ""}`),
+      voce("Uso di queste ore", usatiOra, r.batteria,
+        usatiOra > 0 ? `Si ricarica da solo, un po' alla volta: torna a 0% ${c.batteria_piena}.` : `Dopo l'uso si ricarica da solo in ${c.ore_batteria} ore.`),
+      voce("Uso della settimana", r.settimana - c.settimana_rimasti, r.settimana, `Riparte lunedì.${c.previsione ? " " + c.previsione : ""}`),
       (c.extra > 0 || c.extra_utili) && h("div", { class: "piani-uso-voce" },
-        h("div", { class: "piani-uso-riga" }, h("span", {}, "Crediti extra"), h("b", {}, numero(c.extra))),
-        h("small", {}, c.extra_utili ? "Si usano solo quando una barra è vuota. Non scadono."
-          : "Con Gratis restano da parte: si usano da Plus in su.")),
+        h("div", { class: "piani-uso-riga" }, h("span", {}, "Uso extra"), h("b", {}, c.extra > 0 ? euroExtra(c, c.extra) : "0 €")),
+        h("small", {}, c.extra_utili ? "Si usa solo quando una barra è piena. Non scade."
+          : "Con Gratis resta da parte: si usa da Plus in su.")),
       consumi(c));
   }
-  // Cosa ha usato piu' crediti questa settimana, e come farli durare di piu'.
+  // Cosa ha consumato di piu' questa settimana, e come far durare di piu' l'uso.
   function consumi(c) {
     const voci = c.per_tipo || [];
     const totale = voci.reduce((s, v) => s + v.crediti, 0);
@@ -2031,7 +2038,7 @@
     return h("details", { class: "piani-consumi" },
       h("summary", {}, "Cosa consuma di più", h("span", { html: IC.freccia })),
       h("ul", {}, voci.map((v) => h("li", {}, h("span", {}, v.voce), h("b", {}, `${Math.round((v.crediti / totale) * 100)}%`)))),
-      h("p", {}, "Per farli durare di più: una chat nuova per ogni argomento (le chat lunghe costano di più a ogni risposta), "
+      h("p", {}, "Per farlo durare di più: una chat nuova per ogni argomento (le chat lunghe costano di più a ogni risposta), "
         + "e le domande semplici in poche parole. Il ragionamento più profondo lavora sulle domande impegnative: lì vale la spesa."));
   }
   // ---------------------------------------------------------------- pagamenti (pagine di Stripe: Jack non vede mai la carta)
@@ -2053,11 +2060,11 @@
     if (!radice.hidden) mostra("abbonamento", false, true);
   }
 
-  // Crediti extra: un pacchetto o la cifra che vuoi. Il prezzo lo decide il server; prima di pagare, il consenso.
-  function compraCrediti(scelta, quanti, prezzo) {
-    const consenso = casellaConsenso("Voglio poterli usare subito. So che se recedo entro 14 giorni mi rimborsate solo i crediti che non ho ancora usato.");
-    modulo(`${numero(quanti)} crediti extra`, {
-      nota: `Paghi ${prezzo} una volta sola, IVA inclusa, sulla pagina sicura di Stripe. Non scadono e si usano quando i crediti del piano sono finiti.`,
+  // Uso extra: un pacchetto o la cifra che vuoi. Il prezzo lo decide il server; prima di pagare, il consenso.
+  function compraCrediti(scelta, prezzo) {
+    const consenso = casellaConsenso("Voglio poterlo usare subito. So che se recedo entro 14 giorni mi rimborsate solo la parte che non ho ancora usato.");
+    modulo(`Uso extra da ${prezzo}`, {
+      nota: `Paghi ${prezzo} una volta sola, IVA inclusa, sulla pagina sicura di Stripe. Non scade e si usa quando hai raggiunto i limiti del piano.`,
       campi: [consenso],
       testo: "Vai al pagamento",
       invia: async () => {
@@ -2069,16 +2076,14 @@
       },
     });
   }
-  // La stessa regola del server: piu' euro, piu' crediti per ogni euro.
-  const creditiPer = (c, e) => { const f = (c.fasce || []).find(([da]) => e >= da); return f ? e * f[1] : 0; };
   function cifraLibera(c) {
     const campo = h("input", { type: "number", class: "imp-input", min: c.euro_min, max: c.euro_max, step: 1, inputmode: "numeric", value: 15, "aria-label": "Euro da spendere" });
     const anteprima = h("span", { class: "piani-cifra-crediti", "aria-live": "polite" });
     const valida = () => { const e = Number(campo.value); return campo.value.trim() && Number.isInteger(e) && e >= c.euro_min && e <= c.euro_max ? e : 0; };
-    const compra = ui.bottone("Compra", () => valida() && compraCrediti({ euro: valida() }, creditiPer(c, valida()), `${valida()} €`));
+    const compra = ui.bottone("Compra", () => valida() && compraCrediti({ euro: valida() }, `${valida()} €`));
     const aggiorna = () => {
       const e = valida();
-      anteprima.textContent = e ? `${numero(creditiPer(c, e))} crediti` : `Da ${c.euro_min} a ${c.euro_max} €, interi`;
+      anteprima.textContent = e ? (bonusExtra(c, e) ? `${bonusExtra(c, e)}% di uso in più` : "Prezzo base") : `Da ${c.euro_min} a ${c.euro_max} €, interi`;
       anteprima.classList.toggle("errore", !e);
       compra.disabled = !e;
     };
@@ -2093,12 +2098,12 @@
     if (!c) return null;
     const azione = (i) => (!c.pagamenti_attivi ? h("small", { class: "piani-presto" }, "In arrivo")
       : !c.extra_utili ? h("small", { class: "piani-presto" }, "Da Plus in su")
-      : ui.bottone("Compra", () => compraCrediti({ pacchetto: i }, c.pacchetti[i].crediti, c.pacchetti[i].prezzo)));
+      : ui.bottone("Compra", () => compraCrediti({ pacchetto: i }, c.pacchetti[i].prezzo)));
     return h("div", { class: "piani-extra" },
-      h("p", {}, "Per quando finisci i crediti del piano e non vuoi aspettare che tornino. Non scadono, e si usano solo quando una barra è vuota. Da Plus in su."
+      h("p", {}, "Per quando raggiungi i limiti del piano e non vuoi aspettare che si ricarichino. Non scade, e si usa solo quando una barra è piena. Più ne prendi, più uso hai per ogni euro. Da Plus in su."
         + (c.pagamenti_attivi ? " Paghi sulla pagina sicura di Stripe: Jack non vede mai la tua carta." : "")),
       h("div", { class: "piani-pacchetti" }, c.pacchetti.map((x, i) => h("div", { class: "piani-pacchetto" },
-        h("b", {}, `${numero(x.crediti)} crediti`), h("span", {}, x.prezzo), azione(i)))),
+        h("b", {}, x.prezzo), h("span", {}, bonusExtra(c, x.euro) ? `${bonusExtra(c, x.euro)}% di uso in più` : "Prezzo base"), azione(i)))),
       c.pagamenti_attivi && c.extra_utili && cifraLibera(c));
   }
 
@@ -2137,10 +2142,12 @@
     if (!pag?.attivi || a.amministratore || !c?.extra_utili || c.senza_limiti) return null;
     const r = { ...pag.ricarica };
     const campi = (cambia) => [
-      campoNumero({ etichetta: "Quando gli extra scendono sotto", valore: r.soglia, unita: "crediti", min: pag.limiti.soglia_min, max: pag.limiti.soglia_max,
-        cambia: cambia && ((n) => cambia({ soglia: n })) }),
+      // La soglia il server la tiene in crediti: qui si sceglie in euro (al prezzo base) e si converte.
+      campoNumero({ etichetta: "Quando l'uso extra scende sotto", valore: Math.max(1, Math.round(r.soglia / baseExtra(c))), unita: "€",
+        min: Math.max(1, Math.ceil(pag.limiti.soglia_min / baseExtra(c))), max: Math.floor(pag.limiti.soglia_max / baseExtra(c)),
+        cambia: cambia && ((n) => cambia({ soglia: n * baseExtra(c) })) }),
       campoNumero({ etichetta: "Compra ogni volta", valore: r.euro, unita: "€", min: c.euro_min, max: c.euro_max,
-        aiuto: (n) => `${numero(creditiPer(c, n))} crediti`, cambia: cambia && ((n) => cambia({ euro: n })) }),
+        aiuto: (n) => (bonusExtra(c, n) ? `${bonusExtra(c, n)}% di uso in più` : "Prezzo base"), cambia: cambia && ((n) => cambia({ euro: n })) }),
       campoNumero({ etichetta: "Al massimo al mese", valore: r.tetto, unita: "€", min: c.euro_min, max: pag.limiti.tetto_max,
         aiuto: () => "Poi si ferma fino al mese dopo", cambia: cambia && ((n) => cambia({ tetto: n })) }),
     ];
@@ -2155,11 +2162,11 @@
       return true;
     };
     // Accesa la prima volta: si sceglie tutto, poi si salva la carta sulla pagina di Stripe (senza pagare niente).
-    const consensoRicarica = () => casellaConsenso("Voglio che ogni ricarica parta da sola, con la mia carta. So che, se recedo entro 14 giorni da una ricarica, mi rimborsate solo i crediti che non ho ancora usato.");
+    const consensoRicarica = () => casellaConsenso("Voglio che ogni ricarica parta da sola, con la mia carta. So che, se recedo entro 14 giorni da una ricarica, mi rimborsate solo la parte che non ho ancora usato.");
     const riaccendi = () => {
       const consenso = consensoRicarica();
       modulo("Riaccendere la ricarica automatica?", {
-        nota: `Quando gli extra scendono sotto ${numero(r.soglia)} crediti, Jack ne compra per ${numero(r.euro)} €${pag.carta ? ` con ${pag.carta}` : ""}. Al massimo ${numero(r.tetto)} € al mese.`,
+        nota: `Quando l'uso extra scende sotto ${euroExtra(c, r.soglia)}, Jack ne compra per ${numero(r.euro)} €${pag.carta ? ` con ${pag.carta}` : ""}. Al massimo ${numero(r.tetto)} € al mese.`,
         campi: [consenso],
         testo: "Accendi",
         invia: async (chiudi) => {
@@ -2181,13 +2188,14 @@
       const nuovi = campi(null);
       const consenso = consensoRicarica();
       modulo("Ricarica automatica", {
-        nota: "Quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta. "
+        nota: "Quando hai raggiunto i limiti del piano e anche l'uso extra sta per finire, Jack ne compra altro con la tua carta. "
           + "Scegli qui sotto quando e quanto; poi ti porto sulla pagina sicura di Stripe per salvare la carta: adesso non paghi niente.",
         campi: [h("div", { class: "piani-ricarica-campi" }, nuovi), consenso],
         testo: "Salva la carta",
         invia: async () => {
-          const [soglia, euroOgni, tetto] = nuovi.map((x) => x.valore());
-          if ([soglia, euroOgni, tetto].includes(null)) return "Controlla i numeri: devono essere interi, nei limiti scritti sotto.";
+          const [sogliaEuro, euroOgni, tetto] = nuovi.map((x) => x.valore());
+          if ([sogliaEuro, euroOgni, tetto].includes(null)) return "Controlla i numeri: devono essere interi, nei limiti scritti sotto.";
+          const soglia = sogliaEuro * baseExtra(c);
           if (!consenso.si()) return SPUNTA;
           const esito = await chiama("/api/pagamenti/ricarica", { json: { attiva: true, soglia, euro: euroOgni, tetto, consenso: true } });
           if (!esito.ok) return esito.errore;
@@ -2201,7 +2209,7 @@
     const testo = h("p", { class: "piani-ricarica-riassunto" });
     function riassunto() {
       const pezzi = [`Questo mese: ${euro(r.speso)} di ${numero(r.tetto)} €.`];
-      if (r.ultima) pezzi.push(`Ultima: ${numero(r.ultima.crediti)} crediti il ${new Date(r.ultima.quando).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long" })}.`);
+      if (r.ultima) pezzi.push(`Ultima: ${numero(r.ultima.euro)} € il ${new Date(r.ultima.quando).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long" })}.`);
       if (pag.carta) pezzi.push(`Con ${pag.carta}.`);
       testo.textContent = pezzi.join(" ");
     }
@@ -2215,7 +2223,7 @@
       if (!pag.abbonamento && pag.cliente) dettagli.append(ui.bottone("Cambia carta", apriPortale, "testo"));
     }
     const interruttore = ui.interruttore("Ricarica automatica",
-      "Quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta. Mai oltre il massimo del mese che scegli tu.",
+      "Quando hai raggiunto i limiti del piano e anche l'uso extra sta per finire, Jack ne compra altro con la tua carta. Mai oltre il massimo del mese che scegli tu.",
       r.attiva, async (si) => {
         if (si && !pag.carta) { primaVolta(); return false; }
         if (si) { riaccendi(); return false; }
@@ -2270,7 +2278,7 @@
     const descrivi = () => {
       spiega.textContent = scelto === "abbonamento"
         ? "L'abbonamento si chiude subito e torni a Gratis. Ti rimborsiamo la parte di mese che non hai avuto (se eri in prova non hai pagato niente)."
-        : "Si tolgono i crediti di questo acquisto che non hai ancora usato, e ti rimborsiamo quelli.";
+        : "Si toglie la parte di questo acquisto che non hai ancora usato, e ti rimborsiamo quella.";
     };
     const scelta = contratti.length === 1
       ? h("div", { class: "imp-recesso-contratto" }, h("span", { class: "imp-descr" }, "Contratto"), h("strong", {}, contratti[0].testo))
@@ -2324,7 +2332,7 @@
     modulo("Disdire l'abbonamento?", {
       nota: `Resti su ${nomePiano(ab.piano_ora)} fino al ${ab.rinnovo}, poi torni a Gratis. `
         + (ab.in_prova ? "Non paghi niente: sei ancora in prova. " : "Non ti verrà addebitato più niente. ")
-        + "Chat, memoria, progetti e crediti extra restano tutti, e ti riabboni quando vuoi.",
+        + "Chat, memoria, progetti e uso extra restano tutti, e ti riabboni quando vuoi.",
       testo: "Disdici", variante: "pericolo",
       invia: async (chiudi) => {
         const r = await chiama("/api/pagamenti/disdici", { json: {} });
@@ -2374,7 +2382,7 @@
       if (!r.ok) return avviso(r.errore);
       const d = r.dati;
       if (d.pagato || d.attivo || d.salvata) {
-        avviso(d.tipo === "crediti" ? `Fatto: ${numero(d.crediti)} crediti extra aggiunti. Ora ne hai ${numero(d.extra)}.`
+        avviso(d.tipo === "crediti" ? "Fatto: uso extra aggiunto. Si usa quando raggiungi i limiti del piano."
           : d.tipo === "abbonamento" ? (d.paghi_dal ? `Fatto: ora hai ${nomePiano(d.piano)}. Fino al ${d.paghi_dal} è ancora gratis, poi si rinnova da solo ogni mese. Lo disdici quando vuoi.`
             : `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni mese, e lo disdici quando vuoi.`)
           : `Carta salvata${d.ricarica ? ": la ricarica automatica è accesa" : ""}.`, 8000);
@@ -2383,7 +2391,7 @@
       }
       await new Promise((ok) => setTimeout(ok, 2000)); // alcuni metodi di pagamento confermano dopo qualche secondo
     }
-    avviso(tipo === "crediti" ? "Il pagamento è in lavorazione: i crediti arrivano appena Stripe lo conferma."
+    avviso(tipo === "crediti" ? "Il pagamento è in lavorazione: l'uso extra arriva appena Stripe lo conferma."
       : tipo === "abbonamento" ? "Il pagamento è in lavorazione: il piano si attiva appena Stripe lo conferma."
       : "La carta non risulta salvata: riprova da Impostazioni › Piano.", 8000);
   }
@@ -2565,7 +2573,7 @@
             ? h("tr", { class: "piani-gruppo" }, h("th", { colspan: PIANI.length + 1, scope: "colgroup" }, voce)) : h("tr", {},
             h("th", { scope: "row" }, voce, resto[4] && h("small", {}, "coi piani a pagamento")),
             resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v))))))))),
-        h("p", { class: "imp-nota piani-nota-limiti" }, "Quanto durano i crediti dipende da quanto sono lunghe le chat, dai file che alleghi e da quanto Jack deve ragionare: una domanda semplice ne usa 1, un lavoro lungo con il ragionamento profondo di più."));
+        h("p", { class: "imp-nota piani-nota-limiti" }, "Quanto dura l'uso dipende da quanto sono lunghe le chat, dai file che alleghi e da quanto Jack deve ragionare: una domanda semplice consuma poco, un lavoro lungo con il ragionamento profondo di più. Il dettaglio è nei Termini di servizio."));
 
       const uso = [usoCrediti(a.crediti, piano), usoMedia(a.media, piano), usoAllegati(a.allegati)].filter(Boolean);
       // Nei 14 giorni dopo un acquisto: il recesso, ben visibile e sempre nello stesso posto.
@@ -2595,23 +2603,23 @@
         recesso || "",
         uso.length ? ui.gruppo("Il tuo uso", uso) : "",  // append() scriverebbe «0» o «false»
         h("section", { class: "imp-gruppo" }, carte),
-        extra ? ui.gruppo("Crediti extra", [extra, ricarica]) : "",
+        extra ? ui.gruppo("Uso extra", [extra, ricarica]) : "",
         cartaTeam ? h("section", { class: "imp-gruppo", "data-piano-team": "" }, cartaTeam) : "",
         h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, (pag.attivi ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
-            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
+            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " L'uso di queste ore si ricarica da solo in " + (a.crediti?.ore_batteria || 6) + " ore, quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         invitaUnAmico(viva),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
-          ["Cosa ottengo in più con Plus?", "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili, Jack Code per creare siti, giochi e programmi, e i crediti extra quando finiscono. "
-            + (a.crediti ? `I crediti passano da ${numero(a.crediti.piani.gratis.settimana)} messaggi a ${numero(a.crediti.piani.plus.settimana)} crediti a settimana, e crescono anche foto, video e file.` : "Crescono anche crediti, foto, video e file.")],
+          ["Cosa ottengo in più con Plus?", "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili, Jack Code per creare siti, giochi e programmi, e l'uso extra quando finisce. "
+            + "Hai molto più uso che con Gratis, e crescono anche foto, video e file."],
           ["In cosa sono diversi Pro e Max?", "Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. "
-            + (a.crediti ? `Pro ha ${numero(a.crediti.piani.pro.settimana)} crediti a settimana, Max ${numero(a.crediti.piani.max.settimana)}. ` : "")
+            + (a.crediti ? `Pro ha ${volte(a.crediti.piani.pro.settimana / a.crediti.piani.plus.settimana)} volte l'uso di Plus, Max ${volte(a.crediti.piani.max.settimana / a.crediti.piani.plus.settimana)} volte. ` : "")
             + "Crescono anche le foto (e la loro qualità), i video e i file al giorno. Le funzioni sono le stesse di Plus."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
-          ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando Jack ragiona a fondo (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
-          ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: i crediti di queste ore tornano da soli in 6 ore, quelli della settimana lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
+          ["Come funzionano i limiti d'uso?", "Ogni piano ha due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
+          ["Cosa succede quando raggiungo il limite?", "Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
           ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ...(a.allegati ? [["Quanto posso allegare?", quantoAllegare(a.allegati)]] : []),
@@ -2619,10 +2627,10 @@
             ["Posso abbonarmi durante la prova?", "Sì. Se scegli Plus non perdi i giorni di prova che restano: paghi solo quando la prova finisce (negli ultimi 2 giorni si paga da subito). Pro e Max partono da subito."],
             ["Come disdico?", "In alto in questa pagina, «Disdici». Resti sul tuo piano fino alla fine del mese già pagato, poi torni a Gratis. Niente penali, e lo riattivi quando vuoi."],
             ["Se cambio piano, cosa pago?", "Se sali, passi subito al piano nuovo e paghi adesso solo la differenza per i giorni che restano del mese. Se scendi, tieni fino alla fine del mese il piano che hai già pagato, poi paghi il prezzo nuovo."],
-            ["Cos'è la ricarica automatica?", "Da Plus in su: quando hai finito i crediti del piano e anche gli extra stanno per finire, Jack ne compra altri con la tua carta salvata. Scegli tu sotto quanti crediti, quanto comprare ogni volta e il massimo al mese. Se la carta non passa si spegne da sola e te lo dice."],
+            ["Cos'è la ricarica automatica?", "Da Plus in su: quando hai raggiunto i limiti del piano e anche l'uso extra sta per finire, Jack ne compra altro con la tua carta salvata. Scegli tu sotto quale cifra, quanto comprare ogni volta e il massimo al mese. Se la carta non passa si spegne da sola e te lo dice."],
             ["E se un pagamento non va?", "Stripe riprova per qualche giorno e Jack te lo dice in chat. Intanto il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture»."],
             ["Dove trovo le fatture e come cambio carta?", "In «Carta e fatture», sulla pagina sicura di Stripe. Le ricevute ti arrivano anche per email."],
-            ["Posso ripensarci dopo aver pagato?", "Sì, entro 14 giorni dall'acquisto, senza dare spiegazioni: in questa pagina compare «Recedi dal contratto qui». Per l'abbonamento paghi solo i giorni già avuti, per i crediti ti rimborsiamo quelli non usati. Tutto nelle Condizioni di vendita."],
+            ["Posso ripensarci dopo aver pagato?", "Sì, entro 14 giorni dall'acquisto, senza dare spiegazioni: in questa pagina compare «Recedi dal contratto qui». Per l'abbonamento paghi solo i giorni già avuti, per l'uso extra ti rimborsiamo la parte non usata. Tutto nelle Condizioni di vendita."],
           ] : [["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."]]),
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });
@@ -2701,7 +2709,7 @@
         azioni: !ab ? [["Vedi i piani", apri("abbonamento")]] : ab.disdetto ? [["Riattiva", riattiva]]
           : [["Disdici", () => chiediDisdetta(ab), "pericolo"], ...recedere], poi: ["rimborso"] },
       { id: "rimborso", domanda: "Voglio un rimborso", parole: ["rimbors", "recess", "receder", "soldi indietro", "ripens", "restitu", "14 giorni", "addebit", "pentit"],
-        risposta: recessi.length ? "Sei ancora in tempo: entro 14 giorni dall'acquisto puoi recedere senza dare spiegazioni. Per l'abbonamento paghi solo i giorni già avuti, per i crediti ti rimborsiamo quelli non usati. I soldi tornano sulla tua carta, e ti mandiamo la ricevuta per email."
+        risposta: recessi.length ? "Sei ancora in tempo: entro 14 giorni dall'acquisto puoi recedere senza dare spiegazioni. Per l'abbonamento paghi solo i giorni già avuti, per l'uso extra ti rimborsiamo la parte non usata. I soldi tornano sulla tua carta, e ti mandiamo la ricevuta per email."
           : ab || pag.cliente ? "Sono passati più di 14 giorni dall'acquisto, quindi il recesso non c'è più; puoi sempre disdire e non paghi i mesi dopo. Se c'è stato un errore (un addebito che non ti aspettavi, qualcosa che non funziona), scrivici e lo guardiamo."
           : "Non risultano tuoi acquisti. Se vedi un addebito di Jack che non capisci, scrivici.",
         azioni: recessi.length ? recedere : [["Scrivici", () => segnalaProblema("Vorrei un rimborso: ")]], poi: ["disdici", "documenti"] },
@@ -2715,9 +2723,9 @@
       { id: "pagamento-fallito", domanda: "Il pagamento non è andato", parole: ["non e andato", "rifiutat", "non passa", "fallit", "insolut", "scadut", "non riesco a pagare"],
         risposta: "Succede se la carta è scaduta o non ha fondi. Stripe riprova per qualche giorno e il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture».",
         azioni: pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : [["Scrivici", () => segnalaProblema("Il pagamento non va: ")]] },
-      { id: "crediti", domanda: "Ho finito i crediti", parole: ["credit", "limite", "finit", "esaurit", "messaggi rimasti", "ricarica", "non posso scrivere"],
-        risposta: `Ogni messaggio usa 1 credito. Quelli di queste ore tornano da soli in ${a.crediti?.ore_batteria || 6} ore, quelli della settimana lunedì. Da Plus in su puoi prendere dei crediti extra, che non scadono, o accendere la ricarica automatica.`,
-        azioni: [["Vedi i miei crediti", apri("abbonamento"), "primario"]], poi: ["piano"] },
+      { id: "crediti", domanda: "Ho raggiunto il limite", parole: ["credit", "limite", "finit", "esaurit", "messaggi rimasti", "ricarica", "non posso scrivere"],
+        risposta: `Il limite di queste ore si ricarica da solo in ${a.crediti?.ore_batteria || 6} ore, quello della settimana riparte lunedì. In Impostazioni › Piano vedi a che punto sei. Da Plus in su puoi prendere dell'uso extra, che non scade, o accendere la ricarica automatica.`,
+        azioni: [["Vedi il mio uso", apri("abbonamento"), "primario"]], poi: ["piano"] },
       { id: "allegati", domanda: "Quanto posso allegare?", parole: ["allega", "file grand", "video lung", "troppo grand", "troppo pesant", "pesa troppo", "caricare un file", "caricare un video", "pdf lung", "spazio", "dimensione", "megabyte", "giga"],
         risposta: a.allegati ? quantoAllegare(a.allegati) : "Quanto puoi allegare col tuo piano (peso dei file, durata dei video, file al giorno) lo vedi in Impostazioni › Piano.",
         azioni: [["Vedi il mio piano", apri("abbonamento"), "primario"]], poi: ["piano"] },

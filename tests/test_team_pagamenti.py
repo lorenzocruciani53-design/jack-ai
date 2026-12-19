@@ -177,7 +177,7 @@ ver(any(u == "capo" and "80%" in x for u, x in notifiche) and not any(u == "luca
 TP.addebita(tid, "luca", 10)
 ver(sum("80%" in x for _, x in notifiche) == 1, "l'avviso arriva una volta sola")
 TP.addebita(tid, "piero", tetto)
-ver(not TP.puo_ragionare(tid, "luca") and any("finiti" in x for _, x in notifiche), "monte finito: modelli veloci, e chi paga lo sa")
+ver(not TP.puo_ragionare(tid, "luca") and any("raggiunto il limite" in x for _, x in notifiche), "monte finito: modelli veloci, e chi paga lo sa")
 ver(not crediti._chi("luca")["claude"], "finito il monte, niente ragionamento profondo")
 TP.aggiungi_extra(tid, 4000, "cs_pagato")
 TP.aggiungi_extra(tid, 4000, "cs_pagato")

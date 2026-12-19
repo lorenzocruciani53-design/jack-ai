@@ -182,20 +182,20 @@ def _messaggio_finiti(s: dict, piano: str) -> str:
     regola = CREDITI[piano]
     settimana_finita = regola["settimana"] - s["settimana_usati"] < 1
     if settimana_finita:
-        testo = "Hai usato tutti i crediti di questa settimana: ripartono lunedì."
+        testo = "Hai raggiunto il limite di questa settimana: riparte lunedì."
     else:
         mancano = s["batteria_usata"] - regola["batteria"] + 1
         secondi = mancano * ORE_BATTERIA * 3600 / regola["batteria"]
         minuti = max(1, math.ceil(secondi / 60))
-        testo = (f"Hai usato i crediti di queste ore. Si ricaricano da soli, un po' alla volta: "
+        testo = (f"Hai raggiunto il limite di queste ore. Si ricarica da solo, un po' alla volta: "
                  f"puoi riscrivere tra {minuti} minut{'o' if minuti == 1 else 'i'}.")
     if piano == "gratis":
-        return testo + f" Con Plus ne hai {CREDITI['plus']['settimana']} a settimana, e c'è il ragionamento più profondo di Jack."
+        return testo + " Con Plus hai molto più uso, e c'è il ragionamento più profondo di Jack."
     sopra = piani._successivo(piano)
     if sopra:
-        return testo + (f" Se ti servono subito, in Impostazioni › Piano puoi prendere dei crediti extra, "
+        return testo + (f" Se ti serve subito, in Impostazioni › Piano puoi prendere dell'uso extra, "
                         f"oppure passare a {piani.NOMI[sopra]}.")
-    return testo + " Se ti servono subito, in Impostazioni › Piano puoi prendere dei crediti extra."
+    return testo + " Se ti serve subito, in Impostazioni › Piano puoi prendere dell'uso extra."
 
 
 # ---------------------------------------------------------------- ricarica automatica (quando servirebbe)
@@ -423,7 +423,7 @@ def _previsione_settimana(s: dict, regola: dict) -> tuple[datetime | None, str]:
     fine = _adesso() + timedelta(days=max(0, regola["settimana"] - usati) / (usati / giorni))
     if fine >= _lunedi_prossimo():
         return None, "A questo ritmo arrivi tranquillo a lunedì."
-    return fine, f"A questo ritmo finiscono {_giorno(fine)}."
+    return fine, f"A questo ritmo finisce {_giorno(fine)}."
 
 
 def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, caratteri_dopo: int = 0) -> list[dict]:
@@ -443,15 +443,15 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
             s = _stato(dati, piano)
             uso_b = s["batteria_usata"] / regola["batteria"]
             uso_s = int(s["settimana_usati"]) / regola["settimana"]
-            extra = " Se ti servono, in Impostazioni › Piano ci sono i crediti extra." if piano != "gratis" else ""
+            extra = " Se ti serve, in Impostazioni › Piano c'è l'uso extra." if piano != "gratis" else ""
             # Settimana: al 50% solo se a questo ritmo non arriva a lunedi'; al 75% e al 90% sempre.
             soglia = next((x for x in (90, 75, 50) if uso_s * 100 >= x), 0)
             if soglia > int(s.get("avviso_settimana") or 0):
                 s["avviso_settimana"] = soglia
                 fine, frase = _previsione_settimana(s, regola)
                 if soglia >= 75 or fine:
-                    frase = frase[:-1] + ", prima che ripartano lunedì." if fine else frase
-                    fuori.append({"tipo": "crediti", "testo": f"Hai usato il {soglia}% dei crediti della settimana. {frase}"
+                    frase = frase[:-1] + ", prima che riparta lunedì." if fine else frase
+                    fuori.append({"tipo": "crediti", "testo": f"Hai usato il {soglia}% del limite della settimana. {frase}"
                                   + (extra if fine or soglia >= 90 else "")})
             # Batteria: all'80%, o prima se a questo ritmo si svuota entro mezz'ora. Si riarma sotto il 40%.
             if uso_b < 0.4:
@@ -460,15 +460,15 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
             if not any(x["tipo"] == "crediti" for x in fuori) and not s.get("avviso_batteria") and (uso_b >= 0.8 or (uso_b >= 0.5 and minuti is not None and minuti <= 30)):
                 s["avviso_batteria"] = True
                 piena = _ora() + s["batteria_usata"] * ORE_BATTERIA * 3600 / regola["batteria"]
-                ritmo = f" A questo ritmo finiscono tra circa {max(1, round(minuti))} minuti." if minuti is not None and minuti <= 90 else ""
-                fuori.append({"tipo": "crediti", "testo": f"Hai usato il {min(100, round(uso_b * 100))}% dei crediti di queste ore.{ritmo} "
-                              f"Si ricaricano da soli: pieni {_quando(piena)}."})
+                ritmo = f" A questo ritmo lo raggiungi tra circa {max(1, round(minuti))} minuti." if minuti is not None and minuti <= 90 else ""
+                fuori.append({"tipo": "crediti", "testo": f"Hai usato il {min(100, round(uso_b * 100))}% del limite di queste ore.{ritmo} "
+                              f"Si ricarica da solo: torna a 0% {_quando(piena)}."})
             dati[_CHIAVE] = s
 
         preferenze.aggiorna_interni(username, guarda)
     if (caratteri_prima < CHAT_LUNGA_CARATTERI <= caratteri_dopo
             or messaggi_prima < CHAT_LUNGA_MESSAGGI <= messaggi_prima + 2):
-        costo = (", così usa meno crediti" if piano != "gratis" and not senza else "")
+        costo = (", così consuma meno" if piano != "gratis" and not senza else "")
         fuori.append({"tipo": "chat_lunga", "testo": "Questa chat è diventata lunga: Jack ora ne ricorda l'inizio con un riassunto "
                       f"(le tue richieste restano parola per parola){costo}. Per un argomento nuovo conviene comunque una chat nuova."})
     return fuori

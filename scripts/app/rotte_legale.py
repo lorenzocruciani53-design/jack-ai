@@ -64,6 +64,24 @@ def _sostituzioni_vendita() -> dict[str, str]:
             "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
 
 
+def _sostituzioni_crediti() -> dict[str, str]:
+    """Nei Termini: come si misura l'uso in crediti, piano per piano (nell'app si vede solo in percentuale)."""
+    from . import team_pagamenti
+    n = pagamenti._numero
+    piani_html = "".join(
+        f"<li>Jack {piani.NOMI[p]}: <strong>{n(crediti.CREDITI[p]['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "
+        f"e <strong>{n(crediti.CREDITI[p]['settimana'])}</strong> a settimana"
+        + (" (solo modelli gratuiti: 1 credito per messaggio)" if p == "gratis" else "") + "</li>"
+        for p in piani.ORDINE if p in crediti.CREDITI)
+    fasce = sorted(crediti.FASCE_EXTRA)
+    extra = (f"Ogni euro vale {n(fasce[0][1])} crediti, di più per cifre più alte: "
+             + ", ".join(f"{n(c)} per euro da {e} €" for e, c in fasce[1:]) + ".")
+    team = (", ".join(f"{n(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
+            + f" ({n(team_pagamenti.MONTE_PROVA)} durante la prova)")
+    return {"{{ORE_BATTERIA}}": str(crediti.ORE_BATTERIA), "{{CREDITI_PIANI}}": piani_html,
+            "{{CREDITI_EXTRA}}": extra, "{{CREDITI_TEAM}}": team}
+
+
 def _pagina_legale(nome: str) -> HTMLResponse:
     corpo = (STATIC / "legale" / f"{nome}.html").read_text(encoding="utf-8")
     titolare = html.escape(config.TITOLARE_NOME or "il gestore di Jack")
@@ -76,6 +94,9 @@ def _pagina_legale(nome: str) -> HTMLResponse:
              .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
     if nome == "vendita":
         for segno, valore in _sostituzioni_vendita().items():
+            corpo = corpo.replace(segno, valore)
+    if nome == "termini":
+        for segno, valore in _sostituzioni_crediti().items():
             corpo = corpo.replace(segno, valore)
     if nome == "team":
         from . import team, team_pagamenti

@@ -17,7 +17,7 @@
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
     { id: "piani-cosa-ce-in-piu", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Cosa c'è in più in ogni piano", testo: "In Impostazioni › Piano ogni piano ti dice cosa ha in più di quello sotto: quanti crediti in più (per esempio 7,5 volte i messaggi di Gratis), quante foto, video e file, e le funzioni nuove come Jack Code." },
+      titolo: "Cosa c'è in più in ogni piano", testo: "In Impostazioni › Piano ogni piano ti dice cosa ha in più di quello sotto: quanto uso in più (per esempio 3,7 volte quello di Plus), quante foto, video e file, e le funzioni nuove come Jack Code." },
     { id: "team-nella-pagina-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team tra gli abbonamenti", testo: "In Impostazioni › Piano trovi anche Jack Team con i suoi prezzi: è un abbonamento a parte, per tutto il Team, e non è compreso in Plus, Pro o Max. La sezione Famiglia non c'è più." },
     { id: "team-resoconto", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
@@ -30,6 +30,8 @@
       titolo: "Le chat del Team", testo: "Nel Team ora c'è la chat: una per tutto il Team, i gruppi e le chat a due. Scrivi «@Jack» e risponde lui; «Cosa mi sono perso» riassume quello che non hai letto. Fuori orario i dipendenti non vengono disturbati, salvo i messaggi urgenti del titolare. La Bacheca racconta cosa succede nei moduli." },
     { id: "jack-team", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team", testo: "Per chi lavora con soci o dipendenti: un Team con i moduli del vostro mestiere già pronti (tra 57 settori, dagli elettricisti ai ristoranti). Preventivi col vostro logo che il cliente accetta da un link, fatture in PDF col QR del bonifico e il file per la fattura elettronica, e i solleciti pronti da mandare. Il titolare decide chi vede cosa: per esempio, le fatture solo lui. 14 giorni di prova gratuita: si crea da qui." },
+    { id: "uso-in-percentuale", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      titolo: "Il tuo uso, in percentuale", testo: "Niente più numeri di crediti: in Impostazioni › Piano vedi a che punto sei, in percentuale, per queste ore e per la settimana. I piani si confrontano tra loro («3,7 volte l'uso di Plus») e l'uso extra si compra in euro. Come si misura nel dettaglio è nei Termini di servizio." },
     { id: "dipinge-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack dipinge in Paint", testo: "Manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi («dipingimi in Paint un faro sul mare in tempesta, a olio»): Jack crea l'opera, te la mostra e la dipinge col mouse in un foglio nuovo di Paint, colore per colore. Ci mette circa dieci minuti: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: ci vuole da mezz'ora a due ore." },
     { id: "casella-pulita", dove: "#form-invio",

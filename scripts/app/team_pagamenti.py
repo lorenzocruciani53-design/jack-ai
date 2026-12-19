@@ -385,15 +385,15 @@ async def compra_crediti(username: str, euro: int, base: str = "", ok: bool = Fa
     if not ok:
         raise pg.PagamentoError("Conferma l'acquisto per continuare.")
     if team.in_prova(t) or not team.attivo(t) or (t.get("abbonamento") or {}).get("stato") not in ("active", "past_due"):
-        raise pg.PagamentoError("I crediti in più si aggiungono quando il Team ha un abbonamento attivo.")
+        raise pg.PagamentoError("L'uso extra si aggiunge quando il Team ha un abbonamento attivo.")
     quanti = crediti.crediti_per_euro(euro)
     sito = pg._indirizzo(base)
     s = await pg._stripe("POST", "/checkout/sessions", {
         "mode": "payment", "customer": await _cliente(t, username), "locale": "auto",
         "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "eur",
         "line_items[0][price_data][unit_amount]": str(euro * 100),
-        "line_items[0][price_data][product_data][name]": f"Jack Team · {pg._numero(quanti)} crediti in più",
-        "line_items[0][price_data][product_data][description]": "Per tutto il Team. Non scadono.",
+        "line_items[0][price_data][product_data][name]": "Jack Team · uso extra",
+        "line_items[0][price_data][product_data][description]": "Per tutto il Team. Non scade.",
         "metadata[tipo]": "team_crediti", "metadata[team]": t["id"], "metadata[crediti]": str(quanti), "metadata[chi]": username,
         "payment_intent_data[metadata][tipo]": "team_crediti", "payment_intent_data[metadata][team]": t["id"],
         "payment_intent_data[metadata][crediti]": str(quanti),
@@ -580,11 +580,11 @@ def addebita(tid: str, username: str, quanti: int) -> None:
         uso = m["usati"] / tetto if tetto else 1
         if uso >= 1 and m["extra"] <= 0 and m["avviso"] < 100:
             m["avviso"] = 100
-            avviso = ("I crediti del Team per il ragionamento profondo sono finiti per questa settimana: fino a lunedì "
-                      "Jack risponde con i modelli veloci. Se servono subito, in Team › Impostazioni potete aggiungerne.")
+            avviso = ("Il Team ha raggiunto il limite settimanale del ragionamento profondo: fino a lunedì "
+                      "Jack risponde con i modelli veloci. Se serve subito, in Team › Impostazioni potete aggiungere uso extra.")
         elif uso >= 0.8 and m["avviso"] < 80:
             m["avviso"] = 80
-            avviso = "Il Team ha usato l'80% dei crediti della settimana per il ragionamento profondo. Ripartono lunedì."
+            avviso = "Il Team ha usato l'80% del limite settimanale del ragionamento profondo. Riparte lunedì."
         _scrivi_monte(tid, m)
     if avviso:
         _avvisa_chi_paga(tid, avviso)
