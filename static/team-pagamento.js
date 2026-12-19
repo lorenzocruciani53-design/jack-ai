@@ -5,6 +5,8 @@
   const T = window.JackTeam;
   const { h, api, avviso, formatoData, formatoEuro } = T;
   const numero = (n) => Number(n || 0).toLocaleString(window.LOCALE_APP || "it-IT");
+  // Frasi intere («{} al mese»), cosi' le altre lingue le traducono come un pezzo solo
+  const prezzo = (euro, periodo) => (periodo === "anno" ? `${formatoEuro(euro)} all'anno` : `${formatoEuro(euro)} al mese`);
   const STATI = { trialing: "in prova, paga dal", active: "attivo, si rinnova il", past_due: "rinnovo non pagato" };
 
   // Ritorno dalla pagina di Stripe: si chiede al server com'e' andata, poi si pulisce l'indirizzo.
@@ -43,7 +45,7 @@
     const parti = [h("h2", { testo: "Pagamento" })];
     if (ab) {
       parti.push(h("p", {}, h("strong", { testo: `Fino a ${ab.persone} persone` }),
-        h("span", { testo: ` · ${formatoEuro(ab.prezzo / 100)} ${ab.periodo === "anno" ? "all'anno" : "al mese"} · ` }),
+        h("span", { testo: " · " }), h("span", { testo: prezzo(ab.prezzo / 100, ab.periodo) }), h("span", { testo: " · " }),
         h("span", { class: ab.stato === "past_due" ? "tm-rosso" : "tm-muto", testo: ab.disdetto ? `disdetto, funziona fino al ${formatoData(ab.fine)}`
           : `${STATI[ab.stato] || ab.stato}${ab.stato === "past_due" ? "" : " " + formatoData(ab.fine)}` })));
     } else {
@@ -58,7 +60,7 @@
       const troppo = d.persone > f.persone;
       return h("div", { class: "tm-fascia-scelta" + (attuale ? " attuale" : "") + (f.persone === d.consigliata && !ab ? " consigliata" : "") },
         h("strong", { testo: `Fino a ${f.persone} persone` }),
-        h("div", { class: "tm-fascia-prezzo", testo: formatoEuro((periodo === "anno" ? f.anno : f.mese) / 100) + (periodo === "anno" ? " all'anno" : " al mese") }),
+        h("div", { class: "tm-fascia-prezzo", testo: prezzo((periodo === "anno" ? f.anno : f.mese) / 100, periodo) }),
         periodo === "anno" ? h("div", { class: "tm-muto tm-piccolo", testo: "2 mesi gratis" }) : null,
         h("div", { class: "tm-muto tm-piccolo", testo: `${numero(f.monte)} crediti a settimana per il ragionamento profondo, per tutto il Team` }),
         attuale ? h("span", { class: "tm-stato verde", testo: "La vostra" })

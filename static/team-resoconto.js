@@ -47,7 +47,7 @@
     }
     const fine = [h("h2", { testo: "Tempo e costo" }), h("div", { class: "tm-cifre" },
       cifra("Tempo risparmiato (stima)", `circa ${numero(r.stima_ore)} ore`),
-      r.costo ? cifra("Costo del Team", formatoEuro(r.costo) + " al mese") : null),
+      r.costo ? cifra("Costo del Team", `${formatoEuro(r.costo)} al mese`) : null),
       h("p", { class: "tm-muto tm-piccolo", testo: r.stima_come + " Tutti gli altri numeri sono misurati nei vostri moduli." })];
     if (r.vuoto) parti.push(h("p", { class: "tm-vuoto", testo: "In questo mese non c'è ancora niente da contare." }));
     parti.push(h("section", { class: "tm-sezione" }, ...fine));

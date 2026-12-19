@@ -20,7 +20,7 @@ SALTA_JS = {"sw.js", "markdown.js", "lingua.js"}
 
 _LETTERE = re.compile(r"[A-Za-zÀ-ÿ]{2}")
 _IDENTIFICATORE = re.compile(r"^[a-z0-9_\-.:/@#\[\]=*>+~,()|^$?!%&]+$")  # classi, chiavi, selettori, percorsi
-_CODICE = re.compile(r"(=>|\bfunction\b|querySelector|getElementById|\breturn\b|;\s*$|^\s*[{}\[\]]|\.(js|css|png|svg|mp3|json)\b|^\w+\(|^--|^@|^\$)")
+_CODICE = re.compile(r"(=>|\bfunction\b|querySelector|getElementById|\breturn\b|;\s*$|^\s*(?!\{\} ?[A-Za-zÀ-ÿ])[{}\[\]]|\.(js|css|png|svg|mp3|json)\b|^\w+\(|^--|^@|^\$)")
 _LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\]|\\.)*)`', re.S)
 _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*)"')
 
