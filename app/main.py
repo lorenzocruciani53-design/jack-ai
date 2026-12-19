@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, gestione, codice, collegamento_pc, condivisioni, config, conferme,
+    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, gestione, inviti, codice, collegamento_pc, condivisioni, config, conferme,
     crediti, connettori,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
@@ -395,9 +395,14 @@ def _firma_attesa():
     return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-attesa-codice")
 
 
-def _segna_da_configurare(username: str) -> None:
+def _segna_da_configurare(username: str, request: Request | None = None) -> None:
     """Account appena nato: alla prima apertura parte la configurazione guidata. Si segna anche
-    quando ha accettato termini e informativa (alla registrazione), con la versione dei testi."""
+    quando ha accettato termini e informativa (alla registrazione), con la versione dei testi,
+    e chi l'ha invitato (se e' arrivato col link di un amico)."""
+    invito = request.cookies.get(inviti.COOKIE) if request else None
+    if invito:
+        with contextlib.suppress(Exception):
+            inviti.segna_invitato(username, invito)
     def segna(d: dict) -> None:
         d["_da_configurare"] = True
         d["_termini_accettati"] = {"quando": datetime.now(timezone.utc).isoformat(), "versione": VERSIONE_LEGALE}
@@ -593,7 +598,11 @@ def index(request: Request, modo: str = "accedi", errore: str = "", ok: str = ""
         return RedirectResponse("/chat")
     if modo not in ("accedi", "registrati", "codice") or (modo == "codice" and not request.cookies.get(_ATTESA_CODICE)):
         modo = "accedi"
-    return _pagina_accesso(modo, _MESSAGGI_ACCESSO.get(errore, ""), ok=_AVVISI_OK.get(ok, ""))
+    resp = _pagina_accesso(modo, _MESSAGGI_ACCESSO.get(errore, ""), ok=_AVVISI_OK.get(ok, ""))
+    invito = request.query_params.get("invito", "")
+    if invito and len(invito) < 300:  # arrivato col link di un amico: lo si ricorda fino alla registrazione
+        resp.set_cookie(inviti.COOKIE, invito, max_age=30 * 86400, httponly=True, samesite="lax")
+    return resp
 
 
 def _nome_da_campo(valore: str) -> str:
@@ -688,10 +697,10 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
     if not email_sender.servizio_configurato():
         # Senza servizio email (Jack sul proprio PC) non si puo' mandare il link: si entra subito.
         users.registra(nome, email, password, confermata=True)
-        _segna_da_configurare(nome)
+        _segna_da_configurare(nome, request)
         return _entra(nome)
     users.registra(nome, email, password, confermata=False)
-    _segna_da_configurare(nome)
+    _segna_da_configurare(nome, request)
     try:
         await _manda_conferma(request, nome, email)
     except email_sender.EmailError:
@@ -753,7 +762,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
             return resp
         username, nuovo = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
         if nuovo:
-            await asyncio.to_thread(_segna_da_configurare, username)
+            await asyncio.to_thread(_segna_da_configurare, username, request)
         elif not due_passaggi.attivo(username):  # con i due passaggi l'avviso parte dopo il codice
             _avvisa_accesso(request, username)
     except accesso_esterno.AccessoErrore as exc:
@@ -1102,6 +1111,7 @@ def _scollega_gli_altri(user: str, sid: str | None) -> int:
     altri = [d for d in dispositivi.elenco(user, sid) if not d.get("questo")]
     for d in altri:
         dispositivi.rimuovi(user, d["id"])
+    dispositivi.chiudi_tutte(user, sid)  # anche chi e' entrato da un dispositivo mai segnato
     return len(altri)
 
 
@@ -1323,6 +1333,15 @@ async def api_gestione_segnalazione_letta(request: Request, sid: str):
     body = await _corpo_json(request)
     await asyncio.to_thread(gestione.segna_letta, chi, sid[:64], bool(body.get("letta", True)))
     return {"ok": True}
+
+
+@app.get("/api/invito")
+async def api_invito(request: Request):
+    """Il link personale per invitare un amico e quanti ne sono arrivati."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return await asyncio.to_thread(inviti.stato, accesso_esterno.indirizzo_base(request), user)
 
 
 @app.get("/api/assistenza/controllo")

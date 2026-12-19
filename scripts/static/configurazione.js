@@ -196,7 +196,7 @@
       for (const u of [...scelte.usi, "quotidiano", "studio", "lavoro"]) for (const e of ESEMPI[u] || []) if (!esempi.includes(e)) esempi.push(e);
       return [h("div", { class: "conf-festa", "aria-hidden": "true" }, "✨"),
         titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!",
-          (provaInCorso ? `Per ${giorniProva} giorni hai Plus gratis, Jack Code compreso. ` : "")
+          (provaInCorso ? `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. ` : "")
           + "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."),
         h("div", { class: "conf-esempi" }, esempi.slice(0, 3).map((e) => h("button", {
           type: "button", class: "conf-esempio", onclick: () => fine(e),

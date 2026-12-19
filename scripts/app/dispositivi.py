@@ -63,25 +63,32 @@ def revocato(username: str, sid: str) -> bool:
     return sid in elenco
 
 
-_chiuse: dict[str, tuple[float, float]] = {}  # utente -> (scadenza della cache, sessioni chiuse fino a)
+_chiuse: dict[str, tuple[float, float, str]] = {}  # utente -> (scadenza della cache, chiuse fino a, sessione salva)
 
 
-def chiusa(username: str, firmata: float) -> bool:
-    """La sessione firmata a quell'ora e' stata chiusa da `chiudi_tutte` (sospensione, gestione)?"""
-    scadenza, fino = _chiuse.get(username, (0, 0.0))
+def chiusa(username: str, firmata: float, sid: str | None = None) -> bool:
+    """La sessione firmata a quell'ora e' stata chiusa da `chiudi_tutte` (password cambiata, sospensione)?"""
+    scadenza, fino, salva = _chiuse.get(username, (0, 0.0, ""))
     if time.monotonic() > scadenza:
         try:
-            fino = float(preferenze.interni(username).get("_sessioni_chiuse_fino") or 0)
+            d = preferenze.interni(username)
+            fino, salva = float(d.get("_sessioni_chiuse_fino") or 0), str(d.get("_sessione_salva") or "")
         except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima risposta nota
-            return firmata <= fino
-        _chiuse[username] = (time.monotonic() + _DURATA_CACHE, fino)
-    return firmata <= fino
+            return firmata <= fino and not (sid and sid == salva)
+        _chiuse[username] = (time.monotonic() + _DURATA_CACHE, fino, salva)
+    return firmata <= fino and not (sid and sid == salva)
 
 
-def chiudi_tutte(username: str) -> None:
-    """Chiude ogni sessione aperta fino a adesso, anche quelle di dispositivi mai segnati nell'elenco."""
+def chiudi_tutte(username: str, tranne: str | None = None) -> None:
+    """Chiude ogni sessione aperta fino a adesso, anche di dispositivi mai segnati nell'elenco
+    (tranne `tranne`: il dispositivo da cui si e' appena cambiata la password)."""
     adesso = time.time()
-    preferenze.aggiorna_interni(username, lambda d: d.update({"_sessioni_chiuse_fino": adesso, "_dispositivi": {}}))
+
+    def metti(d: dict) -> None:
+        d.update({"_sessioni_chiuse_fino": adesso, "_sessione_salva": tranne or ""})
+        d["_dispositivi"] = {k: v for k, v in (d.get("_dispositivi") or {}).items() if tranne and k == tranne}
+
+    preferenze.aggiorna_interni(username, metti)
     _chiuse.pop(username, None)
 
 

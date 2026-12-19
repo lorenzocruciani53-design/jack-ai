@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "invita-un-amico", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
+      titolo: "Invita un amico", testo: "In Impostazioni › Piano trovi il tuo link: mandalo a un amico. Lui parte con Plus gratis per 7 giorni, e quando si abbona tu ricevi 7 giorni di Plus in più. E ora «100 + 20%» fa 120, come sulla calcolatrice." },
     { id: "gestione-utenti", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount.amministratore,
       titolo: "Gestione: utenti e server", testo: "Solo per chi gestisce Jack. Cerca un utente e aiutalo se non riesce a entrare: link per la password, esci da tutti i dispositivi, togli i due passaggi, sospendi. Ogni azione resta nel suo registro. Qui leggi anche le segnalazioni e vedi quali servizi del server sono spenti e che chiavi mancano." },
@@ -110,7 +112,7 @@
     { id: "azioni-messaggi", dove: "#messaggi",
       titolo: "Messaggi più puliti", testo: "Sotto ogni messaggio ora ci sono solo icone, con il nome che compare passandoci sopra: Copia diventa una spunta verde quando hai copiato. Anche le risposte di Jack hanno l'ora." },
     { id: "voce-rinnovata", dove: "#btn-voce",
-      titolo: "La voce, rifatta", testo: "Parla in qualsiasi lingua: Jack la capisce da solo e ti risponde con un ritmo naturale. Le voci hanno nomi chiari («Italiana femminile», «Italiana maschile», «Internazionale…»), mentre parli vedi le tue parole e poi la frase che Jack sta dicendo. In Impostazioni > Voce «Interrompimi parlando» e «Ehi Jack» ora funzionano anche nell'app del PC." },
+      titolo: "La voce, rifatta", testo: "Parla in qualsiasi lingua: Jack la capisce da solo e ti risponde con un ritmo naturale. Le voci hanno nomi chiari («Italiana femminile», «Italiana maschile»), mentre parli vedi le tue parole e poi la frase che Jack sta dicendo. In Impostazioni > Voce «Interrompimi parlando» e «Ehi Jack» ora funzionano anche nell'app del PC." },
     { id: "memoria-automatica", dove: '[data-sezione="memoria"]', apri: apriSezione("memoria"), chiudi: chiudiImpostazioni,
       titolo: "Jack si ricorda da solo", testo: "Quando gli racconti qualcosa di importante su di te, Jack se lo segna senza chiedertelo. In Memoria trovi i ricordi divisi per categoria: tocca per correggerli, la × per farglieli dimenticare." },
     { id: "impostazioni-nuove", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,

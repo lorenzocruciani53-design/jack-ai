@@ -50,6 +50,9 @@ users.registra("rita", "rita@prova.it", "segreta123", confermata=True)
 users.registra("ugo", "ugo@prova.it", "segreta123", confermata=False)
 c = TestClient(main.app, base_url="https://testserver")
 ver(c.post("/login", data={"username": "rita", "password": "segreta123"}, follow_redirects=False).status_code == 303, "rita entra")
+altro = TestClient(main.app, base_url="https://testserver")  # un altro dispositivo di rita
+altro.post("/login", data={"username": "rita", "password": "segreta123"}, follow_redirects=False)
+ver(altro.get("/api/whoami").status_code == 200, "rita entra anche da un altro dispositivo")
 ver(conferme.serve("rita") and not conferme.serve("ugo"), "il codice serve solo con un'email confermata")
 ver(conferme.mascherata("mario.rossi@gmail.com") == "ma•••@gmail.com", "email mascherata")
 
@@ -77,6 +80,8 @@ r = c.post("/api/cambia-password", json={"attuale": "segreta123", "nuova": "nuov
 ver(r.status_code == 202 and len(codici) == 2, "dopo un minuto se ne chiede un altro")
 r = c.post("/api/cambia-password", json={"attuale": "segreta123", "nuova": "nuova-12345", "codice": codici[-1][2]})
 ver(r.status_code == 200 and users.verifica_password("rita", "nuova-12345"), "codice giusto: password cambiata", r.text)
+ver(altro.get("/api/whoami").status_code == 401, "password cambiata: l'altro dispositivo esce subito")
+ver(c.get("/api/whoami").status_code == 200, "chi l'ha cambiata resta dentro")
 r = c.post("/api/cambia-password", json={"attuale": "nuova-12345", "nuova": "altra-12345", "codice": codici[-1][2]})
 ver(r.status_code == 202, "un codice usato non vale una seconda volta (ne parte uno nuovo)")
 manda_avvisi()

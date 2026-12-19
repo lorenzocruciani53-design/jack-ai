@@ -66,12 +66,21 @@ def _valuta(nodo, profondita=0):
     raise ErroreCalcolo("elemento non consentito")
 
 
+def _sconto_o_aumento(testo: str) -> str:
+    """«100+20%» = 120 e «80-25%» = 60 (come le calcolatrici): la percentuale in fondo e' di cio' che c'e' prima."""
+    m = re.match(r"^(.*[\d)%])\s*([+-])\s*(\d+(?:\.\d+)?)\s*%\s*$", testo, re.S)
+    if not m:
+        return testo
+    return f"({_sconto_o_aumento(m.group(1))})*(1{m.group(2)}{m.group(3)}/100)"
+
+
 def calcola(espressione: str) -> str:
     testo = (espressione or "").strip().replace("^", "**").replace("×", "*").replace("÷", "/")
     # La virgola e' decimale (2,5), tranne dentro min/max/round dove serve come separatore
     # di argomenti (es. min(2,5) = minimo tra 2 e 5, non 2.5).
     if not re.search(r"\b(min|max|round)\s*\(", testo, re.I):
         testo = re.sub(r"(?<=\d),(?=\d)", ".", testo)
+    testo = _sconto_o_aumento(testo)  # "100+20%" = 120, come le calcolatrici
     testo = re.sub(r"(\d+(?:\.\d+)?)\s*%(?!\s*[\d(])", r"(\1/100)", testo)  # "20%" = 0.2; "17 % 5" resta il resto
     if not testo or len(testo) > 300:
         return "Espressione vuota o troppo lunga."

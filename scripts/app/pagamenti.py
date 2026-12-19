@@ -1103,6 +1103,15 @@ async def conferma(username: str, id_sessione: str) -> dict:
     return {"tipo": "crediti", "pagato": True, "crediti": quanti, "extra": totale}
 
 
+def _premia_invito(username: str) -> None:
+    """Chi ha pagato davvero: se era stato invitato, chi l'ha invitato riceve i suoi giorni di Plus."""
+    from . import inviti  # qui: inviti usa crediti, che usa i piani
+    try:
+        inviti.ha_pagato(username)
+    except Exception as exc:  # noqa: BLE001 - il pagamento conta comunque
+        print(f"[pagamenti] regalo dell'invito non dato a chi ha invitato {username}: {exc}")
+
+
 async def gestisci_evento(evento: dict) -> None:
     """Un avviso di Stripe (gia' controllato con la firma). PagamentoError se Stripe va richiamato: si risponde con
     un errore e Stripe lo rimanda piu' tardi."""
@@ -1110,7 +1119,10 @@ async def gestisci_evento(evento: dict) -> None:
     ogg = (evento.get("data") or {}).get("object") or {}
     if tipo in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         if ogg.get("mode") not in ("subscription", "setup"):
-            _email_crediti(await asyncio.to_thread(accredita, ogg), int(ogg.get("amount_total") or 0))
+            esito = await asyncio.to_thread(accredita, ogg)
+            _email_crediti(esito, int(ogg.get("amount_total") or 0))
+            if esito and esito[2]:
+                await asyncio.to_thread(_premia_invito, esito[0])
             return
         nome = await _utente_di(ogg)
         if nome and ogg.get("mode") == "subscription":
@@ -1131,6 +1143,8 @@ async def gestisci_evento(evento: dict) -> None:
         if not nome:
             return
         salvato = await _registra(nome, sub) or {}
+        if tipo == "invoice.paid" and int(ogg.get("amount_paid") or 0) > 0:
+            await asyncio.to_thread(_premia_invito, nome)  # ha pagato davvero (non la prova a 0 €)
         if tipo == "invoice.payment_failed" and ogg.get("billing_reason") == "subscription_cycle" and ogg.get("id"):
             def avvisa(d: dict) -> None:
                 ab = dict(d.get("_abbonamento") or {})

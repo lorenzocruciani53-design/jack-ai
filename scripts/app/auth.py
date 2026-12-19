@@ -89,7 +89,7 @@ def read_session(token: str) -> dict | None:
         return None
     if sessione.get("s") and dispositivi.revocato(sessione.get("u", ""), sessione["s"]):
         return None
-    if dispositivi.chiusa(sessione.get("u", ""), firmata.timestamp()):  # sospeso o scollegato da chi gestisce
+    if dispositivi.chiusa(sessione.get("u", ""), firmata.timestamp(), sessione.get("s")):  # password cambiata, sospeso o scollegato
         return None
     return sessione
 

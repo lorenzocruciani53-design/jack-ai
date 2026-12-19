@@ -213,7 +213,17 @@ def piano_di(username: str) -> str:
         p = _prova_automatica(username, letti)
         if _in_corso(p) and p.get("piano") in ORDINE:
             return p["piano"]
+        if _regalo_in_corso(letti):  # 7 giorni per ogni amico invitato che ha pagato (inviti.py)
+            return "plus"
     return piano
+
+
+def _regalo_in_corso(letti: dict | None) -> bool:
+    fino = (letti or {}).get("_plus_regalato_fino")
+    try:
+        return bool(fino) and datetime.fromisoformat(fino) > datetime.now(timezone.utc)
+    except (TypeError, ValueError):
+        return False
 
 
 def ammette(username: str, funzione: str) -> bool:

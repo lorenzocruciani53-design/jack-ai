@@ -15,7 +15,8 @@ def chk(n, c, extra=""):
 
 nomi = [v["nome"] for v in voce.VOCI]
 chk("niente nomi di fantasia", not {"Miele", "Velluto", "Cometa", "Brezza", "Vulcano"} & set(nomi), nomi)
-chk("nomi descrittivi", all(("Italiana" in n or "Internazionale" in n) for n in nomi), nomi)
+chk("solo voci italiane", nomi == ["Italiana femminile", "Italiana maschile"], nomi)
+chk("voci con accento tolte", voce.voce_valida("en-US-AvaMultilingualNeural") == "it-IT-IsabellaNeural" and voce.voce_valida("en-AU-WilliamMultilingualNeural") == "it-IT-DiegoNeural")
 chk("ogni voce ha il genere", all(v["genere"] in ("f", "m") for v in voce.VOCI))
 chk("voci tolte sostituite", voce.voce_valida("it-IT-ElsaNeural") == "it-IT-IsabellaNeural" and voce.voce_valida("it-IT-GiuseppeMultilingualNeural") == "it-IT-DiegoNeural")
 chk("voce sconosciuta -> predefinita", voce.voce_valida("finta") == voce.VOCE_PREDEFINITA and voce.voce_valida(None) == voce.VOCE_PREDEFINITA)
@@ -27,7 +28,7 @@ chk("frase corta = italiano", voce.lingua_del_testo("Ok") == "it")
 chk("risposta inglese: voce internazionale femminile", voce.voce_per("The answer is that you are right and this is it", "it-IT-IsabellaNeural") == "en-US-AvaMultilingualNeural")
 chk("risposta inglese: voce internazionale maschile", voce.voce_per("The answer is that you are right and this is it", "it-IT-DiegoNeural") == "en-US-BrianMultilingualNeural")
 chk("risposta italiana: resta la voce scelta", voce.voce_per("Certo, ti spiego come funziona", "it-IT-DiegoNeural") == "it-IT-DiegoNeural")
-chk("voce internazionale scelta: resta", voce.voce_per("The answer is yes and this is it", "en-US-EmmaMultilingualNeural") == "en-US-EmmaMultilingualNeural")
+chk("voce con accento scelta prima: ora italiana, in inglese passa all internazionale", voce.voce_per("The answer is yes and this is it", "en-US-EmmaMultilingualNeural") == "en-US-AvaMultilingualNeural")
 
 users.registra("fabio", "fabio@prova.it", "segreta123", confermata=True)
 c = TestClient(main.app)

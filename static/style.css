@@ -1323,6 +1323,10 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .assist-faq-elenco { padding: 0 0 6px 10px; }
 .assist-faq-elenco .imp-domanda summary { padding: 10px 16px; font-weight: 400; font-size: 0.93em; }
 .assist-faq-elenco .imp-domanda:not([open]) summary .icona { transform: none; }
+/* Invita un amico */
+.invito-riga { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.invito-link { flex: 1 1 220px; min-width: 0; font-size: 0.85em; color: var(--muto); }
+.invito-bottoni { display: flex; gap: 8px; }
 /* Gestione (solo chi gestisce Jack): numeri, utenti, segnalazioni, stato del server */
 .gest-numeri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 22px; }
 .gest-cifra { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--bordo); border-radius: 14px; }

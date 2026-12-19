@@ -2339,9 +2339,19 @@
     if (!momento) return;
     const chiave = `jack-prova-${momento}:${a.username}:${a.prova.fino}`;
     try { if (localStorage.getItem(chiave)) return; localStorage.setItem(chiave, "1"); } catch { return; }
-    setTimeout(() => avviso(momento === "ultimo"
-      ? "Ultimo giorno di Plus gratis: domani torni a Gratis. In Impostazioni › Piano vedi cosa cambia."
-      : "La prova di Plus è finita: ora sei su Gratis. Chat e progetti restano; Jack Code torna quando ti abboni.", 9000), 1200);
+    if (momento === "finita") {
+      setTimeout(() => avviso("La prova di Plus è finita: ora sei su Gratis. Chat e progetti restano; Jack Code torna quando ti abboni.", 9000), 1200);
+      return;
+    }
+    // Ultimo giorno: si sceglie, restare su Plus (abbonandosi) o tornare a Gratis.
+    setTimeout(() => {
+      const chiudi = foglio("Ultimo giorno di Plus gratis",
+        h("p", { class: "imp-nota" }, "Domani la prova finisce. Vuoi restare su Plus (20 € al mese, disdici quando vuoi) "
+          + "o tornare a Gratis? Chat, progetti e memoria restano in ogni caso."),
+        h("div", { class: "imp-azioni" },
+          ui.bottone("Torna a Gratis", () => { chiudi(); avviso("Va bene: da domani sei su Gratis. Puoi abbonarti quando vuoi da Impostazioni › Piano.", 6000); }, "testo"),
+          ui.bottone("Resta su Plus", () => { chiudi(); apri("abbonamento"); }, "primario")));
+    }, 1200);
   });
 
   async function iniziaProva() {
@@ -2351,6 +2361,32 @@
     window.dispatchEvent(new CustomEvent("jack-account", { detail: statoAccount }));
     avviso(`Prova attiva: hai Plus per ${statoAccount.giorni_prova || 7} giorni. Jack Code ora è nel menu.`, 7000);
     if (!radice.hidden) mostra("abbonamento", false, true);
+  }
+
+  // Invita un amico: il link personale. Quando l'amico si registra con quel link e paga, 7 giorni di Plus in piu'.
+  function invitaUnAmico(viva) {
+    const corpo = h("div", { class: "imp-riga imp-colonna" }, ui.caricamento());
+    chiama("/api/invito").then((r) => {
+      if (!viva()) return;
+      if (!r.ok) return corpo.replaceChildren(h("p", { class: "imp-nota" }, r.errore));
+      const d = r.dati;
+      const campo = h("input", { class: "imp-input invito-link", readonly: true, value: d.link, "aria-label": "Il tuo link per invitare" });
+      campo.addEventListener("focus", () => campo.select());
+      const condividi = navigator.share
+        ? ui.bottone("Condividi", async () => { try { await navigator.share({ title: "Jack", text: "Prova Jack, il mio assistente: ti regala Plus per 7 giorni.", url: d.link }); } catch {} }, "primario")
+        : null;
+      const copia = ui.bottone("Copia il link", async () => {
+        try { await navigator.clipboard.writeText(d.link); avviso("Link copiato."); } catch { campo.select(); avviso("Copialo dal campo: è già selezionato.", 5000); }
+      }, condividi ? "" : "primario");
+      const conti = d.invitati
+        ? `Si sono registrati col tuo link: ${d.invitati}. Regali ricevuti: ${d.premi}.` + (d.regalo_fino ? ` Hai Plus regalato fino al ${new Date(d.regalo_fino).toLocaleDateString("it-IT")}.` : "")
+        : "";
+      corpo.replaceChildren(
+        ui.testo("Il tuo link", `Quando un amico si registra con questo link e si abbona, ricevi ${d.giorni} giorni di Plus in più. Lui parte con la sua prova di Plus gratis.`),
+        h("div", { class: "invito-riga" }, campo, h("div", { class: "invito-bottoni" }, condividi, copia)),
+        conti && h("p", { class: "imp-nota" }, conti));
+    });
+    return ui.gruppo("Invita un amico", [corpo]);
   }
 
   function sezioneAbbonamento(el, viva) {
@@ -2471,9 +2507,10 @@
         h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, (pag.attivi ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
             : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
+        invitaUnAmico(viva),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
-          ["Cosa succede alla fine della prova?", "Scegli tu: ti abboni, oppure resti su Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
           ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando ragiona Claude Opus 5.5 (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
           ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: i crediti di queste ore tornano da soli in 6 ore, quelli della settimana lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],

@@ -14,17 +14,11 @@ import httpx
 
 from . import attachments, config
 
-# Voci tra cui scegliere, con nomi che dicono come suonano. Le gratuite di Microsoft in
-# italiano vero sono due (Elsa e Giuseppe ormai escono uguali a Isabella e Diego, Andrew
-# spesso non risponde): le altre sono "multilingue", con un leggero accento in italiano
-# ma brave nelle altre lingue.
+# Voci tra cui scegliere: solo le due in italiano vero (Lorenzo, 19/12: niente accento straniero).
+# Le multilingue (con accento in italiano) servono solo a leggere le risposte in altre lingue.
 VOCI = [
     {"id": "it-IT-IsabellaNeural", "nome": "Italiana femminile", "descr": "Calda e naturale. La più adatta all'italiano.", "genere": "f"},
     {"id": "it-IT-DiegoNeural", "nome": "Italiana maschile", "descr": "Chiara e cordiale.", "genere": "m"},
-    {"id": "en-US-AvaMultilingualNeural", "nome": "Internazionale femminile", "descr": "Espressiva, perfetta anche in inglese. In italiano ha un leggero accento.", "genere": "f"},
-    {"id": "en-US-EmmaMultilingualNeural", "nome": "Internazionale allegra", "descr": "Femminile e solare. In italiano ha un leggero accento.", "genere": "f"},
-    {"id": "en-US-BrianMultilingualNeural", "nome": "Internazionale maschile", "descr": "Rilassata e amichevole. In italiano ha un leggero accento.", "genere": "m"},
-    {"id": "en-AU-WilliamMultilingualNeural", "nome": "Internazionale profonda", "descr": "Maschile e calma. In italiano ha un leggero accento.", "genere": "m"},
 ]
 VOCI_VALIDE = {v["id"] for v in VOCI}
 VOCE_PREDEFINITA = "it-IT-IsabellaNeural"
@@ -32,8 +26,13 @@ VOCE_PREDEFINITA = "it-IT-IsabellaNeural"
 VOCI_SOSTITUITE = {
     "it-IT-ElsaNeural": "it-IT-IsabellaNeural",
     "it-IT-GiuseppeMultilingualNeural": "it-IT-DiegoNeural",
-    "en-US-AndrewMultilingualNeural": "en-US-BrianMultilingualNeural",
-    "pt-BR-ThalitaMultilingualNeural": "en-US-EmmaMultilingualNeural",
+    "en-US-AndrewMultilingualNeural": "it-IT-DiegoNeural",
+    "pt-BR-ThalitaMultilingualNeural": "it-IT-IsabellaNeural",
+    # Le voci con accento straniero non si scelgono piu' (19/12): restano solo per leggere le risposte in altre lingue.
+    "en-US-AvaMultilingualNeural": "it-IT-IsabellaNeural",
+    "en-US-EmmaMultilingualNeural": "it-IT-IsabellaNeural",
+    "en-US-BrianMultilingualNeural": "it-IT-DiegoNeural",
+    "en-AU-WilliamMultilingualNeural": "it-IT-DiegoNeural",
 }
 # Se la risposta non e' in italiano, una voce italiana la leggerebbe male: si passa a una
 # multilingue dello stesso genere.
