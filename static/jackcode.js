@@ -654,12 +654,6 @@
       return n;
     };
 
-    const sez = el("div", "sezione-lista code-sessioni");
-    sez.appendChild(el("div", "sezione-titolo", "<span>Nessuna cartella</span>"));
-    if (!libere.length) sez.appendChild(el("div", "lista-vuota", "Scrivi a Jack qui accanto: ogni sessione nuova finisce qui."));
-    for (const c of libere) sez.appendChild(conOra(c));
-    nav.appendChild(sez);
-
     const gruppo = (g, nome, sotto, icona, titolo, tipNuova) => {
       const { p, chat } = g;
       const attivo = chat.some((c) => c.id === conversazioneAttivaId);
@@ -684,34 +678,42 @@
       t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gira(); } });
       const corpo = el("div", "code-gruppo-sessioni");
       for (const c of chat) corpo.appendChild(conOra(c));
-      if (!chat.length) corpo.appendChild(el("div", "lista-vuota code-gruppo-vuoto", "Nessuna sessione: tocca + per iniziarne una."));
+      if (!chat.length) corpo.appendChild(el("div", "lista-vuota code-gruppo-vuoto", "Ancora nessuna sessione"));
       box.append(t, corpo);
       return box;
     };
 
+
+    // Come nella chat: in alto «Progetti», poi le cartelle, poi «Nessuna cartella»; i titoli
+    // si chiudono toccandoli (freccia) e il + accanto crea un progetto o una sessione nuova.
+    const nodiP = progettiG.map((g) => gruppo(g, g.p.name, g.p.luogo ? (g.p.luogo.pc_nome || "PC") : "Nel browser", IC.cartella, "", "Nuova sessione nel progetto"));
+    if (!progettiG.length) {
+      const nuovo = el("button", "voce-fondo-progetti", `${IC.piu}<span>Nuovo progetto</span>`);
+      nuovo.type = "button";
+      nuovo.addEventListener("click", nuovoProgettoCode);
+      nodiP.push(nuovo);
+    }
+    const sp = sezioneApribile("Progetti", "jack_code_sez_progetti", "Nuovo progetto", nuovoProgettoCode, nodiP);
+    sp.classList.add("code-sessioni");
+    nav.appendChild(sp);
+
     if (cartelleG.length) {
-      const s = el("div", "sezione-lista code-sessioni");
-      s.appendChild(el("div", "sezione-titolo", "<span>Cartelle</span>"));
-      for (const g of cartelleG) {
-        s.appendChild(gruppo(g, nomeCartella(g.p.luogo.cartella), g.p.luogo.pc_nome || "PC", IC.cartella, g.p.luogo.cartella, "Nuova sessione in questa cartella"));
-      }
+      const s = sezioneApribile("Cartelle", "jack_code_sez_cartelle", "Nuova sessione", () => nuovaConversazione(null),
+        cartelleG.map((g) => gruppo(g, nomeCartella(g.p.luogo.cartella), g.p.luogo.pc_nome || "PC", IC.cartella, g.p.luogo.cartella, "Nuova sessione in questa cartella")));
+      s.classList.add("code-sessioni");
       nav.appendChild(s);
     }
 
-    const sp = el("div", "sezione-lista code-sessioni");
-    const titoloP = el("div", "sezione-titolo code-titolo-azione", "<span>Progetti</span>");
-    const crea = el("button", "icona-azione", IC.piu);
-    crea.type = "button";
-    crea.dataset.tip = "Nuovo progetto";
-    crea.setAttribute("aria-label", "Nuovo progetto");
-    crea.addEventListener("click", nuovoProgettoCode);
-    titoloP.appendChild(crea);
-    sp.appendChild(titoloP);
-    if (!progettiG.length) sp.appendChild(el("div", "lista-vuota", "Un progetto tiene insieme più sessioni sugli stessi file."));
-    for (const g of progettiG) {
-      sp.appendChild(gruppo(g, g.p.name, g.p.luogo ? (g.p.luogo.pc_nome || "PC") : "Nel browser", IC.cartella, "", "Nuova sessione nel progetto"));
+    const nodiL = libere.map(conOra);
+    if (!libere.length) {
+      const nuova = el("button", "voce-fondo-progetti", `${IC.piu}<span>Nuova sessione</span>`);
+      nuova.type = "button";
+      nuova.addEventListener("click", () => nuovaConversazione(null));
+      nodiL.push(nuova);
     }
-    nav.appendChild(sp);
+    const sez = sezioneApribile("Nessuna cartella", "jack_code_sez_libere", "Nuova sessione", () => nuovaConversazione(null), nodiL);
+    sez.classList.add("code-sessioni");
+    nav.appendChild(sez);
     sessioneCambiata();
   };
 
