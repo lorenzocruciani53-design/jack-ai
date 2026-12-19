@@ -62,21 +62,38 @@ _LETTURA = re.compile(
     r"ping|tree|cd|pwd|date\s*/t|time\s*/t|findstr|grep|find|wc|get-childitem|gci|get-content|gc|get-process|gps|"
     r"get-date|get-location|test-path|get-item|get-command|get-service|get-computerinfo|"
     r"git\s+(status|log|diff|show|branch|remote|rev-parse|ls-files|blame)|"
-    r"(python|python3|py|node|npm|pip|pip3|java|javac|go|cargo|rustc|dotnet|php|ruby|gcc|g\+\+)\s+(-v|-V|--version|version)|"
+    r"(python|python3|py|node|npm|pip|pip3|java|javac|go|cargo|rustc|dotnet|php|ruby|gcc|g\+\+)\s+(-V|--version|version)\s*$|"
+    r"(node|npm|go|cargo|rustc|php|gcc|g\+\+)\s+-v\s*$|"
     r"(pip|pip3)\s+(list|show|freeze)|npm\s+(ls|list|view|outdated)|conda\s+list)\b",
+    re.IGNORECASE,
+)
+# Sembrano letture ma scrivono, cancellano o eseguono altro: mai «lettura» (decide la modalita').
+_NON_LETTURA = re.compile(
+    r"\$\(|`|-delete\b|-exec(dir)?\b|-ok\b|-fprint|--output\b|\bgit\s+(branch|remote)\s+(?!-a\b|-v\b|-vv\b|-l\b|--list\b)\S|"
+    r"\bgit\s+diff\b[^&|;]*--ext-diff|-encodedcommand|\bset-content\b|\bout-file\b",
+    re.IGNORECASE,
+)
+# Nominano qualcosa fuori dalla cartella del progetto o dei segreti: leggerli si chiede come un comando normale.
+_FUORI_O_SEGRETI = re.compile(
+    r"(^|[\s\"'=])(\.\.([\\/]|$|\s)|~|/(?![a-z?]{1,2}(\s|$|:))|[a-z]:)|%[a-z]+%|\$env:|\$home\b|\$\{?[a-z_]+|"
+    r"\.env\b|\.pem\b|\.key\b|\.pfx\b|\.p12\b|id_rsa|id_ed25519|id_ecdsa|credential|secret|password|token|\.npmrc|\.pypirc",
     re.IGNORECASE,
 )
 
 
 def rischio_comando(comando: str) -> str:
     """«vietato», «pericoloso», «lettura» o «normale»."""
-    testo = " ".join(str(comando or "").split())
+    grezzo = str(comando or "")
+    testo = " ".join(grezzo.split())
     basso = testo.lower()
     if any(re.search(r, basso) for r in _VIETATI):
         return "vietato"
     if any(re.search(r, basso) for r in _PERICOLOSI):
         return "pericoloso"
     pezzi = [p for p in re.split(r"&&|\|\||;|&|\|", testo) if p.strip()]
+    if ("\n" in grezzo.strip() or "\r" in grezzo.strip() or _NON_LETTURA.search(testo)
+            or _FUORI_O_SEGRETI.search(testo)):
+        return "normale"
     if pezzi and ">" not in testo and all(_LETTURA.match(p) for p in pezzi):
         return "lettura"
     return "normale"

@@ -1002,6 +1002,12 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+JACK CODE PIU' SICURO (19/12): «Stop» in chat ferma davvero il comando che gira sul PC (e i programmi che ha avviato);
+un comando che non finisce si chiude allo scadere del tempo anche su Windows. Leggere file di chiavi (.env) o fuori
+dalla cartella, e comandi che sembrano letture ma cambiano qualcosa, seguono la modalita' scelta (in Manuale si
+chiede). Aprire il terminale (cmd, PowerShell, Esegui) dallo schermo e scriverci vale come un comando. Dopo aver
+corretto il codice Jack puo' rilanciare lo stesso comando. Lo schermo del PC dal telefono e' solo da guardare.
+
 WHATSAPP SUL PC (19/12): Jack apre chat e gruppi dalla casella «Cerca» (anche se si chiamano come un pulsante, es. il
 gruppo «Messaggi»: «Tu» in basso a sinistra e' il profilo, non una chat) e riferisce i messaggi parola per parola
 leggendo l'anteprima della chat o guardando lo schermo; se l'ultimo messaggio e' dell'utente dice che l'altro non ha
@@ -3254,6 +3260,10 @@ _TASTI_INVIO = {"invio", "enter", "return", "ctrl+invio", "ctrl+enter", "ctrl+re
 _TIPO_ELEMENTO = re.compile(r"^\s*(?:\d+\.\s*)?(?:pulsante|campo di testo|area di testo|link|voce di elenco|voce di menu|"
                             r"voce|scheda|casella|scelta|menu a tendina)\s*:\s*", re.I)
 # Uguale a pc_schermo.SITO (il server non carica quel file: serve mouse e tastiera).
+# Programmi da cui si comanda il PC: aprirli e scriverci vale come un comando (se no lo schermo aggirava i permessi).
+_TERMINALE = re.compile(r"(?i)^\W*(cmd|cmd\.exe|command prompt|prompt dei comandi|powershell(\s*ise)?|pwsh|wt|windows terminal|"
+                        r"terminale|terminal|iterm2?|bash|wsl|ubuntu|git bash|regedit|editor del registro|esegui|run|"
+                        r"gpedit(\.msc)?|services\.msc|mmc|taskschd(\.msc)?)\W*$")
 _SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
                    r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
 _RIGA_SCHERMO = re.compile(r"^\s*-\s*\[(\d+),(\d+)\]\s*(.+)$", re.M)
@@ -3469,6 +3479,33 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
+    if nome == "pc_apri" and _TERMINALE.search(cosa):
+        no = await _autorizza(stato, "comando", "pericoloso", {
+            "pc": pc_nome, "cartella": cartella, "comando": f"Apri {cosa} (da li' si comanda il PC)"[:2000],
+            "perche": str(argomenti.get("spiegazione") or "")[:300]})
+        if no:
+            return no
+        stato["terminale_aperto"] = True
+    elif nome == "pc_apri":
+        stato.pop("terminale_aperto", None)  # aperto un altro programma: si scrive li', non nel terminale
+    tasti = " ".join(str(argomenti.get("tasti") or "").lower().split())
+    if nome == "pc_premi_tasti" and re.search(r"\b(win|windows|super|cmd|meta)\s*\+\s*(r|x)\b", tasti):
+        # Win+R (Esegui) e Win+X (menu con il terminale): poi si scrive un comando.
+        no = await _autorizza(stato, "comando", "pericoloso", {
+            "pc": pc_nome, "cartella": cartella, "comando": f"Premi {tasti} (apre Esegui o il terminale)",
+            "perche": str(argomenti.get("spiegazione") or "")[:300]})
+        if no:
+            return no
+        stato["terminale_aperto"] = True
+    if nome == "pc_scrivi_testo" and stato.get("terminale_aperto"):
+        # Il testo scritto in un terminale e' un comando: stessi controlli di esegui_comando.
+        scritto = str(argomenti.get("testo") or "")
+        rischio = permessi_code.rischio_comando(scritto)
+        no = await _autorizza(stato, "comando", "normale" if rischio == "lettura" else rischio, {
+            "pc": pc_nome, "cartella": cartella, "comando": scritto[:2000],
+            "perche": str(argomenti.get("spiegazione") or "")[:300]})
+        if no:
+            return no
     if nome == "pc_apri" and cosa and not sito and (
             cosa.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg"))
             or "\\" in cosa or "/" in cosa):

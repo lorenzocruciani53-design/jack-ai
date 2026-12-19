@@ -272,6 +272,14 @@ class Quaderno:
     def gia_fallito(self, nome: str, argomenti: dict) -> bool:
         return _firma(nome, argomenti) in self.falliti
 
+    # Dopo una modifica riuscita ai file lo stesso comando puo' dare un esito diverso (si corregge e si riprova):
+    # i fallimenti ricordati non valgono piu'.
+    _CAMBIANO = {"scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "scrivi_file_progetto",
+                 "modifica_file_progetto", "elimina_file_progetto", "crea_file"}
+    # I comandi: un codice di uscita diverso da 0, un tempo scaduto o il PC che non risponde sono un risultato
+    # (o un intoppo di rete), non un tentativo sbagliato da non rifare.
+    _COMANDI = {"esegui_comando", "pc_comando"}
+
     def registra(self, nome: str, argomenti: dict, risultato: str, errore_extra: str = "") -> str:
         """Ritorna il motivo del fallimento ('' se il passo e' andato bene)."""
         if nome == "piano":
@@ -279,8 +287,11 @@ class Quaderno:
         motivo = errore_extra or fallito(nome, risultato)
         dettaglio = ", ".join(f"{k}={_breve(v, 40)}" for k, v in list(argomenti.items())[:2]) if argomenti else ""
         descr = f"{nome}({dettaglio})"
-        if motivo:
+        if motivo and nome not in self._COMANDI:
             self.falliti.add(_firma(nome, argomenti))
+        elif not motivo and nome in self._CAMBIANO:
+            self.falliti.clear()
+        if motivo:
             self.errori_di_fila += 1
             self.passi.append((descr, False, motivo))
         else:

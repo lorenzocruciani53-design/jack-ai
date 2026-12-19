@@ -3431,19 +3431,8 @@ async def api_code_schermo(request: Request):
     return _esito_pc(esito, _VECCHIO)
 
 
-@app.post("/api/code/schermo/comando")
-async def api_code_schermo_comando(request: Request):
-    """Mouse e tastiera di un PC collegato, dal telefono o da un altro computer."""
-    user, errore = _utente_code(request)
-    if errore:
-        return errore
-    body = await _corpo_json(request)
-    pc = str(body.get("pc") or "")
-    if not _pc_dell_utente(user, pc):
-        return JSONResponse({"error": "Computer non trovato."}, status_code=404)
-    a = {k: body.get(k) for k in ("tipo", "x", "y", "quanto", "testo", "tasto") if body.get(k) is not None}
-    esito = await collegamento_pc.chiedi(user, pc, "schermo_remoto", a, attesa=15)
-    return _esito_pc(esito, _VECCHIO)
+# Niente mouse e tastiera del PC da qui: lo schermo dal telefono o da un altro computer e' solo da guardare
+# (li usa Jack, con i permessi della modalita' scelta). L'indirizzo che li muoveva non lo usava nessuna pagina.
 
 
 @app.post("/api/code/editor")

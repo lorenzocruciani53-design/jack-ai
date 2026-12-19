@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import base64
 import hashlib
 import hmac
@@ -423,13 +424,21 @@ def in_pausa(nome: str) -> str:
     return f"{nome} e' scollegato per ora: ricollegalo con un tocco da Jack Code, in «I tuoi PC»."
 
 
+_COMANDI = {"comando", "comando_pc"}
+
+
 async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = None, attesa: float = ATTESA) -> dict:
     """Fa fare qualcosa a un PC dell'utente e ne ritorna l'esito ({"ok": ..., ...})."""
     argomenti = argomenti or {}
     if pc_id == QUESTO_PC or e_questo(pc_id):
         if not locale():
             return {"ok": False, "errore": "«Questo PC» esiste solo nell'app di Jack sul computer."}
-        return await asyncio.to_thread(pc_strumenti.esegui, azione, argomenti)
+        try:
+            return await asyncio.to_thread(pc_strumenti.esegui, azione, argomenti)
+        except asyncio.CancelledError:
+            if azione in _COMANDI:  # «Stop» in chat: il comando sul PC si ferma davvero
+                pc_strumenti.ferma_comandi()
+            raise
     agente = _AGENTI.get(utente, {}).get(pc_id)
     if agente.pausa if agente else (_conosciuti(utente).get(pc_id) or {}).get("pausa"):
         return {"ok": False, "pausa": True, "errore": in_pausa(nome_di(utente, pc_id))}
@@ -443,6 +452,13 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
         return await asyncio.wait_for(futuro, attesa)
     except asyncio.TimeoutError:
         return {"ok": False, "errore": f"{agente.nome} non ha risposto in tempo."}
+    except asyncio.CancelledError:
+        if azione in _COMANDI:
+            # «Stop» in chat: prima si smetteva solo di aspettare e il comando continuava sul PC.
+            with contextlib.suppress(Exception):
+                await asyncio.shield(agente.manda({"tipo": "richiesta", "id": f"{rid}-ferma", "azione": "ferma_comandi",
+                                                   "argomenti": {}}))
+        raise
     except ErroreCollegamento as exc:
         return {"ok": False, "errore": str(exc)}
     except Exception:

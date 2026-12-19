@@ -80,11 +80,8 @@ try:
 
         # ------------------------------------------------------------ schermo dal telefono
         chk("schermo: PC sconosciuto rifiutato", c.post("/api/code/schermo", json={"pc": "nessuno"}).status_code == 404)
-        chk("comandi: PC sconosciuto rifiutato", c.post("/api/code/schermo/comando", json={"pc": "nessuno", "tipo": "clic"}).status_code == 404)
-        r = c.post("/api/code/schermo/comando", json={"pc": "questo-pc", "tipo": "tasto", "tasto": "rm -rf"})
-        chk("comandi: tasto fuori elenco rifiutato", r.status_code == 400 and "previsto" in r.json()["error"], r.text)
-        r = c.post("/api/code/schermo/comando", json={"pc": "questo-pc", "tipo": "formatta"})
-        chk("comandi: comando sconosciuto rifiutato", r.status_code == 400, r.text)
+        r = c.post("/api/code/schermo/comando", json={"pc": "questo-pc", "tipo": "clic", "x": 0.5, "y": 0.5})
+        chk("lo schermo dal telefono e' solo da guardare: niente clic da fuori", r.status_code in (404, 405), r.status_code)
         if pc_schermo.disponibile():
             f = c.post("/api/code/schermo", json={"pc": "questo-pc", "largo": 320}).json()
             chk("schermo: un fotogramma", f.get("img") and f.get("h") and f.get("larghezza", 0) > 0, {k: str(v)[:40] for k, v in f.items()})
@@ -97,8 +94,6 @@ try:
         cornice.ferma()
         r = c.post("/api/code/schermo", json={"pc": "questo-pc", "largo": 320})
         chk("dopo «Ferma» lo schermo si guarda lo stesso", r.status_code == 200 or "schermo" in r.text.lower(), r.status_code)
-        r = c.post("/api/code/schermo/comando", json={"pc": "questo-pc", "tipo": "clic", "x": 0.5, "y": 0.5})
-        chk("fermato dal PC: niente clic", r.status_code == 409, r.text)
         cornice.nuova_richiesta()
         chk("dopo una richiesta nuova si riparte", not cornice.fermato())
 

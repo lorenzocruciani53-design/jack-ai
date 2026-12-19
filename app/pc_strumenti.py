@@ -18,6 +18,7 @@ tastiera (azioni «schermo_*») stanno in app/pc_schermo.py, che usa mss, Pillow
 from __future__ import annotations
 
 import base64
+import contextlib
 import difflib
 import fnmatch
 import hashlib
@@ -647,21 +648,63 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> 
     inizio = time.time()
     try:
         # «ingresso»: le risposte che l'utente scriverebbe (per provare davvero un programma che chiede input).
-        if ingresso:
-            opzioni["input"] = (ingresso if ingresso.endswith("\n") else ingresso + "\n").encode("utf-8")
+        dati = (ingresso if ingresso.endswith("\n") else ingresso + "\n").encode("utf-8") if ingresso else None
+        if os.name == "nt":
+            opzioni["creationflags"] |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
         else:
-            opzioni["stdin"] = subprocess.DEVNULL
-        r = subprocess.run(testo, shell=True, cwd=str(radice), capture_output=True, timeout=secondi,
-                           env=ambiente, **opzioni)
-    except subprocess.TimeoutExpired as exc:
-        uscita = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf-8", "replace")
-        return f"Fermato dopo {secondi} secondi (non finiva). Ultima uscita:\n{uscita[-MAX_USCITA:]}"
+            opzioni["start_new_session"] = True
+        p = subprocess.Popen(testo, shell=True, cwd=str(radice), env=ambiente, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, stdin=subprocess.PIPE if dati else subprocess.DEVNULL, **opzioni)
+        _PROCESSI.add(p)
+        try:
+            out, err = p.communicate(dati, timeout=secondi)
+        except subprocess.TimeoutExpired:
+            # subprocess.run qui uccideva solo la shell e poi aspettava senza limite i figli (un server, un
+            # programma che resta aperto): Jack restava fermo. Si chiude tutto l'albero dei processi.
+            _uccidi_albero(p)
+            try:
+                out, err = p.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                out, err = b"", b""
+            uscita = ((out or b"") + (err or b"")).decode("utf-8", "replace")
+            return f"Fermato dopo {secondi} secondi (non finiva). Ultima uscita:\n{uscita[-MAX_USCITA:]}"
+        finally:
+            _PROCESSI.discard(p)
+    except OSError as exc:
+        raise ErrorePC(f"Il comando non parte: {exc}") from None
+    r = subprocess.CompletedProcess(testo, p.returncode, out, err)
     uscita = r.stdout.decode("utf-8", "replace")
     errori = r.stderr.decode("utf-8", "replace")
     tutto = uscita + (("\n[errori]\n" + errori) if errori.strip() else "")
     if len(tutto) > MAX_USCITA:
         tutto = "… (inizio tagliato)\n" + tutto[-MAX_USCITA:]
     return f"Codice di uscita {r.returncode} ({time.time() - inizio:.1f} s).\n{tutto.strip() or '(nessuna uscita)'}"
+
+
+_PROCESSI: set = set()  # i comandi in corso: «Stop» in chat li chiude (azione «ferma_comandi»)
+
+
+def ferma_comandi() -> int:
+    """Chiude tutti i comandi in corso (e i programmi che hanno avviato). Ritorna quanti."""
+    in_corso = list(_PROCESSI)
+    for p in in_corso:
+        _uccidi_albero(p)
+    return len(in_corso)
+
+
+def _uccidi_albero(p: subprocess.Popen) -> None:
+    """Chiude il processo e tutti quelli che ha avviato."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=10,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            import signal
+            os.killpg(p.pid, signal.SIGKILL)
+    except Exception:  # noqa: BLE001 - gia' finito o non si puo': si prova almeno col processo principale
+        pass
+    with contextlib.suppress(Exception):
+        p.kill()
 
 
 def avvia(radice: Path, testo: str) -> str:
@@ -859,6 +902,8 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **spazio(str(a.get("nome") or ""))}
         if azione == "sistema":
             return {"ok": True, **sistema(str(a.get("cosa") or ""), a.get("valore"))}
+        if azione == "ferma_comandi":
+            return {"ok": True, "fermati": ferma_comandi()}
         if azione == "comando_pc":
             # Un comando sul PC fuori da una cartella di progetto: parte dalla cartella dell'utente.
             return {"ok": True, "testo": comando(_casa(), str(a.get("comando") or ""), int(a.get("secondi") or 60))}
@@ -909,6 +954,8 @@ def esegui(azione: str, a: dict) -> dict:
         return {"ok": False, "errore": "Windows non mi da' il permesso su questo file (forse e' aperto in un altro programma)."}
     except OSError as exc:
         return {"ok": False, "errore": f"Problema con il file: {exc.strerror or exc}"}
+    except (ValueError, TypeError):  # un numero scritto male dall'AI («dieci», «5s»): si dice, non si cade
+        return {"ok": False, "errore": "Un valore non e' valido: usa numeri semplici (per esempio secondi: 30)."}
 
 
 if __name__ == "__main__":  # prova a mano: python -m app.pc_strumenti info
