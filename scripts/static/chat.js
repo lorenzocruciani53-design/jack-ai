@@ -524,6 +524,39 @@ function intestazione(nome, titoloPiu, alClic) {
   return h;
 }
 
+// Sezione dell'elenco che si chiude toccando il titolo (la freccia gira); resta come la lasci.
+function sezioneApribile(nome, chiave, titoloPiu, alClic, nodi, vuoto) {
+  const testa = intestazione(nome, titoloPiu, alClic);
+  testa.classList.add("sezione-apribile");
+  const titolo = testa.firstChild;
+  titolo.setAttribute("role", "button");
+  titolo.tabIndex = 0;
+  const dentro = document.createElement("div");
+  dentro.className = "sezione-dentro";
+  const sez = sezioneLista(testa, [dentro]);
+  nodi.forEach((n) => dentro.appendChild(n));
+  if (!nodi.length && vuoto) {
+    const v = document.createElement("div");
+    v.className = "lista-vuota";
+    v.textContent = vuoto;
+    dentro.appendChild(v);
+  }
+  const applica = (aperta) => {
+    dentro.hidden = !aperta;
+    testa.classList.toggle("chiusa", !aperta);
+    titolo.setAttribute("aria-expanded", String(aperta));
+  };
+  applica(localStorage.getItem(chiave) !== "0");
+  const gira = () => {
+    const aperta = dentro.hidden;
+    localStorage.setItem(chiave, aperta ? "1" : "0");
+    applica(aperta);
+  };
+  titolo.addEventListener("click", gira);
+  titolo.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gira(); } });
+  return sez;
+}
+
 function sezioneLista(testa, nodi, vuoto) {
   const s = document.createElement("div");
   s.className = "sezione-lista";
@@ -579,8 +612,6 @@ function renderizzaConversazioni(forza = false) {
     if (c.project_id && idProgetti.has(c.project_id)) {
       if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
       perProgetto.get(c.project_id).push(c);
-      // Come le chat normali stanno anche in «Chat» (tranne quelle dei progetti bloccati).
-      if (!c.protetta && !progetti.find((p) => p.id === c.project_id)?.locked) libere.push(c);
     } else if (c.protetta) {
       // Le chat bloccate col PIN (senza progetto) stanno solo nella sezione dedicata.
       chatBloccateSciolte.push(c);
@@ -614,15 +645,21 @@ function renderizzaConversazioni(forza = false) {
     el.appendChild(s);
   }
 
+  // Progetti: una sezione piccola che si apre e si chiude con la freccia; ogni progetto
+  // si apre li' sotto con le sue chat. La pagina completa sta su «Progetti» in alto.
+  const nonFissati = progettiVisibili.filter((p) => !p.pinned);
+  el.appendChild(sezioneApribile("Progetti", "jack_gruppo_progetti", "Nuovo progetto", creaProgetto,
+    nonFissati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])), "Nessun progetto: premi + per crearne uno."));
+
   const fissati = [
-    ...progettiVisibili.filter((p) => p.pinned).map((p) => rigaProgettoFissato(p)),
+    ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati);
 
   // Chat: divise per giorno (Oggi, Ieri, Ultimi 7 giorni, ...).
   const daMostrare = libere.filter((c) => !c.pinned);
-  const testaChat = intestazione("Chat", "Nuova chat", () => nuovaConversazione(null));
+  const testaChat = "Chat";
   const nodiChat = [];
   let gruppoAttuale = "";
   for (const c of daMostrare) {
@@ -636,7 +673,7 @@ function renderizzaConversazioni(forza = false) {
     }
     nodiChat.push(nodoConv(c));
   }
-  el.appendChild(sezioneLista(testaChat, nodiChat, "Nessuna chat per ora."));
+  el.appendChild(sezioneApribile(testaChat, "jack_gruppo_chat", "Nuova chat", () => nuovaConversazione(null), nodiChat, "Nessuna chat per ora."));
 
   if (modoProtetto) renderizzaProtetta();
   rimettiRinomina();
@@ -768,8 +805,10 @@ pillProtetta.addEventListener("click", () => mostraAreaProtetta(true));
 for (const b of document.querySelectorAll(".btn-esci-protetta")) b.addEventListener("click", () => esciAreaProtetta());
 for (const b of document.querySelectorAll(".btn-nuova-protetta")) b.addEventListener("click", () => nuovaConversazione());
 
-// I progetti non sono piu' una sezione dell'elenco (stanno nella loro pagina): niente da aprire.
-function impostaGruppoProgetti() {}
+// Una chat nuova (o aperta) in un progetto: la sezione Progetti si riapre per mostrarla.
+function impostaGruppoProgetti(aperto) {
+  if (aperto) localStorage.setItem("jack_gruppo_progetti", "1");
+}
 
 // --- Pagina dei progetti ---
 // «Progetti» nel menu apre una pagina al posto della chat: tutti i progetti come schede,
@@ -939,27 +978,6 @@ function vistaProgetto(p) {
   for (const c of chat) elenco.appendChild(nodoConv(c));
   f.appendChild(elenco);
   return f;
-}
-
-// I progetti fissati restano in «Fissati»: toccandoli si apre la loro pagina.
-function rigaProgettoFissato(p) {
-  const riga = elemento("div", "voce-progetto voce-progetto-fissato");
-  riga.dataset.id = p.id;
-  const cart = elemento("span", "icona-cartella");
-  cart.innerHTML = IC.progetto;
-  riga.append(cart, elemento("span", "titolo-conv", p.name));
-  const azioni = elemento("div", "azioni-conversazione");
-  azioni.appendChild(bottoneVoce(IC.altro, "Altro", (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    menuProgetto(progetti.find((x) => x.id === p.id) || p, r.left, r.bottom + 4);
-  }, "btn-altro"));
-  riga.appendChild(azioni);
-  riga.addEventListener("click", () => apriPaginaProgetti(p.id));
-  riga.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    menuProgetto(progetti.find((x) => x.id === p.id) || p, e.clientX, e.clientY);
-  });
-  return riga;
 }
 
 // In cima alla chat di un progetto: il nome del progetto, che riporta alla sua pagina.
