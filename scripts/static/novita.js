@@ -16,8 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "progetti-pagina-e-sezioni", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Progetti, nella loro pagina", testo: "In cima al menu ora trovi Nuova chat, Cerca e Progetti. Tocca «Progetti»: vedi tutti i progetti come schede, e dentro ognuno le sue istruzioni e le sue chat. Nel menu, «Progetti» e «Chat» si chiudono e si riaprono toccando il titolo con la freccia; ogni progetto si apre lì sotto con le sue chat." },
+    { id: "progetti-sezione-unica", dove: ".sezione-apribile", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Progetti e chat nel menu", testo: "Sotto Nuova chat e Cerca ci sono «Progetti» e «Chat»: toccando il titolo con la freccia si chiudono e si riaprono. In fondo ai progetti, «Tutti i progetti» li mostra come schede, con istruzioni e chat. Ogni progetto si apre lì sotto con le sue chat." },
     { id: "chat-piu-comoda-dicembre", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Una chat più comoda", testo: "Sul telefono il tasto Indietro chiude il menu o la finestra aperta, invece di uscire. Il nuovo nome di una chat resta anche se intanto Jack finisce di rispondere. Puoi incollare o trascinare una foto mentre Jack risponde: parte col prossimo messaggio. Il codice lungo scorre senza scatti, e «Cerca» mostra tutte le chat giuste, anche quando una chat ha tanti risultati." },
     { id: "voce-interrompi-e-ehi-jack", dove: "#btn-voce",

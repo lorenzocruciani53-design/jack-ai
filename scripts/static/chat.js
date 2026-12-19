@@ -30,7 +30,7 @@ const btnNuovaChat = document.getElementById("btn-nuova-chat");
 const btnNuovaChatHeader = document.getElementById("btn-nuova-chat-header");
 const btnBloccaOra = document.getElementById("btn-blocca-ora");
 const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
-const btnProgetti = document.getElementById("btn-progetti"); // apre la pagina dei progetti
+const btnProgetti = null; // i progetti stanno nella sezione «Progetti» dell'elenco
 const paginaProgettiEl = document.getElementById("pagina-progetti");
 const briciolaProgettoEl = document.getElementById("briciola-progetto");
 const btnBloccati = document.getElementById("btn-bloccati");
@@ -648,8 +648,18 @@ function renderizzaConversazioni(forza = false) {
   // Progetti: una sezione piccola che si apre e si chiude con la freccia; ogni progetto
   // si apre li' sotto con le sue chat. La pagina completa sta su «Progetti» in alto.
   const nonFissati = progettiVisibili.filter((p) => !p.pinned);
+  const nodiProgetti = nonFissati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || []));
+  if (progettiVisibili.length) {
+    // In fondo ai progetti: la pagina con tutti, come schede.
+    const tutti = document.createElement("button");
+    tutti.type = "button";
+    tutti.className = "voce-sidebar voce-piccola voce-tutti-progetti";
+    tutti.innerHTML = IC.progetto + "<span>Tutti i progetti</span>";
+    tutti.addEventListener("click", () => apriPaginaProgetti());
+    nodiProgetti.push(tutti);
+  }
   el.appendChild(sezioneApribile("Progetti", "jack_gruppo_progetti", "Nuovo progetto", creaProgetto,
-    nonFissati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])), "Nessun progetto: premi + per crearne uno."));
+    nodiProgetti, "Nessun progetto: premi + per crearne uno."));
 
   const fissati = [
     ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
@@ -832,7 +842,6 @@ function apriPaginaProgetti(id = null) {
   filtroProgetti = "";
   areaProtettaEl.hidden = true;
   paginaProgettiEl.hidden = false;
-  btnProgetti.classList.add("attiva");
   disegnaPaginaProgetti();
   paginaProgettiEl.scrollTop = 0;
   if (isMobile()) chiudiSidebar();
@@ -840,7 +849,6 @@ function apriPaginaProgetti(id = null) {
 
 function chiudiPaginaProgetti() {
   paginaProgettiEl.hidden = true;
-  btnProgetti.classList.remove("attiva");
   progettoInPagina = null;
 }
 
@@ -993,7 +1001,6 @@ function aggiornaBriciola() {
   briciolaProgettoEl.title = "Apri il progetto";
 }
 briciolaProgettoEl.addEventListener("click", () => apriPaginaProgetti(briciolaProgettoEl.dataset.id));
-btnProgetti.addEventListener("click", () => apriPaginaProgetti());
 window.chiudiPaginaProgetti = chiudiPaginaProgetti;
 
 // Nome del gruppo di giorni di una chat, in base all'ultima attivita'.
