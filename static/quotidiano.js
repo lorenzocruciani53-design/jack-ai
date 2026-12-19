@@ -67,13 +67,27 @@
       messaggio.textContent = testo;
       rispondi.parentElement.hidden = true;
       rifiuta.nextElementSibling.textContent = "Chiudi";
+      // Come una telefonata vera: Jack dice il messaggio, poi la linea resta aperta e gli parli tu
+      // (si apre la conversazione a voce; la chiamata si chiude da sola).
+      const parliamo = () => {
+        if (chiamata?.chiudi !== chiudi) return; // gia' chiusa a mano
+        chiudi();
+        if (window.JackVoce?.apri) window.JackVoce.apri();
+        else document.getElementById("btn-voce")?.click();
+      };
+      const saluto = `Ciao, sono Jack. ${testo} Se vuoi, parlami pure.`;
       try {
-        const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo: `Ciao, sono Jack. ${testo}` }) });
+        const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo: saluto }) });
         if (!r.ok) throw new Error();
         lettore.src = URL.createObjectURL(await r.blob());
+        lettore.onended = parliamo;
         await lettore.play();
       } catch {
-        if ("speechSynthesis" in window) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(testo), { lang: "it-IT" }));
+        if ("speechSynthesis" in window) {
+          const u = Object.assign(new SpeechSynthesisUtterance(saluto), { lang: "it-IT" });
+          u.onend = parliamo;
+          speechSynthesis.speak(u);
+        } else parliamo();
       }
     });
     setTimeout(() => { if (chiamata?.chiudi === chiudi && !el.classList.contains("in-linea")) chiudi(); }, 60000);
