@@ -2136,7 +2136,7 @@ function avviaModificaMessaggio(riga) {
 let prossimoVocale = false;
 window.apriConversazioneJack = (id) => apriConversazione(id); // «Jack guarda dal vivo» riapre la sua chat
 window.inviaMessaggioJack = (testo, opzioni = {}) => {
-  prossimoVocale = !!opzioni.vocale;
+  prossimoVocale = opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false;
   inputEl.value = testo;
   ridimensionaInputMessaggio();
   formEl.requestSubmit();
@@ -2709,7 +2709,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     const modoCode = window.JackCode?.modo?.();
     if (modoCode) corpo.append("modo", modoCode);
   }
-  if (prossimoVocale) corpo.append("vocale", "1");
+  if (prossimoVocale) corpo.append("vocale", prossimoVocale === "guida" ? "guida" : "1");
   prossimoVocale = false;
   if (riscrittura) {
     corpo.append("tronca_da", String(troncaDa));

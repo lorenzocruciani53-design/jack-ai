@@ -1323,6 +1323,71 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .assist-faq-elenco { padding: 0 0 6px 10px; }
 .assist-faq-elenco .imp-domanda summary { padding: 10px 16px; font-weight: 400; font-size: 0.93em; }
 .assist-faq-elenco .imp-domanda:not([open]) summary .icona { transform: none; }
+/* Modalita' guida (static/voce.js): scuro, grande, niente distrazioni */
+.voce-schermo.voce-guida { background: #0b0b0c; color: #f2f2f2; }
+.voce-guida .voce-pill { display: none; }
+.voce-guida .voce-sfera { width: min(86vw, 420px); height: 260px; }
+.voce-guida .voce-sfera i { width: 46px; height: 46px; background: #f2f2f2; }
+.voce-guida .voce-stato { font-size: 1.7em; }
+.voce-guida .voce-sottotitolo { font-size: 1.25em; color: #b8b8b8; }
+.voce-guida .voce-tasto { width: 84px; height: 84px; }
+
+/* Jack ti chiama (static/quotidiano.js) */
+.chiamata {
+  position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: calc(64px + env(safe-area-inset-top)) 24px calc(48px + env(safe-area-inset-bottom)); background: #101012; color: #fff; text-align: center;
+}
+.chi-alto { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.chi-alto strong { font-size: 1.9em; font-weight: 600; letter-spacing: -0.02em; margin-top: 14px; }
+.chi-sotto { color: #a5a5aa; }
+.chi-avatar {
+  display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%; background: #2563eb; font-size: 2.6em; font-weight: 700;
+  animation: chi-pulsa 1.6s ease-out infinite;
+}
+.chiamata.in-linea .chi-avatar { animation: none; }
+@keyframes chi-pulsa { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55); } 100% { box-shadow: 0 0 0 34px rgba(37, 99, 235, 0); } }
+.chi-testo { max-width: 520px; font-size: 1.35em; line-height: 1.45; }
+.chi-comandi { display: flex; gap: 72px; }
+.chi-comandi > div { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #d0d0d4; font-size: 0.9em; }
+.chi-comandi > div[hidden] { display: none; }
+.chi-btn { display: grid; place-items: center; width: 72px; height: 72px; border: none; border-radius: 50%; color: #fff; cursor: pointer; }
+.chi-btn .icona { width: 30px; height: 30px; }
+.chi-rispondi { background: #22a356; }
+.chi-rifiuta { background: #e0453a; }
+
+/* Registra una riunione (static/quotidiano.js) */
+.riunione {
+  position: fixed; inset: 0; z-index: 950; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px;
+  padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--testo); text-align: center;
+}
+.riu-centro { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.riu-punto { width: 16px; height: 16px; border-radius: 50%; background: #e0453a; animation: riu-batte 1.4s ease-in-out infinite; }
+.riunione.in-pausa .riu-punto { animation: none; background: var(--muto); }
+@keyframes riu-batte { 50% { opacity: 0.25; } }
+.riu-tempo { font-size: 3.4em; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.riu-stato { max-width: 340px; margin: 0; color: var(--muto); line-height: 1.45; }
+.riu-comandi { display: flex; gap: 12px; }
+.riu-btn { height: 44px; padding: 0 22px; border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card); color: var(--testo); font: inherit; font-weight: 600; cursor: pointer; }
+.riu-btn.primario { border-color: transparent; background: var(--accento); color: var(--accento-testo); }
+.riu-btn:disabled { opacity: 0.5; }
+.riu-annulla { border: none; background: none; color: var(--muto); font: inherit; cursor: pointer; text-decoration: underline; }
+.diario-invito {
+  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 800;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(92vw, 380px); padding: 20px;
+  border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); text-align: center;
+}
+.diario-invito strong { font-size: 1.1em; }
+.diario-invito p { margin: 0; color: var(--muto); line-height: 1.45; }
+
+/* Famiglia (Impostazioni) */
+.fam-voce { gap: 12px; cursor: pointer; }
+.fam-voce input { width: 18px; height: 18px; flex: none; accent-color: var(--accento); }
+.fam-testo { flex: 1; min-width: 0; }
+.fam-testo small, .fam-chi { color: var(--muto); font-size: 0.8em; }
+.fam-voce.fatta .fam-testo { color: var(--muto); text-decoration: line-through; }
+.fam-aggiungi { gap: 8px; }
+.fam-aggiungi .imp-input { flex: 1; min-width: 0; }
+
 /* La lavagna: documento o codice accanto alla chat (static/lavagna.js) */
 .lavagna {
   flex: none; width: clamp(360px, 44vw, 860px); min-width: 0; display: flex; flex-direction: column;

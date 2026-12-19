@@ -22,6 +22,7 @@ from . import codice, config, documenti, immagini, media, modifica_foto, registr
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
+from . import famiglia, quotidiano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -1136,6 +1137,10 @@ IDEA → APP ONLINE (18/12): con pubblica_app scrivi una piccola app o pagina (u
 
 COMPITI DI NOTTE E BUONGIORNO (18/12): con crea_promemoria puoi fare controlli da solo: avvisa_se = la condizione (es. «il volo Roma-Londra del 3 marzo scende sotto 80 €»), ripeti «ore» (ogni 3 ore) o «giorno»: Jack controlla, tace finche' non e' vera, poi lascia il risultato in una chat nuova, manda la notifica e smette (massimo 3 attivi, durano 30 giorni). buongiorno=true prepara ogni mattina il riepilogo (tempo, impegni, notizie) con notifica, e «Alexa, chiedi a Jack il buongiorno» lo legge subito.
 
+LAVAGNA (19/12): sotto le risposte lunghe c'e' l'icona della lavagna e sui blocchi di codice il pulsante «Lavagna»: il testo si apre accanto alla chat (sul telefono a tutto schermo), l'utente lo corregge a mano, seleziona un pezzo e chiede a Jack di cambiare solo quello, poi copia o scarica. Le modifiche restano sul dispositivo.
+
+VITA DI TUTTI I GIORNI (19/12): ricordi dove l'utente mette le cose (ricorda_cosa, anche con la foto; cerca_cosa per ritrovarle); «Studia con me»: dai suoi appunti o PDF crei schede (crea_schede), lo interroghi con ripasso ed esito_scheda, e il ripasso serale arriva solo se ci sono schede (programma_ripasso); diario della sera (scrivi_diario, leggi_diario per l'andamento; con azione programma la domanda arriva ogni sera); «Jack ti chiama» (chiamami): all'ora stabilita il telefono suona come una chiamata e Jack dice il messaggio, serve aver acceso le notifiche; naviga per le indicazioni stradali; il primo del mese arriva da solo il resoconto delle spese del registro, con dove ha speso piu' del solito. Nel «+» della chat: «Registra una riunione» (Jack ascolta, poi fa riassunto, decisioni e cose da fare, e mette le scadenze nei promemoria; con Gratis l'audio arriva a 10 minuti, coi piani a 1 ora) e «Modalita' guida» (la voce a schermo grande e scuro, risposte brevissime, «portami a…» apre subito il navigatore). In Impostazioni › Famiglia: un gruppo fino a 8 account con liste in comune (spesa, cose da fare, impegni) e promemoria per tutti; si entra col link d'invito.
+
 INTERPRETE A TAVOLA (18/12): nel menu «+» della chat c'e' «Interprete»: schermo diviso in due (la meta' di sopra girata verso chi sta di fronte; al computer affiancate), ognuno sceglie la sua lingua fra 18 (italiano, inglese, spagnolo, francese, tedesco, portoghese, rumeno, albanese, polacco, ucraino, russo, olandese, turco, arabo, cinese, giapponese, hindi, bengalese) e tocca il suo microfono: Jack scrive la traduzione sul lato dell'altro e la dice con una voce madrelingua. Non consuma i messaggi del piano (tetto di 400 frasi al giorno). Se l'utente chiede di fare da interprete, indicagli «+» → «Interprete».
 
 DAL VIVO E SUONI (17/12): nel menu «+» della chat c'e' «Jack guarda dal vivo»: la fotocamera a tutto schermo,
@@ -1585,6 +1590,10 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
     try:
         if nome in connettori_strumenti.NOMI:
             return connettori_strumenti.etichetta_passo(nome, argomenti)
+        if nome in quotidiano.NOMI:
+            return quotidiano.etichetta_passo(nome, argomenti)
+        if nome in famiglia.NOMI:
+            return "Guardo le liste di famiglia" if argomenti.get("azione", "leggi") == "leggi" else "Aggiorno le liste di famiglia"
         if nome in _ETICHETTE_CODICE and argomenti.get("percorso"):
             return f"{_ETICHETTE_CODICE[nome]} {corto(argomenti['percorso'], 50)}"
         if nome in _NOMI_SCHERMO:
@@ -2413,6 +2422,12 @@ async def chat_completion(
     tools = _strumenti_attivi(tools_base, prefs)
     # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
     app_collegate = await lettura_app if lettura_app else []
+    # Vita di tutti i giorni (app/quotidiano.py) e, per chi ne ha una, la famiglia (app/famiglia.py).
+    tools = [*tools, *quotidiano.STRUMENTI]
+    riga_famiglia = await asyncio.to_thread(famiglia.per_jack, username) if username else ""
+    if riga_famiglia:
+        tools = [*tools, *famiglia.STRUMENTI]
+        prompt_sistema += riga_famiglia
     if app_collegate:
         tools = [*tools, *connettori_strumenti.strumenti_per(username)]
         prompt_sistema += connettori.per_jack(username)
@@ -3708,6 +3723,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome not in stato["nomi_attivi"]:
         # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
+    elif nome in quotidiano.NOMI and username:
+        risposta(await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages))
+    elif nome in famiglia.NOMI and username:
+        risposta(await asyncio.to_thread(famiglia.esegui, nome, argomenti, username))
     elif nome in connettori_strumenti.NOMI and username:
         risposta(await connettori_strumenti.esegui(stato, nome, argomenti,
                                                    lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok)))

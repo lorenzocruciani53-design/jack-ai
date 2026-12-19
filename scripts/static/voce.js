@@ -28,6 +28,9 @@
   })();
 
   let stato = "spento"; // spento | ascolto | pensa | parla | pausa
+  // Modalita' guida: schermo grande e scuro, risposte di una frase, «portami a…» apre subito il navigatore.
+  let guida = false;
+  const RE_NAVIGA = /^(?:jack[, ]+)?(?:portami|accompagnami|naviga|andiamo|voglio andare|come arrivo)\s+(?:verso\s+|fino\s+)?(?:(?:a|al|allo|alla|ai|agli|alle|in|nel|nella|da|dal|dalla|verso)\s+|all')(.{2,60}?)[.!?]*$/i;
   let turno = 0; // ogni domanda ha il suo numero: l'audio di un turno vecchio non parla piu'
   let lettore = null;
   let ascolto = null;
@@ -302,6 +305,7 @@
     window.dispatchEvent(new CustomEvent("jack-richiamo", { detail: s }));
   }
   window.JackVoce = {
+    apri: (opzioni) => apri(opzioni),
     statoRichiamo: () => (SU_TELEFONO ? "telefono" : statoRichiamo),
     // Dalle Impostazioni, dentro un tocco: chiede il permesso del microfono subito.
     async permessoMicrofono() {
@@ -585,15 +589,33 @@
   function invia(testo) {
     smettiDiAscoltare();
     sottotitola(testo, "tu");
+    const meta = guida && testo.trim().match(RE_NAVIGA);
+    if (meta) return naviga(meta[1]);
     turno += 1;
     nuovaRisposta();
     imposta("pensa");
     avvisaSeTarda(risposta);
-    window.inviaMessaggioJack(testo, { vocale: true });
+    window.inviaMessaggioJack(testo, { vocale: true, guida });
+  }
+
+  // In guida «portami a…» non passa dall'AI: si apre subito il navigatore (sul telefono, l'app delle mappe).
+  async function naviga(dove) {
+    turno += 1;
+    const mio = turno;
+    const link = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(dove);
+    imposta("parla");
+    sottotitola(`Apro il navigatore per ${dove}`, "jack");
+    try { const audio = await mp3(`Ti porto a ${dove}.`); if (mio === turno) await suona(audio); } catch { /* il navigatore si apre lo stesso */ }
+    if (mio !== turno) return;
+    window.open(link, "_blank", "noopener");
+    imposta("pausa", "Navigatore aperto. Tocca per parlare.");
   }
 
   // --- Apri / chiudi -----------------------------------------------------------------------
-  function apri() {
+  function apri(opzioni = {}) {
+    guida = !!opzioni.guida;
+    el.classList.toggle("voce-guida", guida);
+    $(".voce-titolo").textContent = guida ? "Modalità guida" : "Parla con Jack";
     el.hidden = false;
     elenco.hidden = true;
     document.body.classList.add("voce-attiva");
@@ -613,6 +635,8 @@
     el.hidden = true;
     document.body.classList.remove("voce-attiva");
     window.JACK_VOCE_ATTIVA = false;
+    guida = false;
+    el.classList.remove("voce-guida");
   }
 
   el.addEventListener("click", (e) => {
@@ -634,7 +658,7 @@
     }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) chiudi(); });
-  btn.addEventListener("click", apri);
+  btn.addEventListener("click", () => apri());
   window.addEventListener("jack-microfono", (e) => { microfonoOccupato = !!e.detail; aggiornaRichiamo(); });
   window.addEventListener("jack-voce-opzioni", aggiornaRichiamo);
   document.addEventListener("visibilitychange", aggiornaRichiamo);

@@ -16,6 +16,12 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "jack-nella-vita-di-tutti-i-giorni", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack per tutti i giorni", testo: "Prova a dire: «il passaporto è nel secondo cassetto» (anche con la foto) e mesi dopo «dov'è il passaporto?». «Fammi le schede di questi appunti» e poi «interrogami». «Chiamami alle 7»: il telefono suona come una chiamata. E ogni primo del mese ti arriva il resoconto delle spese." },
+    { id: "riunione-e-modalita-guida", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Riunioni e guida", testo: "Nel «+» ci sono «Registra una riunione» (Jack ascolta, poi ti dà riassunto, decisioni e cose da fare) e «Modalità guida»: in auto, solo voce, e «portami a…» apre il navigatore." },
+    { id: "famiglia-liste-in-comune", dove: '[data-sezione="famiglia"]', apri: apriSezione("famiglia"), chiudi: chiudiImpostazioni,
+      titolo: "Jack per la famiglia", testo: "In Impostazioni › Famiglia crei il gruppo e inviti gli altri con un link: spesa, cose da fare e impegni in comune. Basta dire a Jack «aggiungi il latte alla spesa»." },
     { id: "lavagna-accanto-alla-chat", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "La lavagna", testo: "Quando Jack ti scrive una lettera, un testo lungo o un codice, sotto la risposta c'è l'icona della lavagna: si apre accanto alla chat. Lo correggi a mano, selezioni un pezzo e chiedi «più formale» o «più corto», e Jack cambia solo quello. Poi copi o scarichi." },
     { id: "invita-un-amico", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,

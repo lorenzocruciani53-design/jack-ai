@@ -36,6 +36,7 @@
     privacy: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
     abbonamento: svg('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>'),
     connettori: svg('<path d="M9 3v4M15 3v4"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v5"/>'),
+    famiglia: svg('<circle cx="9" cy="7" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15 20c0-2.2 1-3.8 2-4.4 2.2.3 4 2 4 4.4"/>'),
     gestione: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     assistenza: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/>'),
     freccia: svg('<path d="M9 6l6 6-6 6"/>'),
@@ -2966,6 +2967,92 @@
 
   // ================================================================ Gestione (solo chi gestisce Jack)
   // Numeri, utenti (cerca, scheda, azioni d'aiuto con conferma e registro), segnalazioni e stato del server.
+  // Famiglia (app/famiglia.py): liste in comune con chi vuoi, invito con un link.
+  function sezioneFamiglia(el, viva) {
+    const disegna = (r) => {
+      if (!viva()) return;
+      if (!r.ok) return el.replaceChildren(h("p", { class: "imp-errore" }, r.errore));
+      const fam = r.dati.famiglia;
+      if (!fam) {
+        el.replaceChildren(ui.gruppo("", [ui.colonna("Jack per la famiglia",
+          "Liste in comune (spesa, cose da fare, impegni) e promemoria per tutti. Gianluca aggiunge il latte e lo vedi anche tu; a Jack basta dire «aggiungi il latte alla spesa». Chat e memoria restano di ognuno.",
+          h("div", { class: "imp-azioni" }, ui.bottone("Crea la famiglia", () => modulo("Crea la famiglia", {
+            campi: [h("input", { class: "imp-input", id: "fam-nome", maxlength: 40, placeholder: "Es. Famiglia Cruciani" })],
+            testo: "Crea",
+            invia: async (chiudi) => {
+              const r2 = await chiama("/api/famiglia", { json: { azione: "crea", nome: $("fam-nome").value } });
+              if (!r2.ok) return r2.errore;
+              chiudi(); disegna(r2);
+            },
+          }), "primario")))]));
+        return;
+      }
+      // Dopo ogni modifica la pagina si ridisegna: restano lo scorrimento e la casella in cui si stava scrivendo.
+      const azione = async (corpo) => {
+        const r2 = await chiama("/api/famiglia", { json: corpo });
+        if (!r2.ok) return avviso(r2.errore);
+        const scorre = el.closest(".imp-contenuto, #imp-contenuto") || el.parentElement;
+        const dove = scorre?.scrollTop, casella = document.activeElement?.getAttribute("aria-label");
+        disegna(r2);
+        if (scorre) scorre.scrollTop = dove;
+        if (casella) el.querySelector(`[aria-label="${casella}"]`)?.focus({ preventScroll: true });
+      };
+      const lista = (chiave) => {
+        const campo = h("input", { class: "imp-input", maxlength: 150, placeholder: chiave === "spesa" ? "Aggiungi (es. latte)" : "Aggiungi…", "aria-label": `Aggiungi a ${fam.titoli[chiave]}` });
+        const aggiungi = () => { const t = campo.value.trim(); if (t) { campo.focus(); azione({ azione: "aggiungi", lista: chiave, voci: [t] }); } };
+        campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aggiungi(); } });
+        const voci = fam.liste[chiave];
+        const fatte = voci.some((v) => v.fatto);
+        return ui.gruppo(fam.titoli[chiave], [
+          ...voci.map((v) => h("label", { class: "imp-riga fam-voce" + (v.fatto ? " fatta" : "") },
+            h("input", { type: "checkbox", checked: v.fatto, onchange: () => azione({ azione: "spunta", lista: chiave, ids: [v.id] }) }),
+            h("span", { class: "fam-testo" }, v.testo, v.quando ? h("small", {}, " · " + v.quando) : ""),
+            h("small", { class: "fam-chi" }, v.chi))),
+          h("div", { class: "imp-riga fam-aggiungi" }, campo, ui.bottone("Aggiungi", aggiungi)),
+        ], fatte ? h("button", { type: "button", class: "imp-link", onclick: () => azione({ azione: "svuota", lista: chiave }) }, "Togli le spuntate") : null);
+      };
+      const condividi = navigator.share
+        ? ui.bottone("Invita", async () => { try { await navigator.share({ title: "Jack", text: `Entra nella famiglia «${fam.nome}» su Jack`, url: fam.link }); } catch {} }, "primario")
+        : ui.bottone("Copia il link d'invito", async () => { try { await navigator.clipboard.writeText(fam.link); avviso("Link copiato: mandalo a chi vuoi in famiglia."); } catch { avviso(fam.link, 9000); } }, "primario");
+      el.replaceChildren(
+        ui.gruppo(fam.nome, [
+          ui.riga("Chi c'è", fam.membri.map((m) => m.nome + (m.io ? " (tu)" : "")).join(", ")),
+          ui.colonna("Invita qualcuno", "Chi apre il link (con il suo account Jack) entra nella famiglia. Al massimo 8 persone.", h("div", { class: "imp-azioni" }, condividi)),
+        ]),
+        lista("spesa"), lista("cose"), lista("impegni"),
+        ui.gruppo("", [ui.tocca("Esci dalla famiglia", "Le liste restano a chi rimane.", () => modulo("Esci dalla famiglia?", {
+          nota: "Non vedrai più le liste in comune. Per rientrare servirà un nuovo invito.", testo: "Esci", variante: "pericolo",
+          invia: async (chiudi) => { const r2 = await chiama("/api/famiglia", { json: { azione: "esci" } }); if (!r2.ok) return r2.errore; chiudi(); disegna(r2); },
+        }), { pericolo: true })]));
+    };
+    el.replaceChildren(ui.caricamento());
+    chiama("/api/famiglia").then(disegna);
+  }
+
+  // Link d'invito alla famiglia (/chat?famiglia=...): chiede conferma e fa entrare.
+  async function invitoFamiglia(codice) {
+    const r = await chiama("/api/famiglia?codice=" + encodeURIComponent(codice));
+    if (!r.ok) return avviso(r.errore);
+    const chiudi = foglio("Entrare nella famiglia?",
+      h("p", {}, `${r.dati.da} ti invita nella famiglia «${r.dati.nome}» (${r.dati.membri} ${r.dati.membri === 1 ? "persona" : "persone"}). Vedrete le stesse liste: spesa, cose da fare, impegni. Chat e memoria restano tue.`),
+      h("div", { class: "imp-azioni" },
+        ui.bottone("Non ora", () => chiudi(), "testo"),
+        ui.bottone("Entra", async () => {
+          const e = await chiama("/api/famiglia", { json: { azione: "entra", codice } });
+          if (!e.ok) return avviso(e.errore);
+          chiudi(); avviso(`Sei nella famiglia «${r.dati.nome}».`); apri("famiglia");
+        }, "primario")));
+  }
+  {
+    const parametri = new URLSearchParams(location.search);
+    const codiceFamiglia = parametri.get("famiglia");
+    if (codiceFamiglia) {
+      parametri.delete("famiglia");
+      history.replaceState(history.state, "", location.pathname + (parametri.size ? "?" + parametri : ""));
+      setTimeout(() => invitoFamiglia(codiceFamiglia), 400);
+    }
+  }
+
   async function sezioneGestione(el, viva) {
     if (!account.username) { el.append(ui.caricamento()); await caricaAccount(); if (!viva()) return; el.replaceChildren(); }
     if (!account.amministratore) {
@@ -3105,6 +3192,7 @@
     { id: "chat", titolo: "Chat", disegna: sezioneChat },
     { id: "memoria", titolo: "Memoria", disegna: sezioneMemoria },
     { id: "connettori", titolo: "Connettori", disegna: sezioneConnettori },
+    { id: "famiglia", titolo: "Famiglia", disegna: sezioneFamiglia },
     { id: "notifiche", titolo: "Notifiche", disegna: sezioneNotifiche },
     { id: "privacy", titolo: "Privacy e sicurezza", disegna: sezionePrivacy },
     { id: "abbonamento", titolo: "Piano", disegna: sezioneAbbonamento },

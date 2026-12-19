@@ -112,6 +112,12 @@ def aggiungi(username: str, voci: list) -> list[dict]:
         voci_ora = tutte(username) + nuove
         voci_ora.sort(key=lambda x: x.get("data", ""))
         _scrivi(username, voci_ora)
+    try:  # la prima spesa accende il resoconto del primo del mese (app/quotidiano.py)
+        from . import quotidiano
+        if any(quotidiano._e_spesa(v) for v in nuove):
+            quotidiano.prepara_resoconto(username)
+    except Exception:  # noqa: BLE001 - il registro e' salvato comunque
+        pass
     return nuove
 
 

@@ -24,7 +24,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
     accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, gestione, inviti, lavagna, codice, collegamento_pc, condivisioni, config, conferme,
-    crediti, connettori,
+    crediti, connettori, famiglia, quotidiano,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
     voce, dispositivi, due_passaggi, lavori, piani, preferenze, promemoria, push, segnalazioni, storage, users,
@@ -220,6 +220,15 @@ def _manda_promemoria_scaduti() -> list[dict]:
             if promemoria.da_eseguire(p):
                 if promemoria.completa(p):  # prima la prenotazione: non si esegue due volte
                     attivita.append(p)
+            elif (speciale := quotidiano.promemoria_speciale(p)) is not None:
+                # Ripasso, diario, resoconto spese, chiamata (app/quotidiano.py): {} = oggi niente da dire.
+                if speciale.get("chat") and promemoria.completa(p):
+                    conv = storage.crea_conversazione(p["username"], None)
+                    storage.salva_messaggio(conv["id"], "assistant", speciale["chat"])
+                    push.manda(p["username"], speciale["titolo"], speciale["corpo"], url="/chat")
+                elif not speciale or push.manda(p["username"], speciale["titolo"], speciale["corpo"],
+                                                url=speciale["url"], extra=speciale.get("extra")):
+                    promemoria.completa(p)
             # Se nessun dispositivo l'ha ricevuta resta in attesa: la mostra l'app.
             elif push.manda(p["username"], "Jack", p["testo"], url="/chat"):
                 promemoria.completa(p)
@@ -1024,8 +1033,18 @@ def logout(request: Request):
 @app.get("/chat", response_class=HTMLResponse)
 def chat_page(request: Request):
     user = _require_user(request)
+    codice_famiglia = request.query_params.get("famiglia", "")
     if not user:
-        return RedirectResponse("/")
+        resp = RedirectResponse("/")
+        if codice_famiglia and len(codice_famiglia) < 300:  # invito in famiglia: si ricorda fino all'accesso
+            resp.set_cookie("jack_famiglia", codice_famiglia, max_age=7 * 86400, httponly=True, samesite="lax")
+        return resp
+    ricordato = request.cookies.get("jack_famiglia")
+    if ricordato and not codice_famiglia:
+        from urllib.parse import quote
+        resp = RedirectResponse(f"/chat?famiglia={quote(ricordato, safe='')}", status_code=303)
+        resp.delete_cookie("jack_famiglia")
+        return resp
     dopo_alexa = request.cookies.get(alexa.COOKIE_DOPO)
     if dopo_alexa:  # era entrato in Jack per collegare Alexa: si torna alla pagina «Collegare Alexa?»
         query = alexa.richiesta_ricordata(dopo_alexa)
@@ -1356,6 +1375,45 @@ async def api_gestione_segnalazione_letta(request: Request, sid: str):
     body = await _corpo_json(request)
     await asyncio.to_thread(gestione.segna_letta, chi, sid[:64], bool(body.get("letta", True)))
     return {"ok": True}
+
+
+# --- Famiglia (app/famiglia.py): liste in comune, invito con un link --------------------------------------
+@app.get("/api/famiglia")
+def api_famiglia(request: Request, codice: str = ""):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if codice:  # chi apre un invito: di che famiglia si tratta
+        info = famiglia.anteprima(codice)
+        return info or JSONResponse({"error": "Link non valido o famiglia che non c'è più."}, status_code=404)
+    v = famiglia.vista(user)
+    if v:
+        v["link"] = famiglia.link_invito(accesso_esterno.indirizzo_base(request), user)
+    return {"famiglia": v}
+
+
+@app.post("/api/famiglia")
+async def api_famiglia_azione(request: Request):
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    azione = str(body.get("azione") or "")
+    try:
+        if azione == "crea":
+            await asyncio.to_thread(famiglia.crea, user, str(body.get("nome") or ""))
+        elif azione == "entra":
+            await asyncio.to_thread(famiglia.entra, user, str(body.get("codice") or ""))
+        elif azione == "esci":
+            await asyncio.to_thread(famiglia.esci, user)
+        elif azione in ("aggiungi", "spunta", "togli", "svuota"):
+            await asyncio.to_thread(famiglia.modifica, user, azione, str(body.get("lista") or "spesa"),
+                                    body.get("voci"), body.get("ids"), str(body.get("quando") or ""))
+        else:
+            return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return api_famiglia(request)
 
 
 @app.post("/api/lavagna/modifica")
@@ -2480,6 +2538,8 @@ def _elimina_tutto_di(user: str) -> None:
     with contextlib.suppress(Exception):
         for s in push.sottoscrizioni_di(user):
             push.annulla_sottoscrizione(s["endpoint"])
+    with contextlib.suppress(Exception):
+        famiglia.esci(user)  # prima degli allegati: la famiglia (salvata a suo nome) passa a chi resta
     with contextlib.suppress(Exception):
         media.elimina_tutti(user)  # allegati e immagini create da Jack, nel database e nell'archivio
     with contextlib.suppress(Exception):
@@ -3782,7 +3842,7 @@ async def api_chat(
     riferimenti = _riferimenti_allegati(allegati_caricati)
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
-                                {"vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
+                                {"vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
                                  "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
@@ -3790,7 +3850,7 @@ async def api_chat(
     # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
-    ctx: dict = {"parziale": [], "vocale": bool(vocale), "tronca_testo": tronca_testo, "app": app_code,
+    ctx: dict = {"parziale": [], "vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
                  "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti}
     utente = _require_user(request)
     bt = BackgroundTasks()
@@ -4010,6 +4070,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         )
 
     testo_per_ai = message
+    if ctx.get("guida"):  # modalita' guida: davanti alla domanda (a voce le istruzioni lunghe si tagliano)
+        testo_per_ai = "(Sto guidando: rispondimi in una o due frasi, senza farmi guardare lo schermo.) " + message
     if pezzi_testo_allegati:
         testo_per_ai = (message + "\n\n" + "\n\n".join(pezzi_testo_allegati)).strip()
     nota_allegato = (" ".join(note_allegato) + " ") if note_allegato else ""

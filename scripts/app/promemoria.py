@@ -9,7 +9,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from . import config, persistenza_locale
@@ -129,7 +129,7 @@ def _ottieni_backend():
 
 # La ripetizione e il «fallo tu» stanno scritti in testa al testo, leggibili anche in elenco:
 # cosi' non serve cambiare la tabella.
-_PREFISSI = {"ore": "[ogni 3 ore] ", "giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] "}
+_PREFISSI = {"ore": "[ogni 3 ore] ", "giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] ", "mese": "[ogni mese] "}
 _DA_FARE = "[da fare] "
 MAX_ATTIVITA = 10
 
@@ -149,6 +149,13 @@ def _prossima(quando_iso: str, ogni: str) -> str:
     q = datetime.fromisoformat(quando_iso).astimezone(FUSO)
     adesso = datetime.now(FUSO)
     while True:
+        if ogni == "mese":  # stesso giorno del mese dopo (il 31 diventa l'ultimo del mese)
+            anno, mese = (q.year + 1, 1) if q.month == 12 else (q.year, q.month + 1)
+            giorni = (date(anno + (mese == 12), mese % 12 + 1, 1) - timedelta(days=1)).day
+            q = q.replace(year=anno, month=mese, day=min(q.day, giorni))
+            if q > adesso:
+                return q.astimezone(timezone.utc).isoformat()
+            continue
         q += timedelta(hours=3) if ogni == "ore" else timedelta(days=7 if ogni == "settimana" else 1)
         if q > adesso and not (ogni == "lavorativi" and q.weekday() >= 5):
             return q.astimezone(timezone.utc).isoformat()

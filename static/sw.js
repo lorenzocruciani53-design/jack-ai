@@ -1,6 +1,6 @@
 // Cambiare il nome quando cambia la logica di questo file: in "activate" vengono
 // eliminate tutte le cache con un nome diverso.
-const CACHE = "jack-v5";
+const CACHE = "jack-v6";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -62,6 +62,19 @@ self.addEventListener("push", (event) => {
   } catch {
     /* notifica senza un corpo JSON valido: va bene il testo predefinito */
   }
+  if (dati.chiamata) {
+    // «Jack ti chiama» (app/quotidiano.py): resta finché non la tocchi, vibra a lungo; con Jack aperto
+    // davanti, la chiamata compare subito a tutto schermo (static/quotidiano.js).
+    const url = "/chat?chiamata=" + encodeURIComponent(dati.corpo || "");
+    event.waitUntil(Promise.all([
+      self.registration.showNotification(dati.titolo, {
+        body: dati.corpo, icon: "/static/icons/jack-192.png", tag: "jack-chiamata", renotify: true,
+        requireInteraction: true, vibrate: [600, 300, 600, 300, 600, 300, 600], data: { url },
+      }),
+      self.clients.matchAll({ type: "window" }).then((lista) => lista.forEach((c) => c.postMessage({ tipo: "chiamata", testo: dati.corpo }))),
+    ]));
+    return;
+  }
   event.waitUntil(
     self.registration.showNotification(dati.titolo, {
       body: dati.corpo,
@@ -80,6 +93,9 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of lista) {
         if (client.url.includes(url) && "focus" in client) return client.focus();
       }
+      // Una chiamata o un «interrogami» con Jack gia' aperto: si usa quella finestra.
+      const aperta = url.includes("?") && lista.find((c) => "navigate" in c);
+      if (aperta) return aperta.focus().then(() => aperta.navigate(url));
       return self.clients.openWindow(url);
     })
   );

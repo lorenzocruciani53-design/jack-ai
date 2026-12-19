@@ -78,8 +78,9 @@ def verifica_login(username: str, password: str) -> None:
 
 
 def create_session_token(username: str, sid: str | None = None) -> str:
-    # "s" distingue un dispositivo dall'altro, per poterlo scollegare.
-    return _serializer().dumps({"u": username, "s": sid or dispositivi.nuovo_id()})
+    # "s" distingue un dispositivo dall'altro, per poterlo scollegare. "t" e' l'ora precisa: quella della firma e' al
+    # secondo, e chi entrava nello stesso secondo in cui si chiudevano le sessioni (account appena nato) restava fuori.
+    return _serializer().dumps({"u": username, "s": sid or dispositivi.nuovo_id(), "t": round(time.time(), 3)})
 
 
 def read_session(token: str) -> dict | None:
@@ -89,7 +90,7 @@ def read_session(token: str) -> dict | None:
         return None
     if sessione.get("s") and dispositivi.revocato(sessione.get("u", ""), sessione["s"]):
         return None
-    if dispositivi.chiusa(sessione.get("u", ""), firmata.timestamp(), sessione.get("s")):  # password cambiata, sospeso o scollegato
+    if dispositivi.chiusa(sessione.get("u", ""), float(sessione.get("t") or firmata.timestamp()), sessione.get("s")):  # password cambiata, sospeso o scollegato
         return None
     return sessione
 

@@ -100,7 +100,7 @@ def sottoscrizioni_di(username: str) -> list[dict]:
     return _ottieni_backend().di(username)
 
 
-def manda(username: str, titolo: str, corpo: str, url: str = "/") -> int:
+def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | None = None) -> int:
     """Manda la notifica a tutti i dispositivi con cui l'utente si e' sottoscritto.
     Ritorna quante sono state mandate con successo. Una sottoscrizione scaduta/non
     piu' valida (l'utente ha disinstallato l'app, revocato il permesso...) viene
@@ -117,7 +117,7 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/") -> int:
                     "endpoint": s["endpoint"],
                     "keys": {"p256dh": s["p256dh"], "auth": s["auth"]},
                 },
-                data=json.dumps({"titolo": titolo, "corpo": corpo, "url": url}),
+                data=json.dumps({"titolo": titolo, "corpo": corpo, "url": url, **(extra or {})}),
                 vapid_private_key=config.VAPID_PRIVATE_KEY_PEM,
                 vapid_claims={"sub": f"mailto:{config.VAPID_CONTACT_EMAIL}" if config.VAPID_CONTACT_EMAIL else "mailto:jack@localhost"},
             )
