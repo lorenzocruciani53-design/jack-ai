@@ -176,6 +176,7 @@
 .piani-prezzo b { font-size: 1.7em; font-weight: 700; letter-spacing: -0.02em; }
 .piani-prezzo span { color: var(--muto); font-size: 0.86em; }
 .piani-valuta { margin: -4px 0 0; color: var(--muto); font-size: 0.8em; }
+.piani-in-piu { margin: 0 0 -4px; font-size: 0.86em; font-weight: 600; }
 .piani-carta ul { flex: 1; display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; font-size: 0.88em; line-height: 1.4; }
 .piani-carta li { display: flex; gap: 8px; align-items: flex-start; }
 .piani-ok { display: inline-flex; flex-shrink: 0; margin-top: 1px; color: var(--accento); }
@@ -245,6 +246,8 @@
 .piani-tabella { width: 100%; min-width: 460px; border-collapse: collapse; font-size: 0.86em; }
 .piani-tabella th, .piani-tabella td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--bordo); }
 .piani-tabella tbody tr:last-child > * { border-bottom: none; }
+.piani-tabella .piani-gruppo th { padding: 16px 8px 6px; text-align: left; color: var(--muto); font-size: 0.82em; font-weight: 650; letter-spacing: 0.02em; }
+.piani-nota-limiti { margin-top: 8px; }
 .piani-tabella th[scope="row"] { text-align: left; font-weight: 500; padding-left: 16px; }
 .piani-tabella th[scope="row"] small { display: block; color: var(--muto); font-weight: 400; font-size: 0.85em; }
 .piani-tabella thead th { font-weight: 650; }

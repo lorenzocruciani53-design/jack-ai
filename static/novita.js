@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "piani-cosa-ce-in-piu", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Cosa c'è in più in ogni piano", testo: "In Impostazioni › Piano ogni piano ti dice cosa ha in più di quello sotto: quanti crediti in più (per esempio 7,5 volte i messaggi di Gratis), quante foto, video e file, e le funzioni nuove come Jack Code." },
     { id: "team-nella-pagina-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team tra gli abbonamenti", testo: "In Impostazioni › Piano trovi anche Jack Team con i suoi prezzi: è un abbonamento a parte, per tutto il Team, e non è compreso in Plus, Pro o Max. La sezione Famiglia non c'è più." },
     { id: "team-resoconto", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),

@@ -1861,12 +1861,11 @@
   const PIANI = [
     { id: "gratis", nome: "Gratis", prezzo: "0 €", per: "Per conoscere Jack",
       punti: ["Chat, ricerca sul web e lettura di file", "crediti", "foto", "allegati", "Memoria, promemoria e voce"] },
+    // Dal Plus in su ogni carta dice cosa c'è IN PIÙ del piano sotto: le funzioni nuove e i numeri che crescono.
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
-      punti: ["Tutto quello di Gratis", "Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "crediti", "foto", "video", "allegati"] },
-    { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
-      punti: ["Tutto quello di Plus", "crediti", "foto", "video", "allegati", "Ragionamento più profondo"] },
-    { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
-      punti: ["Tutto quello di Pro", "crediti", "foto", "video", "allegati", "I limiti più alti e le novità in anteprima"] },
+      funzioni: ["Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "Crediti extra quando finiscono, se vuoi anche in automatico"] },
+    { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili", funzioni: [] },
+    { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri", funzioni: [] },
   ];
   // Livelli di qualità di un piano: «15 in qualità massima e 25 molto alta».
   const livelliTesto = (f) => f.livelli.map((l, i) => (i ? `${l.quante} ${l.qualita}` : `${l.quante} in qualità ${l.qualita}`)).join(" e ");
@@ -1881,11 +1880,43 @@
   const minutiTesto = (n) => (n >= 60 ? (n === 60 ? "1 ora" : `${n / 60} ore`) : `${n} minuti`);
   const allegatiTesto = (r, archivio) => `Allegati: video di ${minutiTesto(r.video_minuti)} (${mbTesto(r.video_mb)}), file fino a ${mbTesto(r.file_mb)}`
     + (archivio ? `, ${r.spazio_gb} GB di spazio` : "");
+  // Gratis: cosa comprende. Dal Plus in su: «Tutto quello di X, e in più:» con le differenze vere, dai numeri del server.
+  // Ogni voce è una frase intera, così si traduce bene in tutte le lingue.
   function puntiDi(p, m, c, al) {
-    return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id])
-      : x === "video" ? m && m.video_attivi && videoTesto(m.video[p.id])
-      : x === "allegati" ? al && allegatiTesto(al.piani[p.id], al.archivio)
-      : x === "crediti" ? c && creditiTesto(c, p.id) : x)).filter(Boolean);
+    if (!p.funzioni) {
+      return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id])
+        : x === "allegati" ? al && allegatiTesto(al.piani[p.id], al.archivio)
+        : x === "crediti" ? c && creditiTesto(c, p.id) : x)).filter(Boolean);
+    }
+    const sotto = PIANI[PIANI.findIndex((x) => x.id === p.id) - 1];
+    const punti = [...p.funzioni];
+    if (c) {
+      const ora = c.piani[p.id].settimana, r = ora / c.piani[sotto.id].settimana;
+      punti.push(r >= 2.05 ? `${numero(ora)} crediti a settimana, ${String(+r.toFixed(1)).replace(".", ",")} volte quelli di ${sotto.nome}`
+        : r >= 1.95 ? `${numero(ora)} crediti a settimana, il doppio di ${sotto.nome}`
+        : `${numero(ora)} crediti a settimana, quasi il doppio di ${sotto.nome}`);
+    }
+    if (m) {
+      const f = m.foto[p.id], fs = m.foto[sotto.id];
+      punti.push(`${fotoTesto(f)} (${sotto.nome}: ${fs.al_giorno})`);
+      if (m.video_attivi) {
+        const v = m.video[p.id], vs = m.video[sotto.id];
+        punti.push(vs.a_settimana ? `${videoTesto(v)}, in ${v.qualita} (${sotto.nome}: ${vs.a_settimana} da ${vs.secondi} secondi)`
+          : `Video creati da Jack: ${v.a_settimana} a settimana da ${v.secondi} secondi, in ${v.qualita}`);
+      }
+    }
+    if (al) {
+      const r = al.piani[p.id], rs = al.piani[sotto.id];
+      if (r.video_minuti > rs.video_minuti) {
+        punti.push(rs.video_un_giorno && !r.video_un_giorno
+          ? `Video allegati fino a ${minutiTesto(r.video_minuti)}, che restano nella chat (${sotto.nome}: ${minutiTesto(rs.video_minuti)}, per un giorno)`
+          : `Video allegati fino a ${minutiTesto(r.video_minuti)} (${sotto.nome}: ${minutiTesto(rs.video_minuti)})`);
+      }
+      if (r.file_mb > rs.file_mb) punti.push(`File allegati fino a ${mbTesto(r.file_mb)} (${sotto.nome}: ${mbTesto(rs.file_mb)})`);
+      if (r.al_giorno > rs.al_giorno) punti.push(`${numero(r.al_giorno)} file allegati al giorno (${sotto.nome}: ${numero(rs.al_giorno)})`);
+      if (al.archivio && r.spazio_gb > rs.spazio_gb) punti.push(`${r.spazio_gb} GB per i tuoi file (${sotto.nome}: ${rs.spazio_gb} GB)`);
+    }
+    return punti;
   }
   // [voce, gratis, plus, pro, max, arriva coi piani a pagamento?]
   function confronto(m, c, al) {
@@ -1907,19 +1938,17 @@
         : m.foto[id].livelli.map((l, i) => `${i ? "poi " : ""}${i ? l.qualita : l.qualita[0].toUpperCase() + l.qualita.slice(1)} (${i ? "" : "le prime "}${l.quante})`).join(", ")))],
       m.video_attivi && ["Video a settimana", ...per((id) => (m.video[id].a_settimana ? `${m.video[id].a_settimana} da ${m.video[id].secondi} s` : 0))],
     ].filter(Boolean) : [];
+    // Una riga con una voce sola è il titolo di un gruppo, come nelle tabelle dei piani delle altre app.
     return [
+      ["Funzioni"],
       ["Chat, ricerca sul web e lettura di file", 1, 1, 1, 1],
       ["Memoria e promemoria", 1, 1, 1, 1],
       ["Parla con Jack a voce", 1, 1, 1, 1],
-      ...media,
-      ...allegati,
-      ...crediti,
-      ["Ragionamento più profondo", 0, 1, 1, 1],
+      ["Ragionamento profondo", 0, 1, 1, 1],
       ["Jack Code", 0, 1, 1, 1],
-      ["Crediti extra quando finiscono", 0, 1, 1, 1, true],
-      ["Ragionamento profondo", 0, 0, 1, 1, true],
-      ["Lavori lunghi in sottofondo", 0, 0, 1, 1, true],
-      ["Novità in anteprima", 0, 0, 0, 1, true],
+      ...(crediti.length ? [["Crediti"], ...crediti, ["Crediti extra quando finiscono", 0, 1, 1, 1, true]] : []),
+      ...(media.length ? [["Foto e video creati da Jack"], ...media] : []),
+      ...(allegati.length ? [["File che alleghi"], ...allegati] : []),
     ];
   }
   // Quante foto (oggi) e video (questa settimana) restano, con una barra ciascuno.
@@ -2522,6 +2551,7 @@
         h("header", {}, h("strong", {}, p.nome), h("span", { class: "piani-per" }, p.per)),
         h("div", { class: "piani-prezzo" }, h("b", {}, p.prezzo), p.id !== "gratis" && h("span", {}, "/mese")),
         p.id !== "gratis" && inValuta(a.cambio, a.pagamenti?.prezzi?.[p.id]),
+        p.funzioni && h("p", { class: "piani-in-piu" }, `Tutto quello di ${PIANI[i - 1].nome}, e in più:`),
         h("ul", {}, puntiDi(p, a.media, a.crediti, a.allegati).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
         h("footer", {}, bottonePer(p)))));
 
@@ -2531,9 +2561,11 @@
         h("summary", {}, "Confronta i piani", h("span", { html: IC.freccia })),
         h("div", { class: "piani-tabella-scorri" }, h("table", { class: "piani-tabella" },
           h("thead", {}, h("tr", {}, h("th", {}, ""), PIANI.map((p) => h("th", { class: p.id === piano ? "attuale" : "" }, p.nome)))),
-          h("tbody", {}, confronto(a.media, a.crediti, a.allegati).map(([voce, ...resto]) => h("tr", {},
+          h("tbody", {}, confronto(a.media, a.crediti, a.allegati).map(([voce, ...resto]) => (!resto.length
+            ? h("tr", { class: "piani-gruppo" }, h("th", { colspan: PIANI.length + 1, scope: "colgroup" }, voce)) : h("tr", {},
             h("th", { scope: "row" }, voce, resto[4] && h("small", {}, "coi piani a pagamento")),
-            resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v)))))))));
+            resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v))))))))),
+        h("p", { class: "imp-nota piani-nota-limiti" }, "Quanto durano i crediti dipende da quanto sono lunghe le chat, dai file che alleghi e da quanto Jack deve ragionare: una domanda semplice ne usa 1, un lavoro lungo con il ragionamento profondo di più."));
 
       const uso = [usoCrediti(a.crediti, piano), usoMedia(a.media, piano), usoAllegati(a.allegati)].filter(Boolean);
       // Nei 14 giorni dopo un acquisto: il recesso, ben visibile e sempre nello stesso posto.
@@ -2572,6 +2604,11 @@
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Cosa ottengo in più con Plus?", "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili, Jack Code per creare siti, giochi e programmi, e i crediti extra quando finiscono. "
+            + (a.crediti ? `I crediti passano da ${numero(a.crediti.piani.gratis.settimana)} messaggi a ${numero(a.crediti.piani.plus.settimana)} crediti a settimana, e crescono anche foto, video e file.` : "Crescono anche crediti, foto, video e file.")],
+          ["In cosa sono diversi Pro e Max?", "Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. "
+            + (a.crediti ? `Pro ha ${numero(a.crediti.piani.pro.settimana)} crediti a settimana, Max ${numero(a.crediti.piani.max.settimana)}. ` : "")
+            + "Crescono anche le foto (e la loro qualità), i video e i file al giorno. Le funzioni sono le stesse di Plus."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
           ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando Jack ragiona a fondo (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
           ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: i crediti di queste ore tornano da soli in 6 ore, quelli della settimana lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
@@ -2669,7 +2706,7 @@
           : "Non risultano tuoi acquisti. Se vedi un addebito di Jack che non capisci, scrivici.",
         azioni: recessi.length ? recedere : [["Scrivici", () => segnalaProblema("Vorrei un rimborso: ")]], poi: ["disdici", "documenti"] },
       { id: "piano", domanda: "Cambiare piano", parole: ["piano", "plus", "pro", "max", "passare a", "upgrade", "prezz", "quanto costa", "costo", "abbonarmi"],
-        risposta: `Plus ${euro(pag.prezzi?.plus ?? 2000)}, Pro ${euro(pag.prezzi?.pro ?? 10000)}, Max ${euro(pag.prezzi?.max ?? 20000)} al mese, IVA inclusa. Se sali passi subito e paghi solo la differenza per i giorni che restano; se scendi, il prezzo nuovo vale dal rinnovo.`,
+        risposta: `Plus ${euro(pag.prezzi?.plus ?? 2000)}, Pro ${euro(pag.prezzi?.pro ?? 10000)}, Max ${euro(pag.prezzi?.max ?? 20000)} al mese, IVA inclusa. Plus aggiunge il ragionamento profondo e Jack Code; Pro e Max hanno le stesse funzioni con limiti più alti. Se sali passi subito e paghi solo la differenza per i giorni che restano; se scendi, il prezzo nuovo vale dal rinnovo. Jack Team è un abbonamento a parte.`,
         azioni: [["Vedi i piani", apri("abbonamento"), "primario"]], poi: ["crediti", "prova"] },
       { id: "fatture", domanda: "Fatture e carta", parole: ["fattur", "ricevut", "carta", "pagament", "metodo di pagamento", "iban", "paypal"],
         risposta: pag.cliente ? "Le trovi in «Carta e fatture», sulla pagina sicura di Stripe: lì scarichi le ricevute e cambi carta. Le ricevute ti arrivano anche per email."
