@@ -86,7 +86,7 @@ _UTENTE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("crediti_u
 TIPO: contextvars.ContextVar[str] = contextvars.ContextVar("crediti_tipo", default="chat")
 VOCI = {
     "messaggi": "Messaggi in chat",
-    "claude": "Risposte di Claude Opus in chat",
+    "claude": "Risposte col ragionamento profondo",
     "code": "Jack Code",
     "lavoro": "Lavori in sottofondo e attività programmate",
 }
@@ -190,7 +190,7 @@ def _messaggio_finiti(s: dict, piano: str) -> str:
         testo = (f"Hai usato i crediti di queste ore. Si ricaricano da soli, un po' alla volta: "
                  f"puoi riscrivere tra {minuti} minut{'o' if minuti == 1 else 'i'}.")
     if piano == "gratis":
-        return testo + f" Con Plus ne hai {CREDITI['plus']['settimana']} a settimana, e c'è Claude Opus 5.5."
+        return testo + f" Con Plus ne hai {CREDITI['plus']['settimana']} a settimana, e c'è il ragionamento più profondo di Jack."
     sopra = piani._successivo(piano)
     if sopra:
         return testo + (f" Se ti servono subito, in Impostazioni › Piano puoi prendere dei crediti extra, "

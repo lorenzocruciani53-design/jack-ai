@@ -14,8 +14,8 @@ router = APIRouter()
 
 # --- Informativa privacy e termini di servizio --------------------------------------
 
-VERSIONE_LEGALE = "2026-12-17"
-_DATA_LEGALE = "17 dicembre 2026"  # condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+VERSIONE_LEGALE = "2026-12-19"
+_DATA_LEGALE = "19 dicembre 2026"  # utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita"}
 
 

@@ -214,7 +214,5 @@ async def trascrivi(dati: bytes, nome_file: str = "voce.webm", lingua: str = "au
         if r.status_code >= 400:
             raise VoceError(f"Trascrizione non riuscita ({r.status_code}).")
         return ((r.json().get("result") or {}).get("text") or "").strip()
-    raise VoceError(
-        "Per capire la tua voce serve una chiave gratuita di Groq (console.groq.com) "
-        "nelle impostazioni del server, come GROQ_API_KEY."
-    )
+    print("[voce] per trascrivere serve GROQ_API_KEY (gratis su console.groq.com) o Cloudflare nelle impostazioni del server")
+    raise VoceError("Capire la voce non e' ancora attivo su questo Jack.")

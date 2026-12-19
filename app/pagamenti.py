@@ -349,7 +349,7 @@ async def _salva_carta(username: str, pm_id: str, imposta_cliente: str = "") -> 
 async def _pagina(username: str, dati: dict) -> str:
     """Crea una pagina di Stripe (Checkout) per l'utente e ritorna l'indirizzo dove andare."""
     sessione = await _stripe("POST", "/checkout/sessions", {
-        "locale": "it", "customer": await _cliente(username), "metadata[username]": username, **dati})
+        "locale": "auto", "customer": await _cliente(username), "metadata[username]": username, **dati})
     if not sessione.get("url"):
         raise PagamentoError("Il pagamento non è partito: riprova tra poco.")
     return sessione["url"]
@@ -830,7 +830,7 @@ async def portale(username: str, base: str = "") -> str:
         raise PagamentoError("Non hai ancora pagato niente con Jack.")
     try:
         sessione = await _stripe("POST", "/billing_portal/sessions", {
-            "customer": cliente, "return_url": f"{_indirizzo(base)}/chat?pagamenti=portale", "locale": "it"})
+            "customer": cliente, "return_url": f"{_indirizzo(base)}/chat?pagamenti=portale", "locale": "auto"})
     except ErroreStripe as exc:
         if exc.stato == 400:
             print("[pagamenti] il portale clienti non e' pronto: salvalo in Stripe › Impostazioni › Billing › Customer portal")

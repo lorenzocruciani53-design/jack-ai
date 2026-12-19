@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, collegamento_pc, condivisioni, conferme, config, crediti, dispositivi, email_sender, famiglia, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, crediti, dispositivi, email_sender, famiglia, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _scollega_gli_altri
 from .web_comune import _corpo_json, _require_user
 
@@ -191,6 +191,8 @@ def api_whoami(request: Request):
         "allegati": piani.uso_allegati(user, media.archivio_attivo(), media.spazio_usato(user, solo_se_noto=True)),
         "crediti": {**crediti.stato(user), "pagamenti_attivi": pagamenti.attivi()},  # le due barre (batteria di 6 ore e settimana), crediti extra e regole  # foto di oggi e video della settimana: quanti usati e regole dei piani
         "pagamenti": pagamenti.stato(user, interni),  # abbonamento, carta salvata, ricarica automatica, prezzi
+        # I prezzi anche nella valuta del suo paese, al cambio BCE di oggi (solo da mostrare: si paga in euro).
+        "cambio": cambi.per_paese(paesi.valuta(preferenze.ottieni(user).get("paese") or "")),
         "creato": profilo.get("created_at"),
         "da_configurare": bool(interni.get("_da_configurare")),
         "supporto_email": config.SUPPORTO_EMAIL,

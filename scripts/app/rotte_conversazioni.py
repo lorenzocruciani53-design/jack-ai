@@ -128,6 +128,10 @@ def api_conversation_messages(request: Request, conv_id: str):
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
     if bloccata and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
+    # Quale AI ha scritto una risposta resta sul server (serve al «Secondo parere»): nell'app c'e' solo Jack.
+    for m in messaggi:
+        if isinstance(m.get("extra"), dict) and "ai" in m["extra"]:
+            m["extra"] = {k: v for k, v in m["extra"].items() if k != "ai"}
     return {"messages": messaggi}
 
 

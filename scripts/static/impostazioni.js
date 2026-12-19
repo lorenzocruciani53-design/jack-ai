@@ -1842,7 +1842,7 @@
     { id: "gratis", nome: "Gratis", prezzo: "0 €", per: "Per conoscere Jack",
       punti: ["Chat, ricerca sul web e lettura di file", "crediti", "foto", "allegati", "Memoria, promemoria e voce"] },
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
-      punti: ["Tutto quello di Gratis", "Claude Opus 5.5, che ragiona a fondo", "Jack Code: crei siti, giochi e programmi", "crediti", "foto", "video", "allegati"] },
+      punti: ["Tutto quello di Gratis", "Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "crediti", "foto", "video", "allegati"] },
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
       punti: ["Tutto quello di Plus", "crediti", "foto", "video", "allegati", "Ragionamento più profondo"] },
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
@@ -1894,7 +1894,7 @@
       ...media,
       ...allegati,
       ...crediti,
-      ["Claude Opus 5.5", 0, 1, 1, 1],
+      ["Ragionamento più profondo", 0, 1, 1, 1],
       ["Jack Code", 0, 1, 1, 1],
       ["Crediti extra quando finiscono", 0, 1, 1, 1, true],
       ["Ragionamento profondo", 0, 0, 1, 1, true],
@@ -1983,7 +1983,7 @@
       h("summary", {}, "Cosa consuma di più", h("span", { html: IC.freccia })),
       h("ul", {}, voci.map((v) => h("li", {}, h("span", {}, v.voce), h("b", {}, `${Math.round((v.crediti / totale) * 100)}%`)))),
       h("p", {}, "Per farli durare di più: una chat nuova per ogni argomento (le chat lunghe costano di più a ogni risposta), "
-        + "e le domande semplici in poche parole. Claude Opus lavora sulle domande impegnative: lì vale la spesa."));
+        + "e le domande semplici in poche parole. Il ragionamento più profondo lavora sulle domande impegnative: lì vale la spesa."));
   }
   // ---------------------------------------------------------------- pagamenti (pagine di Stripe: Jack non vede mai la carta)
   const euro = (centesimi) => `${numero(Math.round((centesimi || 0) / 100))} €`;
@@ -2484,12 +2484,24 @@
         if (!prova && ORDINE_PIANI.indexOf(p.id) < ORDINE_PIANI.indexOf(piano)) return null;  // piano regalato: sotto non serve
         return abbonati(p);  // anche durante la prova
       };
+      // Fuori dall'euro: «circa 23 $ al cambio di oggi» sotto il prezzo (si paga in euro, o nella tua valuta se
+      // Stripe la offre, al suo cambio del momento).
+      const inValuta = (cambio, centesimi) => {
+        if (!cambio || !centesimi) return null;
+        const cifra = Math.round((centesimi / 100) * cambio.tasso);
+        let testo;
+        try { testo = new Intl.NumberFormat(navigator.language || "it-IT", { style: "currency", currency: cambio.valuta, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(cifra); }
+        catch { testo = `${numero(cifra)} ${cambio.simbolo}`; }
+        return h("p", { class: "piani-valuta", title: `Cambio della Banca Centrale Europea${cambio.data ? ` del ${cambio.data.split("-").reverse().join("/")}` : ""}` },
+          `circa ${testo} al cambio di oggi`);
+      };
       const carte = h("div", { class: "piani-carte" }, PIANI.map((p, i) => h("article", {
         class: "piani-carta" + (p.consigliato ? " consigliato" : "") + (p.id === piano ? " attuale" : ""), style: `--i:${i}`,
       },
         p.consigliato && h("span", { class: "piani-nastro" }, "Consigliato"),
         h("header", {}, h("strong", {}, p.nome), h("span", { class: "piani-per" }, p.per)),
         h("div", { class: "piani-prezzo" }, h("b", {}, p.prezzo), p.id !== "gratis" && h("span", {}, "/mese")),
+        p.id !== "gratis" && inValuta(a.cambio, a.pagamenti?.prezzi?.[p.id]),
         h("ul", {}, puntiDi(p, a.media, a.crediti, a.allegati).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
         h("footer", {}, bottonePer(p)))));
 
@@ -2529,7 +2541,7 @@
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
-          ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando ragiona Claude Opus 5.5 (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
+          ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando Jack ragiona a fondo (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
           ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: i crediti di queste ore tornano da soli in 6 ore, quelli della settimana lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
           ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],

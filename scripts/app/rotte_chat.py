@@ -183,7 +183,7 @@ async def api_chat_confronta(request: Request):
     except ai_router.AIRouterError as exc:
         await asyncio.to_thread(crediti.restituisci_messaggio, user, "chat")
         return JSONResponse({"error": str(exc)}, status_code=502)
-    return esito
+    return {"testo": esito["testo"]}  # quale AI ha risposto non si dice: nell'app c'e' solo Jack
 
 
 @router.post("/api/chat/ferma")
@@ -419,7 +419,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata, extra=extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
-    risposta = {"reply": reply, "conversation_id": conv_id, "ai": nome_ai}
+    risposta = {"reply": reply, "conversation_id": conv_id}
     # Come Claude: «stai finendo i crediti», «a questo ritmo finiscono giovedi'», «la chat e' lunga». Una volta sola.
     try:
         # Tutta la chat, non solo quello che Jack rilegge: l'avviso dice che e' lunga e che Jack la riassume.

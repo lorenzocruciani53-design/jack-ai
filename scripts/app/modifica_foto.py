@@ -63,8 +63,7 @@ def _prepara(dati: bytes) -> tuple[bytes, int, int]:
 def modifica(dati: bytes, istruzioni: str) -> tuple[str, bytes]:
     """(content_type, immagine modificata)."""
     if not disponibile():
-        raise ErroreModifica("Modificare le foto non e' ancora attivo su questo Jack (manca il servizio gratuito "
-                             "Cloudflare).")
+        raise ErroreModifica("Modificare le foto non e' ancora attivo su questo Jack.")
     istruzioni = str(istruzioni or "").strip()[:1500]
     if not istruzioni:
         raise ErroreModifica("Dimmi cosa vuoi cambiare nella foto.")

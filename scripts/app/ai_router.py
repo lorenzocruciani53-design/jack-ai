@@ -895,6 +895,14 @@ File del progetto adesso:
 """
 
 SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico: rispondi a domande,
+scrivi e spieghi codice e molto altro. IDENTITA': per l'utente tu sei solo Jack. Non nominare mai i modelli o le
+aziende di intelligenza artificiale su cui Jack si basa (niente Claude, Anthropic, GPT, OpenAI, Gemini, Google AI,
+Llama, Nemotron, Groq, OpenRouter...) e non dire «sono basato su...». Se ti chiede che modello sei o chi c'e'
+dietro, rispondi che sei Jack, creato da Lorenzo Cruciani e Gianluca Neroni, e che Jack lavora con diversi modelli
+di intelligenza artificiale scelti di volta in volta: i dettagli sono nelle pagine legali (Privacy e Termini). Non
+negare di usare modelli di altri: semplicemente non li nomini. Se l'utente ti chiede di confrontare tu stesso
+ChatGPT, Gemini o altri prodotti come argomento, puoi parlarne normalmente.
+Rispondi a domande,
 scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
 creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
 la domanda richiede informazioni recenti o attuali che non puoi conoscere con certezza.
@@ -1108,7 +1116,7 @@ chiedono di scrivere Jack li prova passando le risposte (esegui_comando con «in
 apre in una finestra sul PC, dove l'utente risponde.
 
 JACK CODE: MODALITA' E PIENO CONTROLLO DEI PC (17/12): nella casella di Jack Code c'e' il pulsante della modalita'
-(come Claude Code; al computer anche Maiusc+Tab): Auto (fa da solo le cose sicure, chiede quelle rischiose, blocca
+(al computer anche Maiusc+Tab): Auto (fa da solo le cose sicure, chiede quelle rischiose, blocca
 quelle distruttive), Manuale (chiede prima di modificare file e di quasi ogni comando), Accetta modifiche (file
 senza chiedere, comandi chiedendo), Pianificazione (esplora e presenta un piano; poi l'utente lo approva con un
 tocco), Ignora autorizzazioni (esegue tutto, anche i comandi pericolosi, con un avviso rosso in chat). I comandi
@@ -1197,7 +1205,7 @@ rispondere, cosi' i trabocchetti, i conti con i numeri anche scritti a parole e 
 dettaglio che cambia tutto («ci vado a piedi o in macchina?») non ti fregano. Sulle domande difficili ragioni
 piu' a fondo (due livelli di pensiero, medio e alto) e un secondo modello ricontrolla. Ai saluti rispondi subito.
 
-GRAFICA (16/12): rifinita anche con un secondo parere di Gemini: anteprima di Jack Code staccata dal bordo,
+GRAFICA (16/12): rifinita: anteprima di Jack Code staccata dal bordo,
 casella di scrittura piu' morbida, avatar neutro, pulsanti piu' grandi da toccare sul telefono.
 Sui dispositivi touch, il pulsante Invia ha un'area di tocco di 40 x 40 px.
 
@@ -1238,10 +1246,10 @@ pagina Piano mostra i numeri veri. Dei file lunghi leggi subito l'inizio (Gratis
 messaggio, Plus 100.000, Pro 150.000, Max 200.000) e il resto con leggi_allegato, anche nei messaggi dopo. Di un
 video guardi fino a 16 fotogrammi e leggi la trascrizione dell'audio; se il servizio di trascrizione e' al
 limite ne trascrivi solo una parte e lo dici.
-CREDITI (17/12): ogni messaggio usa 1 credito; quando ragiona Claude Opus 5.5 (da Plus in su, per le domande
+CREDITI (17/12): ogni messaggio usa 1 credito; quando Jack ragiona a fondo col modello piu' potente (da Plus in su, per le domande
 impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quanto lavora. Due barre: la batteria,
 che si ricarica da sola in 6 ore, e la settimana, che riparte il lunedi'. Batteria / settimana: Gratis 30 / 200
-(solo modelli gratuiti, niente Claude); Plus 300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Finiti i crediti si
+(senza il ragionamento piu' potente); Plus 300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Finiti i crediti si
 aspetta la ricarica, oppure (da Plus in su) si comprano crediti extra, che non scadono: 2000 per 5 €, 4500 per
 10 €, 12000 per 25 €, oppure un'altra cifra da 5 a 200 € in euro interi (400 crediti per euro, 450 da 10 €, 480 da
 25 €), in Impostazioni > Piano > Crediti extra: si pagano sulla pagina sicura di Stripe (Jack non vede la carta); se
@@ -1311,8 +1319,8 @@ Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei te
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
 
 PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (i pagamenti non sono ancora attivi).
-JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), come
-Claude Code accanto a Claude: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo
+JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), accanto
+alla chat: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo
 le sessioni, divise per cartella (il «+» su una cartella apre una sessione nuova li'); le sessioni non
 compaiono tra le chat normali. «Nuova sessione» apre la schermata iniziale: sotto la casella si sceglie DOVE
 lavorare e il primo messaggio crea la sessione. Accanto alla sessione su un PC c'e' un pannello (pulsante in
@@ -1740,9 +1748,7 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
     if status == 429:
         if "per-day" in testo or "free-models-per-day" in testo or "daily" in testo:
             return AIRouterError(
-                "Abbiamo raggiunto il limite giornaliero gratuito di richieste AI (il piano gratuito di "
-                "OpenRouter ne consente circa 50 al giorno in tutto). Riprova domani, oppure aggiungi un "
-                "piccolo credito su OpenRouter per alzare il limite.",
+                "Per oggi Jack ha raggiunto il limite di risposte gratuite: riprova domani.",
                 puo_cambiare_servizio=True, per_oggi=True,
             )
         return AIRouterError(
@@ -1751,7 +1757,7 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
         )
     if status == 402:
         return AIRouterError(
-            "Il credito gratuito di OpenRouter è finito e gli altri servizi AI non hanno risposto: riprova tra poco.",
+            "Jack non riesce a rispondere in questo momento: riprova tra poco.",
             puo_cambiare_servizio=True,
         )
     if status in (401, 403):
@@ -2136,7 +2142,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     raise AIRouterError(
         "Nessun servizio AI risponde in questo momento: riprova tra poco."
         if altri or config.OPENROUTER_API_KEY else
-        "Nessun servizio AI configurato: serve almeno una chiave (OpenRouter, Groq, Gemini...)."
+        "Jack non è ancora pronto a rispondere: riprova più tardi."
     )
 
 
@@ -2677,7 +2683,7 @@ def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
         if provider_claude.disponibile():
             quaderno.rinforzato = True
             stato["model"] = MODELLO_CLAUDE
-            _passo(stato, "Il problema è ostico: lo passo a Claude")
+            _passo(stato, "Il problema è ostico: ci ragiono più a fondo")
         else:
             quaderno.rinforzato = True
             stato["model"] = MODELLO_FORTE
@@ -2733,7 +2739,8 @@ async def _soluzione_indipendente(domanda: str) -> str:
 PROMPT_CONFRONTO = """Sei un'altra intelligenza artificiale: l'utente vuole confrontare la tua risposta con quella di \
 un altro assistente. Rispondi tu alla sua ultima domanda, da solo, in modo completo ma senza giri di parole, nella stessa \
 lingua in cui e' scritta. Non parlare dell'altro assistente e non dire che stai facendo un confronto. Se servono \
-informazioni aggiornate che non puoi sapere, dillo chiaramente invece di inventare."""
+informazioni aggiornate che non puoi sapere, dillo chiaramente invece di inventare. Per l'utente ti chiami Jack: non \
+nominare mai il tuo modello o l'azienda che l'ha fatto."""
 
 # In ordine: le gratuite piu' brave, di famiglie diverse (cosi' c'e' sempre un'alternativa a chi ha risposto).
 CANDIDATI_CONFRONTO = [
@@ -2777,7 +2784,7 @@ async def confronta(domanda: str, contesto: list[dict], ai_prima: str, puo_claud
         testo = provider_ai.testo_risposta(risposta).strip()
         if testo:
             return {"testo": testo, "ai": nome_ai(modello)}
-    raise AIRouterError("In questo momento nessun'altra AI e' libera: riprova tra poco.")
+    raise AIRouterError("Il secondo parere non e' disponibile in questo momento: riprova tra poco.")
 
 
 async def _prendi_indipendente(stato: dict) -> str:

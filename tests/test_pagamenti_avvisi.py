@@ -105,7 +105,7 @@ asyncio.run(claude("rita", 0.020, "chat"))
 asyncio.run(claude("rita", 0.010, "lavoro"))
 voci = crediti.stato("rita")["per_tipo"]
 chk("cosa consuma: Jack Code prima, poi Claude in chat, lavori, messaggi",
-    [v["voce"] for v in voci] == ["Jack Code", "Risposte di Claude Opus in chat", "Lavori in sottofondo e attività programmate", "Messaggi in chat"]
+    [v["voce"] for v in voci] == ["Jack Code", "Risposte col ragionamento profondo", "Lavori in sottofondo e attività programmate", "Messaggi in chat"]
     and [v["crediti"] for v in voci] == [51, 20, 10, 1], voci)
 
 # --- Pagamenti: spenti senza chiave.

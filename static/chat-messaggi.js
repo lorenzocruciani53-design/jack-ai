@@ -519,14 +519,14 @@ async function confrontaRisposta(riga, div, ai) {
   box.className = "confronto in-corso";
   const titolo = document.createElement("div");
   titolo.className = "confronto-titolo";
-  titolo.textContent = "Chiedo a un'altra AI…";
+  titolo.textContent = "Ci penso un'altra volta…";
   box.appendChild(titolo);
   div.appendChild(box);
   try {
-    const r = await api("/api/chat/confronta", { json: { conversation_id: conversazioneAttivaId, indice: Number(riga.dataset.indice), ai: ai || "" } });
+    const r = await api("/api/chat/confronta", { json: { conversation_id: conversazioneAttivaId, indice: Number(riga.dataset.indice) } });
     if (!r.ok) throw new Error(await erroreDa(r));
     const dati = await r.json();
-    titolo.textContent = "Risposta di " + (dati.ai || "un'altra AI");
+    titolo.textContent = "Secondo parere";
     const corpo = document.createElement("div");
     corpo.className = "confronto-corpo";
     aggiungiContenutoTesto(corpo, dati.testo || "", true);
@@ -654,18 +654,12 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai) {
       riprendi.addEventListener("click", () => riprendiRisposta());
       azioni.appendChild(riprendi);
     }
-    // «Confronta»: la stessa domanda a un'altra AI, la sua risposta compare qui sotto (vedi confrontaRisposta).
+    // «Secondo parere»: Jack risponde di nuovo alla stessa domanda, da un'altra strada, e la risposta compare qui
+    // sotto (vedi confrontaRisposta). Nell'app non si nomina mai l'AI che c'e' dietro: c'e' solo Jack.
     if (!interrotta && !testoMostrato.includes("](/media/")) {
-      azioni.appendChild(creaPulsanteAzione(IC.confronta, "Confronta con un'altra AI", () => confrontaRisposta(riga, div, ai)));
+      azioni.appendChild(creaPulsanteAzione(IC.confronta, "Secondo parere", () => confrontaRisposta(riga, div)));
     }
     azioni.appendChild(creaOra(quando ? new Date(quando) : new Date(), "ora-risposta"));
-    if (ai) {
-      const nome = document.createElement("span");
-      nome.className = "ai-risposta";
-      nome.textContent = ai;
-      nome.dataset.tip = "L'AI che ha scritto questa risposta";
-      azioni.appendChild(nome);
-    }
     div.appendChild(azioni);
   }
   if (ruolo === "assistant" && fonti && fonti.length) div.appendChild(creaBloccoFonti(fonti));

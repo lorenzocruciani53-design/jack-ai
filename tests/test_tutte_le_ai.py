@@ -65,15 +65,17 @@ async def prova():
         ver(r.status_code == 303, "login")
         r = await c.post("/api/chat", data={"message": "qual e' la capitale d'Italia?"})
         dati = r.json()
-        ver(dati.get("ai") == "NVIDIA Nemotron", "la risposta dice quale AI ha risposto", dati)
+        ver("ai" not in dati and "Nemotron" not in r.text, "nell'app non si dice quale AI ha risposto", dati)
         cid = dati["conversation_id"]
         msgs = storage.tutti_messaggi(cid)
-        ver(msgs[1].get("extra", {}).get("ai") == "NVIDIA Nemotron", "e resta salvato con la risposta", msgs[1])
+        ver(msgs[1].get("extra", {}).get("ai") == "NVIDIA Nemotron", "ma resta salvato sul server", msgs[1])
+        r = await c.get(f"/api/conversations/{cid}/messages")
+        ver(r.status_code == 200 and "Nemotron" not in r.text, "e non arriva al browser riaprendo la chat", r.text[:300])
 
         # Confronta: gpt-oss e' pieno (429) -> passa a Gemini, mai alla stessa famiglia di chi ha risposto
         r = await c.post("/api/chat/confronta", json={"conversation_id": cid, "indice": 1})
         esito = r.json()
-        ver(r.status_code == 200 and esito.get("ai") == "Google Gemini" and "gemini" in esito.get("testo", ""),
+        ver(r.status_code == 200 and "ai" not in esito and "gemini" in esito.get("testo", ""),
             "Confronta: risponde un'altra AI (la prima piena, la successiva)", (r.status_code, esito, chiesti))
         ver(all("nemotron" not in m for _, m in chiesti), "non chiede alla stessa AI che ha risposto", chiesti)
         r = await c.post("/api/chat/confronta", json={"conversation_id": cid, "indice": 0})
@@ -98,7 +100,13 @@ asyncio.run(prova())
 chat_js = "".join((RADICE / "static" / f).read_text(encoding="utf-8")
                   for f in ("chat-base.js", "chat-messaggi.js", "chat-invio.js"))
 ver("/api/chat/confronta" in chat_js and "confrontaRisposta" in chat_js, "la pagina ha il pulsante Confronta")
-ver("ai-risposta" in chat_js and "m.extra?.ai" in chat_js and "dati.ai" in chat_js, "la pagina mostra il nome dell'AI")
+ver("ai-risposta" not in chat_js and "Risposta di" not in chat_js and "Secondo parere" in chat_js, "la pagina non nomina altre AI")
+ui = chat_js + "".join((RADICE / "static" / f).read_text(encoding="utf-8") for f in ("impostazioni.js", "novita.js"))
+import re as _re
+ui = "\n".join(r for r in ui.splitlines() if not r.strip().startswith("//"))  # i commenti l'utente non li vede
+ver(not _re.search(r"Claude Opus|Gemini|OpenAI|Nemotron|OpenRouter|Claude Code", ui), "nessun nome di altre AI nell'interfaccia",
+    _re.findall(r".{40}(?:Claude Opus|Gemini|OpenAI|Nemotron|OpenRouter|Claude Code).{20}", ui)[:5])
+ver("Non nominare mai i modelli" in ai_router.SYSTEM_PROMPT, "Jack non dice su che modelli si basa")
 ver('id: "tutte-le-ai-confronta"' in (RADICE / "static" / "novita.js").read_text(encoding="utf-8"), "passo novita'")
 
 print(f"\n{conti['ok']} ok, {conti['fail']} fail")

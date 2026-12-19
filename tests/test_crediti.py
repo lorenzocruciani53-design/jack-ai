@@ -41,7 +41,7 @@ chk("gina e' su Gratis", piani.piano_di("gina") == "gratis")
 fatti, errore = manda("gina", 40)
 chk("Gratis: 30 messaggi di fila", fatti == 30, fatti)
 chk("Gratis: il 31esimo no, dice tra quanto e propone Plus",
-    errore and "tra 12 minuti" in errore and "Plus" in errore and "Opus" in errore, errore)
+    errore and "tra 12 minuti" in errore and "Plus" in errore and "ragionamento" in errore and "Opus" not in errore, errore)
 ADESSO[0] += 3 * 3600  # meta' del tempo di ricarica: torna meta' batteria
 fatti, _ = manda("gina", 40)
 chk("dopo 3 ore la batteria e' tornata a meta' (15)", fatti == 15, fatti)
