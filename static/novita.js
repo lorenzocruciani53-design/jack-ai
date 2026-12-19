@@ -18,8 +18,8 @@
   const PASSI = [
     { id: "menu-piu-corto", dove: "#btn-allega",
       titolo: "Il «+» in ordine", testo: "Il «+» ora è corto e chiaro: Foto e video, File, Scatta una foto, Registra un video." },
-    { id: "progetti-sezione-unica", dove: ".sezione-apribile", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Progetti e chat nel menu", testo: "Sotto Nuova chat e Cerca ci sono «Progetti» e «Chat»: toccando il titolo con la freccia si chiudono e si riaprono. In fondo ai progetti, «Tutti i progetti» li mostra come schede, con istruzioni e chat. Ogni progetto si apre lì sotto con le sue chat." },
+    { id: "progetti-in-alto", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Progetti in alto", testo: "In cima al menu: Nuova chat, Progetti e Cerca, tutti vicini. «Progetti» apre la pagina con tutti i tuoi progetti; quando ne hai, sotto compare anche la sezione Progetti, che si apre e si chiude con la freccia." },
     { id: "chat-piu-comoda-dicembre", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Una chat più comoda", testo: "Sul telefono il tasto Indietro chiude il menu o la finestra aperta, invece di uscire. Il nuovo nome di una chat resta anche se intanto Jack finisce di rispondere. Puoi incollare o trascinare una foto mentre Jack risponde: parte col prossimo messaggio. Il codice lungo scorre senza scatti, e «Cerca» mostra tutte le chat giuste, anche quando una chat ha tanti risultati." },
     { id: "voce-interrompi-e-ehi-jack", dove: "#btn-voce",
