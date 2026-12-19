@@ -79,7 +79,7 @@ _NOTA_OEMBED = (
 )
 
 
-async def _oembed_da_endpoint(url: str, endpoint: str) -> str | None:
+async def _oembed_da_endpoint(url: str, endpoint: str, solo_video: bool = False) -> str | None:
     async with httpx.AsyncClient(timeout=15) as client:
         r = await client.get(endpoint, params={"url": url}, headers={"User-Agent": "Mozilla/5.0 (compatible; JackBot/1.0)"})
     if r.status_code >= 400:
@@ -88,6 +88,8 @@ async def _oembed_da_endpoint(url: str, endpoint: str) -> str | None:
         dati = r.json()
     except ValueError:
         return None
+    if not isinstance(dati, dict) or (solo_video and dati.get("type") != "video"):
+        return None  # un articolo (WordPress da' «rich»): si legge la pagina, non solo titolo e autore
     pezzi = [f"Titolo: {dati['title']}"] if dati.get("title") else []
     if dati.get("author_name"):
         pezzi.append(f"Autore/canale: {dati['author_name']}")
@@ -116,6 +118,19 @@ def _scopri_oembed_generico(html: bytes, url_pagina: str) -> str | None:
 
 
 async def leggi_pagina(url: str) -> str:
+    """Come _leggi_pagina, ma ogni problema di rete o di contenuto diventa LetturaLinkError: Jack dice «non riesco a
+    leggere il link» invece di far cadere tutta la risposta."""
+    try:
+        return await _leggi_pagina(str(url or ""))
+    except LetturaLinkError:
+        raise
+    except httpx.TimeoutException:
+        raise LetturaLinkError("il sito non risponde in tempo.") from None
+    except Exception as exc:  # noqa: BLE001 - sito irraggiungibile, link scritto male, PDF rovinato...
+        raise LetturaLinkError("non riesco ad aprire questo link: sito non raggiungibile o contenuto non leggibile.") from exc
+
+
+async def _leggi_pagina(url: str) -> str:
     """Scarica e restituisce il testo leggibile di una pagina web o di un PDF. Per link a
     piattaforme video che offrono un endpoint oEmbed pubblico (noto in anticipo, come TikTok/
     YouTube/Vimeo, o scoperto dalla pagina stessa per altri siti), usa quello invece di provare
@@ -178,7 +193,7 @@ async def leggi_pagina(url: str) -> str:
         if href_oembed:
             try:
                 _host_consentito(href_oembed)
-                risultato = await _oembed_da_endpoint(url_corrente, href_oembed)
+                risultato = await _oembed_da_endpoint(url_corrente, href_oembed, solo_video=True)
             except LetturaLinkError:
                 risultato = None
             if risultato:

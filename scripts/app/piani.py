@@ -15,6 +15,7 @@ resta su Gratis.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -150,6 +151,41 @@ def _nuova_prova() -> dict:
             "iniziata": adesso.isoformat()}
 
 
+_PROVE_USATE = "_prove_usate"  # «utente» interno: le impronte delle email che hanno gia' avuto la prova
+
+
+def _impronta_email(email: str) -> str:
+    """La stessa casella scritta in modi diversi da' la stessa impronta: minuscole, senza «+etichetta» e, per
+    Gmail, senza punti (mario.rossi+2@gmail.com = mariorossi@gmail.com). Si salva solo l'impronta, non l'email."""
+    nome, _, dominio = str(email or "").strip().lower().partition("@")
+    if not nome or not dominio:
+        return ""
+    nome = nome.split("+", 1)[0]
+    if dominio in ("gmail.com", "googlemail.com"):
+        nome, dominio = nome.replace(".", ""), "gmail.com"
+    return hashlib.sha256(f"{nome}@{dominio}".encode()).hexdigest()[:32]
+
+
+def _prova_gia_usata(username: str) -> bool:
+    """Questa email ha gia' avuto la prova con un altro account (eliminato e rifatto, o con un alias)?
+    Se no, la segna adesso: la prova si da' una volta per casella email, non per account."""
+    profilo = _profilo(username) or {}
+    impronta = _impronta_email(profilo.get("email") or "")
+    if not impronta:
+        return False
+    esito = {"usata": False}
+
+    def segna(dati: dict) -> None:
+        usate = dati.setdefault("impronte", {})
+        if impronta in usate and usate[impronta] != username:
+            esito["usata"] = True
+        else:
+            usate[impronta] = username
+
+    preferenze.aggiorna_interni(_PROVE_USATE, segna)
+    return esito["usata"]
+
+
 def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
     """La prova salvata; se l'account non l'ha mai avuta, la fa partire adesso (una volta sola).
     None se il database non risponde: meglio Gratis per un momento che una prova regalata due volte.
@@ -162,10 +198,18 @@ def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
         return salvata
     esito: dict = {}
 
+    try:
+        gia_usata = _prova_gia_usata(username)
+    except Exception:  # noqa: BLE001
+        return None
+
     def metti(dati: dict) -> None:
         # Si ricontrolla dentro la serratura: due richieste insieme non fanno partire due prove.
         if not dati.get("_prova"):
-            dati["_prova"] = _nuova_prova()
+            adesso = datetime.now(timezone.utc).isoformat()
+            # Email che l'ha gia' avuta: la prova risulta gia' finita (Gratis subito, ma si puo' abbonare).
+            dati["_prova"] = ({"piano": PIANO_PROVA, "fino": adesso, "iniziata": adesso, "gia_usata": True}
+                              if gia_usata else _nuova_prova())
         esito["prova"] = dati["_prova"]
 
     try:
@@ -177,7 +221,7 @@ def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
 
 def avvia_prova(username: str) -> dict:
     """Inizia la prova di Plus. ValueError (messaggio per l'utente) se non si puo'."""
-    if prova(username):
+    if prova(username) or _prova_gia_usata(username):
         raise ValueError("Hai già usato la prova gratuita.")
     if ORDINE.index(piano_di(username)) >= ORDINE.index(PIANO_PROVA):
         raise ValueError("Hai già tutto quello che la prova comprende.")

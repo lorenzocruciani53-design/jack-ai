@@ -120,6 +120,7 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
                 data=json.dumps({"titolo": titolo, "corpo": corpo, "url": url, **(extra or {})}),
                 vapid_private_key=config.VAPID_PRIVATE_KEY_PEM,
                 vapid_claims={"sub": f"mailto:{config.VAPID_CONTACT_EMAIL}" if config.VAPID_CONTACT_EMAIL else "mailto:jack@localhost"},
+                timeout=10,  # un servizio che non risponde non deve fermare i promemoria di tutti
             )
             inviate += 1
         except WebPushException as exc:

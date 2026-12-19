@@ -440,7 +440,8 @@ def _dati_titolare() -> str:
     parti = [f"<strong>{html.escape(v['nome'] or 'il gestore di Jack')}</strong>"]
     if v["indirizzo"]:
         parti.append(html.escape(v["indirizzo"]))
-    parti.append(f"partita IVA {html.escape(v['piva'])}" if v["piva"] else "persona fisica senza partita IVA")
+    if v["piva"]:  # senza partita IVA non si scrive niente: dire «persona fisica» lo deve decidere chi vende
+        parti.append(f"partita IVA {html.escape(v['piva'])}")
     if v["pec"]:
         parti.append(f"PEC {html.escape(v['pec'])}")
     if v["rea"]:

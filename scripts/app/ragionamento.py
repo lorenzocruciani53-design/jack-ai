@@ -17,6 +17,7 @@ Tre pezzi:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -242,9 +243,12 @@ def _breve(testo: str, n: int = 90) -> str:
 
 def _firma(nome: str, argomenti: dict) -> str:
     try:
-        return nome + ":" + json.dumps(argomenti, sort_keys=True, ensure_ascii=False)[:400]
+        testo = json.dumps(argomenti, sort_keys=True, ensure_ascii=False)
     except (TypeError, ValueError):
-        return nome + ":" + str(argomenti)[:400]
+        testo = str(argomenti)
+    # Tutto il testo, non i primi 400 caratteri: due modifiche diverse sembravano identiche (il «nuovo» lungo
+    # copriva percorso e «vecchio») e Jack rifiutava la correzione giusta. L'impronta tiene poco posto.
+    return nome + ":" + hashlib.sha1(testo.encode("utf-8", "replace")).hexdigest()
 
 
 def fallito(nome: str, risultato: str) -> str:

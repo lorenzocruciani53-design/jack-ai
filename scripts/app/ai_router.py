@@ -1964,6 +1964,16 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None) -> dict
     return data
 
 
+async def _chiama_muta(messages: list[dict], model: str, tools: list[dict] | None = None) -> dict:
+    """Una chiamata di servizio (descrivere lo schermo, controllare un invio, capire le foto): il suo testo non
+    deve comparire in chat mentre arriva (prima si vedeva «In primo piano WhatsApp...» o «CHI: Babbo... OK»)."""
+    segno = _EVENTI.set(None)
+    try:
+        return await _chiama_con_riserve(messages, model, tools)
+    finally:
+        _EVENTI.reset(segno)
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
@@ -2693,7 +2703,16 @@ async def _prosegui(stato: dict) -> dict:
                 problemi.append(f"stava per ripetere {nome} identico a un tentativo gia' fallito")
                 continue
             gia = len(messages)
-            await _esegui_chiamata(stato, call)
+            try:
+                await _esegui_chiamata(stato, call)
+            except (AIRouterError, asyncio.CancelledError):
+                raise
+            except Exception as exc:  # noqa: BLE001 - argomenti strani del modello o link rotto: si dice a Jack, la risposta resta
+                print(f"[strumenti] {nome} e' caduto: {type(exc).__name__}: {exc}")
+                if not any(m.get("role") == "tool" and m.get("tool_call_id") == call["id"] for m in messages[gia:]):
+                    messages.append({"role": "tool", "tool_call_id": call["id"],
+                                     "content": f"Errore: lo strumento non e' riuscito ({type(exc).__name__}). "
+                                                "Controlla gli argomenti (testi e numeri semplici) o prova un'altra strada."})
             if quaderno:
                 esito = next((m.get("content") or "" for m in messages[gia:]
                               if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
@@ -3069,7 +3088,7 @@ async def _esegui_guardami(stato: dict, argomenti: dict) -> str:
         return ("Non ho visto abbastanza: forse non era partito o l'operazione non ha avuto clic. Rifai pc_guardami "
                 "con azione inizia e chiedi all'utente di ripeterla.")
     try:
-        risposta = await _chiama_con_riserve(guardami.richiesta_al_modello(guardami.scegli_foto(foto), nome,
+        risposta = await _chiama_muta(guardami.richiesta_al_modello(guardami.scegli_foto(foto), nome,
                                              str(argomenti.get("nota") or "")), MODELLO_VISIONE, None)
     except AIRouterError as exc:
         return f"Non sono riuscito a capire le foto ({exc}): riprova tra poco."
@@ -3251,7 +3270,7 @@ async def _descrivi_schermo(dati: dict) -> str:
         {"type": "image_url", "image_url": {"url": str(dati.get("immagine") or "")}},
     ]}]
     try:
-        risposta = await _chiama_con_riserve(richiesta, MODELLO_VISIONE, None)
+        risposta = await _chiama_muta(richiesta, MODELLO_VISIONE, None)
         descrizione = provider_ai.testo_risposta(risposta).strip() or "(il modello non ha descritto niente)"
     except AIRouterError as exc:
         descrizione = f"(non sono riuscito a far descrivere lo screenshot: {exc}). Prova pc_elementi."
@@ -3409,7 +3428,7 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
                                       a=invio.get("a") or "(non detto)",
                                       testo=str(invio.get("testo") or "")[:600], finestra=finestra[:3500] or "(nessun elenco)")
     try:
-        data = await asyncio.wait_for(_chiama_con_riserve([{"role": "user", "content": domanda}], MODELLO_FORTE, tools=None), 12)
+        data = await asyncio.wait_for(_chiama_muta([{"role": "user", "content": domanda}], MODELLO_FORTE, None), 12)
         risposta = str(data["choices"][0]["message"].get("content") or "").strip()
     except Exception:  # noqa: BLE001 - il controllo non deve mai bloccare un invio: c'e' comunque la conferma
         return ""

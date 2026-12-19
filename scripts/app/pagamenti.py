@@ -60,6 +60,7 @@ EVENTI = (
     "invoice.paid", "invoice.payment_failed",
     "payment_intent.succeeded", "payment_intent.payment_failed",
     "customer.updated",
+    "charge.refunded", "charge.dispute.created",
 )
 STATI_VIVI = ("active", "trialing", "past_due")  # abbonamento in piedi (past_due: Stripe sta riprovando a incassare)
 MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
@@ -117,11 +118,14 @@ def venditore_pronto() -> bool:
 
 
 def attivi() -> bool:
-    """Pagamenti accesi: c'e' la chiave di Stripe e, se e' quella dei soldi veri, anche chi vende."""
+    """Pagamenti accesi: c'e' la chiave di Stripe e, se e' quella dei soldi veri, anche chi vende e il segreto degli
+    avvisi di Stripe (senza, i pagamenti andrebbero a buon fine ma Jack non saprebbe mai di rinnovi e rimborsi)."""
     chiave = _env("STRIPE_SECRET_KEY")
     if not chiave:
         return False
-    return venditore_pronto() or not chiave.startswith(("sk_live_", "rk_live_"))
+    if chiave.startswith(("sk_live_", "rk_live_")):
+        return venditore_pronto() and bool(_env("STRIPE_WEBHOOK_SECRET"))
+    return True
 
 
 def _solo_prove_per(username: str) -> bool:
@@ -966,7 +970,7 @@ def _ricarica_riuscita(username: str, pi: dict):
                             "quando": datetime.now(timezone.utc).isoformat(), "ricarica": True})
         esito.append((username, quanti, True, totale))
         r = crediti.ricarica(d)
-        r.update(in_corso=0, pi="", ultima_ts=crediti._ora(), speso=int(r.get("speso") or 0) + int(importo),
+        r.update(in_corso=0, pi="", in_attesa=0, ultima_ts=crediti._ora(), speso=int(r.get("speso") or 0) + int(importo),
                  ultima={"quando": datetime.now(timezone.utc).isoformat(), "euro": importo // 100, "crediti": quanti})
         crediti.da_dire(d, f"Ricarica automatica: {_numero(quanti)} crediti extra aggiunti ({_euro(importo)}). "
                            f"Ora ne hai {_numero(totale)}.")
@@ -983,7 +987,7 @@ def _ricarica_fallita(username: str, perche: str, solo_se_pi: str = "") -> None:
         r = crediti.ricarica(d)
         if solo_se_pi and r.get("pi") != solo_se_pi:
             return
-        r.update(attiva=False, in_corso=0, pi="", errore=perche[0].upper() + perche[1:],
+        r.update(attiva=False, in_corso=0, pi="", in_attesa=0, errore=perche[0].upper() + perche[1:],
                  errore_quando=datetime.now(timezone.utc).isoformat())
         crediti.da_dire(d, f"La ricarica automatica non è riuscita: {perche} L'ho spenta: la riattivi quando vuoi in "
                            "Impostazioni › Piano.")
@@ -1066,7 +1070,8 @@ async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
     if pi.get("status") == "processing":  # alcuni metodi (es. addebito SEPA) confermano dopo: arriva l'avviso di Stripe
         def aspetta(d: dict) -> None:
             r = crediti.ricarica(d)
-            r["pi"] = pi.get("id") or ""
+            # Finche' la banca non conferma, questo importo conta nel tetto del mese e non ne parte un'altra.
+            r.update(pi=pi.get("id") or "", in_attesa=int(pi.get("amount") or euro * 100), pi_ts=crediti._ora())
             d[crediti._RICARICA] = r
 
         await asyncio.to_thread(_aggiorna, username, aspetta)
@@ -1182,6 +1187,8 @@ async def gestisci_evento(evento: dict) -> None:
             errore = ogg.get("last_payment_error") or {}
             await asyncio.to_thread(_ricarica_fallita, nome, _perche(str(errore.get("decline_code") or errore.get("code") or "")),
                                     _id(ogg))
+    elif tipo in ("charge.refunded", "charge.dispute.created"):
+        await _rimborso_o_contestazione(tipo, ogg)
     elif tipo == "customer.updated":
         nome = await _utente_di(ogg)
         pm = _id((ogg.get("invoice_settings") or {}).get("default_payment_method"))
@@ -1189,6 +1196,65 @@ async def gestisci_evento(evento: dict) -> None:
             gia = ((await asyncio.to_thread(preferenze.interni, nome)).get("_stripe") or {}).get("carta") or {}
             if gia.get("id") != pm:  # carta cambiata nel portale
                 await _salva_carta(nome, pm)
+
+
+def _togli_rimborsati(username: str, pi: str, quota: float) -> int:
+    """Rimborso o contestazione di un acquisto di crediti: si tolgono i crediti in proporzione a quanto e' tornato
+    indietro (quota da 0 a 1), una volta sola anche se Stripe avvisa piu' volte. Ritorna quanti tolti adesso."""
+    tolti = [0]
+    piano = piani.piano_di(username)
+
+    def togli(d: dict) -> None:
+        voci = [a for a in (d.get("_acquisti") or []) if isinstance(a, dict)]
+        voce = next((a for a in voci if pi and a.get("pi") == pi), None)
+        if not voce:
+            return
+        dovuti = min(int(voce.get("crediti") or 0), math.ceil(int(voce.get("crediti") or 0) * max(0.0, min(1.0, quota))))
+        nuovi = dovuti - int(voce.get("tolti") or 0)
+        if nuovi <= 0:
+            return
+        s = crediti._stato(d, piano)
+        s["extra"] = max(0, int(s["extra"]) - nuovi)  # gia' usati in parte: si toglie quel che resta
+        d[crediti._CHIAVE] = s
+        voce["tolti"] = dovuti
+        d["_acquisti"] = voci
+        crediti.da_dire(d, f"Pagamento di {_euro(int(voce.get('centesimi') or 0))} rimborsato o contestato: "
+                           f"tolti {_numero(nuovi)} crediti extra.")
+        tolti[0] = nuovi
+
+    _aggiorna(username, togli)
+    return tolti[0]
+
+
+async def _chiudi_abbonamento_della(fattura_id: str, nome: str) -> None:
+    """Abbonamento pagato con un addebito rimborsato per intero o contestato: si chiude subito."""
+    fattura = await _stripe("GET", f"/invoices/{fattura_id}")
+    dettagli = (fattura.get("parent") or {}).get("subscription_details") or {}
+    id_sub = _id(fattura.get("subscription")) or _id(dettagli.get("subscription"))
+    if not id_sub:
+        return
+    sub = await _stripe("GET", f"/subscriptions/{id_sub}")
+    if sub.get("status") not in ("canceled", "incomplete_expired"):
+        sub = await _stripe("DELETE", f"/subscriptions/{id_sub}")
+    await _registra(nome, sub)
+    print(f"[pagamenti] abbonamento {id_sub} di «{nome}» chiuso: addebito rimborsato o contestato")
+
+
+async def _rimborso_o_contestazione(tipo: str, ogg: dict) -> None:
+    carica = ogg if tipo == "charge.refunded" else await _stripe("GET", f"/charges/{_id(ogg.get('charge'))}")
+    nome = await _utente_di(carica)
+    if not nome:
+        return
+    totale = int(carica.get("amount") or 0)
+    if tipo == "charge.refunded":
+        quota = (int(carica.get("amount_refunded") or 0) / totale) if totale else 1.0
+    else:
+        quota = 1.0  # contestazione: finche' non si chiude si considera tutto tolto
+    pi = _id(carica.get("payment_intent"))
+    if pi:
+        await asyncio.to_thread(_togli_rimborsati, nome, pi, quota)
+    if _id(carica.get("invoice")) and quota >= 0.999:
+        await _chiudi_abbonamento_della(_id(carica.get("invoice")), nome)
 
 
 async def chiudi_tutto(username: str) -> None:

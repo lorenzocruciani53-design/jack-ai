@@ -219,7 +219,10 @@ def ricarica_possibile(r: dict, ora: float) -> bool:
         return False
     if ora - float(r.get("in_corso") or 0) < 600 or ora - float(r.get("ultima_ts") or 0) < 60:
         return False
-    return int(r.get("speso") or 0) + int(r["euro"]) * 100 <= int(r["tetto"]) * 100
+    in_attesa = int(r.get("in_attesa") or 0) if r.get("pi") else 0
+    if in_attesa and ora - float(r.get("pi_ts") or 0) < 8 * 86400:
+        return False  # un addebito (es. SEPA) aspetta ancora la banca: una alla volta
+    return int(r.get("speso") or 0) + in_attesa + int(r["euro"]) * 100 <= int(r["tetto"]) * 100
 
 
 def serve_ricarica(dati: dict, s: dict, piano: str, dagli_extra: int) -> bool:
