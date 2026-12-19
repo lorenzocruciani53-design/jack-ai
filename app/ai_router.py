@@ -771,7 +771,7 @@ TOOLS_SCHERMO = [
                "prima, in questa chat): apre Paint da solo, trova la tela, prende la matita e la disegna col mouse colore "
                "per colore, riga per riga, come un pittore. Usalo SEMPRE quando l'utente chiede di disegnare, ricopiare o "
                "replicare una foto (una macchina, un quadro, un tramonto...): non aprire Paint prima e non disegnare a "
-               "mano. Ci mette qualche minuto (dettaglio alto: 3-6 minuti; massimo: circa un'ora): dillo all'utente e "
+               "mano. Ci mette qualche minuto (dettaglio alto: 5-12 minuti; massimo: da mezz'ora a due ore): dillo all'utente e "
                "che non tocchi il mouse; Esc o «Ferma Jack» lo fermano. Alla fine il disegno NON e' salvato.",
                {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
                 "dettaglio": {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
@@ -3802,8 +3802,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                     "messaggio) e poi richiama pc_disegna_foto.")
         a["immagine"] = foto
         if str(argomenti.get("dettaglio") or "").lower() == "massimo":
-            attesa = 3 * 3600  # circa un'ora di mouse, con margine
-            _evento("stato", "Ricopio la foto in Paint al massimo dettaglio: circa un'ora, non toccare il mouse…")
+            attesa = 3 * 3600  # fino a quasi due ore di mouse (prova vera del 19/12), con margine
+            _evento("stato", "Ricopio la foto in Paint al massimo dettaglio: ci vorrà anche più di un'ora, non toccare il mouse…")
         else:
             attesa = 1800  # qualche minuto di mouse: il PC risponde quando ha finito
             _evento("stato", "Ricopio la foto in Paint: qualche minuto, non toccare il mouse…")
