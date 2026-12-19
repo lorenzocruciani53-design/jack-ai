@@ -16,7 +16,8 @@ router = APIRouter()
 
 VERSIONE_LEGALE = "2026-12-19"
 _DATA_LEGALE = "19 dicembre 2026"  # utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
-_PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita"}
+_PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
+                  "team": "Condizioni di Jack Team"}
 
 
 def _dati_titolare() -> str:
@@ -73,11 +74,19 @@ def _pagina_legale(nome: str) -> HTMLResponse:
     if nome == "vendita":
         for segno, valore in _sostituzioni_vendita().items():
             corpo = corpo.replace(segno, valore)
+    if nome == "team":
+        from . import team, team_pagamenti
+        fasce = "".join(f"<li>Fino a {p} persone: <strong>{pagamenti._euro(c)} al mese</strong> oppure "
+                        f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
+        monte = ", ".join(f"{pagamenti._numero(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
+        corpo = (corpo.replace("{{FASCE}}", fasce).replace("{{MONTE}}", monte)
+                 .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA)))
     pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
     pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
               .replace("{{ATTUALE_PRIVACY}}", 'aria-current="page"' if nome == "privacy" else "")
               .replace("{{ATTUALE_TERMINI}}", 'aria-current="page"' if nome == "termini" else "")
-              .replace("{{ATTUALE_VENDITA}}", 'aria-current="page"' if nome == "vendita" else ""))
+              .replace("{{ATTUALE_VENDITA}}", 'aria-current="page"' if nome == "vendita" else "")
+              .replace("{{ATTUALE_TEAM}}", 'aria-current="page"' if nome == "team" else ""))
     return HTMLResponse(pagina, headers={"Cache-Control": "public, max-age=600"})
 
 
@@ -94,3 +103,8 @@ def pagina_termini():
 @router.get("/vendita", response_class=HTMLResponse)
 def pagina_vendita():
     return _pagina_legale("vendita")
+
+
+@router.get("/condizioni-team", response_class=HTMLResponse)
+def pagina_team():
+    return _pagina_legale("team")

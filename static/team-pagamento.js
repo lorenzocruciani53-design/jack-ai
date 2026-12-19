@@ -83,7 +83,7 @@
     if (!d.pagamenti_attivi) parti.push(h("p", { class: "tm-muto tm-piccolo", testo: "I pagamenti non sono ancora attivi." }));
     if (!ab) {
       parti.push(h("label", { class: "tm-spunta" }, accetto, h("span", {}, h("span", { testo: "Accetto le " }),
-        h("a", { href: "/legale/team", target: "_blank", rel: "noopener", testo: "condizioni del Team" }),
+        h("a", { href: "/condizioni-team", target: "_blank", rel: "noopener", testo: "condizioni del Team" }),
         h("span", { testo: " (per aziende e professionisti: nella pagina di pagamento potete mettere la partita IVA)." }))));
     } else {
       parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" },
