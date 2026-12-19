@@ -37,6 +37,9 @@ class _BackendMemoria:
     def di(self, username: str) -> list[dict]:
         return [s for s in self._sottoscrizioni.values() if s["username"] == username]
 
+    def iscritti(self) -> list[str]:
+        return sorted({s["username"] for s in self._sottoscrizioni.values()})
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -54,6 +57,10 @@ class _BackendSupabase:
     def di(self, username: str) -> list[dict]:
         resp = self.client.table("push_sottoscrizioni").select("*").eq("username", username).execute()
         return resp.data or []
+
+    def iscritti(self) -> list[str]:
+        resp = self.client.table("push_sottoscrizioni").select("username").limit(20000).execute()
+        return sorted({r["username"] for r in resp.data or [] if r.get("username")})
 
 
 _backend = None
@@ -98,6 +105,11 @@ def annulla_sottoscrizione(endpoint: str) -> None:
 
 def sottoscrizioni_di(username: str) -> list[dict]:
     return _ottieni_backend().di(username)
+
+
+def iscritti() -> list[str]:
+    """Chi ha almeno un dispositivo con le notifiche (per Jack che si fa vivo da solo, app/proattivo.py)."""
+    return _ottieni_backend().iscritti()
 
 
 def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | None = None) -> int:

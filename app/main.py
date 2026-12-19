@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import agente_pc, ai_router, backup, collegamento_pc, crediti, lavori, promemoria, push, quotidiano, storage
+from . import agente_pc, ai_router, backup, collegamento_pc, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
 from . import preferenze, voce  # noqa: F401
@@ -175,6 +175,7 @@ def _manda_promemoria_scaduti() -> list[dict]:
             # Se nessun dispositivo l'ha ricevuta resta in attesa: la mostra l'app.
             elif push.manda(p["username"], "Jack", p["testo"], url="/chat"):
                 promemoria.completa(p)
+                proattivo.segna_evento(p)  # un impegno («visita dal dentista»): domani Jack chiede com'e' andata
         except Exception as exc:  # noqa: BLE001
             print(f"[promemoria] invio di {p.get('id')} fallito: {exc!r}", file=sys.stderr)
     return attivita
@@ -191,9 +192,22 @@ async def _ciclo_backup() -> None:
         await asyncio.sleep(3600)
 
 
+async def _ciclo_proattivo() -> None:
+    """Jack si fa vivo da solo (app/proattivo.py): ogni 20 minuti una passata, al massimo un messaggio al giorno a
+    testa e solo tra le 9 e le 21 dell'ora di ognuno. Niente AI: non costa niente."""
+    await asyncio.sleep(90)  # dopo l'avvio, prima il resto
+    while True:
+        try:
+            await asyncio.to_thread(proattivo.giro)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[proattivo] giro fallito: {exc!r}", file=sys.stderr)
+        await asyncio.sleep(20 * 60)
+
+
 @app.on_event("startup")
 async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_promemoria())
+    asyncio.create_task(_ciclo_proattivo())
     asyncio.create_task(_ciclo_sveglia())
     asyncio.create_task(_ciclo_resta_acceso())
     asyncio.create_task(_ciclo_backup())

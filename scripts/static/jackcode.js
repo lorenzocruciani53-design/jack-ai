@@ -621,7 +621,7 @@
     if (s < 86400) return `${Math.floor(s / 3600)} h`;
     if (s < 172800) return "ieri";
     if (s < 604800) return `${Math.floor(s / 86400)} g`;
-    return new Date(t).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+    return new Date(t).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "short" });
   }
 
   // Che cos'e' una sessione (dal server): "sessione" (nessuna cartella), "progetto", "cartella".

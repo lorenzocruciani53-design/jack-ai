@@ -502,40 +502,8 @@ function creaOra(d, classe) {
   if (!d || Number.isNaN(d.getTime())) return t;
   t.textContent = oraMessaggio(d);
   t.dateTime = d.toISOString();
-  t.dataset.tip = d.toLocaleString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  t.dataset.tip = d.toLocaleString(window.LOCALE_APP || "it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
   return t;
-}
-
-// «Confronta con un'altra AI»: chiede la stessa domanda a un'AI diversa da quella che ha risposto e mette la sua
-// risposta in un riquadro sotto. Toccandolo di nuovo il riquadro si chiude (e si riapre senza richiederla).
-async function confrontaRisposta(riga, div, ai) {
-  let box = div.querySelector(":scope > .confronto");
-  if (box) {
-    if (!box.classList.contains("in-corso")) box.hidden = !box.hidden;
-    return;
-  }
-  if (riga.dataset.indice === undefined || !conversazioneAttivaId) return;
-  box = document.createElement("div");
-  box.className = "confronto in-corso";
-  const titolo = document.createElement("div");
-  titolo.className = "confronto-titolo";
-  titolo.textContent = "Ci penso un'altra volta…";
-  box.appendChild(titolo);
-  div.appendChild(box);
-  try {
-    const r = await api("/api/chat/confronta", { json: { conversation_id: conversazioneAttivaId, indice: Number(riga.dataset.indice) } });
-    if (!r.ok) throw new Error(await erroreDa(r));
-    const dati = await r.json();
-    titolo.textContent = "Secondo parere";
-    const corpo = document.createElement("div");
-    corpo.className = "confronto-corpo";
-    aggiungiContenutoTesto(corpo, dati.testo || "", true);
-    box.appendChild(corpo);
-    box.classList.remove("in-corso");
-  } catch (e) {
-    box.remove();
-    avviso(e.message || "Non è andata: riprova.");
-  }
 }
 
 // Nota che il server aggiunge al testo salvato quando l'utente ha premuto Stop a metà
@@ -653,11 +621,6 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai) {
       riprendi.textContent = "↻ Risposta interrotta — riprendi";
       riprendi.addEventListener("click", () => riprendiRisposta());
       azioni.appendChild(riprendi);
-    }
-    // «Secondo parere»: Jack risponde di nuovo alla stessa domanda, da un'altra strada, e la risposta compare qui
-    // sotto (vedi confrontaRisposta). Nell'app non si nomina mai l'AI che c'e' dietro: c'e' solo Jack.
-    if (!interrotta && !testoMostrato.includes("](/media/")) {
-      azioni.appendChild(creaPulsanteAzione(IC.confronta, "Secondo parere", () => confrontaRisposta(riga, div)));
     }
     azioni.appendChild(creaOra(quando ? new Date(quando) : new Date(), "ora-risposta"));
     div.appendChild(azioni);
@@ -812,9 +775,9 @@ function mostraAvvisoBreve(testo) {
 const col_dito = window.matchMedia("(hover: none)");
 function oraMessaggio(d) {
   const oggi = new Date();
-  const ora = d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  const ora = d.toLocaleTimeString(window.LOCALE_APP || "it-IT", { hour: "2-digit", minute: "2-digit" });
   if (d.toDateString() === oggi.toDateString()) return ora;
-  const giorno = d.toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(d.getFullYear() !== oggi.getFullYear() ? { year: "numeric" } : {}) });
+  const giorno = d.toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "short", ...(d.getFullYear() !== oggi.getFullYear() ? { year: "numeric" } : {}) });
   return `${giorno}, ${ora}`;
 }
 const IC_LAVAGNA = '<svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h9"/></svg>';

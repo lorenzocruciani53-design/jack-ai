@@ -2389,6 +2389,11 @@ async def chat_completion(
     if prefs.get("lingua") in preferenze.LINGUE:
         prompt_memoria += (f"\n\nLingua: rispondi sempre in {preferenze.LINGUE[prefs['lingua']]}, "
                            "qualunque sia la lingua in cui scrive l'utente (salvo che ti chieda esplicitamente altro).")
+    elif prefs.get("lingua_app") in preferenze.LINGUE and prefs["lingua_app"] != "it":
+        prompt_memoria += (f"\n\nLingua: l'utente usa Jack in {preferenze.LINGUE[prefs['lingua_app']]}. Rispondi nella "
+                           "lingua in cui scrive; se non si capisce (un saluto, un link, una foto senza testo) usa il "
+                           f"{preferenze.LINGUE[prefs['lingua_app']]}. Tutte le tue istruzioni sono in italiano, ma questo "
+                           "non vuol dire che l'utente parli italiano.")
     usi = [preferenze.USI[u] for u in prefs.get("usi") or [] if u in preferenze.USI]
     if usi:
         prompt_memoria += "\n\nL'utente usa Jack soprattutto per: " + "; ".join(usi) + "."
@@ -2733,58 +2738,6 @@ async def _soluzione_indipendente(domanda: str) -> str:
     except Exception:  # noqa: BLE001 - e' solo un controllo in piu'
         pass
     return ""
-
-
-# «Confronta» sotto una risposta: la stessa domanda a un'AI di un'altra famiglia, mostrata accanto.
-PROMPT_CONFRONTO = """Sei un'altra intelligenza artificiale: l'utente vuole confrontare la tua risposta con quella di \
-un altro assistente. Rispondi tu alla sua ultima domanda, da solo, in modo completo ma senza giri di parole, nella stessa \
-lingua in cui e' scritta. Non parlare dell'altro assistente e non dire che stai facendo un confronto. Se servono \
-informazioni aggiornate che non puoi sapere, dillo chiaramente invece di inventare. Per l'utente ti chiami Jack: non \
-nominare mai il tuo modello o l'azienda che l'ha fatto."""
-
-# In ordine: le gratuite piu' brave, di famiglie diverse (cosi' c'e' sempre un'alternativa a chi ha risposto).
-CANDIDATI_CONFRONTO = [
-    ("groq", "openai/gpt-oss-120b"),
-    ("gemini", "models/gemini-3.8-flash"),
-    ("groq", "qwen/qwen3.8-27b"),
-    ("cloudflare", "@cf/qwen/qwen3.8-27b"),
-    ("openrouter", "google/gemma-4-31b-it:free"),
-    ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"),
-    ("nvidia_nim", "nvidia/nemotron-3-ultra-550b-a55b"),
-]
-
-
-async def confronta(domanda: str, contesto: list[dict], ai_prima: str, puo_claude: bool) -> dict:
-    """La stessa domanda a un'altra AI: {"testo", "ai"}. Dal Plus in su (puo_claude) prima Claude, se non era
-    lui ad aver risposto (costa crediti, li toglie provider_claude); poi le gratuite di un'altra famiglia.
-    AIRouterError se nessuna risponde."""
-    messaggi = [{"role": "system", "content": PROMPT_CONFRONTO + oggi_per_jack()},
-                *[{"role": m["role"], "content": str(m.get("content") or "")[:4000]} for m in contesto[-6:]],
-                {"role": "user", "content": domanda[:8000]}]
-    prima = nome_ai(ai_prima)
-    if puo_claude and prima != nome_ai("claude") and provider_claude.disponibile():
-        try:
-            testo = provider_ai.testo_risposta(await provider_claude.chiama(messaggi, None, effort="medium")).strip()
-            if testo:
-                return {"testo": testo, "ai": nome_ai("claude")}
-        except provider_claude.ClaudeNonDisponibile:
-            pass
-    servizi = {p.id: p for p in provider_ai.provider_configurati()}
-    for pid, modello in CANDIDATI_CONFRONTO:
-        if pid not in servizi or nome_ai(modello) == prima or _RIPOSA.get((pid, modello), 0) > time.monotonic():
-            continue
-        try:
-            risposta = await provider_ai.chiama(servizi[pid], messaggi, modello, None, timeout=45)
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 429:
-                _RIPOSA[(pid, modello)] = time.monotonic() + RIPOSO_MODELLO
-            continue
-        except Exception:  # noqa: BLE001 - si prova la prossima
-            continue
-        testo = provider_ai.testo_risposta(risposta).strip()
-        if testo:
-            return {"testo": testo, "ai": nome_ai(modello)}
-    raise AIRouterError("Il secondo parere non e' disponibile in questo momento: riprova tra poco.")
 
 
 async def _prendi_indipendente(stato: dict) -> str:

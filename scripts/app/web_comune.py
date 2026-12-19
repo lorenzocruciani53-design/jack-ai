@@ -34,14 +34,18 @@ def _pagina(nome: str) -> HTMLResponse:
     per un anno senza richiederli al server a ogni apertura, e quando un file cambia
     cambia anche l'indirizzo, quindi non si vede mai una versione vecchia."""
     html = (STATIC / nome).read_text(encoding="utf-8")
+    return HTMLResponse(versiona_asset(html), headers={"Cache-Control": "no-cache"})
 
+
+def versiona_asset(html: str) -> str:
+    """Aggiunge «?v=<hash>» agli script e agli stili della pagina (vedi _pagina)."""
     def versiona(m: re.Match) -> str:
         file = STATIC / m.group(2)[len("/static/"):]
         if not file.is_file():
             return m.group(0)
         return f"{m.group(1)}{m.group(2)}?v={_impronta(file)}{m.group(1)}"
 
-    return HTMLResponse(_RE_ASSET.sub(versiona, html), headers={"Cache-Control": "no-cache"})
+    return _RE_ASSET.sub(versiona, html)
 
 
 class _CorpoNonValido(Exception):

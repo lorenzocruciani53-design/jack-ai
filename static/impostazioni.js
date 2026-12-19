@@ -504,10 +504,10 @@
     let scelto = null;
     const scelta = ui.segmenti([["7", "7 giorni"], ["30", "30 giorni"]], "7", (v) => { periodo = Number(v); if (dati) disegna(); }, "Periodo");
     const giornoLungo = (d) => {
-      const t = new Date(d + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+      const t = new Date(d + "T12:00").toLocaleDateString(window.LOCALE_APP || "it-IT", { weekday: "long", day: "numeric", month: "long" });
       return t.charAt(0).toUpperCase() + t.slice(1);
     };
-    const giornoCorto = (d) => new Date(d + "T12:00").toLocaleDateString("it-IT", periodo === 7 ? { weekday: "short" } : { day: "numeric" });
+    const giornoCorto = (d) => new Date(d + "T12:00").toLocaleDateString(window.LOCALE_APP || "it-IT", periodo === 7 ? { weekday: "short" } : { day: "numeric" });
     const cifra = (nome, valore) => h("div", { class: "imp-cifra" }, h("strong", {}, valore), h("span", {}, nome));
 
     function disegna() {
@@ -883,7 +883,8 @@
         ui.gruppo("Risposte", [
           ui.colonna("Lunghezza", null, ui.segmenti([["breve", "Brevi"], ["equilibrato", "Giuste"], ["dettagliato", "Dettagliate"]], d.stile_risposte, pref("stile_risposte"), "Lunghezza delle risposte")),
           ui.colonna("Tono", null, ui.segmenti([["", "Naturale"], ["amichevole", "Amichevole"], ["formale", "Formale"]], d.tono || "", pref("tono"), "Tono")),
-          ui.riga("Lingua", "Quella in cui ti risponde Jack.", sceltaLingua(d.lingua || "")),
+          ui.riga("Lingua dell'app", "Menu, pulsanti e messaggi di Jack.", sceltaLinguaApp()),
+          ui.riga("Lingua delle risposte", "Quella in cui ti risponde Jack.", sceltaLingua(d.lingua || "")),
           ui.riga("Paese", "Dove vivi: tasse, documenti, numeri utili, feste e valuta del tuo paese.", sceltaPaese(d.paese || "")),
         ]),
         ui.gruppo("Istruzioni per Jack", [
@@ -896,10 +897,8 @@
     });
   }
 
-  const LINGUE = [
-    ["", "Automatica", "Ti risponde nella lingua in cui scrivi"], ["it", "Italiano"], ["en", "English"], ["es", "Español"],
-    ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["ro", "Română"], ["uk", "Українська"], ["ar", "العربية"], ["zh", "中文"],
-  ];
+  // Le 50 lingue, ognuna scritta nella sua lingua (vedi lingua.js). I nomi delle lingue non si traducono.
+  const LINGUE = [["", "Automatica", "Ti risponde nella lingua in cui scrivi"], ...Object.entries(window.LINGUE_APP || { it: "Italiano" })];
   // Tutti i paesi, col nome nella lingua del dispositivo (Intl): Jack conosce nel dettaglio i primi, per gli altri
   // sa comunque valuta, ora e regole generali.
   const PAESI = ("IT ES FR DE GB US PT NL BE AT CH IE GR PL SE NO DK FI CZ HU RO BG HR SI SK EE LV LT LU MT CY SM VA MC AD "
@@ -907,7 +906,7 @@
     + "MY SG ID PH HK TW IL AE SA QA KW EG MA DZ TN NG GH KE ET ZA SN CI CM").split(" ");
   function sceltaPaese(valore) {
     let nomi;
-    try { nomi = new Intl.DisplayNames([navigator.language || "it", "it"], { type: "region" }); } catch { nomi = null; }
+    try { nomi = new Intl.DisplayNames([window.LOCALE_APP || "it", "it"], { type: "region" }); } catch { nomi = null; }
     const nome = (c) => (nomi && nomi.of(c)) || c;
     const opzioni = [["", "Automatico", "Lo capisce dal tuo dispositivo"],
       ...PAESI.map((c) => [c, nome(c)]).sort((a, b) => a[1].localeCompare(b[1]))];
@@ -916,6 +915,11 @@
       if (!v) localStorage.removeItem("jack-fuso"); // «Automatico»: al prossimo avvio si ricalcola dal dispositivo
       return preferenze.salva({ paese: v });
     }, "Paese");
+  }
+  function sceltaLinguaApp() {
+    return ui.tendina(Object.entries(window.LINGUE_APP || { it: "Italiano" }), window.LINGUA_APP || "it", (v) => {
+      preferenze.salva({ lingua_app: v }).finally(() => window.cambiaLinguaApp?.(v));
+    }, "Lingua dell'app");
   }
   function sceltaLingua(valore) {
     return ui.tendina(LINGUE, valore, (v) => preferenze.salva({ lingua: v }), "Lingua delle risposte");
@@ -1114,7 +1118,7 @@
   // ================================================================ Chat
   // Archiviate (si riprendono o si eliminano) e link pubblici attivi (si copiano o si revocano).
   function sezioneChat(el, viva) {
-    const quando = (iso) => (iso ? new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" }) : "");
+    const quando = (iso) => (iso ? new Date(iso).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long", year: "numeric" }) : "");
     const archiviate = h("div", {}, ui.caricamento());
     const condivise = h("div", {}, ui.caricamento());
     const revocaTutti = ui.tocca("Revoca tutti i link", "Chi li ha ricevuti non vedrà più le chat.", async () => {
@@ -1302,7 +1306,7 @@
           return h("p", { class: "conn-presto" }, "Presto: la skill di Jack per Alexa è in arrivo. Quando è pronta la trovi nell'app Alexa.");
         }
         if (alexa.collegata) {
-          const dal = alexa.dal ? " dal " + new Date(alexa.dal).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" }) : "";
+          const dal = alexa.dal ? " dal " + new Date(alexa.dal).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long", year: "numeric" }) : "";
           return h("div", { class: "conn-alexa" },
             h("p", { class: "conn-presto ok" }, `Collegata${dal}. Di' «Alexa, apri Jack» e parla.`),
             h("div", { class: "imp-azioni" }, ui.bottone("Scollega Alexa", async () => {
@@ -1460,10 +1464,26 @@
         (v) => { localStorage.setItem(CH_PAUSA, v); secondiAttivi = 0; segnalaSalvato(); }, "Promemoria pausa"))]);
     const programmati = h("div", {}, ui.caricamento());
     pausa.hidden = true; // compare solo con le notifiche permesse
-    el.append(avvisi, ui.gruppo("I tuoi promemoria", [programmati], "Le cose che hai chiesto a Jack di ricordarti. Per aggiungerne uno basta dirglielo: «ricordami domani alle 9 di chiamare Luca»."), pausa);
+    // Jack si fa vivo da solo (app/proattivo.py): al massimo una volta al giorno, tra le 9 e le 21.
+    const fattoVivo = h("div");
+    preferenze.carica().then((d) => {
+      if (!d || !viva()) return;
+      const tipi = [["pro_compleanni", "Compleanni e anniversari", "3 giorni prima e il giorno stesso, per quelli che Jack ricorda."],
+        ["pro_eventi", "Com'è andata?", "Il giorno dopo un impegno: una visita, un esame, un colloquio."],
+        ["pro_benessere", "Sonno e umore", "Se il diario dice che dormi poco o sei giù da qualche giorno."],
+        ["pro_domenica", "La domenica sera", "La settimana che arriva: promemoria e compleanni."]];
+      const singoli = tipi.map(([k, t, s]) => ui.interruttore(t, s, d[k] !== false, pref(k)));
+      const mostra = (acceso) => singoli.forEach((s) => { s.hidden = !acceso; });
+      mostra(d.proattivo !== false);
+      fattoVivo.replaceChildren(ui.gruppo("Jack si fa vivo da solo", [
+        ui.interruttore("Messaggi di Jack", "Ogni tanto Jack ti scrive per primo, quando c'è qualcosa che vale la pena dirti. Al massimo una volta al giorno, mai di notte.",
+          d.proattivo !== false, (v) => { mostra(v); return pref("proattivo")(v); }),
+        ...singoli], "Arrivano come notifica: toccala e rispondi a Jack nella chat."));
+    });
+    el.append(avvisi, ui.gruppo("I tuoi promemoria", [programmati], "Le cose che hai chiesto a Jack di ricordarti. Per aggiungerne uno basta dirglielo: «ricordami domani alle 9 di chiamare Luca»."), pausa, fattoVivo);
 
     const RIPETI = { giorno: "ogni giorno", settimana: "ogni settimana", lavorativi: "dal lunedì al venerdì" };
-    const quandoProm = (iso) => new Date(iso).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const quandoProm = (iso) => new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     const disegnaProgrammati = async () => {
       const r = await chiama("/api/promemoria");
       if (!viva()) return;
@@ -1762,7 +1782,7 @@
 
   function gruppoDispositivi(viva) {
     const corpo = h("div", {}, ui.caricamento());
-    const quando = (iso) => new Date(iso).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    const quando = (iso) => new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
     const disegna = async () => {
       const r = await leggi("/api/dispositivi");
       if (!viva()) return;
@@ -1853,7 +1873,7 @@
   const fotoDiQualita = (f) => f.livelli.reduce((s, l) => s + l.quante, 0);
   const fotoTesto = (f) => (f.livelli.length ? `${f.al_giorno} foto al giorno, ${livelliTesto(f)}` : `${f.al_giorno} foto al giorno`);
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
-  const numero = (n) => Number(n || 0).toLocaleString("it-IT");
+  const numero = (n) => Number(n || 0).toLocaleString(window.LOCALE_APP || "it-IT");
   // Gratis usa solo modelli gratuiti: lì un credito è un messaggio, e si dice così.
   const creditiTesto = (c, id) => `${numero(c.piani[id].settimana)} ${id === "gratis" ? "messaggi" : "crediti"} a settimana`;
   // Allegati: «video di 1 ora (2 GB) e file fino a 500 MB, 25 GB per i tuoi file».
@@ -2152,7 +2172,7 @@
     const testo = h("p", { class: "piani-ricarica-riassunto" });
     function riassunto() {
       const pezzi = [`Questo mese: ${euro(r.speso)} di ${numero(r.tetto)} €.`];
-      if (r.ultima) pezzi.push(`Ultima: ${numero(r.ultima.crediti)} crediti il ${new Date(r.ultima.quando).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}.`);
+      if (r.ultima) pezzi.push(`Ultima: ${numero(r.ultima.crediti)} crediti il ${new Date(r.ultima.quando).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long" })}.`);
       if (pag.carta) pezzi.push(`Con ${pag.carta}.`);
       testo.textContent = pezzi.join(" ");
     }
@@ -2397,7 +2417,7 @@
         try { await navigator.clipboard.writeText(d.link); avviso("Link copiato."); } catch { campo.select(); avviso("Copialo dal campo: è già selezionato.", 5000); }
       }, condividi ? "" : "primario");
       const conti = d.invitati
-        ? `Si sono registrati col tuo link: ${d.invitati}. Regali ricevuti: ${d.premi}.` + (d.regalo_fino ? ` Hai Plus regalato fino al ${new Date(d.regalo_fino).toLocaleDateString("it-IT")}.` : "")
+        ? `Si sono registrati col tuo link: ${d.invitati}. Regali ricevuti: ${d.premi}.` + (d.regalo_fino ? ` Hai Plus regalato fino al ${new Date(d.regalo_fino).toLocaleDateString(window.LOCALE_APP || "it-IT")}.` : "")
         : "";
       corpo.replaceChildren(
         ui.testo("Il tuo link", `Quando un amico si registra con questo link e si abbona, ricevi ${d.giorni} giorni di Plus in più. Lui parte con la sua prova di Plus gratis.`),
@@ -2490,7 +2510,7 @@
         if (!cambio || !centesimi) return null;
         const cifra = Math.round((centesimi / 100) * cambio.tasso);
         let testo;
-        try { testo = new Intl.NumberFormat(navigator.language || "it-IT", { style: "currency", currency: cambio.valuta, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(cifra); }
+        try { testo = new Intl.NumberFormat(window.LOCALE_APP || "it-IT", { style: "currency", currency: cambio.valuta, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(cifra); }
         catch { testo = `${numero(cifra)} ${cambio.simbolo}`; }
         return h("p", { class: "piani-valuta", title: `Cambio della Banca Centrale Europea${cambio.data ? ` del ${cambio.data.split("-").reverse().join("/")}` : ""}` },
           `circa ${testo} al cambio di oggi`);
@@ -3095,7 +3115,7 @@
     const servizi = h("div", {}, ui.caricamento());
     let tipo = "";
     const nota = (t) => h("p", { class: "imp-nota gest-vuoto" }, t);
-    const quando = (iso) => (iso ? new Date(iso).toLocaleString("it-IT", { dateStyle: "medium", timeStyle: "short" }) : "");
+    const quando = (iso) => (iso ? new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { dateStyle: "medium", timeStyle: "short" }) : "");
     const NOMI_TIPO = { problema: "Problema", idea: "Idea", altro: "Messaggio" };
 
     el.append(

@@ -16,14 +16,16 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "jack-si-fa-vivo", dove: '[data-sezione="notifiche"]', apri: apriSezione("notifiche"), chiudi: chiudiImpostazioni,
+      titolo: "Jack si fa vivo da solo", testo: "Ora ogni tanto Jack ti scrive per primo: per un compleanno che si avvicina, per chiederti com'è andata una visita o un esame, se dormi poco da qualche giorno, e la domenica sera con la settimana che arriva. Al massimo una volta al giorno, mai di notte: lo regoli qui." },
+    { id: "cinquanta-lingue", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
+      titolo: "Jack in 50 lingue", testo: "Jack parla la tua lingua: menu, pulsanti, notifiche e voce, in 50 lingue (anche arabo ed ebraico, da destra a sinistra). La sceglie da solo dal telefono, e la cambi in Personalizzazione › Lingua dell'app." },
     { id: "prezzi-nella-tua-valuta", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Prezzi nella tua valuta", testo: "Se vivi fuori dall'area euro, sotto ogni piano vedi quanto costa nella tua valuta, al cambio ufficiale di oggi. E la pagina di pagamento parla la tua lingua." },
     { id: "jack-del-tuo-paese", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
       titolo: "Jack del tuo paese", testo: "Jack sa dove vivi (lo capisce dal dispositivo, e lo cambi in Personalizzazione › Paese): tasse, documenti, numeri utili, feste e valuta sono quelli del tuo paese, e usa la tua ora anche se sei all'estero." },
     { id: "prenota-e-scrivi-a-tutti", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack fa le commissioni", testo: "Prova «prenotami un tavolo da Mario per sabato alle 20»: Jack trova il contatto, scrive il messaggio e lo manda per email o WhatsApp, dopo il tuo OK. E con la posta collegata, «scrivi a tutti i genitori che la gita è spostata» manda una mail a testa, col nome di ognuno: vedi l'elenco e confermi una volta sola." },
-    { id: "tutte-le-ai-confronta", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Secondo parere", testo: "Una risposta non ti convince? Tocca l'icona «Secondo parere» sotto la risposta: Jack ci ripensa da capo, per un'altra strada, e la nuova risposta compare sotto. E per lettere, temi e traduzioni ora scrive ancora meglio." },
     { id: "voci-sofia-luca", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
       titolo: "8 voci nuove, da scegliere a voce", testo: "Sofia, Giulia, Marta, Elena, Luca, Marco, Pietro e Nico: voci naturali, ognuna col suo carattere, e parlano qualsiasi lingua. Nella conversazione a voce tocca il nome in alto: scorri le carte e ognuna si presenta da sola." },
     { id: "menu-piu-corto", dove: "#btn-allega",

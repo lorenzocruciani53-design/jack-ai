@@ -364,10 +364,13 @@ if ("serviceWorker" in navigator) {
 // --- Fuso orario (e la prima volta il paese) del dispositivo: Jack usa la tua ora e le regole del tuo paese ---
 (() => {
   try {
+    // Anche la lingua dell'app (lingua.js): serve al server per email, notifiche e prime frasi di Jack.
     const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    if (!fuso || localStorage.getItem("jack-fuso") === fuso) return;
-    fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fuso }) })
-      .then((r) => { if (r.ok) localStorage.setItem("jack-fuso", fuso); })
+    const lingua = window.LINGUA_APP || "it";
+    const segno = `${fuso}|${lingua}`;
+    if (localStorage.getItem("jack-fuso") === segno) return;
+    fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...(fuso ? { fuso } : {}), lingua_app: lingua }) })
+      .then((r) => { if (r.ok) localStorage.setItem("jack-fuso", segno); })
       .catch(() => {});
   } catch { /* browser senza Intl: si resta sull'ora italiana */ }
 })();

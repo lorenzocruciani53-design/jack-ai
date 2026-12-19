@@ -1,5 +1,5 @@
 """Tutte le AI in una: il nome dell'AI che ha risposto (salvato con la risposta), la scelta del modello
-per i testi da scrivere bene e «Confronta» (la stessa domanda a un'AI di un'altra famiglia). AI finte:
+per i testi da scrivere bene; nell'app non si nomina mai un'AI e il «Confronta» non c'e' piu'. AI finte:
 nessuna quota vera consumata."""
 import pathlib as _pl
 import os
@@ -72,42 +72,24 @@ async def prova():
         r = await c.get(f"/api/conversations/{cid}/messages")
         ver(r.status_code == 200 and "Nemotron" not in r.text, "e non arriva al browser riaprendo la chat", r.text[:300])
 
-        # Confronta: gpt-oss e' pieno (429) -> passa a Gemini, mai alla stessa famiglia di chi ha risposto
+        # Il «Confronta» / «Secondo parere» e' stato tolto (Lorenzo, 19/12): la rotta non c'e' piu'.
         r = await c.post("/api/chat/confronta", json={"conversation_id": cid, "indice": 1})
-        esito = r.json()
-        ver(r.status_code == 200 and "ai" not in esito and "gemini" in esito.get("testo", ""),
-            "Confronta: risponde un'altra AI (la prima piena, la successiva)", (r.status_code, esito, chiesti))
-        ver(all("nemotron" not in m for _, m in chiesti), "non chiede alla stessa AI che ha risposto", chiesti)
-        r = await c.post("/api/chat/confronta", json={"conversation_id": cid, "indice": 0})
-        ver(r.status_code == 400, "sulla domanda (non una risposta) non si confronta")
-        r = await c.post("/api/chat/confronta", json={"conversation_id": "non-esiste", "indice": 1})
-        ver(r.status_code == 404, "chat che non c'e': 404")
-        anon = httpx.AsyncClient(transport=t, base_url="http://t")
-        r = await anon.post("/api/chat/confronta", json={"conversation_id": cid, "indice": 1})
-        ver(r.status_code == 401, "senza accesso: 401")
-        await anon.aclose()
-
-        # Nessuna AI libera: errore chiaro e il credito torna
-        async def tutte_giu(*a, **k):
-            raise httpx.ConnectError("giu")
-        provider_ai.chiama = tutte_giu
-        r = await c.post("/api/chat/confronta", json={"conversation_id": cid, "indice": 1})
-        ver(r.status_code == 502 and "riprova" in r.json().get("error", ""), "nessuna AI libera: lo dice", r.text)
+        ver(r.status_code in (404, 405), "niente piu' «Confronta»", r.status_code)
 
 asyncio.run(prova())
 
 # --- pagina
 chat_js = "".join((RADICE / "static" / f).read_text(encoding="utf-8")
                   for f in ("chat-base.js", "chat-messaggi.js", "chat-invio.js"))
-ver("/api/chat/confronta" in chat_js and "confrontaRisposta" in chat_js, "la pagina ha il pulsante Confronta")
-ver("ai-risposta" not in chat_js and "Risposta di" not in chat_js and "Secondo parere" in chat_js, "la pagina non nomina altre AI")
+ver("confronta" not in chat_js.lower() and "Secondo parere" not in chat_js, "sotto le risposte niente «Confronta»")
+ver("ai-risposta" not in chat_js and "Risposta di" not in chat_js, "la pagina non nomina altre AI")
 ui = chat_js + "".join((RADICE / "static" / f).read_text(encoding="utf-8") for f in ("impostazioni.js", "novita.js"))
 import re as _re
 ui = "\n".join(r for r in ui.splitlines() if not r.strip().startswith("//"))  # i commenti l'utente non li vede
 ver(not _re.search(r"Claude Opus|Gemini|OpenAI|Nemotron|OpenRouter|Claude Code", ui), "nessun nome di altre AI nell'interfaccia",
     _re.findall(r".{40}(?:Claude Opus|Gemini|OpenAI|Nemotron|OpenRouter|Claude Code).{20}", ui)[:5])
 ver("Non nominare mai i modelli" in ai_router.SYSTEM_PROMPT, "Jack non dice su che modelli si basa")
-ver('id: "tutte-le-ai-confronta"' in (RADICE / "static" / "novita.js").read_text(encoding="utf-8"), "passo novita'")
+ver('tutte-le-ai-confronta' not in (RADICE / "static" / "novita.js").read_text(encoding="utf-8"), "niente passo novita' del Confronta")
 
 print(f"\n{conti['ok']} ok, {conti['fail']} fail")
 sys.exit(1 if conti["fail"] else 0)

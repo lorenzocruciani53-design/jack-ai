@@ -333,6 +333,7 @@
       voci = (await rv.json()).voci || [];
       const prefs = (await rp.json()).preferenze || {};
       vocePref = prefs.voce || voci[0]?.id;
+      preparaAttimo();
     } catch {
       voci = [];
     }
@@ -378,8 +379,12 @@
   function provaVoce(v) {
     if (!lettoreProva) { lettoreProva = new Audio(); lettoreProva.setAttribute("playsinline", ""); }
     lettoreProva.pause();
-    lettoreProva.src = `/static/voci/${v.id}.mp3?v=3`;
-    lettoreProva.play().catch(() => {});
+    const voluta = v.id;
+    audioVoce(v.id, `/static/voci/${v.id}.mp3?v=3`, `Ciao, sono ${v.nome}. Se ti piace la mia voce, parliamo così.`).then((src) => {
+      if (!src || voci[indiceGalleria]?.id !== voluta) return;
+      lettoreProva.src = src;
+      lettoreProva.play().catch(() => {});
+    });
   }
   function evidenzia(i, suona) {
     if (i === indiceGalleria || !voci[i]) return;
@@ -458,6 +463,7 @@
     const v = voci[indiceGalleria];
     if (v && v.id !== vocePref) {
       vocePref = v.id;
+      preparaAttimo();
       aggiornaPill();
       fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) });
       window.dispatchEvent(new CustomEvent("jack-voce-scelta", { detail: v }));
@@ -500,6 +506,33 @@
   }
 
   // Suona un indirizzo; la promessa finisce quando l'audio finisce, si rompe o viene fermato.
+  // Le frasi fisse delle voci (presentazione, «un attimo») sono registrate in italiano. In un'altra lingua le dice
+  // la voce stessa la prima volta (una richiesta), e restano nel telefono: dalla seconda volta partono subito.
+  async function audioVoce(idVoce, fileItaliano, fraseItaliana) {
+    const lingua = window.LINGUA_APP || "it";
+    if (lingua === "it") return fileItaliano;
+    const chiave = `/voce-frase/${lingua}/${idVoce}/${encodeURIComponent(fraseItaliana)}`;
+    try {
+      const cassetto = "caches" in window ? await caches.open("jack-voci-lingue") : null;
+      let risposta = cassetto && await cassetto.match(chiave);
+      if (!risposta) {
+        const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ voce: idVoce, testo: window.traduciTesto(fraseItaliana) }) });
+        if (!r.ok) return null;
+        risposta = new Response(await r.blob(), { headers: { "Content-Type": r.headers.get("Content-Type") || "audio/wav" } });
+        if (cassetto) await cassetto.put(chiave, risposta.clone());
+      }
+      return URL.createObjectURL(await risposta.blob());
+    } catch { return null; }
+  }
+  // «Un attimo» della voce scelta, pronto prima che serva (in italiano e' un file, nelle altre lingue si prepara).
+  let attimoPronto = null;
+  function preparaAttimo() {
+    attimoPronto = null;
+    const per = vocePref;
+    audioVoce(per, `/static/voci/${per}-attimo.mp3?v=3`, "Un attimo…").then((src) => { if (per === vocePref) attimoPronto = src; });
+  }
+
   function suonaFile(indirizzo) {
     return new Promise((fatto) => {
       fermaAudio();
@@ -536,7 +569,7 @@
     r.avvisoDato = true;
     setTimeout(() => {
       if (r !== risposta || r.turno !== turno || stato !== "pensa" || r.detto || r.frasi.length) return;
-      r.avviso = suonaFile(`/static/voci/${vocePref}-attimo.mp3?v=3`);
+      if (attimoPronto) r.avviso = suonaFile(attimoPronto);
     }, ATTESA_PRIMA_DI_AVVISARE);
   });
 

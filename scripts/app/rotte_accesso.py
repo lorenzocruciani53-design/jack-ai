@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, inviti, piani, preferenze, users
 from .rotte_legale import VERSIONE_LEGALE
-from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user
+from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, versiona_asset
 
 router = APIRouter()
 
@@ -57,7 +57,7 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     if not accesso_esterno.attivo("apple"):
         # Apple costa 99 euro l'anno (Apple Developer Program): il pulsante compare solo con le chiavi.
         testo = re.sub(r"\s*<!--APPLE-->.*?<!--/APPLE-->", "", testo, flags=re.S)
-    return HTMLResponse(testo, status_code=stato)
+    return HTMLResponse(versiona_asset(testo), status_code=stato)  # lingua.js e gli stili sempre aggiornati
 
 
 def _entra(username: str, sid: str | None = None) -> RedirectResponse:

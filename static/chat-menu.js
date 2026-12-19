@@ -558,7 +558,7 @@ const chatDelProgetto = (id) => conversazioni
 function quandoAggiornato(iso) {
   if (!iso) return "";
   const g = gruppoData(iso);
-  return g === "Oggi" || g === "Ieri" ? g.toLowerCase() : new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+  return g === "Oggi" || g === "Ieri" ? g.toLowerCase() : new Date(iso).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "short" });
 }
 
 function apriPaginaProgetti(id = null) {
@@ -742,7 +742,7 @@ function gruppoData(iso) {
   if (diff === 1) return "Ieri";
   if (diff < 7) return "Ultimi 7 giorni";
   if (diff < 30) return "Ultimi 30 giorni";
-  const nome = d.toLocaleDateString("it-IT", { month: "long", year: d.getFullYear() === oggi.getFullYear() ? undefined : "numeric" });
+  const nome = d.toLocaleDateString(window.LOCALE_APP || "it-IT", { month: "long", year: d.getFullYear() === oggi.getFullYear() ? undefined : "numeric" });
   return nome.charAt(0).toUpperCase() + nome.slice(1);
 }
 
@@ -951,7 +951,7 @@ async function esportaConversazione(conv) {
   if (!r.ok) { avviso(await erroreDa(r)); return; }
   const dati = await r.json();
   const titolo = conv.title || "Chat con Jack";
-  const righe = [`# ${titolo}`, "", `_Esportata da Jack il ${new Date().toLocaleDateString("it-IT")}_`, ""];
+  const righe = [`# ${titolo}`, "", `_Esportata da Jack il ${new Date().toLocaleDateString(window.LOCALE_APP || "it-IT")}_`, ""];
   for (const m of dati.messages) {
     righe.push(m.role === "user" ? "## Tu" : "## Jack", "", (m.content || "").trim(), "");
   }

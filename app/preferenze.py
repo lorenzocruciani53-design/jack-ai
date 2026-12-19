@@ -32,11 +32,25 @@ PREDEFINITE: dict = {
     "usi": [],                  # a cosa serve Jack: vedi USI
     "lingua": "",               # lingua delle risposte: "" (quella in cui scrivi) o una di LINGUE
     "backup_settimanale": False,  # ogni settimana una copia dei propri dati all'email dell'account (app/backup.py)
+    "proattivo": True,          # Jack si fa vivo da solo (app/proattivo.py), al massimo una volta al giorno
+    "pro_compleanni": True,     # ...per compleanni e anniversari che ricorda
+    "pro_eventi": True,         # ...per chiedere com'e' andata un impegno
+    "pro_benessere": True,      # ...se il diario dice che dormi poco o sei giu'
+    "pro_domenica": True,       # ...la domenica sera, con la settimana che arriva
+    "lingua_app": "",           # lingua dell'interfaccia (vedi static/lingua.js): email, notifiche e prime frasi di Jack
     "paese": "",                # dove vive l'utente (codice ISO, es. "IT"): tasse, documenti, numeri utili, valuta (app/paesi.py)
     "fuso": "",                 # fuso orario del suo dispositivo (es. "Europe/Rome"), per «oggi» e «stasera»
 }
+# Le 50 lingue di Jack (stesse di static/lingua.js e scripts/traduci_lingue.py), col nome per le istruzioni.
 LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese",
-          "ro": "rumeno", "uk": "ucraino", "ar": "arabo", "zh": "cinese"}
+          "ro": "rumeno", "uk": "ucraino", "ar": "arabo", "zh": "cinese (semplificato)", "ja": "giapponese",
+          "ko": "coreano", "hi": "hindi", "bn": "bengalese", "ru": "russo", "tr": "turco", "pl": "polacco",
+          "nl": "olandese", "sv": "svedese", "no": "norvegese", "da": "danese", "fi": "finlandese", "el": "greco",
+          "cs": "ceco", "sk": "slovacco", "hu": "ungherese", "bg": "bulgaro", "hr": "croato", "sr": "serbo",
+          "sl": "sloveno", "he": "ebraico", "fa": "persiano", "ur": "urdu", "id": "indonesiano", "ms": "malese",
+          "th": "thailandese", "vi": "vietnamita", "fil": "filippino", "sw": "swahili", "ta": "tamil", "te": "telugu",
+          "mr": "marathi", "gu": "gujarati", "kn": "kannada", "ml": "malayalam", "pa": "punjabi", "ca": "catalano",
+          "lt": "lituano", "lv": "lettone", "et": "estone"}
 TONI = ("", "amichevole", "formale")
 USI = {
     "studio": "studiare e capire argomenti di scuola o universita'",
@@ -56,6 +70,7 @@ MAX_FOTO_PROFILO = 300_000  # ~300 KB: basta per un'anteprima piccola, niente up
 _RE_FOTO_PROFILO = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,")
 _BOOLEANE = (
     "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "backup_settimanale",
+    "proattivo", "pro_compleanni", "pro_eventi", "pro_benessere", "pro_domenica",
 )
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 
@@ -123,6 +138,10 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if parziale["lingua"] not in ("", *LINGUE):
             return {}, "lingua non valida"
         puliti["lingua"] = parziale["lingua"]
+    if "lingua_app" in parziale:
+        if parziale["lingua_app"] not in ("", *LINGUE):
+            return {}, "lingua non valida"
+        puliti["lingua_app"] = parziale["lingua_app"]
     if "paese" in parziale:
         codice = str(parziale["paese"] or "").upper()
         if codice and not paesi.valido(codice):
