@@ -107,5 +107,5 @@ ok(r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.cont
 r = web.post("/api/interprete/parla", json={"testo": "Hello", "lingua": "xx"}, headers=H)
 ok(r.status_code == 503, "voce: lingua sbagliata rifiutata")
 html = pathlib.Path("static/chat.html").read_text(encoding="utf-8")
-ok("data-interprete" in html and "/static/interprete.js" in html, "voce «Interprete» nel menu +")
+ok("data-interprete" not in html and "/static/interprete.js" not in html, "«Interprete» tolto dal menu + (19/12)")
 print("tutto ok")

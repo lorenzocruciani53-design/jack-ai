@@ -16,8 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
-    { id: "menu-piu-in-ordine", dove: "#btn-allega",
-      titolo: "Il «+» in ordine", testo: "Nel «+» ora ci sono due gruppi: «Aggiungi» (foto e video, file, scatta una foto, registra un video) e «Con Jack dal vivo» (Jack guarda, Interprete, riunione, guida). In Jack Code solo «Aggiungi»." },
+    { id: "menu-piu-corto", dove: "#btn-allega",
+      titolo: "Il «+» in ordine", testo: "Il «+» ora è corto e chiaro: Foto e video, File, Scatta una foto, Registra un video." },
     { id: "progetti-sezione-unica", dove: ".sezione-apribile", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Progetti e chat nel menu", testo: "Sotto Nuova chat e Cerca ci sono «Progetti» e «Chat»: toccando il titolo con la freccia si chiudono e si riaprono. In fondo ai progetti, «Tutti i progetti» li mostra come schede, con istruzioni e chat. Ogni progetto si apre lì sotto con le sue chat." },
     { id: "chat-piu-comoda-dicembre", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
@@ -26,8 +26,6 @@
       titolo: "La voce, più affidabile", testo: "Se interrompi Jack mentre parla, si ferma davvero e risponde alla tua nuova domanda. «Ehi Jack» manda l'audio solo quando qualcuno parla (il puntino sul pulsante ti dice che ascolta). «Leggi ad alta voce» usa la voce che hai scelto, e quello che avevi scritto nella casella non si perde più." },
     { id: "jack-nella-vita-di-tutti-i-giorni", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack per tutti i giorni", testo: "Prova a dire: «il passaporto è nel secondo cassetto» (anche con la foto) e mesi dopo «dov'è il passaporto?». «Fammi le schede di questi appunti» e poi «interrogami». «Chiamami alle 7»: il telefono suona come una chiamata. E ogni primo del mese ti arriva il resoconto delle spese." },
-    { id: "riunione-e-modalita-guida", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Riunioni e guida", testo: "Nel «+» ci sono «Registra una riunione» (Jack ascolta, poi ti dà riassunto, decisioni e cose da fare) e «Modalità guida»: in auto, solo voce, e «portami a…» apre il navigatore." },
     { id: "famiglia-liste-in-comune", dove: '[data-sezione="famiglia"]', apri: apriSezione("famiglia"), chiudi: chiudiImpostazioni,
       titolo: "Jack per la famiglia", testo: "In Impostazioni › Famiglia crei il gruppo e inviti gli altri con un link: spesa, cose da fare e impegni in comune. Basta dire a Jack «aggiungi il latte alla spesa»." },
     { id: "lavagna-accanto-alla-chat", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
@@ -49,10 +47,6 @@
       titolo: "Un'idea diventa un'app con un link", testo: "Scrivi «fammi un'app per dividere le spese della cena» e Jack la crea e la mette online: ti dà un link che apre chiunque dal telefono, anche senza Jack. Chiedi una modifica e si aggiorna allo stesso link." },
     { id: "avvisami-se-e-buongiorno", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Avvisami se… e il buongiorno", testo: "Scrivi «avvisami se il volo per Londra scende sotto 80 €»: Jack controlla da solo ogni tanto, anche di notte, e ti scrive solo quando succede. Oppure «fammi il buongiorno ogni mattina alle 7»: tempo, impegni e notizie, e «Alexa, chiedi a Jack il buongiorno» te lo legge." },
-    { id: "interprete-a-tavola", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Interprete a tavola", testo: "Nel «+» c'è «Interprete»: metti il telefono in mezzo, ognuno sceglie la sua lingua e tocca il suo microfono. Jack scrive la traduzione dalla parte dell'altro, girata verso di lui, e la dice con una voce madrelingua. 18 lingue." },
-    { id: "jack-guarda-dal-vivo", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Jack guarda dal vivo", testo: "Nel «+» c'è «Jack guarda dal vivo»: inquadri e parli, Jack vede e ti risponde a voce. Fagli sentire il rumore della moto o della lavatrice e ti dice cosa può essersi rotto, o scrivi nell'aria con il dito e lui legge." },
     { id: "collega-scollega-i-pc", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,
       titolo: "Collega e scollega i PC con un tocco", testo: "Apri Jack su un computer nuovo e ti chiede «Avviare la connessione?», lì e sul telefono. Da qui apri «I tuoi PC»: scolleghi «Per ora», e lo ricolleghi con un tocco da dove vuoi, oppure «Per sempre»." },
     { id: "code-ricorda-dove-hai-accesso", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
