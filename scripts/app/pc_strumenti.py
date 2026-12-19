@@ -102,8 +102,13 @@ def radice_valida(cartella: str) -> Path:
         raise ErrorePC(f"{cartella} non e' una cartella.")
     if p.parent == p:
         raise ErrorePC("Non posso lavorare su un disco intero: scegli una cartella di progetto.")
-    if p == _casa():
+    casa = _casa()
+    if p == casa or p in casa.parents:  # anche C:\Users (o /Users): da li' si arriva a tutti gli utenti del PC
         raise ErrorePC("Non posso lavorare sulla cartella utente intera: scegline una dentro (per esempio un progetto).")
+    # Chiavi, programmi e impostazioni dell'utente: non sono cartelle di progetto.
+    riservate = [casa / n for n in (".ssh", ".aws", ".gnupg", ".config", "AppData", "Library")]
+    if any(p == r or r in p.parents for r in riservate):
+        raise ErrorePC("Questa cartella contiene chiavi o impostazioni dei programmi: scegli una cartella di progetto.")
     if _di_sistema(p):
         raise ErrorePC("Questa e' una cartella di sistema: scegli una cartella di progetto.")
     return p

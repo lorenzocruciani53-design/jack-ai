@@ -40,6 +40,13 @@ chk("l'ingresso arriva al programma", "pippo!" in pc_strumenti.comando(d, f'"{sy
 chk("un numero scritto male non fa cadere niente",
     pc_strumenti.esegui("comando", {"cartella": str(d), "comando": "echo x", "secondi": "dieci"}).get("ok") is False)
 
+for vietata in (pc_strumenti._casa().parent, pc_strumenti._casa() / "AppData"):
+    if vietata.exists():
+        try:
+            pc_strumenti.radice_valida(str(vietata)); chk(f"cartella {vietata} rifiutata", False)
+        except pc_strumenti.ErrorePC:
+            chk(f"cartella {vietata} rifiutata", True)
+
 import threading
 fatto = {}
 def lungo():
