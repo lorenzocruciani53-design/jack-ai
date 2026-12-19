@@ -93,7 +93,7 @@
     $('[data-azione="muto"]')?.setAttribute("aria-label", nuovo === "pausa" ? "Riprendi" : "Pausa");
     testoStato.textContent = messaggio || {
       ascolto: "Ti ascolto…",
-      pensa: "Ci penso…",
+      pensa: "…",
       parla: "Tocca per interrompere",
       pausa: "In pausa: tocca per parlare",
     }[nuovo] || "";
@@ -428,14 +428,22 @@
   // tutto: il testo arrivato finora; letto: fin dove e' gia' stato diviso in frasi.
   let risposta = null;
 
-  // Se Jack deve cercare qualcosa lo dice subito, invece di restare muto.
-  const ATTESA_PRIMA_DI_AVVISARE = 1800;
+  // «Un attimo» solo quando Jack deve davvero fare qualcosa (cercare sul web, il meteo, un promemoria...):
+  // lo dice il server con uno «stato». A «ciao, come stai?» o «come ti chiami?» risponde e basta, anche
+  // se ci mette un secondo in piu' (prima partiva a tempo, e sembrava che ci pensasse sopra a tutto).
+  const ATTESA_PRIMA_DI_AVVISARE = 1200;
   function avvisaSeTarda(r) {
+    r.avvisabile = true;
+  }
+  window.addEventListener("jack-stato", (e) => {
+    const r = risposta;
+    if (!r?.avvisabile || r.avvisoDato || /penso|ragion|pensier/i.test(String(e.detail || ""))) return;
+    r.avvisoDato = true;
     setTimeout(() => {
       if (r !== risposta || r.turno !== turno || stato !== "pensa" || r.detto || r.frasi.length) return;
       r.avviso = suonaFile(`/static/voci/${vocePref}-attimo.mp3?v=2`);
     }, ATTESA_PRIMA_DI_AVVISARE);
-  }
+  });
 
   function nuovaRisposta() {
     // partita: la domanda e' davvero partita (prima si aspetta che si fermi la risposta interrotta,

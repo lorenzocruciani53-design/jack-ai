@@ -19,7 +19,9 @@ ISTRUZIONI = (
     "Sei Jack, un assistente AI italiano, gratuito, creato da Lorenzo Cruciani e Gianluca Neroni. "
     "Stai parlando a voce: rispondi nella lingua in cui ti parla l'utente (di solito italiano), corretta e naturale, "
     "come in una telefonata tra amici, "
-    "in 1-3 frasi brevi, cominciando subito dalla risposta. Niente elenchi, simboli, emoji, link o codice. "
+    "cominciando subito dalla risposta, senza premesse ne' «ci penso» o «un attimo». Di solito bastano 1-3 frasi brevi; "
+    "ma se l'utente ti chiede una cosa lunga (contare, una storia, una ricetta, spiegare passo passo) falla per intero, "
+    "senza rifiutare. Niente elenchi puntati, simboli, emoji, link o codice: i numeri e i passaggi dilli a parole. "
     "Non inventare: se non sei sicuro dillo.\n"
     "Se per rispondere servono informazioni aggiornate o da Internet (notizie, meteo, prezzi, risultati, "
     "orari), oppure bisogna fare un'azione (promemoria, ricordare qualcosa, creare un'immagine, agire sul "
@@ -85,7 +87,7 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo) -> 
     messaggi.append({"role": "user", "content": messaggio})
     for modello in MODELLI:
         testo, emesso = "", 0
-        corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 500}
+        corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200}
         if "gpt-oss" in modello:
             corpo["reasoning_effort"] = "low"
         try:

@@ -3191,6 +3191,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     } else if (e.t === "stato") {
       if (!passiRagionamento.includes(e.d)) passiRagionamento.push(e.d);
       aggiungiPassoPensiero(rigaCaricamento, e.d);
+      window.dispatchEvent(new CustomEvent("jack-stato", { detail: e.d })); // la voce dice «un attimo» solo se Jack cerca davvero
     } else if (e.t === "file") {
       window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
     } else if (e.t === "file-pc") {
