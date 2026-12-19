@@ -3,7 +3,7 @@
 insieme, avvisi in disordine, rinnovo che tarda, account eliminato)."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
-import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="", ANTHROPIC_API_KEY="", STRIPE_SECRET_KEY="sk_test_finta", STRIPE_WEBHOOK_SECRET="whsec_prova", SITE_URL="https://jack.prova")
+import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="", ANTHROPIC_API_KEY="", STRIPE_PROVA_PER="*", STRIPE_SECRET_KEY="sk_test_finta", STRIPE_WEBHOOK_SECRET="whsec_prova", SITE_URL="https://jack.prova")
 os.environ["AMMINISTRATORI"] = "capo"
 import sys
 sys.path.insert(0, str(RADICE))

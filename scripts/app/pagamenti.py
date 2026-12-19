@@ -124,6 +124,24 @@ def attivi() -> bool:
     return venditore_pronto() or not chiave.startswith(("sk_live_", "rk_live_"))
 
 
+def _solo_prove_per(username: str) -> bool:
+    """Con la chiave di PROVA di Stripe (sk_test_) su Jack online la carta finta 4242 darebbe a chiunque un
+    piano vero. Li' i pagamenti di prova li fanno solo gli amministratori (o i nomi in STRIPE_PROVA_PER);
+    sul proprio PC (JACK_PERSONALE=1) tutti, perche' e' un banco di prova."""
+    chiave = _env("STRIPE_SECRET_KEY")
+    if not chiave or chiave.startswith(("sk_live_", "rk_live_")) or os.environ.get("JACK_PERSONALE") == "1":
+        return False
+    ammessi = {x.strip().lower() for x in _env("STRIPE_PROVA_PER").split(",") if x.strip()}
+    return not ("*" in ammessi or piani.amministratore(username) or username.lower() in ammessi)
+
+
+def _controlla_attivi(username: str) -> None:
+    if not attivi():
+        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    if _solo_prove_per(username):
+        raise PagamentoError("I pagamenti non sono ancora aperti: arrivano presto.")
+
+
 def manca_venditore() -> bool:
     """Stripe c'e' ma mancano i dati di chi vende: lo vede chi gestisce Jack in Impostazioni › Piano."""
     return bool(_env("STRIPE_SECRET_KEY")) and not attivi()
@@ -351,8 +369,7 @@ async def _utente_di(oggetto: dict) -> str:
 async def crea_pagamento(username: str, scelta, base: str = "") -> str:
     """La pagina di pagamento Stripe per dei crediti extra. scelta: {"euro": 15} (cifra libera, euro interi) o
     {"pacchetto": 0}. Ritorna l'indirizzo dove andare."""
-    if not attivi():
-        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    _controlla_attivi(username)
     scelta = scelta if isinstance(scelta, dict) else {}
     euro = scelta.get("euro")
     if euro is None:
@@ -654,8 +671,7 @@ def _quando_paga(ab: dict) -> str:
 async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool = False) -> dict:
     """Abbonarsi a un piano, o passare a un altro se l'abbonamento c'e' gia'.
     Ritorna {"url": pagina di Stripe da aprire} oppure {"fatto": True, "testo": cosa e' cambiato}."""
-    if not attivi():
-        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    _controlla_attivi(username)
     if piano not in piani.ORDINE[1:]:
         raise PagamentoError("Piano non valido.")
     if await asyncio.to_thread(piani.amministratore, username):
@@ -852,8 +868,7 @@ async def sincronizza(username: str) -> dict:
 async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
     """Salva le scelte della ricarica automatica: {attiva, euro, soglia, tetto}. Se va accesa e non c'e' ancora una
     carta, ritorna {"url"} della pagina di Stripe dove salvarla (si accende al ritorno); se no {"ricarica": stato}."""
-    if not attivi():
-        raise PagamentoError("I pagamenti non sono ancora attivi.")
+    _controlla_attivi(username)
     corpo = corpo if isinstance(corpo, dict) else {}
 
     def intero(nome: str, minimo: int, massimo: int, errore: str) -> int:

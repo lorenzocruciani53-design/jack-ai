@@ -7,8 +7,9 @@
     [
       "(`[^`\\n]+`)", // 1: codice
       "(\\*\\*[^*\\n]+?\\*\\*)", // 2: grassetto
-      "(\\*(?!\\s)[^*\\n]+?(?<!\\s)\\*)", // 3: corsivo
-      "(\\[[^\\]\\n]+\\]\\((?:https?:\\/\\/|\\/(?!\\/))[^)\\s]+\\))", // 4: link [testo](url o /pagina di Jack)
+      // 3: corsivo. Senza «(?<!...)»: Safari prima di iOS 16.4 non lo conosce e non caricava tutto il file.
+      "(\\*(?!\\s)[^*\\n]*?[^*\\s\\n]\\*)",
+      "(\\[[^\\]\\n]+\\]\\((?:https?:\\/\\/|\\/(?![\\/\\\\]))[^)\\s]+\\))", // 4: link [testo](url o /pagina di Jack)
       "(https?:\\/\\/[^\\s<>()]+[^\\s<>().,;:!?'\"])", // 5: indirizzo nudo
     ].join("|"),
     "g"

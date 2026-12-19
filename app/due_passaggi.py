@@ -39,7 +39,8 @@ def _impronta(recupero: str) -> str:
 
 
 def _pulisci(codice: str) -> str:
-    return "".join(c for c in str(codice or "").lower() if c.isalnum())
+    # Solo lettere e cifre semplici: «é» o «²» facevano cadere il confronto (errore 500).
+    return "".join(c for c in str(codice or "").lower() if c.isascii() and c.isalnum())
 
 
 def attivo(username: str) -> bool:

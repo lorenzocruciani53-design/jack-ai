@@ -196,10 +196,11 @@ async function api(url, opzioni = {}, riprova = true) {
 }
 
 async function erroreDa(r) {
+  const generico = r.status >= 500 ? "Jack ha avuto un problema: riprova tra poco." : "Non è andata: riprova.";
   try {
-    return (await r.json()).error || "Errore";
+    return (await r.json()).error || generico;
   } catch {
-    return "Errore";
+    return generico;
   }
 }
 
@@ -954,7 +955,9 @@ function mostraLinkCondivisione(url, conv) {
     overlay.remove();
   });
   overlay.querySelector("#btn-smetti-condivisione").addEventListener("click", async () => {
-    await api(`/api/conversations/${conv.id}/condividi`, { method: "DELETE" });
+    let ok = false;
+    try { ok = (await api(`/api/conversations/${conv.id}/condividi`, { method: "DELETE" })).ok; } catch { /* niente rete */ }
+    if (!ok) { avviso("Non sono riuscito a disattivare il link: riprova."); return; }
     avviso("Link disattivato.");
     overlay.remove();
   });
@@ -1208,13 +1211,19 @@ function salvaMessaggiInCache(convId, messaggi) {
   if (!conv || conv.protetta || modoProtetto) return;
   const c = leggiCache();
   c.messaggi = (c.messaggi || []).filter((m) => m.id !== convId);
-  c.messaggi.unshift({ id: convId, messaggi: messaggi.slice(-80) });
+  // «primo»: la posizione nella chat del primo messaggio salvato. Senza, nelle chat lunghe i messaggi
+  // aperti dal dispositivo avevano posizioni sbagliate e «Rigenera» riscriveva la chat dal punto sbagliato.
+  c.messaggi.unshift({ id: convId, messaggi: messaggi.slice(-80), primo: Math.max(0, messaggi.length - 80), totale: messaggi.length });
   c.messaggi = c.messaggi.slice(0, MAX_CHAT_IN_CACHE);
   scriviCache(c);
 }
 
 function messaggiDallaCache(convId) {
-  return (leggiCache().messaggi || []).find((m) => m.id === convId)?.messaggi || null;
+  const voce = (leggiCache().messaggi || []).find((m) => m.id === convId);
+  if (!voce?.messaggi) return null;
+  // Le copie salvate prima di «primo» non dicono da dove partono: valgono solo se la chat era corta.
+  if (voce.primo === undefined && voce.messaggi.length >= 80) return null;
+  return { messaggi: voce.messaggi, primo: voce.primo || 0, totale: voce.totale ?? voce.messaggi.length };
 }
 
 window.svuotaCacheJack = () => {
@@ -1303,7 +1312,11 @@ async function scartaVuotaAttiva(dopoId) {
   }
 }
 
+let aperturaSeq = 0;
 async function apriConversazione(convId) {
+  // Si cambia chat mentre Jack risponde in un'altra: quella risposta continua sul server
+  // e si rivede tornando li', ma non deve finire in questa.
+  if (inviandoOra && convId !== conversazioneAttivaId) lasciaInvioInCorso?.();
   const scelta = conversazioni.find((c) => c.id === convId);
   // Una sessione di Jack Code si apre nella sua app, una chat normale nella chat.
   if (scelta && chatDiCodice(scelta) !== APP_CODE) {
@@ -1319,12 +1332,18 @@ async function apriConversazione(convId) {
   // il server ha qualcosa di diverso (es. messaggi scritti da un altro dispositivo).
   const salvati = scelta?.protetta ? null : messaggiDallaCache(convId);
   let mostrati = null;
+  const seq = ++aperturaSeq;
   if (convId !== conversazioneAttivaId) {
     sfumaMessaggi();
     messaggiEl.innerHTML = "";
+    if (isMobile()) chiudiSidebar(); // il menu si chiude subito, non quando risponde il server
+    scartaVuotaAttiva(convId);
+    // Da adesso si scrive in questa chat: prima un messaggio mandato mentre si caricava finiva nella vecchia.
+    conversazioneAttivaId = convId;
+    numMessaggi = salvati ? salvati.totale : 0;
     if (salvati) {
-      disegnaMessaggiInBlocco(salvati);
-      mostrati = JSON.stringify(salvati);
+      disegnaMessaggiInBlocco(salvati.messaggi, false, salvati.primo);
+      mostrati = JSON.stringify(salvati.messaggi);
     } else {
       const caricamento = document.createElement("div");
       caricamento.className = "caricamento-conversazione";
@@ -1333,13 +1352,18 @@ async function apriConversazione(convId) {
     }
   }
   const r = await api(`/api/conversations/${convId}/messages`);
+  if (seq !== aperturaSeq) return; // intanto hai aperto un'altra chat: vale quella
   if (!r.ok) {
-    if (mostrati) messaggiEl.innerHTML = "";
-    if (r.status !== 423) avviso(await erroreDa(r));
+    if (r.status !== 423) {
+      messaggiEl.innerHTML = "";
+      if (conversazioneAttivaId === convId && !inviandoOra) { conversazioneAttivaId = null; numMessaggi = 0; }
+      avviso(await erroreDa(r));
+    }
     return;
   }
   const dati = await r.json();
-  if (convId !== conversazioneAttivaId) await scartaVuotaAttiva(convId);
+  if (seq !== aperturaSeq) return;
+  if (inviandoOra && conversazioneAttivaId === convId) return; // hai gia' scritto qui: la chat la ridisegna l'invio
   conversazioneAttivaId = convId;
   numMessaggi = 0;
   const recenti = dati.messages.slice(-80);
@@ -1364,11 +1388,12 @@ async function apriConversazione(convId) {
   }
   renderizzaConversazioni();
   if (isMobile()) chiudiSidebar();
-  if (!inviandoOra) seguiRispostaInCorso(convId);
+  seguiRispostaInCorso(convId);
 }
 
 // projectId: se presente la chat nasce dentro quel progetto.
 async function nuovaConversazione(projectId) {
+  if (inviandoOra) lasciaInvioInCorso?.(); // la risposta in corso resta nella sua chat
   const progetto = typeof projectId === "string" ? projectId : null;
   if (APP_CODE && !progetto) {
     // In Jack Code «nuova» vuol dire la schermata iniziale (si sceglie PC e cartella).
@@ -1787,10 +1812,13 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
     bloccoMessaggi.appendChild(riga);
   } else {
     messaggiEl.appendChild(riga);
-    messaggiEl.scrollTop = messaggiEl.scrollHeight;
+    // A fine risposta non si salta in fondo se stavi rileggendo piu' su.
+    if (ruolo === "user" || !restaDoveSei) messaggiEl.scrollTop = messaggiEl.scrollHeight;
+    restaDoveSei = false;
   }
   return div;
 }
+let restaDoveSei = false;
 
 // Mentre si apre una chat intera i messaggi finiscono qui e vengono inseriti tutti
 // insieme: prima ogni messaggio forzava il ricalcolo dell'intera chat per scorrere in
@@ -1800,7 +1828,7 @@ let bloccoMessaggi = null;
 // bloccava la pagina per un attimo); i precedenti compaiono con un tocco.
 const MESSAGGI_VISIBILI = 40;
 
-function pulsantePrecedenti(messaggi, da) {
+function pulsantePrecedenti(messaggi, da, primo = 0) {
   const altri = document.createElement("button");
   altri.type = "button";
   altri.className = "btn-messaggi-precedenti";
@@ -1808,19 +1836,19 @@ function pulsantePrecedenti(messaggi, da) {
   altri.addEventListener("click", () => {
     const scroll = messaggiEl.scrollHeight - messaggiEl.scrollTop;
     messaggiEl.innerHTML = "";
-    disegnaMessaggiInBlocco(messaggi, true);
+    disegnaMessaggiInBlocco(messaggi, true, primo);
     aggiornaPulsantiRigenera();
     messaggiEl.scrollTop = messaggiEl.scrollHeight - scroll;
   });
   return altri;
 }
 
-function disegnaMessaggiInBlocco(messaggi, tutti = false) {
+function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
   bloccoMessaggi = document.createDocumentFragment();
   const da = tutti ? 0 : Math.max(0, messaggi.length - MESSAGGI_VISIBILI);
-  if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da));
+  if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da, primo));
   try {
-    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, i, m.extra?.passi, m.extra?.fonti, m.created_at); });
+    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at); });
   } finally {
     const blocco = bloccoMessaggi;
     bloccoMessaggi = null;
@@ -2518,9 +2546,10 @@ function svuotaCodaMessaggi() {
   const prossimo = codaMessaggi.shift();
   aggiornaCodaMessaggio();
   if (prossimo.chat && conversazioneAttivaId !== prossimo.chat) {
-    // nel frattempo hai cambiato chat: non lo mando in quella sbagliata
-    inputEl.value = prossimo.testo;
+    // nel frattempo hai cambiato chat: non lo mando in quella sbagliata, e non cancello quello che stai scrivendo
+    inputEl.value = [prossimo.testo, inputEl.value].filter((x) => x && x.trim()).join("\n");
     ridimensionaInputMessaggio();
+    if (prossimo.files?.length) aggiungiFiles(prossimo.files);
     return;
   }
   inviaMessaggio(prossimo.testo, prossimo.files);
@@ -2697,6 +2726,17 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     if (riferimenti.length) corpo.append("allegati", JSON.stringify(riferimenti));
   }
   const controllo = new AbortController();
+  // Cambiata chat mentre Jack risponde: questa pagina smette di seguirla (la risposta resta sul
+  // server e si rivede tornando nella chat), cosi' niente finisce nella chat aperta adesso.
+  let lasciata = false, ricevuto = false;
+  lasciaInvioInCorso = () => {
+    lasciata = true;
+    lasciaInvioInCorso = null;
+    if (ricevuto) controllo.abort(); // il server ha gia' tutto: va avanti da solo
+    fermaRisposta = null;
+    inviandoOra = false;
+    impostaInvioOccupato(false);
+  };
   fermaRisposta = () => {
     // Stop vero: lo si dice al server (chiudere l'app invece lascia che Jack finisca)
     fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: idInvio }) })
@@ -2741,6 +2781,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
   };
   const suEvento = (e) => {
+    if (lasciata) return;
     if (e.t === "conv") {
       if (!conversazioneAttivaId) conversazioneAttivaId = e.d;
     } else if (e.t === "stato") {
@@ -2792,6 +2833,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       corpo.append("allegati", JSON.stringify([...riferimenti, ...caricati]));
     }
     const r = await fetch("/api/chat", { method: "POST", body: corpo, signal: controllo.signal });
+    ricevuto = true;
+    if (lasciata) { controllo.abort(); return; }
     rigaUtente?.classList.remove("in-invio"); // il server ha ricevuto tutto
     let dati, esito = r.status;
     if ((r.headers.get("content-type") || "").startsWith("text/event-stream")) {
@@ -2799,9 +2842,15 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       esito = dati.status;
       dati = dati.corpo;
     } else {
-      dati = await r.json();
+      // Una pagina d'errore del server (non JSON) non deve diventare «errore di rete»
+      dati = await r.json().catch(() => ({ error: r.status >= 500 ? "Jack ha avuto un problema: riprova tra poco." : "Risposta non valida: riprova." }));
+      if (esito < 400 && dati.reply === undefined) esito = 502;
     }
+    if (lasciata) return;
+    restaDoveSei = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight > 120;
+    const sopra = messaggiEl.scrollTop;
     if (vista.riga) vista.riga.remove();
+    if (restaDoveSei) requestAnimationFrame(() => { messaggiEl.scrollTop = sopra; });
     rigaCaricamento.remove();
     if (esito >= 400) {
       if (riscrittura) {
@@ -2845,6 +2894,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
   } catch (e) {
+    if (lasciata) return;
     const scritto = vista.testo;
     if (vista.riga) vista.riga.remove();
     rigaCaricamento.remove();
@@ -2872,12 +2922,22 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
         inputEl.value = testo;
         ridimensionaInputMessaggio();
       }
-    } else if (conversazioneAttivaId) {
+    } else if (conversazioneAttivaId && ricevuto) {
       riaggancia = true; // connessione caduta (app in secondo piano): Jack sta andando avanti lo stesso
+    } else if (conversazioneAttivaId && !riscrittura) {
+      riaggancia = true; // non si sa se e' arrivato: si controlla, e se no torna nella casella
     } else {
-      aggiungiMessaggio("errore", "Errore di rete: " + e.message);
+      // Mai partito (niente rete): il messaggio torna nella casella, da rimandare.
+      if (riscrittura) await apriConversazione(conversazioneAttivaId);
+      else rimettiNellaCasella(false, testo, lista);
+      avviso("Niente rete: il messaggio non è partito ed è di nuovo nella casella.", 8000);
     }
   } finally {
+    if (lasciata) {
+      urlTemporanei.push(...blobTemporanei);
+      return; // la pagina e' gia' su un'altra chat: niente da sistemare qui
+    }
+    lasciaInvioInCorso = null;
     window.dispatchEvent(new Event("jack-invio-finito"));
     fermaRisposta = null;
     inviandoOra = false;
@@ -2919,7 +2979,10 @@ async function seguiRispostaInCorso(convId, testoInviato) {
     let stato = await chiedi();
     // senza rete si riprova finche' torna
     for (let n = 0; !stato && testoInviato !== undefined && n < 120; n++) { await pausa(); stato = await chiedi(); }
-    if (!stato) return;
+    if (!stato) {
+      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato);
+      return;
+    }
     if (stato.in_corso && conversazioneAttivaId === convId && !inviandoOra) {
       inviandoOra = true;
       if (stato.testo && !messaggiEl.querySelector(".riga.utente:last-of-type .msg")?.textContent.includes(stato.testo.slice(0, 40))) {
@@ -2939,17 +3002,31 @@ async function seguiRispostaInCorso(convId, testoInviato) {
     } else if (testoInviato === undefined) {
       return; // nessun lavoro in corso: la chat mostrata e' gia' giusta
     }
-    if (conversazioneAttivaId === convId) await apriConversazione(convId);
+    if (conversazioneAttivaId === convId) {
+      await apriConversazione(convId);
+      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato);
+    }
   } finally {
     chatSeguita = null;
     svuotaCodaMessaggi();
   }
+}
+
+// La rete era caduta mentre partiva il messaggio: se la chat ricaricata non lo ha, torna nella casella.
+function rimettiSeNonArrivato(testo) {
+  if (!testo) return;
+  const pezzo = testo.slice(0, 40);
+  const arrivato = Array.from(messaggiEl.querySelectorAll(".riga.utente")).some((r) => (r.dataset.testo || r.textContent || "").includes(pezzo));
+  if (arrivato) return;
+  if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
+  avviso("Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.", 8000);
 }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !inviandoOra) seguiRispostaInCorso(conversazioneAttivaId);
 });
 
 let fermaRisposta = null;
+let lasciaInvioInCorso = null;
 
 // Legge un flusso SSE di Jack; ritorna il contenuto dell'evento "fine".
 async function leggiFlussoSse(r, suEvento) {
@@ -3565,10 +3642,10 @@ function esitoAccount() {
     const prima = APP_CODE || daAprire ? null : conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
     const msg = prima && messaggiDallaCache(prima.id);
     if (msg) {
-      disegnaMessaggiInBlocco(msg);
+      disegnaMessaggiInBlocco(msg.messaggi, false, msg.primo);
       conversazioneAttivaId = prima.id; // se scrivi subito, il messaggio va in questa chat
-      numMessaggi = msg.length;
-      apertaDallaCache = { id: prima.id, json: JSON.stringify(msg) };
+      numMessaggi = msg.totale;
+      apertaDallaCache = { id: prima.id, json: JSON.stringify(msg.messaggi) };
     }
   }
   const pConv = caricaElencoConversazioni();

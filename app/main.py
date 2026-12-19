@@ -346,6 +346,7 @@ _MESSAGGI_ACCESSO = {
 _AVVISI_OK = {
     "email-confermata": "Email confermata: ora puoi accedere.",
     "password-cambiata": "Password salvata: ora accedi.",
+    "account-eliminato": "Account eliminato: i tuoi dati sono stati cancellati.",
 }
 _ATTESA_CODICE = "jack_attesa"  # cookie firmato: password (o Google/Apple) giusta, manca il codice
 _REGISTRAZIONI: dict[str, list[float]] = {}  # indirizzo -> orari delle registrazioni recenti
@@ -373,12 +374,20 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     return HTMLResponse(testo, status_code=stato)
 
 
-def _entra(username: str) -> RedirectResponse:
+def _entra(username: str, sid: str | None = None) -> RedirectResponse:
     resp = RedirectResponse("/chat", status_code=303)
-    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(username), max_age=auth.COOKIE_MAX_AGE,
+    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(username, sid), max_age=auth.COOKIE_MAX_AGE,
                     httponly=True, samesite="lax")
     resp.delete_cookie(_ATTESA_CODICE)
     return resp
+
+
+def _nato_adesso(nome: str) -> str:
+    """Account appena creato: se il nome era di un account eliminato, i vecchi cookie di quello restavano buoni
+    e aprivano questo. Si chiudono tutte le sessioni di quel nome tranne quella che nasce adesso (ritornata)."""
+    sid = dispositivi.nuovo_id()
+    dispositivi.chiudi_tutte(nome, sid)
+    return sid
 
 
 def _entra_o_codice(username: str) -> RedirectResponse:
@@ -698,8 +707,9 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         # Senza servizio email (Jack sul proprio PC) non si puo' mandare il link: si entra subito.
         users.registra(nome, email, password, confermata=True)
         _segna_da_configurare(nome, request)
-        return _entra(nome)
+        return _entra(nome, _nato_adesso(nome))
     users.registra(nome, email, password, confermata=False)
+    _nato_adesso(nome)
     _segna_da_configurare(nome, request)
     try:
         await _manda_conferma(request, nome, email)
@@ -762,6 +772,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
             return resp
         username, nuovo = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
         if nuovo:
+            sid_nuovo = await asyncio.to_thread(_nato_adesso, username)
             await asyncio.to_thread(_segna_da_configurare, username, request)
         elif not due_passaggi.attivo(username):  # con i due passaggi l'avviso parte dopo il codice
             _avvisa_accesso(request, username)
@@ -770,7 +781,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
         resp = RedirectResponse(dove + exc.codice, status_code=303)
         resp.delete_cookie(accesso_esterno.COOKIE_STATO)
         return resp
-    resp = _entra_o_codice(username)
+    resp = _entra(username, sid_nuovo) if nuovo else _entra_o_codice(username)
     resp.delete_cookie(accesso_esterno.COOKIE_STATO)
     return resp
 
@@ -1006,6 +1017,7 @@ def logout(request: Request):
         dispositivi.rimuovi(sessione["u"], sessione["s"])
     resp = RedirectResponse("/", status_code=303)
     resp.delete_cookie(auth.COOKIE_NAME)
+    resp.delete_cookie(auth.PIN_COOKIE)  # le chat col PIN si richiudono: chi entra dopo non le vede aperte
     return resp
 
 
@@ -1055,7 +1067,7 @@ async def api_imposta_password(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    password = str(body.get("password") or "").strip()
+    password = str(body.get("password") or "")  # gli spazi contano, come all'accesso
     if len(password) < MINIMO_PASSWORD:
         return JSONResponse({"error": "password troppo corta (minimo 8 caratteri)"}, status_code=400)
     # Senza password attuale e' ammesso solo per la scelta obbligatoria della prima volta
@@ -1107,12 +1119,22 @@ async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | N
 
 
 def _scollega_gli_altri(user: str, sid: str | None) -> int:
-    """Password cambiata: gli altri dispositivi devono rientrare con quella nuova."""
+    """Password cambiata (o «esci da tutti»): gli altri dispositivi devono rientrare. Non basta togliere
+    quelli dell'elenco: chi e' entrato senza comparirci (pagina che non segna la presenza, cookie
+    copiato) restava dentro. Si chiudono tutte le sessioni firmate fino a adesso; chi ha fatto
+    l'operazione riceve subito un cookie nuovo (vedi _cookie_nuovo)."""
     altri = [d for d in dispositivi.elenco(user, sid) if not d.get("questo")]
     for d in altri:
         dispositivi.rimuovi(user, d["id"])
     dispositivi.chiudi_tutte(user, sid)  # anche chi e' entrato da un dispositivo mai segnato
     return len(altri)
+
+
+def _cookie_nuovo(resp, user: str, sid: str | None):
+    """Il dispositivo che ha chiuso le altre sessioni resta dentro, con lo stesso nome nell'elenco."""
+    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(user, sid), max_age=auth.COOKIE_MAX_AGE,
+                    httponly=True, samesite="lax")
+    return resp
 
 
 @app.get("/api/due-passaggi")
@@ -1166,7 +1188,7 @@ async def api_cambia_password(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    nuova = str(body.get("nuova") or "").strip()
+    nuova = str(body.get("nuova") or "")  # come all'accesso: gli spazi contano, se no poi non entra piu'
     if len(nuova) < MINIMO_PASSWORD:
         return JSONResponse({"error": "La nuova password è troppo corta (minimo 8 caratteri)."}, status_code=400)
     if not users.ha_password(users.ottieni_utente(user) or {}):
@@ -1179,11 +1201,12 @@ async def api_cambia_password(request: Request):
     errore = await _codice_email(user, "password", body.get("codice"))
     if errore:
         return errore
-    users.imposta_password(user, nuova)
+    await asyncio.to_thread(users.imposta_password, user, nuova)
     sessione = auth.get_session(request) or {}
     scollegati = await asyncio.to_thread(_scollega_gli_altri, user, sessione.get("s"))
+    scollegati += await collegamento_pc.chiudi_tutti(user)  # anche i PC: la loro chiave era della password vecchia
     conferme.avvisa(user, "password", accesso_esterno.indirizzo_base(request))
-    return {"ok": True, "scollegati": scollegati}
+    return _cookie_nuovo(JSONResponse({"ok": True, "scollegati": scollegati}), user, sessione.get("s"))
 
 
 # --- Preferenze, memoria e dati personali (Impostazioni) -----------------------------
@@ -1860,32 +1883,40 @@ async def reset_password_modulo(request: Request, token: str, password: str = Fo
     username = users.consuma_reset(token)
     if not username:
         return _pagina_accesso("dimenticata", "Il link non è più valido: chiedine uno nuovo.", stato=404)
-    users.imposta_password(username, password)
+    if users.e_bloccato(users.ottieni_utente(username) or {}):  # sospeso: il link non lo fa rientrare
+        return RedirectResponse("/?errore=sospeso", status_code=303)
+    await asyncio.to_thread(users.imposta_password, username, password)
     users.segna_email_confermata(username)  # il link e' arrivato a quell'email: e' sua
-    _scollega_gli_altri(username, None)  # chi conosceva la vecchia password resta fuori
+    sid = dispositivi.nuovo_id()  # questo dispositivo resta dentro anche se le sessioni si chiudono adesso
+    _scollega_gli_altri(username, sid)  # chi conosceva la vecchia password resta fuori
+    await collegamento_pc.chiudi_tutti(username)
     conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
     if due_passaggi.attivo(username):
         return RedirectResponse("/?ok=password-cambiata", status_code=303)
-    return _entra(username)
+    return _entra(username, sid)
 
 
 @app.post("/api/reset-password")
 async def api_reset_password(request: Request):
     body = await _corpo_json(request)
-    token = body.get("token", "")
-    password = str(body.get("password") or "").strip()
+    token = str(body.get("token") or "")
+    password = str(body.get("password") or "")
     if len(password) < MINIMO_PASSWORD:
         return JSONResponse({"error": "password troppo corta (minimo 8 caratteri)"}, status_code=400)
     username = users.consuma_reset(token)
     if not username:
         return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)
-    users.imposta_password(username, password)
+    if users.e_bloccato(users.ottieni_utente(username) or {}):
+        return JSONResponse({"error": "Account sospeso. Scrivi all'assistenza per sapere perché."}, status_code=403)
+    await asyncio.to_thread(users.imposta_password, username, password)
     users.segna_email_confermata(username)
-    _scollega_gli_altri(username, None)
+    sid = dispositivi.nuovo_id()
+    _scollega_gli_altri(username, sid)
+    await collegamento_pc.chiudi_tutti(username)
     conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
     if due_passaggi.attivo(username):  # il link via email non salta il secondo passaggio: si rientra dal modulo
         return JSONResponse({"ok": True})
-    sess_token = auth.create_session_token(username)
+    sess_token = auth.create_session_token(username, sid)
     resp = JSONResponse({"ok": True})
     resp.set_cookie(auth.COOKIE_NAME, sess_token, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return resp
@@ -2237,6 +2268,8 @@ async def api_push_sottoscrivi(request: Request):
         endpoint, p256dh, auth = dati["endpoint"], chiavi["p256dh"], chiavi["auth"]
     except (KeyError, TypeError, json.JSONDecodeError):
         return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
+    if not push.indirizzo_valido(endpoint):  # solo i servizi di notifica veri, non un indirizzo qualsiasi
+        return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
     push.sottoscrivi(user, endpoint, p256dh, auth)
     return {"ok": True}
 
@@ -2251,7 +2284,8 @@ async def api_push_annulla(request: Request):
         endpoint = dati["endpoint"]
     except (KeyError, TypeError, json.JSONDecodeError):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
-    push.annulla_sottoscrizione(endpoint)
+    if any(s.get("endpoint") == endpoint for s in push.sottoscrizioni_di(user)):  # solo le proprie
+        push.annulla_sottoscrizione(endpoint)
     return {"ok": True}
 
 
@@ -2365,10 +2399,8 @@ def api_esci_ovunque(request: Request):
     sessione = auth.get_session(request)
     if not sessione:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    altri = [d for d in dispositivi.elenco(sessione["u"], sessione.get("s")) if not d.get("questo")]
-    for d in altri:
-        dispositivi.rimuovi(sessione["u"], d["id"])
-    return {"scollegati": len(altri)}
+    scollegati = _scollega_gli_altri(sessione["u"], sessione.get("s"))
+    return _cookie_nuovo(JSONResponse({"scollegati": scollegati}), sessione["u"], sessione.get("s"))
 
 
 @app.post("/api/scollega-google")
@@ -2425,6 +2457,7 @@ async def api_elimina_account(request: Request):
     except pagamenti.PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     await asyncio.to_thread(_elimina_tutto_di, user)
+    await collegamento_pc.chiudi_tutti(user, "Account eliminato.")  # i PC collegati adesso vengono staccati
     if email:
         conferme.avvisa(user, "eliminato", accesso_esterno.indirizzo_base(request), a=email)
     resp = JSONResponse({"ok": True})
@@ -2452,6 +2485,11 @@ def _elimina_tutto_di(user: str) -> None:
     with contextlib.suppress(Exception):
         from . import pubblicate  # le app online dell'account vanno via con lui
         pubblicate.ritira_tutte(user)
+    with contextlib.suppress(Exception):  # i link condivisi smettono di funzionare
+        for v in condivisioni.elenca(user):
+            condivisioni.revoca(user, v["conv_id"])
+    with contextlib.suppress(Exception):
+        segnalazioni.elimina_di(user)
     preferenze.elimina_tutto(user)
     users.elimina_utente(user)
 
@@ -3790,7 +3828,8 @@ async def api_chat(
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            corpo = {"error": f"Errore interno: {exc}"}
+            print(f"[chat] risposta fallita: {exc!r}", file=sys.stderr)  # il dettaglio nel registro, non all'utente
+            corpo = {"error": "Qualcosa non ha funzionato da parte nostra: riprova tra poco."}
             if ctx.get("utente_salvato") and not ctx.get("salvato"):
                 with contextlib.suppress(Exception):
                     storage.salva_messaggio(ctx["conv_id"], "assistant", "_Non sono riuscito a rispondere: riprova._")
@@ -3853,6 +3892,8 @@ def api_chat_in_corso(request: Request, conv: str = ""):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     in_corso = conv in _IN_CORSO.get(user, {})
+    if in_corso and _bloccata_e_chiusa(request, user, conv):  # col PIN chiuso non si legge la domanda
+        return {"in_corso": True, "testo": ""}
     return {"in_corso": in_corso, "testo": _TESTI_IN_CORSO.get((user, conv), "") if in_corso else ""}
 
 

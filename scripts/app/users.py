@@ -382,8 +382,16 @@ def nome_da_email(email: str) -> str:
     base = re.sub(r"[^A-Za-z0-9._-]", "", email.split("@")[0])[:24].strip("._-").lower()
     if len(base) < 3:
         base = (base + "utente")[:24]
+    # Mai un nome riservato (amministratori, piani regalati): chi si registrava con <nome di un amministratore>@qualsiasi.it
+    # diventava amministratore con Max gratis, perche' quei privilegi sono legati al nome utente.
+    from . import piani
+    riservati = piani._amministratori() | set(piani._assegnati())
+    if base.startswith("banco_"):  # i nomi del banco di prova non contano crediti: mai a una persona
+        base = "utente_" + base
     nome, n = base, 1
-    while ottieni_utente(nome):
+    if nome in riservati:
+        n, nome = 2, f"{base}2"
+    while ottieni_utente(nome) or nome in riservati:
         n += 1
         nome = f"{base}{n}"
     return nome

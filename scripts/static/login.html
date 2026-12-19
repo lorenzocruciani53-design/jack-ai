@@ -106,8 +106,8 @@
       </form>
       <p class="a-link-centrato" data-per="inviata confermare" hidden><a href="/">Torna all'accesso</a> · <a href="/?modo=registrati">Usa un'altra email</a></p>
       <form class="a-modulo" method="post" action="/login/codice" data-per="codice" hidden>
-        <label class="a-campo a-codice"><span>Codice</span>
-          <input type="text" name="codice" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" required autofocus />
+        <label class="a-campo a-codice"><span>Codice dell'app o di riserva</span>
+          <input type="text" name="codice" placeholder="000000" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required autofocus />
         </label>
         <button type="submit" class="a-primario">Entra</button>
       </form>
@@ -137,6 +137,9 @@
 
 <script>
 (() => {
+  // Questa pagina si vede solo quando nessuno e' collegato: via le chat salvate da chi c'era prima
+  // (per esempio scollegato da lontano con «Esci da tutti»), cosi' chi entra dopo non le vede.
+  try { localStorage.removeItem("jack-cache-chat"); localStorage.removeItem("jack-cache-code"); } catch {}
   const OCCHIO = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const OCCHIO_CHIUSO = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.7 17.7 0 0 1-2.2 3.2M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
 
@@ -182,7 +185,7 @@
       if (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)) punti++;
       const livello = p ? Math.max(1, punti) : 0;
       barra.dataset.livello = String(livello);
-      testo.textContent = p.length && p.length < 8 ? `Ancora ${8 - p.length} caratteri` : PAROLE[livello];
+      testo.textContent = p.length && p.length < 8 ? (p.length === 7 ? "Ancora 1 carattere" : `Ancora ${8 - p.length} caratteri`) : PAROLE[livello];
     });
   });
 
@@ -190,6 +193,10 @@
   document.querySelectorAll("form.a-modulo").forEach((f) => f.addEventListener("submit", () => {
     const b = f.querySelector("button[type=submit]");
     setTimeout(() => { b.disabled = true; b.classList.add("in-corso"); }, 0);
+  }));
+  // Tornando indietro col browser la pagina riappare com'era: il pulsante non deve restare spento.
+  addEventListener("pageshow", () => document.querySelectorAll("form.a-modulo button[type=submit]").forEach((b) => {
+    b.disabled = false; b.classList.remove("in-corso");
   }));
 })();
 </script>

@@ -72,6 +72,22 @@ def _ottieni_backend():
     return _backend
 
 
+_SERVIZI_PUSH = ("fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com",
+                 "updates.push.services.mozilla.com", "web.push.apple.com")
+
+
+def indirizzo_valido(endpoint: str) -> bool:
+    """Un indirizzo di notifica vero (Chrome/Android, Firefox, Safari/iPhone, Edge/Windows): se no Jack
+    manderebbe richieste a qualunque indirizzo scelto da chi si iscrive, anche dentro il server."""
+    from urllib.parse import urlsplit
+    try:
+        parti = urlsplit(str(endpoint or ""))
+    except ValueError:
+        return False
+    host = (parti.hostname or "").lower()
+    return parti.scheme == "https" and any(host == s or host.endswith("." + s) for s in _SERVIZI_PUSH)
+
+
 def sottoscrivi(username: str, endpoint: str, p256dh: str, auth: str) -> None:
     _ottieni_backend().salva(username, endpoint, p256dh, auth)
 

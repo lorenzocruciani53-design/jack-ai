@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import math
+import os
 import time
 from datetime import datetime, timedelta
 
@@ -285,8 +286,12 @@ def _chi(username: str) -> dict | None:
     if not username:
         return None
     if piani._profilo(username) == {}:
-        # Nomi che non sono account veri (il banco di prova di Jack, lavori interni): nessun conto.
-        return {"username": username, "interno": True, "claude": True, "tipo": TIPO.get()}
+        # Nomi che non sono account veri (il banco di prova di Jack, lavori interni «_...»): nessun conto.
+        # Un account che non c'e' piu' (eliminato, ma un vecchio dispositivo ancora dentro) NON e' interno:
+        # prima usava Claude gratis. Diventa Gratis, senza Claude.
+        if username.startswith(("_", "banco_")) or os.environ.get("JACK_PERSONALE") == "1":
+            return {"username": username, "interno": True, "claude": True, "tipo": TIPO.get()}
+        return {"username": username, "piano": "gratis", "claude": False, "tipo": TIPO.get()}
     if piani._senza_limiti(username):
         return {"username": username, "senza_limiti": True, "claude": True, "tipo": TIPO.get()}
     piano = piani.piano_di(username)  # database irraggiungibile: Gratis, cioe' prudenti

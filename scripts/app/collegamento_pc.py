@@ -226,6 +226,20 @@ async def riammetti(utente: str, pc_id: str) -> None:
         await metti_pausa(utente, pc_id, False)
 
 
+async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: ricollega il PC.") -> int:
+    """Password cambiata: i PC collegati adesso vengono staccati. Le loro chiavi valevano con la
+    password vecchia (vedi _versione), quindi non rientrano finche' l'utente non li ricollega."""
+    agenti = list(_AGENTI.get(utente, {}).values())
+    for agente in agenti:
+        _lascia_perdere(agente, motivo)
+        togli(agente)
+        try:
+            await agente.ws.close(code=4001)
+        except Exception:  # noqa: BLE001 - gia' chiuso
+            pass
+    return len(agenti)
+
+
 def _lascia_perdere(agente: "Agente", motivo: str) -> None:
     """Quello che Jack stava aspettando da questo PC finisce subito, col motivo."""
     for f in list(agente.attese.values()):

@@ -29,6 +29,9 @@ class _BackendMemoria:
         righe = [dict(s) for s in self._segnalazioni if (not tipo or s["tipo"] == tipo) and (not username or s["username"] == username)]
         return sorted(righe, key=lambda s: s["creata_at"], reverse=True)[:limite]
 
+    def elimina_di(self, username: str) -> None:
+        self._segnalazioni = [s for s in self._segnalazioni if s["username"] != username]
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -49,6 +52,9 @@ class _BackendSupabase:
             q = q.eq("username", username)
         return q.order("creata_at", desc=True).limit(limite).execute().data or []
 
+    def elimina_di(self, username: str) -> None:
+        self.client.table("segnalazioni").delete().eq("username", username).execute()
+
 
 _backend = None
 
@@ -64,6 +70,11 @@ def _ottieni_backend():
     else:
         _backend = persistenza_locale.collega("segnalazioni", _BackendMemoria(), ["_segnalazioni"])
     return _backend
+
+
+def elimina_di(username: str) -> None:
+    """Account eliminato: via anche quello che ha scritto all'assistenza (lo promette la Privacy)."""
+    _ottieni_backend().elimina_di(username)
 
 
 NOMI_TIPI = {"problema": "Problema", "idea": "Idea", "altro": "Messaggio"}
