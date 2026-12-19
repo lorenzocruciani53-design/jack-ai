@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import (
-    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, gestione, inviti, codice, collegamento_pc, condivisioni, config, conferme,
+    accesso_esterno, agente_pc, ai_router, alexa, allegati, archivio, assistenza, attachments, auth, backup, gestione, inviti, lavagna, codice, collegamento_pc, condivisioni, config, conferme,
     crediti, connettori,
     email_sender,
     immagini, media, memoria, pagamenti, riassunto_chat,
@@ -1333,6 +1333,32 @@ async def api_gestione_segnalazione_letta(request: Request, sid: str):
     body = await _corpo_json(request)
     await asyncio.to_thread(gestione.segna_letta, chi, sid[:64], bool(body.get("letta", True)))
     return {"ok": True}
+
+
+@app.post("/api/lavagna/modifica")
+async def api_lavagna_modifica(request: Request):
+    """La lavagna: Jack cambia il pezzo scelto (o tutto) come chiesto. Usa 1 credito, come un messaggio."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    testo, richiesta = str(body.get("testo") or ""), str(body.get("richiesta") or "").strip()
+    if not testo.strip() or not richiesta:
+        return JSONResponse({"error": "Scrivi cosa cambiare."}, status_code=400)
+    if len(testo) > lavagna.MAX_TESTO:
+        return JSONResponse({"error": "Il testo è troppo lungo per cambiarlo tutto insieme: seleziona un pezzo."}, status_code=400)
+    try:
+        await asyncio.to_thread(crediti.prenota_messaggio, user)
+    except crediti.Esauriti as exc:
+        return JSONResponse({"error": str(exc)}, status_code=429)
+    try:
+        inizio, fine = int(body.get("inizio") or 0), int(body.get("fine") or 0)
+    except (TypeError, ValueError):
+        inizio = fine = 0
+    nuovo = await lavagna.modifica(testo, inizio, fine, richiesta, bool(body.get("codice")), str(body.get("linguaggio") or "")[:30])
+    if not nuovo.strip():
+        return JSONResponse({"error": "Jack non è riuscito a rispondere adesso: riprova tra poco."}, status_code=503)
+    return {"testo": nuovo}
 
 
 @app.get("/api/invito")

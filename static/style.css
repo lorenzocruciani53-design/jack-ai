@@ -1323,6 +1323,38 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .assist-faq-elenco { padding: 0 0 6px 10px; }
 .assist-faq-elenco .imp-domanda summary { padding: 10px 16px; font-weight: 400; font-size: 0.93em; }
 .assist-faq-elenco .imp-domanda:not([open]) summary .icona { transform: none; }
+/* La lavagna: documento o codice accanto alla chat (static/lavagna.js) */
+.lavagna {
+  flex: none; width: clamp(360px, 44vw, 860px); min-width: 0; display: flex; flex-direction: column;
+  border-left: 1px solid var(--bordo); background: var(--bg); z-index: 5;
+}
+.lavagna[hidden] { display: none; }
+.lav-testa { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--bordo); }
+.lav-titolo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 0.94em; }
+.lav-stato { flex: none; color: var(--muto); font-size: 0.8em; margin-right: 4px; }
+.lav-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+  border: none; border-radius: 8px; background: none; color: var(--muto); cursor: pointer;
+}
+.lav-btn:hover:not(:disabled) { background: var(--bg-tenue); color: var(--testo); }
+.lav-btn:disabled { opacity: 0.35; cursor: default; }
+.lav-btn .icona, .lav-invia .icona { width: 17px; height: 17px; }
+.lav-area {
+  flex: 1; min-height: 0; width: 100%; box-sizing: border-box; padding: 22px 26px; border: none; outline: none; resize: none;
+  background: var(--bg); color: var(--testo); font: inherit; font-size: 0.97em; line-height: 1.65; tab-size: 2;
+}
+.lavagna.lav-codice .lav-area { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.86em; line-height: 1.55; white-space: pre; overflow-wrap: normal; overflow: auto; }
+.lavagna.in-corso .lav-area { opacity: 0.55; transition: opacity 0.2s; }
+.lav-piede { display: flex; align-items: flex-end; gap: 8px; margin: 10px 12px 12px; padding: 6px 6px 6px 14px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-input); }
+.lav-piede:focus-within { border-color: var(--bordo-forte); }
+.lav-richiesta { flex: 1; min-width: 0; max-height: 140px; padding: 7px 0; border: none; outline: none; resize: none; background: none; color: var(--testo); font: inherit; font-size: 0.93em; line-height: 1.4; }
+.lav-invia { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: none; border-radius: 50%; background: var(--accento); color: var(--accento-testo); cursor: pointer; }
+.lavagna.in-corso .lav-invia { opacity: 0.5; pointer-events: none; }
+@media (max-width: 760px) {
+  .lavagna { position: fixed; inset: 0; width: auto; border-left: none; z-index: 60; padding-bottom: env(safe-area-inset-bottom); }
+  .lav-area { padding: 16px; }
+}
+
 /* Invita un amico */
 .invito-riga { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .invito-link { flex: 1 1 220px; min-width: 0; font-size: 0.85em; color: var(--muto); }

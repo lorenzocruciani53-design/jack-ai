@@ -1743,6 +1743,11 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
     copia.classList.add("btn-copia-risposta");
     azioni.appendChild(copia);
     azioni.appendChild(creaPulsanteAzione(IC.seleziona, "Seleziona testo", () => apriSelezioneTesto(testoMostrato)));
+    // Risposta lunga (un documento, una lettera, un tema): si apre nella lavagna per lavorarci (static/lavagna.js).
+    if (testoMostrato.length >= 600 && !testoMostrato.includes("](/media/")) {
+      azioni.appendChild(creaPulsanteAzione(IC_LAVAGNA, "Apri nella lavagna",
+        () => window.apriLavagna?.({ testo: testoMostrato.replace(MARCATORE_INTERROTTA, "").trim() })));
+    }
     const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", () => parlaTesto(testoMostrato));
     azioni.appendChild(altaVoce);
     if (interrotta) {
@@ -1908,6 +1913,8 @@ function oraMessaggio(d) {
   const giorno = d.toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(d.getFullYear() !== oggi.getFullYear() ? { year: "numeric" } : {}) });
   return `${giorno}, ${ora}`;
 }
+const IC_LAVAGNA = '<svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h9"/></svg>';
+
 function creaBarraMessaggio(riga) {
   const barra = document.createElement("div");
   barra.className = "msg-barra";

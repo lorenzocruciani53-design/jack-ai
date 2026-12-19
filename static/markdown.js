@@ -158,7 +158,18 @@
       btn.textContent = "Copiato!";
       setTimeout(() => (btn.textContent = "Copia"), 1800);
     });
-    testa.append(lingua, btn);
+    testa.append(lingua);
+    // Codice lungo: si apre nella lavagna accanto alla chat (static/lavagna.js), per cambiarlo e scaricarlo.
+    if (codice.split("\n").length >= 6) {
+      const lav = document.createElement("button");
+      lav.type = "button";
+      lav.className = "btn-copia-codice btn-lavagna";
+      lav.textContent = "Lavagna";
+      lav.title = "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo";
+      lav.addEventListener("click", () => window.apriLavagna?.({ testo: codice, codice: true, linguaggio }));
+      testa.append(lav);
+    }
+    testa.append(btn);
     const pre = document.createElement("pre");
     const c = document.createElement("code");
     colora(c, linguaggio, codice);

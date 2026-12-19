@@ -14,26 +14,11 @@
     "g"
   );
 
-  // L'invito a Jack Code e' un riquadro, non un link qualunque.
-  function invitoCode() {
-    const a = document.createElement("a");
-    a.href = "/code";
-    a.className = "invito-code";
-    a.innerHTML = `
-      <span class="invito-testa">
-        <span class="invito-icona" aria-hidden="true">&lt;/&gt;</span>
-        <span class="invito-testo"><strong>Si fa in Jack Code</strong><small>Il messaggio viene con te e parte da solo</small></span>
-      </span>
-      <span class="invito-apri">Apri Jack Code →</span>`;
-    return a;
-  }
-
   function creaLink(testo, url) {
-    if (url === "/code") return invitoCode();
     const a = document.createElement("a");
     a.href = url;
     if (url.startsWith("/")) {
-      a.className = "link-interno"; // pagina di Jack (es. /code): si apre qui, come un pulsante
+      a.className = "link-interno"; // pagina di Jack: si apre qui, come un pulsante
     } else {
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -92,46 +77,6 @@
       document.execCommand("copy");
     } finally {
       t.remove();
-    }
-  }
-
-  // Esegue un blocco di codice Python sul server (solo sviluppatori, solo con il
-  // controllo del PC acceso: vedi /api/pc/esegui-codice). Due clic di seguito, per
-  // evitare di far partire codice per sbaglio con un clic solo.
-  async function eseguiCodice(linguaggio, codice, btn, box) {
-    if (!btn.dataset.confermato) {
-      btn.dataset.confermato = "1";
-      btn.textContent = "Sicuro? Esegui";
-      setTimeout(() => delete btn.dataset.confermato, 3000);
-      return;
-    }
-    delete btn.dataset.confermato;
-    btn.disabled = true;
-    btn.textContent = "Eseguo…";
-    box.querySelector(".blocco-codice-esito")?.remove();
-    const esito = document.createElement("pre");
-    esito.className = "blocco-codice-esito";
-    box.appendChild(esito);
-    try {
-      const corpo = new FormData();
-      corpo.append("codice", codice);
-      corpo.append("linguaggio", linguaggio || "python");
-      const r = await fetch("/api/pc/esegui-codice", { method: "POST", body: corpo });
-      const d = await r.json();
-      if (!r.ok) {
-        esito.textContent = "Non eseguito: " + (d.error || "errore sconosciuto");
-      } else {
-        let t = "";
-        if (d.stdout) t += d.stdout;
-        if (d.stderr) t += (t ? "\n" : "") + d.stderr;
-        t += `\n(uscita: ${d.codice_uscita === null ? "interrotto" : d.codice_uscita})`;
-        esito.textContent = t.trim();
-      }
-    } catch (e) {
-      esito.textContent = "Errore di rete: " + e.message;
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Esegui";
     }
   }
 
@@ -213,15 +158,18 @@
       btn.textContent = "Copiato!";
       setTimeout(() => (btn.textContent = "Copia"), 1800);
     });
-    testa.append(lingua, btn);
-    if (window.JACK_PC_ATTIVO && ["python", "py"].includes((linguaggio || "").toLowerCase())) {
-      const btnEsegui = document.createElement("button");
-      btnEsegui.type = "button";
-      btnEsegui.className = "btn-copia-codice";
-      btnEsegui.textContent = "Esegui";
-      testa.appendChild(btnEsegui);
-      btnEsegui.addEventListener("click", () => eseguiCodice(linguaggio, codice, btnEsegui, box));
+    testa.append(lingua);
+    // Codice lungo: si apre nella lavagna accanto alla chat (static/lavagna.js), per cambiarlo e scaricarlo.
+    if (codice.split("\n").length >= 6) {
+      const lav = document.createElement("button");
+      lav.type = "button";
+      lav.className = "btn-copia-codice btn-lavagna";
+      lav.textContent = "Lavagna";
+      lav.title = "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo";
+      lav.addEventListener("click", () => window.apriLavagna?.({ testo: codice, codice: true, linguaggio }));
+      testa.append(lav);
     }
+    testa.append(btn);
     const pre = document.createElement("pre");
     const c = document.createElement("code");
     colora(c, linguaggio, codice);
