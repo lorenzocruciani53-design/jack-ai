@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, crediti, dispositivi, email_sender, famiglia, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, crediti, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, team_pagamenti, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _scollega_gli_altri
 from .web_comune import _corpo_json, _require_user
 
@@ -183,6 +183,9 @@ def api_whoami(request: Request):
         "piano": piani.piano_di(user),
         "jack_code": piani.ammette(user, "jack_code"),
         "team": team.di(user) is not None,  # per il selettore Chat · Code · Team
+        # Jack Team e' un abbonamento a parte: i prezzi per la sezione Piano (centesimi, IVA inclusa).
+        "team_prezzi": [{"persone": p, "mese": c, "anno": c * team_pagamenti.MESI_ANNO}
+                        for p, c in sorted(team_pagamenti.TEAM_FASCE.items())],
         "pc_locale": collegamento_pc.locale(),  # app di Jack sul PC: si collega da sola a Jack online
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),
@@ -333,8 +336,6 @@ def _elimina_tutto_di(user: str) -> None:
     with contextlib.suppress(Exception):
         for s in push.sottoscrizioni_di(user):
             push.annulla_sottoscrizione(s["endpoint"])
-    with contextlib.suppress(Exception):
-        famiglia.esci(user)  # prima degli allegati: la famiglia (salvata a suo nome) passa a chi resta
     with contextlib.suppress(Exception):
         media.elimina_tutti(user)  # allegati e immagini create da Jack, nel database e nell'archivio
     with contextlib.suppress(Exception):

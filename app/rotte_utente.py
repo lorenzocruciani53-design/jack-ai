@@ -1,4 +1,4 @@
-"""Famiglia, lavagna, inviti, assistenza, profilo, preferenze, novita', manifest e service worker."""
+"""Lavagna, inviti, assistenza, profilo, preferenze, novita', manifest e service worker."""
 from __future__ import annotations
 
 import asyncio
@@ -9,49 +9,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from . import accesso_esterno, ai_router, assistenza, backup, crediti, famiglia, inviti, lavagna, paesi, preferenze, users
+from . import accesso_esterno, ai_router, assistenza, backup, crediti, inviti, lavagna, paesi, preferenze, users
 from .web_comune import STATIC, _corpo_json, _impronta, _require_user
 
 router = APIRouter()
-
-
-# --- Famiglia (app/famiglia.py): liste in comune, invito con un link --------------------------------------
-@router.get("/api/famiglia")
-def api_famiglia(request: Request, codice: str = ""):
-    user = _require_user(request)
-    if not user:
-        return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if codice:  # chi apre un invito: di che famiglia si tratta
-        info = famiglia.anteprima(codice)
-        return info or JSONResponse({"error": "Link non valido o famiglia che non c'è più."}, status_code=404)
-    v = famiglia.vista(user)
-    if v:
-        v["link"] = famiglia.link_invito(accesso_esterno.indirizzo_base(request), user)
-    return {"famiglia": v}
-
-
-@router.post("/api/famiglia")
-async def api_famiglia_azione(request: Request):
-    user = _require_user(request)
-    if not user:
-        return JSONResponse({"error": "non autenticato"}, status_code=401)
-    body = await _corpo_json(request)
-    azione = str(body.get("azione") or "")
-    try:
-        if azione == "crea":
-            await asyncio.to_thread(famiglia.crea, user, str(body.get("nome") or ""))
-        elif azione == "entra":
-            await asyncio.to_thread(famiglia.entra, user, str(body.get("codice") or ""))
-        elif azione == "esci":
-            await asyncio.to_thread(famiglia.esci, user)
-        elif azione in ("aggiungi", "spunta", "togli", "svuota"):
-            await asyncio.to_thread(famiglia.modifica, user, azione, str(body.get("lista") or "spesa"),
-                                    body.get("voci"), body.get("ids"), str(body.get("quando") or ""))
-        else:
-            return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
-    return api_famiglia(request)
 
 
 @router.post("/api/lavagna/modifica")

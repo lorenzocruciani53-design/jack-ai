@@ -37,7 +37,6 @@
     abbonamento: svg('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>'),
     connettori: svg('<path d="M9 3v4M15 3v4"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v5"/>'),
     team: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/>'),
-    famiglia: svg('<circle cx="9" cy="7" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15 20c0-2.2 1-3.8 2-4.4 2.2.3 4 2 4 4.4"/>'),
     gestione: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     assistenza: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/>'),
     freccia: svg('<path d="M9 6l6 6-6 6"/>'),
@@ -2549,12 +2548,23 @@
         "I pagamenti veri sono spenti: per vendere servono nome, indirizzo e partita IVA di chi vende (TITOLARE_NOME, TITOLARE_INDIRIZZO, TITOLARE_PIVA e SUPPORTO_EMAIL nelle impostazioni del server).");
       const extra = !a.amministratore && pacchettiExtra(a.crediti);
       const ricarica = extra && ricaricaAutomatica(a);
+      // Jack Team: un abbonamento a parte, per tutto il Team (non compreso in Plus, Pro o Max).
+      const fasceTeam = a.team_prezzi || [];
+      const cartaTeam = fasceTeam.length && h("article", { class: "piani-carta piani-team", style: "--i:4" },
+        h("header", {}, h("strong", {}, "Jack Team"), h("span", { class: "piani-per" }, "Per aziende, studi e soci")),
+        h("ul", { class: "piani-team-fasce" }, fasceTeam.map((f) => h("li", {},
+          h("span", {}, `Fino a ${f.persone} persone`),
+          h("b", {}, `${euro(f.mese)} al mese`),
+          h("small", {}, `oppure ${euro(f.anno)} all'anno`)))),
+        h("p", { class: "piani-team-nota" }, "Un solo abbonamento per tutto il Team, a parte: non è compreso in Plus, Pro o Max e non li comprende. Chi è nel Team usa Jack con le funzioni di Plus; l'anno costa 10 mesi."),
+        h("footer", {}, ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
       el.append(
         h("section", { class: "imp-gruppo" }, mancaVenditore, testa),
         recesso || "",
         uso.length ? ui.gruppo("Il tuo uso", uso) : "",  // append() scriverebbe «0» o «false»
         h("section", { class: "imp-gruppo" }, carte),
         extra ? ui.gruppo("Crediti extra", [extra, ricarica]) : "",
+        cartaTeam ? h("section", { class: "imp-gruppo", "data-piano-team": "" }, cartaTeam) : "",
         h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, (pag.attivi ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
             : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " I crediti si ricaricano da soli in " + (a.crediti?.ore_batteria || 6) + " ore, quelli della settimana ripartono lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
@@ -2562,6 +2572,7 @@
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
           ["Cosa sono i crediti?", "Ogni messaggio a Jack usa 1 credito. Quando Jack ragiona a fondo (da Plus in su), che è più bravo ma costa di più, ne usa qualcuno in più, in base a quanto lavora. Le foto non usano crediti: hanno i loro limiti."],
           ["Cosa succede quando finisco i crediti?", "Jack ti dice tra quanto puoi riscrivere: i crediti di queste ore tornano da soli in 6 ore, quelli della settimana lunedì. Da Plus in su puoi anche prendere dei crediti extra, che non scadono"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
@@ -3019,99 +3030,14 @@
   // Numeri, utenti (cerca, scheda, azioni d'aiuto con conferma e registro), segnalazioni e stato del server.
   // Team (app/team.py): il lavoro con soci o dipendenti si fa nella pagina /team; qui si entra.
   function sezioneTeam(el) {
-    chiama("/api/team").then((r) => {
+    Promise.all([chiama("/api/team"), account.username ? account : caricaAccount()]).then(([r, a]) => {
+      a = a || {};
       const t = r.ok ? r.dati.team : null;
       el.replaceChildren(ui.gruppo("", [ui.colonna(t ? t.nome : "Jack Team",
         t ? `${t.io.nome_ruolo} · ${t.membri.length} ${t.membri.length === 1 ? "persona" : "persone"}`
-          : "Per lavorare con soci o dipendenti: moduli del vostro mestiere, preventivi e fatture, chat del Team e Tavoli in cui i Jack ragionano insieme. Un solo pagamento per tutti.",
+          : `Per lavorare con soci o dipendenti: moduli del vostro mestiere, preventivi e fatture, chat del Team e Tavoli in cui i Jack ragionano insieme. Un abbonamento a parte per tutto il Team, da ${a.team_prezzi?.[0] ? euro(a.team_prezzi[0].mese) : "49 €"} al mese: non è compreso in Plus, Pro o Max.`,
         h("div", { class: "imp-azioni" }, ui.bottone(t ? "Apri il Team" : "Crea un Team", () => { location.href = "/team"; }, "primario")))]));
     });
-  }
-
-  // Famiglia (app/famiglia.py): liste in comune con chi vuoi, invito con un link.
-  function sezioneFamiglia(el, viva) {
-    const disegna = (r) => {
-      if (!viva()) return;
-      if (!r.ok) return el.replaceChildren(h("p", { class: "imp-errore" }, r.errore));
-      const fam = r.dati.famiglia;
-      if (!fam) {
-        el.replaceChildren(ui.gruppo("", [ui.colonna("Jack per la famiglia",
-          "Liste in comune (spesa, cose da fare, impegni) e promemoria per tutti. Gianluca aggiunge il latte e lo vedi anche tu; a Jack basta dire «aggiungi il latte alla spesa». Chat e memoria restano di ognuno.",
-          h("div", { class: "imp-azioni" }, ui.bottone("Crea la famiglia", () => modulo("Crea la famiglia", {
-            campi: [h("input", { class: "imp-input", id: "fam-nome", maxlength: 40, placeholder: "Es. Famiglia Cruciani" })],
-            testo: "Crea",
-            invia: async (chiudi) => {
-              const r2 = await chiama("/api/famiglia", { json: { azione: "crea", nome: $("fam-nome").value } });
-              if (!r2.ok) return r2.errore;
-              chiudi(); disegna(r2);
-            },
-          }), "primario")))]));
-        return;
-      }
-      // Dopo ogni modifica la pagina si ridisegna: restano lo scorrimento e la casella in cui si stava scrivendo.
-      const azione = async (corpo) => {
-        const r2 = await chiama("/api/famiglia", { json: corpo });
-        if (!r2.ok) return avviso(r2.errore);
-        const scorre = el.closest(".imp-contenuto, #imp-contenuto") || el.parentElement;
-        const dove = scorre?.scrollTop, casella = document.activeElement?.getAttribute("aria-label");
-        disegna(r2);
-        if (scorre) scorre.scrollTop = dove;
-        if (casella) el.querySelector(`[aria-label="${casella}"]`)?.focus({ preventScroll: true });
-      };
-      const lista = (chiave) => {
-        const campo = h("input", { class: "imp-input", maxlength: 150, placeholder: chiave === "spesa" ? "Aggiungi (es. latte)" : "Aggiungi…", "aria-label": `Aggiungi a ${fam.titoli[chiave]}` });
-        const aggiungi = () => { const t = campo.value.trim(); if (t) { campo.focus(); azione({ azione: "aggiungi", lista: chiave, voci: [t] }); } };
-        campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aggiungi(); } });
-        const voci = fam.liste[chiave];
-        const fatte = voci.some((v) => v.fatto);
-        return ui.gruppo(fam.titoli[chiave], [
-          ...voci.map((v) => h("label", { class: "imp-riga fam-voce" + (v.fatto ? " fatta" : "") },
-            h("input", { type: "checkbox", checked: v.fatto, onchange: () => azione({ azione: "spunta", lista: chiave, ids: [v.id] }) }),
-            h("span", { class: "fam-testo" }, v.testo, v.quando ? h("small", {}, " · " + v.quando) : ""),
-            h("small", { class: "fam-chi" }, v.chi))),
-          h("div", { class: "imp-riga fam-aggiungi" }, campo, ui.bottone("Aggiungi", aggiungi)),
-        ], fatte ? h("button", { type: "button", class: "imp-link", onclick: () => azione({ azione: "svuota", lista: chiave }) }, "Togli le spuntate") : null);
-      };
-      const condividi = navigator.share
-        ? ui.bottone("Invita", async () => { try { await navigator.share({ title: "Jack", text: `Entra nella famiglia «${fam.nome}» su Jack`, url: fam.link }); } catch {} }, "primario")
-        : ui.bottone("Copia il link d'invito", async () => { try { await navigator.clipboard.writeText(fam.link); avviso("Link copiato: mandalo a chi vuoi in famiglia."); } catch { avviso(fam.link, 9000); } }, "primario");
-      el.replaceChildren(
-        ui.gruppo(fam.nome, [
-          ui.riga("Chi c'è", fam.membri.map((m) => m.nome + (m.io ? " (tu)" : "")).join(", ")),
-          ui.colonna("Invita qualcuno", "Chi apre il link (con il suo account Jack) entra nella famiglia. Al massimo 8 persone.", h("div", { class: "imp-azioni" }, condividi)),
-        ]),
-        lista("spesa"), lista("cose"), lista("impegni"),
-        ui.gruppo("", [ui.tocca("Esci dalla famiglia", "Le liste restano a chi rimane.", () => modulo("Esci dalla famiglia?", {
-          nota: "Non vedrai più le liste in comune. Per rientrare servirà un nuovo invito.", testo: "Esci", variante: "pericolo",
-          invia: async (chiudi) => { const r2 = await chiama("/api/famiglia", { json: { azione: "esci" } }); if (!r2.ok) return r2.errore; chiudi(); disegna(r2); },
-        }), { pericolo: true })]));
-    };
-    el.replaceChildren(ui.caricamento());
-    chiama("/api/famiglia").then(disegna);
-  }
-
-  // Link d'invito alla famiglia (/chat?famiglia=...): chiede conferma e fa entrare.
-  async function invitoFamiglia(codice) {
-    const r = await chiama("/api/famiglia?codice=" + encodeURIComponent(codice));
-    if (!r.ok) return avviso(r.errore);
-    const chiudi = foglio("Entrare nella famiglia?",
-      h("p", {}, `${r.dati.da} ti invita nella famiglia «${r.dati.nome}» (${r.dati.membri} ${r.dati.membri === 1 ? "persona" : "persone"}). Vedrete le stesse liste: spesa, cose da fare, impegni. Chat e memoria restano tue.`),
-      h("div", { class: "imp-azioni" },
-        ui.bottone("Non ora", () => chiudi(), "testo"),
-        ui.bottone("Entra", async () => {
-          const e = await chiama("/api/famiglia", { json: { azione: "entra", codice } });
-          if (!e.ok) return avviso(e.errore);
-          chiudi(); avviso(`Sei nella famiglia «${r.dati.nome}».`); apri("famiglia");
-        }, "primario")));
-  }
-  {
-    const parametri = new URLSearchParams(location.search);
-    const codiceFamiglia = parametri.get("famiglia");
-    if (codiceFamiglia) {
-      parametri.delete("famiglia");
-      history.replaceState(history.state, "", location.pathname + (parametri.size ? "?" + parametri : ""));
-      setTimeout(() => invitoFamiglia(codiceFamiglia), 400);
-    }
   }
 
   async function sezioneGestione(el, viva) {
@@ -3253,7 +3179,6 @@
     { id: "chat", titolo: "Chat", disegna: sezioneChat },
     { id: "memoria", titolo: "Memoria", disegna: sezioneMemoria },
     { id: "connettori", titolo: "Connettori", disegna: sezioneConnettori },
-    { id: "famiglia", titolo: "Famiglia", disegna: sezioneFamiglia },
     { id: "team", titolo: "Team", disegna: sezioneTeam },
     { id: "notifiche", titolo: "Notifiche", disegna: sezioneNotifiche },
     { id: "privacy", titolo: "Privacy e sicurezza", disegna: sezionePrivacy },

@@ -184,6 +184,15 @@
 .piani-carta footer .imp-btn { width: 100%; justify-content: center; }
 .piani-attivo { display: inline-flex; align-items: center; gap: 6px; color: var(--accento); font-size: 0.88em; font-weight: 650; }
 .piani-presto { color: var(--muto); font-size: 0.86em; }
+/* Jack Team: abbonamento a parte, una carta larga con le tre fasce */
+.piani-team { animation-delay: 0.1s; }
+.piani-carta ul.piani-team-fasce { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.piani-team-fasce li { flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px; }
+.piani-team-fasce li span, .piani-team-fasce li small { color: var(--muto); font-size: 0.9em; }
+.piani-team-fasce li b { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.piani-team-nota { margin: 0; color: var(--muto); font-size: 0.86em; line-height: 1.45; }
+.piani-team footer .imp-btn { width: auto; }
+@media (max-width: 560px) { .piani-carta ul.piani-team-fasce { grid-template-columns: 1fr; } }
 .piani-testa .piani-carta-salvata { font-size: 0.84em; }
 .piani-testa-azioni { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .piani-testa .piani-testa-azioni .imp-btn { margin-top: 0; }

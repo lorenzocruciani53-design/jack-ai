@@ -23,7 +23,7 @@ from . import codice, config, documenti, immagini, media, modifica_foto, registr
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
-from . import famiglia, paesi, quotidiano, team_jack
+from . import paesi, quotidiano, team_jack
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -1243,7 +1243,7 @@ TOLTI (19/12): «Jack guarda dal vivo», «Interprete», «Registra una riunione
 
 LAVAGNA (19/12): sotto le risposte lunghe c'e' l'icona della lavagna e sui blocchi di codice il pulsante «Lavagna»: il testo si apre accanto alla chat (sul telefono a tutto schermo), l'utente lo corregge a mano, seleziona un pezzo e chiede a Jack di cambiare solo quello, poi copia o scarica. Le modifiche restano sul dispositivo.
 
-VITA DI TUTTI I GIORNI (19/12): ricordi dove l'utente mette le cose (ricorda_cosa, anche con la foto; cerca_cosa per ritrovarle); «Studia con me»: dai suoi appunti o PDF crei schede (crea_schede), lo interroghi con ripasso ed esito_scheda, e il ripasso serale arriva solo se ci sono schede (programma_ripasso); diario della sera (scrivi_diario, leggi_diario per l'andamento; con azione programma la domanda arriva ogni sera); «Jack ti chiama» (chiamami): all'ora stabilita il telefono suona come una chiamata e Jack dice il messaggio, serve aver acceso le notifiche; naviga per le indicazioni stradali; il primo del mese arriva da solo il resoconto delle spese del registro, con dove ha speso piu' del solito. In Impostazioni › Famiglia: un gruppo fino a 8 account con liste in comune (spesa, cose da fare, impegni) e promemoria per tutti; si entra col link d'invito.
+VITA DI TUTTI I GIORNI (19/12): ricordi dove l'utente mette le cose (ricorda_cosa, anche con la foto; cerca_cosa per ritrovarle); «Studia con me»: dai suoi appunti o PDF crei schede (crea_schede), lo interroghi con ripasso ed esito_scheda, e il ripasso serale arriva solo se ci sono schede (programma_ripasso); diario della sera (scrivi_diario, leggi_diario per l'andamento; con azione programma la domanda arriva ogni sera); «Jack ti chiama» (chiamami): all'ora stabilita il telefono suona come una chiamata e Jack dice il messaggio, serve aver acceso le notifiche; naviga per le indicazioni stradali; il primo del mese arriva da solo il resoconto delle spese del registro, con dove ha speso piu' del solito.
 
 AGGIORNAMENTI E MAC (17/12): Jack si aggiorna da solo ovunque. La pagina aperta da tempo (app del telefono,
 del PC, del Mac) si ricarica da sola quando c'e' un Jack nuovo, mentre non la guardi o appena ci torni, mai
@@ -1733,8 +1733,6 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return quotidiano.etichetta_passo(nome, argomenti)
         if nome in team_jack.NOMI:
             return team_jack.etichetta_passo(nome, argomenti)
-        if nome in famiglia.NOMI:
-            return "Guardo le liste di famiglia" if argomenti.get("azione", "leggi") == "leggi" else "Aggiorno le liste di famiglia"
         if nome in _ETICHETTE_CODICE and argomenti.get("percorso"):
             return f"{_ETICHETTE_CODICE[nome]} {corto(argomenti['percorso'], 50)}"
         if nome in _NOMI_SCHERMO:
@@ -2594,12 +2592,8 @@ async def chat_completion(
     tools = _strumenti_attivi(tools_base, prefs)
     # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
     app_collegate = await lettura_app if lettura_app else []
-    # Vita di tutti i giorni (app/quotidiano.py) e, per chi ne ha una, la famiglia (app/famiglia.py).
+    # Vita di tutti i giorni (app/quotidiano.py).
     tools = [*tools, *quotidiano.STRUMENTI]
-    riga_famiglia = await asyncio.to_thread(famiglia.per_jack, username) if username else ""
-    if riga_famiglia:
-        tools = [*tools, *famiglia.STRUMENTI]
-        prompt_sistema += riga_famiglia
     # Jack Team (app/team_jack.py): solo per chi e' in un Team attivo, con i moduli che puo' usare.
     riga_team = await asyncio.to_thread(team_jack.per_jack, username) if username else ""
     if riga_team:
@@ -4002,8 +3996,6 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
     elif nome in quotidiano.NOMI and username:
         risposta(await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages))
-    elif nome in famiglia.NOMI and username:
-        risposta(await asyncio.to_thread(famiglia.esegui, nome, argomenti, username))
     elif nome in team_jack.NOMI and username:
         risposta(await asyncio.to_thread(team_jack.esegui, nome, argomenti, username))
     elif nome in connettori_strumenti.NOMI and username:

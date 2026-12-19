@@ -1,7 +1,7 @@
 """Jack Team: un gruppo di lavoro (soci di un'attivita', o un titolare con i suoi dipendenti) che condivide
 moduli del mestiere, chat, Tavoli e un monte crediti, con un solo pagamento.
 
-Il record del Team sta nell'archivio dei file (tabella media, come famiglia.py), intestato a «team:<id>» e non a
+Il record del Team sta nell'archivio dei file (tabella media), intestato a «team:<id>» e non a
 una persona: se chi l'ha creato cancella l'account, il Team non sparisce con lui. Ogni persona ricorda in quale
 Team e' nelle sue preferenze interne («_team»).
 

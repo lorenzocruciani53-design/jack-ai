@@ -340,18 +340,8 @@ def logout(request: Request):
 @router.get("/chat", response_class=HTMLResponse)
 def chat_page(request: Request):
     user = _require_user(request)
-    codice_famiglia = request.query_params.get("famiglia", "")
     if not user:
-        resp = RedirectResponse("/")
-        if codice_famiglia and len(codice_famiglia) < 300:  # invito in famiglia: si ricorda fino all'accesso
-            resp.set_cookie("jack_famiglia", codice_famiglia, max_age=7 * 86400, httponly=True, samesite="lax")
-        return resp
-    ricordato = request.cookies.get("jack_famiglia")
-    if ricordato and not codice_famiglia:
-        from urllib.parse import quote
-        resp = RedirectResponse(f"/chat?famiglia={quote(ricordato, safe='')}", status_code=303)
-        resp.delete_cookie("jack_famiglia")
-        return resp
+        return RedirectResponse("/")
     dopo_alexa = request.cookies.get(alexa.COOKIE_DOPO)
     if dopo_alexa:  # era entrato in Jack per collegare Alexa: si torna alla pagina «Collegare Alexa?»
         query = alexa.richiesta_ricordata(dopo_alexa)

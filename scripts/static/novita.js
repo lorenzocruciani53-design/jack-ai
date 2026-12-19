@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "team-nella-pagina-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack Team tra gli abbonamenti", testo: "In Impostazioni › Piano trovi anche Jack Team con i suoi prezzi: è un abbonamento a parte, per tutto il Team, e non è compreso in Plus, Pro o Max. La sezione Famiglia non c'è più." },
     { id: "team-resoconto", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Il resoconto del mese", testo: "Il primo del mese il Team ha il suo resoconto: fatturato, incassato, quanto è rientrato dopo i solleciti, preventivi accettati, il lavoro nei moduli e le decisioni dei Tavoli. Solo numeri veri; il tempo risparmiato è una stima e lo dice. In Impostazioni, «Esporta tutto» scarica i vostri dati in un archivio." },
     { id: "team-pagamento", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
@@ -27,7 +29,7 @@
     { id: "jack-team", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team", testo: "Per chi lavora con soci o dipendenti: un Team con i moduli del vostro mestiere già pronti (tra 57 settori, dagli elettricisti ai ristoranti). Preventivi col vostro logo che il cliente accetta da un link, fatture in PDF col QR del bonifico e il file per la fattura elettronica, e i solleciti pronti da mandare. Il titolare decide chi vede cosa: per esempio, le fatture solo lui. 14 giorni di prova gratuita: si crea da qui." },
     { id: "ricopia-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Jack disegna in Paint", testo: "Manda una foto (un quadro, una macchina, un tramonto) e scrivi «disegnala in Paint»: Jack apre Paint sul PC e la ricopia col mouse, colore per colore, quasi identica. Ci mette qualche minuto: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: viene quasi identica anche ingrandendo, ma ci vuole circa un'ora." },
+      titolo: "Jack disegna in Paint", testo: "Manda una foto (un quadro, una macchina, un tramonto) e scrivi «disegnala in Paint»: Jack apre Paint sul PC e la ricopia col mouse, colore per colore, quasi identica. Ci mette circa dieci minuti: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: viene quasi identica anche ingrandendo, ma ci vuole da mezz'ora a due ore." },
     { id: "casella-pulita", dove: "#form-invio",
       titolo: "Più pulita e più leggibile", testo: "Carattere nuovo e un po' più grande. Nella casella a destra c'è un solo cerchio: a casella vuota parli con Jack, appena scrivi diventa Invia. Le impostazioni del microfono ora stanno nel «+»." },
     { id: "jack-si-fa-vivo", dove: '[data-sezione="notifiche"]', apri: apriSezione("notifiche"), chiudi: chiudiImpostazioni,
@@ -52,8 +54,6 @@
       titolo: "La voce, più affidabile", testo: "Se interrompi Jack mentre parla, si ferma davvero e risponde alla tua nuova domanda. «Ehi Jack» manda l'audio solo quando qualcuno parla (il puntino sul pulsante ti dice che ascolta). «Leggi ad alta voce» usa la voce che hai scelto, e quello che avevi scritto nella casella non si perde più." },
     { id: "jack-nella-vita-di-tutti-i-giorni", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack per tutti i giorni", testo: "Prova a dire: «il passaporto è nel secondo cassetto» (anche con la foto) e mesi dopo «dov'è il passaporto?». «Fammi le schede di questi appunti» e poi «interrogami». «Chiamami alle 7»: il telefono suona come una chiamata. E ogni primo del mese ti arriva il resoconto delle spese." },
-    { id: "famiglia-liste-in-comune", dove: '[data-sezione="famiglia"]', apri: apriSezione("famiglia"), chiudi: chiudiImpostazioni,
-      titolo: "Jack per la famiglia", testo: "In Impostazioni › Famiglia crei il gruppo e inviti gli altri con un link: spesa, cose da fare e impegni in comune. Basta dire a Jack «aggiungi il latte alla spesa»." },
     { id: "lavagna-accanto-alla-chat", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "La lavagna", testo: "Quando Jack ti scrive una lettera, un testo lungo o un codice, sotto la risposta c'è l'icona della lavagna: si apre accanto alla chat. Lo correggi a mano, selezioni un pezzo e chiedi «più formale» o «più corto», e Jack cambia solo quello. Poi copi o scarichi." },
     { id: "invita-un-amico", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,

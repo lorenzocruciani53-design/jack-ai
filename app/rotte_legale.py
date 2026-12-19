@@ -57,7 +57,10 @@ def _sostituzioni_vendita() -> dict[str, str]:
              f"per ogni euro, di più dai " + " e dai ".join(f"{e} € ({pagamenti._numero(c)} per euro)" for e, c in fasce[1:])
              + ". Il numero esatto di crediti lo vedi prima di pagare.")
     v = pagamenti.venditore()
-    return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo,
+    from . import team_pagamenti
+    team = "".join(f"<li>Jack Team fino a {p} persone: <strong>{pagamenti._euro(c)} al mese</strong> oppure "
+                   f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
+    return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo, "{{FASCE_TEAM}}": team,
             "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
 
 

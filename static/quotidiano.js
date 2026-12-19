@@ -1,4 +1,4 @@
-// Jack nella vita di tutti i giorni (lato pagina; il server e' app/quotidiano.py e app/famiglia.py):
+// Jack nella vita di tutti i giorni (lato pagina; il server e' app/quotidiano.py):
 // - «Jack ti chiama»: la chiamata a tutto schermo, con squillo; «Rispondi» e Jack dice il messaggio a voce.
 // - Dalle notifiche: ?voce=diario apre la voce per il diario, ?scrivi=... manda la frase (es. «Interrogami»).
 (() => {

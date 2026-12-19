@@ -1,5 +1,5 @@
 """Le idee per tutti i giorni: memoria delle cose, studia con me, diario, resoconto spese, Jack ti chiama,
-navigatore, famiglia. Niente AI vera: si provano strumenti, promemoria speciali e pagine."""
+navigatore. Niente AI vera: si provano strumenti, promemoria speciali e pagine."""
 import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="",
                              SECRET_KEY="k", OPENROUTER_API_KEY="", BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="", JACK_PERSONALE="")
 import pathlib, sys, warnings
@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
 from fastapi.testclient import TestClient
-from app import ai_router, famiglia, main, preferenze, promemoria, push, quotidiano, registro, storage
+from app import ai_router, main, preferenze, promemoria, push, quotidiano, registro, storage
 
 conti = {"ok": 0, "fail": 0}
 
@@ -29,7 +29,7 @@ es = lambda nome, a, msg=None: quotidiano.esegui(nome, a, anna, msg or [])
 
 # --- strumenti registrati
 nomi_tools = [t["function"]["name"] for t in ai_router.TOOLS]
-ver(not (quotidiano.NOMI | famiglia.NOMI) & set(nomi_tools), "nomi nuovi non si scontrano con quelli di Jack")
+ver(not quotidiano.NOMI & set(nomi_tools), "nomi nuovi non si scontrano con quelli di Jack")
 ver(all(quotidiano.etichetta_passo(n, {}) for n in quotidiano.NOMI), "ogni strumento ha la sua etichetta")
 
 # --- memoria delle cose
@@ -116,41 +116,13 @@ ver(len([p for p in promemoria.elenca(bruno) if p["testo"].endswith(quotidiano.T
 dopo = promemoria._prossima("2026-01-01T08:00:00+00:00", "mese")
 ver(datetime.fromisoformat(dopo).day == 1, "ogni mese: stesso giorno del mese dopo", dopo)
 
-# --- famiglia
-ver(anna_c.get("/api/famiglia").json() == {"famiglia": None}, "all'inizio niente famiglia")
-v = anna_c.post("/api/famiglia", json={"azione": "crea", "nome": "Famiglia Rossi"}).json()["famiglia"]
-ver(v["nome"] == "Famiglia Rossi" and "famiglia=" in v["link"], "crea la famiglia e il link", v)
-codice = v["link"].split("famiglia=")[1]
-info = bruno_c.get("/api/famiglia", params={"codice": codice}).json()
-ver(info["nome"] == "Famiglia Rossi" and info["membri"] == 1, "chi apre il link vede di che famiglia si tratta", info)
-ver(bruno_c.get("/api/famiglia", params={"codice": "falso"}).status_code == 404, "link falso: no")
-v = bruno_c.post("/api/famiglia", json={"azione": "entra", "codice": codice}).json()["famiglia"]
-ver(len(v["membri"]) == 2, "bruno entra")
-ver("Fatto" in famiglia.esegui("famiglia", {"azione": "aggiungi", "lista": "spesa", "voci": ["latte", "pane"]}, bruno), "Jack aggiunge alla spesa")
-lista = anna_c.get("/api/famiglia").json()["famiglia"]["liste"]["spesa"]
-ver([x["testo"] for x in lista] == ["latte", "pane"] and lista[0]["chi"] == "Bruno", "anna vede il latte di Bruno", lista)
-anna_c.post("/api/famiglia", json={"azione": "spunta", "lista": "spesa", "ids": [lista[0]["id"]]})
-r = famiglia.esegui("famiglia", {"azione": "leggi", "lista": "spesa"}, bruno)
-ver("[fatto] latte" in r and "pane" in r, "spunte condivise", r)
-anna_c.post("/api/famiglia", json={"azione": "svuota", "lista": "spesa"})
-ver([x["testo"] for x in famiglia.vista(bruno)["liste"]["spesa"]] == ["pane"], "togli le spuntate")
-quando = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%dT20:00")
-ver("2 persone" in famiglia.esegui("ricorda_a_tutti", {"testo": "cena dalla nonna", "quando": quando}, anna), "promemoria a tutti")
-ver(any("cena dalla nonna" in p["testo"] for p in promemoria.elenca(bruno)), "arriva anche a bruno")
-ver("famiglia «Famiglia Rossi»" in famiglia.per_jack(anna), "Jack sa della famiglia")
-main._elimina_tutto_di(anna)  # come «Elimina account»
-ver(famiglia.vista(bruno) and len(famiglia.vista(bruno)["membri"]) == 1 and famiglia.vista(bruno)["liste"]["spesa"], "chi esce non porta via la famiglia")
-famiglia.esci(bruno)
-ver(famiglia.vista(bruno) is None and "non è in una famiglia" in famiglia.esegui("famiglia", {"azione": "leggi"}, bruno), "uscito anche l'ultimo")
+# --- la Famiglia non c'e' piu' (tolta il 19/12/2026): niente pagina, niente strumenti, il vecchio link non fa niente
+ver(anna_c.get("/api/famiglia").status_code == 404, "niente piu' API della famiglia")
+ver(not any("famiglia" in t["function"]["name"] for t in quotidiano.STRUMENTI), "Jack non ha strumenti della famiglia")
 push.manda = vero_manda
-
-# Invito aperto senza accesso: il codice si ricorda e dopo l'accesso il foglio compare.
 fuori = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
 r = fuori.get("/chat", params={"famiglia": "abc"})
-ver(r.status_code in (302, 307) and fuori.cookies.get("jack_famiglia") == "abc", "invito senza accesso: si ricorda")
-bruno_c.cookies.set("jack_famiglia", "abc")
-r = bruno_c.get("/chat")
-ver(r.status_code == 303 and r.headers["location"] == "/chat?famiglia=abc", "dopo l'accesso torna all'invito", r.headers.get("location"))
+ver(r.status_code in (302, 307) and not fuori.cookies.get("jack_famiglia"), "vecchio link d'invito: si va solo all'accesso")
 
 # --- pagine
 radice = pathlib.Path(main.__file__).resolve().parent.parent / "static"
@@ -159,7 +131,7 @@ html, voce, chat, sw, imp = leggi("chat.html"), leggi("voce.js"), "".join((radic
 ver('src="/static/quotidiano.js"' in html, "chat.html carica quotidiano.js")
 ver("voce-guida" in voce and "RE_NAVIGA" in voce and '"guida"' in chat, "modalità guida: voce e invio")
 ver("dati.chiamata" in sw and "requireInteraction" in sw, "la notifica della chiamata resta finché non la tocchi")
-ver('id: "famiglia"' in imp and "invitoFamiglia" in imp, "Impostazioni › Famiglia e invito")
+ver('id: "famiglia"' not in imp and "invitoFamiglia" not in imp, "niente piu' Impostazioni › Famiglia")
 ver('"guida": vocale == "guida"' in (pathlib.Path(main.__file__).parent / "rotte_chat.py").read_text(encoding="utf-8"), "il server riconosce la guida")
 
 print(f"\n{conti['ok']} ok, {conti['fail']} fail")
