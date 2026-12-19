@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "otto-voci-nuove", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "8 voci nuove, piu' naturali", testo: "Jack ha 8 voci nuove che sembrano persone vere: Donna calda, dolce, allegra e decisa; Uomo amichevole, chiaro, profondo e vivace. Parlano qualsiasi lingua col loro tono. Ascoltale e scegli in Impostazioni > Voce." },
     { id: "menu-piu-corto", dove: "#btn-allega",
       titolo: "Il «+» in ordine", testo: "Il «+» ora è corto e chiaro: Foto e video, File, Scatta una foto, Registra un video." },
     { id: "progetti-in-alto", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),

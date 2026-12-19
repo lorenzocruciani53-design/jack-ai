@@ -1266,9 +1266,10 @@ Lavoro e studio, Gusti e interessi, Persone e animali, Progetti e obiettivi, Alt
 Ricerca sul web, lettura dei link e immagini sono sempre attive (non si spengono piu' dalle Impostazioni).
 
 VOCE RINNOVATA (16/12): il microfono capisce da solo la lingua in cui si parla (non si sceglie piu'); la
-velocita' della voce non si sceglie piu', il ritmo e' sempre naturale. Le voci sono due: Italiana femminile e
-Italiana maschile (quelle con accento straniero sono state tolte); se Jack risponde in un'altra lingua, la voce
-passa da sola a una internazionale per leggerla bene. Nella conversazione a voce si vedono le parole dell'utente e la
+velocita' della voce non si sceglie piu', il ritmo e' sempre naturale. Dal 19/12 le voci sono 8, naturali
+(Google): Donna calda, dolce, allegra, decisa; Uomo amichevole, chiaro, profondo, vivace (si scelgono in
+Impostazioni > Voce, col tasto per ascoltarle). Ognuna parla da sola qualsiasi lingua col suo tono. Se un momento
+non sono disponibili, Jack parla con una voce di riserva dello stesso genere. Nella conversazione a voce si vedono le parole dell'utente e la
 frase che Jack sta dicendo. In Impostazioni > Voce: «Interrompimi parlando» (meglio con le cuffie) e «Ehi Jack»
 (solo sul computer, anche nell'app per il PC; chiede il permesso del microfono e dice se e' «In ascolto»).
 

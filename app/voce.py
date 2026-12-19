@@ -1,49 +1,66 @@
 """Voce di Jack: trascrizione di quello che dici e lettura delle risposte ad alta voce.
 
-- Parlare: voci neurali gratuite (le stesse della lettura ad alta voce di Edge, libreria
-  edge-tts, nessuna chiave). Mp3, una frase alla volta per partire subito.
+- Parlare: 8 voci naturali di Google (Gemini TTS, GOOGLE_API_KEY), una frase alla volta; se Google non
+  risponde o la quota e' finita, le voci gratuite di Edge (libreria edge-tts, nessuna chiave).
 - Ascoltare: Whisper gratuito su Groq (GROQ_API_KEY) o, in alternativa, su Cloudflare
   Workers AI (CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN).
 """
 from __future__ import annotations
 
 import base64
+import io
 import re
+import time
+import wave
 
 import httpx
 
 from . import attachments, config
 
-# Voci tra cui scegliere: solo le due in italiano vero (Lorenzo, 19/12: niente accento straniero).
-# Le multilingue (con accento in italiano) servono solo a leggere le risposte in altre lingue.
+# Voci tra cui scegliere (Lorenzo, 19/12): 8 voci naturali di Google (Gemini TTS), 4 donne e 4 uomini con
+# toni diversi. Parlano da sole la lingua del testo. Nomi descrittivi, mai di fantasia.
+# Se Google non risponde (o la quota e' finita) si usa la voce di riserva (edge-tts, gratis) dello stesso genere.
 VOCI = [
-    {"id": "it-IT-IsabellaNeural", "nome": "Italiana femminile", "descr": "Calda e naturale. La più adatta all'italiano.", "genere": "f"},
-    {"id": "it-IT-DiegoNeural", "nome": "Italiana maschile", "descr": "Chiara e cordiale.", "genere": "m"},
+    {"id": "gemini-Sulafat", "nome": "Donna · calda", "descr": "Calda e accogliente.", "genere": "f"},
+    {"id": "gemini-Achernar", "nome": "Donna · dolce", "descr": "Morbida e tranquilla.", "genere": "f"},
+    {"id": "gemini-Laomedeia", "nome": "Donna · allegra", "descr": "Vivace e sorridente.", "genere": "f"},
+    {"id": "gemini-Kore", "nome": "Donna · decisa", "descr": "Sicura e diretta.", "genere": "f"},
+    {"id": "gemini-Achird", "nome": "Uomo · amichevole", "descr": "Alla mano, come un amico.", "genere": "m"},
+    {"id": "gemini-Charon", "nome": "Uomo · chiaro", "descr": "Limpido e preciso.", "genere": "m"},
+    {"id": "gemini-Algenib", "nome": "Uomo · profondo", "descr": "Voce bassa e piena.", "genere": "m"},
+    {"id": "gemini-Puck", "nome": "Uomo · vivace", "descr": "Energico e brillante.", "genere": "m"},
 ]
 VOCI_VALIDE = {v["id"] for v in VOCI}
-VOCE_PREDEFINITA = "it-IT-IsabellaNeural"
-# Voci tolte: chi le aveva scelte sente la piu' simile.
+VOCE_PREDEFINITA = "gemini-Sulafat"
+# Voci di prima: chi le aveva scelte sente la nuova piu' simile.
 VOCI_SOSTITUITE = {
-    "it-IT-ElsaNeural": "it-IT-IsabellaNeural",
-    "it-IT-GiuseppeMultilingualNeural": "it-IT-DiegoNeural",
-    "en-US-AndrewMultilingualNeural": "it-IT-DiegoNeural",
-    "pt-BR-ThalitaMultilingualNeural": "it-IT-IsabellaNeural",
-    # Le voci con accento straniero non si scelgono piu' (19/12): restano solo per leggere le risposte in altre lingue.
-    "en-US-AvaMultilingualNeural": "it-IT-IsabellaNeural",
-    "en-US-EmmaMultilingualNeural": "it-IT-IsabellaNeural",
-    "en-US-BrianMultilingualNeural": "it-IT-DiegoNeural",
-    "en-AU-WilliamMultilingualNeural": "it-IT-DiegoNeural",
+    "it-IT-IsabellaNeural": "gemini-Sulafat",
+    "it-IT-ElsaNeural": "gemini-Sulafat",
+    "pt-BR-ThalitaMultilingualNeural": "gemini-Sulafat",
+    "en-US-AvaMultilingualNeural": "gemini-Sulafat",
+    "en-US-EmmaMultilingualNeural": "gemini-Sulafat",
+    "it-IT-DiegoNeural": "gemini-Achird",
+    "it-IT-GiuseppeMultilingualNeural": "gemini-Achird",
+    "en-US-AndrewMultilingualNeural": "gemini-Achird",
+    "en-US-BrianMultilingualNeural": "gemini-Achird",
+    "en-AU-WilliamMultilingualNeural": "gemini-Achird",
 }
-# Se la risposta non e' in italiano, una voce italiana la leggerebbe male: si passa a una
-# multilingue dello stesso genere.
+# Voci di riserva (gratis, sempre disponibili): italiane, e multilingue per le risposte in altre lingue.
+_RISERVA = {"f": "it-IT-IsabellaNeural", "m": "it-IT-DiegoNeural"}
 _MULTILINGUE = {"f": "en-US-AvaMultilingualNeural", "m": "en-US-BrianMultilingualNeural"}
 # Ritmo naturale, come una persona che parla con calma: niente piu' scelta della velocita'.
 RITMO = "+0%"
+# Il modello vocale di Google: veloce, fatto per le conversazioni.
+MODELLO_GEMINI = "gemini-3.8-flash-lite-tts"
 
 
 def voce_valida(voce: str | None) -> str:
     voce = VOCI_SOSTITUITE.get(voce or "", voce or "")
     return voce if voce in VOCI_VALIDE else VOCE_PREDEFINITA
+
+
+def genere_di(voce: str) -> str:
+    return next((v["genere"] for v in VOCI if v["id"] == voce_valida(voce)), "f")
 
 
 _PAROLE = {
@@ -67,11 +84,9 @@ def lingua_del_testo(testo: str) -> str:
 
 
 def voce_per(testo: str, voce: str) -> str:
-    voce = voce_valida(voce)
-    if voce.startswith("it-IT-") and lingua_del_testo(testo) != "it":
-        genere = next((v["genere"] for v in VOCI if v["id"] == voce), "f")
-        return _MULTILINGUE[genere]
-    return voce
+    """La voce di riserva (edge-tts) per questo testo: italiana, o multilingue se il testo e' in un'altra lingua."""
+    genere = genere_di(voce)
+    return _RISERVA[genere] if lingua_del_testo(testo) == "it" else _MULTILINGUE[genere]
 
 
 class VoceError(Exception):
@@ -89,17 +104,71 @@ def testo_parlabile(testo: str) -> str:
     return re.sub(r"\s+", " ", t).strip()[:4000]
 
 
-async def parla(testo: str, voce: str = VOCE_PREDEFINITA, velocita: str = "normale") -> bytes:
-    """velocita' e' ignorata (resta per chi la manda ancora): il ritmo e' sempre quello naturale."""
+# Quando Google dice che la quota e' finita (o non risponde) non lo si richiama fino a quest'ora:
+# intanto parla subito la voce di riserva, senza far aspettare l'utente.
+_gemini_fermo_fino = 0.0
+
+
+def _wav(pcm: bytes, frequenza: int = 24000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(frequenza)
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+async def _parla_gemini(testo: str, voce: str) -> bytes | None:
+    """Wav con la voce di Google, o None (niente chiave, quota finita, errore: si usa la riserva).
+    Si manda solo il testo da dire: un'istruzione davanti verrebbe letta ad alta voce."""
+    global _gemini_fermo_fino
+    if not config.GOOGLE_API_KEY or time.time() < _gemini_fermo_fino:
+        return None
+    nome = voce.removeprefix("gemini-")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODELLO_GEMINI}:generateContent"
+    corpo = {"contents": [{"parts": [{"text": testo}]}],
+             "generationConfig": {"responseModalities": ["AUDIO"],
+                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": nome}}}}}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=4)) as client:
+            r = await client.post(url, json=corpo, headers={"x-goog-api-key": config.GOOGLE_API_KEY})
+    except httpx.HTTPError:
+        _gemini_fermo_fino = time.time() + 30
+        return None
+    if r.status_code == 429:
+        # Quota finita: Google dice quando riprovare (per quella del giorno, molte ore).
+        attesa = 60.0
+        try:
+            for d in r.json().get("error", {}).get("details", []):
+                if "retryDelay" in d:
+                    attesa = float(str(d["retryDelay"]).rstrip("s"))
+        except (ValueError, TypeError):
+            pass
+        _gemini_fermo_fino = time.time() + min(max(attesa, 20.0), 6 * 3600)
+        return None
+    if r.status_code >= 400:
+        _gemini_fermo_fino = time.time() + 60
+        return None
+    try:
+        parte = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+        dati = base64.b64decode(parte["data"])
+    except (KeyError, IndexError, ValueError, TypeError):
+        return None
+    if not dati:
+        return None
+    if dati[:4] == b"RIFF":
+        return dati
+    frequenza = int((re.search(r"rate=(\d+)", parte.get("mimeType", "")) or [None, 24000])[1])
+    return _wav(dati, frequenza)
+
+
+async def _parla_riserva(pulito: str, voce: str) -> bytes:
     import edge_tts
 
-    pulito = testo_parlabile(testo)
-    if not pulito:
-        raise VoceError("Niente da leggere.")
-    voce = voce_per(pulito, voce)
     dati = bytearray()
     try:
-        async for pezzo in edge_tts.Communicate(pulito, voce, rate=RITMO).stream():
+        async for pezzo in edge_tts.Communicate(pulito, voce_per(pulito, voce), rate=RITMO).stream():
             if pezzo["type"] == "audio":
                 dati.extend(pezzo["data"])
     except Exception as exc:  # rete o servizio non raggiungibile
@@ -107,6 +176,21 @@ async def parla(testo: str, voce: str = VOCE_PREDEFINITA, velocita: str = "norma
     if not dati:
         raise VoceError("La voce non ha prodotto audio: riprova.")
     return bytes(dati)
+
+
+async def parla(testo: str, voce: str = VOCE_PREDEFINITA, velocita: str = "normale") -> bytes:
+    """Audio della frase: wav con la voce scelta (Google) o, se non si puo', mp3 con la voce di riserva.
+    velocita' e' ignorata (resta per chi la manda ancora): il ritmo e' sempre quello naturale."""
+    pulito = testo_parlabile(testo)
+    if not pulito:
+        raise VoceError("Niente da leggere.")
+    voce = voce_valida(voce)
+    audio = await _parla_gemini(pulito, voce)
+    return audio if audio else await _parla_riserva(pulito, voce)
+
+
+def tipo_audio(audio: bytes) -> str:
+    return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
 async def trascrivi(dati: bytes, nome_file: str = "voce.webm", lingua: str = "auto") -> str:

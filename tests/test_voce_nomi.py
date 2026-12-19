@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")
 from fastapi.testclient import TestClient
+import asyncio
 from app import main, users, voce, preferenze
 
 ok = True
@@ -15,28 +16,30 @@ def chk(n, c, extra=""):
 
 nomi = [v["nome"] for v in voce.VOCI]
 chk("niente nomi di fantasia", not {"Miele", "Velluto", "Cometa", "Brezza", "Vulcano"} & set(nomi), nomi)
-chk("solo voci italiane", nomi == ["Italiana femminile", "Italiana maschile"], nomi)
-chk("voci con accento tolte", voce.voce_valida("en-US-AvaMultilingualNeural") == "it-IT-IsabellaNeural" and voce.voce_valida("en-AU-WilliamMultilingualNeural") == "it-IT-DiegoNeural")
+chk("8 voci, 4 donne e 4 uomini", len(nomi) == 8 and sum(v["genere"] == "f" for v in voce.VOCI) == 4, nomi)
+chk("nomi descrittivi", all(n.startswith(("Donna · ", "Uomo · ")) for n in nomi), nomi)
+chk("ogni voce ha anteprima e «un attimo»", all((RADICE / "static/voci" / f"{v['id']}.mp3").exists() and (RADICE / "static/voci" / f"{v['id']}-attimo.mp3").exists() for v in voce.VOCI))
+chk("voci con accento tolte", voce.voce_valida("en-US-AvaMultilingualNeural") == "gemini-Sulafat" and voce.voce_valida("en-AU-WilliamMultilingualNeural") == "gemini-Achird")
 chk("ogni voce ha il genere", all(v["genere"] in ("f", "m") for v in voce.VOCI))
-chk("voci tolte sostituite", voce.voce_valida("it-IT-ElsaNeural") == "it-IT-IsabellaNeural" and voce.voce_valida("it-IT-GiuseppeMultilingualNeural") == "it-IT-DiegoNeural")
+chk("voci tolte sostituite", voce.voce_valida("it-IT-IsabellaNeural") == "gemini-Sulafat" and voce.voce_valida("it-IT-DiegoNeural") == "gemini-Achird" and voce.voce_valida("it-IT-ElsaNeural") == "gemini-Sulafat")
 chk("voce sconosciuta -> predefinita", voce.voce_valida("finta") == voce.VOCE_PREDEFINITA and voce.voce_valida(None) == voce.VOCE_PREDEFINITA)
 
 chk("lingua: italiano", voce.lingua_del_testo("Ciao, oggi non sono sicuro che sia una buona idea per te") == "it")
 chk("lingua: inglese", voce.lingua_del_testo("The weather is nice today and you should go for a walk with your dog") == "en")
 chk("lingua: spagnolo", voce.lingua_del_testo("Hola, el tiempo es muy bueno pero los niños están en casa") == "es")
 chk("frase corta = italiano", voce.lingua_del_testo("Ok") == "it")
-chk("risposta inglese: voce internazionale femminile", voce.voce_per("The answer is that you are right and this is it", "it-IT-IsabellaNeural") == "en-US-AvaMultilingualNeural")
-chk("risposta inglese: voce internazionale maschile", voce.voce_per("The answer is that you are right and this is it", "it-IT-DiegoNeural") == "en-US-BrianMultilingualNeural")
-chk("risposta italiana: resta la voce scelta", voce.voce_per("Certo, ti spiego come funziona", "it-IT-DiegoNeural") == "it-IT-DiegoNeural")
-chk("voce con accento scelta prima: ora italiana, in inglese passa all internazionale", voce.voce_per("The answer is yes and this is it", "en-US-EmmaMultilingualNeural") == "en-US-AvaMultilingualNeural")
+chk("riserva inglese femminile", voce.voce_per("The answer is that you are right and this is it", "gemini-Kore") == "en-US-AvaMultilingualNeural")
+chk("riserva inglese maschile", voce.voce_per("The answer is that you are right and this is it", "gemini-Algenib") == "en-US-BrianMultilingualNeural")
+chk("riserva italiana maschile", voce.voce_per("Certo, ti spiego come funziona", "gemini-Puck") == "it-IT-DiegoNeural")
+chk("senza chiave Google: parla la riserva (mp3)", voce.tipo_audio(asyncio.run(voce._parla_gemini("ciao", "gemini-Kore")) or b"ID3") == "audio/mpeg")
 
 users.registra("fabio", "fabio@prova.it", "segreta123", confermata=True)
 c = TestClient(main.app)
 chk("login", c.post("/login", data={"username": "fabio", "password": "segreta123"}).status_code == 200)
 r = c.patch("/api/preferenze", json={"voce": "it-IT-ElsaNeural"})
-chk("salvare una voce tolta da' la sostituta", r.status_code == 200 and r.json()["preferenze"]["voce"] == "it-IT-IsabellaNeural", r.text)
+chk("salvare una voce tolta da' la sostituta", r.status_code == 200 and r.json()["preferenze"]["voce"] == "gemini-Sulafat", r.text)
 preferenze._ottieni_backend().scrivi("fabio", {**preferenze._ottieni_backend().leggi("fabio"), "voce": "it-IT-GiuseppeMultilingualNeural"})
-chk("voce vecchia gia' salvata mostrata come quella che si sente", c.get("/api/preferenze").json()["preferenze"]["voce"] == "it-IT-DiegoNeural")
+chk("voce vecchia gia' salvata mostrata come quella che si sente", c.get("/api/preferenze").json()["preferenze"]["voce"] == "gemini-Achird")
 chk("elenco voci", [v["id"] for v in c.get("/api/voce/voci").json()["voci"]] == [v["id"] for v in voce.VOCI])
 
 # Microfono: senza chiave di trascrizione risponde con un errore chiaro, anche in lingua automatica.

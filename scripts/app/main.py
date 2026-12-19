@@ -1857,7 +1857,7 @@ async def api_voce_parla(request: Request):
         )
     except voce.VoceError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
-    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    return Response(audio, media_type=voce.tipo_audio(audio), headers={"Cache-Control": "no-store"})
 
 
 _RICHIAMI: dict[str, tuple[str, int]] = {}
