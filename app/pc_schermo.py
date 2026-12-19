@@ -707,9 +707,30 @@ def delicato(a: dict) -> bool:
     return cosa.endswith(PROGRAMMI) or "\\" in cosa or "/" in cosa
 
 
+def disegna(a: dict) -> str:
+    """Ricopia una foto nella tela di Paint col mouse (app/disegno.py)."""
+    from . import disegno
+    try:
+        return disegno.disegna(a, avanza=cornice.pensiero)
+    except disegno.ErroreDisegno as exc:
+        raise ErroreSchermo(str(exc)) from exc
+    except disegno._Fermato as exc:
+        raise _Fermato() from exc
+
+
+def trascina(a: dict) -> str:
+    """Tiene premuto il mouse e passa per i punti dati (disegnare, spostare, cursori a scorrimento)."""
+    from . import disegno
+    try:
+        return disegno.trascina(a) + _dopo(2.0)
+    except disegno.ErroreDisegno as exc:
+        raise ErroreSchermo(str(exc)) from exc
+
+
 _AZIONI_JACK = {
     "clicca": clicca, "clicca_elemento": clicca_elemento, "elementi": leggi_elementi, "scrivi_testo": scrivi_testo,
     "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri, "finestre": finestre,
+    "disegna": disegna, "trascina": trascina,
 }
 
 
