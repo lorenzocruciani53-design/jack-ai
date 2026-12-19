@@ -3000,7 +3000,9 @@ _A_PAROLE = re.compile(
     r"pensato|sistemato|organizzato)\b|mi occupo io|non ho accesso|non posso accedere|"
     r"(messaggio|mail)( \w+)? (inviat|mandat|spedit)|\b(inviat|mandat|spedit)[oa] a\b|"
     r"non mi hai chiesto di aprir|non posso (controllare|leggere|vedere|aprire) (i |le |il |la )?(tuoi |tue |messaggi|chat|"
-    r"mail|gruppo|whatsapp))")
+    r"mail|gruppo|whatsapp)|non vedo (nessun|alcun)[oa]? (messagg|mail|chat)|(su|in|da) (che|quale) (canale|app)\b|"
+    r"dimmi (su|in|da) (che|quale) (app|canale)|vuoi che (controlli|guardi|vada a (vedere|guardare|controllare)|apra|legga)\b|"
+    r"non (riesco|posso) a? ?saperlo senza (guardare|controllare))")
 _NON_L_HAI_FATTO = ("(Controllo automatico di Jack, non dell'utente) Nella risposta dici di aver letto o fatto qualcosa, "
                     "oppure che non puoi guardare, ma non hai usato nessuno strumento. Il PC dell'utente e' collegato: "
                     "se la richiesta riguarda le sue app, i suoi messaggi o le sue mail, vai a guardare adesso con gli "
@@ -3424,6 +3426,31 @@ e come ULTIMA riga «OK», oppure «NO: cosa non va e cosa deve fare Jack» (es.
 chiedere all'utente quale, non mandare niente). Se Jack ha gia' cercato e c'e' una sola persona con quel nome, va bene."""
 
 
+def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
+    """«Scrivi a Marco» e la ricerca ha mostrato Marco Rossi E Marco Verdi: non si sceglie a caso, si chiede.
+    Guarda le righe/voci di tutti gli elenchi visti in questa richiesta (anche la ricerca, non solo la chat aperta)."""
+    aperta = re.search(r"(?m)(?:Digita|Scrivi) un messaggio per (.+?)(?:\s*\(contiene|\s*\[|$)", finestra)
+    chat = " ".join((aperta.group(1) if aperta else str(invio.get("a") or "")).split())
+    parole_chat = chat.split()
+    if len(parole_chat) < 2:
+        return ""
+    utente = " ".join(str(stato.get("user_message") or "").lower().split())
+    detto = [w for w in parole_chat if re.search(rf"(?<!\w){re.escape(w.lower())}(?!\w)", utente)]
+    if not detto or len(detto) == len(parole_chat):
+        return ""   # l'utente ha detto il nome intero (o niente del nome): nessun dubbio da qui
+    primo = re.escape(detto[0])
+    righe = "\n".join(str(m.get("content") or "") for m in stato.get("messages") or [] if m.get("role") == "tool")
+    nomi = set()
+    for r in re.findall(r"(?m)^\s*\d+\.\s*(?:riga|voce di elenco):\s*(?:\d+ messaggi? non lett[io] )?(?:gruppo )?(.+)$", righe):
+        m = re.match(rf"({primo}\s+[A-ZÀ-Ý][\w'À-ÿ]*)", r.strip())
+        if m:
+            nomi.add(" ".join(m.group(1).split()))
+    if len(nomi) < 2 or chat not in nomi and not any(chat.startswith(n) for n in nomi):
+        return ""
+    return (f"l'utente ha detto solo «{detto[0]}» ma ci sono piu' chat cosi': {', '.join(sorted(nomi))}. Non mandare: "
+            "chiedigli quale, coi nomi")
+
+
 async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     """Un secondo parere prima di mandare: la persona giusta, le condizioni dell'utente, il testo. Torna il dubbio, o ''.
     Se Jack rifa' la stessa identica azione dopo il dubbio, decide lui (e l'utente con la conferma)."""
@@ -3448,6 +3475,9 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     if gia:  # lo stesso messaggio e' gia' nella chat: mandarlo di nuovo e' quasi sempre uno sbaglio
         return (f"nella chat c'e' gia' «Tu: {gia[0][:120]}», lo stesso messaggio: se l'utente non ti ha chiesto di "
                 "mandarlo di nuovo, non mandarlo e digli che c'era gia'")
+    omonimi = _omonimi(stato, finestra, invio)
+    if omonimi:
+        return omonimi
     if not discorso or not discorso[-1].startswith("Utente"):
         discorso.append("Utente: " + " ".join(str(stato.get("user_message") or "").split())[:400])
     domanda = _CONTROLLO_INVIO.format(richiesta="\n".join(discorso), passi="; ".join(passi) or "niente",
@@ -3505,6 +3535,34 @@ def _bozza_mail(cosa: str) -> dict | None:
     q = parse_qs(urlparse(cosa if cosa.lower().startswith("http") else "https://" + cosa).query)
     primo = lambda *chiavi: next((q[k][0] for k in chiavi if q.get(k)), "")  # noqa: E731
     return {"a": primo("to"), "oggetto": primo("su", "subject"), "testo": primo("body")}
+
+
+_SEZIONI_WA = ("Chiamate", "Stato", "Aggiornamenti", "Canali", "Community", "Meta AI", "File multimediali", "Tu",
+               "Impostazioni", "Archiviate")
+
+
+def _sezione_per_chat(stato: dict, cliccato: str) -> str:
+    """Un pulsante della barra di WhatsApp al posto di una chat: «entra in Stato di famiglia» -> «Stato»,
+    «il gruppo dove ci sono solo io» -> «Tu» (il profilo). Il clic non parte: si dice dove cercare."""
+    pulito = re.sub(r"\s*\[=[^\]]*\]", "", str(cliccato or "")).strip()
+    if pulito not in _SEZIONI_WA:
+        return ""
+    elenco = next((str(m.get("content") or "") for m in reversed(stato.get("messages") or []) if m.get("role") == "tool"
+                   and re.search(r"[Ff]inestra «", str(m.get("content") or ""))), "")
+    if "whatsapp" not in elenco.lower() or not re.search(rf"(?m)pulsante: {re.escape(pulito)} \[=", elenco):
+        return ""
+    utente = " ".join(str(stato.get("user_message") or "").split())
+    if re.search(r"(?i)\bsezione\b|\bil mio (profilo|stato)\b|\bimpostazioni\b|\bchiamate (perse|recenti)\b", utente):
+        return ""   # le vuole davvero
+    if pulito == "Tu":
+        if not re.search(r"(?i)\b(me stess[oa]|solo io|soltanto io|da solo|a me|mi mando|mio gruppo|chat con me)\b", utente):
+            return ""
+    elif not re.search(rf"\b{re.escape(pulito)}\s+(di|del|della|dei|delle|degli|[A-Z]\w*|\w{{3,}})\b", utente):
+        # maiuscola come in un nome («Stato di famiglia»): «nello stato di Mario» e' la sezione
+        return ""
+    return (f"NON CLICCATO: «{pulito}» e' una sezione di WhatsApp (o il tuo profilo), non la chat che chiede l'utente. "
+            "Chat e gruppi (anche col nome che comincia come una sezione, o quello dove l'utente si scrive da solo) si "
+            "aprono scrivendo il nome nel campo «Cerca o avvia una nuova chat» e cliccando la sua riga.")
 
 
 async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
@@ -3583,6 +3641,9 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "pc_clicca_elemento":
         # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))
+        sbaglio = _sezione_per_chat(stato, a["nome"])
+        if sbaglio:
+            return sbaglio
     invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
     if invio:
         _evento("stato", "Controllo destinatario e testo…")

@@ -193,8 +193,11 @@ def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
     impostazioni, non la chat con se stessi), e dentro una chat aperta il testo dei messaggi non si legge con
     l'accessibilita' (si vede solo «Neroni:», «Apri immagine», «Consegnato»). Qui si segnano sull'elenco."""
     tutti = dati.get("elementi") or []
-    if "whatsapp" not in str(dati.get("finestra", "")).lower() or not any(
-            e["t"] in _CAMPI and (_WA_CERCA.match(e["n"]) or _WA_SCRIVI.match(e["n"])) for e in tutti):
+    if "whatsapp" not in str(dati.get("finestra", "")).lower():
+        return []
+    barra = any(e["t"] == "Button" and e["n"].strip() == "Chat" and e["x"] < 120 for e in tutti)
+    nelle_chat = any(e["t"] in _CAMPI and _WA_CERCA.match(e["n"]) for e in tutti)
+    if not nelle_chat and not any(e["t"] in _CAMPI and _WA_SCRIVI.match(e["n"]) for e in tutti) and not barra:
         return []
     for e in scelti:
         if e["t"] == "Button" and e["n"].strip() == "Tu" and e["x"] < 120:
@@ -209,7 +212,11 @@ def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
                     "questo elenco: l'ULTIMO messaggio di ogni chat e' nella sua riga (senza «Tu:» davanti = l'ha scritto "
                     "l'altro; con «Tu:» o «Tu :» = l'hai scritto tu, quindi non ha ancora risposto). Per i messaggi prima "
                     "dell'ultimo usa pc_guarda_schermo. Riferisci solo parole lette adesso, mai a memoria.)")
-    else:
+    if not nelle_chat and barra:
+        note.append("(Sei in una SEZIONE di WhatsApp (profilo, stato, community...), non nell'elenco delle chat: chat e "
+                    "gruppi, anche se il nome comincia come una sezione (es. «Stato di famiglia»), si trovano cliccando "
+                    "«Chat» nella barra a sinistra e cercando il nome nel campo «Cerca o avvia una nuova chat».)")
+    elif not aperta:
         note.append("(WhatsApp: per aprire una chat o un gruppo scrivi il nome nel campo «Cerca o avvia una nuova chat» "
                     "e clicca la sua riga. La chat con te stesso e' la riga col tuo nome e «(Tu)» o «Messaggi a te "
                     "stesso».)")
@@ -277,16 +284,18 @@ def _nome_pulito(nome) -> str:
 
 def elemento(numero, nome: str) -> dict:
     """L'elemento scelto, riletto adesso: se la finestra e' cambiata non si clicca alla cieca."""
-    nome = _nome_pulito(nome)[:80]
+    # spazi «strani» (WhatsApp mette «Tu :\xa0 ciao») e a capo: Jack li ricopia come spazi normali
+    piano = lambda t: " ".join(str(t).split())
+    nome = piano(_nome_pulito(nome))[:80]
     try:
         scelto = _ultimi[int(numero) - 1] if int(numero) >= 1 else None
     except (IndexError, TypeError, ValueError):
         scelto = None
-    if not scelto or scelto["n"][:80].strip() != nome:
+    if not scelto or piano(scelto["n"])[:80] != nome:
         # Numero sbagliato (o le coordinate al posto del numero) ma nome chiaro: si usa l'unico con quel nome.
-        uguali = [e for e in _ultimi if nome and e["n"][:80].strip() == nome]
+        uguali = [e for e in _ultimi if nome and piano(e["n"])[:80] == nome]
         if not uguali and len(nome) >= 3:
-            uguali = [e for e in _ultimi if e["n"].lower().startswith(nome.lower())]
+            uguali = [e for e in _ultimi if piano(e["n"]).lower().startswith(nome.lower())]
         scelto = uguali[0] if len(uguali) == 1 else None
     if not scelto:
         raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
