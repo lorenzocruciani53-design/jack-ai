@@ -1259,11 +1259,21 @@ async function apriMenuMic() {
   interruttore("premuto", "Tieni premuto per registrare", "Parli finché tieni premuto, poi rilasci.");
   interruttore("invia", "Invia appena finisco", "Il messaggio parte da solo, senza toccare la freccia.");
   document.body.appendChild(menu);
-  const r = btnMicOpzioni.getBoundingClientRect();
+  // Sopra il microfono, oppure sopra il + quando si apre da li'.
+  const r = (apriMenuMic.da || btnMic).getBoundingClientRect();
+  apriMenuMic.da = null;
   menu.style.bottom = Math.max(8, window.innerHeight - r.top + 10) + "px";
   menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, r.right - menu.offsetWidth)) + "px";
 }
 btnMicOpzioni.addEventListener("click", (e) => { e.stopPropagation(); apriMenuMic(); });
+// Niente freccetta nella casella: sul computer tasto destro sul microfono, ovunque dal menu +.
+btnMic.addEventListener("contextmenu", (e) => { if (matchMedia("(hover: hover)").matches) { e.stopPropagation(); apriMenuMic(); } });
+document.getElementById("piu-microfono")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  menuPiu.hidden = true;
+  apriMenuMic.da = btnAllega;
+  apriMenuMic();
+});
 document.addEventListener("pointerdown", (e) => { if (menuMic && !menuMic.contains(e.target) && !btnMicOpzioni.contains(e.target)) chiudiMenuMic(); }, true);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") chiudiMenuMic(); });
 window.addEventListener("resize", chiudiMenuMic);

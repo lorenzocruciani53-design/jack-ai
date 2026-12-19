@@ -9,7 +9,7 @@ main {
 .riga {
   display: flex; width: 100%; max-width: var(--larghezza-chat); margin: 0 auto; padding: 0 var(--spazio-laterale);
 }
-.riga.utente { position: relative; justify-content: flex-end; align-items: flex-start; gap: 6px; padding-bottom: 28px; }
+.riga.utente { position: relative; justify-content: flex-end; align-items: flex-start; gap: 6px; padding-bottom: 22px; }
 .riga.jack { justify-content: flex-start; }
 .riga.errore { justify-content: center; }
 .riga > .msg { min-width: 0; }
@@ -174,7 +174,12 @@ main {
 @media (hover: hover) { .riga.utente:hover .msg-barra { opacity: 1; transform: none; pointer-events: auto; } }
 .riga.utente:focus-within .msg-barra, .riga.utente.mostra-azioni .msg-barra { opacity: 1; transform: none; pointer-events: auto; }
 .riga.utente:has(.azioni-modifica) .msg-barra, .riga.utente.in-invio .msg-barra { display: none; }
-@media (hover: none) { .msg-barra button { width: 40px; height: 40px; } .riga.utente { padding-bottom: 42px; } }
+/* Sul telefono le azioni compaiono toccando il messaggio: lo spazio si apre solo allora. */
+@media (hover: none) {
+  .msg-barra button { width: 40px; height: 40px; }
+  .riga.utente { padding-bottom: 2px; transition: padding-bottom 0.15s; }
+  .riga.utente.mostra-azioni, .riga.utente:focus-within { padding-bottom: 42px; }
+}
 
 /* Foto, video, audio e file nei messaggi */
 .testo-msg + .media-generato, .media-generato + .testo-msg { margin-top: 8px; }
@@ -333,8 +338,8 @@ body.chat-vuota .benvenuto { display: block; }
 .benvenuto-titolo { font-size: 1.7em; font-weight: 500; letter-spacing: -0.02em; color: var(--testo); }
 /* Sul computer la casella sta al centro, sotto il saluto. Sul telefono resta in basso, vicino al pollice. */
 @media (min-width: 761px) {
-  body.chat-vuota .benvenuto { top: 50%; transform: translateY(calc(-100% - 22px)); }
-  body.chat-vuota .barra-inferiore { position: absolute; left: 0; right: 0; top: 50%; }
+  body.chat-vuota .benvenuto { top: 44%; transform: translateY(calc(-100% - 26px)); }
+  body.chat-vuota .barra-inferiore { position: absolute; left: 0; right: 0; top: 44%; }
 }
 body.trascinando .area-principale::after {
   content: "Rilascia qui il file per allegarlo"; position: absolute; inset: 8px; z-index: 50;
@@ -387,8 +392,23 @@ body.trascinando .area-principale::after {
 @media (max-width: 380px) {
   #form-invio { flex-wrap: wrap; row-gap: 2px; padding: 6px 8px; }
   #input-messaggio { order: -1; flex: 1 1 100%; padding: 8px 8px 4px; }
-  #form-invio #btn-voce { margin-left: auto; }
+  #form-invio #btn-mic { margin-left: auto; }
 }
+
+/* Come nelle altre app, a destra c'e' un solo cerchio: a casella vuota la conversazione a voce, appena scrivi
+   (o alleghi, o Jack sta rispondendo) Invia. Bianco su nero, tranquillo. Solo CSS: niente lavoro in piu' a ogni tasto. */
+#form-invio #btn-mic { order: 2; }
+#form-invio #btn-voce, #form-invio #btn-invia { order: 3; }
+#btn-invia, #form-invio #btn-voce {
+  width: 36px; height: 36px; border-radius: 50%; background: var(--testo); color: var(--bg); flex-shrink: 0;
+}
+#form-invio #btn-voce:hover { background: var(--testo); opacity: 0.88; }
+#form-invio #btn-voce .icona { width: 18px; height: 18px; stroke-width: 2.2; }
+.barra-inferiore:not(:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop)) #btn-invia { display: none; }
+.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop) #btn-voce { display: none; }
+@media (pointer: coarse) { #btn-invia, #form-invio #btn-voce { width: 40px; height: 40px; } }
+/* Le impostazioni del microfono: tasto destro sul microfono, o dal + (non piu' la freccetta in mezzo alla casella). */
+#btn-mic-opzioni { display: none; }
 
 /* File allegati sopra la casella */
 .allegato-griglia { display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale)); max-height: 30dvh; overflow-y: auto; margin: 0 auto 8px; }

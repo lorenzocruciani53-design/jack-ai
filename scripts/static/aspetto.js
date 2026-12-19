@@ -44,7 +44,7 @@ const COLORI_MESSAGGI = [
   ["rosso", "Rosso", "#dc2626", "#b91c1c"],
 ];
 
-const DIMENSIONI_TESTO = [["piccolo", "Piccolo", 14], ["normale", "Normale", 15.5], ["grande", "Grande", 17.5]];
+const DIMENSIONI_TESTO = [["piccolo", "Piccolo", 14.5], ["normale", "Normale", 16], ["grande", "Grande", 18]];
 
 const PREDEFINITI = { tema: "auto", app: "blu", messaggi: "grigio", testo: "normale", animazioni: "on" };
 

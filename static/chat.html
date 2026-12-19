@@ -5,6 +5,8 @@
 <script src="/static/lingua.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Jack</title>
+<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/static/font/inter.css" />
 <link rel="stylesheet" href="/static/stile-base.css" />
 <link rel="stylesheet" href="/static/stile-chat.css" />
 <link rel="stylesheet" href="/static/stile-impostazioni.css" />
@@ -140,6 +142,10 @@
             </button>
             <button type="button" class="voce-menu" data-cam="video">
               <svg viewBox="0 0 24 24" class="icona"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg><span>Registra un video</span>
+            </button>
+            <div class="menu-separatore"></div>
+            <button type="button" class="voce-menu" id="piu-microfono">
+              <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg><span>Impostazioni del microfono</span>
             </button>
           </div>
         </div>

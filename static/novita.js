@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "casella-pulita", dove: "#form-invio",
+      titolo: "Più pulita e più leggibile", testo: "Carattere nuovo e un po' più grande. Nella casella a destra c'è un solo cerchio: a casella vuota parli con Jack, appena scrivi diventa Invia. Le impostazioni del microfono ora stanno nel «+»." },
     { id: "jack-si-fa-vivo", dove: '[data-sezione="notifiche"]', apri: apriSezione("notifiche"), chiudi: chiudiImpostazioni,
       titolo: "Jack si fa vivo da solo", testo: "Ora ogni tanto Jack ti scrive per primo: per un compleanno che si avvicina, per chiederti com'è andata una visita o un esame, se dormi poco da qualche giorno, e la domenica sera con la settimana che arriva. Al massimo una volta al giorno, mai di notte: lo regoli qui." },
     { id: "cinquanta-lingue", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
