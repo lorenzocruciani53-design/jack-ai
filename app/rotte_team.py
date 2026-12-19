@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import team, team_catalogo, team_fatture, team_schede
+from . import team, team_catalogo, team_chat, team_fatture, team_schede
 from .web_comune import _corpo_json, _pagina, _require_user
 
 router = APIRouter()
@@ -372,3 +372,105 @@ async def accetta_preventivo(request: Request, token: str):
     if pagina is None:
         return HTMLResponse(_NON_TROVATO, status_code=404, headers=_TESTATA_PUBBLICA)
     return HTMLResponse(pagina, headers=_TESTATA_PUBBLICA)
+
+
+# --- chat del Team ----------------------------------------------------------------------------------------------
+_RISPOSTE_JACK: set = set()
+
+
+def _jack_in_sottofondo(user: str, cid: str) -> None:
+    """Jack risponde mentre chi ha scritto continua: la risposta arriva con l'aggiornamento della chat."""
+    async def lavoro():
+        try:
+            await team_chat.risposta_di_jack(user, cid)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[team_chat] Jack: {exc}")
+    compito = asyncio.get_running_loop().create_task(lavoro())
+    _RISPOSTE_JACK.add(compito)
+    compito.add_done_callback(_RISPOSTE_JACK.discard)
+
+
+@router.get("/api/team/chat")
+def api_chat_elenco(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        return team_chat.elenco(user)
+    except ValueError as exc:
+        return _errore(exc)
+
+
+@router.get("/api/team/chat/non_letti")
+def api_chat_non_letti(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    return {"non_letti": team_chat.non_letti(user)}
+
+
+@router.get("/api/team/chat/{cid}")
+async def api_chat_leggi(request: Request, cid: str, dal: int = 0, prima_di: int = 0):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        return await asyncio.to_thread(team_chat.leggi, user, cid, max(0, dal), max(0, prima_di))
+    except ValueError as exc:
+        return _errore(exc)
+
+
+@router.post("/api/team/chat")
+async def api_chat_azione(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    body = await _corpo_json(request)
+    azione = str(body.get("azione") or "")
+    persone = [str(p) for p in body.get("persone") or [] if isinstance(p, str)]
+    try:
+        if azione == "gruppo":
+            return {"conversazione": await asyncio.to_thread(team_chat.crea_gruppo, user, str(body.get("nome") or ""), persone)}
+        if azione == "due":
+            return {"conversazione": await asyncio.to_thread(team_chat.apri_a_due, user, str(body.get("persona") or ""))}
+        if azione == "cerca":
+            return {"trovati": await asyncio.to_thread(team_chat.cerca, user, str(body.get("testo") or ""))}
+        if azione == "perso":
+            return {"riassunto": await team_chat.cosa_mi_sono_perso(user)}
+    except ValueError as exc:
+        return _errore(exc)
+    return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
+
+
+@router.post("/api/team/chat/{cid}")
+async def api_chat_messaggio(request: Request, cid: str):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    body = await _corpo_json(request)
+    azione = str(body.get("azione") or "manda")
+    try:
+        if azione == "manda":
+            file = body.get("file") if isinstance(body.get("file"), dict) else None
+            m = await asyncio.to_thread(team_chat.manda, user, cid, str(body.get("testo") or ""), file, bool(body.get("urgente")))
+            if team_chat.JACK in m.get("menzioni", []):
+                _jack_in_sottofondo(user, cid)
+            return {"messaggio": m}
+        if azione == "jack":
+            _jack_in_sottofondo(user, cid)
+            return {"ok": True}
+        if azione in ("modifica", "cancella"):
+            testo = str(body.get("testo") or "") if azione == "modifica" else None
+            return {"messaggio": await asyncio.to_thread(team_chat.modifica, user, cid, int(body.get("id") or 0), testo)}
+        if azione == "silenzia":
+            await asyncio.to_thread(team_chat.silenzia, user, cid, bool(body.get("si")))
+            return {"ok": True}
+        if azione == "cambia":
+            nome = body.get("nome")
+            return {"conversazione": await asyncio.to_thread(team_chat.cambia_gruppo, user, cid,
+                                                             str(nome) if nome is not None else None,
+                                                             [str(p) for p in body["persone"]] if isinstance(body.get("persone"), list) else None)}
+    except ValueError as exc:
+        return _errore(exc)
+    return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
+

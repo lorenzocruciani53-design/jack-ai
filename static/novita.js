@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "team-chat", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Le chat del Team", testo: "Nel Team ora c'è la chat: una per tutto il Team, i gruppi e le chat a due. Scrivi «@Jack» e risponde lui; «Cosa mi sono perso» riassume quello che non hai letto. Fuori orario i dipendenti non vengono disturbati, salvo i messaggi urgenti del titolare. La Bacheca racconta cosa succede nei moduli." },
     { id: "jack-team", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team", testo: "Per chi lavora con soci o dipendenti: un Team con i moduli del vostro mestiere già pronti (tra 57 settori, dagli elettricisti ai ristoranti). Preventivi col vostro logo che il cliente accetta da un link, fatture in PDF col QR del bonifico e il file per la fattura elettronica, e i solleciti pronti da mandare. Il titolare decide chi vede cosa: per esempio, le fatture solo lui. 14 giorni di prova gratuita: si crea da qui." },
     { id: "ricopia-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
