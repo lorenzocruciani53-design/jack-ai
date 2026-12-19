@@ -2383,7 +2383,8 @@ def api_cerca(request: Request, q: str = ""):
         return {"risultati": []}
     visti: set[str] = set()
     risultati = []
-    for r in storage.cerca_messaggi(user, q, limit=40):
+    # Una chat con tanti risultati non nasconde le altre: al massimo 2 per chat (qui se ne mostra uno).
+    for r in storage.cerca_messaggi(user, q, limit=40, per_chat=2):
         if r["conversation_id"] in visti:
             continue
         visti.add(r["conversation_id"])

@@ -3,6 +3,7 @@
 // mai HTML preso dal testo: niente rischio di codice iniettato.
 
 (function () {
+  const LETTERE = "A-Za-z0-9\\u00C0-\\u024F"; // lettere e cifre (anche accentate) che fanno parte di una parola
   const RE_INLINE = new RegExp(
     [
       "(`[^`\\n]+`)", // 1: codice
@@ -11,6 +12,9 @@
       "(\\*(?!\\s)[^*\\n]*?[^*\\s\\n]\\*)",
       "(\\[[^\\]\\n]+\\]\\((?:https?:\\/\\/|\\/(?![\\/\\\\]))[^)\\s]+\\))", // 4: link [testo](url o /pagina di Jack)
       "(https?:\\/\\/[^\\s<>()]+[^\\s<>().,;:!?'\"])", // 5: indirizzo nudo
+      // 6: corsivo con i trattini bassi (_così_). Solo a inizio e fine parola: nomi_come_questo restano
+      // come sono. Il «prima» non si guarda con «(?<!...)» (vecchi iPhone) ma nel ciclo qui sotto.
+      `(_(?![\\s_])[^_\\n]*?[^_\\s]_(?![${LETTERE}_]))`,
     ].join("|"),
     "g"
   );
@@ -35,7 +39,13 @@
     // espressione condivisa perderebbe il punto in cui era arrivata (ciclo infinito).
     const re = new RegExp(RE_INLINE.source, "g");
     let m;
+    const parola = new RegExp(`[${LETTERE}_]`);
     while ((m = re.exec(testo)) !== null) {
+      // _corsivo_ attaccato a una parola (nome_di_variabile): non e' corsivo, si va avanti di un carattere.
+      if (m[6] && m.index > 0 && parola.test(testo[m.index - 1])) {
+        re.lastIndex = m.index + 1;
+        continue;
+      }
       if (m.index > ultimo) genitore.appendChild(document.createTextNode(testo.slice(ultimo, m.index)));
       const [tutto] = m;
       if (m[1]) {
@@ -47,6 +57,10 @@
         inline(tutto.slice(2, -2), b);
         genitore.appendChild(b);
       } else if (m[3]) {
+        const e = document.createElement("em");
+        inline(tutto.slice(1, -1), e);
+        genitore.appendChild(e);
+      } else if (m[6]) {
         const e = document.createElement("em");
         inline(tutto.slice(1, -1), e);
         genitore.appendChild(e);

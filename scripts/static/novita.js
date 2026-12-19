@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "chat-piu-comoda-dicembre", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Una chat più comoda", testo: "Sul telefono il tasto Indietro chiude il menu o la finestra aperta, invece di uscire. Il nuovo nome di una chat resta anche se intanto Jack finisce di rispondere. Puoi incollare o trascinare una foto mentre Jack risponde: parte col prossimo messaggio. Il codice lungo scorre senza scatti, e «Cerca» mostra tutte le chat giuste, anche quando una chat ha tanti risultati." },
     { id: "voce-interrompi-e-ehi-jack", dove: "#btn-voce",
       titolo: "La voce, più affidabile", testo: "Se interrompi Jack mentre parla, si ferma davvero e risponde alla tua nuova domanda. «Ehi Jack» manda l'audio solo quando qualcuno parla (il puntino sul pulsante ti dice che ascolta). «Leggi ad alta voce» usa la voce che hai scelto, e quello che avevi scritto nella casella non si perde più." },
     { id: "jack-nella-vita-di-tutti-i-giorni", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

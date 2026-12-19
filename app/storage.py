@@ -34,6 +34,20 @@ def _vista_conv(c: dict) -> dict:
     }
 
 
+def _al_massimo_per_chat(trovati: list[dict], per_chat: int | None) -> list[dict]:
+    """Tiene al massimo per_chat risultati di ogni chat (i primi, cioe' i piu' recenti)."""
+    if not per_chat:
+        return trovati
+    conte: dict[str, int] = {}
+    tenuti = []
+    for t in trovati:
+        n = conte.get(t["conversation_id"], 0)
+        if n < per_chat:
+            conte[t["conversation_id"]] = n + 1
+            tenuti.append(t)
+    return tenuti
+
+
 class _BackendMemoria:
     def __init__(self):
         self._conversazioni: dict[str, dict] = {}
@@ -226,7 +240,8 @@ class _BackendMemoria:
         uscita.sort(key=lambda m: m["created_at"], reverse=True)
         return uscita[:limit]
 
-    def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
+    def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False,
+                       per_chat: int | None = None) -> list[dict]:
         query = query.lower()
         # le chat bloccate col PIN si cercano solo da dentro una chat bloccata
         escluse = set() if includi_bloccate else self.conv_bloccate(username)
@@ -244,7 +259,7 @@ class _BackendMemoria:
                         }
                     )
         trovati.sort(key=lambda r: r["data"], reverse=True)
-        return trovati[:limit]
+        return _al_massimo_per_chat(trovati, per_chat)[:limit]
 
 
 class _BackendSupabase:
@@ -523,7 +538,8 @@ class _BackendSupabase:
             for r in (resp.data or [])
         ]
 
-    def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
+    def cerca_messaggi(self, username: str, query: str, limit: int = 5, includi_bloccate: bool = False,
+                       per_chat: int | None = None) -> list[dict]:
         # le chat bloccate col PIN si cercano solo da dentro una chat bloccata
         escluse = set() if includi_bloccate else self.conv_bloccate(username)
         resp = self.client.table("conversations").select("id, title").eq("username", username).execute()
@@ -532,24 +548,41 @@ class _BackendSupabase:
         titoli = {c["id"]: c["title"] for c in righe_conv}
         if not conv_ids:
             return []
-        resp = (
-            self.client.table("messages")
-            .select("conversation_id, content, created_at")
-            .in_("conversation_id", conv_ids)
-            .ilike("content", f"%{query}%")
-            .order("created_at", desc=True)
-            .limit(limit)
-            .execute()
-        )
-        return [
-            {
-                "conversation_id": r["conversation_id"],
-                "titolo": titoli.get(r["conversation_id"], "Conversazione"),
-                "estratto": r["content"][:300],
-                "data": r["created_at"],
-            }
-            for r in (resp.data or [])
-        ]
+        trovati: list[dict] = []
+        da_cercare = list(conv_ids)
+        # Con per_chat: una chat con tanti risultati non deve coprire le altre. Si cerca a giri, togliendo
+        # ogni volta le chat che hanno gia' abbastanza risultati (pochi giri: resta veloce).
+        for _giro in range(4 if per_chat else 1):
+            resp = (
+                self.client.table("messages")
+                .select("conversation_id, content, created_at")
+                .in_("conversation_id", da_cercare)
+                .ilike("content", f"%{query}%")
+                .order("created_at", desc=True)
+                .limit(limit)
+                .execute()
+            )
+            righe = resp.data or []
+            trovati.extend(
+                {
+                    "conversation_id": r["conversation_id"],
+                    "titolo": titoli.get(r["conversation_id"], "Conversazione"),
+                    "estratto": r["content"][:300],
+                    "data": r["created_at"],
+                }
+                for r in righe
+            )
+            if not per_chat or len(righe) < limit:
+                break
+            trovati = _al_massimo_per_chat(trovati, per_chat)
+            conte: dict[str, int] = {}
+            for t in trovati:
+                conte[t["conversation_id"]] = conte.get(t["conversation_id"], 0) + 1
+            da_cercare = [c for c in da_cercare if conte.get(c, 0) < per_chat]
+            if not da_cercare or len(trovati) >= limit:
+                break
+        trovati.sort(key=lambda r: r["data"] or "", reverse=True)
+        return _al_massimo_per_chat(trovati, per_chat)[:limit]
 
 
 _backend = None
@@ -688,8 +721,11 @@ def tempo_utilizzo_oggi(username: str) -> float:
     return _ottieni_backend().tempo_utilizzo_oggi(username)
 
 
-def cerca_messaggi(username: str, query: str, limit: int = 5, includi_bloccate: bool = False) -> list[dict]:
-    return _ottieni_backend().cerca_messaggi(username, query, limit=limit, includi_bloccate=includi_bloccate)
+def cerca_messaggi(username: str, query: str, limit: int = 5, includi_bloccate: bool = False,
+                   per_chat: int | None = None) -> list[dict]:
+    """per_chat: al massimo tanti risultati per ogni chat, cosi' una chat piena di risultati non copre le altre."""
+    return _ottieni_backend().cerca_messaggi(username, query, limit=limit, includi_bloccate=includi_bloccate,
+                                             per_chat=per_chat)
 
 
 def messaggi_recenti_utente(username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:

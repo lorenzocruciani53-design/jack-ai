@@ -132,11 +132,19 @@
     if (aperto && !scheda.contains(e.target) && !pillola.contains(e.target)) apri(false);
   });
 
-  function appenaFinito(l) {
+  // Stai correggendo un messaggio (o rinominando una chat): ricaricare la chat cancellerebbe quello che scrivi.
+  const staiModificando = () => !!document.querySelector("#messaggi .in-modifica, .input-rinomina");
+
+  function appenaFinito(l, tentativi = 0) {
     // La chat del lavoro e' quella aperta: si ricarica per far comparire il risultato.
     try {
       if (typeof conversazioneAttivaId !== "undefined" && conversazioneAttivaId === l.conv_id
           && !(typeof inviandoOra !== "undefined" && inviandoOra) && typeof apriConversazione === "function") {
+        // Si aspetta che finisci (fino a 10 minuti), poi si ricarica. Il testo nella casella non si tocca mai.
+        if (staiModificando()) {
+          if (tentativi < 300) setTimeout(() => appenaFinito(l, tentativi + 1), 2000);
+          return;
+        }
         apriConversazione(l.conv_id);
         visti.add(l.id); salvaVisti();
       }

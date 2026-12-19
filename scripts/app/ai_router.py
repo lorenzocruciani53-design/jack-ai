@@ -1002,6 +1002,12 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+CHAT (19/12): sul telefono il tasto Indietro chiude il menu o la finestra aperta (conferme, PIN, progetto, lavori)
+invece di uscire dalla pagina; una conferma aperta sopra le Impostazioni si chiude da sola, le Impostazioni restano. Il nome nuovo di una chat non si perde se intanto Jack finisce di
+rispondere. Una foto incollata o trascinata mentre Jack risponde resta nella casella e parte col messaggio dopo. Il codice
+lungo arriva senza scatti. «Cerca» mostra al massimo pochi risultati per chat, cosi' compaiono tutte le chat giuste. Il
+testo tra trattini bassi (_cosi'_) e' corsivo, i nomi_con_trattini no. Nella finestra del progetto Esc chiude e Invio
+salva. Mentre correggi un messaggio, un lavoro in sottofondo che finisce non ricarica la chat finche' non hai finito.
 
 VOCE (19/12): nella conversazione a voce, se interrompi Jack (tocco o parlandogli sopra) la risposta vecchia si
 ferma davvero e parte subito la tua nuova domanda. Ogni frase detta va a trascrivere una volta sola, quando hai

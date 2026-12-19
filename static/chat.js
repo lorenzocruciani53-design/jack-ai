@@ -444,9 +444,20 @@ function modaleProgetto({ titolo, nome = "", istruzioni = "" }) {
     progettoErrore.hidden = true;
     overlayProgetto.hidden = false;
     progettoNome.focus();
+    // Esc chiude; Invio nel nome salva (nelle istruzioni Invio va a capo, Ctrl/Cmd+Invio salva).
+    const suTasto = (e) => {
+      if (overlayProgetto.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); chiudi(null); }
+      else if (e.key === "Enter" && !e.isComposing && (e.target === progettoNome || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        btnProgettoOk.click();
+      }
+    };
+    document.addEventListener("keydown", suTasto);
     const chiudi = (esito) => {
       overlayProgetto.hidden = true;
       btnProgettoOk.onclick = btnProgettoAnnulla.onclick = null;
+      document.removeEventListener("keydown", suTasto);
       risolvi(esito);
     };
     btnProgettoOk.onclick = () => {
@@ -531,8 +542,25 @@ function sezioneLista(testa, nodi, vuoto) {
 const titoloConv = (c) => (c.nascosta ? "Chat bloccata" : c.title || "Nuova chat");
 const nomeProgetto = (p) => (p.nascosto ? "Progetto bloccato" : p.name);
 
-function renderizzaConversazioni() {
+// Durante un messaggio l'elenco veniva ridisegnato da capo piu' volte con gli stessi dati: ora si
+// ridisegna solo se qualcosa e' cambiato davvero (chat, progetti, chat aperta, sezioni aperte, giorno).
+let firmaElenco = "";
+// Rinomina in corso: la casella col nuovo nome sopravvive ai ridisegni (es. Jack finisce di rispondere).
+let rinominaInCorso = null;
+const titoliInSospeso = new Map(); // nomi appena scelti che il server non ha ancora confermato
+const titoliScelti = new Set(); // chat rinominate a mano: il titolo automatico non le cambia piu'
+
+function renderizzaConversazioni(forza = false) {
   const el = elencoConversazioniEl;
+  if (!APP_CODE) {
+    let firma;
+    try {
+      firma = JSON.stringify([conversazioni, progetti, conversazioneAttivaId, numMessaggi === 0, inviandoOra, modoProtetto,
+        tabProtetta, statoPin.impostato, gruppoProgettiAperto, [...progettiAperti], new Date().toDateString()]);
+    } catch { firma = ""; }
+    if (!forza && firma && firma === firmaElenco && el.childElementCount) return;
+    firmaElenco = firma;
+  }
   el.innerHTML = "";
   if (APP_CODE) {
     // Il menu di Jack Code (sessioni divise per cartella) lo disegna jackcode.js.
@@ -627,7 +655,21 @@ function renderizzaConversazioni() {
   el.appendChild(sezioneLista(testaChat, nodiChat, "Nessuna chat per ora."));
 
   if (modoProtetto) renderizzaProtetta();
+  rimettiRinomina();
   segnalaProgettoAttivo();
+}
+
+// Dopo un ridisegno la casella della rinomina torna al suo posto, col testo e il cursore di prima.
+function rimettiRinomina() {
+  const rin = rinominaInCorso;
+  if (!rin || rin.input.isConnected) return;
+  const voce = [...document.querySelectorAll(".voce-conversazione")].find((v) => v.dataset.id === rin.id);
+  const span = voce?.querySelector(".titolo-conv");
+  if (!span) return;
+  const { selectionStart: da, selectionEnd: a } = rin;
+  span.replaceWith(rin.input);
+  rin.input.focus({ preventScroll: true });
+  try { rin.input.setSelectionRange(da, a); } catch { /* niente */ }
 }
 
 // Jack Code (code.js) apre il suo pannello quando la chat aperta sta in un progetto di codice.
@@ -782,6 +824,8 @@ function bottoneVoce(html, titolo, onclick, extra = "") {
 }
 
 function nodoConv(conv) {
+  // L'elenco non si ridisegna se i dati non cambiano: i tocchi usano sempre la chat aggiornata.
+  const attuale = () => conversazioni.find((c) => c.id === conv.id) || conv;
   const voce = document.createElement("div");
   voce.className =
     "voce-conversazione" +
@@ -804,15 +848,15 @@ function nodoConv(conv) {
   azioni.appendChild(
     bottoneVoce(IC.altro, "Altro", (e) => {
       const r = e.currentTarget.getBoundingClientRect();
-      menuConv(conv, titolo, r.left, r.bottom + 4);
+      menuConv(attuale(), titolo, r.left, r.bottom + 4);
     }, "btn-altro")
   );
   voce.appendChild(azioni);
 
-  voce.addEventListener("click", () => apriDaElenco(conv));
+  voce.addEventListener("click", () => apriDaElenco(attuale()));
   voce.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    menuConv(conv, titolo, e.clientX, e.clientY);
+    menuConv(attuale(), titolo, e.clientX, e.clientY);
   });
   return voce;
 }
@@ -846,7 +890,7 @@ function nodoProgetto(p, chat) {
   azioni.appendChild(
     bottoneVoce(IC.altro, "Altro", (e) => {
       const r = e.currentTarget.getBoundingClientRect();
-      menuProgetto(p, r.left, r.bottom + 4);
+      menuProgetto(progetti.find((x) => x.id === p.id) || p, r.left, r.bottom + 4);
     }, "btn-altro")
   );
   if (!p.nascosto) {
@@ -865,7 +909,7 @@ function nodoProgetto(p, chat) {
   });
   riga.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    menuProgetto(p, e.clientX, e.clientY);
+    menuProgetto(progetti.find((x) => x.id === p.id) || p, e.clientX, e.clientY);
   });
   box.appendChild(riga);
 
@@ -1098,30 +1142,54 @@ async function eliminaProgetto(p, conChat) {
 }
 
 function avviaRinomina(conv, spanTitolo) {
+  const id = conv.id;
   const input = document.createElement("input");
   input.type = "text";
-  input.value = conv.title;
+  input.value = conv.title || "";
   input.className = "input-rinomina";
   spanTitolo.replaceWith(input);
   input.focus();
   input.select();
+  // Se intanto l'elenco si ridisegna (Jack finisce di rispondere, arriva il titolo automatico)
+  // la casella viene rimessa al suo posto con quello che stavi scrivendo.
+  const rin = { id, input, selectionStart: 0, selectionEnd: input.value.length };
+  rinominaInCorso = rin;
+  const ricorda = () => { rin.selectionStart = input.selectionStart; rin.selectionEnd = input.selectionEnd; };
+  for (const ev of ["input", "keyup", "mouseup", "select"]) input.addEventListener(ev, ricorda);
   let finito = false;
   const salva = async () => {
     if (finito) return;
+    // Il «blur» puo' arrivare perche' l'elenco e' stato ridisegnato: la casella e' gia' tornata, si continua.
+    await new Promise((ok) => setTimeout(ok, 0));
+    if (finito || (input.isConnected && document.activeElement === input)) return;
     finito = true;
+    if (rinominaInCorso === rin) rinominaInCorso = null;
     const nuovoTitolo = input.value.trim();
-    if (nuovoTitolo && nuovoTitolo !== conv.title) {
-      const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: { title: nuovoTitolo } });
-      if (r.ok) conv.title = nuovoTitolo;
-      else avviso(await erroreDa(r));
+    const attuale = conversazioni.find((c) => c.id === id) || conv;
+    if (nuovoTitolo && nuovoTitolo !== attuale.title) {
+      titoliInSospeso.set(id, nuovoTitolo);
+      titoliScelti.add(id);
+      attuale.title = nuovoTitolo;
+      renderizzaConversazioni(true);
+      const r = await api(`/api/conversations/${id}`, { method: "PATCH", json: { title: nuovoTitolo } });
+      if (!r.ok) {
+        titoliInSospeso.delete(id);
+        titoliScelti.delete(id);
+        avviso(await erroreDa(r));
+        await ricaricaElenco();
+        return;
+      }
+      const ora = conversazioni.find((c) => c.id === id);
+      if (ora) ora.title = nuovoTitolo;
     }
-    renderizzaConversazioni();
+    renderizzaConversazioni(true);
   };
   input.addEventListener("blur", salva);
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") input.blur();
+    if (e.key === "Enter") { rinominaInCorso = null; input.blur(); }
     if (e.key === "Escape") {
-      input.value = conv.title;
+      input.value = (conversazioni.find((c) => c.id === id) || conv).title || "";
+      rinominaInCorso = null;
       input.blur();
     }
   });
@@ -1243,6 +1311,13 @@ async function caricaElencoConversazioni() {
 
 function applicaElenco(dati) {
   conversazioni = dati.conversations || [];
+  // Un elenco chiesto prima della rinomina non deve riportare il vecchio nome.
+  for (const c of conversazioni) {
+    const t = titoliInSospeso.get(c.id);
+    if (t === undefined) continue;
+    if (c.title === t) titoliInSospeso.delete(c.id);
+    else c.title = t;
+  }
   progetti = dati.projects || [];
   statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
   memoriaPersistente = !!dati.memoria_persistente;
@@ -2701,6 +2776,34 @@ function codaPulita(pezzo) {
   return t;
 }
 
+// Nel testo in arrivo c'e' un blocco di codice aperto e non ancora chiuso? Dove inizia (la riga ```),
+// la lingua e il codice arrivato finora. Stesse regole di markdown.js.
+// «chiusoFino»: dove finisce l'ultimo blocco di codice gia' chiuso (0 se nessuno).
+function codiceAperto(testo) {
+  let pos = 0;
+  let aperto = null;
+  let chiusoFino = 0;
+  while (pos < testo.length) {
+    const a = testo.indexOf("\n", pos);
+    if (a < 0) break; // l'ultima riga non e' finita: non apre ne' chiude niente
+    const riga = testo.slice(pos, a).trim();
+    if (aperto) {
+      if (/^```\s*$/.test(riga)) { aperto = null; chiusoFino = a + 1; }
+    } else {
+      const m = /^```\s*([\w+#.-]*)\s*$/.exec(riga);
+      if (m) aperto = { inizio: pos, lingua: m[1], da: a + 1 };
+    }
+    pos = a + 1;
+  }
+  codiceAperto.chiusoFino = chiusoFino;
+  if (!aperto) return null;
+  // L'ultima riga potrebbe essere la chiusura che sta arrivando («`» o «``»): non la si mostra.
+  let codice = testo.slice(aperto.da);
+  const ultima = codice.slice(codice.lastIndexOf("\n") + 1);
+  if (/^\s*`{1,3}\s*$/.test(ultima)) codice = codice.slice(0, codice.length - ultima.length);
+  return { inizio: aperto.inizio, lingua: aperto.lingua, codice: codice.replace(/\n$/, "") };
+}
+
 async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   // Accetta sia la vecchia firma (un singolo File) sia la nuova (lista di File), cosi'
   // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
@@ -2828,7 +2931,47 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       vista.stabileEl.appendChild(window.renderizzaMarkdown(vista.testo.slice(vista.fine, confine)));
       vista.fine = confine;
     }
-    vista.codaEl.replaceChildren(window.renderizzaMarkdown(codaPulita(vista.testo.slice(vista.fine))));
+    let coda = vista.testo.slice(vista.fine);
+    let aperto = codiceAperto(coda);
+    if (codiceAperto.chiusoFino) {
+      // Un blocco di codice appena chiuso diventa subito "finito" (colori una volta sola), senza
+      // aspettare la riga vuota dopo: altrimenti veniva riformattato tutto a ogni pezzo.
+      vista.stabileEl.appendChild(window.renderizzaMarkdown(coda.slice(0, codiceAperto.chiusoFino)));
+      vista.fine += codiceAperto.chiusoFino;
+      coda = vista.testo.slice(vista.fine);
+      aperto = codiceAperto(coda);
+    }
+    if (aperto) {
+      // Un blocco di codice ancora aperto: invece di riformattarlo tutto a ogni pezzo (con codice
+      // lungo la chat scattava e saltava) si aggiunge solo il testo nuovo, senza colori; i colori
+      // arrivano una volta sola quando il blocco si chiude.
+      const chiave = `${vista.fine}:${aperto.inizio}`;
+      if (!vista.codice || vista.codice.chiave !== chiave) {
+        const box = document.createElement("div");
+        box.className = "blocco-codice in-arrivo";
+        const testa = document.createElement("div");
+        testa.className = "blocco-codice-testa";
+        const lingua = document.createElement("span");
+        lingua.textContent = aperto.lingua || "codice";
+        testa.appendChild(lingua);
+        const pre = document.createElement("pre");
+        const codeEl = document.createElement("code");
+        const nodo = document.createTextNode("");
+        codeEl.appendChild(nodo);
+        pre.appendChild(codeEl);
+        box.append(testa, pre);
+        const prima = window.renderizzaMarkdown(codaPulita(coda.slice(0, aperto.inizio)));
+        vista.codaEl.replaceChildren(prima, box);
+        vista.codice = { chiave, nodo, lunghezza: 0 };
+      }
+      const c = vista.codice;
+      if (aperto.codice.length > c.lunghezza) c.nodo.appendData(aperto.codice.slice(c.lunghezza));
+      else if (aperto.codice.length < c.lunghezza) c.nodo.data = aperto.codice;
+      c.lunghezza = aperto.codice.length;
+    } else {
+      vista.codice = null;
+      vista.codaEl.replaceChildren(window.renderizzaMarkdown(codaPulita(coda)));
+    }
     if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
   };
   const suEvento = (e) => {
@@ -2863,6 +3006,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
         vista.div = document.createElement("div");
         vista.div.className = "msg in-streaming";
         vista.stabileEl = null;
+        vista.codice = null;
         vista.riga.appendChild(vista.div);
         messaggiEl.appendChild(vista.riga);
       }
@@ -2933,7 +3077,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     if (dati.conversation_id && dati.conversation_id !== conversazioneAttivaId) {
       conversazioneAttivaId = dati.conversation_id;
     }
-    if (dati.title) {
+    const nomeScelto = (id) => titoliScelti.has(id) || rinominaInCorso?.id === id;
+    if (dati.title && !nomeScelto(conversazioneAttivaId)) {
       const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
       if (conv) conv.title = dati.title;
       else conversazioni.unshift({ id: conversazioneAttivaId, title: dati.title });
@@ -3139,9 +3284,10 @@ inputFile.addEventListener("change", () => {
 // Niente piu' pulsante globale "X" per togliere l'allegato: ogni chip ha la sua X in alto
 // a destra (vedi disegnaAllegati), come su ChatGPT/Gemini.
 
-// Incolla un'immagine (o un file) o trascinalo sulla chat per allegarlo.
+// Incolla un'immagine (o un file) o trascinalo sulla chat per allegarlo. Anche mentre Jack risponde:
+// resta nella casella e parte col prossimo messaggio (prima veniva ignorato in silenzio).
 function allegaDa(files) {
-  if (!files || !files.length || inviandoOra) return false;
+  if (!files || !files.length) return false;
   aggiungiFiles(files);
   return true;
 }
@@ -3855,7 +4001,14 @@ if ("serviceWorker" in navigator) {
 (() => {
   const perId = (id) => document.getElementById(id);
   const visibile = (id) => !!perId(id) && !perId(id).hidden;
+  // Le finestre di conferma e di testo (chiediConferma/chiediTesto) si chiudono come con «Annulla».
+  const finestra = () => [...document.querySelectorAll(".finestra-app:not(.esce)")].pop();
   const riquadri = [ // prima quello che sta sopra
+    { aperto: () => !!finestra(), chiudi: () => finestra()?.querySelector(".btn-annulla")?.click() },
+    { aperto: () => visibile("overlay-decidi"), chiudi: () => btnDecidiAnnulla.click() },
+    { aperto: () => visibile("overlay-pin"), chiudi: () => btnPinAnnulla.click() },
+    { aperto: () => visibile("overlay-progetto"), chiudi: () => btnProgettoAnnulla.click() },
+    { aperto: () => !!document.querySelector(".lavori-scheda:not([hidden])"), chiudi: () => document.querySelector(".lavori-scheda .lavori-chiudi")?.click() },
     { aperto: () => !!perId("novita"), chiudi: () => perId("novita").chiudi() },
     { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
     { aperto: () => !!perId("menu-contestuale"), chiudi: () => chiudiMenu() },
@@ -3880,8 +4033,19 @@ if ("serviceWorker" in navigator) {
     }
   };
   const programma = () => { clearTimeout(timer); timer = setTimeout(allinea, 0); };
-  window.addEventListener("popstate", () => {
-    if (tornando) { tornando = false; programma(); return; }
+  // Le finestre (conferme, PIN, progetto) stanno sopra a tutto, anche sopra le Impostazioni:
+  // Indietro chiude la finestra e basta, senza chiudere anche le Impostazioni sotto.
+  const finestraAperta = () => riquadri.slice(0, 5).some((r) => r.aperto());
+  window.addEventListener("popstate", (e) => {
+    // Il passo tolto da noi (riquadro chiuso a mano): non riguarda le Impostazioni, che restano aperte.
+    if (tornando) { tornando = false; e.stopImmediatePropagation(); programma(); return; }
+    if (guardia && history.state?.jackImpostazioni && finestraAperta()) {
+      e.stopImmediatePropagation();
+      guardia = false;
+      riquadri.find((r) => r.aperto())?.chiudi();
+      programma();
+      return;
+    }
     if (history.state?.jackImpostazioni) return;
     if (history.state?.jackRiquadro) { guardia = true; programma(); return; } // usciti dalle Impostazioni
     if (!guardia) return;
@@ -3890,9 +4054,16 @@ if ("serviceWorker" in navigator) {
     programma();
   });
   const osserva = new MutationObserver(programma);
-  for (const id of ["overlay-media", "menu-piu", "menu-permessi", "overlay-cerca", "sidebar"]) {
+  for (const id of ["overlay-media", "menu-piu", "menu-permessi", "overlay-cerca", "sidebar", "overlay-decidi", "overlay-pin", "overlay-progetto"]) {
     if (perId(id)) osserva.observe(perId(id), { attributes: true, attributeFilter: ["hidden", "class"] });
   }
+  // La scheda dei lavori (lavori.js) nasce dopo: la si osserva appena c'e'.
+  const scheda = document.querySelector(".lavori-scheda");
+  if (scheda) osserva.observe(scheda, { attributes: true, attributeFilter: ["hidden"] });
+  else addEventListener("load", () => {
+    const s = document.querySelector(".lavori-scheda");
+    if (s) osserva.observe(s, { attributes: true, attributeFilter: ["hidden"] });
+  }, { once: true });
   osserva.observe(document.body, { childList: true, attributes: false }); // il menu account si aggiunge e si toglie da qui
 
 })();
