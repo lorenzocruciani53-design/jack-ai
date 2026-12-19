@@ -155,12 +155,12 @@ ver(r.status_code == 303 and r.headers["location"] == "/chat?famiglia=abc", "dop
 # --- pagine
 radice = pathlib.Path(main.__file__).resolve().parent.parent / "static"
 leggi = lambda f: (radice / f).read_text(encoding="utf-8")
-html, voce, chat, sw, imp = leggi("chat.html"), leggi("voce.js"), leggi("chat.js"), leggi("sw.js"), leggi("impostazioni.js")
+html, voce, chat, sw, imp = leggi("chat.html"), leggi("voce.js"), "".join((radice / f).read_text(encoding="utf-8") for f in ("chat-base.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "chat-avvio.js")), leggi("sw.js"), leggi("impostazioni.js")
 ver('src="/static/quotidiano.js"' in html, "chat.html carica quotidiano.js")
 ver("voce-guida" in voce and "RE_NAVIGA" in voce and '"guida"' in chat, "modalità guida: voce e invio")
 ver("dati.chiamata" in sw and "requireInteraction" in sw, "la notifica della chiamata resta finché non la tocchi")
 ver('id: "famiglia"' in imp and "invitoFamiglia" in imp, "Impostazioni › Famiglia e invito")
-ver('"guida": vocale == "guida"' in pathlib.Path(main.__file__).read_text(encoding="utf-8"), "il server riconosce la guida")
+ver('"guida": vocale == "guida"' in (pathlib.Path(main.__file__).parent / "rotte_chat.py").read_text(encoding="utf-8"), "il server riconosce la guida")
 
 print(f"\n{conti['ok']} ok, {conti['fail']} fail")
 sys.exit(1 if conti["fail"] else 0)

@@ -59,7 +59,8 @@ ver(r.status_code == 429 and "tornano" in r.json()["error"], "crediti finiti: lo
 crediti.prenota_messaggio = vero
 
 radice = pathlib.Path(main.__file__).resolve().parent.parent / "static"
-html, md, chat, lav = ((radice / f).read_text(encoding="utf-8") for f in ("chat.html", "markdown.js", "chat.js", "lavagna.js"))
+html, md, lav = ((radice / f).read_text(encoding="utf-8") for f in ("chat.html", "markdown.js", "lavagna.js"))
+chat = "".join((radice / f).read_text(encoding="utf-8") for f in ("chat-base.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "chat-avvio.js"))
 ver('src="/static/lavagna.js"' in html, "chat.html carica la lavagna")
 ver("window.apriLavagna" in md and "Apri nella lavagna" in chat and "window.apriLavagna = apri" in lav, "codice lungo e risposte lunghe si aprono nella lavagna")
 

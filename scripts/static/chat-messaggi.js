@@ -1,0 +1,1047 @@
+// Chat (3/5): copia sul dispositivo, apertura delle chat, messaggi, modifica, lettura ad alta voce. Le parti si caricano in ordine.
+// --- Caricamento e apertura ---
+
+// --- Copia sul dispositivo (apertura istantanea) ---
+// Elenco delle chat e ultime chat aperte restano salvati qui: all'avvio si vedono subito,
+// mentre il server (che su Render puo' metterci qualche secondo) li aggiorna in silenzio.
+// Mai le chat protette dal PIN. Si cancella uscendo dall'account.
+const CHIAVE_CACHE = "jack-cache-chat";
+const MAX_CHAT_IN_CACHE = 6;
+
+function leggiCache() {
+  try {
+    return JSON.parse(localStorage.getItem(CHIAVE_CACHE) || "null") || {};
+  } catch {
+    return {};
+  }
+}
+
+function scriviCache(c) {
+  try {
+    localStorage.setItem(CHIAVE_CACHE, JSON.stringify(c));
+  } catch {
+    /* spazio finito: pazienza, si carica dalla rete come prima */
+    try { localStorage.removeItem(CHIAVE_CACHE); } catch { /* niente */ }
+  }
+}
+
+function salvaElencoInCache(dati) {
+  const c = leggiCache();
+  c.elenco = {
+    ...dati,
+    sbloccato: false,
+    conversations: (dati.conversations || []).filter((x) => !x.protetta),
+    projects: (dati.projects || []).filter((p) => !p.locked),
+  };
+  scriviCache(c);
+}
+
+function salvaMessaggiInCache(convId, messaggi) {
+  const conv = conversazioni.find((x) => x.id === convId);
+  if (!conv || conv.protetta || modoProtetto) return;
+  const c = leggiCache();
+  c.messaggi = (c.messaggi || []).filter((m) => m.id !== convId);
+  // «primo»: la posizione nella chat del primo messaggio salvato. Senza, nelle chat lunghe i messaggi
+  // aperti dal dispositivo avevano posizioni sbagliate e «Rigenera» riscriveva la chat dal punto sbagliato.
+  c.messaggi.unshift({ id: convId, messaggi: messaggi.slice(-80), primo: Math.max(0, messaggi.length - 80), totale: messaggi.length });
+  c.messaggi = c.messaggi.slice(0, MAX_CHAT_IN_CACHE);
+  scriviCache(c);
+}
+
+function messaggiDallaCache(convId) {
+  const voce = (leggiCache().messaggi || []).find((m) => m.id === convId);
+  if (!voce?.messaggi) return null;
+  // Le copie salvate prima di «primo» non dicono da dove partono: valgono solo se la chat era corta.
+  if (voce.primo === undefined && voce.messaggi.length >= 80) return null;
+  return { messaggi: voce.messaggi, primo: voce.primo || 0, totale: voce.totale ?? voce.messaggi.length };
+}
+
+window.svuotaCacheJack = () => {
+  try {
+    localStorage.removeItem("jack-cache-chat");
+    localStorage.removeItem("jack-cache-code");
+  } catch { /* niente */ }
+};
+
+async function caricaElencoConversazioni() {
+  const r = await fetch("/api/conversations");
+  if (!r.ok) return;
+  const dati = await r.json();
+  applicaElenco(dati);
+  salvaElencoInCache(dati);
+}
+
+function applicaElenco(dati) {
+  conversazioni = dati.conversations || [];
+  // Un elenco chiesto prima della rinomina non deve riportare il vecchio nome.
+  for (const c of conversazioni) {
+    const t = titoliInSospeso.get(c.id);
+    if (t === undefined) continue;
+    if (c.title === t) titoliInSospeso.delete(c.id);
+    else c.title = t;
+  }
+  progetti = dati.projects || [];
+  statoPin = { impostato: !!dati.pin_impostato, sbloccato: !!dati.sbloccato };
+  memoriaPersistente = !!dati.memoria_persistente;
+  // Sbloccato ma fuori dall'area protetta (es. dopo aver riaperto l'app): si richiude.
+  if (statoPin.sbloccato && !modoProtetto) {
+    statoPin.sbloccato = false;
+    conversazioni = conversazioni.map((c) => (c.protetta ? { ...c, nascosta: true, title: "" } : c));
+    progetti = progetti.map((p) => (p.locked ? { ...p, nascosto: true, name: "", instructions: "" } : p));
+    fetch("/api/pin/blocca", { method: "POST" }).catch(() => {});
+  }
+  aggiornaPiede();
+}
+
+// Ricarica l'elenco; se la chat aperta nel frattempo è tornata protetta, la chiude.
+async function ricaricaElenco() {
+  await caricaElencoConversazioni();
+  const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  if (attiva && attiva.nascosta) {
+    conversazioneAttivaId = null;
+    await apriLaPrimaDisponibile();
+    return;
+  }
+  if (attiva?.project_id) {
+    progettiAperti.add(attiva.project_id);
+    impostaGruppoProgetti(true, true);
+  }
+  renderizzaConversazioni();
+}
+
+async function apriLaPrimaDisponibile() {
+  if (APP_CODE) {
+    apriHomeCode();
+    return;
+  }
+  const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c);
+  const prima = conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
+  if (prima) await apriConversazione(prima.id);
+  else await nuovaConversazione();
+}
+
+function aggiornaPiede() {
+  btnBloccaOra.hidden = true; // si richiude uscendo dall'area protetta
+}
+
+async function apriDaElenco(conv) {
+  if (conv.nascosta) {
+    await chiediPin();
+    return;
+  }
+  await apriConversazione(conv.id);
+}
+
+// Quando si lascia una chat rimasta vuota (nessun messaggio) la si scarta, così l'elenco
+// non si riempie di "Nuova chat" inutili.
+async function scartaVuotaAttiva(dopoId) {
+  const id = conversazioneAttivaId;
+  if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra) return;
+  const conv = conversazioni.find((c) => c.id === id);
+  if (!conv) return;
+  conversazioni = conversazioni.filter((c) => c.id !== id);
+  conversazioneAttivaId = null;
+  try {
+    // Il server elimina solo se e' davvero vuota e Jack non ci sta lavorando.
+    await fetch(`/api/conversations/${id}?solo_vuota=1`, { method: "DELETE" });
+  } catch {
+    /* se non riesce resta una chat vuota: nessun danno */
+  }
+}
+
+let aperturaSeq = 0;
+async function apriConversazione(convId) {
+  // Si cambia chat mentre Jack risponde in un'altra: quella risposta continua sul server
+  // e si rivede tornando li', ma non deve finire in questa.
+  if (inviandoOra && convId !== conversazioneAttivaId) lasciaInvioInCorso?.();
+  const scelta = conversazioni.find((c) => c.id === convId);
+  // Una sessione di Jack Code si apre nella sua app, una chat normale nella chat.
+  if (scelta && chatDiCodice(scelta) !== APP_CODE) {
+    location.href = `${APP_CODE ? "/chat" : "/code"}?c=${encodeURIComponent(convId)}`;
+    return;
+  }
+  if (modoProtetto && scelta && !scelta.protetta) await esciAreaProtetta({ naviga: false });
+  if (scelta?.protetta) areaProtettaEl.hidden = true;
+  chiudiPaginaProgetti();
+  // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
+  // del server: altrimenti, con una rete lenta, restano visibili per un momento i
+  // messaggi della chat precedente, come se Jack "si ricordasse" ancora di quella.
+  // Se la chat e' gia' salvata sul dispositivo si mostra subito, e si aggiorna solo se
+  // il server ha qualcosa di diverso (es. messaggi scritti da un altro dispositivo).
+  const salvati = scelta?.protetta ? null : messaggiDallaCache(convId);
+  let mostrati = null;
+  const seq = ++aperturaSeq;
+  if (convId !== conversazioneAttivaId) {
+    sfumaMessaggi();
+    messaggiEl.innerHTML = "";
+    if (isMobile()) chiudiSidebar(); // il menu si chiude subito, non quando risponde il server
+    scartaVuotaAttiva(convId);
+    // Da adesso si scrive in questa chat: prima un messaggio mandato mentre si caricava finiva nella vecchia.
+    conversazioneAttivaId = convId;
+    numMessaggi = salvati ? salvati.totale : 0;
+    if (salvati) {
+      disegnaMessaggiInBlocco(salvati.messaggi, false, salvati.primo);
+      mostrati = JSON.stringify(salvati.messaggi);
+    } else {
+      const caricamento = document.createElement("div");
+      caricamento.className = "caricamento-conversazione";
+      caricamento.textContent = "Caricamento…";
+      messaggiEl.appendChild(caricamento);
+    }
+  }
+  const r = await api(`/api/conversations/${convId}/messages`);
+  if (seq !== aperturaSeq) return; // intanto hai aperto un'altra chat: vale quella
+  if (!r.ok) {
+    if (r.status !== 423) {
+      messaggiEl.innerHTML = "";
+      if (conversazioneAttivaId === convId && !inviandoOra) { conversazioneAttivaId = null; numMessaggi = 0; }
+      avviso(await erroreDa(r));
+    }
+    return;
+  }
+  const dati = await r.json();
+  if (seq !== aperturaSeq) return;
+  if (inviandoOra && conversazioneAttivaId === convId) return; // hai gia' scritto qui: la chat la ridisegna l'invio
+  conversazioneAttivaId = convId;
+  numMessaggi = 0;
+  const recenti = dati.messages.slice(-80);
+  if (mostrati !== JSON.stringify(recenti)) {
+    messaggiEl.innerHTML = "";
+    disegnaMessaggiInBlocco(dati.messages);
+  } else if (dati.messages.length > recenti.length) {
+    // Chat lunga gia' mostrata dal dispositivo: niente secondo disegno (era il lag all'apertura),
+    // si aggiorna solo «Mostra i messaggi precedenti» perche' porti a tutta la chat.
+    const nuovo = pulsantePrecedenti(dati.messages, dati.messages.length - MESSAGGI_VISIBILI);
+    const vecchio = messaggiEl.querySelector(".btn-messaggi-precedenti");
+    if (vecchio) vecchio.replaceWith(nuovo); else messaggiEl.prepend(nuovo);
+  }
+  salvaMessaggiInCache(convId, dati.messages);
+  numMessaggi = dati.messages.length;
+  aggiornaPulsantiRigenera();
+  const conv = conversazioni.find((c) => c.id === convId);
+  if (conv?.project_id) {
+    progettiAperti.add(conv.project_id);
+    salvaProgettiAperti();
+    impostaGruppoProgetti(true, true);
+  }
+  renderizzaConversazioni();
+  if (isMobile()) chiudiSidebar();
+  seguiRispostaInCorso(convId);
+}
+
+// projectId: se presente la chat nasce dentro quel progetto.
+async function nuovaConversazione(projectId) {
+  if (inviandoOra) lasciaInvioInCorso?.(); // la risposta in corso resta nella sua chat
+  const progetto = typeof projectId === "string" ? projectId : null;
+  if (APP_CODE && !progetto) {
+    // In Jack Code «nuova» vuol dire la schermata iniziale (si sceglie PC e cartella).
+    if (isMobile()) chiudiSidebar();
+    apriHomeCode();
+    return;
+  }
+  const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
+  areaProtettaEl.hidden = true;
+  chiudiPaginaProgetti();
+  // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
+  if (attiva && numMessaggi === 0 && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
+    if (isMobile()) chiudiSidebar();
+    inputEl.focus();
+    return;
+  }
+  const corpo = progetto ? { project_id: progetto } : {};
+  if (protetta) corpo.protetta = true;
+  const r = await api("/api/conversations", { json: corpo });
+  if (!r.ok) {
+    avviso(await erroreDa(r));
+    return;
+  }
+  const conv = await r.json();
+  await scartaVuotaAttiva(conv.id);
+  conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: !!conv.locked, protetta, nascosta: false });
+  if (progetto) {
+    progettiAperti.add(progetto);
+    salvaProgettiAperti();
+    impostaGruppoProgetti(true, true);
+  }
+  conversazioneAttivaId = conv.id;
+  numMessaggi = 0;
+  messaggiEl.innerHTML = "";
+  sfumaMessaggi();
+  renderizzaConversazioni();
+  if (isMobile()) chiudiSidebar();
+  inputEl.focus();
+}
+btnNuovaChat.addEventListener("click", () => nuovaConversazione());
+btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
+
+// --- Messaggi ---
+
+// Marker dei media generati da Jack o caricati dall'utente: ![nome](/media/<id>.<ext>).
+// Accetta anche un blob: locale (object URL), usato SOLO per l'anteprima immediata di un
+// allegato appena scelto, prima ancora che il server risponda e lo salvi per davvero.
+// Il testo tra [] (nome) e' usato come etichetta per gli allegati che non sono immagini
+// (audio, documenti) e come alt per le immagini; per i media generati da Jack e' vuoto.
+const RE_MEDIA = /!\[([^\]]*)\]\((\/media\/[A-Za-z0-9._-]+|blob:[^\s)]+)\)/g;
+const ESTENSIONI_VIDEO = ["mp4", "webm", "mov"];
+const ESTENSIONI_AUDIO = ["mp3", "wav", "ogg", "m4a", "weba"];
+const ESTENSIONI_IMMAGINE = ["jpg", "jpeg", "png", "webp", "gif"];
+
+// Un blob: locale non ha un'estensione leggibile nell'URL: si usa quella del nome del file
+// originale (messo tra [] nel marker), se c'e'.
+function estensioneDi(nome, url) {
+  const daNome = (nome || "").split(".").pop().toLowerCase();
+  if (daNome && daNome.length <= 4 && daNome !== (nome || "").toLowerCase()) return daNome;
+  return url.split(".").pop().toLowerCase().split("?")[0];
+}
+
+function aggiungiContenutoTesto(div, testo, markdown) {
+  // Inserisce il testo mostrando come <img>/<video>/<audio>/link i marker /media/...,
+  // e tutto il resto come testo semplice (niente HTML, per sicurezza).
+  let ultimo = 0;
+  let m;
+  RE_MEDIA.lastIndex = 0;
+  let haMedia = false;
+  while ((m = RE_MEDIA.exec(testo)) !== null) {
+    haMedia = true;
+    const prima = testo.slice(ultimo, m.index).trim();
+    if (prima) div.appendChild(creaBloccoTesto(prima, markdown));
+    const nome = m[1];
+    const url = m[2];
+    const estensione = estensioneDi(nome, url);
+    if (ESTENSIONI_VIDEO.includes(estensione)) {
+      const contenitore = document.createElement("div");
+      contenitore.className = "video-wrap";
+      const v = document.createElement("video");
+      v.src = url;
+      v.controls = true;
+      v.className = "media-generato";
+      v.addEventListener("error", () => {
+        if (!url.startsWith("/media/")) return;
+        const nota = document.createElement("div");
+        nota.className = "media-sparito";
+        nota.textContent = url.startsWith("/media/rb")
+          ? "Questo video non c'è più: con il piano Gratis i video allegati restano un giorno."
+          : "Questo video non si riesce a caricare.";
+        contenitore.replaceWith(nota);
+      }, { once: true });
+      contenitore.appendChild(v);
+      contenitore.appendChild(
+        creaPulsanteEspandi(() => apriOverlayMedia(nome, url, "video"))
+      );
+      div.appendChild(contenitore);
+    } else if (ESTENSIONI_AUDIO.includes(estensione)) {
+      const a = document.createElement("audio");
+      a.src = url;
+      a.controls = true;
+      a.className = "media-generato media-audio";
+      div.appendChild(a);
+    } else if (ESTENSIONI_IMMAGINE.includes(estensione)) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = nome || "";
+      img.className = "media-generato";
+      if (!url.startsWith("blob:")) img.loading = "lazy"; // quelle appena scelte ci sono gia'
+      img.dataset.ingrandibile = "1";
+      img.addEventListener("click", () => apriOverlayMedia(nome, url, "immagine"));
+      div.appendChild(img);
+    } else {
+      // Documento (PDF, Word, Excel, PowerPoint, testo, o tipo sconosciuto): link
+      // cliccabile per aprirlo/scaricarlo, invece di mostrare solo il nome come testo morto.
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "allegato-file";
+      link.textContent = "📄 " + (nome || "file allegato");
+      // Il PDF il browser lo sa mostrare da solo (a differenza di Word/Excel/PowerPoint):
+      // si apre ingrandito qui invece di scaricarlo o saltare in una scheda nuova.
+      if (estensione === "pdf") {
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          apriOverlayMedia(nome, url, "pdf");
+        });
+      }
+      div.appendChild(link);
+    }
+    ultimo = m.index + m[0].length;
+  }
+  const resto = testo.slice(ultimo).trim();
+  if (resto || !haMedia) {
+    const contenuto = haMedia ? resto : testo;
+    if (contenuto) div.appendChild(creaBloccoTesto(contenuto, markdown));
+  }
+}
+
+// Piccolo pulsante "↗" sopra un video per aprirlo ingrandito (il video ha già i suoi
+// controlli nativi, quindi non si può usare il click sul video stesso per questo).
+function creaPulsanteEspandi(onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-espandi-video";
+  b.title = "Ingrandisci";
+  b.setAttribute("aria-label", "Ingrandisci");
+  b.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+const overlayMedia = document.getElementById("overlay-media");
+const overlayMediaNome = document.getElementById("overlay-media-nome");
+const overlayMediaContenuto = document.getElementById("overlay-media-contenuto");
+const overlayMediaScarica = document.getElementById("overlay-media-scarica");
+const overlayMediaApri = document.getElementById("overlay-media-apri");
+
+// Apre un allegato (foto, video o PDF) ingrandito sopra tutta la chat, con i pulsanti
+// per scaricarlo o aprirlo in una scheda a parte — come quando si clicca un allegato qui su Claude.
+function apriOverlayMedia(nome, url, tipo) {
+  overlayMediaNome.textContent = nome || "";
+  overlayMediaScarica.href = url;
+  overlayMediaScarica.download = nome || "";
+  overlayMediaApri.onclick = () => window.open(url, "_blank", "noopener,noreferrer");
+  overlayMediaContenuto.innerHTML = "";
+  if (tipo === "immagine") {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = nome || "";
+    overlayMediaContenuto.appendChild(img);
+  } else if (tipo === "video") {
+    const v = document.createElement("video");
+    v.src = url;
+    v.controls = true;
+    v.autoplay = true;
+    overlayMediaContenuto.appendChild(v);
+  } else if (tipo === "pdf") {
+    const iframe = document.createElement("iframe");
+    iframe.src = url;
+    overlayMediaContenuto.appendChild(iframe);
+  }
+  overlayMedia.hidden = false;
+}
+
+function chiudiOverlayMedia() {
+  overlayMedia.hidden = true;
+  overlayMediaContenuto.innerHTML = ""; // ferma video/audio in riproduzione e scarica il PDF dalla memoria
+}
+document.getElementById("overlay-media-chiudi").addEventListener("click", chiudiOverlayMedia);
+overlayMedia.addEventListener("click", (e) => {
+  if (e.target === overlayMedia) chiudiOverlayMedia();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !overlayMedia.hidden) chiudiOverlayMedia();
+});
+
+// Testo di un messaggio: le risposte di Jack sono formattate (markdown), quelle dell'utente no.
+function creaBloccoTesto(testo, markdown) {
+  const p = document.createElement("div");
+  p.className = "testo-msg" + (markdown ? " markdown" : "");
+  if (markdown && window.renderizzaMarkdown) p.appendChild(window.renderizzaMarkdown(testo));
+  else p.textContent = testo;
+  return p;
+}
+
+// Messaggi salvati nel vecchio formato ("[Audio allegato]", "📎 file"): il file non c'e'
+// piu', quindi si possono solo copiare. Quelli con ![nome](/media/...) invece si possono
+// modificare e reinviare: il file viene ripreso dal server e rimandato.
+const RE_VECCHIO_ALLEGATO = /^(\[[^\]]*(allegat|vocale)[^\]]*\]|📎)/;
+
+// Divide un messaggio dell'utente in testo + allegati (foto, video, documenti).
+function separaAllegati(testo) {
+  const allegati = [];
+  const pulito = String(testo || "").replace(RE_MEDIA, (_, nome, url) => {
+    allegati.push({ nome: nome || "file", url });
+    return "";
+  }).trim();
+  return { testo: pulito, allegati };
+}
+
+// etichetta: testo (per i pochi pulsanti ancora testuali, es. "✎") oppure, se inizia
+// con "<svg", un'icona (da IC.xxx) mostrata al posto del testo; il titolo resta sempre
+// come "title" (tooltip al passaggio del mouse) e come etichetta per chi legge lo schermo.
+function creaPulsanteAzione(etichetta, titolo, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-azione-msg";
+  if (etichetta.startsWith("<svg")) {
+    b.innerHTML = etichetta;
+    b.classList.add("solo-icona");
+  } else {
+    b.textContent = etichetta;
+  }
+  b.dataset.tip = titolo;
+  b.setAttribute("aria-label", titolo);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// «Copiato»: l'icona diventa una spunta e l'etichetta lo dice, poi torna com'era.
+function segnaCopiato(b, iconaPrima = IC.copia, etichettaPrima = "Copia") {
+  clearTimeout(b._copiato);
+  const etichetta = b.querySelector(":scope > span");
+  b.querySelector("svg")?.remove();
+  b.insertAdjacentHTML("afterbegin", IC.controlla);
+  b.classList.add("fatto");
+  b.dataset.tip = "Copiato";
+  if (etichetta) etichetta.textContent = "Copiato";
+  b._copiato = setTimeout(() => {
+    b.querySelector("svg")?.remove();
+    b.insertAdjacentHTML("afterbegin", iconaPrima);
+    b.classList.remove("fatto");
+    b.dataset.tip = etichettaPrima;
+    if (etichetta) etichetta.textContent = etichettaPrima;
+  }, 1600);
+}
+
+// L'ora di un messaggio, con la data completa nell'etichetta che compare passandoci sopra.
+function creaOra(d, classe) {
+  const t = document.createElement("time");
+  t.className = classe;
+  if (!d || Number.isNaN(d.getTime())) return t;
+  t.textContent = oraMessaggio(d);
+  t.dateTime = d.toISOString();
+  t.dataset.tip = d.toLocaleString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return t;
+}
+
+// Nota che il server aggiunge al testo salvato quando l'utente ha premuto Stop a metà
+// risposta (app/main.py, _salva_interrotta): va riconosciuta e tolta dal testo mostrato,
+// per offrire al suo posto un vero pulsante "Riprendi" invece della nota scritta.
+const MARCATORE_INTERROTTA = "\n\n_(risposta interrotta)_";
+
+// Riepilogo apribile dei passaggi di una risposta (es. 3 ricerche sul web): salvato
+// col messaggio (vedi storage.py, campo extra), quindi resta anche riapendo una chat
+// vecchia, non solo nella conversazione dal vivo.
+function creaTracciaRagionamento(passi) {
+  const cont = document.createElement("div");
+  cont.className = "traccia-ragionamento";
+  const intestazione = document.createElement("button");
+  intestazione.type = "button";
+  intestazione.className = "traccia-intestazione";
+  intestazione.setAttribute("aria-expanded", "false");
+  const etichetta = document.createElement("span");
+  etichetta.className = "traccia-etichetta";
+  etichetta.textContent = "Ragionamento";
+  const conta = document.createElement("span");
+  conta.className = "traccia-conta";
+  conta.textContent = passi.length === 1 ? senzaPuntini(passi[0]) : `${passi.length} passaggi`;
+  const freccia = document.createElement("span");
+  freccia.className = "traccia-freccia";
+  freccia.innerHTML = IC.freccia;
+  intestazione.append(etichetta, conta, freccia);
+  const elenco = document.createElement("ol");
+  elenco.className = "traccia-elenco";
+  elenco.hidden = true;
+  passi.forEach((p) => {
+    const li = document.createElement("li");
+    li.textContent = senzaPuntini(p);
+    elenco.appendChild(li);
+  });
+  intestazione.addEventListener("click", () => {
+    elenco.hidden = !elenco.hidden;
+    cont.classList.toggle("aperta", !elenco.hidden);
+    intestazione.setAttribute("aria-expanded", String(!elenco.hidden));
+  });
+  cont.appendChild(intestazione);
+  cont.appendChild(elenco);
+  return cont;
+}
+
+function creaBloccoFonti(fonti) {
+  const cont = document.createElement("div");
+  cont.className = "blocco-fonti";
+  const etichetta = document.createElement("span");
+  etichetta.className = "blocco-fonti-etichetta";
+  etichetta.textContent = fonti.length === 1 ? "Fonte:" : "Fonti:";
+  cont.appendChild(etichetta);
+  fonti.forEach((f) => {
+    const a = document.createElement("a");
+    a.href = f.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.className = "blocco-fonti-link";
+    a.textContent = f.titolo || f.url;
+    cont.appendChild(a);
+  });
+  return cont;
+}
+
+// Avvisi come quelli di Claude (crediti quasi finiti, chat lunga): una riga sotto la risposta, non salvata nella chat.
+function mostraAvvisoCrediti(a) {
+  const div = aggiungiMessaggio("errore", a.testo);
+  div.parentElement.classList.add("crediti");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "vedi-crediti";
+  if (a.tipo === "chat_lunga") {
+    b.textContent = "Nuova chat";
+    b.onclick = () => nuovaConversazione(null);
+  } else {
+    b.textContent = a.tipo === "pagamenti" ? "Vedi il piano" : "Vedi i crediti"; // ricarica automatica, rinnovo non pagato
+    b.onclick = () => window.apriImpostazioni && window.apriImpostazioni("abbonamento");
+  }
+  div.append(" ", b);
+}
+
+function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
+  const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
+  const riga = document.createElement("div");
+  riga.className = "riga " + tipo;
+  if (indice !== undefined) riga.dataset.indice = String(indice);
+  const div = document.createElement("div");
+  div.className = "msg";
+  if (ruolo === "assistant" && passi && passi.length) div.appendChild(creaTracciaRagionamento(passi));
+  let testoMostrato = testo || "";
+  const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
+  if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
+  aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  if (ruolo === "assistant" && testoMostrato.trim()) {
+    const azioni = document.createElement("div");
+    azioni.className = "azioni-risposta";
+    const copia = creaPulsanteAzione(IC.copia, "Copia", async () => {
+      await window.copiaNegliAppunti(testoMostrato);
+      segnaCopiato(copia);
+    });
+    copia.classList.add("btn-copia-risposta");
+    azioni.appendChild(copia);
+    azioni.appendChild(creaPulsanteAzione(IC.seleziona, "Seleziona testo", () => apriSelezioneTesto(testoMostrato)));
+    // Risposta lunga (un documento, una lettera, un tema): si apre nella lavagna per lavorarci (static/lavagna.js).
+    if (testoMostrato.length >= 600 && !testoMostrato.includes("](/media/")) {
+      azioni.appendChild(creaPulsanteAzione(IC_LAVAGNA, "Apri nella lavagna",
+        () => window.apriLavagna?.({ testo: testoMostrato.replace(MARCATORE_INTERROTTA, "").trim() })));
+    }
+    const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", () => parlaTesto(testoMostrato));
+    azioni.appendChild(altaVoce);
+    if (interrotta) {
+      const riprendi = document.createElement("button");
+      riprendi.type = "button";
+      riprendi.className = "btn-riprendi";
+      riprendi.textContent = "↻ Risposta interrotta — riprendi";
+      riprendi.addEventListener("click", () => riprendiRisposta());
+      azioni.appendChild(riprendi);
+    }
+    azioni.appendChild(creaOra(quando ? new Date(quando) : new Date(), "ora-risposta"));
+    div.appendChild(azioni);
+  }
+  if (ruolo === "assistant" && fonti && fonti.length) div.appendChild(creaBloccoFonti(fonti));
+  if (ruolo === "user") {
+    const vecchio = RE_VECCHIO_ALLEGATO.test(testo || "");
+    if (!vecchio) {
+      const parti = separaAllegati(testo);
+      riga.dataset.testo = parti.testo;
+      riga._allegati = parti.allegati;
+    }
+    riga._testoCompleto = testo || "";
+    riga._quando = quando ? new Date(quando) : new Date();
+    // Col mouse la barra compare passandoci sopra; col dito, con un tocco sul messaggio.
+    div.addEventListener("click", (e) => {
+      if (!col_dito.matches || e.target.closest("a, img, video, audio, button")) return;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed && div.contains(sel.anchorNode)) return;
+      const aperta = riga.classList.contains("mostra-azioni");
+      messaggiEl.querySelectorAll(".mostra-azioni").forEach((x) => x.classList.remove("mostra-azioni"));
+      riga.classList.toggle("mostra-azioni", !aperta);
+    });
+  }
+  riga.appendChild(div);
+  if (ruolo === "user") riga.appendChild(creaBarraMessaggio(riga));
+  if (bloccoMessaggi) {
+    bloccoMessaggi.appendChild(riga);
+  } else {
+    messaggiEl.appendChild(riga);
+    // A fine risposta non si salta in fondo se stavi rileggendo piu' su.
+    if (ruolo === "user" || !restaDoveSei) messaggiEl.scrollTop = messaggiEl.scrollHeight;
+    restaDoveSei = false;
+  }
+  return div;
+}
+let restaDoveSei = false;
+
+// Mentre si apre una chat intera i messaggi finiscono qui e vengono inseriti tutti
+// insieme: prima ogni messaggio forzava il ricalcolo dell'intera chat per scorrere in
+// fondo (100 messaggi = 100 ricalcoli sempre piu' pesanti) ed era lo scatto all'apertura.
+let bloccoMessaggi = null;
+// Nelle chat lunghe si disegnano subito solo gli ultimi messaggi (formattarli tutti
+// bloccava la pagina per un attimo); i precedenti compaiono con un tocco.
+const MESSAGGI_VISIBILI = 40;
+
+function pulsantePrecedenti(messaggi, da, primo = 0) {
+  const altri = document.createElement("button");
+  altri.type = "button";
+  altri.className = "btn-messaggi-precedenti";
+  altri.textContent = `Mostra i ${da} messaggi precedenti`;
+  altri.addEventListener("click", () => {
+    const scroll = messaggiEl.scrollHeight - messaggiEl.scrollTop;
+    messaggiEl.innerHTML = "";
+    disegnaMessaggiInBlocco(messaggi, true, primo);
+    aggiornaPulsantiRigenera();
+    messaggiEl.scrollTop = messaggiEl.scrollHeight - scroll;
+  });
+  return altri;
+}
+
+function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
+  bloccoMessaggi = document.createDocumentFragment();
+  const da = tutti ? 0 : Math.max(0, messaggi.length - MESSAGGI_VISIBILI);
+  if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da, primo));
+  try {
+    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at); });
+  } finally {
+    const blocco = bloccoMessaggi;
+    bloccoMessaggi = null;
+    messaggiEl.classList.add("senza-animazione");
+    messaggiEl.appendChild(blocco);
+    messaggiEl.scrollTop = messaggiEl.scrollHeight;
+    requestAnimationFrame(() => messaggiEl.classList.remove("senza-animazione"));
+  }
+}
+
+// Il pulsante "rigenera" compare solo sull'ultima risposta di Jack.
+function aggiornaPulsantiRigenera() {
+  messaggiEl.querySelectorAll(".btn-rigenera").forEach((b) => b.remove());
+  const righe = Array.from(messaggiEl.querySelectorAll(".riga"));
+  const ultima = righe[righe.length - 1];
+  if (!ultima || !ultima.classList.contains("jack")) return;
+  const precedente = righe[righe.length - 2];
+  if (!precedente || precedente.dataset.testo === undefined) return;
+  let azioni = ultima.querySelector(".azioni-risposta");
+  if (!azioni) {
+    azioni = document.createElement("div");
+    azioni.className = "azioni-risposta";
+    ultima.querySelector(".msg").appendChild(azioni);
+  }
+  const b = creaPulsanteAzione(IC.rigenera, "Rigenera la risposta", () => rigeneraRisposta(precedente));
+  b.classList.add("btn-rigenera");
+  azioni.appendChild(b);
+}
+
+function rimuoviRigheDa(riga) {
+  let r = riga;
+  while (r) {
+    const prossima = r.nextElementSibling;
+    r.remove();
+    r = prossima;
+  }
+}
+
+async function rigeneraRisposta(rigaUtente) {
+  if (inviandoOra) return;
+  await rimandaMessaggio(rigaUtente, rigaUtente.dataset.testo || "", rigaUtente._allegati || []);
+}
+
+// Riprende i file degli allegati (dal server, o quelli appena scelti) per rimandarli.
+async function fileDegliAllegati(allegati) {
+  return Promise.all(allegati.map(async (a) => {
+    if (a.file) return a.file;
+    // Gia' sul server: si rimanda il suo indirizzo, senza riscaricarlo e ricaricarlo (anche un video da 2 GB).
+    if (/^\/media\/[A-Za-z0-9]+\.\w+$/.test(a.url || "")) return { nome: a.nome, url: a.url };
+    const r = await fetch(a.url);
+    if (!r.ok) throw new Error(`non riesco a riprendere ${a.nome}`);
+    const blob = await r.blob();
+    // "text/plain; charset=utf-8" -> "text/plain": il server riconosce il tipo senza extra.
+    const tipo = (blob.type || "application/octet-stream").split(";")[0].trim();
+    return new File([blob], a.nome, { type: tipo });
+  }));
+}
+
+// Riscrive la conversazione da questo messaggio in poi, con il testo e gli allegati dati.
+async function rimandaMessaggio(riga, testo, allegati) {
+  if (inviandoOra || riga.dataset.indice === undefined) return;
+  let files = [];
+  try {
+    files = await fileDegliAllegati(allegati);
+  } catch (e) {
+    mostraAvvisoBreve("Non riesco a riprendere un allegato: " + e.message);
+    return;
+  }
+  if (!testo.trim() && !files.length) return;
+  const indice = Number(riga.dataset.indice);
+  const comEra = riga.dataset.testo || "";
+  rimuoviRigheDa(riga);
+  inviaMessaggio(testo.trim(), files, indice, comEra.trim());
+}
+
+function mostraAvvisoBreve(testo) {
+  const a = document.createElement("div");
+  a.className = "avviso-breve";
+  a.textContent = testo;
+  document.body.appendChild(a);
+  setTimeout(() => a.remove(), 2600);
+}
+
+// Sotto ogni mio messaggio: quando l'ho scritto, e Modifica, Copia, Reinvia.
+const col_dito = window.matchMedia("(hover: none)");
+function oraMessaggio(d) {
+  const oggi = new Date();
+  const ora = d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === oggi.toDateString()) return ora;
+  const giorno = d.toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(d.getFullYear() !== oggi.getFullYear() ? { year: "numeric" } : {}) });
+  return `${giorno}, ${ora}`;
+}
+const IC_LAVAGNA = '<svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h9"/></svg>';
+
+function creaBarraMessaggio(riga) {
+  const barra = document.createElement("div");
+  barra.className = "msg-barra";
+  barra.appendChild(creaOra(riga._quando, "ora-messaggio"));
+  const tasto = (testo, icona, azione, resta = false) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = icona;
+    b.dataset.tip = testo;
+    b.setAttribute("aria-label", testo);
+    b.addEventListener("click", (e) => { e.stopPropagation(); if (!resta) riga.classList.remove("mostra-azioni"); azione(b); });
+    barra.appendChild(b);
+  };
+  const modificabile = riga.dataset.testo !== undefined && riga.dataset.indice !== undefined;
+  if (modificabile) tasto("Modifica", IC.matita, () => { if (!inviandoOra) avviaModificaMessaggio(riga); });
+  // Copia lascia la barra aperta per far vedere la spunta.
+  tasto("Copia", IC.copia, (b) => window.copiaNegliAppunti(riga.dataset.testo ?? riga._testoCompleto).then(() => segnaCopiato(b)), true);
+  if (modificabile) tasto("Reinvia", IC.rigenera, () => { if (!inviandoOra) rimandaMessaggio(riga, riga.dataset.testo, riga._allegati || []); });
+  return barra;
+}
+
+// Pulsante "Riprendi" su una risposta che era stata fermata a metà (Stop): invece di
+// ricominciare da capo, chiede a Jack di proseguire esattamente da dove si era fermato.
+function riprendiRisposta() {
+  if (inviandoOra) return;
+  inviaMessaggio("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto.", null);
+}
+
+function tipoAllegato(a) {
+  const mime = a.file?.type || "";
+  const est = estensioneDi(a.nome, a.url || "");
+  if (mime.startsWith("image/") || ESTENSIONI_IMMAGINE.includes(est)) return "immagine";
+  if (mime.startsWith("video/") || ESTENSIONI_VIDEO.includes(est)) return "video";
+  return "documento";
+}
+
+// Modifica: la bolla diventa una casella con il testo, gli allegati (che si possono
+// togliere) e "+" per aggiungerne altri (foto, video, documenti). Invia riscrive la
+// conversazione da qui e Jack risponde di nuovo.
+function avviaModificaMessaggio(riga) {
+  if (inviandoOra || riga.classList.contains("in-modifica")) return;
+  riga.classList.add("in-modifica");
+  const msg = riga.querySelector(".msg");
+  const originale = riga.dataset.testo || "";
+  const allegati = (riga._allegati || []).slice();
+  const anteprime = [];
+  msg.style.display = "none";
+
+  const box = document.createElement("div");
+  box.className = "box-modifica";
+  const testa = document.createElement("div");
+  testa.className = "testa-modifica";
+  testa.innerHTML = "<strong>Modifica messaggio</strong><span>Jack risponde di nuovo da qui</span>";
+  // Quello che verra' riscritto si vede in trasparenza.
+  const dopo = [];
+  for (let r = riga.nextElementSibling; r; r = r.nextElementSibling) dopo.push(r);
+  dopo.forEach((r) => r.classList.add("verra-rifatta"));
+  const griglia = document.createElement("div");
+  griglia.className = "box-modifica-allegati";
+  const area = document.createElement("textarea");
+  area.value = originale;
+  area.placeholder = "Scrivi il messaggio…";
+  area.rows = Math.min(8, Math.max(2, originale.split("\n").length + 1));
+  const scegli = document.createElement("input");
+  scegli.type = "file";
+  scegli.multiple = true;
+  scegli.hidden = true;
+  scegli.accept = document.getElementById("input-file")?.accept || "";
+  const azioni = document.createElement("div");
+  azioni.className = "azioni-modifica";
+  const aggiungi = document.createElement("button");
+  aggiungi.type = "button";
+  aggiungi.className = "btn-aggiungi-modifica";
+  aggiungi.title = "Aggiungi foto, video o file";
+  aggiungi.setAttribute("aria-label", "Aggiungi foto, video o file");
+  aggiungi.innerHTML = IC.piu;
+  const scattaBtn = document.createElement("button");
+  scattaBtn.type = "button";
+  scattaBtn.className = "btn-aggiungi-modifica";
+  scattaBtn.title = "Scatta una foto";
+  scattaBtn.setAttribute("aria-label", "Scatta una foto");
+  scattaBtn.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
+  const spazio = document.createElement("span");
+  spazio.className = "spazio";
+  const annulla = document.createElement("button");
+  annulla.type = "button";
+  annulla.textContent = "Annulla";
+  const invia = document.createElement("button");
+  invia.type = "button";
+  invia.className = "primario";
+  invia.textContent = "Invia";
+  azioni.append(aggiungi, scattaBtn, spazio, annulla, invia);
+  box.append(testa, griglia, area, azioni, scegli);
+  riga.appendChild(box);
+  // La casella cresce col testo.
+  const cresci = () => { area.style.height = "auto"; area.style.height = area.scrollHeight + "px"; };
+  area.addEventListener("input", cresci);
+  cresci();
+  area.focus();
+  area.setSelectionRange(area.value.length, area.value.length);
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+
+  const aggiornaStatoInvia = () => { invia.disabled = !area.value.trim() && !allegati.length; };
+  function disegna() {
+    griglia.textContent = "";
+    griglia.hidden = !allegati.length;
+    allegati.forEach((a, i) => {
+      const chip = document.createElement("div");
+      const tipo = tipoAllegato(a);
+      chip.className = "chip-allegato" + (tipo === "documento" ? " documento" : "");
+      chip.title = a.nome;
+      let src = a.url;
+      if (a.file) {
+        if (!a.anteprima) { a.anteprima = URL.createObjectURL(a.file); anteprime.push(a.anteprima); }
+        src = a.anteprima;
+      }
+      if (tipo === "immagine") {
+        const img = document.createElement("img");
+        img.src = src; img.alt = a.nome;
+        chip.appendChild(img);
+      } else if (tipo === "video") {
+        const v = document.createElement("video");
+        v.src = src; v.muted = true; v.playsInline = true; v.preload = "metadata";
+        chip.appendChild(v);
+      } else {
+        const icona = document.createElement("span");
+        icona.className = "icona-doc";
+        icona.innerHTML = IC_FILE;
+        const nome = document.createElement("span");
+        nome.className = "nome-doc";
+        nome.textContent = a.nome;
+        chip.append(icona, nome);
+      }
+      const togli = document.createElement("button");
+      togli.type = "button";
+      togli.className = "btn-chiudi-chip";
+      togli.title = "Togli";
+      togli.setAttribute("aria-label", "Togli " + a.nome);
+      togli.innerHTML = IC_CHIUDI;
+      togli.addEventListener("click", () => { allegati.splice(i, 1); disegna(); });
+      chip.appendChild(togli);
+      griglia.appendChild(chip);
+    });
+    aggiornaStatoInvia();
+  }
+  disegna();
+
+  function chiudi() {
+    box.remove();
+    dopo.forEach((r) => r.classList.remove("verra-rifatta"));
+    anteprime.forEach((u) => URL.revokeObjectURL(u));
+    msg.style.display = "";
+    riga.classList.remove("in-modifica");
+  }
+  aggiungi.addEventListener("click", () => scegli.click());
+  scattaBtn.addEventListener("click", () => window.JackFotocamera.apri({
+    modo: "foto",
+    usa: (f) => { allegati.push({ nome: f.name, file: f }); disegna(); },
+  }));
+  scegli.addEventListener("change", () => {
+    for (const f of scegli.files) allegati.push({ nome: f.name, file: f });
+    scegli.value = "";
+    disegna();
+  });
+  annulla.addEventListener("click", chiudi);
+  area.addEventListener("input", aggiornaStatoInvia);
+  const conferma = async () => {
+    if (invia.disabled) return;
+    invia.disabled = true;
+    invia.textContent = "Invio…";
+    const testo = area.value;
+    const lista = allegati.slice();
+    anteprime.forEach((u) => URL.revokeObjectURL(u));
+    await rimandaMessaggio(riga, testo, lista);
+    if (riga.isConnected) { invia.textContent = "Invia"; aggiornaStatoInvia(); }
+  };
+  invia.addEventListener("click", conferma);
+  area.addEventListener("keydown", (e) => {
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    if (e.key === "Enter" && !e.shiftKey && !touch) { e.preventDefault(); conferma(); }
+    if (e.key === "Escape") chiudi();
+  });
+}
+
+// Usato dalla conversazione vocale (voce.js) e dagli esempi: manda il testo come un messaggio
+// scritto, ma senza passare dalla casella (quello che avevi scritto li' resta dov'e').
+// Con { vocale: true } Jack sa che la risposta sara' letta ad alta voce (risponde breve,
+// senza elenchi) e manda il testo a pezzi a voce.js mentre lo scrive.
+// Con { interrompi: true } una risposta ancora in corso si ferma prima (gli hai parlato sopra);
+// partito() viene chiamata quando la domanda parte davvero.
+let prossimoVocale = false;
+window.apriConversazioneJack = (id) => apriConversazione(id); // «Jack guarda dal vivo» riapre la sua chat
+window.fermaRispostaJack = () => { if (fermaRisposta) fermaRisposta(); };
+window.inviaMessaggioJack = (testo, opzioni = {}) => {
+  testo = String(testo || "").trim();
+  if (!testo) return;
+  const tentativi = opzioni.tentativi || 0;
+  if (opzioni.interrompi && inviandoOra && tentativi < 3) {
+    if (fermaRisposta) fermaRisposta();
+    let fatto = false;
+    const riprova = () => {
+      if (fatto) return;
+      fatto = true;
+      window.removeEventListener("jack-invio-finito", riprova);
+      setTimeout(() => window.inviaMessaggioJack(testo, { ...opzioni, tentativi: tentativi + 1 }), 0);
+    };
+    window.addEventListener("jack-invio-finito", riprova);
+    setTimeout(riprova, 4000); // se lo Stop tarda, non si resta fermi
+    return;
+  }
+  opzioni.partito?.();
+  if (inviandoOra) {
+    codaMessaggi.push({ testo, files: [], chat: conversazioneAttivaId, vocale: opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false });
+    aggiornaCodaMessaggio();
+    return;
+  }
+  prossimoVocale = opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false;
+  inviaMessaggio(testo, []);
+};
+
+// «Leggi ad alta voce» su un messaggio: con la stessa voce della conversazione a voce
+// (Impostazioni › Voce, la sceglie il server), e nella lingua del testo. Un secondo tocco ferma.
+let letturaInCorso = null; // { controllo, audio, url }
+function fermaLettura() {
+  const l = letturaInCorso;
+  letturaInCorso = null;
+  if (!l) return false;
+  l.controllo.abort();
+  if (l.audio) { l.audio.onended = l.audio.onerror = null; l.audio.pause(); }
+  if (l.url) URL.revokeObjectURL(l.url);
+  return true;
+}
+async function parlaTesto(testo) {
+  if (fermaLettura()) return;
+  // Non leggere ad alta voce i marker dei media generati.
+  const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
+  if (!pulito) return;
+  const l = { controllo: new AbortController(), audio: null, url: "" };
+  letturaInCorso = l;
+  try {
+    const r = await fetch("/api/voce/parla", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ testo: pulito.slice(0, 6000) }),
+      signal: l.controllo.signal,
+    });
+    if (!r.ok) {
+      const e = new Error((await r.json().catch(() => ({}))).error || "");
+      e.dalServer = true;
+      throw e;
+    }
+    const blob = await r.blob();
+    if (letturaInCorso !== l) return;
+    l.url = URL.createObjectURL(blob);
+    l.audio = new Audio(l.url);
+    l.audio.onended = l.audio.onerror = () => { if (letturaInCorso === l) fermaLettura(); };
+    await l.audio.play();
+  } catch (e) {
+    if (letturaInCorso !== l) return; // fermata a mano
+    fermaLettura();
+    avviso((e?.dalServer && e.message) || "Non riesco a leggerlo ad alta voce adesso: riprova tra poco.");
+  }
+}

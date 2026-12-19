@@ -1,0 +1,752 @@
+"""Jack Code: PC collegati, sessioni, anteprime, app pubblicate, schermo, editor, file dei progetti."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import html
+import json
+import os
+import re
+import sys
+from fastapi import APIRouter, BackgroundTasks, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pathlib import Path
+from starlette.concurrency import run_in_threadpool
+
+from . import agente_pc, auth, codice, collegamento_pc, piani, preferenze, push, storage
+from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
+from .web_comune import _corpo_json, _require_user
+
+router = APIRouter()
+
+
+# --- Jack Code: i computer collegati ------------------------------------------------
+# Jack lavora sui file di un PC dell'utente: il PC si collega a /ws/pc (app/agente_pc.py) e il
+# server gli passa le richieste (app/collegamento_pc.py). Le regole su cosa si puo' toccare le
+# controlla il PC stesso (app/pc_strumenti.py).
+
+JACK_ONLINE = os.environ.get("JACK_ONLINE", "https://jack-ai-koka.onrender.com").rstrip("/")
+_ONLINE: dict = {"fermo": None}
+
+
+def _comando_sfondo() -> list[str] | None:
+    """App di Jack sul PC (Windows): come si accende «Jack in sottofondo» (lo passa scripts/app_jack.py)."""
+    try:
+        comando = json.loads(os.environ.get("JACK_SFONDO") or "null")
+    except ValueError:
+        return None
+    return comando if isinstance(comando, list) and comando and all(isinstance(x, str) for x in comando) else None
+
+
+def _sfondo_acceso() -> bool:
+    import socket
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", 8795))  # la porta che tiene Jack in sottofondo (desktop/jack_windows.py)
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+
+def _avvia_online(server: str, codice: str) -> None:
+    """Solo sull'app di Jack sul PC: collega questo computer a Jack online (per usarlo dal telefono).
+    Su Windows il collegamento lo tiene «Jack in sottofondo», cosi' resta anche a finestra chiusa;
+    senza (prove, Linux) lo tiene questo server finche' e' acceso."""
+    import subprocess
+    import threading
+
+    comando = _comando_sfondo()
+    if comando:
+        if not _sfondo_acceso():
+            try:
+                subprocess.Popen(comando, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, creationflags=0x00000008 | 0x08000000 | 0x00000200)
+            except OSError as exc:
+                print(f"[pc] sottofondo non avviato: {exc}", file=sys.stderr)
+        return
+    if _ONLINE["fermo"]:
+        _ONLINE["fermo"].set()
+    fermo = threading.Event()
+    _ONLINE["fermo"] = fermo
+    asyncio.get_running_loop().create_task(agente_pc.collegati(server, codice, fermo))
+
+
+def _ferma_online() -> None:
+    if _ONLINE["fermo"]:
+        _ONLINE["fermo"].set()
+    agente_pc.togli_config()
+    agente_pc.STATO.update(stato="spento", messaggio="", nome="")
+    if _comando_sfondo() and os.name == "nt":  # non riparte piu' con Windows
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
+                                winreg.KEY_SET_VALUE) as k:
+                winreg.DeleteValue(k, "Jack")
+        except OSError:
+            pass
+
+
+def _utente_code(request: Request) -> tuple[str | None, JSONResponse | None]:
+    user = _require_user(request)
+    if not user:
+        return None, JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not piani.ammette(user, "jack_code"):
+        return None, JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"},
+                                  status_code=402)
+    return user, None
+
+
+def _stato_online() -> dict | None:
+    if not collegamento_pc.locale():
+        return None
+    cfg = agente_pc.leggi_config() or {}
+    s = agente_pc.leggi_stato() if _comando_sfondo() else agente_pc.STATO
+    return {"configurato": bool(cfg), "server": cfg.get("server", ""), "stato": s.get("stato", "spento") if cfg else "spento",
+            "messaggio": s.get("messaggio", "") if cfg else "", "nome": s.get("nome", "") if cfg else "",
+            "utente": agente_pc.utente_del_codice(cfg.get("codice", "")) if cfg else "",
+            "rifiutato": agente_pc.rifiutato(), "pausa": bool(cfg) and agente_pc.in_pausa()}
+
+
+async def _aspetta_online(secondi: float = 20) -> None:
+    for _ in range(int(secondi * 2)):  # Render gratuito puo' essere addormentato
+        await asyncio.sleep(0.5)
+        if (_stato_online() or {}).get("stato") in ("collegato", "errore"):
+            break
+
+
+@router.get("/api/code/pc")
+async def api_code_pc(request: Request):
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    if collegamento_pc.locale():
+        await asyncio.to_thread(collegamento_pc.migra_questo_pc, user)
+    dati = await asyncio.to_thread(preferenze.interni, user)
+    mio = collegamento_pc.questo_id()
+    return {"pc": collegamento_pc.elenco(user, dati), "locale": collegamento_pc.locale(), "online": _stato_online(),
+            "proposte": [x for x in collegamento_pc.proposte(user, dati) if x["id"] != mio]}
+
+
+_PC_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
+
+
+@router.post("/api/code/pc/codice")
+async def api_code_pc_codice(request: Request):
+    """Il codice con cui un PC si collega a questo account: lo chiede Jack.exe quando l'utente tocca
+    «Collega» (li' o sul telefono). Con «pc_id» il PC torna tra quelli buoni anche se era stato tolto."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pc_id = str(body.get("pc_id") or "")
+    if _PC_ID.fullmatch(pc_id):
+        await collegamento_pc.riammetti(user, pc_id)
+    try:
+        return {"codice": await asyncio.to_thread(collegamento_pc.nuovo_codice, user)}
+    except collegamento_pc.ErroreCollegamento as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@router.post("/api/code/pc/proposta")
+async def api_code_pc_proposta(request: Request, dopo: BackgroundTasks):
+    """Jack aperto su un computer non ancora collegato: lo annuncia, cosi' «Avviare la connessione?» compare
+    anche sul telefono, e intanto sa se dal telefono hanno gia' detto di si'."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pc_id, sistema, host = str(body.get("pc_id") or ""), str(body.get("sistema") or ""), str(body.get("host") or "")
+    if collegamento_pc.locale():
+        import socket
+
+        pc_id, sistema, host = collegamento_pc.questo_id(), collegamento_pc.pc_strumenti.info()["sistema"], socket.gethostname()
+    if not _PC_ID.fullmatch(pc_id):
+        return JSONResponse({"error": "PC non riconosciuto."}, status_code=400)
+    stato, nuova = await asyncio.to_thread(collegamento_pc.proponi, user, pc_id, sistema, host)
+    if nuova:  # una notifica sola, la prima volta
+        dopo.add_task(push.manda, user, "Jack", "Hai aperto Jack su un computer. Avviare la connessione?", "/code")
+    return {"stato": stato, "pc_id": pc_id}
+
+
+@router.post("/api/code/pc/proposta/{pc_id}")
+async def api_code_pc_proposta_risposta(request: Request, pc_id: str):
+    """La risposta dal telefono (o da un altro dispositivo): {"si": true|false}."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    if not await asyncio.to_thread(collegamento_pc.rispondi_proposta, user, pc_id, body.get("si") is True):
+        return JSONResponse({"error": "Su quel computer Jack e' stato chiuso: riaprilo e riprova."}, status_code=404)
+    return {"ok": True}
+
+
+@router.post("/api/code/pc/{pc_id}/pausa")
+async def api_code_pc_pausa(request: Request, pc_id: str):
+    """{"pausa": true} = «Scollega per ora», false = «Ricollega». Da qualunque dispositivo dell'account."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    si = body.get("pausa") is True
+    pc_id = collegamento_pc.vero_pc(pc_id)
+    if collegamento_pc.e_questo(pc_id):
+        agente_pc.metti_pausa(si)  # l'app sul PC: lo dice lei a Jack online
+    try:
+        await collegamento_pc.metti_pausa(user, pc_id, si)
+    except collegamento_pc.ErroreCollegamento as exc:
+        if not collegamento_pc.e_questo(pc_id):
+            return JSONResponse({"error": str(exc)}, status_code=404)
+    return {"pausa": si}
+
+
+@router.patch("/api/code/pc/{pc_id}")
+async def api_code_pc_rinomina(request: Request, pc_id: str):
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    try:
+        return {"nome": collegamento_pc.rinomina(user, pc_id, str(body.get("nome") or ""))}
+    except collegamento_pc.ErroreCollegamento as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@router.delete("/api/code/pc/{pc_id}")
+async def api_code_pc_dimentica(request: Request, pc_id: str):
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    await collegamento_pc.dimentica(user, pc_id)
+    return {"ok": True}
+
+
+@router.post("/api/code/cartelle")
+async def api_code_cartelle(request: Request):
+    """Per scegliere la cartella di una sessione: le sottocartelle di un percorso sul PC."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    esito = await collegamento_pc.chiedi(user, str(body.get("pc") or ""), "cartelle",
+                                         {"percorso": str(body.get("percorso") or "")}, attesa=30)
+    if not esito.get("ok"):
+        return JSONResponse({"error": esito.get("errore") or "Non riesco a leggere le cartelle."}, status_code=400)
+    return esito
+
+
+@router.post("/api/code/sessioni")
+async def api_code_nuova_sessione(request: Request):
+    """Nuova sessione di Jack Code. La cartella e' facoltativa:
+    - con una cartella del PC: un progetto legato a PC e cartella (le sessioni li' stanno insieme);
+    - senza: una sessione con il suo spazio sul PC (Documenti\\Jack Code\\...), o un progetto col suo
+      nome se arriva «progetto»; se nessun PC e' acceso i file stanno su Jack online (nel browser)."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pc = collegamento_pc.vero_pc(str(body.get("pc") or ""))
+    cartella = str(body.get("cartella") or "").strip()
+    if not cartella:
+        return await _nuova_senza_cartella(user, pc, str(body.get("progetto") or "").strip(), str(body.get("testo") or ""))
+    esito = await collegamento_pc.chiedi(user, pc, "cartelle", {"percorso": cartella}, attesa=30)
+    if not esito.get("ok"):
+        return JSONResponse({"error": esito.get("errore") or "Cartella non raggiungibile."}, status_code=400)
+    if not esito.get("valida"):
+        return JSONResponse({"error": esito.get("motivo") or "Scegli un'altra cartella."}, status_code=400)
+    cartella = esito["percorso"]
+    # La stessa cartella dello stesso PC = lo stesso progetto: le sue sessioni stanno insieme.
+    gia = collegamento_pc.progetto_per_luogo(user, pc, cartella)
+    vecchio = storage.ottieni_progetto(user, gia) if gia else None
+    if vecchio and not vecchio.get("locked"):
+        return {"id": vecchio["id"], "name": _nome_leggibile(vecchio["name"]), "tipo": "codice", "code": "cartella",
+                "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
+    nome_cartella = Path(cartella.replace("\\", "/")).name or cartella
+    nome = nome_cartella if len(nome_cartella) <= 60 else nome_cartella[:59].rstrip() + "…"
+    p = _crea_progetto_code(user, nome)
+    collegamento_pc.imposta_luogo(user, p["id"], pc, cartella)
+    return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": "cartella",
+            "luogo": {"pc": pc, "cartella": cartella, "pc_nome": collegamento_pc.nome_di(user, pc)}}
+
+
+def _crea_progetto_code(user: str, nome: str) -> dict:
+    try:
+        p = storage.crea_progetto(user, nome, "", "codice")
+    except Exception:  # noqa: BLE001 - database senza la colonna «tipo»: basta il segno di Code
+        p = storage.crea_progetto(user, nome, "", "chat")
+    _segna_codice(user, p["id"])
+    return p
+
+
+async def _nuova_senza_cartella(user: str, pc: str, nome_progetto: str, testo: str) -> dict:
+    tipo = "progetto" if nome_progetto else "sessione"
+    nome = re.sub(r"\s+", " ", nome_progetto or testo).strip()[:60].strip() or "Nuova sessione"
+    avviso = ""
+    if pc and pc != "browser":
+        esito = await collegamento_pc.chiedi(user, pc, "spazio", {"nome": nome}, attesa=30)
+        if esito.get("ok") and esito.get("percorso"):
+            p = _crea_progetto_code(user, nome)
+            collegamento_pc.imposta_luogo(user, p["id"], pc, esito["percorso"], tipo)
+            return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": tipo,
+                    "luogo": {"pc": pc, "cartella": esito["percorso"], "pc_nome": collegamento_pc.nome_di(user, pc), "tipo": tipo}}
+        avviso = f"{collegamento_pc.nome_di(user, pc)} non risponde: i file stanno su Jack e li provi qui con «Avvia»."
+    # Nessun PC acceso: i file stanno su Jack online e si provano nel browser.
+    p = _crea_progetto_code(user, nome)
+    if tipo == "progetto":
+        collegamento_pc.segna_nominato(user, p["id"])
+    return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": tipo, "avviso": avviso}
+
+
+def _luogo_di(user: str, body: dict) -> tuple[str, dict] | JSONResponse:
+    pid = str(body.get("progetto") or "")
+    luogo = collegamento_pc.luogo(user, pid) if pid else None
+    if not luogo:
+        return JSONResponse({"error": "Sessione non trovata."}, status_code=404)
+    return pid, luogo
+
+
+@router.post("/api/code/anteprima")
+async def api_code_anteprima(request: Request):
+    """Indirizzo dell'anteprima dei siti di una sessione e le pagine HTML della cartella."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    trovato = _luogo_di(user, await _corpo_json(request))
+    if isinstance(trovato, JSONResponse):
+        return trovato
+    pid, luogo = trovato
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], "cerca_file", {"cartella": luogo["cartella"], "nome": "*.html"}, attesa=20)
+    pagine = []
+    if esito.get("ok"):
+        pagine = [r.strip() for r in str(esito.get("testo") or "").splitlines()
+                  if r.strip().lower().endswith(".html") and not r.startswith("…")][:40]
+        pagine.sort(key=lambda r: (r.count("/"), r.lower() != "index.html", r.lower()))
+    return {"base": f"/code/anteprima/{collegamento_pc.firma_anteprima(user, pid)}/", "pagine": pagine,
+            "acceso": bool(esito.get("ok")), "errore": None if esito.get("ok") else esito.get("errore")}
+
+
+_TIPI_WEB = {
+    "html": "text/html; charset=utf-8", "htm": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
+    "js": "text/javascript; charset=utf-8", "mjs": "text/javascript; charset=utf-8", "json": "application/json",
+    "svg": "image/svg+xml", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+    "webp": "image/webp", "avif": "image/avif", "ico": "image/x-icon", "bmp": "image/bmp",
+    "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "otf": "font/otf",
+    "mp3": "audio/mpeg", "wav": "audio/wav", "ogg": "audio/ogg", "mp4": "video/mp4", "webm": "video/webm",
+    "wasm": "application/wasm", "txt": "text/plain; charset=utf-8", "md": "text/plain; charset=utf-8",
+    "xml": "application/xml", "csv": "text/plain; charset=utf-8", "pdf": "application/pdf",
+}
+
+
+def _risposta_anteprima(contenuto: bytes, tipo: str, stato: int = 200) -> Response:
+    # Isolata: «sandbox» senza allow-same-origin = la pagina non e' di Jack, non vede i suoi cookie
+    # e non puo' usarne l'accesso, anche se aperta da sola in una scheda.
+    return Response(contenuto, status_code=stato, media_type=tipo, headers={
+        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        # La pagina isolata ha un'origine «null»: senza questo i suoi moduli JS e fetch('dati.json') non partono.
+        "Access-Control-Allow-Origin": "*",
+    })
+
+
+# --- App online (app/pubblicate.py): l'app che Jack ha scritto, aperta da chiunque abbia il link ---
+_CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>{titolo}</title><link rel="icon" href="/static/icona.svg">
+<style>html,body{{margin:0;height:100%;background:#fff}}body{{display:flex;flex-direction:column;font:13px system-ui,-apple-system,sans-serif}}
+.barra{{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid #e6e6e6;color:#555;background:#fafafa}}
+.barra b{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#222;font-weight:600}}
+.barra a{{color:#555;text-decoration:none;white-space:nowrap}}.barra a:hover{{color:#111}}
+iframe{{flex:1;width:100%;border:0}}@media (prefers-color-scheme:dark){{.barra{{background:#1c1c1c;border-color:#333;color:#aaa}}.barra b{{color:#eee}}.barra a{{color:#aaa}}}}</style></head>
+<body><div class="barra"><b>{titolo}</b><a href="/" target="_blank" rel="noopener" title="Pagina creata da un utente con Jack: non inserire qui le tue password">Fatta con Jack ↗</a></div>
+<iframe src="/app/{app_id}/pagina" title="{titolo}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" allow="fullscreen"></iframe></body></html>"""
+
+
+@router.get("/app/{app_id}")
+async def app_pubblicata(app_id: str):
+    from . import pubblicate
+    trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
+    if not trovata:
+        return HTMLResponse("<p style='font:15px system-ui;color:#888;padding:24px'>Questa app non è più online.</p>", status_code=404)
+    titolo = html.escape(trovata[0])
+    return HTMLResponse(_CORNICE_APP.format(titolo=titolo, app_id=html.escape(app_id)), headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'",
+        "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+
+@router.get("/app/{app_id}/pagina")
+async def app_pubblicata_pagina(app_id: str):
+    from . import pubblicate
+    trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
+    if not trovata:
+        return _risposta_anteprima(b"", "text/plain", 404)
+    risposta = _risposta_anteprima(trovata[1], "text/html; charset=utf-8")
+    risposta.headers["X-Robots-Tag"] = "noindex"
+    return risposta
+
+
+@router.get("/api/app-pubblicate")
+async def api_app_pubblicate(request: Request):
+    from . import pubblicate
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"app": await asyncio.to_thread(pubblicate.elenca, user)}
+
+
+@router.delete("/api/app-pubblicate/{app_id}")
+async def api_app_pubblicate_ritira(request: Request, app_id: str):
+    from . import pubblicate
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not await asyncio.to_thread(pubblicate.ritira, user, app_id):
+        return JSONResponse({"error": "App non trovata."}, status_code=404)
+    return {"ok": True}
+
+
+@router.get("/code/anteprima/{gettone}/")
+@router.get("/code/anteprima/{gettone}/{percorso:path}")
+async def code_anteprima_file(gettone: str, percorso: str = ""):
+    trovato = collegamento_pc.leggi_anteprima(gettone)
+    if not trovato:
+        return _risposta_anteprima("<p style='font:15px system-ui;color:#888;padding:24px'>Anteprima scaduta: riaprila da Jack Code.</p>".encode(), "text/html; charset=utf-8", 403)
+    user, pid = trovato
+    luogo = collegamento_pc.luogo(user, pid)
+    if not luogo or not piani.ammette(user, "jack_code"):
+        return _risposta_anteprima(b"", "text/plain", 404)
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], "grezzo", {"cartella": luogo["cartella"], "percorso": percorso}, attesa=40)
+    if not esito.get("ok"):
+        messaggio = html.escape(str(esito.get("errore") or "File non trovato."))
+        return _risposta_anteprima(f"<p style='font:15px system-ui;color:#888;padding:24px'>{messaggio}</p>".encode(), "text/html; charset=utf-8", 404)
+    nome = str(esito.get("percorso") or percorso)
+    estensione = nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
+    return _risposta_anteprima(base64.b64decode(esito.get("b64") or ""), _TIPI_WEB.get(estensione, "application/octet-stream"))
+
+
+@router.post("/api/code/modifiche")
+async def api_code_modifiche(request: Request):
+    """I file che Jack ha cambiato in questa sessione (azione "modifiche", "differenze" o "riporta")."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    trovato = _luogo_di(user, body)
+    if isinstance(trovato, JSONResponse):
+        return trovato
+    _, luogo = trovato
+    azione = str(body.get("azione") or "modifiche")
+    if azione not in ("modifiche", "differenze", "riporta"):
+        return JSONResponse({"error": "Azione non valida."}, status_code=400)
+    try:
+        da = max(0.0, float(body.get("da") or 0))
+    except (TypeError, ValueError):
+        da = 0.0
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, {"cartella": luogo["cartella"], "da": da,
+                                                                     "percorso": str(body.get("percorso") or "")}, attesa=40)
+    if not esito.get("ok"):
+        return JSONResponse({"error": esito.get("errore") or "Il PC non risponde."}, status_code=400)
+    return esito
+
+
+@router.post("/api/code/consenso")
+async def api_code_consenso(request: Request):
+    """Risposta al «Posso eseguire questo comando?» mostrato in chat."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    ok = collegamento_pc.rispondi_consenso(user, str(body.get("id") or ""), str(body.get("scelta") or "no"))
+    return {"ok": ok}
+
+
+@router.post("/api/code/online")
+async def api_code_online(request: Request):
+    """App di Jack sul PC: collega questo computer a Jack online col codice copiato da li'."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    if not collegamento_pc.locale():
+        return JSONResponse({"error": "Si fa dall'app di Jack sul computer."}, status_code=400)
+    body = await _corpo_json(request)
+    codice = "".join(str(body.get("codice") or "").split())
+    if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}", codice):
+        return JSONResponse({"error": "Codice non valido: copialo di nuovo da Jack online, in Jack Code."}, status_code=400)
+    server = str(body.get("server") or JACK_ONLINE).rstrip("/")
+    if not server.startswith("https://"):
+        return JSONResponse({"error": "Indirizzo di Jack online non valido."}, status_code=400)
+    agente_pc.segna_rifiuto(False)
+    agente_pc.metti_pausa(False)
+    agente_pc.salva_config(server, codice)
+    _avvia_online(server, codice)
+    await _aspetta_online()
+    return _stato_online()
+
+
+@router.post("/api/code/online/auto")
+async def api_code_online_auto(request: Request):
+    """App di Jack sul PC: collega questo computer all'account aperto, senza codici da copiare (il
+    database e' lo stesso di Jack online). La prima volta (o se cambia account) non lo fa di nascosto:
+    risponde «proposta» e la pagina chiede «Avviare la connessione?»; col si' arriva {"manuale": true}.
+    Dopo «Scollega per sempre» non lo propone piu': serve il pulsante «Collega»."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    if not collegamento_pc.locale():
+        return JSONResponse({"error": "Si fa dall'app di Jack sul computer."}, status_code=400)
+    body = await _corpo_json(request)
+    manuale = bool(body.get("manuale"))
+    stato = _stato_online() or {}
+    if stato.get("rifiutato") and not manuale:
+        return stato
+    cfg = agente_pc.leggi_config()
+    if cfg and stato.get("utente") == user and not manuale:
+        _avvia_online(cfg["server"], cfg["codice"])  # gia' collegato: si assicura che sia acceso
+        return stato
+    if not manuale:
+        return {**stato, "proposta": storage.is_persistente()}  # senza il database in comune non serve chiedere
+    await collegamento_pc.riammetti(user, collegamento_pc.questo_id())
+    try:
+        codice = collegamento_pc.nuova_chiave(user)
+    except collegamento_pc.ErroreCollegamento as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    agente_pc.segna_rifiuto(False)
+    agente_pc.metti_pausa(False)
+    agente_pc.salva_config(JACK_ONLINE, codice)
+    _avvia_online(JACK_ONLINE, codice)
+    await _aspetta_online(25)
+    return _stato_online()
+
+
+@router.delete("/api/code/online")
+async def api_code_online_scollega(request: Request):
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    if not collegamento_pc.locale():
+        return JSONResponse({"error": "Si fa dall'app di Jack sul computer."}, status_code=400)
+    _ferma_online()
+    agente_pc.metti_pausa(False, da_dire=False)
+    agente_pc.segna_rifiuto(True)  # scollegato per sempre: non si ricollega da solo
+    mio = collegamento_pc.questo_id()
+    if mio:  # sparisce anche dall'elenco sugli altri dispositivi
+        await asyncio.to_thread(preferenze.aggiorna_interni, user, lambda d: (d.get("_pc_code") or {}).pop(mio, None))
+    return _stato_online()
+
+
+# --- Jack Code: lo schermo di un PC dal telefono (come AnyDesk) e l'editor ------------------
+
+def _pc_dell_utente(user: str, pc: str) -> bool:
+    return collegamento_pc.e_questo(pc) or any(x["id"] == pc for x in collegamento_pc.elenco(user))
+
+
+def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:
+    if esito.get("ok"):
+        return esito
+    errore = str(esito.get("errore") or "Non riuscito.")
+    if "sconosciut" in errore.lower() and vecchio:
+        errore = vecchio
+    return JSONResponse({"error": errore, "fermato": bool(esito.get("fermato"))}, status_code=409 if esito.get("fermato") else 400)
+
+
+_VECCHIO = "Jack su quel PC e' una versione vecchia: riaprilo (o riscarica Jack per Windows) per usare questa funzione."
+
+
+@router.post("/api/code/schermo")
+async def api_code_schermo(request: Request):
+    """Un fotogramma dello schermo di un PC collegato (vuoto se non e' cambiato dal precedente)."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pc = str(body.get("pc") or "")
+    if not _pc_dell_utente(user, pc):
+        return JSONResponse({"error": "Computer non trovato."}, status_code=404)
+    esito = await collegamento_pc.chiedi(user, pc, "schermo_diretta", {
+        "h": str(body.get("h") or "")[:40], "largo": int(body.get("largo") or 1100), "qualita": int(body.get("qualita") or 55),
+    }, attesa=20)
+    return _esito_pc(esito, _VECCHIO)
+
+
+# Niente mouse e tastiera del PC da qui: lo schermo dal telefono o da un altro computer e' solo da guardare
+# (li usa Jack, con i permessi della modalita' scelta). L'indirizzo che li muoveva non lo usava nessuna pagina.
+
+
+@router.post("/api/code/editor")
+async def api_code_editor(request: Request):
+    """L'editor di Jack Code (al computer): cartelle, file, salvare e avviare, nella cartella della sessione."""
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    trovato = _luogo_di(user, body)
+    if isinstance(trovato, JSONResponse):
+        return trovato
+    _, luogo = trovato
+    azione = str(body.get("azione") or "")
+    percorso = str(body.get("percorso") or "")
+    base = {"cartella": luogo["cartella"]}
+    if azione == "voci":
+        a = {**base, "percorso": percorso}
+    elif azione == "apri":
+        azione, a = "grezzo", {**base, "percorso": percorso}
+    elif azione == "salva":
+        contenuto = str(body.get("contenuto") or "")
+        if len(contenuto) > 2_000_000:
+            return JSONResponse({"error": "File troppo grande da salvare da qui."}, status_code=400)
+        azione, a = "scrivi", {**base, "percorso": percorso, "contenuto": contenuto}
+    elif azione in ("comando", "avvia"):
+        comando = str(body.get("comando") or "").strip()
+        if not comando:
+            return JSONResponse({"error": "Comando vuoto."}, status_code=400)
+        a = {**base, "comando": comando[:2000], "secondi": max(5, min(int(body.get("secondi") or 60), 120))}
+    else:
+        return JSONResponse({"error": "Azione non valida."}, status_code=400)
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, a, attesa=140)
+    return _esito_pc(esito, _VECCHIO)
+
+
+@router.websocket("/ws/pc")
+async def ws_pc(ws: WebSocket):
+    """Il filo con un PC: il primo messaggio porta il codice, poi arrivano gli esiti."""
+    await ws.accept()
+    agente = None
+    try:
+        ciao = json.loads(await asyncio.wait_for(ws.receive_text(), 30))
+        utente = collegamento_pc.utente_da_codice(str(ciao.get("codice") or ""))
+        pc_id = str(ciao.get("pc_id") or "")
+        if not utente:
+            await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice di collegamento non piu' "
+                                           "valido: collega di nuovo il PC da Jack Code."}))
+            return
+        if not piani.ammette(utente, "jack_code"):
+            await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code")}))
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", pc_id):
+            await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "PC non riconosciuto."}))
+            return
+        sistema = str(ciao.get("sistema") or "")[:60]
+        pausa = ciao.get("pausa") if isinstance(ciao.get("pausa"), bool) else None
+        voce = await asyncio.to_thread(collegamento_pc.accogli, utente, pc_id, sistema, pausa)
+        await ws.send_text(json.dumps({"ok": True, "nome": voce["nome"], "pausa": voce["pausa"]}))
+        if voce["tolto"]:  # scollegato per sempre mentre era spento
+            await ws.send_text(json.dumps({"tipo": "scollega"}))
+            return
+        agente = collegamento_pc.registra(utente, pc_id, voce["nome"], sistema, ws, str(ciao.get("host") or "")[:60],
+                                          voce["pausa"])
+        while True:
+            try:
+                dati = json.loads(await ws.receive_text())
+            except ValueError:
+                continue
+            if not isinstance(dati, dict):
+                continue
+            if dati.get("tipo") == "esito":
+                collegamento_pc.ricevuto(agente, dati)
+            elif dati.get("tipo") == "pausa":  # dal menu vicino all'orologio o dall'app sul PC
+                with contextlib.suppress(collegamento_pc.ErroreCollegamento):
+                    await collegamento_pc.metti_pausa(utente, pc_id, dati.get("valore") is True, dal_pc=True)
+            elif dati.get("tipo") == "dimentica":
+                await collegamento_pc.dimentica(utente, pc_id)
+                return
+    except (WebSocketDisconnect, asyncio.TimeoutError, ValueError, RuntimeError):
+        pass
+    finally:
+        if agente:
+            collegamento_pc.togli(agente)
+        with contextlib.suppress(Exception):
+            await ws.close()
+
+
+# --- Jack Code: file dei progetti di codice ----------------------------------------
+# Tutto gira nel browser di chi usa Jack Code: il server tiene solo i file (testo).
+
+
+def _progetto_codice(request: Request, pid: str) -> tuple[str | None, JSONResponse | None]:
+    user = _require_user(request)
+    if not user:
+        return None, JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not piani.ammette(user, "jack_code"):
+        return None, JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"},
+                                  status_code=402)
+    p = storage.ottieni_progetto(user, pid)
+    if not p or not _e_codice(user, p):
+        return None, JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    if p.get("locked") and not auth.pin_sbloccato(request, user):
+        return None, JSONResponse(_ERRORE_PIN, status_code=423)
+    return user, None
+
+
+def _errore_codice(exc: Exception) -> JSONResponse:
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@router.get("/api/codice/{pid}/file")
+def api_codice_elenco(request: Request, pid: str, percorso: str = ""):
+    """Senza percorso: l'elenco dei file. Con percorso: il contenuto di quel file."""
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    try:
+        if percorso:
+            return {"percorso": codice.normalizza(percorso), "contenuto": codice.leggi(user, pid, percorso)}
+        return {"file": codice.elenca(user, pid)}
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@router.get("/api/codice/{pid}/tutti")
+def api_codice_tutti(request: Request, pid: str):
+    """Tutti i file con il contenuto: servono all'anteprima, che li unisce nel browser."""
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    try:
+        return {"file": codice.tutti(user, pid)}
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@router.put("/api/codice/{pid}/file")
+async def api_codice_scrivi(request: Request, pid: str):
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    try:
+        if body.get("rinomina_da"):
+            nuovo = await run_in_threadpool(codice.rinomina, user, pid, str(body["rinomina_da"]), str(body.get("percorso") or ""))
+            return {"percorso": nuovo}
+        esito = await run_in_threadpool(codice.scrivi, user, pid, str(body.get("percorso") or ""), body.get("contenuto", ""))
+        return esito
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@router.delete("/api/codice/{pid}/file")
+def api_codice_elimina(request: Request, pid: str, percorso: str = ""):
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    try:
+        codice.elimina(user, pid, percorso)
+        return {"ok": True}
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+
+
+@router.get("/api/codice/{pid}/zip")
+def api_codice_zip(request: Request, pid: str):
+    user, errore = _progetto_codice(request, pid)
+    if errore:
+        return errore
+    p = storage.ottieni_progetto(user, pid) or {}
+    nome = re.sub(r"[^A-Za-z0-9_-]+", "-", p.get("name") or "progetto").strip("-") or "progetto"
+    try:
+        dati = codice.zip_progetto(user, pid)
+    except codice.ErroreCodice as exc:
+        return _errore_codice(exc)
+    return Response(dati, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}.zip"'})

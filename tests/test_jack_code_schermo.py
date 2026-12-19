@@ -366,11 +366,12 @@ try:
     chk("password cambiata: la chiave vecchia non vale piu'", collegamento_pc.utente_da_codice(chiave) is None)
 
     avviati = []
-    vero_avvia, vero_aspetta, vero_persistente = main._avvia_online, main._aspetta_online, main.storage.is_persistente
+    from app import rotte_code
+    vero_avvia, vero_aspetta, vero_persistente = rotte_code._avvia_online, rotte_code._aspetta_online, main.storage.is_persistente
     async def aspetta_finto(secondi=20):
         agente_pc._stato(stato="collegato", nome="PC1")
-    main._avvia_online = lambda server, codice: avviati.append((server, codice))
-    main._aspetta_online = aspetta_finto
+    rotte_code._avvia_online = lambda server, codice: avviati.append((server, codice))
+    rotte_code._aspetta_online = aspetta_finto
     try:
         agente_pc.togli_config()
         agente_pc.segna_rifiuto(False)
@@ -397,7 +398,7 @@ try:
         chk("sul sito non c'e' il collegamento automatico", collegamento_pc.locale() is False)
         os.environ["JACK_PERSONALE"] = "1"
     finally:
-        main._avvia_online, main._aspetta_online = vero_avvia, vero_aspetta
+        rotte_code._avvia_online, rotte_code._aspetta_online = vero_avvia, vero_aspetta
         os.environ["JACK_PERSONALE"] = "1"
         agente_pc.togli_config()
 

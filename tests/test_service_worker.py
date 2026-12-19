@@ -25,7 +25,7 @@ chk("e' lo stesso file di static/sw.js", r.content == (RADICE / "static" / "sw.j
 chk("manifest e icone pubblici (li scarica Google per l'app Android)",
     c.get("/manifest.webmanifest").status_code == 200 and c.get("/static/icons/jack-192.png").status_code == 200)
 
-chat = (RADICE / "static" / "chat.js").read_text(encoding="utf-8")
+chat = "".join((RADICE / "static" / f).read_text(encoding="utf-8") for f in ("chat-base.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "chat-avvio.js"))
 chk("chat.js registra /sw.js su «/»", 'register("/sw.js", { scope: "/" })' in chat)
 chk("non registra piu' /static/sw.js", 'register("/static/sw.js")' not in chat)
 blocco = chat[chat.index("const vecchie"):chat.index("await vecchia.unregister()")]

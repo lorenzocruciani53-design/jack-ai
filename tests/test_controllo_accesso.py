@@ -80,7 +80,8 @@ chk("password dimenticata: un'email al minuto, non dieci", len(mandate) == 1, le
 users.registra("pippo", "pippo@example.com", "la-password-di-pippo", confermata=False)
 mandate.clear(); conferme = []
 async def finta_conferma(*a, **k): conferme.append(a)
-main._manda_conferma = finta_conferma
+from app import rotte_accesso
+rotte_accesso._manda_conferma = finta_conferma
 for _ in range(6):
     r = anon.post("/registrati", data={"email": "pippo@example.com", "password": "password-del-ladro", "accetto": "1"})
 chk("registrarsi con l'email di un altro non gli cambia la password", users.verifica_password("pippo", "la-password-di-pippo") and not users.verifica_password("pippo", "password-del-ladro"))

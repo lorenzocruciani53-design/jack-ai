@@ -1,0 +1,295 @@
+/* Stile (1/5): variabili, base, barra laterale, intestazione. Le parti si caricano in ordine. */
+/* ==========================================================================
+   Jack — interfaccia
+   Pulita e neutra: sfondi bianchi o grafite, niente sfumature né luci.
+   Le scelte dell'utente (tema, colore dell'app, colore dei miei messaggi,
+   dimensione del testo) arrivano da aspetto.js come variabili su <html>.
+   ========================================================================== */
+
+:root {
+  --bg: #ffffff;
+  --bg-lato: #f8f8f7;
+  --bg-card: #ffffff;
+  --bg-input: #ffffff;
+  --bg-tenue: #f3f3f2;
+  --bg-sopra: #ececeb;
+  --testo: #1b1b1b;
+  --muto: #6b6b69;
+  --bordo: #e5e5e3;
+  --bordo-forte: #d4d4d1;
+  --accento: #2563eb;
+  --accento-testo: #ffffff;
+  --accento-tenue: color-mix(in srgb, var(--accento) 12%, transparent);
+  --bolla-utente: #f1f1f0;
+  --bolla-utente-testo: var(--testo);
+  --pericolo: #d92d20;
+  --pericolo-tenue: color-mix(in srgb, var(--pericolo) 10%, transparent);
+  --ok: #15803d;
+  --ombra-piccola: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --ombra: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --ombra-grande: 0 18px 50px rgba(0, 0, 0, 0.16);
+  --velo: rgba(0, 0, 0, 0.32);
+
+  --font-corpo: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+  --font-codice: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+  --dim-testo: 15.5px;
+  --larghezza-sidebar: 264px;
+  --larghezza-chat: 760px;
+  --spazio-laterale: 24px;
+  --raggio: 12px;
+  --raggio-grande: 18px;
+
+  /* colori del codice */
+  --c-k: #7c3aed; --c-s: #15803d; --c-n: #c2410c; --c-c: #8a8a87;
+}
+
+html[data-tema="scuro"] {
+  --bg: #1b1b1b;
+  --bg-lato: #141414;
+  --bg-card: #242424;
+  --bg-input: #242424;
+  --bg-tenue: #262626;
+  --bg-sopra: #303030;
+  --testo: #ececec;
+  --muto: #a3a3a0;
+  --bordo: #2f2f2f;
+  --bordo-forte: #3d3d3d;
+  --bolla-utente: #2c2c2c;
+  --pericolo: #f97066;
+  --ok: #4ade80;
+  --ombra-piccola: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --ombra: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --ombra-grande: 0 20px 60px rgba(0, 0, 0, 0.55);
+  --velo: rgba(0, 0, 0, 0.55);
+  --c-k: #c4a5ff; --c-s: #86efac; --c-n: #fdba74; --c-c: #8a8a87;
+}
+
+/* --------------------------------------------------------------------------
+   Base
+   -------------------------------------------------------------------------- */
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bordo-forte) transparent; }
+html { -webkit-tap-highlight-color: transparent; }
+/* Il pulsante nativo del sistema (soprattutto Android) non deve coprire i nostri colori. */
+button { -webkit-appearance: none; appearance: none; }
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+button, a, [role="button"], .voce-conversazione, .voce-progetto { -webkit-touch-callout: none; touch-action: manipulation; }
+/* hidden nasconde sempre, anche quando una regola mette display: flex. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--testo);
+  font-family: var(--font-corpo);
+  font-size: var(--dim-testo);
+  line-height: 1.5;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  /* iPhone in orizzontale: lo sfondo arriva ai bordi, i contenuti stanno fuori dal notch */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Schermi doppi e pieghevoli aperti di lato (Surface Duo, Galaxy Fold/Flip in Edge e Chrome):
+   un pezzo per schermo, niente a cavallo della cerniera. Chat: elenco a sinistra, chat a destra.
+   Jack Code con il pannello aperto: chat a sinistra, anteprima/editor a destra. */
+@media (horizontal-viewport-segments: 2) {
+  body { column-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)); }
+  .sidebar:not(.chiusa) { width: env(viewport-segment-width 0 0, 300px) !important; max-width: none !important; position: relative !important; box-shadow: none !important; }
+  body.con-anteprima .sidebar { display: none !important; }
+  body.con-anteprima .pannello-code { position: relative !important; inset: auto !important; width: env(viewport-segment-width 1 0, 50vw) !important; z-index: 4; }
+  .overlay-sidebar { display: none !important; }
+}
+
+.icona { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+/* Pulsante tondo con sola icona (menu, +, microfono…) */
+.icona-azione {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%;
+  background: none; color: var(--muto); cursor: pointer; text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+.icona-azione:hover { background: var(--bg-tenue); color: var(--testo); }
+.icona-azione.attivo { color: var(--accento); background: var(--accento-tenue); }
+
+/* --------------------------------------------------------------------------
+   Barra laterale
+   -------------------------------------------------------------------------- */
+.sidebar {
+  width: var(--larghezza-sidebar);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-lato);
+  border-right: 1px solid var(--bordo);
+  transition: margin-left 0.2s ease;
+}
+.sidebar.chiusa { margin-left: calc(-1 * var(--larghezza-sidebar)); }
+/* Menu chiuso: avvicinandosi al bordo sinistro ricompare sopra la chat. */
+.zona-hover { position: fixed; left: 0; top: 0; bottom: 0; width: 16px; z-index: 15; }
+.sidebar.chiusa.anteprima {
+  position: fixed; left: 0; top: 0; bottom: 0; margin-left: 0; z-index: 20;
+  box-shadow: var(--ombra-grande);
+  animation: entra-sidebar 0.15s ease;
+}
+@keyframes entra-sidebar { from { transform: translateX(-24px); opacity: 0.5; } }
+.overlay-sidebar { position: fixed; inset: 0; background: var(--velo); z-index: 9; }
+
+.sidebar-riga-alta { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 8px 16px; }
+.marchio { display: inline-flex; align-items: center; gap: 8px; font-size: 1.08em; font-weight: 650; letter-spacing: -0.01em; color: var(--testo); white-space: nowrap; }
+.logo-jack { display: block; border-radius: 24%; object-fit: cover; }
+html[data-tema="scuro"] .logo-jack { box-shadow: 0 0 0 1px var(--bordo-forte); }
+.logo-jack-piccolo { width: 28px; height: 28px; }
+
+.sidebar-nav { display: flex; flex-direction: column; gap: 1px; padding: 4px 8px 8px; }
+.voce-sidebar {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border: none; border-radius: 10px; background: none;
+  color: var(--testo); font: inherit; font-size: 0.92em; font-weight: 500; text-align: left; cursor: pointer;
+}
+a.voce-sidebar { text-decoration: none; }
+.voce-sidebar:hover { background: var(--bg-sopra); }
+.voce-sidebar > span:not(.freccia-gruppo) { flex: 1; }
+.voce-sidebar .icona { width: 17px; height: 17px; color: var(--muto); }
+.voce-sidebar kbd {
+  font: inherit; font-size: 0.75em; color: var(--muto); border: 1px solid var(--bordo-forte);
+  border-radius: 5px; padding: 0 5px; opacity: 0; transition: opacity 0.12s;
+}
+.voce-sidebar:hover kbd { opacity: 1; }
+.freccia-gruppo { display: inline-flex; color: var(--muto); transition: transform 0.15s; }
+.freccia-gruppo .icona { width: 14px; height: 14px; }
+.voce-sidebar.aperta .freccia-gruppo { transform: rotate(90deg); }
+.gruppo-progetti { padding: 2px 0 6px 6px; }
+.voce-piccola { font-size: 0.86em; color: var(--muto); font-weight: 400; padding: 6px 10px; }
+.voce-piccola .icona { width: 15px; height: 15px; }
+/* In cima: Nuova chat, Cerca, Progetti (la pagina dei progetti, come in Claude). */
+
+.elenco-conversazioni { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
+.sezione-lista { margin-bottom: 10px; }
+.sezione-titolo { font-size: 0.78em; font-weight: 600; color: var(--muto); padding: 10px 10px 4px; }
+.sezione-con-piu { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.btn-piu {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0; border: none; border-radius: 8px;
+  background: none; color: var(--muto); cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.btn-piu .icona { width: 15px; height: 15px; }
+.btn-piu:hover { background: var(--bg-sopra); color: var(--testo); }
+.lista-vuota { color: var(--muto); font-size: 0.84em; padding: 6px 10px; }
+
+.voce-conversazione {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 10px; cursor: pointer;
+  font-size: 0.9em; color: var(--testo);
+}
+.voce-conversazione:hover { background: var(--bg-sopra); }
+.voce-conversazione.attiva { background: var(--bg-sopra); font-weight: 500; }
+.titolo-conv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voce-conversazione.bloccata .titolo-conv { color: var(--muto); font-style: italic; }
+.input-rinomina, .titolo-conv input {
+  flex: 1; min-width: 0; width: 100%; padding: 2px 6px;
+  background: var(--bg-card); border: 1px solid var(--accento); border-radius: 6px;
+  font: inherit; color: var(--testo);
+}
+.azioni-conversazione { display: none; gap: 2px; flex-shrink: 0; }
+.voce-conversazione:hover .azioni-conversazione { display: flex; }
+.azioni-conversazione button {
+  display: inline-flex; padding: 3px; border: none; border-radius: 6px;
+  background: none; color: var(--muto); cursor: pointer;
+}
+.azioni-conversazione button:hover { background: var(--bg-card); color: var(--testo); }
+.azioni-conversazione .icona { width: 15px; height: 15px; }
+.icone-stato { display: inline-flex; gap: 2px; color: var(--muto); flex-shrink: 0; }
+.icone-stato .icona { width: 12px; height: 12px; }
+
+.voce-progetto {
+  display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px;
+  cursor: pointer; font-size: 0.9em; font-weight: 500;
+}
+.voce-progetto:hover { background: var(--bg-sopra); }
+.freccia-progetto { display: inline-flex; color: var(--muto); transition: transform 0.15s; }
+.freccia-progetto .icona { width: 14px; height: 14px; }
+.progetto.aperto > .voce-progetto .freccia-progetto { transform: rotate(90deg); }
+.icona-cartella { display: inline-flex; color: var(--muto); }
+.progetto.bloccato .titolo-conv { color: var(--muto); font-style: italic; font-weight: 400; }
+.progetto.in-uso > .voce-progetto { background: var(--bg-sopra); }
+.chat-progetto { margin-left: 14px; padding-left: 8px; border-left: 1px solid var(--bordo); }
+.voce-progetto .azioni-conversazione { display: flex; }
+.voce-progetto .azioni-conversazione .btn-altro { visibility: hidden; }
+.voce-progetto:hover .azioni-conversazione .btn-altro { visibility: visible; }
+
+.sidebar-piede { padding: 8px; border-top: 1px solid var(--bordo); }
+.btn-utente {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
+  border: none; border-radius: 10px; background: none; color: var(--testo);
+  font: inherit; font-size: 0.92em; text-align: left; cursor: pointer;
+}
+.btn-utente:hover { background: var(--bg-sopra); }
+.btn-utente .icona { width: 15px; height: 15px; color: var(--muto); }
+.nome-utente { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 28px; height: 28px; border-radius: 50%; overflow: hidden;
+  background: var(--accento); color: var(--accento-testo); font-weight: 600; font-size: 0.82em;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.azioni-nascoste { display: none !important; }
+
+/* Area protetta nel menu */
+.sidebar-protetta { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; padding: 4px 8px 8px; overflow-y: auto; }
+.sidebar-protetta .tab-protetta { margin: 6px 0 4px; }
+body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { display: none; }
+
+.segmenti { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--bg-tenue); }
+.segmenti button {
+  flex: 1; padding: 6px 4px; border: none; border-radius: 8px; background: none;
+  color: var(--muto); font: inherit; font-size: 0.84em; cursor: pointer;
+}
+.segmenti button.selezionato { background: var(--bg-card); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
+
+@media (max-width: 760px) {
+  /* Sul telefono il menu scorre con transform (fluido: niente ricalcolo della pagina a ogni fotogramma)
+     e da chiuso non si disegna proprio. */
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; box-shadow: var(--ombra-grande); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); }
+  .sidebar.chiusa { margin-left: 0; transform: translateX(-100%); box-shadow: none; visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; }
+  .sidebar.chiusa.anteprima { transform: none; visibility: visible; }
+}
+@media (hover: none) {
+  .azioni-conversazione { display: flex; }
+  .voce-progetto .azioni-conversazione .btn-altro { visibility: visible; }
+}
+@media (pointer: coarse) {
+  .btn-piu { width: 36px; height: 36px; }
+}
+
+/* --------------------------------------------------------------------------
+   Area principale e testata
+   -------------------------------------------------------------------------- */
+.area-principale { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 12px; flex-shrink: 0; }
+header .marchio { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.header-azioni { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+body.chat-vuota .header-azioni { display: none; }
+body.code-sessione.chat-vuota .header-azioni { display: flex; }
+@media (min-width: 761px) {
+  .sidebar:not(.chiusa) ~ .area-principale header { display: none; }
+  .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 24px; }
+}
+/* Jack Code, dentro una sessione su un PC: la riga in alto resta (dove sei, Editor, pannello). */
+@media (min-width: 761px) {
+  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
+  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale #btn-menu { display: none; }
+  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; }
+}
+.pill-protetta { display: none; }
+body.modo-protetto .pill-protetta {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 5px 11px;
+  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card);
+  color: var(--testo); font: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer;
+}
+.pill-protetta .icona { width: 15px; height: 15px; }

@@ -1,0 +1,96 @@
+"""Pagine legali: privacy, termini, condizioni di vendita."""
+from __future__ import annotations
+
+import html
+import re
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse
+
+from . import config, crediti, pagamenti, piani
+from .web_comune import STATIC
+
+router = APIRouter()
+
+
+# --- Informativa privacy e termini di servizio --------------------------------------
+
+VERSIONE_LEGALE = "2026-12-17"
+_DATA_LEGALE = "17 dicembre 2026"  # condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+_PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita"}
+
+
+def _dati_titolare() -> str:
+    """«Mario Rossi, Via Roma 1, Roma, partita IVA 012...»: chi gestisce (e vende), con quello che c'e'."""
+    v = pagamenti.venditore()
+    parti = [f"<strong>{html.escape(v['nome'] or 'il gestore di Jack')}</strong>"]
+    if v["indirizzo"]:
+        parti.append(html.escape(v["indirizzo"]))
+    if v["piva"]:  # senza partita IVA non si scrive niente: dire «persona fisica» lo deve decidere chi vende
+        parti.append(f"partita IVA {html.escape(v['piva'])}")
+    if v["pec"]:
+        parti.append(f"PEC {html.escape(v['pec'])}")
+    if v["rea"]:
+        parti.append(f"REA {html.escape(v['rea'])}")
+    return ", ".join(parti)
+
+
+def _blocco_venditore() -> str:
+    v = pagamenti.venditore()
+    if not pagamenti.venditore_pronto():
+        return ("<p>Qui compaiono nome, indirizzo e partita IVA di chi vende. Finché non ci sono, su Jack non si può "
+                "comprare niente: i pagamenti restano spenti.</p>")
+    righe = [("Venditore", v["nome"]), ("Indirizzo", v["indirizzo"]), ("Partita IVA", v["piva"]), ("PEC", v["pec"]),
+             ("Numero REA", v["rea"])]
+    voci = "".join(f"<li><strong>{n}:</strong> {html.escape(x)}</li>" for n, x in righe if x)
+    email = html.escape(v["email"])
+    return (f"<ul>{voci}<li><strong>Email:</strong> <a href=\"mailto:{email}\">{email}</a> (anche per reclami e "
+            "recesso)</li></ul>")
+
+
+def _sostituzioni_vendita() -> dict[str, str]:
+    prezzi = "".join(f"<li>Jack {piani.NOMI[p]}: <strong>{pagamenti._euro(piani.PREZZI[p])} al mese</strong></li>"
+                     for p in piani.ORDINE[1:])
+    fasce = sorted(crediti.FASCE_EXTRA)
+    da_5 = fasce[0][1]
+    testo = (f"da {crediti.EXTRA_EURO_MIN} a {crediti.EXTRA_EURO_MAX} € (euro interi), {pagamenti._numero(da_5)} crediti "
+             f"per ogni euro, di più dai " + " e dai ".join(f"{e} € ({pagamenti._numero(c)} per euro)" for e, c in fasce[1:])
+             + ". Il numero esatto di crediti lo vedi prima di pagare.")
+    v = pagamenti.venditore()
+    return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo,
+            "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
+
+
+def _pagina_legale(nome: str) -> HTMLResponse:
+    corpo = (STATIC / "legale" / f"{nome}.html").read_text(encoding="utf-8")
+    titolare = html.escape(config.TITOLARE_NOME or "il gestore di Jack")
+    email = html.escape(config.SUPPORTO_EMAIL or "")
+    if email:
+        corpo = corpo.replace("{{EMAIL}}", email)
+    else:  # senza un indirizzo configurato non si mostra un link vuoto
+        corpo = re.sub(r'<a href="mailto:\{\{EMAIL\}\}">\{\{EMAIL\}\}</a>', "i contatti indicati in Impostazioni &gt; Assistenza", corpo)
+    corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare()).replace("{{TITOLARE}}", titolare)
+             .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
+    if nome == "vendita":
+        for segno, valore in _sostituzioni_vendita().items():
+            corpo = corpo.replace(segno, valore)
+    pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
+    pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
+              .replace("{{ATTUALE_PRIVACY}}", 'aria-current="page"' if nome == "privacy" else "")
+              .replace("{{ATTUALE_TERMINI}}", 'aria-current="page"' if nome == "termini" else "")
+              .replace("{{ATTUALE_VENDITA}}", 'aria-current="page"' if nome == "vendita" else ""))
+    return HTMLResponse(pagina, headers={"Cache-Control": "public, max-age=600"})
+
+
+@router.get("/privacy", response_class=HTMLResponse)
+def pagina_privacy():
+    return _pagina_legale("privacy")
+
+
+@router.get("/termini", response_class=HTMLResponse)
+def pagina_termini():
+    return _pagina_legale("termini")
+
+
+@router.get("/vendita", response_class=HTMLResponse)
+def pagina_vendita():
+    return _pagina_legale("vendita")
