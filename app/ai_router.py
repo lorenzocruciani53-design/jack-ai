@@ -23,7 +23,7 @@ from . import codice, config, documenti, immagini, media, modifica_foto, registr
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
-from . import famiglia, paesi, quotidiano
+from . import famiglia, paesi, quotidiano, team_jack
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -1731,6 +1731,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return connettori_strumenti.etichetta_passo(nome, argomenti)
         if nome in quotidiano.NOMI:
             return quotidiano.etichetta_passo(nome, argomenti)
+        if nome in team_jack.NOMI:
+            return team_jack.etichetta_passo(nome, argomenti)
         if nome in famiglia.NOMI:
             return "Guardo le liste di famiglia" if argomenti.get("azione", "leggi") == "leggi" else "Aggiorno le liste di famiglia"
         if nome in _ETICHETTE_CODICE and argomenti.get("percorso"):
@@ -2598,6 +2600,11 @@ async def chat_completion(
     if riga_famiglia:
         tools = [*tools, *famiglia.STRUMENTI]
         prompt_sistema += riga_famiglia
+    # Jack Team (app/team_jack.py): solo per chi e' in un Team attivo, con i moduli che puo' usare.
+    riga_team = await asyncio.to_thread(team_jack.per_jack, username) if username else ""
+    if riga_team:
+        tools = [*tools, *team_jack.STRUMENTI]
+        prompt_sistema += riga_team
     if app_collegate:
         tools = [*tools, *connettori_strumenti.strumenti_per(username)]
         prompt_sistema += connettori.per_jack(username)
@@ -3997,6 +4004,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages))
     elif nome in famiglia.NOMI and username:
         risposta(await asyncio.to_thread(famiglia.esegui, nome, argomenti, username))
+    elif nome in team_jack.NOMI and username:
+        risposta(await asyncio.to_thread(team_jack.esegui, nome, argomenti, username))
     elif nome in connettori_strumenti.NOMI and username:
         risposta(await connettori_strumenti.esegui(stato, nome, argomenti,
                                                    lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok)))

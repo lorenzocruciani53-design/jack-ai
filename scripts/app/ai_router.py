@@ -8,6 +8,7 @@ import asyncio
 import contextvars
 import json
 import base64
+import io
 import re
 import secrets
 import sys
@@ -22,7 +23,7 @@ from . import codice, config, documenti, immagini, media, modifica_foto, registr
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
-from . import famiglia, paesi, quotidiano
+from . import famiglia, paesi, quotidiano, team_jack
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -759,6 +760,27 @@ TOOLS_SCHERMO = [
                             "account (senza, sceglie da solo quello dove l'utente usa il sito); «?» = elenco dei "
                             "profili."}},
                ["cosa"]),
+    _strumento("pc_trascina", "Tiene premuto il mouse e lo porta per i punti dati, poi lo lascia: per disegnare a mano "
+               "libera (Paint, lavagne), spostare file o finestre, muovere cursori a scorrimento. Coordinate come pc_clicca "
+               "(dall'ultimo pc_guarda_schermo). Per RICOPIARE UNA FOTO usa pc_disegna_foto, non questo.",
+               {"punti": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}},
+                          "description": "almeno due punti [[x, y], [x, y], ...] (massimo 400)"},
+                "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
+                "spiegazione": _SPIEGA}, ["punti"]),
+    _strumento("pc_disegna_foto", "Ricopia IDENTICA in Paint una foto che l'utente ti ha mandato (in questo messaggio o "
+               "prima, in questa chat): apre Paint da solo, trova la tela, prende la matita e la disegna col mouse colore "
+               "per colore, riga per riga, come un pittore. Usalo SEMPRE quando l'utente chiede di disegnare, ricopiare o "
+               "replicare una foto (una macchina, un quadro, un tramonto...): non aprire Paint prima e non disegnare a "
+               "mano. Ci mette qualche minuto (dettaglio alto: 3-6 minuti; massimo: circa un'ora): dillo all'utente e "
+               "che non tocchi il mouse; Esc o «Ferma Jack» lo fermano. Alla fine il disegno NON e' salvato.",
+               {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
+                "dettaglio": {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
+                              "description": "alto (predefinito, 3-6 minuti) = quasi identica vista intera, ma nelle foto "
+                                             "piene di particolari (citta', folla, ringhiere) i dettagli piccoli diventano "
+                                             "macchie; massimo = quasi identica anche nei particolari, ma CIRCA UN'ORA: "
+                                             "SOLO se l'utente lo chiede (massimo dettaglio, ogni particolare...); medio "
+                                             "e basso = piu' veloce, piu' a macchie, SOLO se vuole fare in fretta."},
+                "spiegazione": _SPIEGA}, []),
     _strumento("pc_finestre", "Elenca le finestre aperte sul PC (istantaneo) e, con «porta_davanti», mette davanti quella "
                "che ha quel testo nel titolo (es. «Chrome», «Excel»). Per le app e i servizi basta pc_apri col nome, "
                "che usa da solo quelli gia' aperti.",
@@ -769,7 +791,8 @@ _NOMI_SCHERMO = {t["function"]["name"] for t in TOOLS_SCHERMO}
 _AZIONI_SCHERMO = {"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "schermo_elementi",
                    "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
-                   "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre"}
+                   "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
+                   "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
               "sessione o l'unico acceso"}
@@ -823,6 +846,41 @@ _COSE_SISTEMA = {"luminosita": "Luminosita'", "volume": "Volume", "muto": "Audio
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Sessioni in cui Jack sta usando uno schermo adesso: lo Stop in chat ferma anche la cornice sul PC.
 SCHERMI_IN_USO: dict[str, tuple[str, str]] = {}   # utente -> (pc, conversazione)
+# Le ultime foto mandate in una chat di Jack Code (solo in memoria, per un'ora): «disegnala» puo' arrivare
+# nel messaggio dopo quello con la foto.
+_FOTO_CHAT: dict[tuple[str, str], tuple[float, list[str]]] = {}
+DURATA_FOTO_CHAT = 3600
+
+
+def _ricorda_foto(utente: str, chat: str, urls: list[str]) -> None:
+    adesso = time.time()
+    for chiave in [k for k, (t, _) in _FOTO_CHAT.items() if adesso - t > DURATA_FOTO_CHAT]:
+        _FOTO_CHAT.pop(chiave, None)
+    if urls:
+        _FOTO_CHAT[(utente, chat)] = (adesso, list(urls)[:8])
+
+
+def _foto_da_disegnare(stato: dict, quale=None) -> str:
+    """La foto (base64 JPEG, al massimo 1000 px) da mandare al PC: quella scelta o l'ultima della chat."""
+    voce = _FOTO_CHAT.get((stato.get("username") or "", stato.get("conv_id") or ""))
+    if not voce or time.time() - voce[0] > DURATA_FOTO_CHAT:
+        return ""
+    urls = voce[1]
+    try:
+        indice = int(quale) - 1 if quale else len(urls) - 1
+    except (TypeError, ValueError):
+        indice = len(urls) - 1
+    url = urls[max(0, min(indice, len(urls) - 1))]
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[-1])))
+        img = img.convert("RGB")
+        img.thumbnail((1000, 1000))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=90)
+        return base64.b64encode(buf.getvalue()).decode()
+    except Exception:  # noqa: BLE001 - foto rovinata
+        return ""
 
 PROMPT_PC = """
 
@@ -1673,6 +1731,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return connettori_strumenti.etichetta_passo(nome, argomenti)
         if nome in quotidiano.NOMI:
             return quotidiano.etichetta_passo(nome, argomenti)
+        if nome in team_jack.NOMI:
+            return team_jack.etichetta_passo(nome, argomenti)
         if nome in famiglia.NOMI:
             return "Guardo le liste di famiglia" if argomenti.get("azione", "leggi") == "leggi" else "Aggiorno le liste di famiglia"
         if nome in _ETICHETTE_CODICE and argomenti.get("percorso"):
@@ -1685,6 +1745,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_clicca_elemento": f"Clicco «{corto(argomenti.get('nome'), 40)}»", "pc_clicca": "Clicco sullo schermo",
                     "pc_scrivi_testo": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
+                    "pc_trascina": "Trascino il mouse", "pc_disegna_foto": "Ricopio la foto in Paint",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
                     "pc_finestre": (f"Porto davanti «{corto(argomenti.get('porta_davanti'), 40)}»"
                                     if argomenti.get("porta_davanti") else "Guardo le finestre aperte")}.get(nome, "Uso il PC")
@@ -2399,6 +2460,18 @@ async def chat_completion(
         prompt_memoria += "\n\nL'utente usa Jack soprattutto per: " + "; ".join(usi) + "."
     prompt_memoria += paesi.prompt_per(prefs)  # Jack locale: tasse, documenti, numeri e ora del suo paese
 
+    if image_data_url and not video_frames and (luogo_pc or progetto_codice) and not vocale:
+        # In Jack Code una foto non spegne gli strumenti: un modello che vede la descrive a parole e Jack lavora
+        # sul PC come sempre (es. «disegnamela in Paint» con pc_disegna_foto, che usa la foto vera).
+        urls_foto = [image_data_url] if isinstance(image_data_url, str) else list(image_data_url)
+        _ricorda_foto(username, conv_id_corrente, urls_foto)
+        _evento("stato", "Guardo la foto…")
+        descrizione = await _descrivi_foto(urls_foto, user_message)
+        user_message = (f"{user_message}\n\n[FOTO ALLEGATE dall'utente: {len(urls_foto)}. Le vedi descritte qui da un "
+                        f"collega che le ha guardate; per ricopiarle in Paint c'e' pc_disegna_foto, che usa la foto vera.]\n"
+                        f"{descrizione}")
+        image_data_url = None
+
     if image_data_url or video_frames:
         # I modelli con visione gratuiti su OpenRouter spesso non supportano il
         # function calling: niente strumenti automatici su questo percorso.
@@ -2527,6 +2600,11 @@ async def chat_completion(
     if riga_famiglia:
         tools = [*tools, *famiglia.STRUMENTI]
         prompt_sistema += riga_famiglia
+    # Jack Team (app/team_jack.py): solo per chi e' in un Team attivo, con i moduli che puo' usare.
+    riga_team = await asyncio.to_thread(team_jack.per_jack, username) if username else ""
+    if riga_team:
+        tools = [*tools, *team_jack.STRUMENTI]
+        prompt_sistema += riga_team
     if app_collegate:
         tools = [*tools, *connettori_strumenti.strumenti_per(username)]
         prompt_sistema += connettori.per_jack(username)
@@ -3342,6 +3420,20 @@ def _mostra_da_solo(stato: dict) -> None:
         _evento("anteprima", json.dumps({"percorso": str(pagina).replace("\\", "/")}, ensure_ascii=False))
 
 
+async def _descrivi_foto(urls: list[str], richiesta_utente: str) -> str:
+    """Le foto mandate in Jack Code, descritte a parole per il modello che lavora (che spesso non vede immagini)."""
+    contenuto = [{"type": "text", "text": (
+        "L'utente ha mandato queste foto con il messaggio: «" + " ".join(str(richiesta_utente or "").split())[:500] + "». "
+        "Descrivi in italiano, in modo conciso ma preciso, cosa mostra ogni foto (soggetto, colori, sfondo, testi "
+        "leggibili), numerandole se sono piu' di una.")}]
+    contenuto += [{"type": "image_url", "image_url": {"url": u}} for u in urls]
+    try:
+        risposta = await _chiama_muta([{"role": "user", "content": contenuto}], MODELLO_VISIONE, None)
+        return provider_ai.testo_risposta(risposta).strip() or "(descrizione non disponibile)"
+    except AIRouterError:
+        return "(non sono riuscito a guardare la foto adesso, ma la foto c'e': pc_disegna_foto la puo' usare)"
+
+
 async def _descrivi_schermo(dati: dict) -> str:
     """Lo screenshot del PC lo guarda un modello che vede le immagini e lo descrive a parole, con le
     coordinate dei pulsanti: cosi' anche il modello che lavora (che spesso non vede immagini) sa dove
@@ -3700,7 +3792,21 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             return no
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
-                                                     "porta_davanti", "profilo", "browser", "sostituisci")}
+                                                     "porta_davanti", "profilo", "browser", "sostituisci", "punti",
+                                                     "dettaglio")}
+    attesa = 120
+    if nome == "pc_disegna_foto":
+        foto = _foto_da_disegnare(stato, argomenti.get("foto"))
+        if not foto:
+            return ("Non ho nessuna foto da ricopiare in questa chat: chiedi all'utente di mandarla (allegata al "
+                    "messaggio) e poi richiama pc_disegna_foto.")
+        a["immagine"] = foto
+        if str(argomenti.get("dettaglio") or "").lower() == "massimo":
+            attesa = 3 * 3600  # circa un'ora di mouse, con margine
+            _evento("stato", "Ricopio la foto in Paint al massimo dettaglio: circa un'ora, non toccare il mouse…")
+        else:
+            attesa = 1800  # qualche minuto di mouse: il PC risponde quando ha finito
+            _evento("stato", "Ricopio la foto in Paint: qualche minuto, non toccare il mouse…")
     if nome == "pc_clicca_elemento":
         # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))
@@ -3750,7 +3856,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "pc_scrivi_testo":
         a.pop("numero", None)
         a.pop("nome", None)
-    esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=120)
+    esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=attesa)
     if not esito.get("ok"):
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
@@ -3898,6 +4004,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages))
     elif nome in famiglia.NOMI and username:
         risposta(await asyncio.to_thread(famiglia.esegui, nome, argomenti, username))
+    elif nome in team_jack.NOMI and username:
+        risposta(await asyncio.to_thread(team_jack.esegui, nome, argomenti, username))
     elif nome in connettori_strumenti.NOMI and username:
         risposta(await connettori_strumenti.esegui(stato, nome, argomenti,
                                                    lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok)))
