@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "team-resoconto", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Il resoconto del mese", testo: "Il primo del mese il Team ha il suo resoconto: fatturato, incassato, quanto è rientrato dopo i solleciti, preventivi accettati, il lavoro nei moduli e le decisioni dei Tavoli. Solo numeri veri; il tempo risparmiato è una stima e lo dice. In Impostazioni, «Esporta tutto» scarica i vostri dati in un archivio." },
     { id: "team-pagamento", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Il pagamento del Team", testo: "Un solo pagamento per tutto il Team, a fasce: fino a 5, 15 o 50 persone (all'anno, 2 mesi gratis). Durante la prova si paga solo quando finisce. Il ragionamento profondo si prende da un monte di crediti in comune, con un limite per persona se volete: chi paga riceve un avviso all'80%." },
     { id: "team-tavoli", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),

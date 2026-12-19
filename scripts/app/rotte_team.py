@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import team, team_catalogo, team_chat, team_fatture, team_pagamenti, team_schede, team_tavoli
+from . import team, team_catalogo, team_chat, team_fatture, team_pagamenti, team_resoconto, team_schede, team_tavoli
 from .web_comune import _corpo_json, _pagina, _require_user
 
 router = APIRouter()
@@ -242,7 +242,8 @@ def api_oggi(request: Request):
     if not t:
         return {"scadenze": [], "proposte": []}
     proposte = team_fatture.proposte(t) if team.livello(t, user, "fatture") == "gestisce" else []
-    return {"scadenze": team_schede.scadenze(t, giorni=7, username=user)[:60], "proposte": proposte[:30]}
+    return {"scadenze": team_schede.scadenze(t, giorni=7, username=user)[:60], "proposte": proposte[:30],
+            "resoconto": team_resoconto.per_oggi(user)}
 
 
 # --- preventivi e fatture -------------------------------------------------------------------------------------
@@ -575,4 +576,30 @@ async def api_team_pagamento_azione(request: Request):
     except PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
+
+
+# --- resoconto del mese ed esportazione ------------------------------------------------------------------------
+@router.get("/api/team/resoconto")
+def api_resoconto(request: Request, mese: str = ""):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        return team_resoconto.resoconto(user, mese)
+    except ValueError as exc:
+        return _errore(exc)
+
+
+@router.get("/api/team/esporta")
+async def api_esporta(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        nome, dati = await asyncio.to_thread(team_resoconto.esporta, user)
+    except ValueError as exc:
+        return _errore(exc)
+    from urllib.parse import quote
+    return Response(dati, media_type="application/zip", headers={
+        "Content-Disposition": f"attachment; filename=\"jack-team.zip\"; filename*=UTF-8''{quote(nome)}", "Cache-Control": "no-store"})
 

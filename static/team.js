@@ -288,6 +288,7 @@
     }
     if (team.io.soldi && JackTeam.sezionePagamento) sezioni.unshift(JackTeam.sezionePagamento());
     sezioni.push(sezioneAzienda());
+    if (JackTeam.sezioneEsporta) sezioni.push(JackTeam.sezioneEsporta());
     if (team.registro?.length) {
       sezioni.push(h("details", { class: "tm-sezione tm-registro" }, h("summary", { testo: "Chi ha cambiato cosa" }),
         h("ul", {}, team.registro.map((r) => h("li", {}, h("span", { class: "tm-muto", testo: formatoData(r.quando, true) + " · " }),
