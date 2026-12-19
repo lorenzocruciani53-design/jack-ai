@@ -298,9 +298,10 @@ def _chi(username: str) -> dict | None:
     if piani._senza_limiti(username):
         return {"username": username, "senza_limiti": True, "claude": True, "tipo": TIPO.get()}
     piano = piani.piano_di(username)  # database irraggiungibile: Gratis, cioe' prudenti
-    s = _stato(preferenze.interni(username), piano)
+    dati = preferenze.interni(username)
+    s = _stato(dati, piano)
     chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo(s, piano), "tipo": TIPO.get()}
-    if piano != "gratis":
+    if piano != "gratis" and dati.get("_team"):  # solo chi e' in un Team: per gli altri nessuna lettura in piu'
         from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
         tid = team_pagamenti.dal_monte(username)
         if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
