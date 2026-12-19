@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "menu-piu-in-ordine", dove: "#btn-allega",
+      titolo: "Il «+» in ordine", testo: "Nel «+» ora ci sono due gruppi: «Aggiungi» (foto e video, file, scatta una foto, registra un video) e «Con Jack dal vivo» (Jack guarda, Interprete, riunione, guida). In Jack Code solo «Aggiungi»." },
     { id: "progetti-sezione-unica", dove: ".sezione-apribile", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Progetti e chat nel menu", testo: "Sotto Nuova chat e Cerca ci sono «Progetti» e «Chat»: toccando il titolo con la freccia si chiudono e si riaprono. In fondo ai progetti, «Tutti i progetti» li mostra come schede, con istruzioni e chat. Ogni progetto si apre lì sotto con le sue chat." },
     { id: "chat-piu-comoda-dicembre", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

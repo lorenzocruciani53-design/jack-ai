@@ -3457,13 +3457,14 @@ async function leggiFlussoSse(r, suEvento) {
   throw new Error("la connessione si è interrotta prima della fine della risposta");
 }
 
-// Menu "+": file, foto, video, audio.
+// Menu "+": «Aggiungi» (foto e video, file, fotocamera) e «Con Jack dal vivo».
 btnAllega.addEventListener("click", () => {
   menuPiu.hidden = !menuPiu.hidden;
 });
 const ACCEPT_ALLEGATI = {
   file: document.getElementById("input-file").accept,
   foto: "image/*",
+  galleria: "image/*,video/*",
   video: "video/*",
   audio: "audio/*",
 };

@@ -2946,3 +2946,8 @@ html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona
   .elenco-conversazioni .azioni-conversazione .btn-altro { opacity: .55; }
 }
 .elenco-conversazioni { overflow-x: hidden; }
+/* Menu «+» diviso in due gruppi: Aggiungi e Con Jack dal vivo (in Jack Code solo Aggiungi) */
+.menu-titolo { padding: 6px 10px 4px; font-size: 0.74em; font-weight: 600; letter-spacing: .02em; color: var(--muto); }
+#menu-piu { min-width: 230px; max-height: calc(100dvh - 120px); overflow-y: auto; }
+#menu-piu .menu-separatore { margin: 6px 4px; }
+body.app-code #menu-piu :is(.menu-dal-vivo, [data-vista], [data-interprete], [data-riunione], [data-guida]) { display: none; }
