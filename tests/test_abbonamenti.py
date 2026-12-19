@@ -472,9 +472,9 @@ chk("ricarica: 10 € con la carta salvata, senza l'utente, con chiave anti-dopp
     and pi["metadata[crediti]"] == "4500" and pi["automatic_payment_methods[allow_redirects]"] == "never" and chiave.startswith("jack-ricarica-"), pi)
 r_anna = ricarica_di("anna")
 chk("4500 crediti aggiunti, 10 € spesi questo mese, avviso in chat", crediti.stato("anna")["extra"] == 399 + 4500 and r_anna["speso"] == 1000
-    and any("Ricarica automatica: 4.500 crediti extra aggiunti (10 €)" in t for t in da_dire("anna")), (r_anna, da_dire("anna")))
+    and any("Ricarica automatica: uso extra aggiunto (10 €)" in t for t in da_dire("anna")), (r_anna, da_dire("anna")))
 a = crediti.avvisi("anna")
-chk("l'avviso arriva sotto la prossima risposta, una volta", any(x["tipo"] == "pagamenti" and "4.500" in x["testo"] for x in a)
+chk("l'avviso arriva sotto la prossima risposta, una volta", any(x["tipo"] == "pagamenti" and "uso extra aggiunto" in x["testo"] for x in a)
     and not any(x["tipo"] == "pagamenti" for x in crediti.avvisi("anna")), a)
 metti("anna", extra=100)
 chk("subito dopo (meno di un minuto): non riparte", asyncio.run(pagamenti.ricarica("anna"))[0] is False and S.conta("POST", "/payment_intents") == 1)
@@ -706,7 +706,7 @@ cs_cr = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
 ci2.post("/api/pagamenti/conferma", json={"sessione": cs_cr["id"]})
 rec = ci2.get("/api/whoami").json()["pagamenti"]["recesso"]
 acquisto = next((x for x in rec if x["id"] == cs_cr["id"]), None)
-chk("acquisto di crediti: recedibile per 14 giorni", acquisto is not None and "4.500 crediti extra" in acquisto["testo"], rec)
+chk("acquisto di crediti: recedibile per 14 giorni", acquisto is not None and "Uso extra da 10 €" in acquisto["testo"], rec)
 metti("fede", extra=3600)
 r = ci2.post("/api/pagamenti/recesso", json={"contratto": cs_cr["id"], "nome": "Fede Neri", "email": "fede@prova.it"})
 rimb = [o for o in S.ogg.values() if o["id"].startswith("re_")][pagamenti_prima:]
