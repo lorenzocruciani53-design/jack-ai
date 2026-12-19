@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import time
 
-from . import cornice
+from . import cornice, mac
 
 RIPOSO = 2.0    # secondi di mouse e tastiera fermi prima di ripartire
 ATTESA = 90     # oltre, restituisce la parola al modello (che puo' richiamare lo strumento)
@@ -58,6 +58,8 @@ def _tasti_del_mouse_giu() -> bool:
 
 
 def _cursore() -> tuple[int, int]:
+    if mac.SU_MAC:  # sul Mac: Quartz (vedi app/mac.py)
+        return mac.posizione()
     import ctypes
     from ctypes import wintypes
     p = wintypes.POINT()
@@ -66,6 +68,9 @@ def _cursore() -> tuple[int, int]:
 
 
 def _sposta(x: int, y: int) -> None:
+    if mac.SU_MAC:
+        mac.sposta(x, y)
+        return
     import ctypes
     ctypes.windll.user32.SetCursorPos(x, y)
 
@@ -189,7 +194,8 @@ def muovi(x: int, y: int, durata: float) -> None:
             _sposta(*punto)
             mio()
             time.sleep(0.012)
-            if max(abs(a - b) for a, b in zip(_cursore(), punto)) > 4:  # l'ha preso l'utente
+            # l'ha preso l'utente (solo su Windows: sul Mac la posizione letta subito dopo puo' restare indietro)
+            if WINDOWS and max(abs(a - b) for a, b in zip(_cursore(), punto)) > 4:
                 break
         else:
             return

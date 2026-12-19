@@ -23,3 +23,5 @@ PyAutoGUI==0.9.54
 Pillow>=10
 edge-tts==7.4.2
 comtypes>=1.4; sys_platform == "win32"
+pyobjc-framework-Quartz>=10; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=10; sys_platform == "darwin"

@@ -17,6 +17,7 @@ on:
       - "app/mano.py"
       - "app/elementi.py"
       - "app/dove_app.py"
+      - "app/mac.py"
       - "static/icons/app/atomo-512.png"
       - ".github/workflows/build-mac.yml"
   workflow_dispatch: {}
@@ -43,8 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui) e PyInstaller
-        run: python -m pip install --quiet pywebview websockets mss pillow pyautogui pyinstaller
+      # Quartz (mouse, tastiera, finestre) e ApplicationServices (pulsanti veri delle finestre) per app/mac.py
+      - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, Quartz, ApplicationServices) e PyInstaller
+        run: python -m pip install --quiet pywebview websockets mss pillow pyautogui pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyinstaller
 
       - name: Versione (il commit) per l'aggiornamento da solo
         run: printf '%s' "${{ github.sha }}" > desktop/versione.txt
@@ -57,6 +59,7 @@ jobs:
           --add-data "versione.txt:."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app
+          --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices
           --collect-submodules websockets
           --distpath ../dist jack_windows.py
 

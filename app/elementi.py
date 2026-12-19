@@ -2,12 +2,15 @@
 di Windows (quelle degli screen reader): Jack clicca il nome giusto invece di indovinare la
 posizione da un'immagine, e vede cosa c'e' scritto nei campi e dove sta il cursore. Si legge solo la
 finestra che l'utente ha davanti, e solo quando serve: niente resta salvato.
+Sul Mac la stessa cosa la fa l'accessibilita' del Mac (app/mac.py, mac.interroga), con gli stessi tipi.
 """
 from __future__ import annotations
 
 import os
 import re
 import time
+
+from . import mac
 
 MASSIMO = 120
 MASSIMO_DOPO = 70   # dopo un'azione l'elenco aggiornato arriva da solo: piu' corto
@@ -35,7 +38,7 @@ class Errore(Exception):
 
 def _uia():
     if os.name != "nt":
-        raise Errore("Funziona solo su Windows: usa pc_guarda_schermo.")
+        raise Errore("Funziona solo su Windows e sul Mac: usa pc_guarda_schermo.")
     import ctypes
     from ctypes import wintypes
     try:
@@ -54,6 +57,11 @@ def _uia():
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
+    if mac.SU_MAC:  # sul Mac: sempre la finestra davanti
+        try:
+            return mac.interroga(limite, nascosti)
+        except mac.ErroreMac as e:
+            raise Errore(str(e)) from e
     U, auto, u = _uia()
     radice = auto.ElementFromHandle(finestra or u.GetForegroundWindow())
     cache = auto.CreateCacheRequest()
@@ -296,6 +304,8 @@ def elemento(numero, nome: str) -> dict:
 
 def schede(finestra: int) -> list[dict]:
     """Le schede di una finestra del browser (anche se non e' davanti): nome e centro, per cliccarla."""
+    if mac.SU_MAC:  # sul Mac si leggono solo le finestre davanti: le schede dietro non si cercano
+        return []
     try:
         return [e for e in _interroga(finestra=finestra, nascosti=True)["elementi"] if e["t"] == "TabItem"]
     except Exception:  # noqa: BLE001

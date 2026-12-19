@@ -4,7 +4,8 @@ Gira SUL PC dell'utente (dentro Jack.exe o nell'app di Jack sul PC), come app/pc
 gli passa le azioni che iniziano per «schermo_». Due usi:
 
 - Jack usa il computer (strumenti pc_* in Jack Code): guarda lo schermo, clicca, scrive, preme
-  tasti, scorre, legge i pulsanti veri della finestra (accessibilita' di Windows) e apre programmi.
+  tasti, scorre, legge i pulsanti veri della finestra (accessibilita' di Windows o del Mac) e apre programmi.
+  Sul Mac mouse, tastiera, finestre e pulsanti passano da app/mac.py (Quartz e accessibilita' del Mac).
   Mentre lo fa si vede la cornice animata con i passaggi (app/cornice.py); «Ferma Jack» o Esc lo
   fermano e per un minuto non puo' piu' toccare niente. Se l'utente prende il mouse, Jack aspetta
   (app/mano.py).
@@ -26,13 +27,14 @@ import subprocess
 import sys
 import time
 
-from . import cornice, mano
+from . import cornice, mac, mano
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
 LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
 MAX_TESTO = 5000
 WINDOWS = os.name == "nt"
-PROGRAMMI = (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg")
+PROGRAMMI = (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg",
+             ".command", ".sh", ".pkg")  # gli ultimi: script e installazioni del Mac
 # Un sito, anche senza https:// davanti: web.whatsapp.com non e' un programma «.com».
 SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
                   r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
@@ -59,6 +61,10 @@ def disponibile() -> bool:
 
 
 def _pg(failsafe: bool = True):
+    if mac.SU_MAC:  # sul Mac le stesse funzioni, fatte con Quartz (tasti e scorciatoie del Mac)
+        m = mac.Mano(failsafe)
+        m._controlla()  # subito: permesso Accessibilita' e stop d'emergenza, prima di muovere il cursore
+        return m
     try:
         import pyautogui
     except Exception as exc:  # noqa: BLE001
@@ -76,6 +82,8 @@ def _cattura():
         from PIL import Image
     except Exception as exc:  # noqa: BLE001
         raise ErroreSchermo("Su questo PC mancano i componenti per vedere lo schermo: aggiorna Jack.") from exc
+    if mac.SU_MAC:
+        mac.controlla_schermo()  # senza il permesso si vedrebbe solo lo sfondo
     try:
         with mss.mss() as sct:
             mon = sct.monitors[1]
@@ -87,6 +95,11 @@ def _cattura():
 
 
 def _cursore() -> tuple[int, int] | None:
+    if mac.SU_MAC:
+        try:
+            return mac.posizione()
+        except Exception:  # noqa: BLE001
+            return None
     if not WINDOWS:
         return None
     import ctypes
@@ -96,6 +109,12 @@ def _cursore() -> tuple[int, int] | None:
 
 
 def finestre_aperte() -> list[str]:
+    if mac.SU_MAC:
+        try:
+            nomi = [mac.nome_finestra(w) for w in mac.finestre()]
+        except Exception:  # noqa: BLE001
+            return []
+        return [("» " if i == 0 else "") + n for i, n in enumerate(dict.fromkeys(nomi))][:25]
     try:
         import pygetwindow
         titoli = [t.strip() for t in pygetwindow.getAllTitles() if t and t.strip()]
@@ -112,7 +131,9 @@ def finestre_aperte() -> list[str]:
 
 
 def finestra_davanti() -> str:
-    """Il titolo della finestra in primo piano (per capire se Invio manda un messaggio)."""
+    """Il titolo della finestra in primo piano (per capire se Invio manda un messaggio). Sul Mac «Titolo — App»."""
+    if mac.SU_MAC:
+        return mac.finestra_davanti()
     if not WINDOWS:
         return ""
     import ctypes
@@ -125,7 +146,9 @@ def finestra_davanti() -> str:
 
 def _metti_davanti(hwnd: int) -> bool:
     """Windows non lascia rubare il primo piano a un programma in sottofondo: ci si aggancia per un
-    attimo alla finestra che e' davanti adesso, come fa Alt+Tab."""
+    attimo alla finestra che e' davanti adesso, come fa Alt+Tab. Sul Mac «hwnd» e' il numero della finestra."""
+    if mac.SU_MAC:
+        return mac.metti_davanti(hwnd)
     import ctypes
     u, k = ctypes.windll.user32, ctypes.windll.kernel32
     if u.IsIconic(hwnd):
@@ -151,8 +174,10 @@ def _metti_davanti(hwnd: int) -> bool:
 def finestre(a: dict) -> str:
     """Le finestre aperte e, se richiesto, quella da mettere davanti (per usare cio' che e' gia' aperto)."""
     cerca = " ".join(str(a.get("porta_davanti") or "").split()).lower()
+    if mac.SU_MAC:
+        return _finestre_mac(cerca)
     if not WINDOWS:
-        raise ErroreSchermo("Le finestre si leggono solo su Windows.")
+        raise ErroreSchermo("Le finestre si leggono solo su Windows e sul Mac.")
     try:
         import pygetwindow
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip()
@@ -179,10 +204,39 @@ def finestre(a: dict) -> str:
     return "Finestre aperte (» = quella davanti):\n" + "\n".join(righe)
 
 
+def _finestre_mac(cerca: str) -> str:
+    """Come finestre(), sul Mac: i nomi sono «Titolo — App» (senza «Registrazione schermo» solo l'app)."""
+    tutte = [(w, mac.nome_finestra(w)) for w in mac.finestre()]
+    if not tutte:
+        return "Sul Mac non vedo finestre aperte (forse sono tutte ridotte nel Dock): aprila con pc_apri."
+    if cerca:
+        trovate = [(w, n) for w, n in tutte if cerca in n.lower()]
+        if not trovate:
+            elenco = "\n".join(f"- {n[:90]}" for _, n in tutte[:25])
+            return (f"Nessuna finestra aperta con «{cerca}» nel nome (se e' una scheda di un browser, metti davanti il "
+                    f"browser e cerca la scheda con pc_elementi). Finestre aperte:\n{elenco}")
+        w, n = trovate[0]
+        mano.prima_di_agire()
+        riuscito = mac.metti_davanti(w["numero"])
+        mano.mio()
+        if not riuscito:
+            return (f"Ho provato a mettere davanti «{n[:90]}» ma il Mac non me l'ha lasciato fare: cliccala nel Dock "
+                    "(pc_guarda_schermo per trovarla).")
+        altre = f" (ce ne sono altre {len(trovate) - 1} simili)" if len(trovate) > 1 else ""
+        return f"Ora e' davanti «{n[:90]}»{altre}." + _dopo(3.0)
+    righe = [("» " if i == 0 else "- ") + n[:90] for i, (_, n) in enumerate(tutte[:30])]
+    nota = ("" if any(w["titolo"] for w, _ in tutte) else "\n(Il Mac non dice i titoli delle finestre senza il permesso "
+            "«Registrazione schermo»: qui ci sono solo le app.)")
+    return "Finestre aperte (» = quella davanti):\n" + "\n".join(righe) + nota
+
+
 # ------------------------------------------------------------------ profili di Chrome e Edge
 
 def _cartella_browser(browser: str) -> Path | None:
     from pathlib import Path
+    if mac.SU_MAC:
+        cartella = Path(mac.cartella_browser(browser))
+        return cartella if cartella.is_dir() else None
     base = os.environ.get("LOCALAPPDATA") or ""
     cartella = Path(base) / _BROWSER[browser][0] / "User Data"
     return cartella if base and cartella.is_dir() else None
@@ -229,6 +283,9 @@ def _trova_profilo(browser: str, cercato: str) -> dict:
 
 
 def _eseguibile_browser(browser: str) -> str:
+    """Il programma del browser (sul Mac la sua .app)."""
+    if mac.SU_MAC:
+        return mac.app_browser(browser)
     import shutil
     sotto, exe = _BROWSER[browser]
     for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
@@ -250,10 +307,18 @@ def _apri_col_profilo(cosa: str, profilo: str) -> str:
     if SITO.search(cosa):
         argomenti.append(cosa if re.match(r"(?i)^https?://", cosa) else "https://" + cosa)
     mano.mio()
-    subprocess.Popen(argomenti, close_fds=True)  # noqa: S603 - il browser dell'utente, col suo profilo
+    lancia(argomenti[0], argomenti[1:])
     time.sleep(1.5)
     return (f"Aperto {browser.title()} col profilo «{scelto['nome'] or scelto['cartella']}»"
             + (f" su {cosa}" if SITO.search(cosa) else "") + ". Controlla con pc_elementi.")
+
+
+def lancia(programma: str, argomenti: list[str]) -> None:
+    """Un programma con i suoi argomenti (il browser con un profilo). Sul Mac: open -na App --args ..."""
+    if mac.SU_MAC:
+        mac.lancia(programma, argomenti)
+    else:
+        subprocess.Popen([programma, *argomenti], close_fds=True)  # noqa: S603 - il browser dell'utente
 
 
 def _jpeg(img, qualita: int) -> bytes:
@@ -276,8 +341,9 @@ def diretta(precedente: str = "", largo: int = 1100, qualita: int = 55) -> dict:
         from PIL import Image
         img = img.resize((round(img.width * scala), round(img.height * scala)), Image.BILINEAR)
     punto = _cursore()
-    if punto:  # la cattura non contiene il puntatore: lo si disegna
-        x, y = (punto[0] - sx) * scala, (punto[1] - sy) * scala
+    if punto:  # la cattura non contiene il puntatore: lo si disegna (sul Mac Retina l'immagine ha il doppio dei punti)
+        f = img.width / max(1, sw)
+        x, y = (punto[0] - sx) * f, (punto[1] - sy) * f
         ImageDraw.Draw(img).polygon([(x, y), (x, y + 17), (x + 4.5, y + 13), (x + 12.5, y + 12.5)], fill="#4f7cff", outline="white")
     dati = _jpeg(img, max(25, min(int(qualita or 55), 85)))
     impronta = hashlib.md5(dati).hexdigest()
@@ -346,7 +412,7 @@ def remoto(a: dict) -> dict:
             pg.scroll(int(max(-30, min(30, float(a.get("quanto") or 0)))) * 120)
     elif tipo == "scrivi":
         testo = str(a.get("testo") or "")[:500]
-        if testo.isascii():
+        if testo.isascii() or mac.SU_MAC:  # il Mac batte anche gli accenti
             pg.write(testo, interval=0.005)
         else:
             _negli_appunti(testo)
@@ -373,11 +439,14 @@ def _scala(larghezza_reale: int) -> float:
 def guarda() -> dict:
     """Screenshot dello schermo per Jack, rimpicciolito a 1280 di larghezza: le coordinate che usa
     poi (clicca, scorri) sono quelle di questa immagine."""
-    img, (_, _, sw, _) = _cattura()
+    img, (_, _, sw, sh) = _cattura()
     s = _scala(sw)
-    if s > 1:
+    # Le coordinate di Jack sono punti dello schermo / s. Sul Mac Retina la foto ha il doppio dei pixel: si porta
+    # comunque a quella misura, se no i clic finirebbero nel posto sbagliato.
+    largo, alto = round(sw / s), round(sh / s)
+    if (img.width, img.height) != (largo, alto):
         from PIL import Image
-        img = img.resize((round(img.width / s), round(img.height / s)), Image.LANCZOS)
+        img = img.resize((largo, alto), Image.LANCZOS)
     mano.guardato()
     return {"larghezza": img.width, "altezza": img.height, "finestre": finestre_aperte(),
             "immagine": "data:image/jpeg;base64," + base64.b64encode(_jpeg(img, 62)).decode()}
@@ -437,12 +506,25 @@ def leggi_elementi(a: dict) -> str:
 
 
 def _negli_appunti(testo: str) -> None:
+    if mac.SU_MAC:
+        mac.scrivi_appunti(testo)
+        return
     subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command",
          "[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"],
         input=testo.encode("utf-8"), capture_output=True, timeout=20,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
+
+
+def _incolla(pg, testo: str) -> None:
+    """Incolla il testo dove c'e' il cursore. Sul Mac con cmd+v, e poi rimette gli appunti di prima."""
+    if mac.SU_MAC:
+        mac.controlla_accessibilita()
+        mac.incolla(testo)
+    else:
+        _negli_appunti(testo)
+        pg.hotkey("ctrl", "v")
 
 
 def scrivi_testo(a: dict) -> str:
@@ -456,13 +538,14 @@ def scrivi_testo(a: dict) -> str:
     if len(testo) > MAX_TESTO:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
     if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
-        pg.hotkey("ctrl", "a")
+        pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
         if not testo:
             pg.press("backspace")
         mano.mio()
     if testo:
         # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio: i testi su piu' righe si incollano.
-        if testo.isascii() and len(testo) <= 200 and "\n" not in testo and "\r" not in testo:
+        # Sul Mac anche gli accenti si battono (caratteri Unicode), come una persona.
+        if (testo.isascii() or mac.SU_MAC) and len(testo) <= 200 and "\n" not in testo and "\r" not in testo:
             for i in range(0, len(testo), 8):
                 pg.write(testo[i:i + 8], interval=0.01)
                 mano.mio()
@@ -473,8 +556,7 @@ def scrivi_testo(a: dict) -> str:
                     return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + 8]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
         else:  # lettere accentate, piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
-            _negli_appunti(testo)
-            pg.hotkey("ctrl", "v")
+            _incolla(pg, testo)
             mano.mio()
     if invio:
         pg.press("enter")
@@ -499,17 +581,19 @@ def premi_tasti(a: dict) -> str:
     combinazione = [t.strip().lower() for t in re.split(r"[+\s]+", str(a.get("tasti") or "")) if t.strip()]
     if not combinazione or len(combinazione) > 4:
         raise ErroreSchermo("Dimmi i tasti come 'ctrl+s', 'alt+tab', 'invio' o 'win+r'.")
-    reali = [_NOMI_TASTI.get(t, t) for t in combinazione]
+    # Sul Mac «cmd» e' il tasto Command (non il tasto Windows): ci pensa mac.combinazione.
+    reali = [t if mac.SU_MAC and t in ("cmd", "command") else _NOMI_TASTI.get(t, t) for t in combinazione]
     sconosciuti = [t for t in reali if t not in pg.KEY_NAMES]
     if sconosciuti:
         raise ErroreSchermo(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
     if set(reali) >= {"ctrl", "alt", "delete"}:
         raise ErroreSchermo("Ctrl+Alt+Canc non lo premo.")
     mano.prima_di_agire(tastiera=True)
-    pg.hotkey(*reali)
+    premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     mano.mio()
     time.sleep(0.45)
-    return f"Premuto {'+'.join(reali)}." + _dopo(3.0)
+    fatti = mac.descrivi(premuti) if mac.SU_MAC and premuti else "+".join(reali)
+    return f"Premuto {fatti}." + _dopo(3.0)
 
 
 def scorri(a: dict) -> str:
@@ -546,8 +630,8 @@ def apri(a: dict) -> str:
     cosa = " ".join(str(a.get("cosa") or "").split())
     if not cosa:
         raise ErroreSchermo("Dimmi cosa aprire: un indirizzo, un file o il nome di un programma.")
-    if not WINDOWS:
-        raise ErroreSchermo("Aprire programmi da qui funziona solo su Windows.")
+    if not WINDOWS and not mac.SU_MAC:
+        raise ErroreSchermo("Aprire programmi da qui funziona solo su Windows e sul Mac.")
     profilo = " ".join(str(a.get("profilo") or "").split())
     browser = " ".join(str(a.get("browser") or "").split()).lower()
     if profilo == "?":  # l'elenco dei profili, qualunque cosa si volesse aprire
@@ -560,6 +644,10 @@ def apri(a: dict) -> str:
         return _apri_col_profilo(cosa, profilo) + _dopo(6.0)
     prima = finestra_davanti()
     mano.mio()
+    if mac.SU_MAC:
+        fatto = _apri_mac(cosa, browser)
+        _aspetta_davanti(prima)
+        return fatto + _dopo(6.0)
     da_start = ""
     try:
         if SITO.search(cosa):
@@ -582,6 +670,33 @@ def apri(a: dict) -> str:
         da_start = app["nome"]
     _aspetta_davanti(prima)
     return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
+
+
+def _apri_mac(cosa: str, browser: str) -> str:
+    """Sul Mac: un sito col browser (open), un file o una cartella (open), un'app per nome (open -a), anche col
+    nome italiano («Calcolatrice», «Note») o simile a una delle Applicazioni."""
+    from . import dove_app
+    if SITO.search(cosa):
+        url = cosa if cosa.lower().startswith("http") else "https://" + cosa
+        mac.apri(url, _eseguibile_browser("edge" if "edge" in browser else "chrome") if browser else "")
+        return f"Aperto {cosa}."
+    percorso = os.path.expanduser(os.path.expandvars(cosa))
+    if "/" in cosa or cosa.startswith("~"):  # un percorso (un nome da solo e' un'app)
+        if not os.path.exists(percorso):
+            raise ErroreSchermo(f"Non trovo «{cosa}» su questo Mac.")
+        mac.apri(percorso)
+        return f"Aperto {cosa}."
+    usata = mac.apri_app(cosa.removesuffix(".exe"))
+    if usata:
+        return f"Aperta l'app «{usata}»."
+    app = dove_app.trova_app(cosa.removesuffix(".exe"))
+    if isinstance(app, list):
+        raise ErroreSchermo(f"Ci sono piu' app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
+                            + ". Usa il nome esatto, o chiedi all'utente quale.")
+    if not app:
+        raise ErroreSchermo(f"Non trovo l'app «{cosa}» su questo Mac (ne' tra le Applicazioni).")
+    dove_app.apri_app(app)
+    return f"Aperta l'app «{app['nome']}» (dalle Applicazioni)."
 
 
 def delicato(a: dict) -> bool:
@@ -632,7 +747,7 @@ def esegui(azione: str, a: dict) -> dict:
     nome = azione.removeprefix("schermo_")
     try:
         if nome == "stato":
-            return {"ok": True, "disponibile": disponibile() and WINDOWS, "fermato": cornice.fermato()}
+            return {"ok": True, "disponibile": disponibile() and (WINDOWS or mac.SU_MAC), "fermato": cornice.fermato()}
         if nome == "diretta":
             esito = diretta(str(a.get("h") or ""), int(a.get("largo") or 1100), int(a.get("qualita") or 55))
             return {"ok": not esito.get("fermato"), **esito}
@@ -669,7 +784,7 @@ def esegui(azione: str, a: dict) -> dict:
     except mano.Cambiato:
         return {"ok": False, "errore": "L'utente ha usato il PC e lo schermo e' cambiato: guarda di nuovo lo schermo "
                 "prima di continuare."}
-    except ErroreSchermo as exc:
+    except (ErroreSchermo, mac.ErroreMac) as exc:
         return {"ok": False, "errore": str(exc)}
     except Exception as exc:  # noqa: BLE001 - pyautogui: mouse nell'angolo = stop d'emergenza
         if exc.__class__.__name__ == "FailSafeException":

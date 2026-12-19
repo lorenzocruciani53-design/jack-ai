@@ -737,7 +737,8 @@ TOOLS_SCHERMO = [
                 "nome": {"type": "string", "description": "il nome del campo, come nell'elenco"},
                 "sostituisci": {"type": "boolean", "description": "cancella prima quello che c'e' nel campo"},
                 "spiegazione": _SPIEGA}, ["testo"]),
-    _strumento("pc_premi_tasti", "Preme un tasto o una combinazione, es. invio, esc, tab, ctrl+s, alt+tab, win+r.",
+    _strumento("pc_premi_tasti", "Preme un tasto o una combinazione, es. invio, esc, tab, ctrl+s, alt+tab, win+r. "
+               "Sul Mac usa cmd (cmd+c, cmd+tab, cmd+spazio); ctrl+lettera diventa da solo cmd+lettera.",
                {"tasti": {"type": "string"}, "spiegazione": _SPIEGA}, ["tasti"]),
     _strumento("pc_scorri", "Scorre la pagina o la finestra (su/giu), facoltativamente sopra il punto (x, y).",
                {"direzione": {"type": "string", "description": "su o giu"}, "quantita": {"type": "integer"},
@@ -746,7 +747,8 @@ TOOLS_SCHERMO = [
                "(WhatsApp, Gmail, Telegram, Spotify, YouTube, Outlook...) passa il suo NOME: da solo usa quello gia' "
                "aperto (finestra o scheda del browser), se no l'app installata se ha l'accesso, se no il sito nel "
                "profilo del browser dove l'utente lo usa. Trova anche le app dello Store e i nomi del menu Start "
-               "(«Blocco note», «Calcolatrice»). «posta» = la mail che l'utente usa (Gmail o Outlook). Ti risponde con "
+               "(«Blocco note», «Calcolatrice»); sul Mac le app delle Applicazioni, anche col nome italiano."
+               " «posta» = la mail che l'utente usa (Gmail o Outlook). Ti risponde con "
                "cosa ha fatto e cosa c'e' adesso nella finestra. Un "
                "percorso di un programma (.exe, .bat...) chiede il permesso.",
                {"cosa": {"type": "string", "description": "nome dell'app o del servizio, indirizzo del sito, file o programma"},
@@ -783,7 +785,8 @@ for _t in TOOLS_SCHERMO:
 # Pieno controllo dei PC dell'utente da Jack Code: impostazioni e comandi, su qualunque PC acceso.
 TOOLS_SISTEMA = [
     _strumento("pc_impostazioni", "Cambia o legge un'impostazione di un PC dell'utente: luminosita' dello schermo, "
-               "volume, audio muto, blocca il PC, spegni lo schermo, batteria. «Abbassa la luminosita'» = valore -20; "
+               "volume, audio muto, blocca il PC, spegni lo schermo, batteria (per ora solo sui PC Windows: sul Mac "
+               "usa pc_comando, es. osascript -e 'set volume output volume 30'). «Abbassa la luminosita'» = valore -20; "
                "«alzala un po'» = +10; oppure un numero da 0 a 100.",
                {"pc": _PC_SCELTA,
                 "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "blocca", "spegni_schermo", "batteria"]},
@@ -855,8 +858,8 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
   programma, aprilo con mostra_nell_editor (il file principale): li' lo legge e lo avvia lui con «Esegui».
 - Usare il computer (strumenti pc_*): puoi guardare lo schermo e usare mouse e tastiera come una persona, per
   cose che i file e i comandi non fanno (aprire un programma e usarlo, compilare un modulo, provare l'app che
-  hai fatto, impostazioni). Il permesso dipende dalla modalita'; sul PC compare una cornice con i tuoi
-  passaggi e un pulsante per fermarti. Prima guarda (pc_elementi, istantaneo; pc_guarda_schermo solo se
+  hai fatto, impostazioni). Il permesso dipende dalla modalita'; su Windows compare una cornice con i tuoi
+  passaggi e un pulsante per fermarti (sul Mac no: l'utente ti ferma con lo Stop in chat). Prima guarda (pc_elementi, istantaneo; pc_guarda_schermo solo se
   serve: e' lento), poi agisci, poi ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
   password, pagamenti o acquisti: se servono, chiedi all'utente di farli lui. Per i file usa gli strumenti
   dei file, non la tastiera.
@@ -1016,6 +1019,15 @@ l'audio solo quando sente qualcuno parlare; senza microfono si ferma e lo dice. 
 blocca piu' la conversazione. «Leggi ad alta voce» usa la voce scelta in Impostazioni, e dettare col microfono
 aggiunge al testo gia' scritto invece di cancellarlo. Nell'interprete, toccare l'altro microfono finisce e traduce
 la frase di chi stava parlando. C'e' un limite per persona sulla voce, largo: chi va a raffica aspetta qualche secondo.
+
+MAC COMPLETO (19/12): sul Mac Jack ora usa il computer come su Windows: clicca (anche doppio clic e clic destro),
+scorre, trascina, scrive anche le lettere accentate («perché»), preme le scorciatoie del Mac (ctrl+c pensato per
+Windows diventa cmd+c; cmd+c resta cmd+c), apre app, siti e file (pc_apri, anche «Calcolatrice» o «Note»), elenca e
+porta davanti le finestre (pc_finestre) e legge i pulsanti veri della finestra (pc_elementi). Servono due permessi in
+Impostazioni di Sistema > Privacy e sicurezza: «Accessibilita'» (mouse, tastiera e pulsanti) e «Registrazione
+schermo» (vedere lo schermo e i titoli delle finestre); dopo averli dati si riapre Jack. Se ne manca uno, Jack dice
+quale. Sul Mac non c'e' la cornice animata: Jack si ferma con lo Stop in chat o portando il mouse nell'angolo in alto
+a sinistra. Luminosita', volume, batteria e «Guardami» per ora solo su Windows.
 
 JACK CODE PIU' SICURO (19/12): «Stop» in chat ferma davvero il comando che gira sul PC (e i programmi che ha avviato);
 un comando che non finisce si chiude allo scadere del tempo anche su Windows. Leggere file di chiavi (.env) o fuori
@@ -3537,8 +3549,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     elif nome == "pc_apri":
         stato.pop("terminale_aperto", None)  # aperto un altro programma: si scrive li', non nel terminale
     tasti = " ".join(str(argomenti.get("tasti") or "").lower().split())
-    if nome == "pc_premi_tasti" and re.search(r"\b(win|windows|super|cmd|meta)\s*\+\s*(r|x)\b", tasti):
-        # Win+R (Esegui) e Win+X (menu con il terminale): poi si scrive un comando.
+    if nome == "pc_premi_tasti" and re.search(r"\b(win|windows|super|cmd|command|meta)\s*\+\s*(r|x|space|spazio)\b", tasti):
+        # Win+R (Esegui), Win+X (menu con il terminale), cmd+spazio (Spotlight sul Mac): poi si scrive un comando.
         no = await _autorizza(stato, "comando", "pericoloso", {
             "pc": pc_nome, "cartella": cartella, "comando": f"Premi {tasti} (apre Esegui o il terminale)",
             "perche": str(argomenti.get("spiegazione") or "")[:300]})
@@ -3555,9 +3567,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if no:
             return no
     if nome == "pc_apri" and cosa and not sito and (
-            cosa.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg"))
+            cosa.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg",
+                                   ".command", ".sh", ".pkg"))
             or "\\" in cosa or "/" in cosa):
-        script = cosa.lower().endswith((".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".jar", ".reg"))
+        script = cosa.lower().endswith((".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".jar", ".reg",
+                                        ".command", ".sh", ".pkg"))
         no = await _autorizza(stato, "comando", "pericoloso" if script else "normale", {
             "pc": pc_nome, "cartella": cartella, "comando": f"Apri {cosa}"[:2000],
             "perche": str(argomenti.get("spiegazione") or "")[:300]})
