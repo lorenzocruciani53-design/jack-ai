@@ -11,7 +11,7 @@ import threading
 import re
 from pathlib import Path
 
-from . import config, persistenza_locale
+from . import config, paesi, persistenza_locale
 
 PREDEFINITE: dict = {
     "ricerca_web": True,        # Jack puo' cercare su Internet
@@ -32,6 +32,8 @@ PREDEFINITE: dict = {
     "usi": [],                  # a cosa serve Jack: vedi USI
     "lingua": "",               # lingua delle risposte: "" (quella in cui scrivi) o una di LINGUE
     "backup_settimanale": False,  # ogni settimana una copia dei propri dati all'email dell'account (app/backup.py)
+    "paese": "",                # dove vive l'utente (codice ISO, es. "IT"): tasse, documenti, numeri utili, valuta (app/paesi.py)
+    "fuso": "",                 # fuso orario del suo dispositivo (es. "Europe/Rome"), per «oggi» e «stasera»
 }
 LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese",
           "ro": "rumeno", "uk": "ucraino", "ar": "arabo", "zh": "cinese"}
@@ -121,6 +123,16 @@ def valida(parziale: dict) -> tuple[dict, str | None]:
         if parziale["lingua"] not in ("", *LINGUE):
             return {}, "lingua non valida"
         puliti["lingua"] = parziale["lingua"]
+    if "paese" in parziale:
+        codice = str(parziale["paese"] or "").upper()
+        if codice and not paesi.valido(codice):
+            return {}, "Paese non valido."
+        puliti["paese"] = codice
+    if "fuso" in parziale:
+        fuso = str(parziale["fuso"] or "")
+        if fuso and not paesi.fuso_valido(fuso):
+            return {}, "Fuso orario non valido."
+        puliti["fuso"] = fuso
     if "usi" in parziale:
         elenco = parziale["usi"]
         if not isinstance(elenco, list) or any(u not in USI for u in elenco):

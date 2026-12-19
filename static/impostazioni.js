@@ -884,6 +884,7 @@
           ui.colonna("Lunghezza", null, ui.segmenti([["breve", "Brevi"], ["equilibrato", "Giuste"], ["dettagliato", "Dettagliate"]], d.stile_risposte, pref("stile_risposte"), "Lunghezza delle risposte")),
           ui.colonna("Tono", null, ui.segmenti([["", "Naturale"], ["amichevole", "Amichevole"], ["formale", "Formale"]], d.tono || "", pref("tono"), "Tono")),
           ui.riga("Lingua", "Quella in cui ti risponde Jack.", sceltaLingua(d.lingua || "")),
+          ui.riga("Paese", "Dove vivi: tasse, documenti, numeri utili, feste e valuta del tuo paese.", sceltaPaese(d.paese || "")),
         ]),
         ui.gruppo("Istruzioni per Jack", [
           ui.colonna(null, null, ui.campo({ righe: 5, max: 1500, valore: d.istruzioni_personali, segnaposto: "Es. Sono uno studente di medicina: spiegami con esempi pratici.", salva: pref("istruzioni_personali") })),
@@ -899,6 +900,23 @@
     ["", "Automatica", "Ti risponde nella lingua in cui scrivi"], ["it", "Italiano"], ["en", "English"], ["es", "Español"],
     ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["ro", "Română"], ["uk", "Українська"], ["ar", "العربية"], ["zh", "中文"],
   ];
+  // Tutti i paesi, col nome nella lingua del dispositivo (Intl): Jack conosce nel dettaglio i primi, per gli altri
+  // sa comunque valuta, ora e regole generali.
+  const PAESI = ("IT ES FR DE GB US PT NL BE AT CH IE GR PL SE NO DK FI CZ HU RO BG HR SI SK EE LV LT LU MT CY SM VA MC AD "
+    + "AL RS BA ME MK UA MD TR RU IS CA MX BR AR CL CO PE VE EC UY PY BO CR PA DO CU AU NZ JP CN KR IN PK BD LK NP TH VN "
+    + "MY SG ID PH HK TW IL AE SA QA KW EG MA DZ TN NG GH KE ET ZA SN CI CM").split(" ");
+  function sceltaPaese(valore) {
+    let nomi;
+    try { nomi = new Intl.DisplayNames([navigator.language || "it", "it"], { type: "region" }); } catch { nomi = null; }
+    const nome = (c) => (nomi && nomi.of(c)) || c;
+    const opzioni = [["", "Automatico", "Lo capisce dal tuo dispositivo"],
+      ...PAESI.map((c) => [c, nome(c)]).sort((a, b) => a[1].localeCompare(b[1]))];
+    if (valore && !PAESI.includes(valore)) opzioni.push([valore, nome(valore)]);
+    return ui.tendina(opzioni, valore, (v) => {
+      if (!v) localStorage.removeItem("jack-fuso"); // «Automatico»: al prossimo avvio si ricalcola dal dispositivo
+      return preferenze.salva({ paese: v });
+    }, "Paese");
+  }
   function sceltaLingua(valore) {
     return ui.tendina(LINGUE, valore, (v) => preferenze.salva({ lingua: v }), "Lingua delle risposte");
   }

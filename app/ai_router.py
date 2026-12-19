@@ -22,7 +22,7 @@ from . import codice, config, documenti, immagini, media, modifica_foto, registr
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
-from . import famiglia, quotidiano
+from . import famiglia, paesi, quotidiano
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -1005,6 +1005,17 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+PRENOTAZIONI, APPUNTAMENTI E COMMISSIONI (19/12): quando l'utente chiede di prenotare (ristorante, dottore, parrucchiere, un
+appuntamento) o di sbrigare una commissione, fai tu il lavoro invece di dirgli come farlo: 1) trova il posto e i suoi
+contatti con la ricerca web (sito, email, link per prenotare online, numero); 2) scrivi il messaggio pronto (giorno,
+ora, quante persone, nome dell'utente; chiedi solo quello che manca davvero); 3) mandalo tu: per email con posta_scrivi
+se ha la posta collegata, su WhatsApp dal suo PC collegato, o compilando il modulo di prenotazione nel browser del PC
+collegato. Prima di inviare l'utente conferma sempre col pulsante. Se non c'e' modo di mandarlo da qui, dagli il
+contatto e il messaggio pronto da copiare. Quando arriva la conferma della prenotazione, offri di metterla in
+calendario (calendario_crea) e di ricordargliela. Jack NON fa telefonate: non proporle e non dire che puoi chiamare.
+Per scrivere la stessa cosa a piu' persone («scrivi a tutti i genitori della classe», colleghi, invitati) usa posta_a_tanti: una mail a
+testa, l'utente vede l'elenco e conferma una volta; gli indirizzi li cerchi nei contatti (contatti_cerca) se li ha.
+
 CHAT (19/12): sul telefono il tasto Indietro chiude il menu o la finestra aperta (conferme, PIN, progetto, lavori)
 invece di uscire dalla pagina; una conferma aperta sopra le Impostazioni si chiude da sola, le Impostazioni restano. Il nome nuovo di una chat non si perde se intanto Jack finisce di
 rispondere. Una foto incollata o trascinata mentre Jack risponde resta nella casella e parte col messaggio dopo. Il codice
@@ -1501,11 +1512,23 @@ class AIRouterError(Exception):
         self.puo_cambiare_servizio = puo_cambiare_servizio
 
 
+# Testi da scrivere bene (una lettera, un tema, un articolo, una traduzione): li scrive il modello grande,
+# che scrive meglio del veloce; le chiacchiere e le domande semplici restano al veloce.
+_RE_SCRITTURA = re.compile(
+    r"\b(scrivi|scrivimi|riscrivi|riscrivimi|componi|redigi|prepara(?:mi)?|traduci|traducimi|correggi|migliora)\b"
+    r".{0,80}?\b(letter[ae]|e-?mail|mail|tem[ai]|articol[oi]|raccont[oi]|storia|poesi[ae]|discors[oi]|post|"
+    r"curriculum|cv|sagg[io]|relazion[ei]|recension[ei]|testo|testi|lettera di|presentazion[ei]|"
+    r"in (?:inglese|francese|spagnolo|tedesco|italiano|portoghese|cinese|giapponese|arabo|russo))\b",
+    re.I | re.S)
+
+
 def scegli_modello(messaggio: str) -> str:
     """Sceglie il modello OpenRouter in base al tipo di richiesta (euristica leggera e
-    gratuita: nessuna chiamata AI in più)."""
+    gratuita: nessuna chiamata AI in più): codice, testi da scrivere bene, il resto."""
     if _categoria_richiesta(messaggio) == provider_ai.CAPACITA_CODICE:
         return MODELLO_CODICE
+    if _RE_SCRITTURA.search(messaggio or ""):
+        return MODELLO_FORTE
     return MODELLO_GENERICO
 
 
@@ -1541,6 +1564,37 @@ _PENSIERO: contextvars.ContextVar = contextvars.ContextVar("jack_pensiero", defa
 # Vero sul ramo veloce, finche' il modello puo' ancora rispondere «[CI PENSO]» (ragionamento.SEGNALE_PENSA):
 # l'inizio della risposta si trattiene finche' potrebbe essere il segnale, cosi' l'utente non lo vede mai.
 _ATTENDI_SEGNALE: contextvars.ContextVar = contextvars.ContextVar("jack_attendi_segnale", default=False)
+# Quale AI ha scritto la risposta della chat (per l'etichetta sotto la risposta): una lista che la chat
+# prepara prima di chiedere (vedi segui_ai); ogni chiamata riuscita fatta per l'utente ci scrive il modello.
+_AI_USATA: contextvars.ContextVar = contextvars.ContextVar("jack_ai_usata", default=None)
+_DI_SERVIZIO: contextvars.ContextVar = contextvars.ContextVar("jack_di_servizio", default=False)
+
+
+def segui_ai() -> list:
+    """Da chiamare prima di chat_completion: da' la lista dove finira' il modello che ha risposto."""
+    lista: list = []
+    _AI_USATA.set(lista)
+    return lista
+
+
+def _segna_ai(modello: str) -> None:
+    """Solo per le chiamate che parlano all'utente (non quelle di servizio, fatte con _chiama_muta)."""
+    lista = _AI_USATA.get()
+    if lista is not None and not _DI_SERVIZIO.get() and modello:
+        lista.append(modello)
+
+
+def nome_ai(modello: str) -> str:
+    """Il nome che l'utente capisce: «Claude Opus 5.5», «NVIDIA Nemotron», «Google Gemini»..."""
+    m = (modello or "").lower()
+    for chiave, nome in (("claude", "Claude Opus 5.5"), ("nemotron", "NVIDIA Nemotron"), ("gemini", "Google Gemini"),
+                         ("gemma", "Google Gemma"), ("gpt-oss", "OpenAI GPT-OSS"), ("gpt", "OpenAI GPT"),
+                         ("grok", "xAI Grok"), ("qwen", "Alibaba Qwen"), ("glm", "Zhipu GLM"), ("llama", "Meta Llama"),
+                         ("mistral", "Mistral"), ("deepseek", "DeepSeek"), ("particle", "Particle")):
+        if chiave in m:
+            return nome
+    base = m.split("/")[-1].split(":")[0].replace("-", " ").strip()
+    return base.title() if base else ""
 
 
 def _parametro_pensiero(model: str) -> dict | None:
@@ -1792,6 +1846,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
             c["id"] = c["id"] or f"call_{n}"
         if mostrato:
             _evento("reset")
+    _segna_ai(str(payload.get("model") or ""))
     return {"choices": [{"message": msg}]}
 
 
@@ -1973,6 +2028,7 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None) -> dict
 
     try:
         data = await provider_claude.chiama(messages, tools, su_testo=su_testo)
+        _segna_ai("claude")
     except provider_claude.ClaudeNonDisponibile as exc:
         print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
         if scritto:
@@ -1986,11 +2042,12 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None) -> dict
 async def _chiama_muta(messages: list[dict], model: str, tools: list[dict] | None = None) -> dict:
     """Una chiamata di servizio (descrivere lo schermo, controllare un invio, capire le foto): il suo testo non
     deve comparire in chat mentre arriva (prima si vedeva «In primo piano WhatsApp...» o «CHI: Babbo... OK»)."""
-    segno = _EVENTI.set(None)
+    segno, servizio = _EVENTI.set(None), _DI_SERVIZIO.set(True)
     try:
         return await _chiama_con_riserve(messages, model, tools)
     finally:
         _EVENTI.reset(segno)
+        _DI_SERVIZIO.reset(servizio)
 
 
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
@@ -2065,6 +2122,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 continue
             except Exception:
                 continue
+            _segna_ai(scelto)
             if _EVENTI.get():
                 testo = provider_ai.testo_risposta(risultato)
                 if testo and not (_ATTENDI_SEGNALE.get() and ragionamento.e_segnale(testo)):
@@ -2328,6 +2386,7 @@ async def chat_completion(
     usi = [preferenze.USI[u] for u in prefs.get("usi") or [] if u in preferenze.USI]
     if usi:
         prompt_memoria += "\n\nL'utente usa Jack soprattutto per: " + "; ".join(usi) + "."
+    prompt_memoria += paesi.prompt_per(prefs)  # Jack locale: tasse, documenti, numeri e ora del suo paese
 
     if image_data_url or video_frames:
         # I modelli con visione gratuiti su OpenRouter spesso non supportano il
@@ -2668,6 +2727,57 @@ async def _soluzione_indipendente(domanda: str) -> str:
     except Exception:  # noqa: BLE001 - e' solo un controllo in piu'
         pass
     return ""
+
+
+# «Confronta» sotto una risposta: la stessa domanda a un'AI di un'altra famiglia, mostrata accanto.
+PROMPT_CONFRONTO = """Sei un'altra intelligenza artificiale: l'utente vuole confrontare la tua risposta con quella di \
+un altro assistente. Rispondi tu alla sua ultima domanda, da solo, in modo completo ma senza giri di parole, nella stessa \
+lingua in cui e' scritta. Non parlare dell'altro assistente e non dire che stai facendo un confronto. Se servono \
+informazioni aggiornate che non puoi sapere, dillo chiaramente invece di inventare."""
+
+# In ordine: le gratuite piu' brave, di famiglie diverse (cosi' c'e' sempre un'alternativa a chi ha risposto).
+CANDIDATI_CONFRONTO = [
+    ("groq", "openai/gpt-oss-120b"),
+    ("gemini", "models/gemini-3.8-flash"),
+    ("groq", "qwen/qwen3.8-27b"),
+    ("cloudflare", "@cf/qwen/qwen3.8-27b"),
+    ("openrouter", "google/gemma-4-31b-it:free"),
+    ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"),
+    ("nvidia_nim", "nvidia/nemotron-3-ultra-550b-a55b"),
+]
+
+
+async def confronta(domanda: str, contesto: list[dict], ai_prima: str, puo_claude: bool) -> dict:
+    """La stessa domanda a un'altra AI: {"testo", "ai"}. Dal Plus in su (puo_claude) prima Claude, se non era
+    lui ad aver risposto (costa crediti, li toglie provider_claude); poi le gratuite di un'altra famiglia.
+    AIRouterError se nessuna risponde."""
+    messaggi = [{"role": "system", "content": PROMPT_CONFRONTO + oggi_per_jack()},
+                *[{"role": m["role"], "content": str(m.get("content") or "")[:4000]} for m in contesto[-6:]],
+                {"role": "user", "content": domanda[:8000]}]
+    prima = nome_ai(ai_prima)
+    if puo_claude and prima != nome_ai("claude") and provider_claude.disponibile():
+        try:
+            testo = provider_ai.testo_risposta(await provider_claude.chiama(messaggi, None, effort="medium")).strip()
+            if testo:
+                return {"testo": testo, "ai": nome_ai("claude")}
+        except provider_claude.ClaudeNonDisponibile:
+            pass
+    servizi = {p.id: p for p in provider_ai.provider_configurati()}
+    for pid, modello in CANDIDATI_CONFRONTO:
+        if pid not in servizi or nome_ai(modello) == prima or _RIPOSA.get((pid, modello), 0) > time.monotonic():
+            continue
+        try:
+            risposta = await provider_ai.chiama(servizi[pid], messaggi, modello, None, timeout=45)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                _RIPOSA[(pid, modello)] = time.monotonic() + RIPOSO_MODELLO
+            continue
+        except Exception:  # noqa: BLE001 - si prova la prossima
+            continue
+        testo = provider_ai.testo_risposta(risposta).strip()
+        if testo:
+            return {"testo": testo, "ai": nome_ai(modello)}
+    raise AIRouterError("In questo momento nessun'altra AI e' libera: riprova tra poco.")
 
 
 async def _prendi_indipendente(stato: dict) -> str:
@@ -4203,13 +4313,15 @@ async def indovina_nome(username: str, parte_email: str) -> dict:
 async def chiamata_di_servizio(messaggi: list[dict]) -> str:
     """Una richiesta di servizio (es. il riassunto di una chat lunga) a un modello gratuito: niente testo in chat,
     niente segnale «ci penso», mai Claude (non costa crediti a nessuno). '' se nessun servizio risponde."""
-    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _SOLO_VELOCE.set(False))
+    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _SOLO_VELOCE.set(False),
+             _DI_SERVIZIO.set(True))
     try:
         data = await _chiama_con_riserve(messaggi, MODELLO_GENERICO, tools=None)
         return str(data["choices"][0]["message"].get("content") or "")
     except (AIRouterError, KeyError, IndexError, TypeError):
         return ""
     finally:
+        _DI_SERVIZIO.reset(segni[4])
         _SOLO_VELOCE.reset(segni[3])
         _PENSIERO.reset(segni[2])
         _ATTENDI_SEGNALE.reset(segni[1])
@@ -4230,7 +4342,7 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
     # In fondo, l'ultima parola: i modelli piccoli seguono quella (prima capitava un titolo in inglese).
     richiesta = {"role": "user", "content": "Ora scrivi solo il titolo di questa conversazione, in italiano."}
     # Una chiamata di servizio: niente testo in chat, niente segnale «ci penso», risposta di getto.
-    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"))
+    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _DI_SERVIZIO.set(True))
     try:
         data = await _chiama_con_riserve([istruzioni, *messaggi_recenti, richiesta], MODELLO_GENERICO, tools=None)
         testo = data["choices"][0]["message"].get("content")
@@ -4244,6 +4356,7 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
     except (AIRouterError, KeyError, IndexError):
         return ""
     finally:
+        _DI_SERVIZIO.reset(segni[3])
         _PENSIERO.reset(segni[2])
         _ATTENDI_SEGNALE.reset(segni[1])
         _EVENTI.reset(segni[0])

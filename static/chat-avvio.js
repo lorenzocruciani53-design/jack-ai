@@ -361,6 +361,17 @@ if ("serviceWorker" in navigator) {
   })();
 }
 
+// --- Fuso orario (e la prima volta il paese) del dispositivo: Jack usa la tua ora e le regole del tuo paese ---
+(() => {
+  try {
+    const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    if (!fuso || localStorage.getItem("jack-fuso") === fuso) return;
+    fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fuso }) })
+      .then((r) => { if (r.ok) localStorage.setItem("jack-fuso", fuso); })
+      .catch(() => {});
+  } catch { /* browser senza Intl: si resta sull'ora italiana */ }
+})();
+
 // --- Tasto Indietro: chiude il riquadro aperto invece di uscire dalla pagina ---
 // Le Impostazioni se la gestiscono da sole (impostazioni.js).
 (() => {

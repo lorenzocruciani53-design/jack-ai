@@ -190,6 +190,23 @@ r = run(s.esegui(stato, "posta_scrivi", {"a": "x@y.it", "testo": "bozza", "accou
 ok("Bozza" in r and VISTO["bozze"] == 1, "la bozza non chiede conferma e non parte")
 ok("Id non valido" in run(s.esegui(stato, "posta_leggi", {"id": "inventato"}, None)), "id inventato: messaggio chiaro")
 
+# --- La stessa mail a piu' persone: una a testa, una sola conferma con l'elenco, {nome} di ognuno
+prima = len(VISTO["inviate"]); chiesto.clear()
+tanti = {"destinatari": "Anna Rossi <anna@ciao.it>, luca@ciao.it; ANNA@ciao.it", "oggetto": "Gita",
+         "testo": "Ciao {nome}, domani si parte alle 8.", "account": "mario@gmail.com"}
+r = run(s.esegui(stato, "posta_a_tanti", tanti, no))
+ok("NON" in r and len(VISTO["inviate"]) == prima and len(chiesto) == 1 and chiesto[0][0]["a"].startswith("2 persone")
+   and chiesto[0][1] is False, "a tante persone: senza conferma non parte niente (e i doppioni si tolgono)")
+r = run(s.esegui(stato, "posta_a_tanti", tanti, si))
+grezzi = [base64.urlsafe_b64decode(x["raw"]).decode() for x in VISTO["inviate"][prima:]]
+ok("Mandate 2 mail su 2" in r and len(grezzi) == 2 and "To: Anna Rossi <anna@ciao.it>" in grezzi[0]
+   and "Ciao Anna, domani" in grezzi[0] and "To: luca@ciao.it" in grezzi[1] and "Ciao, domani" in grezzi[1]
+   and "Subject: Gita" in grezzi[1], "a tante persone: una mail a testa, col nome di ognuno")
+troppi = {"destinatari": ", ".join(f"p{i}@x.it" for i in range(51)), "testo": "x", "account": "mario@gmail.com"}
+ok("massimo" in run(s.esegui(stato, "posta_a_tanti", troppi, si)), "a tante persone: oltre 50 lo dice")
+ok("indirizzi" in run(s.esegui(stato, "posta_a_tanti", {"destinatari": "Anna", "testo": "x", "account": "mario@gmail.com"}, si)),
+   "a tante persone: senza indirizzi li chiede")
+
 # --- Gettone scaduto: si rinnova da solo; permesso tolto: «da ricollegare»
 voce = c.elenco("mario")[0]
 interna = next(v for v in c.collegati("mario") if v["id"] == voce["id"])

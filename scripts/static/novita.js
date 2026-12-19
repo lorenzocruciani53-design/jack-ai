@@ -16,6 +16,12 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "jack-del-tuo-paese", dove: '[data-sezione="personalizza"]', apri: apriSezione("personalizza"), chiudi: chiudiImpostazioni,
+      titolo: "Jack del tuo paese", testo: "Jack sa dove vivi (lo capisce dal dispositivo, e lo cambi in Personalizzazione › Paese): tasse, documenti, numeri utili, feste e valuta sono quelli del tuo paese, e usa la tua ora anche se sei all'estero." },
+    { id: "prenota-e-scrivi-a-tutti", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack fa le commissioni", testo: "Prova «prenotami un tavolo da Mario per sabato alle 20»: Jack trova il contatto, scrive il messaggio e lo manda per email o WhatsApp, dopo il tuo OK. E con la posta collegata, «scrivi a tutti i genitori che la gita è spostata» manda una mail a testa, col nome di ognuno: vedi l'elenco e confermi una volta sola." },
+    { id: "tutte-le-ai-confronta", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Tutte le AI in una", testo: "Jack sceglie da solo l'AI più adatta a ogni domanda (per i testi da scrivere bene usa quella più brava a scrivere), e sotto ogni risposta vedi quale ha risposto. Vuoi un secondo parere? Tocca l'icona «Confronta»: la stessa domanda va a un'altra AI e la sua risposta compare sotto." },
     { id: "voci-sofia-luca", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
       titolo: "8 voci nuove, da scegliere a voce", testo: "Sofia, Giulia, Marta, Elena, Luca, Marco, Pietro e Nico: voci naturali, ognuna col suo carattere, e parlano qualsiasi lingua. Nella conversazione a voce tocca il nome in alto: scorri le carte e ognuna si presenta da sola." },
     { id: "menu-piu-corto", dove: "#btn-allega",

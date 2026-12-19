@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from . import accesso_esterno, ai_router, assistenza, backup, crediti, famiglia, inviti, lavagna, preferenze, users
+from . import accesso_esterno, ai_router, assistenza, backup, crediti, famiglia, inviti, lavagna, paesi, preferenze, users
 from .web_comune import STATIC, _corpo_json, _impronta, _require_user
 
 router = APIRouter()
@@ -199,6 +199,10 @@ async def api_aggiorna_preferenze(request: Request):
     accende_backup = body.get("backup_settimanale") is True and not preferenze.ottieni(user).get("backup_settimanale")
     if accende_backup and (motivo := backup.puo_attivarlo(user)):
         return JSONResponse({"error": motivo}, status_code=400)
+    if body.get("fuso") and "paese" not in body and not preferenze.ottieni(user).get("paese"):
+        # Il primo fuso che arriva dal dispositivo dice anche il paese (se lo dice con certezza): l'utente lo
+        # puo' sempre cambiare in Impostazioni > Personalizzazione.
+        body = {**body, "paese": paesi.da_fuso(str(body["fuso"]))}
     nuove, errore = preferenze.imposta(user, body)
     if errore:
         return JSONResponse({"error": errore}, status_code=400)

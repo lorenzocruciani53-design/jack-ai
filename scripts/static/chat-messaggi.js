@@ -506,6 +506,38 @@ function creaOra(d, classe) {
   return t;
 }
 
+// «Confronta con un'altra AI»: chiede la stessa domanda a un'AI diversa da quella che ha risposto e mette la sua
+// risposta in un riquadro sotto. Toccandolo di nuovo il riquadro si chiude (e si riapre senza richiederla).
+async function confrontaRisposta(riga, div, ai) {
+  let box = div.querySelector(":scope > .confronto");
+  if (box) {
+    if (!box.classList.contains("in-corso")) box.hidden = !box.hidden;
+    return;
+  }
+  if (riga.dataset.indice === undefined || !conversazioneAttivaId) return;
+  box = document.createElement("div");
+  box.className = "confronto in-corso";
+  const titolo = document.createElement("div");
+  titolo.className = "confronto-titolo";
+  titolo.textContent = "Chiedo a un'altra AI…";
+  box.appendChild(titolo);
+  div.appendChild(box);
+  try {
+    const r = await api("/api/chat/confronta", { json: { conversation_id: conversazioneAttivaId, indice: Number(riga.dataset.indice), ai: ai || "" } });
+    if (!r.ok) throw new Error(await erroreDa(r));
+    const dati = await r.json();
+    titolo.textContent = "Risposta di " + (dati.ai || "un'altra AI");
+    const corpo = document.createElement("div");
+    corpo.className = "confronto-corpo";
+    aggiungiContenutoTesto(corpo, dati.testo || "", true);
+    box.appendChild(corpo);
+    box.classList.remove("in-corso");
+  } catch (e) {
+    box.remove();
+    avviso(e.message || "Non è andata: riprova.");
+  }
+}
+
 // Nota che il server aggiunge al testo salvato quando l'utente ha premuto Stop a metà
 // risposta (app/main.py, _salva_interrotta): va riconosciuta e tolta dal testo mostrato,
 // per offrire al suo posto un vero pulsante "Riprendi" invece della nota scritta.
@@ -585,7 +617,7 @@ function mostraAvvisoCrediti(a) {
   div.append(" ", b);
 }
 
-function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
+function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
   const riga = document.createElement("div");
   riga.className = "riga " + tipo;
@@ -622,7 +654,18 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando) {
       riprendi.addEventListener("click", () => riprendiRisposta());
       azioni.appendChild(riprendi);
     }
+    // «Confronta»: la stessa domanda a un'altra AI, la sua risposta compare qui sotto (vedi confrontaRisposta).
+    if (!interrotta && !testoMostrato.includes("](/media/")) {
+      azioni.appendChild(creaPulsanteAzione(IC.confronta, "Confronta con un'altra AI", () => confrontaRisposta(riga, div, ai)));
+    }
     azioni.appendChild(creaOra(quando ? new Date(quando) : new Date(), "ora-risposta"));
+    if (ai) {
+      const nome = document.createElement("span");
+      nome.className = "ai-risposta";
+      nome.textContent = ai;
+      nome.dataset.tip = "L'AI che ha scritto questa risposta";
+      azioni.appendChild(nome);
+    }
     div.appendChild(azioni);
   }
   if (ruolo === "assistant" && fonti && fonti.length) div.appendChild(creaBloccoFonti(fonti));
@@ -687,7 +730,7 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
   const da = tutti ? 0 : Math.max(0, messaggi.length - MESSAGGI_VISIBILI);
   if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da, primo));
   try {
-    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at); });
+    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at, m.extra?.ai); });
   } finally {
     const blocco = bloccoMessaggi;
     bloccoMessaggi = null;

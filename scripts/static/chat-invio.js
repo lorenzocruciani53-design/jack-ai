@@ -802,7 +802,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       else conversazioni.unshift({ id: conversazioneAttivaId, title: dati.title });
       renderizzaConversazioni();
     }
-    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
+    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai);
     for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);

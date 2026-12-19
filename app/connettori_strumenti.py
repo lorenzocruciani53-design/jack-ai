@@ -58,6 +58,13 @@ STRUMENTI = {
             "testo": {"type": "string"}, "cc": {"type": "string"}, "account": _ACCOUNT,
             "rispondi_a": {"type": "string", "description": "id della mail a cui rispondere"},
             "solo_bozza": {"type": "boolean"}}, ["testo"]),
+        _s("posta_a_tanti", "Manda la STESSA mail a piu' persone, una mail separata a testa (nessuno vede gli altri "
+           "indirizzi): es. «scrivi a tutti i genitori della classe». Nel testo {nome} diventa il nome di ognuno. "
+           "L'utente vede l'elenco e conferma una volta sola. Massimo 50 persone.",
+           {"destinatari": {"type": "string", "description": "uno per riga o separati da virgola, es. "
+                                                              "«Anna Rossi <anna@x.it>, luca@y.it»"},
+            "oggetto": {"type": "string"}, "testo": {"type": "string"}, "account": _ACCOUNT},
+           ["destinatari", "testo"]),
     ],
     "file": [
         _s("file_cerca", "Cerca nei file dell'utente (Google Drive, OneDrive). Vuoto = i piu' recenti.",
@@ -128,7 +135,7 @@ STRUMENTI = {
 }
 NOMI = {t["function"]["name"] for gruppo in STRUMENTI.values() for t in gruppo}
 _ETICHETTE = {
-    "posta_cerca": "Cerco nelle mail", "posta_leggi": "Leggo la mail", "posta_scrivi": "Preparo la mail",
+    "posta_cerca": "Cerco nelle mail", "posta_leggi": "Leggo la mail", "posta_scrivi": "Preparo la mail", "posta_a_tanti": "Preparo le mail",
     "file_cerca": "Cerco nei file", "file_leggi": "Leggo il file", "documento_crea": "Creo il documento",
     "calendario_eventi": "Guardo il calendario", "calendario_crea": "Aggiungo l'evento", "musica": "Spotify",
     "connettore_strumenti": "Guardo cosa sa fare l'app", "connettore_usa": "Uso l'app collegata",
@@ -440,6 +447,51 @@ async def posta_scrivi(stato, argomenti, consenso) -> str:
                 "qualcosa o salvarla come bozza.")
     funzione = _gmail_manda if _tipo(voce) == "google" else _outlook_manda
     return await funzione(stato, voce, a, oggetto, testo, str(argomenti.get("cc") or ""), rispondi, bozza)
+
+
+MAX_DESTINATARI = 50
+
+
+async def posta_a_tanti(stato, argomenti, consenso) -> str:
+    """Una mail a testa, con una sola conferma che mostra a chi va e il testo."""
+    voce = _scegli(stato, "posta", str(argomenti.get("account") or ""), per_agire=True)[0]
+    testo = str(argomenti.get("testo") or "").strip()
+    oggetto = str(argomenti.get("oggetto") or "").strip()
+    elenco = str(argomenti.get("destinatari") or "").replace("\n", ",").replace(";", ",")
+    visti: set[str] = set()
+    persone: list[tuple[str, str]] = []
+    for nome, email in getaddresses([elenco]):
+        email = email.strip()
+        if "@" in email and email.lower() not in visti:
+            visti.add(email.lower())
+            persone.append((nome.strip(), email))
+    if not testo:
+        return "Manca il testo della mail."
+    if not persone:
+        return "Mancano gli indirizzi email: chiedili all'utente (o cercali nei contatti con contatti_cerca)."
+    if len(persone) > MAX_DESTINATARI:
+        return f"Sono {len(persone)} persone: il massimo e' {MAX_DESTINATARI} alla volta. Dividile in piu' invii."
+    a = f"{len(persone)} persone, una mail a testa: " + ", ".join(f"{n} <{e}>" if n else e for n, e in persone)
+    if not await consenso({"tipo": "messaggio", "a": a[:900],
+                           "comando": (f"Oggetto: {oggetto}\n\n" if oggetto else "") + testo,
+                           "pc": connettori.etichetta(voce), "app": "", "via": "app",
+                           "icona": connettori.icona(voce["servizio"])}, False):
+        return ("L'utente NON ha confermato: nessuna mail e' stata mandata. Non riprovare; chiedi se vuole cambiare "
+                "qualcosa.")
+    funzione = _gmail_manda if _tipo(voce) == "google" else _outlook_manda
+    mandate, sbagliate = [], []
+    for nome, email in persone:
+        destinatario = f"{nome} <{email}>" if nome else email
+        personale = testo.replace("{nome}", nome.split()[0] if nome else "").replace(" ,", ",")
+        try:
+            await funzione(stato, voce, destinatario, oggetto, personale, "", "", False)
+            mandate.append(email)
+        except Exception as exc:  # noqa: BLE001 - si dice quali non sono partite, le altre si mandano
+            sbagliate.append(f"{email} ({str(exc)[:80]})")
+    esito = f"Mandate {len(mandate)} mail su {len(persone)} da {connettori.etichetta(voce)}."
+    if sbagliate:
+        esito += " Non partite: " + "; ".join(sbagliate) + "."
+    return esito
 
 
 # ------------------------------------------------------------------ file
@@ -1211,6 +1263,8 @@ async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
             return await posta_leggi(stato, argomenti)
         if nome == "posta_scrivi":
             return await posta_scrivi(stato, argomenti, consenso)
+        if nome == "posta_a_tanti":
+            return await posta_a_tanti(stato, argomenti, consenso)
         if nome == "file_cerca":
             return await file_cerca(stato, argomenti)
         if nome == "file_leggi":

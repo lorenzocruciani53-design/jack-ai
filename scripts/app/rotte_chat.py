@@ -147,6 +147,45 @@ async def api_chat(
 _INVII: dict[str, tuple] = {}  # id_invio -> (utente, lavoro, contesto): serve al pulsante Stop
 
 
+@router.post("/api/chat/confronta")
+async def api_chat_confronta(request: Request):
+    """«Confronta» sotto una risposta: la stessa domanda a un'altra AI, da mostrare accanto. Costa 1 credito
+    come un messaggio; dal Plus in su puo' rispondere Claude (che toglie i suoi crediti)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    conv_id = str(body.get("conversation_id") or "")
+    try:
+        indice = int(body.get("indice"))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "Risposta non indicata."}, status_code=400)
+    if not conv_id or not await asyncio.to_thread(storage.ottieni_conversazione, user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if _bloccata_e_chiusa(request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    messaggi = await asyncio.to_thread(storage.tutti_messaggi, conv_id)
+    if not (0 < indice < len(messaggi)) or messaggi[indice].get("role") != "assistant":
+        return JSONResponse({"error": "Questa risposta non si puo' confrontare."}, status_code=400)
+    domanda_i = next((i for i in range(indice - 1, -1, -1) if messaggi[i].get("role") == "user"), None)
+    if domanda_i is None or not str(messaggi[domanda_i].get("content") or "").strip():
+        return JSONResponse({"error": "Non trovo la domanda di questa risposta."}, status_code=400)
+    try:
+        await asyncio.to_thread(crediti.prenota_messaggio, user, "chat")
+    except crediti.Esauriti as finiti:
+        return JSONResponse({"error": str(finiti), "crediti_finiti": True}, status_code=429)
+    await crediti.inizia(user)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
+    contesto = [m for m in messaggi[:domanda_i] if m.get("role") in ("user", "assistant")]
+    ai_prima = str((messaggi[indice].get("extra") or {}).get("ai") or body.get("ai") or "")
+    try:
+        esito = await ai_router.confronta(str(messaggi[domanda_i]["content"]), contesto, ai_prima,
+                                          crediti.claude_permesso())
+    except ai_router.AIRouterError as exc:
+        await asyncio.to_thread(crediti.restituisci_messaggio, user, "chat")
+        return JSONResponse({"error": str(exc)}, status_code=502)
+    return esito
+
+
 @router.post("/api/chat/ferma")
 async def api_chat_ferma(request: Request):
     user = _require_user(request)
@@ -333,6 +372,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
         ctx["utente_salvato"] = True
         _TESTI_IN_CORSO[(user, conv_id)] = ""  # e' gia' nella chat: non va ridisegnato
+    ai_usata = ai_router.segui_ai()  # quale AI scrive la risposta: si mostra sotto (e si salva)
     try:
         esito = await ai_router.chat_completion(
             history,
@@ -373,10 +413,13 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
     reply = esito["reply"]
     extra = {"passi": esito.get("passi", []), "fonti": esito.get("fonti", [])} if esito.get("passi") or esito.get("fonti") else None
+    nome_ai = ai_router.nome_ai(ai_usata[-1]) if ai_usata else ""
+    if nome_ai:
+        extra = {**(extra or {}), "ai": nome_ai}
     storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata, extra=extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
-    risposta = {"reply": reply, "conversation_id": conv_id}
+    risposta = {"reply": reply, "conversation_id": conv_id, "ai": nome_ai}
     # Come Claude: «stai finendo i crediti», «a questo ritmo finiscono giovedi'», «la chat e' lunga». Una volta sola.
     try:
         # Tutta la chat, non solo quello che Jack rilegge: l'avviso dice che e' lunga e che Jack la riassume.

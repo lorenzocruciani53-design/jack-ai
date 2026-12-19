@@ -118,6 +118,22 @@ main {
   opacity: 0; transition: opacity 0.15s; position: relative; cursor: default;
 }
 .riga:hover .ora-risposta { opacity: 0.85; }
+/* Quale AI ha risposto: accanto all'ora, discreta come lei */
+.ai-risposta {
+  order: 100; margin-left: 6px; font-size: 11.5px; color: var(--muto); opacity: 0; transition: opacity 0.15s;
+  white-space: nowrap; cursor: default;
+}
+.riga:hover .ai-risposta, .riga.jack:last-child .ai-risposta { opacity: 0.85; }
+/* «Confronta»: la risposta di un'altra AI, in un riquadro sotto */
+.confronto {
+  margin: 16px 0 4px; padding: 12px 14px; border: 1px solid var(--bordo); border-left: 3px solid var(--accento, #5b8def);
+  border-radius: 12px; background: var(--bg-tenue);
+}
+.confronto-titolo { font-size: 12.5px; font-weight: 600; color: var(--muto); margin-bottom: 6px; }
+.confronto.in-corso .confronto-titolo { margin-bottom: 0; animation: confronto-pulsa 1.4s ease-in-out infinite; }
+@keyframes confronto-pulsa { 50% { opacity: 0.45; } }
+.confronto-corpo > :first-child { margin-top: 0; }
+.confronto-corpo > :last-child { margin-bottom: 0; }
 
 /* Etichetta che compare passandoci sopra (al posto del riquadro grigio del sistema): sotto il
    pulsante, cosi' non copre il messaggio */
