@@ -1,0 +1,242 @@
+"""Jack Team, preventivi e fatture (app/team_fatture.py): conti (IVA, sconto, bollo, ritenuta, forfettario),
+numerazione senza buchi, fattura emessa che non si tocca, nota di credito, incassi, pagina del cliente che accetta,
+PDF col logo e il QR, file XML della fattura elettronica, import dello storico, solleciti proposti, permessi."""
+import io
+import os
+import pathlib
+import sys
+import tempfile
+import zipfile
+
+RADICE = pathlib.Path(__file__).resolve().parent.parent
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(),
+                  SECRET_KEY="k", OPENROUTER_API_KEY="", JACK_PERSONALE="", JACK_SFONDO="", PIANI_ASSEGNATI="")
+sys.path.insert(0, str(RADICE))
+from datetime import date, timedelta
+from xml.etree import ElementTree as ET
+
+from app import team, team_fatture as F, team_schede as S, users
+
+conti = {"ok": 0, "fail": 0}
+
+
+def ver(c, m, extra=""):
+    conti["ok" if c else "fail"] += 1
+    print("OK  " if c else "FAIL", m, "" if c else extra)
+
+
+def errore(f, *a, **k):
+    try:
+        f(*a, **k)
+    except ValueError as exc:
+        return str(exc)
+    return ""
+
+
+for u in ("capo", "garzone", "estraneo"):
+    users.registra(u, f"{u}@esempio.it", "password123", confermata=True)
+AZIENDA = {"ragione_sociale": "Rossi Impianti srl", "piva": "01234567897", "regime": "ordinario",
+           "indirizzo": "Via Roma 1", "cap": "00100", "comune": "Roma", "provincia": "RM",
+           "iban": "IT60X0542811101000000123456", "email": "info@rossi.it"}
+t = team.crea("capo", "Rossi Impianti", "azienda", "caldaie", AZIENDA)
+team._aggiungi_membro(t["id"], "garzone", "dipendente")
+cliente = S.aggiungi("capo", "clienti", "clienti", {"nome": "Officina Bianchi", "tipo": "Azienda", "piva": "12345678903",
+                                                     "indirizzo": "Via Verdi 5, 20100 Milano (MI)", "sdi": "ABC1234",
+                                                     "email": "bianchi@esempio.it"})
+
+# --- conti
+doc = {"righe": [{"descrizione": "a", "quantita": 2, "prezzo": 100, "iva": 22},
+                 {"descrizione": "b", "quantita": 1, "prezzo": 50, "iva": 10, "sconto": 10}]}
+tot = F.totali(doc)
+ver(tot["imponibile"] == 245.0, "imponibile con lo sconto", tot)
+ver(tot["iva"] == 48.5, "IVA 22% + 10%", tot)
+ver(tot["totale"] == 293.5 and tot["bollo"] == 0, "totale, niente bollo con l'IVA", tot)
+tot = F.totali(doc, "forfettario")
+ver(tot["iva"] == 0 and tot["bollo"] == 2.0 and tot["totale"] == 247.0, "forfettario: niente IVA, bollo da 2 €", tot)
+ver(F.totali({"righe": [{"descrizione": "x", "quantita": 1, "prezzo": 70, "iva": 0}]}, "forfettario")["bollo"] == 0,
+    "sotto 77,47 € niente bollo")
+tot = F.totali({**doc, "ritenuta": {"aliquota": 20}})
+ver(tot["ritenuta"] == 49.0 and tot["da_pagare"] == 244.5, "ritenuta del 20% tolta da quanto si paga", tot)
+ver(F.euro(1234.5) == "1.234,50 €", "euro all'italiana")
+ver(F._dividi_indirizzo("Via Verdi 5, 20100 Milano (MI)") == {"indirizzo": "Via Verdi 5", "cap": "20100", "comune": "Milano", "provincia": "MI"},
+    "indirizzo diviso in via, CAP, comune, provincia")
+
+# --- preventivo: numero subito, il dipendente non puo' (fatture = niente per i dipendenti)
+ver("non sono tra i tuoi moduli" in errore(F.crea, "garzone", "preventivo", {}), "dipendente senza il modulo fatture")
+ver("Non sei in un Team" in errore(F.elenco, "estraneo"), "chi non è nel Team non vede niente")
+righe = [{"descrizione": "Sostituzione caldaia", "quantita": 1, "prezzo": "1.500,00".replace(".", "").replace(",", "."), "iva": 22},
+         {"descrizione": "Manodopera", "quantita": "3", "unita": "ore", "prezzo": "40", "iva": 22}]
+p = F.crea("capo", "preventivo", {"cliente_id": cliente["id"], "righe": righe, "oggetto": "Caldaia nuova"})
+ver(p["numero"] == 1 and p["numero_leggibile"] == f"1/{date.today().year}", "il preventivo ha il numero subito", p["numero_leggibile"])
+ver(p["cliente"]["cap"] == "20100" and p["cliente"]["sdi"] == "ABC1234", "cliente copiato dalla scheda", p["cliente"])
+ver(p["totali"]["totale"] == 1976.4, "totale del preventivo", p["totali"]["totale"])
+ver("l'IVA può essere" in errore(F.crea, "capo", "preventivo", {"righe": [{"descrizione": "x", "prezzo": 1, "iva": 23}]}), "IVA 23% rifiutata")
+
+# il dipendente a cui il titolare apre il modulo («usa») fa i preventivi ma non vede le fatture
+team.cambia_permesso("capo", "garzone", "fatture", "usa")
+pg = F.crea("garzone", "preventivo", {"righe": righe})
+ver(pg["numero"] == 2, "il dipendente con «usa» fa preventivi")
+ver("le gestisce il titolare" in errore(F.crea, "garzone", "fattura", {}), "ma non fatture")
+
+# --- pagina per il cliente
+link = F.link_cliente("capo", p["id"])
+token = link.rsplit("/", 1)[1]
+ver(link.startswith("/p/") and len(token) >= 20, "link per il cliente", link)
+ver(F.leggi("capo", p["id"])["stato"] == "mandato", "con il link il preventivo diventa «mandato»")
+pagina = F.pagina_pubblica(token)
+ver("Sostituzione caldaia" in pagina and "1.976,40" in pagina and "Accetto" in pagina, "pagina del cliente con righe e totale")
+ver(F.pagina_pubblica("x" * 24) is None and F.pagina_pubblica("../../etc") is None, "token sbagliati: niente")
+notifiche = []
+F_push = __import__("app.push", fromlist=["manda"])
+F_push.manda = lambda u, ti, co, url="/", extra=None: notifiche.append((u, ti)) or 1
+ver("nome e cognome" in errore(F.accetta_pubblico, token, "A"), "serve il nome per accettare")
+pagina = F.accetta_pubblico(token, "Mario Bianchi")
+ver("Accettato da Mario Bianchi" in pagina, "il cliente accetta dal link")
+ver(F.leggi("capo", p["id"])["stato"] == "accettato" and F.leggi("capo", p["id"])["accettazione"]["nome"] == "Mario Bianchi",
+    "segnato chi ha accettato")
+ver(("capo", "Preventivo accettato") in notifiche and ("garzone", "Preventivo accettato") in notifiche,
+    "notifica a chi ha il modulo", notifiche)
+ver("già stato accettato" in errore(F.modifica, "capo", p["id"], {"note": "x"}), "un preventivo accettato non si cambia")
+
+# --- fattura dal preventivo: bozza senza numero, emessa col numero
+f = F.da_preventivo("capo", p["id"])
+ver(f["tipo"] == "fattura" and f["stato"] == "bozza" and f["numero"] == 0, "dal preventivo una fattura in bozza, senza numero")
+ver(len(f["righe"]) == 2 and f["cliente"]["nome"] == "Officina Bianchi", "con righe e cliente del preventivo")
+bozza2 = F.crea("capo", "fattura", {"cliente_id": cliente["id"], "righe": righe})
+F.elimina("capo", bozza2["id"])  # cancellare una bozza non lascia buchi
+f = F.emetti("capo", f["id"])
+ver(f["numero"] == 1 and f["stato"] == "emessa", "emessa: fattura n. 1 (nessun buco dalla bozza cancellata)", f["numero"])
+ver(F.leggi("capo", p["id"])["stato"] == "fatturato", "il preventivo diventa «fatturato»")
+ver("non si cambia" in errore(F.modifica, "capo", f["id"], {"note": "x"}), "la fattura emessa non si cambia")
+ver("nota di credito" in errore(F.elimina, "capo", f["id"]), "la fattura emessa non si cancella")
+ver("Documento non trovato" in errore(F.leggi, "garzone", f["id"]), "il dipendente non vede le fatture")
+ver(all(d["tipo"] == "preventivo" for d in F.elenco("garzone")["documenti"]), "nell'elenco del dipendente solo preventivi")
+
+vuota = F.crea("capo", "fattura", {"righe": righe, "cliente": {"nome": "Senza dati"}})
+msg = errore(F.emetti, "capo", vuota["id"])
+ver("partita IVA o il codice fiscale del cliente" in msg and "CAP del cliente" in msg, "per emettere dice cosa manca", msg)
+
+# --- incassi
+ver(F.leggi("capo", f["id"])["stato_attuale"] == "emessa", "appena emessa")
+f = F.segna_pagamento("capo", f["id"], "1000")
+ver(f["stato_attuale"] == "in parte" and f["totali"]["resta"] == 976.4, "pagata in parte", f["totali"])
+ver("Mancano solo" in errore(F.segna_pagamento, "capo", f["id"], "5000"), "non si incassa più del dovuto")
+f = F.segna_pagamento("capo", f["id"], 0)
+ver(f["stato_attuale"] == "pagata" and f["totali"]["resta"] == 0, "«pagata»: tutto il resto")
+f = F.togli_pagamento("capo", f["id"], 1)
+ver(f["stato_attuale"] == "in parte", "pagamento tolto")
+
+# --- nota di credito
+n = F.nota_di_credito("capo", f["id"])
+ver(n["tipo"] == "nota" and n["rif_fattura"]["numero"] == f["numero_leggibile"], "nota di credito legata alla fattura")
+n = F.emetti("capo", n["id"])
+ver(n["numero"] == 2, "la nota prende il numero dopo la fattura (stessa serie)", n["numero"])
+
+# --- PDF col logo e il QR
+from PIL import Image
+buf = io.BytesIO()
+Image.new("RGB", (400, 200), (200, 30, 30)).save(buf, "PNG")
+team.metti_logo("capo", buf.getvalue())
+nome, pdf = F.pdf("capo", f["id"])
+ver(pdf.startswith(b"%PDF") and b"/Logo Do" in pdf and b"/DCTDecode" in pdf, "PDF con il logo")
+ver(b"Inquadralo" in pdf and b" re" in pdf, "PDF con il QR del bonifico")
+ver(nome.startswith("Fattura_1_") and nome.endswith("Officina_Bianchi.pdf"), "nome del file", nome)
+qr = F.qr_bonifico(team.leggi(t["id"]), F._leggi(t["id"])["documenti"][-1] if False else next(d for d in F._leggi(t["id"])["documenti"] if d["id"] == f["id"]))
+ver(qr is not None and qr.designator, "QR EPC del bonifico")
+lunga = F.crea("capo", "preventivo", {"cliente_id": cliente["id"], "righe": [{"descrizione": f"Voce numero {i} " * 4, "prezzo": 10} for i in range(80)]})
+ver(F.pdf("capo", lunga["id"])[1].count(b"/Type /Page ") >= 2, "preventivo lungo su più pagine")
+
+# --- XML della fattura elettronica
+nome_xml, dati_xml = F.xml("capo", f["id"])
+ver(nome_xml == f"IT01234567897_{f['progressivo_invio'][-5:]}.xml", "nome del file XML", nome_xml)
+radice = ET.fromstring(dati_xml)
+ns = {"p": F.NS}
+ver(radice.get("versione") == "FPR12", "formato FPR12")
+trova = lambda p: radice.findtext(p)  # noqa: E731
+ver(trova(".//CodiceDestinatario") == "ABC1234", "codice destinatario del cliente")
+ver(trova(".//CedentePrestatore//IdCodice") == "01234567897", "partita IVA nostra")
+ver(trova(".//CessionarioCommittente//IdCodice") == "12345678903", "partita IVA del cliente")
+ver(trova(".//TipoDocumento") == "TD01" and trova(".//ImportoTotaleDocumento") == "1976.40", "tipo e totale")
+ver(len(radice.findall(".//DettaglioLinee")) == 2 and trova(".//DatiRiepilogo/Imposta") == "356.40", "righe e riepilogo IVA")
+ver(trova(".//DatiPagamento//IBAN") == "IT60X0542811101000000123456", "IBAN nel pagamento")
+ver(ET.fromstring(F.xml("capo", n["id"])[1]).findtext(".//TipoDocumento") == "TD04", "nota di credito = TD04")
+ver("emesse" in errore(F.xml, "capo", vuota["id"]), "niente XML dalle bozze")
+
+# forfettario con bollo addebitato e ritenuta ignorata
+team.cambia_azienda("capo", {"regime": "forfettario"})
+ff = F.crea("capo", "fattura", {"cliente_id": cliente["id"], "righe": [{"descrizione": "Consulenza", "prezzo": 500, "iva": 22}],
+                                "ritenuta": {"aliquota": 20}})
+ff = F.emetti("capo", ff["id"])
+ver(ff["totali"]["iva"] == 0 and ff["totali"]["ritenuta"] == 0 and ff["totali"]["totale"] == 502.0, "forfettario: IVA 0, niente ritenuta, bollo", ff["totali"])
+x = ET.fromstring(F.xml("capo", ff["id"])[1])
+ver(x.findtext(".//RegimeFiscale") == "RF19" and x.findtext(".//BolloVirtuale") == "SI", "XML forfettario col bollo")
+ver({e.findtext("Natura") for e in x.findall(".//DatiRiepilogo")} == {"N2.2", "N1"}, "nature N2.2 e N1 (bollo)")
+team.cambia_azienda("capo", {"regime": "ordinario"})
+
+# --- solleciti e preventivi fermi
+oggi = date.today()
+dopo = oggi + timedelta(days=45)
+proposte = F.proposte(team.leggi(t["id"]), dopo)
+soll = [x for x in proposte if x["tipo"] == "sollecito"]
+ver(any(x["doc"] == f["id"] for x in soll), "fattura scaduta: sollecito proposto", proposte)
+ver(any("forse è sfuggita" in x["testo"] and "IT60X" in x["testo"] for x in soll), "testo gentile con l'IBAN")
+fermi = [x for x in proposte if x["tipo"] == "preventivo_fermo"]
+F.link_cliente("capo", lunga["id"])
+ver(any(x["doc"] == lunga["id"] for x in F.proposte(team.leggi(t["id"]), oggi + timedelta(days=8))), "preventivo fermo da 7 giorni")
+ver(not any(x["doc"] == lunga["id"] for x in F.proposte(team.leggi(t["id"]), oggi + timedelta(days=3))), "non prima di 7 giorni")
+F.segna_proposta("capo", f"sollecito:{f['id']}", "fatto")
+ver(not any(x["doc"] == f["id"] for x in F.proposte(team.leggi(t["id"]), oggi + timedelta(days=5))), "dopo il sollecito non si ripropone subito")
+numeri = F.numeri_del_periodo(team.leggi(t["id"]), oggi - timedelta(days=1), oggi + timedelta(days=1))
+ver(numeri["fatturato"] > 0 and numeri["incassato"] == 1000 and numeri["solleciti"] == 1, "numeri del periodo", numeri)
+
+# --- import dello storico: uno ZIP con una nostra fattura (cliente nuovo) e una ricevuta
+nostra = F.crea_xml(team.leggi(t["id"]), {**next(d for d in F._leggi(t["id"])["documenti"] if d["id"] == f["id"]),
+                                          "numero": 77, "cliente": {**f["cliente"], "nome": "Cliente Vecchio", "piva": "07643520567"}})[1]
+ricevuta = nostra.replace(b"01234567897", b"99999999999")
+z = io.BytesIO()
+with zipfile.ZipFile(z, "w") as zf:
+    zf.writestr("a.xml", nostra)
+    zf.writestr("b.xml", ricevuta)
+    zf.writestr("c.xml", b"rotto")
+esito = F.importa_storico("capo", z.getvalue())
+ver(esito["fatture"] == 1 and esito["clienti_nuovi"] == 1 and esito["ricevute"] == 1 and esito["illeggibili"] == 1, "storico importato", esito)
+ver(any(r["valori"]["nome"] == "Cliente Vecchio" for r in S._leggi(t["id"], "clienti", "clienti")["righe"]), "cliente nuovo nella scheda Clienti")
+ver(F.importa_storico("capo", z.getvalue())["gia_presenti"] == 1, "importare di nuovo non duplica")
+ver(any(d["stato"] == "storico" for d in F.elenco("capo")["documenti"]), "fatture vecchie come «Archivio»")
+
+# --- elenco e ricerca
+el = F.elenco("capo", tipo="fattura")
+ver(el["riassunto"]["da_incassare"] > 0, "da incassare", el["riassunto"])
+ver(len(F.elenco("capo", cerca="caldaia")["documenti"]) >= 2, "ricerca nelle righe")
+
+# --- le rotte
+from fastapi.testclient import TestClient
+from app import auth, main
+cl = TestClient(main.app)
+cl.cookies.set(auth.COOKIE_NAME, auth.create_session_token("capo"))
+r = cl.get("/api/team/documenti?tipo=preventivo")
+ver(r.status_code == 200 and r.json()["documenti"], "elenco dalle API")
+r = cl.post("/api/team/documenti", json={"azione": "crea", "tipo": "preventivo", "dati": {"cliente_id": cliente["id"], "righe": righe}})
+nid = r.json()["documento"]["id"]
+ver(r.status_code == 200, "crea dalle API")
+r = cl.get(f"/api/team/documenti/{nid}/pdf?vedi=1")
+ver(r.status_code == 200 and r.content.startswith(b"%PDF") and "inline" in r.headers["content-disposition"], "PDF dalle API")
+ver(cl.get(f"/api/team/documenti/{f['id']}/xml").headers["content-type"].startswith("application/xml"), "XML dalle API")
+ver(cl.post("/api/team/documenti", json={"azione": "boh"}).status_code == 400, "azione sconosciuta")
+link = cl.post("/api/team/documenti", json={"azione": "link", "id": nid}).json()["link"]
+anonimo = TestClient(main.app)
+r = anonimo.get(link)
+ver(r.status_code == 200 and "Accetto il preventivo" in r.text and r.headers.get("x-robots-tag") == "noindex", "pagina del cliente senza account")
+ver(anonimo.get(link + "/pdf").content.startswith(b"%PDF"), "il cliente scarica il PDF")
+r = anonimo.post(link, content="nome=Lu", headers={"Content-Type": "application/x-www-form-urlencoded"})
+ver(r.status_code == 200 and "nome e cognome" in r.text, "nome troppo corto: la pagina lo dice")
+r = anonimo.post(link, content="nome=Giulia+Neri", headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
+ver(r.status_code == 303, "accettato: torna alla pagina (ricaricare non rimanda)")
+ver("Accettato da Giulia Neri" in anonimo.get(link).text, "la pagina mostra chi ha accettato")
+ver(anonimo.get("/p/" + "a" * 24).status_code == 404, "link inventato: non trovato")
+ver(anonimo.get("/api/team/documenti").status_code == 401, "senza account niente API")
+ok = cl.get("/api/team/oggi").json()
+ver("proposte" in ok, "«Oggi» porta le proposte")
+
+print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
+sys.exit(1 if conti["fail"] else 0)

@@ -535,7 +535,15 @@
 
   // ------------------------------------------------------------------ partenza
   fetch("/api/whoami").then((r) => (r.ok ? r.json() : null)).then((a) => { if (a?.jack_code) $("tm-vai-code").hidden = false; }).catch(() => {});
-  ricarica().then(() => { if (team) caricaCatalogo().catch(() => {}); }).catch((e) => {
+  // I dati si chiedono subito, ma si disegna solo quando ci sono anche team-schede.js e team-fatture.js:
+  // se la risposta arrivasse prima di loro, un modulo aperto da un link si vedrebbe senza le sue schede.
+  const pronta = document.readyState === "loading" ? new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true })) : null;
+  Promise.all([api("/api/team"), pronta]).then(([dati]) => {
+    team = dati.team;
+    disegnaMenu();
+    mostra();
+    if (team) caricaCatalogo().catch(() => {});
+  }).catch((e) => {
     contenuto.replaceChildren(h("p", { class: "tm-muto", testo: e.message }));
   });
 })();

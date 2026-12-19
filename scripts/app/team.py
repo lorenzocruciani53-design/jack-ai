@@ -567,6 +567,7 @@ def vista(username: str) -> dict | None:
         "attivo": attivo(team), "in_prova": in_prova(team), "prova_fino": team.get("prova_fino"),
         "memoria": [{"id": m["id"], "testo": m["testo"]} for m in team.get("memoria", [])],
         "ragione_sociale": azienda.get("ragione_sociale", ""), "ha_logo": bool(team.get("logo")),
+        "regime": azienda.get("regime", "ordinario"),
     }
     if gestisce or soldi:
         v["impostazioni"] = team["impostazioni"]

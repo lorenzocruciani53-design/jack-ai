@@ -369,7 +369,8 @@
   // ------------------------------------------------------------------ «Oggi»: le scadenze vicine sopra i moduli
   T.scadenzeOggi = async (dove) => {
     try {
-      const { scadenze } = await api("/api/team/oggi");
+      const { scadenze, proposte } = await api("/api/team/oggi");
+      T.proposteOggi?.(dove, proposte);
       if (!scadenze.length) return;
       const quando = (s) => (s.mancano < 0 ? `scaduta da ${-s.mancano} ${-s.mancano === 1 ? "giorno" : "giorni"}`
         : s.mancano === 0 ? "oggi" : s.mancano === 1 ? "domani" : `tra ${s.mancano} giorni`);

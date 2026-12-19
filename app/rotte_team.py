@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import team, team_catalogo, team_schede
+from . import team, team_catalogo, team_fatture, team_schede
 from .web_comune import _corpo_json, _pagina, _require_user
 
 router = APIRouter()
@@ -240,5 +240,135 @@ def api_oggi(request: Request):
         return _non_autenticato()
     t = team.di(user)
     if not t:
-        return {"scadenze": []}
-    return {"scadenze": team_schede.scadenze(t, giorni=7, username=user)[:60]}
+        return {"scadenze": [], "proposte": []}
+    proposte = team_fatture.proposte(t) if team.livello(t, user, "fatture") == "gestisce" else []
+    return {"scadenze": team_schede.scadenze(t, giorni=7, username=user)[:60], "proposte": proposte[:30]}
+
+
+# --- preventivi e fatture -------------------------------------------------------------------------------------
+@router.get("/api/team/documenti")
+def api_documenti(request: Request, tipo: str = "", stato: str = "", cerca: str = "", id: str = ""):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        if id:
+            return {"documento": team_fatture.leggi(user, id)}
+        return team_fatture.elenco(user, tipo, stato, cerca)
+    except ValueError as exc:
+        return _errore(exc)
+
+
+@router.post("/api/team/documenti")
+async def api_documenti_azione(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    body = await _corpo_json(request)
+    azione, did = str(body.get("azione") or ""), str(body.get("id") or "")
+    dati = body.get("dati") if isinstance(body.get("dati"), dict) else {}
+    F = team_fatture
+    azioni = {
+        "crea": lambda: {"documento": F.crea(user, str(body.get("tipo") or "preventivo"), dati)},
+        "modifica": lambda: {"documento": F.modifica(user, did, dati)},
+        "elimina": lambda: F.elimina(user, did) or {"ok": True},
+        "emetti": lambda: {"documento": F.emetti(user, did)},
+        "fattura": lambda: {"documento": F.da_preventivo(user, did)},
+        "nota": lambda: {"documento": F.nota_di_credito(user, did)},
+        "pagamento": lambda: {"documento": F.segna_pagamento(user, did, body.get("importo") or 0, str(body.get("quando") or ""),
+                                                             str(body.get("metodo") or "bonifico"))},
+        "togli_pagamento": lambda: {"documento": F.togli_pagamento(user, did, int(body.get("indice") or 0))},
+        "stato": lambda: {"documento": F.cambia_stato(user, did, str(body.get("stato") or ""))},
+        "link": lambda: {"link": F.link_cliente(user, did)},
+        "proposta": lambda: F.segna_proposta(user, str(body.get("proposta") or ""), str(body.get("esito") or "fatto")) or {"ok": True},
+        "controlla": lambda: {"manca": F.controlla(team.di(user), F.leggi(user, did))},
+    }
+    if azione not in azioni:
+        return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
+    try:
+        return await asyncio.to_thread(azioni[azione])
+    except ValueError as exc:
+        return _errore(exc)
+
+
+@router.get("/api/team/documenti/{did}/{formato}")
+async def api_documento_file(request: Request, did: str, formato: str):
+    """Il PDF (anche da vedere nel browser) o il file XML per la fattura elettronica."""
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        if formato == "pdf":
+            nome, dati = await asyncio.to_thread(team_fatture.pdf, user, did)
+            tipo = "application/pdf"
+        elif formato == "xml":
+            nome, dati = await asyncio.to_thread(team_fatture.xml, user, did)
+            tipo = "application/xml"
+        else:
+            return Response(status_code=404)
+    except ValueError as exc:
+        return _errore(exc)
+    modo = "inline" if formato == "pdf" and request.query_params.get("vedi") else "attachment"
+    return Response(dati, media_type=tipo, headers={"Content-Disposition": f'{modo}; filename="{nome}"',
+                                                    "Cache-Control": "private, no-store"})
+
+
+@router.post("/api/team/storico")
+async def api_storico(request: Request, nome: str = ""):
+    """Le fatture vecchie (XML, P7M o uno ZIP che le contiene): clienti nella scheda e fatture nell'archivio."""
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    dati = await request.body()
+    if len(dati) > 50 * 1024 * 1024:
+        return JSONResponse({"error": "File troppo grande (massimo 50 MB)."}, status_code=400)
+    try:
+        return await asyncio.to_thread(team_fatture.importa_storico, user, dati, nome)
+    except ValueError as exc:
+        return _errore(exc)
+
+
+# --- la pagina del preventivo per il cliente (senza account) ------------------------------------------------
+_TESTATA_PUBBLICA = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer",
+                     "X-Frame-Options": "DENY"}
+_NON_TROVATO = ("<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                "<title>Non trovato</title><body style='font:16px system-ui;padding:40px;text-align:center;color:#555'>"
+                "Questo link non è valido o non esiste più.</body></html>")
+
+
+@router.get("/p/{token}", response_class=HTMLResponse)
+async def pagina_preventivo(token: str):
+    pagina = await asyncio.to_thread(team_fatture.pagina_pubblica, token)
+    if pagina is None:
+        return HTMLResponse(_NON_TROVATO, status_code=404, headers=_TESTATA_PUBBLICA)
+    return HTMLResponse(pagina, headers=_TESTATA_PUBBLICA)
+
+
+@router.get("/p/{token}/pdf")
+async def pdf_preventivo(token: str):
+    trovato = await asyncio.to_thread(team_fatture._da_token, token)
+    if not trovato:
+        return HTMLResponse(_NON_TROVATO, status_code=404, headers=_TESTATA_PUBBLICA)
+    t, doc = trovato
+    dati = await asyncio.to_thread(team_fatture.crea_pdf, t, doc)
+    return Response(dati, media_type="application/pdf", headers={**_TESTATA_PUBBLICA, "Content-Disposition":
+                    f'inline; filename="{team_fatture._nome_file(t, doc, "pdf")}"'})
+
+
+@router.post("/p/{token}", response_class=HTMLResponse)
+async def accetta_preventivo(request: Request, token: str):
+    from urllib.parse import parse_qs
+    grezzo = (await request.body())[:4000].decode("utf-8", "replace")
+    nome = (parse_qs(grezzo).get("nome") or [""])[0]
+    try:
+        pagina = await asyncio.to_thread(team_fatture.accetta_pubblico, token, nome)
+        if pagina is not None:  # ricaricare la pagina non rimanda il modulo
+            return RedirectResponse(f"/p/{token}", status_code=303, headers=_TESTATA_PUBBLICA)
+    except ValueError as exc:
+        pagina = await asyncio.to_thread(team_fatture.pagina_pubblica, token)
+        if pagina:
+            from html import escape
+            pagina = pagina.replace("<form", f"<p class=no>{escape(str(exc))}</p><form", 1)
+    if pagina is None:
+        return HTMLResponse(_NON_TROVATO, status_code=404, headers=_TESTATA_PUBBLICA)
+    return HTMLResponse(pagina, headers=_TESTATA_PUBBLICA)

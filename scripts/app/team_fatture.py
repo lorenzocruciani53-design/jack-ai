@@ -1,0 +1,1258 @@
+"""Preventivi e fatture di Jack Team: documenti, conti, PDF col logo, file per la fattura elettronica (FatturaPA
+1.2.2, FPR12), pagina del preventivo per il cliente, QR del bonifico, incassi e solleciti proposti.
+
+Regole di mestiere (Italia):
+- numerazione per anno: le fatture e le note di credito insieme, i preventivi a parte. Il numero della fattura si
+  da' quando la si emette, mai prima: cosi' cancellare una bozza non lascia buchi. Una fattura emessa non si
+  cancella: si fa una nota di credito.
+- IVA per riga (22, 10, 5, 4 o 0 con la «natura» dell'esenzione). Regime forfettario: niente IVA (natura N2.2)
+  con la sua dicitura, e niente ritenuta.
+- bollo virtuale da 2 euro se le righe senza IVA superano 77,47 euro (lo si puo' addebitare al cliente).
+- ritenuta d'acconto (di solito 20% per i professionisti) sottratta da quanto il cliente paga.
+- il file XML si scarica e si carica nel programma per lo SDI (fase 1); l'invio diretto arrivera' con un
+  intermediario.
+
+Chi puo': «gestisce» il modulo fatture fa tutto; chi «usa» (un dipendente a cui il titolare l'ha aperto) prepara
+e manda preventivi, ma non vede ne' tocca le fatture e gli incassi.
+
+Tutto sta in un archivio JSON del Team (come le schede), con la stessa serratura.
+"""
+from __future__ import annotations
+
+import html
+import io
+import json
+import re
+import secrets
+import uuid
+import zipfile
+from datetime import date, datetime, timedelta, timezone
+from xml.etree import ElementTree as ET
+
+from . import media, team, team_schede
+
+MODULO, ARCHIVIO = "fatture", "documenti"
+TIPI = {"preventivo": "Preventivo", "fattura": "Fattura", "nota": "Nota di credito"}
+ALIQUOTE = (22, 10, 5, 4, 0)
+NATURE = {
+    "N1": "Escluse ex art. 15 DPR 633/72",
+    "N2.1": "Non soggette ad IVA ai sensi degli artt. da 7 a 7-septies del DPR 633/72",
+    "N2.2": "Non soggette - altri casi",
+    "N3.1": "Non imponibili - esportazioni",
+    "N3.2": "Non imponibili - cessioni intracomunitarie",
+    "N3.5": "Non imponibili - a seguito di dichiarazioni d'intento",
+    "N4": "Esenti",
+    "N5": "Regime del margine / IVA non esposta in fattura",
+    "N6.1": "Inversione contabile - cessione di rottami e altri materiali di recupero",
+    "N6.3": "Inversione contabile - subappalto nel settore edile",
+    "N6.7": "Inversione contabile - prestazioni comparto edile e settori connessi",
+    "N7": "IVA assolta in altro stato UE",
+}
+FRASE_FORFETTARIO = ("Operazione in franchigia da IVA ai sensi dell'art. 1, commi 54-89, L. 190/2014. "
+                     "Operazione non soggetta a ritenuta alla fonte a titolo d'acconto ai sensi dell'art. 1, comma 67, L. 190/2014.")
+SOGLIA_BOLLO, BOLLO = 77.47, 2.00
+GIORNI_SOLLECITO = 15
+GIORNI_PREVENTIVO_FERMO = 7
+MAX_DOCUMENTI = 20000
+
+
+def _adesso() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _oggi() -> date:
+    return date.today()
+
+
+def _soldi(x) -> float:
+    return round(float(x or 0) + 1e-9, 2)
+
+
+def euro(x) -> str:
+    """1234.5 -> «1.234,50 €»"""
+    testo = f"{_soldi(x):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return testo + " €"
+
+
+# --- archivio ---------------------------------------------------------------------------------------------------
+def _leggi(tid: str) -> dict:
+    dati = team_schede._leggi(tid, MODULO, ARCHIVIO)
+    dati.setdefault("documenti", [])
+    dati.setdefault("numeri", {})
+    dati.setdefault("registro", [])
+    return dati
+
+
+def _scrivi(tid: str, dati: dict) -> None:
+    team_schede._scrivi(tid, MODULO, ARCHIVIO, dati)
+
+
+def _permesso(username: str, minimo: str = "usa") -> tuple[dict, str]:
+    t = team.di(username)
+    if not t:
+        raise ValueError("Non sei in un Team.")
+    liv = team.livello(t, username, MODULO)
+    if team.LIVELLI.index(liv) < team.LIVELLI.index(minimo):
+        raise ValueError("Preventivi e fatture non sono tra i tuoi moduli." if liv == "niente"
+                         else "Le fatture le gestisce il titolare.")
+    return t, liv
+
+
+def _puo_vedere(doc: dict, liv: str) -> bool:
+    return liv == "gestisce" or doc["tipo"] == "preventivo"
+
+
+def _annota(dati: dict, username: str, cosa: str, did: str = "") -> None:
+    dati["registro"].append({"quando": _adesso().isoformat(timespec="seconds"), "chi": username, "cosa": cosa[:200], "doc": did})
+    del dati["registro"][:-2000]
+
+
+# --- conti ------------------------------------------------------------------------------------------------------
+def totali(doc: dict, regime: str = "ordinario") -> dict:
+    """Imponibile, IVA per aliquota, bollo, ritenuta, totale del documento e quanto il cliente paga davvero."""
+    riepilogo: dict[tuple, dict] = {}
+    righe = []
+    for r in doc.get("righe", []):
+        q = float(r.get("quantita") or 0)
+        prezzo = float(r.get("prezzo") or 0)
+        sconto = float(r.get("sconto") or 0)
+        importo = _soldi(q * prezzo * (1 - sconto / 100))
+        aliquota = 0 if regime == "forfettario" else int(r.get("iva", 22))
+        natura = ("N2.2" if regime == "forfettario" else (r.get("natura") or "N2.2")) if aliquota == 0 else ""
+        chiave = (aliquota, natura)
+        voce = riepilogo.setdefault(chiave, {"aliquota": aliquota, "natura": natura, "imponibile": 0.0, "imposta": 0.0})
+        voce["imponibile"] = _soldi(voce["imponibile"] + importo)
+        righe.append({**r, "importo": importo, "iva": aliquota, "natura": natura})
+    for voce in riepilogo.values():
+        voce["imposta"] = _soldi(voce["imponibile"] * voce["aliquota"] / 100)
+    imponibile = _soldi(sum(v["imponibile"] for v in riepilogo.values()))
+    iva = _soldi(sum(v["imposta"] for v in riepilogo.values()))
+    senza_iva = _soldi(sum(v["imponibile"] for v in riepilogo.values() if v["aliquota"] == 0 and v["natura"] not in ("N6.1", "N6.3", "N6.7", "N3.1", "N3.2")))
+    bollo = BOLLO if senza_iva > SOGLIA_BOLLO and doc.get("bollo", True) is not False else 0.0
+    bollo_al_cliente = bollo if doc.get("bollo_al_cliente", True) else 0.0
+    rit = doc.get("ritenuta") or {}
+    ritenuta = 0.0
+    if rit.get("aliquota") and regime != "forfettario":
+        ritenuta = _soldi(imponibile * float(rit.get("base", 100)) / 100 * float(rit["aliquota"]) / 100)
+    totale = _soldi(imponibile + iva + bollo_al_cliente)
+    pagato = _soldi(sum(float(p.get("importo") or 0) for p in doc.get("pagamenti", [])))
+    da_pagare = _soldi(totale - ritenuta)
+    return {"righe": righe, "riepilogo": sorted(riepilogo.values(), key=lambda v: (-v["aliquota"], v["natura"])),
+            "imponibile": imponibile, "iva": iva, "bollo": bollo, "bollo_al_cliente": bollo_al_cliente,
+            "ritenuta": ritenuta, "totale": totale, "da_pagare": da_pagare, "pagato": pagato,
+            "resta": _soldi(max(0.0, da_pagare - pagato))}
+
+
+def stato_attuale(doc: dict, regime: str = "ordinario", oggi: date | None = None) -> str:
+    """Lo stato da mostrare: quello salvato, piu' quello che si calcola (pagata, in parte, scaduta)."""
+    oggi = oggi or _oggi()
+    s = doc.get("stato", "bozza")
+    if doc["tipo"] == "fattura" and s == "emessa":
+        t = totali(doc, regime)
+        if t["pagato"] >= t["da_pagare"] > 0:
+            return "pagata"
+        if doc.get("scadenza") and date.fromisoformat(doc["scadenza"]) < oggi:
+            return "scaduta"
+        if t["pagato"] > 0:
+            return "in parte"
+    if doc["tipo"] == "preventivo" and s == "mandato" and doc.get("valido_fino"):
+        if date.fromisoformat(doc["valido_fino"]) < oggi:
+            return "scaduto"
+    return s
+
+
+NOMI_STATI = {"bozza": "Bozza", "mandato": "Mandato", "accettato": "Accettato", "rifiutato": "Rifiutato",
+              "fatturato": "Fatturato", "scaduto": "Scaduto", "emessa": "Emessa", "pagata": "Pagata",
+              "in parte": "Pagata in parte", "scaduta": "Scaduta", "storico": "Archivio"}
+
+
+# --- dati del documento -----------------------------------------------------------------------------------------
+_CAMPI_CLIENTE = ("id", "nome", "piva", "cf", "indirizzo", "cap", "comune", "provincia", "nazione", "sdi", "pec", "email", "telefono")
+
+
+def _dividi_indirizzo(indirizzo: str) -> dict:
+    """«Via Roma 1, 00100 Roma (RM)» -> via, CAP, comune, provincia (se si riconoscono)."""
+    m = re.search(r"^(.*?)[,\s]+(\d{5})\s+([^,(]+?)\s*(?:\(?([A-Za-z]{2})\)?)?\s*$", indirizzo or "")
+    if not m:
+        return {"indirizzo": indirizzo or ""}
+    return {"indirizzo": m.group(1).strip(" ,"), "cap": m.group(2), "comune": m.group(3).strip(),
+            "provincia": (m.group(4) or "").upper()}
+
+
+def cliente_da_scheda(t: dict, cid: str) -> dict:
+    """I dati del cliente presi dalla scheda Clienti (si copiano nel documento: se poi cambiano, il documento resta)."""
+    for r in team_schede._leggi(t["id"], "clienti", "clienti")["righe"]:
+        if r["id"] == cid:
+            v = r["valori"]
+            c = {"id": cid, "nome": v.get("nome", ""), "piva": v.get("piva", ""), "cf": v.get("cf", ""),
+                 "indirizzo": v.get("indirizzo", ""), "cap": v.get("cap", ""), "comune": v.get("comune", ""),
+                 "provincia": v.get("provincia", ""), "email": v.get("email", ""), "telefono": v.get("telefono", ""),
+                 "nazione": "IT"}
+            sdi = (v.get("sdi") or "").strip()
+            if "@" in sdi:
+                c["pec"] = sdi
+            else:
+                c["sdi"] = sdi.upper()
+            if not c["cap"]:
+                c.update({k: x for k, x in _dividi_indirizzo(c["indirizzo"]).items() if x})
+            return c
+    raise ValueError("Cliente non trovato nella scheda Clienti.")
+
+
+def _pulisci_righe(righe) -> list[dict]:
+    pulite = []
+    for r in (righe or [])[:200]:
+        descrizione = " ".join(str(r.get("descrizione") or "").split())[:1000]
+        if not descrizione:
+            continue
+        try:
+            q = float(str(r.get("quantita", 1)).replace(",", ".") or 1)
+            prezzo = float(str(r.get("prezzo", 0)).replace(",", ".") or 0)
+            sconto = float(str(r.get("sconto", 0) or 0).replace(",", "."))
+            iva = int(float(str(r.get("iva", 22)).replace(",", ".")))
+        except ValueError as exc:
+            raise ValueError(f"Riga «{descrizione[:40]}»: quantità, prezzo, sconto e IVA sono numeri.") from exc
+        if iva not in ALIQUOTE:
+            raise ValueError(f"Riga «{descrizione[:40]}»: l'IVA può essere {', '.join(map(str, ALIQUOTE))}.")
+        if not 0 <= sconto <= 100:
+            raise ValueError("Lo sconto va da 0 a 100.")
+        natura = str(r.get("natura") or "")
+        if iva == 0 and natura not in NATURE:
+            natura = "N2.2"
+        pulite.append({"descrizione": descrizione, "quantita": round(q, 4), "unita": str(r.get("unita") or "")[:10],
+                       "prezzo": round(prezzo, 4), "sconto": round(sconto, 2), "iva": iva,
+                       "natura": natura if iva == 0 else ""})
+    return pulite
+
+
+def _pulisci(doc: dict, entrata: dict, t: dict) -> None:
+    if "cliente_id" in entrata and entrata["cliente_id"]:
+        doc["cliente"] = cliente_da_scheda(t, str(entrata["cliente_id"]))
+    if isinstance(entrata.get("cliente"), dict):
+        c = {k: " ".join(str(entrata["cliente"].get(k) or "").split())[:200] for k in _CAMPI_CLIENTE}
+        c["piva"] = re.sub(r"\s", "", c["piva"]).upper().removeprefix("IT")
+        c["cf"] = re.sub(r"\s", "", c["cf"]).upper()
+        c["provincia"] = c["provincia"].upper()[:2]
+        c["sdi"] = c["sdi"].upper()[:7]
+        c["nazione"] = (c["nazione"] or "IT").upper()[:2]
+        doc["cliente"] = {**doc.get("cliente", {}), **{k: v for k, v in c.items() if v or k in entrata["cliente"]}}
+    if "righe" in entrata:
+        doc["righe"] = _pulisci_righe(entrata["righe"])
+    for k in ("data", "scadenza", "valido_fino"):
+        if k in entrata:
+            doc[k] = team_schede._data(entrata[k]) if entrata[k] else ""
+    if "note" in entrata:
+        doc["note"] = str(entrata["note"] or "").strip()[:2000]
+    if "oggetto" in entrata:
+        doc["oggetto"] = " ".join(str(entrata["oggetto"] or "").split())[:200]
+    if "ritenuta" in entrata:
+        rit = entrata["ritenuta"] or {}
+        aliquota = float(rit.get("aliquota") or 0) if isinstance(rit, dict) else 0
+        doc["ritenuta"] = {"aliquota": aliquota, "base": float(rit.get("base") or 100),
+                           "tipo": rit.get("tipo") if rit.get("tipo") in ("RT01", "RT02") else "RT01"} if aliquota else None
+    for k in ("bollo", "bollo_al_cliente"):
+        if k in entrata:
+            doc[k] = bool(entrata[k])
+
+
+def _prossimo_numero(dati: dict, tipo: str, anno: int) -> int:
+    serie = "preventivo" if tipo == "preventivo" else "fattura"  # fatture e note di credito insieme
+    numeri = dati["numeri"].setdefault(str(anno), {})
+    numeri[serie] = int(numeri.get(serie, 0)) + 1
+    return numeri[serie]
+
+
+def numero_leggibile(doc: dict) -> str:
+    return f"{doc['numero']}/{doc['anno']}" if doc.get("numero") else "bozza"
+
+
+# --- operazioni -------------------------------------------------------------------------------------------------
+def crea(username: str, tipo: str, entrata: dict) -> dict:
+    t, liv = _permesso(username)
+    if tipo not in TIPI:
+        raise ValueError("Tipo di documento sconosciuto.")
+    if tipo != "preventivo" and liv != "gestisce":
+        raise ValueError("Le fatture le gestisce il titolare.")
+    if not team.attivo(t):
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
+    oggi = _oggi()
+    doc = {"id": uuid.uuid4().hex[:12], "tipo": tipo, "stato": "bozza", "numero": 0, "anno": oggi.year,
+           "data": oggi.isoformat(), "cliente": {}, "righe": [], "pagamenti": [], "note": "", "oggetto": "",
+           "creato": _adesso().isoformat(timespec="seconds"), "creato_da": username, "solleciti": []}
+    if tipo == "preventivo":
+        doc["valido_fino"] = (oggi + timedelta(days=30)).isoformat()
+    else:
+        doc["scadenza"] = (oggi + timedelta(days=30)).isoformat()
+    _pulisci(doc, entrata, t)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        if len(dati["documenti"]) >= MAX_DOCUMENTI:
+            raise ValueError("Archivio dei documenti pieno.")
+        if tipo == "preventivo":  # i preventivi hanno il numero subito: si mandano spesso appena fatti
+            doc["numero"] = _prossimo_numero(dati, tipo, oggi.year)
+        dati["documenti"].append(doc)
+        _annota(dati, username, f"ha creato {TIPI[tipo].lower()} {numero_leggibile(doc)}", doc["id"])
+        _scrivi(t["id"], dati)
+    return vista(t, doc, liv)
+
+
+def _trova(dati: dict, did: str, liv: str) -> dict:
+    doc = next((d for d in dati["documenti"] if d["id"] == did), None)
+    if not doc or not _puo_vedere(doc, liv):
+        raise ValueError("Documento non trovato.")
+    return doc
+
+
+def modifica(username: str, did: str, entrata: dict) -> dict:
+    t, liv = _permesso(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        if doc["tipo"] != "preventivo" and doc["stato"] != "bozza":
+            raise ValueError("Una fattura emessa non si cambia: fai una nota di credito.")
+        if doc["tipo"] == "preventivo" and doc["stato"] in ("accettato", "fatturato"):
+            raise ValueError("Questo preventivo è già stato accettato: fanne uno nuovo.")
+        _pulisci(doc, entrata, t)
+        doc["modificato"] = _adesso().isoformat(timespec="seconds")
+        _scrivi(t["id"], dati)
+    return vista(t, doc, liv)
+
+
+def elimina(username: str, did: str) -> None:
+    t, liv = _permesso(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        if doc["tipo"] != "preventivo" and doc["stato"] != "bozza":
+            raise ValueError("Una fattura emessa non si cancella: fai una nota di credito.")
+        dati["documenti"].remove(doc)
+        _annota(dati, username, f"ha eliminato {TIPI[doc['tipo']].lower()} {numero_leggibile(doc)}", did)
+        _scrivi(t["id"], dati)
+
+
+def controlla(t: dict, doc: dict) -> list[str]:
+    """Cosa manca per emettere (fattura elettronica compresa). Lista vuota = tutto a posto."""
+    a, c = t.get("azienda", {}), doc.get("cliente", {})
+    manca = []
+    if not doc.get("righe"):
+        manca.append("almeno una riga")
+    if not a.get("piva"):
+        manca.append("la vostra partita IVA (Impostazioni › Dati dell'azienda)")
+    for k, nome in (("indirizzo", "il vostro indirizzo"), ("cap", "il vostro CAP"), ("comune", "il vostro comune")):
+        if not a.get(k):
+            manca.append(f"{nome} (Impostazioni › Dati dell'azienda)")
+    if not c.get("nome"):
+        manca.append("il nome del cliente")
+    if not c.get("piva") and not c.get("cf"):
+        manca.append("la partita IVA o il codice fiscale del cliente")
+    if c.get("piva") and (c.get("nazione") or "IT") == "IT" and not team.partita_iva_valida(c["piva"]):
+        manca.append("una partita IVA del cliente giusta")
+    if c.get("cf") and not c.get("piva") and not team.codice_fiscale_valido(c["cf"]):
+        manca.append("un codice fiscale del cliente giusto")
+    for k, nome in (("indirizzo", "l'indirizzo del cliente"), ("cap", "il CAP del cliente"), ("comune", "il comune del cliente")):
+        if not c.get(k):
+            manca.append(nome)
+    return manca
+
+
+def emetti(username: str, did: str) -> dict:
+    """Bozza -> fattura emessa: riceve il numero, e da li' non si cambia piu'."""
+    t, liv = _permesso(username, "gestisce")
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        if doc["tipo"] == "preventivo" or doc["stato"] != "bozza":
+            raise ValueError("Si emettono solo le fatture in bozza.")
+        manca = controlla(t, doc)
+        if manca:
+            raise ValueError("Per emetterla manca: " + "; ".join(manca) + ".")
+        oggi = _oggi()
+        doc["anno"] = date.fromisoformat(doc.get("data") or oggi.isoformat()).year
+        doc["numero"] = _prossimo_numero(dati, doc["tipo"], doc["anno"])
+        doc["stato"] = "emessa"
+        doc["emessa"] = _adesso().isoformat(timespec="seconds")
+        doc["progressivo_invio"] = f"{doc['anno'] % 100:02d}{doc['numero']:05d}"[-10:]
+        if doc.get("da_preventivo"):
+            p = next((d for d in dati["documenti"] if d["id"] == doc["da_preventivo"]), None)
+            if p:
+                p["stato"] = "fatturato"
+        _annota(dati, username, f"ha emesso {TIPI[doc['tipo']].lower()} {numero_leggibile(doc)}", did)
+        _scrivi(t["id"], dati)
+    return vista(t, doc, liv)
+
+
+def da_preventivo(username: str, did: str) -> dict:
+    """Con un tocco: dal preventivo (accettato o no) una fattura in bozza con le stesse righe."""
+    t, liv = _permesso(username, "gestisce")
+    dati = _leggi(t["id"])
+    p = _trova(dati, did, liv)
+    if p["tipo"] != "preventivo":
+        raise ValueError("Questo non è un preventivo.")
+    nuova = crea(username, "fattura", {"righe": p["righe"], "note": p.get("note", ""), "oggetto": p.get("oggetto", "")})
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        f = _trova(dati, nuova["id"], liv)
+        f["cliente"] = dict(p.get("cliente", {}))
+        f["da_preventivo"] = p["id"]
+        f["ritenuta"] = p.get("ritenuta")
+        _scrivi(t["id"], dati)
+    return vista(t, f, liv)
+
+
+def nota_di_credito(username: str, did: str) -> dict:
+    t, liv = _permesso(username, "gestisce")
+    dati = _leggi(t["id"])
+    f = _trova(dati, did, liv)
+    if f["tipo"] != "fattura" or f["stato"] == "bozza":
+        raise ValueError("La nota di credito si fa su una fattura emessa.")
+    nota = crea(username, "nota", {"righe": f["righe"], "oggetto": f"Storno fattura {numero_leggibile(f)} del {f['data']}"})
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        n = _trova(dati, nota["id"], liv)
+        n["cliente"] = dict(f.get("cliente", {}))
+        n["rif_fattura"] = {"id": f["id"], "numero": numero_leggibile(f), "data": f["data"]}
+        n["ritenuta"] = f.get("ritenuta")
+        _scrivi(t["id"], dati)
+    return vista(t, n, liv)
+
+
+def segna_pagamento(username: str, did: str, importo, quando: str = "", metodo: str = "bonifico") -> dict:
+    t, liv = _permesso(username, "gestisce")
+    try:
+        importo = _soldi(float(str(importo).replace(",", ".")))
+    except ValueError as exc:
+        raise ValueError("L'importo è un numero.") from exc
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        if doc["tipo"] != "fattura" or doc["stato"] == "bozza":
+            raise ValueError("Si segnano i pagamenti delle fatture emesse.")
+        resta = totali(doc, t["azienda"].get("regime", "ordinario"))["resta"]
+        if importo <= 0:  # «pagata»: tutto quello che manca
+            importo = resta
+        if importo > resta + 0.005:
+            raise ValueError(f"Mancano solo {euro(resta)}.")
+        doc["pagamenti"].append({"data": team_schede._data(quando) or _oggi().isoformat(), "importo": importo,
+                                 "metodo": str(metodo or "bonifico")[:30]})
+        _annota(dati, username, f"ha segnato {euro(importo)} incassati su {numero_leggibile(doc)}", did)
+        _scrivi(t["id"], dati)
+    return vista(t, doc, liv)
+
+
+def togli_pagamento(username: str, did: str, indice: int) -> dict:
+    t, liv = _permesso(username, "gestisce")
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        if 0 <= indice < len(doc["pagamenti"]):
+            doc["pagamenti"].pop(indice)
+            _scrivi(t["id"], dati)
+    return vista(t, doc, liv)
+
+
+def cambia_stato(username: str, did: str, stato: str) -> dict:
+    """Per i preventivi: mandato (a mano), accettato, rifiutato, di nuovo bozza."""
+    t, liv = _permesso(username)
+    if stato not in ("bozza", "mandato", "accettato", "rifiutato"):
+        raise ValueError("Stato non valido.")
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        if doc["tipo"] != "preventivo":
+            raise ValueError("Lo stato si cambia a mano solo nei preventivi.")
+        doc["stato"] = stato
+        if stato == "mandato":
+            doc["mandato"] = _adesso().isoformat(timespec="seconds")
+        _annota(dati, username, f"ha segnato il preventivo {numero_leggibile(doc)} come {NOMI_STATI[stato].lower()}", did)
+        _scrivi(t["id"], dati)
+    if stato == "accettato":
+        _avvisa_accettato(t, doc, team.nome_di(username))
+    return vista(t, doc, liv)
+
+
+# --- viste ------------------------------------------------------------------------------------------------------
+def vista(t: dict, doc: dict, liv: str = "gestisce") -> dict:
+    regime = t.get("azienda", {}).get("regime", "ordinario")
+    v = {k: x for k, x in doc.items() if k not in ("token",)}
+    v["numero_leggibile"] = numero_leggibile(doc)
+    v["stato_attuale"] = stato_attuale(doc, regime)
+    v["nome_stato"] = NOMI_STATI.get(v["stato_attuale"], v["stato_attuale"])
+    v["totali"] = totali(doc, regime)
+    v["link_cliente"] = f"/p/{doc['token']}" if doc.get("token") else ""
+    v["puo_modificare"] = (doc["tipo"] == "preventivo" and doc["stato"] not in ("accettato", "fatturato")) or doc["stato"] == "bozza"
+    return v
+
+
+def elenco(username: str, tipo: str = "", stato: str = "", cerca: str = "") -> dict:
+    t, liv = _permesso(username)
+    regime = t["azienda"].get("regime", "ordinario")
+    parole = [p for p in (cerca or "").lower().split() if p]
+    uscita = []
+    for d in _leggi(t["id"])["documenti"]:
+        if not _puo_vedere(d, liv) or (tipo and d["tipo"] != tipo):
+            continue
+        s = stato_attuale(d, regime)
+        if stato and s != stato:
+            continue
+        testo = f"{d.get('cliente', {}).get('nome', '')} {d.get('oggetto', '')} {numero_leggibile(d)} " + \
+            " ".join(r["descrizione"] for r in d.get("righe", []))
+        if parole and not all(p in testo.lower() for p in parole):
+            continue
+        tot = totali(d, regime)
+        uscita.append({"id": d["id"], "tipo": d["tipo"], "numero_leggibile": numero_leggibile(d), "data": d.get("data"),
+                       "cliente": d.get("cliente", {}).get("nome", ""), "oggetto": d.get("oggetto", ""),
+                       "totale": tot["totale"], "resta": tot["resta"], "stato": s, "nome_stato": NOMI_STATI.get(s, s),
+                       "scadenza": d.get("scadenza", "")})
+    uscita.sort(key=lambda x: (x["data"] or "", x["numero_leggibile"]), reverse=True)
+    riassunto = {}
+    if liv == "gestisce":
+        fatture = [x for x in uscita if x["tipo"] == "fattura" and x["stato"] not in ("bozza", "storico")]
+        riassunto = {"da_incassare": _soldi(sum(x["resta"] for x in fatture)),
+                     "scadute": _soldi(sum(x["resta"] for x in fatture if x["stato"] == "scaduta")),
+                     "n_scadute": len([x for x in fatture if x["stato"] == "scaduta"])}
+    return {"documenti": uscita[:500], "totale": len(uscita), "riassunto": riassunto, "livello": liv}
+
+
+def leggi(username: str, did: str) -> dict:
+    t, liv = _permesso(username)
+    return vista(t, _trova(_leggi(t["id"]), did, liv), liv)
+
+
+# --- pagina del preventivo per il cliente -----------------------------------------------------------------------
+def _mid_pubblico(token: str) -> str:
+    return "tpub" + token
+
+
+def link_cliente(username: str, did: str) -> str:
+    """Il link da mandare al cliente: legge il preventivo, firma col suo nome e accetta. Senza account."""
+    t, liv = _permesso(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        if doc["tipo"] != "preventivo":
+            raise ValueError("Il link per il cliente si fa per i preventivi.")
+        if not doc.get("righe"):
+            raise ValueError("Il preventivo è vuoto.")
+        if not doc.get("token"):
+            doc["token"] = secrets.token_urlsafe(18)
+            corpo = json.dumps({"team": t["id"], "doc": doc["id"]}).encode()
+            media._ottieni_backend().salva(team.proprietario(t["id"]), "application/json", corpo, media_id=_mid_pubblico(doc["token"]))
+        if doc["stato"] == "bozza":
+            doc["stato"] = "mandato"
+            doc["mandato"] = _adesso().isoformat(timespec="seconds")
+        _scrivi(t["id"], dati)
+    return f"/p/{doc['token']}"
+
+
+def _da_token(token: str) -> tuple[dict, dict] | None:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,40}", token or ""):
+        return None
+    trovato = media._ottieni_backend().ottieni(_mid_pubblico(token))
+    if not trovato:
+        return None
+    try:
+        rif = json.loads(trovato[1])
+    except ValueError:
+        return None
+    t = team.leggi(rif.get("team", ""))
+    if not t:
+        return None
+    doc = next((d for d in _leggi(t["id"])["documenti"] if d["id"] == rif.get("doc") and d.get("token") == token), None)
+    return (t, doc) if doc else None
+
+
+def pagina_pubblica(token: str) -> str | None:
+    trovato = _da_token(token)
+    if not trovato:
+        return None
+    t, doc = trovato
+    return _html_preventivo(t, doc)
+
+
+def accetta_pubblico(token: str, nome: str) -> str | None:
+    """Il cliente accetta dal link: si segna chi, quando, e il Team riceve la notifica."""
+    nome = " ".join(str(nome or "").split())[:80]
+    if len(nome) < 3:
+        raise ValueError("Scrivi nome e cognome.")
+    trovato = _da_token(token)
+    if not trovato:
+        return None
+    t, doc = trovato
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = next(d for d in dati["documenti"] if d["id"] == doc["id"])
+        if doc["stato"] in ("accettato", "fatturato"):
+            return _html_preventivo(t, doc)
+        if stato_attuale(doc, t["azienda"].get("regime", "ordinario")) == "scaduto":
+            raise ValueError("Questo preventivo è scaduto: chiedine uno aggiornato.")
+        doc["stato"] = "accettato"
+        doc["accettazione"] = {"nome": nome, "quando": _adesso().isoformat(timespec="seconds")}
+        _annota(dati, "cliente", f"{nome} ha accettato il preventivo {numero_leggibile(doc)} dal link", doc["id"])
+        _scrivi(t["id"], dati)
+    _avvisa_accettato(t, doc, nome)
+    return _html_preventivo(t, doc)
+
+
+def _avvisa_accettato(t: dict, doc: dict, chi: str) -> None:
+    from . import push
+    testo = f"{chi} ha accettato il preventivo {numero_leggibile(doc)} ({euro(totali(doc, t['azienda'].get('regime', 'ordinario'))['totale'])})."
+    for u in t["membri"]:
+        if team.livello(t, u, MODULO) != "niente":
+            try:
+                push.manda(u, "Preventivo accettato", testo, url="/team#modulo/fatture")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[team_fatture] notifica: {exc}")
+    team_schede._avvisa(t, "", {"tipo": "preventivo_accettato", "modulo": MODULO, "testo": testo})
+
+
+def _html_preventivo(t: dict, doc: dict) -> str:
+    a, c = t.get("azienda", {}), doc.get("cliente", {})
+    tot = totali(doc, a.get("regime", "ordinario"))
+    e = html.escape
+    righe = "".join(
+        f"<tr><td>{e(r['descrizione'])}</td><td class=n>{e(_num(r['quantita']))} {e(r.get('unita') or '')}</td>"
+        f"<td class=n>{e(euro(r['prezzo']))}</td><td class=n>{e(euro(r['importo']))}</td></tr>" for r in tot["righe"])
+    iva = "".join(f"<tr><td colspan=3>IVA {v['aliquota']}%{(' (' + v['natura'] + ')') if v['natura'] else ''} su {e(euro(v['imponibile']))}</td>"
+                  f"<td class=n>{e(euro(v['imposta']))}</td></tr>" for v in tot["riepilogo"])
+    accettato = doc["stato"] in ("accettato", "fatturato")
+    scaduto = stato_attuale(doc, a.get("regime", "ordinario")) == "scaduto"
+    if accettato:
+        azione = f"<p class=ok>Accettato da {e((doc.get('accettazione') or {}).get('nome', ''))}. Grazie!</p>"
+    elif scaduto:
+        azione = "<p class=no>Questo preventivo è scaduto: chiedine uno aggiornato.</p>"
+    else:
+        azione = ("<form method=post><label>Per accettare scrivi nome e cognome<input name=nome required minlength=3 "
+                  "autocomplete=name></label><button>Accetto il preventivo</button></form>")
+    logo = '<img class=logo src="data:image/jpeg;base64,{}" alt="">'.format(
+        __import__("base64").b64encode(team.logo(t)).decode()) if team.logo(t) else ""
+    return f"""<!DOCTYPE html><html lang=it><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta name=robots content=noindex><title>Preventivo {e(numero_leggibile(doc))} · {e(a.get('ragione_sociale', ''))}</title>
+<style>body{{margin:0;font:16px/1.5 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;color:#1b1b1b;background:#f6f6f5}}
+main{{max-width:760px;margin:0 auto;padding:28px 20px 60px;background:#fff;min-height:100vh;box-sizing:border-box}}
+.logo{{max-height:56px;max-width:180px}} h1{{font-size:1.4em;margin:18px 0 4px}} .muto{{color:#6b6b69;font-size:.92em}}
+table{{width:100%;border-collapse:collapse;margin:20px 0;font-size:.94em}} td,th{{padding:8px 6px;border-bottom:1px solid #e5e5e3;text-align:left;vertical-align:top}}
+.n{{text-align:right;white-space:nowrap}} .tot td{{font-weight:700;border-bottom:0;font-size:1.05em}}
+form{{margin-top:24px;display:flex;flex-direction:column;gap:12px}} label{{display:flex;flex-direction:column;gap:6px;font-size:.92em;color:#6b6b69}}
+input{{font:inherit;padding:11px 12px;border:1px solid #d4d4d1;border-radius:10px;color:#1b1b1b}}
+button{{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:10px;background:#1b1b1b;color:#fff;cursor:pointer}}
+.ok{{padding:14px;border-radius:10px;background:#ecfdf3;color:#15803d;font-weight:600}} .no{{padding:14px;border-radius:10px;background:#fef3f2;color:#b42318}}
+.note{{white-space:pre-wrap}}</style></head><body><main>
+{logo}<div class=muto>{e(a.get('ragione_sociale', ''))}{(' · P.IVA ' + e(a['piva'])) if a.get('piva') else ''}</div>
+<h1>Preventivo {e(numero_leggibile(doc))}</h1><div class=muto>Per {e(c.get('nome', ''))} · {e(_data_it(doc.get('data')))}
+{(' · valido fino al ' + e(_data_it(doc['valido_fino']))) if doc.get('valido_fino') else ''}</div>
+{('<p><strong>' + e(doc['oggetto']) + '</strong></p>') if doc.get('oggetto') else ''}
+<table><thead><tr><th>Descrizione</th><th class=n>Quantità</th><th class=n>Prezzo</th><th class=n>Importo</th></tr></thead><tbody>{righe}
+<tr><td colspan=3>Imponibile</td><td class=n>{e(euro(tot['imponibile']))}</td></tr>{iva}
+{('<tr><td colspan=3>Bollo</td><td class=n>' + e(euro(tot['bollo_al_cliente'])) + '</td></tr>') if tot['bollo_al_cliente'] else ''}
+<tr class=tot><td colspan=3>Totale</td><td class=n>{e(euro(tot['totale']))}</td></tr></tbody></table>
+{('<p class=note>' + e(doc['note']) + '</p>') if doc.get('note') else ''}
+{('<p class="muto note">' + e(FRASE_FORFETTARIO) + '</p>') if a.get('regime') == 'forfettario' else ''}
+<p><a href="/p/{e(doc['token'])}/pdf" style="color:#1b1b1b">Scarica il PDF</a></p>
+{azione}</main></body></html>"""
+
+
+def _num(x) -> str:
+    x = float(x or 0)
+    return (f"{x:.4f}".rstrip("0").rstrip(".") if x != int(x) else str(int(x))).replace(".", ",")
+
+
+def _data_it(iso: str | None) -> str:
+    try:
+        return date.fromisoformat(str(iso)[:10]).strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return ""
+
+
+# --- QR del bonifico (standard europeo EPC) ---------------------------------------------------------------------
+def qr_bonifico(t: dict, doc: dict):
+    """Il QR che le app delle banche leggono per riempire il bonifico (beneficiario, IBAN, importo, causale)."""
+    a = t.get("azienda", {})
+    if not a.get("iban"):
+        return None
+    import segno.helpers
+    tot = totali(doc, a.get("regime", "ordinario"))
+    importo = tot["resta"] if doc["tipo"] == "fattura" else tot["totale"]
+    if importo <= 0:
+        return None
+    causale = f"{TIPI[doc['tipo']]} {numero_leggibile(doc)} del {_data_it(doc.get('data'))}"[:140]
+    return segno.helpers.make_epc_qr(name=(a.get("ragione_sociale") or t["nome"])[:70], iban=a["iban"],
+                                      amount=importo, text=causale)
+
+
+# --- PDF ------------------------------------------------------------------------------------------------------
+def pdf(username: str, did: str) -> tuple[str, bytes]:
+    t, liv = _permesso(username)
+    doc = _trova(_leggi(t["id"]), did, liv)
+    return _nome_file(t, doc, "pdf"), crea_pdf(t, doc)
+
+
+def _nome_file(t: dict, doc: dict, estensione: str) -> str:
+    cliente = re.sub(r"[^A-Za-z0-9]+", "_", doc.get("cliente", {}).get("nome", ""))[:30].strip("_")
+    return f"{TIPI[doc['tipo']].replace(' ', '_')}_{doc.get('numero') or 'bozza'}_{doc.get('anno')}{('_' + cliente) if cliente else ''}.{estensione}"
+
+
+def crea_pdf(t: dict, doc: dict) -> bytes:
+    from .documenti import _a_capo, _larghezza, _pdf_str
+    a, c = t.get("azienda", {}), doc.get("cliente", {})
+    regime = a.get("regime", "ordinario")
+    tot = totali(doc, regime)
+    L, A, M = 595.0, 842.0, 48.0
+    pagine: list[list[str]] = [[]]
+    y = [A - M]
+
+    def nuova_pagina():
+        pagine.append([])
+        y[0] = A - M
+
+    def spazio(h):
+        if y[0] - h < M + 20:
+            nuova_pagina()
+
+    def testo(x, yy, s, corpo=9.5, grassetto=False, destra=False, colore="0 g"):
+        if destra:
+            x -= _larghezza(s, corpo, grassetto)
+        pagine[-1].append(f"{colore} BT /{'F2' if grassetto else 'F1'} {corpo:g} Tf {x:.1f} {yy:.1f} Td {_pdf_str(s)} Tj ET 0 g")
+
+    def linea(x1, y1, x2, y2, grigio=0.85):
+        pagine[-1].append(f"{grigio} G 0.6 w {x1:.1f} {y1:.1f} m {x2:.1f} {y2:.1f} l S 0 G")
+
+    # Intestazione: logo a sinistra, i vostri dati sotto; a destra tipo, numero, data.
+    immagine = team.logo(t)
+    alto = A - M
+    if immagine:
+        from PIL import Image
+        w, h = Image.open(io.BytesIO(immagine)).size
+        scala = min(150 / w, 54 / h)
+        pagine[-1].append(f"q {w * scala:.1f} 0 0 {h * scala:.1f} {M:.1f} {alto - h * scala:.1f} cm /Logo Do Q")
+        alto -= h * scala + 10
+    righe_noi = [a.get("ragione_sociale") or t["nome"], a.get("indirizzo", ""),
+                 " ".join(x for x in (a.get("cap", ""), a.get("comune", ""), f"({a['provincia']})" if a.get("provincia") else "") if x),
+                 f"P.IVA {a['piva']}" if a.get("piva") else "", f"C.F. {a['cf']}" if a.get("cf") and a.get("cf") != a.get("piva") else "",
+                 a.get("email", ""), a.get("pec", "") and f"PEC {a['pec']}", a.get("telefono", "")]
+    for i, r in enumerate(x for x in righe_noi if x):
+        testo(M, alto - 10 - i * 12, r, 10 if i == 0 else 8.5, grassetto=i == 0)
+        y[0] = alto - 10 - i * 12
+    titolo = f"{TIPI[doc['tipo']]} n. {numero_leggibile(doc)}" if doc.get("numero") else f"{TIPI[doc['tipo']]} (bozza)"
+    testo(L - M, A - M - 14, titolo, 15, True, destra=True)
+    testo(L - M, A - M - 30, f"del {_data_it(doc.get('data'))}", 9.5, destra=True)
+    if doc.get("valido_fino"):
+        testo(L - M, A - M - 43, f"valido fino al {_data_it(doc['valido_fino'])}", 8.5, destra=True, colore="0.42 g")
+    if doc.get("rif_fattura"):
+        testo(L - M, A - M - 43, f"rif. fattura {doc['rif_fattura']['numero']} del {_data_it(doc['rif_fattura']['data'])}", 8.5, destra=True)
+
+    # Cliente, a destra sotto il titolo
+    y_cliente = min(y[0], A - M - 60) - 18
+    xc = L / 2 + 20
+    testo(xc, y_cliente, "Spett.le", 8, colore="0.42 g")
+    righe_cliente = [c.get("nome", ""), c.get("indirizzo", ""),
+                     " ".join(x for x in (c.get("cap", ""), c.get("comune", ""), f"({c['provincia']})" if c.get("provincia") else "") if x),
+                     f"P.IVA {c['piva']}" if c.get("piva") else "", f"C.F. {c['cf']}" if c.get("cf") else "",
+                     f"Cod. destinatario {c['sdi']}" if c.get("sdi") else (f"PEC {c['pec']}" if c.get("pec") else "")]
+    k = 0
+    for r in righe_cliente:
+        if r:
+            for pezzo in _a_capo(r, 9.5, L - M - xc, k == 0):
+                k += 1
+                testo(xc, y_cliente - k * 12, pezzo, 9.5, grassetto=k == 1)
+    y[0] = min(y[0], y_cliente - k * 12) - 26
+    if doc.get("oggetto"):
+        testo(M, y[0], "Oggetto: " + doc["oggetto"], 10, True)
+        y[0] -= 18
+
+    # Tabella delle righe
+    colonne = [("Descrizione", M, "s"), ("Q.tà", 330, "d"), ("Prezzo", 400, "d"), ("Sc.%", 438, "d"), ("IVA", 470, "d"), ("Importo", L - M, "d")]
+
+    def intestazione():
+        spazio(30)
+        for nome, x, al in colonne:
+            testo(x, y[0], nome, 8, True, destra=al == "d", colore="0.42 g")
+        y[0] -= 6
+        linea(M, y[0], L - M, y[0], 0.6)
+        y[0] -= 13
+    intestazione()
+    for r in tot["righe"]:
+        pezzi = _a_capo(r["descrizione"], 9.5, 330 - M - 40)
+        altezza = len(pezzi) * 12 + 6
+        if y[0] - altezza < M + 20:
+            nuova_pagina()
+            intestazione()
+        for i, p in enumerate(pezzi):
+            testo(M, y[0] - i * 12, p, 9.5)
+        valori = [f"{_num(r['quantita'])} {r.get('unita') or ''}".strip(), euro(r["prezzo"]).replace(" €", ""),
+                  _num(r.get("sconto") or 0) if r.get("sconto") else "", f"{r['iva']}%" if r["iva"] else r["natura"],
+                  euro(r["importo"]).replace(" €", "")]
+        for (nome, x, _al), v in zip(colonne[1:], valori):
+            testo(x, y[0], v, 9.5, destra=True)
+        y[0] -= altezza
+        linea(M, y[0] + 8, L - M, y[0] + 8)
+
+    # Totali e riepilogo IVA
+    spazio(130)
+    y[0] -= 8
+    xs, xd = 340, L - M
+
+    def riga_tot(nome, valore, grassetto=False, corpo=9.5):
+        testo(xs, y[0], nome, corpo, grassetto)
+        testo(xd, y[0], valore, corpo, grassetto, destra=True)
+        y[0] -= corpo + 5
+    riga_tot("Imponibile", euro(tot["imponibile"]))
+    for v in tot["riepilogo"]:
+        if v["aliquota"]:
+            riga_tot(f"IVA {v['aliquota']}% su {euro(v['imponibile'])}", euro(v["imposta"]))
+        else:
+            riga_tot(f"Senza IVA ({v['natura']})", euro(v["imponibile"]))
+    if tot["bollo"]:
+        riga_tot("Bollo" + ("" if tot["bollo_al_cliente"] else " (a carico nostro)"), euro(tot["bollo"]))
+    linea(xs, y[0] + 8, xd, y[0] + 8, 0.6)
+    y[0] -= 2
+    riga_tot("Totale", euro(tot["totale"]), True, 11.5)
+    if tot["ritenuta"]:
+        rit = doc["ritenuta"]
+        riga_tot(f"Ritenuta d'acconto {_num(rit['aliquota'])}%", "- " + euro(tot["ritenuta"]))
+        riga_tot("Netto a pagare", euro(tot["da_pagare"]), True, 11)
+
+    # Note, diciture di legge, pagamento con QR
+    y[0] -= 10
+    diciture = []
+    if regime == "forfettario":
+        diciture.append(FRASE_FORFETTARIO)
+    for v in tot["riepilogo"]:
+        if v["natura"] and v["natura"] != "N2.2":
+            diciture.append(f"{v['natura']}: {NATURE.get(v['natura'], '')}.")
+    if tot["bollo"]:
+        diciture.append("Imposta di bollo assolta in modo virtuale ai sensi dell'art. 15 del DPR 642/72.")
+    if doc["tipo"] != "preventivo" and doc.get("numero"):
+        diciture.append("Copia di cortesia: l'originale è la fattura elettronica trasmessa allo SDI.")
+    for blocco in ([doc["note"]] if doc.get("note") else []) + diciture:
+        for p in _a_capo(blocco, 8.5, L - 2 * M):
+            spazio(12)
+            testo(M, y[0], p, 8.5, colore="0.3 g")
+            y[0] -= 11
+        y[0] -= 3
+    qr = qr_bonifico(t, doc)
+    if a.get("iban") and doc["tipo"] != "nota":
+        spazio(110)
+        y[0] -= 8
+        testo(M, y[0], "Pagamento", 10, True)
+        y[0] -= 14
+        info = [f"Bonifico a {a.get('ragione_sociale') or t['nome']}", f"IBAN {a['iban']}" + (f" · {a['banca']}" if a.get("banca") else "")]
+        if doc.get("scadenza") and doc["tipo"] == "fattura":
+            info.append(f"Entro il {_data_it(doc['scadenza'])}")
+        info.append(f"Causale: {TIPI[doc['tipo']]} {numero_leggibile(doc)}")
+        y_qr = y[0] + 10
+        for r in info:
+            testo(M, y[0], r, 9)
+            y[0] -= 12
+        if qr:
+            matrice = [list(r) for r in qr.matrix]
+            lato = 84.0
+            passo = lato / len(matrice)
+            x0, y0 = L - M - lato, y_qr - lato
+            quadrati = [f"{x0 + j * passo:.2f} {y0 + (len(matrice) - 1 - i) * passo:.2f} {passo + 0.02:.2f} {passo + 0.02:.2f} re"
+                        for i, r in enumerate(matrice) for j, v in enumerate(r) if v]
+            pagine[-1].append("0 g " + " ".join(quadrati) + " f")
+            testo(L - M, y0 - 10, "Inquadralo con l'app della banca", 7, destra=True, colore="0.42 g")
+            y[0] = min(y[0], y0 - 16)
+
+    # Scrittura del file
+    oggetti: list[bytes] = [b"", b""]
+
+    def nuovo(corpo: bytes) -> int:
+        oggetti.append(corpo)
+        return len(oggetti)
+    f1 = nuovo(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    f2 = nuovo(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    risorse_img = ""
+    if immagine:
+        from PIL import Image
+        w, h = Image.open(io.BytesIO(immagine)).size
+        img = nuovo(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                    b"/Filter /DCTDecode /Length %d >>\nstream\n" % (w, h, len(immagine)) + immagine + b"\nendstream")
+        risorse_img = f" /XObject << /Logo {img} 0 R >>"
+    figlie = []
+    for n, comandi in enumerate(pagine, 1):
+        if len(pagine) > 1:
+            comandi = comandi + [f"0.42 g BT /F1 7.5 Tf {L / 2 - 8:.1f} 26 Td ({n}/{len(pagine)}) Tj ET 0 g"]
+        flusso = "\n".join(comandi).encode("latin-1")
+        contenuto = nuovo(b"<< /Length %d >>\nstream\n" % len(flusso) + flusso + b"\nendstream")
+        figlie.append(nuovo(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {L:g} {A:g}] /Resources << /Font << /F1 {f1} 0 R "
+                            f"/F2 {f2} 0 R >>{risorse_img} >> /Contents {contenuto} 0 R >>".encode()))
+    oggetti[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    oggetti[1] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in figlie)}] /Count {len(figlie)} >>".encode()
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    posizioni = []
+    for i, corpo in enumerate(oggetti, 1):
+        posizioni.append(len(out))
+        out += b"%d 0 obj\n" % i + corpo + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(oggetti) + 1)
+    out += b"".join(b"%010d 00000 n \n" % p for p in posizioni)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(oggetti) + 1, xref)
+    return bytes(out)
+
+
+# --- fattura elettronica (FatturaPA 1.2.2, formato FPR12) ------------------------------------------------------
+NS = "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2"
+
+
+def xml(username: str, did: str) -> tuple[str, bytes]:
+    t, liv = _permesso(username, "gestisce")
+    doc = _trova(_leggi(t["id"]), did, liv)
+    if doc["tipo"] == "preventivo" or doc["stato"] == "bozza":
+        raise ValueError("Il file per la fattura elettronica si fa dalle fatture emesse.")
+    return crea_xml(t, doc)
+
+
+def _f2(x) -> str:
+    return f"{_soldi(x):.2f}"
+
+
+def _testo_xml(s: str, n: int) -> str:
+    """Solo caratteri che lo SDI accetta (Latin-1 senza controlli), al massimo n."""
+    s = " ".join(str(s or "").split())
+    s = s.replace("€", "EUR").replace("’", "'").replace("“", '"').replace("”", '"').replace("–", "-").replace("—", "-")
+    s = s.encode("latin-1", "replace").decode("latin-1").replace("?", "?")
+    return s[:n]
+
+
+def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
+    manca = controlla(t, doc)
+    if manca:
+        raise ValueError("Per il file della fattura elettronica manca: " + "; ".join(manca) + ".")
+    a, c = t["azienda"], doc["cliente"]
+    regime = a.get("regime", "ordinario")
+    tot = totali(doc, regime)
+    ET.register_namespace("p", NS)
+    radice = ET.Element(f"{{{NS}}}FatturaElettronica", {"versione": "FPR12"})
+
+    def sotto(padre, nome, valore=None):
+        el = ET.SubElement(padre, nome)
+        if valore is not None:
+            el.text = str(valore)
+        return el
+
+    testa = sotto(radice, "FatturaElettronicaHeader")
+    tr = sotto(testa, "DatiTrasmissione")
+    idt = sotto(tr, "IdTrasmittente")
+    sotto(idt, "IdPaese", "IT")
+    sotto(idt, "IdCodice", a.get("cf") or a["piva"])
+    sotto(tr, "ProgressivoInvio", doc.get("progressivo_invio") or f"{doc['numero']:05d}")
+    sotto(tr, "FormatoTrasmissione", "FPR12")
+    estero = (c.get("nazione") or "IT") != "IT"
+    sotto(tr, "CodiceDestinatario", "XXXXXXX" if estero else (c.get("sdi") or "0000000"))
+    if c.get("pec") and not c.get("sdi") and not estero:
+        sotto(tr, "PECDestinatario", c["pec"])
+
+    ced = sotto(testa, "CedentePrestatore")
+    da = sotto(ced, "DatiAnagrafici")
+    fi = sotto(da, "IdFiscaleIVA")
+    sotto(fi, "IdPaese", "IT")
+    sotto(fi, "IdCodice", a["piva"])
+    if a.get("cf"):
+        sotto(da, "CodiceFiscale", a["cf"])
+    sotto(sotto(da, "Anagrafica"), "Denominazione", _testo_xml(a.get("ragione_sociale") or t["nome"], 80))
+    sotto(da, "RegimeFiscale", "RF19" if regime == "forfettario" else "RF01")
+    sede = sotto(ced, "Sede")
+    sotto(sede, "Indirizzo", _testo_xml(a["indirizzo"], 60))
+    sotto(sede, "CAP", a["cap"])
+    sotto(sede, "Comune", _testo_xml(a["comune"], 60))
+    if a.get("provincia"):
+        sotto(sede, "Provincia", a["provincia"])
+    sotto(sede, "Nazione", "IT")
+
+    ces = sotto(testa, "CessionarioCommittente")
+    da = sotto(ces, "DatiAnagrafici")
+    if c.get("piva"):
+        fi = sotto(da, "IdFiscaleIVA")
+        sotto(fi, "IdPaese", c.get("nazione") or "IT")
+        sotto(fi, "IdCodice", c["piva"])
+    if c.get("cf") and not estero:
+        sotto(da, "CodiceFiscale", c["cf"])
+    sotto(sotto(da, "Anagrafica"), "Denominazione", _testo_xml(c["nome"], 80))
+    sede = sotto(ces, "Sede")
+    sotto(sede, "Indirizzo", _testo_xml(c["indirizzo"], 60))
+    sotto(sede, "CAP", c["cap"] if not estero else "00000")
+    sotto(sede, "Comune", _testo_xml(c["comune"], 60))
+    if c.get("provincia") and not estero:
+        sotto(sede, "Provincia", c["provincia"])
+    sotto(sede, "Nazione", c.get("nazione") or "IT")
+
+    corpo = sotto(radice, "FatturaElettronicaBody")
+    dg = sotto(sotto(corpo, "DatiGenerali"), "DatiGeneraliDocumento")
+    sotto(dg, "TipoDocumento", "TD04" if doc["tipo"] == "nota" else "TD01")
+    sotto(dg, "Divisa", "EUR")
+    sotto(dg, "Data", doc["data"])
+    sotto(dg, "Numero", numero_leggibile(doc))
+    if tot["ritenuta"]:
+        rit = sotto(dg, "DatiRitenuta")
+        sotto(rit, "TipoRitenuta", doc["ritenuta"].get("tipo", "RT01"))
+        sotto(rit, "ImportoRitenuta", _f2(tot["ritenuta"]))
+        sotto(rit, "AliquotaRitenuta", _f2(doc["ritenuta"]["aliquota"]))
+        sotto(rit, "CausalePagamento", "A")
+    if tot["bollo"]:
+        bollo = sotto(dg, "DatiBollo")
+        sotto(bollo, "BolloVirtuale", "SI")
+        sotto(bollo, "ImportoBollo", _f2(tot["bollo"]))
+    sotto(dg, "ImportoTotaleDocumento", _f2(tot["totale"]))
+    causali = [x for x in (doc.get("oggetto"), FRASE_FORFETTARIO if regime == "forfettario" else "") if x]
+    for causale in causali:
+        sotto(dg, "Causale", _testo_xml(causale, 200))
+    if doc.get("rif_fattura"):
+        fc = sotto(sotto(corpo.find("DatiGenerali"), "DatiFattureCollegate"), "IdDocumento", doc["rif_fattura"]["numero"])
+        del fc
+
+    beni = sotto(corpo, "DatiBeniServizi")
+    righe = list(tot["righe"])
+    if tot["bollo_al_cliente"]:  # il bollo addebitato al cliente e' una riga fuori campo IVA
+        righe.append({"descrizione": "Imposta di bollo", "quantita": 1, "prezzo": tot["bollo_al_cliente"], "sconto": 0,
+                      "iva": 0, "natura": "N1", "importo": tot["bollo_al_cliente"], "unita": ""})
+    for n, r in enumerate(righe, 1):
+        linea = sotto(beni, "DettaglioLinee")
+        sotto(linea, "NumeroLinea", n)
+        sotto(linea, "Descrizione", _testo_xml(r["descrizione"], 1000))
+        sotto(linea, "Quantita", f"{float(r['quantita']):.2f}")
+        if r.get("unita"):
+            sotto(linea, "UnitaMisura", _testo_xml(r["unita"], 10))
+        sotto(linea, "PrezzoUnitario", f"{float(r['prezzo']):.2f}")
+        if r.get("sconto"):
+            sm = sotto(linea, "ScontoMaggiorazione")
+            sotto(sm, "Tipo", "SC")
+            sotto(sm, "Percentuale", _f2(r["sconto"]))
+        sotto(linea, "PrezzoTotale", _f2(r["importo"]))
+        sotto(linea, "AliquotaIVA", _f2(r["iva"]))
+        if tot["ritenuta"] and r["descrizione"] != "Imposta di bollo":
+            sotto(linea, "Ritenuta", "SI")
+        if r["natura"]:
+            sotto(linea, "Natura", r["natura"])
+    riepilogo = list(tot["riepilogo"])
+    if tot["bollo_al_cliente"]:
+        riepilogo.append({"aliquota": 0, "natura": "N1", "imponibile": tot["bollo_al_cliente"], "imposta": 0})
+    for v in riepilogo:
+        rp = sotto(beni, "DatiRiepilogo")
+        sotto(rp, "AliquotaIVA", _f2(v["aliquota"]))
+        if v["natura"]:
+            sotto(rp, "Natura", v["natura"])
+        sotto(rp, "ImponibileImporto", _f2(v["imponibile"]))
+        sotto(rp, "Imposta", _f2(v["imposta"]))
+        if v["natura"]:
+            sotto(rp, "RiferimentoNormativo", _testo_xml(
+                "Art. 1 c. 54-89 L. 190/2014" if regime == "forfettario" and v["natura"] == "N2.2" else NATURE.get(v["natura"], ""), 100))
+        elif v["aliquota"]:
+            sotto(rp, "EsigibilitaIVA", "I")
+
+    if doc["tipo"] == "fattura":
+        pag = sotto(corpo, "DatiPagamento")
+        sotto(pag, "CondizioniPagamento", "TP02")
+        dp = sotto(pag, "DettaglioPagamento")
+        sotto(dp, "ModalitaPagamento", "MP05")
+        if doc.get("scadenza"):
+            sotto(dp, "DataScadenzaPagamento", doc["scadenza"])
+        sotto(dp, "ImportoPagamento", _f2(tot["da_pagare"]))
+        if a.get("iban"):
+            sotto(dp, "IBAN", a["iban"])
+
+    ET.indent(radice)
+    dati = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(radice, encoding="utf-8")
+    nome = f"IT{a['piva']}_{(doc.get('progressivo_invio') or str(doc['numero']))[-5:].rjust(5, '0')}.xml"
+    return nome, dati
+
+
+# --- import dello storico: file XML di fatture (anche dentro uno ZIP, anche firmati .p7m) ----------------------
+def _xml_da_byte(dati: bytes) -> bytes | None:
+    inizio = dati.find(b"<?xml")
+    if inizio < 0:
+        inizio = dati.find(b"FatturaElettronica")
+        inizio = dati.rfind(b"<", 0, inizio) if inizio > 0 else -1
+    if inizio < 0:
+        try:  # .p7m in base64
+            import base64
+            return _xml_da_byte(base64.b64decode(dati, validate=False))
+        except Exception:  # noqa: BLE001
+            return None
+    fine = dati.rfind(b"FatturaElettronica>")
+    return dati[inizio:fine + len(b"FatturaElettronica>")] if fine > inizio else None
+
+
+def _senza_ns(el):
+    for x in el.iter():
+        if isinstance(x.tag, str) and "}" in x.tag:
+            x.tag = x.tag.split("}", 1)[1]
+    return el
+
+
+def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
+    """Dalle fatture XML vecchie: i clienti (nuovi) nella scheda Clienti e le fatture emesse nell'archivio, segnate
+    come «Archivio». Le fatture ricevute (dai fornitori) si contano e basta."""
+    t, liv = _permesso(username, "gestisce")
+    piva = t["azienda"].get("piva", "")
+    if not piva:
+        raise ValueError("Prima metti la vostra partita IVA in Impostazioni › Dati dell'azienda.")
+    file_xml: list[bytes] = []
+    if dati[:2] == b"PK":
+        try:
+            with zipfile.ZipFile(io.BytesIO(dati)) as z:
+                for info in z.infolist()[:5000]:
+                    if info.file_size < 5 * 1024 * 1024 and re.search(r"\.(xml|p7m)$", info.filename, re.I):
+                        file_xml.append(z.read(info))
+        except zipfile.BadZipFile as exc:
+            raise ValueError("Lo ZIP è rovinato.") from exc
+    else:
+        file_xml.append(dati)
+    esito = {"fatture": 0, "clienti_nuovi": 0, "ricevute": 0, "illeggibili": 0, "gia_presenti": 0}
+    clienti = team_schede._leggi(t["id"], "clienti", "clienti")["righe"]
+    conosciuti = {(r["valori"].get("piva") or r["valori"].get("cf") or r["valori"].get("nome", "")).upper() for r in clienti}
+    documenti_esistenti = {(d.get("anno"), str(d.get("numero_esterno") or d.get("numero"))) for d in _leggi(t["id"])["documenti"]}
+    nuovi_doc = []
+    for grezzo in file_xml:
+        corpo = _xml_da_byte(grezzo)
+        try:
+            radice = _senza_ns(ET.fromstring(corpo)) if corpo else None
+        except ET.ParseError:
+            radice = None
+        if radice is None:
+            esito["illeggibili"] += 1
+            continue
+        ced = radice.find(".//CedentePrestatore/DatiAnagrafici/IdFiscaleIVA/IdCodice")
+        if ced is None or ced.text != piva:
+            esito["ricevute"] += 1
+            continue
+        ces = radice.find(".//CessionarioCommittente")
+        trova = lambda base, p: (base.findtext(p) or "").strip() if base is not None else ""  # noqa: E731
+        nome_cli = trova(ces, ".//Denominazione") or " ".join(x for x in (trova(ces, ".//Nome"), trova(ces, ".//Cognome")) if x)
+        cliente = {"nome": nome_cli, "piva": trova(ces, ".//IdFiscaleIVA/IdCodice"), "cf": trova(ces, ".//CodiceFiscale"),
+                   "indirizzo": trova(ces, ".//Sede/Indirizzo"), "cap": trova(ces, ".//Sede/CAP"),
+                   "comune": trova(ces, ".//Sede/Comune"), "provincia": trova(ces, ".//Sede/Provincia"),
+                   "nazione": trova(ces, ".//Sede/Nazione") or "IT", "sdi": trova(radice, ".//CodiceDestinatario")}
+        chiave = (cliente["piva"] or cliente["cf"] or cliente["nome"]).upper()
+        if chiave and chiave not in conosciuti:
+            conosciuti.add(chiave)
+            try:
+                nuovo = team_schede.aggiungi(username, "clienti", "clienti", {
+                    "nome": cliente["nome"] or chiave, "piva": cliente["piva"], "cf": cliente["cf"],
+                    "indirizzo": cliente["indirizzo"], "cap": cliente["cap"], "comune": cliente["comune"],
+                    "provincia": cliente["provincia"], "sdi": cliente["sdi"] if cliente["sdi"] != "0000000" else "",
+                    "tipo": "Azienda" if cliente["piva"] else "Privato"})
+                cliente["id"] = nuovo["id"]
+                esito["clienti_nuovi"] += 1
+            except ValueError:
+                pass
+        for body in radice.findall("FatturaElettronicaBody"):
+            numero, data_doc = trova(body, ".//DatiGeneraliDocumento/Numero"), trova(body, ".//DatiGeneraliDocumento/Data")
+            anno = int(data_doc[:4]) if data_doc[:4].isdigit() else _oggi().year
+            if (anno, numero) in documenti_esistenti:
+                esito["gia_presenti"] += 1
+                continue
+            documenti_esistenti.add((anno, numero))
+            righe = []
+            for ln in body.findall(".//DettaglioLinee"):
+                try:
+                    righe.append({"descrizione": trova(ln, "Descrizione")[:1000], "quantita": float(trova(ln, "Quantita") or 1),
+                                  "unita": trova(ln, "UnitaMisura")[:10], "prezzo": float(trova(ln, "PrezzoUnitario") or 0),
+                                  "sconto": 0, "iva": int(float(trova(ln, "AliquotaIVA") or 0)), "natura": trova(ln, "Natura")})
+                except ValueError:
+                    continue
+            righe = [r for r in righe if r["iva"] in ALIQUOTE and r["descrizione"]]
+            tipo = "nota" if trova(body, ".//TipoDocumento") == "TD04" else "fattura"
+            nuovi_doc.append({"id": uuid.uuid4().hex[:12], "tipo": tipo, "stato": "storico", "numero": 0,
+                              "numero_esterno": numero, "anno": anno, "data": data_doc, "cliente": cliente, "righe": righe,
+                              "pagamenti": [], "note": "", "oggetto": "", "solleciti": [],
+                              "creato": _adesso().isoformat(timespec="seconds"), "creato_da": username})
+            esito["fatture"] += 1
+    if nuovi_doc:
+        with team.serratura(t["id"]):
+            archivio = _leggi(t["id"])
+            archivio["documenti"].extend(nuovi_doc[:MAX_DOCUMENTI - len(archivio["documenti"])])
+            _annota(archivio, username, f"ha importato {len(nuovi_doc)} fatture vecchie")
+            _scrivi(t["id"], archivio)
+    return esito
+
+
+# --- proposte di ogni giorno: solleciti, preventivi fermi ------------------------------------------------------
+def proposte(t: dict, oggi: date | None = None) -> list[dict]:
+    """Le cose che fanno entrare soldi, pronte da fare: Jack le propone, le persone decidono (niente parte da solo)."""
+    oggi = oggi or _oggi()
+    regime = t.get("azienda", {}).get("regime", "ordinario")
+    uscita = []
+    for d in _leggi(t["id"])["documenti"]:
+        s = stato_attuale(d, regime, oggi)
+        ultimo = max([x.get("quando", "") for x in d.get("solleciti", [])] or [""])
+        if ultimo and (oggi - date.fromisoformat(ultimo[:10])).days < GIORNI_SOLLECITO:
+            continue
+        nome = d.get("cliente", {}).get("nome", "")
+        if d["tipo"] == "fattura" and s == "scaduta":
+            tot = totali(d, regime)
+            giorni = (oggi - date.fromisoformat(d["scadenza"])).days
+            uscita.append({"id": f"sollecito:{d['id']}", "tipo": "sollecito", "doc": d["id"], "cliente": nome,
+                           "email": d.get("cliente", {}).get("email", ""), "importo": tot["resta"], "giorni": giorni,
+                           "titolo": f"Sollecito a {nome}",
+                           "dettaglio": f"Fattura {numero_leggibile(d)}: {euro(tot['resta'])}, scaduta da {giorni} {'giorno' if giorni == 1 else 'giorni'}",
+                           "testo": testo_sollecito(t, d, tot["resta"], len(d.get("solleciti", [])))})
+        elif d["tipo"] == "preventivo" and s == "mandato" and d.get("mandato"):
+            giorni = (oggi - datetime.fromisoformat(d["mandato"]).date()).days
+            if giorni >= GIORNI_PREVENTIVO_FERMO:
+                uscita.append({"id": f"preventivo:{d['id']}", "tipo": "preventivo_fermo", "doc": d["id"], "cliente": nome,
+                               "email": d.get("cliente", {}).get("email", ""), "giorni": giorni,
+                               "importo": totali(d, regime)["totale"], "titolo": f"Risenti {nome}",
+                               "dettaglio": f"Preventivo {numero_leggibile(d)} mandato {giorni} giorni fa, nessuna risposta",
+                               "testo": testo_richiamo_preventivo(t, d)})
+    return uscita
+
+
+def testo_sollecito(t: dict, d: dict, importo: float, gia: int) -> str:
+    a = t["azienda"]
+    firma = a.get("ragione_sociale") or t["nome"]
+    gentile = gia == 0
+    return (f"Gentile {d.get('cliente', {}).get('nome', 'cliente')},\n\n"
+            + ("forse è sfuggita: " if gentile else "le ricordiamo di nuovo che ")
+            + f"la fattura n. {numero_leggibile(d)} del {_data_it(d['data'])}, di {euro(importo)}, era in scadenza il "
+            f"{_data_it(d['scadenza'])} e non risulta ancora pagata.\n\n"
+            + (f"Può fare il bonifico all'IBAN {a['iban']}, causale «Fattura {numero_leggibile(d)}».\n\n" if a.get("iban") else "")
+            + "Se l'ha già pagata, non tenga conto di questo messaggio e ci scusi.\n\n"
+            + f"Grazie,\n{firma}")
+
+
+def testo_richiamo_preventivo(t: dict, d: dict) -> str:
+    firma = t["azienda"].get("ragione_sociale") or t["nome"]
+    return (f"Gentile {d.get('cliente', {}).get('nome', 'cliente')},\n\n"
+            f"le scrivo per sapere se ha avuto modo di guardare il preventivo n. {numero_leggibile(d)} che le abbiamo mandato "
+            f"il {_data_it(d.get('mandato', d['data']))}. Se ha domande o vuole cambiare qualcosa, siamo a disposizione.\n\n"
+            f"Un saluto,\n{firma}")
+
+
+def segna_proposta(username: str, pid: str, azione: str) -> None:
+    """fatto: il sollecito e' partito (non si ripropone per 15 giorni). ignora: idem, senza contarlo."""
+    t, liv = _permesso(username, "gestisce")
+    _tipo, _, did = pid.partition(":")
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        doc = _trova(dati, did, liv)
+        doc.setdefault("solleciti", []).append({"quando": _oggi().isoformat(), "chi": username, "azione": azione})
+        _scrivi(t["id"], dati)
+
+
+def numeri_del_periodo(t: dict, dal: date, al: date) -> dict:
+    """Per il resoconto: fatturato, incassato, preventivi, solleciti nel periodo (solo numeri misurati)."""
+    regime = t.get("azienda", {}).get("regime", "ordinario")
+    fatturato = incassato = recuperato = 0.0
+    preventivi = accettati = solleciti = 0
+    valore_accettati = 0.0
+    for d in _leggi(t["id"])["documenti"]:
+        giorno = date.fromisoformat((d.get("data") or "1970-01-01")[:10])
+        if d["tipo"] == "fattura" and d["stato"] != "bozza" and d["stato"] != "storico" and dal <= giorno <= al:
+            fatturato += totali(d, regime)["imponibile"]
+        if d["tipo"] == "nota" and d["stato"] == "emessa" and dal <= giorno <= al:
+            fatturato -= totali(d, regime)["imponibile"]
+        for p in d.get("pagamenti", []):
+            if dal <= date.fromisoformat(p["data"]) <= al:
+                incassato += p["importo"]
+                if any(date.fromisoformat(s["quando"]) <= date.fromisoformat(p["data"]) and s.get("azione") == "fatto"
+                       for s in d.get("solleciti", [])):
+                    recuperato += p["importo"]
+        solleciti += len([s for s in d.get("solleciti", []) if s.get("azione") == "fatto" and dal <= date.fromisoformat(s["quando"]) <= al])
+        if d["tipo"] == "preventivo" and dal <= giorno <= al:
+            preventivi += 1
+            if d["stato"] in ("accettato", "fatturato"):
+                accettati += 1
+                valore_accettati += totali(d, regime)["imponibile"]
+    return {"fatturato": _soldi(fatturato), "incassato": _soldi(incassato), "recuperato": _soldi(recuperato),
+            "solleciti": solleciti, "preventivi": preventivi, "accettati": accettati, "valore_accettati": _soldi(valore_accettati)}

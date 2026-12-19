@@ -17,7 +17,7 @@
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
     { id: "jack-team", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Jack Team", testo: "Per chi lavora con soci o dipendenti: un Team con i moduli del vostro mestiere già pronti (tra 57 settori, dagli elettricisti ai ristoranti), i dati per preventivi e fatture e chi vede cosa. Il titolare decide, per esempio, che le fatture le vede solo lui. 14 giorni di prova gratuita: si crea da qui." },
+      titolo: "Jack Team", testo: "Per chi lavora con soci o dipendenti: un Team con i moduli del vostro mestiere già pronti (tra 57 settori, dagli elettricisti ai ristoranti). Preventivi col vostro logo che il cliente accetta da un link, fatture in PDF col QR del bonifico e il file per la fattura elettronica, e i solleciti pronti da mandare. Il titolare decide chi vede cosa: per esempio, le fatture solo lui. 14 giorni di prova gratuita: si crea da qui." },
     { id: "ricopia-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack disegna in Paint", testo: "Manda una foto (un quadro, una macchina, un tramonto) e scrivi «disegnala in Paint»: Jack apre Paint sul PC e la ricopia col mouse, colore per colore, quasi identica. Ci mette qualche minuto: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: viene quasi identica anche ingrandendo, ma ci vuole circa un'ora." },
     { id: "casella-pulita", dove: "#form-invio",

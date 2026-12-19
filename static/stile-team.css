@@ -60,7 +60,7 @@ textarea.tm-campo { resize: vertical; line-height: 1.45; }
 .tm-campo-grande { padding: 12px 14px; font-size: 1.05em; }
 .tm-campo-stretto { width: auto; min-width: 210px; }
 .tm-campo-ora { width: 74px; }
-.tm-bottone, .tm-bottone-leggero { padding: 9px 16px; border-radius: 10px; font: inherit; font-size: 0.92em; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tm-bottone, .tm-bottone-leggero { text-decoration: none; display: inline-block; padding: 9px 16px; border-radius: 10px; font: inherit; font-size: 0.92em; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tm-bottone { border: 0; background: var(--testo); color: var(--bg); }
 .tm-bottone:disabled { opacity: 0.35; cursor: default; }
 .tm-bottone-leggero { border: 1px solid var(--bordo-forte); background: var(--bg-card); color: var(--testo); font-weight: 500; }
@@ -190,3 +190,42 @@ button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer
   .tm-scadenza-quando { width: 86px; }
 }
 @media (prefers-reduced-motion: reduce) { .tm-lato { transition: none; } .tm-caricamento { animation-duration: 2s; } }
+
+/* ---------------------------------------------------------------- preventivi e fatture */
+.tm-stato { display: inline-block; padding: 2px 9px; border-radius: 999px; background: var(--bg-tenue); color: var(--muto); font-size: 0.8em; font-weight: 600; white-space: nowrap; }
+.tm-stato.verde { color: #15803d; background: color-mix(in srgb, #16a34a 15%, transparent); }
+.tm-stato.blu { color: #2563eb; background: color-mix(in srgb, #2563eb 13%, transparent); }
+.tm-stato.giallo { color: #a16207; background: color-mix(in srgb, #ca8a04 16%, transparent); }
+.tm-stato.rosso { color: var(--pericolo); background: var(--pericolo-tenue); }
+.tm-num { text-align: end; font-variant-numeric: tabular-nums; }
+.tm-cifre { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.tm-cifra { display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: 10px 14px; border: 1px solid var(--bordo); border-radius: var(--raggio); font-size: 0.9em; }
+.tm-cifra strong { font-size: 1.25em; font-variant-numeric: tabular-nums; }
+.tm-cifra.rossa strong { color: var(--pericolo); }
+.tm-doc-testa { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.tm-doc-righe { display: flex; flex-direction: column; gap: 6px; }
+.tm-doc-riga { display: grid; grid-template-columns: minmax(0, 1fr) 64px 96px 58px 74px 28px; gap: 6px; align-items: start; }
+.tm-doc-intestazione { font-size: 0.78em; color: var(--muto); padding: 0 2px; }
+.tm-doc-descr { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tm-doc-riga .tm-campo { padding: 8px 9px; }
+.tm-x { width: 28px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--muto); font-size: 1.2em; cursor: pointer; }
+.tm-x:hover { background: var(--bg-tenue); color: var(--testo); }
+.tm-doc-conti { margin: 14px 0 0 auto; max-width: 300px; display: flex; flex-direction: column; gap: 4px; font-size: 0.92em; font-variant-numeric: tabular-nums; }
+.tm-doc-voce { display: flex; justify-content: space-between; gap: 16px; color: var(--muto); }
+.tm-doc-voce.forte { color: var(--testo); font-weight: 650; font-size: 1.08em; padding-top: 4px; border-top: 1px solid var(--bordo); }
+.tm-incassi { list-style: none; margin: 0; padding: 0; }
+.tm-incassi li { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--bordo); font-size: 0.92em; }
+.tm-finestra { width: min(440px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande); }
+.tm-finestra::backdrop { background: var(--velo); }
+.tm-finestra h2 { margin: 0 0 14px; font-size: 1.05em; }
+.tm-proposta { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--bordo); border-radius: var(--raggio); }
+.tm-proposta .tm-azioni { margin-top: 4px; }
+.tm-proposta-testo summary { cursor: pointer; color: var(--muto); font-size: 0.86em; }
+.tm-proposta-testo pre { margin: 8px 0 0; white-space: pre-wrap; font: inherit; font-size: 0.88em; color: var(--muto); }
+@media (max-width: 760px) {
+  .tm-doc-intestazione { display: none; }
+  .tm-doc-riga { grid-template-columns: 1fr 1fr 1fr 28px; padding-bottom: 8px; border-bottom: 1px solid var(--bordo); }
+  .tm-doc-descr { grid-column: 1 / -1; }
+  .tm-doc-riga > input:nth-of-type(3) { display: none; }
+  .tm-doc-conti { max-width: none; }
+}
