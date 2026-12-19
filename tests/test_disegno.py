@@ -55,6 +55,14 @@ chk("dettaglio basso: meno colori e meno tratti", len(veloce["strati"]) <= 20 an
     (len(veloce["strati"]), veloce["tratti"], piano["tratti"]))
 fine = disegno.pianifica(img, 1200, 900, 1, "alto")
 chk("con la punta fine il disegno resta sotto il massimo dei tratti", fine["tratti"] <= disegno.MAX_TRATTI, fine["tratti"])
+citta = Image.effect_noise((400, 260), 90).convert("RGB")  # piena di particolari, come una citta' di notte
+alto = disegno.pianifica(citta, 1400, 800, 2, "alto")
+massimo = disegno.pianifica(citta, 1400, 800, 1, "massimo")
+chk("foto piena di particolari: «alto» resta sotto il massimo dei tratti (pochi minuti)", alto["tratti"] <= disegno.MAX_TRATTI, alto["tratti"])
+chk("«massimo» usa tutta la tela, con piu' colori e piu' tratti", massimo["disegno"][3] > alto["disegno"][3] * 1.5
+    and len(massimo["strati"]) > len(alto["strati"]) and massimo["tratti"] > alto["tratti"],
+    (massimo["disegno"], alto["disegno"], len(massimo["strati"]), massimo["tratti"]))
+chk("«massimo» chiede la punta piu' fine", disegno.PUNTA["massimo"] == 1)
 chk("una stima del tempo", 10 < disegno.durata_stimata(piano) < 1200, disegno.durata_stimata(piano))
 trasparente = Image.new("RGBA", (50, 50), (0, 0, 0, 0))
 buf = io.BytesIO(); trasparente.save(buf, "PNG")
@@ -105,6 +113,9 @@ try:
     chk("con la foto: al PC arriva schermo_disegna con la foto", azione == "schermo_disegna" and args.get("immagine")
         and args.get("dettaglio") == "medio", (azione, list(args)))
     chk("il PC ha tutto il tempo per disegnare", attesa >= 900, attesa)
+    asyncio.run(ai_router._esegui_schermo(stato("chat-1"), "pc_disegna_foto", {"dettaglio": "massimo"}))
+    chk("al massimo dettaglio Jack aspetta piu' di un'ora", chiamate[-1][2] > 3600 and chiamate[-1][1].get("dettaglio") == "massimo",
+        chiamate[-1][2])
     arrivata = Image.open(io.BytesIO(base64.b64decode(args["immagine"])))
     chk("arriva la foto vera (stesse proporzioni)", abs(arrivata.width / arrivata.height - 1.5) < 0.02, arrivata.size)
     chk("la foto e' solo di quella chat", ai_router._foto_da_disegnare({"username": "pittore", "conv_id": "altra"}) == ""

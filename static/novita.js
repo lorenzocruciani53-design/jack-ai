@@ -17,7 +17,7 @@
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
     { id: "ricopia-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Jack disegna in Paint", testo: "Manda una foto (un quadro, una macchina, un tramonto) e scrivi «disegnala in Paint»: Jack apre Paint sul PC e la ricopia col mouse, colore per colore, quasi identica. Ci mette qualche minuto: intanto non toccare il mouse (Esc lo ferma)." },
+      titolo: "Jack disegna in Paint", testo: "Manda una foto (un quadro, una macchina, un tramonto) e scrivi «disegnala in Paint»: Jack apre Paint sul PC e la ricopia col mouse, colore per colore, quasi identica. Ci mette qualche minuto: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: viene quasi identica anche ingrandendo, ma ci vuole circa un'ora." },
     { id: "casella-pulita", dove: "#form-invio",
       titolo: "Più pulita e più leggibile", testo: "Carattere nuovo e un po' più grande. Nella casella a destra c'è un solo cerchio: a casella vuota parli con Jack, appena scrivi diventa Invia. Le impostazioni del microfono ora stanno nel «+»." },
     { id: "jack-si-fa-vivo", dove: '[data-sezione="notifiche"]', apri: apriSezione("notifiche"), chiudi: chiudiImpostazioni,

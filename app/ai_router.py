@@ -771,12 +771,15 @@ TOOLS_SCHERMO = [
                "prima, in questa chat): apre Paint da solo, trova la tela, prende la matita e la disegna col mouse colore "
                "per colore, riga per riga, come un pittore. Usalo SEMPRE quando l'utente chiede di disegnare, ricopiare o "
                "replicare una foto (una macchina, un quadro, un tramonto...): non aprire Paint prima e non disegnare a "
-               "mano. Ci mette qualche minuto (dettaglio alto: 3-6 minuti): dillo all'utente e che non tocchi il mouse; "
-               "Esc o «Ferma Jack» lo fermano. Alla fine il disegno NON e' salvato.",
+               "mano. Ci mette qualche minuto (dettaglio alto: 3-6 minuti; massimo: circa un'ora): dillo all'utente e "
+               "che non tocchi il mouse; Esc o «Ferma Jack» lo fermano. Alla fine il disegno NON e' salvato.",
                {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
-                "dettaglio": {"type": "string", "enum": ["alto", "medio", "basso"],
-                              "description": "alto (predefinito) = quasi identica; medio e basso = piu' veloce, piu' a "
-                                             "macchie di colore. Basso/medio SOLO se l'utente vuole fare in fretta."},
+                "dettaglio": {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
+                              "description": "alto (predefinito, 3-6 minuti) = quasi identica vista intera, ma nelle foto "
+                                             "piene di particolari (citta', folla, ringhiere) i dettagli piccoli diventano "
+                                             "macchie; massimo = quasi identica anche nei particolari, ma CIRCA UN'ORA: "
+                                             "SOLO se l'utente lo chiede (massimo dettaglio, ogni particolare...); medio "
+                                             "e basso = piu' veloce, piu' a macchie, SOLO se vuole fare in fretta."},
                 "spiegazione": _SPIEGA}, []),
     _strumento("pc_finestre", "Elenca le finestre aperte sul PC (istantaneo) e, con «porta_davanti», mette davanti quella "
                "che ha quel testo nel titolo (es. «Chrome», «Excel»). Per le app e i servizi basta pc_apri col nome, "
@@ -3791,8 +3794,12 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             return ("Non ho nessuna foto da ricopiare in questa chat: chiedi all'utente di mandarla (allegata al "
                     "messaggio) e poi richiama pc_disegna_foto.")
         a["immagine"] = foto
-        attesa = 1800  # qualche minuto di mouse: il PC risponde quando ha finito
-        _evento("stato", "Ricopio la foto in Paint: qualche minuto, non toccare il mouse…")
+        if str(argomenti.get("dettaglio") or "").lower() == "massimo":
+            attesa = 3 * 3600  # circa un'ora di mouse, con margine
+            _evento("stato", "Ricopio la foto in Paint al massimo dettaglio: circa un'ora, non toccare il mouse…")
+        else:
+            attesa = 1800  # qualche minuto di mouse: il PC risponde quando ha finito
+            _evento("stato", "Ricopio la foto in Paint: qualche minuto, non toccare il mouse…")
     if nome == "pc_clicca_elemento":
         # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))

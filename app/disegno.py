@@ -24,12 +24,17 @@ import time
 
 WINDOWS = os.name == "nt"
 
-# dettaglio -> (colori, righe massime del disegno, ammorbidisci). «alto» e' quasi identico alla foto (prove
-# del 19/12 su Monna Lisa: 64 colori senza ammorbidire battono 128 colori ammorbiditi, con meno cambi di colore).
-DETTAGLI = {"basso": (20, 150, True), "medio": (40, 260, True), "alto": (64, 400, False)}
+# dettaglio -> (colori, righe massime del disegno, ammorbidisci, tratti massimi). «alto» e' quasi identico alla
+# foto (prove del 19/12 su Monna Lisa: 64 colori senza ammorbidire battono 128 colori ammorbiditi, con meno cambi
+# di colore); oltre MAX_TRATTI si rimpicciolisce il disegno, cosi' resta di pochi minuti. Nelle foto piene di cose
+# (citta' di notte, folla, ringhiere) rimpicciolire perde i particolari: «massimo» usa tutta la tela con la punta
+# piu' fine e 96 colori, quasi identica anche ingrandendo, ma ci mette circa un'ora (solo se l'utente lo chiede).
+DETTAGLI = {"basso": (20, 150, True, 40000), "medio": (40, 260, True, 40000), "alto": (64, 400, False, 40000),
+            "massimo": (96, 1000, False, 900000)}
 PREDEFINITO = "alto"
+PUNTA = {"basso": 5, "medio": 3, "alto": 2, "massimo": 1}   # spessore della matita che si cerca in Paint
 BIANCO = 246          # piu' chiaro di cosi' e' gia' il bianco della tela: non si passa
-MAX_TRATTI = 40000    # oltre si riduce da solo la griglia (resta un disegno di pochi minuti)
+MAX_TRATTI = 40000    # per i livelli normali (vedi sopra)
 
 
 class ErroreDisegno(Exception):
@@ -59,7 +64,7 @@ def pianifica(img, larghezza: int, altezza: int, passo: int = 2, dettaglio: str 
     Ritorna {"w", "h", "passo", "strati": [{"colore": "#RRGGBB", "tratti": [[x0, x1, y], ...]}], "tratti"}:
     coordinate in pixel dentro la tela (y = centro della riga), da passare con la punta di quello spessore."""
     from PIL import Image, ImageFilter
-    colori, righe_max, liscia = DETTAGLI.get(dettaglio, DETTAGLI[PREDEFINITO])
+    colori, righe_max, liscia, tratti_max = DETTAGLI.get(dettaglio, DETTAGLI[PREDEFINITO])
     passo = max(1, int(passo))
     larghezza, altezza = max(10, int(larghezza)), max(10, int(altezza))
     # La foto dentro la tela, senza deformarla.
@@ -88,7 +93,7 @@ def pianifica(img, larghezza: int, altezza: int, passo: int = 2, dettaglio: str 
                 per_colore.setdefault(c, []).append([x, fine, y])
                 x = fine + 1
         totale = sum(len(v) for k, v in per_colore.items() if min(tavolozza[3 * k:3 * k + 3]) < BIANCO)
-        if totale <= MAX_TRATTI or righe <= 40:
+        if totale <= tratti_max or righe <= 40:
             break
         righe = int(righe * 0.85)
     # Dalla griglia ai pixel della tela: ogni cella e' grande «passo»; il disegno sta al centro della tela.
@@ -336,7 +341,7 @@ def disegna(a: dict, avanza=None) -> str:
     avanza("Apro Paint")
     _porta_davanti_paint(u)
     _ingrandisci(u)
-    _prendi_matita(u, {"basso": 5, "medio": 3, "alto": 2}[dettaglio])
+    _prendi_matita(u, PUNTA[dettaglio])
     img, sx, sy = _schermo()
     tela = _trova_tela(img)
     if tela[2] < 150 or tela[3] < 150:
