@@ -77,7 +77,7 @@ const IC = {
   nuovaSessione: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   pin: svg('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>'),
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
-  progetto: svg('<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><circle cx="17.25" cy="17.25" r="3.75"/>'),
+  progetto: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>'),
   freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
   codice: svg('<polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/>'),
   piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
@@ -649,17 +649,19 @@ function renderizzaConversazioni(forza = false) {
   // si apre li' sotto con le sue chat. La pagina completa sta su «Progetti» in alto.
   const nonFissati = progettiVisibili.filter((p) => !p.pinned);
   const nodiProgetti = nonFissati.map((p) => nodoProgetto(p, perProgetto.get(p.id) || []));
+  // In fondo: «Tutti i progetti» (la pagina con le schede) o, se non ce ne sono, «Nuovo progetto».
+  const fondo = document.createElement("button");
+  fondo.type = "button";
+  fondo.className = "voce-fondo-progetti";
   if (progettiVisibili.length) {
-    // In fondo ai progetti: la pagina con tutti, come schede.
-    const tutti = document.createElement("button");
-    tutti.type = "button";
-    tutti.className = "voce-sidebar voce-piccola voce-tutti-progetti";
-    tutti.innerHTML = IC.progetto + "<span>Tutti i progetti</span>";
-    tutti.addEventListener("click", () => apriPaginaProgetti());
-    nodiProgetti.push(tutti);
+    fondo.innerHTML = svg('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>') + "<span>Tutti i progetti</span>";
+    fondo.addEventListener("click", () => apriPaginaProgetti());
+  } else {
+    fondo.innerHTML = IC.piu + "<span>Nuovo progetto</span>";
+    fondo.addEventListener("click", creaProgetto);
   }
-  el.appendChild(sezioneApribile("Progetti", "jack_gruppo_progetti", "Nuovo progetto", creaProgetto,
-    nodiProgetti, "Nessun progetto: premi + per crearne uno."));
+  nodiProgetti.push(fondo);
+  el.appendChild(sezioneApribile("Progetti", "jack_gruppo_progetti", "Nuovo progetto", creaProgetto, nodiProgetti));
 
   const fissati = [
     ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
@@ -683,7 +685,7 @@ function renderizzaConversazioni(forza = false) {
     }
     nodiChat.push(nodoConv(c));
   }
-  el.appendChild(sezioneApribile(testaChat, "jack_gruppo_chat", "Nuova chat", () => nuovaConversazione(null), nodiChat, "Nessuna chat per ora."));
+  el.appendChild(sezioneApribile(testaChat, "jack_gruppo_chat", "Nuova chat", () => nuovaConversazione(null), nodiChat));
 
   if (modoProtetto) renderizzaProtetta();
   rimettiRinomina();
@@ -1130,7 +1132,7 @@ function nodoProgetto(p, chat) {
     if (!ordinate.length) {
       const v = document.createElement("div");
       v.className = "lista-vuota";
-      v.textContent = "Nessuna chat: premi + per iniziarne una.";
+      v.textContent = "Ancora nessuna chat";
       contenuto.appendChild(v);
     }
     ordinate.forEach((c) => contenuto.appendChild(nodoConv(c)));

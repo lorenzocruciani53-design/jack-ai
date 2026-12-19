@@ -2908,3 +2908,40 @@ html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona
   body.in-progetto .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; }
 }
 @media (min-width: 761px) { .pp-solo-telefono { display: none; } }
+
+/* Menu laterale curato: titoli calmi, freccia e «+» solo quando servono, progetti come cartelle */
+.sezione-lista { margin-bottom: 14px; }
+.sezione-con-piu { padding: 12px 6px 4px 10px; min-height: 22px; }
+.sezione-con-piu .btn-piu { width: 24px; height: 24px; opacity: 0; transition: opacity .15s, background .15s, color .15s; }
+.sezione-con-piu:hover .btn-piu, .sezione-con-piu .btn-piu:focus-visible { opacity: 1; }
+.sezione-apribile > span { gap: 6px; padding: 2px 0; }
+.sezione-apribile > span::after { opacity: 0; transition: transform .18s ease, opacity .15s; }
+.sezione-apribile:hover > span::after, .sezione-apribile.chiusa > span::after { opacity: .7; }
+.sezione-dentro { display: flex; flex-direction: column; gap: 1px; }
+.voce-progetto { gap: 9px; font-weight: 400; }
+.voce-progetto .icona-cartella, .voce-progetto .freccia-progetto { width: 16px; height: 16px; flex: none; align-items: center; justify-content: center; }
+.voce-progetto .icona-cartella .icona { width: 16px; height: 16px; }
+.voce-progetto .freccia-progetto { display: none; }
+.voce-progetto .azioni-conversazione { display: none; }
+.voce-progetto:hover .azioni-conversazione { display: flex; }
+.voce-progetto .azioni-conversazione .btn-altro { visibility: visible; }
+@media (hover: hover) {
+  .voce-progetto:hover .freccia-progetto { display: inline-flex; }
+  .voce-progetto:hover .icona-cartella { display: none; }
+}
+@media (hover: none) {
+  .sezione-con-piu .btn-piu { opacity: 1; }
+  .sezione-apribile > span::after { opacity: .7; }
+  .voce-progetto .azioni-conversazione { display: flex; }
+}
+.chat-progetto { margin: 1px 0 4px 17px; padding-left: 8px; border-left: 1px solid var(--bordo); display: flex; flex-direction: column; gap: 1px; }
+.chat-progetto .lista-vuota { font-size: 0.82em; padding: 6px 10px; opacity: .8; }
+.voce-fondo-progetti { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 10px; background: none; color: var(--muto); font: inherit; font-size: 0.9em; text-align: left; cursor: pointer; }
+.voce-fondo-progetti .icona { width: 16px; height: 16px; flex: none; }
+.voce-fondo-progetti:hover { background: var(--bg-sopra); color: var(--testo); }
+.voce-progetto .azioni-conversazione, .voce-conversazione .azioni-conversazione { align-items: center; }
+@media (hover: none) {
+  /* Sul telefono: solo i tre puntini (dentro c'e' anche «Nuova chat nel progetto»), piu' tenui */
+  .voce-progetto .azioni-conversazione .btn-piu { display: none; }
+  .elenco-conversazioni .azioni-conversazione .btn-altro { opacity: .55; }
+}
