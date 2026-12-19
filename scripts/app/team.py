@@ -358,6 +358,11 @@ def imposta(username: str, impostazioni: dict) -> dict:
         for k in ("dipendenti_aprono_gruppi", "dipendenti_aprono_tavoli"):
             if k in impostazioni:
                 imp[k] = bool(impostazioni[k])
+        if "limite_persona" in impostazioni:  # crediti a settimana per persona dal monte del Team (0 = nessun limite)
+            try:
+                imp["limite_persona"] = max(0, min(100000, int(impostazioni["limite_persona"] or 0)))
+            except (TypeError, ValueError):
+                raise ValueError("Limite per persona non valido.") from None
         _annota(t, username, "ha cambiato le impostazioni")
     return cambia(team["id"], fai)
 

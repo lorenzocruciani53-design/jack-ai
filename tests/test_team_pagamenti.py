@@ -1,0 +1,221 @@
+"""Jack Team, pagamento e monte crediti (app/team_pagamenti.py) con uno Stripe finto: chi puo' pagare, la pagina
+di Stripe (prova, partita IVA, metadati del Team), gli avvisi di Stripe che vanno al Team e non al piano personale,
+cambio di fascia, disdetta, il monte della settimana (80%, finito, crediti in piu' una volta sola, limite a
+persona) e chi ha un suo piano che non tocca il monte."""
+import asyncio
+import json
+import os
+import pathlib
+import sys
+import tempfile
+from urllib.parse import parse_qs
+
+RADICE = pathlib.Path(__file__).resolve().parent.parent
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(), SECRET_KEY="k",
+                  OPENROUTER_API_KEY="", JACK_PERSONALE="", JACK_SFONDO="", PIANI_ASSEGNATI="anna:plus", AMMINISTRATORI="",
+                  STRIPE_SECRET_KEY="sk_test_finta", STRIPE_WEBHOOK_SECRET="whsec_prova", STRIPE_PROVA_PER="*", SITE_URL="https://jack.prova")
+sys.path.insert(0, str(RADICE))
+import httpx
+
+from app import crediti, pagamenti, piani, push, team, team_pagamenti as TP, users
+
+conti = {"ok": 0, "fail": 0}
+
+
+def ver(c, m, extra=""):
+    conti["ok" if c else "fail"] += 1
+    print("OK  " if c else "FAIL", m, "" if c else extra)
+
+
+notifiche = []
+push.manda = lambda u, ti, co, url="/", extra=None: notifiche.append((u, co)) or 1
+
+
+class Finto:
+    def __init__(self):
+        self.ogg, self.richieste, self.n = {}, [], 0
+
+    def nuovo(self, pre, **c):
+        self.n += 1
+        o = {"id": f"{pre}_{self.n}", **c}
+        self.ogg[o["id"]] = o
+        return o
+
+    def __call__(self, req):
+        d = {k: v[0] for k, v in parse_qs(req.content.decode(), keep_blank_values=True).items()} if req.content else dict(req.url.params.multi_items())
+        p = req.url.path.removeprefix("/v1")
+        self.richieste.append((req.method, p, d))
+        parti = p.strip("/").split("/")
+        if req.method == "POST" and p == "/customers":
+            return httpx.Response(200, json=self.nuovo("cus", metadata={"team": d.get("metadata[team]")}))
+        if p == "/prices" and req.method == "GET":
+            trovati = [o for o in self.ogg.values() if o.get("lookup_key") == d.get("lookup_keys[]")]
+            return httpx.Response(200, json={"data": trovati})
+        if p == "/prices":
+            return httpx.Response(200, json=self.nuovo("price", currency="eur", unit_amount=int(d["unit_amount"]), lookup_key=d["lookup_key"],
+                                                       recurring={"interval": d["recurring[interval]"]},
+                                                       metadata={"tipo": d["metadata[tipo]"], "persone": d["metadata[persone]"]}))
+        if p == "/checkout/sessions" and req.method == "POST":
+            return httpx.Response(200, json=self.nuovo("cs", url="https://checkout.stripe/x", dati=d,
+                                                       metadata={k[9:-1]: v for k, v in d.items() if k.startswith("metadata[")}))
+        if parti[0] == "checkout":
+            return httpx.Response(200, json=self.ogg[parti[2]])
+        if parti[0] == "subscriptions":
+            s = self.ogg[parti[1]]
+            if req.method == "POST":
+                if "items[0][price]" in d:
+                    s["items"]["data"][0]["price"] = self.ogg[d["items[0][price]"]]
+                if "cancel_at_period_end" in d:
+                    s["cancel_at_period_end"] = d["cancel_at_period_end"] == "true"
+            return httpx.Response(200, json=s)
+        if p == "/billing_portal/sessions":
+            return httpx.Response(200, json={"url": "https://portale.stripe/x"})
+        return httpx.Response(404, json={"error": {"message": "?"}})
+
+    def abbonamento(self, sessione, stato="trialing"):
+        """Quello che Stripe fa dopo la pagina: l'abbonamento coi metadati della sessione."""
+        d = sessione["dati"]
+        meta = {k[28:-1]: v for k, v in d.items() if k.startswith("subscription_data[metadata][")}
+        s = self.nuovo("sub", status=stato, metadata=meta, created=1, cancel_at_period_end=False, trial_end=int(d.get("subscription_data[trial_end]") or 0),
+                       items={"data": [{"id": "si_1", "price": self.ogg[d["line_items[0][price]"]], "current_period_end": 1900000000}]})
+        sessione.update(status="complete", subscription=s["id"], mode="subscription")
+        return s
+
+
+S = Finto()
+pagamenti._trasporto = httpx.MockTransport(S)
+a = lambda c: asyncio.run(c)
+
+
+def errore(c):
+    try:
+        a(c)
+    except pagamenti.PagamentoError as exc:
+        return str(exc)
+    return ""
+
+
+finita = {"piano": "plus", "fino": "2020-01-08T00:00:00+00:00", "iniziata": "2020-01-01T00:00:00+00:00"}
+
+
+def nuovo(u):
+    users.registra(u, f"{u}@esempio.it", "password123", confermata=True)
+    piani.preferenze.aggiorna_interni(u, lambda d: d.__setitem__("_prova", finita))  # la prova personale e' gia' finita
+
+
+for u in ("capo", "luca", "anna", "piero"):
+    nuovo(u)
+t = team.crea("capo", "Rossi Impianti", "azienda", "caldaie")
+for u in ("luca", "anna"):
+    team._aggiungi_membro(t["id"], u, "dipendente")
+ver(piani._piano_proprio("luca") == "gratis" and piani.piano_di("luca") == "plus", "Luca ha Plus grazie al Team", piani._piano_proprio("luca"))
+
+st = TP.stato("capo")
+ver(st["in_prova"] and st["monte"]["settimana"] == TP.MONTE_PROVA and st["consigliata"] == 5, "in prova: monte di prova, fascia consigliata 5", st["monte"])
+ver("abbonamento" not in TP.stato("luca"), "il dipendente non vede l'abbonamento")
+
+# --- abbonarsi
+ver("titolare" in errore(TP.scegli("luca", 15, "mese")), "il dipendente non paga")
+ver("condizioni" in errore(TP.scegli("capo", 15, "mese")), "servono le condizioni accettate")
+ver("Fascia" in errore(TP.scegli("capo", 7, "mese", accetto=True)), "fascia inesistente")
+r = a(TP.scegli("capo", 15, "mese", "https://jack.prova/", accetto=True))
+ver(r["url"].startswith("https://checkout"), "pagina di Stripe")
+sess = next(o for o in S.ogg.values() if o["id"].startswith("cs_"))
+d = sess["dati"]
+ver(d["metadata[tipo]"] == "team" and d["subscription_data[metadata][team]"] == t["id"], "metadati del Team")
+ver(d["tax_id_collection[enabled]"] == "true" and d["billing_address_collection"] == "required", "partita IVA e indirizzo")
+ver(int(d.get("subscription_data[trial_end]") or 0) > 0, "durante la prova si paga quando finisce")
+cliente_team = d["customer"]
+ver(S.ogg[cliente_team]["metadata"]["team"] == t["id"], "il Team ha un suo cliente su Stripe")
+prezzo = S.ogg[d["line_items[0][price]"]]
+ver(prezzo["unit_amount"] == 9900 and prezzo["lookup_key"] == "jack_team15_mese_9900", "prezzo della fascia 15", prezzo)
+ver(len(team.leggi(t["id"])["condizioni"]) == 1, "accettazione delle condizioni annotata")
+
+# --- avviso di Stripe: va al Team, non al piano personale
+sub = S.abbonamento(sess)
+a(pagamenti.gestisci_evento({"type": "checkout.session.completed", "data": {"object": S.ogg[sess["id"]]}}))
+tt = team.leggi(t["id"])
+ab = tt["abbonamento"] or {}
+ver(ab.get("persone") == 15 and ab.get("piano") == "plus" and ab.get("stato") == "trialing", "abbonamento salvato nel Team", ab)
+ver(team.attivo(tt) and team.limite_persone(tt) == 15, "Team attivo, fino a 15 persone")
+ver(not (piani.preferenze.interni("capo").get("_abbonamento")), "il piano personale del titolare non cambia")
+ver(a(TP.gestisci("customer.subscription.updated", {"id": "sub_x", "metadata": {"username": "capo"}})) is False, "un abbonamento personale non è del Team")
+ver(a(TP.gestisci("invoice.paid", {"parent": {"subscription_details": {"subscription": "sub_y", "metadata": {"username": "capo"}}}})) is False,
+    "una fattura personale non è del Team (senza chiedere a Stripe)")
+sub["status"] = "active"
+a(pagamenti.gestisci_evento({"type": "invoice.paid", "data": {"object": {"parent": {"subscription_details": {"subscription": sub["id"], "metadata": {"tipo": "team"}}}}}}))
+ver(team.leggi(t["id"])["abbonamento"]["stato"] == "active", "rinnovo pagato")
+ver(TP.stato("capo")["monte"]["settimana"] == TP.MONTE[15], "monte della fascia 15")
+v = a(TP.conferma("capo", sess["id"]))
+ver(v["tipo"] == "abbonamento" and v["attivo"], "conferma al ritorno dalla pagina")
+
+# --- cambiare fascia, disdire
+team._aggiungi_membro(t["id"], "piero", "dipendente")
+for i in range(3):
+    nuovo(f"extra{i}")
+    team._aggiungi_membro(t["id"], f"extra{i}", "dipendente")
+ver("siete in 7" in errore(TP.scegli("capo", 5, "mese")), "non si scende sotto le persone che ci sono")
+r = a(TP.scegli("capo", 50, "mese"))
+ultima = [x for x in S.richieste if x[1].startswith("/subscriptions/") and x[0] == "POST"][-1]
+ver(r["fatto"] and ultima[2]["proration_behavior"] == "always_invoice", "salire di fascia: differenza subito", r)
+ver(team.leggi(t["id"])["abbonamento"]["persone"] == 50, "ora fino a 50")
+r = a(TP.disdici("capo"))
+ver(r["fatto"] and team.leggi(t["id"])["abbonamento"]["disdetto"], "disdetto")
+a(TP.disdici("capo", riattiva=True))
+ver(not team.leggi(t["id"])["abbonamento"]["disdetto"], "riattivato")
+ver(a(TP.portale("capo")).startswith("https://portale"), "carta e fatture")
+
+# --- monte crediti
+tid = t["id"]
+chi = crediti._chi("luca")
+ver(chi.get("team") == tid and chi["claude"], "Luca ragiona col monte del Team", chi)
+ver(TP.dal_monte("anna") == "" and "team" not in crediti._chi("anna"), "Anna ha un suo Plus: non tocca il monte")
+tetto = TP.MONTE[50]
+notifiche.clear()
+TP.addebita(tid, "luca", int(tetto * 0.85))
+ver(any(u == "capo" and "80%" in x for u, x in notifiche) and not any(u == "luca" for u, _ in notifiche), "avviso dell'80% solo a chi paga", notifiche)
+TP.addebita(tid, "luca", 10)
+ver(sum("80%" in x for _, x in notifiche) == 1, "l'avviso arriva una volta sola")
+TP.addebita(tid, "piero", tetto)
+ver(not TP.puo_ragionare(tid, "luca") and any("finiti" in x for _, x in notifiche), "monte finito: modelli veloci, e chi paga lo sa")
+ver(not crediti._chi("luca")["claude"], "finito il monte, niente ragionamento profondo")
+TP.aggiungi_extra(tid, 4000, "cs_pagato")
+TP.aggiungi_extra(tid, 4000, "cs_pagato")
+ver(TP.stato("capo")["monte"]["extra"] == 4000 and TP.puo_ragionare(tid, "luca"), "crediti in più, una volta sola")
+TP.addebita(tid, "luca", 500)
+ver(TP.stato("capo")["monte"]["extra"] == 3500, "si usano gli extra")
+team.imposta("capo", {"limite_persona": 1000})
+ver(not TP.puo_ragionare(tid, "luca") and TP.puo_ragionare(tid, "extra0"), "limite a persona")
+ver([x["nome"] for x in TP.stato("capo")["per_persona"]][0] in ("Luca", "luca", "Piero", "piero"), "chi paga vede chi usa di più")
+
+
+async def risposta_claude():
+    await crediti.inizia("extra1")
+    await crediti.addebita_dollari(0.2)
+asyncio.run(risposta_claude())
+ver(TP._leggi_monte(tid)["per_persona"].get("extra1") == 200, "una risposta vera si scala dal monte", TP._leggi_monte(tid)["per_persona"])
+
+# --- crediti in più per il Team
+ver("Conferma" in errore(TP.compra_crediti("capo", 25)), "serve l'OK esplicito")
+ver("titolare" in errore(TP.compra_crediti("luca", 25, ok=True)), "solo chi paga")
+a(TP.compra_crediti("capo", 50, ok=True))
+cs = [o for o in S.ogg.values() if o["id"].startswith("cs_")][-1]
+cs.update(payment_status="paid", amount_total=5000, currency="eur", mode="payment")
+prima = TP.stato("capo")["monte"]["extra"]
+for _ in range(2):
+    a(pagamenti.gestisci_evento({"type": "checkout.session.completed", "data": {"object": cs}}))
+ver(TP.stato("capo")["monte"]["extra"] == prima + crediti.crediti_per_euro(50), "pacchetto accreditato una volta", TP.stato("capo")["monte"])
+cs2 = dict(cs, id="cs_furbo", amount_total=500)
+a(pagamenti.gestisci_evento({"type": "checkout.session.completed", "data": {"object": cs2}}))
+ver(TP.stato("capo")["monte"]["extra"] == prima + crediti.crediti_per_euro(50), "cifra che non torna: niente crediti")
+
+# --- rotte
+from fastapi.testclient import TestClient
+from app import auth, main
+cl = TestClient(main.app)
+cl.cookies.set(auth.COOKIE_NAME, auth.create_session_token("capo"))
+ver(cl.get("/api/team/pagamento").json()["monte"]["settimana"] == TP.MONTE[50], "stato dalle API")
+ver(cl.post("/api/team/pagamento", json={"azione": "scegli", "persone": 5}).status_code == 400, "errore leggibile dalle API")
+
+print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
+sys.exit(1 if conti["fail"] else 0)

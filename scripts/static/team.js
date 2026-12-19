@@ -136,7 +136,8 @@
     if (team.in_prova) {
       sezioni.push(h("div", { class: "tm-fascia" },
         h("strong", { testo: "Prova gratuita" }),
-        h("span", { testo: ` fino al ${formatoData(team.prova_fino)}.` })));
+        h("span", { testo: ` fino al ${formatoData(team.prova_fino)}.` }),
+        team.io.soldi && !team.abbonamento ? h("a", { class: "tm-fascia-link", href: "#impostazioni", testo: "Scegli la fascia" }) : null));
     } else if (!team.attivo) {
       sezioni.push(h("div", { class: "tm-fascia tm-fascia-ferma" },
         h("strong", { testo: "Il Team è fermo." }),
@@ -285,6 +286,7 @@
       sezioni.push(sezioneModuli());
       sezioni.push(sezioneMemoria());
     }
+    if (team.io.soldi && JackTeam.sezionePagamento) sezioni.unshift(JackTeam.sezionePagamento());
     sezioni.push(sezioneAzienda());
     if (team.registro?.length) {
       sezioni.push(h("details", { class: "tm-sezione tm-registro" }, h("summary", { testo: "Chi ha cambiato cosa" }),

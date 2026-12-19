@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import team, team_catalogo, team_chat, team_fatture, team_schede, team_tavoli
+from . import team, team_catalogo, team_chat, team_fatture, team_pagamenti, team_schede, team_tavoli
 from .web_comune import _corpo_json, _pagina, _require_user
 
 router = APIRouter()
@@ -541,4 +541,38 @@ async def api_tavoli_azione(request: Request):
     if azione in ("apri", "intervieni") and tavolo.get("in_corso"):
         V.avvia_giri(team.di(user)["id"], tavolo["id"])  # i giri partono qui, nel ciclo del server
     return {"tavolo": tavolo}
+
+
+# --- pagamento e monte crediti ---------------------------------------------------------------------------------
+@router.get("/api/team/pagamento")
+async def api_team_pagamento(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    return await asyncio.to_thread(team_pagamenti.stato, user)
+
+
+@router.post("/api/team/pagamento")
+async def api_team_pagamento_azione(request: Request):
+    from .pagamenti import PagamentoError
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    b = await _corpo_json(request)
+    azione, base = str(b.get("azione") or ""), str(request.base_url)
+    numero = lambda k: b.get(k) if isinstance(b.get(k), int) and not isinstance(b.get(k), bool) else 0
+    try:
+        if azione == "scegli":
+            return await team_pagamenti.scegli(user, numero("persone"), str(b.get("periodo") or "mese"), base, b.get("accetto") is True)
+        if azione == "disdici":
+            return await team_pagamenti.disdici(user, b.get("riattiva") is True)
+        if azione == "portale":
+            return {"url": await team_pagamenti.portale(user, base)}
+        if azione == "crediti":
+            return {"url": await team_pagamenti.compra_crediti(user, numero("euro"), base, b.get("ok") is True)}
+        if azione == "conferma":
+            return await team_pagamenti.conferma(user, str(b.get("sessione") or ""))
+    except PagamentoError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
 

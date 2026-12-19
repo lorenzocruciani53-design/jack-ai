@@ -1137,6 +1137,9 @@ async def gestisci_evento(evento: dict) -> None:
     un errore e Stripe lo rimanda piu' tardi."""
     tipo = str(evento.get("type") or "")
     ogg = (evento.get("data") or {}).get("object") or {}
+    from . import team_pagamenti  # qui dentro: team_pagamenti usa questo file
+    if await team_pagamenti.gestisci(tipo, ogg):
+        return  # del Team (abbonamento a fasce o crediti del Team): ha un suo cliente su Stripe
     if tipo in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         if ogg.get("mode") not in ("subscription", "setup"):
             esito = await asyncio.to_thread(accredita, ogg)

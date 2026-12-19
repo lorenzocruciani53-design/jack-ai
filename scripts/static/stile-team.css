@@ -313,3 +313,16 @@ button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer
   .tm-compito { grid-template-columns: auto minmax(0, 1fr); }
   .tm-compito .tm-campo { grid-column: 2; }
 }
+
+/* ---------------------------------------------------------------- Pagamento del Team */
+.tm-fascia-link { margin-inline-start: 8px; font-weight: 600; color: inherit; }
+.tm-fasce { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.tm-fascia-scelta { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 14px; border: 1px solid var(--bordo); border-radius: var(--raggio); }
+.tm-fascia-scelta.consigliata, .tm-fascia-scelta.attuale { border-color: var(--bordo-forte); background: var(--bg-tenue); }
+.tm-fascia-scelta .tm-bottone, .tm-fascia-scelta .tm-bottone-leggero { margin-top: auto; }
+.tm-fascia-prezzo { font-size: 1.25em; font-weight: 650; }
+.tm-monte { height: 8px; margin: 4px 0 6px; border-radius: 999px; background: var(--bg-tenue); overflow: hidden; }
+.tm-monte-pieno { height: 100%; border-radius: inherit; background: var(--testo); transition: width .3s; }
+.tm-monte-pieno.quasi { background: var(--pericolo); }
+.tm-campo.tm-campo-corto { flex: none; width: 110px; }
+.tm-rosso { color: var(--pericolo); }

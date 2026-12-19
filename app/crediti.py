@@ -299,7 +299,14 @@ def _chi(username: str) -> dict | None:
         return {"username": username, "senza_limiti": True, "claude": True, "tipo": TIPO.get()}
     piano = piani.piano_di(username)  # database irraggiungibile: Gratis, cioe' prudenti
     s = _stato(preferenze.interni(username), piano)
-    return {"username": username, "piano": piano, "claude": piano != "gratis" and _puo(s, piano), "tipo": TIPO.get()}
+    chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo(s, piano), "tipo": TIPO.get()}
+    if piano != "gratis":
+        from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
+        tid = team_pagamenti.dal_monte(username)
+        if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
+            chi["team"] = tid
+            chi["claude"] = chi["claude"] and team_pagamenti.puo_ragionare(tid, username)
+    return chi
 
 
 async def inizia(username: str) -> None:
@@ -335,6 +342,10 @@ async def addebita_dollari(costo: float) -> None:
         chi["claude"] = _puo(s, piano)  # finiti a meta' lavoro: dal prossimo passo i modelli gratuiti
 
     await asyncio.to_thread(preferenze.aggiorna_interni, chi["username"], togli)
+    if chi.get("team"):
+        from . import team_pagamenti
+        await asyncio.to_thread(team_pagamenti.addebita, chi["team"], chi["username"], quanti)
+        chi["claude"] = chi["claude"] and await asyncio.to_thread(team_pagamenti.puo_ragionare, chi["team"], chi["username"])
     if servono[0] and ricarica_automatica:
         ricarica_automatica(chi["username"])  # in sottofondo: la risposta non aspetta il pagamento
 
