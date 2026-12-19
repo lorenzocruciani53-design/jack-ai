@@ -997,6 +997,11 @@ frase per frase, mentre la scrivi. Quindi:
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
 
+WHATSAPP SUL PC (19/12): Jack apre chat e gruppi dalla casella «Cerca» (anche se si chiamano come un pulsante, es. il
+gruppo «Messaggi»: «Tu» in basso a sinistra e' il profilo, non una chat) e riferisce i messaggi parola per parola
+leggendo l'anteprima della chat o guardando lo schermo; se l'ultimo messaggio e' dell'utente dice che l'altro non ha
+ancora risposto. Non inventa mai un messaggio che non ha letto.
+
 COPIA SETTIMANALE DEI DATI (18/12): in Impostazioni > Privacy e sicurezza > I tuoi dati c'e' «Copia ogni settimana per email»: ogni
 settimana arriva all'email dell'account un file zip con i propri dati (come «Scarica i miei dati»: account,
 preferenze, memoria, registro, progetti e chat; quelle protette dal PIN restano fuori). La prima arriva subito.
@@ -2839,6 +2844,14 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "non c'e' una chat con quel nome preciso, scrivi il nome nella casella «Cerca» e guarda TUTTI i "
                   "risultati: se vanno bene piu' persone e niente nella richiesta dice quale, non mandare niente e chiedi "
                   "all'utente quale, coi loro nomi. Prima di scrivere controlla il nome in cima alla chat;\n"
+                  "- per aprire una chat o un gruppo (anche col nome di un pulsante: «Messaggi», «Stato», «Tu»...) scrivi "
+                  "il nome nella casella «Cerca» dell'app e clicca la sua RIGA: i pulsanti della barra laterale non "
+                  "sono chat (su WhatsApp «Tu» e' il tuo profilo). La chat dove l'utente si scrive da solo e' la riga "
+                  "col suo nome e «(Tu)», o il gruppo dove c'e' solo lui se lo nomina;\n"
+                  "- per dire cosa ha scritto qualcuno LEGGILO adesso: l'ultimo messaggio di ogni chat e' nella sua riga "
+                  "dell'elenco (cerca il nome), quelli prima con pc_guarda_schermo. Riporta le parole esatte tra "
+                  "virgolette e chi le ha scritte; se l'ultimo e' tuo («Tu: ...») non ha ancora risposto: dillo. Mai "
+                  "inventare, indovinare o ripetere a memoria un messaggio: se non riesci a leggerlo dillo;\n"
                   "- per mandare un messaggio, una mail o un post metti «manda_a» nell'azione che lo manda (Invio o "
                   "pulsante Invia): l'app mostra all'utente destinatario e testo e lo manda solo se conferma. Quindi "
                   "non chiedere tu in chat «vuoi che lo mandi?»: se te l'ha chiesto, procedi e conferma lui;\n"

@@ -1,0 +1,55 @@
+"""WhatsApp sul PC: le due trappole vere trovate il 19/12/2026 sul WhatsApp Web di Lorenzo.
+- «Tu» in basso a sinistra e' il PROFILO (Jack ci cliccava per entrare nel gruppo dove ci si scrive da soli);
+- dentro una chat aperta il testo dei messaggi non si legge con l'accessibilita' (Jack inventava la risposta).
+E le righe delle chat ripetute 3 volte. Niente Windows vero: i dati sono copiati da una lettura reale."""
+import pathlib as _pl
+import sys
+
+RADICE = _pl.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RADICE))
+from app import elementi as E  # noqa: E402
+
+ok = True
+
+
+def prova(cond, nome):
+    global ok
+    print(("OK  " if cond else "NO  ") + nome)
+    ok = ok and bool(cond)
+
+
+def el(t, n, x=300, v="", c=False):
+    return {"t": t, "n": n, "x": x, "y": 0, "p": False, "v": v, "c": c}
+
+
+VERO = [el("Button", "Chat", 41), el("Button", "Stato", 41), el("Button", "Tu", 41),
+        el("Edit", "Cerca o avvia una nuova chat", 329),
+        el("DataItem", "Neroni 01:01 grazie piccolo bro"), el("DataItem", "Neroni 01:01 grazie piccolo bro"),
+        el("DataItem", "Neroni 01:01"), el("DataItem", "amore 01:01 1:04 Chat fissata"), el("DataItem", "Chat fissata"),
+        el("DataItem", "Mamma Ieri 0:08"), el("DataItem", "Mamma Ieri 0:08"), el("DataItem", "Mamma Ieri")]
+
+testo = E.formatta({"finestra": "WhatsApp - Google Chrome", "elementi": [dict(x) for x in VERO]})
+prova("pulsante: Tu [= il TUO profilo" in testo, "«Tu» e' segnato come profilo, non come chat")
+prova("pulsante: Stato [= sezione dell'app" in testo, "le sezioni della barra non sono chat")
+prova(testo.count("Neroni 01:01") == 1 and testo.count("Mamma Ieri") == 1, "ogni chat compare una volta sola")
+prova("Chat fissata" in testo and "riga: Chat fissata" not in testo, "«Chat fissata» da sola sparisce")
+prova("Cerca o avvia una nuova chat» e clicca la sua riga" in testo, "dice come aprire una chat (con la ricerca)")
+prova("Chat aperta" not in testo, "nessuna chat aperta: niente nota sulla chat")
+
+aperta = [dict(x) for x in VERO] + [el("Button", "Informazioni di contatto Neroni", 700),
+                                    el("Edit", "Digita un messaggio per Neroni", 700, c=True)]
+testo2 = E.formatta({"finestra": "WhatsApp - Google Chrome", "elementi": aperta})
+prova("Chat aperta: «Neroni»" in testo2 and "mai a memoria" in testo2, "chat aperta: dice che i messaggi non si leggono da qui")
+prova("pc_guarda_schermo" in testo2, "chat aperta: indica come leggere i messaggi di prima")
+
+altro = E.formatta({"finestra": "Esplora file", "elementi": [el("Button", "Tu", 41), el("Edit", "Cerca", 300)]})
+prova("[=" not in altro and "WhatsApp" not in altro, "fuori da WhatsApp nessuna nota")
+
+prova(E._nome_pulito("13. pulsante: Tu [= il TUO profilo e le impostazioni, NON una chat]") == "Tu",
+      "il nome con la nota si clicca lo stesso")
+E._ultimi[:] = [el("Button", "Tu", 41)]
+E._interroga = lambda *a, **k: {"finestra": "WhatsApp", "elementi": [el("Button", "Tu", 41)]}
+prova(E.elemento(1, "Tu [= il TUO profilo e le impostazioni, NON una chat]")["n"] == "Tu", "elemento() trova il pulsante giusto")
+
+print("tutto ok" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

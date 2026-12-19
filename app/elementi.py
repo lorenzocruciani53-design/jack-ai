@@ -132,7 +132,15 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
     # Un testo che ripete il nome di un pulsante o di una riga non aggiunge niente.
     grande = "\n".join(e["n"] for e in el if e["t"] != "Text")
     visti, scelti, testi = set(), [], 0
+    riga_prima = ""
     for e in el:
+        if e["t"] == "DataItem":
+            # WhatsApp & co. danno ogni chat 3-4 volte (la riga intera, di nuovo, «nome ora», «Chat fissata»):
+            # basta la prima, il resto e' rumore che fa sbagliare il clic.
+            nome = " ".join(e["n"].split())
+            if riga_prima and nome in riga_prima:
+                continue
+            riga_prima = nome
         if e["t"] == "Text":
             nome = e["n"].strip()
             if len(nome) < 2 or nome in visti or nome in grande:
@@ -147,7 +155,7 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
 
 
 def _riga(i: int, e: dict) -> str:
-    return (f"{i}. {TIPI.get(e['t'], e['t'])}: {e['n'][:80] or '(senza nome)'}"
+    return (f"{i}. {TIPI.get(e['t'], e['t'])}: {e['n'][:80] or '(senza nome)'}" + (f" [= {e['nota']}]" if e.get("nota") else "")
             + (f" (contiene «{e['v'][:60]}»)" if e.get("v") else "") + (" [password]" if e["p"] else "")
             + (" [cursore qui]" if e.get("c") else ""))
 
@@ -166,6 +174,40 @@ def _avviso_davanti(elementi: list[dict]) -> dict | None:
     return next((e for e in propri if e["t"] == "Button" and _CHIUDE_AVVISO.match(e["n"].strip())), None)
 
 
+_WA_CERCA = re.compile(r"(?i)^cerca o (avvia|inizia) una nuova chat")
+_WA_SCRIVI = re.compile(r"(?i)^(digita|scrivi) un messaggio(?: per (.+))?$")
+_WA_BARRA = {"Chat", "Chiamate", "Stato", "Aggiornamenti", "Canali", "Community", "Meta AI", "File multimediali",
+             "Impostazioni", "Profilo", "Archiviate"}
+
+
+def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
+    """WhatsApp (sito o app) ha due trappole vere: il pulsante «Tu» in basso a sinistra e' il PROFILO (apre le
+    impostazioni, non la chat con se stessi), e dentro una chat aperta il testo dei messaggi non si legge con
+    l'accessibilita' (si vede solo «Neroni:», «Apri immagine», «Consegnato»). Qui si segnano sull'elenco."""
+    tutti = dati.get("elementi") or []
+    if "whatsapp" not in str(dati.get("finestra", "")).lower() or not any(
+            e["t"] in _CAMPI and (_WA_CERCA.match(e["n"]) or _WA_SCRIVI.match(e["n"])) for e in tutti):
+        return []
+    for e in scelti:
+        if e["t"] == "Button" and e["n"].strip() == "Tu" and e["x"] < 120:
+            e["nota"] = "il TUO profilo e le impostazioni, NON una chat"
+        elif e["t"] == "Button" and e["n"].strip() in _WA_BARRA and e["x"] < 120:
+            e["nota"] = "sezione dell'app, non una chat"
+    note = []
+    aperta = next((_WA_SCRIVI.match(e["n"]) for e in tutti if e["t"] in _CAMPI and _WA_SCRIVI.match(e["n"])), None)
+    if aperta:
+        chi = (aperta.group(2) or "").strip()
+        note.append(f"(Chat aperta{f': «{chi}»' if chi else ''}. Il testo dei messaggi qui dentro NON si legge da "
+                    "questo elenco: l'ULTIMO messaggio di ogni chat e' nella sua riga (senza «Tu:» davanti = l'ha scritto "
+                    "l'altro; con «Tu:» o «Tu :» = l'hai scritto tu, quindi non ha ancora risposto). Per i messaggi prima "
+                    "dell'ultimo usa pc_guarda_schermo. Riferisci solo parole lette adesso, mai a memoria.)")
+    else:
+        note.append("(WhatsApp: per aprire una chat o un gruppo scrivi il nome nel campo «Cerca o avvia una nuova chat» "
+                    "e clicca la sua riga. La chat con te stesso e' la riga col tuo nome e «(Tu)» o «Messaggi a te "
+                    "stesso».)")
+    return note
+
+
 def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     """L'elenco numerato da dare a Jack (e i numeri da usare con pc_clicca_elemento).
     «dopo» = l'elenco che arriva da solo dopo un'azione: piu' corto."""
@@ -177,7 +219,9 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     _ultimi[:] = scelti[:massimo]
     if not _ultimi:
         raise Errore(f"In «{dati['finestra']}» non trovo niente da toccare: usa pc_guarda_schermo.")
+    note = note_whatsapp(dati, _ultimi)
     righe = [_riga(i, e) for i, e in enumerate(_ultimi, 1)]
+    righe += note
     if len(scelti) > massimo:
         righe.append(f"… altri {len(scelti) - massimo}: pc_elementi con «cerca» per trovarli.")
     if dati.get("caricando"):
@@ -216,7 +260,8 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
 def _nome_pulito(nome) -> str:
     """Il nome come compare nell'elenco, anche se Jack ha copiato il numero, il tipo o le note
     («3. pulsante: Invia», «Cerca (contiene «x») [cursore qui]»)."""
-    n = str(nome or "").replace("(senza nome)", "").replace("[password]", "").replace("[cursore qui]", "")
+    n = re.sub(r"\s*\[=[^\]]*\]", "", str(nome or ""))
+    n = n.replace("(senza nome)", "").replace("[password]", "").replace("[cursore qui]", "")
     n = re.sub(r"\s*\(contiene «.*»\)\s*$", "", n.strip())
     tipi = "|".join(sorted({re.escape(t) for t in TIPI.values()}, key=len, reverse=True))
     return re.sub(rf"(?i)^\s*(?:\d+\.\s*)?(?:{tipi})\s*:\s*", "", n).strip()
