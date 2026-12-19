@@ -28,12 +28,11 @@ const zonaHover = document.getElementById("zona-hover");
 const btnMenu = document.getElementById("btn-menu");
 const btnNuovaChat = document.getElementById("btn-nuova-chat");
 const btnNuovaChatHeader = document.getElementById("btn-nuova-chat-header");
-const btnNuovoProgetto = document.getElementById("btn-nuovo-progetto");
 const btnBloccaOra = document.getElementById("btn-blocca-ora");
 const elencoConversazioniEl = document.getElementById("elenco-conversazioni");
-const elencoProgettiEl = document.getElementById("elenco-progetti");
-const gruppoProgettiEl = document.getElementById("gruppo-progetti");
-const btnProgetti = null; // i progetti ora sono una sezione dell'elenco
+const btnProgetti = document.getElementById("btn-progetti"); // apre la pagina dei progetti
+const paginaProgettiEl = document.getElementById("pagina-progetti");
+const briciolaProgettoEl = document.getElementById("briciola-progetto");
 const btnBloccati = document.getElementById("btn-bloccati");
 const areaProtettaEl = document.getElementById("area-protetta");
 const sidebarProtettaEl = document.getElementById("sidebar-protetta");
@@ -556,7 +555,7 @@ function renderizzaConversazioni(forza = false) {
     let firma;
     try {
       firma = JSON.stringify([conversazioni, progetti, conversazioneAttivaId, numMessaggi === 0, inviandoOra, modoProtetto,
-        tabProtetta, statoPin.impostato, gruppoProgettiAperto, [...progettiAperti], new Date().toDateString()]);
+        tabProtetta, statoPin.impostato, new Date().toDateString()]);
     } catch { firma = ""; }
     if (!forza && firma && firma === firmaElenco && el.childElementCount) return;
     firmaElenco = firma;
@@ -580,6 +579,8 @@ function renderizzaConversazioni(forza = false) {
     if (c.project_id && idProgetti.has(c.project_id)) {
       if (!perProgetto.has(c.project_id)) perProgetto.set(c.project_id, []);
       perProgetto.get(c.project_id).push(c);
+      // Come le chat normali stanno anche in «Chat» (tranne quelle dei progetti bloccati).
+      if (!c.protetta && !progetti.find((p) => p.id === c.project_id)?.locked) libere.push(c);
     } else if (c.protetta) {
       // Le chat bloccate col PIN (senza progetto) stanno solo nella sezione dedicata.
       chatBloccateSciolte.push(c);
@@ -613,25 +614,8 @@ function renderizzaConversazioni(forza = false) {
     el.appendChild(s);
   }
 
-  // Progetti: una sezione dell'elenco, che si chiude toccando il titolo.
-  elencoProgettiEl.innerHTML = "";
-  const nonFissati = progettiVisibili.filter((p) => !p.pinned);
-  nonFissati.forEach((p) => elencoProgettiEl.appendChild(nodoProgetto(p, perProgetto.get(p.id) || [])));
-  btnNuovoProgetto.hidden = nonFissati.length > 0;
-  const testaProgetti = intestazione("Progetti", "Nuovo progetto", () => btnNuovoProgetto.click());
-  testaProgetti.classList.add("sezione-apribile");
-  testaProgetti.firstChild.setAttribute("role", "button");
-  testaProgetti.firstChild.tabIndex = 0;
-  const giraProgetti = () => impostaGruppoProgetti(!gruppoProgettiAperto, true);
-  testaProgetti.firstChild.addEventListener("click", giraProgetti);
-  testaProgetti.firstChild.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); giraProgetti(); } });
-  const sezProgetti = sezioneLista(testaProgetti, [gruppoProgettiEl]);
-  sezProgetti.classList.add("sezione-progetti");
-  el.appendChild(sezProgetti);
-  impostaGruppoProgetti(gruppoProgettiAperto);
-
   const fissati = [
-    ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
+    ...progettiVisibili.filter((p) => p.pinned).map((p) => rigaProgettoFissato(p)),
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati);
@@ -657,6 +641,8 @@ function renderizzaConversazioni(forza = false) {
   if (modoProtetto) renderizzaProtetta();
   rimettiRinomina();
   segnalaProgettoAttivo();
+  aggiornaBriciola();
+  if (!paginaProgettiEl.hidden) disegnaPaginaProgetti();
 }
 
 // Dopo un ridisegno la casella della rinomina torna al suo posto, col testo e il cursore di prima.
@@ -742,6 +728,7 @@ function attivaModoProtetto() {
 function mostraAreaProtetta(si) {
   areaProtettaEl.hidden = !si;
   if (si) {
+    chiudiPaginaProgetti();
     renderizzaProtetta();
     if (isMobile()) chiudiSidebar();
   }
@@ -781,17 +768,215 @@ pillProtetta.addEventListener("click", () => mostraAreaProtetta(true));
 for (const b of document.querySelectorAll(".btn-esci-protetta")) b.addEventListener("click", () => esciAreaProtetta());
 for (const b of document.querySelectorAll(".btn-nuova-protetta")) b.addEventListener("click", () => nuovaConversazione());
 
-let gruppoProgettiAperto = localStorage.getItem("jack_gruppo_progetti") !== "0";
-function impostaGruppoProgetti(aperto, salva = false) {
-  gruppoProgettiAperto = aperto;
-  gruppoProgettiEl.hidden = !aperto;
-  const testa = gruppoProgettiEl.closest(".sezione-progetti")?.querySelector(".sezione-titolo > span");
-  if (testa) {
-    testa.setAttribute("aria-expanded", String(aperto));
-    testa.parentElement.classList.toggle("chiusa", !aperto);
-  }
-  if (salva) localStorage.setItem("jack_gruppo_progetti", aperto ? "1" : "0");
+// I progetti non sono piu' una sezione dell'elenco (stanno nella loro pagina): niente da aprire.
+function impostaGruppoProgetti() {}
+
+// --- Pagina dei progetti ---
+// «Progetti» nel menu apre una pagina al posto della chat: tutti i progetti come schede,
+// e toccandone uno le sue istruzioni e le sue chat. Una chat aperta da qui chiude la pagina.
+let progettoInPagina = null; // id del progetto aperto nella pagina, null = elenco di tutti
+let filtroProgetti = "";
+
+const progettiNormali = () => progetti.filter((p) => !p.locked && !p.nascosto && p.tipo !== "codice");
+const chatDelProgetto = (id) => conversazioni
+  .filter((c) => c.project_id === id && !c.archived && !chatDiCodice(c))
+  .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
+
+function quandoAggiornato(iso) {
+  if (!iso) return "";
+  const g = gruppoData(iso);
+  return g === "Oggi" || g === "Ieri" ? g.toLowerCase() : new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
 }
+
+function apriPaginaProgetti(id = null) {
+  progettoInPagina = id;
+  filtroProgetti = "";
+  areaProtettaEl.hidden = true;
+  paginaProgettiEl.hidden = false;
+  btnProgetti.classList.add("attiva");
+  disegnaPaginaProgetti();
+  paginaProgettiEl.scrollTop = 0;
+  if (isMobile()) chiudiSidebar();
+}
+
+function chiudiPaginaProgetti() {
+  paginaProgettiEl.hidden = true;
+  btnProgetti.classList.remove("attiva");
+  progettoInPagina = null;
+}
+
+// Indietro: dal progetto si torna a tutti i progetti, da li' si chiude la pagina.
+function indietroProgetti() {
+  if (progettoInPagina) { progettoInPagina = null; disegnaPaginaProgetti(); }
+  else chiudiPaginaProgetti();
+}
+
+function elemento(tag, classe, testo) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (testo != null) e.textContent = testo;
+  return e;
+}
+
+function disegnaPaginaProgetti() {
+  const box = paginaProgettiEl.querySelector(".pp-contenuto");
+  const p = progettoInPagina ? progettiNormali().find((x) => x.id === progettoInPagina) : null;
+  if (progettoInPagina && !p) progettoInPagina = null; // eliminato o bloccato nel frattempo
+  const fuoco = document.activeElement?.classList.contains("pp-cerca") ? document.activeElement.selectionStart : null;
+  box.replaceChildren(p ? vistaProgetto(p) : vistaTuttiIProgetti());
+  if (fuoco != null) {
+    const c = box.querySelector(".pp-cerca");
+    c?.focus({ preventScroll: true });
+    try { c?.setSelectionRange(fuoco, fuoco); } catch { /* niente */ }
+  }
+}
+
+function vistaTuttiIProgetti() {
+  const f = document.createDocumentFragment();
+  // Sul telefono la pagina copre la riga col menu: un tasto per tornare alla chat.
+  const torna = elemento("button", "pp-indietro pp-solo-telefono");
+  torna.type = "button";
+  torna.innerHTML = svg('<polyline points="15 18 9 12 15 6"/>') + "<span>Chat</span>";
+  torna.addEventListener("click", chiudiPaginaProgetti);
+  f.appendChild(torna);
+  const testa = elemento("div", "pp-testa");
+  testa.appendChild(elemento("h1", "pp-titolo", "Progetti"));
+  const nuovo = elemento("button", "pp-nuovo");
+  nuovo.type = "button";
+  nuovo.innerHTML = IC.piu + "<span>Nuovo progetto</span>";
+  nuovo.addEventListener("click", creaProgetto);
+  testa.appendChild(nuovo);
+  f.appendChild(testa);
+
+  const tutti = progettiNormali().map((p) => ({ p, chat: chatDelProgetto(p.id) }));
+  const ultimo = ({ p, chat }) => new Date(chat[0]?.updated_at || p.updated_at || p.created_at || 0);
+  tutti.sort((a, b) => Number(!!b.p.pinned) - Number(!!a.p.pinned) || ultimo(b) - ultimo(a));
+
+  if (!tutti.length) {
+    const vuoto = elemento("div", "pp-vuoto");
+    vuoto.innerHTML = IC.progetto;
+    vuoto.appendChild(elemento("p", "", "Un progetto tiene insieme le chat sullo stesso argomento, con istruzioni che Jack segue in tutte."));
+    f.appendChild(vuoto);
+    return f;
+  }
+  if (tutti.length > 4) {
+    const cerca = elemento("input", "pp-cerca");
+    cerca.type = "search";
+    cerca.placeholder = "Cerca un progetto…";
+    cerca.value = filtroProgetti;
+    cerca.addEventListener("input", () => { filtroProgetti = cerca.value; disegnaPaginaProgetti(); });
+    f.appendChild(cerca);
+  }
+  const q = filtroProgetti.trim().toLowerCase();
+  const visibili = q ? tutti.filter(({ p }) => (p.name + " " + (p.instructions || "")).toLowerCase().includes(q)) : tutti;
+  const griglia = elemento("div", "pp-griglia");
+  for (const { p, chat } of visibili) {
+    const scheda = elemento("div", "pp-scheda");
+    scheda.tabIndex = 0;
+    scheda.setAttribute("role", "button");
+    const riga = elemento("div", "pp-scheda-riga");
+    const nome = elemento("span", "pp-scheda-nome", p.name);
+    riga.appendChild(nome);
+    if (p.pinned) { const ic = elemento("span", "icone-stato"); ic.innerHTML = IC.pin; riga.appendChild(ic); }
+    const altro = bottoneVoce(IC.altro, "Altro", (e) => {
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      menuProgetto(p, r.left, r.bottom + 4);
+    }, "btn-altro");
+    riga.appendChild(altro);
+    scheda.appendChild(riga);
+    const istr = (p.instructions || "").trim();
+    scheda.appendChild(elemento("p", "pp-scheda-testo" + (istr ? "" : " muto"), istr || "Nessuna istruzione"));
+    const quando = quandoAggiornato(chat[0]?.updated_at);
+    scheda.appendChild(elemento("div", "pp-scheda-piede",
+      (chat.length === 1 ? "1 chat" : `${chat.length} chat`) + (quando ? ` · ${quando}` : "")));
+    const apri = () => { progettoInPagina = p.id; disegnaPaginaProgetti(); paginaProgettiEl.scrollTop = 0; };
+    scheda.addEventListener("click", apri);
+    scheda.addEventListener("keydown", (e) => { if (e.target === scheda && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); apri(); } });
+    scheda.addEventListener("contextmenu", (e) => { e.preventDefault(); menuProgetto(p, e.clientX, e.clientY); });
+    griglia.appendChild(scheda);
+  }
+  if (!visibili.length) griglia.appendChild(elemento("p", "pp-nessuno", "Nessun progetto con questo nome."));
+  f.appendChild(griglia);
+  return f;
+}
+
+function vistaProgetto(p) {
+  const f = document.createDocumentFragment();
+  const indietro = elemento("button", "pp-indietro");
+  indietro.type = "button";
+  indietro.innerHTML = svg('<polyline points="15 18 9 12 15 6"/>') + "<span>Tutti i progetti</span>";
+  indietro.addEventListener("click", () => { progettoInPagina = null; disegnaPaginaProgetti(); });
+  f.appendChild(indietro);
+
+  const testa = elemento("div", "pp-testa");
+  testa.appendChild(elemento("h1", "pp-titolo", p.name));
+  const altro = bottoneVoce(IC.altro, "Altro", (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    menuProgetto(p, r.left, r.bottom + 4);
+  }, "btn-altro pp-altro");
+  testa.appendChild(altro);
+  f.appendChild(testa);
+
+  const nuova = elemento("button", "pp-nuova-chat");
+  nuova.type = "button";
+  nuova.innerHTML = IC.piu + "<span>Nuova chat in questo progetto</span>";
+  nuova.addEventListener("click", () => nuovaConversazione(p.id));
+  f.appendChild(nuova);
+
+  const istr = (p.instructions || "").trim();
+  const riquadro = elemento("button", "pp-istruzioni" + (istr ? "" : " vuote"));
+  riquadro.type = "button";
+  riquadro.appendChild(elemento("span", "pp-istruzioni-titolo", "Istruzioni"));
+  riquadro.appendChild(elemento("span", "pp-istruzioni-testo", istr || "Aggiungi istruzioni: Jack le segue in tutte le chat di questo progetto."));
+  riquadro.addEventListener("click", () => modificaProgetto(p));
+  f.appendChild(riquadro);
+
+  const chat = chatDelProgetto(p.id);
+  f.appendChild(elemento("div", "pp-sezione", "Chat"));
+  const elenco = elemento("div", "pp-chat");
+  if (!chat.length) elenco.appendChild(elemento("p", "pp-nessuno", "Ancora nessuna chat in questo progetto."));
+  for (const c of chat) elenco.appendChild(nodoConv(c));
+  f.appendChild(elenco);
+  return f;
+}
+
+// I progetti fissati restano in «Fissati»: toccandoli si apre la loro pagina.
+function rigaProgettoFissato(p) {
+  const riga = elemento("div", "voce-progetto voce-progetto-fissato");
+  riga.dataset.id = p.id;
+  const cart = elemento("span", "icona-cartella");
+  cart.innerHTML = IC.progetto;
+  riga.append(cart, elemento("span", "titolo-conv", p.name));
+  const azioni = elemento("div", "azioni-conversazione");
+  azioni.appendChild(bottoneVoce(IC.altro, "Altro", (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    menuProgetto(progetti.find((x) => x.id === p.id) || p, r.left, r.bottom + 4);
+  }, "btn-altro"));
+  riga.appendChild(azioni);
+  riga.addEventListener("click", () => apriPaginaProgetti(p.id));
+  riga.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    menuProgetto(progetti.find((x) => x.id === p.id) || p, e.clientX, e.clientY);
+  });
+  return riga;
+}
+
+// In cima alla chat di un progetto: il nome del progetto, che riporta alla sua pagina.
+function aggiornaBriciola() {
+  const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  const p = !APP_CODE && conv?.project_id ? progettiNormali().find((x) => x.id === conv.project_id) : null;
+  briciolaProgettoEl.hidden = !p;
+  document.body.classList.toggle("in-progetto", !!p);
+  if (!p) return;
+  if (briciolaProgettoEl.dataset.id === p.id && briciolaProgettoEl.textContent === p.name) return;
+  briciolaProgettoEl.dataset.id = p.id;
+  briciolaProgettoEl.textContent = p.name;
+  briciolaProgettoEl.title = "Apri il progetto";
+}
+briciolaProgettoEl.addEventListener("click", () => apriPaginaProgetti(briciolaProgettoEl.dataset.id));
+btnProgetti.addEventListener("click", () => apriPaginaProgetti());
+window.chiudiPaginaProgetti = chiudiPaginaProgetti;
 
 // Nome del gruppo di giorni di una chat, in base all'ultima attivita'.
 function gruppoData(iso) {
@@ -1109,13 +1294,9 @@ async function creaProgetto() {
     return;
   }
   const nuovo = await r.json();
-  progettiAperti.add(nuovo.id);
-  salvaProgettiAperti();
-  impostaGruppoProgetti(true, true);
   await ricaricaElenco();
-  if (isMobile()) chiudiSidebar();
+  apriPaginaProgetti(nuovo.id);
 }
-btnNuovoProgetto.addEventListener("click", creaProgetto);
 async function modificaProgetto(p) {
   const dati = await modaleProgetto({ titolo: "Modifica progetto", nome: p.name, istruzioni: p.instructions || "" });
   if (!dati) return;
@@ -1400,6 +1581,7 @@ async function apriConversazione(convId) {
   }
   if (modoProtetto && scelta && !scelta.protetta) await esciAreaProtetta({ naviga: false });
   if (scelta?.protetta) areaProtettaEl.hidden = true;
+  chiudiPaginaProgetti();
   // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
   // del server: altrimenti, con una rete lenta, restano visibili per un momento i
   // messaggi della chat precedente, come se Jack "si ricordasse" ancora di quella.
@@ -1479,6 +1661,7 @@ async function nuovaConversazione(projectId) {
   const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
   const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
   areaProtettaEl.hidden = true;
+  chiudiPaginaProgetti();
   // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
   if (attiva && numMessaggi === 0 && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
     if (isMobile()) chiudiSidebar();
@@ -4015,6 +4198,7 @@ if ("serviceWorker" in navigator) {
     { aperto: () => visibile("menu-piu"), chiudi: () => { perId("menu-piu").hidden = true; } },
     { aperto: () => visibile("menu-permessi"), chiudi: () => { perId("menu-permessi").hidden = true; perId("btn-permessi").setAttribute("aria-expanded", "false"); } },
     { aperto: () => visibile("overlay-cerca"), chiudi: () => chiudiCerca() },
+    { aperto: () => visibile("pagina-progetti") && !(isMobile() && !perId("sidebar").classList.contains("chiusa")), chiudi: () => indietroProgetti() },
     { aperto: () => isMobile() && !perId("sidebar").classList.contains("chiusa"), chiudi: () => chiudiSidebar() },
   ];
   let guardia = false; // abbiamo aggiunto un passo alla cronologia da "consumare" con Indietro
@@ -4054,7 +4238,7 @@ if ("serviceWorker" in navigator) {
     programma();
   });
   const osserva = new MutationObserver(programma);
-  for (const id of ["overlay-media", "menu-piu", "menu-permessi", "overlay-cerca", "sidebar", "overlay-decidi", "overlay-pin", "overlay-progetto"]) {
+  for (const id of ["overlay-media", "menu-piu", "menu-permessi", "overlay-cerca", "sidebar", "overlay-decidi", "overlay-pin", "overlay-progetto", "pagina-progetti"]) {
     if (perId(id)) osserva.observe(perId(id), { attributes: true, attributeFilter: ["hidden", "class"] });
   }
   // La scheda dei lavori (lavori.js) nasce dopo: la si osserva appena c'e'.

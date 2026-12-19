@@ -33,11 +33,7 @@
     <div class="sidebar-nav">
       <button type="button" id="btn-nuova-chat" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Nuova chat</span></button>
       <button type="button" id="btn-cerca" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Cerca</span><kbd>Ctrl K</kbd></button>
-      <!-- I progetti stanno nell'elenco qui sotto, in una sezione loro (chat.js li sposta li'). -->
-      <div id="gruppo-progetti" class="gruppo-progetti">
-        <div id="elenco-progetti"></div>
-        <button type="button" id="btn-nuovo-progetto" class="voce-sidebar voce-piccola"><svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Nuovo progetto</span></button>
-      </div>
+      <button type="button" id="btn-progetti" class="voce-sidebar"><svg viewBox="0 0 24 24" class="icona"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Progetti</span></button>
       <button type="button" id="btn-jack-code" class="voce-sidebar" hidden><svg viewBox="0 0 24 24" class="icona"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/></svg><span>Jack Code</span><span class="badge-piano" id="badge-jack-code" hidden>Plus</span></button>
       <button type="button" id="btn-bloccati" class="voce-sidebar" hidden><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Chat e progetti bloccati</span></button>
     </div>
@@ -96,11 +92,15 @@
         <div class="elenco-protetto ap-elenco"></div>
       </div>
     </section>
+    <section id="pagina-progetti" class="pagina-progetti" hidden aria-label="Progetti">
+      <div class="pp-contenuto"></div>
+    </section>
     <header>
       <button type="button" id="btn-menu" class="icona-azione" title="Menu">
         <svg viewBox="0 0 24 24" class="icona"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
       <span class="marchio">Jack</span>
+      <button type="button" id="briciola-progetto" class="briciola-progetto" hidden></button>
       <button type="button" id="pill-protetta" class="pill-protetta" title="Torna all'area protetta"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Area protetta</span></button>
       <div class="header-azioni">
         <button type="button" id="btn-pannello-code" class="icona-azione" title="Mostra il codice" hidden>

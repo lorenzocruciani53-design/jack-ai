@@ -166,7 +166,7 @@ a.voce-sidebar { text-decoration: none; }
 .gruppo-progetti { padding: 2px 0 6px 6px; }
 .voce-piccola { font-size: 0.86em; color: var(--muto); font-weight: 400; padding: 6px 10px; }
 .voce-piccola .icona { width: 15px; height: 15px; }
-#btn-nuova-chat { display: none; } /* si usa il «+» accanto a «Recenti» */
+/* In cima: Nuova chat, Cerca, Progetti (la pagina dei progetti, come in Claude). */
 
 .elenco-conversazioni { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
 .sezione-lista { margin-bottom: 10px; }
@@ -2144,7 +2144,7 @@ html[data-animazioni="off"] .imp-mem-gruppo { animation: none; }
 .cambia-app a:hover { color: var(--testo); }
 .cambia-app a.attiva { background: var(--bg-card); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
 body.cambio-app .area-principale, body.cambio-app .elenco-conversazioni { opacity: 0.4; transition: opacity 0.18s; }
-body.app-code #gruppo-progetti, body.app-code #btn-bloccati, body.app-code #sidebar-protetta { display: none !important; }
+body.app-code #btn-progetti, body.app-code #pagina-progetti, body.app-code #briciola-progetto, body.app-code #btn-bloccati, body.app-code #sidebar-protetta { display: none !important; }
 body.app-code #btn-nuova-chat { display: flex; } /* in Code «Nuova sessione» sta in cima, come in Claude Code */
 
 /* Il menu di Jack Code: sessioni divise per cartella */
@@ -2849,3 +2849,62 @@ html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona
 @media (prefers-reduced-motion: reduce) {
   .carica-barra span { transition: none; }
 }
+
+/* Pagina dei progetti: al posto della chat, schede dei progetti e dentro le loro chat */
+.pagina-progetti { position: absolute; inset: 0; z-index: 30; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+.pp-contenuto { max-width: 760px; margin: 0 auto; padding: 28px 24px 48px; }
+.pp-testa { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.pp-titolo { margin: 0; font-size: 1.6em; font-weight: 650; letter-spacing: -0.015em; min-width: 0; overflow-wrap: anywhere; }
+.pp-nuovo { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--testo); color: var(--bg); font: inherit; font-size: 0.92em; font-weight: 600; cursor: pointer; }
+.pp-nuovo .icona { width: 16px; height: 16px; }
+.pp-nuovo:hover { opacity: .88; }
+.pp-cerca { width: 100%; box-sizing: border-box; margin-bottom: 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--bordo); background: var(--bg-card); color: var(--testo); font: inherit; outline: none; }
+.pp-cerca:focus { border-color: var(--muto); }
+.pp-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.pp-scheda { display: flex; flex-direction: column; gap: 6px; min-height: 120px; padding: 14px 14px 12px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); cursor: pointer; transition: border-color .15s; }
+.pp-scheda:hover, .pp-scheda:focus-visible { border-color: var(--muto); outline: none; }
+.pp-scheda-riga { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pp-scheda-nome { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-scheda-riga .icone-stato .icona { width: 13px; height: 13px; color: var(--muto); }
+.pp-scheda .btn-altro, .pp-altro { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--muto); cursor: pointer; }
+.pp-scheda .btn-altro:hover, .pp-altro:hover { background: var(--bg-sopra); color: var(--testo); }
+.pp-scheda .btn-altro .icona, .pp-altro .icona { width: 16px; height: 16px; }
+.pp-scheda-testo { flex: 1; margin: 0; color: var(--muto); font-size: 0.88em; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.pp-scheda-testo.muto { opacity: .7; }
+.pp-scheda-piede { font-size: 0.78em; color: var(--muto); }
+.pp-vuoto { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 16px; text-align: center; color: var(--muto); }
+.pp-vuoto .icona { width: 34px; height: 34px; opacity: .7; }
+.pp-vuoto p { margin: 0; max-width: 360px; line-height: 1.5; }
+.pp-nessuno { margin: 8px 2px; color: var(--muto); font-size: 0.92em; }
+.pp-indietro { display: inline-flex; align-items: center; gap: 4px; margin: -6px 0 14px -6px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--muto); font: inherit; font-size: 0.9em; cursor: pointer; }
+.pp-indietro:hover { color: var(--testo); background: var(--bg-sopra); }
+.pp-indietro .icona { width: 16px; height: 16px; }
+.pp-nuova-chat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 13px 16px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); color: var(--testo); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.pp-nuova-chat:hover { border-color: var(--muto); }
+.pp-nuova-chat .icona { width: 18px; height: 18px; }
+.pp-istruzioni { display: flex; flex-direction: column; gap: 4px; width: 100%; margin-top: 12px; padding: 12px 16px; border: 1px dashed var(--bordo); border-radius: 14px; background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer; }
+.pp-istruzioni:not(.vuote) { border-style: solid; }
+.pp-istruzioni:hover { border-color: var(--muto); }
+.pp-istruzioni-titolo { font-size: 0.78em; font-weight: 600; color: var(--muto); }
+.pp-istruzioni-testo { font-size: 0.92em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.pp-istruzioni.vuote .pp-istruzioni-testo { color: var(--muto); }
+.pp-sezione { margin: 26px 2px 6px; font-size: 0.8em; font-weight: 600; color: var(--muto); }
+.pp-chat { display: flex; flex-direction: column; gap: 2px; }
+.pp-chat .voce-conversazione { padding-top: 11px; padding-bottom: 11px; border-radius: 10px; }
+.briciola-progetto { min-width: 0; max-width: 40vw; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--muto); font: inherit; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.briciola-progetto::before { content: "/"; margin-right: 8px; opacity: .6; }
+.briciola-progetto:hover { color: var(--testo); background: var(--bg-sopra); }
+@media (max-width: 760px) {
+  .pp-contenuto { padding: 18px 16px 40px; }
+  .pp-griglia { grid-template-columns: 1fr; }
+  .pp-scheda { min-height: 0; }
+}
+#btn-progetti.attiva { background: var(--bg-sopra); }
+/* Nella chat di un progetto la riga in alto mostra il progetto anche col menu aperto */
+@media (min-width: 761px) {
+  body.in-progetto .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
+  body.in-progetto .sidebar:not(.chiusa) ~ .area-principale header :is(#btn-menu, .marchio) { display: none; }
+  body.in-progetto .sidebar:not(.chiusa) ~ .area-principale .briciola-progetto::before { display: none; }
+  body.in-progetto .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; }
+}
+@media (min-width: 761px) { .pp-solo-telefono { display: none; } }
