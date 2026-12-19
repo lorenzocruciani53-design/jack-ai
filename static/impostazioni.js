@@ -1879,6 +1879,17 @@
   // L'uso extra in euro (al prezzo base): «circa 12 €».
   const baseExtra = (c) => (c?.fasce?.length ? c.fasce[c.fasce.length - 1][1] : 400);
   const euroExtra = (c, n) => { const e = n / baseExtra(c); return e < 1 ? "meno di 1 €" : `circa ${numero(Math.round(e))} €`; };
+  // L'uso extra rimasto, misurato col proprio piano: «circa 3 settimane di Plus», «circa 4 giorni di Plus».
+  // (In euro confonderebbe: chi compra 25 € ne riceve il 20% in più e leggerebbe «circa 30 €».)
+  function durataExtra(c, piano, n) {
+    const id = piano === "gratis" || !c.piani[piano] ? "plus" : piano;
+    const nome = PIANI.find((p) => p.id === id)?.nome || "Plus";
+    const settimane = n / c.piani[id].settimana, giorni = settimane * 7;
+    if (settimane >= 1.5) return `circa ${numero(Math.round(settimane))} settimane di ${nome}`;
+    if (giorni >= 6.5) return `circa una settimana di ${nome}`;
+    if (giorni >= 1.5) return `circa ${numero(Math.round(giorni))} giorni di ${nome}`;
+    return giorni >= 0.75 ? `circa un giorno di ${nome}` : `meno di un giorno di ${nome}`;
+  }
   // Più euro, più uso per ogni euro: «12% di uso in più».
   const bonusExtra = (c, e) => { const f = (c.fasce || []).find(([da]) => e >= da); return f ? Math.round((f[1] / baseExtra(c) - 1) * 100) : 0; };
   // Allegati: «video di 1 ora (2 GB) e file fino a 500 MB, 25 GB per i tuoi file».
@@ -2025,7 +2036,7 @@
         usatiOra > 0 ? `Si ricarica da solo, un po' alla volta: torna a 0% ${c.batteria_piena}.` : `Dopo l'uso si ricarica da solo in ${c.ore_batteria} ore.`),
       voce("Uso della settimana", r.settimana - c.settimana_rimasti, r.settimana, `Riparte lunedì.${c.previsione ? " " + c.previsione : ""}`),
       (c.extra > 0 || c.extra_utili) && h("div", { class: "piani-uso-voce" },
-        h("div", { class: "piani-uso-riga" }, h("span", {}, "Uso extra"), h("b", {}, c.extra > 0 ? euroExtra(c, c.extra) : "0 €")),
+        h("div", { class: "piani-uso-riga" }, h("span", {}, "Uso extra"), h("b", {}, c.extra > 0 ? durataExtra(c, piano, c.extra) : "Nessuno")),
         h("small", {}, c.extra_utili ? "Si usa solo quando una barra è piena. Non scade."
           : "Con Gratis resta da parte: si usa da Plus in su.")),
       consumi(c));
