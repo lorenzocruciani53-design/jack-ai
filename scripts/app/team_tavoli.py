@@ -1,0 +1,481 @@
+"""I Tavoli di Jack Team: un obiettivo («come recuperiamo i clienti persi?», «compriamo il furgone nuovo?»), le
+persone che ci servono, e i loro Jack che ne discutono in sottofondo, ognuno dal punto di vista della sua persona.
+Poi una sintesi (proposte, pro e contro, cosa decidere), la decisione e il verbale con i compiti.
+
+Come funziona:
+- un Tavolo lo aprono i soci, il titolare e gli amministratori (i dipendenti solo se il titolare lo permette);
+- i giri sono al massimo 3: in ogni giro parla il Jack di ogni partecipante. Ogni Jack conosce solo cio' che la
+  sua persona ha scritto di se' nel Team («di cosa mi occupo»), quello che la persona ha detto al Tavolo e la
+  memoria del Team. I dati privati delle persone non entrano mai;
+- le persone intervengono quando vogliono (un messaggio, «insisti su...»): il giro dopo ne tiene conto. Possono
+  anche fermare la discussione;
+- decisione: tra soci si vota (maggioranza o tutti d'accordo, come da impostazioni); in azienda decide il
+  titolare, gli altri danno un parere;
+- i compiti del verbale hanno una persona e una scadenza: alla persona arriva un promemoria.
+- i giri girano in sottofondo (come i lavori di Jack): se il server riparte, riprendono da dove erano.
+I modelli sono quelli gratuiti di servizio: un Tavolo non costa crediti a nessuno.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import uuid
+from datetime import datetime, timezone
+
+from . import media, team
+
+GIRI_MASSIMI = 3
+MAX_TAVOLI = 200
+MAX_INTERVENTO = 1500
+_compiti_in_corso: dict[str, asyncio.Task] = {}
+
+
+def _iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# --- archivio (un blob per Team, in memoria tra una lettura e l'altra) -----------------------------------------
+_cache: dict[str, dict] = {}
+
+
+def _leggi(tid: str) -> dict:
+    if tid in _cache:
+        return _cache[tid]
+    dati = {"tavoli": []}
+    trovato = media._ottieni_backend().ottieni("ttav" + tid)
+    if trovato:
+        try:
+            x = json.loads(trovato[1].decode("utf-8"))
+            if isinstance(x, dict):
+                dati = x
+        except (ValueError, UnicodeDecodeError):
+            pass
+    _cache[tid] = dati
+    return dati
+
+
+def _scrivi(tid: str, dati: dict) -> None:
+    corpo = json.dumps(dati, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    try:
+        media._ottieni_backend().salva(team.proprietario(tid), "application/json", corpo, media_id="ttav" + tid)
+    except Exception:
+        _cache.pop(tid, None)
+        raise
+    _cache[tid] = dati
+
+
+def _team(username: str) -> dict:
+    t = team.di(username)
+    if not t:
+        raise ValueError("Non sei in un Team.")
+    return t
+
+
+def puo_aprire(t: dict, username: str) -> bool:
+    r = team.ruolo(t, username)
+    if r in ("socio", "titolare", "amministratore"):
+        return True
+    return r == "dipendente" and bool(t.get("impostazioni", {}).get("dipendenti_aprono_tavoli"))
+
+
+def _trova(t: dict, dati: dict, vid: str, username: str) -> dict:
+    v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
+    if not v or username not in v["partecipanti"]:
+        raise ValueError("Tavolo non trovato.")
+    return v
+
+
+def vista(t: dict, v: dict, username: str) -> dict:
+    out = {k: x for k, x in v.items()}
+    out["nomi"] = {u: team.nome_di(u) for u in v["partecipanti"]}
+    out["io"] = username
+    out["decide"] = _chi_decide(t, v)
+    out["posso_decidere"] = username in out["decide"]
+    out["modo"] = "voto" if t["tipo"] == "soci" else "titolare"
+    out["regola_voto"] = t.get("impostazioni", {}).get("voto", "maggioranza")
+    out["in_corso"] = v["stato"] == "discussione"
+    return out
+
+
+def _chi_decide(t: dict, v: dict) -> list[str]:
+    if t["tipo"] == "soci":
+        return [u for u in v["partecipanti"] if team.ruolo(t, u) == "socio"] or list(v["partecipanti"])
+    titolari = [u for u in v["partecipanti"] if team.ruolo(t, u) == "titolare"]
+    return titolari or [u for u in t["membri"] if team.ruolo(t, u) == "titolare"]
+
+
+# --- aprire, guardare, intervenire ------------------------------------------------------------------------------
+def elenco(username: str) -> dict:
+    t = _team(username)
+    dati = _leggi(t["id"])
+    miei = [v for v in dati["tavoli"] if username in v["partecipanti"]]
+    miei.sort(key=lambda v: v.get("aggiornato", v["creato"]), reverse=True)
+    for v in miei:
+        if v["stato"] == "discussione" and v["id"] not in _compiti_in_corso:
+            avvia_giri(t["id"], v["id"])  # il server e' ripartito a meta': si riprende
+    return {"tavoli": [{"id": v["id"], "obiettivo": v["obiettivo"], "stato": v["stato"], "creato": v["creato"],
+                        "persone": [team.nome_di(u) for u in v["partecipanti"]], "giri": len(v["giri"])} for v in miei[:100]],
+            "puo_aprire": puo_aprire(t, username),
+            "persone": [{"id": u, "nome": team.nome_di(u)} for u in t["membri"] if u != username]}
+
+
+def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MASSIMI) -> dict:
+    t = _team(username)
+    if not puo_aprire(t, username):
+        raise ValueError("I Tavoli li apre il titolare.")
+    if not team.attivo(t):
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
+    obiettivo = " ".join(str(obiettivo or "").split())[:400]
+    if len(obiettivo) < 8:
+        raise ValueError("Scrivi l'obiettivo del Tavolo: cosa volete decidere o capire.")
+    partecipanti = [username] + sorted({p for p in persone or [] if p in t["membri"] and p != username})
+    if len(partecipanti) < 2:
+        raise ValueError("Scegli almeno un'altra persona.")
+    v = {"id": uuid.uuid4().hex[:10], "obiettivo": obiettivo, "partecipanti": partecipanti, "creato_da": username,
+         "creato": _iso(), "aggiornato": _iso(), "stato": "discussione", "giri_previsti": max(1, min(int(giri or 3), GIRI_MASSIMI)),
+         "giri": [], "interventi": [], "sintesi": None, "voti": {}, "pareri": {}, "decisione": None, "compiti": []}
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        if len(dati["tavoli"]) >= MAX_TAVOLI:
+            dati["tavoli"] = [x for x in dati["tavoli"] if x["stato"] != "chiuso"][-MAX_TAVOLI + 1:]
+        dati["tavoli"].append(v)
+        _scrivi(t["id"], dati)
+    _avvisa(t, v, username, f"{team.nome_di(username)} ti ha invitato al Tavolo «{obiettivo[:80]}»: i Jack iniziano a parlarne.")
+    avvia_giri(t["id"], v["id"])
+    return vista(t, v, username)
+
+
+def leggi(username: str, vid: str) -> dict:
+    t = _team(username)
+    v = _trova(t, _leggi(t["id"]), vid, username)
+    if v["stato"] == "discussione" and v["id"] not in _compiti_in_corso:
+        avvia_giri(t["id"], v["id"])
+    return vista(t, v, username)
+
+
+def intervieni(username: str, vid: str, testo: str) -> dict:
+    """La persona dice la sua (o «insisti su...»): il prossimo giro ne tiene conto. A discussione finita, riapre un giro."""
+    t = _team(username)
+    testo = str(testo or "").strip()[:MAX_INTERVENTO]
+    if not testo:
+        raise ValueError("Scrivi qualcosa.")
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        v = _trova(t, dati, vid, username)
+        if v["stato"] in ("deciso", "chiuso"):
+            raise ValueError("Questo Tavolo è chiuso.")
+        v["interventi"].append({"chi": username, "testo": testo, "quando": _iso(), "dopo_giro": len(v["giri"])})
+        riapri = v["stato"] == "sintesi" and len(v["giri"]) < GIRI_MASSIMI + 2
+        if riapri:
+            v["stato"] = "discussione"
+            v["giri_previsti"] = len(v["giri"]) + 1
+            v["sintesi"] = None
+        v["aggiornato"] = _iso()
+        _scrivi(t["id"], dati)
+    if riapri:
+        avvia_giri(t["id"], vid)
+    return vista(t, v, username)
+
+
+def ferma(username: str, vid: str) -> dict:
+    """Basta discutere: si passa subito alla sintesi con quello che c'e'."""
+    t = _team(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        v = _trova(t, dati, vid, username)
+        if v["stato"] == "discussione":
+            v["giri_previsti"] = len(v["giri"])
+            v["fermato_da"] = username
+            _scrivi(t["id"], dati)
+    return vista(t, v, username)
+
+
+# --- i giri in sottofondo ----------------------------------------------------------------------------------------
+PROMPT_JACK = (
+    "Sei il Jack di {nome} nel Team «{team}» ({settore}). Siete a un Tavolo con i Jack di {altri}. "
+    "Obiettivo: «{obiettivo}».\n"
+    "Parli per conto di {nome}: {profilo}. Porta il suo punto di vista e quello che sa fare, proponi cose concrete, "
+    "rispondi agli altri se serve (anche in disaccordo, con gentilezza). Non inventare numeri o fatti: se manca "
+    "un dato, dillo e proponi come trovarlo. Massimo 120 parole, in italiano, senza titoli ne' elenchi lunghi.\n"
+    "Cose che tutto il Team sa:\n{memoria}"
+)
+
+
+def _contesto(t: dict, v: dict) -> str:
+    righe = []
+    for i, giro in enumerate(v["giri"], 1):
+        for p in [x for x in v["interventi"] if x["dopo_giro"] == i - 1]:
+            righe.append(f"[{team.nome_di(p['chi'])} (la persona)]: {p['testo']}")
+        for x in giro["voci"]:
+            righe.append(f"[Jack di {team.nome_di(x['di'])}]: {x['testo']}")
+    for p in [x for x in v["interventi"] if x["dopo_giro"] == len(v["giri"])]:
+        righe.append(f"[{team.nome_di(p['chi'])} (la persona)]: {p['testo']}")
+    return "\n".join(righe)[-14000:]
+
+
+async def _parla(t: dict, v: dict, chi: str) -> str:
+    from . import ai_router, team_catalogo
+    altri = ", ".join(team.nome_di(u) for u in v["partecipanti"] if u != chi)
+    profilo = (t["membri"].get(chi, {}).get("profilo") or "").strip() or f"è {team.NOMI_RUOLI.get(team.ruolo(t, chi), '').lower()} del Team"
+    memoria = "\n".join("- " + m["testo"] for m in t.get("memoria", [])[-30:]) or "(niente)"
+    sistema = PROMPT_JACK.format(nome=team.nome_di(chi), team=t["nome"], altri=altri, obiettivo=v["obiettivo"], profilo=profilo,
+                                 settore=team_catalogo.SETTORI.get(t["settore"], {}).get("nome", ""), memoria=memoria)
+    storia = _contesto(t, v)
+    domanda = (f"La discussione finora:\n{storia}\n\n" if storia else "Siete i primi a parlare.\n\n") + \
+        f"Giro {len(v['giri']) + 1} di {v['giri_previsti']}. Ora parla tu, Jack di {team.nome_di(chi)}."
+    testo = await ai_router.chiamata_di_servizio([{"role": "system", "content": sistema}, {"role": "user", "content": domanda}])
+    testo = re.sub(r"^\s*\[?Jack di [^\]:]+\]?\s*:\s*", "", (testo or "").strip())
+    return testo[:2000]
+
+
+PROMPT_SINTESI = (
+    "Sei Jack. Hai ascoltato un Tavolo del Team «{team}» sull'obiettivo «{obiettivo}». Scrivi la sintesi per le "
+    "persone, in italiano, SOLO come JSON: {{\"riassunto\": \"3-5 frasi\", \"proposte\": [{{\"titolo\": \"breve\", "
+    "\"pro\": [\"...\"], \"contro\": [\"...\"]}}], \"da_decidere\": [\"domande aperte\"], \"compiti\": [{{\"testo\": "
+    "\"cosa fare\", \"chi\": \"nome di una persona tra: {persone}\"}}]}}. Massimo 4 proposte. Niente che non sia stato detto."
+)
+
+
+def _json(testo: str) -> dict | None:
+    m = re.search(r"\{.*\}", testo or "", re.S)
+    if not m:
+        return None
+    try:
+        x = json.loads(m.group(0))
+        return x if isinstance(x, dict) else None
+    except ValueError:
+        return None
+
+
+async def _sintesi(t: dict, v: dict) -> dict:
+    from . import ai_router
+    persone = ", ".join(team.nome_di(u) for u in v["partecipanti"])
+    testo = await ai_router.chiamata_di_servizio([
+        {"role": "system", "content": PROMPT_SINTESI.format(team=t["nome"], obiettivo=v["obiettivo"], persone=persone)},
+        {"role": "user", "content": _contesto(t, v) or "(nessun intervento)"}])
+    x = _json(testo) or {}
+    nomi = {team.nome_di(u).lower(): u for u in v["partecipanti"]}
+    nomi.update({team.nome_di(u).lower().split(" ")[0]: u for u in v["partecipanti"]})
+    proposte = [{"titolo": str(p.get("titolo") or "")[:160], "pro": [str(a)[:240] for a in (p.get("pro") or [])][:5],
+                 "contro": [str(a)[:240] for a in (p.get("contro") or [])][:5]}
+                for p in (x.get("proposte") or []) if isinstance(p, dict) and p.get("titolo")][:4]
+    compiti = [{"testo": str(c.get("testo") or "")[:300], "chi": nomi.get(str(c.get("chi") or "").lower().strip(), ""),
+                "scadenza": "", "fatto": False}
+               for c in (x.get("compiti") or []) if isinstance(c, dict) and c.get("testo")][:10]
+    return {"riassunto": str(x.get("riassunto") or (testo or "").strip() or "Non sono riuscito a fare la sintesi: riprova.")[:2500],
+            "proposte": proposte, "da_decidere": [str(d)[:300] for d in (x.get("da_decidere") or [])][:6],
+            "compiti_proposti": compiti, "quando": _iso()}
+
+
+def avvia_giri(tid: str, vid: str) -> None:
+    try:
+        ciclo = asyncio.get_running_loop()
+    except RuntimeError:
+        return  # fuori dal server (test sincroni): li fa girare chi chiama esegui_giri
+    if vid in _compiti_in_corso:
+        return
+    compito = ciclo.create_task(esegui_giri(tid, vid))
+    _compiti_in_corso[vid] = compito
+    compito.add_done_callback(lambda _c: _compiti_in_corso.pop(vid, None))
+
+
+async def esegui_giri(tid: str, vid: str) -> None:
+    """Fa i giri che mancano, uno alla volta (in ogni giro parlano tutti i Jack, insieme), poi la sintesi.
+    Salva dopo ogni giro: se il server riparte, si riprende da li'."""
+    while True:
+        t = team.leggi(tid)
+        if not t:
+            return
+        dati = _leggi(tid)
+        v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
+        if not v or v["stato"] != "discussione":
+            return
+        if len(v["giri"]) >= v["giri_previsti"]:
+            sintesi = await _sintesi(t, v)
+            with team.serratura(tid):
+                dati = _leggi(tid)
+                v = next(x for x in dati["tavoli"] if x["id"] == vid)
+                v["sintesi"], v["stato"], v["aggiornato"] = sintesi, "sintesi", _iso()
+                _scrivi(tid, dati)
+            _avvisa(t, v, "", f"Il Tavolo «{v['obiettivo'][:80]}» ha la sintesi: ci sono le proposte da decidere.")
+            return
+        voci = await asyncio.gather(*[_parla(t, v, u) for u in v["partecipanti"]], return_exceptions=True)
+        giro = {"n": len(v["giri"]) + 1, "quando": _iso(),
+                "voci": [{"di": u, "testo": x if isinstance(x, str) and x else "(non è riuscito a parlare in questo giro)"}
+                         for u, x in zip(v["partecipanti"], voci)]}
+        with team.serratura(tid):
+            dati = _leggi(tid)
+            v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
+            if not v or v["stato"] != "discussione":
+                return
+            v["giri"].append(giro)
+            v["aggiornato"] = _iso()
+            _scrivi(tid, dati)
+
+
+# --- decidere, verbale, compiti ---------------------------------------------------------------------------------
+def vota(username: str, vid: str, proposta: int | None, parere: str = "") -> dict:
+    """Soci: il voto (indice della proposta, None = nessuna). Azienda: chi non decide lascia un parere."""
+    t = _team(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        v = _trova(t, dati, vid, username)
+        if v["stato"] != "sintesi" or not v.get("sintesi"):
+            raise ValueError("Si vota quando c'è la sintesi.")
+        n = len(v["sintesi"]["proposte"])
+        if proposta is not None and not 0 <= int(proposta) < n:
+            raise ValueError("Proposta non valida.")
+        if t["tipo"] == "soci" and username in _chi_decide(t, v):
+            v["voti"][username] = proposta
+            esito = _esito_voto(t, v)
+            if esito is not None:
+                _decidi(t, v, esito, "voto")
+        else:
+            v["pareri"][username] = {"proposta": proposta, "testo": str(parere or "").strip()[:600], "quando": _iso()}
+        v["aggiornato"] = _iso()
+        _scrivi(t["id"], dati)
+    if v["stato"] == "deciso":
+        _dopo_decisione(t, v)
+    return vista(t, v, username)
+
+
+def _esito_voto(t: dict, v: dict) -> int | None:
+    """L'indice della proposta che vince, oppure None se non e' ancora deciso (o -1: nessuna, si chiude senza)."""
+    votanti = _chi_decide(t, v)
+    voti = [v["voti"][u] for u in votanti if u in v["voti"]]
+    regola = t.get("impostazioni", {}).get("voto", "maggioranza")
+    conta: dict = {}
+    for x in voti:
+        conta[x] = conta.get(x, 0) + 1
+    if regola == "tutti":
+        if len(voti) < len(votanti):
+            return None
+        return voti[0] if len(set(voti)) == 1 and voti[0] is not None else (-1 if len(set(voti)) == 1 else None)
+    for scelta, n in conta.items():
+        if n * 2 > len(votanti):
+            return -1 if scelta is None else scelta
+    return None
+
+
+def decidi(username: str, vid: str, proposta: int | None, nota: str = "") -> dict:
+    """In azienda: il titolare sceglie (o chiude senza scegliere)."""
+    t = _team(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        v = _trova(t, dati, vid, username)
+        if username not in _chi_decide(t, v) or t["tipo"] == "soci":
+            raise ValueError("Qui decide il titolare." if t["tipo"] != "soci" else "Tra soci si vota.")
+        if v["stato"] != "sintesi":
+            raise ValueError("Si decide quando c'è la sintesi.")
+        if proposta is not None and not 0 <= int(proposta) < len(v["sintesi"]["proposte"]):
+            raise ValueError("Proposta non valida.")
+        _decidi(t, v, -1 if proposta is None else int(proposta), "titolare", nota)
+        _scrivi(t["id"], dati)
+    _dopo_decisione(t, v)
+    return vista(t, v, username)
+
+
+def _decidi(t: dict, v: dict, indice: int, come: str, nota: str = "") -> None:
+    scelta = v["sintesi"]["proposte"][indice]["titolo"] if indice >= 0 else ""
+    v["decisione"] = {"proposta": indice, "titolo": scelta, "come": come, "nota": str(nota or "")[:600], "quando": _iso()}
+    v["stato"] = "deciso"
+    v["compiti"] = [dict(c) for c in v["sintesi"].get("compiti_proposti", [])]
+
+
+def _dopo_decisione(t: dict, v: dict) -> None:
+    d = v["decisione"]
+    testo = f"Tavolo «{v['obiettivo'][:80]}»: " + (f"deciso «{d['titolo']}»." if d["titolo"] else "chiuso senza scegliere una proposta.")
+    _avvisa(t, v, "", testo)
+
+
+def compito(username: str, vid: str, indice: int | None, testo: str = "", chi: str = "", scadenza: str = "",
+            fatto: bool | None = None) -> dict:
+    """Aggiunge (indice None) o cambia un compito del verbale. Con persona e scadenza le arriva un promemoria."""
+    from . import promemoria
+    t = _team(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        v = _trova(t, dati, vid, username)
+        if v["stato"] != "deciso":
+            raise ValueError("I compiti si danno dopo la decisione.")
+        if indice is None:
+            v["compiti"].append({"testo": "", "chi": "", "scadenza": "", "fatto": False})
+            indice = len(v["compiti"]) - 1
+        c = v["compiti"][int(indice)]
+        if testo:
+            c["testo"] = str(testo).strip()[:300]
+        if chi and chi in v["partecipanti"]:
+            c["chi"] = chi
+        if scadenza:
+            c["scadenza"] = str(scadenza)[:16]
+        if fatto is not None:
+            c["fatto"] = bool(fatto)
+        if not c["testo"]:
+            v["compiti"].pop(int(indice))
+            _scrivi(t["id"], dati)
+            return vista(t, v, username)
+        manda_promemoria = c["chi"] and c["scadenza"] and not c.get("promemoria") and not c["fatto"]
+        _scrivi(t["id"], dati)
+    if manda_promemoria:
+        quando = c["scadenza"] if "T" in c["scadenza"] else c["scadenza"] + "T09:00"
+        try:
+            p = promemoria.crea(c["chi"], f"Compito dal Tavolo «{v['obiettivo'][:60]}»: {c['testo']}", quando)
+            with team.serratura(t["id"]):
+                c["promemoria"] = p.get("id", True)
+                _scrivi(t["id"], _leggi(t["id"]))
+        except ValueError as exc:
+            raise ValueError(f"Compito salvato, ma il promemoria no: {exc}") from exc
+    return vista(t, v, username)
+
+
+def chiudi(username: str, vid: str) -> dict:
+    t = _team(username)
+    with team.serratura(t["id"]):
+        dati = _leggi(t["id"])
+        v = _trova(t, dati, vid, username)
+        if username != v["creato_da"] and not team.gestisce_team(t, username):
+            raise ValueError("Il Tavolo lo chiude chi l'ha aperto.")
+        v["stato"] = "chiuso"
+        v["aggiornato"] = _iso()
+        _scrivi(t["id"], dati)
+    return vista(t, v, username)
+
+
+def verbale(username: str, vid: str) -> str:
+    """Il verbale in testo semplice (da copiare o scaricare)."""
+    t = _team(username)
+    v = _trova(t, _leggi(t["id"]), vid, username)
+    righe = [f"Verbale del Tavolo «{v['obiettivo']}»", f"Team {t['nome']} · aperto il {v['creato'][:10]}",
+             "Partecipanti: " + ", ".join(team.nome_di(u) for u in v["partecipanti"]), ""]
+    s = v.get("sintesi") or {}
+    if s:
+        righe += ["Sintesi", s.get("riassunto", ""), ""]
+        for i, p in enumerate(s.get("proposte", []), 1):
+            righe.append(f"Proposta {i}: {p['titolo']}")
+            righe += [f"  + {x}" for x in p["pro"]] + [f"  - {x}" for x in p["contro"]]
+        righe.append("")
+    d = v.get("decisione")
+    if d:
+        righe.append("Decisione: " + (d["titolo"] or "nessuna proposta scelta") + f" ({'a voto' if d['come'] == 'voto' else 'del titolare'}, {d['quando'][:10]})")
+        if d.get("nota"):
+            righe.append("Nota: " + d["nota"])
+        if v["voti"]:
+            righe.append("Voti: " + ", ".join(f"{team.nome_di(u)} → " + (s["proposte"][x]["titolo"] if x is not None else "nessuna") for u, x in v["voti"].items()))
+        righe.append("")
+    if v["compiti"]:
+        righe.append("Compiti")
+        righe += [f"- {c['testo']}" + (f" · {team.nome_di(c['chi'])}" if c["chi"] else "") + (f" · entro {c['scadenza'][:10]}" if c["scadenza"] else "")
+                  + (" · fatto" if c["fatto"] else "") for c in v["compiti"]]
+    return "\n".join(righe).strip() + "\n"
+
+
+def _avvisa(t: dict, v: dict, autore: str, testo: str) -> None:
+    from . import push
+    for u in v["partecipanti"]:
+        if u == autore:
+            continue
+        try:
+            push.manda(u, "Tavolo", testo, url=f"/team#tavoli/{v['id']}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[team_tavoli] notifica: {exc}")

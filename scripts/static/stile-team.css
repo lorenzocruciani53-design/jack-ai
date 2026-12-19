@@ -292,3 +292,24 @@ button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer
   .tm-bolla { max-width: 86%; }
   .tm-chat-casella { padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------------------------------------------------------------- Tavoli */
+.tm-tavolo-discussione { display: flex; flex-direction: column; gap: 10px; }
+.tm-tavolo-voce { padding: 10px 14px; border: 1px solid var(--bordo); border-radius: var(--raggio); line-height: 1.5; }
+.tm-tavolo-voce.persona { border-color: var(--bordo-forte); background: var(--bg-tenue); }
+.tm-tavolo-chi { margin-bottom: 3px; font-size: 0.8em; font-weight: 650; color: var(--muto); }
+.tm-tavolo-attesa { display: flex; align-items: center; gap: 10px; padding: 6px 2px; font-size: 0.9em; }
+.tm-caricamento.tm-caricamento-piccolo { width: 14px; height: 14px; margin: 0; }
+.tm-tavolo-intervieni { margin: -10px 0 26px; }
+.tm-tavolo-intervieni .tm-azioni { margin-top: 8px; }
+.tm-proposta.scelta { border-color: #16a34a; }
+.tm-pro, .tm-contro { margin: 4px 0; padding-inline-start: 18px; font-size: 0.9em; line-height: 1.45; }
+.tm-pro li::marker { content: "+  "; color: #16a34a; }
+.tm-contro li::marker { content: "−  "; color: var(--pericolo); }
+.tm-compiti { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.tm-compito { display: grid; grid-template-columns: auto minmax(0, 1fr) 140px 150px auto; gap: 8px; align-items: center; }
+.tm-compito.fatto .tm-compito-testo { text-decoration: line-through; color: var(--muto); }
+@media (max-width: 760px) {
+  .tm-compito { grid-template-columns: auto minmax(0, 1fr); }
+  .tm-compito .tm-campo { grid-column: 2; }
+}

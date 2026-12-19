@@ -65,6 +65,7 @@
     modulo: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
     fatture: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/></svg>',
     chat: '<svg viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg>',
+    tavoli: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="11" rx="8" ry="3.5"/><path d="M7 14l-1.5 6M17 14l1.5 6M12 14.5V20"/></svg>',
     indietro: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
     spunta: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   };
@@ -85,7 +86,7 @@
       menu.append(h("div", { class: "tm-menu-titolo", testo: "Moduli" }));
       for (const m of team.moduli) menu.append(voce("modulo/" + m.id, m.nome, m.id === "fatture" ? "fatture" : "modulo"));
     }
-    menu.append(h("div", { class: "tm-menu-titolo", testo: "Team" }), voce("persone", "Persone", "persone"));
+    menu.append(h("div", { class: "tm-menu-titolo", testo: "Team" }), voce("tavoli", "Tavoli", "tavoli"), voce("persone", "Persone", "persone"));
     if (team.io.gestisce || team.io.soldi) menu.append(voce("impostazioni", "Impostazioni", "impostazioni"));
     segnaVoce();
   }

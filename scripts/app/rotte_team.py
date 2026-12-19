@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import team, team_catalogo, team_chat, team_fatture, team_schede
+from . import team, team_catalogo, team_chat, team_fatture, team_schede, team_tavoli
 from .web_comune import _corpo_json, _pagina, _require_user
 
 router = APIRouter()
@@ -473,4 +473,72 @@ async def api_chat_messaggio(request: Request, cid: str):
     except ValueError as exc:
         return _errore(exc)
     return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
+
+
+# --- Tavoli -----------------------------------------------------------------------------------------------------
+@router.get("/api/team/tavoli")
+async def api_tavoli(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        return await asyncio.to_thread(team_tavoli.elenco, user)
+    except ValueError as exc:
+        return _errore(exc)
+
+
+@router.get("/api/team/tavoli/{vid}")
+async def api_tavolo(request: Request, vid: str):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        return {"tavolo": await asyncio.to_thread(team_tavoli.leggi, user, vid)}
+    except ValueError as exc:
+        return _errore(exc)
+
+
+@router.get("/api/team/tavoli/{vid}/verbale")
+async def api_verbale(request: Request, vid: str):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        testo = await asyncio.to_thread(team_tavoli.verbale, user, vid)
+    except ValueError as exc:
+        return _errore(exc)
+    return Response(testo, media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": f'inline; filename="verbale_{vid}.txt"'})
+
+
+@router.post("/api/team/tavoli")
+async def api_tavoli_azione(request: Request):
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    b = await _corpo_json(request)
+    azione, vid = str(b.get("azione") or ""), str(b.get("id") or "")
+    proposta = b.get("proposta")
+    proposta = int(proposta) if isinstance(proposta, (int, float)) and not isinstance(proposta, bool) else None
+    V = team_tavoli
+    azioni = {
+        "apri": lambda: V.apri(user, str(b.get("obiettivo") or ""), [str(p) for p in b.get("persone") or []], int(b.get("giri") or 3)),
+        "intervieni": lambda: V.intervieni(user, vid, str(b.get("testo") or "")),
+        "ferma": lambda: V.ferma(user, vid),
+        "vota": lambda: V.vota(user, vid, proposta, str(b.get("parere") or "")),
+        "decidi": lambda: V.decidi(user, vid, proposta, str(b.get("nota") or "")),
+        "compito": lambda: V.compito(user, vid, b.get("indice") if isinstance(b.get("indice"), int) else None,
+                                     str(b.get("testo") or ""), str(b.get("chi") or ""), str(b.get("scadenza") or ""),
+                                     b.get("fatto") if isinstance(b.get("fatto"), bool) else None),
+        "chiudi": lambda: V.chiudi(user, vid),
+    }
+    if azione not in azioni:
+        return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
+    try:
+        tavolo = await asyncio.to_thread(azioni[azione])
+    except ValueError as exc:
+        return _errore(exc)
+    if azione in ("apri", "intervieni") and tavolo.get("in_corso"):
+        V.avvia_giri(team.di(user)["id"], tavolo["id"])  # i giri partono qui, nel ciclo del server
+    return {"tavolo": tavolo}
 
