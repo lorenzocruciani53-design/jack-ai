@@ -266,8 +266,8 @@ html[data-animazioni="off"] .imp-mem-gruppo { animation: none; }
    -------------------------------------------------------------------------- */
 /* Chat | Code: due app, come Claude e Claude Code. «Jack Code» non e' piu' una voce del menu. */
 #btn-jack-code { display: none !important; }
-.cambia-app { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 0 12px 8px; padding: 3px; border-radius: 12px; background: var(--bg-tenue); }
-.cambia-app[hidden] { display: none; }
+.cambia-app { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 0 12px 8px; padding: 3px; border-radius: 12px; background: var(--bg-tenue); }
+.cambia-app[hidden], .cambia-app a[hidden] { display: none; }
 .cambia-app a {
   display: flex; align-items: center; justify-content: center; gap: 7px; height: 32px; border-radius: 9px;
   color: var(--muto); font-size: 0.88em; font-weight: 500; text-decoration: none; transition: background 0.15s, color 0.15s, box-shadow 0.15s;

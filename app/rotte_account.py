@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, crediti, dispositivi, email_sender, famiglia, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, crediti, dispositivi, email_sender, famiglia, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _scollega_gli_altri
 from .web_comune import _corpo_json, _require_user
 
@@ -182,6 +182,7 @@ def api_whoami(request: Request):
         "google_attivo": accesso_esterno.attivo("google"),
         "piano": piani.piano_di(user),
         "jack_code": piani.ammette(user, "jack_code"),
+        "team": team.di(user) is not None,  # per il selettore Chat · Code · Team
         "pc_locale": collegamento_pc.locale(),  # app di Jack sul PC: si collega da sola a Jack online
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),

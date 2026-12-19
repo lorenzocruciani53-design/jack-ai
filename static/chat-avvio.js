@@ -197,6 +197,13 @@ function esitoAccount() {
   // ?c=<id>: una chat da aprire subito (es. passando da Jack Code alla chat o viceversa).
   const daAprire = new URLSearchParams(location.search).get("c");
   if (daAprire) history.replaceState(history.state, "", location.pathname);
+  // ?testo=...: una frase gia' scritta nella casella (dagli esempi «Cosa puoi chiedere a Jack» del Team).
+  const daScrivere = new URLSearchParams(location.search).get("testo");
+  if (daScrivere) {
+    history.replaceState(history.state, "", location.pathname);
+    const casella = document.getElementById("input-messaggio");
+    if (casella) { casella.value = daScrivere.slice(0, 500); casella.dispatchEvent(new Event("input", { bubbles: true })); }
+  }
   if (salvato) {
     applicaElenco(salvato);
     renderizzaConversazioni();

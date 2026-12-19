@@ -231,6 +231,21 @@ def avvia_prova(username: str) -> dict:
 
 
 def piano_di(username: str) -> str:
+    """Il piano che vale per la persona: il suo, o almeno Plus se e' in un Team attivo (team.py)."""
+    proprio = _piano_proprio(username)
+    if proprio == "gratis" and _dal_team(username):
+        return "plus"
+    return proprio
+
+
+def _dal_team(username: str) -> bool:
+    if not username or os.environ.get("JACK_PERSONALE") == "1":
+        return False
+    from . import team  # qui dentro: team usa piani
+    return team.attivo(team.di(username))
+
+
+def _piano_proprio(username: str) -> str:
     if not username:
         return "gratis"
     if os.environ.get("JACK_PERSONALE") == "1":
@@ -274,6 +289,11 @@ def ammette(username: str, funzione: str) -> bool:
     minimo = FUNZIONI.get(funzione)
     if minimo is None:
         return True
+    if funzione == "jack_code":  # dal Team arriva solo se il Team ha il modulo Jack Code (settori informatici)
+        if ORDINE.index(_piano_proprio(username)) >= ORDINE.index(minimo):
+            return True
+        from . import team
+        return team.ha_jack_code(username)
     return ORDINE.index(piano_di(username)) >= ORDINE.index(minimo)
 
 

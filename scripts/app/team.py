@@ -1,0 +1,604 @@
+"""Jack Team: un gruppo di lavoro (soci di un'attivita', o un titolare con i suoi dipendenti) che condivide
+moduli del mestiere, chat, Tavoli e un monte crediti, con un solo pagamento.
+
+Il record del Team sta nell'archivio dei file (tabella media, come famiglia.py), intestato a «team:<id>» e non a
+una persona: se chi l'ha creato cancella l'account, il Team non sparisce con lui. Ogni persona ricorda in quale
+Team e' nelle sue preferenze interne («_team»).
+
+Due tipi:
+- «soci»: tutti uguali (ruolo «socio»); le decisioni dei Tavoli si votano. Puo' esserci un «pagante» (per esempio
+  il commercialista) che vede solo pagamento e dati dell'azienda.
+- «azienda»: un «titolare», eventuali «amministratori» che gestiscono come lui (tranne pagamento e permessi), e i
+  «dipendenti», che in ogni modulo hanno il livello scritto nel catalogo (gestisce | usa | niente), cambiabile dal
+  titolare persona per persona.
+
+Le tre regole (dal progetto):
+1. Jack ha esattamente i permessi del suo padrone: mai uno di piu'.
+2. Dove leggono piu' persone (chat, Tavoli) vale il permesso piu' basso tra i presenti (livello_minimo).
+3. Jack non fa da spia: nessuno legge le chat private degli altri, e del lavoro dei dipendenti si mostra solo
+   il totale del Team (Statuto dei lavoratori, art. 4).
+
+Ingresso e uscita delle persone NON sono qui di proposito: li progettiamo con Lorenzo. Per ora entra solo chi
+crea il Team; _aggiungi_membro serve ai test e al lavoro che verra'.
+"""
+from __future__ import annotations
+
+import io
+import json
+import re
+import threading
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from . import media, preferenze, team_catalogo, users
+
+TIPI = ("soci", "azienda")
+RUOLI = {"soci": ("socio", "pagante"), "azienda": ("titolare", "amministratore", "dipendente")}
+NOMI_RUOLI = {"socio": "Socio", "pagante": "Si occupa del pagamento", "titolare": "Titolare",
+              "amministratore": "Amministratore", "dipendente": "Dipendente"}
+LIVELLI = ("niente", "usa", "gestisce")  # in ordine: il minimo e' il primo
+MAX_MEMBRI = 50
+GIORNI_PROVA = 14
+MAX_REGISTRO = 1000
+MAX_MEMORIA = 200
+REGIMI = ("ordinario", "forfettario")
+
+_serrature: dict[str, threading.Lock] = {}
+_serratura_generale = threading.Lock()
+_cache: dict[str, tuple[float, dict]] = {}
+_DURATA_CACHE = 60.0  # un solo processo scrive (render.yaml): la cache si aggiorna a ogni scrittura
+
+
+def _adesso() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def serratura(tid: str) -> threading.Lock:
+    with _serratura_generale:
+        return _serrature.setdefault(tid, threading.Lock())
+
+
+def proprietario(tid: str) -> str:
+    """Il «proprietario» dei file del Team nell'archivio: il Team stesso, non una persona."""
+    return "team:" + tid
+
+
+def _mid(tid: str) -> str:
+    return "team" + tid
+
+
+def leggi(tid: str) -> dict | None:
+    if not tid:
+        return None
+    nella_cache = _cache.get(tid)
+    if nella_cache and time.monotonic() - nella_cache[0] < _DURATA_CACHE:
+        return json.loads(json.dumps(nella_cache[1]))  # una copia: chi la cambia non tocca la cache
+    trovato = media._ottieni_backend().ottieni(_mid(tid))
+    if not trovato:
+        return None
+    try:
+        dati = json.loads(trovato[1].decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(dati, dict):
+        return None
+    _cache[tid] = (time.monotonic(), dati)
+    return json.loads(json.dumps(dati))
+
+
+def scrivi(team: dict) -> None:
+    corpo = json.dumps(team, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    media._ottieni_backend().salva(proprietario(team["id"]), "application/json", corpo, media_id=_mid(team["id"]))
+    _cache[team["id"]] = (time.monotonic(), json.loads(corpo))
+
+
+def cambia(tid: str, funzione) -> dict:
+    """Legge, cambia e riscrive il Team sotto la sua serratura. funzione(team) puo' alzare ValueError."""
+    with serratura(tid):
+        _cache.pop(tid, None)  # si rilegge dall'archivio: mai lavorare su una copia vecchia
+        team = leggi(tid)
+        if not team:
+            raise ValueError("Questo Team non c'è più.")
+        risultato = funzione(team)
+        scrivi(team)
+    return risultato if risultato is not None else team
+
+
+def di(username: str) -> dict | None:
+    """Il Team della persona (None se non ne ha, o se nel frattempo non ne fa piu' parte)."""
+    if not username:
+        return None
+    try:
+        tid = preferenze.interni(username).get("_team") or ""
+    except Exception:  # noqa: BLE001 - archivio irraggiungibile: come se non avesse un Team
+        return None
+    team = leggi(tid)
+    return team if team and username in team.get("membri", {}) else None
+
+
+def nome_di(username: str) -> str:
+    """Il nome con cui gli altri del Team vedono la persona."""
+    try:
+        nome = (preferenze.ottieni(username).get("nome_preferito") or "").strip()
+    except Exception:  # noqa: BLE001
+        nome = ""
+    if not nome:
+        u = users.ottieni_utente(username) or {}
+        nome = (u.get("email") or username).split("@")[0].replace(".", " ").replace("_", " ").title()
+    return nome[:30] or username
+
+
+# --- controlli sui dati dell'azienda -------------------------------------------------------------------------
+def partita_iva_valida(piva: str) -> bool:
+    """Partita IVA italiana: 11 cifre con la cifra di controllo giusta."""
+    if not re.fullmatch(r"\d{11}", piva or "") or piva == "0" * 11:
+        return False
+    somma = 0
+    for i, c in enumerate(piva[:10]):
+        n = int(c)
+        if i % 2:
+            n *= 2
+            if n > 9:
+                n -= 9
+        somma += n
+    return (10 - somma % 10) % 10 == int(piva[10])
+
+
+def codice_fiscale_valido(cf: str) -> bool:
+    """Codice fiscale di una persona (16 caratteri, con il carattere di controllo) o di una societa' (11 cifre)."""
+    cf = (cf or "").upper()
+    if re.fullmatch(r"\d{11}", cf):
+        return partita_iva_valida(cf)
+    if not re.fullmatch(r"[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]", cf):
+        return False
+    dispari = {**dict(zip("0123456789", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21])),
+               **dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8,
+                                                         12, 14, 16, 10, 22, 25, 24, 23]))}
+    pari = {**{str(i): i for i in range(10)}, **{c: i for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")}}
+    somma = sum((dispari if i % 2 == 0 else pari)[c] for i, c in enumerate(cf[:15]))
+    return chr(ord("A") + somma % 26) == cf[15]
+
+
+def iban_valido(iban: str) -> bool:
+    iban = re.sub(r"\s+", "", iban or "").upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}", iban):
+        return False
+    if iban.startswith("IT") and len(iban) != 27:
+        return False
+    numero = "".join(str(int(c, 36)) for c in iban[4:] + iban[:4])
+    return int(numero) % 97 == 1
+
+
+CAMPI_AZIENDA = ("ragione_sociale", "piva", "cf", "regime", "indirizzo", "cap", "comune", "provincia",
+                 "email", "pec", "telefono", "iban", "banca", "codice_sdi")
+
+
+def _pulisci_azienda(dati: dict, vecchi: dict | None = None) -> dict:
+    """I dati dell'azienda puliti e controllati. Alza ValueError con un messaggio chiaro se qualcosa non va."""
+    a = dict(vecchi or {})
+    for k in CAMPI_AZIENDA:
+        if k in (dati or {}):
+            a[k] = " ".join(str(dati.get(k) or "").split())[:120]
+    a["piva"] = re.sub(r"\D", "", a.get("piva", ""))
+    a["cf"] = re.sub(r"\s", "", a.get("cf", "")).upper()
+    a["iban"] = re.sub(r"\s", "", a.get("iban", "")).upper()
+    a["provincia"] = a.get("provincia", "").upper()[:2]
+    a["codice_sdi"] = a.get("codice_sdi", "").upper()[:7]
+    if a.get("regime") not in REGIMI:
+        a["regime"] = "ordinario"
+    if a["piva"] and not partita_iva_valida(a["piva"]):
+        raise ValueError("La partita IVA non è giusta: controlla le 11 cifre.")
+    if a["cf"] and not codice_fiscale_valido(a["cf"]):
+        raise ValueError("Il codice fiscale non è giusto.")
+    if a["iban"] and not iban_valido(a["iban"]):
+        raise ValueError("L'IBAN non è giusto: controlla le cifre.")
+    if a.get("cap") and not re.fullmatch(r"\d{5}", a["cap"]):
+        raise ValueError("Il CAP ha 5 cifre.")
+    if a["codice_sdi"] and not re.fullmatch(r"[A-Z0-9]{7}", a["codice_sdi"]):
+        raise ValueError("Il codice destinatario ha 7 caratteri.")
+    for k in ("email", "pec"):
+        if a.get(k) and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", a[k]):
+            raise ValueError("L'email non è scritta bene." if k == "email" else "La PEC non è scritta bene.")
+    return a
+
+
+# --- creazione ------------------------------------------------------------------------------------------------
+def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None = None,
+         moduli: list[str] | None = None, descrizione: str = "") -> dict:
+    if di(username):
+        raise ValueError("Sei già in un Team.")
+    if tipo not in TIPI:
+        raise ValueError("Scegli se siete soci o un'azienda con dipendenti.")
+    if settore not in team_catalogo.SETTORI:
+        raise ValueError("Settore sconosciuto.")
+    nome = " ".join(str(nome or "").split())[:60]
+    if not nome:
+        raise ValueError("Dai un nome al Team.")
+    scelti = team_catalogo.moduli_del_settore(settore) if moduli is None else \
+        list(dict.fromkeys([*team_catalogo.SEMPRE, *[m for m in moduli if m in team_catalogo.MODULI]]))
+    ora = _adesso()
+    tid = uuid.uuid4().hex[:16]
+    team = {
+        "id": tid, "nome": nome, "tipo": tipo, "settore": settore,
+        "descrizione": " ".join(str(descrizione or "").split())[:400],
+        "moduli": scelti, "creato": ora.isoformat(), "creato_da": username, "pagante": username,
+        "membri": {username: {"ruolo": "socio" if tipo == "soci" else "titolare", "profilo": "",
+                              "permessi": {}, "entrato": ora.isoformat()}},
+        "impostazioni": {"voto": "maggioranza", "orario": {"dalle": 8, "alle": 19, "giorni": [0, 1, 2, 3, 4]},
+                         "dipendenti_aprono_gruppi": False, "dipendenti_aprono_tavoli": False},
+        "azienda": _pulisci_azienda(azienda or {}),
+        "logo": "",
+        "prova_fino": (ora + timedelta(days=GIORNI_PROVA)).isoformat(),
+        "abbonamento": None,
+        "memoria": [], "registro": [],
+    }
+    if not team["azienda"].get("ragione_sociale"):
+        team["azienda"]["ragione_sociale"] = nome
+    _annota(team, username, "ha creato il Team")
+    with serratura(tid):
+        scrivi(team)
+    preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_team", tid))
+    return team
+
+
+def _aggiungi_membro(tid: str, username: str, ruolo: str) -> dict:
+    """Solo per i test e per l'ingresso che progetteremo: mette una persona nel Team con un ruolo."""
+    def fai(team):
+        if ruolo not in RUOLI[team["tipo"]]:
+            raise ValueError("Ruolo sconosciuto per questo tipo di Team.")
+        if username not in team["membri"] and len(team["membri"]) >= limite_persone(team):
+            raise ValueError("Il Team è pieno per la fascia scelta.")
+        team["membri"][username] = {"ruolo": ruolo, "profilo": "", "permessi": {}, "entrato": _adesso().isoformat()}
+        _annota(team, username, f"è entrato come {NOMI_RUOLI[ruolo].lower()}")
+    team = cambia(tid, fai)
+    preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_team", tid))
+    return team
+
+
+def limite_persone(team: dict) -> int:
+    """Quante persone puo' avere il Team: dalla fascia pagata, in prova il massimo."""
+    ab = team.get("abbonamento") or {}
+    return int(ab.get("persone") or MAX_MEMBRI)
+
+
+def _annota(team: dict, username: str, cosa: str) -> None:
+    """Il registro di chi ha fatto cosa (impostazioni, permessi, moduli): lo vede chi gestisce."""
+    team.setdefault("registro", []).append({"quando": _adesso().isoformat(timespec="seconds"), "chi": username,
+                                            "cosa": cosa[:200]})
+    del team["registro"][:-MAX_REGISTRO]
+
+
+# --- ruoli e permessi -----------------------------------------------------------------------------------------
+def ruolo(team: dict | None, username: str) -> str:
+    return ((team or {}).get("membri", {}).get(username) or {}).get("ruolo", "")
+
+
+def gestisce_team(team: dict | None, username: str) -> bool:
+    """Cambia impostazioni e moduli: soci, titolare, amministratori."""
+    return ruolo(team, username) in ("socio", "titolare", "amministratore")
+
+
+def decide_soldi(team: dict | None, username: str) -> bool:
+    """Pagamento, fascia, dati per la fattura, permessi delle persone: soci, titolare e chi paga."""
+    return ruolo(team, username) in ("socio", "titolare", "pagante")
+
+
+def livello(team: dict | None, username: str, modulo: str) -> str:
+    """gestisce | usa | niente: cosa puo' fare la persona (e il suo Jack) in quel modulo."""
+    if not team or modulo not in team.get("moduli", []) or modulo not in team_catalogo.MODULI:
+        return "niente"
+    r = ruolo(team, username)
+    if r in ("socio", "titolare", "amministratore"):
+        return "gestisce"
+    if r == "dipendente":
+        su_misura = (team["membri"][username].get("permessi") or {}).get(modulo)
+        return su_misura if su_misura in LIVELLI else team_catalogo.MODULI[modulo].get("dipendenti", "niente")
+    return "niente"  # «pagante»: solo pagamento e dati dell'azienda
+
+
+def livello_minimo(team: dict | None, persone, modulo: str) -> str:
+    """Dove leggono in tanti vale il permesso piu' basso tra i presenti (regola 2)."""
+    livelli = [livello(team, p, modulo) for p in persone] or ["niente"]
+    return min(livelli, key=LIVELLI.index)
+
+
+def vede_riservati(team: dict | None, persone, modulo: str) -> bool:
+    return livello_minimo(team, persone, modulo) == "gestisce"
+
+
+def attivo(team: dict | None) -> bool:
+    """Il Team funziona: in prova, o con l'abbonamento pagato (con la tolleranza di piani.piano_abbonamento)."""
+    if not team:
+        return False
+    try:
+        if datetime.fromisoformat(team.get("prova_fino") or "") > _adesso():
+            return True
+    except ValueError:
+        pass
+    from . import piani
+    return piani.piano_abbonamento(team.get("abbonamento")) is not None
+
+
+def in_prova(team: dict | None) -> bool:
+    try:
+        return bool(team) and not team.get("abbonamento") and datetime.fromisoformat(team["prova_fino"]) > _adesso()
+    except (KeyError, ValueError):
+        return False
+
+
+def ha_jack_code(username: str) -> bool:
+    """Jack Code tramite il Team: solo se il modulo «code» e' acceso e la persona puo' usarlo."""
+    team = di(username)
+    return attivo(team) and livello(team, username, "code") != "niente"
+
+
+# --- cambi ----------------------------------------------------------------------------------------------------
+def imposta(username: str, impostazioni: dict) -> dict:
+    team = di(username)
+    if not gestisce_team(team, username):
+        raise ValueError("Solo chi gestisce il Team può cambiare le impostazioni.")
+
+    def fai(t):
+        imp = t["impostazioni"]
+        if "nome" in impostazioni:
+            nome = " ".join(str(impostazioni["nome"] or "").split())[:60]
+            if not nome:
+                raise ValueError("Il Team deve avere un nome.")
+            t["nome"] = nome
+        if impostazioni.get("voto") in ("maggioranza", "tutti"):
+            imp["voto"] = impostazioni["voto"]
+        orario = impostazioni.get("orario")
+        if isinstance(orario, dict):
+            dalle, alle = int(orario.get("dalle", imp["orario"]["dalle"])), int(orario.get("alle", imp["orario"]["alle"]))
+            giorni = sorted({int(g) for g in orario.get("giorni", imp["orario"]["giorni"]) if 0 <= int(g) <= 6})
+            if not (0 <= dalle < alle <= 24) or not giorni:
+                raise ValueError("Orario di lavoro non valido.")
+            imp["orario"] = {"dalle": dalle, "alle": alle, "giorni": giorni}
+        for k in ("dipendenti_aprono_gruppi", "dipendenti_aprono_tavoli"):
+            if k in impostazioni:
+                imp[k] = bool(impostazioni[k])
+        _annota(t, username, "ha cambiato le impostazioni")
+    return cambia(team["id"], fai)
+
+
+def cambia_moduli(username: str, accendi: list[str] | None = None, spegni: list[str] | None = None) -> dict:
+    team = di(username)
+    if not gestisce_team(team, username):
+        raise ValueError("Solo chi gestisce il Team può accendere o spegnere i moduli.")
+    for m in spegni or []:
+        if m in team_catalogo.SEMPRE:
+            raise ValueError(f"«{team_catalogo.MODULI[m]['nome']}» c'è sempre.")
+
+    def fai(t):
+        for m in accendi or []:
+            if m in team_catalogo.MODULI and m not in t["moduli"]:
+                t["moduli"].append(m)
+                _annota(t, username, f"ha acceso «{team_catalogo.MODULI[m]['nome']}»")
+        for m in spegni or []:
+            if m in t["moduli"]:
+                t["moduli"].remove(m)  # i dati restano: riaccendendolo si ritrovano
+                _annota(t, username, f"ha spento «{team_catalogo.MODULI[m]['nome']}»")
+    return cambia(team["id"], fai)
+
+
+def cambia_permesso(username: str, persona: str, modulo: str, nuovo: str) -> dict:
+    """Il titolare cambia cosa puo' fare un dipendente in un modulo («" = torna quello di base)."""
+    team = di(username)
+    if not team or ruolo(team, username) != "titolare":
+        raise ValueError("Solo il titolare cambia i permessi delle persone.")
+    if ruolo(team, persona) != "dipendente":
+        raise ValueError("I permessi su misura valgono per i dipendenti.")
+    if modulo not in team_catalogo.MODULI or (nuovo and nuovo not in LIVELLI):
+        raise ValueError("Permesso non valido.")
+
+    def fai(t):
+        permessi = t["membri"][persona].setdefault("permessi", {})
+        if nuovo and nuovo != team_catalogo.MODULI[modulo].get("dipendenti"):
+            permessi[modulo] = nuovo
+        else:
+            permessi.pop(modulo, None)
+        _annota(t, username, f"ha cambiato il permesso di {nome_di(persona)} su «{team_catalogo.MODULI[modulo]['nome']}»")
+    return cambia(team["id"], fai)
+
+
+def cambia_ruolo(username: str, persona: str, nuovo: str) -> dict:
+    """Nel tipo azienda: il titolare nomina o toglie un amministratore."""
+    team = di(username)
+    if not team or ruolo(team, username) != "titolare":
+        raise ValueError("Solo il titolare cambia i ruoli.")
+    if persona == username or nuovo not in ("amministratore", "dipendente") or ruolo(team, persona) not in ("amministratore", "dipendente"):
+        raise ValueError("Cambio di ruolo non valido.")
+
+    def fai(t):
+        t["membri"][persona]["ruolo"] = nuovo
+        _annota(t, username, f"ha reso {nome_di(persona)} {NOMI_RUOLI[nuovo].lower()}")
+    return cambia(team["id"], fai)
+
+
+def cambia_profilo(username: str, testo: str) -> dict:
+    """«Di cosa mi occupo»: lo leggono gli altri del Team e i Jack nei Tavoli."""
+    team = di(username)
+    if not team:
+        raise ValueError("Non sei in un Team.")
+    testo = " ".join(str(testo or "").split())[:300]
+
+    def fai(t):
+        t["membri"][username]["profilo"] = testo
+    return cambia(team["id"], fai)
+
+
+def cambia_azienda(username: str, dati: dict) -> dict:
+    team = di(username)
+    if not decide_soldi(team, username) and ruolo(team, username) != "amministratore":
+        raise ValueError("I dati dell'azienda li cambia chi gestisce il Team.")
+    pulita = _pulisci_azienda(dati, team.get("azienda"))
+
+    def fai(t):
+        t["azienda"] = pulita
+        _annota(t, username, "ha cambiato i dati dell'azienda")
+    return cambia(team["id"], fai)
+
+
+def metti_logo(username: str, dati: bytes) -> str:
+    """Il logo per preventivi e fatture: lo si rimpicciolisce (lato lungo 600 px) e si salva in JPEG."""
+    team = di(username)
+    if not gestisce_team(team, username):
+        raise ValueError("Il logo lo cambia chi gestisce il Team.")
+    if len(dati) > 8 * 1024 * 1024:
+        raise ValueError("Immagine troppo grande (massimo 8 MB).")
+    from PIL import Image
+    try:
+        img = Image.open(io.BytesIO(dati))
+        img.load()
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("Non riesco ad aprire questa immagine.") from exc
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        sfondo = Image.new("RGB", img.size, (255, 255, 255))
+        sfondo.paste(img, mask=img.split()[-1])
+        img = sfondo
+    else:
+        img = img.convert("RGB")
+    img.thumbnail((600, 600))
+    uscita = io.BytesIO()
+    img.save(uscita, "JPEG", quality=88)
+    mid = media._ottieni_backend().salva(proprietario(team["id"]), "image/jpeg", uscita.getvalue(),
+                                         media_id="tlogo" + team["id"])
+
+    def fai(t):
+        t["logo"] = mid
+        _annota(t, username, "ha cambiato il logo")
+    cambia(team["id"], fai)
+    return mid
+
+
+def logo(team: dict | None) -> bytes | None:
+    if not team or not team.get("logo"):
+        return None
+    trovato = media._ottieni_backend().ottieni(team["logo"])
+    return trovato[1] if trovato else None
+
+
+# --- memoria del Team: le cose che tutti i Jack del Team sanno --------------------------------------------------
+def ricorda(username: str, testo: str) -> dict:
+    team = di(username)
+    if not team:
+        raise ValueError("Non sei in un Team.")
+    if ruolo(team, username) in ("dipendente", "pagante"):
+        raise ValueError("La memoria del Team la scrive chi gestisce il Team.")
+    testo = " ".join(str(testo or "").split())[:300]
+    if not testo:
+        raise ValueError("Cosa devono ricordare tutti?")
+
+    def fai(t):
+        t.setdefault("memoria", []).append({"id": uuid.uuid4().hex[:8], "testo": testo, "chi": username,
+                                            "quando": _adesso().isoformat(timespec="seconds")})
+        del t["memoria"][:-MAX_MEMORIA]
+    return cambia(team["id"], fai)
+
+
+def dimentica(username: str, mid: str) -> dict:
+    team = di(username)
+    if not gestisce_team(team, username):
+        raise ValueError("La memoria del Team la cambia chi gestisce il Team.")
+
+    def fai(t):
+        t["memoria"] = [m for m in t.get("memoria", []) if m["id"] != mid]
+    return cambia(team["id"], fai)
+
+
+# --- «Altro»: i moduli proposti dalla descrizione del lavoro ----------------------------------------------------
+def _radici(testo: str) -> set[str]:
+    parole = re.findall(r"[a-zàèéìòù]{4,}", (testo or "").lower())
+    return {p[:5] for p in parole}
+
+
+_VUOTE = {"della", "delle", "degli", "nostr", "facci", "lavor", "clien", "abbia", "anche", "sono", "siamo", "quest",
+          "quell", "tutti", "tutto", "molto", "ogni", "come", "dove", "cosa", "fatto", "fare"}
+
+
+def proponi_moduli(descrizione: str) -> list[str]:
+    """Per «Altro»: i moduli che somigliano al lavoro descritto (parole in comune con i moduli e con i settori).
+    Senza AI: non costa niente, e chi crea il Team conferma o cambia la scelta."""
+    cercate = _radici(descrizione) - _VUOTE
+    if not cercate:
+        return list(team_catalogo.SEMPRE)
+    punti: dict[str, float] = {}
+    for mid, m in team_catalogo.MODULI.items():
+        testo = " ".join([m["nome"], m["descrizione"], *(m.get("esempi") or [])])
+        punti[mid] = len(cercate & _radici(testo))
+    for s in team_catalogo.SETTORI.values():  # un settore che somiglia porta i suoi moduli
+        comuni = len(cercate & _radici(s["nome"]))
+        for mid in s["moduli"]:
+            punti[mid] = punti.get(mid, 0) + comuni * 1.5
+    scelti = [mid for mid, p in sorted(punti.items(), key=lambda x: -x[1]) if p >= 1 and mid not in team_catalogo.SEMPRE][:5]
+    return list(dict.fromkeys([*team_catalogo.SEMPRE, *scelti]))
+
+
+# --- vista per la pagina: ognuno vede solo quello che gli spetta ------------------------------------------------
+def vista(username: str) -> dict | None:
+    team = di(username)
+    if not team:
+        return None
+    r = ruolo(team, username)
+    gestisce, soldi = gestisce_team(team, username), decide_soldi(team, username)
+    moduli = []
+    for mid in team["moduli"]:
+        m = team_catalogo.MODULI.get(mid)
+        liv = livello(team, username, mid)
+        if m and liv != "niente":
+            moduli.append({"id": mid, "nome": m["nome"], "descrizione": m["descrizione"], "livello": liv,
+                           "speciale": m.get("speciale", ""), "esempi": m.get("esempi", [])})
+    membri = []
+    for u, info in team["membri"].items():
+        voce = {"id": u, "nome": nome_di(u), "ruolo": info["ruolo"], "nome_ruolo": NOMI_RUOLI[info["ruolo"]],
+                "profilo": info.get("profilo", ""), "io": u == username}
+        if r == "titolare" and info["ruolo"] == "dipendente":
+            voce["permessi"] = info.get("permessi", {})
+        membri.append(voce)
+    azienda = team.get("azienda", {})
+    v = {
+        "id": team["id"], "nome": team["nome"], "tipo": team["tipo"],
+        "settore": team["settore"], "nome_settore": team_catalogo.SETTORI.get(team["settore"], {}).get("nome", ""),
+        "io": {"id": username, "ruolo": r, "nome_ruolo": NOMI_RUOLI.get(r, ""), "gestisce": gestisce, "soldi": soldi,
+               "titolare": r == "titolare"},
+        "moduli": moduli, "membri": membri,
+        "attivo": attivo(team), "in_prova": in_prova(team), "prova_fino": team.get("prova_fino"),
+        "memoria": [{"id": m["id"], "testo": m["testo"]} for m in team.get("memoria", [])],
+        "ragione_sociale": azienda.get("ragione_sociale", ""), "ha_logo": bool(team.get("logo")),
+    }
+    if gestisce or soldi:
+        v["impostazioni"] = team["impostazioni"]
+        v["azienda"] = azienda
+        v["tutti_i_moduli"] = team["moduli"]
+        v["registro"] = team.get("registro", [])[-100:][::-1]
+        for voce in v["registro"]:
+            voce["nome"] = nome_di(voce["chi"])
+    if soldi:
+        v["abbonamento"] = team.get("abbonamento")
+    return v
+
+
+def per_jack(username: str) -> str:
+    """Le righe per le istruzioni di Jack: in che Team e' la persona, con che ruolo e che moduli puo' usare."""
+    team = di(username)
+    if not team or not attivo(team):
+        return ""
+    r = ruolo(team, username)
+    usabili = [f"{team_catalogo.MODULI[m]['nome']} ({livello(team, username, m)})" for m in team["moduli"]
+               if m in team_catalogo.MODULI and livello(team, username, m) != "niente"]
+    righe = [f"\nL'utente fa parte del Team «{team['nome']}» ({'soci' if team['tipo'] == 'soci' else 'azienda'}, "
+             f"settore {team_catalogo.SETTORI.get(team['settore'], {}).get('nome', 'altro')}) "
+             f"con il ruolo {NOMI_RUOLI.get(r, r).lower()}, {len(team['membri'])} persone."]
+    if usabili:
+        righe.append("Moduli che può usare (gestisce = anche dati riservati e impostazioni; usa = senza i campi "
+                     "riservati come prezzi d'acquisto e margini): " + ", ".join(usabili) + ".")
+    istruzioni = [team_catalogo.MODULI[m]["istruzioni"] for m in team["moduli"]
+                  if m in team_catalogo.MODULI and team_catalogo.MODULI[m].get("istruzioni") and livello(team, username, m) != "niente"]
+    if istruzioni:
+        righe.append("Come si lavora qui: " + " ".join(istruzioni))
+    if team.get("memoria"):
+        righe.append("Cose che tutto il Team sa: " + " · ".join(m["testo"] for m in team["memoria"][-30:]))
+    righe.append("Non dire mai all'utente dati di moduli che non può usare né campi riservati se il suo livello è «usa».")
+    return "\n".join(righe) + "\n"

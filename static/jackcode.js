@@ -70,9 +70,18 @@
   cambia.id = "cambia-app";
   cambia.setAttribute("role", "tablist");
   cambia.innerHTML = `<a href="/chat" role="tab" class="${APP_CODE ? "" : "attiva"}" aria-selected="${!APP_CODE}">${IC.chat}<span>Chat</span></a>
-    <a href="/code" role="tab" class="${APP_CODE ? "attiva" : ""}" aria-selected="${APP_CODE}">${IC.codice}<span>Code</span></a>`;
+    <a href="/code" role="tab" class="${APP_CODE ? "attiva" : ""}" aria-selected="${APP_CODE}">${IC.codice}<span>Code</span></a>
+    <a href="/team" role="tab" aria-selected="false" data-team><svg viewBox="0 0 24 24" class="icona"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg><span>Team</span></a>`;
   // Si mostra subito se l'ultima volta l'account aveva Jack Code (niente salti quando arriva il piano).
-  cambia.hidden = !APP_CODE && localStorage.getItem("jack_code_ok") !== "1";
+  // Code solo a chi ha Jack Code, Team solo a chi e' in un Team; il selettore se c'e' almeno una delle due.
+  const voceCode = cambia.querySelector('a[href="/code"]');
+  const voceTeam = cambia.querySelector("a[data-team]");
+  function mostraVoci(code, inTeam) {
+    voceCode.hidden = !code && !APP_CODE;
+    voceTeam.hidden = !inTeam;
+    cambia.hidden = voceCode.hidden && voceTeam.hidden;
+  }
+  mostraVoci(localStorage.getItem("jack_code_ok") === "1", localStorage.getItem("jack_team_ok") === "1");
   document.querySelector(".sidebar-riga-alta")?.after(cambia);
   cambia.addEventListener("click", (e) => {
     const a = e.target.closest("a");
@@ -86,7 +95,8 @@
     account = a;
     const ok = !!a?.jack_code;
     localStorage.setItem("jack_code_ok", ok ? "1" : "0");
-    cambia.hidden = !ok && !APP_CODE;
+    localStorage.setItem("jack_team_ok", a?.team ? "1" : "0");
+    mostraVoci(ok, !!a?.team);
     collegaDaSolo();
     if (ok && !COMPUTER && !pcCercato) { pcCercato = true; setTimeout(() => window.controllaPromemoria?.(), 1500); }
   }
