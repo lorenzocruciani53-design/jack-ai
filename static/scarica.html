@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=6">
+<link rel="stylesheet" href="/static/sito.css?v=8">
 <style>
   /* La scheda dell'app, come in uno store */
   .negozio { max-width: 980px; margin: 0 auto; padding: calc(120px + env(safe-area-inset-top)) clamp(16px, 4vw, 28px) 0; display: grid; grid-template-columns: auto 1fr; gap: clamp(20px, 4vw, 40px); align-items: center; }
@@ -144,9 +144,9 @@
   <figure class="vetrina-tel">
     <div class="telefono fermo"><div class="schermo">
       <div class="stato-tel"><span>19:30</span><span>5G</span></div>
-      <div class="voce-tel">
+      <div class="voce-tel" data-voce="gemini-Sulafat" role="button" tabindex="0" aria-label="Ascolta Giulia" style="cursor:pointer">
         <canvas class="puntini" data-colori="#ffb37a,#f2708a" data-stato="parla" aria-hidden="true"></canvas>
-        <p>Giulia</p><span style="color:var(--muto);font-size:12px">Tocca per interrompere</span>
+        <p>Giulia</p><span style="color:var(--muto);font-size:12px">Tocca per sentirla</span>
         <div class="tasti"><span><svg class="i" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></span><span><svg class="i" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></div>
       </div>
     </div></div>
@@ -297,7 +297,7 @@
   disegnaScelte();
   disegnaCarta(false);
 </script>
-<script src="/static/puntini-voce.js?v=1"></script>
-<script src="/static/sito.js?v=6"></script>
+<script src="/static/puntini-voce.js?v=2"></script>
+<script src="/static/sito.js?v=8"></script>
 </body>
 </html>

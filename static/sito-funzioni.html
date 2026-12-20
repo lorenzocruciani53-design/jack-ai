@@ -10,7 +10,7 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=6">
+<link rel="stylesheet" href="/static/sito.css?v=8">
 </head>
 <body>
 
@@ -34,12 +34,25 @@
   <div>
     <span class="occhiello">Paint</span>
     <h2>Gli chiedi un disegno. Jack lo fa.</h2>
-    <p>Da una frase dipinge un quadro. Da una foto, la ricopia in Paint sul tuo computer, tratto per tratto.</p>
+    <p>Da una foto la ricopia in Paint sul tuo computer. Da una frase crea l'opera e poi la dipinge. Col mouse, colore per colore, come un pittore.</p>
 
   </div>
-  <div class="visuale"><div class="esempi">
-    <figure><div class="chiesto">Un faro al tramonto, dipinto a olio</div><img src="/static/sito-img/faro-klein.webp" alt="Faro al tramonto dipinto a olio da Jack" loading="lazy"><figcaption>Da una frase</figcaption></figure>
-    <figure><div class="chiesto"><img src="/static/sito-img/gioconda-originale.webp" alt="">Ricopiami questa in Paint</div><img src="/static/sito-img/paint-gioconda.webp" alt="La Gioconda ridisegnata da Jack in Paint" loading="lazy"><figcaption>Ricopiata in Paint da Jack</figcaption></figure>
+  <div class="visuale"><div class="paint-demo" id="paint-demo">
+    <div class="pd-schede" role="tablist" aria-label="Esempi"><button type="button" role="tab" aria-selected="true">Da una foto</button><button type="button" role="tab" aria-selected="false">Da una frase</button></div>
+    <div class="pd-chat" aria-live="polite"></div>
+    <div class="pd-anteprima" hidden><canvas width="192" height="108"></canvas><small></small></div>
+    <div class="pd-finestra" aria-hidden="true">
+      <div class="pd-titolo"><span class="pd-ico"></span>Senza titolo - Paint<span class="pd-tasti"><i>&#8211;</i><i>&#9744;</i><i>&#10005;</i></span></div>
+      <div class="pd-menu"><span>File</span><span>Modifica</span><span>Visualizza</span></div>
+      <div class="pd-strumenti">
+        <span class="pd-gruppo"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><svg viewBox="0 0 24 24"><path d="M19 11l-8-8-8.5 8.5a2.1 2.1 0 0 0 0 3l5 5a2.1 2.1 0 0 0 3 0z"/><path d="M20 15s2 2.2 2 3.5a2 2 0 0 1-4 0c0-1.3 2-3.5 2-3.5z"/></svg><svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg><small>Strumenti</small></span>
+        <span class="pd-gruppo pd-forme"><svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/></svg><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/></svg><small>Forme</small></span>
+        <span class="pd-gruppo pd-colori"><span class="pd-colore"></span><span class="pd-tavolozza"><i style="background:#000000"></i><i style="background:#7f7f7f"></i><i style="background:#880015"></i><i style="background:#ed1c24"></i><i style="background:#ff7f27"></i><i style="background:#fff200"></i><i style="background:#22b14c"></i><i style="background:#00a2e8"></i><i style="background:#3f48cc"></i><i style="background:#a349a4"></i><i style="background:#ffffff"></i><i style="background:#c3c3c3"></i><i style="background:#b97a57"></i><i style="background:#ffaec9"></i><i style="background:#ffc90e"></i><i style="background:#efe4b0"></i><i style="background:#b5e61d"></i><i style="background:#99d9ea"></i><i style="background:#7092be"></i><i style="background:#c8bfe7"></i></span><small>Colori</small></span>
+      </div>
+      <div class="pd-area"><div class="pd-foglio"><canvas class="pd-tela" width="480" height="320"></canvas><svg class="pd-matita" viewBox="0 0 24 24"><path d="M3 21l1.2-4.6L16.5 4.1a2.1 2.1 0 0 1 3 3L7.2 19.4z" fill="#fff" stroke="#111" stroke-width="1.4"/><path d="M3 21l1.2-4.6 3 3z" fill="#111"/></svg></div></div>
+      <div class="pd-barra"><span class="pd-stato">Pronto</span><span>480 × 320 pixel</span></div>
+    </div>
+    <p class="pd-nota">I tratti sono quelli veri che Jack fa col mouse, mostrati più veloci. Funziona sul computer Windows, con Jack installato.</p>
   </div></div>
 </section>
 
@@ -47,10 +60,10 @@
   <div>
     <span class="occhiello">Voce</span>
     <h2>Parlagli. Ti risponde subito.</h2>
-    <p>Una conversazione a voce vera, in italiano. Otto voci da scegliere.</p>
+    <p>Una conversazione a voce vera, in italiano. Otto voci, ognuna col suo carattere: tocca un nome e senti come parla.</p>
 
   </div>
-  <div class="visuale"><canvas class="puntini grande" id="puntini-voce" data-colori="#f4b6c8,#b7a6f0" data-stato="presenta" aria-hidden="true"></canvas><p class="chi-parla"><b id="nome-voce">Sofia</b> · <span id="tipo-voce">Dolce e tranquilla</span></p><div class="nomi" id="nomi"></div></div>
+  <div class="visuale"><canvas class="puntini grande" id="puntini-voce" data-colori="#f4b6c8,#b7a6f0" data-stato="presenta" aria-hidden="true"></canvas><p class="detto" id="detto" aria-live="polite"></p><p class="chi-parla"><b id="nome-voce">Sofia</b> · <span id="tipo-voce">Dolce e tranquilla</span></p><button type="button" class="ascolta-voce" id="ascolta-voce"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Ascolta Sofia</span></button><div class="nomi" id="nomi" aria-label="Scegli una voce da ascoltare"></div></div>
 </section>
 
 <section class="riga-f entra" id="memoria">
@@ -92,7 +105,8 @@
 </footer>
 
 
-<script src="/static/puntini-voce.js?v=1"></script>
-<script src="/static/sito.js?v=6"></script>
+<script src="/static/puntini-voce.js?v=2"></script>
+<script src="/static/sito-paint.js?v=1"></script>
+<script src="/static/sito.js?v=8"></script>
 </body>
 </html>

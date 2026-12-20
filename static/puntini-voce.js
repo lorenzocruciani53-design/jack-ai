@@ -4,6 +4,7 @@
 //
 //   const p = PuntiniVoce(canvas, { colori: ["#f4b6c8", "#b7a6f0"] });
 //   p.stato("ascolto" | "pensa" | "parla" | "pausa" | "presenta");  p.livello(0..1);  p.colori([a, b]);  p.attivo(true)
+//   p.livello() in «parla»: se arriva il volume vero dell'audio, la nuvola segue quello invece del respiro finto.
 //
 // Fluidità: un solo giro di animazione per tutte le nuvole, e si disegna solo quella che si vede
 // davvero (se nessuna si vede il giro si ferma). 200 puntini: pochissimo lavoro per il telefono.
@@ -55,7 +56,7 @@
       P.push([Math.cos(a) * r, y, Math.sin(a) * r, Math.random() * 6.28]);
     }
     let colA = esadecimale(opzioni.colori?.[0]), colB = esadecimale(opzioni.colori?.[1] || opzioni.colori?.[0]);
-    let stato = opzioni.stato || "riposo", livello = 0, attivo = opzioni.attivo !== false;
+    let stato = opzioni.stato || "riposo", livello = 0, attivo = opzioni.attivo !== false, livelloVero = 0;
     const ora = { ...STATI[stato] };
     let angolo = Math.random() * 6, voce = 0, larghezza = 0, altezza = 0, dpr = 1;
 
@@ -80,7 +81,9 @@
         // La voce di Jack, quando parla, non è un audio da misurare: un respiro irregolare che sembra parlato
         const parlato = stato === "parla" || stato === "presenta"
           ? 0.5 + 0.5 * Math.sin(t * 7.3) * Math.sin(t * 2.9 + 1) * Math.sin(t * 1.3 + 2) : 0;
-        voce += ((stato === "ascolto" ? livello : parlato) - voce) * (1 - Math.exp(-dt * 10));
+        // Se arriva il volume vero di chi parla (l'audio che suona), si segue quello
+        const vero = performance.now() - livelloVero < 300;
+        voce += ((stato === "ascolto" || vero ? livello : parlato) - voce) * (1 - Math.exp(-dt * 10));
         angolo += dt * ora.gira;
 
         const w = larghezza * dpr, h = altezza * dpr, lato = Math.min(w, h);
@@ -123,7 +126,7 @@
     avvia();
     return {
       stato(s) { if (STATI[s]) stato = s; },
-      livello(v) { livello = Math.max(0, Math.min(1, +v || 0)); },
+      livello(v) { livello = Math.max(0, Math.min(1, +v || 0)); livelloVero = performance.now(); },
       colori([a, b] = []) { colA = esadecimale(a); colB = esadecimale(b || a); },
       attivo(si) { attivo = !!si; if (attivo) avvia(); },
     };
