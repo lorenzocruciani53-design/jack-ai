@@ -250,12 +250,13 @@ def api_configurazione_fatta(request: Request):
 
 
 @router.post("/api/esci-ovunque")
-def api_esci_ovunque(request: Request):
-    """Scollega tutti gli altri dispositivi (questo resta collegato)."""
+async def api_esci_ovunque(request: Request):
+    """Scollega tutti gli altri dispositivi (questo resta collegato), PC compresi."""
     sessione = auth.get_session(request)
     if not sessione:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    scollegati = _scollega_gli_altri(sessione["u"], sessione.get("s"))
+    scollegati = await asyncio.to_thread(_scollega_gli_altri, sessione["u"], sessione.get("s"))
+    scollegati += await collegamento_pc.revoca_tutti(sessione["u"])
     return _cookie_nuovo(JSONResponse({"scollegati": scollegati}), sessione["u"], sessione.get("s"))
 
 

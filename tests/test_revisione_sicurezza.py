@@ -133,5 +133,24 @@ chk("un altro sito non fa uscire", r.headers.get("location") == "/chat" and v.ge
 r = v.get("/logout", headers={"sec-fetch-site": "same-origin"})
 chk("da Jack si esce", r.headers.get("location") == "/")
 
+# ---------------------------------------------------------------- PC collegati
+from app import collegamento_pc, pc_strumenti, permessi_code
+# Il PC rifa' il controllo da se': si finge che un comando innocuo sia vietato e si guarda che non parta.
+vero_rischio = permessi_code.rischio_comando
+permessi_code.rischio_comando = lambda testo: "vietato" if "segnaposto-vietato" in testo else vero_rischio(testo)
+try:
+    pc_strumenti.comando(pathlib.Path("."), "echo segnaposto-vietato")
+    chk("sul PC i comandi vietati non partono anche se il server li manda", False)
+except pc_strumenti.ErrorePC as exc:
+    chk("sul PC i comandi vietati non partono anche se il server li manda", "Bloccato sul PC" in str(exc), str(exc))
+finally:
+    permessi_code.rischio_comando = vero_rischio
+users.registra("pcuser", "pcuser@example.com", None, confermata=True)
+codice = collegamento_pc.nuovo_codice("pcuser")
+chk("il codice del PC vale", collegamento_pc.utente_da_codice(codice) == "pcuser")
+asyncio.run(collegamento_pc.revoca_tutti("pcuser"))
+chk("dopo «Esci da tutti» il codice del PC non vale piu' (anche senza password)", collegamento_pc.utente_da_codice(codice) is None)
+chk("un codice nuovo si'", collegamento_pc.utente_da_codice(collegamento_pc.nuovo_codice("pcuser")) == "pcuser")
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

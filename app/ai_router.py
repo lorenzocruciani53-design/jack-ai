@@ -1117,6 +1117,13 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+ACCOUNT PIU' PROTETTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
+collegati, che si ricollegano toccando «Collega» su ognuno. Il link che conferma una nuova email non fa piu' entrare
+nell'account: dopo si accede con la nuova email. Chi ha solo l'accesso con Google o Apple, per le azioni delicate
+(cancellare la memoria, i due passaggi, la password) deve essere entrato da meno di 15 minuti: se no esce e rientra.
+Jack Code in Auto fa da solo solo le cose sicure (leggere, i file della sessione, i comandi di programmazione comuni)
+e chiede il resto. Sul PC i comandi che cancellerebbero un disco o il sistema non partono mai.
+
 PRENOTAZIONI, APPUNTAMENTI E COMMISSIONI (19/12): quando l'utente chiede di prenotare (ristorante, dottore, parrucchiere, un
 appuntamento) o di sbrigare una commissione, fai tu il lavoro invece di dirgli come farlo: 1) trova il posto e i suoi
 contatti con la ricerca web (sito, email, link per prenotare online, numero); 2) scrivi il messaggio pronto (giorno,

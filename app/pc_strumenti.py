@@ -641,10 +641,19 @@ def riporta(radice: Path, percorso: str, da: float = 0.0) -> dict:
 
 # ------------------------------------------------------------------ comandi
 
+def _mai_sul_pc(testo: str) -> None:
+    """Il controllo si rifa' qui, sul PC: anche se il server sbagliasse (o fosse preso da qualcuno), i comandi che
+    cancellerebbero un disco o il sistema non partono mai."""
+    from . import permessi_code
+    if permessi_code.rischio_comando(testo) == "vietato":
+        raise ErrorePC("Bloccato sul PC: questo comando potrebbe cancellare un disco o il sistema.")
+
+
 def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> str:
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
+    _mai_sul_pc(testo)
     secondi = max(5, min(int(secondi or 60), TEMPO_COMANDO))
     opzioni: dict = {}
     if os.name == "nt":
@@ -718,6 +727,7 @@ def avvia(radice: Path, testo: str) -> str:
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
+    _mai_sul_pc(testo)
     ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
     if os.name == "nt":
         # Una finestra del terminale che resta aperta alla fine, per leggere errori e risultati.

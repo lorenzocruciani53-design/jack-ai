@@ -1801,7 +1801,7 @@
       if (!x.ok) return avviso(x.errore);
       avviso(x.dati.scollegati ? `Scollegati ${x.dati.scollegati} dispositivi.` : "Eri collegato solo qui.");
       disegna();
-    }, { pericolo: true })], "Se non riconosci un dispositivo, scollegalo e cambia la password.");
+    }, { pericolo: true })], "Se non riconosci un dispositivo, scollegalo e cambia la password. «Esci da tutti» stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno.");
   }
 
   // Copia settimanale per email: compare solo se il server sa mandare email.

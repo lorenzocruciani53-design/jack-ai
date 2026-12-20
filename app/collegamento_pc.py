@@ -68,12 +68,22 @@ def vero_pc(pc_id: str) -> str:
 
 # ------------------------------------------------------------------ codice di collegamento
 
+def _generazione(utente: str) -> str:
+    """Sale con «Esci da tutti gli altri dispositivi»: i codici dei PC di prima smettono di valere (anche per chi
+    non ha una password, che altrimenti non cambierebbe mai)."""
+    try:
+        n = int(preferenze.interni(utente).get("_pc_gen") or 0)
+    except Exception:  # noqa: BLE001 - database irraggiungibile
+        n = 0
+    return f"|g{n}" if n else ""
+
+
 def _firma(utente: str) -> str | None:
     u = users.ottieni_utente(utente)
     if not u or not config.SECRET_KEY:
         return None
     versione = (u.get("password_hash") or "") if storage.is_persistente() else ""
-    testo = f"jackcode-pc|{utente}|{versione}".encode()
+    testo = f"jackcode-pc|{utente}|{versione}{_generazione(utente)}".encode()
     return hmac.new(config.SECRET_KEY.encode(), testo, hashlib.sha256).hexdigest()
 
 
@@ -88,7 +98,7 @@ def nuovo_codice(utente: str) -> str:
 def _versione(utente: str) -> str:
     """Cambia quando cambia la password: le chiavi vecchie smettono di valere."""
     u = users.ottieni_utente(utente) or {}
-    return hashlib.sha256(f"jack-pc-chiave|{u.get('password_hash') or ''}".encode()).hexdigest()[:16]
+    return hashlib.sha256(f"jack-pc-chiave|{u.get('password_hash') or ''}{_generazione(utente)}".encode()).hexdigest()[:16]
 
 
 def nuova_chiave(utente: str) -> str:
@@ -239,6 +249,14 @@ async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: rico
         except Exception:  # noqa: BLE001 - gia' chiuso
             pass
     return len(agenti)
+
+
+async def revoca_tutti(utente: str) -> int:
+    """«Esci da tutti gli altri dispositivi»: anche i PC si staccano e il loro codice smette di valere (con una
+    sessione rubata si potevano comandare). Per ricollegarli basta toccare «Collega» su ognuno."""
+    await asyncio.to_thread(preferenze.aggiorna_interni, utente,
+                            lambda d: d.__setitem__("_pc_gen", int(d.get("_pc_gen") or 0) + 1))
+    return await chiudi_tutti(utente, "Sei uscito da tutti i dispositivi: ricollega il PC.")
 
 
 def _lascia_perdere(agente: "Agente", motivo: str) -> None:
