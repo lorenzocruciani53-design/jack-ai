@@ -225,5 +225,18 @@ i = r.json()["inviti"][0]
 r = c3.post("/api/team", json={"azione": "rispondi_invito", "team": i["team"], "id": i["id"], "accetta": True})
 ver(r.status_code == 200 and r.json()["team"]["nome"] == "Rossi Ricambi srl", "POST rispondi_invito: dentro")
 
+# Il titolare elimina l'account con altre persone dentro: il Team non resta senza chi decide (20/12)
+import asyncio  # noqa: E402
+from app import team_pagamenti  # noqa: E402
+for u in ("capo9", "ammi9", "dipe9"):
+    users.registra(u, f"{u}@esempio.it", "UnaPasswordLunga9", confermata=True)
+t9 = team.crea("capo9", "Bottega Nove", "azienda", "ricambi")
+team._aggiungi_membro(t9["id"], "dipe9", "dipendente")
+team._aggiungi_membro(t9["id"], "ammi9", "amministratore")
+asyncio.run(team_pagamenti.account_eliminato("capo9"))
+t9 = team.leggi(t9["id"])
+ver("capo9" not in t9["membri"] and t9["membri"]["ammi9"]["ruolo"] == "titolare" and t9["pagante"] == "ammi9",
+    "titolare uscito: l'amministratore diventa titolare e decide i pagamenti")
+ver(t9["membri"]["dipe9"]["ruolo"] == "dipendente", "il dipendente resta dipendente")
 print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
 sys.exit(0 if not conti["fail"] else 1)

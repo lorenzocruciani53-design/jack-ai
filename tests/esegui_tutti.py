@@ -51,6 +51,10 @@ def main(nomi: list[str]) -> int:
                 falliti.append(nome)
                 righe = [r for r in uscita.splitlines() if r.startswith("FAIL") or "Error" in r or "Traceback" in r]
                 print("    " + "\n    ".join((righe or uscita.splitlines())[-12:]), flush=True)
+                if os.environ.get("GITHUB_ACTIONS"):  # su GitHub: il motivo si legge anche dalle annotazioni del controllo
+                    coda = "\n".join(uscita.splitlines()[-25:])
+                    coda = coda.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                    print(f"::error title=Test fallito: {nome}::{coda}", flush=True)
     print(f"\n{len(nomi) - len(falliti)} su {len(nomi)} a posto" + (f"; falliti: {', '.join(falliti)}" if falliti else ""))
     return 1 if falliti else 0
 

@@ -455,6 +455,22 @@ def _restano_capi(team: dict, senza: str) -> bool:
     return any(info["ruolo"] == capo for u, info in team["membri"].items() if u != senza)
 
 
+def nomina_capo_se_manca(team: dict) -> str:
+    """Dopo che chi decideva ha eliminato l'account: se non resta un socio (o il titolare), lo diventa la persona con
+    il ruolo piu' alto (amministratore, poi chi paga, poi la prima entrata). Ritorna chi e' stato nominato, o ""."""
+    capo = "socio" if team["tipo"] == "soci" else "titolare"
+    membri = team.get("membri") or {}
+    if not membri or any(info.get("ruolo") == capo for info in membri.values()):
+        return ""
+    ordine = {"amministratore": 0, "pagante": 0, "dipendente": 1}
+    scelto = min(membri, key=lambda u: (ordine.get(membri[u].get("ruolo"), 2), membri[u].get("entrato") or ""))
+    membri[scelto]["ruolo"] = capo
+    if team.get("pagante") not in membri:
+        team["pagante"] = scelto
+    _annota(team, scelto, f"ora è {NOMI_RUOLI[capo].lower()}: chi lo era ha eliminato l'account")
+    return scelto
+
+
 def _togli_membro(tid: str, persona: str, chi: str, cosa: str) -> dict:
     def fai(t):
         if persona not in t["membri"]:

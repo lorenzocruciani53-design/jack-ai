@@ -328,7 +328,8 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
 
 
 async def account_eliminato(username: str) -> None:
-    """Chi elimina l'account esce dal Team. Se era l'ultima persona (oggi un Team ha una persona sola) il Team si
+    """Chi elimina l'account esce dal Team (se decideva lui, al suo posto la persona con il ruolo piu' alto). Se era
+    l'ultima persona il Team si
     chiude: si ferma subito l'abbonamento chiudendo il cliente del Team su Stripe, poi si cancellano i suoi dati.
     PagamentoError se Stripe non risponde: meglio non eliminare l'account che lasciare un Team che addebita."""
     t = await asyncio.to_thread(team.di, username)
@@ -338,6 +339,7 @@ async def account_eliminato(username: str) -> None:
         def esci(x: dict) -> None:
             x.get("membri", {}).pop(username, None)
             team._annota(x, username, "ha eliminato il suo account ed è uscito dal Team")
+            team.nomina_capo_se_manca(x)  # il Team non resta senza titolare (o senza soci)
         await asyncio.to_thread(team.cambia, t["id"], esci)
         return
     pg = _pg()
