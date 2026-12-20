@@ -333,7 +333,8 @@ def _chi(username: str) -> dict | None:
         tid = team_pagamenti.dal_monte(username)
         if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
             chi["team"] = tid
-            chi["claude"] = chi["claude"] and team_pagamenti.puo_ragionare(tid, username)
+            chi["team_rimasti"] = team_pagamenti.rimasti(tid, username)
+            chi["claude"] = chi["claude"] and chi["team_rimasti"] > 0
     return chi
 
 
@@ -356,13 +357,28 @@ STIMA_CLAUDE = {"veloce": 5, "profondo": 300}
 _IN_VOLO: dict[str, int] = {}
 
 
-def riserva_claude(veloce: bool = False) -> int | None:
-    """Prima di chiamare Claude: impegna la stima. None se gli altri passi in corso hanno gia' impegnato tutto."""
+def crediti_liberi() -> int | None:
+    """Quanti crediti puo' ancora spendere adesso chi sta usando Jack: i suoi (barre ed extra), non oltre quello che
+    gli resta nel monte del Team, meno quelli gia' impegnati dagli altri passi in corso. None = senza conti."""
+    chi = _UTENTE.get()
+    if not chi or chi.get("interno") or chi.get("senza_limiti") or not chi.get("username"):
+        return None
+    liberi = int(chi.get("disponibili") or 0)
+    if chi.get("team"):
+        liberi = min(liberi, int(chi.get("team_rimasti") or 0))
+    return liberi - _IN_VOLO.get(chi["username"], 0)
+
+
+def riserva_claude(veloce: bool = False, massimo: int | None = None) -> int | None:
+    """Prima di chiamare Claude: impegna la stima (o `massimo`, quanto puo' costare al piu' quel passo). None se
+    gli altri passi in corso hanno gia' impegnato tutto, o se il massimo non ci sta nei crediti liberi."""
     chi = _UTENTE.get()
     if not chi or chi.get("interno") or chi.get("senza_limiti") or not chi.get("username"):
         return 0
-    stima = STIMA_CLAUDE["veloce" if veloce else "profondo"]
+    stima = massimo if massimo is not None else STIMA_CLAUDE["veloce" if veloce else "profondo"]
     impegnati = _IN_VOLO.get(chi["username"], 0)
+    if massimo is not None and (crediti_liberi() or 0) < massimo:
+        return None
     if impegnati and int(chi.get("disponibili") or 0) - impegnati < 1:
         return None
     _IN_VOLO[chi["username"]] = impegnati + stima
@@ -411,7 +427,8 @@ async def addebita_dollari(costo: float, veloce: bool = False) -> None:
         # persone mentre il prezzo del Team resta fisso (50 persone che lo usano tanto = in perdita).
         from . import team_pagamenti
         await asyncio.to_thread(team_pagamenti.addebita, chi["team"], chi["username"], quanti)
-        chi["claude"] = chi["claude"] and await asyncio.to_thread(team_pagamenti.puo_ragionare, chi["team"], chi["username"])
+        chi["team_rimasti"] = await asyncio.to_thread(team_pagamenti.rimasti, chi["team"], chi["username"])
+        chi["claude"] = chi["claude"] and chi["team_rimasti"] > 0
     if veloce:
         coperti = min(quanti, int(chi.get("prepagati") or 0))
         chi["prepagati"] = int(chi.get("prepagati") or 0) - coperti
@@ -431,7 +448,7 @@ async def addebita_dollari(costo: float, veloce: bool = False) -> None:
 
     await asyncio.to_thread(preferenze.aggiorna_interni, chi["username"], togli)
     if chi.get("team"):
-        chi["claude"] = chi["claude"] and await asyncio.to_thread(team_pagamenti.puo_ragionare, chi["team"], chi["username"])
+        chi["claude"] = chi["claude"] and int(chi.get("team_rimasti") or 0) > 0
     if servono[0] and ricarica_automatica:
         ricarica_automatica(chi["username"])  # in sottofondo: la risposta non aspetta il pagamento
 

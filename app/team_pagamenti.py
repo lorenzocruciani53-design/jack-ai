@@ -714,18 +714,23 @@ def limite_persona(t: dict) -> int:
     return max(0, int(scelto or 0))
 
 
-def puo_ragionare(tid: str, username: str) -> bool:
-    """C'e' ancora monte (e la persona non ha passato il suo limite)? Se no, i modelli gratuiti."""
+def rimasti(tid: str, username: str) -> int:
+    """Quanti crediti puo' ancora prendere questa persona dal monte (il resto del monte piu' gli extra del Team,
+    e non oltre il suo limite a persona). 0 = modelli gratuiti fino a lunedi'."""
     t = team.leggi(tid)
     if not t:
-        return False
+        return 0
     with team.serratura("monte" + tid):
         m = _leggi_monte(tid)
         usati, extra, mio = m["usati"], m["extra"], int(m["per_persona"].get(username) or 0)
-    if usati >= monte_settimana(t) and extra <= 0:
-        return False
+    resto = max(0, monte_settimana(t) - usati) + max(0, extra)
     limite = limite_persona(t)
-    return not limite or mio < limite
+    return max(0, min(resto, limite - mio) if limite else resto)
+
+
+def puo_ragionare(tid: str, username: str) -> bool:
+    """C'e' ancora monte (e la persona non ha passato il suo limite)? Se no, i modelli gratuiti."""
+    return rimasti(tid, username) > 0
 
 
 def addebita(tid: str, username: str, quanti: int) -> None:

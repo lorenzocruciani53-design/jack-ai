@@ -22,6 +22,7 @@ lasciare il resto a chi paga. Il tetto vero e sicuro va messo anche nella Consol
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import threading
@@ -390,7 +391,20 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
     lista = strumenti(tools)
     if lista:
         parametri["tools"] = lista
-    stima = crediti.riserva_claude(veloce)  # piu' passi insieme (gli aiutanti dei lavori) non superano i crediti
+    massimo = None
+    if not veloce:
+        # Il ragionamento profondo parte solo se i crediti che restano bastano anche nel caso peggiore: la risposta
+        # non puo' essere piu' lunga di quello che resta (max_tokens). Prima un passo poteva costare piu' di un
+        # dollaro anche con pochi crediti rimasti, e si finiva sotto lo zero (a spese di chi gestisce Jack).
+        liberi = crediti.crediti_liberi()
+        if liberi is not None:
+            ingresso = _stima_ingresso(sistema, msgs, lista)
+            token = int((liberi / crediti.CREDITI_PER_DOLLARO - ingresso) / PREZZO_USCITA * 1_000_000)
+            if token < MIN_TOKEN_PROFONDO:
+                raise ClaudeNonDisponibile("crediti che restano non bastano per il ragionamento profondo")
+            parametri["max_tokens"] = min(MAX_TOKEN, token)
+            massimo = math.ceil((ingresso + parametri["max_tokens"] * PREZZO_USCITA / 1_000_000) * crediti.CREDITI_PER_DOLLARO)
+    stima = crediti.riserva_claude(veloce, massimo)  # piu' passi insieme (gli aiutanti dei lavori) non superano i crediti
     if stima is None:
         raise ClaudeNonDisponibile("crediti gia' impegnati da altri passi in corso")
     try:
@@ -401,6 +415,32 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         crediti.libera_claude(stima)
     await crediti.addebita_dollari(_conta(getattr(risposta, "usage", None), veloce), veloce)  # i crediti di chi la usa
     return _risposta_openai(risposta)
+
+
+MIN_TOKEN_PROFONDO = 4000  # sotto questo spazio per pensare e rispondere, il ragionamento profondo non serve: modelli veloci
+_CARATTERI_PER_TOKEN = 3.0  # per difetto (l'italiano ne ha circa 3,5): meglio stimare la domanda piu' cara
+
+
+def _token_di(x) -> float:
+    """Token stimati di una domanda (testi, immagini, documenti), senza leggere i dati in base64 come testo."""
+    if isinstance(x, str):
+        return len(x) / _CARATTERI_PER_TOKEN
+    if isinstance(x, list):
+        return sum(_token_di(v) for v in x)
+    if isinstance(x, dict):
+        totale = 0.0
+        for k, v in x.items():
+            if k == "data" and isinstance(v, str) and len(v) > 1000:  # immagine o PDF: per eccesso, ~1 token ogni 70 caratteri
+                totale += len(v) / 70
+            elif k not in ("type", "media_type", "cache_control"):
+                totale += _token_di(v)
+        return totale
+    return 0.0
+
+
+def _stima_ingresso(sistema, msgs: list, strumenti_: list) -> float:
+    """Quanto costa al piu' leggere la domanda col modello forte, in dollari (senza contare lo sconto della cache)."""
+    return (_token_di(sistema) + _token_di(msgs) + _token_di(strumenti_)) * PREZZO_INGRESSO / 1_000_000
 
 
 async def _addebita_interrotta(flusso, scritti: int, veloce: bool) -> None:

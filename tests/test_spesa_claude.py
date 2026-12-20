@@ -47,4 +47,46 @@ chk("meta' Plus usato -> meta' Gratis, non Gratis finito", abs(s2["settimana_usa
 d = {crediti._CHIAVE: s2}
 s3 = crediti._stato(d, "pro")
 chk("salendo di piano i numeri restano (piu' spazio vero)", s3["settimana_usati"] == s2["settimana_usati"])
+
+# Il ragionamento profondo parte solo se i crediti che restano bastano anche nel caso peggiore.
+import asyncio
+provider_claude.disponibile = lambda: True
+partiti = []
+
+
+async def flusso_finto(anthropic, parametri, su_testo, veloce):
+    partiti.append(parametri)
+    raise provider_claude.ClaudeNonDisponibile("finta: nessuna chiamata vera")
+
+
+provider_claude._flusso = flusso_finto
+domanda = [{"role": "user", "content": "Ciao " * 2000}]  # ~10.000 caratteri
+
+
+def prova(disponibili, team_rimasti=None, veloce=False):
+    chi = {"username": "u", "piano": "plus", "claude": True, "disponibili": disponibili}
+    if team_rimasti is not None:
+        chi.update(team="t", team_rimasti=team_rimasti)
+    crediti._UTENTE.set(chi)
+    partiti.clear()
+    try:
+        asyncio.run(provider_claude.chiama(domanda, veloce=veloce))
+    except provider_claude.ClaudeNonDisponibile as exc:
+        return str(exc)
+    return ""
+
+
+chk("pochi crediti: il ragionamento profondo non parte", "non bastano" in prova(50) and not partiti)
+prova(500)
+massimo = partiti and partiti[0]["max_tokens"]
+ingresso = provider_claude._stima_ingresso(None, domanda, [])
+costo_peggiore = ingresso + (massimo or 0) * provider_claude.PREZZO_USCITA / 1_000_000
+chk("con 500 crediti: la risposta non puo' costare piu' di 500 crediti", partiti and costo_peggiore <= 0.5 and massimo < provider_claude.MAX_TOKEN,
+    (massimo, costo_peggiore))
+prova(100_000)
+chk("con tanti crediti: lunghezza piena", partiti and partiti[0]["max_tokens"] == provider_claude.MAX_TOKEN)
+chk("Team: conta anche quello che resta nella scorta", "non bastano" in prova(100_000, team_rimasti=30) and not partiti)
+prova(10, veloce=True)
+chk("il modello veloce (costa poco) non si tocca", partiti and partiti[0]["max_tokens"] == 16000)
+chk("niente resta impegnato dopo", not crediti._IN_VOLO, crediti._IN_VOLO)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
