@@ -40,6 +40,10 @@ def avvisi() -> list[str]:
         fuori.append("Archivio R2 non configurato: gli allegati finiscono nel database (spazio poco) e i limiti per piano restano bassi.")
     if not (config.VAPID_PUBLIC_KEY and config.VAPID_PRIVATE_KEY_PEM):
         fuori.append("Chiavi VAPID mancanti: niente notifiche (promemoria compresi).")
+    if config.GOOGLE_API_KEY and not config.GOOGLE_A_PAGAMENTO:
+        fuori.append("GOOGLE_API_KEY senza GOOGLE_A_PAGAMENTO: le condizioni di Google non ammettono il livello gratuito "
+                     "per utenti europei. Gemini non fa piu' da riserva; voci e suoni lo usano ancora: accendi la "
+                     "fatturazione della chiave e metti GOOGLE_A_PAGAMENTO=1, oppure togli la chiave (voci di riserva).")
     if not config.GOOGLE_CLIENT_ID:
         fuori.append("GOOGLE_CLIENT_ID mancante: niente «Accedi con Google» e niente app Google collegate.")
     if not (config.TITOLARE_NOME and config.TITOLARE_INDIRIZZO and config.TITOLARE_PIVA and config.SUPPORTO_EMAIL):

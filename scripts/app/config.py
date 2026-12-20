@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
@@ -21,6 +22,10 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Tutti e 3 opzionali: quelli non impostati vengono semplicemente saltati.
 NVIDIA_NIM_API_KEY = os.environ.get("NVIDIA_NIM_API_KEY", "")  # build.nvidia.com, gratis
 GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")  # aistudio.google.com, gratis
+# La chiave Google ha la fatturazione accesa? Le condizioni dell'API Gemini (versione del 25/9/2025) permettono alle
+# app con utenti nell'UE, in Svizzera e nel Regno Unito solo i servizi a pagamento. Senza questa conferma Google non
+# fa da riserva per le risposte; voci e suoni lo usano ancora, ma il controllo all'avvio lo segnala.
+GOOGLE_A_PAGAMENTO = os.environ.get("GOOGLE_A_PAGAMENTO", "").strip().lower() in ("1", "si", "sì", "true", "yes")
 CLOUDFLARE_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")  # dashboard.cloudflare.com, gratis
 CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 # Su Render l'indirizzo pubblico arriva da solo in RENDER_EXTERNAL_URL; SITE_URL (il dominio proprio) vince sempre.
@@ -28,6 +33,10 @@ CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 _SITO_SCRITTO = "" if "jack-ai.local" in os.environ.get("SITE_URL", "") else os.environ.get("SITE_URL", "").strip().rstrip("/")
 SITE_URL = _SITO_SCRITTO or os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/") or "https://jack-ai.local"
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
+# Le app pubblicate dagli utenti (/app/<id>) su un dominio a parte (es. https://jackapp.it): se una di loro venisse
+# segnalata come truffa, Google bloccherebbe quel dominio e non quello di Jack. Vuoto = stesso indirizzo di Jack.
+INDIRIZZO_APP = os.environ.get("INDIRIZZO_APP_PUBBLICATE", "").strip().rstrip("/") or SITE_URL
+HOST_APP = (urlparse(INDIRIZZO_APP).hostname or "") if INDIRIZZO_APP != SITE_URL else ""
 
 # Email a cui scrivono gli utenti dalla sezione Assistenza (vuota = la sezione lo dice).
 SUPPORTO_EMAIL = os.environ.get("SUPPORTO_EMAIL", "")

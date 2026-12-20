@@ -24,5 +24,14 @@ ver("servizio email" in testi, "niente email")
 os.environ["STRIPE_SECRET_KEY"] = ""
 t2 = " ".join(controllo_avvio.avvisi())
 ver("STRIPE_WEBHOOK_SECRET" not in t2 and "chiavi di prova" not in t2, "senza Stripe nessun avviso sul webhook")
+# Google: per utenti europei solo a pagamento (condizioni dell'API Gemini)
+from app import provider_ai
+config.GOOGLE_API_KEY, config.GOOGLE_A_PAGAMENTO = "chiave-finta", False
+ver("GOOGLE_A_PAGAMENTO" in " ".join(controllo_avvio.avvisi()), "chiave Google senza fatturazione: avviso")
+ver("gemini" not in [x.id for x in provider_ai.provider_configurati()], "e Gemini non fa da riserva")
+config.GOOGLE_A_PAGAMENTO = True
+ver("GOOGLE_A_PAGAMENTO" not in " ".join(controllo_avvio.avvisi()), "con la fatturazione nessun avviso")
+ver("gemini" in [x.id for x in provider_ai.provider_configurati()], "e Gemini torna di riserva")
+config.GOOGLE_API_KEY, config.GOOGLE_A_PAGAMENTO = "", False
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

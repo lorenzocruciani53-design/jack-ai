@@ -6,11 +6,11 @@ import sys
 import httpx
 from pathlib import Path
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import agente_pc, ai_router, backup, collegamento_pc, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
+from . import agente_pc, ai_router, backup, collegamento_pc, config, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
 from . import preferenze, team_tavoli, voce  # noqa: F401
@@ -112,6 +112,14 @@ app.add_middleware(_LimiteCorpo)  # per ultimo: e' il primo a vedere la richiest
 @app.exception_handler(_CorpoNonValido)
 async def _gestisci_corpo_non_valido(request: Request, exc: _CorpoNonValido):
     return JSONResponse({"error": "Richiesta non valida."}, status_code=400)
+
+
+@app.middleware("http")
+async def _solo_app_sul_loro_dominio(request: Request, call_next):
+    """Sul dominio delle app pubblicate (config.HOST_APP) c'e' solo /app/...: niente accesso, chat o API di Jack."""
+    if config.HOST_APP and request.url.hostname == config.HOST_APP and not request.url.path.startswith(("/app/", "/static/icons/")):
+        return Response("Non trovato", status_code=404)
+    return await call_next(request)
 
 
 @app.middleware("http")

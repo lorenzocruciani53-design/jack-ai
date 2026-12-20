@@ -277,6 +277,20 @@ In alternativa, qualsiasi altro hosting Python (es. Railway) funziona lo stesso:
 di build `pip install -r requirements.txt`, comando di avvio
 `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, stesse variabili d'ambiente.
 
+**Test prima del deploy.** A ogni push GitHub lancia tutti i test (`.github/workflows/test.yml`, a mano:
+`python tests/esegui_tutti.py`). Perché un push con un test rotto non arrivi agli utenti: su Render,
+Settings › Build & Deploy › Auto-Deploy = «After CI Checks Pass».
+
+### Passare a un dominio tuo
+
+Sul server basta `SITE_URL=https://tuodominio.it` (accessi, email, link, Stripe lo seguono da soli). L'indirizzo
+di Render resta invece scritto qui, da cambiare insieme:
+- `desktop/jack_windows.py` (`INDIRIZZO`) e `app/rotte_code.py` (`JACK_ONLINE`): poi le app per PC si ricompilano;
+- `mobile/capacitor.config.json` (`server.url`): poi si rifà l'app Android;
+- `alexa/skill-package/skill.json` e la console Alexa (vedi `docs/alexa.md`);
+- gli indirizzi di ritorno registrati da Google, Apple, Spotify, Microsoft, GitHub (`docs/connettori.md`);
+- il webhook di Stripe e `.github/workflows/sveglia.yml`.
+
 ## Roadmap
 
 - **Fase 1**: chat multi-modello, ricerca web, voce, login, memoria ✅

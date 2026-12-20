@@ -1,0 +1,59 @@
+"""Esegue tutti i test Python di Jack (tests/test_*.py), quattro alla volta, con le chiavi dei servizi veri vuote:
+nessuna prova consuma le quote gratuite del Jack vero o scrive nei suoi dati. Lo usa anche la GitHub Action
+(.github/workflows/test.yml). Uso: python tests/esegui_tutti.py [nomi...]   (senza nomi: tutti)
+
+Restano fuori i test che hanno bisogno di un server finto acceso a parte (vedi tests/LEGGIMI.md) o di Windows.
+Esce con 1 se anche un solo test fallisce."""
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+CARTELLA = pathlib.Path(__file__).resolve().parent
+# Hanno bisogno di un server finto avviato a parte, di un browser o di Windows: si provano a mano.
+A_PARTE = {
+    "test_fase_a", "test_fase_b", "test_stream", "test_aggiorna", "test_diag", "test_app_jack",
+}
+SOLO_WINDOWS = {"test_jack_windows", "test_pc_windows"}
+CHIAVI_VUOTE = ("OPENROUTER_API_KEY", "GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_API_KEY",
+                "ANTHROPIC_API_KEY", "NVIDIA_NIM_API_KEY", "POLLINATIONS_API_KEY", "RESEND_API_KEY", "STRIPE_SECRET_KEY",
+                "STRIPE_WEBHOOK_SECRET", "SUPABASE_URL", "SUPABASE_KEY", "BREVO_API_KEY", "BRAVE_API_KEY", "R2_ACCESS_KEY_ID",
+                "R2_SECRET_ACCESS_KEY", "SMTP_HOST", "JACK_PERSONALE")
+DURATA_MASSIMA = 600
+
+
+def _uno(nome: str) -> tuple[str, bool, float, str]:
+    ambiente = {**os.environ, **{k: "" for k in CHIAVI_VUOTE}, "PYTHONIOENCODING": "utf-8", "DATI_LOCALI": ""}
+    inizio = time.monotonic()
+    try:
+        r = subprocess.run([sys.executable, str(CARTELLA / f"{nome}.py")], cwd=CARTELLA.parent, env=ambiente,
+                           capture_output=True, timeout=DURATA_MASSIMA)
+        uscita = (r.stdout + r.stderr).decode("utf-8", "replace")
+        andato = r.returncode == 0 and not any(riga.startswith("FAIL") for riga in uscita.splitlines())
+    except subprocess.TimeoutExpired:
+        uscita, andato = f"troppo lento (oltre {DURATA_MASSIMA} s)", False
+    return nome, andato, time.monotonic() - inizio, uscita
+
+
+def main(nomi: list[str]) -> int:
+    if not nomi:
+        fuori = A_PARTE | (SOLO_WINDOWS if os.name != "nt" else set())
+        nomi = sorted(p.stem for p in CARTELLA.glob("test_*.py") if p.stem not in fuori)
+    falliti = []
+    with ThreadPoolExecutor(max_workers=4) as gruppo:
+        for nome, andato, secondi, uscita in gruppo.map(_uno, nomi):
+            print(f"{'ok  ' if andato else 'FALLITO'} {nome} ({secondi:.0f} s)", flush=True)
+            if not andato:
+                falliti.append(nome)
+                righe = [r for r in uscita.splitlines() if r.startswith("FAIL") or "Error" in r or "Traceback" in r]
+                print("    " + "\n    ".join((righe or uscita.splitlines())[-12:]), flush=True)
+    print(f"\n{len(nomi) - len(falliti)} su {len(nomi)} a posto" + (f"; falliti: {', '.join(falliti)}" if falliti else ""))
+    return 1 if falliti else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -114,7 +114,8 @@ PROVIDERS: list[Provider] = [
     Provider(
         id="gemini", nome="Google Gemini",
         base_url="https://generativelanguage.googleapis.com/v1beta/openai",
-        chiave=lambda: config.GOOGLE_API_KEY,
+        # solo con la fatturazione accesa: il livello gratuito non e' ammesso per utenti europei (config.py)
+        chiave=lambda: config.GOOGLE_API_KEY if config.GOOGLE_A_PAGAMENTO else "",
         accetta_modello=lambda m: not _parole_da_escludere(m),
     ),
     Provider(

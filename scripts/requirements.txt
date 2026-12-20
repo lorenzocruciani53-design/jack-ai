@@ -1,21 +1,28 @@
-fastapi==0.115.6
+# Versioni bloccate e senza falle note (pip-audit, 20/12/2026). Sul server Linux niente librerie per lo schermo.
+fastapi==0.168.3
 uvicorn[standard]==0.34.0
 itsdangerous==2.2.0
 httpx==0.28.1
+anthropic==2.23.0
 ddgs==9.16.1
-supabase==2.11.0
-pypdf==5.1.0
+supabase==2.34.3
+pypdf==7.4.2
 python-docx==1.1.2
 openpyxl==3.1.5
 python-pptx==1.0.2
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 bcrypt==4.2.1
-python-multipart==0.0.20
+PyJWT[crypto]==2.15.1
+python-multipart==0.0.31
 beautifulsoup4==4.15.0
 imageio-ffmpeg==0.8.2
-segno
-tzdata
+segno==1.6.6
+tzdata>=2026.6
 pywebpush==2.5.0
-mss==10.2.0
-PyAutoGUI==0.9.54
+mss==10.2.0; sys_platform != "linux"
+PyAutoGUI==0.9.54; sys_platform != "linux"
+Pillow==13.0.0
 edge-tts==7.4.2
+comtypes>=1.4; sys_platform == "win32"
+pyobjc-framework-Quartz>=10; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=10; sys_platform == "darwin"

@@ -86,6 +86,11 @@ def _brave(query: str, quanti: int, recenti: bool = False) -> list[dict]:
 
 def web_search(query: str, max_results: int = 5) -> str:
     timelimit = "w" if _PAROLE_RECENTI.search(query or "") else None
+    # Con la chiave di Brave (servizio ufficiale, con licenza d'uso) si parte da li'; ddgs (che legge i motori senza
+    # un accordo con loro) resta per quando Brave non risponde o la quota del mese e' finita.
+    grezzi = _brave(query, max_results * 2, recenti=bool(timelimit))
+    if grezzi:
+        return _formatta(grezzi, max_results)
     try:
         # Si chiedono più risultati di quelli finali (fino al doppio) perché una parte
         # verrà scartata dal filtro sui domini esclusi: altrimenti su alcune query si
@@ -101,10 +106,12 @@ def web_search(query: str, max_results: int = 5) -> str:
         except Exception as exc:  # noqa: BLE001
             print(f"[ricerca] motori gratuiti non riusciti: {type(exc).__name__}", flush=True)
             grezzi = []
-    if not grezzi:  # bloccati (succede con gli indirizzi dei server): la riserva ufficiale, se c'e'
-        grezzi = _brave(query, max_results * 2, recenti=bool(timelimit))
     if not grezzi:
         return "(nessun risultato trovato: riprova con parole diverse o piu' generiche, anche in inglese)"
+    return _formatta(grezzi, max_results)
+
+
+def _formatta(grezzi: list[dict], max_results: int) -> str:
     risultati = [r for r in grezzi if not _escluso(r.get("href") or "")]
     if not risultati:
         risultati = grezzi  # meglio risultati "sfavoriti" che nessun risultato
@@ -125,7 +132,10 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
     Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
     buoni: dict[str, dict] = {}
-    for motore in ("auto", "yahoo", "auto"):  # ogni tanto uno fallisce o da' solo annunci: si passa a un altro
+    for r in _brave(query, max_results):  # prima il servizio ufficiale, se c'e' la chiave (vedi web_search)
+        if not _PUBBLICITA.search(r["href"]):
+            buoni.setdefault(r["href"], {"titolo": r["title"] or r["href"], "url": r["href"], "testo": r["body"]})
+    for motore in ("auto", "yahoo", "auto") if len(buoni) < min(4, max_results) else ():  # ogni tanto uno fallisce o da' solo annunci: si passa a un altro
         try:
             grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results, backend=motore, region="it-it"))
         except Exception:
@@ -136,7 +146,4 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
                 buoni.setdefault(url, {"titolo": r.get("title") or url, "url": url, "testo": r.get("body") or ""})
         if len(buoni) >= min(4, max_results):
             break
-    if not buoni:
-        for r in _brave(query, max_results):
-            buoni.setdefault(r["href"], {"titolo": r["title"] or r["href"], "url": r["href"], "testo": r["body"]})
     return list(buoni.values())[:max_results]

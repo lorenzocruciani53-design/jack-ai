@@ -10,6 +10,7 @@ link che si può mandare a chiunque, anche senza account: /app/<id>.
 """
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime, timezone
 
@@ -37,6 +38,9 @@ def _scrivi(funzione) -> None:
     preferenze.aggiorna_interni(SISTEMA, cambia)
 
 
+_CHIEDE_PASSWORD = re.compile(r"""<input[^>]*\btype\s*=\s*["']?password|autocomplete\s*=\s*["']?(current|new)-password""", re.I)
+
+
 def _pulisci_html(html: str) -> str:
     html = (html or "").strip()
     if html.startswith("```"):  # a volte l'AI lo incarta in un blocco di codice
@@ -46,6 +50,10 @@ def _pulisci_html(html: str) -> str:
         raise ErroreApp("Manca il codice della pagina.")
     if len(html.encode("utf-8")) > MASSIMO_BYTE:
         raise ErroreApp(f"La pagina è troppo grande (massimo {MASSIMO_BYTE // 1000} KB): semplificala.")
+    if _CHIEDE_PASSWORD.search(html):
+        # Una pagina che chiede password sul dominio di Jack e' il modo piu' facile per truffare qualcuno.
+        raise ErroreApp("Le app pubblicate non possono chiedere password: togli il campo password (per un accesso "
+                        "finto di prova usa un campo di testo normale).")
     if "<html" not in html.lower() and "<body" not in html.lower():
         html = f"<!DOCTYPE html>\n<html lang=\"it\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>\n{html}\n</body></html>"
     return html

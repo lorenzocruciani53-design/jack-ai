@@ -46,7 +46,8 @@ def servizi() -> list[dict]:
         ("NVIDIA", bool(config.NVIDIA_NIM_API_KEY), "Ragionamento sulle domande difficili, riserva.", "NVIDIA_NIM_API_KEY", True),
         ("Cloudflare AI", bool(config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN),
          "Modifica delle foto, riserva.", "CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN", True),
-        ("Google Gemini", bool(config.GOOGLE_API_KEY), "Riserva e visione.", "GOOGLE_API_KEY", False),
+        ("Google Gemini", bool(config.GOOGLE_API_KEY), "Voci e suoni; riserva solo con GOOGLE_A_PAGAMENTO=1 (fatturazione accesa)."
+         if not config.GOOGLE_A_PAGAMENTO else "Voci, suoni e riserva (a pagamento).", "GOOGLE_API_KEY", False),
         ("Claude (a pagamento)", bool(config.ANTHROPIC_API_KEY), "Il cervello forte per i piani a pagamento.", "ANTHROPIC_API_KEY", False),
         ("Archivio dei file (R2)", archivio.attivo(),
          "Allegati grandi per piano (video di un'ora, 500 MB). Senza: 20 MB al massimo.", "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY", True),

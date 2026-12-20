@@ -356,7 +356,8 @@ TOOLS = [
                 "l'utente vuole un'app/sito/pagina «da mandare», «online», «con un link», o dice «fammi un'app che...». "
                 "Scrivi UN SOLO file HTML completo e curato, con CSS e JavaScript dentro (niente file esterni tranne "
                 "librerie da CDN), adatto al telefono, in italiano. I dati restano nel browser di chi la usa "
-                "(localStorage): niente server, niente password. Per correggerla ripubblica con lo stesso id."),
+                "(localStorage): niente server, niente password (un campo password viene rifiutato: per un accesso di "
+                "prova usa un campo di testo). Per correggerla ripubblica con lo stesso id."),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1117,6 +1118,8 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+APP PUBBLICATE (20/12): una pagina con un campo password non si pubblica (cosi' nessuno puo' usare Jack per finte
+pagine di accesso); nella barra in cima c'e' «Segnala», che scrive a Jack per farla togliere.
 TEAM (20/12): nel Team ora entrano altre persone. Da Team > Persone chi gestisce (soci, titolare; un amministratore
 solo dipendenti) scrive l'email e il ruolo: parte un avviso (email, e notifica se ha gia' l'account), ma NON c'e' un
 link d'invito: l'invito lo vede e lo accetta solo chi entra in Jack con quell'email confermata (pagina del Team, o
@@ -4424,7 +4427,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         try:
             pubblicata = await asyncio.to_thread(pubblicate.pubblica, username, str(argomenti.get("titolo") or ""),
                                                  str(argomenti.get("html") or ""), str(argomenti.get("id") or "").strip())
-            link = f"{config.SITE_URL}{pubblicata['url']}"
+            link = f"{config.INDIRIZZO_APP}{pubblicata['url']}"
             risposta(f"App online (id {pubblicata['id']}): {link}\nDai all'utente il link cliccabile, di' in una riga cosa fa e "
                      "che puo' mandarlo a chiunque; per correggerla ripubblica con lo stesso id. Non incollare il codice.")
         except pubblicate.ErroreApp as exc:
@@ -4435,7 +4438,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             fatto = await asyncio.to_thread(pubblicate.ritira, username, str(argomenti.get("id") or "").strip())
             risposta("App ritirata: il link non funziona piu'." if fatto else "Non ho trovato quell'app tra le sue.")
         else:
-            risposta(await asyncio.to_thread(pubblicate.descrivi_per_jack, username, config.SITE_URL))
+            risposta(await asyncio.to_thread(pubblicate.descrivi_per_jack, username, config.INDIRIZZO_APP))
     elif nome == "elenca_promemoria" and username:
         elenco_promemoria = promemoria.elenca(username)
         risposta(

@@ -14,6 +14,7 @@ def ok(c, m):
 pagina = "\n".join(["menu", "contatti", "chi siamo"] * 20 + ["I biglietti del museo", "Il biglietto intero costa 12 euro", "ridotto 8"])
 ok(any("12 euro" in p for p in rp.passi(pagina, "quanto costa il biglietto del museo")) and not rp.passi(pagina, "orario treni"), "tiene solo cio' che risponde")
 
+_risultati_veri = rp.search.risultati_per_browser
 rp.search.risultati_per_browser = lambda q, n: [{"titolo": f"Sito {i}", "url": f"https://s{i}.example/a", "testo": "anteprima"} for i in range(8)]
 
 
@@ -41,3 +42,14 @@ assert _rp._ufficiale("colosseo.it", "prezzo biglietto Colosseo Roma"), "colosse
 assert not _rp._ufficiale("tripadvisor.it", "prezzo biglietto Colosseo Roma"), "un sito qualsiasi no"
 assert _rp._cifre("Il biglietto costa 18 € e il Full 24 euro") == {"18 €", "24 €"}, "le cifre si leggono"
 print("OK   sito ufficiale e importi discordanti")
+
+# Con la chiave di Brave (servizio ufficiale) si parte da li': i motori letti senza accordo solo se Brave non da' niente.
+from app import search as _s  # noqa: E402
+_chiamati = []
+_vero_brave, _vero_ddgs = _s._brave, _s.DDGS
+_s._brave = lambda q, n, recenti=False: [{"title": "Uff", "href": "https://esempio.it/a", "body": "dal servizio ufficiale"}]
+_s.DDGS = lambda **k: _chiamati.append("ddgs") or (_ for _ in ()).throw(RuntimeError("non doveva servire"))
+assert "dal servizio ufficiale" in _s.web_search("prova") and not _chiamati, "web_search: prima Brave"
+assert _risultati_veri("prova", 1)[0]["url"] == "https://esempio.it/a" and not _chiamati, "browser: prima Brave"
+_s._brave, _s.DDGS = _vero_brave, _vero_ddgs
+print("OK   prima il servizio ufficiale")

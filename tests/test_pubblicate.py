@@ -80,4 +80,22 @@ nuovo = pubblicate.elenca("lia")[0]["id"]
 ok(nuovo in strumento("app_online", azione="elenca"), "Jack elenca le app online")
 ok("ritirata" in strumento("app_online", azione="ritira", id=nuovo) and not pubblicate.elenca("lia"), "Jack ritira un'app")
 ok("Manca il codice" in strumento("pubblica_app", titolo="x", html=""), "senza codice spiega il problema")
+# --- Contro le truffe (20/12): niente pagine che chiedono password, «Segnala», dominio a parte se c'e'
+for trappola in ('<form><input name="p" type="password"></form>', "<input type='PASSWORD'>", '<input autocomplete="current-password">'):
+    try:
+        pubblicate.pubblica("lia", "Accedi", trappola); ok(False, "doveva rifiutare la password")
+    except pubblicate.ErroreApp as exc:
+        ok("password" in str(exc), "una pagina che chiede password non si pubblica")
+g = pubblicate.pubblica("lia", "Gioco", GIOCO)
+c = TestClient(main.app)
+pagina = c.get(f"/app/{g['id']}").text
+ok("Segnala" in pagina and "mailto:" in pagina, "nella barra c'è «Segnala»")
+config.INDIRIZZO_APP, config.HOST_APP = "https://app.esempio.it", "app.esempio.it"
+r = c.get(f"/app/{g['id']}", follow_redirects=False)
+ok(r.status_code == 301 and r.headers["location"] == f"https://app.esempio.it/app/{g['id']}", "col dominio delle app, i link vecchi ci rimandano")
+fuori = TestClient(main.app, base_url="https://app.esempio.it")
+ok(fuori.get(f"/app/{g['id']}").status_code == 200 and fuori.get("/chat").status_code == 404 and fuori.get("/api/whoami").status_code == 404,
+   "sul dominio delle app c'è solo l'app, niente Jack")
+ok("https://app.esempio.it/app/" in strumento("pubblica_app", titolo="X", html="<p>x</p>"), "Jack dà il link sul dominio delle app")
+config.INDIRIZZO_APP, config.HOST_APP = config.SITE_URL, ""
 print("tutto ok")

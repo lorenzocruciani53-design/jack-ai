@@ -1,0 +1,35 @@
+# I test di Jack a ogni push su main (e su ogni pull request): se uno fallisce, la spunta diventa rossa.
+# Per non mandare in produzione un push rotto: su Render, Settings > Auto-Deploy = «After CI Checks Pass».
+# Le chiavi dei servizi veri restano vuote (tests/esegui_tutti.py): nessuna quota consumata, nessun dato vero.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Dipendenze
+        run: python -m pip install --quiet -r requirements.txt
+      - name: Test
+        env:
+          SECRET_KEY: prova-ci
+          TZ: Europe/Rome
+        run: python tests/esegui_tutti.py

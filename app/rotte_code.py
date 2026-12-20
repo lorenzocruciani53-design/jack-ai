@@ -10,11 +10,12 @@ import os
 import re
 import sys
 from fastapi import APIRouter, BackgroundTasks, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pathlib import Path
+from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, auth, codice, collegamento_pc, piani, preferenze, push, storage
+from . import agente_pc, auth, codice, collegamento_pc, config, piani, preferenze, push, storage
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _require_user
 
@@ -360,25 +361,40 @@ _CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><me
 .barra b{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#222;font-weight:600}}
 .barra a{{color:#555;text-decoration:none;white-space:nowrap}}.barra a:hover{{color:#111}}
 iframe{{flex:1;width:100%;border:0}}@media (prefers-color-scheme:dark){{.barra{{background:#1c1c1c;border-color:#333;color:#aaa}}.barra b{{color:#eee}}.barra a{{color:#aaa}}}}</style></head>
-<body><div class="barra"><b>{titolo}</b><a href="/" target="_blank" rel="noopener" title="Pagina creata da un utente con Jack: non inserire qui le tue password">Fatta con Jack ↗</a></div>
+<body><div class="barra"><b>{titolo}</b><a href="{segnala}" title="Pagina sospetta? Scrivici e la togliamo">Segnala</a><a href="{jack}/" target="_blank" rel="noopener" title="Pagina creata da un utente con Jack: non inserire qui le tue password">Fatta con Jack ↗</a></div>
 <iframe src="/app/{app_id}/pagina" title="{titolo}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" allow="fullscreen"></iframe></body></html>"""
 
 
+def _sul_dominio_delle_app(request: Request) -> RedirectResponse | None:
+    """Con un dominio a parte per le app (config.INDIRIZZO_APP), i link vecchi sul dominio di Jack ci rimandano."""
+    if config.HOST_APP and request.url.hostname != config.HOST_APP:
+        return RedirectResponse(config.INDIRIZZO_APP + request.url.path, status_code=301)
+    return None
+
+
 @router.get("/app/{app_id}")
-async def app_pubblicata(app_id: str):
+async def app_pubblicata(app_id: str, request: Request):
     from . import pubblicate
+    altrove = _sul_dominio_delle_app(request)
+    if altrove:
+        return altrove
     trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
     if not trovata:
         return HTMLResponse("<p style='font:15px system-ui;color:#888;padding:24px'>Questa app non è più online.</p>", status_code=404)
     titolo = html.escape(trovata[0])
-    return HTMLResponse(_CORNICE_APP.format(titolo=titolo, app_id=html.escape(app_id)), headers={
+    segnala = "mailto:" + (config.SEGNALAZIONI_EMAIL or "") + "?subject=" + quote(f"Segnalo l'app {app_id}")
+    return HTMLResponse(_CORNICE_APP.format(titolo=titolo, app_id=html.escape(app_id), segnala=html.escape(segnala),
+                                            jack=html.escape(config.SITE_URL)), headers={
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'",
         "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
 
 @router.get("/app/{app_id}/pagina")
-async def app_pubblicata_pagina(app_id: str):
+async def app_pubblicata_pagina(app_id: str, request: Request):
     from . import pubblicate
+    altrove = _sul_dominio_delle_app(request)
+    if altrove:
+        return altrove
     trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
     if not trovata:
         return _risposta_anteprima(b"", "text/plain", 404)
