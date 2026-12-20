@@ -141,7 +141,11 @@
         }
         if (dopo && !dopo.configurato) return { errore: dopo.messaggio || "Non riesco a collegare questo PC." };
         const pc = await aspettaPc(st.pc_id, 25);
-        return pc ? { nome: pc.nome, id: pc.id } : { errore: "Ci sta mettendo più del solito: appena è pronto lo trovi in «I tuoi PC»." };
+        if (pc) return { nome: pc.nome, id: pc.id };
+        // Il server l'ha rifiutato (es. account senza Jack Code): si dice il motivo vero, non «ci sta mettendo».
+        let ora = {};
+        try { ora = (await p.stato_pc()) || {}; } catch { /* resta il messaggio generico */ }
+        return { errore: ora.stato === "errore" && ora.messaggio ? ora.messaggio : "Ci sta mettendo più del solito: appena è pronto lo trovi in «I tuoi PC»." };
       }
       const r = await api("/api/code/online/auto", { json: { manuale: true } });
       if (!r.ok) return { errore: await erroreDa(r) };
