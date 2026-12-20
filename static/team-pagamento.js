@@ -121,12 +121,12 @@
         try { T.aggiorna((await api("/api/team", { azione: "impostazioni", impostazioni: { limite_persona: Math.round((Math.min(100, Math.max(0, Number(limite.value) || 0)) / 100) * (m.settimana || 0)) } })).team); avviso("Salvato"); }
         catch (e) { avviso(e.message, true); }
       } })), h("p", { class: "tm-muto tm-piccolo", testo: m.limite_scelto ? "0 = nessun limite." : "Se non lo cambiate, ognuno può usare al massimo un quarto della scorta. 0 = nessun limite." }));
-    // Posti potenziati: 2,5 volte l'uso di Plus tutto suo, foto di qualita', senza toccare la scorta.
+    // Posti potenziati: 2,5 volte l'uso di Plus tutto suo, senza toccare la scorta.
     const pot = d.potenziato;
     if (pot && pot.membri) {
       const prezzoPot = prezzo((ab?.periodo === "anno" ? pot.anno : pot.mese) / 100, ab?.periodo || "mese");
       parti.push(h("h2", { testo: "Posti potenziati" }),
-        h("p", { class: "tm-muto", testo: `Per chi lavora tanto con Jack: 2,5 volte l'uso di Plus tutto suo, che non tocca la scorta del Team, e le foto di qualità. ${prezzoPot} in più a posto.` }));
+        h("p", { class: "tm-muto", testo: `Per chi lavora tanto con Jack: 2,5 volte l'uso di Plus tutto suo, che non tocca la scorta del Team. ${prezzoPot} in più a posto.` }));
       if (ab?.stato !== "active") {
         parti.push(h("p", { class: "tm-muto tm-piccolo", testo: "Si possono dare quando il Team è attivo e pagato, dopo la prova." }));
       } else {

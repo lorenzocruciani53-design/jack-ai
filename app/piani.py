@@ -349,28 +349,47 @@ def messaggio_blocco(funzione: str) -> str:
 
 
 # ---------------------------------------------------------------- Foto e video per piano
-# Foto: al giorno, si azzerano a mezzanotte (ora italiana). Le prime vanno nei `livelli` di qualita' del
-# piano, uno dopo l'altro (modelli a pagamento); le altre, fino a `al_giorno`, in qualita' standard
-# gratuita: chi paga non resta mai a secco e il costo vero ha un tetto. Video: a settimana (da lunedi'),
+# Foto: al giorno, si azzerano a mezzanotte (ora italiana). Sono standard (generatore gratuito) o top (modello a
+# pagamento, pagate coi crediti: vedi sotto). Video: a settimana (da lunedi'),
 # solo dal Plus in su. Numeri scelti guardando ChatGPT, Gemini, Grok e Midjourney, e i costi nel caso
 # peggiore: MOTORI_AI.md, «Divisione dei piani».
 FOTO = {
-    "gratis": {"al_giorno": 20, "livelli": []},
-    "plus": {"al_giorno": 100, "livelli": [{"quante": 20, "qualita": "alta"}]},
-    "pro": {"al_giorno": 300, "livelli": [{"quante": 40, "qualita": "molto alta"}]},
-    "max": {"al_giorno": 1000, "livelli": [{"quante": 15, "qualita": "massima"}, {"quante": 25, "qualita": "molto alta"}]},
+    "gratis": {"al_giorno": 20},
+    "plus": {"al_giorno": 100},
+    "pro": {"al_giorno": 300},
+    "max": {"al_giorno": 1000},
 }
+# Foto TOP: col modello a pagamento migliore per quello che costa (FOTO_MODELLO_TOP, es. Seedream 5.5 su Pollinations,
+# 0,02 $ a foto a 1K). Non hanno un numero al giorno: si pagano coi crediti, come il ragionamento profondo
+# (FOTO_CREDITI_TOP, 1 credito = 0,001 $). Chi ne fa tante finisce prima i crediti; la spesa massima di ogni piano
+# resta quella dei crediti, quindi non si va mai in perdita. Solo per chi paga (non Gratis, non la prova).
+# Senza crediti (o col Gratis) le foto sono standard, col generatore gratuito.
+FOTO_CREDITI_TOP_PREDEFINITI = 20
 VIDEO = {
     "gratis": {"a_settimana": 0, "secondi": 0, "qualita": ""},
     "plus": {"a_settimana": 7, "secondi": 5, "qualita": "720p"},
     "pro": {"a_settimana": 10, "secondi": 8, "qualita": "1080p con audio"},
     "max": {"a_settimana": 14, "secondi": 10, "qualita": "1080p con audio, il modello migliore"},
 }
-# Ogni qualita' ha il suo modello, scelto dal server: alta = FOTO_MODELLO_PLUS, molto alta = FOTO_MODELLO_PRO,
-# massima = FOTO_MODELLO_MAX (e VIDEO_MODELLO_* per i video). Vuoto = quello sotto, fino al predefinito
-# gratuito. Cosi' si accende un fornitore a pagamento senza toccare il codice.
-_PIANO_DELLA_QUALITA = {"alta": "plus", "molto alta": "pro", "massima": "max"}
+# I video hanno un modello per piano, scelto dal server: VIDEO_MODELLO_PLUS / _PRO / _MAX. Vuoto = quello sotto.
 _SOPRA = ("plus", "pro", "max")
+
+
+def modello_foto_top() -> str:
+    """Il modello delle foto top (FOTO_MODELLO_TOP; per compatibilita' anche il vecchio FOTO_MODELLO_MAX/PRO/PLUS)."""
+    for nome in ("FOTO_MODELLO_TOP", "FOTO_MODELLO_MAX", "FOTO_MODELLO_PRO", "FOTO_MODELLO_PLUS"):
+        valore = os.environ.get(nome, "").strip()
+        if valore:
+            return valore
+    return ""
+
+
+def crediti_foto_top() -> int:
+    """Quanti crediti costa una foto top: quanto costa davvero (1 credito = 0,001 $), arrotondato per eccesso."""
+    try:
+        return max(1, int(os.environ.get("FOTO_CREDITI_TOP", "") or FOTO_CREDITI_TOP_PREDEFINITI))
+    except ValueError:
+        return FOTO_CREDITI_TOP_PREDEFINITI
 
 
 def _modello(tipo: str, piano: str) -> str:
@@ -392,16 +411,13 @@ def video_attivi() -> bool:
 
 
 def foto_qualita_attive() -> bool:
-    """Le foto «di qualita'» esistono davvero solo con un modello migliore acceso (chiave Pollinations e
-    FOTO_MODELLO_*). Senza, sono tutte dello stesso generatore gratuito: niente livelli di qualita' promessi
-    o contati, e Jack non dice mai «finite quelle di qualita'»."""
-    if not config.POLLINATIONS_API_KEY:
-        return False
-    return any(os.environ.get(f"FOTO_MODELLO_{p.upper()}", "").strip() for p in _SOPRA)
+    """Le foto top esistono davvero solo col modello a pagamento acceso (chiave Pollinations e FOTO_MODELLO_TOP).
+    Senza, sono tutte dello stesso generatore gratuito: Jack non promette foto top e non le conta."""
+    return bool(config.POLLINATIONS_API_KEY and modello_foto_top())
 
 
 def _regola_foto(piano: str) -> dict:
-    return FOTO[piano] if foto_qualita_attive() else {**FOTO[piano], "livelli": []}
+    return FOTO[piano]
 
 
 class Limite(Exception):
@@ -444,57 +460,38 @@ def _senza_limiti(username: str) -> bool:
     return os.environ.get("JACK_PERSONALE") == "1" or amministratore(username)
 
 
-def foto_di_qualita(piano: str) -> int:
-    return sum(livello["quante"] for livello in FOTO[piano]["livelli"])
-
-
-def _livello(regola: dict, usate: int) -> tuple[int, dict | None]:
-    """Il livello di qualita' della prossima foto, dopo `usate` foto di qualita' oggi. (-1, None) = standard."""
-    somma = 0
-    for i, livello in enumerate(regola["livelli"]):
-        somma += livello["quante"]
-        if usate < somma:
-            return i, livello
-    return -1, None
-
-
-def _foto_standard_dal_team(username: str, piano: str) -> bool:
-    """Chi ha Jack solo grazie al Team, con un posto normale: foto in qualita' standard (quelle di qualita' costano
-    a parte e il prezzo del Team non cresce con le persone). Col posto potenziato, quelle di Plus."""
-    if piano != "plus" or not foto_qualita_attive() or _piano_proprio(username) != "gratis":
-        return False
-    from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti, che usa questo file
-    return bool(team_pagamenti.dal_monte(username))
-
-
 def prenota_foto(username: str, standard: bool = False) -> dict:
-    """Conta una foto prima di crearla. Ritorna {'qualita', 'modello', 'in_qualita', 'nota'}.
-    Limite se le foto di oggi sono finite. Se poi la creazione non riesce: restituisci_foto.
-    standard=True: foto modificate e opere per Paint, fatte sempre col generatore gratuito: contano tra le foto
-    del giorno ma non consumano quelle di qualita'."""
+    """Conta una foto prima di crearla. Ritorna {'qualita' ('top'/'standard'), 'modello', 'in_qualita', 'nota',
+    'crediti'}. Limite se le foto di oggi sono finite. Se poi la creazione non riesce: restituisci_foto; se riesce
+    e 'crediti' > 0, i crediti si pagano DOPO (crediti.paga_foto), cosi' una foto non riuscita non costa niente.
+    standard=True: foto modificate e opere per Paint, fatte sempre col generatore gratuito."""
     if not username:
-        return {"qualita": "standard", "modello": "", "in_qualita": False, "nota": ""}
+        return {"qualita": "standard", "modello": "", "in_qualita": False, "nota": "", "crediti": 0}
     if _senza_limiti(username):
-        return {"qualita": "massima", "modello": _modello("FOTO", "max"), "in_qualita": True, "nota": ""}
+        top = foto_qualita_attive() and not standard
+        return {"qualita": "top" if top else "standard", "modello": modello_foto_top() if top else "",
+                "in_qualita": top, "nota": "", "crediti": 0}
     piano = piano_di(username)
-    regola = {**FOTO[piano], "livelli": []} if standard or _foto_standard_dal_team(username, piano) else _regola_foto(piano)
+    regola = FOTO[piano]
+    costo = crediti_foto_top()
+    top = False
+    if not standard and piano != "gratis" and foto_qualita_attive():
+        from . import crediti  # qui dentro: crediti usa questo file
+        top = crediti.puo_pagare_foto(username, costo)
     esito: dict = {}
 
     def conta(dati: dict) -> None:
         uso = _uso(dati)
         if uso["foto"] >= regola["al_giorno"]:
             return
-        i, livello = _livello(regola, uso["foto_qualita"])
-        # Il passaggio a un livello piu' basso si dice una volta, alla prima foto del livello nuovo.
-        cambio = None
-        if livello is not None and i > 0 and uso["foto_qualita"] == sum(l["quante"] for l in regola["livelli"][:i]):
-            cambio = (regola["livelli"][i - 1], livello)
-        elif livello is None and regola["livelli"] and uso["foto"] == uso["foto_qualita"]:
-            cambio = (regola["livelli"][-1], None)
         uso["foto"] += 1
-        uso["foto_qualita"] += 1 if livello else 0
+        uso["foto_qualita"] += 1 if top else 0
+        # Crediti finiti (o in prova): si dice una volta al giorno che le foto sono standard, non a ogni foto.
+        avvisa = not top and not standard and piano != "gratis" and foto_qualita_attive() and not uso.get("avviso_top")
+        if avvisa:
+            uso["avviso_top"] = True
         dati["_uso_media"] = uso
-        esito.update(livello=livello, cambio=cambio)
+        esito.update(avvisa=avvisa)
 
     preferenze.aggiorna_interni(username, conta)
     if not esito:
@@ -503,17 +500,13 @@ def prenota_foto(username: str, standard: bool = False) -> dict:
         if dopo:
             msg += f" Con {NOMI[dopo]} ne hai {FOTO[dopo]['al_giorno']} al giorno."
         raise Limite(msg)
-    livello, nota = esito["livello"], ""
-    if esito["cambio"]:
-        prima, poi = esito["cambio"]
-        nota = (f"Le foto in qualità {prima['qualita']} di oggi sono finite: le prossime {poi['quante']} sono in "
-                f"qualità {poi['qualita']}." if poi else
-                f"Le {foto_di_qualita(piano)} foto di qualità di oggi sono finite: questa e le prossime sono in "
-                f"qualità standard. Ripartono a mezzanotte.")
-    if livello is None:
-        return {"qualita": "standard", "modello": "", "in_qualita": False, "nota": nota}
-    return {"qualita": livello["qualita"], "modello": _modello("FOTO", _PIANO_DELLA_QUALITA[livello["qualita"]]),
-            "in_qualita": True, "nota": nota}
+    if top:
+        return {"qualita": "top", "modello": modello_foto_top(), "in_qualita": True, "nota": "", "crediti": costo}
+    nota = ""
+    if esito["avvisa"]:
+        nota = ("Questa foto è in qualità standard: le foto top usano l'uso del tuo piano, e adesso non ne resta "
+                "abbastanza (o sei in prova). Le altre funzioni vanno avanti come sempre.")
+    return {"qualita": "standard", "modello": "", "in_qualita": False, "nota": nota, "crediti": 0}
 
 
 def restituisci_foto(username: str, prenotazione: dict) -> None:
@@ -581,9 +574,9 @@ def uso_media(username: str) -> dict:
         uso = _uso(preferenze.interni(username)) if username else _uso({})
     except Exception:  # noqa: BLE001
         uso = _uso({})
-    qualita = foto_qualita_attive()  # senza un modello migliore la pagina non promette livelli di qualita'
+    qualita = foto_qualita_attive()  # senza il modello a pagamento la pagina non promette foto top
     return {"senza_limiti": _senza_limiti(username) if username else False, "video_attivi": video_attivi(),
-            "foto_qualita_attive": qualita,
+            "foto_qualita_attive": qualita, "crediti_foto_top": crediti_foto_top() if qualita else 0,
             "foto_usate": uso["foto"], "foto_qualita_usate": uso["foto_qualita"] if qualita else 0, "video_usati": uso["video"],
             "foto": {p: _regola_foto(p) for p in FOTO}, "video": VIDEO}
 

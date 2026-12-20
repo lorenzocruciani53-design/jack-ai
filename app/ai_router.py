@@ -1182,9 +1182,8 @@ giusto (alto solo per le domande davvero difficili). Se tutti i servizi gratuiti
 profondo (da Plus, con uso disponibile) riceve comunque la risposta. Le chat lunghe si riaprono senza ridisegnarsi;
 il titolo della chat si aggiorna solo ogni tanto.
 
-PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davvero (le foto di qualita' diverse e i
-video compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali, non tra quelle
-di qualita'. Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
+PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davvero (le foto top e i video
+compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali (standard). Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
 percentuale. Recedendo da un acquisto di uso extra si toglie solo quello non usato di quell'acquisto.
 
 ACCOUNT PIU' PROTETTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
@@ -1412,10 +1411,9 @@ Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, 
 in Plus, Pro o Max e non li comprende. Le persone entrano con un invito per email (Team > Persone): niente link,
 lo accetta solo chi entra in Jack con quell'indirizzo. Ognuno nel Team ha Jack con le funzioni di Plus; quello che
 Jack usa per loro si prende da una scorta in comune che riparte ogni lunedi' (di base al massimo un quarto a
-persona, il titolare lo cambia in Team > Impostazioni > Pagamento). Le foto dei posti normali sono in qualita'
-standard. «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 10 mesi), lo da' chi paga in Team >
+persona, il titolare lo cambia in Team > Impostazioni > Pagamento). «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 10 mesi), lo da' chi paga in Team >
 Impostazioni > Pagamento quando il Team e' attivo e pagato: 2,5 volte l'uso di Plus tutto suo, che non tocca la
-scorta, e le foto di qualita' di Plus.
+scorta.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
 Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino alla fine del mese pagato, poi
 Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando adesso solo la differenza per i giorni
@@ -1661,11 +1659,12 @@ def _foto_e_video_dei_piani() -> str:
     from . import piani
     f, v = piani.FOTO, piani.VIDEO
     if piani.foto_qualita_attive():
-        foto = (f"Foto al giorno (ripartono a mezzanotte): Gratis {f['gratis']['al_giorno']}; "
-                + "; ".join(f"{piani.NOMI[p]} {f[p]['al_giorno']}, le prime "
-                            + " e ".join(f"{l['quante']} in qualita' {l['qualita']}" for l in f[p]['livelli'])
-                            for p in ("plus", "pro", "max"))
-                + "; finite quelle di qualita' le altre sono in qualita' standard.")
+        foto = ("Foto al giorno (ripartono a mezzanotte): "
+                + ", ".join(f"{piani.NOMI[p]} {f[p]['al_giorno']}" for p in piani.ORDINE)
+                + ". Da Plus in su (non in prova) le foto sono TOP, col modello migliore: non hanno un numero al giorno, "
+                "usano l'uso del piano (come il ragionamento profondo; Pro e Max ne hanno di piu' perche' hanno piu' "
+                "uso). Quando l'uso finisce, o con Gratis e in prova, le foto sono in qualita' standard, gratuite. "
+                "Foto modificate e opere per Paint sono sempre standard.")
     else:
         foto = ("Foto al giorno (ripartono a mezzanotte): "
                 + ", ".join(f"{piani.NOMI[p]} {f[p]['al_giorno']}" for p in piani.ORDINE)
@@ -4463,7 +4462,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         else:
             try:
                 formato = argomenti.get("formato") or "quadrato"
-                ct, dati = await asyncio.to_thread(generatore.genera_immagine, prompt_media, formato, scelta["modello"])
+                try:
+                    ct, dati = await asyncio.to_thread(generatore.genera_immagine, prompt_media, formato, scelta["modello"])
+                except generatore.TopNonRiuscita:  # il modello top non e' venuto: standard, e non si paga
+                    scelta.update(crediti=0, modello="")
+                    ct, dati = await asyncio.to_thread(generatore.genera_immagine, prompt_media, formato, "")
+                if scelta.get("crediti"):  # foto top: si paga solo se e' riuscita
+                    await asyncio.to_thread(crediti.paga_foto, username, scelta["crediti"])
                 stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", ct, dati))
                 nota = f" Diglielo in una frase: «{scelta['nota']}»" if scelta["nota"] else ""
                 risposta("Immagine generata e già mostrata all'utente." + nota)

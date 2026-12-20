@@ -23,11 +23,10 @@ Monte crediti
 Posto potenziato
 - Chi paga puo' dare un posto potenziato a qualcuno del Team: +49 € al mese a posto (POTENZIATO, l'anno 10 mesi),
   una voce in piu' dello stesso abbonamento su Stripe con quantita' = posti. Chi ce l'ha ha 2,5 volte l'uso di Plus
-  tutto suo («plus_potenziato» in crediti.py), le foto di qualita' di Plus, e non tocca la scorta.
+  tutto suo («plus_potenziato» in crediti.py), e non tocca la scorta.
 - Si da' solo con l'abbonamento attivo e pagato (non in prova). Salendo si paga subito la parte dei giorni che
   restano; togliendolo, i giorni non usati diventano credito sul prossimo rinnovo.
-- I posti normali del Team fanno foto in qualita' standard (piani.prenota_foto): quelle di qualita' costano a parte
-  e con 50 persone mangiavano tutto il prezzo.
+- Le foto top si pagano coi crediti (piani.prenota_foto): per chi ha Jack dal Team, dalla scorta.
 - A chi paga: un avviso all'80% e uno quando il monte e' finito, una volta a settimana. Mai ricariche automatiche.
 - Crediti in piu' per il Team: si comprano a pacchetti, solo con un OK esplicito, e non scadono.
 I conti (caso peggiore, tutto usato fino in fondo, IVA e commissioni tolte): fascia 5 +17 € al mese, 15 +35 €,
@@ -699,7 +698,7 @@ def _ha_potenziato(t: dict, username: str) -> bool:
 
 
 def potenziato(username: str) -> bool:
-    """Ha un posto potenziato del Team? (crediti._piano, piani.prenota_foto)"""
+    """Ha un posto potenziato del Team? (crediti._piano)"""
     if not username:
         return False
     t = team.di(username)

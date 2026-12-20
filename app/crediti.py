@@ -92,6 +92,7 @@ VOCI = {
     "claude": "Risposte col ragionamento profondo",
     "code": "Jack Code",
     "lavoro": "Lavori in sottofondo e attività programmate",
+    "foto": "Foto top",
 }
 GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
 CHAT_LUNGA_CARATTERI = 40_000   # a questo punto Jack ricorda gia' l'inizio con un riassunto (riassunto_chat.py)
@@ -451,6 +452,43 @@ async def addebita_dollari(costo: float, veloce: bool = False) -> None:
         chi["claude"] = chi["claude"] and int(chi.get("team_rimasti") or 0) > 0
     if servono[0] and ricarica_automatica:
         ricarica_automatica(chi["username"])  # in sottofondo: la risposta non aspetta il pagamento
+
+
+# ---------------------------------------------------------------- foto top
+
+def puo_pagare_foto(username: str, quanti: int) -> bool:
+    """Una foto top (modello a pagamento, piani.prenota_foto) si paga coi crediti, come il ragionamento profondo:
+    solo chi paga (non Gratis, non la prova: a chi gestisce Jack non devono costare), e solo se i crediti che
+    restano (e nel Team la scorta e il limite a persona) bastano. Cosi' la spesa massima di ogni piano non cambia."""
+    chi = _chi(username)
+    if not chi:
+        return False
+    if chi.get("senza_limiti") or (chi.get("interno") and chi.get("claude")):
+        return True
+    if chi.get("interno") or chi.get("piano") == "gratis" or chi.get("non_pagante"):
+        return False
+    liberi = int(chi.get("disponibili") or 0)
+    if chi.get("team"):
+        liberi = min(liberi, int(chi.get("team_rimasti") or 0))
+    return liberi >= quanti
+
+
+def paga_foto(username: str, quanti: int) -> None:
+    """Dopo una foto top riuscita: i suoi crediti, dalle barre (poi dagli extra) e, nel Team, dalla scorta."""
+    chi = _chi(username)
+    if not chi or chi.get("interno") or chi.get("senza_limiti") or quanti <= 0:
+        return
+    if chi.get("team"):
+        from . import team_pagamenti
+        team_pagamenti.addebita(chi["team"], username, quanti)
+    piano = chi["piano"]
+
+    def togli(dati: dict) -> None:
+        s = _stato(dati, piano)
+        _togli(s, piano, quanti, "foto")
+        dati[_CHIAVE] = s
+
+    preferenze.aggiorna_interni(username, togli)
 
 
 # ---------------------------------------------------------------- crediti extra e stato

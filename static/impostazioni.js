@@ -1870,10 +1870,7 @@
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili", funzioni: [] },
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri", funzioni: [] },
   ];
-  // Livelli di qualità di un piano: «15 in qualità massima e 25 molto alta».
-  const livelliTesto = (f) => f.livelli.map((l, i) => (i ? `${l.quante} ${l.qualita}` : `${l.quante} in qualità ${l.qualita}`)).join(" e ");
-  const fotoDiQualita = (f) => f.livelli.reduce((s, l) => s + l.quante, 0);
-  const fotoTesto = (f) => (f.livelli.length ? `${f.al_giorno} foto al giorno, ${livelliTesto(f)}` : `${f.al_giorno} foto al giorno`);
+  const fotoTesto = (f) => `${f.al_giorno} foto al giorno`;
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
   const numero = (n) => Number(n || 0).toLocaleString(window.LOCALE_APP || "it-IT");
   // I crediti non si mostrano mai: si parla di «uso», in percentuale o in confronto tra piani. I numeri sono nei Termini.
@@ -1917,6 +1914,7 @@
         : r >= 1.95 ? `Il doppio dell'uso di ${sotto.nome}`
         : `Quasi il doppio dell'uso di ${sotto.nome}`);
     }
+      if (m.foto_qualita_attive && sotto.id === "gratis") punti.push("Foto top, col modello migliore: usano l'uso del piano");
     if (m) {
       const f = m.foto[p.id], fs = m.foto[sotto.id];
       punti.push(`${fotoTesto(f)} (${sotto.nome}: ${fs.al_giorno})`);
@@ -1955,8 +1953,7 @@
     ] : [];
     const media = m ? [
       ["Foto create al giorno", ...per((id) => String(m.foto[id].al_giorno))],
-      m.foto_qualita_attive && ["Qualità delle foto", ...per((id) => (!m.foto[id].livelli.length ? "Standard"
-        : m.foto[id].livelli.map((l, i) => `${i ? "poi " : ""}${i ? l.qualita : l.qualita[0].toUpperCase() + l.qualita.slice(1)} (${i ? "" : "le prime "}${l.quante})`).join(", ")))],
+      m.foto_qualita_attive && ["Foto top (modello migliore)", ...per((id) => (id === "gratis" ? 0 : "Con l'uso del piano"))],
       m.video_attivi && ["Video a settimana", ...per((id) => (m.video[id].a_settimana ? `${m.video[id].a_settimana} da ${m.video[id].secondi} s` : 0))],
     ].filter(Boolean) : [];
     // Una riga con una voce sola è il titolo di un gruppo, come nelle tabelle dei piani delle altre app.
@@ -1980,11 +1977,9 @@
       h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, `${Math.min(usati, totale)} di ${totale}`)),
       h("div", { class: "piani-avanzamento", style: `--p:${totale ? Math.min(1, usati / totale).toFixed(3) : 0}` }, h("i")),
       h("small", {}, nota));
-    const q = fotoDiQualita(f);
-    const usate = Math.min(m.foto_qualita_usate, q);
-    const qualita = !q ? "Ripartono a mezzanotte."
-      : f.livelli.length === 1 ? `${usate} di ${q} in qualità ${f.livelli[0].qualita}, poi standard. Ripartono a mezzanotte.`
-      : `${usate} di ${q} di qualità (${f.livelli.map((l) => `${l.quante} ${l.qualita}`).join(" e ")}), poi standard. Ripartono a mezzanotte.`;
+    // Le foto top non hanno un numero: usano l'uso del piano (le barre qui sopra). Si dice solo quante oggi.
+    const qualita = !m.foto_qualita_attive || piano === "gratis" ? "Ripartono a mezzanotte."
+      : `${m.foto_qualita_usate ? `${m.foto_qualita_usate} top oggi. ` : ""}Le foto top usano l'uso del piano; quando finisce sono in qualità standard. Ripartono a mezzanotte.`;
     return h("div", { class: "piani-uso" },
       voce("Foto di oggi", m.foto_usate, f.al_giorno, qualita),
       !m.video_attivi ? null : v.a_settimana ? voce("Video di questa settimana", m.video_usati, v.a_settimana, `Da ${v.secondi} secondi. Ripartono lunedì.`)
@@ -2643,13 +2638,13 @@
             + `Hai molto più uso che con Gratis, e crescono anche ${a.media?.video_attivi ? "foto, video e file" : "foto e file"}.`],
           ["In cosa sono diversi Pro e Max?", "Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. "
             + (a.crediti ? `Pro ha ${volte(a.crediti.piani.pro.settimana / a.crediti.piani.plus.settimana)} volte l'uso di Plus, Max ${volte(a.crediti.piani.max.settimana / a.crediti.piani.plus.settimana)} volte. ` : "")
-            + `Crescono anche ${a.media?.foto_qualita_attive ? "le foto (e la loro qualità)" : "le foto"}${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. Le funzioni sono le stesse di Plus.`],
+            + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. Le funzioni sono le stesse di Plus.`],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
           ["Come funzionano i limiti d'uso?", "Ogni piano ha due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
           ["Cosa succede quando raggiungo il limite?", "Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
           ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive
-            ? "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."
+            ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Quando l'uso finisce (o durante la prova) Jack continua in qualità standard, fino al limite di foto del giorno, che riparte a mezzanotte. Con un piano più alto hai più uso, quindi più foto top."
             : "Raggiunto il limite del giorno, le foto ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ...(a.allegati ? [["Quanto posso allegare?", quantoAllegare(a.allegati)]] : []),
           ...(pag.attivi ? [

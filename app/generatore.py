@@ -21,6 +21,7 @@ non un filmato con movimento reale: va spiegato con chiarezza.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
 import tempfile
@@ -144,33 +145,65 @@ def _con_proporzioni(dati: bytes, rapporto: float) -> tuple[str, bytes]:
     return "image/png", buf.getvalue()
 
 
+def _cloudflare(prompt: str, larghezza: int, altezza: int) -> tuple[str, bytes] | None:
+    """Un'immagine coi modelli gratuiti di Workers AI (MODELLI_OPERA). None se non c'e' o non risponde."""
+    import base64
+    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+        return None
+    base = f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}/ai/run/"
+    intestazioni = {"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"}
+    for modello in MODELLI_OPERA:
+        try:
+            if "flux-2" in modello:  # i FLUX.2 vogliono il modulo «multipart»; schnell vuole JSON
+                r = httpx.post(base + modello, headers=intestazioni, timeout=TIMEOUT, files={
+                    "prompt": (None, prompt), "width": (None, str(larghezza)), "height": (None, str(altezza))})
+            else:
+                r = httpx.post(base + modello, headers=intestazioni, timeout=TIMEOUT, json={"prompt": prompt})
+            immagine = (r.json().get("result") or {}).get("image") if r.status_code == 200 else None
+        except (httpx.RequestError, ValueError) as exc:
+            log.warning("Immagine con %s: %s", modello, exc)
+            continue
+        if immagine:
+            return _con_proporzioni(base64.b64decode(immagine), larghezza / altezza)
+        log.warning("Immagine con %s: risposta %s", modello, r.status_code)
+    return None
+
+
 def genera_opera(prompt: str, formato: str = "orizzontale") -> tuple[str, bytes]:
     """Un'opera per pc_disegna_testo. Ritorna (content_type, bytes)."""
-    import base64
     if not prompt or not prompt.strip():
         raise ImmagineError("descrizione dell'opera mancante.")
     prompt = arricchisci_prompt(prompt)[:2000]
     larghezza, altezza = FORMATI.get(formato, FORMATI["orizzontale"])[0]
-    if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
-        base = f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}/ai/run/"
-        intestazioni = {"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"}
-        for modello in MODELLI_OPERA:
-            try:
-                if "flux-2" in modello:  # i FLUX.2 vogliono il modulo «multipart»; schnell vuole JSON
-                    r = httpx.post(base + modello, headers=intestazioni, timeout=TIMEOUT, files={
-                        "prompt": (None, prompt), "width": (None, str(larghezza)), "height": (None, str(altezza))})
-                else:
-                    r = httpx.post(base + modello, headers=intestazioni, timeout=TIMEOUT, json={"prompt": prompt})
-                immagine = (r.json().get("result") or {}).get("image") if r.status_code == 200 else None
-            except (httpx.RequestError, ValueError) as exc:
-                log.warning("Opera con %s: %s", modello, exc)
-                continue
-            if immagine:
-                return _con_proporzioni(base64.b64decode(immagine), larghezza / altezza)
-            log.warning("Opera con %s: risposta %s", modello, r.status_code)
-    if usa_chiave():
-        return genera_immagine(prompt, formato)
+    fatta = _cloudflare(prompt, larghezza, altezza)
+    if fatta:
+        return fatta
+    if usa_chiave():  # come prima: con la chiave, il modello predefinito di Pollinations (niente logo da dipingere)
+        dati = _scarica_immagine(prompt, larghezza, altezza)
+        return ("image/png" if dati[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"), dati
     raise ImmagineError("per oggi le opere gratuite da dipingere sono finite: si riparte domani.")
+
+
+# Foto standard in chat: prima coi modelli gratuiti di Workers AI (piu' belle e senza logo), ma solo fino a
+# FOTO_CLOUDFLARE_AL_GIORNO al giorno per tutto Jack: la quota gratuita (10.000 «neuroni», ~100 a foto) serve
+# anche a modifica foto, memoria e opere per Paint. Poi il servizio anonimo di Pollinations, gratuito.
+# MAI la chiave Pollinations per le foto standard: con la chiave si pagano (anche quelle del Gratis).
+FOTO_CLOUDFLARE_AL_GIORNO = int(os.environ.get("FOTO_CLOUDFLARE_AL_GIORNO", "40") or 0)
+_CLOUDFLARE_OGGI = {"giorno": "", "fatte": 0}
+
+
+def _prendi_foto_cloudflare() -> bool:
+    oggi = time.strftime("%Y-%m-%d")
+    if _CLOUDFLARE_OGGI["giorno"] != oggi:
+        _CLOUDFLARE_OGGI.update(giorno=oggi, fatte=0)
+    if _CLOUDFLARE_OGGI["fatte"] >= FOTO_CLOUDFLARE_AL_GIORNO:
+        return False
+    _CLOUDFLARE_OGGI["fatte"] += 1
+    return True
+
+
+class TopNonRiuscita(ImmagineError):
+    """La foto top (modello a pagamento) non e' venuta: chi chiama la rifa' standard, senza farla pagare."""
 
 
 def usa_chiave() -> bool:
@@ -275,11 +308,26 @@ def _scarica_immagine(prompt: str, width: int, height: int, seed: int | None = N
 
 
 def genera_immagine(prompt: str, formato: str = "quadrato", modello: str = "") -> tuple[str, bytes]:
-    """Genera una singola immagine. Ritorna (content_type, bytes)."""
+    """Genera una singola immagine. Ritorna (content_type, bytes).
+    Con `modello` (foto top, a pagamento): solo con la chiave; se non viene, TopNonRiuscita (mai una standard
+    fatta passare per top). Senza: foto standard gratuita (Workers AI, poi Pollinations anonimo)."""
     if not prompt or not prompt.strip():
         raise ImmagineError("descrizione dell'immagine mancante.")
-    larghezza, altezza = dimensioni(formato)
-    dati = _scarica_immagine(arricchisci_prompt(prompt), larghezza, altezza, modello=modello)
+    if modello:
+        if not usa_chiave():
+            raise TopNonRiuscita("foto top non disponibili")
+        larghezza, altezza = dimensioni(formato)
+        dati = _scarica(_url_con_chiave(arricchisci_prompt(prompt), larghezza, altezza, None, modello),
+                        {"Authorization": f"Bearer {config.POLLINATIONS_API_KEY}"})
+        if dati is None:
+            raise TopNonRiuscita("il modello delle foto top non ha risposto (chiave senza credito?)")
+    else:
+        con_chiave, anonimo = FORMATI.get(formato, FORMATI["quadrato"])
+        fatta = _cloudflare(arricchisci_prompt(prompt)[:2000], *con_chiave) if _prendi_foto_cloudflare() else None
+        if fatta:
+            return fatta
+        dati = _scarica(_url_classico(arricchisci_prompt(prompt), *anonimo, None), None)
+        assert dati is not None
     tipo = "image/png" if dati[:8] == b"\x89PNG\r\n\x1a\n" else "image/webp" if dati[8:12] == b"WEBP" else "image/jpeg"
     return tipo, dati
 
