@@ -354,7 +354,7 @@ def _risposta_anteprima(contenuto: bytes, tipo: str, stato: int = 200) -> Respon
 
 # --- App online (app/pubblicate.py): l'app che Jack ha scritto, aperta da chiunque abbia il link ---
 _CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>{titolo}</title><link rel="icon" href="/static/icona.svg">
+<meta name="robots" content="noindex"><title>{titolo}</title><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">
 <style>html,body{{margin:0;height:100%;background:#fff}}body{{display:flex;flex-direction:column;font:13px system-ui,-apple-system,sans-serif}}
 .barra{{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid #e6e6e6;color:#555;background:#fafafa}}
 .barra b{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#222;font-weight:600}}

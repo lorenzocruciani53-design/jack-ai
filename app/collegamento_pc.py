@@ -90,7 +90,7 @@ def _firma(utente: str) -> str | None:
 def nuovo_codice(utente: str) -> str:
     firma = _firma(utente)
     if not firma:
-        raise ErroreCollegamento("Questo account non puo' collegare un PC.")
+        raise ErroreCollegamento("Questo account non può collegare un PC.")
     nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
     return f"jackpc.{nome}.{firma}"
 
@@ -105,7 +105,7 @@ def nuova_chiave(utente: str) -> str:
     """App di Jack sul PC (database in comune con Jack online): crea il codice del PC senza passare
     da Jack online. Nel database resta solo l'impronta della chiave, mai la chiave."""
     if not users.ottieni_utente(utente):
-        raise ErroreCollegamento("Questo account non puo' collegare un PC.")
+        raise ErroreCollegamento("Questo account non può collegare un PC.")
     chiave = secrets.token_hex(32)
     voce = {"h": hashlib.sha256(chiave.encode()).hexdigest(), "v": _versione(utente),
             "quando": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -192,7 +192,7 @@ def rinomina(utente: str, pc_id: str, nome: str) -> str:
     if pc_id not in pcs:
         raise ErroreCollegamento("Computer non trovato.")
     if any(k != pc_id and (v.get("nome") or "").lower() == nome.lower() for k, v in pcs.items()):
-        raise ErroreCollegamento("Hai gia' un computer con questo nome.")
+        raise ErroreCollegamento("Hai già un computer con questo nome.")
 
     def aggiorna(dati: dict) -> None:
         dati.setdefault("_pc_code", {}).setdefault(pc_id, {})["nome"] = nome

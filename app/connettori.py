@@ -516,7 +516,7 @@ def _salva_collegamento(username: str, nuova: dict) -> dict:
                 risultato.update(v)
                 return
         if len(elenco_) >= MAX_COLLEGAMENTI:
-            raise ErroreConnettore(f"Hai gia' {MAX_COLLEGAMENTI} collegamenti: togline uno prima di aggiungerne altri.")
+            raise ErroreConnettore(f"Hai già {MAX_COLLEGAMENTI} collegamenti: togline uno prima di aggiungerne altri.")
         if not nuova["account"]:  # servizi che non dicono chi sei: «Account 2», «Account 3»...
             stessi = sum(1 for v in elenco_ if v["servizio"] == nuova["servizio"])
             nuova["account"] = f"Account {stessi + 1}" if stessi else ""
@@ -698,7 +698,7 @@ async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
     _pulisci()
     flusso = _FLUSSI.pop(stato or "", None)
     if not flusso:
-        return {"esito": "errore", "messaggio": "Il collegamento e' scaduto o era gia' stato usato: riprova da Jack."}
+        return {"esito": "errore", "messaggio": "Il collegamento è scaduto o era già stato usato: riprova da Jack."}
     nome = CATALOGO.get(flusso["servizio"], {}).get("nome") or "Il servizio"
     if errore or not codice:
         return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": "Collegamento annullato: non e' cambiato niente."}
@@ -850,7 +850,7 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
             raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde: riprova tra poco.") from exc
         if r.status_code in (400, 401):
             await _segna_rotto(username, voce["id"])
-            raise ErroreConnettore(f"{_nome_servizio(voce)} ({voce.get('account') or 'account'}) non da' piu' l'accesso "
+            raise ErroreConnettore(f"{_nome_servizio(voce)} ({voce.get('account') or 'account'}) non dà più l'accesso "
                                    "(permesso tolto o password cambiata): va ricollegato in Impostazioni > Connettori.")
         if r.status_code >= 400:
             raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde bene: riprova tra poco.")

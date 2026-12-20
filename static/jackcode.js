@@ -360,7 +360,7 @@
       <div class="cs-testa"><span class="cs-icona${iconaApp ? " cs-icona-app" : ""}">${pericoloso ? IC.avviso : iconaApp ? `<img src="${esc(d.icona)}" alt="" width="20" height="20">` : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
       ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
-      ${tipo === "schermo" ? `<div class="cs-nota">Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>`
+      ${tipo === "schermo" ? `<div class="cs-nota">${/darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui." : "Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui."}</div>`
         : messaggio ? bollaMessaggio(d) : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
       ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
       <div class="cs-azioni">

@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "app-piu-ordinata", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Piccole cose sistemate", testo: "L'app tiene sul telefono solo l'ultima versione dei suoi file (prima si accumulavano a ogni aggiornamento). Le app che pubblichi hanno l'icona di Jack, e nelle novità le funzioni solo per Windows lo dicono." },
     { id: "privacy-dati-riservati", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "I tuoi dati, più protetti", testo: "Quello che Jack legge dalle app collegate (posta, Drive…) e i dati del Team vanno solo a servizi che non li conservano e non li usano per addestrarsi, anche nei messaggi dopo. «Scarica i miei dati» ora contiene tutto: promemoria, app collegate, dispositivi, piano e Team. I messaggi su sonno e umore partono solo se li accendi tu." },
     { id: "team-fatture-precise", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
@@ -43,7 +45,7 @@
     { id: "uso-in-percentuale", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Il tuo uso, in percentuale", testo: "Niente più numeri di crediti: in Impostazioni › Piano vedi a che punto sei, in percentuale, per queste ore e per la settimana. I piani si confrontano tra loro («3,7 volte l'uso di Plus») e l'uso extra si compra in euro. Come si misura nel dettaglio è nei Termini di servizio." },
     { id: "dipinge-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Jack dipinge in Paint", testo: "Manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi («dipingimi in Paint un faro sul mare in tempesta, a olio»): Jack crea l'opera, te la mostra e la dipinge col mouse in un foglio nuovo di Paint, colore per colore. Ci mette circa dieci minuti: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: ci vuole da mezz'ora a due ore." },
+      titolo: "Jack dipinge in Paint", testo: "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi («dipingimi in Paint un faro sul mare in tempesta, a olio»): Jack crea l'opera, te la mostra e la dipinge col mouse in un foglio nuovo di Paint, colore per colore. Ci mette circa dieci minuti: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: ci vuole da mezz'ora a due ore." },
     { id: "casella-pulita", dove: "#form-invio",
       titolo: "Più pulita e più leggibile", testo: "Carattere nuovo e un po' più grande. Nella casella a destra c'è un solo cerchio: a casella vuota parli con Jack, appena scrivi diventa Invia. Le impostazioni del microfono ora stanno nel «+»." },
     { id: "jack-si-fa-vivo", dove: '[data-sezione="notifiche"]', apri: apriSezione("notifiche"), chiudi: chiudiImpostazioni,
@@ -82,7 +84,7 @@
     { id: "pensa-prima-di-rispondere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack pensa prima di rispondere", testo: "Alle domande vere Jack ora ci pensa un attimo prima di rispondere: cade molto meno nei trabocchetti e nei conti (nelle nostre prove da 26 a 29 giuste su 30). Ai saluti risponde subito, come prima." },
     { id: "guardami-e-rifallo", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Guardami e rifallo", testo: "Scrivi «guardami: ti faccio vedere come preparo la fattura» e falla a mano sul PC: Jack fa una foto a ogni clic (non registra i tasti), impara i passi e li salva. Poi basta «rifai la fattura per Rossi» e la fa lui." },
+      titolo: "Guardami e rifallo", testo: "Sui PC Windows: scrivi «guardami: ti faccio vedere come preparo la fattura» e falla a mano sul PC: Jack fa una foto a ogni clic (non registra i tasti), impara i passi e li salva. Poi basta «rifai la fattura per Rossi» e la fa lui." },
     { id: "app-online-con-un-link", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Un'idea diventa un'app con un link", testo: "Scrivi «fammi un'app per dividere le spese della cena» e Jack la crea e la mette online: ti dà un link che apre chiunque dal telefono, anche senza Jack. Chiedi una modifica e si aggiorna allo stesso link." },
     { id: "avvisami-se-e-buongiorno", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
@@ -123,7 +125,7 @@
     { id: "code-modalita-permessi", dove: ".code-modo", solo: () => !!document.querySelector(".code-modo")?.offsetParent,
       titolo: "Decidi tu cosa fa Jack da solo", testo: "Qui scegli la modalità: Auto, Manuale, Accetta modifiche, Pianificazione o Ignora autorizzazioni. Jack ti chiede il permesso solo quando serve, e i comandi pericolosi li vedi sempre in rosso. Al computer la cambi anche con Maiusc+Tab." },
     { id: "code-pieno-controllo-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Jack comanda i tuoi PC", testo: "Jack sa quali PC sono collegati e li usa dalla chat: «abbassa la luminosità del PC1», «alza il volume», «apri Excel sul PC2». Quando usa lo schermo, in alto si apre una tendina col PC in diretta: la pieghi, la ingrandisci o la chiudi." },
+      titolo: "Jack comanda i tuoi PC", testo: "Jack sa quali PC sono collegati e li usa dalla chat: «alza il volume», «apri Excel sul PC2» (la luminosità solo su Windows). Quando usa lo schermo, in alto si apre una tendina col PC in diretta: la pieghi, la ingrandisci o la chiudi." },
     { id: "editor-piu-bello", dove: "#btn-editor-code", solo: () => !!document.getElementById("btn-editor-code")?.offsetParent,
       titolo: "Editor rinnovato", testo: "Ogni tipo di file ha il suo colore, le schede e «Esegui» sono più vivi, e gli avvisi sono finestre di Jack, non più quelle grigie del sistema." },
     { id: "foto-per-ogni-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
@@ -188,8 +190,6 @@
 
     { id: "email-confermata", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,
       titolo: "La tua email, confermata", testo: "Ora entri in Jack con la tua email. Se la cambi in Impostazioni ti arriva un link al nuovo indirizzo: l'email cambia solo quando lo apri, così nessuno può prendersi il tuo account per sbaglio." },
-    { id: "jack-pubblico", dove: "#elenco-conversazioni", apri: apriMenu, chiudi: chiudiMenu, titolo: "Jack si prepara ad aprire a tutti",
-      testo: "Jack ora è solo la chat: tutto quello che serve per scrivere, studiare, cercare e creare. Jack Code, il controllo del computer, WhatsApp e la gestione degli account non ci sono più. Le tue chat restano tutte: quelle di Jack Code le trovi tra i progetti." },
     { id: "pensa-e-ricorda", dove: "#input-messaggio", titolo: "Jack pensa prima di rispondere, e ricorda meglio",
       testo: "Sulle domande difficili ora Jack ci pensa su prima di scrivere (vedi «Ci penso su…»), sempre gratis. Sui conti e sulle scelte un secondo modello risolve lo stesso problema per conto suo e alla fine le due soluzioni si confrontano: se non coincidono, Jack ricontrolla. E ritrova le chat passate per significato: se chiedi dell'abbonamento in palestra, si ricorda di quando gli hai detto che ti eri iscritto al fitness." },
     { id: "ragiona-meglio", dove: "#input-messaggio", titolo: "Jack ragiona meglio",

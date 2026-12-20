@@ -26,7 +26,8 @@ def stato_da(risposta):
 
 
 # --- Pagina
-r = c.get("/"); ver(r.status_code == 200 and "Continua con Google" in r.text and 'data-modo="accedi"' in r.text, "pagina accesso")
+r = c.get("/"); ver(r.status_code == 200 and 'data-modo="accedi"' in r.text, "pagina accesso")
+ver("Continua con Google" not in r.text, "Google non configurato: niente pulsante che porta a un errore")
 ver("Continua con Apple" not in r.text and "APPLE" not in r.text, "senza chiavi Apple il pulsante non c'e'")
 ver('data-modo="registrati"' in c.get("/?modo=registrati").text, "scheda registrati")
 ver('data-modo="accedi"' in c.get("/?modo=inviata").text, "i modi interni non si aprono da indirizzo")
@@ -145,6 +146,7 @@ c.cookies.clear()
 r = c.get("/auth/google"); ver(r.headers["location"] == "/?errore=non-attivo-google", "google non configurato")
 ver(c.get("/auth/pippo").status_code == 404, "fornitore sconosciuto")
 config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET = "id-prova", "segreto"
+ver("Continua con Google" in c.get("/").text, "Google configurato: il pulsante c'è")
 r = c.get("/auth/google"); loc = r.headers["location"]
 ver(loc.startswith("https://accounts.google.com/") and "redirect_uri=https%3A%2F%2Ftestserver%2Fauth%2Fgoogle%2Fcallback" in loc
     and "SameSite=none" in r.headers["set-cookie"], "google reindirizza")

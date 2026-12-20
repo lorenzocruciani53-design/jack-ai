@@ -58,6 +58,12 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     if not accesso_esterno.attivo("apple"):
         # Apple costa 99 euro l'anno (Apple Developer Program): il pulsante compare solo con le chiavi.
         testo = re.sub(r"\s*<!--APPLE-->.*?<!--/APPLE-->", "", testo, flags=re.S)
+    if not accesso_esterno.attivo("google"):  # senza le chiavi di Google il pulsante portava a un errore
+        testo = re.sub(r"\s*<!--GOOGLE-->.*?<!--/GOOGLE-->", "", testo, flags=re.S)
+    if not accesso_esterno.attivo("google") and not accesso_esterno.attivo("apple"):
+        testo = re.sub(r"\s*<!--ESTERNI-->.*?<!--/ESTERNI-->", "", testo, flags=re.S)
+        testo = re.sub(r'\s*<div class="a-separatore" data-per="accedi registrati">oppure</div>', "", testo)
+        testo = re.sub(r'\s*<div class="a-esterni" data-per="accedi registrati">\s*</div>', "", testo)
     return HTMLResponse(versiona_asset(testo), status_code=stato)  # lingua.js e gli stili sempre aggiornati
 
 

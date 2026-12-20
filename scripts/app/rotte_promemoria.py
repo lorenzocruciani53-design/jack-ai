@@ -27,7 +27,7 @@ def api_ferma_lavoro(lid: str, request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     if not lavori.ferma(user, lid):
-        return JSONResponse({"error": "lavoro non trovato o gia' finito"}, status_code=404)
+        return JSONResponse({"error": "lavoro non trovato o già finito"}, status_code=404)
     return {"ok": True}
 
 

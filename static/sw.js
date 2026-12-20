@@ -1,6 +1,6 @@
 // Cambiare il nome quando cambia la logica di questo file: in "activate" vengono
 // eliminate tutte le cache con un nome diverso.
-const CACHE = "jack-v6";
+const CACHE = "jack-v7";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -19,7 +19,15 @@ async function primaLaCache(request) {
   const salvata = await cache.match(request);
   if (salvata) return salvata;
   const risposta = await fetch(request);
-  if (risposta.ok) cache.put(request, risposta.clone());
+  if (risposta.ok) {
+    await cache.put(request, risposta.clone());
+    // Le versioni vecchie dello stesso file non servono piu': via, se no la cache cresce a ogni aggiornamento.
+    const nuovo = new URL(request.url);
+    for (const k of await cache.keys()) {
+      const u = new URL(k.url);
+      if (u.pathname === nuovo.pathname && u.search !== nuovo.search) cache.delete(k);
+    }
+  }
   return risposta;
 }
 
