@@ -192,3 +192,10 @@ create table if not exists push_sottoscrizioni (
   creato_at timestamptz not null default now()
 );
 alter table push_sottoscrizioni enable row level security;
+
+-- Indici per le letture piu' frequenti (20/12): senza, con molti utenti ogni lettura scorre tutta la tabella.
+-- Si possono eseguire anche su un database gia' in uso: «if not exists» non tocca quelli che ci sono gia'.
+create index if not exists promemoria_utente_idx on promemoria (username, quando);
+create index if not exists promemoria_da_mandare_idx on promemoria (quando) where notificato = false;
+create index if not exists push_sottoscrizioni_utente_idx on push_sottoscrizioni (username);
+create index if not exists condivisioni_utente_idx on condivisioni (username, conv_id);
