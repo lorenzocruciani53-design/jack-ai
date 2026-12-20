@@ -1,5 +1,6 @@
 """Lavori in sottofondo: ripartono anche dopo un arresto improvviso del server (prima solo dopo uno spegnimento
-normale), una volta sola, e quelli finiti o fermati non ripartono."""
+normale), una volta sola, e quelli finiti o fermati non ripartono. Chi aspetta di ripartire resta nel registro,
+segnato «in attesa», con le parti gia' pronte (vedi test_fix_lavori_ripresa.py)."""
 import asyncio, os, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", JACK_PERSONALE="", ANTHROPIC_API_KEY="",
@@ -46,11 +47,14 @@ async def main():
     quanti = lavori.riprendi_rimasti()
     ver(quanti == 1 and len(ripresi("olga")) == 1, "dopo un arresto improvviso riparte da solo", (quanti, ripresi("olga")))
     ver(lavori.da_riprendere(ripresi("olga")[0]) == ("c1", "Confronta 5 aspirapolvere"), "con la sua chat e la richiesta")
-    ver(not aperti() and lavori.riprendi_rimasti() == 0, "una volta sola")
+    ver(lavori.riprendi_rimasti() == 0 and len(ripresi("olga")) == 1, "una volta sola")
+    ver(list(aperti()) == [l1["id"]] and aperti()[l1["id"]].get("in_attesa") is True,
+        "chi aspetta di ripartire resta nel registro, segnato in attesa", aperti())
 
     l2 = lavori.avvia("piero", "Ricerca sui voli", "c2")
     await asyncio.sleep(0.2)
-    ver(lavori.riprogramma_in_corso() == 1 and l2["id"] not in aperti(), "spegnimento normale: riprogrammato e tolto dal registro")
+    ver(lavori.riprogramma_in_corso() == 1 and aperti().get(l2["id"], {}).get("in_attesa") is True,
+        "spegnimento normale: riprogrammato, e nel registro segnato in attesa", aperti())
     for t in list(lavori._TASK.values()):
         t.cancel()
     await asyncio.sleep(0.1)

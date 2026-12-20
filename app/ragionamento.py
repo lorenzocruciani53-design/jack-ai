@@ -26,11 +26,48 @@ from dataclasses import dataclass, field
 
 CHIACCHIERA, FATTO, RICERCA, RAGIONAMENTO, CODICE = "chiacchiera", "fatto", "ricerca", "ragionamento", "codice"
 
-# Parole intere (\b): «api» non deve scattare dentro «capito», «java» dentro «javascript» va bene.
-_RE_CODICE = re.compile(
-    r"\b(codice|funzione|script|bug|debug|programma(?:re|zione)?|python|javascript|typescript|java|c\+\+|c#|html|css|"
-    r"sql|classe|variabil[ei]|compila\w*|librer\w+|framework|algoritm\w+|endpoint|json|regex|terminale|git|"
-    r"stack ?trace|eccezione|traceback|frontend|backend|database|query)\b|```", re.IGNORECASE)
+# La categoria «codice» vuole un blocco di codice oppure almeno DUE indizi diversi. Prima bastava una parola sola, e
+# quasi tutte si usano anche fuori dal codice: «mutuo a tasso variabile», «la classe di mio figlio», «il programma di
+# stasera», «codice fiscale», «compila il modulo» finivano al modello grande e lento senza motivo.
+# Indizi certi: nomi di linguaggi e tecnologie, che in italiano non vogliono dire altro (parole intere: «java» non
+# scatta dentro «javascript»; «c++» e «c#» contano anche a fine frase, dove \b non li vedeva).
+_RE_CODICE_CERTO = re.compile(
+    r"(?<![\w+#])(?:python|javascript|typescript|java|c\+\+|c#|html|css|sql|json|regex|github|git|debug|endpoint|"
+    r"stack ?trace|traceback|frontend|backend)(?![\w+#])", re.IGNORECASE)
+# Indizi incerti: parole da programmatore che si usano anche nella vita di tutti i giorni.
+_RE_CODICE_FORSE = re.compile(
+    r"\b(?:codic[ei]|funzion[ei]|script|bug|programm(?:a|i|are|azione)|class[ei]|variabil[ei]|compila\w*|librer\w+|"
+    r"framework|algoritm\w+|terminale|eccezion[ei]|database|query)\b", re.IGNORECASE)
+# Chiede di scrivere o sistemare qualcosa: accanto a un indizio certo e' il secondo indizio («fammi un sito in
+# HTML», «ho un errore in Python»). Accanto a una parola comune no: «scrivimi un programma di allenamento».
+_RE_FARE_CODICE = re.compile(
+    r"\b(?:scriv[eio]\w*|riscriv[eio]\w*|crea(?:mi|re|to)?|fammi|mi fa(?:i|resti)|implement\w+|genera(?:mi|re)?|"
+    r"costrui\w+|svilupp\w+|sistema(?:mi|re|lo|la)?|corregg\w+|aggiust\w+|risolv\w+|ottimizz\w+|convert\w+|"
+    r"trasform\w+|non (?:funziona|va|parte|compila)|error[ei])\b", re.IGNORECASE)
+# «Scrivimi una funzione che…», «fammi uno script che…», «crea un programma che…»: chi scrive cosi' vuole del codice
+# anche senza nominare il linguaggio; il verbo attaccato alla parola fa da secondo indizio. «Script» e «programma»
+# solo se segue «che» (c'e' anche lo script di un video e il programma di allenamento). «Codice» solo con
+# «scrivere» e con «per», «di» o «che» subito dopo («scrivimi il codice per un bottone»): in Jack c'e' anche il
+# codice per collegare il PC, il codice sconto, il codice fiscale, che si chiedono o si creano, non si «scrivono».
+_RE_CHIEDE_CODICE = re.compile(
+    r"\b(?:(?:ri)?scriv[eio]\w*|crea(?:mi|re)?|fammi|mi fa(?:i|resti)|implement\w+|genera(?:mi|re)?|svilupp\w+)\s+"
+    r"(?:(?:il|lo|la|un|uno|una|questo|questa)\s+)?(?:funzione|algoritmo|query|(?:script|programm(?:a|ino))\s+che)\b|"
+    r"\b(?:ri)?scriv[eio]\w*\s+(?:(?:il|un|del)\s+)?codice\s+(?:per|di|che)\b",
+    re.IGNORECASE)
+# Un link non e' un indizio: «scrivimi un riassunto di https://github.com/…/pagina.html» non e' una domanda di codice.
+_RE_LINK = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+# Codice incollato senza i tre apici: forme che in una frase normale non compaiono. Ogni forma vale un indizio.
+_RE_SINTASSI = re.compile(
+    r"(?P<chiude></[a-zA-Z][\w-]*>)|"
+    r"(?P<apre><(?:div|span|html|body|head|script|style|table|form|input|button|img|ul|li|h[1-6])(?:\s[^<>\n]*)?>)|"
+    r"(?P<definisce>\b(?:def|function|func|fn|class)\s+\w+\s*[(:{])|"
+    r"(?P<chiama>\b(?:print|println|printf|console\.log|System\.out\.print\w*)\s*\()|"
+    r"(?P<assegna>\b(?:const|let|var|int|float|double|string|bool|char)\s+\w+\s*=)|"
+    r"(?P<importa>^[ \t]*(?:import\s+[\w.]+[ \t\r]*(?:;|\bas\b|$)|from\s+[\w.]+\s+import\b|#include\s*[<\"]))|"
+    r"(?P<freccia>\)\s*=>)|"
+    r"(?P<sql>\bSELECT\b[^\n]{1,200}\bFROM\b)|"
+    r"(?P<errore>\b[A-Z]\w+(?:Error|Exception)\b)|"
+    r"(?P<apre_graffa>\{[ \t\r]*$)|(?P<chiude_graffa>^[ \t]*\}|\}[ \t\r]*$)", re.MULTILINE)
 _RE_RICERCA = re.compile(
     r"\b(cerca|oggi|adesso|stasera|domani|ieri|ultim[eio]|notizi[ae]|attual[ei]|prezz[oi]|quanto costa|"
     r"meteo|previsioni|chi ha vinto|classifica|orari|quando esce|in tempo reale|"
@@ -76,17 +113,79 @@ class Valutazione:
 _RE_API = re.compile(r"\bAPI\b")
 
 
+def _e_codice(testo: str) -> bool:
+    """Vero con almeno due indizi diversi che si parla di codice: due parole da programmatore, due forme da codice
+    incollato, oppure la richiesta di scrivere o correggere accanto a un indizio certo. (Il blocco con i tre apici
+    lo guarda valuta(), su tutto il messaggio.)"""
+    parole = _RE_LINK.sub(" ", testo)
+    # I primi 5 caratteri: «funzione» e «funzioni» sono lo stesso indizio, «java» e «javascript» due.
+    certi = {m.group(0).lower()[:5] for m in _RE_CODICE_CERTO.finditer(parole)}
+    if _RE_API.search(parole):
+        certi.add("api")
+    indizi = len(certi) + len({m.group(0).lower()[:5] for m in _RE_CODICE_FORSE.finditer(parole)})
+    if indizi >= 2 or _RE_CHIEDE_CODICE.search(parole):
+        return True
+    forme = {m.lastgroup for m in _RE_SINTASSI.finditer(testo)}
+    if indizi + len(forme) >= 2:
+        return True
+    return bool((certi or forme) and _RE_FARE_CODICE.search(testo))
+
+
+# Un conto solo, gia' scritto per intero («quanto fa il 17,5% di 2389,40 euro?», «2+2*2?», «calcola 15 per 37»): lo fa
+# la calcolatrice col modello veloce. Prima prendeva voto 2 (per chi paga partiva il modello forte col metodo
+# profondo) oppure, se cortissimo, passava per un saluto. Si riconosce togliendo numeri, operatori e le poche parole
+# che servono a dirlo: se resta al massimo una parola («IVA», «sconto») non c'e' un racconto da capire. Con un
+# racconto («ho 3 mele, ne mangio 2…») e' un conto da impostare, e li' si ragiona come prima.
+_RE_OPERATORE = re.compile(
+    r"[-+*/^×÷√%=]|(?<=\d)\s*[x:]\s*(?=\d)|\b(?:pi[uù]|meno|per|diviso|fratto|volte|percento|radice|quadrato|cubo|"
+    r"elevato|met[aà]|doppio|triplo)\b", re.IGNORECASE)
+_RE_PAROLE_DI_CONTO = re.compile(
+    r"\b(?:quant[oie]?|fa|fanno|sono|viene|vale|calcol\w+|risultato|uguale|mi|me|puoi|sai|dimmi|dirmi|dire|favore|grazie|"
+    r"il|lo|la|gli|le|un|uno|una|di|del|dello|della|dell|dei|degli|delle|al|allo|alla|alle|in|su|sul|da|con|ed|tra|fra|"
+    r"pi[uù]|meno|per|diviso|fratto|volte|moltiplicato|sommato|euro|percento|cento|radice|quadrata|cubica|quadrato|"
+    r"cubo|elevato|potenza|somma|prodotto|differenza|met[aà]|doppio|triplo|"
+    r"due|tre|quattro|cinque|sei|sette|otto|nove|dieci|venti|trenta|quaranta|cinquanta|mille|mila|milion[ei])\b",
+    re.IGNORECASE)
+# Un'ora («alle 9:30») non e' una divisione.
+_RE_ORA = re.compile(r"(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])")
+# Cifre e operatori: un messaggio cortissimo cosi' («2+2*2?», «7 x 8», «15% di 80?») e' un conto, non un saluto.
+# Il trattino e la barra da soli no: «3-4 giorni», «2-1», «12/05» sono risposte al volo, come «al 100%».
+_RE_CIFRE_E_OPERATORI = re.compile(
+    r"\d\s*(?:[+*^×÷]|x(?=\s*\d))\s*[\d(]|√\s*\d|\d\s*%\s*[a-zà-ù']{1,6}\s*\d", re.IGNORECASE)
+# Oltre questa lunghezza si guardano solo l'inizio e la fine, dove sta la richiesta: un testo enorme incollato nella
+# casella non deve tenere fermo il server (lo smistamento gira sul ciclo principale, piu' volte per messaggio).
+_MAX_ESAME = 12_000
+
+
+def _conto_singolo(testo: str) -> bool:
+    if len(testo) > 120:
+        return False
+    testo = _RE_ORA.sub(" ", testo)
+    if not _RE_QUANTITA.search(testo) or not _RE_OPERATORE.search(testo):
+        return False
+    resto = _RE_PAROLE_DI_CONTO.sub(" ", testo.replace("'", " ").replace("’", " "))
+    # «Dimostra che 1+1=2» o un indovinello non sono un conto da calcolatrice, anche se sono corti.
+    return len(re.findall(r"[^\W\d_]{2,}", resto)) <= 1 and not _RE_RAGIONAMENTO.search(resto)
+
+
 def valuta(messaggio: str) -> Valutazione:
     """Smistamento istantaneo. Non chiede niente a nessun modello: guarda la forma della domanda
-    (lunghezza, quante richieste contiene, parole che indicano un ragionamento, numeri da far
-    tornare) e decide quanta cura serve. Sbagliare per eccesso costa qualche secondo, per difetto
+    (quante richieste contiene, parole che indicano un ragionamento, numeri da far tornare) e
+    decide quanta cura serve. Sbagliare per eccesso costa attesa (e crediti, a chi paga), per difetto
     una risposta superficiale: nel dubbio tra 1 e 2 si sceglie 2 solo se ci sono almeno due indizi."""
     testo = (messaggio or "").strip()
-    if not testo or _RE_SALUTO.match(testo) or len(testo) < 12:
+    # Sotto i 12 caratteri e' quasi sempre una chiacchiera («e poi?»), ma non con cifre e operatori: «2+2*2?» e' una
+    # domanda vera (prima passava per un saluto e restava senza pensiero, cioe' con la risposta d'istinto).
+    if not testo or _RE_SALUTO.match(testo) or (len(testo) < 12 and not _RE_CIFRE_E_OPERATORI.search(testo)):
         return Valutazione(CHIACCHIERA, 0, ["saluto o messaggio brevissimo"])
+    blocco_di_codice = "```" in testo
+    if len(testo) > _MAX_ESAME:
+        testo = testo[:_MAX_ESAME * 2 // 3] + "\n" + testo[-(_MAX_ESAME // 3):]
+    codice = blocco_di_codice or _e_codice(testo)
+    if not codice and _conto_singolo(testo):
+        return Valutazione(FATTO, 1, ["conto singolo: basta la calcolatrice"])
     motivi: list[str] = []
     punti = 0
-    codice = bool(_RE_CODICE.search(testo) or _RE_API.search(testo))
     ricerca = bool(_RE_RICERCA.search(testo))
     ragiona = len(_RE_RAGIONAMENTO.findall(testo))
     lievi = len(_RE_RAGIONAMENTO_LIEVE.findall(testo))
@@ -95,12 +194,19 @@ def valuta(messaggio: str) -> Valutazione:
     if ragiona or lievi:
         punti += min(ragiona, 2) + min(lievi * 0.5, 1)
         motivi.append("chiede di ragionare/decidere")
-    if len(testo) > 280:
-        punti += 1
-        motivi.append("richiesta lunga")
     if domande >= 2 or elenchi >= 3:
         punti += 1
         motivi.append("piu' richieste insieme")
+    if codice and len(testo) > 100 and re.search(r"\b(scrivi|crea|implementa|genera|costruisci|sistema|correggi|"
+                                                 r"perch[eé] non funziona|errore)\b", testo, re.IGNORECASE):
+        punti += 1
+        motivi.append("codice da scrivere o correggere")
+    # La lunghezza da sola non e' difficolta': una mail incollata con «dimmi in due righe cosa vuole» e' lunga e ha
+    # dei numeri dentro, ma non chiede di ragionare (prima prendeva voto 2 e, per chi paga, il modello forte). Vale
+    # un punto solo se c'e' gia' un punto pieno per quello che viene chiesto: ragionare, piu' richieste, codice.
+    if len(testo) > 280 and punti >= 1:
+        punti += 1
+        motivi.append("richiesta lunga")
     quantita = len(_RE_QUANTITA.findall(testo))
     if _RE_NUMERI.search(testo) or quantita >= 2:
         punti += 1
@@ -109,10 +215,6 @@ def valuta(messaggio: str) -> Valutazione:
             # «Ho 3 mele, ne mangio 2…: quante ne ho?» sembra facile ed e' proprio dove si sbaglia di getto.
             punti += 1
             motivi.append("conto da impostare")
-    if codice and len(testo) > 100 and re.search(r"\b(scrivi|crea|implementa|genera|costruisci|sistema|correggi|"
-                                                 r"perch[eé] non funziona|errore)\b", testo, re.IGNORECASE):
-        punti += 1
-        motivi.append("codice da scrivere o correggere")
     difficolta = 1 if punti < 2 else (2 if punti < 4 else 3)
     if codice:
         categoria = CODICE

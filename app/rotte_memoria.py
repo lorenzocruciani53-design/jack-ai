@@ -1,6 +1,7 @@
 """Memoria, esportazione dei dati, cancellazione delle chat, email dell'utente."""
 from __future__ import annotations
 
+import asyncio
 import time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -81,10 +82,10 @@ async def api_cancella_memoria(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    errore = _controlla_password(user, body.get("password") or "", request)
+    errore = await asyncio.to_thread(_controlla_password, user, body.get("password") or "", request)  # lenta apposta
     if errore:
         return errore
-    return {"eliminate": memoria.elimina_tutti(ai_router._chiave_memoria(user))}
+    return {"eliminate": await asyncio.to_thread(memoria.elimina_tutti, ai_router._chiave_memoria(user))}
 
 
 @router.get("/api/esporta")
@@ -106,10 +107,14 @@ async def api_cancella_chat(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    errore = _controlla_password(user, body.get("password") or "", request)
+    errore = await asyncio.to_thread(_controlla_password, user, body.get("password") or "", request)  # lenta apposta
     if errore:
         return errore
     sbloccato = auth.pin_sbloccato(request, user)
+    return await asyncio.to_thread(_cancella_le_chat, user, sbloccato)  # tante scritture: non nel ciclo di tutti
+
+
+def _cancella_le_chat(user: str, sbloccato: bool) -> dict:
     protette = storage.conv_bloccate(user)
     eliminate = saltate = 0
     for c in storage.elenca_conversazioni(user):

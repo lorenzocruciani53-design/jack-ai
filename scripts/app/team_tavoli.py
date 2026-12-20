@@ -29,6 +29,10 @@ GIRI_MASSIMI = 3
 MAX_TAVOLI = 200
 TAVOLI_AL_GIORNO = 10  # ogni Tavolo sono fino a 3 giri per partecipante, piu' la sintesi: un tetto per Team
 MAX_INTERVENTO = 1500
+# In ogni giro parla il Jack di ogni partecipante, con modelli gratuiti dalla quota piccola e condivisa con tutto
+# Jack: senza un tetto un Tavolo da 50 persone la finiva per tutti.
+MAX_PARTECIPANTI = 8
+JACK_INSIEME = 4  # quanti Jack parlano nello stesso momento (gli altri subito dopo, nello stesso giro)
 _compiti_in_corso: dict[str, asyncio.Task] = {}
 _ciclo: asyncio.AbstractEventLoop | None = None  # il ciclo del server: i giri partono li' anche se chiede un thread
 
@@ -89,7 +93,8 @@ def puo_aprire(t: dict, username: str) -> bool:
 
 def _trova(t: dict, dati: dict, vid: str, username: str) -> dict:
     v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
-    if not v or username not in v["partecipanti"]:
+    # chi si occupa solo del pagamento non vede i Tavoli, nemmeno quelli dove era stato messo prima di questa regola
+    if not v or username not in v["partecipanti"] or team.ruolo(t, username) == "pagante":
         raise ValueError("Tavolo non trovato.")
     return v
 
@@ -103,6 +108,7 @@ def vista(t: dict, v: dict, username: str) -> dict:
     out["modo"] = "voto" if t["tipo"] == "soci" else "titolare"
     out["regola_voto"] = t.get("impostazioni", {}).get("voto", "maggioranza")
     out["in_corso"] = v["stato"] == "discussione"
+    out["team_fermo"] = not team.attivo(t)  # a Team fermo i Jack non parlano: la pagina lo dice e non aspetta
     return out
 
 
@@ -117,15 +123,17 @@ def _chi_decide(t: dict, v: dict) -> list[str]:
 def elenco(username: str) -> dict:
     t = _team(username)
     dati = _leggi(t["id"])
-    miei = [v for v in dati["tavoli"] if username in v["partecipanti"]]
+    miei = [v for v in dati["tavoli"] if username in v["partecipanti"]] if team.ruolo(t, username) != "pagante" else []
     miei.sort(key=lambda v: v.get("aggiornato", v["creato"]), reverse=True)
+    vivo = team.attivo(t)  # a Team fermo i giri non ripartono (esegui_giri si fermerebbe subito)
     for v in miei:
-        if v["stato"] == "discussione" and v["id"] not in _compiti_in_corso:
+        if vivo and v["stato"] == "discussione" and v["id"] not in _compiti_in_corso:
             avvia_giri(t["id"], v["id"])  # il server e' ripartito a meta': si riprende
     return {"tavoli": [{"id": v["id"], "obiettivo": v["obiettivo"], "stato": v["stato"], "creato": v["creato"],
                         "persone": [team.nome_di(u) for u in v["partecipanti"]], "giri": len(v["giri"])} for v in miei[:100]],
-            "puo_aprire": puo_aprire(t, username),
-            "persone": [{"id": u, "nome": team.nome_di(u)} for u in t["membri"] if u != username]}
+            "puo_aprire": puo_aprire(t, username), "massimo": MAX_PARTECIPANTI,
+            "persone": [{"id": u, "nome": team.nome_di(u)} for u in t["membri"]
+                        if u != username and team.ruolo(t, u) != "pagante"]}
 
 
 def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MASSIMI) -> dict:
@@ -137,12 +145,18 @@ def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MAS
     obiettivo = " ".join(str(obiettivo or "").split())[:400]
     if len(obiettivo) < 8:
         raise ValueError("Scrivi l'obiettivo del Tavolo: cosa volete decidere o capire.")
-    partecipanti = [username] + sorted({p for p in persone or [] if p in t["membri"] and p != username})
+    # chi si occupa solo del pagamento non siede ai Tavoli (vede pagamento e dati dell'azienda, non le discussioni)
+    partecipanti = [username] + sorted({p for p in persone or [] if p in t["membri"] and p != username
+                                        and team.ruolo(t, p) != "pagante"})
     if len(partecipanti) < 2:
         raise ValueError("Scegli almeno un'altra persona.")
     if t["tipo"] != "soci" and not any(team.ruolo(t, u) == "titolare" for u in partecipanti):
         # in azienda decide il titolare: e' sempre al Tavolo, se no la decisione non si potrebbe prendere
         partecipanti += [u for u in t["membri"] if team.ruolo(t, u) == "titolare" and u not in partecipanti]
+    if len(partecipanti) > MAX_PARTECIPANTI:  # due frasi intere (non pezzi uniti): cosi' si traducono
+        if t["tipo"] != "soci":
+            raise ValueError(f"A un Tavolo siedono al massimo {MAX_PARTECIPANTI} persone, titolare compreso: scegline di meno.")
+        raise ValueError(f"A un Tavolo siedono al massimo {MAX_PARTECIPANTI} persone: scegline di meno.")
     v = {"id": uuid.uuid4().hex[:10], "obiettivo": obiettivo, "partecipanti": partecipanti, "creato_da": username,
          "creato": _iso(), "aggiornato": _iso(), "stato": "discussione", "giri_previsti": max(1, min(int(giri or 3), GIRI_MASSIMI)),
          "giri": [], "interventi": [], "sintesi": None, "voti": {}, "pareri": {}, "decisione": None, "compiti": []}
@@ -152,7 +166,15 @@ def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MAS
         if sum(1 for x in dati["tavoli"] if (x.get("creato") or "") > ieri) >= TAVOLI_AL_GIORNO:
             raise ValueError(f"Oggi il Team ha già aperto {TAVOLI_AL_GIORNO} Tavoli: il prossimo si apre domani.")
         if len(dati["tavoli"]) >= MAX_TAVOLI:
-            dati["tavoli"] = [x for x in dati["tavoli"] if x["stato"] != "chiuso"][-MAX_TAVOLI + 1:]
+            # Si fa posto togliendo solo quanto serve, dal piu' vecchio: prima i Tavoli chiusi, poi quelli decisi
+            # (prima sparivano in un colpo tutti i chiusi, con i loro verbali).
+            da_togliere = len(dati["tavoli"]) - MAX_TAVOLI + 1
+            for stati in (("chiuso",), ("deciso",), ("sintesi", "discussione")):
+                for x in sorted([x for x in dati["tavoli"] if x["stato"] in stati], key=lambda x: x.get("creato") or ""):
+                    if da_togliere <= 0:
+                        break
+                    dati["tavoli"].remove(x)
+                    da_togliere -= 1
         dati["tavoli"].append(v)
         _scrivi(t["id"], dati)
     _avvisa(t, v, username, f"{team.nome_di(username)} ti ha invitato al Tavolo «{obiettivo[:80]}»: i Jack iniziano a parlarne.")
@@ -163,7 +185,7 @@ def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MAS
 def leggi(username: str, vid: str) -> dict:
     t = _team(username)
     v = _trova(t, _leggi(t["id"]), vid, username)
-    if v["stato"] == "discussione" and v["id"] not in _compiti_in_corso:
+    if v["stato"] == "discussione" and v["id"] not in _compiti_in_corso and team.attivo(t):
         avvia_giri(t["id"], v["id"])
     return vista(t, v, username)
 
@@ -171,6 +193,8 @@ def leggi(username: str, vid: str) -> dict:
 def intervieni(username: str, vid: str, testo: str) -> dict:
     """La persona dice la sua (o «insisti su...»): il prossimo giro ne tiene conto. A discussione finita, riapre un giro."""
     t = _team(username)
+    if not team.attivo(t):  # un intervento fa ripartire i giri dei Jack: a Team fermo no
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     testo = str(testo or "").strip()[:MAX_INTERVENTO]
     if not testo:
         raise ValueError("Scrivi qualcosa.")
@@ -299,7 +323,7 @@ def avvia_giri(tid: str, vid: str) -> None:
 
 
 async def esegui_giri(tid: str, vid: str) -> None:
-    """Fa i giri che mancano, uno alla volta (in ogni giro parlano tutti i Jack, insieme), poi la sintesi.
+    """Fa i giri che mancano, uno alla volta (in ogni giro parlano tutti i Jack, a piccoli gruppi), poi la sintesi.
     Salva dopo ogni giro: se il server riparte, si riprende da li'."""
     while True:
         # letture e scritture (Supabase e' lontano) in un thread: il ciclo del server resta libero per tutti
@@ -310,6 +334,8 @@ async def esegui_giri(tid: str, vid: str) -> None:
         v = next((x for x in dati["tavoli"] if x["id"] == vid), None)
         if not v or v["stato"] != "discussione":
             return
+        if not team.attivo(t):
+            return  # Team fermo a meta' discussione: niente chiamate all'AI; riparte da qui quando il Team riparte
         if len(v["giri"]) >= v["giri_previsti"]:
             interventi_prima = len(v["interventi"])
             sintesi = await _sintesi(t, v)
@@ -320,10 +346,15 @@ async def esegui_giri(tid: str, vid: str) -> None:
             if esito == "basta":
                 return
             continue  # qualcuno ha detto la sua mentre si faceva la sintesi: un altro giro, poi la sintesi nuova
-        voci = await asyncio.gather(*[_parla(t, v, u) for u in v["partecipanti"]], return_exceptions=True)
+        voci = []
+        # Parla il Jack di chi e' ancora nel Team e puo' stare ai Tavoli (non di chi e' uscito, ne' di chi ora si
+        # occupa solo del pagamento); nei Tavoli di prima del tetto parlano i primi.
+        chi_parla = [u for u in v["partecipanti"] if team.ruolo(t, u) not in ("", "pagante")][:MAX_PARTECIPANTI]
+        for i in range(0, len(chi_parla), JACK_INSIEME):  # a piccoli gruppi: mai tutte le chiamate nello stesso istante
+            voci += await asyncio.gather(*[_parla(t, v, u) for u in chi_parla[i:i + JACK_INSIEME]], return_exceptions=True)
         giro = {"n": len(v["giri"]) + 1, "quando": _iso(),
                 "voci": [{"di": u, "testo": x if isinstance(x, str) and x else "(non è riuscito a parlare in questo giro)"}
-                         for u, x in zip(v["partecipanti"], voci)]}
+                         for u, x in zip(chi_parla, voci)]}
         if not await asyncio.to_thread(_salva_giro, tid, vid, giro):
             return
 
@@ -536,6 +567,8 @@ def _avvisa(t: dict, v: dict, autore: str, testo: str) -> None:
     for u in v["partecipanti"]:
         if u == autore or not puo_disturbare(t, u):
             continue
+        if team.ruolo(t, u) in ("", "pagante"):
+            continue  # non e' piu' nel Team, o ora si occupa solo del pagamento: il Tavolo non lo vede piu'
         try:
             push.manda(u, "Tavolo", testo, url=f"/team#tavoli/{v['id']}")
         except Exception as exc:  # noqa: BLE001

@@ -20,6 +20,9 @@
     return e;
   };
   const NOMI = { in_corso: "In corso", fatto: "Finito", fallito: "Non riuscito", fermato: "Fermato", interrotto: "Riparte a breve", attesa: "In attesa" };
+  // Lo stato sta in una riga con la durata («Finito · 3 min»): il traduttore della pagina non la riconosce
+  // intera, quindi il nome dello stato si traduce qui (in italiano resta com'e').
+  const tr = (frase) => (window.traduciTesto ? window.traduciTesto(frase) : frase);
 
   const pillola = el("button", "lavori-pillola");
   pillola.type = "button";
@@ -76,7 +79,7 @@
     for (const l of lavori) {
       const card = el("article", `lavoro stato-${l.stato}`);
       const riga = el("div", "lavoro-riga");
-      riga.append(el("span", "lavoro-titolo", l.titolo), el("span", "lavoro-stato", `${NOMI[l.stato] || l.stato} · ${durata(l)}`));
+      riga.append(el("span", "lavoro-titolo", l.titolo), el("span", "lavoro-stato", `${tr(NOMI[l.stato] || l.stato)} · ${durata(l)}`));
       card.append(riga);
       if (l.parti.length > 1) {
         const parti = el("div", "lavoro-parti");
@@ -153,7 +156,8 @@
 
   async function aggiorna() {
     clearTimeout(timer);
-    if (document.hidden) { timer = setTimeout(aggiorna, 30000); return; }
+    // Pagina nascosta: ci si ferma del tutto (niente richieste a vuoto); tornando si riparte subito (visibilitychange).
+    if (document.hidden) return;
     try {
       const r = await fetch("/api/lavori", { credentials: "same-origin" });
       if (r.ok) {
@@ -168,13 +172,14 @@
       }
     } catch {}
     const gira = lavori.some((l) => l.stato === "in_corso" || l.stato === "interrotto");
-    timer = setTimeout(aggiorna, gira ? (aperto ? 3000 : 6000) : 30000);
+    // Spesso solo se un lavoro e' davvero in corso; se no un giro ogni 2 minuti (prima ogni 30 secondi, anche a vuoto).
+    timer = setTimeout(aggiorna, gira ? (aperto ? 3000 : 6000) : 120000);
   }
 
-  // Dopo un messaggio Jack puo' aver appena avviato un lavoro: si guarda presto, senza aspettare il giro.
-  document.getElementById("form-invio")?.addEventListener("submit", () => {
-    [2000, 6000, 15000, 30000].forEach((ms) => setTimeout(aggiorna, ms));
-  });
+  // Dopo un messaggio Jack puo' aver appena avviato un lavoro: si guarda una volta mentre risponde e appena
+  // ha finito di rispondere, senza aspettare il giro (prima erano quattro controlli a ogni messaggio).
+  document.getElementById("form-invio")?.addEventListener("submit", () => { setTimeout(aggiorna, 8000); });
+  window.addEventListener("jack-risposta", () => { setTimeout(aggiorna, 1500); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
   aggiorna();
 })();

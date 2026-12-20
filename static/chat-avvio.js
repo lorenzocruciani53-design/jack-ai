@@ -282,6 +282,11 @@ function esitoAccount() {
         seguiRispostaInCorso(ancora.id);
         return;
       }
+      if (r.status === 0) {
+        // Senza rete: resta a schermo la chat salvata sul dispositivo (non si svuota).
+        renderizzaConversazioni();
+        return;
+      }
     }
     conversazioneAttivaId = null;
     numMessaggi = 0;

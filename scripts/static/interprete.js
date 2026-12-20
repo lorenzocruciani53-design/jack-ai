@@ -138,9 +138,16 @@
       ascolto = comando;
     }
 
+    // La voce per oggi e' finita (429): lo si dice una volta, con la frase del server, invece di restare zitti.
+    let finitaDetta = false;
     async function dici(testo, lingua) {
       try {
         const r = await fetch("/api/interprete/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo, lingua }) });
+        if (r.status === 429 && !finitaDetta && !chiuso) {
+          finitaDetta = true;
+          const d = await r.json().catch(() => ({}));
+          if (d.error) window.avviso?.(d.error, 7000);
+        }
         if (!r.ok || chiuso) return;
         const blob = await r.blob();
         if (chiuso) return;

@@ -1,0 +1,122 @@
+"""Correzioni del 20/12/2026 alle frasi che restavano in italiano per chi usa Jack in un'altra lingua, nei file della
+pagina della chat:
+- i pulsanti dentro i messaggi («Copia», «Lavagna», «Copia link», «Condividi», «Copiato») - static/markdown.js: il
+  traduttore della pagina (static/lingua.js) salta apposta tutto cio' che sta dentro una risposta, quindi qui le
+  scritte si traducono a mano con traduciTesto();
+- lo stato dei lavori in sottofondo («Finito · 3 min») - static/lavori.js;
+- le frasi che Jack dice a voce («Il codice te l'ho scritto in chat.», «Ti porto a…», il saluto della chiamata) -
+  static/voce.js, static/quotidiano.js;
+- il benvenuto dopo la configurazione e l'errore dell'aggiornamento dell'app: due frasi unite in un solo pezzo di
+  testo, che il traduttore non riconosceva - static/configurazione.js, static/app-nuova.js.
+Ogni frase data al traduttore deve essere nell'elenco delle frasi da tradurre (static/lingue/_frasi.json); quelle di
+markdown.js, che scripts/estrai_frasi.py non legge, devono esistere anche in un altro file, se no alla prossima
+rigenerazione del dizionario sparirebbero. Niente browser: si leggono gli script."""
+import os, pathlib, sys
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RADICE))
+# Vuote, non tolte: tolte, il file .env le rimetterebbe (qui non si importa l'app, ma la regola e' la stessa per tutti).
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="")
+import importlib.util, json, re
+
+ok = True
+
+
+def ver(c, m, *extra):
+    global ok
+    print(("OK   " if c else "FAIL ") + m, *([] if c else extra))
+    ok &= bool(c)
+
+
+leggi = lambda nome: (RADICE / "static" / nome).read_text(encoding="utf-8")  # noqa: E731
+md, lavori, voce, quot, conf, nuova = (leggi(f) for f in ("markdown.js", "lavori.js", "voce.js", "quotidiano.js", "configurazione.js", "app-nuova.js"))
+DIZIONARIO = set(json.loads((RADICE / "static" / "lingue" / "_frasi.json").read_text(encoding="utf-8")))
+TR = 'const tr = (frase) => (window.traduciTesto ? window.traduciTesto(frase) : frase);'
+
+# ---------------------------------------------------------------- i pulsanti dentro i messaggi (markdown.js)
+ver(TR in md, "markdown.js traduce a mano le sue scritte (in italiano restano come sono)")
+frasi_md = set(re.findall(r'\btr\("((?:[^"\\]|\\.)*)"\)', md))
+ver({"Copia", "Lavagna", "Copia link", "Copiato ✓", "Condividi", "Apri nella lavagna", "Codice"} <= frasi_md, "le scritte dei pulsanti passano tutte dal traduttore", sorted(frasi_md))
+ver(frasi_md <= DIZIONARIO, "e sono tutte nell'elenco delle frasi da tradurre", sorted(frasi_md - DIZIONARIO))
+ver(re.findall(r'\.(?:textContent|title|placeholder|ariaLabel) = "([^"]*[A-Za-zÀ-ÿ]{2}[^"]*)"', md) == [],
+    "nessuna scritta fissa in italiano messa a mano dentro i messaggi", re.findall(r'\.(?:textContent|title) = "([^"]*)"', md))
+for riga in ['copia.textContent = tr("Copia link");', 'copia.textContent = tr("Copiato ✓");', 'condividi.textContent = tr("Condividi");',
+             'btn.textContent = tr("Copia");', 'lav.textContent = tr("Lavagna");', 'lingua.textContent = linguaggio || tr("Codice").toLowerCase();',
+             'btn.textContent = (window.LINGUA_APP || "it") === "it" ? "Copiato!" : tr("Copiato ✓");',
+             'lav.title = (window.LINGUA_APP || "it") === "it" ? "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo" : tr("Apri nella lavagna");']:
+    ver(riga in md, "pulsante tradotto: " + riga[:60])
+ver(md.count('setTimeout(() => (copia.textContent = tr("Copia link")), 1800);') == 1 and md.count('setTimeout(() => (btn.textContent = tr("Copia")), 1800);') == 1,
+    "dopo «Copiato» il pulsante torna alla scritta tradotta, non a quella italiana")
+
+# markdown.js non viene letto da chi raccoglie le frasi: quelle scritte devono esistere anche altrove.
+estrattore = RADICE / "scripts" / "estrai_frasi.py"
+if estrattore.exists():
+    spec = importlib.util.spec_from_file_location("estrai_frasi_per_test", estrattore)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)  # definisce solo funzioni: il file delle frasi lo scrive solo se lanciato a mano
+    ESTRATTE = set(modulo.frasi())
+    ver(frasi_md <= ESTRATTE, "le scritte dei pulsanti esistono anche in un altro file (alla prossima rigenerazione del dizionario restano)",
+        sorted(frasi_md - ESTRATTE))
+else:
+    ESTRATTE = None
+    print("OK   (scripts/estrai_frasi.py non c'e': salto il controllo sulla rigenerazione del dizionario)")
+
+
+def tradotta(frase: str, dove: str) -> None:
+    ver(frase in DIZIONARIO and (ESTRATTE is None or frase in ESTRATTE), f"{dove}: «{frase[:70]}» e' tra le frasi da tradurre")
+
+
+# ---------------------------------------------------------------- lo stato dei lavori (lavori.js)
+m = re.search(r"const NOMI = \{(.*?)\};", lavori)
+nomi = dict(re.findall(r'(\w+): "([^"]+)"', m.group(1))) if m else {}
+ver(set(nomi) == {"in_corso", "fatto", "fallito", "fermato", "interrotto", "attesa"} and set(nomi.values()) <= DIZIONARIO,
+    "lavori: i nomi degli stati sono tra le frasi da tradurre", nomi)
+ver(TR in lavori and "`${tr(NOMI[l.stato] || l.stato)} · ${durata(l)}`" in lavori and "`${NOMI[l.stato] || l.stato} ·" not in lavori,
+    "lavori: lo stato si traduce prima di unirlo alla durata («Finito · 3 min»)")
+
+# ---------------------------------------------------------------- le frasi dette a voce (voce.js, quotidiano.js)
+ver(TR in voce and 'nuove.push(tr("Il codice te l\'ho scritto in chat."));' in voce and "mp3(tr(`Ti porto a ${dove}.`))" in voce,
+    "voce: le due frasi fisse si dicono nella lingua dell'app")
+ver('nuove.push("Il codice te l\'ho scritto in chat.")' not in voce and "mp3(`Ti porto a ${dove}.`)" not in voce, "voce: non restano le versioni solo in italiano")
+tradotta("Il codice te l'ho scritto in chat.", "voce")
+tradotta("Ti porto a {}.", "voce")
+ver("const conSegno = `Ciao, sono Jack. ${testo || SEGNO} Se vuoi, parlami pure.`;" in quot
+    and "const saluto = senzaSegno(window.traduciTesto ? window.traduciTesto(conSegno) : conSegno);" in quot
+    and 'const SEGNO = "\\u2063";' in quot and 'const senzaSegno = (s) => s.replace(SEGNO, "").replace(/ {2,}/g, " ");' in quot,
+    "chiamata: il saluto passa dal traduttore, anche quando non c'e' un messaggio (segno invisibile al posto del testo)")
+ver("JSON.stringify({ testo: saluto })" in quot and "new SpeechSynthesisUtterance(saluto)" in quot
+    and 'lang: saluto === inItaliano ? "it-IT" : window.LOCALE_APP || "it-IT"' in quot, "chiamata: Jack dice il saluto tradotto, con la pronuncia di quella lingua")
+tradotta("Ciao, sono Jack. {} Se vuoi, parlami pure.", "chiamata")
+SEGNO = "\u2063"
+senza_segno = lambda s: re.sub(r" {2,}", " ", s.replace(SEGNO, "", 1))  # noqa: E731
+ver(senza_segno(f"Ciao, sono Jack. {SEGNO} Se vuoi, parlami pure.") == "Ciao, sono Jack. Se vuoi, parlami pure."
+    and senza_segno("Hi, I'm Jack. {0} Feel free to talk to me.".replace("{0}", SEGNO)) == "Hi, I'm Jack. Feel free to talk to me.",
+    "chiamata: tolto il segno, del posto vuoto non resta traccia (nemmeno due spazi)")
+
+# ---------------------------------------------------------------- due frasi, due pezzi di testo
+ver('"Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."]),' in conf and '+ "Ecco qualche idea per cominciare.' not in conf
+    and "[provaInCorso && `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `," in conf,
+    "benvenuto: la frase della prova e quella delle idee sono due pezzi di testo separati, non una frase unita")
+ver('sotto && h("p", { class: "conf-sotto" }, sotto)' in conf
+    and "for (const f of figli.flat()) if (f !== null && f !== undefined && f !== false) el.append(f);" in conf,
+    "benvenuto: il sottotitolo accetta piu' pezzi di testo (e salta quello della prova quando non c'e')")
+tradotta("Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi.", "benvenuto")
+tradotta("Ti abbiamo regalato Plus per {} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis.", "benvenuto")
+ver('testo.textContent = e?.message || "Non sono riuscito a scaricarlo.";\n        testo.append(" ", "Riprova tra poco.");' in nuova
+    and '+ " Riprova tra poco."' not in nuova,
+    "aggiornamento dell'app: l'errore e «Riprova tra poco.» sono due pezzi di testo separati")
+tradotta("Non sono riuscito a scaricarlo.", "aggiornamento dell'app")
+tradotta("Riprova tra poco.", "aggiornamento dell'app")
+
+# ---------------------------------------------------------------- senza rete: la frase di Jack, non quella del browser
+ascolto, lavagna = leggi("ascolto.js"), leggi("lavagna.js")
+ver(voce.count('throw new Error("Connessione assente: riprova tra poco.");') == 1 and "if (r.ok) return await r.blob();" in voce,
+    "voce: senza rete (anche a meta' audio) si dice «Connessione assente», non «Failed to fetch»")
+ver('throw new Error("Connessione assente: riprova tra poco.");' in ascolto, "microfono: senza rete si dice «Connessione assente»")
+ver('}).catch(() => { throw new Error("Connessione assente: riprova."); });' in lavagna, "lavagna: senza rete si dice «Connessione assente»")
+tradotta("Connessione assente: riprova tra poco.", "senza rete")
+tradotta("Connessione assente: riprova.", "senza rete")
+ver(".catch(() => { /* senza rete: la voce scelta vale comunque per questa conversazione */ });" in voce,
+    "voce: scegliere una voce senza rete non lascia un errore non gestito")
+
+print("\nTUTTO OK" if ok else "\nQUALCOSA NON VA")
+sys.exit(0 if ok else 1)

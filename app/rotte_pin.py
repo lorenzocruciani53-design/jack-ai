@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, conferme, users
-from .rotte_accesso import _TENTATIVI_PIN, _codice_email, _controlla_password, _pin_errato, _pin_in_pausa, tra_quanto
+from .rotte_accesso import _TENTATIVI_PIN, _codice_email, _controlla_password, _prova_limitata, tra_quanto
 from .rotte_conversazioni import _elenco_chat
 from .web_comune import _corpo_json, _require_user
 
@@ -26,14 +26,14 @@ async def api_pin_imposta(request: Request):
     nuovo = str(body.get("pin") or "")
     if not _pin_valido(nuovo):
         return JSONResponse({"error": "Il PIN deve essere di 4-8 cifre."}, status_code=400)
-    if users.ha_pin(user):
-        attesa = _pin_in_pausa(user)
+    if await run_in_threadpool(users.ha_pin, user):
+        # «in pausa? -> prova -> conta l'errore» in un passo solo: con tante richieste insieme non passano tutte
+        attuale = str(body.get("attuale") or "")
+        riuscita, attesa = await run_in_threadpool(_prova_limitata, user, lambda: users.verifica_pin(user, attuale))
         if attesa:
             return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
-        if not await run_in_threadpool(users.verifica_pin, user, str(body.get("attuale") or "")):
-            _pin_errato(user)
+        if not riuscita:
             return JSONResponse({"error": "PIN attuale errato."}, status_code=401)
-        _TENTATIVI_PIN.pop(user, None)
     await run_in_threadpool(users.imposta_pin, user, nuovo)
     risposta = JSONResponse({"ok": True})
     risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")
@@ -56,7 +56,7 @@ async def api_pin_dimenticato(request: Request):
     if not users.ha_password(profilo) and not conferme.serve(user):
         return JSONResponse({"error": "Per scegliere un PIN nuovo serve una password o un'email confermata: crea prima una password in Account."},
                             status_code=400)
-    errore = _controlla_password(user, body.get("password") or "", request)
+    errore = await run_in_threadpool(_controlla_password, user, body.get("password") or "", request)
     if errore:
         return errore
     errore = await _codice_email(user, "pin", body.get("codice"))
@@ -74,17 +74,17 @@ async def api_pin_sblocca(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if not users.ha_pin(user):
+    if not await run_in_threadpool(users.ha_pin, user):
         return JSONResponse({"error": "Nessun PIN impostato."}, status_code=400)
-    attesa = _pin_in_pausa(user)
+    body = await _corpo_json(request)
+    pin = str(body.get("pin") or "")
+    # bcrypt è lento apposta: in un thread a parte, così il server non si blocca intanto. «In pausa? -> prova -> conta
+    # l'errore» in un passo solo (_prova_limitata): con tante richieste mandate insieme non passano tutte.
+    riuscita, attesa = await run_in_threadpool(_prova_limitata, user, lambda: users.verifica_pin(user, pin))
     if attesa:
         return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
-    body = await _corpo_json(request)
-    # bcrypt è lento apposta: in un thread a parte, così il server non si blocca intanto.
-    if not await run_in_threadpool(users.verifica_pin, user, str(body.get("pin") or "")):
-        _pin_errato(user)
+    if not riuscita:
         return JSONResponse({"error": "PIN errato."}, status_code=401)
-    _TENTATIVI_PIN.pop(user, None)
     # L'elenco sbloccato viaggia già nella risposta: il telefono non deve fare un altro giro.
     risposta = JSONResponse({"ok": True, "elenco": await run_in_threadpool(_elenco_chat, user, True)})
     risposta.set_cookie(auth.PIN_COOKIE, auth.crea_token_pin(user), max_age=auth.PIN_VALIDITA, httponly=True, samesite="lax")

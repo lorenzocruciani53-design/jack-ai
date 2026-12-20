@@ -285,6 +285,11 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> dic
             return
         dagli_extra = _togli(s, piano, quanti, _voce(tipo, False))
         dopo["ricarica"] = serve_ricarica(dati, s, piano, dagli_extra)
+        # Da dove e' stato preso: se Jack poi non risponde, il credito torna li' (restituisci_messaggio).
+        if dagli_extra:
+            s["presi_dagli_extra"] = dagli_extra
+        else:
+            s.pop("presi_dagli_extra", None)
         dati[_CHIAVE] = s
 
     preferenze.aggiorna_interni(username, conta)
@@ -294,15 +299,19 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> dic
 
 
 def restituisci_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> None:
-    """Jack non e' riuscito a rispondere: il credito torna indietro."""
+    """Jack non e' riuscito a rispondere: il credito torna indietro, nel posto da cui era stato preso. Prima
+    tornava sempre sulle barre, anche se era uno dei crediti extra comprati: l'utente ne perdeva uno pagato."""
     if not username or piani._senza_limiti(username):
         return
     piano = _piano(username)
 
     def ridai(dati: dict) -> None:
         s = _stato(dati, piano)
-        s["batteria_usata"] = max(0.0, s["batteria_usata"] - quanti)
-        s["settimana_usati"] = max(0, int(s["settimana_usati"]) - quanti)
+        agli_extra = min(quanti, max(0, int(s.pop("presi_dagli_extra", 0) or 0)))
+        s["extra"] += agli_extra
+        sulle_barre = quanti - agli_extra
+        s["batteria_usata"] = max(0.0, s["batteria_usata"] - sulle_barre)
+        s["settimana_usati"] = max(0, int(s["settimana_usati"]) - sulle_barre)
         voce = _voce(tipo, False)
         s["per_tipo"][voce] = max(0, int(s["per_tipo"].get(voce) or 0) - quanti)
         dati[_CHIAVE] = s
@@ -318,7 +327,9 @@ def _chi(username: str) -> dict | None:
         # Un account che non c'e' piu' (eliminato, ma un vecchio dispositivo ancora dentro) NON e' interno:
         # prima usava Claude gratis. Diventa Gratis, senza Claude.
         if username.startswith(("_", "banco_")) or os.environ.get("JACK_PERSONALE") == "1":
-            return {"username": username, "interno": True, "claude": True, "tipo": TIPO.get()}
+            # Il banco di prova («banco_...») non usa mai il modello a pagamento: le sue domande difficili
+            # finivano sul modello forte a spese di chi gestisce Jack, senza che nessuno le pagasse.
+            return {"username": username, "interno": True, "claude": not username.startswith("banco_"), "tipo": TIPO.get()}
         return {"username": username, "piano": "gratis", "claude": False, "tipo": TIPO.get()}
     if piani._senza_limiti(username):
         return {"username": username, "senza_limiti": True, "claude": True, "tipo": TIPO.get()}
@@ -410,9 +421,11 @@ def non_pagante() -> bool:
 
 
 def claude_permesso() -> bool:
-    """Puo' rispondere Claude (che costa) per chi sta usando Jack adesso? Gratis no; gli altri finche' hanno crediti."""
+    """Puo' rispondere Claude (che costa) per chi sta usando Jack adesso? Gratis no; gli altri finche' hanno crediti.
+    Se non si sa chi e' (assistenza, lavagna, titoli, riassunti...) no: prima era si', e quando i gratuiti erano
+    fermi rispondeva il modello a pagamento senza che nessuno venisse addebitato."""
     chi = _UTENTE.get()
-    return True if chi is None else bool(chi.get("claude"))
+    return bool(chi and chi.get("claude"))
 
 
 async def addebita_dollari(costo: float, veloce: bool = False) -> None:

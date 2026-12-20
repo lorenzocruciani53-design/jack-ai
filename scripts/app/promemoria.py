@@ -8,6 +8,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 """
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -92,7 +93,10 @@ class _BackendSupabase:
 
     def scaduti(self) -> list[dict]:
         adesso = _ora()
-        resp = self.client.table("promemoria").select("*").eq("notificato", False).lte("quando", adesso).execute()
+        # Prima quelli scaduti da meno: il database ne da' al massimo 1000 per richiesta, e i vecchi rimasti in
+        # attesa (chi non ha le notifiche: li mostra l'app) non devono togliere il posto a quelli di adesso.
+        resp = (self.client.table("promemoria").select("*").eq("notificato", False).lte("quando", adesso)
+                .order("quando", desc=True).execute())
         return resp.data or []
 
     def ce_ne_in_attesa(self) -> bool:
@@ -144,10 +148,53 @@ def da_eseguire(p: dict) -> str:
     return resto.removeprefix(_DA_FARE) if resto.startswith(_DA_FARE) else ""
 
 
-def _prossima(quando_iso: str, ogni: str) -> str:
-    """La prossima volta, alla stessa ora italiana (anche attraverso il cambio dell'ora legale)."""
-    q = datetime.fromisoformat(quando_iso).astimezone(FUSO)
-    adesso = datetime.now(FUSO)
+# Il fuso di ognuno, ricordato per un po': un promemoria che si ripete non rilegge le preferenze a ogni giro.
+_FUSI_UTENTI: dict[str, tuple[float, ZoneInfo]] = {}
+_FUSO_VALE = 600
+
+
+def fuso_da_preferenze(prefs: dict | None) -> ZoneInfo:
+    """Il fuso in cui vive l'utente, dalle sue preferenze gia' lette (nessuna lettura del database): lo stesso che
+    Jack gli dice di usare per «oggi», «stasera» e i promemoria (app/paesi.py, prompt_per). Chi vive in Italia, o
+    non ha detto dove vive: ora italiana."""
+    try:
+        from . import paesi  # qui dentro: serve solo a chi vive fuori dall'Italia
+        prefs = prefs or {}
+        codice = str(prefs.get("paese") or "").upper()
+        if not paesi.valido(codice):
+            return FUSO
+        nome = str(prefs.get("fuso") or "")
+        nome = nome if paesi.fuso_valido(nome) else paesi.DETTAGLI.get(codice, {}).get("fuso", "")
+        return ZoneInfo(nome) if nome else FUSO
+    except Exception:  # noqa: BLE001 - fuso strano: ora italiana
+        return FUSO
+
+
+def fuso_di(username: str) -> ZoneInfo:
+    """Il fuso in cui vive l'utente (fuso_da_preferenze), ricordato per dieci minuti: al massimo una lettura delle
+    preferenze ogni tanto, non una a promemoria."""
+    if not username:
+        return FUSO
+    adesso = time.monotonic()
+    noto = _FUSI_UTENTI.get(username)
+    if noto and adesso - noto[0] < _FUSO_VALE:
+        return noto[1]
+    try:
+        from . import preferenze  # qui dentro: all'avvio preferenze non serve a questo modulo
+        fuso = fuso_da_preferenze(preferenze.ottieni(username))
+    except Exception:  # noqa: BLE001 - preferenze irraggiungibili: ora italiana, e si riprova la prossima volta
+        return FUSO
+    if len(_FUSI_UTENTI) > 5000:
+        _FUSI_UTENTI.clear()
+    _FUSI_UTENTI[username] = (adesso, fuso)
+    return fuso
+
+
+def _prossima(quando_iso: str, ogni: str, fuso: ZoneInfo = FUSO) -> str:
+    """La prossima volta, alla stessa ora del posto in cui vive l'utente (anche attraverso il cambio dell'ora
+    legale): senza altre indicazioni, l'ora italiana."""
+    q = datetime.fromisoformat(quando_iso).astimezone(fuso)
+    adesso = datetime.now(fuso)
     while True:
         if ogni == "mese":  # stesso giorno del mese dopo (il 31 diventa l'ultimo del mese)
             anno, mese = (q.year + 1, 1) if q.month == 12 else (q.year, q.month + 1)
@@ -164,10 +211,15 @@ def _prossima(quando_iso: str, ogni: str) -> str:
 def completa(p: dict) -> bool:
     """Segna un promemoria come fatto (o lo sposta alla volta dopo). False se l'ha gia' preso qualcun altro."""
     ogni = ripetizione(p)
-    return _ottieni_backend().prenota(p["id"], p["quando"], _prossima(p["quando"], ogni) if ogni else None)
+    prossima = _prossima(p["quando"], ogni, fuso_di(str(p.get("username") or ""))) if ogni else None
+    return _ottieni_backend().prenota(p["id"], p["quando"], prossima)
 
 
-def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: bool = False) -> dict:
+def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: bool = False,
+         fuso: ZoneInfo | None = None) -> dict:
+    """fuso = in che fuso leggere un'ora scritta senza fuso («alle 19:05»). Senza, e' l'ora italiana, come sempre:
+    cosi' la scrive chi chiama oggi (gli strumenti di Jack dicono al modello «ora italiana», i lavori in sottofondo
+    calcolano «tra un minuto» sull'ora italiana). Per un'ora detta nell'ora dell'utente si passa fuso_di(username)."""
     testo = (testo or "").strip()[:MAX_TESTO]
     if not testo:
         raise ValueError("Manca il testo del promemoria.")
@@ -176,7 +228,7 @@ def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: b
     except (TypeError, ValueError) as exc:
         raise ValueError("Data/ora non valida: usa il formato AAAA-MM-GGTHH:MM (es. 2026-12-10T09:00).") from exc
     if quando.tzinfo is None:
-        quando = quando.replace(tzinfo=FUSO)  # "alle 19:05" detto in Italia vuol dire ora italiana
+        quando = quando.replace(tzinfo=fuso or FUSO)  # "alle 19:05" senza altre indicazioni: ora italiana
     # In archivio sempre in UTC: la scadenza si controlla confrontando le stringhe.
     quando = quando.astimezone(timezone.utc)
     if quando <= datetime.now(timezone.utc):
@@ -216,5 +268,11 @@ def dovuti(username: str) -> list[dict]:
     return [p for p in elenca(username) if not da_eseguire(p) and datetime.fromisoformat(p["quando"]) <= adesso]
 
 
-def ora_locale(quando_iso: str) -> str:
-    return datetime.fromisoformat(quando_iso).astimezone(FUSO).strftime("%d/%m/%Y alle %H:%M (ora italiana)")
+def ora_locale(quando_iso: str, username: str = "") -> str:
+    """Quando suona, scritto per l'utente: nella sua ora se vive fuori dall'Italia (fuso_di), se no in quella italiana."""
+    fuso = fuso_di(username) if username else FUSO
+    momento = datetime.fromisoformat(quando_iso).astimezone(fuso)
+    if fuso.key == FUSO.key:
+        return momento.strftime("%d/%m/%Y alle %H:%M (ora italiana)")
+    citta = fuso.key.rsplit("/", 1)[-1].replace("_", " ")  # "America/New_York" -> "New York"
+    return momento.strftime("%d/%m/%Y alle %H:%M") + f" (ora di {citta})"

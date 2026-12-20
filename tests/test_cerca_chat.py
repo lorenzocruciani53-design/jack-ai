@@ -42,8 +42,9 @@ chk("senza per_chat resta come prima (Jack che cerca nei ricordi)", len(storage.
 
 # ---------------------------------------------------------------- archivio vero (Supabase) imitato
 class _Query:
-    def __init__(s, db, tabella): s.db, s.tabella, s.filtri, s.n, s.desc = db, tabella, [], None, False
+    def __init__(s, db, tabella): s.db, s.tabella, s.filtri, s.n, s.desc, s.pezzo = db, tabella, [], None, False, None
     def select(s, *_): return s
+    def range(s, da, a): s.pezzo = (da, a); return s  # l'elenco delle chat ora si legge a pagine (oltre le 1000)
     def eq(s, col, v): s.filtri.append(lambda r: r.get(col) == v); return s
     def in_(s, col, vals): vals = set(vals); s.filtri.append(lambda r: r.get(col) in vals); return s
     def ilike(s, col, modello): t = modello.strip("%").lower(); s.filtri.append(lambda r: t in r[col].lower()); return s
@@ -53,6 +54,8 @@ class _Query:
         righe = [r for r in s.db[s.tabella] if all(f(r) for f in s.filtri)]
         if s.tabella == "messages":
             righe.sort(key=lambda r: r["created_at"], reverse=s.desc)
+        if s.pezzo:
+            righe = righe[s.pezzo[0]: s.pezzo[1] + 1]
         return type("R", (), {"data": righe[: s.n] if s.n else righe})()
 class _Client:
     def __init__(s, db): s.db = db

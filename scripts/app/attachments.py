@@ -35,6 +35,13 @@ class AttachmentError(Exception):
     pass
 
 
+class PdfSenzaTesto(AttachmentError):
+    """Un PDF fatto di sole immagini (una scansione, la foto di un documento): non c'e' testo da estrarre."""
+
+
+PAGINE_SCANSIONE = 4  # di un PDF scansionato si guardano le prime pagine, come foto
+
+
 ESTENSIONI_TESTO = {
     ".csv", ".tsv", ".txt", ".md", ".json", ".xml", ".yml", ".yaml", ".ini", ".toml", ".log", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".php", ".rb", ".sh", ".bat", ".ps1", ".sql",
 }
@@ -73,9 +80,186 @@ def testo_pdf(sorgente, max_chars: int = TESTO_MASSIMO) -> tuple[str, str]:
         raise AttachmentError(f"non sono riuscito a leggere il PDF: {exc}") from exc
     testo = "\n".join(pezzi).strip()
     if not "".join(p.split("]", 1)[-1] for p in pezzi).strip():
-        raise AttachmentError("il PDF non contiene testo estraibile (forse è una scansione/immagine)")
+        raise PdfSenzaTesto("il PDF non contiene testo estraibile (forse è una scansione/immagine)")
     nota = f"Lette le prime {lette} pagine su {totale}." if lette < totale else ""
     return testo[:max_chars], nota
+
+
+PIXEL_SCANSIONE = 40_000_000  # un foglio A4 scansionato a 600 punti ne ha 35 milioni: oltre non si apre
+PIXEL_PAGINA = 150_000  # sotto (un logo, una firma, un codice QR) non e' una pagina scansionata
+FIGURE_PAGINA = 40  # una pagina scansionata e' una figura sola, o pochi pezzi: con cosi' tante non lo e'
+DISEGNO_PAGINA = 20_000  # byte di istruzioni di disegno: una scansione ne ha poche decine («metti qui la figura»)
+LATO_PAGINA = 2400  # le pagine da convertire si lavorano a questa misura (poi la chat le porta alla sua)
+_CON_TRASPARENZA = ("RGBA", "LA", "PA")
+
+
+def _dato(scheda, nome: str, senza=0):
+    """Un dato della scheda di una figura del PDF, anche quando nel file e' scritto da un'altra parte."""
+    valore = scheda.get(nome, senza)
+    return valore.get_object() if hasattr(valore, "get_object") else valore
+
+
+def _disegnata(pagina) -> bool:
+    """True se la pagina e' fatta soprattutto di tratti (appunti scritti a mano sul tablet, testo trasformato in
+    curve, un progetto): la figura piu' grande ne sarebbe solo un pezzo, non la pagina. True anche se ha una
+    figura scritta dentro le istruzioni, o se le istruzioni non si leggono: in quei casi non si apre niente."""
+    try:
+        contenuto = pagina["/Contents"]
+    except KeyError:  # pagina senza istruzioni
+        return False
+    try:
+        tutto = b""
+        for pezzo in (contenuto if isinstance(contenuto, list) else [contenuto]):
+            tutto += (pezzo.get_object() if hasattr(pezzo, "get_object") else pezzo).get_data() + b"\n"
+            if len(tutto) > DISEGNO_PAGINA:
+                return True
+        # Una figura scritta dentro le istruzioni (operatore BI) non ha misure da controllare prima di aprirla, e
+        # in pochi KB puo' nasconderne una enorme: uno scanner la pagina non la mette cosi', quindi non si prova.
+        return bool(re.search(rb"(?:^|[\s)>\]}])BI(?:$|[\s()<>\[\]{}/%])", tutto))
+    except Exception:  # noqa: BLE001 - istruzioni che non si leggono: non si prova (un PDF arriva da chiunque)
+        return True
+
+
+def _punti_pagina(pagina) -> int | None:
+    """Quanti punti hanno in tutto le figure della pagina, dalle misure scritte nel file (senza aprire niente).
+    None se aprirle riempirebbe la memoria del server o lo terrebbe occupato a lungo: un PDF arriva da chiunque."""
+    try:
+        # Si contano anche le figure dentro i «moduli» (gruppi di disegno che ne contengono altre): il lettore
+        # le apre tutte. Le voci che non sono figure le salta anche lui.
+        da_vedere, figure, moduli = [pagina["/Resources"]["/XObject"]], [], 0
+        while da_vedere:
+            oggetti = da_vedere.pop()
+            for chiave in oggetti:
+                voce = oggetti[chiave]
+                if not hasattr(voce, "get_data"):
+                    continue
+                if _dato(voce, "/Subtype", "") == "/Image":
+                    figure.append(voce)
+                elif "/Resources" in voce and "/XObject" in voce["/Resources"]:
+                    moduli += 1
+                    da_vedere.append(voce["/Resources"]["/XObject"])
+                if len(figure) > FIGURE_PAGINA or moduli > FIGURE_PAGINA:
+                    return None
+        insieme = 0
+        for figura in figure:
+            # Anche le maschere si aprono insieme alla figura: una enorme dietro una figura piccola non passa.
+            maschere, viste = [figura], 0
+            while maschere:
+                parte = maschere.pop()
+                for nome in ("/SMask", "/Mask"):
+                    maschera = _dato(parte, nome, None)
+                    if hasattr(maschera, "get_data"):
+                        viste += 1
+                        pesa = 1 if int(_dato(maschera, "/BitsPerComponent", 8)) == 1 else 3
+                        if viste > 4 or int(_dato(maschera, "/Width")) * int(_dato(maschera, "/Height")) > PIXEL_SCANSIONE // pesa:
+                            return None
+                        maschere.append(maschera)
+            punti = int(_dato(figura, "/Width")) * int(_dato(figura, "/Height"))
+            # Una foto JPEG si apre gia' rimpicciolita e un foglio in bianco e nero pesa un byte a punto; le
+            # altre (a colori senza la compressione delle foto, o con una maschera) pesano almeno il triplo.
+            stampino = _dato(figura, "/ImageMask", False)
+            leggera = "/SMask" not in figura and "/Mask" not in figura and (
+                int(_dato(figura, "/BitsPerComponent", 8)) == 1 or bool(getattr(stampino, "value", stampino))
+                or any(tipo in str(_dato(figura, "/Filter", "")) for tipo in ("DCT", "CCITT", "JBIG2")))
+            if punti > (PIXEL_SCANSIONE if leggera else PIXEL_SCANSIONE // 3):
+                return None
+            insieme += punti
+        return insieme if insieme <= PIXEL_SCANSIONE else None
+    except Exception:  # noqa: BLE001 - senza figure, o fatta in modo insolito: senza misure sicure non si apre niente
+        return None
+
+
+def _punti(figura) -> int:
+    """Quanti punti ha una figura del PDF (0 se non si riesce ad aprirla)."""
+    try:
+        return figura.image.size[0] * figura.image.size[1]
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _maschera_persa(figura) -> bool:
+    """True se la figura ha una maschera che non si e' potuta applicare (PDF «a strati»: il testo in uno strato,
+    lo sfondo in un altro). Da sola non mostra la pagina vera: meglio dire che non la si vede."""
+    try:
+        scheda = figura.indirect_reference.get_object()
+        con_maschera = "/SMask" in scheda or hasattr(_dato(scheda, "/Mask", None), "get_data")
+        return con_maschera and figura.image.mode not in _CON_TRASPARENZA
+    except Exception:  # noqa: BLE001 - figura scritta dentro la pagina, senza scheda: niente maschera
+        return False
+
+
+def immagini_pdf(sorgente, massimo: int = PAGINE_SCANSIONE) -> list[tuple[bytes, str]]:
+    """Le pagine di un PDF scansionato, come immagini: [(byte, tipo)] dalle prime pagine (di ognuna la figura
+    piu' grande, cioe' la scansione), girate come le mostra il lettore di PDF. Una pagina che cosi' non si puo'
+    mostrare per intero (fatta a strisce, a strati, di piu' foto, o disegnata a tratti) si salta. Lista vuota
+    se non si riesce: chi chiama avvisa e basta."""
+    trovate: list[tuple[bytes, str]] = []
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(_apri(sorgente))
+        scadenza = time.monotonic() + 20
+        for pagina in reader.pages[:max(1, int(massimo))]:
+            try:
+                migliore, punti, insieme = None, 0, 0
+                scritti = None if _disegnata(pagina) else _punti_pagina(pagina)
+                if scritti is not None:
+                    figure = pagina.images
+                    for indice in range(len(figure)):  # una alla volta: in memoria restano questa e la piu' grande
+                        try:
+                            candidata = figure[indice]
+                        except Exception:  # noqa: BLE001 - una figura che non si apre non ferma le altre
+                            continue
+                        misura = _punti(candidata)
+                        insieme += misura
+                        if misura > punti:
+                            migliore, punti = candidata, misura
+                    insieme = max(insieme, scritti)  # contano anche le figure che non si sono aperte
+                # La scansione e' la figura con piu' punti (non quella che pesa di piu': un foglio in bianco e nero
+                # pesa meno del logo a colori che ha sopra). Via i bollini e le firme; e se la pagina e' fatta di
+                # piu' pezzi grandi (strisce, due foto, uno strato che non si apre) non se ne mostra uno solo
+                # come se fosse la pagina.
+                if (migliore is not None and PIXEL_PAGINA <= punti <= PIXEL_SCANSIONE and punti * 3 >= insieme * 2
+                        and not _maschera_persa(migliore)):
+                    from PIL import Image
+
+                    gira = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180,
+                            270: Image.Transpose.ROTATE_90}  # /Rotate gira in senso orario, Pillow all'inverso
+                    try:
+                        giri = int(pagina.rotation or 0) % 360  # il foglio messo di traverso nello scanner
+                    except Exception:  # noqa: BLE001
+                        giri = 0
+                    figura = migliore.image
+                    if migliore.data[:2] == b"\xff\xd8" and giri not in gira and figura.mode in ("RGB", "L"):
+                        trovate.append((migliore.data, "image/jpeg"))
+                    else:  # altri formati (TIFF, JPEG 2000...), colori da stampa o pagina da girare: in JPEG, che i modelli leggono tutti
+                        from io import BytesIO
+                        uscita = BytesIO()
+                        try:
+                            figura.draft("RGB", (LATO_PAGINA, LATO_PAGINA))  # un JPEG grande si apre gia' ridotto
+                        except Exception:  # noqa: BLE001 - gia' aperto, o formato senza questa scorciatoia
+                            pass
+                        if figura.mode in _CON_TRASPARENZA:  # le parti trasparenti su un foglio bianco, come nel lettore di PDF
+                            if figura.mode != "RGBA":
+                                figura = figura.convert("RGBA")
+                            figura.thumbnail((LATO_PAGINA, LATO_PAGINA))
+                            foglio = Image.new("RGB", figura.size, "white")
+                            foglio.paste(figura, mask=figura.getchannel("A"))
+                            figura = foglio
+                        else:
+                            if figura.mode not in ("RGB", "L"):  # il bianco e nero in grigi: un terzo della memoria
+                                figura = figura.convert("L" if figura.mode == "1" else "RGB")
+                            figura.thumbnail((LATO_PAGINA, LATO_PAGINA))
+                        if giri in gira:
+                            figura = figura.transpose(gira[giri])
+                        figura.save(uscita, "JPEG", quality=85)
+                        trovate.append((uscita.getvalue(), "image/jpeg"))
+            except Exception:  # noqa: BLE001 - una pagina con un formato strano non ferma le altre
+                pass
+            if time.monotonic() > scadenza:
+                break
+    except Exception:  # noqa: BLE001 - PDF rovinato o protetto
+        return trovate
+    return trovate
 
 
 def extract_pdf_text(data: bytes, max_chars: int = 12000) -> str:

@@ -16,6 +16,8 @@
   if (!btn) return;
 
   const leggero = !!window.JACK_DISPOSITIVO_LEGGERO;
+  // Le frasi fisse che Jack dice a voce: nella lingua dell'app, come quelle scritte (in italiano restano come sono).
+  const tr = (frase) => (window.traduciTesto ? window.traduciTesto(frase) : frase);
   // Un decimo di secondo di silenzio (WAV costruito qui): serve solo a sbloccare l'audio.
   const SILENZIO = (() => {
     const campioni = 800, b = new DataView(new ArrayBuffer(44 + campioni * 2));
@@ -336,7 +338,9 @@
     if (voci) return voci;
     try {
       const [rv, rp] = await Promise.all([fetch("/api/voce/voci"), fetch("/api/preferenze")]);
-      voci = (await rv.json()).voci || [];
+      const datiVoci = await rv.json();
+      voci = datiVoci.voci || [];
+      if (datiVoci.riserva) avvisaRiserva();
       const prefs = (await rp.json()).preferenze || {};
       vocePref = prefs.voce || voci[0]?.id;
       preparaAttimo();
@@ -477,7 +481,8 @@
       vocePref = v.id;
       preparaAttimo();
       aggiornaPill();
-      fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) });
+      fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) })
+        .catch(() => { /* senza rete: la voce scelta vale comunque per questa conversazione */ });
       window.dispatchEvent(new CustomEvent("jack-voce-scelta", { detail: v }));
     }
     chiudiGalleria();
@@ -507,14 +512,37 @@
     fine?.();
   }
 
+  // La voce di riserva (le voci naturali ora non possono parlare): lo si dice una volta per conversazione,
+  // invece di cambiare voce in silenzio. Il server lo fa sapere da /api/voce/voci e con l'intestazione X-Jack-Voce.
+  let riservaDetta = false;
+  function avvisaRiserva() {
+    if (riservaDetta) return;
+    riservaDetta = true;
+    const frase = "In questo momento Jack parla con una voce di riserva: la tua voce torna appena possibile.";
+    if (typeof window.avviso === "function") window.avviso(frase, 7000);
+    else sottotitola(tr(frase));
+  }
+  // La voce di oggi e' finita (429 con limite «giorno»): per questa conversazione non si chiede altro audio.
+  let voceFinita = "";
+
   async function mp3(testo) {
-    const r = await fetch("/api/voce/parla", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ testo, voce: vocePref }),
-    });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Voce non disponibile.");
-    return r.blob();
+    let r;
+    try {
+      r = await fetch("/api/voce/parla", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ testo, voce: vocePref }),
+      });
+      if (r.ok && r.headers?.get("X-Jack-Voce") === "riserva") avvisaRiserva();
+      if (r.ok) return await r.blob();
+    } catch {
+      // Senza rete il browser da' un errore in inglese («Failed to fetch»), che finiva nei sottotitoli.
+      throw new Error("Connessione assente: riprova tra poco.");
+    }
+    const dati = await r.json().catch(() => ({}));
+    const errore = dati.error || "Voce non disponibile.";
+    if (r.status === 429 && dati.limite === "giorno") voceFinita = errore;
+    throw new Error(errore);
   }
 
   // Suona un indirizzo; la promessa finisce quando l'audio finisce, si rompe o viene fermato.
@@ -629,7 +657,7 @@
         r.codice = true;
         r.letto += 3;
         resto = resto.slice(3);
-        nuove.push("Il codice te l'ho scritto in chat.");
+        nuove.push(tr("Il codice te l'ho scritto in chat."));
       }
     }
     for (const f of nuove) if (/[\p{L}\p{N}]/u.test(f)) r.frasi.push({ testo: f, audio: null });
@@ -640,7 +668,8 @@
 
   async function leggiRisposta(r) {
     r.inCorso = true;
-    const prepara = (f) => { if (f && !f.audio) f.audio = mp3(f.testo).catch((e) => e); };
+    // Con la voce finita per oggi non si chiede altro audio: resta la frase del server.
+    const prepara = (f) => { if (f && !f.audio) f.audio = voceFinita ? Promise.resolve(new Error(voceFinita)) : mp3(f.testo).catch((e) => e); };
     while (r.turno === turno && stato !== "spento") {
       if (!r.frasi.length) {
         if (r.finita) break;
@@ -774,7 +803,7 @@
     const link = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(dove);
     imposta("parla");
     sottotitola(`Apro il navigatore per ${dove}`, "jack");
-    try { const audio = await mp3(`Ti porto a ${dove}.`); if (mio === turno) await suona(audio); } catch { /* il navigatore si apre lo stesso */ }
+    try { const audio = await mp3(tr(`Ti porto a ${dove}.`)); if (mio === turno) await suona(audio); } catch { /* il navigatore si apre lo stesso */ }
     if (mio !== turno) return;
     window.open(link, "_blank", "noopener");
     imposta("pausa", "Navigatore aperto. Tocca per parlare.");
@@ -797,6 +826,8 @@
     el.hidden = false;
     document.body.classList.add("voce-attiva");
     window.JACK_VOCE_ATTIVA = true;
+    riservaDetta = false; // una conversazione nuova: l'avviso della voce di riserva si puo' ridare
+    voceFinita = "";
     sbloccaAudio();
     window.JackAscolto.sblocca();
     caricaVoci();

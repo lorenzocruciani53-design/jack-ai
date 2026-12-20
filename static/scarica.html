@@ -197,6 +197,8 @@
         "Apri Jack. La prima volta macOS lo ferma perché non viene dall'App Store: vai in <b>Impostazioni di Sistema</b> › <b>Privacy e sicurezza</b> e scegli <b>Apri comunque</b>.",
         "Accedi e tocca «Avvia»: il Mac resta collegato a Jack Code, anche a finestra chiusa. Gli aggiornamenti arrivano da soli."],
       nota: "<b>Senza scaricare niente:</b> apri <b>jack</b> in Safari e scegli <b>File</b> › <b>Aggiungi al Dock</b>. Così però il Mac non si collega a Jack Code: il browser non può lavorare sui file.",
+      // Sul Mac mancano ancora la cornice, «Ferma» e l'icona che ci sono su Windows: finche' non ci sono, lo si dice chiaro.
+      avviso: "<b>Da sapere sul Mac:</b> quando Jack usa mouse e tastiera, o quando guardi lo schermo dal telefono, sul Mac non compaiono ancora la cornice colorata, il pulsante «Ferma» e l'icona vicino all'orologio che ci sono su Windows. Per fermare Jack porta il puntatore nell'angolo in alto a sinistra dello schermo, oppure tocca Stop in chat.",
     },
     android: {
       nome: "Android", titolo: "Jack per Android", sotto: "L'app sul telefono, con le notifiche dei promemoria.",
@@ -288,7 +290,8 @@
     carta.innerHTML = `<h3>${s.titolo}</h3><p class="sotto">${s.sotto}</p>`
       + (azioni.length ? `<div class="azioni">${azioni.join("")}</div>` : "")
       + `<ol class="passi">${s.passi.map((p) => `<li><span>${p.replace(/<b>jack<\/b>/g, `<b>${location.host}</b>`)}</span></li>`).join("")}</ol>`
-      + (s.nota ? `<p class="nota">${s.nota}</p>` : "");
+      + (s.nota ? `<p class="nota">${s.nota}</p>` : "")
+      + (s.avviso ? `<p class="nota">${s.avviso}</p>` : "");
     document.getElementById("installa")?.addEventListener("click", installa);
     if (anima) { carta.classList.remove("cambia"); void carta.offsetWidth; carta.classList.add("cambia"); }
   }

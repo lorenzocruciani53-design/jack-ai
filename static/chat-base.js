@@ -19,7 +19,7 @@ const menuPiu = document.getElementById("menu-piu");
 const inputFile = document.getElementById("input-file");
 const allegatoAnteprima = document.getElementById("allegato-anteprima");
 // Elenco dei file che l'utente sta per mandare: puo' essere anche piu' di una foto
-// contemporaneamente (come su ChatGPT/Gemini). Ogni elemento tiene anche l'URL temporaneo
+// contemporaneamente (come nelle altre app di chat). Ogni elemento tiene anche l'URL temporaneo
 // della miniatura, cosi' si puo' liberare dalla memoria quando il file viene rimosso.
 let fileInAttesa = [];
 const btnInvia = document.getElementById("btn-invia");
@@ -47,7 +47,7 @@ let conversazioneAttivaId = null;
 let numMessaggi = 0;
 let conversazioni = [];
 let progetti = [];
-// Jack Code e' un'app a parte (/code, come Claude Code accanto a Claude): stessa base, ma il suo
+// Jack Code e' un'app a parte (/code, accanto alla chat): stessa base, ma il suo
 // menu (static/jackcode.js) e le sue sessioni; qui nelle chat le sessioni di codice non compaiono.
 const APP_CODE = document.body.classList.contains("app-code");
 const progettoDiCodice = (id) => !!id && progetti.some((p) => p.id === id && p.tipo === "codice");
@@ -179,7 +179,21 @@ window.chiediConferma = function ({ titolo = "Confermi?", testo = "", ok = "Conf
   });
 };
 
+// Senza rete la richiesta non parte: al posto dell'errore si da' una risposta «non riuscita» (ok=false,
+// status 0) con un testo leggibile, cosi' chi controlla r.ok mostra l'avviso e rimette le cose com'erano.
+function rispostaSenzaRete() {
+  const errore = "Connessione assente: riprova tra poco.";
+  return {
+    ok: false, status: 0, senzaRete: true, headers: new Headers(),
+    json: async () => ({ error: errore }),
+    text: async () => "",
+    blob: async () => new Blob(),
+    clone() { return this; },
+  };
+}
+
 // Chiama l'API; se risponde 423 (chat/progetto bloccato) chiede il PIN e riprova una volta.
+// Non va mai in errore per la rete: in quel caso torna rispostaSenzaRete().
 async function api(url, opzioni = {}, riprova = true) {
   const o = { ...opzioni };
   if (o.json !== undefined) {
@@ -188,7 +202,13 @@ async function api(url, opzioni = {}, riprova = true) {
     o.body = JSON.stringify(o.json);
     delete o.json;
   }
-  const r = await fetch(url, o);
+  let r;
+  try {
+    r = await fetch(url, o);
+  } catch (e) {
+    if (e?.name === "AbortError") throw e; // fermata apposta da chi l'ha chiesta
+    return rispostaSenzaRete();
+  }
   if (r.status === 423 && riprova) {
     if (await chiediPin()) return api(url, opzioni, false);
   }
@@ -202,6 +222,13 @@ async function erroreDa(r) {
   } catch {
     return generico;
   }
+}
+
+// Mette una frase nella lingua dell'app (static/lingua.js). Lo schermo si traduce da solo: questa serve dove la
+// traduzione automatica non arriva (dentro i messaggi della chat, nei file scaricati, nel testo mandato a Jack).
+// In italiano la frase resta com'e'.
+function traduciFrase(frase) {
+  return typeof window.traduciTesto === "function" ? window.traduciTesto(frase) : frase;
 }
 
 function chiudiMenu() {

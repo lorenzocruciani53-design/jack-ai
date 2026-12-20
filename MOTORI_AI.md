@@ -27,16 +27,79 @@ più adatto. Per il testo sceglie anche **quanto è difficile**:
 - lavoro difficile: modello forte;
 - piano Gratis: solo motori gratuiti, che costano 0 €.
 
-Ogni lavoro a pagamento consuma crediti (1 credito = 0,001 $ di costo vero) dalle barre di 5 ore e della settimana.
+Ogni lavoro a pagamento consuma crediti (1 credito = 0,001 $ di costo vero) dalle barre di 6 ore e della settimana.
 
 ## 3. Tabella: ogni lavoro e il suo motore
+
+Qui ci sono due tabelle. La **3a** dice quello che **il codice fa oggi**. La **3b** è **il progetto**: dove si
+vuole arrivare, con idee che nel codice non ci sono ancora. Dove non vanno d'accordo, vale la 3a.
+
+### 3a. Oggi nel codice (controllato sul codice il 20/12/2026)
+
+I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_claude.py`, `app/voce.py`,
+`app/voce_veloce.py`, `app/generatore.py`, `app/modifica_foto.py`, `app/memoria_semantica.py` e
+`app/interprete.py`: quando cambiano lì, questa tabella va aggiornata.
+
+- **Plus, Pro e Max usano gli stessi modelli** (anche in prova): tra i piani cambiano i crediti e i limiti,
+  non il modello.
+- **Claude risponde solo a chi ha un piano e crediti che bastano**, se la chiave c'è e il tetto di spesa del mese
+  non è superato. Se no rispondono i modelli gratuiti, gli stessi di Gratis.
+- **Quanto è difficile** una richiesta lo decide il vigile (`app/ragionamento.py`), con un voto da 0 a 3: con 2 o 3
+  è una «domanda difficile», qualunque sia l'argomento.
+- **Dopo due errori di fila** con gli strumenti si passa al modello più forte: Opus 5.5 per chi paga, Nemotron 3
+  Ultra per gli altri.
+
+| Lavoro | Gratis (e chi paga, quando Claude non può rispondere) | Plus, Pro e Max |
+|---|---|---|
+| **Chat di tutti i giorni** | Nemotron 3.5 Lightning, gratuito su OpenRouter | Claude Haiku 5.5 |
+| **Codice in chat** | Nemotron 3 Ultra, gratuito su OpenRouter | Claude Haiku 5.5 |
+| **Testi da scrivere bene** (lettere, email, temi, traduzioni) | Nemotron 3 Ultra | Claude Haiku 5.5 |
+| **Domande difficili** (voto 2 o 3) | Nemotron 3 Ultra, che pensa prima di rispondere; gpt-oss-120b su Groq dà il secondo parere e, sui conti e sulle decisioni, risolve il problema per conto suo | Claude Opus 5.5: pensa «medio» col voto 2, «alto» col voto 3. Con Claude il secondo parere non parte |
+| **Lavori in sottofondo** | Nemotron 3 Ultra, pensiero «alto» | Claude Opus 5.5, pensiero «alto» |
+| **Jack Code e uso del PC** | Gratis non ha Jack Code (parte da Plus). Chi paga, se Claude non può rispondere: Nemotron 3 Ultra | Claude Haiku 5.5; Opus 5.5 col voto 2 o 3, o dopo due errori di fila |
+| **Leggere una foto** | Nemotron 3.5 Super VL; di riserva Gemma 4 31B e Particle-1. Senza strumenti | Claude Haiku 5.5, senza strumenti |
+| **PDF e documenti** | Il testo lo estrae il programma di Jack; lo legge il modello della chat | Uguale, col modello della chat di chi paga |
+| **Ricerca sul web e notizie** | Ricerca gratuita di Jack + il modello della chat | Uguale, col modello della chat di chi paga |
+| **Creare immagini** | FLUX.2 klein 4B e FLUX.1 schnell su Cloudflare, fino a un tetto al giorno per tutto Jack; poi Pollinations (flux) | Uguale. Le foto migliori ci sono solo se sul server c'è un modello a pagamento (`FOTO_MODELLO_TOP` e la chiave Pollinations: vedi `app/piani.py`) |
+| **Modificare foto** | FLUX.2 klein 4B su Cloudflare | Uguale |
+| **Creare video** | Spenti (vedi più sotto) | Spenti |
+| **Voce che parla** | 8 voci di Google (Gemini TTS); di riserva le voci gratuite di Edge (edge-tts) | Uguale |
+| **Voce che ascolta** (dettatura) | Whisper su Groq; di riserva Whisper su Cloudflare | Uguale |
+| **Conversazione a voce** | gpt-oss-120b, poi Qwen 3.8 27B, su Groq; se servono strumenti, il percorso normale coi modelli gratuiti | Uguale: a voce non c'è differenza tra i piani |
+| **Interprete a tavola** | Llama 3.3 70B su Cloudflare, poi gpt-oss-120b su Groq, poi Gemini Flash (solo con `GOOGLE_A_PAGAMENTO=1`); voci di Edge | Uguale |
+| **Presentazioni, documenti, fogli di calcolo** | Il modello della chat scrive il contenuto, il programma di Jack crea il file | Uguale, col modello della chat di chi paga |
+| **Memoria e ricerca nelle chat passate** | bge-m3 su Cloudflare | Uguale |
+| **Titoli delle chat, riassunti, Assistenza, lavagna** | Nemotron 3.5 Lightning con le riserve gratuite | Uguale: mai Claude, non costa crediti |
+| **Musica** | Non c'è | Non c'è |
+| **Consiglio dei modelli** | Non c'è | Non c'è |
+
+**Le riserve.** Se un servizio non risponde, Jack prova da solo il successivo, in quest'ordine:
+
+1. OpenRouter: Nemotron 3 Ultra, Nemotron 3.5 Lightning, Gemma 4 31B, Gemma 4 26B;
+2. lo stesso Nemotron su NVIDIA NIM;
+3. Groq: Qwen 3.8 27B, gpt-oss-120b;
+4. Cloudflare: Qwen 3.8 27B, GLM 4.7 Flash;
+5. NVIDIA NIM: Nemotron 3 Ultra;
+6. Gemini 3.8 Flash, solo con `GOOGLE_A_PAGAMENTO=1`;
+7. per ultimo Claude Opus 5.5, solo per chi ha un piano con crediti e mai per le chiamate di servizio.
+
+Coi dati riservati (posta e altre app collegate, documenti del Team) OpenRouter usa solo fornitori che non
+conservano i dati, e tra le riserve restano solo Groq e Cloudflare.
+
+**Mai usati dal codice oggi:** Claude Sonnet 5.5, Fable 5.2, GPT a pagamento, Grok, ElevenLabs, Deepgram, modelli
+di musica.
+
+### 3b. Il progetto: idee future (NON è quello che fa il codice oggi)
+
+Questa è la tabella del progetto. Le colonne «Plus e Pro» e «Max» sono idee: oggi i tre piani usano gli stessi
+modelli (tabella 3a). I costi servono per decidere, non descrivono il codice.
 
 Legenda prezzi: $/M = dollari per milione di token (lettura / scrittura).
 
 | Lavoro | Gratis (0 €) | Plus e Pro | Max (il meglio) | Costo indicativo |
 |---|---|---|---|---|
-| **Chat di tutti i giorni** (domande, consigli, riassunti) | Modelli gratuiti: Llama 3.3 70B e gpt-oss-120b su Groq, OpenRouter, Cloudflare | Claude Haiku 5.5 | Claude Sonnet 5.5 | Haiku 0,10/0,50 $/M: circa 0,0005 $ a risposta |
-| **Scrivere in italiano** (email, temi, testi lunghi) | gpt-oss-120b, Llama 70B | Claude Sonnet 5.5 | Claude Opus 5.5 | Sonnet 2/10 $/M · Opus 4/20 $/M |
+| **Chat di tutti i giorni** (domande, consigli, riassunti) | Modelli gratuiti: Nemotron 3.5 Lightning su OpenRouter; di riserva Groq, Cloudflare e NVIDIA (vedi 3a) | Claude Haiku 5.5 | Claude Sonnet 5.5 | Haiku 0,10/0,50 $/M: circa 0,0005 $ a risposta |
+| **Scrivere in italiano** (email, temi, testi lunghi) | Nemotron 3 Ultra, gratuito su OpenRouter (vedi 3a) | Claude Sonnet 5.5 | Claude Opus 5.5 | Sonnet 2/10 $/M · Opus 4/20 $/M |
 | **Studio e spiegazioni** (come funziona un motore, storia, scienze) | Modello gratuito + ricerca web | Sonnet 5.5, con schemi e immagini quando servono | Opus 5.5 | Una spiegazione lunga con Sonnet costa circa 0,01 $ |
 | **Matematica e problemi difficili** | Modello gratuito da ragionamento + la calcolatrice di Jack | Sonnet 5.5 con ragionamento | Opus 5.5, Fable 5.2 per i più duri, + secondo parere | Fable 8/40 $/M: solo quando serve davvero |
 | **Codice: creare progetti, siti, giochi** (Jack Code) | Niente Jack Code; piccoli pezzi di codice in chat | Plus: Sonnet 5.5 · Pro: Opus 5.5 | Opus 5.5, Fable 5.2 per i lavori più duri | Nelle classifiche di codice (SWE-bench) i Claude sono in testa |
@@ -193,11 +256,15 @@ passaggi accesi o spenti, account eliminato. Niente SMS: costano a messaggio.
 
 ### Assistenza: l'assistente con risposte pronte (dal 17/12/2026)
 
-In Impostazioni › Assistenza, al posto delle domande frequenti, una piccola chat **senza AI** (non costa niente,
-risponde subito, va anche coi crediti finiti): capisce le parole chiave e risponde con i bottoni per fare le cose
+In Impostazioni › Assistenza, al posto delle domande frequenti, una piccola chat. Gli argomenti da scegliere hanno
+**risposte pronte, senza AI** (non costano niente, rispondono subito), con i bottoni per fare le cose
 (link per la password, PIN dimenticato, cambiare email, disdire, recedere, carta e fatture, scaricare i dati, uscire
-dagli altri dispositivi, eliminare l'account, scrivere a una persona). Se non capisce, propone di mandare la domanda
-a chi sviluppa Jack.
+dagli altri dispositivi, eliminare l'account, scrivere a una persona). Quando l'utente scrive una domanda sua,
+risponde **un modello gratuito** che conosce le impostazioni di Jack e lo stato dell'account
+(`assistenza.rispondi`, che chiama `ai_router.chiamata_di_servizio`: Nemotron 3.5 Lightning con le riserve
+gratuite, mai Claude). Non scala crediti e va anche coi crediti finiti; c'è un tetto di domande al giorno a persona.
+Se nessun modello risponde, la pagina cerca tra le risposte pronte con le parole chiave; se non ne trova, propone
+di mandare la domanda a chi sviluppa Jack.
 
 ### Chat lunghe: il riassunto (dal 17/12/2026)
 
@@ -304,28 +371,31 @@ Come funziona:
 
 **Già fatto:**
 
-- chat con modelli gratuiti, e Claude Opus 5.5 per le domande difficili;
-- immagini con Pollinations;
-- voce che parla (edge-tts) e che ascolta (Whisper);
+- chat con modelli gratuiti; per chi ha un piano, Claude Haiku 5.5 per i messaggi normali e Claude Opus 5.5 per
+  le domande difficili (scelti in base alla difficoltà, uguali per Plus, Pro e Max);
+- immagini con Pollinations e coi modelli gratuiti di Cloudflare (FLUX);
+- modifica delle foto (FLUX.2 klein su Cloudflare, `app/modifica_foto.py`);
+- voce che parla (voci di Google, di riserva edge-tts) e che ascolta (Whisper);
 - ricerca web e ricerca approfondita;
 - memoria per significato;
 - presentazioni;
-- Jack Code e uso del PC;
-- consiglio dei modelli.
+- Jack Code e uso del PC.
 
 **Manca:**
 
-1. Usare **Haiku 5.5 e Sonnet 5.5**, non solo Opus 5.5: oggi c'è un solo modello Claude fisso
-   (`app/provider_claude.py`). Il modello va scelto in base al lavoro e al piano. Se ne occupa la chat del ragionamento (`ai_router.py`).
+1. **Modelli diversi per piano.** Oggi i modelli Claude sono due, Haiku 5.5 e Opus 5.5 (`app/provider_claude.py`),
+   scelti in base alla difficoltà del lavoro (`ai_router.py`) e uguali per tutti i piani a pagamento.
+   **Sonnet 5.5 e Fable 5.2 non sono usati.** Se ne occupa la chat del ragionamento.
 2. **Immagini migliori per chi paga** (Muse Image o Nano Banana 2.1), con un fornitore a pagamento.
-3. **Modifica delle foto.**
+3. **Consiglio dei modelli** (più AI che rispondono insieme): nel codice non c'è.
 4. **Video** per Pro e Max: c'è già la parte di codice, ma è spenta; serve un fornitore e un tetto in crediti.
 5. **Musica** per Max.
 6. **Voce più naturale** per Max.
 
 ## 5. Ordine consigliato
 
-1. Smistamento Claude per piano e difficoltà (Haiku, Sonnet, Opus): è la cosa che fa sembrare Jack bravo o scarso.
+1. Smistamento Claude per piano e difficoltà: è la cosa che fa sembrare Jack bravo o scarso. Per difficoltà c'è già
+   (Haiku 5.5 e Opus 5.5); manca quello per piano (Sonnet 5.5, e modelli diversi tra Plus, Pro e Max).
 2. Immagini migliori e modifica foto per Plus e più.
 3. Video per Pro e Max.
 4. Musica e voce più naturale per Max.

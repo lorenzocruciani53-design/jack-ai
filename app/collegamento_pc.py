@@ -5,6 +5,8 @@
   firmato dal server (Jack.exe lo chiede a Jack online: il server non lo salva, lo ricalcola) oppure
   una chiave scritta nel database comune dall'app di Jack sul PC (nuova_chiave: cosi' il PC si collega
   da solo, senza codici da copiare). Cambiando password smettono di valere tutti e due.
+- Ogni PC ha il SUO codice (la firma comprende l'identita' del PC): «Scollega per sempre» lo fa smettere di
+  valere per davvero, anche se qualcuno l'avesse copiato (vedi riconosci e dimentica).
 - Un account puo' avere piu' PC accesi insieme; ognuno ha un nome (PC1, PC2... rinominabili).
 - Quando Jack deve lavorare su un PC, il server gli manda la richiesta e aspetta la risposta.
 - Se il server gira sul PC stesso (app di Jack sul PC, JACK_PERSONALE=1) c'e' anche «Questo PC»,
@@ -19,6 +21,7 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import contextlib
 import base64
 import hashlib
@@ -40,6 +43,11 @@ ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120
 RITORNO_BREVE = 180
 ATTESA_RITORNO = 15
 VALIDITA_RICHIESTA_SOSPESA = 12 * 3600
+# Il server e' appena ripartito (succede a ogni pubblicazione): l'elenco dei PC accesi sta in memoria ed e' vuoto, ma
+# i PC rientrano da soli in pochi secondi. Per il primo minuto e mezzo un PC dell'account che manca lo si aspetta un
+# momento, come uno uscito da poco, invece di dire subito «e' spento» a chi stava lavorando.
+RITORNO_AVVIO = 90
+_AVVIO = time.monotonic()
 _SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma",
                  "schermo_guardami_fine"}  # domande che Jack fa da solo, non richieste di chi usa Jack
 _USCITI: dict[tuple[str, str], float] = {}
@@ -100,30 +108,73 @@ def _periodo(adesso: float | None = None) -> int:
     return int((adesso or time.time()) // PERIODO_CODICE)
 
 
-def _firma(utente: str, periodo: int | None = None) -> str | None:
+# Ogni PC ha il suo codice: la firma comprende l'identita' del PC e il suo «giro», un numero che sale ogni volta che
+# quel PC viene scollegato per sempre. Cosi' «Scollega per sempre» gli toglie davvero la chiave: il codice che aveva
+# non vale piu' (nemmeno copiato altrove, nemmeno dopo aver ricollegato quel PC) e non e' mai valso per un altro
+# computer. I codici di prima (uguali per tutti i PC dell'account: i Jack.exe vecchi non sanno cambiarli) restano
+# buoni solo per i PC che l'account conosce gia', che non hanno ancora il loro e non sono mai stati tolti.
+CODICE_SENZA_PC = 600  # secondi: dopo un codice chiesto senza dire per quale PC, un computer mai visto puo' usarlo
+_ESADECIMALE = re.compile(r"[0-9a-f]{64}")
+
+
+def _base_firma(utente: str) -> str | None:
     u = users.ottieni_utente(utente)
     if not u or not config.SECRET_KEY:
         return None
     versione = (u.get("password_hash") or "") if storage.is_persistente() else ""
-    testo = f"jackcode-pc|{utente}|{versione}{_generazione(utente)}" + (f"|p{periodo}" if periodo is not None else "")
+    return f"jackcode-pc|{utente}|{versione}{_generazione(utente)}"
+
+
+def _firma_di(base: str, periodo: int | None = None, pc_id: str = "", giro: int = 0) -> str:
+    testo = base + (f"|p{periodo}" if periodo is not None else "") + (f"|pc:{pc_id}|r{giro}" if pc_id else "")
     return hmac.new(config.SECRET_KEY.encode(), testo.encode(), hashlib.sha256).hexdigest()
 
 
-def nuovo_codice(utente: str, vecchio: bool = False) -> str:
-    """vecchio: il formato senza periodo, per i Jack.exe di prima del 20/12/2026 (vale fino a FINE_CODICI_VECCHI;
+def _giro(utente: str, pc_id: str) -> int:
+    """Quante volte quel PC e' stato scollegato per sempre (sta dentro la firma del suo codice)."""
+    return int((preferenze.interni(utente).get("_pc_giri") or {}).get(pc_id) or 0)
+
+
+def _firma(utente: str, periodo: int | None = None, pc_id: str = "") -> str | None:
+    """Senza pc_id: la firma «di prima», uguale per tutti i PC dell'account."""
+    base = _base_firma(utente)
+    if base is None:
+        return None
+    return _firma_di(base, periodo, pc_id, _giro(utente, pc_id) if pc_id else 0)
+
+
+def nuovo_codice(utente: str, vecchio: bool = False, pc_id: str = "") -> str:
+    """Il codice per un PC (pc_id: vale solo per lui, finche' non lo scolleghi per sempre).
+    vecchio: il formato senza periodo, per i Jack.exe di prima del 20/12/2026 (vale fino a FINE_CODICI_VECCHI;
     una volta collegato, il PC riceve subito quello nuovo: vedi da_rinnovare)."""
     periodo = None if vecchio and time.time() < FINE_CODICI_VECCHI else _periodo()
-    firma = _firma(utente, periodo)
+    firma = _firma(utente, periodo, pc_id)
     if not firma:
         raise ErroreCollegamento("Questo account non può collegare un PC.")
     nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
     return f"jackpc.{nome}.{firma}" + (f".p{periodo}" if periodo is not None else "")
 
 
-def da_rinnovare(codice: str) -> bool:
-    """Il PC usa un codice di un periodo passato (o di prima delle scadenze): gli si manda quello nuovo."""
+def da_rinnovare(codice: str, utente: str = "", pc_id: str = "") -> bool:
+    """Il PC usa un codice di un periodo passato (o di prima delle scadenze): gli si manda quello nuovo.
+    Con utente e pc_id: anche se non e' il codice di quel PC (ne ha ancora uno di prima, uguale per tutti)."""
     parti = str(codice or "").strip().split(".")
-    return len(parti) != 4 or parti[3] != f"p{_periodo()}"
+    if len(parti) != 4 or parti[3] != f"p{_periodo()}":
+        return True
+    if not (utente and pc_id):
+        return False
+    firma = _firma(utente, _periodo(), pc_id)
+    return not (firma and _ESADECIMALE.fullmatch(parti[2]) and hmac.compare_digest(firma, parti[2]))
+
+
+def codice_da_mandare(utente: str, pc_id: str, codice: str) -> str | None:
+    """Il codice che quel PC deve salvare al posto di quello con cui si e' appena collegato (None = va gia' bene)."""
+    if not da_rinnovare(codice, utente, pc_id):
+        return None
+    try:
+        return nuovo_codice(utente, pc_id=pc_id)
+    except ErroreCollegamento:
+        return None
 
 
 def _versione(utente: str) -> str:
@@ -132,49 +183,122 @@ def _versione(utente: str) -> str:
     return hashlib.sha256(f"jack-pc-chiave|{u.get('password_hash') or ''}{_generazione(utente)}".encode()).hexdigest()[:16]
 
 
-def nuova_chiave(utente: str) -> str:
+def nuova_chiave(utente: str, pc_id: str = "") -> str:
     """App di Jack sul PC (database in comune con Jack online): crea il codice del PC senza passare
-    da Jack online. Nel database resta solo l'impronta della chiave, mai la chiave."""
+    da Jack online. Nel database resta solo l'impronta della chiave, mai la chiave. Con pc_id la chiave
+    vale solo per quel computer, e smette di valere quando lo scolleghi per sempre."""
     if not users.ottieni_utente(utente):
         raise ErroreCollegamento("Questo account non può collegare un PC.")
     chiave = secrets.token_hex(32)
     voce = {"h": hashlib.sha256(chiave.encode()).hexdigest(), "v": _versione(utente),
-            "quando": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            "quando": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **({"pc": pc_id} if pc_id else {})}
     preferenze.aggiorna_interni(utente, lambda d: d.__setitem__(
         "_pc_chiavi", ([x for x in d.get("_pc_chiavi") or [] if isinstance(x, dict)] + [voce])[-10:]))
     nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
     return f"jackpc.{nome}.{chiave}"
 
 
-def _chiave_valida(utente: str, chiave: str) -> bool:
+def _voce_chiave(utente: str, chiave: str) -> dict | None:
+    """La chiave scritta dall'app di Jack sul PC, se e' tra quelle salvate (e la password non e' cambiata)."""
     try:
         voci = preferenze.interni(utente).get("_pc_chiavi") or []
     except Exception:  # noqa: BLE001 - database irraggiungibile: niente collegamento
-        return False
+        return None
     impronta = hashlib.sha256(chiave.encode()).hexdigest()
     versione = _versione(utente)
-    return any(isinstance(x, dict) and hmac.compare_digest(str(x.get("h") or ""), impronta)
-               and x.get("v") == versione for x in voci)
+    for x in voci:
+        if isinstance(x, dict) and hmac.compare_digest(str(x.get("h") or ""), impronta) and x.get("v") == versione:
+            return x
+    return None
 
 
-def utente_da_codice(codice: str) -> str | None:
+def _appena_creata(voce: dict) -> bool:
+    """Una chiave non legata a un PC, nata da pochi minuti: le crea cosi' l'app di Jack sul PC non ancora aggiornata,
+    e la usa subito. Passato quel momento non serve piu' a collegare un computer mai visto."""
+    try:
+        nata = calendar.timegm(time.strptime(str(voce.get("quando") or ""), "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return False
+    return abs(time.time() - nata) < CODICE_SENZA_PC  # «abs»: l'orologio di quel PC puo' essere un po' avanti
+
+
+def _vecchio(utente: str, pc_id: str, dati: dict, appena_creata: bool = False) -> tuple[str | None, str]:
+    """Un codice «di prima» (lo stesso per tutti i PC dell'account) o una chiave non legata a un PC: vale ancora
+    per questo computer? `appena_creata`: una chiave nata adesso nell'app di Jack sul PC non ancora aggiornata. Vale
+    come un «Collega» toccato adesso su quel computer, anche se l'account non lo conosce o se ha gia' il suo codice."""
+    if not pc_id:
+        return utente, "vecchio"  # chi non dice per quale PC (controlli, prove): come prima
+    if pc_id in (dati.get("_pc_tolti") or {}):
+        return utente, "revocato"  # scollegato per sempre: gli si dice solo di scollegarsi
+    if appena_creata:
+        return utente, "vecchio"
+    voce = (dati.get("_pc_code") or {}).get(pc_id)
+    if (dati.get("_pc_giri") or {}).get(pc_id) or (isinstance(voce, dict) and voce.get("sua")):
+        return None, ""  # quel PC ha (o deve avere) il suo codice: quello uguale per tutti non gli vale piu'
+    if voce is not None:
+        return utente, "vecchio"  # un PC gia' dell'account, collegato prima che ognuno avesse il suo codice
+    try:
+        libero = time.time() - float(dati.get("_pc_libero") or 0) < CODICE_SENZA_PC
+    except (TypeError, ValueError):
+        libero = False
+    return (utente, "vecchio") if libero else (None, "")
+
+
+def riconosci(codice: str, pc_id: str = "") -> tuple[str | None, str]:
+    """Di chi e' un codice e che cosa vale per quel PC: (utente, stato).
+    «suo» = il codice di quel PC; «vecchio» = un codice di prima, ancora ammesso per lui; «revocato» = valeva, ma
+    quel PC e' stato scollegato per sempre (gli si dice solo di scollegarsi); (None, "") = non vale."""
     parti = str(codice or "").strip().split(".")
-    if len(parti) not in (3, 4) or parti[0] != "jackpc":
-        return None
+    if len(parti) not in (3, 4) or parti[0] != "jackpc" or not _ESADECIMALE.fullmatch(parti[2]):
+        return None, ""
     try:
         utente = base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
     except (ValueError, UnicodeDecodeError):
-        return None
+        return None, ""
+    periodo = None
     if len(parti) == 4:
         m = re.fullmatch(r"p(\d{1,6})", parti[3])
         if not m or int(m[1]) not in (_periodo(), _periodo() - 1):
-            return None  # scaduto: il PC va ricollegato
-        firma = _firma(utente, int(m[1]))
-        return utente if firma and hmac.compare_digest(firma, parti[2]) else None
-    firma = _firma(utente)
-    if firma and hmac.compare_digest(firma, parti[2]) and time.time() < FINE_CODICI_VECCHI:
-        return utente
-    return utente if len(parti[2]) == 64 and _chiave_valida(utente, parti[2]) else None
+            return None, ""  # scaduto: il PC va ricollegato
+        periodo = int(m[1])
+    base = _base_firma(utente)
+    if base is None and periodo is not None:
+        return None, ""  # account che non esiste: un codice firmato non puo' valere, niente altre letture
+    dati = preferenze.interni(utente) if pc_id else {}
+    # Scollegato per sempre e non ancora ricollegato da li' («Collega» su quel PC toglie il segno: vedi riammetti):
+    # resta fuori anche col codice suo. Conta quando a toglierlo e' stata un'app di Jack sul PC non ancora aggiornata,
+    # che non fa salire il giro e non segna le chiavi.
+    suo = "revocato" if pc_id and pc_id in (dati.get("_pc_tolti") or {}) else "suo"
+    if base is not None and (periodo is not None or time.time() < FINE_CODICI_VECCHI):  # senza periodo: fino al 30/6/2027
+        if pc_id:
+            giro = int((dati.get("_pc_giri") or {}).get(pc_id) or 0)
+            if hmac.compare_digest(_firma_di(base, periodo, pc_id, giro), parti[2]):
+                return utente, suo
+            if giro and hmac.compare_digest(_firma_di(base, periodo, pc_id, giro - 1), parti[2]):
+                return utente, "revocato"  # il codice che aveva prima di essere scollegato per sempre
+        if hmac.compare_digest(_firma_di(base, periodo), parti[2]):
+            return _vecchio(utente, pc_id, dati)
+    if periodo is None:
+        voce = _voce_chiave(utente, parti[2])
+        if voce:
+            if voce.get("tolta"):
+                return utente, "revocato"
+            if voce.get("pc"):
+                return (utente, suo) if not pc_id or voce["pc"] == pc_id else (None, "")
+            return _vecchio(utente, pc_id, dati, _appena_creata(voce))
+    return None, ""
+
+
+def utente_da_codice(codice: str, pc_id: str = "") -> str | None:
+    """Di che account e' un codice ancora buono (None se non vale, o se quel PC e' stato scollegato per sempre)."""
+    utente, stato = riconosci(codice, pc_id)
+    return utente if stato in ("suo", "vecchio") else None
+
+
+def ammetti_senza_pc(utente: str) -> None:
+    """Un codice chiesto senza dire per quale PC (pagine di prima): per pochi minuti puo' usarlo un computer che
+    l'account non conosce ancora. Di norma la pagina dice il PC e il codice vale solo per lui."""
+    preferenze.aggiorna_interni(utente, lambda d: d.__setitem__("_pc_libero", int(time.time())))
 
 
 # ------------------------------------------------------------------ PC conosciuti (nomi)
@@ -187,18 +311,23 @@ def nome_registrato(utente: str, pc_id: str, sistema: str) -> str:
     return accogli(utente, pc_id, sistema)["nome"]
 
 
-def accogli(utente: str, pc_id: str, sistema: str, pausa: bool | None = None) -> dict:
+def accogli(utente: str, pc_id: str, sistema: str, pausa: bool | None = None, *, revocato: bool = False,
+            suo: bool = False, versione: str = "") -> dict:
     """Un PC si e' collegato: il suo nome (PC1, PC2... alla prima volta) e se e' in pausa.
     `pausa`: l'ha cambiata l'utente su quel PC mentre era senza rete (None = vale quella salvata).
-    «tolto»: scollegato per sempre da un altro dispositivo mentre era spento, glielo si dice adesso."""
+    «tolto»: scollegato per sempre (da un altro dispositivo mentre era spento, o con un codice che non vale piu':
+    `revocato`), glielo si dice adesso. Il segno resta finche' non tocchi «Collega» da quel PC (riammetti), con
+    qualunque codice si presenti: prima spariva al primo tentativo, e chi aveva una copia del codice rientrava al
+    secondo.
+    `suo`: si e' presentato col codice di quel PC (vedi riconosci): da adesso quello uguale per tutti non gli vale."""
+    tolto = {"nome": "", "pausa": False, "tolto": True}
+    if revocato or pc_id in (preferenze.interni(utente).get("_pc_tolti") or {}):
+        return tolto  # niente da scrivere: chi riprova all'infinito non costa una scrittura a tentativo
     risultato = {}
 
     def aggiorna(dati: dict) -> None:
-        tolti = dati.get("_pc_tolti") or {}
-        if pc_id in tolti:
-            tolti.pop(pc_id)
-            dati["_pc_tolti"] = tolti
-            risultato.update(nome="", pausa=False, tolto=True)
+        if pc_id in (dati.get("_pc_tolti") or {}):  # tolto proprio adesso, da un altro dispositivo
+            risultato.update(tolto)
             return
         (dati.get("_pc_proposte") or {}).pop(pc_id, None)
         pcs = dati.get("_pc_code") or {}
@@ -209,10 +338,15 @@ def accogli(utente: str, pc_id: str, sistema: str, pausa: bool | None = None) ->
             while f"PC{n}" in nomi:
                 n += 1
             voce = {"nome": f"PC{n}"}
+            dati.pop("_pc_libero", None)  # il permesso «un computer mai visto» vale per uno solo
         voce["sistema"] = sistema[:60]
         voce["visto"] = int(time.time())
         if pausa is not None:
             voce["pausa"] = bool(pausa)
+        if suo:
+            voce["sua"] = True
+        if versione:
+            voce["versione"] = versione[:20]  # quella che il PC dichiara: si vede quali sono rimasti indietro
         pcs[pc_id] = voce
         dati["_pc_code"] = pcs
         risultato.update(nome=voce["nome"], pausa=bool(voce.get("pausa")), tolto=False)
@@ -241,9 +375,15 @@ def rinomina(utente: str, pc_id: str, nome: str) -> str:
     return nome
 
 
+MAX_GIRI = 200  # PC di cui si ricorda il giro (uno per ogni computer scollegato per sempre almeno una volta)
+
+
 async def dimentica(utente: str, pc_id: str) -> None:
     """Scollega un PC per sempre e lo toglie dall'elenco: l'app su quel PC smette di riprovare. Se adesso
-    e' spento lo si segna, e glielo si dice la prossima volta che prova a collegarsi (vedi accogli)."""
+    e' spento lo si segna, e glielo si dice la prossima volta che prova a collegarsi (vedi accogli).
+    Gli si toglie anche la chiave: il suo codice non vale piu' (sale il «giro» che sta nella firma, la chiave
+    scritta dall'app sul PC e' segnata come tolta) e quello uguale per tutti non vale piu' per lui. Chi ne avesse
+    una copia non rientra, nemmeno dopo che quel PC e' stato ricollegato (riceve un codice nuovo)."""
     agente = _AGENTI.get(utente, {}).get(pc_id)
     avvisato = False
     if agente:
@@ -257,9 +397,17 @@ async def dimentica(utente: str, pc_id: str) -> None:
     def aggiorna(dati: dict) -> None:
         c_era = (dati.get("_pc_code") or {}).pop(pc_id, None)
         (dati.get("_pc_proposte") or {}).pop(pc_id, None)
-        if c_era and not avvisato:
-            tolti = {**(dati.get("_pc_tolti") or {}), pc_id: int(time.time())}
-            dati["_pc_tolti"] = dict(sorted(tolti.items(), key=lambda x: x[1])[-20:])
+        if not (c_era or avvisato):
+            return  # un PC che l'account non ha mai avuto: niente da ricordare
+        # Il segno resta finche' non tocchi «Collega» da quel PC (riammetti), anche se era acceso e l'ha saputo subito.
+        tolti = {**(dati.get("_pc_tolti") or {}), pc_id: int(time.time())}
+        dati["_pc_tolti"] = dict(sorted(tolti.items(), key=lambda x: x[1])[-20:])
+        giri = dict(dati.get("_pc_giri") or {})
+        giri[pc_id] = int(giri.pop(pc_id, 0) or 0) + 1  # in fondo: se mai fossero troppi, escono i piu' vecchi
+        dati["_pc_giri"] = dict(list(giri.items())[-MAX_GIRI:])
+        if any(isinstance(x, dict) and x.get("pc") == pc_id for x in dati.get("_pc_chiavi") or []):
+            dati["_pc_chiavi"] = [{**x, "tolta": True} if isinstance(x, dict) and x.get("pc") == pc_id else x
+                                  for x in dati["_pc_chiavi"]]
 
     await asyncio.to_thread(preferenze.aggiorna_interni, utente, aggiorna)
 
@@ -285,6 +433,11 @@ async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: rico
             await agente.ws.close(code=4001)
         except Exception:  # noqa: BLE001 - gia' chiuso
             pass
+    # Anche i «Sempre in questa chat» finiscono qui: quelli in memoria subito, quelli salvati perche' erano legati
+    # alla password di prima (vedi _sempre_vivi).
+    for voce in [x for x in _SEMPRE if x[0] == utente]:
+        _SEMPRE.discard(voce)
+    _SEMPRE_LETTI.discard(utente)
     return len(agenti)
 
 
@@ -397,9 +550,11 @@ def rispondi_proposta(utente: str, pc_id: str, si: bool) -> bool:
 # ------------------------------------------------------------------ PC accesi adesso
 
 class Agente:
-    def __init__(self, utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "", pausa: bool = False):
+    def __init__(self, utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "", pausa: bool = False,
+                 versione: str = ""):
         self.utente, self.pc_id, self.nome, self.sistema, self.ws, self.host = utente, pc_id, nome, sistema, ws, host
         self.pausa = pausa  # «Scollega per ora»: il filo c'e', ma Jack non gli chiede niente
+        self.versione = versione  # quella che il programma sul PC dichiara (pc_strumenti.VERSIONE)
         self.attese: dict[str, asyncio.Future] = {}
         self.serratura = asyncio.Lock()
         self.da = time.time()
@@ -413,16 +568,22 @@ _AGENTI: dict[str, dict[str, Agente]] = {}
 _contatore = itertools.count(1)
 
 
-def registra(utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "", pausa: bool = False) -> Agente:
+def registra(utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "", pausa: bool = False,
+             versione: str = "") -> Agente:
     vecchio = _AGENTI.get(utente, {}).get(pc_id)
     if vecchio:
         for f in vecchio.attese.values():
             if not f.done():
                 f.set_exception(ErroreCollegamento("Il PC si è ricollegato: riprova."))
-    agente = Agente(utente, pc_id, nome, sistema, ws, host, pausa)
+    agente = Agente(utente, pc_id, nome, sistema, ws, host, pausa, versione)
     _AGENTI.setdefault(utente, {})[pc_id] = agente
     _USCITI.pop((utente, pc_id), None)
     return agente
+
+
+def _appena_ripartito() -> bool:
+    """Solo su Jack online col database vero: nelle prove e nell'app sul PC nessun PC sta per rientrare."""
+    return time.monotonic() - _AVVIO < RITORNO_AVVIO and not locale() and storage.is_persistente()
 
 
 async def _aspetta_ritorno(utente: str, pc_id: str, secondi: float) -> "Agente | None":
@@ -506,7 +667,7 @@ def elenco(utente: str, dati: dict | None = None) -> list[dict]:
         pausa = bool(v.get("pausa"))
         voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi and not pausa, "questo": False,
                      "pausa": pausa, "in_linea": pc_id in accesi,
-                     "sistema": v.get("sistema") or "", "visto": v.get("visto")})
+                     "sistema": v.get("sistema") or "", "visto": v.get("visto"), "versione": v.get("versione") or ""})
     voci.sort(key=lambda x: (not x["questo"], not x["acceso"], not x.get("in_linea"), x["nome"].lower()))
     return voci
 
@@ -540,9 +701,14 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
                 pc_strumenti.ferma_comandi()
             raise
     agente = _AGENTI.get(utente, {}).get(pc_id)
-    if agente.pausa if agente else (_conosciuti(utente).get(pc_id) or {}).get("pausa"):
+    voce = None
+    if not agente:
+        voce = (await asyncio.to_thread(_conosciuti, utente)).get(pc_id)
+        agente = _AGENTI.get(utente, {}).get(pc_id)  # puo' essere rientrato proprio adesso
+    if agente.pausa if agente else (voce or {}).get("pausa"):
         return {"ok": False, "pausa": True, "errore": in_pausa(nome_di(utente, pc_id))}
-    if not agente and azione not in _SENZA_AVVISO and time.time() - _USCITI.get((utente, pc_id), 0) < RITORNO_BREVE:
+    if not agente and azione not in _SENZA_AVVISO and (
+            time.time() - _USCITI.get((utente, pc_id), 0) < RITORNO_BREVE or (voce is not None and _appena_ripartito())):
         agente = await _aspetta_ritorno(utente, pc_id, min(ATTESA_RITORNO, attesa))
     if not agente:
         if azione in _SENZA_AVVISO:
@@ -669,16 +835,61 @@ def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str, tipo
 
 _CONSENSI: dict[str, tuple[str, asyncio.Future]] = {}   # id -> (utente, attesa)
 _SEMPRE: set[tuple[str, str]] = set()                  # (utente, chat): comandi senza chiedere
+# I «Sempre in questa chat» stanno anche nel database, con una scadenza: prima bastava un riavvio del server (succede
+# a ogni pubblicazione) per doverli ridare tutti. Si rileggono una volta sola per utente, e solo quando Jack starebbe
+# per chiedere un permesso: nessuna lettura in piu' nei messaggi normali.
+DURATA_SEMPRE = 7 * 86400
+MAX_SEMPRE = 40
+_SEMPRE_LETTI: set[str] = set()                         # utenti di cui quelli salvati sono gia' in memoria
+# I permessi che non hanno «Sempre» (comandi pericolosi, messaggi da mandare): la pagina non lo offre, e se arrivasse
+# lo stesso vale come un «si'» per quella volta sola.
+_SENZA_SEMPRE = ("#pericoloso", "#messaggio#")
+# Si salvano solo i «Sempre» veri di una chat: tutta la chat, i file, lo schermo, il sistema, un'app collegata.
+_SEMPRE_DA_SALVARE = re.compile(r"[^#]+(?:#(?:file|schermo|sistema)|#connettore:[^#]+)?")
 
 
 def sempre(utente: str, chat: str) -> bool:
     return (utente, chat) in _SEMPRE
 
 
+def _sempre_vivi(salvati, versione: str) -> dict:
+    """Quelli salvati che valgono ancora: non scaduti, e dati con la password di adesso (cambiandola, o con «Esci da
+    tutti i dispositivi», non valgono piu': vedi _versione)."""
+    if not isinstance(salvati, dict) or salvati.get("v") != versione or not isinstance(salvati.get("chat"), dict):
+        return {}
+    adesso = time.time()
+    return {str(k): v for k, v in salvati["chat"].items() if isinstance(v, (int, float)) and v > adesso}
+
+
+def _carica_sempre(utente: str) -> None:
+    try:
+        vivi = _sempre_vivi(preferenze.interni(utente).get("_code_sempre"), _versione(utente))
+    except Exception:  # noqa: BLE001 - database irraggiungibile: si chiede il permesso, come prima
+        return
+    _SEMPRE.update((utente, chat) for chat in vivi)
+    _SEMPRE_LETTI.add(utente)
+
+
+def _salva_sempre(utente: str, chat: str) -> None:
+    def aggiorna(dati: dict) -> None:
+        vivi = _sempre_vivi(dati.get("_code_sempre"), versione)
+        vivi.pop(chat, None)
+        vivi[chat] = int(time.time() + DURATA_SEMPRE)
+        dati["_code_sempre"] = {"v": versione, "chat": dict(list(vivi.items())[-MAX_SEMPRE:])}
+
+    with contextlib.suppress(Exception):  # non salvato: vale lo stesso fino al prossimo riavvio, come prima
+        versione = _versione(utente)
+        preferenze.aggiorna_interni(utente, aggiorna)
+
+
 async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict) -> bool:
     """Mostra in chat «Esegui / No» e aspetta la scelta. avvisa(json) manda l'evento all'interfaccia."""
     if sempre(utente, chat):
         return True
+    if utente not in _SEMPRE_LETTI:  # dopo un riavvio: i «Sempre» dati prima valgono ancora
+        await asyncio.to_thread(_carica_sempre, utente)
+        if sempre(utente, chat):
+            return True
     cid = secrets.token_urlsafe(9)
     futuro = asyncio.get_running_loop().create_future()
     _CONSENSI[cid] = (utente, futuro)
@@ -689,8 +900,10 @@ async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict) -> boo
         return False
     finally:
         _CONSENSI.pop(cid, None)
-    if scelta == "sempre":
+    if scelta == "sempre" and not any(x in chat for x in _SENZA_SEMPRE):
         _SEMPRE.add((utente, chat))
+        if _SEMPRE_DA_SALVARE.fullmatch(chat):
+            asyncio.get_running_loop().run_in_executor(None, _salva_sempre, utente, chat)  # senza far aspettare Jack
     return scelta in ("si", "sempre")
 
 

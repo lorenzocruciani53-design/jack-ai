@@ -68,7 +68,7 @@ async def prova():
         ver("ai" not in dati and "Nemotron" not in r.text, "nell'app non si dice quale AI ha risposto", dati)
         cid = dati["conversation_id"]
         msgs = storage.tutti_messaggi(cid)
-        ver(msgs[1].get("extra", {}).get("ai") == "NVIDIA Nemotron", "ma resta salvato sul server", msgs[1])
+        ver("ai" not in (msgs[1].get("extra") or {}), "e non si salva nemmeno nel messaggio (resta nei registri interni)", msgs[1])
         r = await c.get(f"/api/conversations/{cid}/messages")
         ver(r.status_code == 200 and "Nemotron" not in r.text, "e non arriva al browser riaprendo la chat", r.text[:300])
 

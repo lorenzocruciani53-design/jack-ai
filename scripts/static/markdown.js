@@ -15,11 +15,39 @@
       // 6: corsivo con i trattini bassi (_così_). Solo a inizio e fine parola: nomi_come_questo restano
       // come sono. Il «prima» non si guarda con «(?<!...)» (vecchi iPhone) ma nel ciclo qui sotto.
       `(_(?![\\s_])[^_\\n]*?[^_\\s]_(?![${LETTERE}_]))`,
+      "(~~(?![\\s~])[^~\\n]*?[^~\\s]~~)", // 7: barrato (~~così~~)
     ].join("|"),
     "g"
   );
 
+  // Le scritte dei pulsanti dentro un messaggio: il traduttore della pagina (static/lingua.js) salta tutto cio'
+  // che sta nei messaggi, quindi qui si traducono a mano (in italiano restano come sono).
+  const tr = (frase) => (window.traduciTesto ? window.traduciTesto(frase) : frase);
+
+  // Un link a una pagina di Jack non deve poter «fare» qualcosa al posto tuo: niente uscita dall'account e
+  // niente indirizzi che scrivono a Jack o fanno partire una chiamata (una pagina web letta da Jack potrebbe
+  // fargli scrivere un link cosi'). Vale anche se l'indirizzo di Jack e' scritto per intero (https://...).
+  // - VIETATI: il primo pezzo degli indirizzi che non sono pagine da leggere (uscita, API, accessi, conferme).
+  // - PAGINE_APP: le pagine dell'app guardano i parametri quando si aprono (?scrivi, ?chiamata, ?testo, i ritorni
+  //   dai pagamenti...): da una risposta si aprono solo «pulite», o su una chat precisa (?c=...).
+  const VIETATI = new Set(["logout", "api", "auth", "alexa", "connettori", "conferma", "reset-password"]);
+  const PAGINE_APP = new Set(["/chat", "/code", "/team"]);
+  function linkSicuro(url) {
+    try {
+      const u = new URL(url, location.href);
+      if (u.hostname !== location.hostname) return !url.startsWith("/"); // un altro sito: scheda nuova, come sempre
+      const percorso = decodeURIComponent(u.pathname).toLowerCase().replace(/\/+$/, "");
+      if (VIETATI.has(percorso.split("/")[1] || "")) return false;
+      const parametri = [...u.searchParams.keys()].map((k) => k.toLowerCase());
+      if (PAGINE_APP.has(percorso)) return parametri.every((k) => k === "c");
+      return !parametri.some((k) => k === "scrivi" || k === "chiamata");
+    } catch {
+      return false;
+    }
+  }
+
   function creaLink(testo, url) {
+    if (!linkSicuro(url)) return document.createTextNode(testo); // resta testo semplice, non si puo' premere
     const a = document.createElement("a");
     a.href = url;
     if (url.startsWith("/")) {
@@ -64,6 +92,10 @@
         const e = document.createElement("em");
         inline(tutto.slice(1, -1), e);
         genitore.appendChild(e);
+      } else if (m[7]) {
+        const d = document.createElement("del");
+        inline(tutto.slice(2, -2), d);
+        genitore.appendChild(d);
       } else if (m[4]) {
         const parti = /^\[([^\]]+)\]\((.+)\)$/.exec(tutto);
         genitore.appendChild(creaLink(parti[1], parti[2]));
@@ -107,18 +139,18 @@
     const copia = document.createElement("button");
     copia.type = "button";
     copia.className = "md-link-box-btn primario";
-    copia.textContent = "Copia link";
+    copia.textContent = tr("Copia link");
     copia.addEventListener("click", async () => {
       await copiaTesto(url);
-      copia.textContent = "Copiato ✓";
-      setTimeout(() => (copia.textContent = "Copia link"), 1800);
+      copia.textContent = tr("Copiato ✓");
+      setTimeout(() => (copia.textContent = tr("Copia link")), 1800);
     });
     azioni.appendChild(copia);
     if (navigator.share) {
       const condividi = document.createElement("button");
       condividi.type = "button";
       condividi.className = "md-link-box-btn";
-      condividi.textContent = "Condividi";
+      condividi.textContent = tr("Condividi");
       condividi.addEventListener("click", () => navigator.share({ url }).catch(() => {}));
       azioni.appendChild(condividi);
     }
@@ -163,15 +195,16 @@
     const testa = document.createElement("div");
     testa.className = "blocco-codice-testa";
     const lingua = document.createElement("span");
-    lingua.textContent = linguaggio || "codice";
+    lingua.textContent = linguaggio || tr("Codice").toLowerCase(); // in italiano «codice», come prima
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn-copia-codice";
-    btn.textContent = "Copia";
+    btn.textContent = tr("Copia");
     btn.addEventListener("click", async () => {
       await copiaTesto(codice);
-      btn.textContent = "Copiato!";
-      setTimeout(() => (btn.textContent = "Copia"), 1800);
+      // «Copiato!» non e' nel dizionario delle lingue: fuori dall'italiano si usa «Copiato ✓», che c'e'.
+      btn.textContent = (window.LINGUA_APP || "it") === "it" ? "Copiato!" : tr("Copiato ✓");
+      setTimeout(() => (btn.textContent = tr("Copia")), 1800);
     });
     testa.append(lingua);
     // Codice lungo: si apre nella lavagna accanto alla chat (static/lavagna.js), per cambiarlo e scaricarlo.
@@ -179,8 +212,9 @@
       const lav = document.createElement("button");
       lav.type = "button";
       lav.className = "btn-copia-codice btn-lavagna";
-      lav.textContent = "Lavagna";
-      lav.title = "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo";
+      lav.textContent = tr("Lavagna");
+      // In italiano la spiegazione lunga; nelle altre lingue quella corta, che il dizionario conosce gia'.
+      lav.title = (window.LINGUA_APP || "it") === "it" ? "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo" : tr("Apri nella lavagna");
       lav.addEventListener("click", () => window.apriLavagna?.({ testo: codice, codice: true, linguaggio }));
       testa.append(lav);
     }
@@ -194,7 +228,7 @@
   }
 
   const RE_ELENCO = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
-  const RE_TITOLO = /^(#{1,4})\s+(.*)$/;
+  const RE_TITOLO = /^(#{1,6})\s+(.*)$/;
   const RE_TABELLA_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
   function celle(riga) {
@@ -210,6 +244,45 @@
       /^\s*(-{3,}|\*{3,})\s*$/.test(riga) ||
       (riga.includes("|") && prossima !== undefined && RE_TABELLA_SEP.test(prossima) && prossima.includes("-"))
     );
+  }
+
+  // Quanto e' rientrata una riga (una tabulazione vale 4 spazi).
+  const rientro = (riga) => /^[ \t]*/.exec(riga)[0].replace(/\t/g, "    ").length;
+  const MAX_LIVELLI = 5; // elenchi uno dentro l'altro: oltre, i sotto-punti restano allo stesso livello
+
+  // Un elenco a partire dalla riga «da». Le voci rientrate di almeno due spazi rispetto alle sue diventano un
+  // elenco dentro l'ultima voce (i sotto-punti): prima il rientro si ignorava e finivano tutte allo stesso
+  // livello. Torna [elemento, numero della prima riga dopo l'elenco].
+  function leggiElenco(righe, da, livello) {
+    const primo = RE_ELENCO.exec(righe[da]);
+    const numerato = /\d/.test(primo[1]);
+    const base = rientro(righe[da]);
+    const lista = document.createElement(numerato ? "ol" : "ul");
+    if (numerato) {
+      const partenza = parseInt(primo[1], 10);
+      if (partenza > 1) lista.start = partenza;
+    }
+    let i = da;
+    let ultima = null;
+    while (i < righe.length) {
+      const m = RE_ELENCO.exec(righe[i]);
+      if (!m) break;
+      const r = rientro(righe[i]);
+      if (ultima && r >= base + 2 && livello < MAX_LIVELLI) {
+        const [sotto, dopo] = leggiElenco(righe, i, livello + 1);
+        sotto.style.margin = "0.25em 0 0"; // dentro una voce: senza lo spazio che un elenco lascia sotto di se'
+        ultima.appendChild(sotto);
+        i = dopo;
+        continue;
+      }
+      if (livello > 0 && r < base) break; // meno rientrata: e' una voce di un elenco piu' esterno
+      if (/\d/.test(m[1]) !== numerato) break;
+      ultima = document.createElement("li");
+      inline(m[2], ultima);
+      lista.appendChild(ultima);
+      i++;
+    }
+    return [lista, i];
   }
 
   // Trasforma il testo in un frammento DOM.
@@ -238,7 +311,7 @@
       const titolo = RE_TITOLO.exec(riga);
       if (titolo) {
         const h = document.createElement("div");
-        h.className = "md-titolo md-titolo-" + titolo[1].length;
+        h.className = "md-titolo md-titolo-" + Math.min(titolo[1].length, 4); // quinto e sesto livello: come il quarto
         inline(titolo[2], h);
         frammento.appendChild(h);
         i++;
@@ -289,24 +362,11 @@
         frammento.appendChild(q);
         continue;
       }
-      // elenco
-      const el = RE_ELENCO.exec(riga);
-      if (el) {
-        const numerato = /\d/.test(el[1]);
-        const lista = document.createElement(numerato ? "ol" : "ul");
-        if (numerato) {
-          const partenza = parseInt(el[1], 10);
-          if (partenza > 1) lista.start = partenza;
-        }
-        while (i < righe.length) {
-          const m = RE_ELENCO.exec(righe[i]);
-          if (!m || /\d/.test(m[1]) !== numerato) break;
-          const li = document.createElement("li");
-          inline(m[2], li);
-          lista.appendChild(li);
-          i++;
-        }
+      // elenco (con i sotto-punti rientrati)
+      if (RE_ELENCO.test(riga)) {
+        const [lista, dopo] = leggiElenco(righe, i, 0);
         frammento.appendChild(lista);
+        i = dopo;
         continue;
       }
       // paragrafo (righe consecutive, a capo mantenuti)

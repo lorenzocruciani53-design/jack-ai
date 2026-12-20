@@ -16,6 +16,20 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "chat-solida-senza-rete", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Chat più solida", testo: "Se manca la rete Jack te lo dice e ti fa riprovare: niente più schermate ferme su «Caricamento…». Se premi Stop, la parte già scritta resta; se Jack non riesce a rispondere vedi subito il perché, e se i servizi sono lenti te lo dice dopo pochi minuti. Una risposta troppo lunga si ferma con un avviso: scrivi «continua» e va avanti. I lavori in sottofondo riprendono da dove erano rimasti." },
+    { id: "risposte-piu-ordinate", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Risposte più ordinate", testo: "Gli elenchi hanno i sotto-punti rientrati e il testo barrato si vede barrato. Ai conti semplici Jack risponde subito. Se chiedi dove si trova una cosa, ti indica la sezione giusta delle Impostazioni. «Dimentica…» toglie solo quel ricordo, e se l'indizio è troppo vago non cancella niente. Un link non può più scrivere a Jack al posto tuo: al massimo trovi il testo nella casella, e decidi tu se mandarlo." },
+    { id: "mail-e-documenti", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Mail e documenti", testo: "Con la posta collegata Jack legge anche i PDF e i documenti allegati a una mail. Un PDF fatto di scansioni o foto lo guarda come immagini invece di darti errore. Un PDF in russo, greco, arabo o cinese te lo prepara in Word, dove le lettere si leggono bene. Per i vecchi .doc, .xls e .ppt ti spiega come salvarli. E prima di creare un documento nel tuo Drive o OneDrive, o una playlist, ti chiede conferma." },
+    { id: "voce-e-promemoria-ora-giusta", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Voce e promemoria", testo: "Quando tocchi l'altoparlante sotto una risposta, il tasto resta acceso mentre Jack prepara e legge l'audio. Leggere ad alta voce e ascoltarti hanno un tetto al giorno: se finisce, Jack te lo dice e riprende il giorno dopo. Se vivi fuori dall'Italia, i promemoria che si ripetono arrivano sempre alla tua ora, anche quando cambia l'ora legale." },
+    { id: "team-ruoli-e-tavoli", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Team: ruoli e Tavoli", testo: "A un Tavolo siedono al massimo 8 persone, così la discussione resta chiara. Chi si occupa solo del pagamento vede il pagamento e i dati dell'azienda, non chat, Bacheca e Tavoli. Un socio non può togliere dal Team chi l'ha creato o chi lo paga. Se il Team è pieno quando accetti, l'invito resta valido. Un preventivo accettato lo riapre solo chi gestisce i preventivi, le fatture vecchie si importano con gli sconti e nel registro resta chi ha tolto un incasso." },
+    { id: "jack-code-piu-sicuro", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Jack Code più sicuro", testo: "Jack non cancella mai tutta la tua cartella utente, nemmeno con «Ignora autorizzazioni». Ti chiede il permesso se un comando può leggere file fuori dalla cartella o file con chiavi e password, e in Auto prima di avviare un programma che ha appena scritto. «Ignora autorizzazioni» vale solo nella sessione in cui la accendi; «Sempre in questa chat» dura 7 giorni e resta anche quando Jack si aggiorna." },
+    { id: "pc-collegati-con-conferma", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Collegare un PC, con conferma", testo: "La prima volta che colleghi un computer al tuo account, Jack sul computer te lo chiede con una sua finestrella: rispondi «Sì» lì davanti. Se scolleghi un PC «Per sempre» il suo collegamento smette di valere: per rimetterlo tocca «Collega» da quel PC." },
     { id: "team-persone", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Nel Team entrano le persone", testo: "Da Team › Persone inviti soci o dipendenti con la loro email: l'invito lo vede solo chi entra in Jack con quell'indirizzo, niente link da girare. Ora ci sono anche le fasce da 15 e 50 persone. Nelle fatture trovi la ritenuta per agenti e condomini, la cassa previdenziale, il numero da cui ripartire e il «Rimanda» per quelle scartate dallo SDI. Le scadenze del Team arrivano come notifica." },
     { id: "app-piu-comoda", dove: "#form-invio",
@@ -26,6 +40,8 @@
       titolo: "Più valore per chi si abbona", testo: "Con Plus, Pro o Max ora anche i messaggi di tutti i giorni e le foto che alleghi li fa il cervello più bravo, non quello del piano Gratis. Puoi pagare ogni anno e avere due mesi in regalo, e se hai un codice sconto lo scrivi nella pagina di pagamento. Su Gratis i lavori in sottofondo vanno uno alla volta e costano 5 crediti." },
     { id: "sicurezza-tentativi", dove: "#form-invio",
       titolo: "Account più protetto", testo: "Dopo 5 PIN o codici sbagliati Jack ti fa aspettare, e ogni volta un po' di più (fino a un giorno): il conto resta anche quando Jack si aggiorna. I PC collegati rinnovano da soli il loro codice; un PC rimasto spento per mesi va ricollegato. Quando qualcuno guarda lo schermo del PC da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso." },
+    { id: "voce-puntini", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "La voce ha un volto nuovo", testo: "Quando parli con Jack ora c'è una nuvola di puntini che respira: si allarga mentre parli tu, si stringe mentre pensa e ondeggia quando risponde. Ha i colori della voce che hai scelto, e anche le voci da scegliere si presentano così." },
     { id: "app-piu-ordinata", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Piccole cose sistemate", testo: "L'app tiene sul telefono solo l'ultima versione dei suoi file (prima si accumulavano a ogni aggiornamento). Le app che pubblichi hanno l'icona di Jack, e nelle novità le funzioni solo per Windows lo dicono." },
     { id: "privacy-dati-riservati", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
@@ -79,7 +95,7 @@
     { id: "voce-interrompi-e-ehi-jack", dove: "#btn-voce",
       titolo: "La voce, più affidabile", testo: "Se interrompi Jack mentre parla, si ferma davvero e risponde alla tua nuova domanda. «Ehi Jack» manda l'audio solo quando qualcuno parla (il puntino sul pulsante ti dice che ascolta). «Leggi ad alta voce» usa la voce che hai scelto, e quello che avevi scritto nella casella non si perde più." },
     { id: "jack-nella-vita-di-tutti-i-giorni", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Jack per tutti i giorni", testo: "Prova a dire: «il passaporto è nel secondo cassetto» (anche con la foto) e mesi dopo «dov'è il passaporto?». «Fammi le schede di questi appunti» e poi «interrogami». «Chiamami alle 7»: il telefono suona come una chiamata. E ogni primo del mese ti arriva il resoconto delle spese." },
+      titolo: "Jack per tutti i giorni", testo: "Prova a dire: «il passaporto è nel secondo cassetto» (anche con la foto) e mesi dopo «dov'è il passaporto?». «Fammi le schede di questi appunti» e poi «interrogami». «Chiamami alle 7»: all'ora giusta ti arriva una notifica come una chiamata, la tocchi e Jack te lo dice a voce. E ogni primo del mese ti arriva il resoconto delle spese." },
     { id: "lavagna-accanto-alla-chat", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "La lavagna", testo: "Quando Jack ti scrive una lettera, un testo lungo o un codice, sotto la risposta c'è l'icona della lavagna: si apre accanto alla chat. Lo correggi a mano, selezioni un pezzo e chiedi «più formale» o «più corto», e Jack cambia solo quello. Poi copi o scarichi." },
     { id: "invita-un-amico", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
@@ -234,6 +250,12 @@
       titolo: "Il tuo registro", testo: "Di' «ho speso 30 euro di benzina» o «oggi 5 km di corsa», anche con la foto di uno scontrino: Jack lo segna. Poi chiedi «quanto ho speso questo mese?»." },
     { id: "app-vera-android", dove: "#input-messaggio",
       titolo: "Jack come app vera", testo: "Su Android, se le notifiche dell'icona di Jack erano grigie: toglila e reinstalla Jack da Chrome (⋮ › Installa app). Ora diventa un'app vera, con le sue notifiche. E si apre anche senza rete." },
+    { id: "avviso-ia", dove: "#input-messaggio",
+      titolo: "Jack può sbagliare", testo: "Sotto la casella ora c'è un promemoria: Jack è un'intelligenza artificiale e a volte sbaglia. Prima di mandare preventivi, fatture o cose importanti, dai sempre un'occhiata." },
+    { id: "team-posto-potenziato", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Posto potenziato nel Team", testo: "Chi nel Team usa Jack tutto il giorno può avere un posto potenziato: 49 € al mese in più, 2,5 volte l'uso di Plus tutto suo. Gli altri usano la scorta comune, al massimo un quarto a testa (il titolare lo cambia). Lo trovi in Team › Impostazioni › Pagamento." },
+    { id: "foto-piu-belle", dove: "#input-messaggio",
+      titolo: "Foto più belle", testo: "Le foto che chiedi a Jack ora sono più belle, e restano gratis: prova con «fammi una foto di…»." },
   ];
   const CHIAVE = "jack_novita_viste";
   const viste = new Set();

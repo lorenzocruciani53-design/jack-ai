@@ -14,6 +14,7 @@ import base64
 import hashlib
 import re
 import secrets
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -168,7 +169,8 @@ class _BackendMemoria:
 
     def consuma_reset(self, token: str) -> str | None:
         for u in self._utenti.values():
-            if u.get("reset_token") and u.get("reset_token") in (impronta_reset(token), token):
+            # Solo l'impronta: se valesse anche il valore salvato com'e', chi legge il database lo userebbe come link.
+            if u.get("reset_token") and u.get("reset_token") == impronta_reset(token):
                 if _parse(u["reset_scade"]) <= _ora():
                     return None
                 u["reset_token"] = None
@@ -287,8 +289,9 @@ class _BackendSupabase:
         return token
 
     def consuma_reset(self, token: str) -> str | None:
-        # anche il token com'era: i link mandati prima del 20/12/2026 restano buoni fino alla scadenza
-        resp = self.client.table("users").select("*").in_("reset_token", [impronta_reset(token), token]).limit(1).execute()
+        # Solo l'impronta (i link di prima del 20/12/2026, salvati in chiaro, valevano un'ora: sono scaduti). Se valesse
+        # anche il valore salvato com'e', chi legge il database userebbe l'impronta stessa come link.
+        resp = self.client.table("users").select("*").eq("reset_token", impronta_reset(token)).limit(1).execute()
         righe = resp.data or []
         if not righe or _parse(righe[0]["reset_scade"]) <= _ora():
             return None
@@ -337,7 +340,12 @@ def _ottieni_backend():
         from .cache_breve import Cache
 
         # Si rilegge tante volte per messaggio: qualche secondo di memoria evita i viaggi in rete.
-        _backend = Cache(_BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY)), {"ottieni_utente"})
+        # Chi legge soltanto non butta la memoria; chi cambia un solo account butta solo quello.
+        _backend = Cache(_BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY)), {"ottieni_utente"},
+                         scritture_per_chiave={"registra", "aggiorna", "elimina_utente", "imposta_email", "genera_reset",
+                                               "imposta_password", "imposta_pin"},
+                         passanti={"trova_per", "cerca", "conta", "trova_da_email", "verifica_password", "verifica_pin",
+                                   "ha_pin"})
     else:
         _backend = persistenza_locale.collega("utenti", _BackendMemoria(), ["_utenti"])
     return _backend
@@ -365,8 +373,15 @@ def registra(username: str, email: str, password: str | None, confermata: bool =
     """Crea un account nuovo. Chi chiama ha gia' controllato nome, email e password.
     Senza password (entrato con Google o Apple) si accede solo da li', finche' non ne sceglie
     una con "Password dimenticata?". confermata = l'email e' gia' sicuramente sua."""
+    return _registra(username, email, _hash_password(password) if password else None, confermata)
+
+
+def _registra(username: str, email: str, password_hash: str | None, confermata: bool) -> dict:
+    """Come registra, con l'impronta della password gia' calcolata."""
     try:
-        return _ottieni_backend().registra(username, email, _hash_password(password) if password else None, confermata)
+        # Senza email (Google/Apple non l'hanno data verificata) si salva «nessuna», non una stringa vuota: l'indice
+        # del database ammette una sola email uguale, e la seconda persona senza email finiva nell'account della prima.
+        return _ottieni_backend().registra(username, email or None, password_hash, confermata)
     except Exception as exc:  # noqa: BLE001
         testo = str(exc).lower()
         if "23505" in testo or "duplicate" in testo:
@@ -380,6 +395,24 @@ def email_confermata(u: dict) -> bool:
 
 
 CONFERMA_VALIDA_ORE = 24
+# Come per il link della password: nel database resta solo l'impronta del link di conferma (con «c1$» davanti), cosi'
+# chi legge il database non puo' usarlo. Fino al 20/12/2026 il link era salvato in chiaro: quelli gia' mandati valgono
+# 24 ore e si accettano ancora fino alla fine dell'anno, poi basta.
+_PREFISSO_CONFERMA = "c1$"
+_FINE_CONFERME_IN_CHIARO = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+
+def impronta_conferma(token: str) -> str:
+    return _PREFISSO_CONFERMA + hashlib.sha256(("conferma|" + token).encode()).hexdigest()
+
+
+def _da_conferma(token: str) -> dict | None:
+    """L'account a cui appartiene il link di conferma, se c'e'."""
+    b = _ottieni_backend()
+    u = b.trova_per("conferma_token", impronta_conferma(token))
+    if not u and "$" not in token and _ora() < _FINE_CONFERME_IN_CHIARO:
+        u = b.trova_per("conferma_token", token)  # link di prima: salvato com'era (un'impronta, col «$», qui non passa)
+    return u
 
 
 def nuova_conferma(username: str, email_in_attesa: str | None = None) -> str:
@@ -387,7 +420,7 @@ def nuova_conferma(username: str, email_in_attesa: str | None = None) -> str:
     quando la persona apre il link arrivato al nuovo indirizzo."""
     token = secrets.token_urlsafe(24)
     _ottieni_backend().aggiorna(username, {
-        "conferma_token": token,
+        "conferma_token": impronta_conferma(token),
         "conferma_scade": (_ora() + timedelta(hours=CONFERMA_VALIDA_ORE)).isoformat(),
         "email_in_attesa": email_in_attesa,
     })
@@ -399,7 +432,7 @@ def consuma_conferma(token: str) -> tuple[str | None, str]:
     if not token:
         return None, "link-scaduto"
     b = _ottieni_backend()
-    u = b.trova_per("conferma_token", token)
+    u = _da_conferma(token)
     if not u or not _parse(u.get("conferma_scade")) or _parse(u["conferma_scade"]) <= _ora():
         return None, "link-scaduto"
     campi = {"conferma_token": None, "conferma_scade": None, "email_in_attesa": None, "email_confermata": True}
@@ -418,7 +451,7 @@ def cambio_in_attesa(token: str) -> tuple[str, str] | None:
     """(email di adesso, email nuova) se il link e' quello di un cambio di email ancora valido."""
     if not token:
         return None
-    u = _ottieni_backend().trova_per("conferma_token", token)
+    u = _da_conferma(token)
     if not u or not u.get("email_in_attesa"):
         return None
     return str(u.get("email") or ""), str(u["email_in_attesa"])
@@ -448,6 +481,23 @@ def nome_da_email(email: str) -> str:
         n += 1
         nome = f"{base}{n}"
     return nome
+
+
+_serratura_nomi = threading.Lock()
+
+
+def registra_con_nome_libero(email: str, password: str | None, confermata: bool = False, per_nome: str = "") -> str:
+    """Sceglie un nome utente libero (nome_da_email) e crea l'account, tutto insieme, e ritorna il nome: due
+    iscrizioni nello stesso istante (mario@a.it e mario@b.it) non devono ricevere lo stesso nome. per_nome: da cosa
+    ricavare il nome quando l'email manca (Google o Apple senza email verificata). Legge e scrive il database:
+    dalle rotte async va chiamata con asyncio.to_thread."""
+    # Il calcolo della password (lento apposta) si fa PRIMA, fuori dalla serratura: chi si iscrive nello stesso
+    # momento aspetta solo le due letture e la scrittura, non anche quel calcolo.
+    password_hash = _hash_password(password) if password else None
+    with _serratura_nomi:
+        nome = nome_da_email(per_nome or email)
+        _registra(nome, email, password_hash, confermata)
+        return nome
 
 
 # Accesso con Google o Apple: l'identificativo fisso che danno per ogni persona.
@@ -496,7 +546,9 @@ def imposta_stato(username: str, stato: str) -> bool:
 
 
 def trova_da_email(email: str) -> dict | None:
-    return _ottieni_backend().trova_da_email(email)
+    # Mai «l'account con l'email vuota»: chi non ha un'email (Google/Apple senza email verificata) non lo trova nessuno.
+    email = (email or "").strip()
+    return _ottieni_backend().trova_da_email(email) if email else None
 
 
 def elimina_utente(username: str) -> bool:
@@ -504,7 +556,7 @@ def elimina_utente(username: str) -> bool:
 
 
 def imposta_email(username: str, email: str) -> bool:
-    return _ottieni_backend().imposta_email(username, email)
+    return _ottieni_backend().imposta_email(username, (email or "").strip() or None)  # vuota = nessuna (vedi registra)
 
 
 def genera_reset(username: str) -> str | None:

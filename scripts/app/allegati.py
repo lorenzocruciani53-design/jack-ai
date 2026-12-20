@@ -175,6 +175,33 @@ async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict,
     return voci, contati
 
 
+def _nota_scansione(nome: str, url: str, pagine: int) -> str:
+    """Cosa dire a Jack di un PDF fatto di sole immagini (per l'utente parla poi Jack)."""
+    if pagine:
+        quali = "la sua prima pagina" if pagine == 1 else f"le sue prime {pagine} pagine"
+        return (f"(Il PDF allegato «{nome}» ({url}) è una scansione: non ha testo da estrarre. Tra le immagini di "
+                f"questo messaggio c'è {quali}: leggi da lì. Se il documento è più lungo, "
+                "di' all'utente che hai visto solo l'inizio e che può mandarti le altre pagine come foto.)")
+    return (f"(Il PDF allegato «{nome}» ({url}) è fatto di sole immagini o disegni (una scansione, appunti scritti a "
+            "mano): non ha testo da estrarre, e le sue pagine qui non le vedi. Dillo all'utente con parole semplici e "
+            "proponigli di mandarti le pagine come foto: va bene anche una schermata.)")
+
+
+# I formati di Office di prima del 2007 (e quelli di altri programmi): Jack non li apre, ma lo dice chiaro.
+_FORMATI_VECCHI = {".doc": "Word (.docx)", ".rtf": "Word (.docx)", ".odt": "Word (.docx)", ".pages": "Word (.docx)",
+                   ".xls": "Excel (.xlsx)", ".ods": "Excel (.xlsx)", ".numbers": "Excel (.xlsx)",
+                   ".ppt": "PowerPoint (.pptx)", ".pps": "PowerPoint (.pptx)", ".odp": "PowerPoint (.pptx)"}
+
+
+def _nota_non_letto(nome: str) -> str:
+    """Cosa dire a Jack di un file che non sa aprire: per i formati vecchi, come farselo rimandare."""
+    nuovo = _FORMATI_VECCHI.get(Path(nome or "").suffix.lower())
+    if nuovo:
+        return (f"(L'utente ha allegato «{nome}»: è in un formato che non sai aprire. Dillo con parole semplici e "
+                f"proponigli di salvarlo come {nuovo} o come PDF e di rimandartelo.)")
+    return f"(L'utente ha allegato un file di tipo non riconosciuto: {nome})"
+
+
 async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda testo: None, domanda: str = "") -> Letti:
     """Tutti gli allegati di un messaggio, pronti per Jack. ErroreAllegati (messaggio per l'utente) se no."""
     archivio_on = media.archivio_attivo()
@@ -187,6 +214,9 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
     generi = [piani.genere_allegato(v["tipo"], v["nome"]) for v in voci]
     con_testo = sum(1 for v, g in zip(voci, generi) if g in ("video", "audio") or attachments.e_documento(v["tipo"]))
     quanti = max(6000, regola["leggi_subito"] // max(1, con_testo))
+    # Le pagine dei PDF scansionati si guardano come foto: insieme alle foto dell'utente restano entro quelle che
+    # il modello vede una per una (oltre si uniscono in fogli piccoli, e una pagina scritta non si leggerebbe).
+    posto_pagine = immagini.MAX_IMMAGINI - generi.count("foto")
     try:
         with tempfile.TemporaryDirectory() as cartella:
             for i, (v, genere) in enumerate(zip(voci, generi)):
@@ -252,11 +282,25 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                         sorgente = await asyncio.to_thread(archivio.scarica, v["chiave"], attachments.TESTO_MASSIMO * 2) or b""
                     else:
                         sorgente = await _su_disco(v, cartella)
-                    testo, nota = await asyncio.to_thread(attachments.estrai_testo, sorgente, v["tipo"])
+                    try:
+                        testo, nota = await asyncio.to_thread(attachments.estrai_testo, sorgente, v["tipo"])
+                    except attachments.PdfSenzaTesto:
+                        # Una scansione non fa fallire il messaggio: le prime pagine si guardano come foto
+                        # (se le foto dell'utente riempiono gia' il posto, non si peggiorano: Jack lo dice).
+                        quante = min(attachments.PAGINE_SCANSIONE, posto_pagine)
+                        pagine = []
+                        if quante > 0:
+                            stato(f"Guardo le pagine di «{nome}»…")
+                            pagine = await asyncio.to_thread(attachments.immagini_pdf, sorgente, quante)
+                        for dati_pagina, tipo_pagina in pagine:
+                            letti.foto.append(await asyncio.to_thread(immagini.riduci, dati_pagina, tipo_pagina))
+                        posto_pagine -= len(pagine)
+                        letti.pezzi.append(_nota_scansione(nome, url, len(pagine)))
+                        continue
                     await _salva_testo(user, url, testo)
                     letti.pezzi.append(blocco("Contenuto del file allegato", nome, url, testo, quanti, nota))
                 else:
-                    letti.pezzi.append(f"(L'utente ha allegato un file di tipo non riconosciuto: {nome})")
+                    letti.pezzi.append(_nota_non_letto(nome))
     except attachments.AttachmentError as exc:
         await asyncio.to_thread(piani.restituisci_allegati, user, contati)
         raise ErroreAllegati(str(exc)) from exc

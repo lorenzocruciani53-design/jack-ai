@@ -7,6 +7,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 """
 from __future__ import annotations
 
+import contextlib
 import threading
 import re
 from pathlib import Path
@@ -234,7 +235,9 @@ def _ottieni_backend():
         from .cache_breve import Cache
 
         # Si rilegge tante volte per messaggio: qualche secondo di memoria evita i viaggi in rete.
-        _backend = Cache(_BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY)), {"leggi"})
+        # scrivi/elimina toccano solo la riga di quell'utente: buttano solo la sua memoria, non quella di tutti.
+        _backend = Cache(_BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY)), {"leggi"},
+                         scritture_per_chiave={"scrivi", "elimina"}, passanti={"con_attivo"})
     else:
         _backend = persistenza_locale.collega("preferenze", _BackendMemoria(), ["_dati"])
     return _backend
@@ -257,8 +260,39 @@ def ottieni(username: str) -> dict:
     return completa
 
 
-# Una sola scrittura alla volta: la riga e' unica, due salvataggi insieme si cancellerebbero.
-_serratura = threading.Lock()
+# Una sola scrittura alla volta PER UTENTE: la riga e' unica, due salvataggi insieme si cancellerebbero. Prima la
+# serratura era una per tutto il server: mentre uno scriveva (due viaggi fino al database) aspettavano tutti gli altri.
+_guardia = threading.Lock()
+_serrature: dict[str, list] = {}  # utente -> [serratura, quanti la stanno usando o aspettando]
+_in_mano = threading.local()      # gli utenti di cui questo thread tiene gia' chiusa la serratura
+
+
+@contextlib.contextmanager
+def _serratura_di(username: str):
+    """La serratura di quell'utente. Si toglie dall'elenco quando non serve piu' a nessuno: la memoria non cresce.
+    Non e' rientrante: una scrittura fatta DENTRO un'altra scrittura dello stesso utente (per esempio dalla funzione
+    passata ad aggiorna_interni) resterebbe ferma per sempre, e un thread alla volta si fermerebbe tutto il server.
+    Meglio un errore chiaro subito, che si vede nei log e si corregge."""
+    mie = getattr(_in_mano, "utenti", None)
+    if mie is None:
+        mie = _in_mano.utenti = set()
+    if username in mie:
+        raise RuntimeError(f"preferenze: scrittura dentro un'altra scrittura dello stesso utente ({username!r})")
+    with _guardia:
+        voce = _serrature.setdefault(username, [threading.Lock(), 0])
+        voce[1] += 1
+    try:
+        with voce[0]:
+            mie.add(username)
+            try:
+                yield
+            finally:
+                mie.discard(username)
+    finally:
+        with _guardia:
+            voce[1] -= 1
+            if voce[1] <= 0 and _serrature.get(username) is voce:
+                del _serrature[username]
 
 
 def interni(username: str) -> dict:
@@ -267,7 +301,7 @@ def interni(username: str) -> dict:
 
 
 def aggiorna_interni(username: str, funzione) -> None:
-    with _serratura:
+    with _serratura_di(username):
         dati = dict(_ottieni_backend().leggi(username))
         funzione(dati)
         _ottieni_backend().scrivi(username, dati)
@@ -277,7 +311,7 @@ def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
     puliti, errore = valida(parziale)
     if errore:
         return ottieni(username), errore
-    with _serratura:
+    with _serratura_di(username):
         attuali = dict(_ottieni_backend().leggi(username))
         attuali.update(puliti)
         _ottieni_backend().scrivi(username, attuali)
@@ -293,13 +327,18 @@ def utenti_con(chiave: str) -> list[str]:
 
 def elimina_tutto(username: str) -> None:
     """Account eliminato: via preferenze e dati di servizio (dispositivi, ore, novita')."""
-    with _serratura:
+    with _serratura_di(username):
         _ottieni_backend().elimina(username)
 
 
 def azzera(username: str) -> None:
     """Torna alle preferenze predefinite; dispositivi e ore di utilizzo restano."""
-    tenuti = interni(username)
-    _ottieni_backend().elimina(username)
-    if tenuti:
-        _ottieni_backend().scrivi(username, tenuti)
+    with _serratura_di(username):  # come ogni altra scrittura: se no un salvataggio nello stesso istante andava perso
+        tenuti = interni(username)
+        # Una scrittura sola, che sostituisce tutta la riga. Prima si cancellava la riga e poi si riscriveva: se la
+        # seconda chiamata non riusciva sparivano piano, crediti, abbonamento e due passaggi, e in mezzo, per un
+        # attimo, la riga non c'era (un dispositivo appena scollegato risultava di nuovo valido).
+        if tenuti:
+            _ottieni_backend().scrivi(username, tenuti)
+        else:
+            _ottieni_backend().elimina(username)

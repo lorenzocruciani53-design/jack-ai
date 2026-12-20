@@ -148,6 +148,7 @@ def scollega_per_sempre() -> None:
     _addio["per_sempre"] = STATO.get("stato") == "collegato"
     segna_rifiuto(True)  # prima il «non ricollegarti», poi via il collegamento: mai un attimo senza nessuno dei due
     _ferma_schermo()
+    dimentica_conferma_attuale()
     togli_config()
     metti_pausa(False, da_dire=False)
 
@@ -162,6 +163,58 @@ def utente_del_codice(codice: str) -> str:
         return base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
     except (ValueError, UnicodeDecodeError):
         return ""
+
+
+# Gli account a cui chi sta davanti a questo PC ha gia' detto di si' (la finestrella di Jack.exe: vedi
+# desktop/jack_windows.py, Ponte.collega_pc). La prima volta per ogni account si chiede sul computer; poi basta.
+
+def _file_confermati():
+    return pc_strumenti.cartella_dati() / "account_confermati.json"
+
+
+def _confermati() -> list[str]:
+    try:
+        dati = json.loads(_file_confermati().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    utenti = dati.get("utenti") if isinstance(dati, dict) else None
+    return [str(u) for u in utenti if u] if isinstance(utenti, list) else []
+
+
+def confermato(utente: str) -> bool:
+    """Questo PC e' gia' stato collegato a quell'account con un si' dato qui, sul computer?"""
+    return bool(utente) and utente in _confermati()
+
+
+def segna_confermato(utente: str) -> None:
+    if not utente or confermato(utente):
+        return
+    try:
+        f = _file_confermati()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"utenti": (_confermati() + [utente])[-20:]}), encoding="utf-8")
+    except OSError:
+        pass  # non ricordato: la prossima volta si richiede, niente di piu'
+
+
+def dimentica_conferma(utente: str) -> None:
+    """«Scollega per sempre»: per ricollegare questo PC a quell'account servira' di nuovo il si' dato qui."""
+    if not confermato(utente):
+        return
+    try:
+        _file_confermati().write_text(json.dumps({"utenti": [u for u in _confermati() if u != utente]}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def dimentica_conferma_attuale() -> None:
+    """Come dimentica_conferma, per l'account a cui questo PC e' collegato adesso (da chiamare PRIMA di togli_config)."""
+    try:
+        cfg = leggi_config()
+    except Exception:  # noqa: BLE001 - collegamento illeggibile: niente da dimenticare
+        return
+    if cfg:
+        dimentica_conferma(utente_del_codice(cfg.get("codice") or ""))
 
 
 def _file_config():
@@ -264,6 +317,9 @@ def salva_config(server: str, codice: str) -> None:
     else:
         dati["codice"] = codice
     f.write_text(json.dumps(dati), encoding="utf-8")
+    # Due salvataggi nello stesso istante lasciano al file la stessa data: senza questo leggi_config darebbe
+    # ancora il collegamento di prima (lo si e' visto nelle prove, una volta su due).
+    _LETTA.update(chiave=None, dati=None)
     if os.name != "nt":
         try:
             os.chmod(f, 0o600)
@@ -278,11 +334,42 @@ def togli_config() -> None:
         pass
 
 
+def riprova_subito() -> None:
+    """Chi apre Jack su questo PC non aspetta: il servizio in sottofondo vede il collegamento «toccato» e riprova
+    adesso, anche se il server l'aveva rifiutato e stava aspettando (vedi servizio)."""
+    try:
+        os.utime(_file_config(), None)
+    except OSError:
+        pass
+
+
 def _indirizzo_ws(server: str) -> str:
     server = server.rstrip("/")
     if server.startswith("https://"):
         return "wss://" + server[len("https://"):] + "/ws/pc"
     return "ws://" + server.removeprefix("http://") + "/ws/pc"
+
+
+# Che cosa sta facendo Jack su questo PC: chi deve far ripartire il programma (un aggiornamento, vedi
+# desktop/jack_windows.py) lo fa solo quando non c'e' niente in corso, mai a meta' di un lavoro.
+_LAVORO: dict = {"in_corso": 0, "ultimo": 0.0}
+
+
+def al_lavoro(riposo: float = 120) -> bool:
+    """Jack sta facendo qualcosa su questo PC adesso, o l'ha fatto negli ultimi `riposo` secondi?"""
+    return _LAVORO["in_corso"] > 0 or time.time() - _LAVORO["ultimo"] < riposo
+
+
+# Rifiuti definitivi di fila (codice scaduto, account senza Jack Code): piu' sono, piu' si aspetta prima di riprovare.
+# Prima si riprovava ogni 30 secondi per sempre, e ogni tentativo fa leggere l'account al server.
+_RIFIUTI: dict = {"volte": 0}
+ATTESE_RIFIUTO = (60, 600, 3600)  # secondi: dopo il primo, il secondo e dal terzo rifiuto in poi
+
+
+def _attesa_dopo_fermata() -> int:
+    """Quanti secondi aspetta il servizio prima di far ripartire un collegamento che si e' fermato."""
+    volte = _RIFIUTI["volte"]
+    return ATTESE_RIFIUTO[min(volte, len(ATTESE_RIFIUTO)) - 1] if volte > 0 else 30
 
 
 async def collegati(server: str, codice: str, fermo: threading.Event | None = None) -> None:
@@ -303,7 +390,12 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
         if in_pausa():
             esito = {"ok": False, "pausa": True, "errore": "Questo PC è scollegato per ora."}
         else:
-            esito = await asyncio.to_thread(pc_strumenti.esegui, str(dati.get("azione") or ""), dati.get("argomenti") or {})
+            _LAVORO["in_corso"] += 1
+            try:
+                esito = await asyncio.to_thread(pc_strumenti.esegui, str(dati.get("azione") or ""), dati.get("argomenti") or {})
+            finally:
+                _LAVORO["in_corso"] -= 1
+                _LAVORO["ultimo"] = time.time()
         async with serratura:
             await ws.send(json.dumps({"tipo": "esito", "id": dati.get("id"), "esito": esito}, ensure_ascii=False))
 
@@ -321,11 +413,13 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                 if not ciao.get("ok"):
                     _stato(stato="errore", messaggio=ciao.get("errore") or "Collegamento rifiutato.")
                     if ciao.get("definitivo"):
+                        _RIFIUTI["volte"] += 1  # il servizio riprova, ma sempre piu' di rado (vedi servizio)
                         return
                     raise ConnectionError(STATO["messaggio"])
                 if "pausa" in ciao and _leggi_pausa() == pausa:  # vale quella del server (puo' averla cambiata il telefono)
                     metti_pausa(bool(ciao["pausa"]), da_dire=False)
                 _stato(stato="collegato", nome=ciao.get("nome") or "", messaggio="")
+                _RIFIUTI["volte"] = 0
                 attesa = 2
 
                 async def sorveglia() -> None:
@@ -373,6 +467,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                         elif tipo == "scollega":
                             segna_rifiuto(True)  # tolto dall'elenco dei PC: non si ricollega da solo (prima di tutto)
                             _ferma_schermo()
+                            dimentica_conferma(utente_del_codice(codice))  # per ricollegarlo servira' il si' dato qui
                             togli_config()
                             metti_pausa(False, da_dire=False)
                             _stato(stato="spento", messaggio="Scollegato da Jack online.")
@@ -433,11 +528,17 @@ def servizio(server: str, fermo: threading.Event) -> None:
             attuale, scritta = codice, adesso
         elif codice and not (_thread["t"] and _thread["t"].is_alive()):
             # Il collegamento si e' fermato (es. codice non piu' valido): riprova piu' tardi, o subito se
-            # intanto hai toccato «Collega» (config riscritta, magari con lo stesso codice).
+            # intanto hai toccato «Collega» o riaperto Jack (config riscritta, magari con lo stesso codice).
+            # Dopo un «no» definitivo del server si aspetta sempre di piu' (1 minuto, 10 minuti, poi 1 ora).
             attuale = None
-            for _ in range(30):
-                if _quando_config() != scritta or fermo.wait(1):
+            for secondo in range(_attesa_dopo_fermata()):
+                if _quando_config() != scritta:
+                    _RIFIUTI["volte"] = 0  # l'hai chiesto tu: si riparte da capo
                     break
+                if fermo.wait(1):
+                    break
+                if secondo % 20 == 19:
+                    _stato()  # «sono vivo» anche mentre aspetta: la finestra continua a leggere il motivo del rifiuto
             continue
         if (STATO["stato"] != "spento" or codice) and time.monotonic() - vivo > 20:
             _stato()  # «sono vivo» (vale 90 secondi): la finestra sa che il sottofondo c'e'. I cambi si scrivono subito.

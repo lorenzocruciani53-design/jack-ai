@@ -81,8 +81,10 @@ def resoconto(username: str, mese: str = "") -> dict:
     out["schede"] = schede
     tavoli = [v for v in team_tavoli._leggi(t["id"])["tavoli"] if v.get("decisione") and dentro(v["decisione"].get("quando"))]
     compiti = [c for v in tavoli for c in v.get("compiti", [])]
+    # I numeri sono di tutto il Team; di cosa si e' discusso lo legge chi gestisce, non chi si occupa solo del
+    # pagamento (vede pagamento e dati dell'azienda, non le discussioni).
     out["tavoli"] = {"decisi": len(tavoli), "compiti": len(compiti), "fatti": sum(1 for c in compiti if c.get("fatto")),
-                     "titoli": [v["obiettivo"] for v in tavoli][:10]}
+                     "titoli": [v["obiettivo"] for v in tavoli][:10] if team.gestisce_team(t, username) else []}
     ab = t.get("abbonamento") or {}
     if team.decide_soldi(t, username) and ab.get("prezzo"):
         out["costo"] = round(ab["prezzo"] / 100 / (12 if ab.get("periodo") == "anno" else 1), 2)  # al mese (l'anno ne ha 12)

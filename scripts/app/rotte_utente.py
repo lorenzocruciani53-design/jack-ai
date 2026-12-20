@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import sys
 import time
@@ -37,6 +38,8 @@ async def api_lavagna_modifica(request: Request):
         inizio = fine = 0
     nuovo = await lavagna.modifica(testo, inizio, fine, richiesta, bool(body.get("codice")), str(body.get("linguaggio") or "")[:30])
     if not nuovo.strip():
+        with contextlib.suppress(Exception):  # nessuna risposta: il credito torna (prima restava tolto)
+            await asyncio.to_thread(crediti.restituisci_messaggio, user)
         return JSONResponse({"error": "Jack non è riuscito a rispondere adesso: riprova tra poco."}, status_code=503)
     return {"testo": nuovo}
 

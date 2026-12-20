@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 from . import config, preferenze, promemoria
@@ -61,6 +63,8 @@ def segna_eliminato(username: str) -> None:
 
     preferenze.aggiorna_interni(_ELIMINATI, metti)
     _eliminati[1].add(impronta)
+    with _serratura_sospeso:  # niente battiti rimasti da salvare: ricreerebbero la riga di un account che non c'e' piu'
+        _IN_SOSPESO.pop(username, None)
 
 
 def nome_da_user_agent(ua: str) -> str:
@@ -133,25 +137,181 @@ def chiudi_tutte(username: str, tranne: str | None = None) -> None:
 
     preferenze.aggiorna_interni(username, metti)
     _chiuse.pop(username, None)
+    with _serratura_sospeso:  # i battiti non ancora salvati dei dispositivi chiusi non li rimettono nell'elenco
+        voce = _IN_SOSPESO.get(username)
+        if voce:
+            voce["dispositivi"] = {k: v for k, v in voce["dispositivi"].items() if tranne and k == tranne}
+
+
+# Il «battito» dell'app aperta arriva una volta al minuto da ogni dispositivo. Prima ogni battito riscriveva la riga
+# dell'utente nel database (due viaggi): con qualche centinaio di app aperte erano gia' piu' scritture di quante il
+# server ne regge. Ora si conta in memoria e si salva la prima volta che un dispositivo si fa vivo (cosi' compare
+# subito nell'elenco) e poi ogni SALVA_OGNI secondi; allo spegnimento del server si salva quello che resta.
+# Chi chiude l'app lascia in memoria gli ultimi minuti contati: li salva, poco dopo, il battito di qualcun altro
+# (_salva_i_fermi), cosi' non restano appesi fino allo spegnimento.
+SALVA_OGNI = 600
+FERMO_DOPO = 180  # secondi senza battiti (ne arriva uno al minuto): l'app e' stata chiusa o messa da parte
+_GIRO_OGNI = 60   # ogni quanto, al piu', un battito guarda se qualcuno ha lasciato minuti non ancora salvati
+_serratura_sospeso = threading.Lock()
+# utente -> {"salvato": quando (orologio monotono), "visto": l'ultimo battito (orologio monotono), "noti": dispositivi
+# gia' salvati, "dispositivi": {sid: (user agent, ultimo)}, "uso": {giorno: secondi}}
+_IN_SOSPESO: dict[str, dict] = {}
+_prossimo_giro = [0.0]
+
+
+def _voce_nuova() -> dict:
+    return {"salvato": None, "visto": time.monotonic(), "noti": set(), "dispositivi": {}, "uso": {}}
 
 
 def segna(username: str, sid: str, user_agent: str, secondi: int = 0) -> None:
     """Il dispositivo si e' fatto vivo; `secondi` = tempo in cui Jack e' stato usato."""
     adesso = _adesso()
+    da_salvare = uso = None
+    with _serratura_sospeso:
+        if len(_IN_SOSPESO) > 20000:  # la memoria non cresce all'infinito: via chi non ha niente da salvare
+            for nome in [n for n, v in _IN_SOSPESO.items() if not v["dispositivi"] and not v["uso"]]:
+                del _IN_SOSPESO[nome]
+        voce = _IN_SOSPESO.setdefault(username, _voce_nuova())
+        voce["visto"] = time.monotonic()
+        voce["dispositivi"][sid] = (user_agent, adesso.isoformat())
+        if secondi > 0:
+            giorno = adesso.date().isoformat()
+            voce["uso"][giorno] = voce["uso"].get(giorno, 0) + secondi
+        if not (sid in voce["noti"] and voce["salvato"] is not None
+                and time.monotonic() - voce["salvato"] < SALVA_OGNI):
+            da_salvare, uso = voce["dispositivi"], voce["uso"]
+            voce.update(dispositivi={}, uso={}, salvato=time.monotonic())
+            voce["noti"].update(da_salvare)
+    if da_salvare is not None:
+        try:
+            _salva_battiti(username, da_salvare, uso)
+        except Exception:
+            _rimetti(username, da_salvare, uso)  # non salvato: si riprova al prossimo battito
+            raise
+    _salva_i_fermi()
+
+
+def _rimetti(username: str, dispositivi: dict, uso: dict) -> None:
+    with _serratura_sospeso:
+        voce = _IN_SOSPESO.setdefault(username, _voce_nuova())
+        voce["salvato"] = None
+        voce["dispositivi"] = {**dispositivi, **voce["dispositivi"]}
+        for giorno, secondi in uso.items():
+            voce["uso"][giorno] = voce["uso"].get(giorno, 0) + secondi
+
+
+def _salva_i_fermi(massimo: int = 10) -> int:
+    """Chi ha chiuso l'app ha in memoria gli ultimi minuti contati, e nessun suo battito li salverebbe piu': li
+    salva il battito di un altro. Al piu' un controllo al minuto e pochi utenti per volta (se ne restano, il
+    prossimo battito continua); al primo errore ci si ferma, cosi' un database che non risponde non tiene occupato
+    un thread dopo l'altro. Chi non si fa vivo da un pezzo e non ha niente da salvare esce dalla memoria.
+    Non solleva mai: e' un lavoro per altri utenti, non deve far fallire il battito di chi lo fa. Ritorna quanti."""
+    adesso = time.monotonic()
+    da_fare: list[tuple[str, dict, dict]] = []
+    with _serratura_sospeso:
+        if adesso < _prossimo_giro[0]:
+            return 0
+        _prossimo_giro[0] = adesso + _GIRO_OGNI
+        for nome, voce in list(_IN_SOSPESO.items()):
+            if adesso - voce["visto"] < FERMO_DOPO:
+                continue
+            if voce["dispositivi"] or voce["uso"]:
+                if len(da_fare) >= massimo:
+                    _prossimo_giro[0] = adesso + 5  # ne restano: continua il prossimo battito, senza aspettare
+                    continue
+                da_fare.append((nome, voce["dispositivi"], voce["uso"]))
+                voce.update(dispositivi={}, uso={}, salvato=adesso)
+            elif adesso - voce["visto"] >= SALVA_OGNI:
+                del _IN_SOSPESO[nome]
+    fatti = 0
+    for n, (nome, visti, uso) in enumerate(da_fare):
+        try:
+            _salva_battiti(nome, visti, uso)
+            fatti += 1
+        except Exception as exc:  # noqa: BLE001 - si riprova al prossimo giro
+            print(f"[dispositivi] battiti di {nome} non salvati, riprovo: {exc!r}", flush=True)
+            for nome_dopo, visti_dopo, uso_dopo in da_fare[n:]:
+                _rimetti(nome_dopo, visti_dopo, uso_dopo)
+            with _serratura_sospeso:  # in fondo alla fila: se e' solo lui a non salvarsi, non blocca gli altri
+                voce = _IN_SOSPESO.pop(nome, None)
+                if voce is not None:
+                    _IN_SOSPESO[nome] = voce
+            break
+    return fatti
+
+
+def _secondi_di(quando: str) -> float:
+    """L'ora di un battito (testo ISO) nei secondi di time.time(); 0 se non si legge."""
+    try:
+        return datetime.fromisoformat(quando).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _salva_battiti(username: str, visti: dict, uso_nuovo: dict) -> None:
+    """Una sola scrittura per tutti i battiti raccolti: dispositivi visti e secondi di utilizzo."""
+    if not visti and not uso_nuovo:
+        return
+    if nome_eliminato(username):  # account eliminato intanto: la scrittura ricreerebbe la sua riga
+        return
 
     def aggiorna(dati: dict) -> None:
         dispositivi = dati.get("_dispositivi") or {}
-        voce = dispositivi.get(sid) or {"primo": adesso.isoformat()}
-        voce.update(nome=nome_da_user_agent(user_agent), ultimo=adesso.isoformat())
-        dispositivi[sid] = voce
+        revocati = set(dati.get("_revocati") or [])
+        chiuse_fino, salva = float(dati.get("_sessioni_chiuse_fino") or 0), str(dati.get("_sessione_salva") or "")
+        for sid, (user_agent, ultimo) in visti.items():
+            if sid in revocati:  # scollegato nel frattempo: non torna nell'elenco
+                continue
+            if sid != salva and 0 < _secondi_di(ultimo) <= chiuse_fino:
+                continue  # battito di una sessione chiusa dopo (password cambiata, «esci ovunque»): idem
+            voce = dispositivi.get(sid) or {"primo": ultimo}
+            voce.update(nome=nome_da_user_agent(user_agent), ultimo=ultimo)
+            dispositivi[sid] = voce
         dati["_dispositivi"] = dict(sorted(dispositivi.items(), key=lambda x: x[1]["ultimo"], reverse=True)[:20])
-        if secondi > 0:
+        if uso_nuovo:
             uso = dati.get("_uso") or {}
-            giorno = adesso.date().isoformat()
-            uso[giorno] = uso.get(giorno, 0) + secondi
+            for giorno, secondi in uso_nuovo.items():
+                uso[giorno] = uso.get(giorno, 0) + secondi
             dati["_uso"] = dict(sorted(uso.items())[-90:])
 
     preferenze.aggiorna_interni(username, aggiorna)
+
+
+def salva_in_sospeso(tempo_massimo: float = 8.0) -> int:
+    """Allo spegnimento del server: salva i battiti ancora in memoria (finche' c'e' tempo). Ritorna quanti utenti.
+    Piu' utenti insieme (ognuno ha la sua serratura): uno alla volta, in 8 secondi se ne salvavano una ventina."""
+    scadenza = time.monotonic() + tempo_massimo
+    with _serratura_sospeso:
+        nomi = [n for n, v in _IN_SOSPESO.items() if v["dispositivi"] or v["uso"]]
+    if not nomi:
+        return 0
+
+    def uno(nome: str) -> int:
+        if time.monotonic() > scadenza:
+            return 0
+        with _serratura_sospeso:
+            voce = _IN_SOSPESO.get(nome)
+            if not voce or not (voce["dispositivi"] or voce["uso"]):
+                return 0
+            da_salvare, uso = voce["dispositivi"], voce["uso"]
+            voce.update(dispositivi={}, uso={}, salvato=time.monotonic())
+        try:
+            _salva_battiti(nome, da_salvare, uso)
+            return 1
+        except Exception as exc:  # noqa: BLE001 - si perde qualche minuto di statistica, niente di piu'
+            _rimetti(nome, da_salvare, uso)
+            print(f"[dispositivi] battiti di {nome} non salvati: {exc!r}", flush=True)
+            return 0
+
+    with ThreadPoolExecutor(max_workers=min(8, len(nomi))) as gruppo:
+        return sum(gruppo.map(uno, nomi))
+
+
+def _in_sospeso_di(username: str) -> tuple[dict, dict]:
+    """(dispositivi, uso) contati in memoria e non ancora salvati: chi guarda l'elenco o le ore li vede lo stesso."""
+    with _serratura_sospeso:
+        voce = _IN_SOSPESO.get(username)
+        return (dict(voce["dispositivi"]), dict(voce["uso"])) if voce else ({}, {})
 
 
 def rimuovi(username: str, sid: str) -> None:
@@ -161,10 +321,17 @@ def rimuovi(username: str, sid: str) -> None:
 
     preferenze.aggiorna_interni(username, aggiorna)
     _revocati.pop(username, None)
+    with _serratura_sospeso:
+        voce = _IN_SOSPESO.get(username)
+        if voce:
+            voce["dispositivi"].pop(sid, None)
 
 
 def elenco(username: str, corrente: str | None) -> list[dict]:
-    dispositivi = preferenze.interni(username).get("_dispositivi") or {}
+    dispositivi = dict(preferenze.interni(username).get("_dispositivi") or {})
+    for sid, (_, ultimo) in _in_sospeso_di(username)[0].items():  # battiti non ancora salvati: l'ora piu' recente
+        if sid in dispositivi:
+            dispositivi[sid] = {**dispositivi[sid], "ultimo": ultimo}
     voci = [{"id": sid, "nome": v.get("nome", ""), "ultimo": v.get("ultimo", ""), "questo": sid == corrente}
             for sid, v in dispositivi.items()]
     return sorted(voci, key=lambda v: (v["questo"], v["ultimo"]), reverse=True)
@@ -173,7 +340,9 @@ def elenco(username: str, corrente: str | None) -> list[dict]:
 def utilizzo(username: str, attivita: dict | None = None) -> dict:
     """Secondi di utilizzo: oggi, ultimi 7 e 30 giorni, e ogni giorno degli ultimi 30.
     attivita (facoltativa): {data: {"messaggi": n, "chat": [titoli]}} da unire ai giorni."""
-    uso = preferenze.interni(username).get("_uso") or {}
+    uso = dict(preferenze.interni(username).get("_uso") or {})
+    for giorno, secondi in _in_sospeso_di(username)[1].items():  # i minuti contati in memoria e non ancora salvati
+        uso[giorno] = uso.get(giorno, 0) + secondi
     attivita = attivita or {}
     oggi = _adesso().date()
     giorni = [(oggi - timedelta(days=i)).isoformat() for i in range(30)]

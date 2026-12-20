@@ -1,6 +1,10 @@
 // Jack nella vita di tutti i giorni (lato pagina; il server e' app/quotidiano.py):
 // - «Jack ti chiama»: la chiamata a tutto schermo, con squillo; «Rispondi» e Jack dice il messaggio a voce.
-// - Dalle notifiche: ?voce=diario apre la voce per il diario, ?scrivi=... manda la frase (es. «Interrogami»).
+// - Dalle notifiche: ?voce=diario apre la voce per il diario, ?scrivi=interrogami manda «Interrogami».
+// Un link lo puo' costruire chiunque: ?scrivi= manda da solo SOLO le frasi dell'elenco fisso qui sotto (ogni
+// altro testo finisce al massimo nella casella, senza invio) e il testo di ?chiamata= viene mostrato e detto
+// a voce solo se e' di una chiamata chiesta davvero da te: annunciata da una notifica vera in questa scheda,
+// o confermata dal server. Se no la chiamata squilla lo stesso, ma Jack dice solo il saluto.
 (() => {
   const svg = (d) => `<svg viewBox="0 0 24 24" class="icona">${d}</svg>`;
   const h = (tag, attr = {}, ...figli) => {
@@ -45,7 +49,48 @@
     }
   }
 
-  function chiamaJack(testo) {
+  // Al massimo 200 simboli, contati come li conta il server (simboli interi: un'emoji non resta a meta').
+  const accorcia = (testo) => [...String(testo || "")].slice(0, 200).join("");
+
+  // Le chiamate annunciate dal service worker (cioe' da una notifica vera di Jack) si ricordano in questa
+  // scheda: se poi tocchi la notifica e la pagina si riapre con ?chiamata=..., quel testo e' gia' fidato.
+  const CHIAVE_ANNUNCIATE = "jack-chiamate-annunciate";
+  function annunciate() {
+    try {
+      const lista = JSON.parse(sessionStorage.getItem(CHIAVE_ANNUNCIATE) || "[]");
+      return Array.isArray(lista) ? lista.filter((c) => c && typeof c.t === "string" && Date.now() - c.q < 24 * 3600000) : [];
+    } catch {
+      return [];
+    }
+  }
+  function ricordaAnnunciata(testo) {
+    if (!testo) return;
+    try {
+      const altre = annunciate().filter((c) => c.t !== testo);
+      sessionStorage.setItem(CHIAVE_ANNUNCIATE, JSON.stringify([...altre, { t: testo, q: Date.now() }].slice(-5)));
+    } catch { /* memoria spenta o piena: lo dira' il server */ }
+  }
+
+  // Il testo arrivato da un indirizzo (?chiamata=...) e' davvero di una tua chiamata? Lo dice il server;
+  // se non lo sa dire, vale solo se e' tra le tue chiamate che si ripetono. Nel dubbio: no.
+  async function chiamataVera(testo) {
+    try {
+      const r = await fetch("/api/chiamata/verifica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo }) });
+      if (r.ok) return !!(await r.json()).vera;
+    } catch { /* si prova con l'elenco dei promemoria */ }
+    try {
+      const r = await fetch("/api/promemoria");
+      if (!r.ok) return false;
+      const pulito = (t) => String(t || "").replace(/\s+/g, " ").trim();
+      return ((await r.json()).promemoria || []).some((p) => pulito(p.testo) === "📞 " + pulito(testo));
+    } catch {
+      return false;
+    }
+  }
+
+  // verifica: una promessa (true/false, oppure il testo da dire) per i testi di cui non ci si puo' fidare; senza,
+  // il testo e' sicuro (arriva dal service worker, cioe' da una notifica vera di Jack).
+  function chiamaJack(testo, verifica) {
     chiamata?.chiudi();
     const ferma = squillo();
     const messaggio = h("p", { class: "chi-testo" }, "");
@@ -64,6 +109,10 @@
       ferma();
       el.classList.add("in-linea");
       el.querySelector(".chi-sotto").textContent = "in linea";
+      // Un testo non confermato non si mostra e Jack non lo dice: resta solo il saluto.
+      if (verifica && !(await verifica)) testo = "";
+      else if (verifica) { const esito = await verifica; if (typeof esito === "string") testo = accorcia(esito); } // dal codice
+      if (chiamata?.chiudi !== chiudi) return; // chiusa mentre si controllava
       messaggio.textContent = testo;
       rispondi.parentElement.hidden = true;
       rifiuta.nextElementSibling.textContent = "Chiudi";
@@ -75,7 +124,14 @@
         if (window.JackVoce?.apri) window.JackVoce.apri();
         else document.getElementById("btn-voce")?.click();
       };
-      const saluto = `Ciao, sono Jack. ${testo} Se vuoi, parlami pure.`;
+      // Il saluto si dice nella lingua dell'app (la parte che cambia, cioe' il tuo messaggio, resta com'e').
+      // Senza messaggio si traduce la stessa frase con un segno invisibile al posto del messaggio e poi lo si
+      // toglie: cosi' anche il saluto da solo e' tradotto bene in ogni lingua, senza una frase in piu'.
+      const SEGNO = "\u2063";
+      const senzaSegno = (s) => s.replace(SEGNO, "").replace(/ {2,}/g, " ");
+      const conSegno = `Ciao, sono Jack. ${testo || SEGNO} Se vuoi, parlami pure.`;
+      const inItaliano = senzaSegno(conSegno);
+      const saluto = senzaSegno(window.traduciTesto ? window.traduciTesto(conSegno) : conSegno);
       try {
         const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo: saluto }) });
         if (!r.ok) throw new Error();
@@ -84,7 +140,7 @@
         await lettore.play();
       } catch {
         if ("speechSynthesis" in window) {
-          const u = Object.assign(new SpeechSynthesisUtterance(saluto), { lang: "it-IT" });
+          const u = Object.assign(new SpeechSynthesisUtterance(saluto), { lang: saluto === inItaliano ? "it-IT" : window.LOCALE_APP || "it-IT" });
           u.onend = parliamo;
           speechSynthesis.speak(u);
         } else parliamo();
@@ -94,25 +150,59 @@
   }
   window.JackChiama = chiamaJack;
   navigator.serviceWorker?.addEventListener("message", (e) => {
-    if (e.data?.tipo === "chiamata" && document.visibilityState === "visible") chiamaJack(e.data.testo || "");
+    if (e.data?.tipo !== "chiamata") return;
+    ricordaAnnunciata(accorcia(e.data.testo));
+    if (document.visibilityState === "visible") chiamaJack(e.data.testo || "");
   });
+
+  // /chat?chiamata=<codice>: il testo non e' nell'indirizzo, lo dice il server (solo se la chiamata e' tua).
+  // Il codice e' quello del promemoria della chiamata. Torna il testo, o false.
+  const CODICE_CHIAMATA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  async function testoDaCodice(codice) {
+    try {
+      const r = await fetch("/api/chiamata/verifica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codice }) });
+      if (!r.ok) return false;
+      const d = await r.json();
+      return d.vera && typeof d.testo === "string" ? d.testo : false;
+    } catch {
+      return false;
+    }
+  }
 
   // --- aperture dalle notifiche --------------------------------------------------------------------------
   const p = new URLSearchParams(location.search);
   const prendi = (k) => { const v = p.get(k); if (v != null) p.delete(k); return v; };
   const testoChiamata = prendi("chiamata"), voce = prendi("voce"), scrivi = prendi("scrivi");
   if (testoChiamata != null || voce != null || scrivi != null) {
-    history.replaceState(history.state, "", location.pathname + (p.size ? "?" + p : ""));
+    const resto = p.toString(); // non «p.size»: i browser di qualche anno fa non lo conoscono e gli altri parametri sparivano
+    history.replaceState(history.state, "", location.pathname + (resto ? "?" + resto : ""));
   }
+  // Le sole frasi che un indirizzo puo' far mandare da solo (codice -> frase): oggi serve solo il ripasso.
+  const FRASI_DA_LINK = new Map([["interrogami", "Interrogami"]]);
   window.addEventListener("load", () => setTimeout(() => {
-    if (testoChiamata) chiamaJack(testoChiamata);
-    else if (voce === "diario") {
+    if (testoChiamata) {
+      // Fidato solo se l'ha appena annunciato una notifica vera in questa scheda; se no lo conferma il server.
+      const corto = accorcia(testoChiamata);
+      if (CODICE_CHIAMATA.test(corto)) chiamaJack("", testoDaCodice(corto));
+      else chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto));
+    } else if (voce === "diario") {
       const b = h("button", { type: "button", class: "riu-btn primario" }, "Racconta a voce");
       const el = h("div", { class: "diario-invito", role: "dialog" }, h("strong", {}, "Com'è andata oggi?"),
         h("p", {}, "Raccontamelo in 30 secondi: come ti senti, come hai dormito, cosa è successo."), b,
         h("button", { type: "button", class: "riu-annulla", onclick: () => el.remove() }, "Più tardi"));
       b.addEventListener("click", () => { el.remove(); window.JackVoce?.apri ? window.JackVoce.apri() : document.getElementById("btn-voce")?.click(); });
       document.body.append(el);
-    } else if (scrivi) window.inviaMessaggioJack?.(scrivi.slice(0, 200));
+    } else if (scrivi) {
+      const frase = FRASI_DA_LINK.get(scrivi.trim().toLowerCase());
+      if (frase) window.inviaMessaggioJack?.(frase);
+      else {
+        // Testo libero: mai inviato da solo. Finisce nella casella (se e' vuota) e decidi tu se mandarlo.
+        const casella = document.getElementById("input-messaggio");
+        if (casella && !casella.value) {
+          casella.value = scrivi.slice(0, 200);
+          casella.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }
+    }
   }, 700));
 })();

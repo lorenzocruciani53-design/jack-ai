@@ -139,7 +139,8 @@ _PC_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
 @router.post("/api/code/pc/codice")
 async def api_code_pc_codice(request: Request):
     """Il codice con cui un PC si collega a questo account: lo chiede Jack.exe quando l'utente tocca
-    «Collega» (li' o sul telefono). Con «pc_id» il PC torna tra quelli buoni anche se era stato tolto."""
+    «Collega» (li' o sul telefono). Con «pc_id» il PC torna tra quelli buoni anche se era stato tolto, e il
+    codice vale solo per quel computer (cosi' «Scollega per sempre» gli toglie davvero la chiave)."""
     user, errore = _utente_code(request)
     if errore:
         return errore
@@ -147,11 +148,14 @@ async def api_code_pc_codice(request: Request):
     pc_id = str(body.get("pc_id") or "")
     if _PC_ID.fullmatch(pc_id):
         await collegamento_pc.riammetti(user, pc_id)
+    else:  # chi non dice per quale PC: il codice e' quello dell'account, e un computer mai visto lo usa solo adesso
+        pc_id = ""
+        await asyncio.to_thread(collegamento_pc.ammetti_senza_pc, user)
     try:
         # «vecchio»: per i Jack.exe di prima del 20/12/2026, che accettano solo il codice senza «.p<periodo>».
         # Il server lo accetta fino al 30/6/2027; appena il PC e' collegato gli manda quello nuovo.
         vecchio = body.get("formato") == "vecchio"
-        return {"codice": await asyncio.to_thread(collegamento_pc.nuovo_codice, user, vecchio)}
+        return {"codice": await asyncio.to_thread(collegamento_pc.nuovo_codice, user, vecchio, pc_id)}
     except collegamento_pc.ErroreCollegamento as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
@@ -528,7 +532,8 @@ async def api_code_online_auto(request: Request):
         return {**stato, "proposta": storage.is_persistente()}  # senza il database in comune non serve chiedere
     await collegamento_pc.riammetti(user, collegamento_pc.questo_id())
     try:
-        codice = collegamento_pc.nuova_chiave(user)
+        # La chiave vale solo per questo computer: scollegandolo per sempre smette di valere.
+        codice = await asyncio.to_thread(collegamento_pc.nuova_chiave, user, collegamento_pc.questo_id())
     except collegamento_pc.ErroreCollegamento as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     agente_pc.segna_rifiuto(False)
@@ -550,8 +555,8 @@ async def api_code_online_scollega(request: Request):
     agente_pc.metti_pausa(False, da_dire=False)
     agente_pc.segna_rifiuto(True)  # scollegato per sempre: non si ricollega da solo
     mio = collegamento_pc.questo_id()
-    if mio:  # sparisce anche dall'elenco sugli altri dispositivi
-        await asyncio.to_thread(preferenze.aggiorna_interni, user, lambda d: (d.get("_pc_code") or {}).pop(mio, None))
+    if mio:  # sparisce anche dall'elenco sugli altri dispositivi, e la sua chiave non vale piu' (come dal telefono)
+        await collegamento_pc.dimentica(user, mio)
     return _stato_online()
 
 
@@ -573,6 +578,14 @@ def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:
 _VECCHIO = "Jack su quel PC è una versione vecchia: riaprilo (o riscarica Jack per Windows) per usare questa funzione."
 
 
+def _intero(valore, riserva: int) -> int:
+    """Un numero mandato dalla pagina: scritto male (o assente) vale quello di riserva, non un errore interno."""
+    try:
+        return int(float(valore)) if valore else riserva
+    except (TypeError, ValueError, OverflowError):
+        return riserva
+
+
 @router.post("/api/code/schermo")
 async def api_code_schermo(request: Request):
     """Un fotogramma dello schermo di un PC collegato (vuoto se non e' cambiato dal precedente)."""
@@ -584,7 +597,7 @@ async def api_code_schermo(request: Request):
     if not _pc_dell_utente(user, pc):
         return JSONResponse({"error": "Computer non trovato."}, status_code=404)
     esito = await collegamento_pc.chiedi(user, pc, "schermo_diretta", {
-        "h": str(body.get("h") or "")[:40], "largo": int(body.get("largo") or 1100), "qualita": int(body.get("qualita") or 55),
+        "h": str(body.get("h") or "")[:40], "largo": _intero(body.get("largo"), 1100), "qualita": _intero(body.get("qualita"), 55),
     }, attesa=20)
     return _esito_pc(esito, _VECCHIO)
 
@@ -620,7 +633,11 @@ async def api_code_editor(request: Request):
         comando = str(body.get("comando") or "").strip()
         if not comando:
             return JSONResponse({"error": "Comando vuoto."}, status_code=400)
-        a = {**base, "comando": comando[:2000], "secondi": max(5, min(int(body.get("secondi") or 60), 120))}
+        from . import permessi_code
+        # Cancellare un disco o il sistema non parte mai, nemmeno scritto a mano: protegge anche chi ha un Jack.exe vecchio
+        if permessi_code.rischio_comando(comando[:2000]) == "vietato":
+            return JSONResponse({"error": "Questo comando cancellerebbe il disco o il sistema: Jack non lo avvia."}, status_code=400)
+        a = {**base, "comando": comando[:2000], "secondi": max(5, min(_intero(body.get("secondi"), 60), 120))}
     else:
         return JSONResponse({"error": "Azione non valida."}, status_code=400)
     esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, a, attesa=140)
@@ -634,8 +651,18 @@ async def ws_pc(ws: WebSocket):
     agente = None
     try:
         ciao = json.loads(await asyncio.wait_for(ws.receive_text(), 30))
-        utente = collegamento_pc.utente_da_codice(str(ciao.get("codice") or ""))
+        if not isinstance(ciao, dict):
+            ciao = {}
+        codice_pc = str(ciao.get("codice") or "")
         pc_id = str(ciao.get("pc_id") or "")
+        pc_buono = bool(_PC_ID.fullmatch(pc_id))
+        try:
+            # Ogni PC ha il suo codice: si guarda se vale per QUESTO computer (e se e' stato scollegato per sempre).
+            utente, tipo_codice = await asyncio.to_thread(collegamento_pc.riconosci, codice_pc, pc_id if pc_buono else "")
+        except Exception as exc:  # noqa: BLE001 - database che non risponde: non e' un «no» definitivo, il PC riprova da solo
+            print(f"[pc] codice non controllato: {exc.__class__.__name__}", file=sys.stderr)
+            await ws.send_text(json.dumps({"ok": False, "errore": "Jack online non risponde: riprovo…"}))
+            return
         if not utente:
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice di collegamento non più "
                                            "valido: collega di nuovo il PC da Jack Code."}))
@@ -643,22 +670,24 @@ async def ws_pc(ws: WebSocket):
         if not piani.ammette(utente, "jack_code"):
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code")}))
             return
-        if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", pc_id):
+        if not pc_buono:
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "PC non riconosciuto."}))
             return
         sistema = str(ciao.get("sistema") or "")[:60]
+        versione = str(ciao.get("versione") or "")[:20]
         pausa = ciao.get("pausa") if isinstance(ciao.get("pausa"), bool) else None
-        voce = await asyncio.to_thread(collegamento_pc.accogli, utente, pc_id, sistema, pausa)
+        voce = await asyncio.to_thread(lambda: collegamento_pc.accogli(
+            utente, pc_id, sistema, pausa, revocato=tipo_codice == "revocato", suo=tipo_codice == "suo", versione=versione))
         await ws.send_text(json.dumps({"ok": True, "nome": voce["nome"], "pausa": voce["pausa"]}))
-        if voce["tolto"]:  # scollegato per sempre mentre era spento
+        if voce["tolto"]:  # scollegato per sempre (mentre era spento, o con un codice che non vale piu')
             await ws.send_text(json.dumps({"tipo": "scollega"}))
             return
-        if collegamento_pc.da_rinnovare(str(ciao.get("codice") or "")):  # il codice del periodo nuovo: il PC lo salva
-            with contextlib.suppress(collegamento_pc.ErroreCollegamento):
-                nuovo = await asyncio.to_thread(collegamento_pc.nuovo_codice, utente)
-                await ws.send_text(json.dumps({"tipo": "codice", "codice": nuovo}))
+        # Il codice del periodo nuovo, o quello tutto suo se ne ha ancora uno di prima: il PC lo salva.
+        nuovo = await asyncio.to_thread(collegamento_pc.codice_da_mandare, utente, pc_id, codice_pc)
+        if nuovo:
+            await ws.send_text(json.dumps({"tipo": "codice", "codice": nuovo}))
         agente = collegamento_pc.registra(utente, pc_id, voce["nome"], sistema, ws, str(ciao.get("host") or "")[:60],
-                                          voce["pausa"])
+                                          voce["pausa"], versione)
         if not voce["pausa"]:
             asyncio.get_running_loop().run_in_executor(None, collegamento_pc.avvisa_se_sospesa, utente, pc_id, voce["nome"])
         while True:

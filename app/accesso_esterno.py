@@ -195,14 +195,21 @@ def account_per(fornitore: str, sub: str, email: str) -> tuple[str, bool]:
         users.collega_accesso(esistente["username"], fornitore, sub,
                               togli_password=not users.email_confermata(esistente))
         return esistente["username"], False
-    nome = users.nome_da_email(email or f"{fornitore}.utente@x.it")
     try:
-        users.registra(nome, email, None, confermata=True)
+        # Senza email verificata l'account nasce lo stesso, con «nessuna email» (users.registra): ognuno il suo.
+        nome = users.registra_con_nome_libero(email, None, confermata=True, per_nome=email or f"{fornitore}.utente@x.it")
     except users.EmailGiaUsata:  # creato un istante fa da un'altra scheda: si entra in quello
-        esistente = users.trova_da_email(email)
+        # Senza email verificata non si cerca MAI «l'account con quell'email»: con l'email vuota si trovava
+        # l'account di un'altra persona senza email, e ci si entrava dentro.
+        esistente = users.trova_da_email(email) if email else None
         if not esistente:
-            raise
-        users.collega_accesso(esistente["username"], fornitore, sub)
+            raise AccessoErrore("non-riuscito") from None
+        if users.e_bloccato(esistente):
+            raise AccessoErrore("sospeso") from None
+        # Come sopra: se quell'account e' nato dal modulo e non ha mai confermato l'email, la password poteva
+        # averla scelta chiunque: si toglie.
+        users.collega_accesso(esistente["username"], fornitore, sub,
+                              togli_password=not users.email_confermata(esistente))
         return esistente["username"], False
     users.collega_accesso(nome, fornitore, sub)
     return nome, True

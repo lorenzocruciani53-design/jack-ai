@@ -112,10 +112,16 @@ def _assicura_gruppo(t: dict, indice: dict) -> bool:
     return nuove
 
 
+def _in_chat(t: dict, username: str) -> bool:
+    """Chi si occupa solo del pagamento (per esempio il commercialista) vede pagamento e dati dell'azienda, non le
+    chat ne' la bacheca: e' la regola scritta in team.py."""
+    return team.ruolo(t, username) not in ("", "pagante")
+
+
 def _membri(t: dict, c: dict) -> list[str]:
     if c["tipo"] in ("tutti", "bacheca"):
-        return list(t["membri"])
-    return [u for u in c["membri"] if u in t["membri"]]
+        return [u for u in t["membri"] if _in_chat(t, u)]
+    return [u for u in c["membri"] if _in_chat(t, u)]
 
 
 def _puo_leggere(t: dict, c: dict, username: str) -> bool:
@@ -153,8 +159,10 @@ def elenco(username: str) -> dict:
         uscita.append(_vista_conv(t, c, username, letti.get(c["id"], 0), c["id"] in silenziate))
     uscita.sort(key=lambda c: c["quando"] or "", reverse=True)
     uscita.sort(key=lambda c: (c["id"] != "tutti", c["id"] == "bacheca"))  # stabile: «Tutto il Team» in cima
+    # chi si occupa solo del pagamento non ha chat: niente elenco di persone a cui scrivere
+    persone = [u for u in t["membri"] if u != username and _in_chat(t, u)] if _in_chat(t, username) else []
     return {"conversazioni": uscita, "puo_creare_gruppi": puo_creare_gruppi(t, username),
-            "persone": [{"id": u, "nome": team.nome_di(u)} for u in t["membri"] if u != username]}
+            "persone": [{"id": u, "nome": team.nome_di(u)} for u in persone]}
 
 
 def _vista_conv(t: dict, c: dict, username: str, letto: int, silenziata: bool) -> dict:
@@ -175,10 +183,12 @@ def crea_gruppo(username: str, nome: str, persone: list[str]) -> dict:
     t = _team(username)
     if not puo_creare_gruppi(t, username):
         raise ValueError("I gruppi li apre il titolare.")
+    if not team.attivo(t):
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     nome = " ".join(str(nome or "").split())[:60]
     if not nome:
         raise ValueError("Dai un nome al gruppo.")
-    membri = sorted({username, *[p for p in persone or [] if p in t["membri"]]})
+    membri = sorted({username, *[p for p in persone or [] if _in_chat(t, p)]})
     if len(membri) < 2:
         raise ValueError("Scegli almeno un'altra persona.")
     with team.serratura(t["id"]):
@@ -195,7 +205,7 @@ def crea_gruppo(username: str, nome: str, persone: list[str]) -> dict:
 def apri_a_due(username: str, persona: str) -> dict:
     """La chat a due con una persona: se c'e' gia', quella."""
     t = _team(username)
-    if persona not in t["membri"] or persona == username:
+    if not _in_chat(t, persona) or not _in_chat(t, username) or persona == username:
         raise ValueError("Persona non trovata nel Team.")
     coppia = sorted((username, persona))
     with team.serratura(t["id"]):
@@ -225,7 +235,7 @@ def cambia_gruppo(username: str, cid: str, nome: str | None = None, persone: lis
             if nome:
                 c["nome"] = nome
         if persone is not None:
-            c["membri"] = sorted({c.get("creato_da") or username, *[p for p in persone if p in t["membri"]]})
+            c["membri"] = sorted({c.get("creato_da") or username, *[p for p in persone if _in_chat(t, p)]})
         _scrivi_indice(t["id"], indice)
     return _vista_conv(t, c, username, 0, False)
 
@@ -255,7 +265,7 @@ def _menzioni(t: dict, testo: str) -> list[str]:
     parole = {w.lower() for w in re.findall(r"@([\wÀ-ÿ.'-]+)", testo)}
     if not parole:
         return []
-    for u in t["membri"]:
+    for u in _membri(t, {"tipo": "tutti"}):
         nome = team.nome_di(u).lower()
         if u.lower() in parole or nome.split(" ")[0] in parole or nome.replace(" ", "") in parole:
             trovati.add(u)
@@ -491,9 +501,10 @@ def testo_evento(t: dict, username: str, evento: dict) -> str:
     Team possono vedere: un modulo chiuso ai dipendenti (per esempio le fatture) non ci finisce mai."""
     from . import team_catalogo, team_schede
     modulo = evento.get("modulo", "")
-    if not modulo or team.livello_minimo(t, list(t["membri"]), modulo) == "niente":
+    lettori = _membri(t, {"tipo": "bacheca"})  # senza chi si occupa solo del pagamento: la bacheca non la legge
+    if not modulo or team.livello_minimo(t, lettori, modulo) == "niente":
         return ""
-    if team_catalogo.MODULI.get(modulo, {}).get("propri") and team.livello_minimo(t, list(t["membri"]), modulo) != "gestisce":
+    if team_catalogo.MODULI.get(modulo, {}).get("propri") and team.livello_minimo(t, lettori, modulo) != "gestisce":
         return ""  # moduli dove ognuno vede solo le sue righe (turni): in bacheca non vanno a tutti
     if evento.get("testo"):
         return str(evento["testo"])
@@ -509,7 +520,7 @@ def _alla_bacheca(t: dict, username: str, evento: dict) -> None:
     if not testo:
         return
     try:
-        manda(username or next(iter(t["membri"])), "bacheca", testo, autore=JACK)
+        manda(username if _in_chat(t, username) else next(iter(_membri(t, {"tipo": "bacheca"})), ""), "bacheca", testo, autore=JACK)
     except ValueError:
         pass
 
@@ -573,6 +584,8 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
     c = _conv(t, indice, cid, username)
     if c["tipo"] == "bacheca":
         return None
+    if not team.attivo(t):
+        return None  # Team fermo: non si chiama l'AI per una risposta che poi non si potrebbe nemmeno scrivere
     if not _entro_il_limite(t["id"], username):  # lo dice nella chat (senza AI): chi ha chiamato lo vede
         return await asyncio.to_thread(manda, username, cid, "Mi avete chiamato tante volte in quest'ora: "
                                        "riprovate tra un po'.", None, False, JACK)
@@ -596,6 +609,8 @@ async def cosa_mi_sono_perso(username: str) -> str:
     """Un riassunto, solo per chi lo chiede, di quello che non ha letto in tutte le chat. Modello gratuito."""
     from . import ai_router
     t = _team(username)
+    if not team.attivo(t):
+        return "Il Team è fermo: i messaggi si leggono ancora, ma il riassunto torna quando il Team riparte."
     indice = _indice(t["id"])
     letti = indice["letti"].get(username, {})
     pezzi = []

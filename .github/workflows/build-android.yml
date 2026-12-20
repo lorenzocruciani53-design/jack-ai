@@ -76,8 +76,22 @@ jobs:
           fi
           cp ../Jack.apk ../app-debug.apk  # il nome di prima, per i link gia' in giro
 
+      # Prova minima prima di pubblicare: l'APK c'e', si apre come pacchetto, non e' rovinato e ha dentro l'app.
+      - name: Prova minima (l'APK e' un pacchetto vero)
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("mobile/Jack.apk") as z:
+              nomi = z.namelist()
+              assert "AndroidManifest.xml" in nomi, "APK senza manifesto"
+              assert any(n.startswith("classes") and n.endswith(".dex") for n in nomi), "APK senza programma"
+              assert z.testzip() is None, "APK rovinato"
+          print("APK a posto:", len(nomi), "file")
+          PY
+
+      # L'azione che pubblica e' fissata alla versione esatta (v2.6.2): per cambiarla si cambia questa riga.
       - name: Pubblica APK come release scaricabile
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: jack-android
           name: Jack per Android

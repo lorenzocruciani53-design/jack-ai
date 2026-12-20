@@ -18,6 +18,25 @@ def _non_autenticato():
     return JSONResponse({"error": "non autenticato"}, status_code=401)
 
 
+_MB = 1024 * 1024
+
+
+async def _corpo_limitato(request: Request, massimo: int) -> bytes | None:
+    """Il file mandato, o None se supera `massimo` byte. Chi dichiara una lunghezza troppo grande si ferma subito,
+    prima di leggere qualsiasi cosa; chi non la dichiara (o mente) si ferma appena la supera: prima si leggeva in
+    memoria fino a 100 MB e solo dopo si controllava."""
+    lunghezza = request.headers.get("content-length") or ""
+    if lunghezza.strip().isdigit() and int(lunghezza) > massimo:
+        return None
+    pezzi, letti = [], 0
+    async for pezzo in request.stream():
+        letti += len(pezzo)
+        if letti > massimo:
+            return None
+        pezzi.append(pezzo)
+    return b"".join(pezzi)
+
+
 @router.get("/team", response_class=HTMLResponse)
 def pagina_team(request: Request):
     user = _require_user(request)
@@ -119,7 +138,9 @@ async def api_logo(request: Request):
     user = _require_user(request)
     if not user:
         return _non_autenticato()
-    dati = await request.body()
+    dati = await _corpo_limitato(request, 8 * _MB)
+    if dati is None:
+        return JSONResponse({"error": "Immagine troppo grande (massimo 8 MB)."}, status_code=400)
     try:
         await asyncio.to_thread(team.metti_logo, user, dati)
     except ValueError as exc:
@@ -221,8 +242,8 @@ async def api_importa(request: Request, modulo: str, scheda: str, nome: str = ""
     user = _require_user(request)
     if not user:
         return _non_autenticato()
-    dati = await request.body()
-    if len(dati) > 20 * 1024 * 1024:
+    dati = await _corpo_limitato(request, 20 * _MB)
+    if dati is None:
         return JSONResponse({"error": "File troppo grande (massimo 20 MB)."}, status_code=400)
     try:
         if not abbinamento:
@@ -251,8 +272,11 @@ async def api_file(request: Request, tipo: str = "foto"):
     user = _require_user(request)
     if not user:
         return _non_autenticato()
+    dati = await _corpo_limitato(request, 15 * _MB)
+    if dati is None:
+        return JSONResponse({"error": "File troppo grande (massimo 15 MB)."}, status_code=400)
     try:
-        return {"id": await asyncio.to_thread(team_schede.salva_file, user, await request.body(), tipo)}
+        return {"id": await asyncio.to_thread(team_schede.salva_file, user, dati, tipo)}
     except ValueError as exc:
         return _errore(exc)
 
@@ -359,8 +383,8 @@ async def api_storico(request: Request, nome: str = ""):
     user = _require_user(request)
     if not user:
         return _non_autenticato()
-    dati = await request.body()
-    if len(dati) > 50 * 1024 * 1024:
+    dati = await _corpo_limitato(request, 50 * _MB)
+    if dati is None:
         return JSONResponse({"error": "File troppo grande (massimo 50 MB)."}, status_code=400)
     try:
         return await asyncio.to_thread(team_fatture.importa_storico, user, dati, nome)
@@ -581,7 +605,9 @@ async def api_tavoli_azione(request: Request):
     except ValueError as exc:
         return _errore(exc)
     if azione in ("apri", "intervieni") and tavolo.get("in_corso"):
-        V.avvia_giri(team.di(user)["id"], tavolo["id"])  # i giri partono qui, nel ciclo del server
+        t = await asyncio.to_thread(team.di, user)  # legge l'archivio: mai nel ciclo del server
+        if t:
+            V.avvia_giri(t["id"], tavolo["id"])  # i giri partono qui, nel ciclo del server
     return {"tavolo": tavolo}
 
 
@@ -614,6 +640,8 @@ async def api_team_pagamento_azione(request: Request):
             return {"url": await team_pagamenti.compra_crediti(user, numero("euro"), base, b.get("ok") is True)}
         if azione == "conferma":
             return await team_pagamenti.conferma(user, str(b.get("sessione") or ""))
+        if azione == "potenziato":
+            return await team_pagamenti.potenzia(user, str(b.get("persona") or ""), b.get("si") is True)
     except PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
@@ -632,7 +660,7 @@ def api_resoconto(request: Request, mese: str = ""):
 
 
 @router.get("/api/team/esporta")
-async def api_esporta(request: Request):
+async def api_esporta_tutto(request: Request):  # un nome suo: «api_esporta» e' gia' l'esportazione di una scheda
     user = _require_user(request)
     if not user:
         return _non_autenticato()

@@ -685,7 +685,25 @@
     });
   }
 
-  function eliminaAccount() {
+  // Chi decide nel Team (il titolare, o l'unico socio) e non lascia nessuno che possa prendere il suo posto: prima
+  // di eliminare l'account glielo diciamo, se no il Team resta senza chi decide (vedi team.nomina_capo_se_manca).
+  async function avvisoTeamSenzaCapo() {
+    const r = await leggiSubito("/api/team");
+    const t = r.ok ? r.dati?.team : null;
+    if (!t || !t.io) return "";
+    const capo = t.tipo === "soci" ? "socio" : "titolare";
+    const altri = (t.membri || []).filter((m) => !m.io);
+    if (t.io.ruolo !== capo || !altri.length || altri.some((m) => m.ruolo === capo || m.ruolo === "amministratore")) return "";
+    return t.tipo === "soci"
+      ? "Sei l'unico socio del tuo Team: se elimini l'account, il Team resta senza nessuno che decide. Prima aggiungi un altro socio nella pagina del Team."
+      : "Sei il titolare del tuo Team e non c'è un amministratore: se elimini l'account, il Team resta senza nessuno che decide. Prima nomina un amministratore nella pagina del Team: prenderà il tuo posto.";
+  }
+
+  async function eliminaAccount() {
+    const avvisoTeam = await avvisoTeamSenzaCapo();
+    // L'avviso in un paragrafo suo (non attaccato alla nota): ogni frase resta un testo intero, e si traduce.
+    const notaTeam = avvisoTeam ? h("p", { class: "imp-nota" }, avvisoTeam) : null;
+    const vaiAlTeam = avvisoTeam ? h("a", { class: "imp-link", href: "/team" }, "Apri la pagina del Team") : null;
     const password = account.ha_password ? ui.campo({ tipo: "password", etichetta: "La tua password", autocomplete: "current-password" }) : null;
     const parola = ui.campo({ etichetta: "Scrivi ELIMINA per confermare" });
     const codice = campoCodice();
@@ -693,7 +711,7 @@
     modulo("Eliminare l'account?", {
       nota: "Spariscono per sempre chat, progetti, memoria e impostazioni. Non si può annullare. Se vuoi una copia, prima usa «Scarica i miei dati» in Privacy e sicurezza."
         + (abbonato ? " L'abbonamento si ferma subito e non paghi più niente." : ""),
-      campi: [password, parola, codice].filter(Boolean),
+      campi: [notaTeam, vaiAlTeam, password, parola, codice].filter(Boolean),
       testo: "Elimina per sempre",
       variante: "pericolo",
       invia: async () => {
@@ -1914,10 +1932,10 @@
         : r >= 1.95 ? `Il doppio dell'uso di ${sotto.nome}`
         : `Quasi il doppio dell'uso di ${sotto.nome}`);
     }
-      if (m.foto_qualita_attive && sotto.id === "gratis") punti.push("Foto top, col modello migliore: usano l'uso del piano");
     if (m) {
       const f = m.foto[p.id], fs = m.foto[sotto.id];
       punti.push(`${fotoTesto(f)} (${sotto.nome}: ${fs.al_giorno})`);
+      if (m.foto_qualita_attive && sotto.id === "gratis") punti.push("Foto top, col modello migliore: usano l'uso del piano");
       if (m.video_attivi) {
         const v = m.video[p.id], vs = m.video[sotto.id];
         punti.push(vs.a_settimana ? `${videoTesto(v)}, in ${v.qualita} (${sotto.nome}: ${vs.a_settimana} da ${vs.secondi} secondi)`
@@ -2145,7 +2163,7 @@
     return el;
   }
 
-  // Ricarica automatica, come in Claude: quando gli extra stanno per finire Jack ne compra altri, mai oltre il tetto del mese.
+  // Ricarica automatica: quando gli extra stanno per finire Jack ne compra altri, mai oltre il tetto del mese.
   function ricaricaAutomatica(a) {
     const pag = a.pagamenti, c = a.crediti;
     if (!pag?.attivi || a.amministratore || !c?.extra_utili || c.senza_limiti) return null;
@@ -2404,11 +2422,24 @@
       if (!r.ok) return avviso(r.errore);
       const d = r.dati;
       if (d.pagato || d.attivo || d.salvata) {
-        avviso(d.tipo === "crediti" ? "Fatto: uso extra aggiunto. Si usa quando raggiungi i limiti del piano."
-          : d.tipo === "abbonamento" ? (d.paghi_dal ? `Fatto: ora hai ${nomePiano(d.piano)}. Fino al ${d.paghi_dal} è ancora gratis, poi si rinnova da solo ogni mese. Lo disdici quando vuoi.`
-            : `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni mese, e lo disdici quando vuoi.`)
-          : `Carta salvata${d.ricarica ? ": la ricarica automatica è accesa" : ""}.`, 8000);
+        // Prima i dati freschi dell'account: dicono se l'abbonamento appena fatto si paga ogni anno o ogni mese
+        // (prima il messaggio diceva sempre «ogni mese», anche a chi aveva appena scelto l'anno). Una lettura
+        // partita prima della conferma direbbe ancora il piano di prima: la si lascia finire e si rilegge.
+        await inCorso.get("/api/whoami");
+        const prima = account;
         await annunciaAccount();
+        // Se la lettura fresca non riesce («account» resta quello di prima, magari col vecchio abbonamento) o non
+        // dice l'abbonamento, il messaggio non dice ogni quanto si rinnova: mai una cosa che puo' essere falsa.
+        const ab = d.tipo === "abbonamento" && account !== prima ? account?.pagamenti?.abbonamento : null;
+        const ogni = !ab ? "" : ab.annuale ? "anno" : "mese";
+        avviso(d.tipo === "crediti" ? "Fatto: uso extra aggiunto. Si usa quando raggiungi i limiti del piano."
+          : d.tipo === "abbonamento" && ogni === "anno" ? (d.paghi_dal ? `Fatto: ora hai ${nomePiano(d.piano)}. Fino al ${d.paghi_dal} è ancora gratis, poi si rinnova da solo ogni anno. Lo disdici quando vuoi.`
+            : `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni anno, e lo disdici quando vuoi.`)
+          : d.tipo === "abbonamento" && ogni === "mese" ? (d.paghi_dal ? `Fatto: ora hai ${nomePiano(d.piano)}. Fino al ${d.paghi_dal} è ancora gratis, poi si rinnova da solo ogni mese. Lo disdici quando vuoi.`
+            : `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni mese, e lo disdici quando vuoi.`)
+          : d.tipo === "abbonamento" ? (d.paghi_dal ? `Fatto: ora hai ${nomePiano(d.piano)}. Fino al ${d.paghi_dal} è ancora gratis, poi si rinnova da solo. Lo disdici quando vuoi.`
+            : `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo, e lo disdici quando vuoi.`)
+          : `Carta salvata${d.ricarica ? ": la ricarica automatica è accesa" : ""}.`, 8000);
         return apri("abbonamento");
       }
       await new Promise((ok) => setTimeout(ok, 2000)); // alcuni metodi di pagamento confermano dopo qualche secondo

@@ -7,6 +7,7 @@ riga interna «_tentativi» del database; all'avvio si rilegge (carica()).
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 
@@ -15,6 +16,11 @@ _TENUTA = 7 * 86400        # oltre una settimana nessun limite guarda indietro
 _MAX_CHIAVI = 3000         # per registro: si tengono le piu' recenti
 _MAX_ORARI = 60            # per chiave
 
+# Fino al 20/12/2026 le chiavi dei limiti «per rete» erano l'indirizzo IP in chiaro ("1.2.3.4|utente"). Ora sono
+# un'impronta (web_comune.impronta_indirizzo): le chiavi vecchie non si ricaricano, cosi' spariscono dal database
+# al primo salvataggio.
+_RE_INDIRIZZO = re.compile(r"^(\d{1,3}(\.\d{1,3}){3}|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*)(\||$)")
+
 _lock = threading.Lock()
 _REGISTRI: dict[str, "Registro"] = {}
 _stato = {"in_corso": False, "sporco": False, "caricato": False}
@@ -22,12 +28,15 @@ _stato = {"in_corso": False, "sporco": False, "caricato": False}
 
 class Registro(dict):
     """Un dizionario che si salva da solo nel database. I valori sono liste di orari o tuple di numeri.
-    Chi modifica una lista dentro (append) chiama cambiato()."""
+    Chi modifica una lista dentro (append) chiama cambiato().
+    tenuta = per quanti secondi una voce serve (la finestra del limite): oltre non si salva e non si ricarica. I
+    registri «per rete» (impronta dell'indirizzo) la mettono corta: nel database restano solo finche' servono."""
 
-    def __init__(self, nome: str, a_tuple: bool = False):
+    def __init__(self, nome: str, a_tuple: bool = False, tenuta: float | None = None):
         super().__init__()
         self.nome = nome
         self.a_tuple = a_tuple  # valori (errori, fino, ultimo) invece di liste di orari
+        self.tenuta = min(float(tenuta), _TENUTA) if tenuta else _TENUTA
         _REGISTRI[nome] = self
 
     def __setitem__(self, chiave, valore) -> None:
@@ -61,7 +70,7 @@ def _ultimo(valore) -> float:
 
 
 def _foto() -> dict:
-    """Quello che si salva: solo le voci dell'ultima settimana, le piu' recenti."""
+    """Quello che si salva: solo le voci che servono ancora (al massimo l'ultima settimana), le piu' recenti."""
     ora = time.time()
     fuori: dict[str, dict] = {}
     with _lock:
@@ -69,12 +78,12 @@ def _foto() -> dict:
             voci = []
             for k, v in list(reg.items()):
                 if isinstance(v, list):
-                    v = [float(t) for t in v if ora - float(t) < _TENUTA][-_MAX_ORARI:]
+                    v = [float(t) for t in v if ora - float(t) < reg.tenuta][-_MAX_ORARI:]
                     if not v:
                         continue
                 elif isinstance(v, tuple):
                     v = list(v)
-                if ora - _ultimo(v if not isinstance(v, list) else v) > _TENUTA:
+                if ora - _ultimo(v if not isinstance(v, list) else v) > reg.tenuta:
                     continue
                 voci.append((str(k), v))
             voci.sort(key=lambda kv: _ultimo(kv[1]), reverse=True)
@@ -127,11 +136,18 @@ def carica() -> None:
             if reg is None or not isinstance(voci, dict):
                 continue
             for k, v in voci.items():
-                if not isinstance(v, list) or not v or ora - _ultimo(v if not reg.a_tuple else tuple(v)) > _TENUTA:
+                if not isinstance(v, list) or not v or ora - _ultimo(v if not reg.a_tuple else tuple(v)) > reg.tenuta:
+                    _stato["sporco"] = True  # scaduta (o rovinata): non serve piu', e si risalva senza
+                    continue
+                if not reg.a_tuple and _RE_INDIRIZZO.match(str(k)):
+                    _stato["sporco"] = True  # un indirizzo in chiaro di prima: non si tiene, e si risalva senza
                     continue
                 try:
-                    valore = tuple(float(x) for x in v) if reg.a_tuple else [float(x) for x in v]
+                    valore = (tuple(float(x) for x in v) if reg.a_tuple
+                              else [float(x) for x in v if ora - float(x) < reg.tenuta])
                 except (TypeError, ValueError):
+                    continue
+                if not valore:
                     continue
                 if dict.__contains__(reg, k):  # contato anche adesso, prima della lettura
                     attuale = dict.__getitem__(reg, k)
@@ -141,7 +157,18 @@ def carica() -> None:
                 dict.__setitem__(reg, k, valore)
         _stato["caricato"] = True
         sporco = _stato["sporco"]
+        ripasso, _stato["ripasso"] = not _stato.get("ripasso"), True
     if sporco:
+        cambiato()
+    if ripasso:
+        threading.Thread(target=_ripassa, daemon=True, name="tentativi-ripasso").start()
+
+
+def _ripassa() -> None:
+    """Una volta al giorno si risalva anche se nessuno ha sbagliato niente: cosi' le voci scadute (le impronte degli
+    indirizzi) escono dal database, invece di restarci finche' non capita un altro errore."""
+    while True:
+        time.sleep(86400)
         cambiato()
 
 

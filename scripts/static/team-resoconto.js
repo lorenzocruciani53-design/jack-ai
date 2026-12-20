@@ -43,7 +43,8 @@
     if (r.tavoli.decisi) {
       parti.push(h("section", { class: "tm-sezione" }, h("h2", { testo: "Tavoli" }),
         h("p", { testo: `${numero(r.tavoli.decisi)} decisioni prese, ${numero(r.tavoli.compiti)} compiti dati (${numero(r.tavoli.fatti)} già fatti).` }),
-        h("ul", {}, r.tavoli.titoli.map((x) => h("li", { testo: x })))));
+        // Chi si occupa solo del pagamento non vede i titoli delle discussioni: niente elenco vuoto.
+        (r.tavoli.titoli || []).length ? h("ul", {}, r.tavoli.titoli.map((x) => h("li", { testo: x }))) : null));
     }
     const fine = [h("h2", { testo: "Tempo e costo" }), h("div", { class: "tm-cifre" },
       cifra("Tempo risparmiato (stima)", `circa ${numero(r.stima_ore)} ore`),

@@ -19,8 +19,13 @@ Sul Mac: i dati stanno in ~/Library/Application Support/Jack; «Jack in sottofon
   all'orologio (Apri Jack, Scollega per ora / Ricollega, Scollega per sempre, Esci). «Per ora» si
   ricollega con un tocco da qualunque dispositivo; «per sempre» lo toglie finche' non lo chiedi da qui.
 - Jack.exe --cornice e' la cornice animata che si vede quando Jack usa lo schermo (app/cornice.py).
-- Si aggiorna da solo: all'avvio guarda se su GitHub c'e' un Jack.exe piu' nuovo, lo scarica in
-  sottofondo e lo mette al posto di questo; dalla volta dopo si apre quello (logo compreso).
+- Si aggiorna da solo: all'avvio guarda se su GitHub c'e' un Jack.exe piu' nuovo (e firmato), lo scarica in
+  sottofondo e lo mette al posto di questo; dalla volta dopo si apre quello (logo compreso). Su Windows lo
+  guarda anche «Jack in sottofondo», ogni qualche ora, e quando il programma e' cambiato riparte da solo
+  appena Jack non sta lavorando: cosi' non resta acceso per giorni quello vecchio.
+- La prima volta che questo computer viene collegato a un account lo chiede una finestrella del programma
+  (non della pagina), col nome dell'account: una pagina non puo' collegarlo di nascosto a un estraneo.
+- Jack.exe --prova controlla che il programma compilato abbia tutti i suoi pezzi (lo usano le build).
 """
 from __future__ import annotations
 
@@ -45,6 +50,9 @@ PORTA_SFONDO = 8795  # ne gira uno solo
 # l'app di Jack del progetto (scripts/app_jack.py) li cambia con i suoi. None = niente sottofondo.
 COMANDO_SFONDO: list[str] | None = [sys.executable, "--sfondo"] if COMPILATO else None
 COMANDO_APRI: list[str] | None = [sys.executable] if COMPILATO else None
+# Chi ha acceso questo Jack.exe puo' avergli chiesto di partire «per conto suo» (vedi ambiente_nuovo): vale solo
+# per lui, non per i programmi che accende lui (la cornice deve continuare a usare i suoi stessi file).
+os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
 
 # Gli aggiornamenti: la CI pubblica qui Jack.exe e versione.txt (il commit da cui e' compilato).
 RILASCIO = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-windows"
@@ -62,9 +70,115 @@ except Exception:  # noqa: BLE001 - senza, Jack si apre lo stesso (solo Jack Cod
     agente_pc = None
 
 
+# ------------------------------------------------------------------ Il si' di chi e' davanti al computer
+
+ATTESA_CONFERMA = 120  # secondi: una domanda rimasta senza risposta vale «No»
+_FINESTRA: dict = {"f": None}  # la finestra di Jack (la mette main): dice quale pagina sta chiedendo
+_CONFERMA = threading.Lock()   # una domanda alla volta
+
+
+def pagina_estranea() -> bool:
+    """La pagina aperta nella finestra non e' di Jack? Allora non puo' collegare il PC. Se non si riesce a saperlo
+    (prove dal codice, pagina che sta cambiando) si va avanti: resta la domanda fatta dal programma."""
+    finestra = _FINESTRA["f"]
+    if finestra is None:
+        return False
+    try:
+        if not finestra.events.loaded.is_set():
+            return False
+        from urllib.parse import urlsplit
+        qui, giusto = urlsplit(str(finestra.get_current_url() or "")), urlsplit(INDIRIZZO)
+    except Exception:  # noqa: BLE001
+        return False
+    if not qui.scheme:
+        return False
+    return (qui.scheme.lower(), qui.netloc.lower()) != (giusto.scheme.lower(), giusto.netloc.lower())
+
+
+def _chiedi_windows(testo: str) -> bool | None:
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL("user32")
+        # Si'/No con il punto di domanda, «No» gia' scelto (un Invio di troppo non collega niente), davanti a tutto.
+        stile = 0x04 | 0x20 | 0x100 | 0x10000 | 0x40000
+        try:
+            a_tempo = user32.MessageBoxTimeoutW  # come MessageBoxW, ma si chiude da sola
+        except AttributeError:
+            a_tempo = None
+        if a_tempo is not None:
+            a_tempo.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT, wintypes.WORD,
+                                wintypes.DWORD]
+            a_tempo.restype = ctypes.c_int
+            esito = a_tempo(None, testo, "Jack", stile, 0, int(ATTESA_CONFERMA * 1000))
+        else:
+            semplice = user32.MessageBoxW
+            semplice.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
+            semplice.restype = ctypes.c_int
+            esito = semplice(None, testo, "Jack", stile)
+    except Exception:  # noqa: BLE001
+        return None
+    return None if not esito else esito == 6  # 6 = «Si'»; 0 = la finestrella non si e' aperta
+
+
+def _chiedi_mac(testo: str) -> bool | None:
+    # Il testo passa come argomento (mai dentro lo script): il nome dell'account non puo' cambiare la domanda.
+    righe = ["on run argv", "try", "tell me to activate", "end try",
+             'set r to display dialog (item 1 of argv) with title "Jack" buttons {"No", "Collega"} default button "No" '
+             f"with icon caution giving up after {ATTESA_CONFERMA}",
+             'if gave up of r then return "tempo"', "return button returned of r", "end run"]
+    comando = ["/usr/bin/osascript"]
+    for riga in righe:
+        comando += ["-e", riga]
+    try:
+        r = subprocess.run([*comando, testo], capture_output=True, text=True, timeout=ATTESA_CONFERMA + 30,
+                           stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return False
+    except Exception:  # noqa: BLE001
+        return None
+    if r.returncode != 0:  # -128 = finestrella chiusa senza scegliere; il resto = non si e' riusciti a chiedere
+        return False if "-128" in (r.stderr or "") else None
+    return (r.stdout or "").strip() == "Collega"
+
+
+def chiedi_sul_pc(utente: str) -> bool | None:
+    """La domanda del programma (non della pagina) a chi e' davanti al computer: collegarlo a quell'account?
+    True = si'; False = no, o nessuna risposta in tempo; None = qui non si riesce a chiedere."""
+    nome = "".join(c for c in utente if c.isprintable())[:80]
+    testo = (f"Collegare questo computer all'account «{nome}» di Jack?\n\n"
+             "Da quel momento chi usa quell'account può far lavorare Jack su questo computer: file, comandi e schermo.\n\n"
+             "Se non l'hai chiesto tu, rispondi No.")
+    if os.name == "nt":
+        return _chiedi_windows(testo)
+    if MAC:
+        return _chiedi_mac(testo)
+    return None
+
+
+def consenso_qui(utente: str) -> bool:
+    """Si puo' collegare questo computer a quell'account? Si', senza chiedere, se e' quello a cui e' gia' collegato
+    o se qui gli e' gia' stato detto di si'; altrimenti lo si chiede con la finestrella del programma. Prima bastava
+    che una pagina dentro la finestra chiamasse collega_pc col codice di un estraneo."""
+    with _CONFERMA:
+        cfg = agente_pc.leggi_config()
+        if cfg and agente_pc.utente_del_codice(cfg.get("codice") or "") == utente:
+            agente_pc.segna_confermato(utente)  # gia' collegato a lui (anche da prima che esistesse la domanda)
+            return True
+        if agente_pc.confermato(utente):
+            return True
+        risposta = chiedi_sul_pc(utente)
+        if risposta is False:
+            return False
+        if risposta:
+            agente_pc.segna_confermato(utente)
+        return True  # None: su questo sistema la finestrella non c'e'. Resta la domanda della pagina, come prima.
+
+
 class Ponte:
-    """Cio' che la pagina di Jack puo' chiedere all'app (window.pywebview.api.*). Accetta solo il
-    server di Jack e un codice nel formato giusto: una pagina diversa non puo' dirottare il PC."""
+    """Cio' che la pagina di Jack puo' chiedere all'app (window.pywebview.api.*). Accetta solo il server di
+    Jack, da una pagina di Jack, con un codice nel formato giusto; e la prima volta per ogni account lo chiede
+    il programma stesso a chi e' davanti al computer (consenso_qui): una pagina non puo' dirottare il PC."""
 
     def stato_pc(self) -> dict:
         if agente_pc is None:
@@ -80,12 +194,18 @@ class Ponte:
     def collega_pc(self, server: str, codice: str) -> dict:
         if agente_pc is None:
             return self.stato_pc()
-        if str(server or "").rstrip("/") != INDIRIZZO:
+        if str(server or "").rstrip("/") != INDIRIZZO or pagina_estranea():
             return {**self.stato_pc(), "stato": "errore", "messaggio": "Indirizzo non valido."}
         codice = str(codice or "").strip()
         # Due formati: «jackpc.<utente>.<64 hex>» e, dal 20/12/2026, con il periodo in fondo («.p123»).
         if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}(?:\.p\d{1,6})?", codice):
             return {**self.stato_pc(), "stato": "errore", "messaggio": "Codice non valido."}
+        utente = agente_pc.utente_del_codice(codice)
+        if not utente:
+            return {**self.stato_pc(), "stato": "errore", "messaggio": "Codice non valido."}
+        if not consenso_qui(utente):  # «annullato»: la pagina lo dice e non riprova da sola
+            return {**self.stato_pc(), "stato": "errore", "annullato": True,
+                    "messaggio": "Collegamento annullato su questo computer."}
         agente_pc.metti_pausa(False)
         agente_pc.salva_config(INDIRIZZO, codice)
         agente_pc.segna_rifiuto(False)
@@ -103,6 +223,7 @@ class Ponte:
 
     def scollega_pc(self) -> dict:
         if agente_pc is not None:
+            agente_pc.dimentica_conferma_attuale()  # per ricollegarlo servira' di nuovo il si' dato qui
             agente_pc.togli_config()
             agente_pc.metti_pausa(False, da_dire=False)
             agente_pc.segna_rifiuto(True)
@@ -125,14 +246,30 @@ def versione_mia() -> str:
         return ""
 
 
-def firma_buona(file: Path, versione: str, indirizzo_firma: str) -> bool:
-    """La firma del pacchetto scaricato e' quella di Jack? Senza firma, o con una firma sbagliata, no."""
+def scarica_firma(indirizzo_firma: str) -> bytes | None:
+    """La firma pubblicata accanto a un pacchetto, o None se non c'e' (o non e' una firma). E' un file minuscolo e
+    si guarda PRIMA del pacchetto: senza firma non lo si installerebbe, quindi non lo si scarica nemmeno (prima
+    ogni avvio scaricava decine di megabyte per poi buttarli)."""
+    try:
+        import base64
+        with urllib.request.urlopen(indirizzo_firma, timeout=20) as r:
+            firma = base64.b64decode(r.read(400).decode("ascii").strip())
+    except Exception:  # noqa: BLE001 - non pubblicata, o niente rete
+        return None
+    return firma if len(firma) == 64 else None
+
+
+def firma_buona(file: Path, versione: str, indirizzo_firma: str, firma: bytes | None = None) -> bool:
+    """La firma del pacchetto scaricato e' quella di Jack? Senza firma, o con una firma sbagliata, no.
+    `firma`: quella gia' presa con scarica_firma (se manca la si scarica adesso da indirizzo_firma)."""
     try:
         import base64
         import hashlib
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-        with urllib.request.urlopen(indirizzo_firma, timeout=20) as r:
-            firma = base64.b64decode(r.read(400).decode("ascii").strip())
+        if firma is None:
+            firma = scarica_firma(indirizzo_firma)
+        if firma is None:
+            return False
         h = hashlib.sha256()
         with open(file, "rb") as f:
             for pezzo in iter(lambda: f.read(1 << 20), b""):
@@ -230,13 +367,16 @@ def scarica_aggiornamento_mac() -> None:
     if not ultima or ultima == mia:
         return
     nome = f"Jack-Mac-{tipo}.zip"
+    firma = scarica_firma(f"{RILASCIO_MAC}/{nome}.firma")
+    if firma is None:
+        return  # pacchetto non firmato: non lo si installerebbe, quindi non lo si scarica
     nuovo = p.with_name(".Jack-nuovo.app")
     try:
         with tempfile.TemporaryDirectory(dir=p.parent, prefix=".jack-") as tmp:
             archivio = Path(tmp) / nome
             with urllib.request.urlopen(f"{RILASCIO_MAC}/{nome}", timeout=60) as r, open(archivio, "wb") as f:
                 shutil.copyfileobj(r, f, 1 << 20)
-            if not firma_buona(archivio, ultima, f"{RILASCIO_MAC}/{nome}.firma"):
+            if not firma_buona(archivio, ultima, f"{RILASCIO_MAC}/{nome}.firma", firma):
                 raise ValueError("firma mancante o sbagliata")
             fuori = Path(tmp) / "fuori"
             subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archivio), str(fuori)], check=True, timeout=120,
@@ -274,13 +414,16 @@ def aggiorna_da_solo() -> None:
     ultima = _ultima_versione(RILASCIO)
     if not ultima or ultima == mia:
         return
+    firma = scarica_firma(f"{RILASCIO}/Jack.exe.firma")
+    if firma is None:
+        return  # pacchetto non firmato: non lo si installerebbe, quindi non lo si scarica
     try:
         with urllib.request.urlopen(f"{RILASCIO}/Jack.exe", timeout=60) as r, open(nuovo, "wb") as f:
             shutil.copyfileobj(r, f, 1 << 20)
         with open(nuovo, "rb") as f:
             if f.read(2) != b"MZ" or nuovo.stat().st_size < 5_000_000:
                 raise ValueError("non e' un programma")
-        if not firma_buona(nuovo, ultima, f"{RILASCIO}/Jack.exe.firma"):
+        if not firma_buona(nuovo, ultima, f"{RILASCIO}/Jack.exe.firma", firma):
             raise ValueError("firma mancante o sbagliata")
         exe.replace(vecchio)
         try:
@@ -384,6 +527,29 @@ def sfondo_acceso() -> bool:
         s.close()
 
 
+def ambiente_nuovo() -> dict:
+    """L'ambiente per accendere un altro Jack.exe che vive per conto suo (il sottofondo dalla finestra, la finestra
+    dal sottofondo, il sottofondo nuovo dopo un aggiornamento). Un programma fatto con PyInstaller, se ne lancia un
+    altro uguale, gli fa usare i propri file gia' scompattati: sparirebbero quando si chiude chi l'ha lanciato e, dopo
+    un aggiornamento, sarebbero quelli vecchi. PYINSTALLER_RESET_ENVIRONMENT gli fa scompattare i suoi."""
+    ambiente = dict(os.environ)
+    ambiente.pop("_MEIPASS2", None)
+    ambiente["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return ambiente
+
+
+def accendi_sfondo(in_piu: tuple[str, ...] = ()) -> None:
+    """Fa partire Jack in sottofondo, staccato da chi lo lancia."""
+    comando = [*COMANDO_SFONDO, *in_piu]
+    if os.name == "nt":
+        subprocess.Popen(comando, close_fds=True, stdin=subprocess.DEVNULL, env=ambiente_nuovo(),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
+    else:
+        subprocess.Popen(comando, close_fds=True, stdin=subprocess.DEVNULL, env=ambiente_nuovo(),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def assicura_sfondo() -> None:
     """Se il PC e' collegato e Jack in sottofondo non gira, lo accende (staccato dalla finestra)."""
     if agente_pc is None:
@@ -394,30 +560,100 @@ def assicura_sfondo() -> None:
     if not agente_pc.leggi_config() or sfondo_acceso():
         return
     avvio_automatico(True)
-    if os.name == "nt":
-        subprocess.Popen(COMANDO_SFONDO, close_fds=True, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
-    else:
-        subprocess.Popen(COMANDO_SFONDO, close_fds=True, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    accendi_sfondo()
 
 
-def sfondo() -> int:
+# ---- Il sottofondo resta aggiornato (Windows). L'aggiornamento prima si cercava solo aprendo la finestra, e il
+# sottofondo gia' acceso (quello che esegue comandi e controlli) restava il programma vecchio fino al riavvio del PC.
+
+PRIMO_CONTROLLO = 10 * 60    # secondi dall'accensione al primo controllo degli aggiornamenti
+OGNI_CONTROLLO = 6 * 3600    # e poi ogni quanto
+RIPOSO_PRIMA = 120           # Jack deve essere fermo da tanto, prima di far ripartire il sottofondo
+PAZIENZA_CAMBIO = 6 * 3600   # se dopo tanto non e' mai fermo cosi' a lungo, basta che non stia facendo niente adesso
+ATTESA_CAMBIO = 40           # secondi che il sottofondo nuovo aspetta che quello vecchio gli lasci il posto
+
+
+def impronta_programma() -> tuple[int, int] | None:
+    """Il file del programma com'e' adesso sul disco (None nell'attimo in cui viene cambiato)."""
+    try:
+        s = os.stat(sys.executable)
+    except OSError:
+        return None
+    return s.st_size, s.st_mtime_ns
+
+
+def da_far_ripartire(partenza: tuple[int, int] | None, cambiato_da: float | None, adesso: float) -> bool:
+    """Il sottofondo acceso e' ancora il programma di prima di un aggiornamento, e Jack non sta lavorando?
+    `partenza`: il file com'era quando questo sottofondo e' partito; `cambiato_da`: da quando lo si vede diverso."""
+    ora = impronta_programma()
+    if partenza is None or ora is None or ora == partenza or cambiato_da is None:
+        return False
+    riposo = RIPOSO_PRIMA if adesso - cambiato_da < PAZIENZA_CAMBIO else 0
+    return not agente_pc.al_lavoro(riposo)
+
+
+def sorveglia_aggiornamenti(fermo: threading.Event) -> None:
+    """Dentro Jack in sottofondo: ogni qualche ora cerca l'aggiornamento e, quando il programma sul disco e' cambiato
+    (l'ha aggiornato lui o la finestra), accende il sottofondo nuovo e spegne questo. Mai a meta' di un lavoro."""
+    partenza = impronta_programma()
+    prossimo = time.monotonic() + PRIMO_CONTROLLO
+    cambiato_da = None
+    while not fermo.wait(60):
+        try:
+            if impronta_programma() in (None, partenza):  # il programma e' ancora quello: si guarda se ce n'e' uno nuovo
+                cambiato_da = None
+                if time.monotonic() >= prossimo:
+                    prossimo = time.monotonic() + OGNI_CONTROLLO
+                    aggiorna_da_solo()
+                continue
+            cambiato_da = cambiato_da or time.monotonic()
+            if da_far_ripartire(partenza, cambiato_da, time.monotonic()):
+                accendi_sfondo(("--dopo",))  # quello nuovo aspetta che questo gli lasci il posto (vedi _posto_unico)
+                fermo.set()
+                spegni_comunque()
+        except Exception:  # noqa: BLE001 - qualunque intoppo: si riprova al giro dopo
+            pass
+
+
+def spegni_comunque(secondi: float = 20) -> None:
+    """Il sottofondo vecchio ha gia' acceso quello nuovo e si sta chiudendo: se tra poco e' ancora qui (l'icona
+    che non si chiude), esce lo stesso. Rimasto a meta', terrebbe il posto senza tenere collegato il PC."""
+    timer = threading.Timer(secondi, os._exit, args=(0,))
+    timer.daemon = True
+    timer.start()
+
+
+def _posto_unico(dopo: bool) -> socket.socket | None:
+    """Il posto dell'unico Jack in sottofondo (una porta del computer). `dopo`: e' quello nuovo dopo un
+    aggiornamento, e aspetta un momento che quello vecchio si spenga."""
+    fine = time.monotonic() + (ATTESA_CAMBIO if dopo else 0)
+    while True:
+        unico = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            unico.bind(("127.0.0.1", PORTA_SFONDO))
+            unico.listen(1)
+            return unico
+        except OSError:
+            unico.close()
+            if time.monotonic() >= fine:
+                return None
+            time.sleep(1)
+
+
+def sfondo(dopo: bool = False) -> int:
     """Jack.exe --sfondo: tiene il PC collegato a Jack anche a finestra chiusa, con un'icona
     vicino all'orologio per aprire Jack, scollegare il PC o chiudere tutto."""
     if agente_pc is None:
         return 0
-    unico = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        unico.bind(("127.0.0.1", PORTA_SFONDO))
-        unico.listen(1)
-    except OSError:
+    unico = _posto_unico(dopo)
+    if unico is None:
         return 0  # gia' acceso
     fermo = threading.Event()
     threading.Thread(target=agente_pc.servizio, args=(INDIRIZZO, fermo), daemon=True, name="jack-sottofondo").start()
     if agente_pc.leggi_config():
         avvio_automatico(True)
+    if COMPILATO and os.name == "nt":
+        threading.Thread(target=sorveglia_aggiornamenti, args=(fermo,), daemon=True, name="jack-aggiornamenti").start()
     if MAC:
         # Sul Mac niente icona nella barra: un processo con l'icona conterebbe come Jack aperto e il clic
         # sull'app non aprirebbe la finestra. Si scollega dalla finestra di Jack (Jack Code > I tuoi PC).
@@ -466,7 +702,7 @@ def vassoio(fermo: threading.Event) -> None:
 
     def apri(icon=None, item=None):
         if COMANDO_APRI:
-            subprocess.Popen(COMANDO_APRI, close_fds=True)
+            subprocess.Popen(COMANDO_APRI, close_fds=True, env=ambiente_nuovo())  # una finestra tutta sua
 
     def pausa(si: bool):
         def fai(icon=None, item=None):
@@ -622,6 +858,33 @@ def icona() -> str | None:
     return None
 
 
+def prova() -> int:
+    """Jack.exe --prova (lo usano le build, prima di pubblicare): il programma compilato parte e ha dentro i suoi
+    pezzi? Ritorna 0 se si', 1 se manca qualcosa. Non apre finestre e non si collega a niente. Con JACK_PROVA_ESITO
+    scrive in quel file che cosa manca (un programma senza console non puo' stamparlo)."""
+    import importlib
+    mancanti = []
+    if COMPILATO and os.name == "nt" and not re.fullmatch(r"[0-9a-f]{40}", versione_mia()):
+        mancanti.append("versione.txt")  # senza, Jack.exe non saprebbe mai di essere vecchio
+    if agente_pc is None:
+        mancanti.append("app.agente_pc")
+    moduli = ["webview", "websockets", "app.pc_strumenti", "app.permessi_code"]
+    if os.name == "nt":  # l'icona vicino all'orologio, lo schermo e la firma degli aggiornamenti
+        moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519"]
+    for modulo in moduli:
+        try:
+            importlib.import_module(modulo)
+        except Exception as exc:  # noqa: BLE001
+            mancanti.append(f"{modulo} ({exc.__class__.__name__}: {exc})")
+    esito = os.environ.get("JACK_PROVA_ESITO")
+    if esito:
+        try:
+            Path(esito).write_text("\n".join(mancanti) if mancanti else "ok", encoding="utf-8")
+        except OSError:
+            pass
+    return 1 if mancanti else 0
+
+
 def main() -> None:
     applica_aggiornamento_mac()
     import webview
@@ -633,6 +896,9 @@ def main() -> None:
         pass
     finestra = webview.create_window("Jack", html=pagina("Sto aprendo Jack…"), width=1200, height=820,
                                      min_size=(420, 560), background_color="#1B1B1B", js_api=Ponte())
+    _FINESTRA["f"] = finestra
+    if agente_pc is not None:
+        agente_pc.riprova_subito()  # hai aperto Jack: se il sottofondo stava aspettando dopo un rifiuto, riprova adesso
     assicura_sfondo()
     if COMPILATO:
         threading.Thread(target=aggiorna_da_solo, daemon=True).start()
@@ -661,9 +927,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if "--prova" in sys.argv:
+        sys.exit(prova())
     if "--cornice" in sys.argv:
         from app import cornice
         sys.exit(cornice.main())
     if "--sfondo" in sys.argv:
-        sys.exit(sfondo())
+        sys.exit(sfondo("--dopo" in sys.argv))
     main()

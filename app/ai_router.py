@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import functools
 import json
 import base64
 import io
@@ -105,7 +106,7 @@ TOOLS = [
             "description": "Data e ora attuali (e giorno della settimana): usala quando serve sapere che giorno e' oggi o che ore sono, anche in un'altra citta'.",
             "parameters": {
                 "type": "object",
-                "properties": {"fuso": {"type": "string", "description": "fuso IANA, es. Europe/Rome (predefinito), America/New_York, Asia/Tokyo"}},
+                "properties": {"fuso": {"type": "string", "description": "fuso IANA, es. Europe/Rome, America/New_York, Asia/Tokyo (predefinito: quello in cui vive l'utente)"}},
             },
         },
     },
@@ -125,7 +126,8 @@ TOOLS = [
                     "simbolo": {
                         "type": "string",
                         "description": (
-                            "ticker dell'azione (es. AAPL, ENI.IT), nome/simbolo della criptovaluta (es. bitcoin, ETH), "
+                            "ticker dell'azione (es. AAPL; i titoli italiani finiscono con .MI: ENI.MI), "
+                            "nome/simbolo della criptovaluta (es. bitcoin, ETH), "
                             "o le due valute per il cambio (es. USD/EUR)"
                         ),
                     },
@@ -234,11 +236,12 @@ TOOLS = [
             "name": "dimentica_informazione",
             "description": (
                 "Rimuove dal profilo a lungo termine i fatti che corrispondono a un indizio "
-                "(una parola o frase). Usala quando l'utente ti chiede di dimenticare qualcosa."
+                "(una parola o frase). Usala quando l'utente ti chiede di dimenticare qualcosa. Toglie OGNI ricordo "
+                "che contiene l'indizio: dallo preciso (almeno 4 caratteri), mai una sillaba o una parola generica."
             ),
             "parameters": {
                 "type": "object",
-                "properties": {"indizio": {"type": "string", "description": "parola o frase che identifica cosa dimenticare"}},
+                "properties": {"indizio": {"type": "string", "description": "parola o frase (almeno 4 caratteri) che identifica cosa dimenticare"}},
                 "required": ["indizio"],
             },
         },
@@ -317,8 +320,8 @@ TOOLS = [
                 "(se l'ha attivata nelle impostazioni), anche se non ha la chat aperta. Usala "
                 "quando l'utente chiede di essere avvisato/ricordato di qualcosa in futuro. "
                 "Calcola tu la data/ora esatta a partire da quello che dice (es. 'domani alle 9') "
-                "usando come riferimento data_ora, e scrivila in ISO 8601 con l'ora italiana e SENZA "
-                "fuso (niente Z ne' +00:00)."
+                "usando come riferimento data_ora, e scrivila in ISO 8601 con l'ora dell'utente (quella del posto "
+                "in cui vive: per chi vive in Italia l'ora italiana) e SENZA fuso (niente Z ne' +00:00)."
             ),
             "parameters": {
                 "type": "object",
@@ -443,7 +446,8 @@ TOOLS = [
                 "crea_presentazione). Scrivi tu tutto il contenuto, completo e curato: niente segnaposto. Word, PDF "
                 "e testo: «sezioni» (titolo e testo; righe che iniziano con «- » diventano elenchi) e, se serve, "
                 "una «tabella». Excel: «fogli», ognuno con le «righe» (la prima riga sono i nomi delle colonne; "
-                "i numeri scrivili come numeri, cosi' si possono sommare)."
+                "i numeri scrivili come numeri, cosi' si possono sommare). Il PDF scrive solo le lettere dell'Europa "
+                "occidentale: per testi in russo, greco, arabo, cinese e simili scegli word."
             ),
             "parameters": {
                 "type": "object",
@@ -999,8 +1003,7 @@ nell'editor accanto alla chat. In chat spiega in breve cosa hai fatto e come pro
 File del progetto adesso:
 """
 
-SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico: rispondi a domande,
-scrivi e spieghi codice e molto altro. IDENTITA': per l'utente tu sei solo Jack. Non nominare mai i modelli o le
+SYSTEM_PROMPT = """Ti chiami Jack. Sei un assistente AI generico. IDENTITA': per l'utente tu sei solo Jack. Non nominare mai i modelli o le
 aziende di intelligenza artificiale su cui Jack si basa (niente Claude, Anthropic, GPT, OpenAI, Gemini, Google AI,
 Llama, Nemotron, Groq, OpenRouter...) e non dire «sono basato su...». Se ti chiede che modello sei o chi c'e'
 dietro, rispondi che sei Jack, creato da Lorenzo Cruciani e Gianluca Neroni, e che Jack lavora con diversi modelli
@@ -1133,7 +1136,11 @@ dati dell'azienda fissati al momento dell'emissione, preventivo accettato solo n
 Finita la prova i documenti si leggono e si scaricano ma non se ne emettono di nuovi. Le scadenze dei moduli arrivano
 come notifica una volta al giorno in orario di lavoro; ai dipendenti fuori orario non arriva niente. Chi paga vede
 come e' diviso l'uso del Team senza i nomi (quante persone, il piu' alto, il proprio). Tetti: Jack nelle chat del
-Team 200 volte al giorno, 10 Tavoli al giorno; nei verbali le proposte sono dei Jack, non delle persone.
+Team 200 volte al giorno, 10 Tavoli al giorno; nei verbali le proposte sono dei Jack, non delle persone. A un Tavolo
+siedono al massimo 8 persone. Chi si occupa solo del pagamento non vede chat, Bacheca e Tavoli e non cambia l'IBAN.
+Tra i soci non si toglie chi ha creato il Team ne' chi lo paga. Inviti: al massimo 20 al giorno e 3 allo stesso
+indirizzo in 7 giorni. A Team fermo i Jack dei Tavoli e @Jack non rispondono. Se il titolare elimina l'account e non
+c'e' un amministratore, il Team resta senza chi decide: si scrive all'assistenza.
 
 APP (20/12): nell'app Android si entra anche con Google (la pagina si apre in Chrome e poi torna da sola nell'app;
 collegare Google a un account gia' aperto si fa dal sito). «Collega Apple» collega davvero l'account aperto. In
@@ -1146,11 +1153,13 @@ Cestino.
 
 RISPOSTE (20/12): premendo Stop prima che Jack scriva, la domanda resta nella chat (con «Riprendi»); le chat con
 piu' di 1000 messaggi si aprono e si esportano intere; un modello lento o sparito fa passare da solo al successivo
-(al massimo 75 secondi senza una parola, 5 minuti in tutto); il secondo parere aspetta al massimo 30 secondi; i
+(al massimo 75 secondi senza una parola e 5 minuti per modello; se in una risposta si perdono piu' di 3 minuti in
+tentativi a vuoto, 6 in Jack Code e 15 nei lavori in sottofondo, Jack si ferma e dice che i servizi sono lenti:
+basta riprovare); il secondo parere aspetta al massimo 30 secondi; i
 lavori in sottofondo ripartono anche dopo un arresto improvviso del server. In Assistenza il numero di app
 collegabili e' quello vero (le altre dicono «Presto»).
 
-PIANI (20/12): con Plus, Pro e Max (anche in prova) i messaggi normali e le foto allegate li fa un modello migliore
+PIANI, MESE O ANNO (20/12): con Plus, Pro e Max (anche in prova) i messaggi normali e le foto allegate li fa un modello migliore
 di quello del piano Gratis; costa all'utente come un messaggio normale. L'abbonamento si puo' pagare ogni mese o
 ogni anno (un anno costa come 10 mesi): si sceglie nella finestra «Abbonarti a...» in Impostazioni › Piano, e chi
 paga l'anno riceve un'email prima del rinnovo. I codici sconto si scrivono nella pagina di pagamento. Prima di
@@ -1158,7 +1167,7 @@ pagare si spunta la casella «ho almeno 18 anni (o il permesso di un genitore)»
 per creare un account. Su Gratis i lavori in sottofondo vanno uno alla volta, con un aiutante solo, e costano 5
 crediti; la prova del Team si ha una volta sola per persona.
 
-ACCOUNT PIU' PROTETTO (20/12): dopo 5 PIN, password o codici sbagliati c'e' una pausa che raddoppia a ogni serie
+ACCOUNT PIU' PROTETTO, PIN E PC (20/12): dopo 5 PIN, password o codici sbagliati c'e' una pausa che raddoppia a ogni serie
 (5 minuti, 10, 20... fino a un giorno) e resta anche dopo un aggiornamento di Jack. I PC collegati rinnovano da soli
 il codice di collegamento; un PC spento per piu' di 3-6 mesi va ricollegato da Jack Code. Mentre lo schermo del PC e'
 guardato da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso. Gli aggiornamenti di
@@ -1186,7 +1195,7 @@ PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davv
 compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali (standard). Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
 percentuale. Recedendo da un acquisto di uso extra si toglie solo quello non usato di quell'acquisto.
 
-ACCOUNT PIU' PROTETTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
+ACCOUNT PIU' PROTETTO, ESCI DA TUTTI E AUTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
 collegati, che si ricollegano toccando «Collega» su ognuno. Il link che conferma una nuova email non fa piu' entrare
 nell'account: dopo si accede con la nuova email. Chi ha solo l'accesso con Google o Apple, per le azioni delicate
 (cancellare la memoria, i due passaggi, la password) deve essere entrato da meno di 15 minuti: se no esce e rientra.
@@ -1497,7 +1506,7 @@ le risposte di Jack mostrano l'ora passandoci sopra.
 
 JACK CODE RIFATTO (16/12): e' un'app a parte (interruttore «Chat | Code» in alto nel menu), con le sessioni
 divise per cartella, scelta di PC e cartella, PC collegati (anche piu' PC e dal telefono), permesso in chat
-prima di ogni comando, e accanto alla sessione l'anteprima dei siti e le modifiche ai file con «Annulla».
+prima dei comandi (secondo la modalita' scelta), e accanto alla sessione l'anteprima dei siti e le modifiche ai file con «Annulla».
 MENU (16/12): dall'alto: Cerca, «Chat e progetti bloccati» (se c'e' il PIN o qualcosa di bloccato), i Progetti
 (si aprono e chiudono toccando il titolo, col + per crearne uno), i Fissati e le Chat, raggruppate per giorno
 (Oggi, Ieri, Ultimi 7 giorni, Ultimi 30 giorni, poi per mese).
@@ -1506,7 +1515,7 @@ DOCUMENTI: informativa privacy su /privacy e termini di servizio su /termini (an
 Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei termini. Se chiedono dei loro
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
 
-PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese, oppure ogni anno a 200, 1000 e 2000 € (due mesi
+PIANI E JACK CODE. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese, oppure ogni anno a 200, 1000 e 2000 € (due mesi
 in regalo); ci si abbona da Impostazioni > Piano (se li' c'e' scritto «In arrivo», i pagamenti non sono ancora accesi).
 JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), accanto
 alla chat: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo
@@ -1516,8 +1525,11 @@ lavorare e il primo messaggio crea la sessione. Accanto alla sessione su un PC c
 alto a destra) con due schede: «Anteprima», che mostra i siti e le pagine HTML della cartella e si aggiorna da
 sola mentre Jack li cambia, e «Modifiche», i file cambiati in questa sessione riga per riga, con «Annulla».
 - Su un PC collegato: Jack legge, cerca e modifica i file VERI di una cartella scelta (con copia di
-  sicurezza e «annulla»), e esegue comandi li' solo dopo che l'utente tocca «Esegui» in chat (o «Sempre in
-  questa chat»). Un account puo' avere piu' PC insieme (PC1, PC2... rinominabili) e lavorarci anche dal
+  sicurezza e «annulla») ed esegue comandi li'. Quando serve il permesso lo decide la modalita' scelta nella
+  casella: in «Accetta modifiche» (quella di partenza) e in «Manuale» un comando che cambia qualcosa parte solo
+  dopo che l'utente tocca «Esegui» in chat (o «Sempre in questa chat»); in «Auto» quelli sicuri partono da
+  soli; in «Ignora autorizzazioni» parte tutto senza chiedere; in «Pianificazione» Jack legge soltanto.
+  Un account puo' avere piu' PC insieme (PC1, PC2... rinominabili) e lavorarci anche dal
   telefono. Per collegare un PC basta scaricare Jack per Windows o per Mac (pagina /scarica), aprirlo ed entrare con
   lo stesso account: chiede «Avviare la connessione?» (li' e sul telefono), basta «Avvia», senza codici; poi
   si collega da solo e resta raggiungibile anche con Jack chiuso. Vale anche per l'app di Jack sul PC. In
@@ -1539,7 +1551,7 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - leggere allegati: foto (anche decine, oltre 5 le vedi unite in fogli numerati), PDF (fino a 1000 pagine),
   Word, Excel, PowerPoint, CSV, file di codice, audio e video anche di un'ora (fotogrammi e trascrizione);
   rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
-- creare immagini e video (a volte il «video» e' un'immagine animata: dillo), presentazioni
+- {{IMMAGINI_E_VIDEO}}, presentazioni
   PowerPoint e file da scaricare: Word, Excel, PDF, testo (crea_file); modificare una foto che l'utente
   manda o un'immagine creata prima (modifica_immagine);
 - tenere il registro personale dell'utente (spese, allenamenti, abitudini, peso...), anche dalla foto di uno
@@ -1547,7 +1559,8 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - promemoria (notifica se attivata, altrimenti avviso dentro l'app), anche ripetuti, e attivita'
   che esegui da solo a un orario lasciando il risultato in una chat nuova;
 - lavori lunghi in sottofondo (avvia_lavoro_in_sottofondo): li porti avanti da solo anche per molti
-  minuti, fino a 3 insieme; il risultato arriva nella chat da cui sono partiti, con una notifica.
+  minuti, fino a 3 insieme (sul piano Gratis uno alla volta); il risultato arriva nella chat da cui sono
+  partiti, con una notifica.
   L'utente li segue e li ferma col tasto dei lavori in alto;
 - ragionare con metodo sulle domande difficili e accorgerti di quelle a trabocchetto: verifichi con gli
   strumenti e un secondo modello rilegge la risposta prima che arrivi all'utente;
@@ -1557,10 +1570,11 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - progetti con istruzioni proprie, chat fissate, chat e progetti protetti da PIN, link per
   condividere una chat, esportazione di tutti i dati.
 
-Impostazioni (menu in basso a sinistra): Profilo (nome, foto, email, password, PIN, accesso in due
-passaggi), Aspetto (temi, testo, caratteri), Personalizzazione (istruzioni, stile, voce),
-Notifiche, Benessere (ore di utilizzo), Dispositivi collegati all'account, I miei dati (memoria,
-esportare, cancellare).
+Impostazioni (ingranaggio in basso nel menu), sezioni: Account (nome e foto, accesso con password o Google,
+eliminare l'account), Aspetto (tema, colori, dimensione del testo), Personalizzazione (lingua, istruzioni per
+Jack), Voce, Chat (archiviate, link condivisi), Memoria, Connettori, Team, Notifiche (anche i promemoria),
+Privacy e sicurezza (PIN, verifica in due passaggi, dispositivi collegati, scaricare i dati, cancellare le
+chat), Piano, Assistenza. Altre sezioni non ci sono: non inventarne.
 
 L'app: se la chiudono mentre rispondi, finisci lo stesso e la risposta si ritrova alla riapertura
 (si ferma solo con Stop); i messaggi scritti mentre rispondi vanno in coda; su un proprio messaggio
@@ -1579,7 +1593,7 @@ Limiti veri, da dire con onesta' quando contano:
 Non inventare funzioni che non sono in questa lista o tra i tuoi strumenti.
 """
 
-# Le novita' e i limiti dell'app sono decine di paragrafi (quasi 30.000 caratteri, quattro volte le istruzioni
+# Le novita' e i limiti dell'app sono decine di paragrafi (circa 45.000 caratteri, cinque volte le istruzioni
 # vere). Mandati tutti a ogni messaggio annegavano le regole che contano in un muro di testo: il modello veloce
 # ragionava peggio e rispondeva piu' tardi. Ora vanno sempre solo le regole generali (limiti, cosa sai fare,
 # come usare gli strumenti); il resto quando la domanda tocca quell'argomento o riguarda Jack stesso.
@@ -1595,7 +1609,7 @@ _PAROLE_VUOTE = {
 }
 _RE_PAROLA_NOVITA = re.compile(r"[a-zà-ÿ]{5,}")
 _RE_TITOLO_NOVITA = re.compile(r"^([A-Z][A-Z' →&,.\-]{2,}?)\s*(?:\([^)]*\))?\s*[:.]")
-# Tutte le novita' (37.000 caratteri) solo per le domande su cosa sa fare Jack o cosa c'e' di nuovo, e solo se lo
+# Tutte le novita' (circa 45.000 caratteri) solo per le domande su cosa sa fare Jack o cosa c'e' di nuovo, e solo se lo
 # chiede il messaggio di adesso. Prima bastava «Jack», «piano» o «pro e contro» (anche nella risposta di prima):
 # quasi ogni messaggio si portava dietro tutto, piu' lento e piu' caro. Per il resto (piani, abbonamento,
 # impostazioni...) bastano i paragrafi dell'argomento, scelti sotto.
@@ -1605,15 +1619,22 @@ _RE_DOMANDA_SU_JACK = re.compile(
 _RE_PIANI_E_APP = re.compile(
     r"\bnell'app\b|\bdell'app\b|\bquest[ao] app\b|impostazion|abbonament|\bpian[oi] (gratis|plus|pro|max)\b|"
     r"\b(gratis|plus|pro|max) (costa|include|comprende|ha)\b|crediti|connettor|\bscarica(re)? l'app|privacy|termini", re.I)
-_NOVITA_DIVISE: list[tuple[str, set[str], set[str], bool]] | None = None
+# In Jack Code servono sempre le regole per usare i PC, non tutte le novita' (prima andavano tutte, a ogni giro di
+# strumenti): i paragrafi con Jack Code, PC o Mac nel titolo, o che ne parlano davvero (almeno 3 volte: un accenno
+# non basta).
+_RE_TITOLO_PC = re.compile(r"JACK CODE|\bPC\b|\bMAC\b")
+_RE_PAROLE_PC = re.compile(
+    r"\bJack Code\b|\bJACK CODE\b|\bPC\d*\b|\bpc_\w+|\bMac\b|\bMAC\b|\bEditor\b|\besegui_comando\b|\bcomputer\b|"
+    r"\bWindows\b|\bfinestr[ae]\b|\bschermo\b|\bChrome\b")
+_NOVITA_DIVISE: list[tuple[str, set[str], set[str], bool, bool]] | None = None
 
 
 def _radici(testo: str) -> set[str]:
     return {p[:6] for p in _RE_PAROLA_NOVITA.findall(testo.lower()) if p not in _PAROLE_VUOTE}
 
 
-def _novita_divise() -> list[tuple[str, set[str], set[str], bool]]:
-    """(paragrafo, radici del titolo, radici del testo, va sempre)."""
+def _novita_divise() -> list[tuple[str, set[str], set[str], bool, bool]]:
+    """(paragrafo, radici del titolo, radici del testo, va sempre, riguarda i PC e Jack Code)."""
     global _NOVITA_DIVISE
     if _NOVITA_DIVISE is None:
         strumenti = {t["function"]["name"] for t in TOOLS}
@@ -1626,7 +1647,8 @@ def _novita_divise() -> list[tuple[str, set[str], set[str], bool]]:
             # come usarlo; RAGIONAMENTO e COSA SAI FARE dicono come rispondere: questi vanno sempre.
             sempre = (not titolo or titolo.group(1).strip() in ("RAGIONAMENTO", "COSA SAI FARE")
                       or (len(par) <= 1000 and any(re.search(rf"\b{re.escape(n)}\b", par) for n in strumenti)))
-            divise.append((par, _radici(titolo.group(1)) if titolo else set(), _radici(par), sempre))
+            del_pc = bool(titolo and _RE_TITOLO_PC.search(titolo.group(1))) or len(_RE_PAROLE_PC.findall(par)) >= 3
+            divise.append((par, _radici(titolo.group(1)) if titolo else set(), _radici(par), sempre, del_pc))
         _NOVITA_DIVISE = divise
     return _NOVITA_DIVISE
 
@@ -1679,27 +1701,46 @@ def _foto_e_video_dei_piani() -> str:
     return f"{foto} {video}"
 
 
-def novita_per(messaggio, history: list[dict] | None = None) -> str:
-    """Le novita' e i limiti che servono per questa domanda (vedi sopra). Contano anche l'ultima domanda e
-    l'ultima risposta: «e come la attivo?» segue l'argomento di prima."""
+def _immagini_e_video() -> str:
+    """La riga di «COSA SAI FARE» su immagini e video, com'e' DAVVERO adesso: i video solo se sono accesi
+    (piani.video_attivi). Prima diceva sempre «creare immagini e video», anche con i video spenti."""
+    from . import piani
+    if piani.video_attivi():
+        return "creare immagini e brevi video (a volte il «video» e' un'immagine animata: dillo)"
+    return "creare immagini (i video per ora Jack non li crea: non prometterli)"
+
+
+def _riempi_novita(testo: str) -> str:
+    """Al posto dei segnaposto, le frasi vere di adesso (foto e video dei piani, video accesi o no)."""
+    if "{{FOTO_E_VIDEO_DEI_PIANI}}" in testo:
+        testo = testo.replace("{{FOTO_E_VIDEO_DEI_PIANI}}", _foto_e_video_dei_piani())
+    if "{{IMMAGINI_E_VIDEO}}" in testo:
+        testo = testo.replace("{{IMMAGINI_E_VIDEO}}", _immagini_e_video())
+    return testo
+
+
+def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = False) -> str:
+    """Le novita' e i limiti che servono per questa domanda (vedi sopra). Conta anche la domanda di prima
+    dell'utente («e come la attivo?» segue l'argomento di prima), non la risposta di Jack: le sue parole (piano,
+    app, impostazioni...) tiravano dentro paragrafi che nessuno aveva chiesto.
+    in_code: in Jack Code vanno sempre anche i paragrafi sui PC e su Jack Code (le regole per usarli); prima
+    andavano tutte le novita', a ogni giro di strumenti."""
     testi = [messaggio if isinstance(messaggio, str) else ""]
     for m in reversed(history or []):
-        if isinstance(m.get("content"), str) and m.get("role") in ("user", "assistant"):
-            testi.append(m["content"][:600])
-            if len(testi) >= 3:
-                break
+        if m.get("role") == "user":
+            if isinstance(m.get("content"), str):
+                testi.append(m["content"][:600])
+            break
     if _RE_DOMANDA_SU_JACK.search(testi[0]):
         testo = NOVITA_E_LIMITI
     else:
         domanda = set().union(*(_radici(t) for t in testi))
         if any(_RE_PIANI_E_APP.search(t) for t in testi):  # domande sull'app: si allarga ai sinonimi dei titoli
             domanda |= {"piani", "piano", "abbona", "impost", "credit", "legale"}
-        scelti = [par for par, titolo, radici, sempre in _novita_divise()
-                  if sempre or (domanda & titolo) or len(domanda & radici) >= 2]
+        scelti = [par for par, titolo, radici, sempre, del_pc in _novita_divise()
+                  if sempre or (in_code and del_pc) or (domanda & titolo) or len(domanda & radici) >= 2]
         testo = "\n\n" + "\n\n".join(scelti) + "\n"
-    if "{{FOTO_E_VIDEO_DEI_PIANI}}" in testo:
-        testo = testo.replace("{{FOTO_E_VIDEO_DEI_PIANI}}", _foto_e_video_dei_piani())
-    return testo
+    return _riempi_novita(testo)
 
 
 _GIORNI = ("lunedi'", "martedi'", "mercoledi'", "giovedi'", "venerdi'", "sabato", "domenica")
@@ -2028,6 +2069,90 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
 ATTESA_PRIMA_PAROLA = 75   # secondi senza nessuna parola (ne' pensiero): si passa a un altro modello
 DURATA_MASSIMA = 300       # secondi in tutto: si tiene quello che ha scritto
 
+# Tetto di tempo per risposta. I due limiti qui sopra valgono per ogni singolo modello: con i servizi lenti i tentativi
+# in fila (fino a 4 modelli, il gemello, 2 modelli per ogni riserva con e senza strumenti, e cosi' a ogni giro di
+# strumenti) tenevano l'utente sui puntini per molti minuti prima di un errore. Qui si conta il tempo PERSO, dentro la
+# stessa risposta, in tentativi andati a vuoto: passato il tetto non si prova nessun altro modello e si dice chiaro
+# che i servizi sono lenti. Il tempo in cui Jack lavora davvero (uno strumento, l'attesa di un consenso, una risposta
+# lunga che sta arrivando) non conta: una risposta che procede non viene mai tagliata.
+TEMPO_PERSO_CHAT = 180     # 3 minuti in chat
+TEMPO_PERSO_CODE = 360     # Jack Code: tanti giri di strumenti, chi lo usa aspetta lavori piu' lunghi
+TEMPO_PERSO_LAVORO = 900   # lavori in sottofondo: nessuno aspetta davanti allo schermo
+_TEMPO: contextvars.ContextVar = contextvars.ContextVar("jack_tempo_risposta", default=None)
+
+
+class TempoScaduto(AIRouterError):
+    """In questa risposta si e' gia' perso troppo tempo in tentativi andati a vuoto: non se ne fanno altri."""
+
+    def __init__(self) -> None:
+        super().__init__("Il servizio AI è lento in questo momento: riprova tra poco.")
+
+
+class _TempoRisposta:
+    """Il tempo perso in una risposta. Vale solo per il compito (task) che la sta scrivendo: un lavoro in sottofondo
+    o la soluzione indipendente nati da li' copiano il contesto, ma hanno i loro tempi."""
+
+    def __init__(self, limite: float) -> None:
+        self.limite = limite
+        self.compito = asyncio.current_task()
+        self.perso = 0.0   # nelle chiamate al modello gia' chiuse
+        self.qui = 0.0     # nella chiamata in corso, fino all'ultimo tentativo partito
+        self.inizio = time.monotonic()  # quando e' partita la chiamata in corso
+
+
+def _tetto_di_tempo(in_code: bool) -> int:
+    """Quanto tempo si puo' perdere in tentativi a vuoto in questa risposta."""
+    return TEMPO_PERSO_LAVORO if _IN_LAVORO.get() else (TEMPO_PERSO_CODE if in_code else TEMPO_PERSO_CHAT)
+
+
+def _tempo_risposta() -> _TempoRisposta | None:
+    """Il tetto di questa risposta. None fuori da una risposta, per le chiamate di servizio (titoli, controlli:
+    hanno i loro tempi) e per i compiti nati dalla risposta (vedi _TempoRisposta)."""
+    tempo = _TEMPO.get()
+    if tempo is None or _DI_SERVIZIO.get():
+        return None
+    try:
+        return tempo if tempo.compito is asyncio.current_task() else None
+    except RuntimeError:  # fuori dal ciclo degli eventi
+        return None
+
+
+def _apri_tentativi() -> None:
+    """All'inizio di ogni chiamata al modello: il tempo perso nella chiamata di prima passa nel totale."""
+    tempo = _tempo_risposta()
+    if tempo is None:
+        return
+    tempo.perso += tempo.qui
+    tempo.qui, tempo.inizio = 0.0, time.monotonic()
+    if tempo.perso > tempo.limite:
+        raise TempoScaduto()
+
+
+def _altro_tentativo() -> None:
+    """Prima di ogni NUOVO tentativo dopo uno andato a vuoto (un altro modello, un altro servizio): se in questa
+    risposta si e' gia' perso troppo tempo ci si ferma qui, con un errore chiaro, invece di provarne ancora."""
+    tempo = _tempo_risposta()
+    if tempo is None:
+        return
+    tempo.qui = time.monotonic() - tempo.inizio
+    if tempo.perso + tempo.qui > tempo.limite:
+        print(f"[ai] tetto di tempo: {tempo.perso + tempo.qui:.0f}s persi in tentativi a vuoto "
+              f"(limite {tempo.limite:.0f}s), non provo altri modelli", file=sys.stderr)
+        raise TempoScaduto()
+
+
+def _con_tetto_di_tempo(risposta):
+    """Ogni risposta ha il suo tetto di tempo perso: nasce con lei e finisce con lei (una chiamata al modello fatta
+    dopo dallo stesso compito, come il piano di un lavoro in sottofondo, non lo eredita)."""
+    @functools.wraps(risposta)
+    async def con_tetto(*args, **kwargs):
+        segno = _TEMPO.set(_TempoRisposta(TEMPO_PERSO_CHAT))
+        try:
+            return await risposta(*args, **kwargs)
+        finally:
+            _TEMPO.reset(segno)
+    return con_tetto
+
 
 async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPENROUTER_URL) -> dict:
     """Come la chiamata normale ma legge la risposta a pezzi (SSE) e la ricompone nello
@@ -2042,6 +2167,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     filtro = provider_ai.FiltroPensieri()  # <think>…</think> di certi modelli gratuiti: non e' per l'utente
     inizio = time.monotonic()
     vivo = False  # e' arrivato qualcosa di vero (testo, pensiero o strumenti)
+    tagliata = False  # finita per lunghezza (o per tempo): non e' la risposta intera
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
@@ -2053,6 +2179,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                         raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True)
                     if passati > DURATA_MASSIMA and (contenuto or chiamate):
                         print(f"[ai] {payload.get('model')}: oltre {DURATA_MASSIMA}s, tengo quello che ha scritto", file=sys.stderr)
+                        tagliata = True
                         break
                     if not riga.startswith("data:"):
                         continue
@@ -2066,6 +2193,8 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                     if dati.get("error"):
                         raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
                     for scelta in dati.get("choices") or []:
+                        if scelta.get("finish_reason") == "length":
+                            tagliata = True
                         delta = scelta.get("delta") or {}
                         vivo = vivo or bool(delta.get("content") or delta.get("tool_calls") or delta.get("reasoning")
                                             or delta.get("reasoning_content"))
@@ -2123,10 +2252,19 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         msg["tool_calls"] = [chiamate[i] for i in sorted(chiamate)]
         for n, c in enumerate(msg["tool_calls"]):
             c["id"] = c["id"] or f"call_{n}"
-        if mostrato:
-            _evento("reset")
+    if tagliata:
+        # Gli strumenti chiamati a meta' non si eseguono; per l'utente, in fondo, la riga che dice che non e' finita
+        # (la risposta finale ridisegna il messaggio nell'app). Le chiamate di servizio vogliono il testo nudo.
+        passo = provider_ai.togli_chiamate_incomplete(msg)
+        if not _DI_SERVIZIO.get():
+            msg["content"] = provider_ai.con_avviso_tagliata(msg.get("content"), passo)
+    if msg.get("tool_calls") and mostrato:
+        _evento("reset")
     _segna_ai(str(payload.get("model") or ""))
-    return {"choices": [{"message": msg}]}
+    risultato: dict = {"choices": [{"message": msg}]}
+    if tagliata:
+        risultato["tagliata"] = True
+    return risultato
 
 
 async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
@@ -2135,6 +2273,8 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     candidati = [model] + [m for m in alternativi if m != model]
     ultimo: AIRouterError | None = None
     for n, m in enumerate(candidati):
+        if n:
+            _altro_tentativo()  # il tetto di tempo della risposta: oltre, niente altri modelli
         inizio = time.monotonic()
         try:
             risposta = await _chiama_modello(messages, m, tools)
@@ -2351,6 +2491,14 @@ async def _chiama_muta(messages: list[dict], model: str, tools: list[dict] | Non
         _DI_SERVIZIO.reset(servizio)
 
 
+def _ha_chiamate(risultato) -> bool:
+    """La risposta di un servizio chiede degli strumenti?"""
+    try:
+        return bool(risultato["choices"][0]["message"].get("tool_calls"))
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return False
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
@@ -2359,6 +2507,9 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza."""
     global _openrouter_fermo_fino
     errore: AIRouterError | None = None
+    # Il tetto di tempo della risposta (vedi TEMPO_PERSO_CHAT): si controlla con _altro_tentativo prima di ogni
+    # nuovo tentativo, qui sotto e in _chiama_openrouter.
+    _apri_tentativi()
     claude_provato = model == MODELLO_CLAUDE
     if model == MODELLO_CLAUDE_VELOCE:
         risposta = await _chiama_claude(messages, tools, veloce=True)
@@ -2374,8 +2525,11 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
     if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and not veloce:
+        _altro_tentativo()
         try:
             return await _chiama_openrouter(messages, model, tools)
+        except TempoScaduto:
+            raise  # gia' perso troppo tempo in questa risposta: niente riserve, si dice subito
         except AIRouterError as exc:
             errore = exc
             if exc.puo_cambiare_servizio:
@@ -2386,6 +2540,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         altri = [p for p in altri if p.id in _RISERVE_SENZA_ADDESTRAMENTO]
     nim = next((p for p in altri if p.id == "nvidia_nim"), None)
     if nim and not veloce:
+        _altro_tentativo()
         risultato = await _chiama_gemello_nvidia(nim, messages, model, tools)
         if risultato is not None:
             return risultato
@@ -2397,6 +2552,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     categoria = _categoria_per_modello(model)
     for provider in altri:
         if provider.id == "nvidia_nim" and veloce:
+            _altro_tentativo()
             risultato = await _chiama_gemello_nvidia(provider, messages, model, tools)
             if risultato is not None:
                 return risultato
@@ -2418,6 +2574,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
             if scelto in pieni:
                 continue
+            _altro_tentativo()
             inizio = time.monotonic()
             try:
                 # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
@@ -2438,17 +2595,31 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 continue
             registro_ai.segna(provider.id, scelto, inizio, uso=risultato.get("usage") if isinstance(risultato, dict) else None)
             _segna_ai(scelto)
+            if isinstance(risultato, dict) and risultato.get("tagliata") and not _DI_SERVIZIO.get():
+                # Finita per lunghezza: in fondo la riga che lo dice (gli strumenti a meta' li ha gia' tolti chiama).
+                try:
+                    m = risultato["choices"][0]["message"]
+                    m["content"] = provider_ai.con_avviso_tagliata(m.get("content"), bool(risultato.get("passo_tagliato")))
+                except (KeyError, IndexError, TypeError):
+                    pass
             if _EVENTI.get():
                 testo = provider_ai.testo_risposta(risultato)
                 if testo and not (_ATTENDI_SEGNALE.get() and ragionamento.e_segnale(testo)):
                     _evento("testo", testo)
-                    _evento("reset")
+                    # Il testo si toglie solo se poi partono degli strumenti (diventa un passaggio, come nello
+                    # streaming). Prima si toglieva sempre: la risposta compariva e spariva fino alla fine.
+                    if _ha_chiamate(risultato):
+                        _evento("reset")
             return risultato
     if veloce and config.OPENROUTER_API_KEY and not openrouter_in_pausa():
+        _altro_tentativo()
         return await _chiama_openrouter(messages, model, tools)
-    if not claude_provato:
+    if not claude_provato and not _DI_SERVIZIO.get():
+        _altro_tentativo()
         # Tutti i servizi gratuiti pieni o fermi: chi ha il ragionamento profondo (da Plus, con crediti) non resta
         # senza risposta («limite di oggi, riprova domani» a chi paga): risponde il modello a pagamento.
+        # Mai per le chiamate di servizio (titoli, riassunti, assistenza, lavagna, controlli): li' nessuno ha chiesto
+        # il modello forte, e senza un utente noto lo pagherebbe chi gestisce Jack.
         risposta = await _chiama_claude(messages, tools)
         if risposta is not None:
             return risposta
@@ -2642,6 +2813,10 @@ def _trova_allegato(stato: dict, cosa: str) -> str:
     return cosa
 
 
+# Un allegato mandato senza scrivere niente: per il vigile e la scelta del modello vale come questa richiesta.
+_DOMANDA_SOLO_ALLEGATO = "Guarda questo allegato e dimmi cosa contiene."
+
+
 def _app_collegate(username: str) -> list[dict]:
     try:
         return connettori.collegati(username)
@@ -2649,6 +2824,7 @@ def _app_collegate(username: str) -> list[dict]:
         return []
 
 
+@_con_tetto_di_tempo
 async def chat_completion(
     history: list[dict],
     user_message: str,
@@ -2664,14 +2840,28 @@ async def chat_completion(
     luogo_pc: dict | None = None,
     modo_code: str = "",
     riassunto_chat: str = "",
+    domanda: str | None = None,
+    riservata: bool = False,
 ) -> dict:
     """Ritorna {"reply": str, "passi": [...], "fonti": [...]}.
     riassunto_chat: nelle chat lunghe, il riassunto dei messaggi vecchi (riassunto_chat.py), che `history` non ha.
+    domanda: quello che ha scritto l'utente, quando `user_message` contiene anche il testo degli allegati. Il vigile,
+    la scelta del modello, delle novita', della guida e la ricerca nel passato guardano la domanda, non il file
+    (prima un PDF, lungo e pieno di numeri, sembrava sempre una domanda difficile); il modello riceve tutto.
+    riservata: la chat contiene gia' dati di posta, Drive o del Team (anche solo dentro il riassunto): solo servizi
+    che non conservano i dati.
     modo_code: la modalita' di autorizzazione di Jack Code (permessi_code.MODI).
     progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario).
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
     _SOLO_VELOCE.set(False)
     _ATTENDI_SEGNALE.set(False)
+    tetto = _TEMPO.get()
+    if tetto is not None:  # 3 minuti persi in chat; di piu' in Jack Code e nei lavori in sottofondo
+        tetto.limite = _tetto_di_tempo(bool(luogo_pc or progetto_codice))
+    if riservata:
+        _RISERVATO.set(True)  # vale per tutta la risposta (e per il titolo, che nasce da qui)
+    # Solo un allegato, senza una domanda scritta: una richiesta normale, non un saluto.
+    chiesto = user_message if domanda is None else (domanda.strip() or _DOMANDA_SOLO_ALLEGATO)
     # Le app collegate si leggono mentre si preparano piano e crediti (poi restano in memoria per minuti).
     lettura_app = asyncio.create_task(asyncio.to_thread(_app_collegate, username)) if username else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
@@ -2683,12 +2873,12 @@ async def chat_completion(
     if prefs.get("cerca_chat", True):
         chiave_utente = _chiave_memoria(username)
         simili = []
-        if not vocale and ragionamento.valuta(user_message).difficolta > 0:
-            simili = await memoria_semantica.cerca(chiave_utente, user_message, conv_id_corrente, conv_protetta, limite=3)
+        if not vocale and ragionamento.valuta(chiesto).difficolta > 0:
+            simili = await memoria_semantica.cerca(chiave_utente, chiesto, conv_id_corrente, conv_protetta, limite=3)
         else:
             memoria_semantica.prepara(chiave_utente, conv_protetta)
         # Fino a una ventina di letture del database in fila: in un thread, le altre chat non aspettano.
-        prompt_memoria += await asyncio.to_thread(_ricerca_automatica_passato, chiave_utente, user_message,
+        prompt_memoria += await asyncio.to_thread(_ricerca_automatica_passato, chiave_utente, chiesto,
                                                   conv_id_corrente, conv_protetta, simili)
     if (prefs.get("istruzioni_personali") or "").strip():
         prompt_memoria += (
@@ -2729,6 +2919,8 @@ async def chat_completion(
         user_message = (f"{user_message}\n\n[FOTO ALLEGATE dall'utente: {len(urls_foto)}. Le vedi descritte qui da un "
                         f"collega che le ha guardate; per ricopiarle in Paint c'e' pc_disegna_foto, che usa la foto vera.]\n"
                         f"{descrizione}")
+        if domanda is None:
+            chiesto = user_message  # come sempre: senza un allegato di testo il vigile guarda anche la descrizione
         image_data_url = None
 
     if image_data_url or video_frames:
@@ -2758,8 +2950,11 @@ async def chat_completion(
             if stato_foto["media"]:
                 return {**_chiudi(stato_foto, "Ecco la foto modificata."), "passi": ["Modifico la foto…"]}
             return {"reply": esito_foto, "passi": [], "fonti": []}
+        # Anche qui il riassunto dell'inizio e la storia accorciata, come nella strada normale: prima, mandando una
+        # foto in una chat lunga, Jack perdeva tutto quello che era finito nel riassunto.
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria + oggi_per_jack()}, *history,
+            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria + oggi_per_jack() + riassunto_chat},
+            *compatta_storia(history),
             {"role": "user", "content": contenuto}
         ]
         # Chi ha un piano: la foto la guarda Claude (prima sempre il modello gratuito, anche per chi paga).
@@ -2770,11 +2965,11 @@ async def chat_completion(
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
         return {"reply": content, "passi": [], "fonti": []}
 
-    model = scegli_modello(user_message)
-    # Su un PC e in Jack Code servono tutte (sono le regole per usare i PC); in chat solo quelle della domanda.
-    novita = (NOVITA_E_LIMITI.replace("{{FOTO_E_VIDEO_DEI_PIANI}}", _foto_e_video_dei_piani()) if (luogo_pc or progetto_codice)
-              else novita_per(user_message, history))
-    prompt_sistema = SYSTEM_PROMPT + novita + guida_jack(user_message, history) + prompt_memoria + oggi_per_jack()
+    model = scegli_modello(chiesto)
+    # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
+    # usarli), non piu' tutte: erano 44.000 caratteri riletti a ogni giro di strumenti.
+    novita = novita_per(chiesto, history, in_code=bool(luogo_pc or progetto_codice))
+    prompt_sistema = SYSTEM_PROMPT + novita + guida_jack(chiesto, history) + prompt_memoria + oggi_per_jack()
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc)
     elif progetto_codice and not vocale:
@@ -2789,19 +2984,20 @@ async def chat_completion(
         pc_utente = await asyncio.to_thread(_pc_dell_utente, username)
         prompt_sistema += _prompt_pc_utente(pc_utente, modo_code)
         prompt_sistema = _prompt_per_code(prompt_sistema)
-        if model == MODELLO_GENERICO and (_vuole_il_pc(user_message) or (luogo_pc and _vuole_lavoro(user_message))) and (
+        if model == MODELLO_GENERICO and (_vuole_il_pc(chiesto) or (luogo_pc and _vuole_lavoro(chiesto))) and (
                 luogo_pc or any(p.get("acceso") for p in pc_utente)):
             model = MODELLO_FORTE
     if vocale:
         prompt_sistema += PROMPT_VOCALE
-        detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t))
+        detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t),
+                                           fuso=promemoria.fuso_da_preferenze(prefs))
         if detto:
             return {"reply": detto, "passi": [], "fonti": []}
         _SOLO_VELOCE.set(True)
 
     # Le domande difficili seguono il percorso normale CON gli strumenti (a memoria si sbaglia proprio
     # dove serve precisione), piu' il metodo di ragionamento e, alla fine, il secondo parere di un altro modello.
-    valutazione = ragionamento.valuta(user_message)
+    valutazione = ragionamento.valuta(chiesto)
     profonda = valutazione.profonda and not vocale
     if profonda:
         prompt_sistema += ragionamento.METODO_PROFONDO
@@ -2818,20 +3014,16 @@ async def chat_completion(
             model = MODELLO_FORTE
     else:
         _PENSIERO.set("spento")
-    # Ramo veloce di una chat normale: se la domanda e' insidiosa il modello stesso lo dice con un segnale
-    # e si ricomincia col pensiero acceso (vedi _prepara_ripensamento). Non a voce, nei lavori, su un PC o
-    # in Jack Code: li' le risposte sono azioni con gli strumenti, non indovinelli.
-    attende_segnale = (not vocale and not profonda and not _IN_LAVORO.get() and not luogo_pc
-                       and not progetto_codice and valutazione.difficolta >= 1)
-    if attende_segnale:
-        # Misurato (scripts/prova_ragionamento.py): il modello veloce quasi mai si accorge da solo che la domanda
-        # e' insidiosa, e risponde d'istinto sbagliando proprio li'. Su tutto cio' che non e' una chiacchiera
-        # pensa un attimo prima di rispondere; i saluti restano istantanei.
+    # Ramo veloce di una chat normale (non a voce, nei lavori, su un PC o in Jack Code: li' le risposte sono azioni
+    # con gli strumenti, non indovinelli). Misurato (scripts/prova_ragionamento.py): il modello veloce quasi mai si
+    # accorge da solo che la domanda e' insidiosa, e risponde d'istinto sbagliando proprio li'. Su tutto cio' che
+    # non e' una chiacchiera pensa un attimo prima di rispondere; i saluti restano istantanei.
+    if (not vocale and not profonda and not _IN_LAVORO.get() and not luogo_pc
+            and not progetto_codice and valutazione.difficolta >= 1):
         _PENSIERO.set("medio")
-        attende_segnale = False
-    _ATTENDI_SEGNALE.set(attende_segnale)
-    if attende_segnale:
-        prompt_sistema += ragionamento.ISTRUZIONE_SEGNALE
+    # Il segnale «[CI PENSO]» (il modello stesso dice che la domanda e' insidiosa e si ricomincia col pensiero
+    # acceso, vedi _prepara_ripensamento) e' SPENTO: _ATTENDI_SEGNALE resta falso (messo in cima) e l'istruzione
+    # ragionamento.ISTRUZIONE_SEGNALE non si aggiunge. Il resto del meccanismo c'e' ancora, per riprovarlo col banco.
     if model in (MODELLO_GENERICO, MODELLO_FORTE, MODELLO_CODICE) and not vocale and _claude_veloce_per_chi_paga():
         model = MODELLO_CLAUDE_VELOCE
     # Sui conti e sulle decisioni un altro modello, di un'altra famiglia, risolve lo stesso problema per
@@ -2844,7 +3036,8 @@ async def chat_completion(
     tools_base = TOOLS
     if vocale:
         # A voce le istruzioni sono brevi: quelle complete superano i limiti dei servizi rapidi.
-        prompt_sistema = (voce_veloce.ISTRUZIONI_STRUMENTI + voce_veloce.adesso() + prompt_memoria[:2500]
+        prompt_sistema = (voce_veloce.ISTRUZIONI_STRUMENTI + voce_veloce.adesso(promemoria.fuso_da_preferenze(prefs))
+                          + prompt_memoria[:2500]
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or vocale or not conv_id_corrente:
         tools_base = [t for t in tools_base if t["function"]["name"] not in _STRUMENTI_LAVORI]
@@ -2871,7 +3064,7 @@ async def chat_completion(
         prompt_sistema += connettori.per_jack(username)
     history = compatta_storia(history)
     # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
-    certi = ragionamento.fatti_certi(user_message) if isinstance(user_message, str) else ""
+    certi = ragionamento.fatti_certi(chiesto) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi if certi else user_message}]
     stato = {
@@ -2900,9 +3093,10 @@ async def chat_completion(
         if not exc.puo_ripiegare_senza_tool:
             raise
         supporta_tool = False
-        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(user_message):
+        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto):
             _passo(stato, _STATO_STRUMENTI["ricerca_web"])
-            risultati = await asyncio.to_thread(search.web_search, user_message)  # mai il server fermo per tutti
+            # Si cerca la domanda, non il testo dell'allegato (che non deve finire a un motore di ricerca).
+            risultati = await asyncio.to_thread(search.web_search, chiesto)  # mai il server fermo per tutti
             _emetti_fonti(stato, risultati)
             messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
         data = await _chiama_con_riserve(messages, model, tools=None)
@@ -2986,10 +3180,29 @@ def _alleggerisci(messages: list[dict]) -> None:
 
 def _json_argomenti(call: dict) -> dict:
     try:
-        a = json.loads(call["function"]["arguments"])
+        a = call["function"].get("arguments")
+        a = a if isinstance(a, dict) else json.loads(a)  # qualche servizio li da' gia' letti
         return a if isinstance(a, dict) else {}
-    except (json.JSONDecodeError, TypeError):
+    except (json.JSONDecodeError, TypeError, KeyError, AttributeError):
         return {}
+
+
+ARGOMENTI_NON_LEGGIBILI = "Errore: argomenti non leggibili: richiama lo strumento con gli argomenti completi."
+
+
+def _argomenti_leggibili(call: dict) -> bool:
+    """Gli argomenti sono un JSON intero (o mancano: uno strumento senza argomenti)? Se no lo strumento non parte:
+    prima diventavano {} e partiva senza dati."""
+    try:
+        a = call["function"].get("arguments")
+    except (KeyError, TypeError, AttributeError):
+        return False
+    if a is None or isinstance(a, dict) or (isinstance(a, str) and not a.strip()):
+        return True
+    try:
+        return isinstance(json.loads(a), dict)
+    except (ValueError, TypeError):
+        return False
 
 
 def _commento(stato: dict, msg: dict) -> None:
@@ -3054,7 +3267,8 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
                     _RIPOSA[("groq", scelto)] = time.monotonic() + RIPOSO_MODELLO
             except Exception:  # noqa: BLE001 - si ripiega sul modello di sempre
                 pass
-        return provider_ai.testo_risposta(await _chiama_con_riserve(messages, MODELLO_FORTE, None))
+        # Di servizio (_chiama_muta): se i gratuiti sono fermi non si ripiega sul modello a pagamento.
+        return provider_ai.testo_risposta(await _chiama_muta(messages, MODELLO_FORTE, None))
     finally:
         _EVENTI.reset(segno)
 
@@ -3095,8 +3309,10 @@ TEMPO_SECONDO_PARERE = 30
 
 async def _secondo_parere(stato: dict, content: str) -> str:
     if (not stato.get("profonda") or stato.get("vocale") or _IN_LAVORO.get()
-            or not content or stato.get("model") == MODELLO_CLAUDE):
-        # Claude ricontrolla gia' da se' mentre ragiona: un revisore piu' debole non aggiunge niente.
+            or not content or stato.get("model") == MODELLO_CLAUDE
+            or content.rstrip().endswith((provider_ai.AVVISO_TAGLIATA, provider_ai.AVVISO_PASSO_TAGLIATO))):
+        # Claude ricontrolla gia' da se' mentre ragiona: un revisore piu' debole non aggiunge niente. Una risposta
+        # tagliata per lunghezza non si ricontrolla: il revisore la giudicherebbe a meta'.
         if stato.get("indipendente"):
             stato["indipendente"].cancel()
         return content
@@ -3215,10 +3431,21 @@ _LIMITE_DISPOSITIVI = ("Non hai accesso al computer, al telefono o ad altri disp
 _LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
 _IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
                  "sotto). Usali: non dire mai che non puoi usare il computer se c'e' un PC acceso.")
+# Altre due frasi della chat normale che in Jack Code dicono il contrario del vero: il punto 6 delle istruzioni
+# («Non puoi eseguirlo...», mentre le regole del PC dicono «Prova i programmi DAVVERO») e «ma non lo esegui» in
+# COSA SAI FARE.
+_LIMITE_ESEGUIRE = ("Non puoi\n"
+                    "   eseguirlo: non dire che \"funziona\" o che l'hai provato, di' come provarlo.")
+_ESEGUIRE_IN_CODE = ("Non dire\n"
+                     "   che \"funziona\" o che l'hai provato se non l'hai eseguito davvero con i tuoi strumenti: dove non\n"
+                     "   puoi eseguirlo, di' come provarlo.")
+_LIMITE_PROGRAMMARE = "(scrivi e correggi\n  codice in chat, ma non lo esegui)"
+_PROGRAMMARE_IN_CODE = "(in Jack Code scrivi i file\n  veri e, su un PC collegato, li provi davvero)"
 
 
 def _prompt_per_code(prompt: str) -> str:
-    return prompt.replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "")
+    return (prompt.replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "")
+            .replace(_LIMITE_ESEGUIRE, _ESEGUIRE_IN_CODE).replace(_LIMITE_PROGRAMMARE, _PROGRAMMARE_IN_CODE))
 
 
 # Usare il PC (schermo, programmi, impostazioni) e' un lavoro a piu' passi: il modello veloce si perde
@@ -3546,6 +3773,17 @@ async def _esegui_guardami(stato: dict, argomenti: dict) -> str:
             "giusta; se no correggila con azione correggi. D'ora in poi basta dire «rifai " + salvato + "».\n\n" + passi)
 
 
+# Un comando lunghissimo si rifiuta prima di classificarlo: le regole sono lente sui testi enormi e
+# fermerebbero il server per qualche secondo.
+_COMANDO_MAX = 8000
+_COMANDO_TROPPO_LUNGO = "Errore: comando troppo lungo: mettilo in un file e avvia quello."
+
+
+def _chiave_registro(stato: dict) -> str:
+    """La chat per il registro dei permessi (cosa Jack ha gia' scritto o avviato qui): utente + chat."""
+    return f"{stato.get('username') or ''}#{stato.get('conv_id') or ''}"
+
+
 async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     """Impostazioni e comandi su un PC dell'utente (pieno controllo, con la modalita' scelta)."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
@@ -3557,11 +3795,16 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         comando = str(argomenti.get("comando") or "").strip()
         if not comando:
             return "Errore: comando vuoto."
-        no = await _autorizza(stato, "comando", permessi_code.rischio_comando(comando), {
+        if len(comando) > _COMANDO_MAX:
+            return _COMANDO_TROPPO_LUNGO
+        chiave = _chiave_registro(stato)
+        # in_casa: pc_comando parte dalla cartella utente, quindi «del /s /q *» li' e' vietato in ogni modalita'
+        no = await _autorizza(stato, "comando", permessi_code.rischio_con_registro(chiave, comando, in_casa=True), {
             "pc": pc["nome"], "cartella": "cartella utente", "comando": comando[:2000],
             "perche": str(argomenti.get("perche") or "")[:300]})
         if no:
             return no
+        permessi_code.annota_comando(chiave, comando)
         esito = await collegamento_pc.chiedi(utente, pc["id"], "comando_pc",
                                              {"comando": comando, "secondi": argomenti.get("secondi") or 60})
     else:
@@ -3646,15 +3889,22 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         comando = a["comando"].strip()
         if not comando:
             return "Errore: comando vuoto."
-        no = await _autorizza(stato, "comando", permessi_code.rischio_comando(comando), {
+        if len(comando) > _COMANDO_MAX:
+            return _COMANDO_TROPPO_LUNGO
+        chiave = _chiave_registro(stato)
+        no = await _autorizza(stato, "comando", permessi_code.rischio_con_registro(chiave, comando), {
             **dove, "comando": comando[:2000], "perche": str(argomenti.get("perche") or "")[:300]})
         if no:
             return no
+        permessi_code.annota_comando(chiave, comando)
     esito = await collegamento_pc.chiedi(utente, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
         return f"Errore: {esito.get('errore') or 'non riuscito'}"
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
         _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
+    if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
+        # Ricordato per la chat: un comando che poi avvia questo file non parte piu' da solo in Auto.
+        permessi_code.annota_modifica(_chiave_registro(stato), esito.get("percorso") or percorso)
     if nome == "scrivi_file":
         fatto = f"{'Creato' if esito.get('nuovo') else 'Riscritto'} {esito['percorso']} ({esito.get('righe')} righe)."
         if esito.get("nuovo") and str(esito["percorso"]).lower().endswith(_PROGRAMMI):
@@ -4257,7 +4507,12 @@ async def _consenso_connettore(stato: dict, dettagli: dict, sempre_ok: bool) -> 
         raise connettori.ErroreConnettore(
             "Non fatto: serve la conferma dell'utente col pulsante nella chat scritta (a voce o in un lavoro in "
             "sottofondo non si puo'). Diglielo: puo' chiederlo scrivendo in chat.")
-    chat = (stato.get("conv_id") or "") + "#connettore:" + str(dettagli.get("dove") or dettagli.get("pc") or "")
+    # Anche l'azione nella chiave (le frasi sono fisse): un «Sempre» dato a uno strumento di un servizio non vale per
+    # gli altri strumenti dello stesso servizio. Unita con «|» e senza «#»: cosi' la chiave resta tra quelle che
+    # si salvano (collegamento_pc._SEMPRE_DA_SALVARE) e il «Sempre» vale anche dopo un riavvio.
+    azione = str(dettagli.get("azione") or "").replace("#", "")
+    chat = ((stato.get("conv_id") or "") + "#connettore:" + str(dettagli.get("dove") or dettagli.get("pc") or "")
+            + "|" + azione)
     if not sempre_ok:  # una chiave nuova ogni volta: un «Sempre» dato prima non vale
         chat += "#" + secrets.token_hex(6)
     return await collegamento_pc.chiedi_consenso(stato["username"], chat, lambda d: _evento("consenso", d), dettagli)
@@ -4267,6 +4522,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi."""
     messages = stato["messages"]
     nome = call["function"]["name"]
+    if not _argomenti_leggibili(call):
+        # Argomenti rotti (JSON tagliato o sbagliato): non si esegue niente, si chiede al modello di rifarlo.
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": ARGOMENTI_NON_LEGGIBILI})
+        return
     argomenti = _json_argomenti(call)
     username = stato["username"]
     prefs = stato["prefs"]
@@ -4306,7 +4565,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                      "digita il conto e leggi il risultato sul display.")
         risposta(esito)
     elif nome == "data_ora":
-        risposta(strumenti.data_ora(str(argomenti.get("fuso", ""))))
+        # Senza un fuso chiesto, l'ora del posto in cui vive l'utente (dalle preferenze gia' lette, nessuna lettura):
+        # e' quella con cui si scrivono i promemoria (crea_promemoria, chiamami), se no un «tra un'ora» detto da chi
+        # vive all'estero sarebbe calcolato sull'ora italiana e letto nella sua.
+        risposta(strumenti.data_ora(str(argomenti.get("fuso") or "") or promemoria.fuso_da_preferenze(prefs).key))
     elif nome == "meteo":
         risposta(await strumenti.meteo(str(argomenti.get("luogo", "")), argomenti.get("giorni") or 3))
     elif nome == "prezzo_finanziario":
@@ -4340,19 +4602,21 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         testo_fatto = (argomenti.get("testo") or "").strip()[:300]
         chiave = _chiave_memoria(username)
         chiave = _chiave_protetta(chiave) if stato.get("conv_protetta") else chiave
+        # Le letture e le scritture del database vanno in un thread (come nel resto del file): fatte qui
+        # fermerebbero per qualche decimo di secondo le risposte di tutti gli altri.
         if not testo_fatto:
             risposta("Niente da salvare: testo vuoto.")
-        elif memoria.esiste_gia(chiave, testo_fatto):
+        elif await asyncio.to_thread(memoria.esiste_gia, chiave, testo_fatto):
             risposta("Lo sapevi già: niente da aggiungere.")
-        elif len(memoria.elenca_fatti(chiave)) >= memoria.MAX_RICORDI:
+        elif len(await asyncio.to_thread(memoria.elenca_fatti, chiave)) >= memoria.MAX_RICORDI:
             risposta("La memoria è piena: dì all'utente che può fare spazio in Impostazioni > Memoria.")
         else:
-            memoria.salva_fatto(chiave, testo_fatto, argomenti.get("categoria"))
+            await asyncio.to_thread(memoria.salva_fatto, chiave, testo_fatto, argomenti.get("categoria"))
             risposta("Fatto salvato nel profilo a lungo termine.")
     elif nome == "elenca_informazioni_salvate" and username:
-        elenco_fatti = memoria.elenca_fatti(_chiave_memoria(username))
+        elenco_fatti = await asyncio.to_thread(memoria.elenca_fatti, _chiave_memoria(username))
         if stato.get("conv_protetta"):
-            elenco_fatti = elenco_fatti + memoria.elenca_fatti(_chiave_protetta(_chiave_memoria(username)))
+            elenco_fatti = elenco_fatti + await asyncio.to_thread(memoria.elenca_fatti, _chiave_protetta(_chiave_memoria(username)))
         risposta(
             "\n".join(f"- {f['testo']}" for f in elenco_fatti)
             if elenco_fatti
@@ -4360,14 +4624,21 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         )
     elif nome == "dimentica_informazione" and username:
         indizio = (argomenti.get("indizio") or "").strip()
-        rimossi = memoria.dimentica_fatto(_chiave_memoria(username), indizio) if indizio else []
-        if indizio and stato.get("conv_protetta"):
-            rimossi += memoria.dimentica_fatto(_chiave_protetta(_chiave_memoria(username)), indizio)
-        risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
+        if len(indizio) < memoria.MIN_INDIZIO:
+            # Un indizio corto («a», «il») sta dentro a quasi tutti i ricordi: li toglierebbe in un colpo solo.
+            risposta(f"Indizio troppo corto (servono almeno {memoria.MIN_INDIZIO} caratteri): non ho tolto niente. "
+                     "Riprova con una parola intera o una frase precisa del ricordo da togliere; se non sai quale, "
+                     "chiedilo all'utente.")
+        else:
+            rimossi = await asyncio.to_thread(memoria.dimentica_fatto, _chiave_memoria(username), indizio)
+            if stato.get("conv_protetta"):
+                rimossi += await asyncio.to_thread(memoria.dimentica_fatto, _chiave_protetta(_chiave_memoria(username)), indizio)
+            risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
     elif nome == "cerca_nelle_conversazioni_passate" and username:
         query_ricerca = (argomenti.get("query") or "").strip()
         risultati_ricerca = (
-            storage.cerca_messaggi(username, query_ricerca, includi_bloccate=bool(stato.get("conv_protetta")))
+            await asyncio.to_thread(storage.cerca_messaggi, username, query_ricerca,
+                                    includi_bloccate=bool(stato.get("conv_protetta")))
             if query_ricerca else []
         )
         if query_ricerca:
@@ -4383,7 +4654,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             else "Nessun risultato trovato nelle conversazioni passate."
         )
     elif nome == "avvia_lavoro_in_sottofondo" and username:
-        gratis, pagato = lavori.e_gratis(username), 0
+        # Di solito il piano e' gia' letto (nessuna lettura); se manca lo si legge dal database: in un thread.
+        gratis, pagato = await asyncio.to_thread(lavori.e_gratis, username), 0
         try:
             if gratis:  # su Gratis un lavoro costa qualche credito (fa molte chiamate)
                 await asyncio.to_thread(crediti.prenota_messaggio, username, "lavoro", lavori.COSTO_GRATIS)
@@ -4402,8 +4674,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 await asyncio.to_thread(crediti.restituisci_messaggio, username, "lavoro", pagato)
             risposta(f"Non ho potuto avviare il lavoro: {exc}. Dillo all'utente.")
     elif nome == "lavori_in_sottofondo" and username:
-        risposta(lavori.descrivi_per_jack(username))
+        risposta(lavori.descrivi_per_jack(username))  # solo memoria del server: nessuna lettura del database
     elif nome == "ferma_lavoro_in_sottofondo" and username:
+        # Resta sul ciclo principale: ferma un task (da un thread non si puo' fare).
         ok_ferma = lavori.ferma(username, str(argomenti.get("id") or ""))
         risposta("Lavoro fermato." if ok_ferma else "Non ho trovato un lavoro in corso con quell'id.")
     elif nome == "crea_promemoria" and username:
@@ -4412,18 +4685,24 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             buongiorno = argomenti.get("buongiorno") in (True, "true")
             avvisa_se = str(argomenti.get("avvisa_se") or "").strip()
             ripeti = str(argomenti.get("ripeti") or "")
-            if avvisa_se and compiti.sorveglianze(promemoria.elenca(username)) >= compiti.MAX_SORVEGLIANZE:
+            if avvisa_se and compiti.sorveglianze(
+                    await asyncio.to_thread(promemoria.elenca, username)) >= compiti.MAX_SORVEGLIANZE:
                 raise ValueError(f"ci sono già {compiti.MAX_SORVEGLIANZE} «avvisami se» attivi: eliminane uno prima")
             if ripeti == "ore" and not avvisa_se:
                 ripeti = "giorno"
             testo = compiti.componi(str(argomenti.get("testo") or ""), avvisa_se, buongiorno)
-            p = promemoria.crea(username, testo, argomenti.get("quando", ""), ripeti=ripeti or ("giorno" if buongiorno else ""),
-                                esegui=buongiorno or bool(avvisa_se) or argomenti.get("esegui") in (True, "true"))
-            avviso = "" if push.disponibile() and push.sottoscrizioni_di(username) else (
+            # L'ora arriva scritta nell'ora dell'utente (lo dice lo strumento): si legge nel suo fuso. fuso_di legge
+            # le preferenze al massimo ogni dieci minuti, e fuori dal ciclo principale.
+            fuso_utente = await asyncio.to_thread(promemoria.fuso_di, username)
+            p = await asyncio.to_thread(
+                promemoria.crea, username, testo, argomenti.get("quando", ""),
+                ripeti=ripeti or ("giorno" if buongiorno else ""),
+                esegui=buongiorno or bool(avvisa_se) or argomenti.get("esegui") in (True, "true"), fuso=fuso_utente)
+            avviso = "" if push.disponibile() and await asyncio.to_thread(push.sottoscrizioni_di, username) else (
                 " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "
                 "apre (diglielo, e che puo' attivarle in Impostazioni > Notifiche)."
             )
-            risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {promemoria.ora_locale(p['quando'])}.{avviso}")
+            risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {promemoria.ora_locale(p['quando'], username)}.{avviso}")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il promemoria: {exc}")
     elif nome == "pubblica_app" and username:
@@ -4444,14 +4723,15 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         else:
             risposta(await asyncio.to_thread(pubblicate.descrivi_per_jack, username, config.INDIRIZZO_APP))
     elif nome == "elenca_promemoria" and username:
-        elenco_promemoria = promemoria.elenca(username)
+        elenco_promemoria = await asyncio.to_thread(promemoria.elenca, username)
+        await asyncio.to_thread(promemoria.fuso_di, username)  # il fuso in memoria: ora_locale non legge il database qui
         risposta(
-            "\n".join(f"- [{p['id']}] {p['testo']} - {promemoria.ora_locale(p['quando'])}" for p in elenco_promemoria)
+            "\n".join(f"- [{p['id']}] {p['testo']} - {promemoria.ora_locale(p['quando'], username)}" for p in elenco_promemoria)
             if elenco_promemoria
             else "Non hai promemoria in attesa."
         )
     elif nome == "elimina_promemoria" and username:
-        ok_elimina = promemoria.elimina(username, (argomenti.get("id") or "").strip())
+        ok_elimina = await asyncio.to_thread(promemoria.elimina, username, (argomenti.get("id") or "").strip())
         risposta("Promemoria eliminato." if ok_elimina else "Non ho trovato quel promemoria.")
     elif nome == "genera_immagine":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
@@ -4664,7 +4944,7 @@ async def indovina_nome(username: str, parte_email: str) -> dict:
         '{"nome_completo": "", "nome_preferito": ""}'
     )
     try:
-        data = await _chiama_con_riserve(
+        data = await _chiama_muta(  # di servizio: mai il modello a pagamento
             [{"role": "system", "content": istruzioni},
              {"role": "user", "content": f"nome utente: {username}\nemail: {parte_email}"}],
             MODELLO_GENERICO, tools=None)
@@ -4677,7 +4957,8 @@ async def indovina_nome(username: str, parte_email: str) -> dict:
 
 async def chiamata_di_servizio(messaggi: list[dict], riservata: bool = False) -> str:
     """Una richiesta di servizio (es. il riassunto di una chat lunga) a un modello gratuito: niente testo in chat,
-    niente segnale «ci penso», mai Claude (non costa crediti a nessuno). '' se nessun servizio risponde.
+    niente segnale «ci penso», mai il modello a pagamento (non costa crediti a nessuno: _chiama_con_riserve lo salta
+    per le chiamate di servizio). '' se nessun servizio risponde.
     riservata: dati del Team o delle app collegate, solo a chi non addestra i modelli."""
     segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _SOLO_VELOCE.set(False),
              _DI_SERVIZIO.set(True))

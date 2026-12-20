@@ -21,6 +21,7 @@ lasciare il resto a chi paga. Il tetto vero e sicuro va messo anche nella Consol
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import os
@@ -29,7 +30,7 @@ import threading
 from collections import OrderedDict
 from datetime import datetime
 
-from . import config, crediti
+from . import config, crediti, provider_ai
 
 MODELLO = "claude-opus-5-5"
 NOME = "Claude Opus 5.5"
@@ -114,12 +115,24 @@ def quota_prove() -> float:
 
 
 def _rileggi() -> None:
-    """Al massimo una volta al minuto (le altre volte vale l'ultima lettura): somma anche altri server."""
+    """Al massimo una volta al minuto (le altre volte vale l'ultima lettura): somma anche altri server. Sul ciclo
+    principale la lettura del database va in un thread a parte e intanto vale l'ultima lettura: cosi' una
+    risposta non resta ferma ad aspettare il database. Fuori dal ciclo (thread, prove) si legge subito."""
     import time
 
     if time.monotonic() - _letta[0] < 60:
         return
     _letta[0] = time.monotonic()
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        _leggi_spesa()
+        return
+    threading.Thread(target=_leggi_spesa, name="claude-spesa", daemon=True).start()
+
+
+def _leggi_spesa() -> None:
+    """Legge dal database la spesa del mese (somma di tutti i server) e la tiene in memoria."""
     try:
         from . import preferenze
         mesi = preferenze.interni(_RIGA).get("_mesi") or {}
@@ -443,26 +456,60 @@ def _stima_ingresso(sistema, msgs: list, strumenti_: list) -> float:
     return (_token_di(sistema) + _token_di(msgs) + _token_di(strumenti_)) * PREZZO_INGRESSO / 1_000_000
 
 
-async def _addebita_interrotta(flusso, scritti: int, veloce: bool) -> None:
-    """Una risposta interrotta a meta' costa lo stesso: si addebita quello che si sa (la domanda intera, dal primo
-    evento) piu' una stima di quanto ha scritto (circa 3 caratteri per token). Prima non si addebitava niente."""
+def _costo_interrotta(flusso, scritti: int, veloce: bool) -> float:
+    """Quanto e' costata una risposta interrotta a meta' (e lo conta subito nel tetto del mese): la domanda intera,
+    che si sa dal primo evento, piu' una stima di quanto ha scritto e pensato (circa 3 caratteri per token).
+    Se i dati d'uso non sono ancora arrivati resta la sola stima dello scritto. 0 se non era nemmeno cominciata."""
     try:
         uso = flusso.current_message_snapshot.usage
-    except Exception:  # noqa: BLE001 - interrotta prima ancora di cominciare: niente da addebitare
-        return
+    except Exception:  # noqa: BLE001 - interrotta prima del primo evento: la domanda non si sa, resta lo scritto
+        uso = None
+    if uso is None and scritti <= 0:
+        return 0.0
     from types import SimpleNamespace
     stimato = SimpleNamespace(
         input_tokens=getattr(uso, "input_tokens", 0) or 0,
         cache_read_input_tokens=getattr(uso, "cache_read_input_tokens", 0) or 0,
         cache_creation_input_tokens=getattr(uso, "cache_creation_input_tokens", 0) or 0,
         output_tokens=max(getattr(uso, "output_tokens", 0) or 0, scritti // 3))
-    await crediti.addebita_dollari(_conta(stimato, veloce), veloce)
+    return _conta(stimato, veloce)
+
+
+async def _addebita_interrotta(flusso, scritti: int, veloce: bool) -> None:
+    """Una risposta interrotta a meta' costa lo stesso: si addebita quello che si sa. Prima non si addebitava niente."""
+    await crediti.addebita_dollari(_costo_interrotta(flusso, scritti, veloce), veloce)
+
+
+_ADDEBITI_IN_CORSO: set = set()  # gli addebiti dopo uno Stop restano vivi fino alla fine, anche se il lavoro e' annullato
+
+
+async def _addebita_fermata(flusso, scritti: int, veloce: bool, annullata: bool) -> None:
+    """L'utente ha premuto Stop (o un lavoro e' scaduto) mentre il modello a pagamento scriveva: quello che ha gia'
+    letto e scritto si paga lo stesso. Prima non si addebitava niente e la spesa non entrava nel tetto del mese:
+    bastava premere Stop per avere la risposta senza pagarla."""
+    if flusso is None:
+        return
+    costo = _costo_interrotta(flusso, scritti, veloce)  # subito, senza attese: nel tetto del mese entra comunque
+    if costo <= 0:
+        return
+    try:
+        compito = asyncio.get_running_loop().create_task(crediti.addebita_dollari(costo, veloce))
+    except RuntimeError:  # nessun ciclo in corso (il server si sta chiudendo): resta contata nel tetto del mese
+        return
+    _ADDEBITI_IN_CORSO.add(compito)
+    compito.add_done_callback(_ADDEBITI_IN_CORSO.discard)
+    if not annullata:
+        return  # chiusura forzata (GeneratorExit): qui non si puo' aspettare, l'addebito prosegue da solo
+    try:
+        await asyncio.shield(compito)  # un secondo Stop non ferma l'addebito
+    except asyncio.CancelledError:
+        pass
 
 
 async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool):
     """La chiamata in streaming, con un secondo giro se il JSON di uno strumento non si legge."""
     for tentativo in range(2):
-        flusso, scritti = None, 0
+        flusso, scritti, pensati = None, 0, 0
         try:
             async with _ottieni_client().beta.messages.stream(**parametri) as flusso:
                 async for evento in flusso:
@@ -472,20 +519,26 @@ async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool):
                             su_testo(evento.text)
                     elif evento.type == "input_json":
                         scritti += len(getattr(evento, "partial_json", "") or "")
+                    elif evento.type == "thinking":  # il ragionamento si paga come il testo: conta nella stima
+                        pensati += len(getattr(evento, "thinking", "") or "")
                 return await flusso.get_final_message()
+        except (asyncio.CancelledError, GeneratorExit) as fermata:
+            # Stop dell'utente o lavoro scaduto: si addebita quello che si sa, poi l'interruzione prosegue.
+            await _addebita_fermata(flusso, scritti + pensati, veloce, isinstance(fermata, asyncio.CancelledError))
+            raise
         except ValueError:
             # JSON di uno strumento illeggibile: si rifa' il giro (una volta), cancellando il testo gia' mostrato
             # (se no al secondo giro la risposta usciva doppia). Il primo giro e' costato: si addebita.
             if flusso is not None:
-                await _addebita_interrotta(flusso, scritti, veloce)
+                await _addebita_interrotta(flusso, scritti + pensati, veloce)
             if scritti and su_testo:
                 su_testo(None)
             if tentativo:
                 raise ClaudeNonDisponibile("risposta di Claude non leggibile")
             continue
         except (anthropic.APIStatusError, anthropic.APIConnectionError):
-            if flusso is not None and scritti:
-                await _addebita_interrotta(flusso, scritti, veloce)
+            if flusso is not None and (scritti or pensati):
+                await _addebita_interrotta(flusso, scritti + pensati, veloce)
             raise
     raise ClaudeNonDisponibile("risposta di Claude non leggibile")
 
@@ -515,12 +568,20 @@ def _risposta_openai(risposta) -> dict:
             "per ragionare a fondo non lavora. Se vuoi, riformulala o chiedimi qualcos'altro.")}}]}
     testo = "".join(b.text for b in risposta.content if b.type == "text")
     usi = [b for b in risposta.content if b.type == "tool_use"]
-    if usi and risposta.stop_reason == "max_tokens":
-        usi = []  # una chiamata tagliata a meta' non va eseguita: si consegna il testo che c'e'
+    tagliata = risposta.stop_reason == "max_tokens"
+    if tagliata:
+        # Arrivato al massimo della lunghezza: una chiamata tagliata a meta' non va eseguita (gli argomenti sono
+        # incompleti) e in fondo al testo che c'e' si mette una riga che lo dice. Prima il testo usciva tronco
+        # senza una parola, e uno strumento tagliato spariva in silenzio.
+        testo = provider_ai.con_avviso_tagliata(testo, passo_tagliato=bool(usi))
+        usi = []
     msg: dict = {"role": "assistant", "content": testo or None}
     if usi:
         msg["tool_calls"] = [{"id": b.id, "type": "function",
                               "function": {"name": b.name, "arguments": json.dumps(b.input, ensure_ascii=False)}}
                              for b in usi]
         _ricorda(usi[0].id, list(risposta.content))
-    return {"choices": [{"message": msg}], "modello": getattr(risposta, "model", MODELLO)}
+    uscita = {"choices": [{"message": msg}], "modello": getattr(risposta, "model", MODELLO)}
+    if tagliata:
+        uscita["tagliata"] = True  # chi chiama sa che la risposta non e' finita
+    return uscita

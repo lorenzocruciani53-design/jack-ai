@@ -9,7 +9,6 @@ riservati, per chi «usa» un modulo, non arrivano proprio. Le chat private degl
 from __future__ import annotations
 
 import json
-from datetime import date
 
 from . import team, team_catalogo, team_chat, team_fatture, team_schede
 
@@ -150,7 +149,7 @@ def esegui(nome: str, a: dict, username: str) -> str:
                         "il PDF, il link per il cliente" + ("" if tipo == "preventivo" else " e «Emetti»") + ".")
         if nome == "team_scadenze":
             giorni = max(1, min(int(a.get("giorni") or 7), 120))
-            s = team_schede.scadenze(t, date.today(), giorni, username)
+            s = team_schede.scadenze(t, team_schede.oggi_in_italia(), giorni, username)
             return _corto([{k: x.get(k) for k in ("testo", "titolo", "data", "mancano", "modulo")} for x in s[:40]]) if s else "Niente in scadenza."
         if nome == "team_scrivi":
             dove = str(a.get("dove") or "tutti").strip().lower()

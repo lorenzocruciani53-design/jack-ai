@@ -406,14 +406,16 @@ let urlTemporanei = [];
 // viene riscritta.
 // "Seleziona testo": la risposta in un foglio dove si sceglie solo il pezzo che serve
 // (sul telefono, tenere premuto dentro una risposta lunga e formattata e' scomodo).
+// Nelle espressioni regolari di questo file l'apice rovescio si scrive \x60 (e' lo stesso carattere): scritto
+// cosi' com'e' confondeva la raccolta delle frasi da tradurre, che perdeva tutte quelle scritte piu' sotto.
 function testoSenzaSimboli(testo) {
   return testo
-    .replace(/^```[\w+#.-]*\s*$/gm, "")
+    .replace(/^\x60{3}[\w+#.-]*\s*$/gm, "")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^\s*\|?\s*:?-{2,}[-|:\s]*$/gm, "")
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")
     .replace(/(^|[^*])\*([^*\s][^*\n]*?)\*/g, "$1$2")
-    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/\x60([^\x60\n]+)\x60/g, "$1")
     .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, "$1 ($2)")
     .replace(/^\s*[-*+]\s+/gm, "• ")
     .replace(/\n{3,}/g, "\n\n")
@@ -469,7 +471,7 @@ function apriSelezioneTesto(testo) {
 function confineStabile(testo, da) {
   let pos = testo.lastIndexOf("\n\n");
   while (pos > da) {
-    if (((testo.slice(0, pos).match(/```/g) || []).length % 2) === 0) return pos + 2;
+    if (((testo.slice(0, pos).match(/\x60{3}/g) || []).length % 2) === 0) return pos + 2;
     pos = testo.lastIndexOf("\n\n", pos - 1);
   }
   return da;
@@ -480,7 +482,7 @@ function confineStabile(testo, da) {
 function codaPulita(pezzo) {
   const righe = pezzo.split("\n");
   const ultima = righe[righe.length - 1];
-  if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>|`{1,3}[\w+#.-]*|\|)?\s*$/.test(ultima) && righe.length > 1) righe.pop();
+  if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\x60{1,3}[\w+#.-]*|\|)?\s*$/.test(ultima) && righe.length > 1) righe.pop();
   else if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>)\s*$/.test(ultima)) righe.pop();
   // Tabella appena iniziata: si mostra quando arriva la riga di separazione.
   const inizioTab = righe.findIndex((r, i) => r.trim().startsWith("|") && !righe.slice(i + 1).some((x) => /^\s*\|?\s*:?-{2,}/.test(x)));
@@ -489,7 +491,7 @@ function codaPulita(pezzo) {
   const coda = righe[righe.length - 1] || "";
   if (((coda.match(/\*\*/g) || []).length % 2) === 1) t += "**";
   else if (((coda.replace(/\*\*/g, "").match(/\*/g) || []).length % 2) === 1 && !/^\s*\*\s/.test(coda)) t += "*";
-  if (((coda.replace(/```/g, "").match(/`/g) || []).length % 2) === 1) t += "`";
+  if (((coda.replace(/\x60{3}/g, "").match(/\x60/g) || []).length % 2) === 1) t += "`";
   return t;
 }
 
@@ -502,12 +504,13 @@ function codiceAperto(testo) {
   let chiusoFino = 0;
   while (pos < testo.length) {
     const a = testo.indexOf("\n", pos);
-    if (a < 0) break; // l'ultima riga non e' finita: non apre ne' chiude niente
+    // l'ultima riga non e' finita: non apre ne' chiude niente
+    if (a < 0) break;
     const riga = testo.slice(pos, a).trim();
     if (aperto) {
-      if (/^```\s*$/.test(riga)) { aperto = null; chiusoFino = a + 1; }
+      if (/^\x60{3}\s*$/.test(riga)) { aperto = null; chiusoFino = a + 1; }
     } else {
-      const m = /^```\s*([\w+#.-]*)\s*$/.exec(riga);
+      const m = /^\x60{3}\s*([\w+#.-]*)\s*$/.exec(riga);
       if (m) aperto = { inizio: pos, lingua: m[1], da: a + 1 };
     }
     pos = a + 1;
@@ -517,11 +520,13 @@ function codiceAperto(testo) {
   // L'ultima riga potrebbe essere la chiusura che sta arrivando («`» o «``»): non la si mostra.
   let codice = testo.slice(aperto.da);
   const ultima = codice.slice(codice.lastIndexOf("\n") + 1);
-  if (/^\s*`{1,3}\s*$/.test(ultima)) codice = codice.slice(0, codice.length - ultima.length);
+  if (/^\s*\x60{1,3}\s*$/.test(ultima)) codice = codice.slice(0, codice.length - ultima.length);
   return { inizio: aperto.inizio, lingua: aperto.lingua, codice: codice.replace(/\n$/, "") };
 }
 
-async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
+// righeTolte: in una riscrittura, le righe che rimandaMessaggio ha appena tolto dallo schermo (il messaggio e
+// quello che lo seguiva): se la riscrittura non parte nemmeno, tornano al loro posto.
+async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte) {
   // Accetta sia la vecchia firma (un singolo File) sia la nuova (lista di File), cosi'
   // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
   const lista = Array.isArray(files) ? files : (files ? [files] : []);
@@ -552,6 +557,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   // Nel nome niente parentesi quadre ne' a capo: romperebbero ![nome](indirizzo) e si vedrebbe il codice.
   const nomeMarcatore = (x) => String(x || "file").replace(/\[/g, "(").replace(/\]/g, ")").replace(/\s+/g, " ").trim() || "file";
   const marker = lista.map((f, i) => `![${nomeMarcatore(f.name || f.nome)}](${blobTemporanei[i] || f.url})`).join(" ");
+  // Una chat nuova non si porta dietro l'avviso «Non riesco a caricare questa chat» di quella che non si era aperta.
+  if (!conversazioneAttivaId) messaggiEl.querySelector(".caricamento-conversazione")?.remove();
   const bollaUtente = aggiungiMessaggio(
     "user",
     lista.length ? `${marker}${testo ? " " + testo : ""}` : testo,
@@ -589,6 +596,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
   const idInvio = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   corpo.append("id_invio", idInvio);
   let riaggancia = false;
+  let riuscito = false; // Jack ha risposto davvero (serve alla fine, per sapere se la chat va ricaricata)
   const riferimenti = lista.filter((f) => !(f instanceof Blob)).map((f) => ({ url: f.url, nome: f.nome }));
   const daCaricare = lista.filter((f) => f instanceof Blob);
   const usaArchivio = daCaricare.length > 0 && !!(await caricaLimitiAllegati())?.archivio;
@@ -740,6 +748,16 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       rigaCaricamento.hidden = false;
     }
   };
+  // Una riscrittura (Modifica, Reinvia, Rigenera) che non e' nemmeno partita: la chat torna com'era. Dal server, se
+  // risponde; se la rete manca ancora tornano a schermo le righe che la riscrittura aveva tolto (prima la chat
+  // restava troncata, con il messaggio nuovo mai arrivato).
+  const tornaComEra = async () => {
+    await apriConversazione(conversazioneAttivaId, true);
+    if (!rigaUtente?.isConnected || !righeTolte?.length) return;
+    rigaUtente.remove();
+    messaggiEl.append(...righeTolte);
+    aggiornaPulsantiRigenera();
+  };
   try {
     if (usaArchivio) {
       const caricati = await caricaNellArchivio(daCaricare, rigaUtente, controllo.signal);
@@ -768,11 +786,14 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     if (esito >= 400) {
       if (riscrittura) {
         // Il server non ha toccato nulla: ripristina la conversazione com'era.
-        await apriConversazione(conversazioneAttivaId);
+        await tornaComEra();
+        // Intanto hai aperto un'altra chat: l'errore non deve comparire li'.
+        if (lasciata) return;
       }
       if (dati.salvato) {
+        // Il server ha salvato il messaggio e il motivo per cui Jack non ha risposto: si ricarica per mostrarli.
         conversazioneAttivaId = dati.conversation_id;
-        await apriConversazione(conversazioneAttivaId);
+        await apriConversazione(conversazioneAttivaId, true);
       } else if (dati.crediti_finiti) {
         // Crediti finiti: non e' un errore. Il messaggio torna nella casella, da mandare quando si ricaricano.
         if (!riscrittura) {
@@ -807,6 +828,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
+    riuscito = true;
   } catch (e) {
     if (lasciata) return;
     const scritto = vista.testo;
@@ -814,7 +836,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     rigaCaricamento.remove();
     if (e.limiteAllegati) {
       // Gli allegati non sono partiti (limite del piano, archivio non raggiungibile): tutto torna nella casella.
-      if (riscrittura) await apriConversazione(conversazioneAttivaId);
+      if (riscrittura) await tornaComEra();
       else rimettiNellaCasella(false, testo, lista);
       avviso(e.message, 8000);
     } else if (e.name === "AbortError") {
@@ -822,12 +844,12 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       if (scritto.trim()) {
         await new Promise((ok) => setTimeout(ok, 900));
         await caricaElencoConversazioni();
-        await apriConversazione(conversazioneAttivaId);
+        await apriConversazione(conversazioneAttivaId, true);
       } else if (riscrittura) {
-        await apriConversazione(conversazioneAttivaId);
+        await apriConversazione(conversazioneAttivaId, true);
       } else if (lista.length && conversazioneAttivaId) {
         // Con allegati il messaggio e' gia' salvato nella chat: si ricarica.
-        await apriConversazione(conversazioneAttivaId);
+        await apriConversazione(conversazioneAttivaId, true);
         if (numMessaggi <= posizioneUtente && !inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
       } else {
         // Niente di scritto: il messaggio non e' stato salvato, torna nella casella.
@@ -840,10 +862,14 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
       riaggancia = true; // connessione caduta (app in secondo piano): Jack sta andando avanti lo stesso
     } else if (conversazioneAttivaId && !riscrittura) {
       riaggancia = true; // non si sa se e' arrivato: si controlla, e se no torna nella casella
+    } else if (riscrittura) {
+      // Riscrittura mai partita (niente rete): la chat torna com'era. Prima restava troncata, e l'avviso diceva
+      // che il messaggio era di nuovo nella casella anche se non c'era.
+      await tornaComEra();
+      avviso("Connessione assente: riprova tra poco.", 8000);
     } else {
       // Mai partito (niente rete): il messaggio torna nella casella, da rimandare.
-      if (riscrittura) await apriConversazione(conversazioneAttivaId);
-      else rimettiNellaCasella(false, testo, lista);
+      rimettiNellaCasella(false, testo, lista);
       avviso("Niente rete: il messaggio non è partito ed è di nuovo nella casella.", 8000);
     }
   } finally {
@@ -864,6 +890,24 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale) {
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
     const vicinoAlFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
     if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
+    // Avevi scritto mentre la chat si stava ancora aprendo (server lento): l'apertura non l'ha disegnata per non
+    // coprire il tuo messaggio, e «Caricamento…» restava in cima per sempre, senza i messaggi di prima. Ora che
+    // Jack ha risposto la chat si carica per intero.
+    if (riuscito && conversazioneAttivaId && messaggiEl.querySelector(".caricamento-conversazione")) {
+      const idChat = conversazioneAttivaId;
+      // Gli avvisi sotto la risposta (crediti quasi finiti, chat lunga) non sono salvati nella chat: dopo la
+      // ricarica tornano al loro posto.
+      const avvisi = [];
+      for (let x = rigaUtente?.nextElementSibling; x; x = x.nextElementSibling) {
+        if (x.classList.contains("crediti")) avvisi.push(x);
+      }
+      apriConversazione(idChat).then(() => {
+        const persi = avvisi.filter((a) => !a.isConnected);
+        if (conversazioneAttivaId !== idChat || !persi.length) return;
+        messaggiEl.append(...persi);
+        messaggiEl.scrollTop = messaggiEl.scrollHeight;
+      });
+    }
     if (riaggancia) seguiRispostaInCorso(conversazioneAttivaId, testo);
     else svuotaCodaMessaggi();
     if (lista.length) caricaLimitiAllegati(true); // i file di oggi e lo spazio sono cambiati
@@ -883,6 +927,9 @@ function rimettiNellaCasella(riscrittura, testo, lista) {
 // Jack sta rispondendo senza che questa pagina riceva il testo (app chiusa e riaperta, rete
 // caduta): si aspetta che finisca e si ricarica la chat.
 let chatSeguita = null;
+// La chat di cui si sta aspettando la risposta qui sotto («Sto pensando» acceso senza un invio di questa pagina).
+// Serve ad apriConversazione: se intanto apri un'altra chat, quella si deve disegnare lo stesso.
+let chatInAttesa = null;
 async function seguiRispostaInCorso(convId, testoInviato) {
   if (!convId || chatSeguita === convId) return;
   const chiedi = () => fetch(`/api/chat/in-corso?conv=${encodeURIComponent(convId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -899,6 +946,7 @@ async function seguiRispostaInCorso(convId, testoInviato) {
     }
     if (stato.in_corso && conversazioneAttivaId === convId && !inviandoOra) {
       inviandoOra = true;
+      chatInAttesa = convId;
       if (stato.testo && !messaggiEl.querySelector(".riga.utente:last-of-type .msg")?.textContent.includes(stato.testo.slice(0, 40))) {
         aggiungiMessaggio("user", stato.testo, numMessaggi);
       }
@@ -912,6 +960,7 @@ async function seguiRispostaInCorso(convId, testoInviato) {
       riga.remove();
       fermaRisposta = null;
       inviandoOra = false;
+      chatInAttesa = null;
       impostaInvioOccupato(false);
     } else if (testoInviato === undefined) {
       return; // nessun lavoro in corso: la chat mostrata e' gia' giusta
@@ -969,12 +1018,15 @@ async function leggiFlussoSse(r, suEvento) {
 btnAllega.addEventListener("click", () => {
   menuPiu.hidden = !menuPiu.hidden;
 });
+// «Tutti i tipi» (la barra seguita dall'asterisco) qui si scrive con \x2a al posto dell'asterisco: e' lo stesso
+// carattere. Scritta per esteso, la raccolta delle frasi da tradurre la prendeva per l'inizio di un commento e
+// saltava tutte le frasi delle righe dopo (quelle della dettatura restavano in italiano).
 const ACCEPT_ALLEGATI = {
   file: document.getElementById("input-file").accept,
-  foto: "image/*",
-  galleria: "image/*,video/*",
-  video: "video/*",
-  audio: "audio/*",
+  foto: "image/\x2a",
+  galleria: "image/\x2a,video/\x2a",
+  video: "video/\x2a",
+  audio: "audio/\x2a",
 };
 for (const voce of menuPiu.querySelectorAll("[data-tipo]")) {
   voce.addEventListener("click", () => {
@@ -997,11 +1049,12 @@ for (const tipo of ["load", "loadeddata"]) messaggiEl.addEventListener(tipo, (e)
 inputFile.addEventListener("change", () => {
   if (!inputFile.files || !inputFile.files.length) return;
   aggiungiFiles(inputFile.files);
-  inputFile.value = ""; // cosi' si puo' scegliere piu' volte lo stesso file (reselezionabile)
+  // cosi' si puo' scegliere piu' volte lo stesso file (reselezionabile)
+  inputFile.value = "";
 });
 
 // Niente piu' pulsante globale "X" per togliere l'allegato: ogni chip ha la sua X in alto
-// a destra (vedi disegnaAllegati), come su ChatGPT/Gemini.
+// a destra (vedi disegnaAllegati), come nelle altre app di chat.
 
 // Incolla un'immagine (o un file) o trascinalo sulla chat per allegarlo. Anche mentre Jack risponde:
 // resta nella casella e parte col prossimo messaggio (prima veniva ignorato in silenzio).
@@ -1316,6 +1369,7 @@ async function compilaProfilo() {
   }
 }
 
+let emailGiaSalvata = ""; // l'email accettata dal server in questa finestra: riprovando non si rimanda
 btnNuovaPasswordOk.addEventListener("click", async () => {
   const password = inputNuovaPassword.value;
   const campoEmail = document.getElementById("input-email-recupero");
@@ -1326,14 +1380,35 @@ btnNuovaPasswordOk.addEventListener("click", async () => {
   };
   if (!soloEmail && password.length < 8) return sbaglio("La password deve avere almeno 8 caratteri.");
   if (!email || !campoEmail.checkValidity()) return sbaglio("Scrivi un indirizzo email valido.");
-  const invia = (url, corpo) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
-  const re = await invia("/api/mia-email", { email });
-  if (!re.ok) return sbaglio((await re.json()).error || "Email non valida.");
-  statoAccount.email = email;
-  if (!soloEmail) {
-    const r = await invia("/api/imposta-password", { password });
-    if (!r.ok) return sbaglio((await r.json()).error || "Errore");
+  // Non va mai in errore: senza rete, o se il server risponde con una pagina invece che con dati,
+  // torna comunque un testo da mostrare (prima la finestra restava li' senza dire niente).
+  const invia = async (url, corpo, generico) => {
+    try {
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      if (r.ok) return null;
+      let dati = null;
+      try { dati = await r.json(); } catch { /* risposta senza dati */ }
+      return (dati && dati.error) || generico;
+    } catch {
+      return "Connessione assente: riprova.";
+    }
+  };
+  btnNuovaPasswordOk.disabled = true;
+  try {
+    if (emailGiaSalvata !== email) {
+      const errore = await invia("/api/mia-email", { email }, "Email non valida.");
+      if (errore) return sbaglio(errore);
+      emailGiaSalvata = email;
+    }
+    statoAccount.email = email;
+    if (!soloEmail) {
+      const errore = await invia("/api/imposta-password", { password }, "Non è andata: riprova.");
+      if (errore) return sbaglio(errore);
+    }
+  } finally {
+    btnNuovaPasswordOk.disabled = false;
   }
+  nuovaPasswordErrore.hidden = true;
   overlayNuovaPassword.hidden = true;
   compilaProfilo();
 });

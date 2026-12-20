@@ -1,0 +1,690 @@
+"""La chat quando manca la rete, provata sulla PAGINA VERA: static/chat.html aperta in un browser senza finestra.
+
+Niente server e niente rete: la pagina si apre da file, con un finto server di Jack scritto qui sotto dentro la pagina
+(si puo' «staccare la rete», rallentare una risposta, far fallire Jack). Si controlla quello che succede davvero a
+schermo: «Riprova» al posto di «Caricamento…» per sempre, il PIN che non resta bloccato, il cambio password che dice
+cosa non va, Stop che lascia la parte gia' scritta, una riscrittura mai partita che rimette la chat com'era, l'avvio
+senza rete, ?testo= che non manda niente da solo.
+
+Serve Chrome o Edge sul computer (non servono node ne' altro). Se non c'e', la prova viene SALTATA e lo dice:
+restano i controlli sul codice di tests/test_fix_chat_senza_rete.py. Per saltarla apposta: JACK_SENZA_BROWSER=1."""
+import html, os, pathlib, re, shutil, subprocess, sys, tempfile
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RADICE))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="")
+
+ok = True
+
+
+def ver(c, m, *extra):
+    global ok
+    print(("OK   " if c else "FAIL ") + m, *([] if c else extra))
+    ok &= bool(c)
+
+
+# Il finto server: prende il posto di fetch() prima di ogni altro file della pagina.
+FINTO_SERVER = r'''
+// Un finto server di Jack dentro la pagina: nessuna rete, nessun server vero. La rete si puo' «staccare» (SERVER.online).
+(() => {
+  window.__errori = [];
+  window.addEventListener("error", (e) => window.__errori.push(`errore: ${e.message} @${String(e.filename || "").split("/").pop()}:${e.lineno}`));
+  window.addEventListener("unhandledrejection", (e) => window.__errori.push(`promessa: ${String((e.reason && (e.reason.stack || e.reason.message)) || e.reason).split("\n").slice(0, 3).join(" ")}`));
+  const PROVA = window.PROVA = new URLSearchParams(location.search).get("prova") || "tutto";
+  const adesso = () => new Date().toISOString();
+  const msg = (role, content) => ({ role, content, created_at: adesso() });
+  const S = window.SERVER = {
+    online: !PROVA.startsWith("avvio-"),
+    richieste: [],   // tutte quelle tentate
+    servite: [],     // quelle a cui il server ha risposto
+    progetti: [{ id: "P1", name: "Progetto P", instructions: "", updated_at: adesso() }],
+    elenco: [
+      { id: "A", title: "Chat A", updated_at: adesso() },
+      { id: "B", title: "Chat B", updated_at: adesso() },
+      { id: "C", title: "Chat C", updated_at: adesso() },
+      { id: "D", title: "Chat D", updated_at: adesso() },
+      { id: "E", title: "Chat E", project_id: "P1", updated_at: adesso() },
+    ],
+    chat: {
+      A: [msg("user", "ciao A"), msg("assistant", "risposta A")],
+      B: [msg("user", "domanda B"), msg("assistant", "risposta B"), msg("user", "seconda B"), msg("assistant", "seconda risposta B")],
+      C: [msg("user", "domanda C"), msg("assistant", "risposta C")],
+      D: [msg("user", "domanda D"), msg("assistant", "risposta D")],
+      E: [msg("user", "domanda E"), msg("assistant", "risposta E")],
+    },
+    inCorso: {},
+    attese: {},
+    chatHandler: null,
+    suFerma: null,
+    nuove: 0,
+    msg,
+  };
+  const elencoIntero = () => ({ conversations: S.elenco, projects: S.progetti, pin_impostato: false, sbloccato: false, memoria_persistente: false });
+  try {
+    localStorage.clear();
+    localStorage.setItem("jack-lingua-app", "it");
+    if (PROVA === "avvio-con-copia") {
+      // quello che il dispositivo aveva salvato l'ultima volta: l'elenco e la chat A
+      localStorage.setItem("jack-cache-chat", JSON.stringify({ elenco: elencoIntero(), messaggi: [{ id: "A", messaggi: S.chat.A, primo: 0, totale: S.chat.A.length }] }));
+    }
+  } catch { /* senza memoria del browser le prove di avvio falliranno da sole */ }
+  const json = (dati, status = 200) => new Response(JSON.stringify(dati), { status, headers: { "Content-Type": "application/json" } });
+  S.sse = (eventi, fine, signal, attesa) => {
+    const enc = new TextEncoder();
+    const body = new ReadableStream({
+      async start(c) {
+        let chiuso = false;
+        const ferma = () => { if (chiuso) return; chiuso = true; try { c.error(new DOMException("The user aborted a request.", "AbortError")); } catch { /* gia' chiuso */ } };
+        if (signal) signal.addEventListener("abort", ferma);
+        for (const e of eventi) c.enqueue(enc.encode("data:" + JSON.stringify(e) + "\n\n"));
+        if (attesa) await attesa;
+        if (chiuso) return;
+        if (fine) { chiuso = true; c.enqueue(enc.encode("data:" + JSON.stringify({ t: "fine", d: fine }) + "\n\n")); c.close(); }
+      },
+    });
+    return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  // Risposta riuscita: salva domanda e risposta (rispettando la riscrittura) e le manda in diretta.
+  S.rispondi = (testoRisposta, extra = {}, attesa = null) => (corpo, signal) => {
+    const conv = corpo.get("conversation_id") || ("N" + (++S.nuove));
+    const tronca = corpo.get("tronca_da");
+    S.ultimoMessaggio = corpo.get("message");
+    S.chat[conv] = S.chat[conv] || [];
+    if (tronca !== null) S.chat[conv] = S.chat[conv].slice(0, Number(tronca));
+    S.chat[conv].push(msg("user", corpo.get("message")), msg("assistant", testoRisposta));
+    return S.sse([{ t: "conv", d: conv }, { t: "testo", d: testoRisposta }],
+      { status: 200, corpo: { reply: testoRisposta, conversation_id: conv, ...extra } }, signal, attesa);
+  };
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    const metodo = (init.method || "GET").toUpperCase();
+    const percorso = String(url).replace(/^file:\/\/\/[A-Za-z]:/, "");
+    S.richieste.push(metodo + " " + percorso);
+    if (!percorso.startsWith("/api/")) return new Response("", { status: 404 });
+    const fermata = () => new DOMException("The user aborted a request.", "AbortError");
+    if (init.signal && init.signal.aborted) throw fermata();
+    if (!S.online) throw new TypeError("Failed to fetch");
+    for (const [prefisso, promessa] of Object.entries(S.attese)) if (percorso.startsWith(prefisso)) await promessa;
+    if (init.signal && init.signal.aborted) throw fermata();
+    if (!S.online) throw new TypeError("Failed to fetch");
+    S.servite.push(metodo + " " + percorso);
+    const m = percorso.match(/^\/api\/conversations\/([^/?]+)\/messages/);
+    if (m && metodo === "GET") return S.chat[m[1]] ? json({ messages: S.chat[m[1]] }) : json({ error: "Chat non trovata" }, 404);
+    if (percorso === "/api/conversations" && metodo === "GET") return json(elencoIntero());
+    if (percorso === "/api/conversations" && metodo === "POST") {
+      const c = { id: "N" + (++S.nuove), title: "Nuova chat", updated_at: adesso() };
+      S.chat[c.id] = [];
+      S.elenco.unshift(c);
+      return json(c);
+    }
+    if (/^\/api\/(conversations|projects)\/[^/?]+(\?|$)/.test(percorso)) return json({});
+    if (percorso === "/api/whoami") return json({ username: "prova", email: "prova@esempio.it" });
+    if (percorso === "/api/preferenze" && metodo === "GET") return json({ preferenze: { nome_preferito: "Prova" } });
+    if (percorso === "/api/mia-email" || percorso === "/api/imposta-password") return json({});
+    if (percorso.startsWith("/api/chat/in-corso")) {
+      const x = S.inCorso[new URLSearchParams(percorso.split("?")[1] || "").get("conv")];
+      return json(x ? { in_corso: true, testo: x.testo } : { in_corso: false });
+    }
+    if (percorso === "/api/chat/ferma") { if (S.suFerma) S.suFerma(); return json({}); }
+    if (percorso === "/api/chat" && metodo === "POST") return S.chatHandler(init.body, init.signal);
+    return json({ error: "non c'e'" }, 404);
+  };
+})();
+'''
+
+# Gli scenari: girano dopo i file della chat e scrivono gli esiti nella pagina.
+SCENARI = r'''
+// Scenari veri sulla pagina della chat, col finto server. Gli esiti finiscono in <pre id="esito-prove">.
+(async () => {
+  const esiti = [];
+  const ver = (c, m, extra) => esiti.push((c ? "OK   " : "FAIL ") + m + (c || extra === undefined ? "" : "  [" + extra + "]"));
+  const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const finche = async (cond, ms = 15000) => {
+    const fine = Date.now() + ms;
+    while (!cond() && Date.now() < fine) await pausa(20);
+    return !!cond();
+  };
+  const S = window.SERVER;
+  const SENZA_RETE = "Connessione assente: riprova tra poco.";
+  const tipoRiga = (r) => (r.classList.contains("utente") ? "U" : r.classList.contains("jack") ? "J" : "E");
+  const testoRiga = (r) => (r.querySelector(".testo-msg")?.textContent || r.querySelector(".msg")?.textContent || "").trim().slice(0, 44);
+  const righe = () => Array.from(messaggiEl.querySelectorAll(".riga")).map((r) => `${tipoRiga(r)}:${testoRiga(r)}`);
+  const testoAvviso = () => { const a = document.getElementById("avviso"); return a.hidden ? "" : a.textContent; };
+  const caricamento = () => messaggiEl.querySelector(".caricamento-conversazione");
+  const menu = () => document.getElementById("sidebar").textContent;
+  const libero = () => !inviandoOra && chatSeguita === null;
+  const scenario = async (nome, f) => {
+    // ogni scenario parte da una situazione pulita, anche se quello prima e' andato male
+    S.online = true; S.attese = {}; S.inCorso = {}; S.suFerma = null;
+    try { delete navigator.onLine; } catch { /* niente */ }
+    await finche(libero, 12000);
+    try { await f(); } catch (e) { esiti.push(`FAIL ${nome}: eccezione ${String(e && (e.stack || e.message || e)).split("\n").slice(0, 2).join(" ")}`); }
+  };
+
+  async function tutto() {
+    const partito = await finche(() => typeof conversazioni !== "undefined" && conversazioni.length === 5 && conversazioneAttivaId === "A"
+      && messaggiEl.querySelectorAll(".riga").length === 2);
+    ver(partito, "avvio: elenco e prima chat a schermo", righe().join(" | "));
+    window.saltaNovita?.();
+
+    await scenario("api", async () => {
+      S.online = false;
+      const r = await api("/api/preferenze");
+      const corpo = await r.json();
+      ver(r.ok === false && r.status === 0 && corpo.error === SENZA_RETE, "api() senza rete: risposta finta, nessuna eccezione", JSON.stringify(corpo));
+      ver((await erroreDa(r)) === SENZA_RETE, "erroreDa() legge la frase dalla risposta finta");
+      S.online = true;
+      const ctl = new AbortController();
+      ctl.abort();
+      let nome = "nessuna eccezione";
+      try { await api("/api/preferenze", { signal: ctl.signal }); } catch (e) { nome = e.name; }
+      ver(nome === "AbortError", "api() fermata apposta: rilancia AbortError", nome);
+      const buona = await api("/api/preferenze");
+      ver(buona.ok && (await buona.json()).preferenze.nome_preferito === "Prova", "api() con la rete: risposta vera");
+      S.online = false;
+      let lanciato = false;
+      try { await caricaElencoConversazioni(); } catch { lanciato = true; }
+      ver(!lanciato && conversazioni.length === 5, "elenco senza rete: nessuna eccezione, resta quello di prima");
+    });
+
+    await scenario("chat non salvata senza rete", async () => {
+      S.online = false;
+      await apriConversazione("B");
+      const c = caricamento();
+      ver(!!c && c.classList.contains("non-riuscito") && c.textContent.includes("Non riesco a caricare questa chat: controlla la connessione.")
+        && c.querySelector("button")?.textContent === "Riprova", "chat non salvata, senza rete: messaggio e tasto «Riprova» (non «Caricamento…» per sempre)", c && c.textContent);
+      ver(conversazioneAttivaId === null && !inviandoOra, "nessuna chat risulta aperta");
+      S.online = true;
+      c.querySelector("button").click();
+      await finche(() => messaggiEl.querySelectorAll(".riga").length === 4);
+      ver(conversazioneAttivaId === "B" && !caricamento() && righe().length === 4, "«Riprova» con la rete tornata: la chat si apre", righe().join(" | "));
+    });
+
+    await scenario("chat salvata senza rete", async () => {
+      await apriConversazione("A");
+      S.online = false;
+      await apriConversazione("B");
+      ver(conversazioneAttivaId === "B" && !caricamento() && righe().length === 4, "chat salvata sul dispositivo, senza rete: resta a schermo", righe().join(" | "));
+    });
+
+    await scenario("azioni senza rete", async () => {
+      const conv = conversazioni.find((x) => x.id === "C");
+      conv.pinned = true;
+      S.online = false;
+      const esito = await archiviaConversazione(conv);
+      ver(esito === false && conv.archived === false && conv.pinned === true && testoAvviso() === SENZA_RETE,
+        "archivia senza rete: torna com'era (anche fissata) e lo dice", testoAvviso());
+      conv.pinned = false;
+      const quante = conversazioni.length;
+      let p = eliminaConversazione("C");
+      await pausa(20);
+      btnDecidiOk.click();
+      await p;
+      ver(conversazioni.length === quante && conversazioni.some((x) => x.id === "C"), "elimina chat senza rete: la chat ricompare");
+      // progetto: senza le chat, e con le chat
+      for (const conChat of [false, true]) {
+        p = eliminaProgetto(progetti.find((x) => x.id === "P1"), conChat);
+        await pausa(20);
+        btnDecidiOk.click();
+        await p;
+        ver(progetti.length === 1 && progetti[0].id === "P1" && conversazioni.length === quante && conversazioni.find((x) => x.id === "E")?.project_id === "P1"
+          && testoAvviso() === SENZA_RETE, `elimina progetto senza rete (${conChat ? "con" : "senza"} le chat): torna tutto com'era`, testoAvviso());
+      }
+      // rinomina
+      renderizzaConversazioni();
+      const span = Array.from(document.querySelectorAll("#sidebar span")).find((s) => s.textContent === "Chat C" && !s.children.length);
+      ver(!!span, "(prova) trovo il titolo della chat nel menu");
+      if (span) {
+        avviaRinomina(conv, span);
+        const input = document.querySelector(".input-rinomina");
+        input.value = "Nome nuovo";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        input.blur();
+        await finche(() => testoAvviso() === SENZA_RETE && !document.querySelector(".input-rinomina"), 3000);
+        await pausa(50);
+        const c2 = conversazioni.find((x) => x.id === "C");
+        ver(c2.title === "Chat C" && !titoliInSospeso.has("C") && menu().includes("Chat C") && !menu().includes("Nome nuovo"),
+          "rinomina senza rete: il nome torna quello di prima", c2.title);
+      }
+    });
+
+    await scenario("pin", async () => {
+      let p = modalePin({ titolo: "t", testo: "x", campi: ["PIN"], azione: async () => { throw new TypeError("Failed to fetch"); } });
+      pinInput[0].value = "1234";
+      btnPinOk.click();
+      await pausa(40);
+      ver(!btnPinOk.disabled && pinErrore.textContent === "Connessione assente: riprova." && !pinErrore.hidden && !overlayPin.hidden,
+        "PIN senza rete: errore a schermo e «Conferma» di nuovo attivo", `disabled=${btnPinOk.disabled} err=${pinErrore.textContent}`);
+      btnPinAnnulla.click();
+      ver((await p) === false && overlayPin.hidden, "PIN: Annulla chiude");
+      let sblocca;
+      const lenta = new Promise((ok) => (sblocca = ok));
+      p = modalePin({ titolo: "t", testo: "x", campi: ["PIN"], azione: () => lenta });
+      pinInput[0].value = "1234";
+      btnPinOk.click();
+      await pausa(20);
+      ver(btnPinOk.disabled, "PIN: mentre il server risponde il tasto e' spento");
+      btnPinAnnulla.click();
+      await p;
+      const p2 = modalePin({ titolo: "t2", testo: "y", campi: ["PIN"], azione: async () => "PIN sbagliato" });
+      ver(!btnPinOk.disabled && !overlayPin.hidden, "PIN riaperto: «Conferma» attivo (prima restava spento)");
+      sblocca(null);
+      await pausa(40);
+      ver(!overlayPin.hidden && typeof btnPinOk.onclick === "function" && !btnPinOk.disabled, "PIN: la risposta arrivata tardi non chiude la finestra riaperta");
+      pinInput[0].value = "1234";
+      btnPinOk.click();
+      await pausa(40);
+      ver(pinErrore.textContent === "PIN sbagliato" && !btnPinOk.disabled, "PIN sbagliato: errore e tasto attivo");
+      btnPinAnnulla.click();
+      await p2;
+    });
+
+    await scenario("invio normale", async () => {
+      await apriConversazione("A");
+      S.chatHandler = S.rispondi("ecco la risposta");
+      await inviaMessaggio("come va?", []);
+      ver(righe().join(" | ") === "U:ciao A | J:risposta A | U:come va? | J:ecco la risposta" && !inviandoOra && numMessaggi === 4,
+        "invio normale: domanda e risposta a schermo", righe().join(" | ") + ` n=${numMessaggi}`);
+    });
+
+    await scenario("jack non risponde", async () => {
+      S.chatHandler = (corpo, signal) => {
+        const conv = corpo.get("conversation_id");
+        S.chat[conv].push(S.msg("user", corpo.get("message")), S.msg("assistant", "_Non sono riuscito a rispondere: riprova._"));
+        return S.sse([{ t: "conv", d: conv }], { status: 500, corpo: { error: "Qualcosa non ha funzionato da parte nostra: riprova tra poco.", conversation_id: conv, salvato: true } }, signal);
+      };
+      await inviaMessaggio("domanda che fallisce", []);
+      const r = righe();
+      ver(r.length === 6 && r[4] === "U:domanda che fallisce" && r[5].startsWith("J:Non sono riuscito a rispondere") && !inviandoOra && numMessaggi === 6,
+        "Jack non riesce a rispondere: si vede subito il perche' (prima non compariva niente)", r.join(" | ") + ` n=${numMessaggi}`);
+    });
+
+    await scenario("stop", async () => {
+      let libera;
+      const attesa = new Promise((ok) => (libera = ok));
+      S.chatHandler = (corpo, signal) => S.sse([{ t: "conv", d: corpo.get("conversation_id") }, { t: "testo", d: "Parte scritta prima dello stop" }], null, signal, attesa);
+      S.suFerma = () => { S.chat.A.push(S.msg("user", "domanda lunga"), S.msg("assistant", "Parte scritta prima dello stop\n\n_(risposta interrotta)_")); };
+      const invio = inviaMessaggio("domanda lunga", []);
+      const arrivato = await finche(() => messaggiEl.querySelector(".msg.in-streaming")?.textContent.includes("Parte scritta"));
+      ver(arrivato && inviandoOra, "risposta in diretta: il testo arriva mentre Jack scrive");
+      fermaRisposta();
+      await invio;
+      libera();
+      const r = righe();
+      ver(r.length === 8 && r[6] === "U:domanda lunga" && r[7].startsWith("J:Parte scritta prima dello stop") && !!messaggiEl.querySelector(".btn-riprendi") && !inviandoOra && numMessaggi === 8,
+        "Stop: la parte gia' scritta resta a schermo, con «riprendi» (prima spariva)", r.join(" | ") + ` n=${numMessaggi}`);
+    });
+
+    await scenario("riscrittura senza rete", async () => {
+      const ultimaUtente = () => Array.from(messaggiEl.querySelectorAll(".riga.utente")).pop();
+      // 1) il dispositivo sa di essere senza rete
+      Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true });
+      let prima = Array.from(messaggiEl.children);
+      await rimandaMessaggio(ultimaUtente(), "domanda lunga", []);
+      let dopo = Array.from(messaggiEl.children);
+      ver(prima.length === dopo.length && prima.every((n, i) => n === dopo[i]) && testoAvviso() === SENZA_RETE && !inviandoOra,
+        "Reinvia senza rete: niente sparisce e lo dice", testoAvviso());
+      delete navigator.onLine;
+      // 2) il dispositivo crede di avere la rete, ma la richiesta non parte
+      S.online = false;
+      prima = Array.from(messaggiEl.children);
+      const partite = S.servite.filter((x) => x === "POST /api/chat").length;
+      await rimandaMessaggio(ultimaUtente(), "domanda cambiata", []);
+      dopo = Array.from(messaggiEl.children);
+      ver(prima.length === dopo.length && prima.every((n, i) => n === dopo[i]) && !inviandoOra && numMessaggi === 8,
+        "riscrittura mai partita: la chat torna com'era (prima restava troncata)", righe().join(" | "));
+      ver(testoAvviso() === SENZA_RETE && S.servite.filter((x) => x === "POST /api/chat").length === partite && inputEl.value === "",
+        "riscrittura mai partita: avviso giusto (prima diceva «e' di nuovo nella casella», e non c'era)", testoAvviso());
+      ver(messaggiEl.querySelectorAll(".btn-rigenera").length === 1, "«Rigenera» resta una volta sola, sull'ultima risposta");
+      // 3) dalla casella di modifica: resta aperta, col tasto di nuovo attivo
+      avviaModificaMessaggio(ultimaUtente());
+      const riga = ultimaUtente();
+      const area = riga.querySelector("textarea");
+      const tasto = riga.querySelector("button.primario");
+      area.value = "testo corretto";
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+      tasto.click();
+      await finche(() => tasto.textContent === "Invia" && !tasto.disabled && !inviandoOra, 5000);
+      ver(riga.isConnected && area.isConnected && area.value === "testo corretto" && tasto.textContent === "Invia" && !tasto.disabled,
+        "Modifica senza rete: la casella resta com'era, col tasto «Invia» di nuovo attivo", `${tasto.textContent} disabled=${tasto.disabled} connessa=${riga.isConnected}`);
+      // 4) con la rete tornata la riscrittura va
+      S.online = true;
+      S.chatHandler = S.rispondi("risposta alla domanda corretta");
+      tasto.click();
+      await finche(() => !inviandoOra && righe().length === 8 && righe()[7] === "J:risposta alla domanda corretta", 8000);
+      const r = righe();
+      ver(r.length === 8 && r[6] === "U:testo corretto" && r[7] === "J:risposta alla domanda corretta" && numMessaggi === 8 && !messaggiEl.querySelector("textarea"),
+        "Modifica con la rete: il messaggio e' riscritto", r.join(" | ") + ` n=${numMessaggi}`);
+    });
+
+    await scenario("riscrittura rifiutata", async () => {
+      S.chatHandler = (corpo, signal) => S.sse([], { status: 500, corpo: { error: "Jack ha avuto un problema: riprova tra poco." } }, signal);
+      const riga = Array.from(messaggiEl.querySelectorAll(".riga.utente")).pop();
+      await rimandaMessaggio(riga, "altra versione", []);
+      const r = righe();
+      ver(r.length === 9 && r[6] === "U:testo corretto" && r[7] === "J:risposta alla domanda corretta" && r[8].startsWith("E:Jack ha avuto un problema") && !inviandoOra,
+        "riscrittura rifiutata dal server: la chat torna com'era, con l'errore sotto", r.join(" | "));
+    });
+
+    await scenario("scrivi mentre la chat si apre", async () => {
+      window.svuotaCacheJack();
+      let apriC;
+      S.attese["/api/conversations/C/messages"] = new Promise((ok) => (apriC = ok));
+      const apertura = apriConversazione("C");
+      await pausa(30);
+      ver(!!caricamento() && conversazioneAttivaId === "C", "chat lenta ad aprirsi: «Caricamento…»");
+      let finisci;
+      const attesa = new Promise((ok) => (finisci = ok));
+      S.chatHandler = S.rispondi("risposta mentre caricava", { avvisi: [{ tipo: "crediti", testo: "Stai finendo i crediti." }] }, attesa);
+      const invio = inviaMessaggio("scrivo subito", []);
+      await pausa(50);
+      apriC();
+      delete S.attese["/api/conversations/C/messages"];
+      await apertura;
+      ver(!!caricamento() && righe().join(" | ").startsWith("U:scrivo subito"), "la chat arriva mentre Jack scrive: non copre il messaggio appena mandato", righe().join(" | "));
+      finisci();
+      await invio;
+      await finche(() => !caricamento() && righe().length >= 4, 8000);
+      await pausa(100);
+      const r = righe();
+      ver(!caricamento() && r.slice(0, 4).join(" | ") === "U:domanda C | J:risposta C | U:scrivo subito | J:risposta mentre caricava" && numMessaggi === 4,
+        "a risposta finita la chat si carica per intero (prima «Caricamento…» restava per sempre)", r.join(" | ") + ` n=${numMessaggi}`);
+      ver(r.length === 5 && r[4].startsWith("E:Stai finendo i crediti") && messaggiEl.lastElementChild.classList.contains("crediti"),
+        "l'avviso sui crediti resta sotto la risposta anche dopo la ricarica", r.join(" | "));
+    });
+
+    await scenario("risposta in corso e cambio chat", async () => {
+      await apriConversazione("A");
+      await finche(libero);
+      S.inCorso.A = { testo: "domanda in corso" };
+      window.svuotaCacheJack();
+      await apriConversazione("A");
+      const inAttesa = await finche(() => inviandoOra && chatInAttesa === "A", 8000);
+      ver(inAttesa, "chat con una risposta in corso: si aspetta («Sto pensando»)");
+      await apriConversazione("D");
+      ver(conversazioneAttivaId === "D" && !caricamento() && righe().join(" | ") === "U:domanda D | J:risposta D",
+        "aprire un'altra chat mentre si aspetta: si disegna (prima restava «Caricamento…»)", righe().join(" | "));
+      delete S.inCorso.A;
+      ver(await finche(() => libero() && chatInAttesa === null, 12000), "finita l'attesa la casella torna libera");
+      ver(conversazioneAttivaId === "D" && righe().length === 2, "e resta la chat aperta per ultima", righe().join(" | "));
+    });
+
+    await scenario("messaggio senza rete in una chat aperta", async () => {
+      await apriConversazione("A");
+      await finche(libero);
+      const quante = righe().length;
+      S.online = false;
+      inputEl.value = "";
+      await inviaMessaggio("parte senza rete", []);
+      await pausa(3000);
+      S.online = true;
+      await finche(() => libero() && inputEl.value === "parte senza rete", 15000);
+      ver(inputEl.value === "parte senza rete" && righe().length === quante && testoAvviso().startsWith("Il messaggio non è arrivato a Jack"),
+        "messaggio non arrivato: torna nella casella e lo dice", `casella=${inputEl.value} avviso=${testoAvviso()} righe=${righe().length}/${quante}`);
+      inputEl.value = "";
+    });
+
+    await scenario("messaggio senza rete e senza chat aperta", async () => {
+      window.svuotaCacheJack();
+      S.online = false;
+      await apriConversazione("B");
+      ver(!!caricamento() && conversazioneAttivaId === null, "(prova) chat non aperta, con «Riprova»");
+      inputEl.value = "";
+      await inviaMessaggio("mai partito", []);
+      ver(!caricamento() && righe().length === 0 && inputEl.value === "mai partito" && testoAvviso().startsWith("Niente rete: il messaggio non è partito") && !inviandoOra,
+        "messaggio mai partito: torna nella casella, senza l'avviso della chat non aperta", `casella=${inputEl.value} avviso=${testoAvviso()} righe=${righe().join(" | ")}`);
+      inputEl.value = "";
+    });
+
+    await scenario("password al primo accesso", async () => {
+      overlayNuovaPassword.hidden = false;
+      inputNuovaPassword.hidden = false;
+      inputNuovaPassword.value = "password-lunga";
+      document.getElementById("input-email-recupero").value = "a@b.it";
+      S.online = false;
+      btnNuovaPasswordOk.click();
+      await finche(() => !btnNuovaPasswordOk.disabled && !nuovaPasswordErrore.hidden, 3000);
+      ver(nuovaPasswordErrore.textContent === "Connessione assente: riprova." && !nuovaPasswordErrore.hidden && !overlayNuovaPassword.hidden && !btnNuovaPasswordOk.disabled,
+        "cambio password senza rete: lo dice e il tasto resta attivo (prima restava muto)", nuovaPasswordErrore.textContent);
+      S.online = true;
+      const primaEmail = S.servite.filter((x) => x === "POST /api/mia-email").length;
+      btnNuovaPasswordOk.click();
+      await finche(() => overlayNuovaPassword.hidden, 3000);
+      ver(overlayNuovaPassword.hidden && S.servite.filter((x) => x === "POST /api/mia-email").length === primaEmail + 1
+        && S.servite.includes("POST /api/imposta-password"), "cambio password con la rete: va e la finestra si chiude");
+    });
+
+    await scenario("lingua", async () => {
+      ver(traduciFrase("Chat con Jack") === "Chat con Jack" && traduciFrase("") === "" && quandoAggiornato(new Date().toISOString()) === "oggi",
+        "in italiano le frasi restano com'erano", quandoAggiornato(new Date().toISOString()));
+      // come se l'app fosse in un'altra lingua: le frasi che lo schermo non traduce da solo passano dalla funzione
+      const vera = window.traduciTesto;
+      window.traduciTesto = (s) => "[T]" + s;
+      try {
+        ver(quandoAggiornato(new Date().toISOString()) === "[t]oggi", "«oggi» nella pagina dei progetti passa dalla traduzione", quandoAggiornato(new Date().toISOString()));
+        await apriConversazione("D");
+        await finche(libero);
+        const div = aggiungiMessaggio("errore", "Errore sconosciuto");
+        ver(div.textContent.startsWith("[T]Errore sconosciuto"), "gli avvisi dentro la chat passano dalla traduzione", div.textContent);
+        div.parentElement.remove();
+        const mio = aggiungiMessaggio("user", "il mio testo", numMessaggi);
+        ver(!mio.textContent.includes("[T]"), "i messaggi veri non si traducono mai", mio.textContent);
+        mio.parentElement.remove();
+        S.chatHandler = S.rispondi("continuo da qui");
+        riprendiRisposta();
+        await finche(() => libero() && righe().length === 4, 8000);
+        ver(String(S.ultimoMessaggio).startsWith("[T]Continua la tua risposta precedente"), "«riprendi» manda la frase nella lingua dell'app", S.ultimoMessaggio);
+      } finally {
+        window.traduciTesto = vera;
+      }
+    });
+
+    await scenario("leggi ad alta voce", async () => {
+      await apriConversazione("A");
+      const tasto = Array.from(messaggiEl.querySelectorAll(".riga.jack .btn-azione-msg")).find((b) => b.getAttribute("aria-label") === "Leggi ad alta voce");
+      let sblocca;
+      S.attese = { "/api/voce/parla": new Promise((ok) => { sblocca = ok; }) };
+      tasto.click();
+      await pausa(60);
+      ver(tasto.classList.contains("in-lettura") && tasto.classList.contains("in-carico"), "leggi ad alta voce: il tasto si accende subito, mentre l'audio si prepara (prima non cambiava aspetto)");
+      const stile = getComputedStyle(tasto);
+      ver(stile.animationName === "lettura-in-arrivo" && stile.color !== getComputedStyle(tasto.parentElement).color, "leggi ad alta voce: il tasto acceso si vede (colore e pulsazione)", stile.animationName + " " + stile.color);
+      tasto.click();
+      await pausa(60);
+      ver(!tasto.classList.contains("in-lettura") && !tasto.classList.contains("in-carico"), "leggi ad alta voce: un secondo tocco ferma e il tasto si spegne");
+      sblocca();
+      S.attese = {};
+      await pausa(60);
+      tasto.click();
+      const spento = await finche(() => !tasto.classList.contains("in-lettura"), 5000);
+      ver(spento && !tasto.classList.contains("in-carico") && testoAvviso().length > 0, "leggi ad alta voce: se l'audio non arriva il tasto si spegne e lo dice", testoAvviso());
+      S.chat.A[1].content = "parola ".repeat(1200);
+      await apriConversazione("A");
+      const lungo = Array.from(messaggiEl.querySelectorAll(".riga.jack .btn-azione-msg")).find((b) => b.getAttribute("aria-label") === "Leggi ad alta voce");
+      S.attese = { "/api/voce/parla": new Promise(() => {}) };
+      lungo.click();
+      await pausa(60);
+      ver(testoAvviso() === "Il testo è molto lungo: leggo solo la prima parte.", "leggi ad alta voce: di un testo molto lungo dice che legge solo la prima parte", testoAvviso());
+      lungo.click();
+      S.chat.A[1].content = "risposta A";
+      await apriConversazione("A");
+    });
+
+    await scenario("simboli e codice", async () => {
+      const t3 = "\x60\x60\x60";
+      const lungo = "prima\n\n" + t3 + "js\nlet a = 1;\n" + t3 + "\n\ndopo";
+      const aperto = "testo\n\n" + t3 + "js\nlet a = 1;";
+      const esiti2 = [
+        testoSenzaSimboli("Uso \x60codice\x60 e **grassetto**") === "Uso codice e grassetto",
+        testoSenzaSimboli(t3 + "python\nprint(1)\n" + t3) === "print(1)",
+        JSON.stringify(codiceAperto(aperto)) === JSON.stringify({ inizio: 7, lingua: "js", codice: "let a = 1;" }),
+        codiceAperto(lungo) === null && codiceAperto.chiusoFino === 28,
+        confineStabile(lungo, 0) === 29 && confineStabile(aperto, 0) === 7,
+        codaPulita("riga\n" + t3) === "riga" && codaPulita("riga\n\x60\x60") === "riga",
+        codaPulita("un \x60apice aperto") === "un \x60apice aperto\x60" && codaPulita("**aperto") === "**aperto**",
+      ];
+      ver(esiti2.every(Boolean), "testo mentre Jack scrive (codice, apici, grassetti): come prima", esiti2.map((x, i) => `${i}:${x}`).join(" "));
+      const stella = String.fromCharCode(42);
+      ver(ACCEPT_ALLEGATI.foto === "image/" + stella && ACCEPT_ALLEGATI.galleria === "image/" + stella + ",video/" + stella
+        && ACCEPT_ALLEGATI.video === "video/" + stella && ACCEPT_ALLEGATI.audio === "audio/" + stella, "tipi di file del menu «+»: gli stessi di prima", JSON.stringify(ACCEPT_ALLEGATI));
+    });
+  }
+
+  // La pagina si apre gia' senza rete, con l'elenco e l'ultima chat salvati sul dispositivo.
+  async function avvioConCopia() {
+    const pronto = await finche(() => typeof conversazioni !== "undefined" && conversazioni.length === 5 && messaggiEl.querySelectorAll(".riga").length === 2, 8000);
+    await pausa(600);
+    ver(pronto && conversazioneAttivaId === "A" && !caricamento() && righe().join(" | ") === "U:ciao A | J:risposta A",
+      "avvio senza rete: l'ultima chat resta a schermo (dalla copia sul dispositivo)", righe().join(" | "));
+    ver(menu().includes("Chat B") && menu().includes("Chat A"), "avvio senza rete: nel menu ci sono le chat salvate");
+    await apriConversazione("B");
+    const c = caricamento();
+    ver(!!c && c.classList.contains("non-riuscito") && c.querySelector("button")?.textContent === "Riprova", "chat non salvata: «Riprova», non «Caricamento…» per sempre");
+    S.online = true;
+    c?.querySelector("button")?.click();
+    await finche(() => messaggiEl.querySelectorAll(".riga").length === 4, 8000);
+    ver(conversazioneAttivaId === "B" && !caricamento() && righe().length === 4, "tornata la rete, «Riprova» apre la chat", righe().join(" | "));
+  }
+
+  // La pagina si apre senza rete e senza niente di salvato.
+  async function avvioSenzaCopia() {
+    const detto = await finche(() => typeof conversazioni !== "undefined" && testoAvviso() === SENZA_RETE, 8000);
+    ver(detto, "avvio senza rete e senza copia: lo dice", testoAvviso());
+    ver(!caricamento() && righe().length === 0 && conversazioneAttivaId === null && !inviandoOra,
+      "avvio senza rete e senza copia: niente «Caricamento…» per sempre", righe().join(" | "));
+    S.online = true;
+    S.chatHandler = S.rispondi("eccomi");
+    await inviaMessaggio("ci sei?", []);
+    ver(righe().join(" | ") === "U:ci sei? | J:eccomi" && !inviandoOra && conversazioneAttivaId === "N1", "tornata la rete si scrive subito", righe().join(" | "));
+  }
+
+  // /chat?testo=...: il testo finisce nella casella e basta.
+  async function parametro() {
+    const pronto = await finche(() => typeof conversazioni !== "undefined" && conversazioni.length === 5 && conversazioneAttivaId === "A", 8000);
+    await pausa(600);
+    ver(pronto && inputEl.value.length === 500 && /^a+$/.test(inputEl.value), "?testo=: finisce nella casella, al massimo 500 caratteri", String(inputEl.value.length));
+    ver(!S.richieste.some((x) => x.startsWith("POST /api/chat")) && righe().length === 2 && !inviandoOra, "?testo=: non viene mandato da solo");
+    ver(!location.search.includes("testo="), "?testo=: sparisce dall'indirizzo", location.search);
+  }
+
+  try {
+    if (window.PROVA === "avvio-con-copia") await avvioConCopia();
+    else if (window.PROVA === "avvio-senza-copia") await avvioSenzaCopia();
+    else if (window.PROVA === "parametro") await parametro();
+    else await tutto();
+  } catch (e) {
+    esiti.push("FAIL eccezione generale: " + String(e && (e.stack || e.message || e)).split("\n").slice(0, 3).join(" "));
+  }
+  const pre = document.createElement("pre");
+  pre.id = "esito-prove";
+  pre.textContent = [...esiti, ...window.__errori.map((e) => "ERRORE-PAGINA " + e), "FINE-PROVE"].join("\n");
+  document.body.appendChild(pre);
+})();
+'''
+
+MIEI = ("chat-base.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "chat-avvio.js")
+# (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
+PROVE = [("tutto", "", 50), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("parametro", "&testo=" + "a" * 550, 3)]
+
+
+def trova_browser():
+    scelto = os.environ.get("JACK_BROWSER_PROVA")
+    if scelto:
+        return scelto if pathlib.Path(scelto).exists() else None
+    candidati = []
+    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            candidati += [pathlib.Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe",
+                          pathlib.Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"]
+    candidati += [pathlib.Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+                  pathlib.Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")]
+    for c in candidati:
+        if c.exists():
+            return str(c)
+    for nome in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "microsoft-edge", "msedge"):
+        trovato = shutil.which(nome)
+        if trovato:
+            return trovato
+    return None
+
+
+def prepara(cartella):
+    """La pagina vera, con i file presi dalla cartella static/ del progetto e le due aggiunte della prova."""
+    pagina = (RADICE / "static" / "chat.html").read_text(encoding="utf-8")
+    statici = (RADICE / "static").as_uri() + "/"
+
+    def dentro(m):
+        # I file caricati subito finiscono DENTRO la pagina: aperta da file, il browser nasconde gli errori non gestiti
+        # dei file esterni («Script error.»), e cosi' invece si vede in quale file e a quale riga succedono.
+        nome, resto = m.group(1), m.group(2)
+        file = RADICE / "static" / nome
+        if "defer" in resto or "async" in resto or not file.is_file():
+            return m.group(0)
+        sorgente = file.read_text(encoding="utf-8")
+        if "<!--" in sorgente:
+            return m.group(0)
+        return "<script>\n" + sorgente.replace("</script", "<\\/script") + "\n//# sourceURL=" + nome + "\n</script>"
+
+    pagina = re.sub(r'<script src="/static/([^"?]+)"([^>]*)></script>', dentro, pagina)
+    pagina = re.sub(r'(src|href)="/static/([^"]+)"', lambda m: f'{m.group(1)}="{statici}{m.group(2)}"', pagina)
+    pagina = re.sub(r'<link rel="manifest"[^>]*>', "", pagina)
+    pagina, messo = re.subn(r"<head[^>]*>", lambda m: m.group(0) + '\n<meta charset="utf-8" />\n<script src="finto_server.js"></script>', pagina, count=1)
+    prima, corpo, dopo = pagina.rpartition("</body>")
+    if not messo or not corpo:
+        return False
+    (cartella / "pagina.html").write_text(prima + '<script src="scenari.js"></script>\n</body>' + dopo, encoding="utf-8")
+    (cartella / "finto_server.js").write_text(FINTO_SERVER, encoding="utf-8")
+    (cartella / "scenari.js").write_text(SCENARI, encoding="utf-8")
+    return True
+
+
+def apri(browser, cartella, prova, coda):
+    """Apre la pagina senza finestra, senza rete (nessun nome di sito si risolve) e con un profilo usa e getta."""
+    comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
+               "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
+               f"--user-data-dir={cartella / 'profilo'}", "--window-size=1280,900", "--virtual-time-budget=240000", "--dump-dom",
+               (cartella / "pagina.html").as_uri() + "?prova=" + prova + coda]
+    try:
+        esito = subprocess.run(comando, capture_output=True, timeout=180)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return None, repr(e)[:200]
+    return esito.stdout.decode("utf-8", "replace"), esito.stderr.decode("utf-8", "replace")[-300:]
+
+
+browser = None if os.environ.get("JACK_SENZA_BROWSER") else trova_browser()
+if not browser:
+    print("SALTATA  nessun browser (Chrome o Edge) trovato: la prova sulla pagina vera non e' stata fatta")
+    sys.exit(0)
+ver(all((RADICE / "static" / n).exists() for n in MIEI), "ci sono i cinque file della chat")
+cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-prova-chat-"))
+try:
+    ver(prepara(cartella), "pagina di prova preparata da static/chat.html")
+    for prova, coda, almeno in PROVE:
+        dom, errore = apri(browser, cartella, prova, coda)
+        if dom is None or "<html" not in dom:
+            # il browser c'e' ma qui non riesce a partire (niente schermo, permessi...): non e' un difetto di Jack
+            print(f"SALTATA  {prova}: il browser non ha aperto la pagina ({errore.strip()[:160]})")
+            continue
+        trovato = re.search(r'<pre id="esito-prove">(.*?)</pre>', dom, re.S)
+        if not trovato:
+            ver(False, f"{prova}: la pagina ha finito le prove", "nessun esito nella pagina: un file della chat non si carica?")
+            continue
+        righe = html.unescape(trovato.group(1)).split("\n")
+        buone = 0
+        for riga in righe:
+            if riga.startswith("OK   "):
+                buone += 1
+                ver(True, f"{prova}: {riga[5:]}")
+            elif riga.startswith("FAIL "):
+                ver(False, f"{prova}: {riga[5:]}")
+            elif riga.startswith("ERRORE-PAGINA "):
+                # errori non presi di un file della chat: sono difetti. Quelli degli altri file si segnalano soltanto.
+                if any(n in riga for n in MIEI):
+                    ver(False, f"{prova}: nessun errore non gestito nei file della chat", riga[14:300])
+                else:
+                    print(f"NOTA  {prova}: errore in un altro file della pagina: {riga[14:300]}")
+        ver("FINE-PROVE" in righe and buone >= almeno, f"{prova}: prove arrivate in fondo ({buone} controlli)", f"attesi almeno {almeno}")
+finally:
+    shutil.rmtree(cartella, ignore_errors=True)
+
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

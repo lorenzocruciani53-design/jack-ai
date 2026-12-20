@@ -186,10 +186,22 @@
       })));
   }
 
+  // Le foto e la firma fatte senza rete sono rimaste nel telefono come «data:»: si caricano prima della scheda,
+  // perche' dentro la scheda il server accetta solo gli id dei file (il resto lo scarta in silenzio).
+  // Solo i veri «data:...;base64,» (quelli che fa il telefono): un testo scritto a mano come «data: 21/12» resta testo.
+  const RIMASTA = /^data:[^,\s]*;base64,/;
+  async function caricaRimaste(valori) {
+    for (const [k, v] of Object.entries(valori || {})) {
+      if (Array.isArray(v)) valori[k] = await Promise.all(v.map((f) => (RIMASTA.test(String(f)) ? caricaDataUrl(f, "foto") : f)));
+      else if (RIMASTA.test(String(v))) valori[k] = await caricaDataUrl(v, "firma");
+    }
+  }
+
   // Salva; senza rete (e nei moduli da usare fuori) la mette in coda e la manda dopo.
   async function manda(corpo, offline) {
     const { modulo: m, scheda } = stato;
     try {
+      await caricaRimaste(corpo.valori); // se la rete e' tornata prima di «Salva»
       await api(`/api/team/righe/${m.id}/${scheda.id}`, corpo);
       avviso(corpo.azione === "aggiungi" ? "Aggiunta" : "Salvato");
     } catch (e) {
@@ -207,10 +219,7 @@
     for (const x of coda) {
       try {
         // Le foto fatte senza rete sono rimaste nel telefono: si caricano adesso.
-        for (const [k, v] of Object.entries(x.corpo.valori || {})) {
-          if (Array.isArray(v)) x.corpo.valori[k] = await Promise.all(v.map((f) => (String(f).startsWith("data:") ? caricaDataUrl(f, "foto") : f)));
-          else if (String(v).startsWith("data:")) x.corpo.valori[k] = await caricaDataUrl(v, "firma");
-        }
+        await caricaRimaste(x.corpo.valori);
         await api(`/api/team/righe/${x.modulo}/${x.scheda}`, x.corpo);
       } catch (e) {
         if (/fetch|network|rete/i.test(e.message)) restano.push(x);

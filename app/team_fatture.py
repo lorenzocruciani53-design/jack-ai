@@ -16,6 +16,11 @@ Chi puo': «gestisce» il modulo fatture fa tutto; chi «usa» (un dipendente a 
 e manda preventivi, ma non vede ne' tocca le fatture e gli incassi.
 
 Tutto sta in un archivio JSON del Team (come le schede), con la stessa serratura.
+
+REGOLA: la serratura vale dentro UN SOLO processo (render.yaml: un solo uvicorn, senza --workers). Con due copie del
+server accese insieme due persone potrebbero sovrascriversi, anche sui numeri di fattura: prima di accenderne due,
+documenti e numerazione vanno spostati in tabelle vere del database (numero protetto dal database). L'archivio si
+riscrive intero a ogni salvataggio: per questo chi non cambia niente non lo riscrive (vedi modifica e link_cliente).
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ import math
 import json
 import re
 import secrets
+import unicodedata
 import uuid
 import zipfile
 from datetime import date, datetime, timedelta, timezone
@@ -416,6 +422,11 @@ def modifica(username: str, did: str, entrata: dict) -> dict:
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
         doc = _trova(dati, did, liv)
+        if doc["stato"] != "scartata":
+            # A Team fermo si legge e si scarica: un vecchio preventivo non si rimaneggia per riusarlo. Una fattura
+            # scartata dallo SDI invece si puo' correggere comunque (i 5 giorni per rimandarla corrono lo stesso);
+            # per rimandarla serve poi il Team attivo, vedi rimanda.
+            _serve_attivo(t)
         if doc["tipo"] != "preventivo" and doc["stato"] not in ("bozza", "scartata"):
             raise ValueError("Una fattura emessa non si cambia: fai una nota di credito.")
         if doc["tipo"] == "preventivo" and doc["stato"] in ("accettato", "fatturato"):
@@ -424,6 +435,10 @@ def modifica(username: str, did: str, entrata: dict) -> dict:
         _pulisci(nuovo, entrata, t)
         if doc["stato"] == "scartata":  # si rimanda con lo stesso numero e la stessa data
             nuovo.update({k: doc.get(k) for k in ("data", "anno", "numero")})
+        if nuovo == doc:
+            # Niente di cambiato (la pagina salva prima di ogni azione: PDF, link, emetti...): l'archivio, che si
+            # riscrive intero, non si rimanda al database.
+            return vista(t, doc, liv)
         nuovo["modificato"] = _adesso().isoformat(timespec="seconds")
         if doc["tipo"] == "preventivo" and doc["stato"] == "mandato" and impronta_preventivo(t, nuovo) != impronta_preventivo(t, doc):
             # Gia' mandato: il link resta lo stesso e mostra la versione nuova; chi aveva aperto quella vecchia non
@@ -651,6 +666,11 @@ def da_preventivo(username: str, did: str) -> dict:
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
         f = _trova(dati, nuova["id"], liv)
+        doppia = next((d for d in dati["documenti"] if d.get("da_preventivo") == p["id"] and d["tipo"] == "fattura"), None)
+        if doppia:  # due clic insieme: l'altra richiesta e' arrivata prima, si tiene la sua e questa si butta
+            dati["documenti"].remove(f)
+            _scrivi(t["id"], dati)
+            return vista(t, doppia, liv)
         f["cliente"] = dict(p.get("cliente", {}))
         f["da_preventivo"] = p["id"]
         f["ritenuta"] = p.get("ritenuta")
@@ -677,6 +697,12 @@ def nota_di_credito(username: str, did: str) -> dict:
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
         n = _trova(dati, nota["id"], liv)
+        doppia = next((d for d in dati["documenti"] if d["tipo"] == "nota" and d["stato"] == "bozza"
+                       and (d.get("rif_fattura") or {}).get("id") == f["id"]), None)
+        if doppia:  # due clic insieme: una nota in bozza per questa fattura c'e' gia', questa si butta
+            dati["documenti"].remove(n)
+            _scrivi(t["id"], dati)
+            return vista(t, doppia, liv)
         n["cliente"] = dict(f.get("cliente", {}))
         n["rif_fattura"] = {"id": f["id"], "numero": numero_leggibile(f), "data": f["data"]}
         n["ritenuta"] = f.get("ritenuta")
@@ -688,8 +714,11 @@ def nota_di_credito(username: str, did: str) -> dict:
 def segna_pagamento(username: str, did: str, importo, quando: str = "", metodo: str = "bonifico") -> dict:
     t, liv = _permesso(username, "gestisce")
     try:
-        importo = _soldi(float(str(importo).replace(",", ".")))
-    except ValueError as exc:
+        importo = float(str(importo).replace(",", "."))
+        if not math.isfinite(importo) or abs(importo) >= 1e9:  # «nan» e «inf» sono numeri per float(): poi il documento non si apriva piu'
+            raise ValueError
+        importo = _soldi(importo)
+    except (ValueError, OverflowError) as exc:
         raise ValueError("L'importo è un numero.") from exc
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
@@ -714,7 +743,10 @@ def togli_pagamento(username: str, did: str, indice: int) -> dict:
         dati = _leggi(t["id"])
         doc = _trova(dati, did, liv)
         if 0 <= indice < len(doc["pagamenti"]):
-            doc["pagamenti"].pop(indice)
+            tolto = doc["pagamenti"].pop(indice)
+            # nel registro come quando lo si segna: per i soldi si deve sapere chi ha tolto cosa
+            _annota(dati, username, f"ha tolto l'incasso di {euro(tolto.get('importo'))} del {_data_it(tolto.get('data'))} "
+                                    f"da {numero_leggibile(doc)}", did)
             _scrivi(t["id"], dati)
     return vista(t, doc, liv)
 
@@ -724,6 +756,7 @@ def cambia_stato(username: str, did: str, stato: str) -> dict:
     t, liv = _permesso(username)
     if stato not in ("bozza", "mandato", "accettato", "rifiutato"):
         raise ValueError("Stato non valido.")
+    _serve_attivo(t)  # a Team fermo i preventivi si leggono e basta, come in modifica
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
         doc = _trova(dati, did, liv)
@@ -731,6 +764,12 @@ def cambia_stato(username: str, did: str, stato: str) -> dict:
             raise ValueError("Lo stato si cambia a mano solo nei preventivi.")
         if doc["stato"] == "fatturato":
             raise ValueError("Da questo preventivo è già uscita la fattura: non si cambia più.")
+        if doc["stato"] == "accettato" and stato != "accettato" and liv != "gestisce":
+            # Come per cancellarlo: chi ha solo «usa» lo riportava a bozza e poi lo cambiava o lo eliminava, e la
+            # prova che il cliente aveva accettato spariva in due clic.
+            raise ValueError("Questo preventivo è già accettato: lo riapre solo chi gestisce i preventivi.")
+        if doc["stato"] == "accettato" and stato == "accettato":
+            return vista(t, doc, liv)  # gia' accettato: non si riscrive chi e quando l'aveva accettato
         doc["stato"] = stato
         if stato == "mandato":
             doc["mandato"] = _adesso().isoformat(timespec="seconds")
@@ -754,6 +793,10 @@ def vista(t: dict, doc: dict, liv: str = "gestisce") -> dict:
     v["totali"] = totali(doc, regime)
     v["link_cliente"] = f"/p/{doc['token']}" if doc.get("token") else ""
     v["puo_modificare"] = (doc["tipo"] == "preventivo" and doc["stato"] not in ("accettato", "fatturato")) or doc["stato"] in ("bozza", "scartata")
+    if doc["stato"] != "scartata" and not team.attivo(t):
+        # Team fermo: sola lettura, come in modifica. La pagina salva prima di aprire il PDF solo se si puo'
+        # modificare: cosi' a Team fermo il PDF si apre lo stesso, senza l'errore del salvataggio.
+        v["puo_modificare"] = False
     if doc["stato"] == "scartata" and doc.get("scarti"):
         quando = date.fromisoformat(doc["scarti"][-1]["quando"][:10])
         v["rimandare_entro"] = (quando + timedelta(days=GIORNI_PER_RIMANDARE)).isoformat()
@@ -828,14 +871,18 @@ def link_cliente(username: str, did: str) -> str:
             raise ValueError("Il link per il cliente si fa per i preventivi.")
         if not doc.get("righe"):
             raise ValueError("Il preventivo è vuoto.")
+        cambiato = False
         if not doc.get("token"):
             doc["token"] = secrets.token_urlsafe(18)
             corpo = json.dumps({"team": t["id"], "doc": doc["id"]}).encode()
             media._ottieni_backend().salva(team.proprietario(t["id"]), "application/json", corpo, media_id=_mid_pubblico(doc["token"]))
+            cambiato = True
         if doc["stato"] == "bozza":
             doc["stato"] = "mandato"
             doc["mandato"] = _adesso().isoformat(timespec="seconds")
-        _scrivi(t["id"], dati)
+            cambiato = True
+        if cambiato:  # il link c'era gia' e il preventivo era gia' mandato: l'archivio non si riscrive
+            _scrivi(t["id"], dati)
     return f"/p/{doc['token']}"
 
 
@@ -999,8 +1046,14 @@ def _nome_file(t: dict, doc: dict, estensione: str) -> str:
 
 
 def crea_pdf(t: dict, doc: dict) -> bytes:
-    from .documenti import _a_capo, _larghezza, _pdf_str
+    from .documenti import _a_capo, _larghezza, _latino, _pdf_str
     t = _al_momento(t, doc)
+    # Helvetica nel PDF scrive solo le lettere dell'Europa occidentale: i segni comuni (→, ✓, ł...) prendono il piu'
+    # vicino, le lettere di un altro alfabeto diventano «?» e si segnano qui (la fattura vera, l'XML, le ha giuste).
+    perse: list[str] = []
+
+    def latino(s) -> str:
+        return _latino(str(s), perse, [])
     a, c = t.get("azienda", {}), doc.get("cliente", {})
     regime = doc.get("regime") or a.get("regime", "ordinario")
     tot = totali(doc, regime)
@@ -1017,6 +1070,7 @@ def crea_pdf(t: dict, doc: dict) -> bytes:
             nuova_pagina()
 
     def testo(x, yy, s, corpo=9.5, grassetto=False, destra=False, colore="0 g"):
+        s = latino(s)
         if destra:
             x -= _larghezza(s, corpo, grassetto)
         pagine[-1].append(f"{colore} BT /{'F2' if grassetto else 'F1'} {corpo:g} Tf {x:.1f} {yy:.1f} Td {_pdf_str(s)} Tj ET 0 g")
@@ -1059,7 +1113,7 @@ def crea_pdf(t: dict, doc: dict) -> bytes:
     k = 0
     for r in righe_cliente:
         if r:
-            for pezzo in _a_capo(r, 9.5, L - M - xc, k == 0):
+            for pezzo in _a_capo(latino(r), 9.5, L - M - xc, k == 0):
                 k += 1
                 testo(xc, y_cliente - k * 12, pezzo, 9.5, grassetto=k == 1)
     y[0] = min(y[0], y_cliente - k * 12) - 26
@@ -1079,7 +1133,7 @@ def crea_pdf(t: dict, doc: dict) -> bytes:
         y[0] -= 13
     intestazione()
     for r in tot["righe"]:
-        pezzi = _a_capo(r["descrizione"], 9.5, 330 - M - 40)
+        pezzi = _a_capo(latino(r["descrizione"]), 9.5, 330 - M - 40)
         altezza = len(pezzi) * 12 + 6
         if y[0] - altezza < M + 20:
             nuova_pagina()
@@ -1136,7 +1190,7 @@ def crea_pdf(t: dict, doc: dict) -> bytes:
     if doc["tipo"] != "preventivo" and doc.get("numero"):
         diciture.append("Copia di cortesia: l'originale è la fattura elettronica trasmessa allo SDI.")
     for blocco in ([doc["note"]] if doc.get("note") else []) + diciture:
-        for p in _a_capo(blocco, 8.5, L - 2 * M):
+        for p in _a_capo(latino(blocco), 8.5, L - 2 * M):
             spazio(12)
             testo(M, y[0], p, 8.5, colore="0.3 g")
             y[0] -= 11
@@ -1165,6 +1219,10 @@ def crea_pdf(t: dict, doc: dict) -> bytes:
             pagine[-1].append("0 g " + " ".join(quadrati) + " f")
             testo(L - M, y0 - 10, "Inquadralo con l'app della banca", 7, destra=True, colore="0.42 g")
             y[0] = min(y[0], y0 - 16)
+
+    if perse:
+        # Solo quante: sono pezzi di nomi e indirizzi, nei log non ci vanno.
+        print(f"[team_fatture] PDF di {doc.get('id', '?')}: {len(perse)} lettere di un altro alfabeto uscite come «?»")
 
     # Scrittura del file
     oggetti: list[bytes] = [b"", b""]
@@ -1225,7 +1283,8 @@ def _dec(x) -> str:
     """Quantita' e prezzo unitario: da 2 a 8 decimali, cosi' quantita' x prezzo torna col PrezzoTotale (0,125 resta 0,125)."""
     s = f"{float(x):.8f}".rstrip("0")
     intero, _, decimali = s.partition(".")
-    return f"{intero}.{decimali.ljust(2, '0')}"
+    testo = f"{intero}.{decimali.ljust(2, '0')}"
+    return "0.00" if testo == "-0.00" else testo  # lo zero non ha il meno
 
 
 def _testo_xml(s: str, n: int) -> str:
@@ -1237,11 +1296,29 @@ def _testo_xml(s: str, n: int) -> str:
     return s[:n]
 
 
+def _ascii_xml(s: str, n: int) -> str:
+    """Per i campi dove lo schema vuole solo lettere e cifre semplici (l'unita' di misura): «m²» diventa «m2»,
+    «metà» «meta». Con «m²» nel file lo SDI lo scartava come non conforme."""
+    s = unicodedata.normalize("NFKD", " ".join(str(s or "").split()))
+    return "".join(ch for ch in s if " " <= ch <= "~")[:n].strip()
+
+
 def _al_momento(t: dict, doc: dict) -> dict:
     """Il Team con i dati dell'azienda di quando il documento e' uscito: una fattura emessa non cambia piu' se poi si
     cambiano indirizzo, IBAN o partita IVA (prima l'XML e il PDF si rifacevano con i dati di oggi)."""
     fermi = doc.get("azienda_emessa")
     return {**t, "azienda": fermi} if isinstance(fermi, dict) else t
+
+
+def _piva_senza_prefisso(nazione: str, piva: str) -> str:
+    """Nel file il Paese sta in IdPaese e il numero in IdCodice: «DE123456789» per un cliente tedesco diventa
+    «123456789» (la Grecia nelle partite IVA si scrive «EL»). Se non c'e' il prefisso, resta com'e'."""
+    numero = re.sub(r"[^A-Za-z0-9]", "", piva or "").upper()
+    for prefisso in ({"GR": "EL"}.get(nazione, nazione), nazione):
+        # In Svizzera «CHE» fa parte del numero (CHE-123.456.789): non e' il prefisso del Paese, e non si toglie.
+        if prefisso and numero.startswith(prefisso) and len(numero) > len(prefisso) and not numero.startswith("CHE"):
+            return numero[len(prefisso):][:28]
+    return numero[:28]
 
 
 def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
@@ -1295,7 +1372,7 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
     if c.get("piva"):
         fi = sotto(da, "IdFiscaleIVA")
         sotto(fi, "IdPaese", c.get("nazione") or "IT")
-        sotto(fi, "IdCodice", c["piva"])
+        sotto(fi, "IdCodice", _piva_senza_prefisso(c.get("nazione") or "IT", c["piva"]))
     elif estero:  # privato estero senza partita IVA: il suo codice nel Paese, o il codice convenzionale
         fi = sotto(da, "IdFiscaleIVA")
         sotto(fi, "IdPaese", c.get("nazione"))
@@ -1355,10 +1432,16 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
         linea = sotto(beni, "DettaglioLinee")
         sotto(linea, "NumeroLinea", n)
         sotto(linea, "Descrizione", _testo_xml(r["descrizione"], 1000))
-        sotto(linea, "Quantita", _dec(r["quantita"]))
-        if r.get("unita"):
-            sotto(linea, "UnitaMisura", _testo_xml(r["unita"], 10))
-        sotto(linea, "PrezzoUnitario", _dec(r["prezzo"]))
+        # Nel file la quantita' non puo' avere il meno (lo schema non lo ammette, il prezzo si'): «-1 x 50» si scrive
+        # «1 x -50», con lo stesso totale.
+        q, prezzo = float(r["quantita"] or 0), float(r["prezzo"] or 0)
+        if q < 0:
+            q, prezzo = -q, -prezzo
+        sotto(linea, "Quantita", _dec(q))
+        unita = _ascii_xml(r.get("unita"), 10)
+        if unita:
+            sotto(linea, "UnitaMisura", unita)
+        sotto(linea, "PrezzoUnitario", _dec(prezzo))
         if r.get("sconto"):
             sm = sotto(linea, "ScontoMaggiorazione")
             sotto(sm, "Tipo", "SC")
@@ -1369,9 +1452,15 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
             sotto(linea, "Ritenuta", "SI")
         if r["natura"]:
             sotto(linea, "Natura", r["natura"])
-    riepilogo = list(tot["riepilogo"])
+    riepilogo = [dict(v) for v in tot["riepilogo"]]
     if tot["bollo_al_cliente"]:
-        riepilogo.append({"aliquota": 0, "natura": "N1", "imponibile": tot["bollo_al_cliente"], "imposta": 0})
+        # Un riepilogo solo per aliquota e natura: se ci sono gia' righe N1, il bollo si somma a quello (prima ne
+        # uscivano due uguali).
+        gia_n1 = next((v for v in riepilogo if v["aliquota"] == 0 and v["natura"] == "N1"), None)
+        if gia_n1:
+            gia_n1["imponibile"] = _soldi(gia_n1["imponibile"] + tot["bollo_al_cliente"])
+        else:
+            riepilogo.append({"aliquota": 0, "natura": "N1", "imponibile": tot["bollo_al_cliente"], "imposta": 0})
     for v in riepilogo:
         rp = sotto(beni, "DatiRiepilogo")
         sotto(rp, "AliquotaIVA", _f2(v["aliquota"]))
@@ -1392,7 +1481,9 @@ def crea_xml(t: dict, doc: dict) -> tuple[str, bytes]:
         sotto(dp, "ModalitaPagamento", "MP05")
         if doc.get("scadenza"):
             sotto(dp, "DataScadenzaPagamento", doc["scadenza"])
-        sotto(dp, "ImportoPagamento", _f2(tot["da_pagare"]))
+        # Totale meno ritenuta, SENZA togliere le note di credito venute dopo: il file si rifa' a ogni
+        # scaricamento e deve restare uguale a quello mandato allo SDI.
+        sotto(dp, "ImportoPagamento", _f2(_soldi(max(0.0, tot["totale"] - tot["ritenuta"]))))
         if a.get("iban"):
             sotto(dp, "IBAN", a["iban"])
 
@@ -1425,10 +1516,38 @@ def _senza_ns(el):
     return el
 
 
+def _con_lo_sconto(q: float, prezzo: float, totale_riga: str) -> tuple[float, float, float]:
+    """Quantita', prezzo e sconto di una riga importata, in modo che il totale torni col PrezzoTotale del file
+    (prima lo sconto si perdeva e i totali dell'archivio non tornavano). Se lo sconto non si puo' scrivere come
+    percentuale (sconto in euro, maggiorazione), la riga diventa «1 x PrezzoTotale»."""
+    # «nan», «inf» e numeri enormi come nelle righe scritte a mano (_pulisci_righe): un NaN nell'archivio non si
+    # puo' spedire alla pagina, e l'elenco dei documenti non si aprirebbe piu'.
+    if not all(math.isfinite(x) and abs(x) < 1e9 for x in (q, prezzo)):
+        raise ValueError("numero non valido")
+    try:
+        totale = float(totale_riga)
+    except ValueError:
+        return q, prezzo, 0.0
+    if not (math.isfinite(totale) and abs(totale) < 1e9):
+        raise ValueError("numero non valido")
+    pieno = q * prezzo
+    # Anche quando e' l'arrotondamento a dare il totale del file (1,5 x 35,55 = 53,325, nel file 53,33): la riga
+    # resta com'e', con la sua quantita' e il suo prezzo.
+    if abs(pieno - totale) < 0.005 or abs(_soldi(pieno) - totale) < 0.005:
+        return q, prezzo, 0.0
+    if pieno and 0 <= totale / pieno < 1:
+        for cifre in (0, 1, 2):  # prima lo sconto tondo (10), poi 12,5, poi 4,99: su una riga piccola il 10% diventava «10,01»
+            sconto = round((1 - totale / pieno) * 100, cifre)
+            if abs(_soldi(pieno * (1 - sconto / 100)) - totale) < 0.005:
+                return q, prezzo, sconto
+    return 1.0, totale, 0.0
+
+
 def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
     """Dalle fatture XML vecchie: i clienti (nuovi) nella scheda Clienti e le fatture emesse nell'archivio, segnate
     come «Archivio». Le fatture ricevute (dai fornitori) si contano e basta."""
     t, liv = _permesso(username, "gestisce")
+    _serve_attivo(t)  # a Team fermo non entrano documenti nuovi, nemmeno quelli vecchi (come l'import delle schede)
     piva = t["azienda"].get("piva", "")
     if not piva:
         raise ValueError("Prima metti la vostra partita IVA in Impostazioni › Dati dell'azienda.")
@@ -1453,8 +1572,22 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
     esito = {"fatture": 0, "clienti_nuovi": 0, "ricevute": 0, "illeggibili": 0, "gia_presenti": 0}
     clienti = team_schede._leggi(t["id"], "clienti", "clienti")["righe"]
     conosciuti = {(r["valori"].get("piva") or r["valori"].get("cf") or r["valori"].get("nome", "")).upper() for r in clienti}
-    documenti_esistenti = {(d.get("anno"), str(d.get("numero_esterno") or d.get("numero"))) for d in _leggi(t["id"])["documenti"]}
+    # Solo fatture e note: i preventivi hanno una numerazione loro (il preventivo 7 non e' la fattura 7). Fatture e
+    # note di credito si contano a parte, come fa lo SDI per i doppioni: in altri programmi la nota 1 e la fattura 1
+    # dello stesso anno sono due documenti. Quelle fatte con Jack si riconoscono sia come «7» sia come «7/2026».
+    documenti_esistenti = set()
+    for d in _leggi(t["id"])["documenti"]:
+        if d["tipo"] not in ("fattura", "nota") or not (d.get("numero_esterno") or d.get("numero")):
+            continue
+        documenti_esistenti.add((d["tipo"], d.get("anno"), str(d.get("numero_esterno") or d.get("numero"))))
+        if not d.get("numero_esterno"):
+            documenti_esistenti.add((d["tipo"], d.get("anno"), numero_leggibile(d)))
     nuovi_doc = []
+    clienti_nuovi = []  # si scrivono tutti insieme alla fine: prima ogni cliente riscriveva tutta la scheda
+    try:
+        liv_clienti = team_schede._permesso(username, "clienti")[1]
+    except ValueError:  # chi importa non ha il modulo Clienti: entrano solo le fatture
+        liv_clienti = ""
     for grezzo in file_xml:
         corpo = _xml_da_byte(grezzo)
         try:
@@ -1476,40 +1609,54 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
                    "comune": trova(ces, ".//Sede/Comune"), "provincia": trova(ces, ".//Sede/Provincia"),
                    "nazione": trova(ces, ".//Sede/Nazione") or "IT", "sdi": trova(radice, ".//CodiceDestinatario")}
         chiave = (cliente["piva"] or cliente["cf"] or cliente["nome"]).upper()
-        if chiave and chiave not in conosciuti:
+        if chiave and chiave not in conosciuti and liv_clienti:
             conosciuti.add(chiave)
             try:
-                nuovo = team_schede.aggiungi(username, "clienti", "clienti", {
+                pulite = team_schede._valori(t, "clienti", "clienti", liv_clienti, {
                     "nome": cliente["nome"] or chiave, "piva": cliente["piva"], "cf": cliente["cf"],
                     "indirizzo": cliente["indirizzo"], "cap": cliente["cap"], "comune": cliente["comune"],
                     "provincia": cliente["provincia"], "sdi": cliente["sdi"] if cliente["sdi"] != "0000000" else "",
                     "tipo": "Azienda" if cliente["piva"] else "Privato"})
+                ora = _adesso().isoformat(timespec="seconds")
+                nuovo = {"id": uuid.uuid4().hex[:12], "valori": pulite, "creato": ora, "creato_da": username,
+                         "modificato": ora, "modificato_da": username}
+                clienti_nuovi.append(nuovo)
                 cliente["id"] = nuovo["id"]
-                esito["clienti_nuovi"] += 1
             except ValueError:
                 pass
         for body in radice.findall("FatturaElettronicaBody"):
             numero, data_doc = trova(body, ".//DatiGeneraliDocumento/Numero"), trova(body, ".//DatiGeneraliDocumento/Data")
             anno = int(data_doc[:4]) if data_doc[:4].isdigit() else _oggi().year
-            if (anno, numero) in documenti_esistenti:
+            tipo = "nota" if trova(body, ".//TipoDocumento") == "TD04" else "fattura"
+            if (tipo, anno, numero) in documenti_esistenti:
                 esito["gia_presenti"] += 1
                 continue
-            documenti_esistenti.add((anno, numero))
+            documenti_esistenti.add((tipo, anno, numero))
             righe = []
             for ln in body.findall(".//DettaglioLinee"):
                 try:
-                    righe.append({"descrizione": trova(ln, "Descrizione")[:1000], "quantita": float(trova(ln, "Quantita") or 1),
-                                  "unita": trova(ln, "UnitaMisura")[:10], "prezzo": float(trova(ln, "PrezzoUnitario") or 0),
-                                  "sconto": 0, "iva": int(float(trova(ln, "AliquotaIVA") or 0)), "natura": trova(ln, "Natura")})
-                except ValueError:
+                    q, prezzo = float(trova(ln, "Quantita") or 1), float(trova(ln, "PrezzoUnitario") or 0)
+                    q, prezzo, sconto = _con_lo_sconto(q, prezzo, trova(ln, "PrezzoTotale"))
+                    righe.append({"descrizione": trova(ln, "Descrizione")[:1000], "quantita": q,
+                                  "unita": trova(ln, "UnitaMisura")[:10], "prezzo": prezzo,
+                                  "sconto": sconto, "iva": int(float(trova(ln, "AliquotaIVA") or 0)), "natura": trova(ln, "Natura")})
+                except (ValueError, OverflowError):
                     continue
             righe = [r for r in righe if r["iva"] in ALIQUOTE and r["descrizione"]]
-            tipo = "nota" if trova(body, ".//TipoDocumento") == "TD04" else "fattura"
             nuovi_doc.append({"id": uuid.uuid4().hex[:12], "tipo": tipo, "stato": "storico", "numero": 0,
                               "numero_esterno": numero, "anno": anno, "data": data_doc, "cliente": cliente, "righe": righe,
                               "pagamenti": [], "note": "", "oggetto": "", "solleciti": [],
                               "creato": _adesso().isoformat(timespec="seconds"), "creato_da": username})
             esito["fatture"] += 1
+    if clienti_nuovi:
+        with team.serratura(t["id"]):
+            scheda = team_schede._leggi(t["id"], "clienti", "clienti")
+            clienti_nuovi = clienti_nuovi[:max(0, team_schede.MAX_RIGHE - len(scheda["righe"]))]
+            if clienti_nuovi:
+                scheda["righe"].extend(clienti_nuovi)
+                team_schede._annota(scheda, username, f"ha importato {len(clienti_nuovi)} clienti dalle fatture vecchie")
+                team_schede._scrivi(t["id"], "clienti", "clienti", scheda)
+        esito["clienti_nuovi"] = len(clienti_nuovi)
     if nuovi_doc:
         with team.serratura(t["id"]):
             archivio = _leggi(t["id"])

@@ -1,3 +1,6 @@
+> **Attenzione: questo resoconto è fermo al 5/12/2026 e non segue più il codice.** Per come funziona Jack oggi
+> guarda `MOTORI_AI.md` e la cartella `docs/`.
+
 # Resoconto dei lavori (5 dicembre 2026)
 
 ## Fatto e provato

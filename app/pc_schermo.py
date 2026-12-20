@@ -351,15 +351,6 @@ def diretta(precedente: str = "", largo: int = 1100, qualita: int = 55) -> dict:
             "larghezza": sw, "altezza": sh}
 
 
-def _punto_relativo(a: dict) -> tuple[int, int]:
-    try:
-        xr, yr = float(a.get("x")), float(a.get("y"))
-    except (TypeError, ValueError) as exc:
-        raise ErroreSchermo("Punto non valido.") from exc
-    sx, sy, sw, sh = _geometria()
-    return sx + round(max(0.0, min(1.0, xr)) * (sw - 1)), sy + round(max(0.0, min(1.0, yr)) * (sh - 1))
-
-
 _GEO: dict = {"t": 0.0, "v": (0, 0, 1920, 1080)}
 
 
@@ -375,59 +366,8 @@ def _geometria() -> tuple[int, int, int, int]:
     return _GEO["v"]
 
 
-_TASTI_REMOTI = {
-    "invio": "enter", "tab": "tab", "backspace": "backspace", "canc": "delete", "esc": "esc",
-    "su": "up", "giu": "down", "sinistra": "left", "destra": "right", "home": "home", "fine": "end",
-    "pagsu": "pageup", "paggiu": "pagedown", "win": "win", "spazio": "space",
-}
-_COMBINAZIONI_REMOTE = {"ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+a", "ctrl+s", "ctrl+f", "ctrl+t",
-                        "ctrl+w", "ctrl+l", "alt+tab", "alt+f4", "win+d", "win+e", "win+r", "ctrl+shift+esc",
-                        "win+tab", "ctrl+tab", "f5", "f11"}
-
-
-def remoto(a: dict) -> dict:
-    """Mouse e tastiera dal telefono. x e y vanno da 0 a 1 sullo schermo."""
-    if cornice.fermato():
-        return {"fermato": True, "errore": "Fermato dal PC: chi è davanti al computer ha premuto «Ferma»."}
-    cornice.remoto()
-    pg = _pg(failsafe=False)
-    pg.PAUSE = 0
-    tipo = str(a.get("tipo") or "")
-    if tipo in ("muovi", "clic", "doppio", "destro", "scorri", "giu", "su"):
-        x, y = _punto_relativo(a)
-        if tipo == "muovi":
-            pg.moveTo(x, y)
-        elif tipo == "clic":
-            pg.click(x, y)
-        elif tipo == "doppio":
-            pg.doubleClick(x, y)
-        elif tipo == "destro":
-            pg.click(x, y, button="right")
-        elif tipo == "giu":
-            pg.mouseDown(x, y)
-        elif tipo == "su":
-            pg.mouseUp(x, y)
-        else:
-            pg.moveTo(x, y)
-            pg.scroll(int(max(-30, min(30, float(a.get("quanto") or 0)))) * 120)
-    elif tipo == "scrivi":
-        testo = str(a.get("testo") or "")[:500]
-        if testo.isascii() or mac.SU_MAC:  # il Mac batte anche gli accenti
-            pg.write(testo, interval=0.005)
-        else:
-            _negli_appunti(testo)
-            pg.hotkey("ctrl", "v")
-    elif tipo == "tasto":
-        nome = str(a.get("tasto") or "").lower()
-        if nome in _TASTI_REMOTI:
-            pg.press(_TASTI_REMOTI[nome])
-        elif nome in _COMBINAZIONI_REMOTE:
-            pg.hotkey(*nome.split("+"))
-        else:
-            raise ErroreSchermo("Tasto non previsto.")
-    else:
-        raise ErroreSchermo("Comando non previsto.")
-    return {"fatto": True}
+# Mouse e tastiera «dal telefono» non ci sono piu': lo schermo da lontano si puo' solo guardare (vedi diretta).
+# Il codice che li muoveva e' stato tolto: il PC non accetta piu' quell'azione (vedi esegui, «remoto»).
 
 
 # ------------------------------------------------------------------ Jack usa il computer
@@ -772,9 +712,8 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "diretta":
             esito = diretta(str(a.get("h") or ""), int(a.get("largo") or 1100), int(a.get("qualita") or 55))
             return {"ok": not esito.get("fermato"), **esito}
-        if nome == "remoto":
-            esito = remoto(a)
-            return {"ok": not esito.get("fermato"), **esito}
+        if nome == "remoto":  # mouse e tastiera dal telefono: funzione tolta, il PC non li muove piu' per quell'azione
+            return {"ok": False, "errore": "Questa funzione non c'è più: da lontano lo schermo si può solo guardare."}
         if nome == "fine":
             cornice.fine()
             return {"ok": True}

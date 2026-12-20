@@ -16,6 +16,7 @@ NON li scriviamo fissi nel codice: li chiediamo al servizio stesso (endpoint /mo
 teniamo in cache per un'ora, cosi' restano sempre aggiornati da soli."""
 from __future__ import annotations
 
+import json
 import re
 import time
 from dataclasses import dataclass, field
@@ -223,7 +224,14 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
         messaggio = dati["choices"][0]["message"]
         if isinstance(messaggio.get("content"), str):
             messaggio["content"] = togli_pensieri(messaggio["content"])
-    except (KeyError, IndexError, TypeError):
+        if dati["choices"][0].get("finish_reason") == "length":
+            # Il modello e' arrivato al massimo della lunghezza. Chi chiama lo sa da «tagliata» e, se la risposta
+            # e' per l'utente, glielo dice con con_avviso_tagliata() (qui no: di qui passano anche le chiamate di
+            # servizio, che vogliono il testo nudo). Gli strumenti chiamati a meta' non si eseguono.
+            dati["tagliata"] = True
+            if togli_chiamate_incomplete(messaggio):
+                dati["passo_tagliato"] = True
+    except (KeyError, IndexError, TypeError, AttributeError):
         pass
     return dati
 
@@ -233,6 +241,63 @@ def testo_risposta(risultato: dict) -> str:
         return togli_pensieri(risultato["choices"][0]["message"].get("content") or "")
     except (KeyError, IndexError, TypeError):
         return ""
+
+
+# ---------------------------------------------------------------- risposta tagliata per lunghezza
+# Un modello che arriva al massimo dei token smette di scrivere a meta' frase. Prima il testo usciva cosi', senza
+# una parola, e uno strumento chiamato a meta' spariva in silenzio (o partiva con gli argomenti vuoti). Ora in
+# fondo c'e' una riga che lo dice: l'utente sa che non e' finita e che basta scrivere «continua».
+AVVISO_TAGLIATA = "*(La risposta si è interrotta qui perché era troppo lunga: scrivi «continua» e vado avanti.)*"
+# Per uno strumento tagliato a meta' «continua» da solo rifarebbe lo stesso passo troppo lungo: la riga dice (anche
+# al modello, che al giro dopo la rilegge) di rifarlo a pezzi.
+AVVISO_PASSO_TAGLIATO = ("*(Mi sono fermato prima di finire perché il passaggio era troppo lungo: scrivi «continua» "
+                         "e lo rifaccio a pezzi più piccoli.)*")
+
+
+def con_avviso_tagliata(testo: str | None, passo_tagliato: bool = False) -> str:
+    """Il testo di una risposta tagliata per lunghezza con, in fondo, la riga che lo dice. `passo_tagliato`: il
+    taglio e' caduto dentro uno strumento (che non e' stato eseguito); vale anche se non c'e' nessun testo."""
+    testo = (testo or "").rstrip()
+    if testo.endswith((AVVISO_TAGLIATA, AVVISO_PASSO_TAGLIATO)):
+        return testo  # gia' messa: mai due volte
+    if not testo:
+        return AVVISO_PASSO_TAGLIATO
+    if testo.count("```") % 2:
+        testo += "\n```"  # tagliata dentro un blocco di codice: si chiude, se no la riga finisce nel codice
+    return f"{testo}\n\n{AVVISO_PASSO_TAGLIATO if passo_tagliato else AVVISO_TAGLIATA}"
+
+
+def _argomenti_interi(chiamata, ultima: bool) -> bool:
+    """Gli argomenti di uno strumento sono un JSON intero? Tagliati a meta' non si leggono. Vuoti vanno bene (uno
+    strumento senza argomenti), ma non nell'ultima chiamata di una risposta tagliata: li' non erano ancora arrivati."""
+    try:
+        argomenti = chiamata["function"]["arguments"]
+    except (KeyError, TypeError):
+        return False
+    if isinstance(argomenti, dict):  # qualche servizio li da' gia' letti
+        return True
+    if argomenti is None or (isinstance(argomenti, str) and not argomenti.strip()):
+        return not ultima
+    try:
+        return isinstance(json.loads(argomenti), dict)
+    except (ValueError, TypeError):
+        return False
+
+
+def togli_chiamate_incomplete(messaggio: dict) -> bool:
+    """Da usare SOLO su una risposta tagliata per lunghezza: toglie dal messaggio (formato OpenAI) gli strumenti
+    chiamati con gli argomenti incompleti, che non vanno eseguiti. Vero se ne ha tolto qualcuno."""
+    chiamate = messaggio.get("tool_calls")
+    if not isinstance(chiamate, list) or not chiamate:
+        return False
+    intere = [c for n, c in enumerate(chiamate) if _argomenti_interi(c, n == len(chiamate) - 1)]
+    if len(intere) == len(chiamate):
+        return False
+    if intere:
+        messaggio["tool_calls"] = intere
+    else:
+        messaggio.pop("tool_calls", None)
+    return True
 
 
 # Alcuni modelli gratuiti (Gemma, DeepSeek, Qwen...) scrivono il loro ragionamento dentro la risposta, tra

@@ -18,7 +18,7 @@
     let d;
     try { d = await api("/api/team/tavoli"); } catch (e) { return T.metti("Tavoli", h("p", { class: "tm-muto", testo: e.message })); }
     const parti = [h("p", { class: "tm-muto", testo: "Un obiettivo, le persone giuste: i vostri Jack ne discutono, ognuno dal punto di vista della sua persona. Voi intervenite quando volete, poi arriva la sintesi da decidere." })];
-    if (d.puo_aprire) parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" }, h("button", { type: "button", class: "tm-bottone", testo: "Nuovo Tavolo", onclick: () => nuovo(d.persone) })));
+    if (d.puo_aprire) parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" }, h("button", { type: "button", class: "tm-bottone", testo: "Nuovo Tavolo", onclick: () => nuovo(d.persone, d.massimo) })));
     if (!d.tavoli.length) parti.push(h("p", { class: "tm-vuoto", testo: d.puo_aprire ? "Ancora nessun Tavolo. Per esempio: «Come recuperiamo i clienti che non chiamano da un anno?»" : "Nessun Tavolo per te, per ora." }));
     else {
       parti.push(h("div", { class: "tm-righe" }, h("table", { class: "tm-tabella" },
@@ -31,15 +31,18 @@
     T.metti("Tavoli", ...parti);
   }
 
-  function nuovo(persone) {
+  function nuovo(persone, massimo) {
     const obiettivo = h("textarea", { class: "tm-campo", rows: "3", placeholder: "Per esempio: compriamo il furgone nuovo o teniamo quello vecchio un altro anno?" });
     const scelte = persone.map((p) => ({ p, c: h("input", { type: "checkbox" }) }));
+    // Il tetto lo fa rispettare il server: qui lo si dice prima, solo nei Team dove si potrebbe superare.
+    const tetto = massimo && persone.length + 1 > massimo
+      ? h("p", { class: "tm-muto tm-piccolo", testo: `A un Tavolo siedono al massimo ${massimo} persone in tutto.` }) : null;
     const giri = h("select", { class: "tm-campo" }, [1, 2, 3].map((n) => h("option", { value: String(n), testo: n === 1 ? "1 giro (veloce)" : `${n} giri` })));
     giri.value = "3";
     const f = h("dialog", { class: "tm-finestra" }, h("h2", { testo: "Nuovo Tavolo" }),
       h("label", { class: "tm-etichetta-campo" }, h("span", { testo: "Obiettivo" }), obiettivo),
       h("div", { class: "tm-etichetta-campo" }, h("span", { testo: "Chi partecipa" }),
-        h("div", { class: "tm-procedura" }, scelte.map(({ p, c }) => h("label", { class: "tm-spunta" }, c, h("span", { testo: p.nome }))))),
+        h("div", { class: "tm-procedura" }, scelte.map(({ p, c }) => h("label", { class: "tm-spunta" }, c, h("span", { testo: p.nome })))), tetto),
       h("label", { class: "tm-etichetta-campo" }, h("span", { testo: "Quanto discutono" }), giri),
       h("div", { class: "tm-azioni" },
         h("button", { type: "button", class: "tm-bottone-leggero", testo: "Annulla", onclick: () => f.close() }),
@@ -85,7 +88,9 @@
         ...g.voci.map((x) => h("div", { class: "tm-tavolo-voce" }, h("div", { class: "tm-tavolo-chi", testo: `Jack di ${nome(x.di)}` }), h("div", { class: "tm-bolla-testo", testo: x.testo }))),
         ...persone(i + 1));
     });
-    if (v.stato === "discussione") {
+    if (v.stato === "discussione" && v.team_fermo) {
+      discussione.append(h("p", { class: "tm-muto", testo: "Il Team è fermo: i Jack riprendono a parlare quando riparte." }));
+    } else if (v.stato === "discussione") {
       discussione.append(h("div", { class: "tm-tavolo-attesa" }, h("span", { class: "tm-caricamento tm-caricamento-piccolo" }),
         h("span", { class: "tm-muto", testo: v.giri.length < v.giri_previsti ? `Giro ${v.giri.length + 1} di ${v.giri_previsti}: i Jack stanno parlando…` : "Preparo la sintesi…" })));
     }
@@ -174,7 +179,7 @@
     const area = document.querySelector(".tm-tavolo-intervieni textarea");
     if (area && scritto && !inviato) area.value = scritto;
     inviato = false;
-    if (v.stato === "discussione") aspetta(v);
+    if (v.stato === "discussione" && !v.team_fermo) aspetta(v);  // a Team fermo non c'e' niente da aspettare
   }
   let inviato = false;
   const impronta = (v) => `${v.stato}|${v.giri.length}|${v.interventi.length}`;

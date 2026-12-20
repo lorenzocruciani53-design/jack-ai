@@ -13,7 +13,10 @@ aggiornamento su Render), allo spegnimento ogni lavoro in corso viene riprogramm
 attivita' da rifare subito (vedi riprogramma_in_corso + promemoria): riparte da solo.
 Se invece si ferma di colpo (memoria finita, un errore grave) lo spegnimento non avviene: per questo ogni lavoro
 in corso e' segnato anche nel database (_lavori_aperti) e all'avvio quelli rimasti ripartono (riprendi_rimasti).
-Finche' c'e' un lavoro in corso il server si tiene sveglio da se' (vedi main.py, _ciclo_sveglia).
+Nel database, accanto al lavoro, restano il piano e le parti gia' finite: chi riparte non le rifa' (prima
+ripartiva da zero a ogni riavvio, senza limite). Un lavoro riparte al massimo MAX_RIPRESE volte: poi in chat
+arriva quello che era pronto. Lo stesso quando supera il tempo massimo: le parti pronte non si buttano.
+Finche' c'e' un lavoro in corso il server si tiene sveglio da se' (vedi main.py, _ciclo_resta_acceso).
 """
 from __future__ import annotations
 
@@ -34,15 +37,21 @@ MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratui
 # piu' di 100 chiamate per 1 credito, consumando le quote gratuite di tutti.
 MAX_ATTIVI_GRATIS = 1
 COSTO_GRATIS = 5
-DURATA_MASSIMA = 2 * 3600    # oltre, si chiude con quello che c'e'
+DURATA_MASSIMA = 2 * 3600    # oltre, si chiude con quello che c'e' (le parti pronte vanno in chat lo stesso)
 DURATA_PARTE = 25 * 60       # una singola parte non puo' bloccare tutto il lavoro
+TEMPO_PIANO, TEMPO_SINTESI, TEMPO_VERIFICA = 60, 180, 120  # secondi per organizzare, unire e ricontrollare
 TIENI_FINITI = 24 * 3600     # quanto restano visibili nell'elenco quelli finiti
 MAX_PASSI = 40               # righe di avanzamento tenute per lavoro
+MAX_RIPRESE = 2              # quante volte un lavoro riparte dopo un riavvio del server: poi consegna quello che ha
+MAX_SALVATO = 30000          # caratteri del risultato di una parte tenuti nel database per non rifarla
+MAX_PER_SINTESI = 6000       # caratteri di ogni parte che legge chi unisce i risultati
 PREFISSO_RIPRESA = "[lavoro:"  # promemoria «da fare» che fa ripartire un lavoro interrotto
 APERTI = "_lavori_aperti"     # riga del database con i lavori in corso di tutti (per gli arresti improvvisi)
 
 _LAVORI: dict[str, dict] = {}
 _TASK: dict[str, asyncio.Task] = {}
+_RIPRESI: set[tuple[str, str]] = set()   # (utente, lavoro interrotto) gia' ripartiti da quando il server e' acceso
+_CONSEGNE: set[asyncio.Task] = set()     # consegne di lavori che non ripartono piu': restano vive fino alla fine
 
 
 def _adesso() -> float:
@@ -108,24 +117,51 @@ def e_gratis(username: str) -> bool:
     return piani.piano_di(username) == "gratis"
 
 
+class _Ripresa(str):
+    """La richiesta di un lavoro interrotto da un riavvio, che riparte: e' il testo di sempre, e in piu' dice quale
+    lavoro era (per ritrovare le parti gia' pronte) e quante volte e' gia' ripartito. La crea da_riprendere e la
+    legge avvia: chi sta in mezzo (main.py) la deve passare cosi' com'e'."""
+    lid = ""    # il lavoro interrotto ("" nei promemoria di prima del 20/12/2026, che non lo dicevano)
+    volta = 1   # 1 = e' la prima volta che riparte
+
+
 def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis: bool = False) -> dict:
     """Fa partire un lavoro. Ritorna il lavoro (pubblico) o solleva ValueError con il motivo."""
+    ripresa = richiesta if isinstance(richiesta, _Ripresa) else None
     richiesta = (richiesta or "").strip()
     if not richiesta:
         raise ValueError("manca la richiesta da portare avanti")
     if not conv_id:
         raise ValueError("serve una chat in cui lasciare il risultato")
     _pulisci_vecchi()
+    titolo = " ".join((titolo or richiesta).split())[:70]
+    interrotto = (username, ripresa.lid) if ripresa is not None and ripresa.lid else None
+    if interrotto in _RIPRESI:
+        raise ValueError("questo lavoro è già ripartito")  # due promemoria per lo stesso lavoro: non parte doppio
+    if ripresa is not None and ripresa.volta > MAX_RIPRESE:
+        # Gia' ripartito troppe volte (tanti aggiornamenti del server uno dopo l'altro): non riparte piu'. Prima
+        # ripartiva da zero a ogni riavvio, senza limite, consumando ogni volta chiamate alle AI. In chat va quello
+        # che era gia' pronto, e main.py non scrive «lo riprendo» (per lui la ripresa non e' riuscita).
+        if interrotto:
+            _RIPRESI.add(interrotto)
+        consegna = asyncio.get_running_loop().create_task(_consegna_interrotto(username, conv_id, ripresa.lid, titolo))
+        _CONSEGNE.add(consegna)
+        consegna.add_done_callback(_CONSEGNE.discard)
+        raise ValueError("interrotto troppe volte dai riavvii: non riparte, in chat va quello che era pronto")
     massimo = MAX_ATTIVI_GRATIS if gratis else MAX_ATTIVI_PER_UTENTE
     if sum(1 for v in _LAVORI.values() if v["username"] == username and v["stato"] == "in_corso") >= massimo:
         raise ValueError("c'è già un lavoro in corso: sul piano Gratis se ne fa uno alla volta" if gratis else
                          f"ci sono già {MAX_ATTIVI_PER_UTENTE} lavori in corso: aspetta che uno finisca o fermane uno")
-    titolo = " ".join((titolo or richiesta).split())[:70]
     lav = {
         "id": uuid.uuid4().hex[:8], "username": username, "richiesta": richiesta[:6000], "titolo": titolo,
         "conv_id": conv_id, "stato": "in_corso", "parti": [], "passi": [], "inizio": _adesso(),
         "max_parti": 1 if gratis else MAX_PARTI,
+        # Quante volte e' gia' ripartito dopo un riavvio, e da quale lavoro interrotto riprende le parti pronte.
+        "riprese": ripresa.volta if ripresa is not None else 0,
+        "ripresa_di": ripresa.lid if ripresa is not None else "",
     }
+    if interrotto:
+        _RIPRESI.add(interrotto)
     _LAVORI[lav["id"]] = lav
     task = asyncio.get_running_loop().create_task(_esegui(lav))
     _TASK[lav["id"]] = task
@@ -139,11 +175,28 @@ def ferma(username: str, lid: str) -> bool:
         return False
     lav["stato"] = "fermato"
     lav["finito"] = _adesso()
+    try:  # chiamata dallo strumento di Jack (nel ciclo) o da una rotta normale (in un thread, senza ciclo)
+        ciclo = asyncio.get_running_loop()
+    except RuntimeError:
+        ciclo = None
     task = _TASK.get(lav["id"])
     if task:
-        task.cancel()
-    with contextlib.suppress(Exception):
-        storage.salva_messaggio(lav["conv_id"], "assistant", f"⏹ Ho fermato il lavoro «{lav['titolo']}», come mi hai chiesto.")
+        if ciclo is not None and task.get_loop() is ciclo:
+            task.cancel()
+        else:  # da un altro thread il task si ferma passando dal suo ciclo: e' il modo sicuro
+            try:
+                task.get_loop().call_soon_threadsafe(task.cancel)
+            except RuntimeError:  # il suo ciclo e' gia' chiuso
+                task.cancel()
+
+    def _avvisa() -> None:
+        with contextlib.suppress(Exception):
+            storage.salva_messaggio(lav["conv_id"], "assistant", f"⏹ Ho fermato il lavoro «{lav['titolo']}», come mi hai chiesto.")
+
+    if ciclo is not None:  # la scrittura nel database in un thread: il ciclo di tutti non si ferma ad aspettarla
+        ciclo.run_in_executor(None, _avvisa)
+    else:
+        _avvisa()
     return True
 
 
@@ -151,11 +204,75 @@ def _tra_poco() -> str:
     return (datetime.now(promemoria.FUSO) + timedelta(minutes=1)).replace(tzinfo=None).isoformat(timespec="seconds")
 
 
-def _segna_aperto(lav: dict) -> None:
+def _troppo_vecchio(voce: dict, adesso: float) -> bool:
+    """Segnato in corso da piu' del tempo massimo di un lavoro (piu' un'ora): non sta girando e chi l'aveva chiesto
+    non se lo aspetta piu'. Non resta nel database con dentro i suoi risultati."""
+    return not isinstance(voce, dict) or adesso - float(voce.get("inizio") or 0) > DURATA_MASSIMA + 3600
+
+
+def _voce(lav: dict) -> dict:
+    """Quello che resta nel database di un lavoro in corso: chi, dove, cosa, e il piano con le parti gia' finite,
+    cosi' dopo un riavvio del server si riparte da li' invece che da zero."""
+    parti = lav.get("parti") or []
+    limite = MAX_SALVATO if len(parti) == 1 else MAX_PER_SINTESI  # con piu' parti, di ognuna si usa solo l'inizio
+    return {"username": lav["username"], "conv_id": lav["conv_id"], "richiesta": lav["richiesta"],
+            "titolo": lav["titolo"], "inizio": time.time(), "riprese": int(lav.get("riprese") or 0),
+            "parti": [{"titolo": p.get("titolo") or "", "compito": p.get("compito") or "",
+                       "risultato": str(p.get("risultato") or "")[:limite]} for p in parti]}
+
+
+def _segna_aperto(lav: dict) -> dict | None:
+    """Segna nel database che il lavoro e' in corso. Se riparte dopo un riavvio, con la stessa scrittura prende
+    quello che il lavoro interrotto aveva salvato (richiesta intera, piano, parti pronte) e lo ritorna: solo
+    a chi l'aveva chiesto."""
+    trovato: list[dict] = []
+
     def fai(d: dict) -> None:
+        if lav["stato"] != "in_corso":
+            return  # fermato nel frattempo: segnarlo adesso lo farebbe ripartire da solo al prossimo avvio
+        adesso = time.time()
+        voci = {k: v for k, v in (d.get("_voci") or {}).items() if not _troppo_vecchio(v, adesso)}
+        voce = _voce(lav)
+        prima = voci.get(lav.get("ripresa_di") or "")
+        if prima and prima.get("username") == lav["username"]:
+            del voci[lav["ripresa_di"]]
+            trovato.append(prima)
+            voce.update(richiesta=str(prima.get("richiesta") or voce["richiesta"]),
+                        titolo=str(prima.get("titolo") or voce["titolo"]), parti=list(prima.get("parti") or []))
+        voci[lav["id"]] = voce
+        d["_voci"] = voci
+    preferenze.aggiorna_interni(APERTI, fai)
+    return trovato[0] if trovato else None
+
+
+def _riparti_da(lav: dict, salvato: dict) -> None:
+    """Rimette nel lavoro che riparte quello che c'era prima del riavvio: la richiesta intera (nel promemoria ce ne
+    stanno 500 caratteri), il titolo, e il piano con le parti gia' finite, che non si rifanno."""
+    if str(salvato.get("richiesta") or "").strip():
+        lav["richiesta"] = str(salvato["richiesta"])[:6000]
+    if str(salvato.get("titolo") or "").strip():
+        lav["titolo"] = " ".join(str(salvato["titolo"]).split())[:70]
+    parti = []
+    for p in salvato.get("parti") or []:
+        if not isinstance(p, dict) or not str(p.get("compito") or "").strip():
+            return  # piano rovinato: si riorganizza da capo
+        risultato = str(p.get("risultato") or "")
+        parti.append({"titolo": " ".join(str(p.get("titolo") or "Parte").split())[:40], "compito": str(p["compito"])[:6000],
+                      "stato": "fatto" if risultato.strip() else "attesa", "risultato": risultato})
+    if any(p["stato"] == "fatto" for p in parti):  # niente di pronto: tanto vale organizzarlo di nuovo
+        lav["parti"] = parti[:MAX_PARTI]
+
+
+def _salva_parti(lav: dict) -> None:
+    """Dopo ogni parte finita: il piano e i risultati pronti vanno nel database (un riavvio non li butta piu')."""
+    def fai(d: dict) -> None:
+        if lav["stato"] not in ("in_corso", "interrotto"):
+            return  # finito o fermato nel frattempo: dal registro e' gia' uscito, non ci deve rientrare
         voci = dict(d.get("_voci") or {})
-        voci[lav["id"]] = {"username": lav["username"], "conv_id": lav["conv_id"], "richiesta": lav["richiesta"],
-                           "inizio": time.time()}
+        prima = voci.get(lav["id"]) or {}
+        if prima and prima.get("username") != lav["username"]:
+            return
+        voci[lav["id"]] = {**_voce(lav), **{k: prima[k] for k in ("inizio", "in_attesa") if k in prima}}
         d["_voci"] = voci
     preferenze.aggiorna_interni(APERTI, fai)
 
@@ -167,19 +284,50 @@ def _togli_aperti(ids: list[str]) -> None:
         preferenze.aggiorna_interni(APERTI, fai)
 
 
+def _prendi_salvato(lid: str, username: str) -> dict | None:
+    """Toglie dal database un lavoro interrotto e ritorna quello che aveva salvato (solo a chi l'aveva chiesto)."""
+    preso: list[dict] = []
+
+    def fai(d: dict) -> None:
+        voci = dict(d.get("_voci") or {})
+        if (voci.get(lid) or {}).get("username") == username:
+            preso.append(voci.pop(lid))
+            d["_voci"] = voci
+    if lid:
+        preferenze.aggiorna_interni(APERTI, fai)
+    return preso[0] if preso else None
+
+
+def _testo_ripresa(conv_id: str, lid: str, volta: int, richiesta: str) -> str:
+    """Il promemoria «da fare» che fa ripartire un lavoro interrotto. Oltre alla chat dice quale lavoro era (per
+    ritrovare le parti gia' pronte) e quante volte e' gia' ripartito (per non ripartire all'infinito)."""
+    return f"{PREFISSO_RIPRESA}{conv_id}|{lid}|{volta}] {richiesta}"[:promemoria.MAX_TESTO]
+
+
 def riprendi_rimasti() -> int:
     """All'avvio: i lavori rimasti segnati come aperti (il server si e' fermato di colpo, senza riprogrammarli)
-    diventano attivita' da rifare tra un minuto, come allo spegnimento normale."""
-    voci = preferenze.interni(APERTI).get("_voci") or {}
-    if not voci:
+    diventano attivita' da rifare tra un minuto, come allo spegnimento normale. Restano nel database, segnati
+    «in attesa», con le parti gia' pronte: chi riparte le ritrova, e al prossimo avvio non ripartono due volte."""
+    if not (preferenze.interni(APERTI).get("_voci") or {}):
         return 0
-    _togli_aperti(list(voci))
+    da_fare: list[tuple[str, dict]] = []
+
+    def fai(d: dict) -> None:
+        adesso = time.time()
+        voci = {}
+        for lid, v in (d.get("_voci") or {}).items():
+            if _troppo_vecchio(v, adesso):
+                continue  # troppo vecchio: chi l'aveva chiesto non se lo aspetta piu'
+            if not v.get("in_attesa") and lid not in _LAVORI:  # non riprogrammato e non di questo avvio: era rimasto
+                v = {**v, "in_attesa": True}
+                da_fare.append((lid, v))
+            voci[lid] = v
+        d["_voci"] = voci
+    preferenze.aggiorna_interni(APERTI, fai)
     quanti = 0
-    for v in voci.values():
-        if time.time() - float(v.get("inizio") or 0) > DURATA_MASSIMA + 3600:
-            continue  # troppo vecchio: chi l'aveva chiesto non se lo aspetta piu'
+    for lid, v in da_fare:
         try:
-            promemoria.crea(v["username"], f"{PREFISSO_RIPRESA}{v['conv_id']}] {v['richiesta']}"[:promemoria.MAX_TESTO],
+            promemoria.crea(v["username"], _testo_ripresa(v["conv_id"], lid, int(v.get("riprese") or 0) + 1, v["richiesta"]),
                             _tra_poco(), esegui=True)
             quanti += 1
         except Exception as exc:  # noqa: BLE001
@@ -196,23 +344,42 @@ def riprogramma_in_corso() -> int:
     for lav in list(_LAVORI.values()):
         if lav["stato"] != "in_corso":
             continue
-        testo = f"{PREFISSO_RIPRESA}{lav['conv_id']}] {lav['richiesta']}"[:promemoria.MAX_TESTO]
+        testo = _testo_ripresa(lav["conv_id"], lav["id"], int(lav.get("riprese") or 0) + 1, lav["richiesta"])
         try:
             promemoria.crea(lav["username"], testo, tra_poco, esegui=True)
             lav["stato"] = "interrotto"
-            fatti.append(lav["id"])
+            fatti.append(lav)
             quanti += 1
         except Exception as exc:  # noqa: BLE001
             print(f"[lavori] non riesco a riprogrammare {lav['id']}: {exc!r}", file=sys.stderr)
-    with contextlib.suppress(Exception):
-        _togli_aperti(fatti)  # gia' riprogrammati: all'avvio non devono ripartire due volte
+
+    def fai(d: dict) -> None:
+        # Gia' riprogrammati: restano nel database con le parti pronte (chi riparte le ritrova), segnati
+        # «in attesa» cosi' all'avvio non ripartono due volte.
+        voci = dict(d.get("_voci") or {})
+        for lav in fatti:
+            prima = voci.get(lav["id"]) or {}
+            if prima and prima.get("username") != lav["username"]:
+                continue
+            voci[lav["id"]] = {**_voce(lav), **({"inizio": prima["inizio"]} if "inizio" in prima else {}), "in_attesa": True}
+        d["_voci"] = voci
+    if fatti:
+        with contextlib.suppress(Exception):
+            preferenze.aggiorna_interni(APERTI, fai)
     return quanti
 
 
 def da_riprendere(richiesta: str) -> tuple[str, str] | None:
-    """Se un'attivita' programmata e' un lavoro interrotto: (conv_id, richiesta)."""
+    """Se un'attivita' programmata e' un lavoro interrotto: (conv_id, richiesta). La richiesta porta con se' quale
+    lavoro era e quante volte e' gia' ripartito (vedi _Ripresa): va passata ad avvia cosi' com'e'."""
     m = re.match(re.escape(PREFISSO_RIPRESA) + r"([^\]]+)\]\s*(.*)", richiesta or "", re.DOTALL)
-    return (m.group(1), m.group(2)) if m else None
+    if not m:
+        return None
+    conv_id, lid, volta = (m.group(1).split("|") + ["", ""])[:3]  # prima del 20/12/2026 c'era solo la chat
+    testo = _Ripresa(m.group(2))
+    testo.lid = lid if re.fullmatch(r"[0-9a-f]{8}", lid) else ""
+    testo.volta = max(1, int(volta)) if re.fullmatch(r"[0-9]{1,3}", volta) else 1
+    return conv_id, testo
 
 
 # ---------------------------------------------------------------- esecuzione
@@ -281,7 +448,7 @@ async def _organizza(lav: dict) -> list[dict]:
         testo = await asyncio.wait_for(_testo([
             {"role": "system", "content": PROMPT_PIANO.format(max=lav.get("max_parti", MAX_PARTI))},
             {"role": "user", "content": lav["richiesta"]},
-        ]), 60)
+        ]), TEMPO_PIANO)
         dati = _json_dal_testo(testo) or {}
     except Exception:  # noqa: BLE001 - senza piano si fa tutto in una parte
         dati = {}
@@ -300,6 +467,9 @@ async def _organizza(lav: dict) -> list[dict]:
 async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
     from . import ai_router
 
+    if str(parte.get("risultato") or "").strip():  # finita prima di un riavvio del server: non si rifa'
+        parte["stato"] = "fatto"
+        return parte["risultato"]
     parte["stato"] = "in_corso"
     etichetta = "" if sola else f"{parte['titolo']}: "
 
@@ -311,19 +481,77 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
     ai_router._IN_LAVORO.set(True)
     crediti.TIPO.set("lavoro")  # i crediti di Claude qui vanno sotto «Lavori in sottofondo»
     contesto = "" if sola else f"Fa parte di un lavoro piu' grande: «{lav['richiesta'][:1500]}»\n\n"
+    partenza = time.monotonic()
     try:
+        # Se il tempo scade mentre il modello a pagamento sta scrivendo, quello che ha gia' letto e scritto si
+        # paga lo stesso: l'interruzione arriva fino a provider_claude, che la addebita prima di lasciarla passare.
         esito = await asyncio.wait_for(ai_router.chat_completion(
             [], PROMPT_PARTE.format(contesto=contesto, compito=parte["compito"]),
             username=lav["username"], conv_id_corrente=lav["conv_id"],
         ), DURATA_PARTE)
+        parte["risultato"] = str(esito.get("reply") or "")
         parte["stato"] = "fatto"
-        return esito.get("reply") or ""
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - una parte andata male non ferma le altre
         parte["stato"] = "fallito"
-        _segna(lav, f"{etichetta}non riuscita ({str(exc)[:80]})")
+        if isinstance(exc, asyncio.TimeoutError) and time.monotonic() - partenza >= DURATA_PARTE - 1:
+            parte["scaduta"] = True  # non un errore dei servizi: era troppo lunga (lo si dice chiaro, vedi _lavora)
+            _segna(lav, f"{etichetta}non riuscita (tempo scaduto dopo {_tempo(DURATA_PARTE)})")
+        else:
+            _segna(lav, f"{etichetta}non riuscita ({str(exc)[:80]})")
         return ""
+    if parte["risultato"].strip():
+        with contextlib.suppress(Exception):  # se non si salva pazienza: al massimo dopo un riavvio si rifa'
+            await asyncio.to_thread(_salva_parti, lav)
+    return parte["risultato"]
+
+
+def _tempo(secondi: float) -> str:
+    """«25 minuti», «2 ore»: per dire in chat quanto poteva durare."""
+    minuti = max(1, round(secondi / 60))
+    if minuti % 60 == 0:
+        return "1 ora" if minuti == 60 else f"{minuti // 60} ore"
+    return "1 minuto" if minuti == 1 else f"{minuti} minuti"
+
+
+def _a_meta(titolo: str, parti: list[dict], perche: str) -> tuple[str, str]:
+    """Il messaggio per un lavoro che non arriva in fondo (tempo massimo superato, troppi riavvii): quello che
+    era gia' pronto va in chat lo stesso, invece di essere buttato. Ritorna (testo, anteprima)."""
+    parti = [p for p in parti if isinstance(p, dict)]
+    pronte = [p for p in parti if str(p.get("risultato") or "").strip()]
+    testa = f"⚠️ **Lavoro non finito: {titolo}**\n\n{perche}"
+    if not pronte:
+        return f"{testa} Non avevo ancora niente di pronto da lasciarti: se ti serve, chiedimelo di nuovo.", ""
+    if len(parti) == 1:
+        corpo = str(pronte[0]["risultato"]).strip()
+        testo = f"{testa} Ti lascio la risposta che avevo pronta, senza l'ultimo controllo:\n\n{corpo}"
+    else:
+        corpo = "\n\n".join(f"### {p.get('titolo') or 'Parte'}\n{str(p['risultato']).strip()}" for p in pronte)
+        mancanti = ", ".join(str(p.get("titolo") or "Parte") for p in parti if p not in pronte)
+        if mancanti:
+            quante = "1 parte" if len(pronte) == 1 else f"{len(pronte)} parti"
+            testo = (f"{testa} Ti lascio quello che era già pronto ({quante} su {len(parti)}):\n\n{corpo}\n\n"
+                     f"Restano da fare: {mancanti}. Se vuoi che le completi, chiedimelo di nuovo.")
+        else:
+            testo = f"{testa} Ti lascio le parti già pronte, non ancora unite in una risposta sola:\n\n{corpo}"
+    return testo, " ".join(re.sub(r"[#*_`>|]+", " ", corpo).split())[:160]
+
+
+async def _consegna_interrotto(username: str, conv_id: str, lid: str, titolo: str) -> None:
+    """Un lavoro interrotto troppe volte dai riavvii del server non riparte piu': in chat arriva quello che era
+    gia' pronto (o si dice che non c'era niente), e dal database esce."""
+    salvato: dict = {}
+    with contextlib.suppress(Exception):
+        salvato = await asyncio.to_thread(_prendi_salvato, lid, username) or {}
+    titolo = " ".join(str(salvato.get("titolo") or titolo).split())[:70]
+    testo, _ = _a_meta(titolo, list(salvato.get("parti") or []),
+                       "Jack si è riavviato più volte mentre ci lavoravo, quindi non lo faccio ripartire ancora.")
+    print(f"[lavori] {lid or '?'} interrotto troppe volte: non riparte", file=sys.stderr)
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", testo)
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(push.manda, username, "Jack", f"Lavoro non finito: {titolo}"[:120], "/chat")
 
 
 async def _esegui(lav: dict) -> None:
@@ -333,10 +561,17 @@ async def _esegui(lav: dict) -> None:
     # questo, il piano e la sintesi del lavoro comparirebbero «in diretta» in quella chat.
     ai_router._EVENTI.set(None)
     ai_router._SOLO_VELOCE.set(False)
+    crediti.TIPO.set("lavoro")  # anche piano, sintesi e controllo vanno sotto «Lavori in sottofondo»
     inizio = time.monotonic()
-    with contextlib.suppress(Exception):
-        await asyncio.to_thread(_segna_aperto, lav)
     try:
+        with contextlib.suppress(Exception):
+            salvato = await asyncio.to_thread(_segna_aperto, lav)
+            if salvato:
+                _riparti_da(lav, salvato)
+        with contextlib.suppress(Exception):
+            # A chi togliere i crediti di quello che il lavoro spende da se' (piano, sintesi, controllo): si rilegge
+            # qui, perche' un lavoro che riparte da solo dopo un riavvio nasce fuori da ogni chat.
+            await crediti.inizia(lav["username"])
         await asyncio.wait_for(_lavora(lav), DURATA_MASSIMA)
         lav["stato"] = "fatto"
         titolo_push = f"Ho finito: {lav['titolo']}"
@@ -346,15 +581,30 @@ async def _esegui(lav: dict) -> None:
         raise
     except Exception as exc:  # noqa: BLE001
         lav["stato"] = "fallito"
-        _segna(lav, f"Non riuscito: {str(exc)[:100]}")
+        extra = None
+        if isinstance(exc, asyncio.TimeoutError) and time.monotonic() - inizio >= DURATA_MASSIMA - 1:
+            # Tempo massimo superato. Prima finiva come un errore qualsiasi («Non sono riuscito a finire…: .») e
+            # le parti gia' pronte si perdevano: ora vanno in chat, con scritto chiaro che cosa e' successo.
+            _segna(lav, "Tempo massimo superato: lascio quello che è pronto")
+            for parte in lav["parti"]:
+                if parte["stato"] in ("in_corso", "attesa"):
+                    parte["stato"] = "fallito"  # fermate dal tempo: nell'elenco non restano «in corso»
+            testo, lav["anteprima"] = _a_meta(lav["titolo"], lav["parti"], "Ha superato il tempo massimo per un lavoro "
+                                              f"in sottofondo ({_tempo(DURATA_MASSIMA)}), quindi l'ho fermato.")
+            extra = {"passi": list(lav["passi"])}
+            titolo_push = f"Lavoro non finito: {lav['titolo']}"
+        else:
+            _segna(lav, f"Non riuscito: {str(exc)[:100]}")
+            testo = f"Non sono riuscito a finire il lavoro «{lav['titolo']}»: {exc}. Se vuoi riprovo."
+            titolo_push = f"Non sono riuscito a finire: {lav['titolo']}"
         with contextlib.suppress(Exception):
-            await asyncio.to_thread(storage.salva_messaggio, lav["conv_id"], "assistant",
-                                    f"Non sono riuscito a finire il lavoro «{lav['titolo']}»: {exc}. Se vuoi riprovo.")
-        titolo_push = f"Non sono riuscito a finire: {lav['titolo']}"
+            await asyncio.to_thread(storage.salva_messaggio, lav["conv_id"], "assistant", testo, None, extra)
     finally:
         lav.setdefault("finito", _adesso())
         print(f"[lavori] {lav['id']} {lav['stato']} in {int(time.monotonic() - inizio)}s", file=sys.stderr)
         if lav["stato"] != "interrotto":  # finito, fallito o fermato: non va ripreso
+            for parte in lav["parti"]:
+                parte.pop("risultato", None)  # gia' in chat (o buttato con «Ferma»): in memoria non serve piu'
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(_togli_aperti, [lav["id"]])
     with contextlib.suppress(Exception):
@@ -362,13 +612,25 @@ async def _esegui(lav: dict) -> None:
 
 
 async def _lavora(lav: dict) -> None:
-    parti = await _organizza(lav)
-    lav["parti"] = parti
-    if len(parti) > 1:
-        _segna(lav, f"Divido il lavoro in {len(parti)} parti e le faccio insieme")
+    if lav["parti"]:
+        # Ripartito dopo un riavvio del server: il piano e' quello di prima e le parti gia' finite non si rifanno.
+        parti = lav["parti"]
+        pronte = sum(1 for p in parti if p["stato"] == "fatto")
+        _segna(lav, "Riprendo da dove ero: la risposta era già pronta, la ricontrollo" if len(parti) == 1 else
+               f"Riprendo da dove ero: 1 parte su {len(parti)} era già pronta" if pronte == 1 else
+               f"Riprendo da dove ero: {pronte} parti su {len(parti)} erano già pronte")
+    else:
+        parti = await _organizza(lav)
+        lav["parti"] = parti
+        if len(parti) > 1:
+            _segna(lav, f"Divido il lavoro in {len(parti)} parti e le faccio insieme")
     sola = len(parti) == 1
     risultati = await asyncio.gather(*(_esegui_parte(lav, p, sola) for p in parti))
     if not any(r.strip() for r in risultati):
+        if any(p.get("scaduta") for p in parti):
+            # Non «i servizi AI potrebbero essere occupati»: hanno lavorato, ma il tempo non e' bastato.
+            raise RuntimeError(f"dopo {_tempo(DURATA_PARTE)} non ero ancora arrivato in fondo (è molto lungo: "
+                               "diviso in richieste più piccole viene meglio)")
         raise RuntimeError("nessuna parte è riuscita (i servizi AI potrebbero essere occupati)")
 
     if sola:
@@ -376,11 +638,11 @@ async def _lavora(lav: dict) -> None:
     else:
         _segna(lav, "Metto insieme i risultati")
         blocchi = "\n\n".join(
-            f"### {p['titolo']}\n{r.strip()[:6000] or '(questa parte non e riuscita)'}" for p, r in zip(parti, risultati)
+            f"### {p['titolo']}\n{r.strip()[:MAX_PER_SINTESI] or '(questa parte non e riuscita)'}" for p, r in zip(parti, risultati)
         )
         try:
             risposta = await asyncio.wait_for(_testo([{"role": "user", "content": PROMPT_SINTESI.format(
-                richiesta=lav["richiesta"][:2000], risultati=blocchi)}]), 180)
+                richiesta=lav["richiesta"][:2000], risultati=blocchi)}]), TEMPO_SINTESI)
         except Exception:  # noqa: BLE001 - meglio i risultati grezzi che niente
             risposta = ""
         risposta = risposta or blocchi
@@ -388,7 +650,7 @@ async def _lavora(lav: dict) -> None:
     _segna(lav, "Ricontrollo la risposta")
     with contextlib.suppress(Exception):
         controllo = await asyncio.wait_for(_testo([{"role": "user", "content": PROMPT_VERIFICA.format(
-            richiesta=lav["richiesta"][:2000], risposta=risposta[:14000])}]), 120)
+            richiesta=lav["richiesta"][:2000], risposta=risposta[:14000])}]), TEMPO_VERIFICA)
         if controllo and controllo.strip().upper().rstrip(".!") != "OK" and len(controllo) > len(risposta) * 0.6:
             risposta = controllo
 

@@ -195,9 +195,11 @@
       const esempi = [];
       for (const u of [...scelte.usi, "quotidiano", "studio", "lavoro"]) for (const e of ESEMPI[u] || []) if (!esempi.includes(e)) esempi.push(e);
       return [h("div", { class: "conf-festa", "aria-hidden": "true" }, "✨"),
+        // Due frasi, due pezzi di testo: unite in una sola il traduttore della pagina non le riconosceva
+        // (e chi ha Jack in un'altra lingua leggeva il benvenuto in italiano).
         titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!",
-          (provaInCorso ? `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. ` : "")
-          + "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."),
+          [provaInCorso && `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `,
+            "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."]),
         h("div", { class: "conf-esempi" }, esempi.slice(0, 3).map((e) => h("button", {
           type: "button", class: "conf-esempio", onclick: () => fine(e),
         }, h("span", {}, e), h("span", { class: "conf-freccia", "aria-hidden": "true" }, "→"))))];

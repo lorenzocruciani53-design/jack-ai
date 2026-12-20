@@ -342,7 +342,6 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", messaggio_utente_salvato)
         ctx["utente_salvato"] = True
         _TESTI_IN_CORSO[(user, conv_id)] = ""  # e' gia' nella chat: non va ridisegnato
-    ai_usata = ai_router.segui_ai()  # quale AI scrive la risposta: si mostra sotto (e si salva)
     try:
         esito = await ai_router.chat_completion(
             history,
@@ -359,6 +358,10 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             luogo_pc=luogo_pc,
             modo_code=str(ctx.get("modo") or ""),
             riassunto_chat=riassunto_breve if ctx.get("vocale") else riassunto_lungo,
+            # Con un allegato di testo: vigile e scelta del modello guardano la domanda scritta, non il file.
+            domanda=message if pezzi_testo_allegati else None,
+            # Posta, Drive o Team gia' letti in questa chat (anche se ormai nel riassunto): solo chi non conserva i dati.
+            riservata=riassunto_chat.riservata(tutti),
         )
     except Exception as exc:  # noqa: BLE001 - anche un errore nostro: il credito torna e il messaggio resta
         imprevisto = not isinstance(exc, ai_router.AIRouterError)
@@ -390,9 +393,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", messaggio_utente_salvato)
     reply = esito["reply"]
     extra = {"passi": esito.get("passi", []), "fonti": esito.get("fonti", [])} if esito.get("passi") or esito.get("fonti") else None
-    nome_ai = ai_router.nome_ai(ai_usata[-1]) if ai_usata else ""
-    if nome_ai:
-        extra = {**(extra or {}), "ai": nome_ai}
+    # Quale modello ha risposto NON si salva piu' nel messaggio (finiva nei dati dell'utente, e per il modello veloce
+    # era pure sbagliato): resta solo nei registri interni (registro_ai), nell'app c'e' solo Jack.
     if esito.get("riservato"):  # posta, Drive, Team...: anche i messaggi dopo vanno solo a chi non addestra
         extra = {**(extra or {}), "riservato": True}
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)

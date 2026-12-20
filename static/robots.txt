@@ -1,0 +1,18 @@
+# Jack. Le pagine pubbliche (elencate in /sitemap.xml) si possono leggere e mostrare nei risultati.
+# Qui sotto c'e' quello che un motore di ricerca non deve nemmeno aprire: i dati (/api/, /media/), l'app di chi
+# ha un account e i link che fanno qualcosa appena aperti (uscire, confermare un'email, scaricare un programma).
+# I link privati con un codice (chat condivise /condivisi/, preventivi /p/, app pubblicate /app/) NON sono in
+# questo elenco apposta: rispondono "noindex", e per saperlo un motore di ricerca deve poterli aprire.
+# La riga "Sitemap:" la aggiunge il server (app/main.py), con l'indirizzo vero del sito.
+User-agent: *
+Disallow: /api/
+Disallow: /media/
+Disallow: /chat
+Disallow: /code
+Disallow: /team
+Disallow: /auth/
+Disallow: /logout
+Disallow: /conferma/
+Disallow: /reset-password/
+Disallow: /connettori/
+Disallow: /scarica/

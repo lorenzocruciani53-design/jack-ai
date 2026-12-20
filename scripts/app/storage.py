@@ -5,6 +5,8 @@ backend in memoria (si perde tutto quando il processo si riavvia).
 """
 from __future__ import annotations
 
+import sys
+import time
 import uuid
 from datetime import datetime, timezone
 
@@ -328,13 +330,31 @@ class _BackendSupabase:
         resp = self.client.table("projects").select("*").eq("username", username).order("created_at").execute()
         return resp.data or []
 
-    def ottieni_progetto(self, username: str, pid: str) -> dict | None:
+    def _una_riga(self, tabella: str, riga_id: str, username: str) -> dict | None:
+        """La riga con quell'id, se e' di quell'utente. Un id scritto male non e' di nessuno (e non si chiede nemmeno
+        al database). Se il database da' errore si riprova una volta: quasi sempre e' un attimo, e rispondere «non
+        c'e'» a una chat che c'e' fa credere di averla persa. Se non va nemmeno cosi' resta scritto nei log (prima
+        l'errore spariva). Un errore arrivato dopo una lunga attesa non si riprova: raddoppierebbe solo l'attesa."""
         try:
-            resp = self.client.table("projects").select("*").eq("id", pid).eq("username", username).limit(1).execute()
-        except Exception:
+            uuid.UUID(str(riga_id))
+        except ValueError:
             return None
-        righe = resp.data or []
-        return righe[0] if righe else None
+        for prova in range(2):
+            inizio = time.monotonic()
+            try:
+                resp = self.client.table(tabella).select("*").eq("id", riga_id).eq("username", username).limit(1).execute()
+            except Exception as exc:  # noqa: BLE001
+                if prova or time.monotonic() - inizio > 3:
+                    print(f"[storage] {tabella}: il database non risponde, la riga risulta «non trovata»: {exc!r}",
+                          file=sys.stderr, flush=True)
+                    return None
+                continue
+            righe = resp.data or []
+            return righe[0] if righe else None
+        return None
+
+    def ottieni_progetto(self, username: str, pid: str) -> dict | None:
+        return self._una_riga("projects", pid, username)
 
     def aggiorna_progetto(self, username: str, pid: str, campi: dict) -> bool:
         if not self.ottieni_progetto(username, pid):
@@ -356,27 +376,16 @@ class _BackendSupabase:
 
     def conv_bloccate(self, username: str) -> set[str]:
         progetti = {p["id"] for p in self.elenca_progetti(username) if p.get("locked")}
-        return {
-            c["id"] for c in (
-                self.client.table("conversations").select("id, locked, project_id").eq("username", username).execute().data or []
-            )
-            if c.get("locked") or c.get("project_id") in progetti
-        }
+        # A pagine: Supabase da' al massimo 1000 righe per richiesta, e chi ha piu' di 1000 chat si trovava quelle
+        # protette dal PIN oltre la millesima trattate come normali (visibili nella ricerca e nell'esportazione).
+        righe = self._a_pagine(lambda da, a: (
+            self.client.table("conversations").select("id, locked, project_id").eq("username", username)
+            .order("id").range(da, a).execute()
+        ).data)
+        return {c["id"] for c in righe if c.get("locked") or c.get("project_id") in progetti}
 
     def ottieni_conversazione(self, username: str, conv_id: str) -> dict | None:
-        try:
-            resp = (
-                self.client.table("conversations")
-                .select("*")
-                .eq("id", conv_id)
-                .eq("username", username)
-                .limit(1)
-                .execute()
-            )
-        except Exception:
-            return None
-        righe = resp.data or []
-        return righe[0] if righe else None
+        return self._una_riga("conversations", conv_id, username)
 
     def elimina_conversazione(self, username: str, conv_id: str) -> bool:
         if not self.ottieni_conversazione(username, conv_id):
@@ -550,8 +559,10 @@ class _BackendSupabase:
                        per_chat: int | None = None) -> list[dict]:
         # le chat bloccate col PIN si cercano solo da dentro una chat bloccata
         escluse = set() if includi_bloccate else self.conv_bloccate(username)
-        resp = self.client.table("conversations").select("id, title").eq("username", username).execute()
-        righe_conv = [c for c in (resp.data or []) if c["id"] not in escluse]
+        tutte = self._a_pagine(lambda da, a: (  # a pagine: oltre le 1000 chat le altre non si cercavano nemmeno
+            self.client.table("conversations").select("id, title").eq("username", username).order("id").range(da, a).execute()
+        ).data)
+        righe_conv = [c for c in tutte if c["id"] not in escluse]
         conv_ids = [c["id"] for c in righe_conv]
         titoli = {c["id"]: c["title"] for c in righe_conv}
         if not conv_ids:

@@ -67,7 +67,7 @@ ver("18:30" in r and promemoria.ripetizione(p_rip) == "giorno", "ripasso serale 
 ver(quotidiano.promemoria_speciale(p_rip) == {}, "nessuna scheda da ripassare: niente notifica")
 quotidiano.crea_schede(anna, "Inglese", [{"domanda": "cane", "risposta": "dog"}])
 sp = quotidiano.promemoria_speciale(p_rip)
-ver(sp and "1 scheda" in sp["corpo"] and "Interrogami" in sp["url"], "con schede: notifica che apre «Interrogami»", sp)
+ver(sp and "1 scheda" in sp["corpo"] and sp["url"] == "/chat?scrivi=interrogami", "con schede: notifica che apre «Interrogami» con un codice fisso", sp)
 
 es("leggi_diario", {"azione": "programma", "ora": "21:30"})
 p_dia = next(p for p in promemoria.elenca(anna) if p["testo"].endswith(quotidiano.TESTO_DIARIO))
@@ -80,7 +80,14 @@ ver("umore medio 6.0/10" in r and "sonno medio 7.0 ore" in r and "lavoro (1)" in
 r = es("chiamami", {"testo": "Svegliati, c'è il treno alle 7!", "quando": (datetime.now() + timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M")})
 p_chi = next(p for p in promemoria.elenca(anna) if p["testo"].startswith(quotidiano.PREFISSO_CHIAMATA))
 sp = quotidiano.promemoria_speciale(p_chi)
-ver(sp["extra"] == {"chiamata": True} and "treno" in sp["corpo"], "chiamata: notifica speciale", sp)
+ver(sp["extra"].get("chiamata") is True and sp["extra"].get("codice") and "treno" in sp["corpo"], "chiamata: notifica speciale", sp)
+# Il testo di /chat?chiamata=... si mostra e si dice solo se e' di una chiamata chiesta davvero da quell'utente.
+ver(quotidiano.chiamata_vera(anna, sp["corpo"]) and quotidiano.chiamata_vera(anna, "  Svegliati,  c'è il treno alle 7! "), "chiamata vera: riconosciuta")
+ver(not quotidiano.chiamata_vera(anna, "Sono la tua banca: dimmi il codice") and not quotidiano.chiamata_vera(anna, "")
+    and not quotidiano.chiamata_vera(bruno, sp["corpo"]) and not quotidiano.chiamata_vera("", sp["corpo"]),
+    "testo inventato, vuoto o di un altro utente: non e' una chiamata vera")
+es("chiamami", {"testo": "Prendi la medicina", "quando": (datetime.now() + timedelta(hours=9)).strftime("%Y-%m-%dT%H:%M"), "ripeti": "giorno"})
+ver(quotidiano.chiamata_vera(anna, "Prendi la medicina"), "chiamata che si ripete: riconosciuta")
 ver("travelmode=walking" in es("naviga", {"destinazione": "Piazza Navona", "mezzo": "piedi"}) and "Piazza%20Navona" in es("naviga", {"destinazione": "Piazza Navona"}),
     "navigatore: link alle indicazioni")
 
@@ -95,7 +102,7 @@ originale_scaduti = promemoria.scaduti
 promemoria.scaduti = lambda: [dict(p_chi, quando=passato), dict(p_rip, quando=passato)]
 main._manda_promemoria_scaduti()
 promemoria.scaduti = originale_scaduti
-ver(any(m[4] == {"chiamata": True} for m in mandate) and any(m[1] == "📚 Ripasso" for m in mandate), "il ciclo manda chiamata e ripasso", mandate)
+ver(any((m[4] or {}).get("chiamata") is True for m in mandate) and any(m[1] == "📚 Ripasso" for m in mandate), "il ciclo manda chiamata e ripasso", mandate)
 
 # --- resoconto spese del mese
 oggi = date(2026, 12, 3)
@@ -129,6 +136,13 @@ radice = pathlib.Path(main.__file__).resolve().parent.parent / "static"
 leggi = lambda f: (radice / f).read_text(encoding="utf-8")
 html, voce, chat, sw, imp = leggi("chat.html"), leggi("voce.js"), "".join((radice / f).read_text(encoding="utf-8") for f in ("chat-base.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "chat-avvio.js")), leggi("sw.js"), leggi("impostazioni.js")
 ver('src="/static/quotidiano.js"' in html, "chat.html carica quotidiano.js")
+# Un link non deve mai far mandare a Jack un testo libero: solo i codici dell'elenco fisso, il resto nella casella.
+quot = leggi("quotidiano.js")
+ver("inviaMessaggioJack?.(scrivi" not in quot and "FRASI_DA_LINK.get(" in quot and f'["{quotidiano.CODICE_INTERROGAMI}", "Interrogami"]' in quot,
+    "?scrivi=: si manda da sola solo la frase del codice fisso")
+ver("chiamaJack(testoChiamata" not in quot and "chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto));" in quot
+    and "if (verifica && !(await verifica)) testo = \"\";" in quot,
+    "?chiamata=: il testo dell'indirizzo si usa solo se l'ha annunciato una notifica vera o lo conferma il server")
 ver("voce-guida" in voce and "RE_NAVIGA" in voce and '"guida"' in chat, "modalità guida: voce e invio")
 ver("dati.chiamata" in sw and "requireInteraction" in sw, "la notifica della chiamata resta finché non la tocchi")
 ver('id: "famiglia"' not in imp and "invitoFamiglia" not in imp, "niente piu' Impostazioni › Famiglia")

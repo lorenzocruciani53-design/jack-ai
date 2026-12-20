@@ -73,7 +73,8 @@ self.addEventListener("push", (event) => {
   if (dati.chiamata) {
     // «Jack ti chiama» (app/quotidiano.py): resta finché non la tocchi, vibra a lungo; con Jack aperto
     // davanti, la chiamata compare subito a tutto schermo (static/quotidiano.js).
-    const url = "/chat?chiamata=" + encodeURIComponent(dati.corpo || "");
+    // Col codice (l'id del promemoria) il testo non viaggia nell'indirizzo: la pagina lo chiede al server.
+    const url = "/chat?chiamata=" + encodeURIComponent(dati.codice || dati.corpo || "");
     event.waitUntil(Promise.all([
       self.registration.showNotification(dati.titolo, {
         body: dati.corpo, icon: "/static/icons/jack-192.png", tag: "jack-chiamata", renotify: true,

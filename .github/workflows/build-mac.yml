@@ -48,8 +48,10 @@ jobs:
           python-version: "3.12"
 
       # Quartz (mouse, tastiera, finestre) e ApplicationServices (pulsanti veri delle finestre) per app/mac.py
+      # Versioni fissate dove si puo' (le stesse di Jack.exe): una libreria che cambia da sola non entra in Jack.app
+      # senza che nessuno l'abbia guardata. Restano «l'ultima» quelle che dipendono dal Mac (pyobjc, cryptography) e PyInstaller.
       - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, Quartz, ApplicationServices) e PyInstaller
-        run: python -m pip install --quiet pywebview websockets mss pillow pyautogui pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyinstaller cryptography
+        run: python -m pip install --quiet pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyinstaller cryptography
 
       - name: Versione (il commit) per l'aggiornamento da solo
         run: printf '%s' "${{ github.sha }}" > desktop/versione.txt
@@ -77,6 +79,21 @@ jobs:
           codesign --force --deep --sign - dist/Jack.app
           codesign --verify --deep dist/Jack.app
 
+      # Prova minima prima di pubblicare: il Jack.app appena compilato parte e ha dentro i suoi pezzi
+      # (desktop/jack_windows.py, prova). Se no la build si ferma qui e in giro resta il pacchetto di prima.
+      - name: Prova minima (Jack parte e trova i suoi pezzi)
+        timeout-minutes: 5
+        env:
+          JACK_PROVA_ESITO: ${{ runner.temp }}/jack-prova.txt
+        run: |
+          esito=0
+          dist/Jack.app/Contents/MacOS/Jack --prova || esito=$?
+          cat "$JACK_PROVA_ESITO" 2>/dev/null || true
+          if [ "$esito" -ne 0 ]; then
+            echo "::error::Jack --prova non e' passata (codice $esito): non si pubblica."
+            exit 1
+          fi
+
       - name: Comprimi
         run: ditto -c -k --sequesterRsrc --keepParent dist/Jack.app "Jack-Mac-${{ matrix.nome }}.zip"
 
@@ -103,8 +120,9 @@ jobs:
           JACK_FIRMA_AGGIORNAMENTI: ${{ secrets.JACK_FIRMA_AGGIORNAMENTI }}
         run: python desktop/firma_aggiornamento.py "${{ github.sha }}" Jack-Mac-*.zip
 
+      # L'azione che pubblica e' fissata alla versione esatta (v2.6.2): per cambiarla si cambia questa riga.
       - name: Pubblica Jack per Mac come release scaricabile
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: jack-mac
           name: Jack per Mac

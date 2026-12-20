@@ -19,8 +19,13 @@
   // Si ricarica solo se non si perde niente: niente testo a meta', Jack fermo, nessun pannello aperto.
   function libera() {
     if (typeof inviandoOra !== "undefined" && inviandoOra) return false;
+    // File gia' scelti da allegare o messaggi in coda: ricaricando andrebbero persi.
+    if (typeof fileInAttesa !== "undefined" && fileInAttesa.length) return false;
+    if (typeof codaMessaggi !== "undefined" && codaMessaggi.length) return false;
     const b = document.body.classList;
     if (b.contains("scrivendo") || b.contains("voce-attiva") || b.contains("trascinando")) return false;
+    // La lavagna aperta (dentro puo' esserci testo cambiato), un messaggio che stai correggendo, una chat che rinomini.
+    if (b.contains("lavagna-aperta") || document.querySelector("#messaggi .in-modifica, .input-rinomina")) return false;
     if (document.getElementById("input-messaggio")?.value.trim()) return false;
     const imp = document.getElementById("imp");
     if (imp && !imp.hidden) return false;
@@ -145,7 +150,9 @@
         bottone.textContent = "Fatto";
         setTimeout(() => scheda.querySelector(".avviso-app-dopo")?.click(), 6000);
       } catch (e) {
-        testo.textContent = (e?.message || "Non sono riuscito a scaricarlo.") + " Riprova tra poco.";
+        // Due pezzi di testo, non una frase unita: cosi' il traduttore della pagina li riconosce tutti e due.
+        testo.textContent = e?.message || "Non sono riuscito a scaricarlo.";
+        testo.append(" ", "Riprova tra poco.");
         bottone.textContent = "Riprova";
         bottone.disabled = false;
       }

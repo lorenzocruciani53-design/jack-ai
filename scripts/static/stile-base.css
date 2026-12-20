@@ -167,7 +167,7 @@ a.voce-sidebar { text-decoration: none; }
 .gruppo-progetti { padding: 2px 0 6px 6px; }
 .voce-piccola { font-size: 0.86em; color: var(--muto); font-weight: 400; padding: 6px 10px; }
 .voce-piccola .icona { width: 15px; height: 15px; }
-/* In cima: Nuova chat, Cerca, Progetti (la pagina dei progetti, come in Claude). */
+/* In cima: Nuova chat, Cerca, Progetti (la pagina dei progetti). */
 
 .elenco-conversazioni { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
 .sezione-lista { margin-bottom: 10px; }

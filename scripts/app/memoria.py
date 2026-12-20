@@ -122,6 +122,8 @@ CATEGORIE = {
     "altro": "Altro",
 }
 MAX_RICORDI = 300
+# «Dimentica»: un indizio piu' corto di cosi' («a», «il», «di») toglierebbe quasi tutti i ricordi in un colpo.
+MIN_INDIZIO = 4
 
 _PREFISSO = re.compile(r"^\[([a-z_]+)\]\s*")
 # Per i ricordi salvati prima delle categorie: parole che fanno capire di cosa si parla.
@@ -175,9 +177,10 @@ def esiste_gia(username: str, testo: str) -> bool:
 
 
 def dimentica_fatto(username: str, indizio: str) -> list[str]:
-    """Toglie i ricordi che contengono l'indizio (nel testo, non nel nome della categoria)."""
-    indizio = indizio.strip().lower()
-    if not indizio:
+    """Toglie i ricordi che contengono l'indizio (nel testo, non nel nome della categoria).
+    Un indizio piu' corto di MIN_INDIZIO non toglie niente: sta dentro a troppe frasi."""
+    indizio = (indizio or "").strip().lower()
+    if len(indizio) < MIN_INDIZIO:
         return []
     return [f["testo"] for f in elenca_fatti(username) if indizio in f["testo"].lower() and elimina_fatto(username, f["id"])]
 

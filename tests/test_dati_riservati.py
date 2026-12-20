@@ -35,6 +35,16 @@ asyncio.run(ai_router._chiama_modello(dopo, "m:free", None))
 ver(visti[-1].get("provider") == {"data_collection": "deny"} and all("riservato" not in m for m in visti[-1]["messages"]),
     "messaggi dopo (segno salvato): ancora deny, e il segno non parte")
 ver(ai_router._dati_riservati([{"role": "assistant", "tool_calls": [{"function": {"name": sorted(team_jack.NOMI)[0]}}]}]), "strumento del Team")
+# La strada vera: il messaggio salvato col segno, riletto dal database e preparato come fa la chat (riassunto_chat.prepara).
+# Prima il segno si perdeva proprio li', e questo test (con una lista scritta a mano) non se ne accorgeva.
+from app import riassunto_chat, storage
+conv = storage.crea_conversazione("prova_riservato")["id"]
+storage.salva_messaggio(conv, "user", "leggi la posta")
+storage.salva_messaggio(conv, "assistant", "la mail dice...", None, {"riservato": True})
+storia = riassunto_chat.prepara(storage.messaggi_per_ai(conv))[0]
+asyncio.run(ai_router._chiama_modello([*storia, {"role": "user", "content": "e poi?"}], "m:free", None))
+ver(visti[-1].get("provider") == {"data_collection": "deny"} and all("riservato" not in m for m in visti[-1]["messages"]),
+    "messaggio dopo, dalla strada vera (database e storia preparata): ancora deny")
 async def servizio():
     tok = ai_router._RISERVATO.set(False)
     async def finta(messages, model, tools=None):

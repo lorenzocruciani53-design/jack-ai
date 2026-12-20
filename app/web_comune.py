@@ -1,13 +1,19 @@
 """Aiuti comuni a tutte le rotte: pagine con impronta, corpo JSON, utente collegato, eventi SSE."""
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
+import hmac
+import ipaddress
 import json
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from pathlib import Path
+from starlette.requests import HTTPConnection
 
 from . import auth, config, piani
 
@@ -69,43 +75,130 @@ async def _corpo_json(request: Request) -> dict:
 
 _LOCALI = {"127.0.0.1", "::1", "localhost"}
 
+# Le reti di Cloudflare (www.cloudflare.com/ips): su Render ogni richiesta passa prima da li'.
+_RETI_CLOUDFLARE = tuple(ipaddress.ip_network(rete) for rete in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+    "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22", "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32",
+    "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"))
+
+
+def _ip(testo: str):
+    """Il testo come indirizzo IP (anche scritto «1.2.3.4:5678» o «[2001:db8::1]:443»), None se non lo e'."""
+    testo = str(testo or "").strip().strip('"')
+    if testo.startswith("["):
+        testo = testo[1:].split("]")[0]
+    elif testo.count(":") == 1:
+        testo = testo.split(":")[0]
+    try:
+        ip = ipaddress.ip_address(testo.split("%")[0])
+    except ValueError:
+        return None
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def _rete(indirizzo: str) -> str:
+    """La «rete» da cui si chiama, per contare i tentativi: l'indirizzo IPv4 cosi' com'e'; per IPv6 i primi 64 bit,
+    perche' ogni casa (o server) ne riceve un blocco intero e chi vuole provare all'infinito ne cambia uno a ogni
+    tentativo."""
+    ip = _ip(indirizzo)
+    if ip is None:
+        return str(indirizzo or "?").strip().lower()
+    if ip.version == 6:
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
+
+
+def impronta_indirizzo(indirizzo: str) -> str:
+    """L'indirizzo IP non si tiene mai in chiaro: i limiti dei tentativi (che si salvano anche nel database, vedi
+    tentativi.py) contano un'impronta fatta con la chiave segreta del server. Stessa rete, stessa impronta;
+    dall'impronta non si torna all'indirizzo senza quella chiave."""
+    chiave = (config.SECRET_KEY or "jack").encode()
+    return "ip." + hmac.new(chiave, ("rete|" + _rete(indirizzo)).encode(), hashlib.sha256).hexdigest()[:24]
+
 
 def _indirizzo_client(request: Request) -> str:
-    """Indirizzo di chi chiama, per il blocco dei tentativi di login. X-Forwarded-For lo scrive
-    chi sta davanti a Jack (Render, tunnel) aggiungendo in fondo l'indirizzo vero: conta l'ultimo
-    valore, perche' i precedenti li puo' inventare chi chiama. Sul PC, se chi chiama non e' il
-    PC stesso (telefono in Wi-Fi) nessun proxy e' davanti: l'intestazione si ignora."""
+    """Chi chiama, per il blocco dei tentativi (login, registrazioni, reset): l'IMPRONTA del suo indirizzo, mai
+    l'indirizzo in chiaro (impronta_indirizzo)."""
+    return impronta_indirizzo(_indirizzo_vero(request))
+
+
+def _da_inoltro(inoltrati: str, da_cloudflare: str = "") -> str:
+    """Chi ha chiamato, letto da X-Forwarded-For ('' se non c'e'). Ogni passaggio davanti a Jack aggiunge IN FONDO
+    l'indirizzo da cui ha ricevuto la richiesta; i valori piu' a sinistra li puo' inventare chi chiama. Su Render in
+    fondo ci sono i passaggi di Render stesso (indirizzi interni) e di Cloudflare, uguali per tante persone: contando
+    l'ultimo valore i limiti «per rete» (5 iscrizioni l'ora, 15 password sbagliate) diventavano di tutti.
+    Si parte dal fondo saltando gli indirizzi interni: il primo indirizzo pubblico e' quello da cui e' arrivata la
+    richiesta. Se e' di Cloudflare, la richiesta e' passata da li' e l'indirizzo vero e' quello che Cloudflare scrive
+    in CF-Connecting-IP (chi chiama non puo' cambiarlo). Se non si trova nessun indirizzo pubblico vale l'ultimo."""
+    valori = [v.strip() for v in str(inoltrati or "").split(",") if v.strip()]
+    for valore in reversed(valori):
+        ip = _ip(valore)
+        if ip is None:
+            break  # non e' un indirizzo: l'ha scritto chi chiama, piu' a sinistra non ci si fida
+        if not ip.is_global:  # indirizzo interno (10.x, 192.168.x...): un passaggio di Render, non chi chiama
+            continue
+        if any(ip in rete for rete in _RETI_CLOUDFLARE):
+            vero = _ip(da_cloudflare)
+            if vero is not None:
+                return str(vero)
+            continue
+        return str(ip)
+    return valori[-1] if valori else ""
+
+
+def _indirizzo_vero(request: Request) -> str:
+    """Indirizzo di chi chiama. X-Forwarded-For lo scrive chi sta davanti a Jack (Render, tunnel): quale dei suoi
+    valori conta lo decide _da_inoltro. Sul PC, se chi chiama non e' il PC stesso (telefono in Wi-Fi) nessun proxy
+    e' davanti: l'intestazione si ignora."""
     peer = request.client.host if request.client else "?"
     if config.DATI_LOCALI and peer not in _LOCALI:
         return peer
-    _mostra_intestazioni(request, peer)
-    # Se nei log si vede che l'ultimo X-Forwarded-For e' il proxy di Render (uguale per tutti), su Render si mette
+    # Se nei log (riga «[indirizzi]») l'indirizzo scelto risulta uguale per tutti, su Render si mette
     # IP_DA_INTESTAZIONE=cf-connecting-ip (o true-client-ip): lo scrive Cloudflare, chi chiama non puo' inventarlo.
     scelta = os.environ.get("IP_DA_INTESTAZIONE", "").strip().lower()
+    scelto = ""
     if scelta and scelta != "x-forwarded-for":
-        valore = request.headers.get(scelta, "").split(",")[0].strip()
-        if valore:
-            return valore
-    inoltrato = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
-    return inoltrato or peer
+        scelto = request.headers.get(scelta, "").split(",")[0].strip()
+    if not scelto:
+        scelto = _da_inoltro(request.headers.get("x-forwarded-for", ""), request.headers.get("cf-connecting-ip", ""))
+    _mostra_intestazioni(request, peer, scelto or peer)
+    return scelto or peer
 
 
 _VISTI = [0]
 
 
-def _mostra_intestazioni(request: Request, peer: str) -> None:
+def _mostra_intestazioni(request: Request, peer: str, scelto: str = "") -> None:
     """Solo le prime 3 richieste dopo ogni avvio, sul server pubblico: nei log di Render si vede quale
-    intestazione porta l'indirizzo vero (da controllare una volta, poi IP_DA_INTESTAZIONE se serve)."""
+    intestazione porta l'indirizzo vero e quale Jack ha scelto (da controllare una volta: deve cambiare da persona a
+    persona; se no, IP_DA_INTESTAZIONE)."""
     if _VISTI[0] >= 3 or not config.SERVER_PUBBLICO or "x-forwarded-for" not in request.headers:
         return
     _VISTI[0] += 1
     h = request.headers
     print(f"[indirizzi] x-forwarded-for={h.get('x-forwarded-for', '')!r} cf-connecting-ip={h.get('cf-connecting-ip', '')!r} "
-          f"true-client-ip={h.get('true-client-ip', '')!r} diretto={peer!r}", flush=True)
+          f"true-client-ip={h.get('true-client-ip', '')!r} diretto={peer!r} scelto={scelto!r}", flush=True)
 
 
 def _require_user(request: Request) -> str | None:
+    """Chi e' entrato (None se nessuno). Ogni tanto il controllo della sessione rilegge il database: dalle rotte
+    async conviene `await asyncio.to_thread(_require_user, request)`, oppure scalda_sessione qui sotto."""
     return auth.get_current_user(request)
+
+
+_THREAD_SESSIONI = ThreadPoolExecutor(max_workers=8, thread_name_prefix="sessione")  # suoi: non aspettano i lavori lenti
+
+
+async def scalda_sessione(conn: HTTPConnection) -> None:
+    """Da mettere come dipendenza di tutta l'app (FastAPI(dependencies=[Depends(scalda_sessione)])): prima di ogni
+    rotta fa il controllo della sessione in un thread. Quel controllo, quando la sua memoria di un minuto e' scaduta,
+    rilegge il database: fatto dentro una rotta async fermava per un attimo tutto Jack. Cosi' la rotta, quando chiama
+    _require_user, trova la risposta gia' in memoria."""
+    gettone = conn.cookies.get(auth.COOKIE_NAME)
+    if gettone:
+        with contextlib.suppress(Exception):  # se il database non risponde lo dira' la rotta, come prima
+            await asyncio.get_running_loop().run_in_executor(_THREAD_SESSIONI, auth.read_session, gettone)
 
 
 # --- Alexa: dagli Echo si parla con Jack (app/alexa.py, docs/alexa.md) ---------------------------------------

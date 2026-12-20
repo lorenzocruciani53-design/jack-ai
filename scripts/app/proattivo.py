@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from datetime import date, datetime, timedelta
 
 from . import lingue, memoria, preferenze, promemoria, push, registro, storage
@@ -214,15 +215,46 @@ def manda(username: str, msg: dict, oggi: date) -> None:
     push.manda(username, msg["titolo"], msg["testo"].split("\n")[0][:160], f"/chat?c={conv['id']}")
 
 
+# Il giro passa ogni 20 minuti su tutti gli iscritti, e ogni controllo sono diverse letture del database: per ognuno
+# si segna la prossima ora utile e fino ad allora lo si salta senza leggere niente. Chi non aveva niente da sentire
+# si riguarda tra due ore; chi ha gia' avuto il messaggio di oggi, o per cui e' sera tardi, domattina alle 9 (ora
+# sua). Il conto sta in memoria: dopo un riavvio del server si ricontrollano tutti una volta, e non si perde niente.
+_RIPOSO: dict[str, float] = {}
+RIPOSO_SENZA_NOVITA = 2 * 3600
+
+
+def _riposo(username: str, mandato: bool) -> float:
+    """Tra quanti secondi ha senso riguardare questo utente."""
+    try:
+        ora = _oggi_utente(username)
+    except Exception:  # noqa: BLE001 - preferenze irraggiungibili: si riprova tra due ore
+        return RIPOSO_SENZA_NOVITA
+    if not mandato and ORA_INIZIO <= ora.hour < ORA_FINE:
+        return RIPOSO_SENZA_NOVITA
+    mattina = ora.replace(hour=ORA_INIZIO, minute=0, second=0, microsecond=0)
+    if ora.hour >= ORA_INIZIO:
+        mattina += timedelta(days=1)
+    return max(60.0, (mattina - ora).total_seconds())
+
+
 def giro() -> int:
     """Una passata su chi ha le notifiche: a chi ha qualcosa da sentire oggi, la manda. Quanti messaggi."""
     mandati = 0
-    for username in push.iscritti():
+    adesso = time.monotonic()
+    iscritti = push.iscritti()
+    if len(_RIPOSO) > 2 * len(iscritti) + 100:  # via chi non e' piu' iscritto
+        attuali = set(iscritti)
+        for nome in [n for n in _RIPOSO if n not in attuali]:
+            _RIPOSO.pop(nome, None)
+    for username in iscritti:
+        if _RIPOSO.get(username, 0) > adesso:
+            continue
         try:
             msg = scegli(username)
             if msg:
                 manda(username, msg, _oggi_utente(username).date())
                 mandati += 1
+            _RIPOSO[username] = adesso + _riposo(username, bool(msg))
         except Exception as exc:  # noqa: BLE001 - un utente che va storto non ferma gli altri
             print(f"[proattivo] {username}: {exc!r}")
     return mandati

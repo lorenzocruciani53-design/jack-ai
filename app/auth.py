@@ -26,11 +26,13 @@ def _serializer() -> URLSafeTimedSerializer:
 
 # --- Protezione dai tentativi ripetuti (indovinare la password) ---
 # Si blocca per coppia (indirizzo, utente) dopo 5 errori e per singolo indirizzo dopo 15, per 15 minuti.
+# «indirizzo» qui e' sempre l'impronta dell'IP (web_comune.impronta_indirizzo), mai l'IP in chiaro.
 # Il registro resta anche dopo un riavvio del server (tentativi.py): prima ogni aggiornamento lo azzerava.
 _FINESTRA_FALLITI = 15 * 60
 _MAX_PER_UTENTE = 5
 _MAX_PER_INDIRIZZO = 15
-_FALLITI = tentativi.Registro("login")  # "indirizzo|utente" (o "indirizzo|*") -> orari degli errori
+# "indirizzo|utente" (o "indirizzo|*") -> orari degli errori. Passati i 15 minuti non servono piu': non restano nel database.
+_FALLITI = tentativi.Registro("login", tenuta=_FINESTRA_FALLITI)
 
 
 def _chiave(indirizzo: str, username: str) -> str:
@@ -48,6 +50,13 @@ def secondi_di_blocco(indirizzo: str, username: str) -> int:
         if len(v) >= massimo:
             return max(1, int(_FINESTRA_FALLITI - (time.time() - v[0])))
     return 0
+
+
+def rete_bloccata(indirizzo: str) -> int:
+    """Come secondi_di_blocco, ma guarda solo gli errori di tutta la rete (qualunque account): si sa subito, senza
+    cercare prima l'account nel database."""
+    v = _recenti(_chiave(indirizzo, "*"))
+    return max(1, int(_FINESTRA_FALLITI - (time.time() - v[0]))) if len(v) >= _MAX_PER_INDIRIZZO else 0
 
 
 def registra_fallimento(indirizzo: str, username: str) -> None:

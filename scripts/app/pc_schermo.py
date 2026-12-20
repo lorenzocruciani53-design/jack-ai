@@ -89,7 +89,7 @@ def _cattura():
             mon = sct.monitors[1]
             grezzo = sct.grab(mon)
     except Exception as exc:  # noqa: BLE001 - PC bloccato, schermo spento
-        raise ErroreSchermo("Non riesco a vedere lo schermo: forse il PC e' bloccato o lo schermo e' spento.") from exc
+        raise ErroreSchermo("Non riesco a vedere lo schermo: forse il PC è bloccato o lo schermo è spento.") from exc
     img = Image.frombytes("RGB", grezzo.size, grezzo.bgra, "raw", "BGRX")
     return img, (mon["left"], mon["top"], mon["width"], mon["height"])
 
@@ -277,7 +277,7 @@ def _trova_profilo(browser: str, cercato: str) -> dict:
     if len(simili) == 1:
         return simili[0]
     perche = "Ce n'e' piu' d'uno simile" if simili else f"Nessun profilo «{cercato}»"
-    raise ErroreSchermo(f"{perche}: se uno di questi e' chiaramente quello (dal nome o dall'email, es. l'email di "
+    raise ErroreSchermo(f"{perche}: se uno di questi è chiaramente quello (dal nome o dall'email, es. l'email di "
                         "un'azienda per il lavoro) riapri con quello, se no chiedi all'utente quale. "
                         + _descrivi_profili(browser, simili or elenco))
 
@@ -351,15 +351,6 @@ def diretta(precedente: str = "", largo: int = 1100, qualita: int = 55) -> dict:
             "larghezza": sw, "altezza": sh}
 
 
-def _punto_relativo(a: dict) -> tuple[int, int]:
-    try:
-        xr, yr = float(a.get("x")), float(a.get("y"))
-    except (TypeError, ValueError) as exc:
-        raise ErroreSchermo("Punto non valido.") from exc
-    sx, sy, sw, sh = _geometria()
-    return sx + round(max(0.0, min(1.0, xr)) * (sw - 1)), sy + round(max(0.0, min(1.0, yr)) * (sh - 1))
-
-
 _GEO: dict = {"t": 0.0, "v": (0, 0, 1920, 1080)}
 
 
@@ -375,59 +366,8 @@ def _geometria() -> tuple[int, int, int, int]:
     return _GEO["v"]
 
 
-_TASTI_REMOTI = {
-    "invio": "enter", "tab": "tab", "backspace": "backspace", "canc": "delete", "esc": "esc",
-    "su": "up", "giu": "down", "sinistra": "left", "destra": "right", "home": "home", "fine": "end",
-    "pagsu": "pageup", "paggiu": "pagedown", "win": "win", "spazio": "space",
-}
-_COMBINAZIONI_REMOTE = {"ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+a", "ctrl+s", "ctrl+f", "ctrl+t",
-                        "ctrl+w", "ctrl+l", "alt+tab", "alt+f4", "win+d", "win+e", "win+r", "ctrl+shift+esc",
-                        "win+tab", "ctrl+tab", "f5", "f11"}
-
-
-def remoto(a: dict) -> dict:
-    """Mouse e tastiera dal telefono. x e y vanno da 0 a 1 sullo schermo."""
-    if cornice.fermato():
-        return {"fermato": True, "errore": "Fermato dal PC: chi e' davanti al computer ha premuto «Ferma»."}
-    cornice.remoto()
-    pg = _pg(failsafe=False)
-    pg.PAUSE = 0
-    tipo = str(a.get("tipo") or "")
-    if tipo in ("muovi", "clic", "doppio", "destro", "scorri", "giu", "su"):
-        x, y = _punto_relativo(a)
-        if tipo == "muovi":
-            pg.moveTo(x, y)
-        elif tipo == "clic":
-            pg.click(x, y)
-        elif tipo == "doppio":
-            pg.doubleClick(x, y)
-        elif tipo == "destro":
-            pg.click(x, y, button="right")
-        elif tipo == "giu":
-            pg.mouseDown(x, y)
-        elif tipo == "su":
-            pg.mouseUp(x, y)
-        else:
-            pg.moveTo(x, y)
-            pg.scroll(int(max(-30, min(30, float(a.get("quanto") or 0)))) * 120)
-    elif tipo == "scrivi":
-        testo = str(a.get("testo") or "")[:500]
-        if testo.isascii() or mac.SU_MAC:  # il Mac batte anche gli accenti
-            pg.write(testo, interval=0.005)
-        else:
-            _negli_appunti(testo)
-            pg.hotkey("ctrl", "v")
-    elif tipo == "tasto":
-        nome = str(a.get("tasto") or "").lower()
-        if nome in _TASTI_REMOTI:
-            pg.press(_TASTI_REMOTI[nome])
-        elif nome in _COMBINAZIONI_REMOTE:
-            pg.hotkey(*nome.split("+"))
-        else:
-            raise ErroreSchermo("Tasto non previsto.")
-    else:
-        raise ErroreSchermo("Comando non previsto.")
-    return {"fatto": True}
+# Mouse e tastiera «dal telefono» non ci sono piu': lo schermo da lontano si puo' solo guardare (vedi diretta).
+# Il codice che li muoveva e' stato tolto: il PC non accetta piu' quell'azione (vedi esegui, «remoto»).
 
 
 # ------------------------------------------------------------------ Jack usa il computer
@@ -460,7 +400,7 @@ def _punto_jack(x, y) -> tuple[int, int]:
     except (TypeError, ValueError) as exc:
         raise ErroreSchermo("Coordinate non valide: servono numeri (x, y) presi dall'ultimo pc_guarda_schermo.") from exc
     if not (0 <= xr < sw and 0 <= yr < sh):
-        raise ErroreSchermo("Quel punto e' fuori dallo schermo: rifai pc_guarda_schermo e usa le sue coordinate.")
+        raise ErroreSchermo("Quel punto è fuori dallo schermo: rifai pc_guarda_schermo e usa le sue coordinate.")
     return sx + xr, sy + yr
 
 
@@ -661,10 +601,10 @@ def apri(a: dict) -> str:
         # trovano: si cercano tra le app del menu Start, come farebbe l'utente.
         app = None if SITO.search(cosa) or "\\" in cosa or "/" in cosa else dove_app.trova_app(cosa)
         if isinstance(app, list):
-            raise ErroreSchermo(f"Ci sono piu' app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
+            raise ErroreSchermo(f"Ci sono più app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
                                 + ". Usa il nome esatto, o chiedi all'utente quale.") from exc
         if not app:
-            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'} (e non e' tra le "
+            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'} (e non è tra le "
                                 "app del menu Start).") from exc
         dove_app.apri_app(app)
         da_start = app["nome"]
@@ -691,7 +631,7 @@ def _apri_mac(cosa: str, browser: str) -> str:
         return f"Aperta l'app «{usata}»."
     app = dove_app.trova_app(cosa.removesuffix(".exe"))
     if isinstance(app, list):
-        raise ErroreSchermo(f"Ci sono piu' app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
+        raise ErroreSchermo(f"Ci sono più app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
                             + ". Usa il nome esatto, o chiedi all'utente quale.")
     if not app:
         raise ErroreSchermo(f"Non trovo l'app «{cosa}» su questo Mac (ne' tra le Applicazioni).")
@@ -707,9 +647,30 @@ def delicato(a: dict) -> bool:
     return cosa.endswith(PROGRAMMI) or "\\" in cosa or "/" in cosa
 
 
+def disegna(a: dict) -> str:
+    """Ricopia una foto nella tela di Paint col mouse (app/disegno.py)."""
+    from . import disegno
+    try:
+        return disegno.disegna(a, avanza=cornice.pensiero)
+    except disegno.ErroreDisegno as exc:
+        raise ErroreSchermo(str(exc)) from exc
+    except disegno._Fermato as exc:
+        raise _Fermato() from exc
+
+
+def trascina(a: dict) -> str:
+    """Tiene premuto il mouse e passa per i punti dati (disegnare, spostare, cursori a scorrimento)."""
+    from . import disegno
+    try:
+        return disegno.trascina(a) + _dopo(2.0)
+    except disegno.ErroreDisegno as exc:
+        raise ErroreSchermo(str(exc)) from exc
+
+
 _AZIONI_JACK = {
     "clicca": clicca, "clicca_elemento": clicca_elemento, "elementi": leggi_elementi, "scrivi_testo": scrivi_testo,
     "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri, "finestre": finestre,
+    "disegna": disegna, "trascina": trascina,
 }
 
 
@@ -751,9 +712,8 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "diretta":
             esito = diretta(str(a.get("h") or ""), int(a.get("largo") or 1100), int(a.get("qualita") or 55))
             return {"ok": not esito.get("fermato"), **esito}
-        if nome == "remoto":
-            esito = remoto(a)
-            return {"ok": not esito.get("fermato"), **esito}
+        if nome == "remoto":  # mouse e tastiera dal telefono: funzione tolta, il PC non li muove piu' per quell'azione
+            return {"ok": False, "errore": "Questa funzione non c'è più: da lontano lo schermo si può solo guardare."}
         if nome == "fine":
             cornice.fine()
             return {"ok": True}
@@ -775,14 +735,14 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **_jack(nome, a)}
         return {"ok": False, "errore": "Azione dello schermo sconosciuta: aggiorna Jack su questo PC."}
     except _Fermato:
-        return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» sul PC. Non toccare piu' "
+        return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» sul PC. Non toccare più "
                 "niente: digli dove sei arrivato e chiedi come vuole proseguire."}
     except mano.Fermato:
         return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» mentre aspettavi."}
     except mano.Occupato:
         return {"ok": False, "errore": "L'utente sta usando il PC e non l'ha lasciato: chiedigli se puoi continuare."}
     except mano.Cambiato:
-        return {"ok": False, "errore": "L'utente ha usato il PC e lo schermo e' cambiato: guarda di nuovo lo schermo "
+        return {"ok": False, "errore": "L'utente ha usato il PC e lo schermo è cambiato: guarda di nuovo lo schermo "
                 "prima di continuare."}
     except (ErroreSchermo, mac.ErroreMac) as exc:
         return {"ok": False, "errore": str(exc)}

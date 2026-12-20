@@ -10,11 +10,14 @@ link che si può mandare a chiunque, anche senza account: /app/<id>.
 """
 from __future__ import annotations
 
+import logging
 import re
 import secrets
 from datetime import datetime, timezone
 
 from . import media, preferenze
+
+log = logging.getLogger(__name__)
 
 SISTEMA = "~app-pubblicate"  # «~» non è ammesso nei nomi utente: la riga non è di nessuno
 MASSIMO_BYTE = 400_000
@@ -73,12 +76,31 @@ def pubblica(username: str, titolo: str, html: str, app_id: str = "") -> dict:
     file = media.salva_media(username, "text/plain", html.encode("utf-8")).rsplit("/", 1)[-1]
     app_id = app_id or secrets.token_urlsafe(8).replace("-", "x").replace("_", "y")
     adesso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    vecchi: list[str] = []
 
     def metti(ind: dict) -> None:
         prima = ind.get(app_id) or {}
+        if prima.get("f") and prima["f"] != file:
+            vecchi.append(prima["f"])
         ind[app_id] = {"u": username, "f": file, "t": titolo, "c": prima.get("c", adesso), "m": adesso}
-    _scrivi(metti)
+    try:
+        _scrivi(metti)
+    except Exception:
+        _butta(username, [file])  # l'indice non si e' scritto: la pagina appena salvata non resta li' per niente
+        raise
+    _butta(username, vecchi)  # la versione di prima non serve piu': non resta a occupare lo spazio dell'utente
     return {"id": app_id, "titolo": titolo, "url": f"/app/{app_id}"}
+
+
+def _butta(username: str, file: list[str]) -> None:
+    """Cancella le pagine che non servono piu' (la versione di prima, un'app ritirata). Se non ci riesce pazienza:
+    l'app funziona lo stesso, resta solo un file in piu'."""
+    if not file:
+        return
+    try:
+        media.elimina_media(username, file)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("App online: pagina vecchia non cancellata: %r", exc)
 
 
 def leggi(app_id: str) -> tuple[str, bytes] | None:
@@ -87,6 +109,10 @@ def leggi(app_id: str) -> tuple[str, bytes] | None:
     if not voce:
         return None
     trovato = media.ottieni_media(voce["f"])
+    if not trovato:  # ripubblicata proprio in questo istante: la versione di prima non c'e' piu', si prende la nuova
+        nuova = _indice().get(app_id) or {}
+        if nuova.get("f") and nuova["f"] != voce["f"]:
+            voce, trovato = nuova, media.ottieni_media(nuova["f"])
     return (voce["t"], trovato[1]) if trovato else None
 
 
@@ -99,7 +125,9 @@ def ritira(username: str, app_id: str) -> bool:
     voce = _indice().get(app_id or "")
     if not voce or voce["u"] != username:
         return False
-    _scrivi(lambda ind: ind.pop(app_id, None))
+    tolte: list[dict] = []
+    _scrivi(lambda ind: tolte.append(ind.pop(app_id, None) or {}))
+    _butta(username, [t["f"] for t in tolte if t.get("f")])  # ritirata: via anche la pagina, non solo il link
     return True
 
 

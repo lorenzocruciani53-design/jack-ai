@@ -20,6 +20,7 @@ function modalePin({ titolo, testo, campi, azione }) {
       inp.value = "";
     });
     pinErrore.hidden = true;
+    btnPinOk.disabled = false;
     overlayPin.hidden = false;
     pinInput[0].focus();
     // Escape chiude anche se il focus e' fuori dai campi (p.es. hai cliccato altrove
@@ -28,7 +29,9 @@ function modalePin({ titolo, testo, campi, azione }) {
       if (e.key === "Escape" && !overlayPin.hidden) { e.preventDefault(); btnPinAnnulla.click(); }
     };
     document.addEventListener("keydown", suEscDocumento);
+    let chiusa = false;
     const chiudi = (esito) => {
+      chiusa = true;
       overlayPin.hidden = true;
       btnPinOk.onclick = btnPinAnnulla.onclick = null;
       pinInput.forEach((inp) => (inp.onkeydown = null));
@@ -51,8 +54,18 @@ function modalePin({ titolo, testo, campi, azione }) {
         return;
       }
       btnPinOk.disabled = true;
-      const err = await azione(valori);
-      btnPinOk.disabled = false;
+      let err;
+      try {
+        err = await azione(valori);
+      } catch {
+        err = "Connessione assente: riprova."; // la richiesta non e' partita
+      } finally {
+        // sempre: prima, senza rete, il tasto restava spento
+        if (!chiusa) btnPinOk.disabled = false;
+      }
+      // Finestra chiusa con «Annulla» mentre il server rispondeva (rete lenta): la risposta arrivata tardi non
+      // deve scrivere ne' chiudere una finestra del PIN riaperta nel frattempo (il tasto lo riaccende l'apertura).
+      if (chiusa) return;
       if (err) {
         pinErrore.textContent = err;
         pinErrore.hidden = false;
@@ -472,7 +485,7 @@ function renderizzaProtetta() {
       const v = document.createElement("div");
       v.className = "lista-vuota";
       v.textContent = {
-        tutti: "Ancora niente qui. Premi \u201cNuova chat\u201d per iniziarne una protetta.",
+        tutti: "Ancora niente qui. Premi “Nuova chat” per iniziarne una protetta.",
         chat: "Nessuna chat bloccata.",
         progetti: "Nessun progetto bloccato.",
       }[tabProtetta];
@@ -558,7 +571,9 @@ const chatDelProgetto = (id) => conversazioni
 function quandoAggiornato(iso) {
   if (!iso) return "";
   const g = gruppoData(iso);
-  return g === "Oggi" || g === "Ieri" ? g.toLowerCase() : new Date(iso).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "short" });
+  // «oggi» e «ieri» finiscono in mezzo a un'altra scritta («3 chat · oggi»), dove la traduzione automatica dello
+  // schermo non li riconosce: si traducono qui.
+  return g === "Oggi" || g === "Ieri" ? traduciFrase(g).toLowerCase() : new Date(iso).toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "short" });
 }
 
 function apriPaginaProgetti(id = null) {
@@ -965,10 +980,12 @@ async function esportaConversazione(conv) {
   const r = await api(`/api/conversations/${conv.id}/messages`);
   if (!r.ok) { avviso(await erroreDa(r)); return; }
   const dati = await r.json();
-  const titolo = conv.title || "Chat con Jack";
-  const righe = [`# ${titolo}`, "", `_Esportata da Jack il ${new Date().toLocaleDateString(window.LOCALE_APP || "it-IT")}_`, ""];
+  // Le scritte del file vanno nella lingua dell'app: non passano dallo schermo, quindi si traducono qui.
+  const titolo = conv.title || traduciFrase("Chat con Jack");
+  const righe = [`# ${titolo}`, "", traduciFrase(`_Esportata da Jack il ${new Date().toLocaleDateString(window.LOCALE_APP || "it-IT")}_`), ""];
+  const io = traduciFrase("## Tu");
   for (const m of dati.messages) {
-    righe.push(m.role === "user" ? "## Tu" : "## Jack", "", (m.content || "").trim(), "");
+    righe.push(m.role === "user" ? io : "## Jack", "", (m.content || "").trim(), "");
   }
   const blob = new Blob([righe.join("\n")], { type: "text/markdown;charset=utf-8" });
   const a = document.createElement("a");
@@ -1075,7 +1092,8 @@ async function eliminaProgetto(p, conChat) {
     ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
     : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;
   if (!(await confermaDecidi(msg, { titolo: "Eliminare il progetto?" }))) return;
-  // Rimosso subito dalla vista (sembra istantaneo); se il server fallisce, si ricarica da zero.
+  // Rimosso subito dalla vista (sembra istantaneo); se il server fallisce, torna tutto com'era.
+  const prima = { progetti, conversazioni: conversazioni.map((c) => ({ ...c })) };
   progetti = progetti.filter((pr) => pr.id !== p.id);
   if (conChat) conversazioni = conversazioni.filter((c) => c.project_id !== p.id);
   else conversazioni.forEach((c) => { if (c.project_id === p.id) c.project_id = null; });
@@ -1084,6 +1102,10 @@ async function eliminaProgetto(p, conChat) {
   renderizzaConversazioni();
   const r = await api(`/api/projects/${p.id}?chat=${conChat ? "elimina" : "sposta"}`, { method: "DELETE" });
   if (!r.ok) {
+    // Anche senza rete (quando l'elenco non si puo' ricaricare) il progetto ricompare subito.
+    progetti = prima.progetti;
+    conversazioni = prima.conversazioni;
+    renderizzaConversazioni();
     avviso(await erroreDa(r));
     await ricaricaElenco();
   }
@@ -1115,6 +1137,7 @@ function avviaRinomina(conv, spanTitolo) {
     const nuovoTitolo = input.value.trim();
     const attuale = conversazioni.find((c) => c.id === id) || conv;
     if (nuovoTitolo && nuovoTitolo !== attuale.title) {
+      const titoloPrima = attuale.title;
       titoliInSospeso.set(id, nuovoTitolo);
       titoliScelti.add(id);
       attuale.title = nuovoTitolo;
@@ -1123,6 +1146,9 @@ function avviaRinomina(conv, spanTitolo) {
       if (!r.ok) {
         titoliInSospeso.delete(id);
         titoliScelti.delete(id);
+        // Senza rete l'elenco non si ricarica: il nome a schermo torna quello di prima (se no sembrava cambiato).
+        const rimasta = conversazioni.find((c) => c.id === id) || attuale;
+        if (rimasta.title === nuovoTitolo) rimasta.title = titoloPrima;
         avviso(await erroreDa(r));
         await ricaricaElenco();
         return;
@@ -1147,12 +1173,14 @@ function avviaRinomina(conv, spanTitolo) {
 // Archivia: sparisce dall'elenco ma resta intera; si ritrova in Impostazioni > Chat.
 async function archiviaConversazione(conv, archivia = true) {
   const eraAttiva = archivia && conversazioneAttivaId === conv.id;
+  const eraFissata = conv.pinned;
   conv.archived = archivia;
   if (archivia) conv.pinned = false;
   renderizzaConversazioni();
   const r = await api(`/api/conversations/${conv.id}`, { method: "PATCH", json: { archived: archivia } });
   if (!r.ok) {
     conv.archived = !archivia;
+    conv.pinned = eraFissata; // torna com'era, anche in cima se era fissata
     renderizzaConversazioni();
     avviso(await erroreDa(r));
     return false;

@@ -80,12 +80,23 @@ def ultimo(messaggi: list[dict]) -> dict | None:
     return None
 
 
+def riservata(messaggi: list[dict]) -> bool:
+    """La chat contiene dati di posta, Drive, altre app collegate o del Team (anche in un messaggio ormai riassunto)?"""
+    return any(m.get("riservato") for m in messaggi)
+
+
 def prepara(messaggi: list[dict]) -> tuple[list[dict], str, str]:
     """Da tutti i messaggi della chat (dal primo): (storia da rileggere parola per parola, riassunto da mettere
     nelle istruzioni, riassunto corto per la voce). Senza riassunto: gli ultimi messaggi, come prima."""
     r = ultimo(messaggi)
     inizio = r["copre"] if r else 0
-    storia = [{"role": m["role"], "content": m["content"]} for m in messaggi[inizio:]][-config.HISTORY_LIMIT:]
+    # Il segno «riservato» (risposte con dati di posta, Drive, Team) resta sui messaggi: prima si perdeva qui, e dal
+    # messaggio dopo quei dati potevano andare a servizi che li conservano.
+    storia = [{"role": m["role"], "content": m["content"], **({"riservato": True} if m.get("riservato") else {})}
+              for m in messaggi[inizio:]][-config.HISTORY_LIMIT:]
+    if storia and riservata(messaggi) and not any(m.get("riservato") for m in storia):
+        # Il messaggio riservato e' finito nel riassunto (o oltre il limite): il segno passa all'ultimo che resta.
+        storia[-1]["riservato"] = True
     if not r:
         return storia, "", ""
     return storia, testo(messaggi, r), testo(messaggi, r, breve=True)

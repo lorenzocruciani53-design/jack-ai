@@ -27,9 +27,10 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Aspetto: tema chiaro/scuro, colori dell'app e dei tuoi messaggi, dimensione del testo, icona dell'app.
 - Personalizzazione: lingua delle risposte, istruzioni per Jack (come deve risponderti), «Riconfigura Jack».
 - Voce: con che voce legge le risposte, «Interrompimi parlando», «Ehi Jack», conversazione a voce.
-- Chat: chat archiviate (Riprendi, Elimina, Archivia tutte) e link condivisi (Copia, Revoca, Revoca tutti).
+- Chat: chat archiviate (Riprendi, Elimina) e link condivisi (Copia, Revoca, Revoca tutti).
 - Memoria: «Ricorda tra una chat e l'altra», «Rileggi le chat passate», ricordi divisi per categoria, da correggere o cancellare, «Aggiungi un ricordo».
 - Connettori: {connettori} (Gmail, Drive, Calendar, Spotify, Outlook, Notion, Dropbox...), anche più account; connettore personalizzato. Quelli con «Presto» non si possono ancora collegare.
+- Team: Jack Team, per lavorare con soci o dipendenti (ha un abbonamento a parte): «Crea un Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
 - Piano: piano attuale, «Il tuo uso» in percentuale (limite di poche ore che si ricarica da solo in 6 ore + limite settimanale che riparte il lunedì), uso extra in euro (da Plus in su, non scade), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.

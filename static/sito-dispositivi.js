@@ -59,7 +59,7 @@
       { chiedi: "Ricordami giovedì alle 9 di chiamare l'idraulico", risposta: "Fatto. Te lo ricordo io.", quando: "Giovedì · 9:00",
         giorno: "Lunedì 18:40", arrivo: ["Giovedì", "8:59", "9:00"], avviso: "Chiama l'idraulico per il preventivo." },
       { chiedi: "Domani alle 6:30 chiamami, ho il treno alle 7:15", risposta: "Va bene: domani alle 6:30 ti chiamo io.", quando: "Domani · 6:30 · chiamata",
-        giorno: "Mercoledì 23:10", arrivo: ["Giovedì", "6:29", "6:30"], chiamata: true,
+        giorno: "Mercoledì 23:10", arrivo: ["Giovedì", "6:29", "6:30"], chiamata: true, avviso: "📞 Jack ti chiama: il treno parte alle 7:15.",
         detto: "Buongiorno! Sono le 6:30: il treno parte alle 7:15. Ti conviene uscire entro le 6:50." },
     ];
     let scena = 0, orologio = 0;
@@ -79,10 +79,13 @@
       [4700, () => { const s = SCENE[scena]; blocco.classList.add("c"); $(".tb-ora").textContent = s.giorno.split(" ")[1]; $(".tb-data").textContent = s.giorno.split(" ")[0]; $(".tb-giorni").textContent = "Passano i giorni…"; }],
       [5700, () => { const s = SCENE[scena]; $(".tb-data").textContent = s.arrivo[0]; $(".tb-ora").textContent = s.arrivo[1]; $(".tb-giorni").textContent = ""; }],
       [6900, () => { $(".tb-ora").textContent = SCENE[scena].arrivo[2]; }],
-      [7400, () => {
-        const s = SCENE[scena];
-        if (!s.chiamata) { $(".notifica p").textContent = s.avviso; $(".notifica").classList.add("c"); }
-        else { chiamata.classList.add("c"); }
+      // arriva la notifica (anche quella della chiamata, come sul telefono vero)
+      [7400, () => { $(".notifica p").textContent = SCENE[scena].avviso; $(".notifica").classList.add("c"); }],
+      // la chiamata: si tocca la notifica e si apre la schermata di Jack che chiama
+      [8300, () => { if (SCENE[scena].chiamata) $(".notifica").classList.add("premuta"); }],
+      [8700, () => {
+        if (!SCENE[scena].chiamata) return;
+        blocco.classList.remove("c"); $(".notifica").classList.remove("c", "premuta"); chiamata.classList.add("c");
       }],
       // la notifica si tocca: si apre Jack sul promemoria, e lo si segna come fatto
       [9500, () => { if (!SCENE[scena].chiamata) $(".notifica").classList.add("premuta"); }],
@@ -95,7 +98,7 @@
       [11600, (f) => { if (SCENE[scena].chiamata) return; const t = "Fatto, grazie!"; f ? chat.append(el("div", "b-tu", t)) : scrivi(casella, t, 700, () => chat.append(el("div", "b-tu", t))); }],
       [13300, () => { if (!SCENE[scena].chiamata) chat.append(el("div", "b-jack", "Perfetto, l'ho segnato come fatto.")); }],
       // si risponde: su iPhone col cursore «scorri per rispondere», su Android col tasto verde
-      [9300, () => {
+      [9800, () => {
         if (!SCENE[scena].chiamata) return;
         const scorri = $(".ch-scorri");
         if (getComputedStyle(scorri).display !== "none") {
@@ -103,7 +106,7 @@
           tocca($(".tel-chiamata .dito"), scorri.querySelector("b"), chiamata);
         } else tocca($(".tel-chiamata .dito"), $(".ch-si i"), chiamata);
       }],
-      [10000, () => {
+      [10500, () => {
         const s = SCENE[scena]; if (!s.chiamata) return;
         chiamata.classList.add("risposta"); nuvola()?.stato("parla");
         let sec = 0; $(".ch-stato").textContent = "0:00";
@@ -116,8 +119,8 @@
         };
         avanti();
       }],
-      [16200, () => { if (!SCENE[scena].chiamata) return; nuvola()?.stato("riposo"); }],
-      [17000, () => { if (!SCENE[scena].chiamata) return; clearInterval(orologio); chiamata.classList.add("chiusa"); $(".ch-stato").textContent = "Chiamata terminata"; }],
+      [16700, () => { if (!SCENE[scena].chiamata) return; nuvola()?.stato("riposo"); }],
+      [17500, () => { if (!SCENE[scena].chiamata) return; clearInterval(orologio); chiamata.classList.add("chiusa"); $(".ch-stato").textContent = "Chiamata terminata"; }],
     ], () => { scena = (scena + 1) % SCENE.length; r.parti(); });
     schede.forEach((b, i) => b.addEventListener("click", () => { scena = i; r.parti(); }));
   }

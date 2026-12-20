@@ -2,11 +2,26 @@
 
 In **Impostazioni › Connettori** ogni persona collega le sue app, anche più account dello stesso
 servizio (per esempio Gmail personale e Gmail del lavoro). Jack le usa solo quando glielo chiedi in chat
-e, prima di mandare una mail, aggiungere un evento o cambiare qualcosa, chiede sempre la conferma col
-pulsante.
+e, prima di mandare una mail, aggiungere un evento, creare un file o una playlist o cambiare qualcosa,
+chiede sempre la conferma col pulsante.
 
 Le autorizzazioni (mai le password) stanno **cifrate** nell'account, con una chiave ricavata da
 `SECRET_KEY`: se `SECRET_KEY` cambia, i collegamenti vanno rifatti (Jack lo dice da solo).
+
+## Cosa fa da solo e cosa chiede
+
+- **Legge senza chiedere**: cerca e legge mail, file, eventi, attività, contatti e note. Di una mail legge
+  anche il testo degli allegati (PDF, Word, Excel, PowerPoint, file di testo): al massimo 3 per mail,
+  10 MB l'uno e 15 MB in tutto; degli altri dice il nome. Un PDF scansionato (pagine fatte di immagini) da posta e Drive
+  non si legge: Jack lo dice e propone di allegarlo in chat, dove ne guarda le prime pagine come foto.
+- **Chiede col pulsante**: mandare una mail (le bozze no), aggiungere un evento, aggiungere o spuntare una
+  cosa da fare, scrivere una pagina di appunti, creare un documento o un foglio in Drive o in OneDrive,
+  creare una playlist. Dove il pulsante non c'è (a voce, nei lavori in sottofondo) queste cose non partono.
+- **Servizi MCP**: uno strumento parte senza pulsante solo se si dichiara «di sola lettura» *e* il servizio
+  è nel catalogo di Jack. In un connettore personalizzato (indirizzo scritto a mano) quell'etichetta la
+  scrive il servizio stesso, quindi Jack chiede comunque; con «Sempre in questa chat» lo chiede una volta.
+- Quello che Jack legge dalle app collegate è **riservato**: da quel momento la chat passa solo da servizi
+  che non usano i dati per addestrare i modelli.
 
 ## Quelli che funzionano subito (MCP)
 
@@ -106,3 +121,20 @@ L'app apre le pagine di accesso in Chrome. Alla fine Chrome mostra un **codice d
 pulsante «Torna su Jack»: dall'APK nuovo il pulsante riapre l'app e completa da solo; altrimenti si scrive
 il codice in Impostazioni › Connettori. Serve perché solo chi ha avviato il collegamento, dentro il suo
 account, possa completarlo.
+
+## Prima di aprire a tutti (passi fuori dal codice)
+
+- **Google**: chiedere la verifica dell'app. Fino ad allora chi collega Gmail o Drive vede l'avviso «app
+  non verificata» e si collegano al massimo 100 persone (vedi sopra, punto 6).
+- **Spotify**: chiedere l'estensione. In modalità sviluppo entrano solo gli account aggiunti a mano.
+- **Microsoft**: il segreto client scade. Segnare la data e metterne uno nuovo su Render prima.
+- **Alexa**: la skill funziona per tutti solo dopo la certificazione di Amazon ([docs/alexa.md](alexa.md)).
+- **Cambio di dominio**: l'indirizzo di ritorno `…/connettori/ritorno` è registrato presso ogni servizio
+  (Google, dove c'è anche `…/auth/google/callback`, Spotify, Microsoft, Slack, GitHub, Asana, Box, HubSpot),
+  e la skill di Alexa ha i suoi (`…/alexa`, `…/alexa/collega`, `…/alexa/token`): vanno cambiati tutti,
+  altrimenti i collegamenti danno errore.
+- **Nomi delle chiavi su Render**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SPOTIFY_CLIENT_ID`,
+  `SPOTIFY_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `ALEXA_SKILL_ID`,
+  `ALEXA_CLIENT_SECRET`, e per Slack, GitHub, Asana, Box e HubSpot `<NOME>_CLIENT_ID` e
+  `<NOME>_CLIENT_SECRET`. Un servizio senza le sue chiavi resta «Presto».
+- **Tenere fermo** `SECRET_KEY`: con una chiave diversa tutti i collegamenti vanno rifatti.

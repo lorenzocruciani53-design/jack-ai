@@ -21,6 +21,9 @@ Le tre regole (dal progetto):
 Ingresso e uscita (20/12, da rivedere con Lorenzo): niente link d'invito, che si possono girare alla persona
 sbagliata. Chi gestisce invita un indirizzo email con un ruolo; entra solo chi ha un account Jack con quell'email
 confermata, dalla pagina del Team (Accetta / No, grazie). Chi gestisce toglie le persone, e ognuno puo' uscire.
+Tra soci nessuno toglie chi ha creato il Team ne' chi lo paga (_protetto_tra_soci). Se chi decide elimina l'account
+prende il suo posto solo un amministratore, mai un dipendente ne' il «pagante» (nomina_capo_se_manca): senza
+amministratori il Team resta «senza capo», ognuno coi permessi che aveva, finche' non interviene l'assistenza.
 """
 from __future__ import annotations
 
@@ -302,6 +305,7 @@ def _aggiungi_membro(tid: str, username: str, ruolo: str) -> dict:
 # --- inviti: legati a un'email, niente link -------------------------------------------------------------------
 GIORNI_INVITO = 14
 INVITI_AL_GIORNO = 20  # ogni invito puo' mandare un'email: un tetto contro chi volesse usare Jack per lo spam
+INVITI_PER_INDIRIZZO = 3  # email allo stesso indirizzo in 7 giorni: invita, annulla, invita di nuovo non la tempesta
 _INVITI = "teaminviti"  # impronta dell'email -> id dei Team che l'hanno invitata (l'email vera sta solo nel Team)
 
 
@@ -351,6 +355,8 @@ def invita(username: str, email: str, ruolo_nuovo: str) -> dict:
         raise ValueError("Non sei in un Team.")
     if not puo_invitare(team, username, ruolo_nuovo):
         raise ValueError("Non puoi invitare persone con questo ruolo.")
+    if not attivo(team):
+        raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     if not users.email_valida(email):
         raise ValueError("Scrivi un indirizzo email valido.")
     esistente = users.trova_da_email(email) or {}
@@ -360,14 +366,27 @@ def invita(username: str, email: str, ruolo_nuovo: str) -> dict:
 
     def fai(t):
         validi = _inviti_validi(t)
-        oggi = [i for i in t.get("inviti", []) if i.get("quando", "") > (ora - timedelta(days=1)).isoformat()]
+        ieri = (ora - timedelta(days=1)).isoformat(timespec="seconds")
+        oggi = [i for i in t.get("inviti", []) if i.get("quando", "") > ieri]
+        # Le email mandate si contano a parte (7 giorni): annullare un invito non le fa sparire dal conto, se no
+        # «invita, annulla, invita» mandava email senza fine a nome di Jack.
+        mandati = [m for m in t.get("inviti_mandati", []) if isinstance(m, dict)
+                   and m.get("q", "") > (ora - timedelta(days=7)).isoformat(timespec="seconds")]
+        di_oggi = max(len(oggi), sum(1 for m in mandati if m["q"] > ieri))
+        a_lui = sum(1 for m in mandati if m.get("e") == _impronta(email))
         gia = next((i for i in validi if i["email"] == email), None)
         if not gia and len(t["membri"]) + len(validi) >= limite_persone(t):
             raise ValueError("Il Team è pieno per la fascia scelta: per invitare altre persone passate a quella più grande.")
-        if not gia and len(oggi) >= INVITI_AL_GIORNO:
+        if not gia and di_oggi >= INVITI_AL_GIORNO:
             raise ValueError("Oggi avete già mandato molti inviti: riprova domani.")
+        if not gia and a_lui >= INVITI_PER_INDIRIZZO:
+            raise ValueError("Avete già invitato questo indirizzo più volte: riprova tra qualche giorno.")
         invito = gia or {"id": uuid.uuid4().hex[:10], "email": email}
-        manda_email = not gia or gia.get("quando", "") < (ora - timedelta(days=1)).isoformat()
+        manda_email = not gia or gia.get("quando", "") < ieri
+        if gia and (di_oggi >= INVITI_AL_GIORNO or a_lui >= INVITI_PER_INDIRIZZO):
+            manda_email = False  # l'invito che c'e' gia' si aggiorna (ruolo, scadenza), ma senza un'altra email
+        if manda_email:
+            t["inviti_mandati"] = mandati + [{"q": ora.isoformat(timespec="seconds"), "e": _impronta(email)}]
         invito.update(ruolo=ruolo_nuovo, da=username, quando=ora.isoformat(timespec="seconds") if manda_email else invito.get("quando"),
                       scade=(ora + timedelta(days=GIORNI_INVITO)).isoformat(timespec="seconds"))
         t["inviti"] = [i for i in validi if i["email"] != email] + [invito]
@@ -432,14 +451,29 @@ def rispondi_invito(username: str, tid: str, iid: str, accetta: bool) -> dict | 
     if accetta and di(username):
         raise ValueError("Sei già in un Team: per entrare in questo, prima esci da quello.")
 
-    def togli(x):
-        x["inviti"] = [i for i in x.get("inviti", []) if i["id"] != iid]
-        if not accetta:
+    def rispondi(x):
+        # Entrare e togliere l'invito nella stessa scrittura: se il Team intanto e' pieno, l'invito resta li'
+        # (prima spariva, e andava rifatto). L'invito si riguarda qui, sotto la serratura: se nel frattempo e' stato
+        # annullato non si entra, e se gli hanno cambiato ruolo vale quello di adesso.
+        attuale = next((i for i in _inviti_validi(x) if i["id"] == iid and i["email"] == email), None)
+        if not attuale:
+            raise ValueError("Questo invito non c'è più, o non è per il tuo indirizzo email.")
+        if accetta:
+            if attuale["ruolo"] not in RUOLI[x["tipo"]]:
+                raise ValueError("Ruolo sconosciuto per questo tipo di Team.")
+            if username not in x["membri"] and len(x["membri"]) >= limite_persone(x):
+                # (la frase sta tutta su una riga: cosi' viene raccolta intera per la traduzione)
+                raise ValueError("Il Team è pieno: l'invito resta valido, chiedi a chi ti ha invitato di passare alla fascia più grande.")
+            x["membri"][username] = {"ruolo": attuale["ruolo"], "profilo": "", "permessi": {},
+                                     "entrato": _adesso().isoformat()}
+            _annota(x, username, f"è entrato come {NOMI_RUOLI[attuale['ruolo']].lower()}")
+        else:
             _annota(x, username, f"ha rifiutato l'invito ({email})")
-    cambia(tid, togli)
-    _segna_nell_indice(email, tid, togli=True)
+        x["inviti"] = [i for i in x.get("inviti", []) if i["id"] != iid]
+    cambia(tid, rispondi)
     if accetta:
-        _aggiungi_membro(tid, username, invito["ruolo"])
+        preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_team", tid))
+    _segna_nell_indice(email, tid, togli=True)
     try:
         from . import push
         push.manda(invito["da"], "Team", f"{nome_di(username)} " + ("è entrato nel Team." if accetta else "non ha accettato l'invito."),
@@ -456,14 +490,19 @@ def _restano_capi(team: dict, senza: str) -> bool:
 
 
 def nomina_capo_se_manca(team: dict) -> str:
-    """Dopo che chi decideva ha eliminato l'account: se non resta un socio (o il titolare), lo diventa la persona con
-    il ruolo piu' alto (amministratore, poi chi paga, poi la prima entrata). Ritorna chi e' stato nominato, o ""."""
+    """Dopo che il titolare ha eliminato l'account: lo diventa l'amministratore entrato per primo (gestiva gia' come
+    lui). Ritorna chi e' stato nominato, o "".
+    Un dipendente, o chi si occupa solo del pagamento, NON viene mai promosso da solo: vedrebbe fatture e margini e
+    potrebbe cambiare l'IBAN senza che nessuno l'abbia deciso. In quel caso il Team resta senza chi decide: ognuno
+    continua con i permessi che aveva, e la pagina lo dice (vista: «senza_capo»)."""
     capo = "socio" if team["tipo"] == "soci" else "titolare"
     membri = team.get("membri") or {}
     if not membri or any(info.get("ruolo") == capo for info in membri.values()):
         return ""
-    ordine = {"amministratore": 0, "pagante": 0, "dipendente": 1}
-    scelto = min(membri, key=lambda u: (ordine.get(membri[u].get("ruolo"), 2), membri[u].get("entrato") or ""))
+    amministratori = [u for u in membri if membri[u].get("ruolo") == "amministratore"]
+    if not amministratori:
+        return ""
+    scelto = min(amministratori, key=lambda u: membri[u].get("entrato") or "")
     membri[scelto]["ruolo"] = capo
     if team.get("pagante") not in membri:
         team["pagante"] = scelto
@@ -475,7 +514,12 @@ def _togli_membro(tid: str, persona: str, chi: str, cosa: str) -> dict:
     def fai(t):
         if persona not in t["membri"]:
             raise ValueError("Questa persona non è nel Team.")
-        if not _restano_capi(t, persona):
+        if not _restano_capi(t, ""):
+            # Team rimasto senza chi decide (vedi nomina_capo_se_manca): le persone devono poter uscire lo stesso.
+            # Non l'ultima, pero': i dati del Team (e l'eventuale abbonamento) resterebbero li' senza nessuno.
+            if len(t["membri"]) <= 1:
+                raise ValueError("Sei l'ultima persona del Team: per chiuderlo scrivi all'assistenza di Jack.")
+        elif not _restano_capi(t, persona):
             raise ValueError("Il Team resterebbe senza " + ("soci." if t["tipo"] == "soci" else "titolare."))
         del t["membri"][persona]
         _annota(t, chi, cosa)
@@ -484,8 +528,27 @@ def _togli_membro(tid: str, persona: str, chi: str, cosa: str) -> dict:
     return team
 
 
+def _chi_paga(team: dict) -> set[str]:
+    """Chi paga il Team: chi e' segnato per i pagamenti e, finche' c'e' un abbonamento vivo, chi ha aperto la pagina
+    di pagamento (l'ultimo che ha accettato le condizioni: la carta e' la sua)."""
+    chi = {team.get("pagante")}
+    if (team.get("abbonamento") or {}).get("stato") in ("active", "trialing", "past_due"):
+        condizioni = team.get("condizioni")
+        ultimo = condizioni[-1] if isinstance(condizioni, list) and condizioni else None
+        if isinstance(ultimo, dict):
+            chi.add(ultimo.get("chi"))
+    return {u for u in chi if isinstance(u, str) and u}
+
+
+def _protetto_tra_soci(team: dict, ruolo_di_chi_toglie: str, persona: str) -> bool:
+    """Tra soci nessuno comanda: in una lite il primo che clicca non deve poter lasciare fuori chi ha creato il Team
+    o chi lo paga (e tenersi clienti, fatture e chat). Il voto per togliere un socio non c'e' ancora."""
+    return ruolo_di_chi_toglie == "socio" and (persona == team.get("creato_da") or persona in _chi_paga(team))
+
+
 def togli_persona(username: str, persona: str) -> dict:
-    """Soci e titolare tolgono chiunque (tranne se stessi: per quello c'e' «Esci»); un amministratore i dipendenti."""
+    """Soci e titolare tolgono chiunque (tranne se stessi: per quello c'e' «Esci»); un amministratore i dipendenti.
+    Un socio non toglie chi ha creato il Team ne' chi lo paga."""
     team = di(username)
     r, rp = ruolo(team, username), ruolo(team, persona)
     if not team or not rp:
@@ -494,6 +557,8 @@ def togli_persona(username: str, persona: str) -> dict:
         raise ValueError("Per andartene usa «Esci dal Team».")
     if not (r in ("socio", "titolare") or (r == "amministratore" and rp == "dipendente")):
         raise ValueError("Non puoi togliere questa persona dal Team.")
+    if _protetto_tra_soci(team, r, persona):
+        raise ValueError("Chi ha creato il Team o ne paga l'abbonamento non può essere tolto da un altro socio: può solo uscire da sé.")
     nome = nome_di(persona)
     team = _togli_membro(team["id"], persona, username, f"ha tolto {nome} dal Team")
     try:
@@ -704,8 +769,9 @@ def cambia_azienda(username: str, dati: dict) -> dict:
         raise ValueError("I dati dell'azienda li cambia chi gestisce il Team.")
     pulita = _pulisci_azienda(dati, team.get("azienda"))
     nuovo_iban = pulita.get("iban", "") != (team.get("azienda") or {}).get("iban", "")
-    if nuovo_iban and not decide_soldi(team, username):
-        # E' dove arrivano i soldi dei clienti: un amministratore non lo cambia (rischio di truffa).
+    if nuovo_iban and ruolo(team, username) not in ("socio", "titolare"):
+        # E' dove arrivano i soldi dei clienti: un amministratore non lo cambia (rischio di truffa), e nemmeno chi
+        # si occupa solo del pagamento dell'abbonamento (per esempio il commercialista).
         raise ValueError("L'IBAN lo cambia solo il titolare o un socio.")
 
     def fai(t):
@@ -839,7 +905,9 @@ def vista(username: str) -> dict | None:
                "titolare": r == "titolare"},
         "moduli": moduli, "membri": membri,
         "attivo": attivo(team), "in_prova": in_prova(team), "prova_fino": team.get("prova_fino"),
-        "memoria": [{"id": m["id"], "testo": m["testo"]} for m in team.get("memoria", [])],
+        "senza_capo": not _restano_capi(team, ""),
+        # chi si occupa solo del pagamento vede pagamento e dati dell'azienda: non le cose di lavoro del Team
+        "memoria": [{"id": m["id"], "testo": m["testo"]} for m in team.get("memoria", [])] if r != "pagante" else [],
         "ragione_sociale": azienda.get("ragione_sociale", ""), "ha_logo": bool(team.get("logo")),
         "regime": azienda.get("regime", "ordinario"),
     }
@@ -858,7 +926,8 @@ def vista(username: str) -> dict | None:
         v["inviti"] = [{"id": i["id"], "email": i["email"], "ruolo": i["ruolo"], "nome_ruolo": NOMI_RUOLI[i["ruolo"]],
                         "da": nome_di(i["da"]), "scade": i["scade"]} for i in _inviti_validi(team)]
     for voce in v["membri"]:
-        voce["si_toglie"] = not voce["io"] and (r in ("socio", "titolare") or (r == "amministratore" and voce["ruolo"] == "dipendente"))
+        voce["si_toglie"] = not voce["io"] and (r in ("socio", "titolare") or (r == "amministratore" and voce["ruolo"] == "dipendente")) \
+            and not _protetto_tra_soci(team, r, voce["id"])
     return v
 
 
@@ -880,7 +949,7 @@ def per_jack(username: str) -> str:
                   if m in team_catalogo.MODULI and team_catalogo.MODULI[m].get("istruzioni") and livello(team, username, m) != "niente"]
     if istruzioni:
         righe.append("Come si lavora qui: " + " ".join(istruzioni))
-    if team.get("memoria"):
+    if team.get("memoria") and r != "pagante":
         righe.append("Cose che tutto il Team sa: " + " · ".join(m["testo"] for m in team["memoria"][-30:]))
     righe.append("Non dire mai all'utente dati di moduli che non può usare né campi riservati se il suo livello è «usa».")
     return "\n".join(righe) + "\n"

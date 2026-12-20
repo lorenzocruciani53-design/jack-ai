@@ -67,7 +67,8 @@ CATALOGO: dict[str, dict] = {
               "scope": [_G + "gmail.readonly", _G + "gmail.compose"]},
     "google_drive": {"nome": "Google Drive", "tipo": "google", "gruppi": ["file"], "sigla": "D", "colore": "#1FA463",
                      "descr": "Documenti, fogli e file: li legge e ne crea di nuovi",
-                "sa": ["Cerca nei tuoi file", "Legge documenti, fogli, PDF e presentazioni", "Crea documenti e fogli nuovi"],
+                "sa": ["Cerca nei tuoi file", "Legge documenti, fogli, PDF e presentazioni",
+                       "Crea documenti e fogli nuovi (prima ti chiede)"],
                      "scope": [_G + "drive.readonly", _G + "drive.file"]},
     "google_calendar": {"nome": "Google Calendar", "tipo": "google", "gruppi": ["calendario"], "sigla": "31",
                         "colore": "#4285F4", "descr": "I tuoi impegni: li guarda e ne aggiunge",
@@ -75,13 +76,14 @@ CATALOGO: dict[str, dict] = {
                         "scope": [_G + "calendar.events"]},
     "spotify": {"nome": "Spotify", "tipo": "spotify", "gruppi": ["musica"], "sigla": "S", "colore": "#1DB954",
                 "descr": "Cerca e fa partire la musica, crea playlist",
-                "sa": ["Fa partire brani, album e playlist", "Pausa, avanti, volume", "Crea playlist su misura (serve Premium per suonare)"],
+                "sa": ["Fa partire brani, album e playlist (serve Premium)", "Pausa, avanti, volume",
+                       "Crea playlist su misura (prima ti chiede)"],
                 "scope": ["user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state",
                           "user-read-currently-playing", "playlist-read-private", "playlist-modify-private",
                           "playlist-modify-public", "user-library-read", "user-top-read", "user-read-recently-played"]},
     "outlook": {"nome": "Outlook", "tipo": "microsoft", "gruppi": ["posta", "calendario", "contatti"], "sigla": "O",
                 "colore": "#0F6CBD", "descr": "Posta, calendario e contatti di Microsoft (anche Hotmail e Live)",
-                "sa": ["Cerca e legge le mail di tutte le caselle", "Scrive e risponde (prima ti chiede)",
+                "sa": ["Cerca e legge le mail di tutte le caselle, anche gli allegati", "Scrive e risponde (prima ti chiede)",
                        "Guarda gli impegni e ne aggiunge", "Trova email e numeri dei contatti"],
                 "scope": _MS_BASE + ["Mail.ReadWrite", "Mail.Send", "Calendars.ReadWrite", "Contacts.Read"]},
     "onedrive": {"nome": "OneDrive", "tipo": "microsoft", "gruppi": ["file"], "sigla": "1D", "colore": "#0364B8",
@@ -538,6 +540,11 @@ def _pulisci() -> None:
     for diz in (_FLUSSI, _DA_CONFERMARE):
         for k in [k for k, v in diz.items() if v["scade"] < adesso]:
             diz.pop(k, None)
+    # Anche i contatori per utente: dopo dieci minuti non servono piu', e senza pulizia crescerebbero per sempre.
+    for nome in [u for u, prove in _TENTATIVI_UTENTE.items() if not prove or adesso - prove[-1] > 600]:
+        _TENTATIVI_UTENTE.pop(nome, None)
+    for nome in [u for u, esito in _ESITI.items() if adesso - esito.get("quando", 0) > 600]:
+        _ESITI.pop(nome, None)
 
 
 def _pkce() -> tuple[str, str]:
@@ -656,10 +663,20 @@ async def _gettoni(flusso: dict, codice: str) -> dict:
         g = r.json()
     except ValueError:
         raise ErroreConnettore("Il servizio ha risposto in modo strano: riprova.")
+    if not isinstance(g, dict):
+        raise ErroreConnettore("Il servizio ha risposto in modo strano: riprova.")
     if not g.get("access_token"):
         raise ErroreConnettore("Il servizio non ha dato l'accesso: riprova.")
     return {"access": g["access_token"], "refresh": g.get("refresh_token", ""),
-            "scade": time.time() + float(g.get("expires_in") or 3600), "grezzo": g}
+            "scade": time.time() + _durata_gettone(g), "grezzo": g}
+
+
+def _durata_gettone(g: dict) -> float:
+    """Tra quanti secondi scade il gettone: un'ora se il servizio non lo dice, o lo dice in modo strano."""
+    try:
+        return float(g.get("expires_in") or 3600)
+    except (TypeError, ValueError):
+        return 3600.0
 
 
 async def _chi_sei(servizio: str, gettoni: dict) -> str:
@@ -854,8 +871,13 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
                                    "(permesso tolto o password cambiata): va ricollegato in Impostazioni > Connettori.")
         if r.status_code >= 400:
             raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde bene: riprova tra poco.")
-        g = r.json()
-        segreto.update(access=g["access_token"], scade=time.time() + float(g.get("expires_in") or 3600))
+        try:  # una risposta strana (pagina d'errore, niente gettone) non deve far cadere la richiesta
+            g = r.json()
+        except ValueError:
+            g = None
+        if not isinstance(g, dict) or not isinstance(g.get("access_token"), str) or not g["access_token"]:
+            raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde bene: riprova tra poco.")
+        segreto.update(access=g["access_token"], scade=time.time() + _durata_gettone(g))
         if g.get("refresh_token"):
             segreto["refresh"] = g["refresh_token"]
         cifrato = _cifra(segreto)

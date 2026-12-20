@@ -61,10 +61,18 @@ window.svuotaCacheJack = () => {
     localStorage.removeItem("jack-cache-chat");
     localStorage.removeItem("jack-cache-code");
   } catch { /* niente */ }
+  // Anche i testi della lavagna salvati su questo dispositivo (static/lavagna.js), se la pagina li ha.
+  window.svuotaLavagne?.();
 };
 
 async function caricaElencoConversazioni() {
-  const r = await fetch("/api/conversations");
+  let r;
+  try {
+    r = await fetch("/api/conversations");
+  } catch {
+    // Senza rete resta l'elenco che c'e' gia' (quello salvato sul dispositivo).
+    return;
+  }
   if (!r.ok) return;
   const dati = await r.json();
   applicaElenco(dati);
@@ -149,8 +157,27 @@ async function scartaVuotaAttiva(dopoId) {
   }
 }
 
+// La chat non si e' potuta caricare (rete assente): un messaggio chiaro e il tasto «Riprova».
+function mostraRiprovaCaricamento(el, riprova) {
+  el.textContent = "";
+  el.classList.add("non-riuscito");
+  const testo = document.createElement("span");
+  testo.textContent = "Non riesco a caricare questa chat: controlla la connessione.";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn-messaggi-precedenti";
+  btn.textContent = "Riprova";
+  btn.addEventListener("click", () => {
+    btn.disabled = true;
+    riprova();
+  });
+  el.append(testo, btn);
+}
+
 let aperturaSeq = 0;
-async function apriConversazione(convId) {
+// dallInvio: la ricarica la chiede l'invio stesso (Stop, errore, riscrittura non riuscita) e va fatta anche se
+// l'invio risulta ancora in corso.
+async function apriConversazione(convId, dallInvio = false) {
   // Si cambia chat mentre Jack risponde in un'altra: quella risposta continua sul server
   // e si rivede tornando li', ma non deve finire in questa.
   if (inviandoOra && convId !== conversazioneAttivaId) lasciaInvioInCorso?.();
@@ -192,7 +219,17 @@ async function apriConversazione(convId) {
   const r = await api(`/api/conversations/${convId}/messages`);
   if (seq !== aperturaSeq) return; // intanto hai aperto un'altra chat: vale quella
   if (!r.ok) {
-    if (r.status !== 423) {
+    if (r.status === 0) {
+      // Senza rete. Se la chat era salvata sul dispositivo resta a schermo com'e'; se no, al posto di
+      // «Caricamento…» (che prima restava per sempre) si dice cosa succede, con «Riprova».
+      const caricamento = messaggiEl.querySelector(".caricamento-conversazione");
+      if (caricamento) {
+        if (conversazioneAttivaId === convId && !inviandoOra) { conversazioneAttivaId = null; numMessaggi = 0; }
+        mostraRiprovaCaricamento(caricamento, () => apriConversazione(convId));
+      }
+      // Il menu segna la chat che c'e' davvero a schermo (quella salvata, o nessuna): prima restava segnata la vecchia.
+      renderizzaConversazioni();
+    } else if (r.status !== 423) {
       messaggiEl.innerHTML = "";
       if (conversazioneAttivaId === convId && !inviandoOra) { conversazioneAttivaId = null; numMessaggi = 0; }
       avviso(await erroreDa(r));
@@ -201,7 +238,12 @@ async function apriConversazione(convId) {
   }
   const dati = await r.json();
   if (seq !== aperturaSeq) return;
-  if (inviandoOra && conversazioneAttivaId === convId) return; // hai gia' scritto qui: la chat la ridisegna l'invio
+  // Hai gia' scritto qui mentre la chat si apriva: non la si ridisegna sopra il messaggio appena mandato (ci pensa
+  // l'invio, alla fine). Passano invece: le ricariche chieste dall'invio stesso (prima si fermavano qui anche loro,
+  // e dopo uno Stop la parte di risposta gia' scritta spariva dallo schermo finche' non si riapriva la chat) e
+  // l'apertura di una chat mentre si aspetta ancora la risposta di quella appena lasciata (restava «Caricamento…»).
+  const attesaDiUnAltra = chatInAttesa !== null && chatInAttesa !== convId;
+  if (inviandoOra && conversazioneAttivaId === convId && !dallInvio && !attesaDiUnAltra) return;
   conversazioneAttivaId = convId;
   numMessaggi = 0;
   const recenti = dati.messages.slice(-80);
@@ -226,7 +268,8 @@ async function apriConversazione(convId) {
   }
   renderizzaConversazioni();
   if (isMobile()) chiudiSidebar();
-  seguiRispostaInCorso(convId);
+  // Non durante un invio (ricarica chiesta dall'invio stesso): a seguire la risposta ci pensa lui, quando finisce.
+  if (!inviandoOra) seguiRispostaInCorso(convId);
 }
 
 // projectId: se presente la chat nasce dentro quel progetto.
@@ -396,7 +439,7 @@ const overlayMediaScarica = document.getElementById("overlay-media-scarica");
 const overlayMediaApri = document.getElementById("overlay-media-apri");
 
 // Apre un allegato (foto, video o PDF) ingrandito sopra tutta la chat, con i pulsanti
-// per scaricarlo o aprirlo in una scheda a parte — come quando si clicca un allegato qui su Claude.
+// per scaricarlo o aprirlo in una scheda a parte, come nelle altre app di chat.
 function apriOverlayMedia(nome, url, tipo) {
   overlayMediaNome.textContent = nome || "";
   overlayMediaScarica.href = url;
@@ -568,7 +611,7 @@ function creaBloccoFonti(fonti) {
   return cont;
 }
 
-// Avvisi come quelli di Claude (crediti quasi finiti, chat lunga): una riga sotto la risposta, non salvata nella chat.
+// Avvisi di servizio (crediti quasi finiti, chat lunga): una riga sotto la risposta, non salvata nella chat.
 function mostraAvvisoCrediti(a) {
   const div = aggiungiMessaggio("errore", a.testo);
   div.parentElement.classList.add("crediti");
@@ -594,6 +637,8 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai) {
   div.className = "msg";
   if (ruolo === "assistant" && passi && passi.length) div.appendChild(creaTracciaRagionamento(passi));
   let testoMostrato = testo || "";
+  // Avvisi ed errori di Jack (non i messaggi veri): qui dentro la traduzione automatica dello schermo non arriva.
+  if (tipo === "errore") testoMostrato = traduciFrase(testoMostrato);
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
   aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
@@ -612,7 +657,7 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai) {
       azioni.appendChild(creaPulsanteAzione(IC_LAVAGNA, "Apri nella lavagna",
         () => window.apriLavagna?.({ testo: testoMostrato.replace(MARCATORE_INTERROTTA, "").trim() })));
     }
-    const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", () => parlaTesto(testoMostrato));
+    const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", (e) => parlaTesto(testoMostrato, e.currentTarget));
     azioni.appendChild(altaVoce);
     if (interrotta) {
       const riprendi = document.createElement("button");
@@ -717,13 +762,17 @@ function aggiornaPulsantiRigenera() {
   azioni.appendChild(b);
 }
 
+// Toglie dallo schermo questa riga e tutte quelle dopo. Le restituisce: se la riscrittura non parte, tornano.
 function rimuoviRigheDa(riga) {
+  const tolte = [];
   let r = riga;
   while (r) {
     const prossima = r.nextElementSibling;
     r.remove();
+    tolte.push(r);
     r = prossima;
   }
+  return tolte;
 }
 
 async function rigeneraRisposta(rigaUtente) {
@@ -749,18 +798,28 @@ async function fileDegliAllegati(allegati) {
 // Riscrive la conversazione da questo messaggio in poi, con il testo e gli allegati dati.
 async function rimandaMessaggio(riga, testo, allegati) {
   if (inviandoOra || riga.dataset.indice === undefined) return;
+  // Senza rete non si comincia nemmeno: il messaggio e le risposte sotto restano dove sono (prima sparivano
+  // dallo schermo e la riscrittura non partiva).
+  if (navigator.onLine === false) {
+    avviso("Connessione assente: riprova tra poco.");
+    return;
+  }
   let files = [];
   try {
     files = await fileDegliAllegati(allegati);
-  } catch (e) {
-    mostraAvvisoBreve("Non riesco a riprendere un allegato: " + e.message);
+  } catch {
+    // Frase intera (e gia' tradotta): prima in coda finiva il testo dell'errore del browser, in inglese.
+    mostraAvvisoBreve("Non riesco a caricare gli allegati: riprova.");
     return;
   }
   if (!testo.trim() && !files.length) return;
+  // Mentre si riprendevano gli allegati e' partito un altro messaggio: questo non gli passa sopra.
+  if (inviandoOra || !riga.isConnected) return;
   const indice = Number(riga.dataset.indice);
   const comEra = riga.dataset.testo || "";
-  rimuoviRigheDa(riga);
-  inviaMessaggio(testo.trim(), files, indice, comEra.trim());
+  const tolte = rimuoviRigheDa(riga);
+  // Si aspetta la fine dell'invio: chi ha chiamato (la casella di modifica) sa cosi' se la riga e' tornata.
+  return inviaMessaggio(testo.trim(), files, indice, comEra.trim(), tolte);
 }
 
 function mostraAvvisoBreve(testo) {
@@ -807,7 +866,8 @@ function creaBarraMessaggio(riga) {
 // ricominciare da capo, chiede a Jack di proseguire esattamente da dove si era fermato.
 function riprendiRisposta() {
   if (inviandoOra) return;
-  inviaMessaggio("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto.", null);
+  // La frase compare nella chat come un tuo messaggio: va nella lingua in cui usi Jack, non sempre in italiano.
+  inviaMessaggio(traduciFrase("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto."), null);
 }
 
 function tipoAllegato(a) {
@@ -919,7 +979,7 @@ function avviaModificaMessaggio(riga) {
       togli.type = "button";
       togli.className = "btn-chiudi-chip";
       togli.title = "Togli";
-      togli.setAttribute("aria-label", "Togli " + a.nome);
+      togli.setAttribute("aria-label", `Togli ${a.nome}`);
       togli.innerHTML = IC_CHIUDI;
       togli.addEventListener("click", () => { allegati.splice(i, 1); disegna(); });
       chip.appendChild(togli);
@@ -954,9 +1014,11 @@ function avviaModificaMessaggio(riga) {
     invia.textContent = "Invio…";
     const testo = area.value;
     const lista = allegati.slice();
-    anteprime.forEach((u) => URL.revokeObjectURL(u));
     await rimandaMessaggio(riga, testo, lista);
+    // La riga e' ancora (o di nuovo) a schermo: il messaggio non e' partito, per esempio senza rete. La casella di
+    // modifica resta com'era, col tasto di nuovo attivo; le anteprime si liberano solo quando non servono piu'.
     if (riga.isConnected) { invia.textContent = "Invia"; aggiornaStatoInvia(); }
+    else anteprime.forEach((u) => URL.revokeObjectURL(u));
   };
   invia.addEventListener("click", conferma);
   area.addEventListener("keydown", (e) => {
@@ -1004,23 +1066,31 @@ window.inviaMessaggioJack = (testo, opzioni = {}) => {
 
 // «Leggi ad alta voce» su un messaggio: con la stessa voce della conversazione a voce
 // (Impostazioni › Voce, la sceglie il server), e nella lingua del testo. Un secondo tocco ferma.
-let letturaInCorso = null; // { controllo, audio, url }
+// Il tasto toccato resta acceso finche' Jack legge e pulsa mentre l'audio si prepara: prima non cambiava aspetto,
+// sembrava non aver sentito il tocco e si toccava di nuovo (cosa che ferma la lettura).
+let letturaInCorso = null; // { controllo, audio, url, tasto }
 function fermaLettura() {
   const l = letturaInCorso;
   letturaInCorso = null;
   if (!l) return false;
+  l.tasto?.classList.remove("in-lettura", "in-carico");
   l.controllo.abort();
   if (l.audio) { l.audio.onended = l.audio.onerror = null; l.audio.pause(); }
   if (l.url) URL.revokeObjectURL(l.url);
   return true;
 }
-async function parlaTesto(testo) {
+// «Leggi ad alta voce» con la voce di riserva (il server lo dice con X-Jack-Voce): lo si dice una volta sola.
+let riservaAvvisata = false;
+async function parlaTesto(testo, tasto) {
   if (fermaLettura()) return;
   // Non leggere ad alta voce i marker dei media generati.
   const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
   if (!pulito) return;
-  const l = { controllo: new AbortController(), audio: null, url: "" };
+  // Oltre i 6000 caratteri si legge solo la prima parte: lo si dice, invece di fermarsi a meta' senza spiegare.
+  if (pulito.length > 6000) avviso("Il testo è molto lungo: leggo solo la prima parte.");
+  const l = { controllo: new AbortController(), audio: null, url: "", tasto };
   letturaInCorso = l;
+  tasto?.classList.add("in-lettura", "in-carico");
   try {
     const r = await fetch("/api/voce/parla", {
       method: "POST",
@@ -1033,12 +1103,17 @@ async function parlaTesto(testo) {
       e.dalServer = true;
       throw e;
     }
+    if (r.headers.get("X-Jack-Voce") === "riserva" && !riservaAvvisata) {
+      riservaAvvisata = true;
+      avviso("In questo momento Jack parla con una voce di riserva: la tua voce torna appena possibile.", 7000);
+    }
     const blob = await r.blob();
     if (letturaInCorso !== l) return;
     l.url = URL.createObjectURL(blob);
     l.audio = new Audio(l.url);
     l.audio.onended = l.audio.onerror = () => { if (letturaInCorso === l) fermaLettura(); };
     await l.audio.play();
+    if (letturaInCorso === l) tasto?.classList.remove("in-carico");
   } catch (e) {
     if (letturaInCorso !== l) return; // fermata a mano
     fermaLettura();

@@ -35,6 +35,12 @@ def _adesso() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def oggi_in_italia() -> date:
+    """La data italiana: il server gira in UTC, e tra mezzanotte e le 2 date.today() era ancora ieri."""
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("Europe/Rome")).date()
+
+
 def _mid(tid: str, modulo: str, scheda: str) -> str:
     return f"tsch{tid}_{modulo}_{scheda}"
 
@@ -387,7 +393,7 @@ def segna_fatto(username: str, modulo: str, scheda: str, rid: str, quando: str =
                    if s["scheda"] == scheda and s.get("ripeti_mesi")), None)
     if not regola:
         raise ValueError("Qui non c'è una scadenza che si ripete.")
-    giorno = date.fromisoformat(_data(quando) or date.today().isoformat())
+    giorno = date.fromisoformat(_data(quando) or oggi_in_italia().isoformat())
     attuale = leggi_riga(username, modulo, scheda, rid)
     mesi = int(_numero(attuale["valori"].get(regola["ripeti_mesi"])) or 12)
     campi = {c["id"] for c in definizione(modulo, scheda)["campi"]}
@@ -431,7 +437,7 @@ def scadenze(t: dict, oggi: date | None = None, giorni: int = 0, username: str |
     """Le scadenze da guardare adesso: ogni data entro il suo preavviso (o entro `giorni`, se piu' largo) e quelle
     gia' passate da non piu' di 30 giorni. Con username: solo dei moduli che la persona vede, e nei moduli
     «propri» solo le sue."""
-    oggi = oggi or date.today()
+    oggi = oggi or oggi_in_italia()
     uscita = []
     for modulo in t.get("moduli", []):
         m = team_catalogo.MODULI.get(modulo) or {}

@@ -8,6 +8,7 @@ import hashlib
 import html
 import re
 import secrets
+import threading
 import time
 from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
@@ -39,7 +40,8 @@ _AVVISI_OK = {
     "account-eliminato": "Account eliminato: i tuoi dati sono stati cancellati.",
 }
 _ATTESA_CODICE = "jack_attesa"  # cookie firmato: password (o Google/Apple) giusta, manca il codice
-_REGISTRAZIONI = tentativi.Registro("registrazioni")  # indirizzo -> orari delle registrazioni recenti
+# impronta dell'indirizzo (mai l'indirizzo: web_comune.impronta_indirizzo) -> orari delle registrazioni dell'ultima ora
+_REGISTRAZIONI = tentativi.Registro("registrazioni", tenuta=3600)
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
 _MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "dimenticata", "nuova-password")
 
@@ -144,40 +146,82 @@ def _nome_da_campo(valore: str) -> str:
     return valore
 
 
+# Tentativi dalla stessa rete: uno alla volta. Il controllo della password gira in un thread (e' lento apposta e non
+# deve fermare gli altri): senza fila, cento richieste mandate insieme passavano tutte il controllo «troppi tentativi?»
+# prima che il primo errore venisse contato, e il limite di 5 non valeva piu'.
+_IN_FILA: dict[str, list] = {}  # rete -> [serratura, quante richieste stanno provando o aspettano]
+_MAX_IN_FILA = 30               # oltre, la stessa rete sta esagerando: si risponde subito «troppi tentativi»
+
+
+def _fila_piena(rete: str) -> bool:
+    voce = _IN_FILA.get(rete)
+    return bool(voce) and voce[1] >= _MAX_IN_FILA
+
+
+@contextlib.asynccontextmanager
+async def _uno_alla_volta(rete: str):
+    voce = _IN_FILA.get(rete)
+    if voce is None:
+        voce = _IN_FILA[rete] = [asyncio.Lock(), 0]
+    voce[1] += 1
+    try:
+        async with voce[0]:
+            yield
+    finally:
+        voce[1] -= 1
+        if voce[1] <= 0 and _IN_FILA.get(rete) is voce:
+            del _IN_FILA[rete]
+
+
 @router.post("/login")
 async def login_submit(request: Request, username: str = Form(...), password: str = Form(...),
                        codice: str = Form("")):
+    try:
+        return await _login(request, username, password, codice)
+    except Exception as exc:  # noqa: BLE001 - il database non risponde: una frase chiara, non la pagina bianca d'errore
+        print(f"[accesso] login non riuscito per un errore del server: {exc!r}", flush=True)
+        return _pagina_accesso("accedi", "Jack ha un problema momentaneo: riprova tra un minuto.", username.strip(), stato=503)
+
+
+async def _login(request: Request, username: str, password: str, codice: str):
+    # Le letture del database e il controllo della password (lento apposta) vanno in un thread: fatte qui dentro
+    # fermavano per un attimo tutto Jack, comprese le risposte che stavano arrivando agli altri.
     ip = _indirizzo_client(request)
     scritto = username.strip()
-    username = _nome_da_campo(scritto)
-    attesa = auth.secondi_di_blocco(ip, username)
-    if attesa:
-        return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.",
-                               scritto, stato=429)
-    try:
-        auth.verifica_login(username, password)
-    except auth.LoginError as exc:
-        auth.registra_fallimento(ip, username)
-        messaggio = "Email o password sbagliate." if str(exc) == "Credenziali non valide." else str(exc)
-        return _pagina_accesso("accedi", messaggio, scritto, stato=401)
-    profilo = users.ottieni_utente(username) or {}
-    if not users.email_confermata(profilo):
-        # Password giusta ma email mai confermata: niente accesso, solo il link (nuovo se serve).
+    if _fila_piena(ip):
+        return _pagina_accesso("accedi", "Troppi tentativi sbagliati: riprova tra un minuto.", scritto, stato=429)
+    async with _uno_alla_volta(ip):
+        attesa = auth.rete_bloccata(ip)  # rete gia' ferma: si risponde senza nemmeno cercare l'account
+        if not attesa:
+            username = await asyncio.to_thread(_nome_da_campo, scritto)
+            attesa = auth.secondi_di_blocco(ip, username)
+        if attesa:
+            return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.",
+                                   scritto, stato=429)
+        try:
+            await asyncio.to_thread(auth.verifica_login, username, password)
+        except auth.LoginError as exc:
+            auth.registra_fallimento(ip, username)
+            messaggio = "Email o password sbagliate." if str(exc) == "Credenziali non valide." else str(exc)
+            return _pagina_accesso("accedi", messaggio, scritto, stato=401)
+        profilo = await asyncio.to_thread(users.ottieni_utente, username) or {}
+        confermata = users.email_confermata(profilo)
+        if confermata and not await asyncio.to_thread(due_passaggi.verifica, username, codice):
+            if codice:
+                auth.registra_fallimento(ip, username)
+            messaggio = ("Codice sbagliato o già usato: aspetta quello nuovo." if codice
+                         else "Serve anche il codice a sei cifre: riscrivi la password e aggiungi il codice.")
+            campo = ('<label class="a-campo a-codice"><span>Codice a sei cifre</span><input type="text" name="codice" '
+                     'placeholder="000000" inputmode="numeric" autocomplete="one-time-code" autofocus required /></label>')
+            return _pagina_accesso("accedi", messaggio, scritto, codice=campo, stato=401)
         auth.azzera_fallimenti(ip, username)
+    if not confermata:
+        # Password giusta ma email mai confermata: niente accesso, solo il link (nuovo se serve).
         email = profilo.get("email") or ""
         if email and time.time() - _ULTIMO_INVIO.get(email.lower(), 0) > 60:
             with contextlib.suppress(email_sender.EmailError):
                 await _manda_conferma(request, username, email)
         return _pagina_accesso("confermare", email=email, stato=403)
-    if not due_passaggi.verifica(username, codice):
-        if codice:
-            auth.registra_fallimento(ip, username)
-        messaggio = ("Codice sbagliato o già usato: aspetta quello nuovo." if codice
-                     else "Serve anche il codice a sei cifre: riscrivi la password e aggiungi il codice.")
-        campo = ('<label class="a-campo a-codice"><span>Codice a sei cifre</span><input type="text" name="codice" '
-                 'placeholder="000000" inputmode="numeric" autocomplete="one-time-code" autofocus required /></label>')
-        return _pagina_accesso("accedi", messaggio, scritto, codice=campo, stato=401)
-    auth.azzera_fallimenti(ip, username)
     _avvisa_accesso(request, username)
     return _entra(username)
 
@@ -209,7 +253,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         return _pagina_accesso("registrati", "La password è troppo lunga (massimo 200 caratteri).", email, stato=400)
     # Il tentativo conta prima di guardare se l'email c'e' gia': se no si scopre chi e' iscritto senza limiti.
     tentativi.aggiungi(_REGISTRAZIONI, ip, adesso)
-    esistente = users.trova_da_email(email)
+    esistente = await asyncio.to_thread(users.trova_da_email, email)  # in un thread: non ferma le risposte degli altri
     if esistente:
         if not users.email_confermata(esistente):
             # Registrazione rimasta a meta'. La password NON si cambia qui: chiunque conosca l'email
@@ -218,35 +262,35 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
                 return _pagina_accesso("inviata", email=email)
             _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
             try:
-                token = users.genera_reset(esistente["username"])
+                token = await asyncio.to_thread(users.genera_reset, esistente["username"])
                 await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
             except email_sender.EmailError:
                 return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                        email, stato=503)
             return _pagina_accesso("inviata", email=email)
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
-    nome = users.nome_da_email(email)
+    # Il nome libero e l'account si scelgono e si creano insieme (users.registra_con_nome_libero), in un thread.
     if not email_sender.servizio_configurato():
         if config.SERVER_PUBBLICO:  # mai account confermati senza email su un server aperto a tutti
             print("[email] registrazione rifiutata: il servizio email non e' configurato", flush=True)
             return JSONResponse({"error": "Le iscrizioni sono ferme per qualche minuto: riprova più tardi."}, status_code=503)
         # Senza servizio email (Jack sul proprio PC) non si puo' mandare il link: si entra subito.
         try:
-            users.registra(nome, email, password, confermata=True)
+            nome = await asyncio.to_thread(users.registra_con_nome_libero, email, password, True)
         except users.EmailGiaUsata:
             return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
-        _segna_da_configurare(nome, request)
-        return _entra(nome, _nato_adesso(nome))
+        await asyncio.to_thread(_segna_da_configurare, nome, request)
+        return _entra(nome, await asyncio.to_thread(_nato_adesso, nome))
     try:
-        users.registra(nome, email, password, confermata=False)
+        nome = await asyncio.to_thread(users.registra_con_nome_libero, email, password, False)
     except users.EmailGiaUsata:
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
-    _nato_adesso(nome)
-    _segna_da_configurare(nome, request)
+    await asyncio.to_thread(_nato_adesso, nome)
+    await asyncio.to_thread(_segna_da_configurare, nome, request)
     try:
         await _manda_conferma(request, nome, email)
     except email_sender.EmailError:
-        users.elimina_utente(nome)
+        await asyncio.to_thread(users.elimina_utente, nome)
         return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                email, stato=503)
     return _pagina_accesso("inviata", email=email)
@@ -262,15 +306,16 @@ async def conferma_email(request: Request, token: str):
         conferme.avvisa(username, "email-cambiata", accesso_esterno.indirizzo_base(request), dettaglio=cambio[1], a=cambio[0])
         # Il link del cambio conferma l'indirizzo e basta: se l'email nuova era scritta male, chi la riceve non deve
         # entrare nell'account. Chi era gia' dentro resta dentro; gli altri accedono come sempre.
-        return RedirectResponse("/chat" if _require_user(request) == username else "/?ok=email-cambiata", status_code=303)
-    return _entra_o_codice(username)
+        dentro = await asyncio.to_thread(_require_user, request)
+        return RedirectResponse("/chat" if dentro == username else "/?ok=email-cambiata", status_code=303)
+    return await asyncio.to_thread(_entra_o_codice, username)
 
 
 @router.post("/conferma/rimanda")
 async def conferma_rimanda(request: Request, email: str = Form("")):
     """Stessa risposta in ogni caso: non dice chi ha un account."""
     email = email.strip().lower()
-    utente = users.trova_da_email(email) if users.email_valida(email) else None
+    utente = await asyncio.to_thread(users.trova_da_email, email) if users.email_valida(email) else None
     if utente and not users.email_confermata(utente) and time.time() - _ULTIMO_INVIO.get(email, 0) > 60:
         with contextlib.suppress(email_sender.EmailError):
             await _manda_conferma(request, utente["username"], email)
@@ -317,7 +362,7 @@ async def accesso_dall_app(request: Request, c: str = "", v: str = ""):
         return RedirectResponse("/?errore=non-riuscito", status_code=303)
     if voce["nuovo"]:
         return _entra(voce["utente"], voce["sid"])
-    return _entra_o_codice(voce["utente"])
+    return await asyncio.to_thread(_entra_o_codice, voce["utente"])
 
 
 _COLLEGA_IN_ATTESA: dict[str, dict] = {}  # Apple: collegamento da finire con il cookie dell'accesso (vedi sotto)
@@ -328,7 +373,7 @@ async def accesso_esterno_collega_fine(request: Request, fornitore: str, t: str 
     """Apple rimanda indietro con un POST da un altro sito: li' il cookie dell'accesso non arriva (SameSite) e
     «Collega Apple» falliva. Si finisce qui, con una pagina normale di Jack, dove il cookie c'e'."""
     voce = _COLLEGA_IN_ATTESA.pop(t, None) if t else None
-    utente = _require_user(request)
+    utente = await asyncio.to_thread(_require_user, request)
     if not voce or voce["scade"] < time.time() or voce["fornitore"] != fornitore or utente != voce["utente"]:
         return RedirectResponse("/chat?account=non-riuscito" if utente else "/?errore=non-riuscito", status_code=303)
     try:
@@ -359,7 +404,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
         if errore:
             raise accesso_esterno.AccessoErrore("annullato")
         collega = accesso_esterno.controlla_stato(fornitore, stato, request.cookies.get(accesso_esterno.COOKIE_STATO))
-        if collega and _require_user(request) != collega:
+        if collega and await asyncio.to_thread(_require_user, request) != collega:
             if request.method != "POST":
                 raise accesso_esterno.AccessoErrore("non-riuscito")
             # Apple (POST da un altro sito): il cookie dell'accesso non c'e', quello dello stato si'. Si finisce
@@ -381,7 +426,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
         if nuovo:
             sid_nuovo = await asyncio.to_thread(_nato_adesso, username)
             await asyncio.to_thread(_segna_da_configurare, username, request)
-        elif not due_passaggi.attivo(username):  # con i due passaggi l'avviso parte dopo il codice
+        elif not await asyncio.to_thread(due_passaggi.attivo, username):  # con i due passaggi l'avviso parte dopo il codice
             _avvisa_accesso(request, username)
         impronta_app = accesso_esterno.app_dello_stato(stato)
         if impronta_app:  # partito dall'app Android: si entra nell'app, non in Chrome
@@ -391,12 +436,18 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
             _ENTRA_APP[codice_app] = {"utente": username, "impronta": impronta_app, "nuovo": nuovo, "sid": sid_nuovo,
                                       "scade": time.time() + VALIDITA_ENTRA_APP}
             return _pagina_torna_app(codice_app)
-    except accesso_esterno.AccessoErrore as exc:
-        dove = "/chat?account=" if _require_user(request) else "/?errore="
-        resp = RedirectResponse(dove + exc.codice, status_code=303)
+    except Exception as exc:  # noqa: BLE001 - anche il database che non risponde: «non riuscito, riprova», non la pagina bianca
+        if not isinstance(exc, accesso_esterno.AccessoErrore):
+            print(f"[accesso] accesso con {fornitore} non riuscito per un errore del server: {exc!r}", flush=True)
+            exc = accesso_esterno.AccessoErrore("non-riuscito")
+        try:
+            dentro = await asyncio.to_thread(_require_user, request)
+        except Exception:  # noqa: BLE001
+            dentro = None
+        resp = RedirectResponse(("/chat?account=" if dentro else "/?errore=") + exc.codice, status_code=303)
         resp.delete_cookie(accesso_esterno.COOKIE_STATO)
         return resp
-    resp = _entra(username, sid_nuovo) if nuovo else _entra_o_codice(username)
+    resp = _entra(username, sid_nuovo) if nuovo else await asyncio.to_thread(_entra_o_codice, username)
     resp.delete_cookie(accesso_esterno.COOKIE_STATO)
     return resp
 
@@ -419,13 +470,16 @@ async def login_codice(request: Request, codice: str = Form(...)):
     except (BadSignature, SignatureExpired):
         return RedirectResponse("/?errore=codice-scaduto", status_code=303)
     ip = _indirizzo_client(request)
-    attesa = auth.secondi_di_blocco(ip, username)
-    if attesa:
-        return _pagina_accesso("codice", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.", stato=429)
-    if not due_passaggi.verifica(username, codice):
-        auth.registra_fallimento(ip, username)
-        return _pagina_accesso("codice", "Codice sbagliato o già usato: aspetta quello nuovo.", stato=401)
-    auth.azzera_fallimenti(ip, username)
+    if _fila_piena(ip):
+        return _pagina_accesso("codice", "Troppi tentativi sbagliati: riprova tra un minuto.", stato=429)
+    async with _uno_alla_volta(ip):  # come al login: il controllo (in un thread) e il conto degli errori, uno alla volta
+        attesa = auth.secondi_di_blocco(ip, username)
+        if attesa:
+            return _pagina_accesso("codice", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.", stato=429)
+        if not await asyncio.to_thread(due_passaggi.verifica, username, codice):
+            auth.registra_fallimento(ip, username)
+            return _pagina_accesso("codice", "Codice sbagliato o già usato: aspetta quello nuovo.", stato=401)
+        auth.azzera_fallimenti(ip, username)
     _avvisa_accesso(request, username)
     return _entra(username)
 
@@ -486,7 +540,7 @@ MINIMO_PASSWORD = 8  # vale per le password nuove: quelle gia' scelte restano bu
 
 @router.post("/api/imposta-password")
 async def api_imposta_password(request: Request):
-    user = _require_user(request)
+    user = await asyncio.to_thread(_require_user, request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
@@ -495,32 +549,61 @@ async def api_imposta_password(request: Request):
         return JSONResponse({"error": "password troppo corta (minimo 8 caratteri)"}, status_code=400)
     # Senza password attuale e' ammesso solo per la scelta obbligatoria della prima volta
     # (password provvisoria): per cambiarla dopo c'e' /api/cambia-password.
-    if not (users.ottieni_utente(user) or {}).get("deve_cambiare_password"):
+    if not (await asyncio.to_thread(users.ottieni_utente, user) or {}).get("deve_cambiare_password"):
         return JSONResponse({"error": "Per cambiare la password serve quella attuale."}, status_code=403)
-    users.imposta_password(user, password)
+    await asyncio.to_thread(users.imposta_password, user, password)  # il calcolo e' lento apposta: in un thread
     return {"ok": True}
+
+
+# Controllo, prova e conto degli errori vanno fatti tutti insieme, una persona alla volta: se la prova gira in un thread
+# (per non fermare gli altri) e intanto ne partono altre dieci, passavano tutte il controllo «e' in pausa?» prima che
+# il primo errore venisse contato. Una manciata di serrature, scelte dal nome: persone diverse non si aspettano quasi mai.
+_SERRATURE_TENTATIVI = [threading.Lock() for _ in range(64)]
+
+
+def _serratura_tentativi(chiave: str) -> threading.Lock:
+    """La serratura dentro cui fare «in pausa? -> prova -> conta l'errore» per quella chiave (utente, "pw:utente"...).
+    Da usare in un thread (asyncio.to_thread), mai tenuta attraverso un await."""
+    return _SERRATURE_TENTATIVI[hash(chiave) % len(_SERRATURE_TENTATIVI)]
+
+
+def _prova_limitata(chiave: str, prova) -> tuple[bool, int]:
+    """«In pausa? -> prova -> conta l'errore», tutto insieme e una persona alla volta: (riuscita, secondi di pausa).
+    prova() dice True o False (PIN, password o codice giusto?). Con la pausa in corso prova() non viene nemmeno
+    chiamata. Da usare in un thread (asyncio.to_thread o run_in_threadpool): prova() legge il database."""
+    with _serratura_tentativi(chiave):
+        attesa = _pin_in_pausa(chiave)
+        if attesa:
+            return False, attesa
+        if prova():
+            _TENTATIVI_PIN.pop(chiave, None)
+            return True, 0
+        _pin_errato(chiave)
+        return False, 0
 
 
 def _controlla_password(user: str, password: str, request: Request | None = None) -> JSONResponse | None:
     """None se la password e' giusta; altrimenti la risposta d'errore (con pausa dopo 5 errori). Chi non ha una
-    password (entra solo con Google o Apple) deve essere entrato da poco su questo dispositivo."""
+    password (entra solo con Google o Apple) deve essere entrato da poco su questo dispositivo.
+    Legge il database e calcola la password (lento apposta): dalle rotte async va chiamata con asyncio.to_thread."""
     chiave = f"pw:{user}"
-    attesa = _pin_in_pausa(chiave)
-    if attesa:
-        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
-    profilo = users.ottieni_utente(user) or {}
-    if not users.ha_password(profilo):
-        # Entra solo con Google o Apple: niente password da chiedere, ma con una sessione rubata (vecchia) non si
-        # accendono i due passaggi, non si cancellano chat e memoria, non si elimina l'account.
-        if request is not None and auth.entrato_da_poco(request):
-            return None
-        return JSONResponse({"error": "Per sicurezza esci ed entra di nuovo con Google o Apple, poi riprova entro 15 minuti."},
-                            status_code=401)
-    if not users.verifica_password(user, password or ""):
-        _pin_errato(chiave)
-        return JSONResponse({"error": "Password errata."}, status_code=401)
-    _TENTATIVI_PIN.pop(chiave, None)
-    return None
+    with _serratura_tentativi(chiave):
+        attesa = _pin_in_pausa(chiave)
+        if attesa:
+            return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
+        profilo = users.ottieni_utente(user) or {}
+        if not users.ha_password(profilo):
+            # Entra solo con Google o Apple: niente password da chiedere, ma con una sessione rubata (vecchia) non si
+            # accendono i due passaggi, non si cancellano chat e memoria, non si elimina l'account.
+            if request is not None and auth.entrato_da_poco(request):
+                return None
+            return JSONResponse({"error": "Per sicurezza esci ed entra di nuovo con Google o Apple, poi riprova entro 15 minuti."},
+                                status_code=401)
+        if not users.verifica_password(user, password or ""):
+            _pin_errato(chiave)
+            return JSONResponse({"error": "Password errata."}, status_code=401)
+        _TENTATIVI_PIN.pop(chiave, None)
+        return None
 
 
 async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | None:
@@ -574,64 +657,70 @@ def api_due_passaggi(request: Request):
     return {"attivo": due_passaggi.attivo(user)}
 
 
+def _spegni_due_passaggi(user: str, codice: str) -> JSONResponse | None:
+    """Spegne i due passaggi se il codice e' giusto (None), altrimenti la risposta d'errore. Come per PIN e
+    password: dopo 5 codici sbagliati una pausa, se no si provano tutti. Da chiamare in un thread."""
+    riuscita, attesa = _prova_limitata(f"2fa:{user}", lambda: due_passaggi.verifica(user, codice))
+    if attesa:
+        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
+    if not riuscita:
+        return JSONResponse({"error": "Codice sbagliato o già usato."}, status_code=400)
+    due_passaggi.spegni(user)
+    return None
+
+
 @router.post("/api/due-passaggi/{azione}")
 async def api_due_passaggi_azione(azione: str, request: Request):
-    user = _require_user(request)
+    # Letture e scritture del database (e il controllo della password) in un thread: qui dentro fermavano tutti.
+    user = await asyncio.to_thread(_require_user, request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
     codice = str(body.get("codice") or "")
     if azione == "conferma":
-        recuperi = due_passaggi.conferma(user, codice)
+        recuperi = await asyncio.to_thread(due_passaggi.conferma, user, codice)
         if recuperi is None:
             return JSONResponse({"error": "Codice sbagliato: controlla che l'ora del telefono sia giusta."}, status_code=400)
         conferme.avvisa(user, "due-passaggi-acceso", accesso_esterno.indirizzo_base(request))
         return {"ok": True, "recuperi": recuperi}
     if azione not in ("inizia", "spegni"):
         return JSONResponse({"error": "azione sconosciuta"}, status_code=404)
-    errore = _controlla_password(user, str(body.get("password") or ""), request)
+    errore = await asyncio.to_thread(_controlla_password, user, str(body.get("password") or ""), request)
     if errore:
         return errore
     if azione == "inizia":
-        if due_passaggi.attivo(user):
+        if await asyncio.to_thread(due_passaggi.attivo, user):
             return JSONResponse({"error": "È già acceso."}, status_code=400)
-        segreto, link = due_passaggi.inizia(user)
+        segreto, link = await asyncio.to_thread(due_passaggi.inizia, user)
         return {"segreto": segreto, "link": link}
-    # Come per PIN e password: dopo 5 codici sbagliati una pausa, se no si provano tutti.
-    chiave = f"2fa:{user}"
-    attesa = _pin_in_pausa(chiave)
-    if attesa:
-        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
-    if not due_passaggi.verifica(user, codice):
-        _pin_errato(chiave)
-        return JSONResponse({"error": "Codice sbagliato o già usato."}, status_code=400)
-    _TENTATIVI_PIN.pop(chiave, None)
-    due_passaggi.spegni(user)
+    errore = await asyncio.to_thread(_spegni_due_passaggi, user, codice)
+    if errore:
+        return errore
     conferme.avvisa(user, "due-passaggi-spento", accesso_esterno.indirizzo_base(request))
     return {"ok": True}
 
 
 @router.post("/api/cambia-password")
 async def api_cambia_password(request: Request):
-    user = _require_user(request)
+    sessione = await asyncio.to_thread(auth.get_session, request) or {}
+    user = sessione.get("u")
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
     nuova = str(body.get("nuova") or "")  # come all'accesso: gli spazi contano, se no poi non entra piu'
     if len(nuova) < MINIMO_PASSWORD:
         return JSONResponse({"error": "La nuova password è troppo corta (minimo 8 caratteri)."}, status_code=400)
-    if not users.ha_password(users.ottieni_utente(user) or {}):
+    if not users.ha_password(await asyncio.to_thread(users.ottieni_utente, user) or {}):
         return JSONResponse({"error": "Non hai ancora una password: creala col link che ti mandiamo per email."}, status_code=400)
     if len(nuova) > 200:
         return JSONResponse({"error": "La nuova password è troppo lunga (massimo 200 caratteri)."}, status_code=400)
-    errore = _controlla_password(user, body.get("attuale") or "", request)
+    errore = await asyncio.to_thread(_controlla_password, user, body.get("attuale") or "", request)
     if errore:
         return errore
     errore = await _codice_email(user, "password", body.get("codice"))
     if errore:
         return errore
     await asyncio.to_thread(users.imposta_password, user, nuova)
-    sessione = auth.get_session(request) or {}
     scollegati = await asyncio.to_thread(_scollega_gli_altri, user, sessione.get("s"))
     scollegati += await collegamento_pc.chiudi_tutti(user)  # anche i PC: la loro chiave era della password vecchia
     conferme.avvisa(user, "password", accesso_esterno.indirizzo_base(request))
@@ -644,10 +733,11 @@ _ULTIMA_PROVA_EMAIL: dict[str, float] = {}
 @router.post("/api/email-prova")
 async def api_email_prova(request: Request):
     """Manda un'email di prova all'indirizzo di recupero: cosi' si vede subito se arriva."""
-    user = _require_user(request)
+    user = await asyncio.to_thread(_require_user, request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    email = ((users.ottieni_utente(user) or {}).get("email") or "").strip()
+    profilo = await asyncio.to_thread(users.ottieni_utente, user) or {}
+    email = (profilo.get("email") or "").strip()
     if not email:
         return JSONResponse({"error": "Prima salva la tua email di recupero."}, status_code=400)
     adesso = time.time()
@@ -658,13 +748,14 @@ async def api_email_prova(request: Request):
         await email_sender.invia_email_prova(email)
     except email_sender.EmailError as exc:
         print(f"[email] prova non inviata: {exc}", flush=True)  # i dettagli del fornitore solo nei log
-        amministratore = piani.amministratore(user)
+        amministratore = piani.amministratore(user, profilo)  # col profilo gia' letto: niente altra lettura qui nel ciclo
         return JSONResponse({"error": "L'email non è partita: riprova tra qualche minuto." + (f" Dettagli: {exc}" if amministratore else "")},
                             status_code=503)
     return {"ok": True, "messaggio": f"Email di prova inviata a {email}: controlla anche lo spam."}
 
 
-_INVII_RESET = tentativi.Registro("reset")  # indirizzo (e "*" per tutti) -> orari delle richieste dell'ultima ora
+# impronta dell'indirizzo (e "*" per tutti) -> orari delle richieste dell'ultima ora
+_INVII_RESET = tentativi.Registro("reset", tenuta=3600)
 
 
 def _troppi_reset(request: Request) -> bool:
@@ -692,7 +783,7 @@ async def password_dimenticata_modulo(request: Request, email: str = Form("")):
     email = email.strip().lower()
     if _troppi_reset(request):
         return _pagina_accesso("dimenticata", "Troppe richieste in poco tempo: riprova tra un'ora.", email, stato=429)
-    utente = users.trova_da_email(email) if users.email_valida(email) else None
+    utente = await asyncio.to_thread(users.trova_da_email, email) if users.email_valida(email) else None
     if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email, 0) > 60:
         _ULTIMO_INVIO["reset:" + email] = time.time()
         token = await asyncio.to_thread(users.genera_reset, utente["username"])
@@ -711,11 +802,11 @@ async def api_password_dimenticata(request: Request):
     messaggio_generico = "Se l'indirizzo è collegato a un account, riceverai un'email con le istruzioni."
     if _troppi_reset(request):
         return JSONResponse({"error": "Troppe richieste in poco tempo: riprova tra un'ora."}, status_code=429)
-    utente = users.trova_da_email(email) if email else None
+    utente = await asyncio.to_thread(users.trova_da_email, email) if email else None
     # Un link al minuto per indirizzo, come dal modulo: se no chiunque brucia le email del giorno.
     if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) > 60:
         _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
-        token = users.genera_reset(utente["username"])
+        token = await asyncio.to_thread(users.genera_reset, utente["username"])
         link = f"{config.SITE_URL}/reset-password/{token}"
         try:
             await email_sender.invia_email_reset(email, link)
@@ -733,18 +824,18 @@ def pagina_reset_password(token: str):
 async def reset_password_modulo(request: Request, token: str, password: str = Form("")):
     if len(password) < MINIMO_PASSWORD or len(password) > 200:
         return _pagina_accesso("nuova-password", "La password deve avere da 8 a 200 caratteri.", token=token, stato=400)
-    username = users.consuma_reset(token)
+    username = await asyncio.to_thread(users.consuma_reset, token)
     if not username:
         return _pagina_accesso("dimenticata", "Il link non è più valido: chiedine uno nuovo.", stato=404)
-    if users.e_bloccato(users.ottieni_utente(username) or {}):  # sospeso: il link non lo fa rientrare
+    if users.e_bloccato(await asyncio.to_thread(users.ottieni_utente, username) or {}):  # sospeso: il link non lo fa rientrare
         return RedirectResponse("/?errore=sospeso", status_code=303)
     await asyncio.to_thread(users.imposta_password, username, password)
-    users.segna_email_confermata(username)  # il link e' arrivato a quell'email: e' sua
+    await asyncio.to_thread(users.segna_email_confermata, username)  # il link e' arrivato a quell'email: e' sua
     sid = dispositivi.nuovo_id()  # questo dispositivo resta dentro anche se le sessioni si chiudono adesso
-    _scollega_gli_altri(username, sid)  # chi conosceva la vecchia password resta fuori
+    await asyncio.to_thread(_scollega_gli_altri, username, sid)  # chi conosceva la vecchia password resta fuori
     await collegamento_pc.chiudi_tutti(username)
     conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
-    if due_passaggi.attivo(username):
+    if await asyncio.to_thread(due_passaggi.attivo, username):
         return RedirectResponse("/?ok=password-cambiata", status_code=303)
     return _entra(username, sid)
 
@@ -758,18 +849,18 @@ async def api_reset_password(request: Request):
         return JSONResponse({"error": "password troppo corta (minimo 8 caratteri)"}, status_code=400)
     if len(password) > 200:  # bcrypt taglia in silenzio oltre 72 byte: come negli altri moduli, al massimo 200
         return JSONResponse({"error": "password troppo lunga (massimo 200 caratteri)"}, status_code=400)
-    username = users.consuma_reset(token)
+    username = await asyncio.to_thread(users.consuma_reset, token)
     if not username:
         return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)
-    if users.e_bloccato(users.ottieni_utente(username) or {}):
+    if users.e_bloccato(await asyncio.to_thread(users.ottieni_utente, username) or {}):
         return JSONResponse({"error": "Account sospeso. Scrivi all'assistenza per sapere perché."}, status_code=403)
     await asyncio.to_thread(users.imposta_password, username, password)
-    users.segna_email_confermata(username)
+    await asyncio.to_thread(users.segna_email_confermata, username)
     sid = dispositivi.nuovo_id()
-    _scollega_gli_altri(username, sid)
+    await asyncio.to_thread(_scollega_gli_altri, username, sid)
     await collegamento_pc.chiudi_tutti(username)
     conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
-    if due_passaggi.attivo(username):  # il link via email non salta il secondo passaggio: si rientra dal modulo
+    if await asyncio.to_thread(due_passaggi.attivo, username):  # il link via email non salta il secondo passaggio: si rientra dal modulo
         return JSONResponse({"ok": True})
     sess_token = auth.create_session_token(username, sid)
     resp = JSONResponse({"ok": True})
@@ -795,17 +886,25 @@ def _pin_in_pausa(user: str) -> int:
     return max(0, int(float(voce[1]) - time.time())) if voce else 0
 
 
+_serratura_pin = threading.Lock()
+
+
 def _pin_errato(user: str) -> None:
-    voce = _TENTATIVI_PIN.get(user) or (0, 0.0, 0.0)
-    errori, ultimo = int(voce[0]), float(voce[-1])
-    adesso = time.time()
-    if adesso - ultimo > tentativi._TENUTA:
-        errori = 0
-    errori += 1
-    pausa = 0.0
-    if errori % _MAX_TENTATIVI_PIN == 0:
-        pausa = min(_PAUSA_PIN_MASSIMA, _PAUSA_PIN_SECONDI * 2 ** (errori // _MAX_TENTATIVI_PIN - 1))
-    _TENTATIVI_PIN[user] = (errori, adesso + pausa if pausa else 0.0, adesso)
+    # Un errore alla volta (le prove girano anche in thread diversi), e una pausa in corso non si cancella mai: prima
+    # l'errore arrivato un istante dopo il quinto la azzerava, e con piu' richieste insieme la pausa non partiva.
+    with _serratura_pin:
+        voce = _TENTATIVI_PIN.get(user) or (0, 0.0, 0.0)
+        errori, fino, ultimo = int(voce[0]), float(voce[1]), float(voce[-1])
+        adesso = time.time()
+        if adesso - ultimo > tentativi._TENUTA:
+            errori = 0
+        errori += 1
+        if errori % _MAX_TENTATIVI_PIN == 0:
+            pausa = min(_PAUSA_PIN_MASSIMA, _PAUSA_PIN_SECONDI * 2 ** (errori // _MAX_TENTATIVI_PIN - 1))
+            fino = max(fino, adesso + pausa)
+        elif fino <= adesso:
+            fino = 0.0
+        _TENTATIVI_PIN[user] = (errori, fino, adesso)
 
 
 def tra_quanto(secondi: int) -> str:

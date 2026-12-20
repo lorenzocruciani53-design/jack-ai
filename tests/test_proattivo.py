@@ -55,10 +55,14 @@ ver(proattivo.scegli(U, ore(19, 16)) is None, "mai due volte la stessa cosa")
 # --- «com'e' andata?» il giorno dopo un impegno
 E = "impegni"
 promemoria.ripetizione = promemoria.ripetizione  # usata cosi' com'e'
-p = promemoria.crea(E, "Visita dal dentista", "2026-12-30T10:00")
+# I promemoria di questa prova hanno le date del dicembre 2026 simulato qui (ore()): si scrivono direttamente
+# nell'archivio, in UTC come li salva promemoria.crea, che pero' rifiuta le date gia' passate (la prova sarebbe
+# scaduta da sola il 23/12/2026).
+metti = lambda chi, testo, quando: promemoria._ottieni_backend().crea(chi, testo, quando)  # noqa: E731
+p = metti(E, "Visita dal dentista", "2026-12-30T09:00:00+00:00")
 proattivo._oggi_utente = lambda u, prefs=None: ore(18)  # il promemoria parte il 18
 proattivo.segna_evento(p)
-proattivo.segna_evento({**promemoria.crea(E, "Compra il latte", "2026-12-30T11:00")})
+proattivo.segna_evento({**metti(E, "Compra il latte", "2026-12-30T10:00:00+00:00")})
 del proattivo._oggi_utente
 import importlib; importlib.reload(proattivo)  # noqa: E702
 m = proattivo.scegli(E, ore(19))
@@ -82,7 +86,7 @@ ver(m and "Come stai" in m["titolo"], "umore giu' da giorni: come stai?", m)
 
 # --- la domenica sera
 D = "domenica"
-promemoria.crea(D, "Consegna la relazione", "2026-12-23T09:00")
+metti(D, "Consegna la relazione", "2026-12-23T08:00:00+00:00")
 ver(proattivo.scegli(D, ore(20, 12)) is None, "domenica mattina: ancora niente")
 m = proattivo.scegli(D, ore(20, 18))
 ver(m and "settimana" in m["titolo"] and "relazione" in m["testo"], "domenica sera: la settimana che arriva", m)

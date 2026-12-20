@@ -60,7 +60,13 @@
     const dati = new FormData();
     dati.append("lingua", lingua);
     dati.append("audio", new Blob(pezzi, { type: tipo || "audio/webm" }), tipo.includes("mp4") ? "voce.m4a" : "voce.webm");
-    const r = await fetch("/api/voce/trascrivi", { method: "POST", body: dati });
+    let r;
+    try {
+      r = await fetch("/api/voce/trascrivi", { method: "POST", body: dati });
+    } catch {
+      // Senza rete il browser da' un errore in inglese («Failed to fetch»), che finiva sullo schermo.
+      throw new Error("Connessione assente: riprova tra poco.");
+    }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "Non ho capito.");
     return (d.testo || "").trim();

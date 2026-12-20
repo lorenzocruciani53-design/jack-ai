@@ -73,8 +73,8 @@ chk("Gratis: niente Claude", asyncio.run(claude_per("gina")) is False)
 chk("paolo ha la prova di Plus", piani.piano_di("paolo") == "plus")
 chk("Plus: Claude si'", asyncio.run(claude_per("paolo")) is True)
 chk("amministratore: Claude si'", asyncio.run(claude_per("capo")) is True)
-chk("nomi interni (banco di prova): Claude si'", asyncio.run(claude_per("banco_jack")) is True)
-chk("senza utente: Claude si'", asyncio.run(claude_per("")) is True)
+chk("banco di prova: mai il modello a pagamento", asyncio.run(claude_per("banco_jack")) is False)
+chk("senza utente noto: niente modello a pagamento", asyncio.run(claude_per("")) is False)
 
 # --- Claude costa quanto costa davvero: 1 credito ogni 0,001 $.
 def settimana_usati(nome):

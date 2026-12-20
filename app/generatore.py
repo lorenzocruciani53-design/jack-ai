@@ -226,7 +226,8 @@ def dimensioni(formato: str = "quadrato") -> tuple[int, int]:
 def _url_classico(prompt: str, width: int, height: int, seed: int | None) -> str:
     base = config.POLLINATIONS_IMAGE_URL
     testo = urllib.parse.quote(prompt[:1500], safe="")
-    params = {"width": width, "height": height, "nologo": "true", "model": "flux"}
+    # Niente «nologo»: nell'uso anonimo il logo fa parte delle condizioni del servizio (vedi in cima al file).
+    params = {"width": width, "height": height, "model": "flux"}
     if seed is not None:
         params["seed"] = seed
     return f"{base}{testo}?{urllib.parse.urlencode(params)}"

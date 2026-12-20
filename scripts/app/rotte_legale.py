@@ -15,9 +15,9 @@ router = APIRouter()
 # --- Informativa privacy e termini di servizio --------------------------------------
 
 VERSIONE_LEGALE = "2026-12-19"
-_DATA_LEGALE = "20 dicembre 2026"  # app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+_DATA_LEGALE = "20 dicembre 2026"  # privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
-                  "team": "Condizioni di Jack Team"}
+                  "team": "Condizioni di Jack Team", "note": "Note legali"}
 
 
 def _dati_titolare() -> str:
@@ -33,6 +33,35 @@ def _dati_titolare() -> str:
     if v["rea"]:
         parti.append(f"REA {html.escape(v['rea'])}")
     return ", ".join(parti)
+
+
+def _scheda_titolare() -> str:
+    """Note legali: chi gestisce Jack, voce per voce. Quello che manca si dice apertamente (in registrazione)."""
+    v = pagamenti.venditore()
+    righe = [("Gestore del servizio", v["nome"]), ("Sede", v["indirizzo"]), ("Partita IVA", v["piva"]),
+             ("PEC", v["pec"]), ("Numero REA", v["rea"])]
+    voci = "".join(f"<li><strong>{n}:</strong> {html.escape(x)}</li>" for n, x in righe if x)
+    if v["email"]:
+        e = html.escape(v["email"])
+        voci += f'<li><strong>Email:</strong> <a href="mailto:{e}">{e}</a></li>'
+    if not (v["piva"] and v["indirizzo"]):
+        voci += ("<li>Jack è in fase di avvio: sede e partita IVA sono in registrazione e compariranno qui appena "
+                 "attive. Fino ad allora su Jack non si può comprare niente: i pagamenti restano spenti.</li>")
+    return f"<ul>{voci}</ul>"
+
+
+def riga_titolare() -> str:
+    """Per il piè di pagina del sito: «© 2026 Jack · Mario Rossi · Sede … · P.IVA …» (solo quello che c'è)."""
+    import datetime
+    v = pagamenti.venditore()
+    parti = [f"© {datetime.date.today().year} Jack"]
+    if v["nome"]:
+        parti.append(html.escape(v["nome"]))
+    if v["indirizzo"]:
+        parti.append("Sede: " + html.escape(v["indirizzo"]))
+    if v["piva"]:
+        parti.append("P.IVA " + html.escape(v["piva"]))
+    return " · ".join(parti)
 
 
 def _blocco_venditore() -> str:
@@ -101,19 +130,25 @@ def _pagina_legale(nome: str) -> HTMLResponse:
     if nome == "termini":
         for segno, valore in _sostituzioni_crediti().items():
             corpo = corpo.replace(segno, valore)
+    if nome == "note":
+        corpo = corpo.replace("{{SCHEDA_TITOLARE}}", _scheda_titolare())
     if nome == "team":
         from . import team, team_pagamenti
         fasce = "".join(f"<li>Fino a {p} persone: <strong>{pagamenti._euro(c)} al mese</strong> oppure "
                         f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
         monte = ", ".join(f"{pagamenti._numero(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
         corpo = (corpo.replace("{{FASCE}}", fasce).replace("{{MONTE}}", monte)
-                 .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA)))
+                 .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA))
+                 .replace("{{POTENZIATO}}", f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('mese'))} al mese oppure "
+                          f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('anno'))} all'anno")
+                 .replace("{{LIMITE_PREDEFINITO}}", "un quarto"))
     pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
     pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
               .replace("{{ATTUALE_PRIVACY}}", 'aria-current="page"' if nome == "privacy" else "")
               .replace("{{ATTUALE_TERMINI}}", 'aria-current="page"' if nome == "termini" else "")
               .replace("{{ATTUALE_VENDITA}}", 'aria-current="page"' if nome == "vendita" else "")
-              .replace("{{ATTUALE_TEAM}}", 'aria-current="page"' if nome == "team" else ""))
+              .replace("{{ATTUALE_TEAM}}", 'aria-current="page"' if nome == "team" else "")
+              .replace("{{ATTUALE_NOTE}}", 'aria-current="page"' if nome == "note" else ""))
     return HTMLResponse(pagina, headers={"Cache-Control": "public, max-age=600"})
 
 
@@ -130,6 +165,17 @@ def pagina_termini():
 @router.get("/vendita", response_class=HTMLResponse)
 def pagina_vendita():
     return _pagina_legale("vendita")
+
+
+@router.get("/note-legali", response_class=HTMLResponse)
+def pagina_note_legali():
+    return _pagina_legale("note")
+
+
+@router.get("/cookie")
+def pagina_cookie():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/note-legali#cookie", status_code=302)
 
 
 @router.get("/condizioni-team", response_class=HTMLResponse)

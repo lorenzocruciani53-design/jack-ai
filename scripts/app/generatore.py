@@ -21,6 +21,7 @@ non un filmato con movimento reale: va spiegato con chiarezza.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
 import tempfile
@@ -75,8 +76,134 @@ INQUADRATURE = [
 ]
 
 
+# Opere da dipingere in Paint (pc_disegna_testo): la descrizione del soggetto la scrive il modello, qui si aggiunge
+# la mano dell'artista. Ogni stile contiene una parola di stile (painting, drawing...) cosi' arricchisci_prompt non
+# la trasforma in una foto; in coda le regole per un'opera che si ricopia bene col mouse: forme leggibili, tutta la
+# superficie dipinta, niente scritte, firme, cornici o bordi bianchi.
+STILI_ARTE = {
+    "automatico": "fine art painting by a master painter, expressive professional brushwork, rich harmonious color",
+    "olio": ("museum-quality oil painting on canvas in the tradition of the great masters, rich layered glazes, "
+             "confident visible brushwork, luminous chiaroscuro"),
+    "acquerello": ("professional watercolor painting, transparent luminous washes, soft wet-on-wet gradients, crisp "
+                   "deliberate edges, granulating pigments"),
+    "impressionismo": ("impressionist oil painting, broken color, lively textured brushstrokes, vibrant natural "
+                       "light, plein air atmosphere"),
+    "illustrazione": ("high-end editorial illustration, refined shapes, sophisticated shading, polished professional "
+                      "finish, award-winning illustrator"),
+    "concept_art": ("cinematic digital painting, concept art of a top film studio, epic atmosphere, volumetric light, "
+                    "matte painting quality"),
+    "carboncino": ("expressive charcoal and graphite drawing, masterful academic draftsmanship, dramatic value "
+                   "contrast, subtle hatching, monochrome"),
+    "pop_art": "bold pop art illustration, flat saturated colors, strong black outlines, graphic composition",
+    "anime": "high quality anime key visual illustration, clean cel shading, vibrant colors, detailed background art",
+    "fotografia": "",  # foto realistica: ci pensa arricchisci_prompt
+}
+_REGOLE_ARTE = (", masterpiece, clear focal point, balanced composition, expert control of light and values, "
+                "harmonious palette, clean readable shapes, artwork filling the entire frame edge to edge, "
+                "no text, no letters, no signature, no watermark, no frame, no border")
+
+
+def prompt_artistico(descrizione: str, stile: str = "") -> str:
+    """Il prompt per un'opera da dipingere: soggetto (dal modello) + stile + regole da artista."""
+    descrizione = re.sub(r"\s+", " ", str(descrizione or "")).strip().rstrip(".")
+    if not descrizione:
+        raise ImmagineError("manca la descrizione di cosa dipingere.")
+    stile = str(stile or "automatico").strip().lower().replace(" ", "_")
+    tocco = STILI_ARTE.get(stile, STILI_ARTE["automatico"])
+    if not tocco:
+        return descrizione
+    return f"{tocco}. {descrizione}{_REGOLE_ARTE}"
+
+
 class ImmagineError(Exception):
     pass
+
+
+# Le opere da dipingere si creano coi modelli di Workers AI: seguono lo stile richiesto e non mettono loghi.
+# Costano «neuroni» della quota gratuita di 10.000 al giorno, la stessa di modifica foto e memoria (prezzi del
+# 14/12/2026 per un'opera 1344x768): Lucid Origin ~3.000 (bellissimo ma 3 al giorno per TUTTI: no), FLUX.2 klein
+# 9B ~1.370 (no), FLUX.2 klein 4B ~100, FLUX.1 schnell ~57. Si prova nell'ordine. Senza Workers AI si usa
+# Pollinations solo con la chiave: il servizio anonimo mette il suo logo, e Jack lo dipingerebbe in Paint.
+MODELLI_OPERA = ("@cf/black-forest-labs/flux-2-klein-4b", "@cf/black-forest-labs/flux-1-schnell")
+
+
+def _con_proporzioni(dati: bytes, rapporto: float) -> tuple[str, bytes]:
+    """L'opera con le proporzioni chieste (schnell le fa sempre quadrate): si ritaglia al centro."""
+    import io
+    from PIL import Image
+    img = Image.open(io.BytesIO(dati))
+    if abs(img.width / img.height - rapporto) < 0.03:
+        return ("image/png" if dati[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"), dati
+    if img.width / img.height > rapporto:
+        nuova = int(img.height * rapporto)
+        img = img.crop(((img.width - nuova) // 2, 0, (img.width + nuova) // 2, img.height))
+    else:
+        nuova = int(img.width / rapporto)
+        img = img.crop((0, (img.height - nuova) // 2, img.width, (img.height + nuova) // 2))
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "PNG")
+    return "image/png", buf.getvalue()
+
+
+def _cloudflare(prompt: str, larghezza: int, altezza: int) -> tuple[str, bytes] | None:
+    """Un'immagine coi modelli gratuiti di Workers AI (MODELLI_OPERA). None se non c'e' o non risponde."""
+    import base64
+    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+        return None
+    base = f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}/ai/run/"
+    intestazioni = {"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"}
+    for modello in MODELLI_OPERA:
+        try:
+            if "flux-2" in modello:  # i FLUX.2 vogliono il modulo «multipart»; schnell vuole JSON
+                r = httpx.post(base + modello, headers=intestazioni, timeout=TIMEOUT, files={
+                    "prompt": (None, prompt), "width": (None, str(larghezza)), "height": (None, str(altezza))})
+            else:
+                r = httpx.post(base + modello, headers=intestazioni, timeout=TIMEOUT, json={"prompt": prompt})
+            immagine = (r.json().get("result") or {}).get("image") if r.status_code == 200 else None
+        except (httpx.RequestError, ValueError) as exc:
+            log.warning("Immagine con %s: %s", modello, exc)
+            continue
+        if immagine:
+            return _con_proporzioni(base64.b64decode(immagine), larghezza / altezza)
+        log.warning("Immagine con %s: risposta %s", modello, r.status_code)
+    return None
+
+
+def genera_opera(prompt: str, formato: str = "orizzontale") -> tuple[str, bytes]:
+    """Un'opera per pc_disegna_testo. Ritorna (content_type, bytes)."""
+    if not prompt or not prompt.strip():
+        raise ImmagineError("descrizione dell'opera mancante.")
+    prompt = arricchisci_prompt(prompt)[:2000]
+    larghezza, altezza = FORMATI.get(formato, FORMATI["orizzontale"])[0]
+    fatta = _cloudflare(prompt, larghezza, altezza)
+    if fatta:
+        return fatta
+    if usa_chiave():  # come prima: con la chiave, il modello predefinito di Pollinations (niente logo da dipingere)
+        dati = _scarica_immagine(prompt, larghezza, altezza)
+        return ("image/png" if dati[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"), dati
+    raise ImmagineError("per oggi le opere gratuite da dipingere sono finite: si riparte domani.")
+
+
+# Foto standard in chat: prima coi modelli gratuiti di Workers AI (piu' belle e senza logo), ma solo fino a
+# FOTO_CLOUDFLARE_AL_GIORNO al giorno per tutto Jack: la quota gratuita (10.000 «neuroni», ~100 a foto) serve
+# anche a modifica foto, memoria e opere per Paint. Poi il servizio anonimo di Pollinations, gratuito.
+# MAI la chiave Pollinations per le foto standard: con la chiave si pagano (anche quelle del Gratis).
+FOTO_CLOUDFLARE_AL_GIORNO = int(os.environ.get("FOTO_CLOUDFLARE_AL_GIORNO", "40") or 0)
+_CLOUDFLARE_OGGI = {"giorno": "", "fatte": 0}
+
+
+def _prendi_foto_cloudflare() -> bool:
+    oggi = time.strftime("%Y-%m-%d")
+    if _CLOUDFLARE_OGGI["giorno"] != oggi:
+        _CLOUDFLARE_OGGI.update(giorno=oggi, fatte=0)
+    if _CLOUDFLARE_OGGI["fatte"] >= FOTO_CLOUDFLARE_AL_GIORNO:
+        return False
+    _CLOUDFLARE_OGGI["fatte"] += 1
+    return True
+
+
+class TopNonRiuscita(ImmagineError):
+    """La foto top (modello a pagamento) non e' venuta: chi chiama la rifa' standard, senza farla pagare."""
 
 
 def usa_chiave() -> bool:
@@ -99,7 +226,8 @@ def dimensioni(formato: str = "quadrato") -> tuple[int, int]:
 def _url_classico(prompt: str, width: int, height: int, seed: int | None) -> str:
     base = config.POLLINATIONS_IMAGE_URL
     testo = urllib.parse.quote(prompt[:1500], safe="")
-    params = {"width": width, "height": height, "nologo": "true", "model": "flux"}
+    # Niente «nologo»: nell'uso anonimo il logo fa parte delle condizioni del servizio (vedi in cima al file).
+    params = {"width": width, "height": height, "model": "flux"}
     if seed is not None:
         params["seed"] = seed
     return f"{base}{testo}?{urllib.parse.urlencode(params)}"
@@ -181,11 +309,26 @@ def _scarica_immagine(prompt: str, width: int, height: int, seed: int | None = N
 
 
 def genera_immagine(prompt: str, formato: str = "quadrato", modello: str = "") -> tuple[str, bytes]:
-    """Genera una singola immagine. Ritorna (content_type, bytes)."""
+    """Genera una singola immagine. Ritorna (content_type, bytes).
+    Con `modello` (foto top, a pagamento): solo con la chiave; se non viene, TopNonRiuscita (mai una standard
+    fatta passare per top). Senza: foto standard gratuita (Workers AI, poi Pollinations anonimo)."""
     if not prompt or not prompt.strip():
         raise ImmagineError("descrizione dell'immagine mancante.")
-    larghezza, altezza = dimensioni(formato)
-    dati = _scarica_immagine(arricchisci_prompt(prompt), larghezza, altezza, modello=modello)
+    if modello:
+        if not usa_chiave():
+            raise TopNonRiuscita("foto top non disponibili")
+        larghezza, altezza = dimensioni(formato)
+        dati = _scarica(_url_con_chiave(arricchisci_prompt(prompt), larghezza, altezza, None, modello),
+                        {"Authorization": f"Bearer {config.POLLINATIONS_API_KEY}"})
+        if dati is None:
+            raise TopNonRiuscita("il modello delle foto top non ha risposto (chiave senza credito?)")
+    else:
+        con_chiave, anonimo = FORMATI.get(formato, FORMATI["quadrato"])
+        fatta = _cloudflare(arricchisci_prompt(prompt)[:2000], *con_chiave) if _prendi_foto_cloudflare() else None
+        if fatta:
+            return fatta
+        dati = _scarica(_url_classico(arricchisci_prompt(prompt), *anonimo, None), None)
+        assert dati is not None
     tipo = "image/png" if dati[:8] == b"\x89PNG\r\n\x1a\n" else "image/webp" if dati[8:12] == b"WEBP" else "image/jpeg"
     return tipo, dati
 

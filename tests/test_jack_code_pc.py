@@ -132,9 +132,15 @@ try:
             def chiamata(dove, metodo, url, corpo):
                 dove["r"] = getattr(c, metodo)(url, json=corpo)
 
+            altri = []  # quello che il server manda al PC oltre alle richieste (es. il codice tutto suo)
+
             def fai_il_pc():
                 """Il PC finto: riceve una richiesta, la esegue davvero e risponde."""
-                dati = json.loads(ws.receive_text())
+                while True:
+                    dati = json.loads(ws.receive_text())
+                    if dati.get("tipo") == "richiesta":
+                        break
+                    altri.append(dati)
                 esito = ps.esegui(dati["azione"], dati["argomenti"])
                 ws.send_text(json.dumps({"tipo": "esito", "id": dati["id"], "esito": esito}))
                 return dati
@@ -144,6 +150,10 @@ try:
             t.start(); richiesta = fai_il_pc(); t.join(10)
             chk("cartelle chieste al PC", richiesta["azione"] == "cartelle" and fuori["r"].status_code == 200
                 and any(x["nome"] == "src" for x in fuori["r"].json()["cartelle"]), fuori.get("r") and fuori["r"].text)
+            # Collegato con un codice «di tutti» (chiesto senza dire per quale PC): riceve subito quello tutto suo.
+            suo = next((m.get("codice") for m in altri if m.get("tipo") == "codice"), "")
+            chk("il PC riceve il codice tutto suo", collegamento_pc.riconosci(suo, pc_id) == ("gianluca.neroni", "suo")
+                and collegamento_pc.utente_da_codice(suo, uuid.uuid4().hex) is None, altri)
 
             t = threading.Thread(target=chiamata, args=(fuori, "post", "/api/code/sessioni", {"pc": pc_id, "cartella": str(LAVORO), "testo": "Sistema il login"}))
             t.start(); fai_il_pc(); t.join(10)

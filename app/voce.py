@@ -108,6 +108,20 @@ def testo_parlabile(testo: str) -> str:
 # Quando Google dice che la quota e' finita (o non risponde) non lo si richiama fino a quest'ora:
 # intanto parla subito la voce di riserva, senza far aspettare l'utente.
 _gemini_fermo_fino = 0.0
+# Una pausa piu' lunga di cosi' non e' un intoppo di un momento: le voci naturali sono ferme (quota finita, chiave
+# o nome del modello sbagliati) e l'app lo deve poter dire (naturali_disponibili, /api/voce/voci).
+_PAUSA_BREVE = 120
+
+
+def naturali_disponibili() -> bool:
+    """Le 8 voci naturali possono parlare adesso? False senza chiave o quando il servizio e' fermo per un bel po':
+    in quel caso si sente la voce di riserva (una donna e un uomo), e l'app lo dice invece di tacerlo."""
+    return bool(config.GOOGLE_API_KEY) and _gemini_fermo_fino - time.time() <= _PAUSA_BREVE
+
+
+def di_riserva(audio: bytes) -> bool:
+    """Questo audio l'ha detto la voce di riserva (mp3) e non quella scelta (wav)?"""
+    return bool(audio) and audio[:4] != b"RIFF"
 
 
 def _wav(pcm: bytes, frequenza: int = 24000) -> bytes:
@@ -134,9 +148,12 @@ async def _parla_gemini(testo: str, voce: str) -> bytes | None:
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=4)) as client:
             r = await client.post(url, json=corpo, headers={"x-goog-api-key": config.GOOGLE_API_KEY})
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
         _gemini_fermo_fino = time.time() + 30
+        print(f"[voce] voci naturali non raggiungibili ({type(exc).__name__}): per 30 secondi parla la voce di riserva")
         return None
+    # Ogni passaggio alla riserva resta scritto nei log: prima succedeva in silenzio, e un nome di modello sbagliato
+    # o una chiave scaduta non si notavano mai (si sentiva solo una voce diversa).
     if r.status_code == 429:
         # Quota finita: Google dice quando riprovare (per quella del giorno, molte ore).
         attesa = 60.0
@@ -144,12 +161,17 @@ async def _parla_gemini(testo: str, voce: str) -> bytes | None:
             for d in r.json().get("error", {}).get("details", []):
                 if "retryDelay" in d:
                     attesa = float(str(d["retryDelay"]).rstrip("s"))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, AttributeError):
             pass
-        _gemini_fermo_fino = time.time() + min(max(attesa, 20.0), 6 * 3600)
+        attesa = min(max(attesa, 20.0), 6 * 3600)
+        _gemini_fermo_fino = time.time() + attesa
+        print(f"[voce] voci naturali: quota finita, per {int(attesa)} secondi parla la voce di riserva")
         return None
     if r.status_code >= 400:
-        _gemini_fermo_fino = time.time() + 60
+        # 401, 403 e 404 (chiave o nome del modello sbagliati) non passano da soli: inutile riprovare ogni minuto.
+        attesa = 600 if r.status_code in (401, 403, 404) else 60
+        _gemini_fermo_fino = time.time() + attesa
+        print(f"[voce] voci naturali: il servizio ha risposto {r.status_code}, per {attesa} secondi parla la voce di riserva")
         return None
     try:
         parte = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]

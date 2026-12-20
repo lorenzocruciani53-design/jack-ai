@@ -5,8 +5,9 @@ collegate (Gmail e Outlook, anche piu' account), «file_cerca» in Google Drive 
 via. A Jack arrivano solo quelli dei tipi che l'utente ha collegato: niente collegamenti, niente
 strumenti in piu' (e istruzioni piu' corte, quindi risposte piu' veloci).
 
-Mandare una mail, aggiungere un evento o usare uno strumento MCP che cambia qualcosa chiede sempre
-il permesso in chat (pulsante «Manda»/«Consenti»): Jack non agisce da solo sulle app della persona.
+Mandare una mail, aggiungere un evento, creare un file o una playlist, o usare uno strumento MCP che cambia
+qualcosa chiede sempre il permesso in chat (pulsante «Manda»/«Consenti»): Jack non agisce da solo sulle app
+della persona.
 """
 from __future__ import annotations
 
@@ -51,7 +52,8 @@ STRUMENTI = {
         _s("posta_cerca", "Cerca nelle mail dell'utente (Gmail/Outlook collegati, tutti gli account se non dici quale). "
            "Vuoto = le ultime arrivate. Sintassi di ricerca: parole, from:nome, is:unread, after:2026/01/31.",
            {"cerca": {"type": "string"}, "account": _ACCOUNT, "quante": {"type": "integer", "description": "max 20"}}),
-        _s("posta_leggi", "Legge una mail intera dato l'id avuto da posta_cerca.", {"id": {"type": "string"}}, ["id"]),
+        _s("posta_leggi", "Legge una mail intera dato l'id avuto da posta_cerca, compreso il testo degli allegati (PDF, "
+           "Word, Excel, PowerPoint, file di testo; fino a 3 per mail).", {"id": {"type": "string"}}, ["id"]),
         _s("posta_scrivi", "Manda una mail (o una risposta) dall'account dell'utente: l'utente conferma col pulsante "
            "prima dell'invio. Con solo_bozza=true la lascia nelle bozze senza mandarla.",
            {"a": {"type": "string", "description": "indirizzi separati da virgola"}, "oggetto": {"type": "string"},
@@ -72,7 +74,7 @@ STRUMENTI = {
         _s("file_leggi", "Legge il contenuto di un file (documenti, fogli, PDF, Word, Excel) dato l'id di file_cerca.",
            {"id": {"type": "string"}}, ["id"]),
         _s("documento_crea", "Crea un documento nuovo (o un foglio di calcolo da testo CSV) nel Drive/OneDrive "
-           "dell'utente e ne da' il link.",
+           "dell'utente e ne da' il link (l'utente conferma col pulsante).",
            {"titolo": {"type": "string"}, "testo": {"type": "string", "description": "contenuto (Markdown o CSV)"},
             "tipo": {"type": "string", "enum": ["documento", "foglio"]}, "account": _ACCOUNT}, ["titolo", "testo"]),
     ],
@@ -88,7 +90,8 @@ STRUMENTI = {
     "musica": [
         _s("musica", "Spotify dell'utente: in_ascolto, cerca, riproduci (cosa + tipo), pausa, riprendi, avanti, "
            "indietro, in_coda, volume (0-100), le_mie_playlist, crea_playlist (nome + brani uno per riga "
-           "«artista - titolo»). Far partire la musica richiede Spotify Premium e un dispositivo acceso.",
+           "«artista - titolo»; l'utente conferma col pulsante). Far partire la musica richiede Spotify Premium e un "
+           "dispositivo acceso.",
            {"azione": {"type": "string", "enum": ["in_ascolto", "cerca", "riproduci", "pausa", "riprendi", "avanti",
                                                   "indietro", "in_coda", "volume", "le_mie_playlist", "crea_playlist"]},
             "cosa": {"type": "string"}, "tipo": {"type": "string", "enum": ["brano", "album", "artista", "playlist"]},
@@ -304,29 +307,111 @@ async def _gmail_cerca(stato, voce, cerca: str, quante: int) -> str:
     return "\n".join(await asyncio.gather(*(una(i) for i in ids)))
 
 
-def _parti_gmail(parte: dict, testi: list, html: list, allegati: list) -> None:
+# Allegati delle mail: Jack ne legge il testo (PDF, Word, Excel, PowerPoint, testo), pochi e non enormi,
+# cosi' leggere una mail resta veloce. Degli altri resta il nome.
+MAX_ALLEGATI_LETTI = 3
+MAX_PESO_ALLEGATO = 10_000_000
+MAX_PESO_INSIEME = 15_000_000  # in tutto per una mail, come un file del Drive: la memoria del server e' poca
+MAX_TESTO_ALLEGATO = 4000  # caratteri di ognuno quando sono tre; se e' uno solo ne ha MAX_LETTURA
+_ESTENSIONI_LEGGIBILI = ("pdf", "docx", "xlsx", "pptx", "txt", "md", "csv", "json", "xml", "html")
+
+
+def _allegato_leggibile(nome: str, tipo: str) -> bool:
+    estensione = nome.lower().rsplit(".", 1)[-1] if "." in nome else ""
+    return estensione in _ESTENSIONI_LEGGIBILI or tipo in _TIPI_LEGGIBILI or tipo.startswith("text/")
+
+
+def _peso(valore) -> int:
+    try:
+        return int(valore or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _da_leggere(nome: str, tipo: str, peso, altro: dict) -> dict | None:
+    """La voce di un allegato che Jack puo' leggere ({nome, tipo, peso, ...}; «grande» se pesa troppo), o None."""
+    if not _allegato_leggibile(nome, tipo):
+        return None
+    return {"nome": nome, "tipo": tipo, "peso": _peso(peso), "grande": _peso(peso) > MAX_PESO_ALLEGATO, **altro}
+
+
+def _testo_allegato(dati: bytes, tipo: str, nome: str, quanti: int = MAX_TESTO_ALLEGATO) -> str:
+    """Il testo di un allegato per Jack; un file rovinato o senza testo non fa fallire la lettura della mail."""
+    return f"--- Allegato «{nome}» ---\n{_testo_file(dati, tipo, nome, quanti)}"
+
+
+async def _leggi_allegati(scelti: list[dict], scarica) -> str:
+    """scelti = [{nome, tipo, peso, grande, ...}]; scarica(allegato) -> bytes | None. Il testo dei primi allegati
+    leggibili, scaricati insieme: una mail con tre allegati non costa tre attese di fila."""
+    grandi = [a for a in scelti if a.get("grande")]
+    letti, saltati, spazio = [], 0, MAX_PESO_INSIEME
+    for a in scelti:
+        if a.get("grande"):
+            continue
+        if len(letti) < MAX_ALLEGATI_LETTI and a.get("peso", 0) <= spazio:
+            letti.append(a)
+            spazio -= a.get("peso", 0)
+        else:
+            saltati += 1
+    quanti = max(MAX_TESTO_ALLEGATO, MAX_LETTURA // max(1, len(letti)))
+
+    async def uno(a: dict) -> str:
+        try:
+            dati = await scarica(a)
+        except Exception:  # noqa: BLE001 - un allegato che non arriva non fa fallire la lettura della mail
+            dati = None
+        if not dati:
+            return f"--- Allegato «{a['nome']}» ---\n(non sono riuscito a scaricarlo)"
+        return await asyncio.to_thread(_testo_allegato, dati, a.get("tipo", ""), a["nome"], quanti)
+
+    pezzi = list(await asyncio.gather(*(uno(a) for a in letti)))
+    pezzi += [f"--- Allegato «{a['nome']}» ---\n(pesa piu' di {MAX_PESO_ALLEGATO // 1_000_000} MB: da qui non lo leggo)"
+              for a in grandi[:MAX_ALLEGATI_LETTI]]
+    if saltati:
+        quali = "Un altro allegato non l'ho letto" if saltati == 1 else f"Altri {saltati} allegati non letti"
+        pezzi.append(f"({quali}: ne leggo al massimo {MAX_ALLEGATI_LETTI} per mail, "
+                     f"{MAX_PESO_INSIEME // 1_000_000} MB in tutto.)")
+    return ("\n\n" + "\n\n".join(pezzi)) if pezzi else ""
+
+
+def _parti_gmail(parte: dict, testi: list, html: list, allegati: list, da_leggere: list | None = None) -> None:
     tipo = parte.get("mimeType", "")
     corpo = parte.get("body") or {}
     if parte.get("filename"):
         allegati.append(parte["filename"])
+        if da_leggere is not None and (corpo.get("attachmentId") or corpo.get("data")):
+            voce_allegato = _da_leggere(parte["filename"], tipo, corpo.get("size"),
+                                        {"id": corpo.get("attachmentId", ""), "dati": corpo.get("data", "")})
+            if voce_allegato:
+                da_leggere.append(voce_allegato)
     elif tipo == "text/plain" and corpo.get("data"):
         testi.append(_b64(corpo["data"]).decode("utf-8", "replace"))
     elif tipo == "text/html" and corpo.get("data"):
         html.append(_b64(corpo["data"]).decode("utf-8", "replace"))
     for sotto in parte.get("parts") or []:
-        _parti_gmail(sotto, testi, html, allegati)
+        _parti_gmail(sotto, testi, html, allegati, da_leggere)
 
 
 async def _gmail_leggi(stato, voce, mid: str) -> str:
     m = _controlla(await _chiama(stato, voce, "GET", f"{_GMAIL}/messages/{mid}", params={"format": "full"}),
                    voce, "leggere la mail")
     h = {i["name"].lower(): i["value"] for i in (m.get("payload") or {}).get("headers") or []}
-    testi, html, allegati = [], [], []
-    _parti_gmail(m.get("payload") or {}, testi, html, allegati)
+    testi, html, allegati, da_leggere = [], [], [], []
+    _parti_gmail(m.get("payload") or {}, testi, html, allegati, da_leggere)
     corpo = "\n".join(testi) or _testo_html("\n".join(html))
+
+    async def scarica(a: dict) -> bytes | None:
+        if a["dati"]:
+            return _b64(a["dati"])
+        r = await _chiama(stato, voce, "GET", f"{_GMAIL}/messages/{mid}/attachments/{quote(str(a['id']), safe='')}")
+        if r.status_code >= 400:
+            return None
+        return _b64(str((_controlla(r, voce, "scaricare l'allegato")).get("data") or ""))
+
     return (f"Da: {h.get('from', '')}\nA: {h.get('to', '')}\n" + (f"Cc: {h['cc']}\n" if h.get("cc") else "") +
             f"Data: {_quando(h.get('date', ''))}\nOggetto: {h.get('subject', '')}\n" +
-            (f"Allegati: {', '.join(allegati)}\n" if allegati else "") + "\n" + _taglia(corpo))
+            (f"Allegati: {', '.join(allegati)}\n" if allegati else "") + "\n" + _taglia(corpo) +
+            await _leggi_allegati(da_leggere, scarica))
 
 
 async def _gmail_manda(stato, voce, a, oggetto, testo, cc, rispondi, bozza) -> str:
@@ -391,15 +476,52 @@ async def _outlook_leggi(stato, voce, mid: str) -> str:
     def chi(lista):
         return ", ".join((x.get("emailAddress") or {}).get("address", "") for x in lista or [])
     da = (m.get("from") or {}).get("emailAddress") or {}
+    nomi, da_leggere = [], []
+    if m.get("hasAttachments"):
+        # Un elenco che non arriva (o arriva strano) non deve far fallire la lettura della mail: resta «Ha allegati».
+        try:
+            r = await _chiama(stato, voce, "GET", f"{_GRAPH}/messages/{mid}/attachments",
+                              params={"$select": "id,name,contentType,size,isInline", "$top": 20})
+            elenco = r.json().get("value") if r.status_code < 400 and r.content else []
+        except (ErroreConnettore, ValueError, AttributeError):
+            elenco = []
+        for a in elenco if isinstance(elenco, list) else []:
+            if not isinstance(a, dict) or a.get("isInline") or not a.get("name"):
+                continue
+            nomi.append(str(a["name"]))
+            # Solo i file veri (non le mail o i link allegati) e leggibili.
+            if str(a.get("@odata.type") or "").endswith("fileAttachment") and a.get("id"):
+                voce_allegato = _da_leggere(str(a["name"]), str(a.get("contentType") or ""), a.get("size"), {"id": a["id"]})
+                if voce_allegato:
+                    da_leggere.append(voce_allegato)
+
+    async def scarica(a: dict) -> bytes | None:
+        r = await _chiama(stato, voce, "GET", f"{_GRAPH}/messages/{mid}/attachments/{quote(str(a['id']), safe='')}/$value")
+        return r.content if r.status_code < 400 else None
+
+    allegati = f"Allegati: {', '.join(nomi)}\n" if nomi else ("Ha allegati.\n" if m.get("hasAttachments") else "")
     return (f"Da: {da.get('name', '')} <{da.get('address', '')}>\nA: {chi(m.get('toRecipients'))}\n" +
             (f"Cc: {chi(m.get('ccRecipients'))}\n" if m.get("ccRecipients") else "") +
             f"Data: {(m.get('receivedDateTime') or '')[:16].replace('T', ' ')}\nOggetto: {m.get('subject', '')}\n" +
-            ("Ha allegati.\n" if m.get("hasAttachments") else "") + "\n" + _taglia((m.get("body") or {}).get("content", "")))
+            allegati + "\n" + _taglia((m.get("body") or {}).get("content", "")) +
+            await _leggi_allegati(da_leggere, scarica))
 
 
 async def _outlook_manda(stato, voce, a, oggetto, testo, cc, rispondi, bozza) -> str:
-    if rispondi and not bozza:
-        _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages/{rispondi}/reply", json={"comment": testo}),
+    if rispondi:
+        # Una risposta vera (resta nella stessa conversazione), anche come bozza; destinatari, copia e oggetto
+        # scritti da Jack valgono al posto di quelli presi dalla mail a cui si risponde.
+        corpo = {"comment": testo}
+        modifiche = {**({"toRecipients": _indirizzi(a)} if _indirizzi(a) else {}),
+                     **({"ccRecipients": _indirizzi(cc)} if _indirizzi(cc) else {}),
+                     **({"subject": oggetto} if oggetto else {})}
+        if modifiche:
+            corpo["message"] = modifiche
+        if bozza:
+            _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages/{rispondi}/createReply", json=corpo),
+                       voce, "salvare la bozza")
+            return f"Bozza di risposta salvata in {connettori.etichetta(voce)} (non mandata)."
+        _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages/{rispondi}/reply", json=corpo),
                    voce, "rispondere")
         return f"Risposta mandata da {connettori.etichetta(voce)}."
     messaggio = {"subject": oggetto or "", "body": {"contentType": "Text", "content": testo},
@@ -508,7 +630,7 @@ _NOMI_TIPI = {"application/vnd.google-apps.document": "documento Google", "appli
               "application/vnd.google-apps.folder": "cartella", "application/pdf": "PDF"}
 
 
-def _da_byte(dati: bytes, tipo: str, nome: str) -> str:
+def _da_byte(dati: bytes, tipo: str, nome: str, quanti: int = MAX_LETTURA) -> str:
     estensione = nome.lower().rsplit(".", 1)[-1] if "." in nome else ""
     per_estensione = {"pdf": "application/pdf",
                       "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -516,11 +638,26 @@ def _da_byte(dati: bytes, tipo: str, nome: str) -> str:
                       "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
     estrai = _TIPI_LEGGIBILI.get(tipo) or _TIPI_LEGGIBILI.get(per_estensione.get(estensione, ""))
     if estrai:
-        return estrai(dati, MAX_LETTURA)
+        testo = estrai(dati, quanti + 1)  # un carattere in piu': se il file continua, Jack lo deve sapere
+        return _taglia(testo[:quanti], quanti) + ("\n[...il resto e' tagliato]" if len(testo) > quanti else "")
     if tipo.startswith("text/") or tipo in ("application/json", "application/xml") or estensione in (
             "txt", "md", "csv", "json", "xml", "html", "py", "js", "css"):
-        return _taglia(dati.decode("utf-8", "replace"))
+        return _taglia(attachments.decodifica_testo(dati), quanti)  # anche i CSV di Excel (Windows-1252) e i testi UTF-16
     return f"Questo tipo di file ({tipo or estensione or 'sconosciuto'}) non lo so leggere: c'e' solo il nome."
+
+
+def _testo_file(dati: bytes, tipo: str, nome: str, quanti: int = MAX_LETTURA) -> str:
+    """Come _da_byte, ma un file senza testo (un PDF scansionato) o rovinato diventa una frase chiara per Jack,
+    non un errore che fa cadere lo strumento."""
+    try:
+        return _da_byte(dati, tipo, nome, quanti)
+    except attachments.PdfSenzaTesto:
+        return ("(Questo PDF e' una scansione: le pagine sono immagini, senza testo da leggere da qui. Dillo "
+                "all'utente: se lo allega in chat, ne guardi le prime pagine come foto.)")
+    except attachments.AttachmentError as exc:
+        return f"(Non letto: {exc}.)"
+    except Exception:  # noqa: BLE001 - file rovinato
+        return "(Non letto: il file sembra rovinato.)"
 
 
 async def _drive_cerca(stato, voce, cerca: str) -> str:
@@ -554,7 +691,7 @@ async def _drive_leggi(stato, voce, fid: str) -> str:
     r = await _chiama(stato, voce, "GET", f"{_DRIVE}/files/{fid}", params={"alt": "media"})
     if r.status_code >= 400:
         _controlla(r, voce, "scaricare il file")
-    return testa + await asyncio.to_thread(_da_byte, r.content, tipo, nome)
+    return testa + await asyncio.to_thread(_testo_file, r.content, tipo, nome)
 
 
 async def _onedrive_cerca(stato, voce, cerca: str) -> str:
@@ -583,7 +720,7 @@ async def _onedrive_leggi(stato, voce, fid: str) -> str:
     r = await _chiama(stato, voce, "GET", f"{_GRAPH}/drive/items/{fid}/content", follow_redirects=True)
     if r.status_code >= 400:
         _controlla(r, voce, "scaricare il file")
-    return testa + await asyncio.to_thread(_da_byte, r.content, tipo, nome)
+    return testa + await asyncio.to_thread(_testo_file, r.content, tipo, nome)
 
 
 def _docx(titolo: str, testo: str) -> bytes:
@@ -622,11 +759,17 @@ def _multipart(metadati: dict, dati: bytes, tipo: str) -> tuple[bytes, str]:
     return corpo, f"multipart/related; boundary={confine}"
 
 
-async def documento_crea(stato, argomenti) -> str:
+async def documento_crea(stato, argomenti, consenso) -> str:
     voce = _scegli(stato, "file", str(argomenti.get("account") or ""), per_agire=True)[0]
     titolo = " ".join(str(argomenti.get("titolo") or "Documento di Jack").split())[:120]
     testo = str(argomenti.get("testo") or "")
     foglio = argomenti.get("tipo") == "foglio"
+    # Anche un file nuovo cambia qualcosa nello spazio della persona: prima il pulsante, come per mail ed eventi.
+    if consenso is None or not await consenso(
+            {"tipo": "connettore", "azione": "creare un foglio" if foglio else "creare un documento",
+             "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
+             "rischio": "normale", "comando": f"{titolo}\n\n{testo[:600]}"}, True):
+        return "L'utente NON ha confermato: il documento non e' stato creato. Non riprovare senza chiederglielo."
     if _tipo(voce) == "google":
         destinazione = "application/vnd.google-apps.spreadsheet" if foglio else "application/vnd.google-apps.document"
         for origine in (["text/csv"] if foglio else ["text/markdown", "text/plain"]):
@@ -796,7 +939,7 @@ async def _spotify_suona(stato, voce, corpo: dict | None, metodo="PUT", percorso
     return ""
 
 
-async def musica(stato, argomenti) -> str:
+async def musica(stato, argomenti, consenso=None) -> str:
     voce = _scegli(stato, "musica", str(argomenti.get("account") or ""), per_agire=True)[0]
     azione = str(argomenti.get("azione") or "in_ascolto")
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
@@ -837,7 +980,8 @@ async def musica(stato, argomenti) -> str:
         await _spotify_suona(stato, voce, None, metodo, percorso)
         return {"pausa": "In pausa.", "riprendi": "Ripartita.", "avanti": "Brano successivo.", "indietro": "Brano precedente."}[azione]
     if azione == "volume":
-        livello = max(0, min(100, int(argomenti.get("volume") or 50)))
+        chiesto = argomenti.get("volume")  # 0 = muto: non e' «non detto»
+        livello = max(0, min(100, int(50 if chiesto in (None, "") else chiesto)))
         r = await _chiama(stato, voce, "PUT", f"{_SPOTIFY}/me/player/volume", params={"volume_percent": livello},
                           content=b"")
         if r.status_code == 403:
@@ -865,6 +1009,12 @@ async def musica(stato, argomenti) -> str:
         nome = " ".join(str(argomenti.get("nome") or cosa or "Playlist di Jack").split())[:100]
         richiesti = [r.strip(" -•*0123456789.").strip() for r in re.split(r"[\n;]", str(argomenti.get("brani") or "")) if r.strip()]
         richiesti = richiesti[:50]
+        # Una playlist nuova nel profilo della persona: prima il pulsante di conferma.
+        if consenso is None or not await consenso(
+                {"tipo": "connettore", "azione": "creare una playlist", "dove": connettori.etichetta(voce),
+                 "icona": connettori.icona(voce["servizio"]), "rischio": "normale",
+                 "comando": nome + ("\n\n" + "\n".join(richiesti[:20]) if richiesti else "")}, True):
+            return "L'utente NON ha confermato: la playlist non e' stata creata. Non riprovare senza chiederglielo."
         trovati = await asyncio.gather(*(_spotify_cerca(stato, voce, b, "track", 1) for b in richiesti))
         uris = [t[0]["uri"] for t in trovati if t]
         mancanti = [b for b, t in zip(richiesti, trovati) if not t]
@@ -952,7 +1102,10 @@ async def connettore_usa(stato, argomenti, consenso) -> str:
     if not strumento:
         return (f"{connettori.etichetta(voce)} non ha lo strumento «{nome}». Disponibili: " +
                 ", ".join(t["name"] for t in elenco[:40]))
-    if not mcp_client.solo_lettura(strumento):
+    # «Sola lettura» lo dichiara il servizio stesso: ci si fida solo di quelli del catalogo di Jack. Per un server
+    # aggiunto a mano dall'utente il pulsante compare sempre (puo' scegliere «Sempre in questa chat»).
+    del_catalogo = voce["servizio"] != connettori.PERSONALIZZATO and voce["servizio"] in connettori.CATALOGO
+    if not (del_catalogo and mcp_client.solo_lettura(strumento)):
         pericoloso = mcp_client.distruttivo(strumento)
         if not await consenso({"tipo": "connettore", "azione": f"usare «{nome}»", "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
                                "comando": json.dumps(dati, ensure_ascii=False, indent=1)[:1500],
@@ -1270,13 +1423,13 @@ async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
         if nome == "file_leggi":
             return await file_leggi(stato, argomenti)
         if nome == "documento_crea":
-            return await documento_crea(stato, argomenti)
+            return await documento_crea(stato, argomenti, consenso)
         if nome == "calendario_eventi":
             return await calendario_eventi(stato, argomenti)
         if nome == "calendario_crea":
             return await calendario_crea(stato, argomenti, consenso)
         if nome == "musica":
-            return await musica(stato, argomenti)
+            return await musica(stato, argomenti, consenso)
         if nome == "attivita_elenco":
             return await attivita_elenco(stato, argomenti)
         if nome == "attivita_aggiungi":
@@ -1299,6 +1452,8 @@ async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
             return await connettore_usa(stato, argomenti, consenso)
     except ErroreConnettore as exc:
         return str(exc)
+    except attachments.AttachmentError as exc:  # un file che non si riesce a leggere non fa cadere lo strumento
+        return f"Non sono riuscito a leggere il file: {exc}."
     except (ValueError, TypeError, KeyError) as exc:
         return f"Parametri non validi ({type(exc).__name__}): ricontrolla e riprova."
     return "Strumento non disponibile."

@@ -1,6 +1,7 @@
 // La lavagna: un documento o un codice scritto da Jack si apre accanto alla chat (sul telefono a schermo intero).
 // Si modifica a mano, si chiede a Jack di cambiarne un pezzo (selezionato) o tutto, si annulla, si copia, si scarica.
-// Le modifiche restano su questo dispositivo (localStorage), legate a quel testo.
+// Le modifiche restano su questo dispositivo (localStorage), legate a quel testo: solo quelle delle ultime
+// lavagne cambiate (prima restavano tutte, per sempre), e si buttano se sul dispositivo entra un altro account.
 (() => {
   const ESTENSIONI = { python: "py", py: "py", javascript: "js", js: "js", typescript: "ts", ts: "ts", html: "html", css: "css",
     json: "json", java: "java", c: "c", cpp: "cpp", "c++": "cpp", csharp: "cs", cs: "cs", go: "go", rust: "rs", php: "php",
@@ -32,11 +33,60 @@
     invia: svg('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>'),
   };
 
+  const PREFISSO = "jack-lavagna:"; // + impronta del testo: le modifiche fatte a quella lavagna
+  const CHIAVE_ORDINE = "jack-lavagna-ordine"; // le lavagne salvate, in ordine: prima la meno recente
+  const CHIAVE_DI = "jack-lavagna-di"; // di quale account sono (un'impronta, non il nome)
+  const MAX_SALVATE = 12;
+
   function chiaveDi(testo) {  // la stessa risposta riaperta ritrova le modifiche
     let x = 0;
     for (let i = 0; i < testo.length; i++) x = (x * 31 + testo.charCodeAt(i)) | 0;
-    return "jack-lavagna:" + (x >>> 0).toString(36) + ":" + testo.length;
+    return PREFISSO + (x >>> 0).toString(36) + ":" + testo.length;
   }
+
+  // Le chiavi delle lavagne salvate, dalla piu' vecchia alla piu' recente.
+  function salvate() {
+    const trovate = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PREFISSO)) trovate.push(k);
+    }
+    let ordine = [];
+    try { ordine = JSON.parse(localStorage.getItem(CHIAVE_ORDINE) || "[]"); } catch { /* illeggibile: si riparte */ }
+    if (!Array.isArray(ordine)) ordine = [];
+    // Quelle salvate prima che esistesse l'ordine non hanno eta': contano come le piu' vecchie.
+    return [...trovate.filter((k) => !ordine.includes(k)), ...ordine.filter((k) => trovate.includes(k))];
+  }
+
+  // Si tengono solo le ultime MAX_SALVATE; «recente» (se c'e') diventa l'ultima usata.
+  function tieniLeUltime(recente) {
+    try {
+      const chiavi = salvate().filter((k) => k !== recente);
+      if (recente) chiavi.push(recente);
+      for (const k of chiavi.splice(0, Math.max(0, chiavi.length - MAX_SALVATE))) localStorage.removeItem(k);
+      localStorage.setItem(CHIAVE_ORDINE, JSON.stringify(chiavi));
+    } catch { /* memoria spenta o piena: niente da tenere in ordine */ }
+  }
+
+  function svuota() {
+    try {
+      for (const k of salvate()) localStorage.removeItem(k);
+      localStorage.removeItem(CHIAVE_ORDINE);
+    } catch { /* niente */ }
+  }
+
+  // Le lavagne salvate sono di chi le ha scritte: se su questo dispositivo entra un altro account si buttano.
+  window.addEventListener("jack-account", (e) => {
+    const nome = e.detail?.username;
+    if (!nome) return;
+    try {
+      const chi = chiaveDi(String(nome)).slice(PREFISSO.length);
+      const prima = localStorage.getItem(CHIAVE_DI);
+      if (prima && prima !== chi) svuota();
+      localStorage.setItem(CHIAVE_DI, chi);
+    } catch { /* memoria spenta */ }
+    tieniLeUltime();
+  });
 
   function costruisci() {
     titoloEl = h("span", { class: "lav-titolo" });
@@ -83,7 +133,13 @@
 
   function salva() {
     if (!attuale) return;
-    try { localStorage.setItem(attuale.chiave, area.value); } catch { /* pieno: resta solo aperto */ }
+    try {
+      // Tornata com'era all'inizio: non serve tenerne una copia.
+      if (area.value === attuale.originale) { localStorage.removeItem(attuale.chiave); attuale.inOrdine = false; return; }
+      localStorage.setItem(attuale.chiave, area.value);
+    } catch { return; /* pieno: resta solo aperto */ }
+    // L'ordine si aggiorna una volta sola per lavagna aperta, non a ogni tasto.
+    if (!attuale.inOrdine) { attuale.inOrdine = true; tieniLeUltime(attuale.chiave); }
   }
 
   function ricorda() {
@@ -117,10 +173,11 @@
     el.classList.add("in-corso");
     stato(sel ? "Jack cambia il pezzo…" : "Jack riscrive…", true);
     try {
+      // Senza rete il browser da' un errore in inglese («Failed to fetch»): si dice la frase di Jack.
       const r = await fetch("/api/lavagna/modifica", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ testo, richiesta, inizio: sel?.inizio || 0, fine: sel?.fine || 0, codice: !!attuale?.codice, linguaggio: attuale?.linguaggio || "" }),
-      });
+      }).catch(() => { throw new Error("Connessione assente: riprova."); });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Non sono riuscito a cambiarlo: riprova.");
       if (area.value !== testo) throw new Error("Hai scritto mentre Jack lavorava: richiedilo.");
@@ -176,7 +233,8 @@
     const chiave = chiaveDi(testo);
     let salvato = null;
     try { salvato = localStorage.getItem(chiave); } catch {}
-    attuale = { chiave, codice, linguaggio, titolo: titoloDa(testo, codice, linguaggio) };
+    attuale = { chiave, codice, linguaggio, titolo: titoloDa(testo, codice, linguaggio), originale: testo, inOrdine: false };
+    if (salvato != null) { attuale.inOrdine = true; tieniLeUltime(chiave); } // riaperta: torna tra le piu' recenti
     storia = [];
     btnAnnulla.disabled = true;
     titoloEl.textContent = attuale.titolo;
@@ -201,4 +259,5 @@
 
   window.apriLavagna = apri;
   window.chiudiLavagna = chiudi;
+  window.svuotaLavagne = svuota; // per chi esce dall'account: via le modifiche salvate su questo dispositivo
 })();

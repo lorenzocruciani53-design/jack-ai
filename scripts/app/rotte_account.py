@@ -302,7 +302,7 @@ async def api_elimina_account(request: Request):
     body = await _corpo_json(request)
     if str(body.get("conferma") or "").strip().upper() != "ELIMINA":
         return JSONResponse({"error": "Scrivi ELIMINA per confermare."}, status_code=400)
-    errore = _controlla_password(user, body.get("password") or "", request)
+    errore = await asyncio.to_thread(_controlla_password, user, body.get("password") or "", request)  # lenta apposta
     if errore:
         return errore
     errore = await _codice_email(user, "elimina", body.get("codice"))
@@ -315,10 +315,18 @@ async def api_elimina_account(request: Request):
     except pagamenti.PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     from . import connettori  # le app collegate: Google ritira anche il permesso dal suo lato
-    for v in await asyncio.to_thread(connettori.elenco, user):
+    collegate: list = []
+    with _passo(user, "app collegate (elenco)"):
+        collegate = await asyncio.to_thread(connettori.elenco, user)
+    for v in collegate:
         with _passo(user, "app collegate"):
             await connettori.scollega(user, v["id"])
-    await asyncio.to_thread(_elimina_tutto_di, user)
+    try:
+        await asyncio.to_thread(_elimina_tutto_di, user)
+    except Exception as exc:  # noqa: BLE001 - il database non risponde proprio adesso: l'account c'e' ancora, si puo' riprovare
+        print(f"[elimina-account] {user}: eliminazione non partita: {exc!r}", file=sys.stderr, flush=True)
+        return JSONResponse({"error": "Jack ha un problema momentaneo e non ha eliminato l'account: riprova tra un minuto."},
+                            status_code=503)
     await collegamento_pc.chiudi_tutti(user, "Account eliminato.")  # i PC collegati adesso vengono staccati
     if email:
         conferme.avvisa(user, "eliminato", accesso_esterno.indirizzo_base(request), a=email)
@@ -328,45 +336,189 @@ async def api_elimina_account(request: Request):
 
 
 @contextlib.contextmanager
-def _passo(user: str, cosa: str):
-    """Un pezzo dell'eliminazione: se non riesce si va avanti con il resto, ma resta scritto nei log (prima spariva)."""
+def _passo(user: str, cosa: str, falliti: list | None = None):
+    """Un pezzo dell'eliminazione: se non riesce si va avanti con il resto, ma resta scritto nei log (prima spariva)
+    e, se c'e', in `falliti`: l'elenco dei passi da rifare."""
     try:
         yield
     except Exception as exc:  # noqa: BLE001
-        print(f"[elimina-account] {user}: {cosa} non cancellati: {exc!r}", file=sys.stderr, flush=True)
+        print(f"[elimina-account] {user}: passo non riuscito ({cosa}): {exc!r}", file=sys.stderr, flush=True)
+        if falliti is not None and cosa not in falliti:
+            falliti.append(cosa)
 
 
-def _elimina_tutto_di(user: str) -> None:
-    # Per primo: il nome non torna mai libero e le sessioni sugli altri dispositivi smettono subito di valere.
-    dispositivi.segna_eliminato(user)
-    with _passo(user, "sessioni"):
-        dispositivi.chiudi_tutte(user)
-    for c in storage.elenca_conversazioni(user):
-        with _passo(user, "chat"):
-            storage.elimina_conversazione(user, c["id"])
-    for p in storage.elenca_progetti(user):
-        with _passo(user, "progetti"):
-            storage.elimina_progetto(user, p["id"], elimina_chat=True)
-    with _passo(user, "memoria"):
-        memoria.elimina_tutti(ai_router._chiave_memoria(user))
-    with _passo(user, "promemoria"):
+def _elenco_da_eliminare(user: str, leggi) -> list:
+    """L'elenco di cio' che va cancellato (chat, progetti). Se il database non risponde si riprova due volte; se
+    proprio non va l'errore sale: quel passo resta da finire e riparte piu' tardi (prima l'eliminazione si fermava
+    qui: nome bloccato, ma account e chat ancora nel database)."""
+    for prova in range(3):
+        try:
+            return list(leggi(user))
+        except Exception:  # noqa: BLE001
+            if prova == 2:
+                raise
+            time.sleep(1 + prova)
+    return []
+
+
+# Ogni passo per conto suo: se il database non risponde per un attimo si va avanti con gli altri, e quelli non
+# riusciti restano scritti in una riga interna (_DA_FINIRE), da cui ripartono da soli ogni ora (riprendi_eliminazioni)
+# finche' non resta niente. Prima un errore a meta' lasciava il nome bloccato (la persona non poteva piu' entrare ne'
+# riprovare) con account, chat e file ancora nel database, e lo dicevano solo i log.
+_DA_FINIRE = "_eliminazioni_da_finire"  # {"_utenti": {nome: {"dal": secondi, "restano": [passi], "avvisato": bool}}}
+_PROVE, _PREFERENZE, _ACCOUNT = "prove legali da conservare", "preferenze e dati di servizio", "account"
+_PASSI = ("chat", "progetti", "memoria", "promemoria", "notifiche", "file", "app online", "link condivisi",
+          "segnalazioni", _PROVE, _PREFERENZE, _ACCOUNT)
+
+
+def _segna_da_finire(user: str, restano: list | None) -> None:
+    """Scrive i passi che mancano all'eliminazione di `user`; niente passi = finita, il nome esce dall'elenco
+    (ci resta solo finche' c'e' ancora qualcosa di suo da cancellare)."""
+    def metti(d: dict) -> None:
+        utenti = dict(d.get("_utenti") or {})
+        if restano:
+            utenti[user] = {"dal": int(time.time()), **(utenti.get(user) or {}), "restano": list(restano)}
+        else:
+            utenti.pop(user, None)
+        d["_utenti"] = utenti
+
+    preferenze.aggiorna_interni(_DA_FINIRE, metti)
+
+
+_in_corso: set = set()  # gli account che questo server sta cancellando in questo momento: la ripresa li salta
+
+
+def _elimina_tutto_di(user: str, solo: list | None = None) -> list:
+    """Cancella tutto cio' che e' dell'account, un passo alla volta. `solo`: i passi rimasti da un'eliminazione non
+    finita (senza: tutti). Ritorna i passi non riusciti (vuoto: non resta niente), che ripartono da soli."""
+    _in_corso.add(user)
+    try:
+        return _elimina_a_passi(user, solo)
+    finally:
+        _in_corso.discard(user)
+
+
+def _elimina_a_passi(user: str, solo: list | None) -> list:
+    da_fare = [p for p in _PASSI if solo is None or p in solo]
+    # Per primo l'appunto di cosa c'e' da cancellare: se il server si ferma a meta' (un aggiornamento) o il database
+    # smette di rispondere, l'eliminazione riparte da sola da qui. Poi il nome: non torna mai libero e le sessioni
+    # sugli altri dispositivi smettono subito di valere. Se una di queste due scritture non riesce l'errore sale:
+    # non e' stato toccato niente, l'account e' com'era e la persona puo' riprovare.
+    _segna_da_finire(user, da_fare)
+    try:
+        dispositivi.segna_eliminato(user)
+    except Exception:
+        if solo is None:  # (alla ripresa l'appunto resta: si riprova al prossimo giro)
+            with _passo(user, "elenco delle eliminazioni da finire"):
+                _segna_da_finire(user, None)
+        raise
+    falliti: list = []
+    if solo is None:  # solo la prima volta: dopo, la riga delle preferenze non c'e' piu' e questo la ricreerebbe
+        with _passo(user, "sessioni"):
+            dispositivi.chiudi_tutte(user)
+
+    def chat() -> None:
+        for c in _elenco_da_eliminare(user, storage.elenca_conversazioni):
+            with _passo(user, "chat"):  # una chat che non si cancella non ferma le altre
+                storage.elimina_conversazione(user, c["id"])
+        if _elenco_da_eliminare(user, storage.elenca_conversazioni):  # si ricontrolla: ne e' rimasta qualcuna?
+            raise RuntimeError("alcune chat sono ancora nel database")
+
+    def progetti() -> None:
+        for p in _elenco_da_eliminare(user, storage.elenca_progetti):
+            with _passo(user, "progetti"):
+                storage.elimina_progetto(user, p["id"], elimina_chat=True)
+        if _elenco_da_eliminare(user, storage.elenca_progetti):
+            raise RuntimeError("alcuni progetti sono ancora nel database")
+
+    def promemoria_tutti() -> None:
         for p in promemoria.elenca(user, solo_da_fare=False):
             promemoria.elimina(user, p["id"])
-    with _passo(user, "notifiche"):
+
+    def notifiche() -> None:
         for s in push.sottoscrizioni_di(user):
             push.annulla_sottoscrizione(s["endpoint"])
-    with _passo(user, "file"):
-        media.elimina_tutti(user)  # allegati e immagini create da Jack, nel database e nell'archivio
-    with _passo(user, "app online"):
+
+    def app_online() -> None:
         from . import pubblicate  # le app online dell'account vanno via con lui
         pubblicate.ritira_tutte(user)
-    with _passo(user, "link condivisi"):  # i link condivisi smettono di funzionare
+
+    def link_condivisi() -> None:  # i link condivisi smettono di funzionare
         for v in condivisioni.elenca(user):
             condivisioni.revoca(user, v["conv_id"])
-    with _passo(user, "segnalazioni"):
-        segnalazioni.elimina_di(user)
-    with _passo(user, "prove legali da conservare"):
+
+    def prove_legali() -> None:
         from . import pagamenti
         pagamenti.conserva_prove_legali(user)
-    preferenze.elimina_tutto(user)
-    users.elimina_utente(user)
+
+    passi = {
+        "chat": chat,
+        "progetti": progetti,
+        "memoria": lambda: memoria.elimina_tutti(ai_router._chiave_memoria(user)),
+        "promemoria": promemoria_tutti,
+        "notifiche": notifiche,
+        "file": lambda: media.elimina_tutti(user),  # allegati e immagini create da Jack, nel database e nell'archivio
+        "app online": app_online,
+        "link condivisi": link_condivisi,
+        "segnalazioni": lambda: segnalazioni.elimina_di(user),
+        _PROVE: prove_legali,
+        _PREFERENZE: lambda: preferenze.elimina_tutto(user),
+        _ACCOUNT: lambda: users.elimina_utente(user),
+    }
+    for nome in da_fare:
+        if nome in (_PREFERENZE, _ACCOUNT) and _PROVE in falliti:
+            # Le prove dei pagamenti (da tenere 10 anni) si leggono da preferenze e account: prima vanno messe da parte.
+            falliti.append(nome)
+            continue
+        with _passo(user, nome, falliti):
+            passi[nome]()
+    # Se quest'ultima scrittura non riesce l'appunto resta com'era all'inizio: alla ripresa si rifanno anche i passi
+    # gia' riusciti (cancellare due volte non fa danni), ma niente resta indietro senza che si sappia.
+    with _passo(user, "elenco delle eliminazioni da finire"):
+        _segna_da_finire(user, [p for p in _PASSI if p in falliti])
+    return falliti
+
+
+async def riprendi_eliminazioni() -> int:
+    """Le eliminazioni di account rimaste a meta' (il database non rispondeva, il server e' ripartito) riprendono
+    dai passi che mancano. La chiama il giro di ogni ora (app/backup.py). Se dopo un giorno una non e' ancora finita
+    lo si scrive, una volta, all'assistenza. Ritorna quante ne ha finite."""
+    in_attesa = dict((await asyncio.to_thread(preferenze.interni, _DA_FINIRE)).get("_utenti") or {})
+    finite = 0
+    for user, voce in in_attesa.items():
+        voce = voce if isinstance(voce, dict) else {}
+        dal = float(voce.get("dal") or 0)
+        if user in _in_corso or time.time() - dal < 600:  # e' ancora in corso: non se ne fa una seconda insieme
+            continue
+        try:
+            restano = await asyncio.to_thread(_elimina_tutto_di, user, list(voce.get("restano") or _PASSI))
+        except Exception as exc:  # noqa: BLE001 - il database non risponde: al prossimo giro
+            print(f"[elimina-account] {user}: ripresa non riuscita: {exc!r}", file=sys.stderr, flush=True)
+            continue
+        if not restano:
+            finite += 1
+            print(f"[elimina-account] {user}: eliminazione finita", file=sys.stderr, flush=True)
+        elif time.time() - dal > 86400 and not voce.get("avvisato"):
+            await _avvisa_assistenza(user, restano)
+    return finite
+
+
+async def _avvisa_assistenza(user: str, restano: list) -> None:
+    """Un'eliminazione ferma da piu' di un giorno: una sola email all'assistenza (si continua comunque a riprovare)."""
+    def segna(d: dict) -> None:
+        voce = (d.get("_utenti") or {}).get(user)
+        if isinstance(voce, dict):
+            voce["avvisato"] = True
+
+    print(f"[elimina-account] {user}: FERMA DA PIU' DI UN GIORNO, restano: {', '.join(restano)}", file=sys.stderr, flush=True)
+    try:
+        if config.SUPPORTO_EMAIL and email_sender.servizio_configurato():
+            await email_sender.invia_avviso(
+                config.SUPPORTO_EMAIL, "Eliminazione di un account non finita", "Eliminazione non finita",
+                f"L'account <strong>{email_sender.sicuro(user)}</strong> ha chiesto l'eliminazione più di un giorno fa, "
+                "ma non tutto è stato cancellato. Jack riprova da solo ogni ora: se questa email arriva, conviene "
+                "guardare i log del server e il database.",
+                righe=[email_sender.sicuro(p) for p in restano], nota="Restano da cancellare le voci qui sopra.")
+        await asyncio.to_thread(preferenze.aggiorna_interni, _DA_FINIRE, segna)
+    except Exception as exc:  # noqa: BLE001 - si riprova al prossimo giro
+        print(f"[elimina-account] {user}: avviso all'assistenza non partito: {exc!r}", file=sys.stderr, flush=True)

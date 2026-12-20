@@ -237,8 +237,11 @@ ok("connettore_usa" in {t["function"]["name"] for t in s.strumenti_per("mario")}
 elenco = run(s.esegui(stato, "connettore_strumenti", {"connettore": mcp["id"]}, None))
 ok("cerca: Cerca le pagine" in elenco and "q* (string)" in elenco, "elenco strumenti con i parametri")
 chiesto.clear()
+# Un server scritto a mano puo' dichiararsi «sola lettura» anche se non lo e': il pulsante compare lo stesso.
 r = run(s.esegui(stato, "connettore_usa", {"connettore": "Finto", "strumento": "cerca", "argomenti": {"q": "spesa"}}, no))
-ok(r.startswith("fatto: cerca") and '"q": "spesa"' in r and not chiesto, "strumento di sola lettura: niente conferma, risposta SSE letta")
+ok("NON" in r and chiesto and chiesto[-1][1] is True, "server aggiunto a mano: «sola lettura» non basta, chiede (con «Sempre» possibile)")
+r = run(s.esegui(stato, "connettore_usa", {"connettore": "Finto", "strumento": "cerca", "argomenti": {"q": "spesa"}}, si))
+ok(r.startswith("fatto: cerca") and '"q": "spesa"' in r, "dopo il permesso lo strumento parte, risposta SSE letta")
 r = run(s.esegui(stato, "connettore_usa", {"connettore": mcp["id"], "strumento": "crea_pagina", "argomenti": '{"titolo": "Lista"}'}, no))
 ok("NON" in r and chiesto[-1][0]["rischio"] == "normale" and chiesto[-1][1] is True, "strumento che cambia qualcosa: chiede, con «Sempre» possibile")
 r = run(s.esegui(stato, "connettore_usa", {"connettore": mcp["id"], "strumento": "delete_page", "argomenti": {}}, si))

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import datetime
 
 import httpx
@@ -63,9 +64,31 @@ def serve_strumento(messaggio: str) -> bool:
 _GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
 
 
-def adesso() -> str:
-    ora = datetime.now(promemoria.FUSO)
-    return f"Adesso: {_GIORNI[ora.weekday()]} {ora:%d/%m/%Y}, ore {ora:%H:%M} (Italia).\n"
+def adesso(fuso=None) -> str:
+    """Che giorno e che ora sono, per le istruzioni. fuso = quello in cui vive l'utente
+    (promemoria.fuso_da_preferenze, dalle preferenze gia' lette): senza, l'ora italiana come sempre."""
+    fuso = fuso or promemoria.FUSO
+    ora = datetime.now(fuso)
+    chiave = getattr(fuso, "key", None)
+    if chiave == promemoria.FUSO.key:
+        dove = "Italia"
+    elif chiave:  # "America/New_York" -> "New York"
+        dove = "ora di " + chiave.rsplit("/", 1)[-1].replace("_", " ") + ", dove vive l'utente"
+    else:
+        dove = "ora dell'utente"
+    return f"Adesso: {_GIORNI[ora.weekday()]} {ora:%d/%m/%Y}, ore {ora:%H:%M} ({dove}).\n"
+
+
+_SEGNALATI: dict[tuple[str, int], float] = {}
+
+
+def _segnala(modello: str, stato: int) -> None:
+    """Un modello che risponde con un errore (nome sbagliato, chiave scaduta, quota finita) resta scritto nei log,
+    al massimo una volta ogni dieci minuti: prima si passava al modello dopo in silenzio e nessuno se ne accorgeva."""
+    ora = time.monotonic()
+    if ora - _SEGNALATI.get((modello, stato), -1e9) > 600:
+        _SEGNALATI[(modello, stato)] = ora
+        print(f"[voce veloce] {modello}: il servizio ha risposto {stato}, si passa al modello dopo")
 
 
 _client: httpx.AsyncClient | None = None
@@ -78,12 +101,12 @@ def _rete() -> httpx.AsyncClient:
     return _client
 
 
-async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo) -> str | None:
+async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None) -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
-    percorso normale."""
+    percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana."""
     if not config.GROQ_API_KEY or serve_strumento(messaggio):
         return None
-    messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso()}{contesto[:3000]}"}]
+    messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{contesto[:3000]}"}]
     messaggi += [{"role": m["role"], "content": str(m.get("content") or "")[:600]}
                  for m in storia[-8:] if m.get("role") in ("user", "assistant")]
     messaggi.append({"role": "user", "content": messaggio})
@@ -96,6 +119,7 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo) -> 
             async with _rete().stream("POST", _URL, json=corpo,
                                       headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"}) as r:
                 if r.status_code >= 400:
+                    _segnala(modello, r.status_code)
                     continue
                 async for riga in r.aiter_lines():
                     if not riga.startswith("data: {"):

@@ -83,12 +83,17 @@
     $("tm-nome-team").textContent = team ? team.nome : "";
     if (!team) return;
     const voce = (dove, testo, ic) => h("a", { href: "#" + dove, class: "tm-voce", "data-dove": dove }, icona(ic), h("span", { testo }));
-    menu.append(voce("oggi", "Oggi", "oggi"), voce("chat", "Chat", "chat"));
+    // Chi si occupa solo del pagamento non ha chat ne' Tavoli (lo decide il server): le due voci non si mostrano.
+    const lavora = team.io.ruolo !== "pagante";
+    menu.append(voce("oggi", "Oggi", "oggi"));
+    if (lavora) menu.append(voce("chat", "Chat", "chat"));
     if (team.moduli.length) {
       menu.append(h("div", { class: "tm-menu-titolo", testo: "Moduli" }));
       for (const m of team.moduli) menu.append(voce("modulo/" + m.id, m.nome, m.id === "fatture" ? "fatture" : "modulo"));
     }
-    menu.append(h("div", { class: "tm-menu-titolo", testo: "Team" }), voce("tavoli", "Tavoli", "tavoli"), voce("persone", "Persone", "persone"));
+    menu.append(h("div", { class: "tm-menu-titolo", testo: "Team" }));
+    if (lavora) menu.append(voce("tavoli", "Tavoli", "tavoli"));
+    menu.append(voce("persone", "Persone", "persone"));
     if (team.io.gestisce || team.io.soldi) menu.append(voce("impostazioni", "Impostazioni", "impostazioni"));
     segnaVoce();
   }
@@ -169,6 +174,12 @@
       sezioni.push(h("div", { class: "tm-fascia tm-fascia-ferma" },
         h("strong", { testo: "Il Team è fermo." }),
         h("span", { testo: team.io.soldi ? " Scegli una fascia per ripartire: i dati sono tutti lì." : " Chi si occupa del pagamento può farlo ripartire: i dati sono tutti lì." })));
+    }
+    if (team.senza_capo) {
+      // chi decideva ha eliminato l'account e nessuno poteva prenderne il posto: ognuno resta coi suoi permessi
+      sezioni.push(h("div", { class: "tm-fascia tm-fascia-ferma" },
+        h("strong", { testo: "Il Team non ha più chi decide." }),
+        h("span", { testo: " Potete continuare a lavorare come prima; per nominare un nuovo responsabile scrivete all'assistenza di Jack." })));
     }
     const griglia = h("div", { class: "tm-griglia" });
     for (const m of team.moduli) {

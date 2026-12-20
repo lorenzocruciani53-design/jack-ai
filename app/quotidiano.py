@@ -4,7 +4,7 @@
 - Studia con me: schede domanda/risposta fatte dai tuoi appunti; Jack ti interroga nei giorni giusti
   (ripasso a intervalli: 1, 2, 4, 8... giorni) e ogni sera, se ce ne sono, te lo ricorda.
 - Diario: ogni sera «com'e' andata?»; umore, sonno e temi finiscono nel registro e Jack ne mostra l'andamento.
-- Jack ti chiama: per una sveglia o una cosa urgente la notifica suona come una chiamata e Jack la dice a voce.
+- Jack ti chiama: per una sveglia o una cosa urgente arriva una notifica-chiamata; la tocchi e Jack la dice a voce.
 - Navigatore: «portami a…» apre le indicazioni (anche dalla modalita' guida).
 - Resoconto spese: il primo del mese, dal registro, senza AI: totale, categorie e dove hai speso piu' del solito.
 
@@ -33,6 +33,7 @@ TESTO_RIPASSO = "📚 Ripasso di oggi"
 TESTO_DIARIO = "📔 Com'è andata oggi? Raccontamelo in 30 secondi."
 TESTO_RESOCONTO = "📊 Resoconto spese del mese"
 PREFISSO_CHIAMATA = "📞 "
+CODICE_INTERROGAMI = "interrogami"  # /chat?scrivi=<codice>: la pagina lo traduce nella frase «Interrogami»
 
 
 # --- archivio ----------------------------------------------------------------------------------------------
@@ -303,7 +304,39 @@ def chiamami(username: str, testo: str, quando: str, ripeti: str = "") -> dict:
     testo = " ".join(str(testo or "").split())[:200]
     if not testo:
         raise ValueError("Manca cosa dire nella chiamata.")
-    return promemoria.crea(username, PREFISSO_CHIAMATA + testo, quando, ripeti if ripeti in ("giorno", "settimana", "lavorativi") else "")
+    # L'ora arriva scritta nell'ora dell'utente (vedi _ORA): si legge nel suo fuso (qui siamo gia' fuori dal ciclo).
+    return promemoria.crea(username, PREFISSO_CHIAMATA + testo, quando,
+                           ripeti if ripeti in ("giorno", "settimana", "lavorativi") else "",
+                           fuso=promemoria.fuso_di(username))
+
+
+def testo_chiamata(username: str, codice: str) -> str | None:
+    """Il testo di una chiamata dal codice del suo promemoria (arriva con la notifica, campo «codice»), solo per chi
+    l'ha chiesta: cosi' la pagina puo' aprire /chat?chiamata=<codice> senza il testo nell'indirizzo. None se il
+    codice non e' di una sua chiamata."""
+    codice = str(codice or "").strip()
+    if not username or not codice:
+        return None
+    for p in promemoria.elenca(username, solo_da_fare=False):
+        if str(p.get("id")) != codice:
+            continue
+        suo = str(p.get("testo") or "").removeprefix(promemoria._PREFISSI.get(promemoria.ripetizione(p), ""))
+        return suo.removeprefix(PREFISSO_CHIAMATA) if suo.startswith(PREFISSO_CHIAMATA) else None
+    return None
+
+
+def chiamata_vera(username: str, testo: str) -> bool:
+    """Il testo e' quello di una chiamata che l'utente ha chiesto davvero (anche gia' suonata)? Serve alla pagina
+    prima di mostrare e dire a voce il testo arrivato con /chat?chiamata=...: quell'indirizzo lo puo' costruire chiunque."""
+    cercato = " ".join(str(testo or "").split())[:200]
+    if not username or not cercato:
+        return False
+    for p in promemoria.elenca(username, solo_da_fare=False):
+        suo = str(p.get("testo") or "").removeprefix(promemoria._PREFISSI.get(promemoria.ripetizione(p), ""))
+        # Si confrontano i primi 200 caratteri: la pagina non ne porta di piu' (static/quotidiano.js).
+        if suo.startswith(PREFISSO_CHIAMATA) and " ".join(suo.removeprefix(PREFISSO_CHIAMATA).split())[:200] == cercato:
+            return True
+    return False
 
 
 def link_navigatore(destinazione: str, mezzo: str = "auto") -> str:
@@ -340,7 +373,9 @@ def promemoria_speciale(p: dict) -> dict | None:
         if not n:
             return {}
         return {"titolo": "📚 Ripasso", "corpo": f"{n} {'scheda' if n == 1 else 'schede'} da ripassare: scrivimi «interrogami».",
-                "url": "/chat?scrivi=" + quote("Interrogami")}
+                # Un codice fisso, non una frase libera: la pagina manda da sola solo le frasi del suo elenco
+                # (static/quotidiano.js), cosi' un link costruito da altri non puo' far scrivere a Jack cio' che vuole.
+                "url": "/chat?scrivi=" + quote(CODICE_INTERROGAMI)}
     if testo == TESTO_DIARIO:
         if scritto_oggi(user):
             return {}
@@ -352,7 +387,7 @@ def promemoria_speciale(p: dict) -> dict | None:
         return {"titolo": "📊 Le spese del mese", "corpo": corpo.split("\n")[0], "url": "/chat", "chat": corpo}
     if testo.startswith(PREFISSO_CHIAMATA):
         return {"titolo": "📞 Jack ti chiama", "corpo": testo.removeprefix(PREFISSO_CHIAMATA), "url": "/chat",
-                "extra": {"chiamata": True}}
+                "extra": {"chiamata": True, "codice": str(p.get("id") or "")}}
     return None
 
 
@@ -370,7 +405,7 @@ def _f(nome: str, descrizione: str, proprieta: dict, richiesti: list[str] | None
         "type": "object", "properties": proprieta, **({"required": richiesti} if richiesti else {})}}}
 
 
-_ORA = {"type": "string", "description": "AAAA-MM-GGTHH:MM, ora italiana"}
+_ORA = {"type": "string", "description": "AAAA-MM-GGTHH:MM, nell'ora dell'utente (quella del posto in cui vive)"}
 STRUMENTI = [
     _f("ricorda_cosa", "Ricorda DOVE l'utente ha messo una cosa (passaporto, garanzia della lavatrice, chiavi di scorta, "
        "documenti): «il passaporto è nel secondo cassetto». Se ha allegato una foto, salvala con foto=indirizzo /media/... "
@@ -404,8 +439,8 @@ STRUMENTI = [
        "andando?», «com'è stato questo mese?». Commenta l'andamento con tatto. azione=programma con ora HH:MM accende la "
        "domanda di ogni sera (ora vuota la spegne).",
        {"giorni": {"type": "integer"}, "azione": {"type": "string", "enum": ["leggi", "programma"]}, "ora": {"type": "string"}}),
-    _f("chiamami", "Jack ti chiama: per una sveglia o una cosa importante da non perdere, all'ora stabilita il telefono "
-       "suona come una chiamata e Jack dice il messaggio a voce. Usala quando l'utente dice «chiamami», «svegliami», "
+    _f("chiamami", "Jack ti chiama: per una sveglia o una cosa importante da non perdere, all'ora stabilita sul telefono "
+       "arriva una notifica-chiamata che resta finche' non la tocca; quando la tocca, Jack gli dice il messaggio a voce. Usala quando l'utente dice «chiamami», «svegliami», "
        "o quando un promemoria è davvero importante e lui vuole essere sicuro di sentirlo.",
        {"testo": {"type": "string", "description": "cosa dirgli"}, "quando": _ORA,
         "ripeti": {"type": "string", "enum": ["", "giorno", "settimana", "lavorativi"]}}, ["testo", "quando"]),
@@ -484,7 +519,7 @@ def esegui(nome: str, argomenti: dict, username: str, messaggi: list[dict]) -> s
             return andamento_diario(username, a.get("giorni") or 30)
         if nome == "chiamami":
             p = chiamami(username, a.get("testo"), str(a.get("quando") or ""), str(a.get("ripeti") or ""))
-            return (f"Chiamata programmata per {promemoria.ora_locale(p['quando'])}. Ricorda all'utente che serve aver acceso "
+            return (f"Chiamata programmata per {promemoria.ora_locale(p['quando'], username)}. Ricorda all'utente che serve aver acceso "
                     "le notifiche di Jack sul telefono (Impostazioni › Notifiche).")
         if nome == "naviga":
             link = link_navigatore(str(a.get("destinazione") or ""), str(a.get("mezzo") or "auto"))

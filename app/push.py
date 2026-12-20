@@ -58,9 +58,21 @@ class _BackendSupabase:
         resp = self.client.table("push_sottoscrizioni").select("*").eq("username", username).execute()
         return resp.data or []
 
+    PAGINA = 1000
+    MAX_PAGINE = 200  # 200.000 dispositivi: oltre, e' ora di una tabella con una riga per persona
+
     def iscritti(self) -> list[str]:
-        resp = self.client.table("push_sottoscrizioni").select("username").limit(20000).execute()
-        return sorted({r["username"] for r in resp.data or [] if r.get("username")})
+        # Il database da' al massimo 1000 righe per richiesta (anche chiedendone di piu'): si legge a pezzi, in un
+        # ordine fisso, se no oltre i primi 1000 dispositivi qualcuno restava sempre fuori dal giro.
+        nomi: set[str] = set()
+        for pagina in range(self.MAX_PAGINE):
+            da = pagina * self.PAGINA
+            righe = (self.client.table("push_sottoscrizioni").select("username").order("id")
+                     .range(da, da + self.PAGINA - 1).execute()).data or []
+            nomi.update(r["username"] for r in righe if r.get("username"))
+            if len(righe) < self.PAGINA:
+                break
+        return sorted(nomi)
 
 
 _backend = None

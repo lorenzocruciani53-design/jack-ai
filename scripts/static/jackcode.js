@@ -139,6 +139,8 @@
           if (!r2.ok) return { errore: await erroreDa(r2) };
           dopo = await p.collega_pc(location.origin, (await r2.json()).codice);
         }
+        // La prima volta per un account lo chiede anche il programma, con una finestrella sua: li' hanno detto di no.
+        if (dopo && dopo.annullato) return { errore: dopo.messaggio || "Collegamento annullato su questo computer." };
         if (dopo && !dopo.configurato) return { errore: dopo.messaggio || "Non riesco a collegare questo PC." };
         const pc = await aspettaPc(st.pc_id, 25);
         if (pc) return { nome: pc.nome, id: pc.id };
@@ -389,6 +391,13 @@
       card.querySelectorAll(".cs-azioni button").forEach((x) => { x.disabled = true; });
       b.classList.add("premuto");
       const r = await api("/api/code/consenso", { json: { id: d.id, scelta } });
+      if (r.status === 0) {
+        // Senza rete la scelta non e' arrivata: la scheda resta da decidere, si puo' ripremere.
+        card.querySelectorAll(".cs-azioni button").forEach((x) => { x.disabled = false; });
+        b.classList.remove("premuto");
+        avviso("Connessione assente: la scelta non è arrivata, riprova.");
+        return;
+      }
       const valido = r.ok && (await r.json()).ok;
       card.classList.add("deciso", scelta === "no" ? "negato" : "concesso");
       card.querySelector(".cs-azioni").innerHTML = !valido
@@ -413,7 +422,7 @@
       return;
     }
     riga.appendChild(el("div", "code-avvertenza" + (bloccato ? " bloccato" : ""), `
-      <div class="ca-testa">${bloccato ? IC.scudo : IC.avviso}<span>${bloccato ? "Bloccato: potrebbe distruggere il sistema" : "Comando pericoloso eseguito senza chiedere"}</span></div>
+      <div class="ca-testa">${bloccato ? IC.scudo : IC.avviso}<span>${bloccato ? "Bloccato: potrebbe distruggere il sistema o cancellare tutti i tuoi file" : "Comando pericoloso eseguito senza chiedere"}</span></div>
       <pre class="cs-comando"><code>${esc(d.comando)}</code></pre>
       <div class="ca-nota">${bloccato ? "Jack non lo esegue in nessuna modalità." : `Modalità «Ignora autorizzazioni»${d.pc ? " · " + esc(d.pc) : ""}`}</div>`));
     listaMessaggi()?.appendChild(riga);
@@ -481,9 +490,14 @@
     { id: "piano", nome: "Pianificazione", testo: "Esplora e ti presenta un piano: non cambia niente finché non lo approvi.", icona: IC.piano },
     { id: "ignora", nome: "Ignora autorizzazioni", testo: "Esegue tutto senza chiedere, anche i comandi pericolosi. Ti avvisa quando lo fa.", icona: IC.avviso, pericolo: true },
   ];
+  // «Ignora autorizzazioni» non si ricorda: vale per la sessione in cui la accendi (accesa dalla schermata
+  // iniziale, per la sessione che apri da li'). Riaprendo Jack o cambiando sessione si torna alla modalita' di prima.
   const modoSalvato = localStorage.getItem("jack_code_modo");
-  let modoCode = MODI.some((m) => m.id === modoSalvato) ? modoSalvato : "auto";
+  if (modoSalvato === "ignora") localStorage.removeItem("jack_code_modo"); // salvata dalle versioni di prima
+  let modoCode = MODI.some((m) => m.id === modoSalvato && !m.pericolo) ? modoSalvato : "auto";
   let modoPrimaDelPiano = modoCode === "piano" ? "auto" : modoCode;
+  let modoPrimaDiIgnora = modoCode;
+  let sessioneIgnora = "";
   let modoInviato = "";
   const btnModo = el("button", "code-modo");
   btnModo.type = "button";
@@ -500,16 +514,29 @@
     if (id === modoCode) return true;
     if (id === "ignora" && !(await window.chiediConferma({
       titolo: "Ignorare le autorizzazioni?",
-      testo: "Jack eseguirà ogni comando senza chiederti niente, anche quelli che cancellano file, installano programmi o cambiano il PC. Restano bloccati solo quelli che distruggerebbero il sistema.\nUsala solo se sai cosa stai facendo.",
+      testo: "Jack eseguirà ogni comando senza chiederti niente, anche quelli che cancellano file, installano programmi o cambiano il PC. Restano bloccati solo quelli che distruggerebbero il sistema o cancellerebbero tutta la tua cartella utente.\nUsala solo se sai cosa stai facendo.",
       ok: "Attiva", pericolo: true,
     }))) return false;
     if (id === "piano") modoPrimaDelPiano = modoCode;
+    if (id === "ignora") { modoPrimaDiIgnora = modoCode; sessioneIgnora = conversazioneAttivaId || ""; }
     modoCode = id;
-    localStorage.setItem("jack_code_modo", id);
+    if (id !== "ignora") localStorage.setItem("jack_code_modo", id);
     disegnaModo();
     btnModo.classList.remove("cambiato"); void btnModo.offsetWidth; btnModo.classList.add("cambiato");
     return true;
   }
+  // Chiamata quando cambia la sessione aperta, e subito prima di ogni invio.
+  function controllaIgnora() {
+    if (modoCode !== "ignora") return;
+    const qui = conversazioneAttivaId || "";
+    if (!sessioneIgnora) { sessioneIgnora = qui; return; }
+    if (qui === sessioneIgnora) return;
+    modoCode = modoPrimaDiIgnora;
+    sessioneIgnora = "";
+    disegnaModo();
+    avviso("«Ignora autorizzazioni» vale solo per la sessione in cui l'hai accesa: qui Jack torna alla modalità di prima.");
+  }
+  window.addEventListener("jack-progetto", controllaIgnora);
   const fuoriMenuModi = (e) => { if (!e.target.closest("#code-menu-modi, .code-modo")) chiudiMenuModi(); };
   const escMenuModi = (e) => { if (e.key === "Escape") { chiudiMenuModi(); btnModo.focus(); } };
   function chiudiMenuModi() {
@@ -568,7 +595,7 @@
     scegliModo(giro[(i + 1) % giro.length].id);
   });
   // Il piano si approva con un tocco: si passa alla modalita' di prima e Jack procede.
-  form.addEventListener("submit", () => { modoInviato = modoCode; $("code-piano-ok")?.remove(); }, true);
+  form.addEventListener("submit", () => { controllaIgnora(); modoInviato = modoCode; $("code-piano-ok")?.remove(); }, true);
   window.addEventListener("jack-risposta", () => {
     if (modoInviato !== "piano" || modoCode !== "piano") return;
     $("code-piano-ok")?.remove();
@@ -993,22 +1020,29 @@
     if (come === "ora") {
       const r = await api(`/api/code/pc/${encodeURIComponent(p.id)}/pausa`, { json: { pausa: true } });
       if (!r.ok) { avviso(await erroreDa(r)); return false; }
-    } else await togliPerSempre(p, qui);
+    } else if (!(await togliPerSempre(p, qui))) { await caricaPc(); return false; }
     if (pcScelto === p.id && !p.questo) { pcScelto = ""; salvaScelte(); }
     await caricaPc();
     return true;
   }
+  // Vero solo se il PC e' stato tolto davvero (senza rete o con un errore resta collegato e lo si dice).
   async function togliPerSempre(p, qui) {
-    if (p.questo) { await api("/api/code/online", { method: "DELETE" }); return; }
+    if (p.questo) {
+      const r = await api("/api/code/online", { method: "DELETE" });
+      if (!r.ok) { avviso(await erroreDa(r)); return false; }
+      return true;
+    }
     if (qui) { try { await ponte()?.scollega_pc(); } catch { /* ci pensa il server */ } }
-    await api(`/api/code/pc/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+    const r = await api(`/api/code/pc/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+    if (!r.ok) { avviso(await erroreDa(r)); return false; }
+    return true;
   }
 
   async function apriCollega() {
     await caricaPc();
     const f = finestra("code-collega", `
       <h3>I tuoi PC</h3>
-      <p class="code-f-sotto">Jack lavora sui PC collegati al tuo account, anche dal telefono: tocca solo la cartella che scegli e prima di ogni comando chiede il permesso.</p>
+      <p class="code-f-sotto">Jack lavora sui PC collegati al tuo account, anche dal telefono: tocca solo la cartella che scegli e, prima di fare qualcosa, chiede il permesso come stabilisce la modalità che scegli (Auto, Manuale…).</p>
       <div class="code-elenco-pc"></div>
       <div class="code-collega-qui"></div>
       <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Chiudi</button></div>`);
@@ -1548,6 +1582,7 @@
   function sessioneCambiata() {
     if (conversazioneAttivaId === ultimaConv) return;
     ultimaConv = conversazioneAttivaId;
+    controllaIgnora();
     if (sessione && aperto() && vista === "modifiche") caricaModifiche();
   }
 
@@ -2173,7 +2208,7 @@
     attesa.remove();
     if (--inCorsoEd <= 0) btnEsegui.classList.remove("in-corso");
     if (sessione?.id !== id) return;
-    if (!r) { scriviUscita("errore", "Connessione persa."); return; }
+    if (!r || r.status === 0) { scriviUscita("errore", "Connessione persa."); return; }
     if (!r.ok) { scriviUscita("errore", await erroreDa(r)); return; }
     scriviUscita("", String((await r.json()).testo || "(nessuna uscita)").replace(/\r\n?/g, "\n").replace(/\s+$/, ""));
     ridisegnaAlberoPresto();
@@ -2330,7 +2365,7 @@
         if (!vivo) return;
         if (pc !== attuale) continue;
         if (!r || !r.ok) {
-          const testo = r ? await erroreDa(r) : "Connessione persa: riprovo…";
+          const testo = r && r.status !== 0 ? await erroreDa(r) : "Connessione persa: riprovo…";
           errori++;
           if (errori >= 2 || img.hidden) messaggio(testo);
           await dormi(Math.min(8000, 1500 * errori));
@@ -2377,7 +2412,7 @@
   if (typeof statoAccount !== "undefined" && statoAccount?.username) { aggiornaAccount(statoAccount); caricaPc(); }
   window.JackCode = {
     apriHome, apriCollega, caricaPc, apriSchermo,
-    modo: () => modoCode,
+    modo: () => { controllaIgnora(); return modoCode; }, // «Ignora» vale solo nella sessione in cui e' stata accesa
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
   };

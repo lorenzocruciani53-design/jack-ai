@@ -16,6 +16,8 @@
   if (!btn) return;
 
   const leggero = !!window.JACK_DISPOSITIVO_LEGGERO;
+  // Le frasi fisse che Jack dice a voce: nella lingua dell'app, come quelle scritte (in italiano restano come sono).
+  const tr = (frase) => (window.traduciTesto ? window.traduciTesto(frase) : frase);
   // Un decimo di secondo di silenzio (WAV costruito qui): serve solo a sbloccare l'audio.
   const SILENZIO = (() => {
     const campioni = 800, b = new DataView(new ArrayBuffer(44 + campioni * 2));
@@ -52,7 +54,7 @@
     </div>
     <div class="voce-centro">
       <button type="button" class="voce-sfera" data-azione="sfera" aria-label="Tocca per parlare o interrompere">
-        <i></i><i></i><i></i><i></i>
+        <canvas class="voce-puntini" aria-hidden="true"></canvas>
       </button>
       <p class="voce-stato" aria-live="polite">Parla pure</p>
       <p class="voce-sottotitolo"></p>
@@ -76,6 +78,11 @@
   if (leggero) el.classList.add("statica");
   const $ = (sel) => el.querySelector(sel);
   const testoStato = $(".voce-stato");
+  // I puntini al centro (static/puntini-voce.js): prendono i colori della voce scelta.
+  // Se il file dei puntini non c'è (una pagina vecchia rimasta in memoria), la voce funziona lo stesso, senza puntini.
+  const SENZA_PUNTINI = { stato() {}, livello() {}, colori() {}, attivo() {} };
+  const nuovaNuvola = (cv, o) => (window.PuntiniVoce ? window.PuntiniVoce(cv, o) : SENZA_PUNTINI);
+  const puntini = nuovaNuvola($(".voce-puntini"), { colori: ["#ffffff", "#7aa2ff"], stato: "pausa", punti: leggero ? 100 : 200 });
   const sottotitolo = $(".voce-sottotitolo");
 
   // Sottotitolo piccolo sotto lo stato: "tu" (le tue parole) o "jack" (la frase che dice).
@@ -87,6 +94,7 @@
   function imposta(nuovo, messaggio) {
     stato = nuovo;
     el.dataset.stato = nuovo;
+    puntini.stato(nuovo);
     const etichettaMuto = $('[data-etichetta="muto"]');
     if (etichettaMuto) etichettaMuto.textContent = nuovo === "pausa" ? "Riprendi" : "Pausa";
     $('[data-azione="muto"]')?.setAttribute("aria-label", nuovo === "pausa" ? "Riprendi" : "Pausa");
@@ -330,7 +338,9 @@
     if (voci) return voci;
     try {
       const [rv, rp] = await Promise.all([fetch("/api/voce/voci"), fetch("/api/preferenze")]);
-      voci = (await rv.json()).voci || [];
+      const datiVoci = await rv.json();
+      voci = datiVoci.voci || [];
+      if (datiVoci.riserva) avvisaRiserva();
       const prefs = (await rp.json()).preferenze || {};
       vocePref = prefs.voce || voci[0]?.id;
       preparaAttimo();
@@ -343,7 +353,7 @@
   function aggiornaPill() {
     const v = (voci || []).find((x) => x.id === vocePref);
     $(".voce-pill-nome").textContent = v ? v.nome : "Voce";
-    if (v?.colori) $(".voce-pill-sfera").style.background = sferaColori(v.colori);
+    if (v?.colori) { $(".voce-pill-sfera").style.background = sferaColori(v.colori); puntini.colori(v.colori); }
   }
   const sferaColori = ([a, b]) => `radial-gradient(circle at 30% 28%, #fff8 0, transparent 38%), linear-gradient(140deg, ${a}, ${b})`;
 
@@ -375,6 +385,8 @@
   let indiceGalleria = -1;
   let riprendiDopo = false;
   let fermaScorri = 0;
+  let nuvole = []; // i puntini di ogni carta
+  const accendiCarta = (i) => nuvole.forEach((n, k) => { n.attivo(k === i); n.stato(k === i ? "presenta" : "riposo"); });
 
   function provaVoce(v) {
     if (!lettoreProva) { lettoreProva = new Audio(); lettoreProva.setAttribute("playsinline", ""); }
@@ -391,6 +403,7 @@
     indiceGalleria = i;
     [...pista.children].forEach((c, k) => c.classList.toggle("attiva", k === i));
     [...punti.children].forEach((c, k) => c.classList.toggle("attivo", k === i));
+    accendiCarta(i);
     tastoScegli.textContent = voci[i].id === vocePref ? `Continua con ${voci[i].nome}` : `Scegli ${voci[i].nome}`;
     if (suona) provaVoce(voci[i]);
   }
@@ -414,6 +427,7 @@
     if (i !== indiceGalleria) {
       [...pista.children].forEach((c, k) => c.classList.toggle("attiva", k === i));
       [...punti.children].forEach((c, k) => c.classList.toggle("attivo", k === i));
+      accendiCarta(i);
     }
     fermaScorri = setTimeout(() => evidenzia(centrale(), true), 140);
   }, { passive: true });
@@ -429,13 +443,14 @@
       c.type = "button";
       c.className = "vg-carta";
       c.style.setProperty("--sfera", sferaColori(v.colori || ["#999", "#555"]));
-      c.innerHTML = `<span class="vg-sfera"><i></i></span><strong></strong><span class="vg-descr"></span>`;
+      c.innerHTML = `<span class="vg-sfera"><canvas aria-hidden="true"></canvas></span><strong></strong><span class="vg-descr"></span>`;
       c.querySelector("strong").textContent = v.nome;
       c.querySelector(".vg-descr").textContent = v.descr;
       c.addEventListener("click", () => (k === indiceGalleria ? provaVoce(v) : vaiA(k)));
       return c;
     }));
     punti.replaceChildren(...voci.map(() => document.createElement("i")));
+    nuvole = [...pista.querySelectorAll(".vg-sfera canvas")].map((cv, k) => nuovaNuvola(cv, { colori: voci[k].colori || ["#999999", "#555555"], attivo: false, punti: leggero ? 90 : 170 }));
     galleria.hidden = false;
     document.body.classList.add("galleria-voci-aperta");
     indiceGalleria = -1;
@@ -445,6 +460,7 @@
   function chiudiGalleria() {
     if (galleria.hidden) return;
     galleria.hidden = true;
+    nuvole.forEach((n) => n.attivo(false));
     document.body.classList.remove("galleria-voci-aperta");
     lettoreProva?.pause();
     if (riprendiDopo && !el.hidden) { sbloccaAudio(); ascolta(); }
@@ -465,7 +481,8 @@
       vocePref = v.id;
       preparaAttimo();
       aggiornaPill();
-      fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) });
+      fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) })
+        .catch(() => { /* senza rete: la voce scelta vale comunque per questa conversazione */ });
       window.dispatchEvent(new CustomEvent("jack-voce-scelta", { detail: v }));
     }
     chiudiGalleria();
@@ -495,14 +512,37 @@
     fine?.();
   }
 
+  // La voce di riserva (le voci naturali ora non possono parlare): lo si dice una volta per conversazione,
+  // invece di cambiare voce in silenzio. Il server lo fa sapere da /api/voce/voci e con l'intestazione X-Jack-Voce.
+  let riservaDetta = false;
+  function avvisaRiserva() {
+    if (riservaDetta) return;
+    riservaDetta = true;
+    const frase = "In questo momento Jack parla con una voce di riserva: la tua voce torna appena possibile.";
+    if (typeof window.avviso === "function") window.avviso(frase, 7000);
+    else sottotitola(tr(frase));
+  }
+  // La voce di oggi e' finita (429 con limite «giorno»): per questa conversazione non si chiede altro audio.
+  let voceFinita = "";
+
   async function mp3(testo) {
-    const r = await fetch("/api/voce/parla", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ testo, voce: vocePref }),
-    });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Voce non disponibile.");
-    return r.blob();
+    let r;
+    try {
+      r = await fetch("/api/voce/parla", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ testo, voce: vocePref }),
+      });
+      if (r.ok && r.headers?.get("X-Jack-Voce") === "riserva") avvisaRiserva();
+      if (r.ok) return await r.blob();
+    } catch {
+      // Senza rete il browser da' un errore in inglese («Failed to fetch»), che finiva nei sottotitoli.
+      throw new Error("Connessione assente: riprova tra poco.");
+    }
+    const dati = await r.json().catch(() => ({}));
+    const errore = dati.error || "Voce non disponibile.";
+    if (r.status === 429 && dati.limite === "giorno") voceFinita = errore;
+    throw new Error(errore);
   }
 
   // Suona un indirizzo; la promessa finisce quando l'audio finisce, si rompe o viene fermato.
@@ -617,7 +657,7 @@
         r.codice = true;
         r.letto += 3;
         resto = resto.slice(3);
-        nuove.push("Il codice te l'ho scritto in chat.");
+        nuove.push(tr("Il codice te l'ho scritto in chat."));
       }
     }
     for (const f of nuove) if (/[\p{L}\p{N}]/u.test(f)) r.frasi.push({ testo: f, audio: null });
@@ -628,7 +668,8 @@
 
   async function leggiRisposta(r) {
     r.inCorso = true;
-    const prepara = (f) => { if (f && !f.audio) f.audio = mp3(f.testo).catch((e) => e); };
+    // Con la voce finita per oggi non si chiede altro audio: resta la frase del server.
+    const prepara = (f) => { if (f && !f.audio) f.audio = voceFinita ? Promise.resolve(new Error(voceFinita)) : mp3(f.testo).catch((e) => e); };
     while (r.turno === turno && stato !== "spento") {
       if (!r.frasi.length) {
         if (r.finita) break;
@@ -709,11 +750,12 @@
       chiuso() {
         if (mio !== turno || stato !== "ascolto") return;
         window.JackAscolto.suono(false);
-        el.style.setProperty("--livello", "0");
+        el.style.setProperty("--livello", "0"); puntini.livello(0);
         imposta("pensa");
       },
       livello(v) {
         el.style.setProperty("--livello", v.toFixed(3));
+        puntini.livello(v);
       },
       parole(testo) {
         if (mio === turno && stato === "ascolto") sottotitola(testo, "tu");
@@ -733,7 +775,7 @@
   }
 
   function smettiDiAscoltare() {
-    el.style.setProperty("--livello", "0");
+    el.style.setProperty("--livello", "0"); puntini.livello(0);
     ascolto?.annulla();
     ascolto = null;
   }
@@ -761,7 +803,7 @@
     const link = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(dove);
     imposta("parla");
     sottotitola(`Apro il navigatore per ${dove}`, "jack");
-    try { const audio = await mp3(`Ti porto a ${dove}.`); if (mio === turno) await suona(audio); } catch { /* il navigatore si apre lo stesso */ }
+    try { const audio = await mp3(tr(`Ti porto a ${dove}.`)); if (mio === turno) await suona(audio); } catch { /* il navigatore si apre lo stesso */ }
     if (mio !== turno) return;
     window.open(link, "_blank", "noopener");
     imposta("pausa", "Navigatore aperto. Tocca per parlare.");
@@ -784,6 +826,8 @@
     el.hidden = false;
     document.body.classList.add("voce-attiva");
     window.JACK_VOCE_ATTIVA = true;
+    riservaDetta = false; // una conversazione nuova: l'avviso della voce di riserva si puo' ridare
+    voceFinita = "";
     sbloccaAudio();
     window.JackAscolto.sblocca();
     caricaVoci();

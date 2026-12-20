@@ -4,6 +4,12 @@ Solo le cose ancora da fare (quelle gia' risolte sono state tolte da qui, restan
 cronologia di git/nelle versioni precedenti di questo file se servono). Si va avanti un
 punto alla volta.
 
+**Riletto il 20/12/2026 col codice davanti:** diverse voci di «13. Cosa manca del tutto»
+erano ancora segnate da fare ma sono costruite da tempo (app collegate, file veri, routine,
+studia con me, copia dei dati, voce naturale, modifica delle foto, registro, lavori lunghi,
+scelta del modello, «Ehi Jack»). Ora hanno la spunta e una riga che dice dove stanno. Le
+voci con la casella vuota sono quelle davvero aperte.
+
 ## 3. Documenti/audio/video
 
 - [ ] **Chiave GROQ_API_KEY mancante su Render.** Serve per trascrivere vocali e la voce
@@ -153,47 +159,32 @@ niente blocchi dell'interfaccia in attesa di risposte lente, niente render inuti
   con il sito prima di installarlo, o va disinstallata e reinstallata dopo aver cancellato
   i dati del sito in Chrome) - non riproducibile da qui perche' serve un vero telefono
   Android per provare.
-- [ ] **Modalita' voce vera (conversazione parlata, non solo vocali).** Oggi: vocale ->
-  trascritto -> risposta in testo, letta ad alta voce con la voce robotica del
-  telefono/browser. Manca la vera modalita' vocale con voce naturale dell'IA: richiede un
-  servizio di sintesi vocale di qualita' (i migliori sono a pagamento; esistono
-  alternative gratuite ma piu' robotiche, da valutare).
-- [ ] **Modificare un'immagine che gli mandi (non solo generarne una nuova).** Pollinations
-  (il servizio gratuito usato) non supporta bene questo tipo di modifica: servirebbe un
-  servizio diverso, da valutare.
-- [ ] **Collegamenti a servizi esterni (Gmail, Google Calendar, Drive/Documenti, e altre
-  app) - richiesto, ricerca fatta, da costruire.** Vuoi poter collegare piu' account
-  email (es. due Gmail diversi) e dire cose come "mandami due email, una dall'account X
-  e una dall'account Y, entrambe a Z", sempre con conferma esplicita prima di mandare
-  davvero (stessa logica delle altre azioni sensibili).
-
-  **Come funziona (OAuth2), in breve:** login una volta per account dentro Jack,
-  autorizzazione sulla pagina vera del servizio (non dentro Jack), Jack salva due token
-  cifrati (uno per usare l'account, uno per rinnovarlo) - mai la password. Piu' account
-  email si collegano fianco a fianco; Jack capisce quale usare da come scrivi.
-
-  **Serve il tuo intervento, nessuno di questi passaggi lo posso fare io:**
-  1. Creare gratis un progetto su Google Cloud Console (console.cloud.google.com).
-  2. Abilitare Gmail API, Google Calendar API, Google Drive API (gratuite per uso
-     personale, quota generosa).
-  3. Configurare la schermata di consenso OAuth (nome app, logo, email di contatto).
-  4. Creare le credenziali OAuth "Applicazione web": Google da' un Client ID (non
-     segreto) e un Client Secret (segreto, va su Render, mai in chat).
-  5. Aggiungerti come "utente di test" (fino a 100 persone, gratis, senza la verifica
-     ufficiale di Google che richiederebbe settimane). Compromesso: il login va
-     rifatto ogni 7 giorni finche' l'app resta in modalita' test - va benissimo per
-     uso personale.
-
-  **Appena hai Client ID/Secret su Render**, costruisco: il modulo di login OAuth e i
-  token cifrati (piu' account per persona/servizio), una pagina Impostazioni → "Account
-  collegati", e gli strumenti invia_email/leggi_email/crea_evento_calendario/
-  leggi_prossimi_eventi/crea_documento_google/leggi_documento_google, con conferma
-  prima di ogni azione reale.
-
-  **Altre app gratis da aggiungere dopo, in ordine di comodita':** Telegram (il piu'
-  facile - solo un bot token gratuito, 2 minuti, nessuna procedura OAuth), Microsoft
-  Outlook/Calendar (Microsoft Graph API, gratis), Notion, Trello/Todoist, Dropbox,
-  Slack/Discord (tutte API gratuite).
+- [x] **Modalita' voce vera (conversazione parlata, non solo vocali): fatta.** Conversazione
+  a voce con voci naturali (`app/voce.py`, `app/voce_veloce.py`, `static/voce.js`); se il
+  servizio delle voci non risponde entra una riserva con meno voci.
+- [x] **Modificare un'immagine che gli mandi: fatto** (strumento `modifica_immagine`).
+- [x] **Collegamenti a servizi esterni: fatti.** Impostazioni › Connettori: Gmail, Drive,
+  Calendar, Attivita', Contatti, YouTube, Outlook, OneDrive, To Do, OneNote, Spotify e una
+  cinquantina di servizi con lo standard MCP; piu' account dello stesso servizio, permessi
+  cifrati, conferma col pulsante prima di mandare, creare o cambiare qualcosa
+  (`app/connettori.py`, `app/connettori_strumenti.py`, `app/mcp_client.py`). Jack legge anche
+  gli allegati delle mail.
+- [ ] **App collegate, passi fuori dal codice (serve il tuo intervento):** verifica di
+  Google per Gmail e Drive (senza: avviso «app non verificata» e massimo 100 persone),
+  estensione di Spotify (senza: solo gli account aggiunti a mano), scadenza del segreto di
+  Microsoft, certificazione della skill di Alexa. L'elenco e' in `docs/connettori.md`,
+  «Prima di aprire a tutti».
+- [ ] **Calendari secondari e condivisi di Google:** oggi Jack vede solo il calendario
+  principale. Per gli altri serve chiedere a Google un permesso in piu' (l'elenco dei
+  calendari), e chi ha gia' collegato Calendar dovrebbe ricollegarlo: da decidere.
+- [ ] **PDF in altri alfabeti** (russo, greco, arabo, cinese...): il PDF che crea Jack
+  scrive solo le lettere dell'Europa occidentale. Oggi in quei casi Jack crea un Word e lo
+  dice. Per farli in PDF serve aggiungere una libreria con un carattere completo.
+- [ ] **PDF scansionati, quello che resta:** di una scansione Jack guarda come foto le prime
+  4 pagine (va bene con i PDF di scanner e telefoni, che hanno una figura per pagina). Non
+  ci riesce con le scansioni «compatte» fatte a strati, con quelle a strisce e con il
+  formato JBIG2 di certi scanner d'ufficio: in quei casi lo dice e chiede le pagine come
+  foto. Per vederle tutte serve una libreria che disegna le pagine del PDF.
 - [ ] **Nessun "canvas"/editor collaborativo** (come Canvas di ChatGPT o Artifacts di
   Claude): scrivere testo/codice in un riquadro a parte modificabile pezzo per pezzo.
   Fattibile gratis ma richiede una nuova parte di interfaccia.
@@ -233,32 +224,35 @@ niente blocchi dell'interfaccia in attesa di risposte lente, niente render inuti
   dire onestamente se qualcosa non e' riuscito a verificarlo - invece di dichiararsi
   finito dopo un solo tentativo. Aiuta parecchio su un modello debole, ma non lo porta al
   livello di un assistente di programmazione vero.
-- [ ] **Generare file veri da scaricare** (PDF, Word, Excel, uno zip di codice), non solo
-  rispondere dentro la chat.
-- [ ] **Routine automatiche ricorrenti**, non solo un promemoria singolo: es. "ogni
-  mattina alle 7 mandami meteo e notizie del giorno" senza doverlo richiedere ogni volta.
-- [ ] **Selettore automatico di modello**: Jack sceglie da solo un modello gratuito piu'
-  "pesante" per domande difficili (codice complesso, ragionamento lungo) e uno piu'
-  leggero/veloce per le cose semplici, invece di usarne sempre uno fisso.
-- [ ] **Attivazione a voce ("Ehi Jack")** invece di dover toccare il telefono - fattibile
-  solo nell'app installata sul PC, non da browser/telefono.
+- [x] **Generare file veri da scaricare: fatto.** PDF, Word, Excel, file di testo e
+  presentazioni (`app/documenti.py`, strumenti `crea_file` e `crea_presentazione`).
+- [x] **Routine automatiche ricorrenti: fatte.** Promemoria che si ripetono (ogni 3 ore,
+  ogni giorno, dal lunedi' al venerdi', ogni settimana, ogni mese) e che Jack puo' anche
+  eseguire da solo all'ora giusta (`app/promemoria.py`).
+- [x] **Selettore automatico di modello: fatto.** Jack valuta la domanda e usa i modelli
+  veloci per le cose semplici e quelli forti per le difficili (`app/ragionamento.py`).
+- [x] **Attivazione a voce («Ehi Jack»): fatta**, sul computer con Jack aperto
+  (Impostazioni › Voce; `static/ascolto.js`).
 - [ ] **Domotica** (Home Assistant, prese smart, luci) se in futuro ci sono dispositivi
   smart in casa - Jack che controlla la casa, non solo risponde.
-- [ ] **Un vero "secondo cervello"**: dati strutturati che Jack tiene per te (spese,
-  allenamenti, abitudini) su cui nota pattern e ti avvisa lui stesso, senza che tu debba
-  chiedere.
+- [x] **Un vero "secondo cervello": fatto.** Il registro di spese, allenamenti e abitudini,
+  con totali, confronti tra i mesi e il resoconto del primo del mese (`app/registro.py`,
+  `app/quotidiano.py`); Jack si fa vivo da solo con `app/proattivo.py`.
 - [ ] **Jack naviga da solo sul web per compiere azioni** (non solo leggere/cercare):
   compilare form, prenotare, confrontare prezzi - sempre con conferma prima di ogni
   azione reale, come gia' fa per il PC.
-- [ ] **Leggere scontrini/fatture da foto** e registrarle da solo nel "secondo cervello"
-  (spese).
-- [ ] **Un vero agente multi-passo per task lunghi**: obiettivo complesso -> piano a step
-  -> esecuzione -> aggiornamenti man mano, invece di una risposta sola tutta insieme.
+- [x] **Leggere scontrini/fatture da foto: fatto.** Jack legge la foto dello scontrino e
+  la segna nel registro (`app/registro.py`).
+- [x] **Un vero agente multi-passo per task lunghi: fatto.** I lavori in sottofondo: Jack
+  divide il lavoro in parti, le porta avanti insieme e avvisa quando ha finito
+  (`app/lavori.py`).
 - [ ] **Notizie/riassunto quotidiano su misura**, non solo se richiesto.
 - [ ] **OCR da foto di testo scritto a mano** (appunti, lavagne).
-- [ ] **Backup automatico periodico dei dati** (non solo "scarica i tuoi dati" a
-  richiesta).
-- [ ] **Modalita' "studio con me"**: quiz, ripasso a step, spiegazioni progressive.
+- [x] **Backup automatico periodico dei dati: fatto.** Chi lo accende in Impostazioni ›
+  Privacy e sicurezza riceve ogni settimana per email la copia dei suoi dati; in piu' ogni
+  notte parte la copia di sicurezza di tutto il database (`app/backup.py`).
+- [x] **Modalita' "studio con me": fatta.** Schede domanda/risposta dai tuoi appunti e
+  ripasso a intervalli (`app/quotidiano.py`).
 - [x] **Condivisione pubblica di una conversazione con un link: fatto, serve il tuo
   intervento per attivarlo su Render.** Dal menu di una chat (i 3 puntini) → "Condividi
   (link pubblico)": crea un link che chiunque può aprire per leggere quella conversazione,

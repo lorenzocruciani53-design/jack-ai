@@ -1,11 +1,16 @@
 """File veri da scaricare: Word, Excel, PDF e testo, scritti da Jack in chat (strumento crea_file).
 
 Word ed Excel con python-docx e openpyxl (gia' tra i componenti); il PDF e' scritto a mano, senza componenti
-in piu': pagine A4, Helvetica, a capo automatico, titoli in grassetto, elenchi e tabelle semplici."""
+in piu': pagine A4, Helvetica, a capo automatico, titoli in grassetto, elenchi e tabelle semplici.
+
+Il PDF scrive solo le lettere dell'Europa occidentale (Helvetica non ne ha altre, e per metterci un carattere
+completo servirebbe un componente nuovo): un testo in russo, greco, arabo, cinese... non diventa piu' una fila
+di «?», ma un errore che dice a Jack di farlo in Word, che scrive tutti gli alfabeti."""
 from __future__ import annotations
 
 import io
 import re
+import unicodedata
 
 TIPI = {
     "word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "documento Word"),
@@ -210,11 +215,85 @@ def _pdf_str(testo: str) -> str:
     return "(" + dati.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ")"
 
 
+# Quello che il PDF sa scrivere: Helvetica con la codifica WinAnsi, cioe' Windows-1252.
+_SCRIVIBILI = frozenset(bytes(range(256)).decode("cp1252", "ignore"))
+# Segni che Helvetica non ha: si scrivono con quello che c'e' (prima uscivano come «?»).
+_SEGNI_PDF = {"→": "->", "←": "<-", "↔": "<->", "⇒": "=>", "≥": ">=", "≤": "<=", "≠": "!=", "≈": "~", "−": "-",
+              "‐": "-", "‑": "-", "‒": "-", "―": "-", "′": "'", "″": '"', "ʼ": "'", "ʻ": "'", "✓": "v", "✔": "v",
+              "✅": "v", "☑": "[x]", "✗": "x", "✘": "x", "❌": "x", "☒": "[x]", "☐": "[ ]", "★": "*", "☆": "*",
+              "∙": "·", "⋅": "·", "◦": "-", "‣": "-", "▪": "-", "■": "-", "●": "-", "○": "-",
+              "ə": "*", "Ə": "*", "ɜ": "*", "μ": "µ"}
+# Lettere latine che non si scompongono da sole in «lettera + segno»: la lettera piu' vicina.
+_LETTERE_PDF = {"ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "ı": "i"}
+_SOLO_LATINO = ("In PDF so scrivere solo le lettere dell'Europa occidentale: questo testo ne ha altre (per esempio "
+                "{esempi}) che uscirebbero sbagliate. Crea lo stesso file in formato word, che scrive tutti gli "
+                "alfabeti, e di' all'utente in una frase che per questa lingua il PDF non lo sai fare e che può "
+                "salvarlo lui in PDF dal programma con cui lo apre. Non riprovare in PDF con lo stesso testo.")
+_POCHE_LETTERE = ("In PDF so scrivere solo le lettere dell'Europa occidentale, e qui ce ne sono altre ({esempi}) che "
+                  "uscirebbero sbagliate. Rifai il PDF scrivendole in lettere latine (per esempio «alfa» al posto di "
+                  "«α»), oppure crea il file in formato word, che le scrive tutte.")
+
+
+def _latino(testo: str, perse: list[str], ritoccate: list[str]) -> str:
+    """Il testo come lo sa scrivere il PDF. I segni che mancano prendono il piu' vicino (→ diventa ->), le
+    faccine spariscono, le lettere con un accento che Helvetica non ha restano senza (ř diventa r, e finiscono
+    in «ritoccate»); quelle di un altro alfabeto diventano «?» e finiscono in «perse»."""
+    if _SCRIVIBILI.issuperset(testo):
+        return testo  # il caso di sempre
+    fuori, tolti = [], False
+    for ch in testo:
+        if ch in _SCRIVIBILI:
+            fuori.append(ch)
+        elif ch in _SEGNI_PDF:
+            fuori.append(_SEGNI_PDF[ch])
+        elif ch.isspace():
+            fuori.append(" ")  # spazi stretti e simili
+        elif unicodedata.category(ch)[0] in "CM" or unicodedata.category(ch) in ("So", "Sk"):
+            tolti = True  # invisibili, accenti staccati, faccine e disegnini
+        else:
+            base = _LETTERE_PDF.get(ch) or "".join(
+                c for c in unicodedata.normalize("NFKD", ch) if c in _SCRIVIBILI and not c.isspace())
+            fuori.append(base or "?")
+            if base and ch.isalpha():
+                ritoccate.append(ch)
+            elif not base and ch.isalnum():
+                perse.append(ch)
+    pulito = "".join(fuori)
+    if tolti:  # dove c'era una faccina non restano due spazi di fila, ne' uno in cima alla riga
+        pulito = "\n".join(re.sub(r" {2,}", " ", riga).strip() for riga in pulito.split("\n"))
+    return pulito
+
+
+def _testi_pdf(titolo: str, sezioni, tabella) -> tuple[str, list[tuple[str, str]], list[list[str]]]:
+    """Titolo, sezioni e tabella come li sa scrivere il PDF. ValueError (per Jack) se il testo e' in un alfabeto
+    che il PDF non ha, o in una lingua con tante lettere che non ha (polacco, turco, vietnamita...)."""
+    perse: list[str] = []
+    ritoccate: list[str] = []
+
+    def pulito(valore) -> str:
+        return _latino(str(valore), perse, ritoccate)
+
+    titolo = pulito(titolo)
+    parti = [(pulito(nome), pulito(testo)) for nome, testo in _sezioni(sezioni)]
+    righe = [[pulito(c) for c in r] for r in (_fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else [])]
+    if perse or len(ritoccate) >= 5:
+        tutto = [titolo] + [t for parte in parti for t in parte] + [c for r in righe for c in r]
+        lettere = sum(ch.isalpha() for t in tutto for ch in t) + len(perse)
+        esempi = ", ".join(f"«{ch}»" for ch in list(dict.fromkeys(perse or ritoccate))[:3])
+        if perse and len(perse) * 10 <= lettere:  # poche (una formula, un nome): Jack le puo' riscrivere
+            raise ValueError(_POCHE_LETTERE.format(esempi=esempi))
+        # Qualche nome straniero (Dvořák, Łódź) si scrive senza quei segni; una lingua intera no.
+        if perse or len(ritoccate) * 50 > lettere:
+            raise ValueError(_SOLO_LATINO.format(esempi=esempi))
+    return titolo, parti, righe
+
+
 def _pdf(titolo: str, sezioni, tabella) -> bytes:
     L, A, M = 595.0, 842.0, 56.0  # A4 in punti, margine 2 cm
     utile = L - 2 * M
     pagine: list[list[str]] = [[]]
     y = [A - M]
+    titolo, parti, righe = _testi_pdf(titolo, sezioni, tabella)
 
     def spazio(h: float) -> None:
         if y[0] - h < M:
@@ -232,7 +311,7 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
 
     if titolo:
         scrivi(titolo, 20, True, dopo=10)
-    for nome, testo in _sezioni(sezioni):
+    for nome, testo in parti:
         if nome:
             scrivi(nome, 14, True, prima=6, dopo=4)
         n = 0
@@ -246,7 +325,6 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
                 scrivi(riga, 11, rientro=12, dopo=1)
             else:
                 scrivi(riga, 11)
-    righe = _fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else []
     if righe:
         colonne = max(len(r) for r in righe)
         cella = utile / colonne

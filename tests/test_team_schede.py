@@ -83,7 +83,7 @@ ver(S.elenca("capo", "turni", "turni")["totale"] == 2, "il titolare li vede tutt
 ver(S.elenca("garzone", "turni", "turni")["righe"][0]["valori"]["persona"] == "garzone", "chi usa scrive solo per sé")
 
 # --- scadenze e «Fatto»
-oggi = date.today()
+oggi = S.oggi_in_italia()  # il giorno italiano, come nel codice: date.today() su un PC in un altro fuso e' un altro giorno
 man = S.aggiungi("capo", "manutenzioni", "piani", {"cosa": "Cambio filtri", "cliente": c["id"], "ogni_mesi": 6,
                                                    "prossima": (oggi + timedelta(days=5)).isoformat()})
 S.aggiungi("capo", "manutenzioni", "piani", {"cosa": "Lontana", "prossima": (oggi + timedelta(days=90)).isoformat()})
@@ -163,7 +163,7 @@ from app import push, team_chat
 avvisi = []
 vero_push, vero_orario = push.manda, team_chat.in_orario
 push.manda = lambda u, ti, co, url="/", extra=None: avvisi.append((u, co, url)) or 1
-S.aggiungi("capo", "manutenzioni", "piani", {"cosa": "Caldaia Verdi", "prossima": date.today().isoformat()})
+S.aggiungi("capo", "manutenzioni", "piani", {"cosa": "Caldaia Verdi", "prossima": S.oggi_in_italia().isoformat()})
 team_chat.in_orario = lambda t: False
 ver(S.avvisa_scadenze(team.di("capo")) == 0 and not avvisi, "fuori orario: nessun avviso")
 team_chat.in_orario = lambda t: True

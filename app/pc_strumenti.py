@@ -641,19 +641,30 @@ def riporta(radice: Path, percorso: str, da: float = 0.0) -> dict:
 
 # ------------------------------------------------------------------ comandi
 
-def _mai_sul_pc(testo: str) -> None:
+def _mai_sul_pc(testo: str, radice: Path | None = None) -> None:
     """Il controllo si rifa' qui, sul PC: anche se il server sbagliasse (o fosse preso da qualcuno), i comandi che
-    cancellerebbero un disco o il sistema non partono mai."""
+    cancellerebbero un disco, il sistema o tutta la cartella dell'utente non partono mai."""
     from . import permessi_code
     if permessi_code.rischio_comando(testo) == "vietato":
-        raise ErrorePC("Bloccato sul PC: questo comando potrebbe cancellare un disco o il sistema.")
+        raise ErrorePC("Bloccato sul PC: questo comando potrebbe cancellare un disco, il sistema o tutta la cartella "
+                       "dell'utente.")
+    # Solo qui si sanno la cartella vera dell'utente e quella da cui parte il comando: «rd /s /q ..» dato dalla
+    # cartella di un progetto, o «del /s /q *» nella cartella utente, cancellerebbero tutto senza nominarla.
+    try:
+        tutto = radice is not None and permessi_code.cancella_tutto(
+            testo, cartella=str(Path(radice).resolve()), casa=str(_casa()))
+    except Exception:  # noqa: BLE001 - un controllo in piu' non deve mai impedire i comandi normali
+        tutto = False
+    if tutto:
+        raise ErrorePC("Bloccato sul PC: questo comando cancellerebbe tutta la cartella dell'utente (o una che la "
+                       "contiene). Cancella solo la sottocartella che serve.")
 
 
 def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> str:
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
-    _mai_sul_pc(testo)
+    _mai_sul_pc(testo, radice)
     secondi = max(5, min(int(secondi or 60), TEMPO_COMANDO))
     opzioni: dict = {}
     if os.name == "nt":
@@ -727,7 +738,7 @@ def avvia(radice: Path, testo: str) -> str:
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
-    _mai_sul_pc(testo)
+    _mai_sul_pc(testo, radice)
     ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
     if os.name == "nt":
         # Una finestra del terminale che resta aperta alla fine, per leggere errori e risultati.
