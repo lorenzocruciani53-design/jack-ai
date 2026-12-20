@@ -20,8 +20,10 @@ NVIDIA_NIM_API_KEY = os.environ.get("NVIDIA_NIM_API_KEY", "")  # build.nvidia.co
 GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")  # aistudio.google.com, gratis
 CLOUDFLARE_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")  # dashboard.cloudflare.com, gratis
 CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
-# Su Render l'indirizzo pubblico arriva da solo in RENDER_EXTERNAL_URL.
-SITE_URL = os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "https://jack-ai.local"
+# Su Render l'indirizzo pubblico arriva da solo in RENDER_EXTERNAL_URL; SITE_URL (il dominio proprio) vince sempre.
+# L'indirizzo d'esempio jack-ai.local (da .env.example) non vale: romperebbe Stripe, i link delle email e gli accessi.
+_SITO_SCRITTO = "" if "jack-ai.local" in os.environ.get("SITE_URL", "") else os.environ.get("SITE_URL", "").strip().rstrip("/")
+SITE_URL = _SITO_SCRITTO or os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/") or "https://jack-ai.local"
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 
 # Email a cui scrivono gli utenti dalla sezione Assistenza (vuota = la sezione lo dice).
@@ -92,8 +94,15 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 # Jack aperto a chiunque (Render, o un mini PC usato come server): c'e' il database vero e non e' il Jack personale.
 # Qui le scorciatoie del PC personale (account confermati senza email, ...) non valgono mai.
+if os.environ.get("RENDER_EXTERNAL_URL") and os.environ.get("JACK_PERSONALE") == "1":
+    # Sul server JACK_PERSONALE renderebbe tutti amministratori e farebbe girare i comandi del PC sul server.
+    print("[avvio] JACK_PERSONALE ignorata: vale solo sul proprio PC, mai su Render", flush=True)
+    os.environ.pop("JACK_PERSONALE", None)
 SERVER_PUBBLICO = (bool(SUPABASE_URL or os.environ.get("RENDER_EXTERNAL_URL"))
                    and os.environ.get("JACK_PERSONALE") != "1")
+if SERVER_PUBBLICO and not SECRET_KEY:
+    # Senza SECRET_KEY alcune firme userebbero chiavi scritte nel codice (pubblico su GitHub): meglio non partire.
+    raise RuntimeError("SECRET_KEY non impostata: su Render aggiungila in Environment (una stringa casuale lunga).")
 
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "Jack <onboarding@resend.dev>")

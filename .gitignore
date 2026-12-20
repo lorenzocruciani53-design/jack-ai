@@ -22,3 +22,8 @@ anteprime/
 mobile/Jack.apk
 mobile/app-debug.apk
 mobile/versione-android.json
+
+# Cartelle di lavoro locali: il repo e' pubblico, non devono mai finire su GitHub
+dati/
+proposte/
+.claude/

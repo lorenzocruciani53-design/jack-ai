@@ -261,7 +261,9 @@ def _giorno(iso: str) -> str:
 
 
 def _indirizzo(base: str) -> str:
-    return (os.environ.get("SITE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or base or config.SITE_URL).rstrip("/")
+    # Come per gli accessi: il dominio proprio, poi Render; mai l'indirizzo d'esempio jack-ai.local.
+    vero = "" if "jack-ai.local" in config.SITE_URL else config.SITE_URL
+    return (vero or base or config.SITE_URL).rstrip("/")
 
 
 def _aggiorna(username: str, funzione) -> None:

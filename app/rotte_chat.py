@@ -77,6 +77,8 @@ async def api_chat(
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
     # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
+    if not _require_user(request):  # prima chi e', poi i file in memoria
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
     files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
     ctx: dict = {"parziale": [], "vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,

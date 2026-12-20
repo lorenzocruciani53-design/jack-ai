@@ -60,10 +60,11 @@ def attivo(fornitore: str) -> bool:
 def indirizzo_base(request: Request) -> str:
     """L'indirizzo pubblico di Jack, per dire a Google/Apple dove rimandare la persona.
     Su Render la richiesta arriva in http dal suo proxy: vale l'indirizzo pubblico."""
-    pubblico = os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("SITE_URL", "")
-    if pubblico and "jack-ai.local" not in pubblico:
-        return pubblico.rstrip("/")
-    return str(request.base_url).rstrip("/")
+    # Il dominio proprio (SITE_URL) prima dell'indirizzo di Render: con un dominio, accessi ed email vanno li'.
+    # Sul server mai l'intestazione Host della richiesta: chi la cambia farebbe arrivare i link di reset a un altro sito.
+    if config.SITE_URL and "jack-ai.local" not in config.SITE_URL:
+        return config.SITE_URL
+    return str(request.base_url).rstrip("/")  # Jack sul proprio PC (o server senza indirizzo impostato)
 
 
 def indirizzo_ritorno(request: Request, fornitore: str) -> str:

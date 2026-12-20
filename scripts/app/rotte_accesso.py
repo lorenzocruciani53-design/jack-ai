@@ -336,6 +336,9 @@ async def login_codice(request: Request, codice: str = Form(...)):
 
 @router.get("/logout")
 def logout(request: Request):
+    # Solo dalle pagine di Jack (o scritto a mano): un altro sito non puo' far uscire chi lo visita.
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        return RedirectResponse("/chat", status_code=303)
     sessione = auth.get_session(request)
     if sessione and sessione.get("s"):
         dispositivi.rimuovi(sessione["u"], sessione["s"])

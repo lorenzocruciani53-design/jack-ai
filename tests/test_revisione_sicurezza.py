@@ -104,5 +104,34 @@ async def _prova_rete():
     return bloccati
 chk("sul server i connettori non arrivano alla rete interna", asyncio.run(_prova_rete()) == 4)
 
+# ---------------------------------------------------------------- richieste enormi, logout da altri siti
+async def _prova_limite(lunghezza, pezzi):
+    inviati = []
+    async def app_finta(scope, receive, send):
+        while True:
+            m = await receive()
+            if not m.get("more_body"):
+                break
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+    coda = [{"type": "http.request", "body": p, "more_body": i < len(pezzi) - 1} for i, p in enumerate(pezzi)]
+    async def receive():
+        return coda.pop(0)
+    async def send(m):
+        inviati.append(m)
+    intest = [(b"content-length", str(lunghezza).encode())] if lunghezza else []
+    await main._LimiteCorpo(app_finta)({"type": "http", "headers": intest}, receive, send)
+    return inviati[0]["status"]
+grande = 61 * 1024 * 1024
+chk("una richiesta oltre 60 MB si rifiuta subito", asyncio.run(_prova_limite(grande, [b"x"])) == 413)
+chk("...anche senza lunghezza dichiarata", asyncio.run(_prova_limite(0, [b"x" * (31 * 1024 * 1024)] * 2)) == 413)
+chk("le richieste normali passano", asyncio.run(_prova_limite(10, [b"x" * 10])) == 200)
+users.registra("vera2", "vera2@example.com", "password123", confermata=True)
+v = entra("vera2@example.com")
+r = v.get("/logout", headers={"sec-fetch-site": "cross-site"})
+chk("un altro sito non fa uscire", r.headers.get("location") == "/chat" and v.get("/api/whoami").status_code == 200)
+r = v.get("/logout", headers={"sec-fetch-site": "same-origin"})
+chk("da Jack si esce", r.headers.get("location") == "/")
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

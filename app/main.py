@@ -39,6 +39,55 @@ def salute():
     return {"ok": True, "versione": _VERSIONE_CODICE}
 
 
+class _LimiteCorpo:
+    """Nessuna richiesta oltre 60 MB: un caricamento enorme (anche senza account) riempirebbe la memoria del server
+    (512 MB su Render) e lo farebbe cadere per tutti. Vale anche per chi non dice la lunghezza (chunked)."""
+
+    MASSIMO = 60 * 1024 * 1024
+
+    def __init__(self, app_asgi):
+        self.app = app_asgi
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        lunghezza = dict(scope.get("headers") or []).get(b"content-length", b"")
+        if lunghezza.isdigit() and int(lunghezza) > self.MASSIMO:
+            return await self._troppo(send)
+        letti, iniziata = 0, False
+
+        async def ricevi():
+            nonlocal letti
+            messaggio = await receive()
+            if messaggio["type"] == "http.request":
+                letti += len(messaggio.get("body") or b"")
+                if letti > self.MASSIMO:
+                    raise _CorpoTroppoGrande()
+            return messaggio
+
+        async def manda(messaggio):
+            nonlocal iniziata
+            iniziata = iniziata or messaggio["type"] == "http.response.start"
+            await send(messaggio)
+
+        try:
+            await self.app(scope, ricevi, manda)
+        except _CorpoTroppoGrande:
+            if not iniziata:
+                await self._troppo(send)
+
+    @staticmethod
+    async def _troppo(send):
+        corpo = b'{"error":"File troppo grande (massimo 60 MB in tutto)."}'
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
+        await send({"type": "http.response.body", "body": corpo})
+
+
+class _CorpoTroppoGrande(Exception):
+    pass
+
+
 class _GzipSenzaStreaming:
     """Comprime solo le GET (pagine, js, css, json): la POST /api/chat e' uno stream SSE
     e il GZipMiddleware di questa versione di Starlette la tratterrebbe in un buffer,
@@ -57,6 +106,7 @@ class _GzipSenzaStreaming:
 
 
 app.add_middleware(_GzipSenzaStreaming)
+app.add_middleware(_LimiteCorpo)  # per ultimo: e' il primo a vedere la richiesta
 
 
 @app.exception_handler(_CorpoNonValido)
@@ -70,6 +120,8 @@ async def _intestazioni_sicurezza(request: Request, call_next):
     risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
     risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     risposta.headers.setdefault("Referrer-Policy", "same-origin")
+    # Niente plugin, niente <base> verso altri siti; le pagine con regole proprie (app pubblicate, Alexa) le tengono.
+    risposta.headers.setdefault("Content-Security-Policy", "object-src 'none'; base-uri 'self'; frame-ancestors 'self'")
     if request.url.path.startswith("/static/"):
         # Con "?v=" l'indirizzo cambia a ogni modifica del file: si puo' tenere un anno.
         # Senza (es. sw.js, manifest) il browser ricontrolla ogni volta.
@@ -77,6 +129,7 @@ async def _intestazioni_sicurezza(request: Request, call_next):
         risposta.headers["Cache-Control"] = "public, max-age=31536000, immutable" if immutabile else "no-cache"
     # Su https (Render, tunnel) i cookie di accesso viaggiano solo su connessioni cifrate.
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https":
+        risposta.headers.setdefault("Strict-Transport-Security", "max-age=31536000")  # solo https, sempre
         risposta.raw_headers = [
             (k, v + b"; Secure" if k.lower() == b"set-cookie" and b"secure" not in v.lower() else v)
             for k, v in risposta.raw_headers
