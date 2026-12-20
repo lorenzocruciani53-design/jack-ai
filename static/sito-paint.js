@@ -37,7 +37,7 @@
   const tela = $(".pd-tela"), ctx = tela.getContext("2d"), matita = $(".pd-matita");
   const colore1 = $(".pd-colore"), stato = $(".pd-stato"), schede = [...box.querySelectorAll(".pd-schede button")];
   const chat = $(".pd-chat"), anteprima = $(".pd-anteprima");
-  let scena = 0, giro = 0, inizio = 0, visibile = false, disegno = null, fatto = 0, strato = 0, indice = 0, fase = -1, opera = null;
+  let partito = false, scena = 0, giro = 0, inizio = 0, visibile = false, disegno = null, fatto = 0, strato = 0, indice = 0, fase = -1, opera = null;
 
   function pulisci() {
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, tela.width, tela.height);
@@ -52,13 +52,15 @@
     chat.innerHTML = `<div class="pd-tu">${s.foto ? `<img src="${s.foto}" alt="">` : ""}<span></span></div><div class="pd-jack"><span class="pd-punto"></span><span class="pd-passo"></span></div>`;
     chat.querySelector(".pd-tu span").textContent = s.richiesta;
     anteprima.hidden = !s.opera;
-    disegno = await carica(s.tratti);
+    disegno = null; // finché non c'è tutto, l'animazione aspetta (anche se si cambia scheda a metà)
+    const d = await carica(s.tratti);
+    if (scena !== i) return;
+    if (s.opera) opera = opera || await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = s.opera; });
+    if (scena !== i) return;
+    disegno = d;
     if (scena !== i) return;
     tela.width = disegno.w; tela.height = disegno.h;
     pulisci();
-    if (s.opera) {
-      opera = opera || await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = s.opera; });
-    }
     if (FERMO) { disegnaFino(disegno.totale); passo(2); return; }
     inizio = performance.now();
     if (!giro && visibile) giro = requestAnimationFrame(anima);
@@ -101,16 +103,21 @@
   rumore.width = 96; rumore.height = 54;
   (() => { const r = rumore.getContext("2d"), d = r.createImageData(96, 54); for (let i = 0; i < d.data.length; i += 4) { const g = Math.random() * 255; d.data[i] = g; d.data[i + 1] = g * .9; d.data[i + 2] = g * 1.1; d.data[i + 3] = 255; } r.putImageData(d, 0, 0); })();
   const ant = anteprima.querySelector("canvas"), actx = ant.getContext("2d");
+  // Senza «filter» del canvas (Safari non lo ha): l'opera si fa nitida passando da poche celle a tante.
+  const piccola = document.createElement("canvas"), pctx = piccola.getContext("2d");
   function creaOpera(p) {
+    if (!opera) return;
     const passi = 24, q = Math.floor(p * passi) / passi; // a scatti, come i passi veri della generazione
-    actx.filter = `blur(${(1 - q) * 10}px) saturate(${0.3 + q * 0.7})`;
+    const lato = Math.max(4, Math.round(4 + Math.pow(q, 2.2) * (ant.width - 4)));
+    piccola.width = lato; piccola.height = Math.max(3, Math.round(lato * ant.height / ant.width));
+    pctx.drawImage(opera, 0, 0, piccola.width, piccola.height);
+    actx.imageSmoothingEnabled = true; actx.imageSmoothingQuality = "high";
     actx.globalAlpha = 1;
-    actx.drawImage(opera, 0, 0, ant.width, ant.height);
-    actx.filter = "none";
-    actx.globalAlpha = Math.pow(1 - q, 1.3) * 0.95;
+    actx.drawImage(piccola, 0, 0, ant.width, ant.height);
+    actx.globalAlpha = Math.pow(1 - q, 1.3) * 0.9;
     actx.drawImage(rumore, 0, 0, ant.width, ant.height);
     actx.globalAlpha = 1;
-    anteprima.querySelector("small").textContent = q < 1 ? `Passo ${Math.round(q * passi)} di ${passi}` : "Pronta";
+    anteprima.querySelector("small").textContent = q < 1 ? `Passo ${Math.round(q * passi)} di ${passi}` : "Pronta · creata con l'IA";
   }
 
   function anima(ora) {
@@ -135,7 +142,7 @@
   schede.forEach((b, i) => b.addEventListener("click", () => { if (i !== scena) avviaScena(i); }));
   new IntersectionObserver(([e]) => {
     visibile = e.isIntersecting;
-    if (visibile && !disegno) avviaScena(0);
-    else if (visibile && !giro && !FERMO) { inizio = performance.now() - 0; pulisci(); giro = requestAnimationFrame(anima); }
+    if (visibile && !partito) { partito = true; avviaScena(0); }
+    else if (visibile && disegno && !giro && !FERMO) { inizio = performance.now() - 0; pulisci(); giro = requestAnimationFrame(anima); }
   }, { threshold: 0.25 }).observe(box);
 })();

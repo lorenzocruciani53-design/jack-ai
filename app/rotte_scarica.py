@@ -12,6 +12,14 @@ from .web_comune import STATIC
 router = APIRouter()
 
 
+def _pagina_sito(nome: str) -> HTMLResponse:
+    """Una pagina pubblica, col piè di pagina che dice chi gestisce Jack (nome, sede, P.IVA: dalle impostazioni)."""
+    from .rotte_legale import riga_titolare
+    testo = (STATIC / nome).read_text(encoding="utf-8")
+    testo = re.sub(r"<!--DATI_TITOLARE-->.*?<!--/DATI_TITOLARE-->", lambda _: riga_titolare(), testo, flags=re.S)
+    return HTMLResponse(testo, headers={"Cache-Control": "public, max-age=600"})
+
+
 # Le app da scaricare le compila GitHub (vedi .github/workflows): qui solo un indirizzo stabile.
 _RILASCI = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download"
 _APP_SCARICABILI = {
@@ -26,13 +34,13 @@ _APP_SCARICABILI = {
 @router.get("/scarica", response_class=HTMLResponse)
 def pagina_scarica():
     """Pagina pubblica «Scarica l'app»: riconosce il dispositivo e spiega come avere Jack come app."""
-    return HTMLResponse((STATIC / "scarica.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+    return _pagina_sito("scarica.html")
 
 
 @router.get("/scopri", response_class=HTMLResponse)
 def pagina_sito():
     """Pagina pubblica che presenta Jack (in prova qui; poi andra' su «/» al posto del solo login)."""
-    return HTMLResponse((STATIC / "sito.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+    return _pagina_sito("sito.html")
 
 
 @router.get("/scopri/{pagina}", response_class=HTMLResponse)
@@ -40,7 +48,7 @@ def pagina_sito_interna(pagina: str):
     """Le pagine del sito con i dettagli: funzioni, Jack Team, piani."""
     if pagina not in ("funzioni", "team", "piani"):
         raise HTTPException(404)
-    return HTMLResponse((STATIC / f"sito-{pagina}.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+    return _pagina_sito(f"sito-{pagina}.html")
 
 
 @router.get("/scarica/{sistema}")

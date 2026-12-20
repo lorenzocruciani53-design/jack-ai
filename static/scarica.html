@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=8">
+<link rel="stylesheet" href="/static/sito.css?v=10">
 <style>
   /* La scheda dell'app, come in uno store */
   .negozio { max-width: 980px; margin: 0 auto; padding: calc(120px + env(safe-area-inset-top)) clamp(16px, 4vw, 28px) 0; display: grid; grid-template-columns: auto 1fr; gap: clamp(20px, 4vw, 40px); align-items: center; }
@@ -26,7 +26,7 @@
   .info span { color: var(--fioco); font-size: 12.5px; }
   .prendi { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
   .prendi .bottone svg { width: 19px; height: 19px; }
-  .prendi a.altri { color: var(--muto); font-size: 14.5px; font-weight: 550; text-decoration: none; padding: 0 6px; }
+  .prendi a.altri { color: var(--muto); font-size: 14.5px; font-weight: 550; text-decoration: none; padding: 12px 8px; }
   .prendi a.altri:hover { color: var(--testo); }
   .badge { display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px 7px 11px; border: 1px solid var(--bordo-forte); border-radius: 12px; color: var(--fioco); font-size: 11px; line-height: 1.2; }
   .badge svg { width: 20px; height: 20px; }
@@ -161,10 +161,12 @@
   <div class="carta-inst" id="carta" aria-live="polite"></div>
 </section>
 
-<footer class="piede semplice">
-  <span><img src="/static/icons/jack-logo.webp" alt="">Jack · Tu vivi. Jack lavora.</span>
-  <a href="/termini">Termini</a>
-  <a href="/privacy">Privacy</a>
+<footer class="piede legale">
+  <div class="piede-su">
+    <a class="piede-marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack · Tu vivi. Jack lavora.</a>
+    <nav aria-label="Informazioni legali"><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
+  </div>
+  <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
 </footer>
 
 <script>
@@ -298,6 +300,6 @@
   disegnaCarta(false);
 </script>
 <script src="/static/puntini-voce.js?v=2"></script>
-<script src="/static/sito.js?v=8"></script>
+<script src="/static/sito.js?v=9"></script>
 </body>
 </html>

@@ -53,13 +53,16 @@
     ferma();
     if (!audio) {
       audio = new Audio(); audio.preload = "auto"; audio.setAttribute("playsinline", "");
-      try { // il volume vero, per i puntini (se il browser non lo permette, respirano da soli)
+      // Su iPhone e iPad l'audio passato per Web Audio tace col tasto silenzioso: lì i puntini respirano da soli
+      const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (!ios) try { // il volume vero, per i puntini (se il browser non lo permette, respirano da soli)
         const C = window.AudioContext || window.webkitAudioContext, ac = new C();
         const sorgente = ac.createMediaElementSource(audio); analisi = ac.createAnalyser(); analisi.fftSize = 512;
         sorgente.connect(analisi); analisi.connect(ac.destination); campioni = new Uint8Array(analisi.fftSize);
-        audio.addEventListener("play", () => ac.state === "suspended" && ac.resume());
+        suona.ac = ac;
       } catch { analisi = null; }
     }
+    if (suona.ac && suona.ac.state === "suspended") suona.ac.resume(); // dentro il tocco, se no Safari resta muto
     chiParla = nuvola; fine = quandoFinisce;
     audio.src = `/static/voci/${id}.mp3?v=3`;
     audio.onended = audio.onerror = () => { const f = fine; fine = null; ferma(); f?.(); };
