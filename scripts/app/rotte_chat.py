@@ -408,9 +408,9 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         pronti, _ = await asyncio.wait({lavoro_titolo}, timeout=2.5)
         if pronti and not lavoro_titolo.exception():
             titolo_aggiornato = lavoro_titolo.result()
-    else:
-        # Sui messaggi successivi lo rigeneriamo in background (non deve rallentare la risposta);
-        # aggiorna_titolo_automatico non lo cambia se il nuovo titolo non è diverso da quello attuale.
+    elif sum(1 for m in [*tutti, *scambio] if m.get("role") == "user") in (2, 4, 8, 16, 32):
+        # Poi solo ogni tanto (2°, 4°, 8°... messaggio), in background: prima si rifaceva a OGNI messaggio, una
+        # chiamata in piu' ogni volta sulle quote gratuite. aggiorna_titolo_automatico non lo cambia se e' uguale.
         background_tasks.add_task(_genera_e_salva_titolo, conv_id, history[-4:] + scambio)
 
     if titolo_aggiornato:

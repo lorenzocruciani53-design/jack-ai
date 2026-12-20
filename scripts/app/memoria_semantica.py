@@ -4,7 +4,7 @@ iscritto al fitness a 40 euro al mese»), come quando ci si ricorda di cosa si p
 parole esatte.
 
 Come funziona: ogni messaggio diventa un «vettore di significato» (embedding) con un servizio
-gratuito (Cloudflare Workers AI, modello multilingue bge-m3; in riserva Google Gemini). Le frasi
+gratuito (Cloudflare Workers AI, modello multilingue bge-m3). Le frasi
 che vogliono dire cose simili hanno vettori vicini. Si confronta la domanda con i messaggi gia'
 trasformati.
 
@@ -12,11 +12,16 @@ Fluidita': l'indice si costruisce in sottofondo (mai mentre l'utente aspetta); a
 domanda si trasforma solo la domanda, con un tempo massimo breve: se il servizio e' lento si
 risponde senza, come prima. Niente tabelle nuove nel database: l'indice vive in memoria e dopo un
 riavvio si ricostruisce da solo (pochi secondi, gratis).
+
+Memoria del server (512 MB su Render): ogni vettore sta in un array di float a 4 byte (non una lista
+Python, 8 volte piu' grande), la cache dei vettori ha un tetto e gli indici di chi non usa Jack da un'ora si
+buttano (si rifanno da soli). Il confronto gira in un thread: le altre chat non aspettano.
 """
 from __future__ import annotations
 
 import asyncio
 import hashlib
+from array import array
 import math
 import sys
 import time
@@ -26,7 +31,6 @@ import httpx
 from . import config, storage
 
 MODELLO_CLOUDFLARE = "@cf/baai/bge-m3"
-MODELLO_GEMINI = "models/gemini-embedding-001"
 SOGLIA = 0.55            # sotto, la somiglianza e' casuale (provato: argomenti diversi ~0,3, stesso tema >0,6)
 MESSAGGI_INDICIZZATI = 400
 LUNGHEZZA_MINIMA = 25    # «ok», «grazie» non dicono niente
@@ -40,16 +44,17 @@ _INDICI: dict[str, dict[str, tuple[list[float], dict]]] = {}
 _ULTIMO: dict[str, float] = {}
 _IN_CORSO: dict[str, asyncio.Task] = {}
 _CACHE: dict[str, list[float]] = {}  # impronta del testo -> vettore (stesso testo, nessuna nuova chiamata)
-_MAX_CACHE = 20000
+_MAX_CACHE = 4000      # ~16 MB con bge-m3 (1024 numeri a 4 byte)
+_MAX_INDICI = 60       # utenti con l'indice in memoria; poi si butta quello usato meno di recente
 
 
 def disponibile() -> bool:
-    return bool((config.CLOUDFLARE_API_TOKEN and config.CLOUDFLARE_ACCOUNT_ID) or getattr(config, "GEMINI_API_KEY", ""))
+    return bool(config.CLOUDFLARE_API_TOKEN and config.CLOUDFLARE_ACCOUNT_ID)
 
 
-def _normalizza(v: list[float]) -> list[float]:
+def _normalizza(v: list[float]) -> array:
     n = math.sqrt(sum(x * x for x in v)) or 1.0
-    return [x / n for x in v]
+    return array("f", (x / n for x in v))
 
 
 async def _vettori_cloudflare(testi: list[str], attesa: float) -> list[list[float]]:
@@ -58,15 +63,6 @@ async def _vettori_cloudflare(testi: list[str], attesa: float) -> list[list[floa
         r = await c.post(url, json={"text": testi}, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"})
     r.raise_for_status()
     return r.json()["result"]["data"]
-
-
-async def _vettori_gemini(testi: list[str], attesa: float) -> list[list[float]]:
-    url = f"https://generativelanguage.googleapis.com/v1beta/{MODELLO_GEMINI}:batchEmbedContents"
-    corpo = {"requests": [{"model": MODELLO_GEMINI, "content": {"parts": [{"text": t}]}} for t in testi]}
-    async with httpx.AsyncClient(timeout=attesa) as c:
-        r = await c.post(url, json=corpo, headers={"x-goog-api-key": config.GEMINI_API_KEY})
-    r.raise_for_status()
-    return [e["values"] for e in r.json()["embeddings"]]
 
 
 async def vettori(testi: list[str], attesa: float = 20) -> list[list[float]] | None:
@@ -78,8 +74,6 @@ async def vettori(testi: list[str], attesa: float = 20) -> list[list[float]] | N
         try:
             if config.CLOUDFLARE_API_TOKEN and config.CLOUDFLARE_ACCOUNT_ID:
                 grezzi = await _vettori_cloudflare(mancanti, attesa)
-            elif getattr(config, "GEMINI_API_KEY", ""):
-                grezzi = await _vettori_gemini(mancanti, attesa)
         except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
             print(f"[memoria] vettori non disponibili: {exc!r}", file=sys.stderr)
             return None
@@ -129,6 +123,17 @@ def _chiave(username: str, includi_bloccate: bool) -> str:
     return f"{username}\x00{'tutte' if includi_bloccate else 'libere'}"
 
 
+def _libera_memoria() -> None:
+    """Via gli indici di chi non usa Jack da un'ora, e i piu' vecchi oltre _MAX_INDICI: si ricostruiscono da soli."""
+    adesso = time.monotonic()
+    vecchi = sorted(_INDICI, key=lambda k: _ULTIMO.get(k, 0))
+    for k in vecchi:
+        if adesso - _ULTIMO.get(k, 0) > 3600 or len(_INDICI) > _MAX_INDICI:
+            _INDICI.pop(k, None)
+            if k in _IN_CORSO and _IN_CORSO[k].done():
+                _IN_CORSO.pop(k, None)
+
+
 def prepara(username: str, includi_bloccate: bool = False) -> None:
     """Aggiorna l'indice in sottofondo, se e' passato abbastanza tempo. Non aspetta mai."""
     if not username or not disponibile():
@@ -137,6 +142,7 @@ def prepara(username: str, includi_bloccate: bool = False) -> None:
     if time.monotonic() - _ULTIMO.get(k, 0) < RINFRESCO or (k in _IN_CORSO and not _IN_CORSO[k].done()):
         return
     _ULTIMO[k] = time.monotonic()
+    _libera_memoria()
     try:
         _IN_CORSO[k] = asyncio.get_running_loop().create_task(_aggiorna(username, includi_bloccate))
     except RuntimeError:
@@ -159,13 +165,18 @@ async def cerca(username: str, testo: str, escludi_conv: str = "", includi_blocc
     if not vs:
         return []
     q = vs[0]
-    punteggi = []
-    for v, info in list(indice.values()):
-        if info["conversation_id"] == escludi_conv:
-            continue
-        s = sum(a * b for a, b in zip(q, v))
-        if s >= SOGLIA:
-            punteggi.append((s, info))
+
+    def confronta() -> list:
+        trovati = []
+        for v, info in list(indice.values()):
+            if info["conversation_id"] == escludi_conv:
+                continue
+            s = sum(a * b for a, b in zip(q, v))
+            if s >= SOGLIA:
+                trovati.append((s, info))
+        return trovati
+
+    punteggi = await asyncio.to_thread(confronta)  # qualche decina di millisecondi: fuori dal ciclo principale
     punteggi.sort(key=lambda x: x[0], reverse=True)
     uscita, viste = [], set()
     for s, info in punteggi:

@@ -1117,6 +1117,11 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+PIU' VELOCE (20/12): le domande normali portano meno istruzioni e il ragionamento profondo si usa con lo sforzo
+giusto (alto solo per le domande davvero difficili). Se tutti i servizi gratuiti sono pieni, chi ha il ragionamento
+profondo (da Plus, con uso disponibile) riceve comunque la risposta. Le chat lunghe si riaprono senza ridisegnarsi;
+il titolo della chat si aggiorna solo ogni tanto.
+
 PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davvero (le foto di qualita' diverse e i
 video compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali, non tra quelle
 di qualita'. Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
@@ -1437,7 +1442,8 @@ DOCUMENTI: informativa privacy su /privacy e termini di servizio su /termini (an
 Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei termini. Se chiedono dei loro
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
 
-PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (i pagamenti non sono ancora attivi).
+PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (se in Impostazioni > Piano c'e' scritto «In arrivo»,
+i pagamenti non sono ancora accesi; altrimenti ci si abbona da li').
 JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), accanto
 alla chat: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo
 le sessioni, divise per cartella (il «+» su una cartella apre una sessione nuova li'); le sessioni non
@@ -1525,10 +1531,16 @@ _PAROLE_VUOTE = {
 }
 _RE_PAROLA_NOVITA = re.compile(r"[a-zà-ÿ]{5,}")
 _RE_TITOLO_NOVITA = re.compile(r"^([A-Z][A-Z' →&,.\-]{2,}?)\s*(?:\([^)]*\))?\s*[:.]")
+# Tutte le novita' (37.000 caratteri) solo per le domande su cosa sa fare Jack o cosa c'e' di nuovo, e solo se lo
+# chiede il messaggio di adesso. Prima bastava «Jack», «piano» o «pro e contro» (anche nella risposta di prima):
+# quasi ogni messaggio si portava dietro tutto, piu' lento e piu' caro. Per il resto (piani, abbonamento,
+# impostazioni...) bastano i paragrafi dell'argomento, scelti sotto.
 _RE_DOMANDA_SU_JACK = re.compile(
-    r"\bjack\b|\bnell'app\b|\bdell'app\b|\bquest[ao] app\b|\bl'app\b|impostazion|novit[aà]|\bsai fare\b|\bpuoi fare\b|"
-    r"\briesci a\b|\bsei capace\b|abbonament|\bpian[oi]\b|crediti|connettor|\bscarica(re)? l'app|aggiornament|"
-    r"\bpremium\b|\bplus\b|\bmax\b|\bpro\b|privacy|termini", re.I)
+    r"novit[aà]|\b(cosa|che|che cosa) (sai|puoi|riesci a) fare\b|\bsei capace\b|\bdi nuovo (in|su|nell'app)|"
+    r"\bultim[ie] aggiornament|\btutte le (tue )?funzion|\bcosa c'?[eè] di nuovo", re.I)
+_RE_PIANI_E_APP = re.compile(
+    r"\bnell'app\b|\bdell'app\b|\bquest[ao] app\b|impostazion|abbonament|\bpian[oi] (gratis|plus|pro|max)\b|"
+    r"\b(gratis|plus|pro|max) (costa|include|comprende|ha)\b|crediti|connettor|\bscarica(re)? l'app|privacy|termini", re.I)
 _NOVITA_DIVISE: list[tuple[str, set[str], set[str], bool]] | None = None
 
 
@@ -1611,10 +1623,12 @@ def novita_per(messaggio, history: list[dict] | None = None) -> str:
             testi.append(m["content"][:600])
             if len(testi) >= 3:
                 break
-    if any(_RE_DOMANDA_SU_JACK.search(t) for t in testi):
+    if _RE_DOMANDA_SU_JACK.search(testi[0]):
         testo = NOVITA_E_LIMITI
     else:
         domanda = set().union(*(_radici(t) for t in testi))
+        if any(_RE_PIANI_E_APP.search(t) for t in testi):  # domande sull'app: si allarga ai sinonimi dei titoli
+            domanda |= {"piani", "piano", "abbona", "impost", "credit", "legale"}
         scelti = [par for par, titolo, radici, sempre in _novita_divise()
                   if sempre or (domanda & titolo) or len(domanda & radici) >= 2]
         testo = "\n\n" + "\n\n".join(scelti) + "\n"
@@ -1898,7 +1912,7 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
     if status == 429:
         if "per-day" in testo or "free-models-per-day" in testo or "daily" in testo:
             return AIRouterError(
-                "Per oggi Jack ha raggiunto il limite di risposte gratuite: riprova domani.",
+                "Per oggi Jack ha finito le risposte che può dare: riprova domani.",
                 puo_cambiare_servizio=True, per_oggi=True,
             )
         return AIRouterError(
@@ -1911,14 +1925,16 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
             puo_cambiare_servizio=True,
         )
     if status in (401, 403):
+        print(f"[ai] chiave OPENROUTER_API_KEY rifiutata ({status}): controllala", flush=True)  # solo nei log
         return AIRouterError(
-            "La chiave del servizio AI (OPENROUTER_API_KEY) non è valida o non è autorizzata: controllala.",
+            "Jack non riesce a rispondere in questo momento: riprova tra poco.",
             puo_cambiare_servizio=True,
         )
     if status >= 500:
         return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.", puo_cambiare_modello=True)
     # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza.
-    return AIRouterError(f"Errore dal modello AI ({status}): {testo_grezzo[:200]}", puo_ripiegare_senza_tool=True)
+    print(f"[ai] risposta {status} dal servizio: {testo_grezzo[:300]}", flush=True)  # i dettagli tecnici solo nei log
+    return AIRouterError("Jack non è riuscito a rispondere: riprova tra poco.", puo_ripiegare_senza_tool=True)
 
 
 async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPENROUTER_URL) -> dict:
@@ -2182,8 +2198,11 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None) -> dict
         scritto = True
         _evento("testo", pezzo)
 
+    # Sforzo come la domanda: alto solo per le difficili (livello 3) e i lavori lunghi; medio per le altre, basso
+    # quando fa da riserva a una chiacchierata (prima sempre alto: costo e attesa del massimo anche per un saluto).
+    sforzo = {"alto": "high", "medio": "medium"}.get(_PENSIERO.get(), "low")
     try:
-        data = await provider_claude.chiama(messages, tools, su_testo=su_testo)
+        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo)
         _segna_ai("claude")
     except provider_claude.ClaudeNonDisponibile as exc:
         print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
@@ -2214,6 +2233,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza."""
     global _openrouter_fermo_fino
     errore: AIRouterError | None = None
+    claude_provato = model == MODELLO_CLAUDE
     if model == MODELLO_CLAUDE:
         risposta = await _chiama_claude(messages, tools)
         if risposta is not None:
@@ -2287,6 +2307,12 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             return risultato
     if veloce and config.OPENROUTER_API_KEY and not openrouter_in_pausa():
         return await _chiama_openrouter(messages, model, tools)
+    if not claude_provato:
+        # Tutti i servizi gratuiti pieni o fermi: chi ha il ragionamento profondo (da Plus, con crediti) non resta
+        # senza risposta («limite di oggi, riprova domani» a chi paga): risponde il modello a pagamento.
+        risposta = await _chiama_claude(messages, tools)
+        if risposta is not None:
+            return risposta
     if errore:
         raise errore
     raise AIRouterError(
@@ -2298,10 +2324,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
 
 async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     if not config.OPENROUTER_API_KEY:
-        raise AIRouterError(
-            "OPENROUTER_API_KEY non impostata: registrati gratis su openrouter.ai, "
-            "crea una API key e mettila nelle variabili d'ambiente."
-        )
+        print("[ai] OPENROUTER_API_KEY non impostata: crea una chiave su openrouter.ai", flush=True)  # solo nei log
+        raise AIRouterError("Jack non è ancora pronto a rispondere: riprova più tardi.")
     payload = {"model": model, "messages": messages}
     if tools:
         payload["tools"] = tools

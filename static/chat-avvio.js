@@ -265,9 +265,15 @@ function esitoAccount() {
       if (r.ok) {
         const dati = await r.json();
         if (inviandoOra || conversazioneAttivaId !== ancora.id) return; // nel frattempo hai gia' scritto o cambiato chat
-        if (JSON.stringify(dati.messages.slice(-80)) !== apertaDallaCache.json || dati.messages.length > 80) {
+        if (JSON.stringify(dati.messages.slice(-80)) !== apertaDallaCache.json) {
           messaggiEl.innerHTML = "";
           disegnaMessaggiInBlocco(dati.messages);
+        } else if (dati.messages.length > 80) {
+          // Chat lunga ma uguale a quella sullo schermo: niente ridisegno (prima ogni apertura faceva sparire e
+          // ricomparire tutto, e si perdeva il punto); solo «Mostra i precedenti» ora apre tutta la chat.
+          const vecchio = messaggiEl.querySelector(".btn-messaggi-precedenti");
+          const nuovo = pulsantePrecedenti(dati.messages, dati.messages.length - MESSAGGI_VISIBILI, 0);
+          if (vecchio) vecchio.replaceWith(nuovo); else messaggiEl.prepend(nuovo);
         }
         numMessaggi = dati.messages.length;
         aggiornaPulsantiRigenera();

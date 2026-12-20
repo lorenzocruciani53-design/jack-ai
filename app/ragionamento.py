@@ -35,12 +35,17 @@ _RE_RICERCA = re.compile(
     r"\b(cerca|oggi|adesso|stasera|domani|ieri|ultim[eio]|notizi[ae]|attual[ei]|prezz[oi]|quanto costa|"
     r"meteo|previsioni|chi ha vinto|classifica|orari|quando esce|in tempo reale|"
     r"quotazion[ei]|borsa|2025|2026|2027|aggiornat[oi])\b", re.IGNORECASE)
+# Parole che chiedono DAVVERO di ragionare (contano 1 ciascuna, al massimo 2) e parole comuni che lo fanno solo
+# insieme ad altro (mezzo punto ciascuna, al massimo 1). Prima «perche'» + «consigli» bastavano per il modello piu'
+# forte al massimo dello sforzo: «ho 30 anni, mi consigli una palestra?» costava come un problema di logica.
 _RE_RAGIONAMENTO = re.compile(
-    r"\b(analizza\w*|confronta\w*|pro e contro|vantaggi e svantaggi|valuta|valutare|consigli\w*|conviene|"
-    r"decid\w+|decisione|spiega\w* (?:a fondo|bene|nel dettaglio|perch[eé])|perch[eé]|come mai|dimostra\w*|"
-    r"progetta\w*|pianifica\w*|strategia|ragiona\w*|pensaci|riflett\w+|calcola\w*|quanto (?:fa|viene|serve)|"
-    r"probabilit\w+|logic\w+|indovinell\w|trabocchett\w|rompicap\w|enigm\w|tranell\w|problema|risolv\w+|"
-    r"ottimizz\w+|migliore|peggiore|differenza tra|cosa succede se|stima\w*|prevedi|ipotesi)\b", re.IGNORECASE)
+    r"\b(analizza\w*|confronta\w*|pro e contro|vantaggi e svantaggi|spiega\w* (?:a fondo|nel dettaglio)|dimostra\w*|"
+    r"progetta\w*|pianifica\w*|strategia|ragiona\w*|pensaci|riflett\w+|calcola\w*|probabilit\w+|logic\w+|"
+    r"indovinell\w|trabocchett\w|rompicap\w|enigm\w|tranell\w|ottimizz\w+|cosa succede se|prevedi|ipotesi)\b",
+    re.IGNORECASE)
+_RE_RAGIONAMENTO_LIEVE = re.compile(
+    r"\b(consigli\w*|conviene|valuta|valutare|decid\w+|decisione|spiega\w* (?:bene|perch[eé])|perch[eé]|come mai|"
+    r"quanto (?:fa|viene|serve)|problema|risolv\w+|migliore|peggiore|differenza tra|stima\w*)\b", re.IGNORECASE)
 _RE_SALUTO = re.compile(
     r"^\s*(ciao|ehi|hey|salve|buongiorno|buonasera|buonanotte|grazie|ok|okay|va bene|perfetto|si|s[iì]|no|"
     r"come stai|chi sei|tutto bene)\b[\s!?.]*$", re.IGNORECASE)
@@ -84,10 +89,11 @@ def valuta(messaggio: str) -> Valutazione:
     codice = bool(_RE_CODICE.search(testo) or _RE_API.search(testo))
     ricerca = bool(_RE_RICERCA.search(testo))
     ragiona = len(_RE_RAGIONAMENTO.findall(testo))
+    lievi = len(_RE_RAGIONAMENTO_LIEVE.findall(testo))
     domande = testo.count("?")
     elenchi = len(re.findall(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+", testo))
-    if ragiona:
-        punti += min(ragiona, 2)
+    if ragiona or lievi:
+        punti += min(ragiona, 2) + min(lievi * 0.5, 1)
         motivi.append("chiede di ragionare/decidere")
     if len(testo) > 280:
         punti += 1

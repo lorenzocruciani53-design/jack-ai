@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "risposte-piu-leggere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Più veloce", testo: "Le domande di tutti i giorni partono prima: il ragionamento profondo si accende solo quando serve davvero. Le chat lunghe si riaprono senza sparire e ricomparire, e se i servizi sono tutti pieni, chi ha Plus o più riceve comunque la risposta." },
     { id: "piano-solo-cose-vere", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Il Piano, più chiaro", testo: "In Impostazioni › Piano trovi solo quello che il tuo piano ha davvero oggi. Le foto ritoccate e i disegni per Paint contano come foto normali. E se la prova finisce a metà settimana, l'uso resta nella stessa percentuale: non ti ritrovi bloccato fino a lunedì." },
     { id: "esci-da-tutti-anche-pc", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
