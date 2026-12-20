@@ -16,10 +16,12 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "piano-solo-cose-vere", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Il Piano, più chiaro", testo: "In Impostazioni › Piano trovi solo quello che il tuo piano ha davvero oggi. Le foto ritoccate e i disegni per Paint contano come foto normali. E se la prova finisce a metà settimana, l'uso resta nella stessa percentuale: non ti ritrovi bloccato fino a lunedì." },
     { id: "esci-da-tutti-anche-pc", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
       titolo: "Account più protetto", testo: "«Esci da tutti gli altri dispositivi» ora stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno. Il link che conferma una nuova email non fa più entrare: dopo, accedi tu. Chi entra solo con Google o Apple, per le cose delicate rientra prima." },
     { id: "piani-cosa-ce-in-piu", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Cosa c'è in più in ogni piano", testo: "In Impostazioni › Piano ogni piano ti dice cosa ha in più di quello sotto: quanto uso in più (per esempio 3,7 volte quello di Plus), quante foto, video e file, e le funzioni nuove come Jack Code." },
+      titolo: "Cosa c'è in più in ogni piano", testo: "In Impostazioni › Piano ogni piano ti dice cosa ha in più di quello sotto: quanto uso in più (per esempio 3,7 volte quello di Plus), quante foto e file, e le funzioni nuove come Jack Code." },
     { id: "team-nella-pagina-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team tra gli abbonamenti", testo: "In Impostazioni › Piano trovi anche Jack Team con i suoi prezzi: è un abbonamento a parte, per tutto il Team, e non è compreso in Plus, Pro o Max. La sezione Famiglia non c'è più." },
     { id: "team-resoconto", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
@@ -107,15 +109,11 @@
     // Solo quando i pagamenti sono accesi sul server: prima la pagina dice ancora «In arrivo».
     { id: "abbonamenti-e-ricarica", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.attivi && !statoAccount.amministratore,
-      titolo: "Abbonamenti e ricarica automatica", testo: "Qui ti abboni a Plus, Pro o Max: si rinnova da solo ogni mese e lo disdici con un clic. I crediti extra li compri anche della cifra che vuoi, e con la ricarica automatica arrivano da soli quando stanno per finire, mai oltre il massimo che scegli tu." },
+      titolo: "Abbonamenti e ricarica automatica", testo: "Qui ti abboni a Plus, Pro o Max: si rinnova da solo ogni mese e lo disdici con un clic. L'uso extra lo compri in euro, della cifra che vuoi, e con la ricarica automatica arriva da solo quando stai per finirlo, mai oltre il massimo che scegli tu." },
     { id: "code-trova-le-app", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack trova le tue app", testo: "Dici «vai su WhatsApp» e fa come faresti tu: usa quello già aperto, se no apre l'app e, se lì non hai fatto l'accesso, va su WhatsApp Web nell'account di Chrome dove lo usi. Dopo ogni passo vede subito cosa c'è sullo schermo: è molto più veloce." },
-    { id: "crediti-extra-e-avvisi", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "Crediti extra e avvisi", testo: "Qui compri i crediti extra quando finiscono, e vedi cosa ne consuma di più. Jack ti avvisa in chat quando stanno per finire o quando una chat è diventata lunga." },
     { id: "code-usa-il-pc-bene", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack usa il PC per bene", testo: "Usa le finestre già aperte, il tuo profilo di Chrome e i pulsanti veri dei programmi: è molto più veloce e preciso. Prima di mandare un messaggio a qualcuno ti mostra a chi e cosa, parte solo se premi «Manda», e poi controlla che sia arrivato. I programmi li prova davvero prima di dirti che funzionano." },
-    { id: "crediti-per-ogni-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "I crediti", testo: "Ogni messaggio usa 1 credito; quando Jack ragiona a fondo (da Plus in su) ne usa qualcuno in più. Si ricaricano da soli in 6 ore e ogni lunedì: qui vedi quanti te ne restano." },
     { id: "code-modalita-permessi", dove: ".code-modo", solo: () => !!document.querySelector(".code-modo")?.offsetParent,
       titolo: "Decidi tu cosa fa Jack da solo", testo: "Qui scegli la modalità: Auto, Manuale, Accetta modifiche, Pianificazione o Ignora autorizzazioni. Jack ti chiede il permesso solo quando serve, e i comandi pericolosi li vedi sempre in rosso. Al computer la cambi anche con Maiusc+Tab." },
     { id: "code-pieno-controllo-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),

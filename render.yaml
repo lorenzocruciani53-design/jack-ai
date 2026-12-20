@@ -15,8 +15,9 @@ services:
       # Chiave da platform.claude.com; CLAUDE_TETTO_MESE = dollari massimi al mese (predefinito 15).
       - key: ANTHROPIC_API_KEY
         sync: false
+      # sync: false = lo scrivi tu su Render e resta (con un valore qui, ogni sincronizzazione lo rimetteva a 15).
       - key: CLAUDE_TETTO_MESE
-        value: "15"
+        sync: false
       # Accesso con Google e Apple (facoltativi: vedi README, sezione Account).
       - key: GOOGLE_CLIENT_ID
         sync: false

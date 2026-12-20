@@ -1423,7 +1423,10 @@ async def _recedi_acquisto(username: str, id_acquisto: str) -> dict:
         resi = max(0, min(int(voce.get("crediti") or 0), s["extra"]))
         s["extra"] -= resi
         d[crediti._CHIAVE] = s
-        voce.update(receduto=datetime.now(timezone.utc).isoformat(), crediti_resi=resi)
+        # «tolti» = tutto l'acquisto gia' sistemato: quando Stripe avvisa del rimborso (charge.refunded)
+        # _togli_rimborsati non toglie una seconda volta (prima toglieva anche da altri acquisti).
+        voce.update(receduto=datetime.now(timezone.utc).isoformat(), crediti_resi=resi,
+                    tolti=int(voce.get("crediti") or 0))
         d["_acquisti"] = voci
         trovato.update(voce)
 

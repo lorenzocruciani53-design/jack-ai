@@ -122,9 +122,9 @@ async def _prova_limite(lunghezza, pezzi):
     intest = [(b"content-length", str(lunghezza).encode())] if lunghezza else []
     await main._LimiteCorpo(app_finta)({"type": "http", "headers": intest}, receive, send)
     return inviati[0]["status"]
-grande = 61 * 1024 * 1024
-chk("una richiesta oltre 60 MB si rifiuta subito", asyncio.run(_prova_limite(grande, [b"x"])) == 413)
-chk("...anche senza lunghezza dichiarata", asyncio.run(_prova_limite(0, [b"x" * (31 * 1024 * 1024)] * 2)) == 413)
+grande = 101 * 1024 * 1024
+chk("una richiesta oltre 100 MB si rifiuta subito", asyncio.run(_prova_limite(grande, [b"x"])) == 413)
+chk("...anche senza lunghezza dichiarata", asyncio.run(_prova_limite(0, [b"x" * (51 * 1024 * 1024)] * 2)) == 413)
 chk("le richieste normali passano", asyncio.run(_prova_limite(10, [b"x" * 10])) == 200)
 users.registra("vera2", "vera2@example.com", "password123", confermata=True)
 v = entra("vera2@example.com")
@@ -151,6 +151,13 @@ chk("il codice del PC vale", collegamento_pc.utente_da_codice(codice) == "pcuser
 asyncio.run(collegamento_pc.revoca_tutti("pcuser"))
 chk("dopo «Esci da tutti» il codice del PC non vale piu' (anche senza password)", collegamento_pc.utente_da_codice(codice) is None)
 chk("un codice nuovo si'", collegamento_pc.utente_da_codice(collegamento_pc.nuovo_codice("pcuser")) == "pcuser")
+
+# ---------------------------------------------------------------- i nomi eliminati restano anche dopo un riavvio
+from app import dispositivi
+dispositivi.segna_eliminato("riavvio-prova")
+dispositivi._eliminati[0] = 0.0
+dispositivi._eliminati[1] = set()  # come un server appena ripartito
+chk("i nomi eliminati si rileggono dal database dopo un riavvio", dispositivi.nome_eliminato("riavvio-prova"))
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

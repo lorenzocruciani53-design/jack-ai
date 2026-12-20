@@ -40,10 +40,10 @@ def salute():
 
 
 class _LimiteCorpo:
-    """Nessuna richiesta oltre 60 MB: un caricamento enorme (anche senza account) riempirebbe la memoria del server
+    """Nessuna richiesta oltre 100 MB: un caricamento enorme (anche senza account) riempirebbe la memoria del server
     (512 MB su Render) e lo farebbe cadere per tutti. Vale anche per chi non dice la lunghezza (chunked)."""
 
-    MASSIMO = 60 * 1024 * 1024
+    MASSIMO = 100 * 1024 * 1024  # le foto partono gia' ridotte; i file grandi vanno dritti nell'archivio R2
 
     def __init__(self, app_asgi):
         self.app = app_asgi
@@ -78,7 +78,7 @@ class _LimiteCorpo:
 
     @staticmethod
     async def _troppo(send):
-        corpo = b'{"error":"File troppo grande (massimo 60 MB in tutto)."}'
+        corpo = b'{"error":"File troppo grande (massimo 100 MB in tutto)."}'
         await send({"type": "http.response.start", "status": 413,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
         await send({"type": "http.response.body", "body": corpo})

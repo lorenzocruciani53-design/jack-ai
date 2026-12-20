@@ -908,8 +908,8 @@ async def _opera_da_dipingere(stato: dict, argomenti: dict) -> str:
     """pc_disegna_testo: crea l'opera (conta come una foto del piano), la mostra in chat, la ricorda per la chat
     («rifalla piu' grande») e ritorna la foto per il PC (base64 JPEG); se non si puo', il motivo per il modello."""
     username = stato.get("username") or ""
-    try:
-        scelta = await asyncio.to_thread(piani.prenota_foto, username)
+    try:  # l'opera si fa sempre col generatore gratuito: conta come foto standard
+        scelta = await asyncio.to_thread(piani.prenota_foto, username, True)
     except piani.Limite as exc:
         return f"Nessun disegno: limite del piano. Dillo all'utente con queste parole: «{exc}»"
     _evento("stato", "Creo l'opera da dipingere…")
@@ -1117,6 +1117,11 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davvero (le foto di qualita' diverse e i
+video compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali, non tra quelle
+di qualita'. Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
+percentuale. Recedendo da un acquisto di uso extra si toglie solo quello non usato di quell'acquisto.
+
 ACCOUNT PIU' PROTETTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
 collegati, che si ricollegano toccando «Collega» su ognuno. Il link che conferma una nuova email non fa piu' entrare
 nell'account: dopo si accede con la nuova email. Chi ha solo l'accesso con Google o Apple, per le azioni delicate
@@ -1336,8 +1341,8 @@ sezione Funzioni, «Riduci le animazioni», «Archivia tutte le chat» e l'impos
 
 PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200).
 Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento profondo, Jack Code e i crediti extra,
-con 7,5 volte i crediti di Gratis; Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto e
-la loro qualita', video, file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
+con 7,5 volte i crediti di Gratis; Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
+file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
 Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
 in Plus, Pro o Max e non li comprende.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
@@ -1349,9 +1354,7 @@ Stripe riprova: basta aggiornare la carta. Ogni account riceve da solo 7 giorni 
 senza carta: alla fine torna a Gratis. Chi si abbona a Plus durante la prova paga solo quando la prova finisce
 (negli ultimi 2 giorni si paga da subito) e, se disdice prima, non paga niente; Pro e Max si pagano da subito, e
 passando a Pro o Max durante la prova questa finisce li'. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
-Foto al giorno (ripartono a mezzanotte): Gratis 20; Plus 100, le prime 20 in alta qualita'; Pro 300, 40 in
-qualita' molto alta; Max 1000, 15 in qualita' massima e 25 molto alta; finite quelle di qualita' le altre sono in
-qualita' standard. Video: per ora Jack non li crea (arriveranno piu' avanti, dal Plus in su). In Impostazioni > Piano si vede quanti ne restano.
+{{FOTO_E_VIDEO_DEI_PIANI}} In Impostazioni > Piano si vede quanti ne restano.
 ALLEGATI PER PIANO (18/12): quanto si allega in chat. Gratis: video fino a 500 MB e 5 minuti (si cancellano da
 soli il giorno dopo), documenti e audio fino a 100 MB (audio: ascolti i primi 10 minuti), foto 20 MB, 10 file per
 messaggio, 20 al giorno, 1 GB di spazio. Plus: video fino a 2 GB e 1 ora, documenti e audio 500 MB (audio: 1 ora),
@@ -1574,6 +1577,31 @@ def guida_jack(messaggio, history: list[dict] | None = None) -> str:
             "e indica Impostazioni › Assistenza, dove Jack controlla l'account e si scrive a chi lo sviluppa):\n" + CONOSCENZA)
 
 
+def _foto_e_video_dei_piani() -> str:
+    """Foto e video dei piani come sono DAVVERO adesso: le foto «di qualita'» e i video solo se sono accesi
+    (piani.foto_qualita_attive / video_attivi). Prima Jack prometteva qualita' che non c'erano."""
+    from . import piani
+    f, v = piani.FOTO, piani.VIDEO
+    if piani.foto_qualita_attive():
+        foto = (f"Foto al giorno (ripartono a mezzanotte): Gratis {f['gratis']['al_giorno']}; "
+                + "; ".join(f"{piani.NOMI[p]} {f[p]['al_giorno']}, le prime "
+                            + " e ".join(f"{l['quante']} in qualita' {l['qualita']}" for l in f[p]['livelli'])
+                            for p in ("plus", "pro", "max"))
+                + "; finite quelle di qualita' le altre sono in qualita' standard.")
+    else:
+        foto = ("Foto al giorno (ripartono a mezzanotte): "
+                + ", ".join(f"{piani.NOMI[p]} {f[p]['al_giorno']}" for p in piani.ORDINE)
+                + ", tutte della stessa qualita' in ogni piano: non parlare di foto «di qualita'», «alta qualita'» o "
+                "qualita' diverse tra i piani (per ora non ci sono).")
+    if piani.video_attivi():
+        video = ("Video a settimana (ripartono lunedi'): "
+                 + ", ".join(f"{piani.NOMI[p]} {v[p]['a_settimana']} da {v[p]['secondi']} secondi" for p in ("plus", "pro", "max"))
+                 + "; Gratis nessuno.")
+    else:
+        video = "Video: per ora Jack non li crea (arriveranno piu' avanti): non prometterli."
+    return f"{foto} {video}"
+
+
 def novita_per(messaggio, history: list[dict] | None = None) -> str:
     """Le novita' e i limiti che servono per questa domanda (vedi sopra). Contano anche l'ultima domanda e
     l'ultima risposta: «e come la attivo?» segue l'argomento di prima."""
@@ -1584,11 +1612,15 @@ def novita_per(messaggio, history: list[dict] | None = None) -> str:
             if len(testi) >= 3:
                 break
     if any(_RE_DOMANDA_SU_JACK.search(t) for t in testi):
-        return NOVITA_E_LIMITI
-    domanda = set().union(*(_radici(t) for t in testi))
-    scelti = [par for par, titolo, radici, sempre in _novita_divise()
-              if sempre or (domanda & titolo) or len(domanda & radici) >= 2]
-    return "\n\n" + "\n\n".join(scelti) + "\n"
+        testo = NOVITA_E_LIMITI
+    else:
+        domanda = set().union(*(_radici(t) for t in testi))
+        scelti = [par for par, titolo, radici, sempre in _novita_divise()
+                  if sempre or (domanda & titolo) or len(domanda & radici) >= 2]
+        testo = "\n\n" + "\n\n".join(scelti) + "\n"
+    if "{{FOTO_E_VIDEO_DEI_PIANI}}" in testo:
+        testo = testo.replace("{{FOTO_E_VIDEO_DEI_PIANI}}", _foto_e_video_dei_piani())
+    return testo
 
 
 _GIORNI = ("lunedi'", "martedi'", "mercoledi'", "giovedi'", "venerdi'", "sabato", "domenica")
@@ -2567,7 +2599,8 @@ async def chat_completion(
 
     model = scegli_modello(user_message)
     # Su un PC e in Jack Code servono tutte (sono le regole per usare i PC); in chat solo quelle della domanda.
-    novita = NOVITA_E_LIMITI if (luogo_pc or progetto_codice) else novita_per(user_message, history)
+    novita = (NOVITA_E_LIMITI.replace("{{FOTO_E_VIDEO_DEI_PIANI}}", _foto_e_video_dei_piani()) if (luogo_pc or progetto_codice)
+              else novita_per(user_message, history))
     prompt_sistema = SYSTEM_PROMPT + novita + guida_jack(user_message, history) + prompt_memoria + oggi_per_jack()
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc)
@@ -4343,8 +4376,8 @@ def _ultima_immagine(stato: dict, cosa: str) -> str:
 async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str) -> str:
     """Modifica la foto, la mostra e ritorna l'esito per il modello (o per l'utente). Conta come una foto del piano."""
     username = stato.get("username") or ""
-    try:
-        scelta = await asyncio.to_thread(piani.prenota_foto, username)
+    try:  # le modifiche si fanno sempre col modello gratuito: contano come foto standard
+        scelta = await asyncio.to_thread(piani.prenota_foto, username, True)
     except piani.Limite as exc:
         return f"Nessuna foto modificata: limite del piano. Dillo all'utente con queste parole: «{exc}»"
     try:

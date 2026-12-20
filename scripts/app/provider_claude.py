@@ -15,8 +15,9 @@ Cose da sapere su questo modello (claude-opus-5-5):
   validi invece di rifiutare la richiesta;
 - se il servizio rifiuta una richiesta per le sue regole di sicurezza, `fallbacks: "default"` la fa
   riprovare in automatico su un altro modello Claude adatto (stessa chiamata).
-Spesa: si conta da `usage` di ogni risposta; oltre il tetto del mese (CLAUDE_TETTO_MESE, dollari)
-Jack torna da solo ai modelli gratuiti. Il tetto vero e sicuro va messo anche nella Console Anthropic.
+Spesa: si conta da `usage` di ogni risposta e si salva nel database; oltre il tetto del mese (CLAUDE_TETTO_MESE,
+dollari) Jack torna da solo ai modelli gratuiti, e prove e regali si fermano prima (CLAUDE_QUOTA_PROVE, 60%) per
+lasciare il resto a chi paga. Il tetto vero e sicuro va messo anche nella Console Anthropic.
 """
 from __future__ import annotations
 
@@ -26,7 +27,6 @@ import sys
 import threading
 from collections import OrderedDict
 from datetime import datetime
-from pathlib import Path
 
 from . import config, crediti
 
@@ -52,22 +52,21 @@ class ClaudeNonDisponibile(Exception):
 
 
 # ---------------------------------------------------------------- spesa del mese
+# Salvata nel database (riga interna «_spesa_claude»), non in un file: su Render i file spariscono a ogni
+# riavvio e il tetto ripartiva da zero (con 3 riavvii al giorno il tetto valeva 3 volte tanto).
+# Si conta in memoria e si somma al database in sottofondo: la risposta non aspetta mai il salvataggio.
 
-def _file_spesa() -> Path:
-    return Path(config.DATI_LOCALI_DIR) / "spesa_claude.json"
+_RIGA = "_spesa_claude"
 
 
 def _mese() -> str:
     return datetime.now().strftime("%Y-%m")
 
 
-_spesa = {"mese": _mese(), "dollari": 0.0, "richieste": 0}
-try:
-    _salvata = json.loads(_file_spesa().read_text(encoding="utf-8"))
-    if _salvata.get("mese") == _spesa["mese"]:
-        _spesa.update(_salvata)
-except (OSError, ValueError):
-    pass
+_spesa = {"mese": _mese(), "dollari": 0.0, "richieste": 0}   # quanto risulta nel database (ultima lettura)
+_da_salvare = {"dollari": 0.0, "richieste": 0}              # contato qui, non ancora sommato al database
+_letta = [0.0]                                               # quando si e' letto il database l'ultima volta
+_salvataggio_in_corso = [False]
 
 
 def tetto_mese() -> float:
@@ -77,11 +76,72 @@ def tetto_mese() -> float:
         return 15.0
 
 
+def quota_prove() -> float:
+    """La parte del tetto che possono usare prove e regali: il resto resta per chi paga (predefinito 60%)."""
+    try:
+        return min(1.0, max(0.0, float(os.environ.get("CLAUDE_QUOTA_PROVE", "0.6"))))
+    except ValueError:
+        return 0.6
+
+
+def _rileggi() -> None:
+    """Al massimo una volta al minuto (le altre volte vale l'ultima lettura): somma anche altri server."""
+    import time
+
+    if time.monotonic() - _letta[0] < 60:
+        return
+    _letta[0] = time.monotonic()
+    try:
+        from . import preferenze
+        mesi = preferenze.interni(_RIGA).get("_mesi") or {}
+    except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima lettura
+        return
+    voce = mesi.get(_mese()) or {}
+    with _lock:
+        _spesa.update(mese=_mese(), dollari=float(voce.get("dollari") or 0), richieste=int(voce.get("richieste") or 0))
+
+
 def spesa() -> dict:
+    _rileggi()
     with _lock:
         if _spesa["mese"] != _mese():
             _spesa.update(mese=_mese(), dollari=0.0, richieste=0)
-        return {**_spesa, "tetto": tetto_mese()}
+        return {"mese": _spesa["mese"], "dollari": round(_spesa["dollari"] + _da_salvare["dollari"], 5),
+                "richieste": _spesa["richieste"] + _da_salvare["richieste"], "tetto": tetto_mese()}
+
+
+def _salva() -> None:
+    """In un thread a parte: somma al database quello contato da qui (piu' risposte insieme, un salvataggio)."""
+    from . import preferenze
+
+    try:
+        while True:
+            with _lock:
+                dollari, richieste = _da_salvare["dollari"], _da_salvare["richieste"]
+                if dollari <= 0 and richieste <= 0:
+                    _salvataggio_in_corso[0] = False
+                    return
+            mese = _mese()
+            risultato = {}
+
+            def somma(d: dict) -> None:
+                mesi = {k: v for k, v in (d.get("_mesi") or {}).items() if k >= f"{int(mese[:4]) - 1}{mese[4:]}"}
+                voce = mesi.get(mese) or {}
+                voce = {"dollari": round(float(voce.get("dollari") or 0) + dollari, 5),
+                        "richieste": int(voce.get("richieste") or 0) + richieste}
+                mesi[mese] = voce
+                d["_mesi"] = mesi
+                risultato.update(voce)
+
+            preferenze.aggiorna_interni(_RIGA, somma)
+            with _lock:
+                _da_salvare["dollari"] = round(_da_salvare["dollari"] - dollari, 5)
+                _da_salvare["richieste"] -= richieste
+                _spesa.update(mese=mese, dollari=risultato["dollari"], richieste=risultato["richieste"])
+    except Exception as exc:  # noqa: BLE001 - database irraggiungibile: resta da salvare, si riprova alla prossima
+        print(f"[claude] spesa non salvata, riprovo dopo: {exc}", flush=True)
+        with _lock:
+            _salvataggio_in_corso[0] = False
 
 
 def _conta(usage) -> float:
@@ -94,13 +154,12 @@ def _conta(usage) -> float:
     with _lock:
         if _spesa["mese"] != _mese():
             _spesa.update(mese=_mese(), dollari=0.0, richieste=0)
-        _spesa["dollari"] = round(_spesa["dollari"] + costo, 5)
-        _spesa["richieste"] += 1
-        try:  # sul PC resta tra un riavvio e l'altro; su Render riparte da zero (il tetto vero e' nella Console)
-            _file_spesa().parent.mkdir(parents=True, exist_ok=True)
-            _file_spesa().write_text(json.dumps(_spesa), encoding="utf-8")
-        except OSError:
-            pass
+        _da_salvare["dollari"] = round(_da_salvare["dollari"] + costo, 5)
+        _da_salvare["richieste"] += 1
+        parti = not _salvataggio_in_corso[0]
+        _salvataggio_in_corso[0] = True
+    if parti:
+        threading.Thread(target=_salva, daemon=True, name="spesa-claude").start()
     return costo
 
 
@@ -123,7 +182,11 @@ def disponibile() -> bool:
     if not getattr(config, "ANTHROPIC_API_KEY", "") or time.monotonic() < _ferma_fino:
         return False
     s = spesa()
-    return s["dollari"] < s["tetto"] and crediti.claude_permesso()
+    if s["dollari"] >= s["tetto"]:
+        return False
+    if crediti.non_pagante() and s["dollari"] >= s["tetto"] * quota_prove():
+        return False  # prove e regali non finiscono il tetto: l'ultima parte resta per chi paga
+    return crediti.claude_permesso()
 
 
 def _ottieni_client():

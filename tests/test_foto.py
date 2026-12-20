@@ -20,14 +20,18 @@ async def risposta(messages, model, tools):
     return {"choices": [{"message": {"role": "assistant", "content": "Le ho viste."}}]}
 ai_router._chiama_openrouter = risposta
 
-f = io.BytesIO(); Image.effect_noise((4000, 3000), 60).convert("RGB").save(f, "JPEG", quality=92); grande = f.getvalue()
-foto = [("file", (f"foto{i}.jpg", grande, "image/jpeg")) for i in range(30)]
+f = io.BytesIO(); Image.effect_noise((2400, 1800), 60).convert("RGB").save(f, "JPEG", quality=92); grande = f.getvalue()
+f = io.BytesIO(); Image.effect_noise((800, 600), 60).convert("RGB").save(f, "JPEG", quality=80); piccola = f.getvalue()
+foto = [("file", (f"foto{i}.jpg", grande, "image/jpeg")) for i in range(35)]
 c = TestClient(main.app); c.__enter__()
 c.post("/login", data={"username": "prova", "password": "prova-12345"})
 
-r = c.post("/api/chat", data={"message": "guarda queste"}, files=foto)
+r = c.post("/api/chat", data={"message": "guarda queste"}, files=[("file", (f"p{i}.jpg", piccola, "image/jpeg")) for i in range(30)])
 ok(r.status_code == 400 and "fino a 20 file" in r.json().get("error", "") and not c.get("/api/conversations").json()["conversations"],
    "30 foto in un messaggio: troppe per Plus, lo dice e non apre chat")
+r = c.post("/api/chat", data={"message": "guarda queste"}, files=foto)
+ok(r.status_code == 413 and "100 MB" in r.json().get("error", "") and not c.get("/api/conversations").json()["conversations"],
+   f"35 foto intere ({35 * len(grande) // 1024 // 1024} MB): oltre i 100 MB in tutto, lo dice e non apre chat")
 foto = foto[:20]
 t = time.time()
 r = c.post("/api/chat", data={"message": "guarda queste"}, files=foto)

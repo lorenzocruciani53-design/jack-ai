@@ -78,8 +78,11 @@ def _sostituzioni_crediti() -> dict[str, str]:
              + ", ".join(f"{n(c)} per euro da {e} €" for e, c in fasce[1:]) + ".")
     team = (", ".join(f"{n(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
             + f" ({n(team_pagamenti.MONTE_PROVA)} durante la prova)")
+    video = piani.video_attivi()  # i video si promettono solo quando ci sono davvero
     return {"{{ORE_BATTERIA}}": str(crediti.ORE_BATTERIA), "{{CREDITI_PIANI}}": piani_html,
-            "{{CREDITI_EXTRA}}": extra, "{{CREDITI_TEAM}}": team}
+            "{{CREDITI_EXTRA}}": extra, "{{CREDITI_TEAM}}": team,
+            "{{E_VIDEO}}": " e video" if video else "", "{{E_VIDEO_CREATI}}": " e video creati" if video else " create",
+            "{{I_VIDEO}}": ", i video" if video else ""}
 
 
 def _pagina_legale(nome: str) -> HTMLResponse:

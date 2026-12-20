@@ -1952,7 +1952,7 @@
     ] : [];
     const media = m ? [
       ["Foto create al giorno", ...per((id) => String(m.foto[id].al_giorno))],
-      ["Qualità delle foto", ...per((id) => (!m.foto[id].livelli.length ? "Standard"
+      m.foto_qualita_attive && ["Qualità delle foto", ...per((id) => (!m.foto[id].livelli.length ? "Standard"
         : m.foto[id].livelli.map((l, i) => `${i ? "poi " : ""}${i ? l.qualita : l.qualita[0].toUpperCase() + l.qualita.slice(1)} (${i ? "" : "le prime "}${l.quante})`).join(", ")))],
       m.video_attivi && ["Video a settimana", ...per((id) => (m.video[id].a_settimana ? `${m.video[id].a_settimana} da ${m.video[id].secondi} s` : 0))],
     ].filter(Boolean) : [];
@@ -1965,7 +1965,7 @@
       ["Ragionamento profondo", 0, 1, 1, 1],
       ["Jack Code", 0, 1, 1, 1],
       ...(crediti.length ? [["Uso"], ...crediti, ["Uso extra quando finisce", 0, 1, 1, 1, true]] : []),
-      ...(media.length ? [["Foto e video creati da Jack"], ...media] : []),
+      ...(media.length ? [[m.video_attivi ? "Foto e video creati da Jack" : "Foto create da Jack"], ...media] : []),
       ...(allegati.length ? [["File che alleghi"], ...allegati] : []),
     ];
   }
@@ -2624,15 +2624,17 @@
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
           ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
           ["Cosa ottengo in più con Plus?", "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili, Jack Code per creare siti, giochi e programmi, e l'uso extra quando finisce. "
-            + "Hai molto più uso che con Gratis, e crescono anche foto, video e file."],
+            + `Hai molto più uso che con Gratis, e crescono anche ${a.media?.video_attivi ? "foto, video e file" : "foto e file"}.`],
           ["In cosa sono diversi Pro e Max?", "Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. "
             + (a.crediti ? `Pro ha ${volte(a.crediti.piani.pro.settimana / a.crediti.piani.plus.settimana)} volte l'uso di Plus, Max ${volte(a.crediti.piani.max.settimana / a.crediti.piani.plus.settimana)} volte. ` : "")
-            + "Crescono anche le foto (e la loro qualità), i video e i file al giorno. Le funzioni sono le stesse di Plus."],
+            + `Crescono anche ${a.media?.foto_qualita_attive ? "le foto (e la loro qualità)" : "le foto"}${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. Le funzioni sono le stesse di Plus.`],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
           ["Come funzionano i limiti d'uso?", "Ogni piano ha due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
           ["Cosa succede quando raggiungo il limite?", "Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
-          ["Cosa succede quando finisco le foto?", "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."],
+          ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive
+            ? "Finite le foto di qualità del tuo piano, Jack continua in qualità standard fino al limite del giorno. Ripartono a mezzanotte. Con un piano più alto ne hai di più."
+            : "Raggiunto il limite del giorno, le foto ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ...(a.allegati ? [["Quanto posso allegare?", quantoAllegare(a.allegati)]] : []),
           ...(pag.attivi ? [
             ["Posso abbonarmi durante la prova?", "Sì. Se scegli Plus non perdi i giorni di prova che restano: paghi solo quando la prova finisce (negli ultimi 2 giorni si paga da subito). Pro e Max partono da subito."],

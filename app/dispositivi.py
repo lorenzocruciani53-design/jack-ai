@@ -38,7 +38,8 @@ def _impronta_nome(username: str) -> str:
 def _impronte_eliminati() -> set:
     if time.monotonic() > _eliminati[0]:
         try:
-            _eliminati[1] = set(preferenze.interni(_ELIMINATI).get("impronte") or []) | _eliminati[1]
+            salvati = preferenze.interni(_ELIMINATI)  # solo le chiavi con "_" davanti si rileggono
+            _eliminati[1] = set(salvati.get("_impronte") or []) | _eliminati[1]
         except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima risposta nota
             return _eliminati[1]
         _eliminati[0] = time.monotonic() + 300
@@ -54,7 +55,7 @@ def segna_eliminato(username: str) -> None:
     impronta = _impronta_nome(username)
 
     def metti(d: dict) -> None:
-        elenco = d.setdefault("impronte", [])
+        elenco = d.setdefault("_impronte", [])
         if impronta not in elenco:
             elenco.append(impronta)
 

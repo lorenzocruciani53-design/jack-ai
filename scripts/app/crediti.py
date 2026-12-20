@@ -130,6 +130,15 @@ def _stato(dati: dict, piano: str) -> dict:
     regola = CREDITI[piano]
     s = dict(dati.get(_CHIAVE) or {})
     adesso = _ora()
+    prima = s.get("piano")
+    if prima in CREDITI and prima != piano and CREDITI[prima]["settimana"] > regola["settimana"]:
+        # Piano piu' basso (fine della prova, disdetta): l'uso resta nella stessa PERCENTUALE, non negli stessi
+        # numeri. Se no chi aveva usato mezzo Plus si ritrovava Gratis pieno, bloccato fino a lunedi'.
+        # Verso l'alto restano i numeri: chi sale ha davvero piu' spazio.
+        for campo, limite in (("batteria_usata", "batteria"), ("settimana_usati", "settimana")):
+            s[campo] = float(s.get(campo) or 0) * regola[limite] / CREDITI[prima][limite]
+        s["settimana_usati"] = int(math.ceil(s["settimana_usati"]))
+    s["piano"] = piano
     usata = float(s.get("batteria_usata") or 0)
     passato = max(0.0, adesso - float(s.get("batteria_ora") or adesso))
     usata = max(0.0, usata - passato * regola["batteria"] / (ORE_BATTERIA * 3600))
@@ -300,7 +309,9 @@ def _chi(username: str) -> dict | None:
     piano = piani.piano_di(username)  # database irraggiungibile: Gratis, cioe' prudenti
     dati = preferenze.interni(username)
     s = _stato(dati, piano)
-    chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo(s, piano), "tipo": TIPO.get()}
+    chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo(s, piano), "tipo": TIPO.get(),
+           # Prova, regalo per un invito o piano assegnato: si', ma senza finire il tetto di chi paga (provider_claude)
+           "non_pagante": piano != "gratis" and not piani.piano_abbonamento(dati.get("_abbonamento")) and not dati.get("_team")}
     if piano != "gratis" and dati.get("_team"):  # solo chi e' in un Team: per gli altri nessuna lettura in piu'
         from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
         tid = team_pagamenti.dal_monte(username)
@@ -318,6 +329,11 @@ async def inizia(username: str) -> None:
     if chi:
         chi["tipo"] = tipo
     _UTENTE.set(chi)
+
+
+def non_pagante() -> bool:
+    chi = _UTENTE.get()
+    return bool(chi and chi.get("non_pagante"))
 
 
 def claude_permesso() -> bool:

@@ -356,6 +356,19 @@ def video_attivi() -> bool:
     return bool(config.POLLINATIONS_VIDEO_MODEL or any(os.environ.get(f"VIDEO_MODELLO_{p.upper()}", "").strip() for p in _SOPRA))
 
 
+def foto_qualita_attive() -> bool:
+    """Le foto «di qualita'» esistono davvero solo con un modello migliore acceso (chiave Pollinations e
+    FOTO_MODELLO_*). Senza, sono tutte dello stesso generatore gratuito: niente livelli di qualita' promessi
+    o contati, e Jack non dice mai «finite quelle di qualita'»."""
+    if not config.POLLINATIONS_API_KEY:
+        return False
+    return any(os.environ.get(f"FOTO_MODELLO_{p.upper()}", "").strip() for p in _SOPRA)
+
+
+def _regola_foto(piano: str) -> dict:
+    return FOTO[piano] if foto_qualita_attive() else {**FOTO[piano], "livelli": []}
+
+
 class Limite(Exception):
     """Foto o video del piano finiti. Il messaggio e' per l'utente: Jack lo riferisce."""
 
@@ -410,15 +423,17 @@ def _livello(regola: dict, usate: int) -> tuple[int, dict | None]:
     return -1, None
 
 
-def prenota_foto(username: str) -> dict:
+def prenota_foto(username: str, standard: bool = False) -> dict:
     """Conta una foto prima di crearla. Ritorna {'qualita', 'modello', 'in_qualita', 'nota'}.
-    Limite se le foto di oggi sono finite. Se poi la creazione non riesce: restituisci_foto."""
+    Limite se le foto di oggi sono finite. Se poi la creazione non riesce: restituisci_foto.
+    standard=True: foto modificate e opere per Paint, fatte sempre col generatore gratuito: contano tra le foto
+    del giorno ma non consumano quelle di qualita'."""
     if not username:
         return {"qualita": "standard", "modello": "", "in_qualita": False, "nota": ""}
     if _senza_limiti(username):
         return {"qualita": "massima", "modello": _modello("FOTO", "max"), "in_qualita": True, "nota": ""}
     piano = piano_di(username)
-    regola = FOTO[piano]
+    regola = {**FOTO[piano], "livelli": []} if standard else _regola_foto(piano)
     esito: dict = {}
 
     def conta(dati: dict) -> None:
@@ -522,9 +537,11 @@ def uso_media(username: str) -> dict:
         uso = _uso(preferenze.interni(username)) if username else _uso({})
     except Exception:  # noqa: BLE001
         uso = _uso({})
+    qualita = foto_qualita_attive()  # senza un modello migliore la pagina non promette livelli di qualita'
     return {"senza_limiti": _senza_limiti(username) if username else False, "video_attivi": video_attivi(),
-            "foto_usate": uso["foto"], "foto_qualita_usate": uso["foto_qualita"], "video_usati": uso["video"],
-            "foto": FOTO, "video": VIDEO}
+            "foto_qualita_attive": qualita,
+            "foto_usate": uso["foto"], "foto_qualita_usate": uso["foto_qualita"] if qualita else 0, "video_usati": uso["video"],
+            "foto": {p: _regola_foto(p) for p in FOTO}, "video": VIDEO}
 
 
 # ---------------------------------------------------------------- Allegati per piano
