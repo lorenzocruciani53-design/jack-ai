@@ -385,7 +385,7 @@ def url_pubblico(url: str) -> str:
         raise ErroreConnettore("Non trovo questo indirizzo: controlla che sia scritto giusto.")
     for info in indirizzi:
         if _ip_non_pubblico(info[4][0]):
-            raise ErroreConnettore("Questo indirizzo porta a una rete privata: Jack non puo' usarlo.")
+            raise ErroreConnettore("Questo indirizzo porta a una rete privata: Jack non può usarlo.")
     return url
 
 
@@ -556,9 +556,9 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
     if len(_FLUSSI) > 5000:
         raise ErroreConnettore("Troppi collegamenti in corso: riprova tra qualche minuto.")
     if not attivo(servizio):
-        raise ErroreConnettore("Questo collegamento non e' ancora attivo su Jack.")
+        raise ErroreConnettore("Questo collegamento non è ancora attivo su Jack.")
     if sum(1 for f in _FLUSSI.values() if f["u"] == username) > 10:
-        raise ErroreConnettore("Hai troppi collegamenti a meta': finiscine uno o riprova tra 15 minuti.")
+        raise ErroreConnettore("Hai troppi collegamenti a metà: finiscine uno o riprova tra 15 minuti.")
     stato = secrets.token_urlsafe(24)
     verifier, sfida = _pkce()
     flusso = {"u": username, "servizio": servizio, "verifier": verifier, "ritorno": ritorno,
@@ -701,10 +701,10 @@ async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
         return {"esito": "errore", "messaggio": "Il collegamento è scaduto o era già stato usato: riprova da Jack."}
     nome = CATALOGO.get(flusso["servizio"], {}).get("nome") or "Il servizio"
     if errore or not codice:
-        return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": "Collegamento annullato: non e' cambiato niente."}
+        return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": "Collegamento annullato: non è cambiato niente."}
     if sessione and sessione != flusso["u"]:
         return {"esito": "errore", "messaggio": "Questo collegamento era stato avviato da un altro account di Jack: "
-                                                 "non e' stato fatto niente."}
+                                                 "non è stato fatto niente."}
     try:
         gettoni = await _gettoni(flusso, codice)
         account = await _chi_sei(flusso["servizio"], gettoni)
@@ -822,7 +822,7 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
             if segreto.get("scade", 0) > time.time() and not forza:
                 return segreto["access"]
             await _segna_rotto(username, voce["id"])
-            raise ErroreConnettore(f"L'accesso a {_nome_servizio(voce)} ({voce.get('account') or 'account'}) e' scaduto: "
+            raise ErroreConnettore(f"L'accesso a {_nome_servizio(voce)} ({voce.get('account') or 'account'}) è scaduto: "
                                    "va ricollegato in Impostazioni > Connettori.")
         tipo = CATALOGO.get(voce["servizio"], {"tipo": "mcp"})["tipo"]
         dati = {"grant_type": "refresh_token", "refresh_token": segreto["refresh"]}

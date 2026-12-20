@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
+import hashlib
 import html
 import re
+import secrets
 import time
 from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
@@ -274,14 +277,76 @@ async def conferma_rimanda(request: Request, email: str = Form("")):
     return _pagina_accesso("inviata", email=email, ok="Se l'account aspetta la conferma, ti abbiamo mandato un link nuovo.")
 
 
+# ---- Accesso con Google/Apple dall'app Android. Google non permette l'accesso dentro le app (WebView): la pagina si
+# apre in Chrome e l'accesso restava li', non nell'app. Ora l'app crea un segreto (resta nell'app) e ne manda
+# l'impronta; alla fine Chrome riapre l'app con un codice usa e getta, che vale solo insieme al segreto: un'altra app
+# che intercettasse il codice non potrebbe usarlo.
+_ENTRA_APP: dict[str, dict] = {}   # codice -> {utente, impronta, nuovo, scade}
+VALIDITA_ENTRA_APP = 180           # secondi
+_IMPRONTA = re.compile(r"^[A-Za-z0-9_-]{43}$")  # SHA-256 in base64url senza «=»
+
+
+def _impronta(segreto: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(segreto.encode()).digest()).decode().rstrip("=")
+
+
+def _pagina_torna_app(codice: str) -> HTMLResponse:
+    from urllib.parse import quote
+    apri = (f"intent://entra?entra={codice}#Intent;scheme=com.lorenzocruciani.jack;"
+            f"S.browser_fallback_url={quote(config.SITE_URL + '/', safe='')};end")
+    corpo = ('<h1>Ci sei quasi</h1><p>Torna nell\'app di Jack per entrare.</p>'
+             f'<p><a class="btn" id="torna" href="{html.escape(apri, quote=True)}">Apri Jack</a></p>'
+             '<p class="nota">Il collegamento vale 3 minuti. Se non hai chiesto tu di entrare in Jack, chiudi questa pagina.</p>'
+             f'<script>setTimeout(function(){{location.href={apri!r};}},300)</script>')
+    pagina = ('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
+              'initial-scale=1"><title>Jack</title><meta name="robots" content="noindex"><style>'
+              'body{font-family:system-ui,sans-serif;background:#f7f7f8;color:#1f2328;margin:0;display:grid;place-items:center;'
+              'min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:380px;text-align:center}'
+              'h1{font-size:22px;margin:0 0 12px}p{line-height:1.5;color:#4b5058}.btn{display:inline-block;background:#1f2328;'
+              'color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600}.nota{font-size:13px;'
+              'margin-top:22px}@media(prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}p{color:#a9adb5}'
+              '.btn{background:#eceef1;color:#16171a}}</style></head><body><main>' + corpo + '</main></body></html>')
+    return HTMLResponse(pagina, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@router.get("/auth/app-entra")
+async def accesso_dall_app(request: Request, c: str = "", v: str = ""):
+    """Nell'app: il codice tornato da Chrome piu' il segreto che l'app aveva tenuto -> si entra nell'app."""
+    voce = _ENTRA_APP.pop(c, None) if c else None
+    if not voce or voce["scade"] < time.time() or not v or not secrets.compare_digest(_impronta(v), voce["impronta"]):
+        return RedirectResponse("/?errore=non-riuscito", status_code=303)
+    if voce["nuovo"]:
+        return _entra(voce["utente"], voce["sid"])
+    return _entra_o_codice(voce["utente"])
+
+
+_COLLEGA_IN_ATTESA: dict[str, dict] = {}  # Apple: collegamento da finire con il cookie dell'accesso (vedi sotto)
+
+
+@router.get("/auth/{fornitore}/collega-fine")
+async def accesso_esterno_collega_fine(request: Request, fornitore: str, t: str = ""):
+    """Apple rimanda indietro con un POST da un altro sito: li' il cookie dell'accesso non arriva (SameSite) e
+    «Collega Apple» falliva. Si finisce qui, con una pagina normale di Jack, dove il cookie c'e'."""
+    voce = _COLLEGA_IN_ATTESA.pop(t, None) if t else None
+    utente = _require_user(request)
+    if not voce or voce["scade"] < time.time() or voce["fornitore"] != fornitore or utente != voce["utente"]:
+        return RedirectResponse("/chat?account=non-riuscito" if utente else "/?errore=non-riuscito", status_code=303)
+    try:
+        await asyncio.to_thread(accesso_esterno.collega_a, utente, fornitore, voce["sub"])
+    except accesso_esterno.AccessoErrore as exc:
+        return RedirectResponse(f"/chat?account={exc.codice}", status_code=303)
+    return RedirectResponse(f"/chat?account={fornitore}-collegato", status_code=303)
+
+
 @router.get("/auth/{fornitore}")
-def accesso_esterno_inizio(request: Request, fornitore: str, collega: str = ""):
+def accesso_esterno_inizio(request: Request, fornitore: str, collega: str = "", app: str = ""):
     if fornitore not in ("google", "apple"):
         return JSONResponse({"error": "Non trovato"}, status_code=404)
     utente = _require_user(request) if collega else None
     if not accesso_esterno.attivo(fornitore):
         return RedirectResponse("/chat?account=non-attivo" if utente else f"/?errore=non-attivo-{fornitore}", status_code=303)
-    stato, numero = accesso_esterno.nuovo_stato(fornitore, utente or "")
+    app = app if (not utente and _IMPRONTA.match(app or "")) else ""
+    stato, numero = accesso_esterno.nuovo_stato(fornitore, utente or "", app)
     resp = RedirectResponse(accesso_esterno.indirizzo_autorizzazione(request, fornitore, stato), status_code=303)
     # SameSite=None: Apple rimanda indietro con un POST da un altro sito, e il cookie deve arrivare.
     resp.set_cookie(accesso_esterno.COOKIE_STATO, numero, max_age=accesso_esterno.VALIDITA_STATO,
@@ -295,7 +360,16 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
             raise accesso_esterno.AccessoErrore("annullato")
         collega = accesso_esterno.controlla_stato(fornitore, stato, request.cookies.get(accesso_esterno.COOKIE_STATO))
         if collega and _require_user(request) != collega:
-            raise accesso_esterno.AccessoErrore("non-riuscito")
+            if request.method != "POST":
+                raise accesso_esterno.AccessoErrore("non-riuscito")
+            # Apple (POST da un altro sito): il cookie dell'accesso non c'e', quello dello stato si'. Si finisce
+            # su una pagina di Jack che controlla che sia davvero la stessa persona.
+            sub, _email = await accesso_esterno.identita(request, fornitore, codice)
+            gettone = secrets.token_urlsafe(24)
+            _COLLEGA_IN_ATTESA[gettone] = {"utente": collega, "fornitore": fornitore, "sub": sub, "scade": time.time() + 300}
+            resp = RedirectResponse(f"/auth/{fornitore}/collega-fine?t={gettone}", status_code=303)
+            resp.delete_cookie(accesso_esterno.COOKIE_STATO)
+            return resp
         sub, email = await accesso_esterno.identita(request, fornitore, codice)
         if collega:
             await asyncio.to_thread(accesso_esterno.collega_a, collega, fornitore, sub)
@@ -303,11 +377,20 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
             resp.delete_cookie(accesso_esterno.COOKIE_STATO)
             return resp
         username, nuovo = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
+        sid_nuovo = None
         if nuovo:
             sid_nuovo = await asyncio.to_thread(_nato_adesso, username)
             await asyncio.to_thread(_segna_da_configurare, username, request)
         elif not due_passaggi.attivo(username):  # con i due passaggi l'avviso parte dopo il codice
             _avvisa_accesso(request, username)
+        impronta_app = accesso_esterno.app_dello_stato(stato)
+        if impronta_app:  # partito dall'app Android: si entra nell'app, non in Chrome
+            for vecchio in [k for k, v in _ENTRA_APP.items() if v["scade"] < time.time()]:
+                _ENTRA_APP.pop(vecchio, None)
+            codice_app = secrets.token_urlsafe(24)
+            _ENTRA_APP[codice_app] = {"utente": username, "impronta": impronta_app, "nuovo": nuovo, "sid": sid_nuovo,
+                                      "scade": time.time() + VALIDITA_ENTRA_APP}
+            return _pagina_torna_app(codice_app)
     except accesso_esterno.AccessoErrore as exc:
         dove = "/chat?account=" if _require_user(request) else "/?errore="
         resp = RedirectResponse(dove + exc.codice, status_code=303)

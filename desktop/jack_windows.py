@@ -344,6 +344,34 @@ def _avvio_mac(si: bool) -> None:
         pass
 
 
+def disinstalla() -> bool:
+    """«Disinstalla Jack» (menu vicino all'orologio): niente piu' avvio all'accesso, PC scollegato per sempre e, appena
+    Jack si chiude, via Jack.exe e i suoi dati (accesso salvato, cache). Tutto dell'utente: niente amministratore.
+    Ritorna False se non c'e' niente da cancellare (prove dal codice, o non Windows)."""
+    if agente_pc is not None:
+        try:
+            agente_pc.scollega_per_sempre()
+        except Exception:  # noqa: BLE001
+            pass
+    avvio_automatico(False)
+    if os.name != "nt" or not COMPILATO:
+        return False
+    exe = Path(sys.executable).resolve()
+    base = Path(os.environ.get("LOCALAPPDATA") or "").resolve()
+    dati = DATI.resolve()
+    # ping al posto di timeout: timeout si ferma subito se non ha una tastiera (stdin chiuso).
+    passi = ["ping -n 3 127.0.0.1 >nul", f'taskkill /f /im "{exe.name}" >nul 2>&1', "ping -n 3 127.0.0.1 >nul",
+             f'del /f /q "{exe}"']
+    if os.environ.get("LOCALAPPDATA") and dati.name == "Jack" and dati.parent == base:
+        passi.append(f'rmdir /s /q "{dati}"')
+    if any(c in str(x) for x in (exe, dati) for c in '%^"'):
+        return False  # un carattere che il prompt dei comandi legge a modo suo: meglio non toccare niente
+    subprocess.Popen(f'cmd /d /c "{" & ".join(passi)}"', close_fds=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
+    return True
+
+
 def sfondo_acceso() -> bool:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
@@ -458,6 +486,10 @@ def vassoio(fermo: threading.Event) -> None:
         fermo.set()
         icon.stop()
 
+    def togli_jack(icon, item=None):
+        disinstalla()
+        esci(icon)
+
     try:
         immagine = Image.open(icona()) if icona() else Image.new("RGB", (64, 64), "black")
     except Exception:  # noqa: BLE001
@@ -478,6 +510,11 @@ def vassoio(fermo: threading.Event) -> None:
         pystray.MenuItem("Scollega per ora", pausa(True), visible=lambda item: collegato() and not agente_pc.in_pausa()),
         pystray.MenuItem("Scollega per sempre", scollega, visible=collegato),
         pystray.MenuItem("Esci da Jack", esci),
+        pystray.Menu.SEPARATOR,
+        # Un passo in piu' (il sottomenu) al posto di una finestra «Sei sicuro?».
+        pystray.MenuItem("Disinstalla Jack", pystray.Menu(
+            pystray.MenuItem("Sì, togli Jack da questo PC", togli_jack),
+        ), visible=lambda item: COMPILATO and os.name == "nt"),
     ))
 
     def aggiorna():

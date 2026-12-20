@@ -34,6 +34,15 @@ from . import config, pc_strumenti, preferenze, storage, users
 
 QUESTO_PC = "questo-pc"
 ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120)
+# PC spento. Uscito da poco (aggiornamento di Jack, Wi-Fi che salta: si ricollega in 2-6 secondi) lo si aspetta un
+# momento invece di dire subito che e' spento. Spento davvero: alla prossima accensione arriva un avviso per riprovare
+# (la richiesta non parte da sola ore dopo: chi e' davanti al PC non se l'aspetterebbe).
+RITORNO_BREVE = 180
+ATTESA_RITORNO = 15
+VALIDITA_RICHIESTA_SOSPESA = 12 * 3600
+_SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma",
+                 "schermo_guardami_fine"}  # domande che Jack fa da solo, non richieste di chi usa Jack
+_USCITI: dict[tuple[str, str], float] = {}
 ATTESA_CONSENSO = 300  # secondi per il pulsante «Esegui» in chat
 
 
@@ -407,19 +416,64 @@ def registra(utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "
     if vecchio:
         for f in vecchio.attese.values():
             if not f.done():
-                f.set_exception(ErroreCollegamento("Il PC si e' ricollegato: riprova."))
+                f.set_exception(ErroreCollegamento("Il PC si è ricollegato: riprova."))
     agente = Agente(utente, pc_id, nome, sistema, ws, host, pausa)
     _AGENTI.setdefault(utente, {})[pc_id] = agente
+    _USCITI.pop((utente, pc_id), None)
     return agente
+
+
+async def _aspetta_ritorno(utente: str, pc_id: str, secondi: float) -> "Agente | None":
+    fine = time.monotonic() + secondi
+    while time.monotonic() < fine:
+        await asyncio.sleep(0.5)
+        agente = _AGENTI.get(utente, {}).get(pc_id)
+        if agente:
+            return agente
+    return None
+
+
+def _ricorda_sospesa(utente: str, pc_id: str) -> None:
+    def aggiorna(dati: dict) -> None:
+        sospese = dati.get("_pc_sospese") or {}
+        sospese[pc_id] = int(time.time())
+        dati["_pc_sospese"] = sospese
+    with contextlib.suppress(Exception):
+        preferenze.aggiorna_interni(utente, aggiorna)
+
+
+def avvisa_se_sospesa(utente: str, pc_id: str, nome: str) -> bool:
+    """Il PC si e' appena acceso: se qualcuno gli aveva chiesto qualcosa da spento (nelle ultime 12 ore), un avviso
+    sul telefono per riprovare. Uno solo per accensione."""
+    trovata = {}
+
+    def aggiorna(dati: dict) -> None:
+        sospese = dati.get("_pc_sospese") or {}
+        quando = sospese.pop(pc_id, None)
+        if quando is None:
+            return
+        dati["_pc_sospese"] = sospese
+        trovata["si"] = time.time() - quando < VALIDITA_RICHIESTA_SOSPESA
+    if not (preferenze.interni(utente).get("_pc_sospese") or {}).get(pc_id):
+        return False
+    preferenze.aggiorna_interni(utente, aggiorna)
+    if not trovata.get("si"):
+        return False
+    from . import push
+    with contextlib.suppress(Exception):
+        push.manda(utente, f"{nome} è acceso", "Prima era spento quando gli hai chiesto qualcosa: torna in chat e "
+                   "scrivi «riprova».", "/chat")
+    return True
 
 
 def togli(agente: Agente) -> None:
     attuali = _AGENTI.get(agente.utente, {})
     if attuali.get(agente.pc_id) is agente:
         attuali.pop(agente.pc_id, None)
+        _USCITI[(agente.utente, agente.pc_id)] = time.time()
     for f in agente.attese.values():
         if not f.done():
-            f.set_exception(ErroreCollegamento(f"{agente.nome} si e' scollegato."))
+            f.set_exception(ErroreCollegamento(f"{agente.nome} si è scollegato."))
 
 
 def ricevuto(agente: Agente, dati: dict) -> None:
@@ -486,8 +540,14 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
     agente = _AGENTI.get(utente, {}).get(pc_id)
     if agente.pausa if agente else (_conosciuti(utente).get(pc_id) or {}).get("pausa"):
         return {"ok": False, "pausa": True, "errore": in_pausa(nome_di(utente, pc_id))}
+    if not agente and azione not in _SENZA_AVVISO and time.time() - _USCITI.get((utente, pc_id), 0) < RITORNO_BREVE:
+        agente = await _aspetta_ritorno(utente, pc_id, min(ATTESA_RITORNO, attesa))
     if not agente:
-        return {"ok": False, "errore": f"{nome_di(utente, pc_id)} non e' collegato: deve essere acceso con Jack aperto."}
+        if azione in _SENZA_AVVISO:
+            return {"ok": False, "errore": f"{nome_di(utente, pc_id)} non è collegato: deve essere acceso con Jack aperto."}
+        await asyncio.to_thread(_ricorda_sospesa, utente, pc_id)
+        return {"ok": False, "spento": True, "errore": f"{nome_di(utente, pc_id)} è spento (o Jack non è aperto). "
+                "Appena si accende ti mando un avviso, così riprovi."}
     rid = f"{next(_contatore)}-{secrets.token_hex(4)}"
     futuro = asyncio.get_running_loop().create_future()
     agente.attese[rid] = futuro
@@ -506,7 +566,7 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
     except ErroreCollegamento as exc:
         return {"ok": False, "errore": str(exc)}
     except Exception:
-        return {"ok": False, "errore": f"{agente.nome} non e' raggiungibile adesso."}
+        return {"ok": False, "errore": f"{agente.nome} non è raggiungibile adesso."}
     finally:
         agente.attese.pop(rid, None)
 

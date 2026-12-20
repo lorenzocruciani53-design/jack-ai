@@ -201,6 +201,28 @@
   addEventListener("pageshow", () => document.querySelectorAll("form.a-modulo button[type=submit]").forEach((b) => {
     b.disabled = false; b.classList.remove("in-corso");
   }));
+
+  // App Android: Google non permette l'accesso dentro le app, la pagina si apre in Chrome. L'app tiene un segreto
+  // e manda solo la sua impronta; Chrome alla fine riapre l'app con un codice, che vale solo con il segreto.
+  const app = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.App;
+  if (app && window.crypto?.subtle) {
+    const b64 = (byte) => btoa(String.fromCharCode(...byte)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    document.querySelectorAll("a.a-esterno").forEach((a) => a.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const segreto = b64(crypto.getRandomValues(new Uint8Array(32)));
+      try { localStorage.setItem("jack_entra_app", segreto); } catch { return; }
+      const impronta = b64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(segreto))));
+      location.href = a.getAttribute("href") + "?app=" + impronta;
+    }));
+    const entra = (url) => {
+      const m = /[?&]entra=([A-Za-z0-9_-]+)/.exec(url || "");
+      let segreto = "";
+      try { segreto = localStorage.getItem("jack_entra_app") || ""; localStorage.removeItem("jack_entra_app"); } catch {}
+      if (m && segreto) location.href = "/auth/app-entra?c=" + m[1] + "&v=" + encodeURIComponent(segreto);
+    };
+    app.addListener?.("appUrlOpen", ({ url }) => entra(url));
+    app.getLaunchUrl?.().then((r) => entra(r?.url)).catch(() => {});  // app riaperta da zero dal collegamento
+  }
 })();
 </script>
 </body>

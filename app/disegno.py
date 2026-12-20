@@ -200,7 +200,7 @@ def _guardia(u, x: int | None = None, y: int | None = None) -> None:
     rimesso = 0.0
     while time.time() < fine:
         if mano.toccato() and not di_paint(int(u.GetForegroundWindow() or 0)):
-            raise ErroreDisegno("Hai usato il PC e Paint non e' piu' davanti: mi sono fermato per non disegnare o "
+            raise ErroreDisegno("Hai usato il PC e Paint non è più davanti: mi sono fermato per non disegnare o "
                                 "scrivere in un'altra finestra.")
         if cornice.fermato():
             raise _Fermato()
@@ -684,7 +684,7 @@ def _vicino(a: tuple, colore: str, tolleranza: int = 14) -> bool:
 def disegna(a: dict, avanza=None) -> str:
     """Azione «schermo_disegna»: ricopia la foto (a["immagine"], base64) nella tela di Paint."""
     if not WINDOWS:
-        raise ErroreDisegno("Disegnare in Paint si puo' solo su un PC Windows.")
+        raise ErroreDisegno("Disegnare in Paint si può solo su un PC Windows.")
     from . import cornice, mano
     avanza = avanza or (lambda frase: None)
     foto = apri_foto(str(a.get("immagine") or ""))
@@ -769,14 +769,14 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
                         _guardia(u, ox + x0, oy + y)
                         _tratto(u, ox + x0, oy + y, ox + x1)
                     if not _vicino(punto, strato["colore"], 30):
-                        raise ErroreDisegno(f"Paint non prende il colore {strato['colore']} (sullo schermo c'e' "
+                        raise ErroreDisegno(f"Paint non prende il colore {strato['colore']} (sullo schermo c'è "
                                             f"RGB{punto}): mi fermo al colore {i}.")
                 if n % 150 == 149:
                     time.sleep(0.02)  # Paint respira
                     if cornice.fermato():
                         raise _Fermato(fatti, tutti)
     except ErroreDisegno as exc:
-        raise ErroreDisegno(f"{exc} Il disegno e' fatto al {int(100 * fatti / max(1, tutti))}%.") from exc
+        raise ErroreDisegno(f"{exc} Il disegno è fatto al {int(100 * fatti / max(1, tutti))}%.") from exc
     # Paint disegna con un po' di ritardo rispetto al mouse: si aspetta che anche l'ultimo tratto sia sulla tela
     # (prova del 19/12: la foto finale scattata subito non aveva ancora gli ultimi 19 tratti).
     if piano["strati"] and piano["strati"][-1]["tratti"]:

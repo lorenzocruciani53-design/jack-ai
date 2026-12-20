@@ -303,7 +303,7 @@ def crea(formato: str, titolo: str = "", sezioni=None, fogli=None, tabella=None)
         dati = _excel(titolo, fogli, tabella)
     else:
         if not _sezioni(sezioni) and not _fogli([{"righe": tabella}]):
-            raise ValueError("Il file e' vuoto: scrivi tu il contenuto completo (sezioni con titolo e testo).")
+            raise ValueError("Il file è vuoto: scrivi tu il contenuto completo (sezioni con titolo e testo).")
         dati = {"word": _word, "pdf": _pdf, "testo": _testo}[f](titolo, sezioni, tabella)
     tipo, descrizione = TIPI[f]
     return tipo, dati, descrizione

@@ -75,11 +75,24 @@ def _firma() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-oauth")
 
 
-def nuovo_stato(fornitore: str, collega: str = "") -> tuple[str, str]:
+def nuovo_stato(fornitore: str, collega: str = "", app: str = "") -> tuple[str, str]:
     """(stato da mandare a Google/Apple, valore del cookie). collega = nome utente gia'
-    entrato che vuole collegare Google al suo account."""
+    entrato che vuole collegare Google al suo account. app = impronta del segreto dell'app Android (vedi
+    rotte_accesso, «accesso dall'app»): l'accesso finisce in Chrome e torna nell'app con un codice."""
     numero = secrets.token_urlsafe(16)
-    return _firma().dumps({"f": fornitore, "n": numero, "c": collega}), numero
+    dati = {"f": fornitore, "n": numero, "c": collega}
+    if app:
+        dati["a"] = app
+    return _firma().dumps(dati), numero
+
+
+def app_dello_stato(stato: str) -> str:
+    """L'impronta del segreto dell'app, se l'accesso e' partito dall'app Android ('' altrimenti). Da chiamare dopo
+    controlla_stato, che verifica la firma."""
+    try:
+        return str(_firma().loads(stato or "", max_age=VALIDITA_STATO).get("a") or "")
+    except (BadSignature, SignatureExpired):
+        return ""
 
 
 def controlla_stato(fornitore: str, stato: str, cookie: str | None) -> str:
@@ -90,7 +103,13 @@ def controlla_stato(fornitore: str, stato: str, cookie: str | None) -> str:
         raise AccessoErrore("scaduto") from None
     except BadSignature:
         raise AccessoErrore("non-riuscito") from None
-    if dati.get("f") != fornitore or not cookie or not secrets.compare_digest(dati.get("n", ""), cookie):
+    if dati.get("f") != fornitore:
+        raise AccessoErrore("non-riuscito")
+    if dati.get("a") and not dati.get("c"):
+        # Dall'app: il cookie e' rimasto nell'app e qui siamo in Chrome. Lega tutto il segreto dell'app, che serve
+        # per entrare alla fine (e non lascia il codice a chi lo intercetta).
+        return ""
+    if not cookie or not secrets.compare_digest(dati.get("n", ""), cookie):
         raise AccessoErrore("non-riuscito")
     return str(dati.get("c") or "")
 

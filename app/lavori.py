@@ -118,8 +118,8 @@ def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis:
     _pulisci_vecchi()
     massimo = MAX_ATTIVI_GRATIS if gratis else MAX_ATTIVI_PER_UTENTE
     if sum(1 for v in _LAVORI.values() if v["username"] == username and v["stato"] == "in_corso") >= massimo:
-        raise ValueError("c'e' gia' un lavoro in corso: sul piano Gratis se ne fa uno alla volta" if gratis else
-                         f"ci sono gia' {MAX_ATTIVI_PER_UTENTE} lavori in corso: aspetta che uno finisca o fermane uno")
+        raise ValueError("c'è già un lavoro in corso: sul piano Gratis se ne fa uno alla volta" if gratis else
+                         f"ci sono già {MAX_ATTIVI_PER_UTENTE} lavori in corso: aspetta che uno finisca o fermane uno")
     titolo = " ".join((titolo or richiesta).split())[:70]
     lav = {
         "id": uuid.uuid4().hex[:8], "username": username, "richiesta": richiesta[:6000], "titolo": titolo,
@@ -369,7 +369,7 @@ async def _lavora(lav: dict) -> None:
     sola = len(parti) == 1
     risultati = await asyncio.gather(*(_esegui_parte(lav, p, sola) for p in parti))
     if not any(r.strip() for r in risultati):
-        raise RuntimeError("nessuna parte e' riuscita (i servizi AI potrebbero essere occupati)")
+        raise RuntimeError("nessuna parte è riuscita (i servizi AI potrebbero essere occupati)")
 
     if sola:
         risposta = risultati[0]

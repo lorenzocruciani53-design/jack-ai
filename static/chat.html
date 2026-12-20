@@ -194,10 +194,10 @@
   </div>
 
   <div id="overlay-password" class="overlay-conferma" hidden>
-    <div class="pannello-conferma">
+    <div class="pannello-conferma" role="dialog" aria-modal="true" aria-labelledby="password-titolo">
       <h3 id="password-titolo">Conferma</h3>
       <p id="password-testo">Per sicurezza, inserisci la tua password.</p>
-      <input type="password" id="password-campo" placeholder="La tua password" autocomplete="current-password" />
+      <input type="password" id="password-campo" placeholder="La tua password" aria-label="La tua password" autocomplete="current-password" />
       <p class="errore-conferma" id="password-errore" hidden></p>
       <div class="pannello-conferma-azioni">
         <button type="button" id="btn-password-annulla" class="btn-annulla">Annulla</button>
@@ -207,11 +207,11 @@
   </div>
 
   <div id="overlay-nuova-password" class="overlay-conferma" hidden>
-    <div class="pannello-conferma">
-      <h3>Benvenuto</h3>
+    <div class="pannello-conferma" role="dialog" aria-modal="true" aria-labelledby="nuova-password-titolo">
+      <h3 id="nuova-password-titolo">Benvenuto</h3>
       <p>Hai una password provvisoria: impostane una nuova per continuare (obbligatorio solo la prima volta).</p>
-      <input type="password" id="nuova-password" placeholder="Nuova password (minimo 8 caratteri)" autocomplete="new-password" />
-      <input type="email" id="input-email-recupero" placeholder="La tua email (per recuperare l'accesso)" autocomplete="email" />
+      <input type="password" id="nuova-password" placeholder="Nuova password (minimo 8 caratteri)" aria-label="Nuova password" autocomplete="new-password" />
+      <input type="email" id="input-email-recupero" placeholder="La tua email (per recuperare l'accesso)" aria-label="La tua email" autocomplete="email" />
       <p class="errore-conferma" id="nuova-password-errore" hidden></p>
       <div class="pannello-conferma-azioni">
         <button type="button" id="btn-nuova-password-ok" class="btn-confermo">Salva e continua</button>
@@ -221,7 +221,7 @@
 
 
   <div id="overlay-decidi" class="overlay-conferma" hidden>
-    <div class="pannello-conferma">
+    <div class="pannello-conferma" role="alertdialog" aria-modal="true" aria-labelledby="decidi-titolo" aria-describedby="decidi-testo">
       <h3 id="decidi-titolo">Confermi?</h3>
       <p id="decidi-testo"></p>
       <div class="pannello-conferma-azioni">
@@ -232,11 +232,11 @@
   </div>
 
   <div id="overlay-pin" class="overlay-conferma" hidden>
-    <div class="pannello-conferma">
+    <div class="pannello-conferma" role="dialog" aria-modal="true" aria-labelledby="pin-titolo" aria-describedby="pin-testo">
       <h3 id="pin-titolo">PIN</h3>
       <p id="pin-testo"></p>
-      <input type="password" id="pin-input-1" inputmode="numeric" maxlength="8" autocomplete="off" />
-      <input type="password" id="pin-input-2" inputmode="numeric" maxlength="8" autocomplete="off" />
+      <input type="password" id="pin-input-1" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN" />
+      <input type="password" id="pin-input-2" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="Ripeti il PIN" />
       <p class="errore-conferma" id="pin-errore" hidden></p>
       <div class="pannello-conferma-azioni">
         <button type="button" id="btn-pin-annulla" class="btn-annulla">Annulla</button>
@@ -246,11 +246,11 @@
   </div>
 
   <div id="overlay-progetto" class="overlay-conferma" hidden>
-    <div class="pannello-conferma pannello-largo">
+    <div class="pannello-conferma pannello-largo" role="dialog" aria-modal="true" aria-labelledby="progetto-titolo">
       <h3 id="progetto-titolo">Nuovo progetto</h3>
       <p>Un progetto raccoglie chat sullo stesso tema. Le istruzioni valgono per tutte le sue chat.</p>
-      <input type="text" id="progetto-nome" placeholder="Nome del progetto" maxlength="60" />
-      <textarea id="progetto-istruzioni" rows="5" placeholder="Istruzioni per Jack in questo progetto (facoltative), es. «Rispondi sempre in modo breve»"></textarea>
+      <input type="text" id="progetto-nome" placeholder="Nome del progetto" aria-label="Nome del progetto" maxlength="60" />
+      <textarea id="progetto-istruzioni" aria-label="Istruzioni del progetto" rows="5" placeholder="Istruzioni per Jack in questo progetto (facoltative), es. «Rispondi sempre in modo breve»"></textarea>
       <p class="errore-conferma" id="progetto-errore" hidden></p>
       <div class="pannello-conferma-azioni">
         <button type="button" id="btn-progetto-annulla" class="btn-annulla">Annulla</button>
@@ -259,7 +259,7 @@
     </div>
   </div>
 
-  <div id="overlay-media" class="overlay-media" hidden>
+  <div id="overlay-media" class="overlay-media" role="dialog" aria-modal="true" aria-labelledby="overlay-media-nome" hidden>
     <div class="overlay-media-barra">
       <span id="overlay-media-nome" class="overlay-media-nome"></span>
       <a id="overlay-media-scarica" class="overlay-media-azione" download title="Scarica" aria-label="Scarica">

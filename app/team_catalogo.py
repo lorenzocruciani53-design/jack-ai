@@ -103,7 +103,7 @@ MODULI: dict[str, dict] = {
             {"id": "prezzo", "nome": "Prezzo", "tipo": "euro", "riservato": True}, _CHI, _NOTE]}},
         "scadenze": [{"scheda": "piani", "campo": "prossima", "preavviso": 14, "testo": "Manutenzione da fare",
                       "richiamo": True, "ripeti_mesi": "ogni_mesi"}],
-        "istruzioni": "Quando una manutenzione e' fatta, la prossima data e' l'ultima piu' «ogni quanti mesi».",
+        "istruzioni": "Quando una manutenzione è fatta, la prossima data è l'ultima più «ogni quanti mesi».",
         "esempi": ["Quali manutenzioni ci sono questo mese?", "Fatto il cambio filtri da Rossi oggi"],
     },
     "rapportini": {

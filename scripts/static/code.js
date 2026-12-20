@@ -22,6 +22,9 @@
   let vista = "codice";         // codice | esegui
   let timerSalva = 0, timerColori = 0;
   let worker = null;
+  // Python gia' caricato da un «Avvia» finito: il prossimo parte subito invece di ricaricarlo (qualche secondo).
+  // Con «Ferma» o un errore di caricamento si butta via e si riparte da capo.
+  let pythonPronto = null;
   let ultimoAvvio = "";         // cosa e' stato avviato: si riavvia da solo quando Jack cambia i file
 
   const $ = (id) => document.getElementById(id);
@@ -390,8 +393,10 @@
     if (consoleEl.childElementCount > 2000) consoleEl.firstElementChild.remove();
     consoleEl.scrollTop = consoleEl.scrollHeight;
   }
-  function fermaEsecuzione() {
-    if (worker) { worker.terminate(); worker = null; }
+  function fermaEsecuzione(tieniPython = false) {
+    if (worker && tieniPython && worker.python) pythonPronto = worker;
+    else if (worker) worker.terminate();
+    worker = null;
     btnAvvia.innerHTML = IC_PLAY + "<span>Avvia</span>";
     btnAvvia.classList.remove("in-corso");
   }
@@ -510,11 +515,18 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     for (const [k, f] of file) if (k.endsWith(".py")) moduli[k] = f.testo;
     const sorgente = `
       importScripts(${JSON.stringify(PYODIDE + "pyodide.js")});
+      let scritti = [];
       onmessage = async (e) => {
         const { codice, moduli, risposte, nome } = e.data;
         try {
-          const py = await loadPyodide({ indexURL: ${JSON.stringify(PYODIDE)} });
+          self.py = self.py || await loadPyodide({ indexURL: ${JSON.stringify(PYODIDE)} });
+          const py = self.py;
           postMessage({ t: "pronto" });
+          // Ogni avvio da capo: via i file e i moduli dell'avvio prima (Python resta caricato).
+          for (const f of scritti) { try { py.FS.unlink(f); } catch {} }
+          scritti = [];
+          py.globals.set("_jack_moduli", py.toPy(Object.keys(moduli).map((k) => k.replace(/\\.py$/, "").split("/").join("."))));
+          py.runPython("import sys\\nfor _n in list(sys.modules):\\n    if _n in _jack_moduli: del sys.modules[_n]\\ndel _jack_moduli");
           // Il testo senza «a capo» (es. la domanda di input()) resta qui finche' non serve.
           let resto = "";
           const dec = new TextDecoder();
@@ -539,9 +551,12 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
             let cartella = "/home/pyodide";
             for (const c of parti.slice(0, -1)) { cartella += "/" + c; try { py.FS.mkdir(cartella); } catch {} }
             py.FS.writeFile("/home/pyodide/" + percorso, testo);
+            scritti.push("/home/pyodide/" + percorso);
           }
           await py.loadPackagesFromImports(codice).catch(() => {});
-          await py.runPythonAsync(codice, { filename: nome });
+          const spazio = py.globals.get("dict")();
+          spazio.set("__name__", "__main__");
+          try { await py.runPythonAsync(codice, { filename: nome, globals: spazio }); } finally { spazio.destroy(); }
           self.svuota();
           postMessage({ t: "fine" });
         } catch (err) {
@@ -549,15 +564,19 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
           postMessage({ t: "errore", d: String(err && err.message || err) });
         }
       };`;
-    const url = URL.createObjectURL(new Blob([sorgente], { type: "text/javascript" }));
-    worker = new Worker(url);
-    URL.revokeObjectURL(url);
+    if (pythonPronto) { worker = pythonPronto; pythonPronto = null; }
+    else {
+      const url = URL.createObjectURL(new Blob([sorgente], { type: "text/javascript" }));
+      worker = new Worker(url);
+      URL.revokeObjectURL(url);
+    }
     btnAvvia.innerHTML = IC_STOP + "<span>Ferma</span>";
     btnAvvia.classList.add("in-corso");
-    scriviConsole("info", `▶ ${p} · preparo Python…`);
+    scriviConsole("info", worker.python ? `▶ ${p}` : `▶ ${p} · preparo Python…`);
+    const questo = worker;
     worker.onmessage = (e) => {
       const { t, d } = e.data;
-      if (t === "pronto") consoleEl.lastElementChild.textContent = `▶ ${p}`;
+      if (t === "pronto") { questo.python = true; consoleEl.lastElementChild.textContent = `▶ ${p}`; }
       else if (t === "out") scriviConsole("", d);
       else if (t === "in") {
         scriviConsole("", e.data.prima || "");
@@ -569,10 +588,10 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
       else if (t === "errore") {
         const pulito = d.split("\n").filter((r) => !/^\s+File "\/lib\/|_pyodide|pyodide\.asm/.test(r)).join("\n").trim();
         scriviConsole("errore", /EOFError/.test(pulito) ? "Il programma chiede un input(): scrivi le risposte qui sopra e premi Avvia." : pulito);
-        fermaEsecuzione();
+        fermaEsecuzione(true);  // un errore del programma: Python resta pronto per il prossimo avvio
       } else if (t === "fine") {
         scriviConsole("info", "Fine.");
-        fermaEsecuzione();
+        fermaEsecuzione(true);
       }
     };
     worker.onerror = () => { scriviConsole("errore", "Non riesco a caricare Python: controlla la connessione."); fermaEsecuzione(); };

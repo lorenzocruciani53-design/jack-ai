@@ -113,7 +113,7 @@ def ritorno_valido(indirizzo: str) -> bool:
 
 def controlla_richiesta(client_id: str, redirect_uri: str, response_type: str) -> None:
     if not attivo():
-        raise ErroreAlexa("Alexa non e' ancora attiva su Jack.")
+        raise ErroreAlexa("Alexa non è ancora attiva su Jack.")
     if not hmac.compare_digest(client_id or "", config.ALEXA_CLIENT_ID):
         raise ErroreAlexa("Richiesta di collegamento non valida (client).")
     if response_type != "code":
@@ -223,7 +223,7 @@ def scambia(grant_type: str, code: str = "", redirect_uri: str = "", refresh_tok
             _pulisci_codici()
             attesa = _CODICI.pop(code or "", None)  # monouso, anche se poi qualcosa non torna
         if not attesa:
-            raise ErroreGettone("invalid_grant", "Codice scaduto o gia' usato.")
+            raise ErroreGettone("invalid_grant", "Codice scaduto o già usato.")
         if redirect_uri and redirect_uri != attesa["r"]:
             raise ErroreGettone("invalid_grant", "Indirizzo di ritorno diverso.")
         return _gettoni(attesa["u"], _segna_collegata(attesa["u"]))
@@ -234,7 +234,7 @@ def scambia(grant_type: str, code: str = "", redirect_uri: str = "", refresh_tok
             raise ErroreGettone("invalid_grant", "Gettone di rinnovo non valido.") from None
         s = _stato_salvato(d["u"])
         if not s.get("collegata") or int(s.get("gen") or 0) != d.get("g"):
-            raise ErroreGettone("invalid_grant", "Alexa e' stata scollegata da Jack.")
+            raise ErroreGettone("invalid_grant", "Alexa è stata scollegata da Jack.")
         return _gettoni(d["u"], d["g"])
     raise ErroreGettone("unsupported_grant_type", "Tipo di richiesta non supportato.")
 

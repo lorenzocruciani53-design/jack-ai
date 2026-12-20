@@ -45,7 +45,7 @@ chk("elenco voci", [v["id"] for v in c.get("/api/voce/voci").json()["voci"]] == 
 
 # Microfono: senza chiave di trascrizione risponde con un errore chiaro, anche in lingua automatica.
 r = c.post("/api/voce/trascrivi", files={"audio": ("voce.webm", b"0" * 100, "audio/webm")})
-chk("trascrivi: lingua automatica di base", r.status_code == 503 and "non e' ancora attivo" in r.json()["error"], r.text)
+chk("trascrivi: lingua automatica di base", r.status_code == 503 and "non è ancora attivo" in r.json()["error"], r.text)
 r = c.post("/api/voce/trascrivi", data={"richiamo": "1"}, files={"audio": ("voce.webm", b"0" * (400 * 1024), "audio/webm")})
 chk("«Ehi Jack»: frase troppo lunga rifiutata", r.status_code == 400)
 main._RICHIAMI["fabio"] = (__import__("datetime").datetime.now(__import__("datetime").timezone.utc).date().isoformat(), main.MAX_RICHIAMI_GIORNO)

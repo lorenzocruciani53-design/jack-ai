@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "app-piu-comoda", dove: "#form-invio",
+      titolo: "Più comodo, su ogni dispositivo", testo: "Nell'app per Android ora entri anche con Google. In Jack Code il Python parte subito dalla seconda volta e la ricerca dei progetti filtra mentre scrivi. Se chiedi qualcosa al PC mentre è spento, Jack ti avvisa appena si riaccende. Su Windows, dal menu dell'icona di Jack vicino all'orologio ora puoi anche disinstallarlo." },
     { id: "risposte-piu-solide", dove: "#form-invio",
       titolo: "Risposte più solide", testo: "Se premi Stop prima che Jack scriva, la tua domanda resta nella chat e la riprendi quando vuoi. Le chat lunghissime si aprono intere, anche oltre i mille messaggi. Se un servizio è lento o sparisce, Jack passa da solo al successivo invece di farti aspettare, e i lavori in sottofondo ripartono anche dopo un guasto del server." },
     { id: "piani-anno-e-sconti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),

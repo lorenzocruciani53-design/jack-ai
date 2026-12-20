@@ -101,7 +101,7 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         www = r.headers.get("www-authenticate", "")
         pubblico = r.status_code < 400
         if r.status_code >= 400 and r.status_code not in (401, 403):
-            raise ErroreMCP("A questo indirizzo non c'e' un connettore MCP: controlla che sia giusto.")
+            raise ErroreMCP("A questo indirizzo non c'è un connettore MCP: controlla che sia giusto.")
     except httpx.HTTPError:
         raise ErroreMCP("Il servizio non risponde: controlla l'indirizzo o riprova tra poco.")
     m = re.search(r'resource_metadata="([^"]+)"', www)
@@ -184,7 +184,7 @@ async def registra(meta: dict, ritorno: str) -> dict:
             return cliente
     stato = ultimo.status_code if ultimo is not None else 0
     raise ErroreMCP("Questo servizio non accetta ancora Jack" + (" (registrazione rifiutata)" if stato else "") +
-                    ": riprova piu' avanti o scegline un altro.")
+                    ": riprova più avanti o scegline un altro.")
 
 
 def autenticazione_cliente(m: dict, dati: dict):

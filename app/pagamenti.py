@@ -399,7 +399,7 @@ async def _utente_di(oggetto: dict) -> str:
     if nome and await asyncio.to_thread(users.ottieni_utente, nome):
         return nome
     if nome:
-        print(f"[pagamenti] avviso di Stripe per «{nome}», che non ha piu' un account: ignorato")
+        print(f"[pagamenti] avviso di Stripe per «{nome}», che non ha più un account: ignorato")
     return ""
 
 

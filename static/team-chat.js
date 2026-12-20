@@ -269,5 +269,6 @@
     } catch { /* il numero non e' essenziale */ }
   }
   setTimeout(contaNonLetti, 1500);
-  setInterval(contaNonLetti, 60000);
+  setInterval(() => { if (!document.hidden) contaNonLetti(); }, 60000);  // in sottofondo no: si aggiorna tornando
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) contaNonLetti(); });
 })();

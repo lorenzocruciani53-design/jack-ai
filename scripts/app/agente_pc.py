@@ -209,9 +209,27 @@ def _dpapi(dati: bytes, cifra: bool) -> bytes | None:
         return None
 
 
+_LETTA: dict = {"chiave": None, "dati": None}  # l'ultima lettura di collegamento.json, finche' il file non cambia
+
+
 def leggi_config() -> dict | None:
+    """Il collegamento salvato. La si chiede ogni 1-2 secondi (sottofondo, icona vicino all'orologio): si rilegge e
+    si decifra solo quando il file cambia, se no basta guardare la data del file."""
     try:
-        dati = json.loads(_file_config().read_text(encoding="utf-8"))
+        f = _file_config()
+        chiave = (str(f), f.stat().st_mtime_ns)
+    except OSError:
+        return None
+    if chiave == _LETTA["chiave"]:
+        return dict(_LETTA["dati"]) if _LETTA["dati"] else None
+    dati = _leggi_config_dal_file(f)
+    _LETTA.update(chiave=chiave, dati=dati)
+    return dict(dati) if dati else None
+
+
+def _leggi_config_dal_file(f) -> dict | None:
+    try:
+        dati = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if isinstance(dati, dict) and dati.get("codice_cifrato") and not dati.get("codice"):
@@ -283,7 +301,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
 
     async def rispondi(ws, dati: dict) -> None:
         if in_pausa():
-            esito = {"ok": False, "pausa": True, "errore": "Questo PC e' scollegato per ora."}
+            esito = {"ok": False, "pausa": True, "errore": "Questo PC è scollegato per ora."}
         else:
             esito = await asyncio.to_thread(pc_strumenti.esegui, str(dati.get("azione") or ""), dati.get("argomenti") or {})
         async with serratura:
@@ -402,7 +420,7 @@ def ferma_thread() -> None:
 def servizio(server: str, fermo: threading.Event) -> None:
     """Jack.exe in sottofondo: tiene il PC collegato secondo collegamento.json (che la finestra di
     Jack scrive e toglie) finche' non lo si chiude. Si accorge da solo dei cambi."""
-    attuale, scritta = None, 0
+    attuale, scritta, vivo = None, 0, 0.0
     while not fermo.is_set():
         cfg = leggi_config()
         adesso = _quando_config()
@@ -421,7 +439,8 @@ def servizio(server: str, fermo: threading.Event) -> None:
                 if _quando_config() != scritta or fermo.wait(1):
                     break
             continue
-        if STATO["stato"] != "spento" or codice:
-            _stato()  # «sono vivo»: la finestra sa che il sottofondo c'e'
+        if (STATO["stato"] != "spento" or codice) and time.monotonic() - vivo > 20:
+            _stato()  # «sono vivo» (vale 90 secondi): la finestra sa che il sottofondo c'e'. I cambi si scrivono subito.
+            vivo = time.monotonic()
         fermo.wait(1.5)
     ferma_thread()

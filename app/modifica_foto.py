@@ -63,7 +63,7 @@ def _prepara(dati: bytes) -> tuple[bytes, int, int]:
 def modifica(dati: bytes, istruzioni: str) -> tuple[str, bytes]:
     """(content_type, immagine modificata)."""
     if not disponibile():
-        raise ErroreModifica("Modificare le foto non e' ancora attivo su questo Jack.")
+        raise ErroreModifica("Modificare le foto non è ancora attivo su questo Jack.")
     istruzioni = str(istruzioni or "").strip()[:1500]
     if not istruzioni:
         raise ErroreModifica("Dimmi cosa vuoi cambiare nella foto.")
@@ -82,7 +82,7 @@ def modifica(dati: bytes, istruzioni: str) -> tuple[str, bytes]:
     except ValueError:
         risultato = None
     if r.status_code != 200 or not risultato:
-        raise ErroreModifica("Il servizio non e' riuscito a modificare la foto: riprova o cambia la richiesta.")
+        raise ErroreModifica("Il servizio non è riuscito a modificare la foto: riprova o cambia la richiesta.")
     uscita = base64.b64decode(risultato)
     tipo = "image/png" if uscita[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
     return tipo, uscita

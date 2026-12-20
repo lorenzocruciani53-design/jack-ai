@@ -635,6 +635,9 @@
         ultime.delete("/api/whoami");
         mostra("account", false, true);
       }) : null));
+    } else if (a.google_attivo && window.Capacitor?.isNativePlatform?.()) {
+      // Nell'app Android Google si apre in Chrome, dove Jack non sa chi sei: collegarlo si fa dal sito.
+      righe.push(ui.riga("Google", "Per collegarlo apri Jack dal browser, in Impostazioni › Account."));
     } else if (a.google_attivo) {
       righe.push(ui.riga("Google", "Entra con un tocco", h("a", { class: "imp-btn", href: "/auth/google?collega=1" }, "Collega")));
     }

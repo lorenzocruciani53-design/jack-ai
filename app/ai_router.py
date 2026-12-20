@@ -1117,6 +1117,15 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+APP (20/12): nell'app Android si entra anche con Google (la pagina si apre in Chrome e poi torna da sola nell'app;
+collegare Google a un account gia' aperto si fa dal sito). «Collega Apple» collega davvero l'account aperto. In
+Jack Code il Python del browser resta pronto: dalla seconda esecuzione parte subito. La ricerca in Progetti filtra
+mentre scrivi. Se il PC si e' appena scollegato (aggiornamento, Wi-Fi) Jack lo aspetta fino a 15 secondi; se e'
+spento, quando si riaccende arriva un avviso sul telefono per riprovare (la richiesta non parte da sola). Su
+Windows, nel menu dell'icona di Jack vicino all'orologio c'e' «Disinstalla Jack»: toglie l'avvio automatico,
+scollega il PC e cancella Jack.exe e i suoi dati. Sul Mac basta scollegare il PC da Jack Code e spostare Jack nel
+Cestino.
+
 RISPOSTE (20/12): premendo Stop prima che Jack scriva, la domanda resta nella chat (con «Riprendi»); le chat con
 piu' di 1000 messaggi si aprono e si esportano intere; un modello lento o sparito fa passare da solo al successivo
 (al massimo 75 secondi senza una parola, 5 minuti in tutto); il secondo parere aspetta al massimo 30 secondi; i

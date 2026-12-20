@@ -181,7 +181,7 @@ async def api_code_pc_proposta_risposta(request: Request, pc_id: str):
         return errore
     body = await _corpo_json(request)
     if not await asyncio.to_thread(collegamento_pc.rispondi_proposta, user, pc_id, body.get("si") is True):
-        return JSONResponse({"error": "Su quel computer Jack e' stato chiuso: riaprilo e riprova."}, status_code=404)
+        return JSONResponse({"error": "Su quel computer Jack è stato chiuso: riaprilo e riprova."}, status_code=404)
     return {"ok": True}
 
 
@@ -551,7 +551,7 @@ def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:
     return JSONResponse({"error": errore, "fermato": bool(esito.get("fermato"))}, status_code=409 if esito.get("fermato") else 400)
 
 
-_VECCHIO = "Jack su quel PC e' una versione vecchia: riaprilo (o riscarica Jack per Windows) per usare questa funzione."
+_VECCHIO = "Jack su quel PC è una versione vecchia: riaprilo (o riscarica Jack per Windows) per usare questa funzione."
 
 
 @router.post("/api/code/schermo")
@@ -618,7 +618,7 @@ async def ws_pc(ws: WebSocket):
         utente = collegamento_pc.utente_da_codice(str(ciao.get("codice") or ""))
         pc_id = str(ciao.get("pc_id") or "")
         if not utente:
-            await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice di collegamento non piu' "
+            await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice di collegamento non più "
                                            "valido: collega di nuovo il PC da Jack Code."}))
             return
         if not piani.ammette(utente, "jack_code"):
@@ -640,6 +640,8 @@ async def ws_pc(ws: WebSocket):
                 await ws.send_text(json.dumps({"tipo": "codice", "codice": nuovo}))
         agente = collegamento_pc.registra(utente, pc_id, voce["nome"], sistema, ws, str(ciao.get("host") or "")[:60],
                                           voce["pausa"])
+        if not voce["pausa"]:
+            asyncio.get_running_loop().run_in_executor(None, collegamento_pc.avvisa_se_sospesa, utente, pc_id, voce["nome"])
         while True:
             try:
                 dati = json.loads(await ws.receive_text())

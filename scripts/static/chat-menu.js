@@ -637,14 +637,14 @@ function vistaTuttiIProgetti() {
     cerca.type = "search";
     cerca.placeholder = "Cerca un progetto…";
     cerca.value = filtroProgetti;
-    cerca.addEventListener("input", () => { filtroProgetti = cerca.value; disegnaPaginaProgetti(); });
+    // Filtra le schede gia' disegnate: prima si ridisegnava tutta la pagina a ogni tasto.
+    cerca.addEventListener("input", () => { filtroProgetti = cerca.value; filtraSchedeProgetti(cerca.parentNode?.querySelector(".pp-griglia")); });
     f.appendChild(cerca);
   }
-  const q = filtroProgetti.trim().toLowerCase();
-  const visibili = q ? tutti.filter(({ p }) => (p.name + " " + (p.instructions || "")).toLowerCase().includes(q)) : tutti;
   const griglia = elemento("div", "pp-griglia");
-  for (const { p, chat } of visibili) {
+  for (const { p, chat } of tutti) {
     const scheda = elemento("div", "pp-scheda");
+    scheda.dataset.cerca = (p.name + " " + (p.instructions || "")).toLowerCase();
     scheda.tabIndex = 0;
     scheda.setAttribute("role", "button");
     const riga = elemento("div", "pp-scheda-riga");
@@ -669,9 +669,24 @@ function vistaTuttiIProgetti() {
     scheda.addEventListener("contextmenu", (e) => { e.preventDefault(); menuProgetto(p, e.clientX, e.clientY); });
     griglia.appendChild(scheda);
   }
-  if (!visibili.length) griglia.appendChild(elemento("p", "pp-nessuno", "Nessun progetto con questo nome."));
+  const nessuno = elemento("p", "pp-nessuno", "Nessun progetto con questo nome.");
+  griglia.appendChild(nessuno);
+  filtraSchedeProgetti(griglia);
   f.appendChild(griglia);
   return f;
+}
+
+function filtraSchedeProgetti(griglia) {
+  if (!griglia) return;
+  const q = filtroProgetti.trim().toLowerCase();
+  let quante = 0;
+  for (const s of griglia.querySelectorAll(".pp-scheda")) {
+    const si = !q || s.dataset.cerca.includes(q);
+    s.hidden = !si;
+    if (si) quante++;
+  }
+  const nessuno = griglia.querySelector(".pp-nessuno");
+  if (nessuno) nessuno.hidden = quante > 0;
 }
 
 function vistaProgetto(p) {

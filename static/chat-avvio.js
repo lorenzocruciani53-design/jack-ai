@@ -334,8 +334,9 @@ async function controllaPromemoria() {
   }
 }
 controllaPromemoria();
-setInterval(controllaPromemoria, 30000);
-document.addEventListener("visibilitychange", controllaPromemoria);
+// Solo con l'app davanti: in sottofondo i promemoria arrivano con le notifiche, e tornando si controlla subito.
+setInterval(() => { if (!document.hidden) controllaPromemoria(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) controllaPromemoria(); });
 
 // Il service worker sta alla radice (/sw.js), cosi' copre /chat: serve per installare Jack come app vera su
 // Android (con le sue notifiche) e perche' serviceWorker.ready arrivi. Prima era /static/sw.js, che copriva solo

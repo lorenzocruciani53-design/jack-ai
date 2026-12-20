@@ -14,7 +14,7 @@ def chk(n, c, extra=""):
 
 c = TestClient(main.app)
 r = c.get("/scarica")
-chk("pagina pubblica, senza accesso", r.status_code == 200 and "Jack, come app" in r.text, r.status_code)
+chk("pagina pubblica, senza accesso", r.status_code == 200 and "Scarica l'app · Jack" in r.text, r.status_code)
 for sistema in ("windows", "mac", "android", "ios", "linux"):
     chk(f"spiega {sistema}", f"{sistema}: {{" in r.text)
 r = c.get("/scarica/windows", follow_redirects=False)
