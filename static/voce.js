@@ -77,7 +77,10 @@
   const $ = (sel) => el.querySelector(sel);
   const testoStato = $(".voce-stato");
   // I puntini al centro (static/puntini-voce.js): prendono i colori della voce scelta.
-  const puntini = window.PuntiniVoce($(".voce-puntini"), { colori: ["#ffffff", "#7aa2ff"], stato: "pausa", punti: leggero ? 100 : 200 });
+  // Se il file dei puntini non c'è (una pagina vecchia rimasta in memoria), la voce funziona lo stesso, senza puntini.
+  const SENZA_PUNTINI = { stato() {}, livello() {}, colori() {}, attivo() {} };
+  const nuovaNuvola = (cv, o) => (window.PuntiniVoce ? window.PuntiniVoce(cv, o) : SENZA_PUNTINI);
+  const puntini = nuovaNuvola($(".voce-puntini"), { colori: ["#ffffff", "#7aa2ff"], stato: "pausa", punti: leggero ? 100 : 200 });
   const sottotitolo = $(".voce-sottotitolo");
 
   // Sottotitolo piccolo sotto lo stato: "tu" (le tue parole) o "jack" (la frase che dice).
@@ -443,7 +446,7 @@
       return c;
     }));
     punti.replaceChildren(...voci.map(() => document.createElement("i")));
-    nuvole = [...pista.querySelectorAll(".vg-sfera canvas")].map((cv, k) => window.PuntiniVoce(cv, { colori: voci[k].colori || ["#999999", "#555555"], attivo: false, punti: leggero ? 90 : 170 }));
+    nuvole = [...pista.querySelectorAll(".vg-sfera canvas")].map((cv, k) => nuovaNuvola(cv, { colori: voci[k].colori || ["#999999", "#555555"], attivo: false, punti: leggero ? 90 : 170 }));
     galleria.hidden = false;
     document.body.classList.add("galleria-voci-aperta");
     indiceGalleria = -1;

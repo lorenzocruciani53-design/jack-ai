@@ -12,9 +12,9 @@
   const FERMO = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SCENE = [
     { nome: "Da una foto", tratti: "/static/sito-img/tratti-gioconda.bin", richiesta: "Ricopiami questa in Paint", foto: "/static/sito-img/gioconda-originale.webp",
-      passi: [[0, "Apro Paint e prendo la matita"], [1, "Ricopio la foto, colore per colore"], [2, "Fatto: è in Paint, sul tuo PC"]], durata: 15000 },
-    { nome: "Da una frase", tratti: "/static/sito-img/tratti-faro.bin", richiesta: "Dipingimi in Paint un faro al tramonto, a olio", opera: "/static/sito-img/faro-klein.webp",
-      passi: [[0, "Creo l'opera"], [1, "La dipingo in Paint, colore per colore"], [2, "Fatto: è in Paint, sul tuo PC"]], durata: 17000 },
+      passi: [[0, "Apro Paint sul tuo PC e prendo la matita"], [1, "La ricopio, colore per colore"], [2, "Fatto: è in Paint, sul tuo PC"]], durata: 15000 },
+    { nome: "A voce, in macchina", tratti: "/static/sito-img/tratti-faro.bin", richiesta: "Dipingimi in Paint un faro al tramonto, a olio", opera: "/static/sito-img/faro-klein.webp", voce: true,
+      passi: [[0, "Creo l'opera"], [1, "La dipingo in Paint sul tuo PC"], [2, "Fatto: la trovi in Paint quando arrivi"]], durata: 17000 },
   ];
 
   // ── Il disegno: file binario con w, h, passo, strati (colore + tratti [x0, x1, y]) ──
@@ -49,8 +49,13 @@
     scena = i;
     schede.forEach((b, k) => b.setAttribute("aria-selected", String(k === i)));
     const s = SCENE[i];
-    chat.innerHTML = `<div class="pd-tu">${s.foto ? `<img src="${s.foto}" alt="">` : ""}<span></span></div><div class="pd-jack"><span class="pd-punto"></span><span class="pd-passo"></span></div>`;
-    chat.querySelector(".pd-tu span").textContent = s.richiesta;
+    chat.innerHTML = `<div class="b-tu">${s.foto ? `<img src="${s.foto}" alt="">` : ""}${s.voce ? '<span class="mic"></span>' : ""}<span></span></div><div class="b-jack"><span class="stato-j pd-passo"></span></div>`;
+    chat.querySelector(".b-tu span:last-child").textContent = s.richiesta;
+    const tel = box.querySelector(".tel");
+    tel?.classList.toggle("tel-guida", !!s.voce);
+    box.querySelector(".pd-chi").textContent = s.voce ? "Modalità guida" : "Jack";
+    const casella = box.querySelector(".tel-casella span");
+    if (casella) casella.textContent = s.voce ? "Parla pure, ti ascolto" : "Scrivi a Jack…";
     anteprima.hidden = !s.opera;
     disegno = null; // finché non c'è tutto, l'animazione aspetta (anche se si cambia scheda a metà)
     const d = await carica(s.tratti);
@@ -72,7 +77,7 @@
     const t = SCENE[scena].passi.find((p) => p[0] === n);
     const el = chat.querySelector(".pd-passo");
     el.textContent = t ? t[1] : "";
-    chat.querySelector(".pd-jack").classList.toggle("fatto", n === 2);
+    el.classList.toggle("ok", n === 2);
   }
 
   // Disegna i tratti fino al numero «fino», continuando da dove era arrivato

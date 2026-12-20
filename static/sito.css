@@ -667,3 +667,206 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
   a.seguito { display: inline-block; padding: 10px 4px; }
   #pausa { padding: 10px 12px; margin: -10px -12px; }
 }
+
+/* ══════════ Telefono e computer veri (static/sito-dispositivi.js sceglie iPhone/Android e Mac/Windows) ══════════ */
+.riga-f:has(.scena-disp), .riga-f:has(.mem-demo) { max-width: 1060px; }
+.visuale:has(.scena-disp), .visuale:has(.mem-demo) { padding: clamp(14px, 3vw, 30px); }
+.scena-disp { display: grid; grid-template-columns: 236px minmax(0, 1fr); align-items: end; gap: clamp(16px, 3vw, 34px); }
+@media (max-width: 760px) { .scena-disp { grid-template-columns: 1fr; justify-items: center; } .scena-disp .pc-demo { width: 100%; } }
+
+/* — Telefono — */
+.tel { --r: 40px; position: relative; width: 236px; flex-shrink: 0; padding: 9px; border-radius: calc(var(--r) + 9px); background: linear-gradient(145deg, #4a4a4e, #1f1f22 40%, #3a3a3e); box-shadow: 0 0 0 1px #5a5a60 inset, 0 30px 60px rgba(0,0,0,.55); }
+.tel-android { --r: 30px; padding: 7px; background: #121214; box-shadow: 0 0 0 1.5px #2e2e33 inset, 0 30px 60px rgba(0,0,0,.55); }
+.tel-vetro { position: relative; display: flex; flex-direction: column; height: 472px; overflow: hidden; border-radius: var(--r); background: var(--bg); font-size: 12px; text-align: left; }
+.tel-stato { position: relative; z-index: 6; display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 20px 0 26px; font-size: 12px; font-weight: 650; color: var(--testo); flex-shrink: 0; }
+.tel-cam { position: absolute; left: 50%; top: 9px; width: 74px; height: 22px; margin-left: -37px; border-radius: 12px; background: #000; }
+.tel-android .tel-stato { height: 28px; padding: 0 16px; font-size: 11px; }
+.tel-android .tel-cam { top: 8px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #050505; box-shadow: 0 0 0 1.5px #1c1c1c; }
+.tel-icone { display: inline-flex; align-items: center; gap: 4px; }
+.tel-icone svg { width: 14px; height: 10px; fill: currentColor; stroke: currentColor; stroke-width: 0; }
+.tel-icone svg:nth-child(2) { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.tel-icone .batt { position: relative; width: 21px; height: 10px; border: 1.2px solid currentColor; border-radius: 3px; opacity: .9; }
+.tel-icone .batt i { position: absolute; inset: 1.2px 4px 1.2px 1.2px; border-radius: 1px; background: currentColor; }
+.tel-android .tel-icone .batt { width: 9px; height: 13px; border-radius: 2px; } .tel-android .tel-icone .batt i { inset: 3px 1.2px 1.2px; }
+.tel-home { position: absolute; z-index: 7; left: 50%; bottom: 6px; width: 92px; height: 4px; margin-left: -46px; border-radius: 3px; background: rgba(255,255,255,.75); }
+.tel-android .tel-home { width: 70px; margin-left: -35px; height: 3px; }
+.tel-testa { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px 8px; flex-shrink: 0; }
+.tel-testa b { font-size: 13px; font-weight: 650; }
+.tt-menu, .tt-nuova { width: 14px; height: 10px; border-top: 1.6px solid var(--muto); border-bottom: 1.6px solid var(--muto); }
+.tt-nuova { width: 12px; height: 12px; border: 1.6px solid var(--muto); border-radius: 3px; }
+.tel-chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 7px; min-height: 0; padding: 4px 12px 8px; overflow: hidden; }
+.tel-chat > * { flex-shrink: 0; }
+.tel-casella { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 10px 20px; padding: 9px 9px 9px 13px; border: 1px solid var(--bordo-forte); border-radius: 18px; background: var(--bg-card); color: var(--fioco); flex-shrink: 0; min-height: 36px; }
+.tel-casella span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tel-casella span.scrive { color: var(--testo); }
+.tel-casella i { width: 22px; height: 22px; border-radius: 50%; background: var(--testo); flex-shrink: 0; position: relative; }
+.tel-casella i::after { content: ""; position: absolute; left: 7px; top: 6px; width: 6px; height: 6px; border-left: 2px solid #111; border-top: 2px solid #111; transform: rotate(45deg); }
+.b-tu, .b-jack { max-width: 88%; line-height: 1.4; opacity: 0; transform: translateY(6px); animation: sorge .35s var(--facile) forwards; }
+.b-tu { align-self: flex-end; padding: 7px 11px; border-radius: 15px 15px 4px 15px; background: var(--bolla); }
+.b-tu img { display: block; width: 74px; height: 100px; object-fit: cover; border-radius: 9px; margin: -2px -4px 6px auto; }
+.b-tu .mic { display: inline-block; width: 8px; height: 11px; margin-right: 5px; border: 1.5px solid var(--muto); border-radius: 4px; vertical-align: -1px; }
+.b-jack { align-self: flex-start; color: var(--testo); }
+.b-jack .stato-j { display: inline-flex; align-items: center; gap: 6px; color: var(--muto); font-weight: 550; }
+.b-jack .stato-j::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accento-chiaro); box-shadow: 0 0 8px var(--accento-chiaro); animation: alone 1.4s infinite; }
+.b-jack .stato-j.ok { color: var(--ok); } .b-jack .stato-j.ok::before { background: var(--ok); box-shadow: none; animation: none; }
+.chip-j { display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; padding: 5px 9px; border: 1px solid var(--bordo-forte); border-radius: 10px; background: var(--bg-card); font-weight: 600; font-size: 11.5px; }
+.chip-j .pdf { padding: 1px 4px; border-radius: 3px; background: #e5484d; color: #fff; font-size: 8.5px; font-weight: 800; }
+.dito { position: absolute; z-index: 20; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(255,255,255,.35); box-shadow: 0 0 0 2px rgba(255,255,255,.6); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
+.dito.tocca { opacity: 1; transform: scale(.75); }
+.tel-guida .tel-testa b::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
+/* l'opera che nasce, dentro la chat del telefono */
+.tel .pd-anteprima { position: static; align-self: flex-start; width: 170px; margin: 0 0 8px 12px; border-radius: 12px; overflow: hidden; box-shadow: none; flex-shrink: 0; }
+.tel .pd-anteprima canvas { width: 170px; height: 96px; }
+
+/* — Computer — */
+.pc-demo { position: relative; width: 100%; container-type: inline-size; }
+.pc-schermo { position: relative; aspect-ratio: 16 / 10.4; overflow: hidden; border: 9px solid #0d0d0f; border-radius: 16px 16px 6px 6px; background: #0b1530; box-shadow: 0 0 0 1px #34343a, 0 30px 70px rgba(0,0,0,.55); text-align: left; }
+.pc-desk { position: absolute; inset: 0 0 34px; display: grid; place-items: center; padding: 3.5% 4%; }
+.pc-win .pc-schermo { background: radial-gradient(60% 75% at 50% 105%, #3b82f6 0%, #1e3a8a 35%, transparent 70%), radial-gradient(40% 50% at 62% 70%, #93c5fd55, transparent 70%), linear-gradient(180deg, #0b1a3d, #0a1430); }
+.pc-mac .pc-schermo { border-radius: 14px 14px 4px 4px; background: radial-gradient(70% 90% at 15% 100%, #f97316cc, transparent 60%), radial-gradient(70% 90% at 90% 10%, #7c3aed, transparent 65%), linear-gradient(135deg, #312e81, #9d174d); }
+.mac-menu { display: none; position: absolute; inset: 0 0 auto; z-index: 3; height: 20px; align-items: center; gap: 13px; padding: 0 12px; background: rgba(30,30,36,.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f2f2f2; font-size: 10.5px; }
+.mac-menu svg { width: 11px; height: 13px; fill: #f2f2f2; }
+.mac-menu .pc-ora { margin-left: auto; }
+.pc-mac .mac-menu { display: flex; }
+.pc-mac .pc-desk { inset: 20px 0 48px; }
+.mac-dock { display: none; position: absolute; left: 50%; bottom: 6px; z-index: 3; transform: translateX(-50%); gap: 7px; padding: 5px 8px; border: 1px solid rgba(255,255,255,.18); border-radius: 13px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.pc-mac .mac-dock { display: flex; }
+.mac-dock i, .mac-dock img { width: 26px; height: 26px; border-radius: 7px; }
+.mac-dock .d1 { background: linear-gradient(#5ac8fa, #007aff); } .mac-dock .d2 { background: linear-gradient(#fff, #d1d1d6); } .mac-dock .d3 { background: linear-gradient(#34c759, #248a3d); } .mac-dock .d4 { background: linear-gradient(#8e8e93, #48484a); }
+.win-barra { position: absolute; inset: auto 0 0; z-index: 3; height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; background: rgba(28,28,32,.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid rgba(255,255,255,.08); }
+.pc-mac .win-barra { display: none; }
+.win-barra > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; }
+.wb-start { grid-template-columns: 1fr 1fr; gap: 1.5px; padding: 6px; } .wb-start i { width: 6px; height: 6px; background: #4cc2ff; border-radius: 1px; }
+.wb-cerca::before { content: ""; width: 9px; height: 9px; border: 1.6px solid #ddd; border-radius: 50%; }
+.wb-app img { width: 17px; height: 17px; border-radius: 4px; }
+.wb-jack { background: rgba(255,255,255,.1); box-shadow: inset 0 -2px 0 -0.5px #4cc2ff; }
+.wb-cartella::before { content: ""; width: 16px; height: 12px; border-radius: 2px; background: linear-gradient(#ffd75e, #f0b429); }
+.win-barra .pc-ora { position: absolute; right: 10px; width: auto; display: flex; flex-direction: column; align-items: flex-end; color: #eee; font-size: 9.5px; line-height: 1.25; }
+.win-barra .pc-ora small { font-size: 9.5px; }
+.pc-base { margin: 0 auto; }
+.pc-win .pc-base { width: 22%; height: 26px; background: linear-gradient(#2a2a2e, #18181b); clip-path: polygon(30% 0, 70% 0, 82% 100%, 18% 100%); }
+.pc-win .pc-base::after { content: ""; display: block; width: 150%; height: 6px; margin: 26px 0 0 -25%; border-radius: 3px; background: #1d1d21; }
+.pc-win .pc-base { margin-bottom: 6px; }
+.pc-mac .pc-base { width: 112%; height: 12px; margin-left: -6%; border-radius: 0 0 14px 14px; background: linear-gradient(#c9c9cf, #8d8d93); }
+.pc-mac .pc-base::before { content: ""; display: block; width: 16%; height: 5px; margin: 0 auto; border-radius: 0 0 6px 6px; background: #6e6e74; }
+/* Paint dentro il desktop di Windows */
+.pc-desk .pd-finestra { width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 18px 50px rgba(0,0,0,.5); font-size: 10.5px; }
+.pc-desk .pd-titolo { height: 26px; }
+.pc-desk .pd-area { padding: 10px; }
+.pc-desk .pd-foglio { max-width: 64%; }
+@container (max-width: 560px) {
+  .pd-forme, .pd-menu { display: none; }
+  .pd-tavolozza { grid-template-columns: repeat(10, 8px); gap: 2px; } .pd-tavolozza i { width: 8px; height: 8px; }
+  .pd-gruppo { padding: 2px 8px 13px; gap: 5px; } .pd-gruppo svg { width: 13px; height: 13px; } .pd-gruppo small { font-size: 8.5px; }
+  .pd-colore { width: 18px; height: 18px; }
+  .pc-desk .pd-foglio { max-width: 72%; }
+  .pd-barra span:last-child { display: none; }
+  .pc-desk .pd-titolo { height: 22px; font-size: 9.5px; }
+  .pd-tasti i { width: 22px; }
+  .win-barra { height: 26px; } .pc-desk { inset: 0 0 26px; padding: 3%; } .win-barra > span { width: 20px; height: 20px; }
+  .win-barra .pc-ora, .mac-menu span:not(.pc-ora) { display: none; }
+  .mac-dock i, .mac-dock img { width: 17px; height: 17px; border-radius: 5px; } .pc-mac .pc-desk { inset: 20px 0 34px; }
+}
+.scena-disp + .pd-nota { margin-top: 14px; }
+.paint-demo .pd-chat { min-height: 0; font-size: 12px; }
+
+/* Finestra generica (Jack Code) */
+.fin { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #3a3a3e; border-radius: 10px; background: #1e1e20; box-shadow: 0 18px 50px rgba(0,0,0,.5); color: #e8e8e8; font-size: 11px; }
+.fin-testa { position: relative; display: flex; align-items: center; height: 28px; padding: 0 0 0 12px; background: #19191b; border-bottom: 1px solid #2c2c30; flex-shrink: 0; }
+.fin-titolo { flex: 1; font-size: 10.5px; color: #cfcfcf; }
+.semafori { display: none; gap: 6px; } .semafori i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; } .semafori i:nth-child(2) { background: #febc2e; } .semafori i:nth-child(3) { background: #28c840; }
+.fin-tasti { display: flex; } .fin-tasti i { width: 36px; text-align: center; font-style: normal; color: #aaa; }
+.pc-mac .semafori { display: flex; } .pc-mac .fin-tasti { display: none; }
+.pc-mac .fin-titolo { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.jc { flex: 1; display: grid; grid-template-columns: 34% 1fr; min-height: 0; }
+.jc-file { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid #2c2c30; background: #19191b; }
+.jc-file span { padding: 4px 8px 4px 22px; border-radius: 6px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; transition: background .3s, color .3s; }
+.jc-file span::before { content: ""; position: absolute; left: 7px; top: 6px; width: 9px; height: 11px; border-radius: 2px; background: #6b6b70; }
+.jc-file .jc-cartella { color: #f2f2f2; font-weight: 650; padding-left: 22px; }
+.jc-file .jc-cartella::before { width: 11px; height: 9px; top: 7px; background: #f0b429; }
+.jc-file [data-f="listino"]::before { background: #22a565; } .jc-file [data-f="pdf"]::before { background: #e5484d; }
+.jc-file span.letto { background: rgba(79,134,247,.18); color: #fff; }
+.jc-file .jc-nuovo { display: none; } .jc-file .jc-nuovo.c { display: block; animation: sorge .4s var(--facile) forwards; opacity: 0; transform: translateY(4px); background: rgba(74,222,128,.14); color: #fff; }
+.jc-lavoro { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; min-width: 0; overflow: hidden; }
+.jc-titolo { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+.jc-titolo .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--accento-chiaro); box-shadow: 0 0 8px var(--accento-chiaro); animation: alone 1.4s infinite; }
+.jc-demo.finito .jc-titolo .punto { background: var(--ok); box-shadow: none; animation: none; }
+.jc-passi { display: flex; flex-direction: column; gap: 6px; }
+.jc-passi span { display: flex; align-items: center; gap: 8px; color: #cfcfcf; opacity: 0; transform: translateY(4px); animation: sorge .35s var(--facile) forwards; }
+.jc-passi span::before { content: ""; width: 9px; height: 9px; flex-shrink: 0; border: 1.6px solid #5c5c62; border-top-color: var(--accento-chiaro); border-radius: 50%; animation: orbita .8s linear infinite; }
+.jc-passi span.ok::before { border: 0; width: 11px; height: 11px; animation: none; background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.3l2.4 2.4L12 5.4' fill='none' stroke='%23111' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/9px no-repeat; }
+.jc-chiede { display: none; padding: 10px 12px; border: 1px solid rgba(251,191,36,.45); border-radius: 10px; background: rgba(251,191,36,.08); }
+.jc-chiede.c { display: block; animation: sorge .35s var(--facile) forwards; opacity: 0; transform: translateY(4px); }
+.jc-chiede b { color: #fbbf24; font-size: 11px; } .jc-chiede p { margin: 4px 0 6px; color: #e8e8e8; } .jc-chiede code { font-size: 10.5px; color: #fff; }
+.jc-attesa { color: #a3a3a3; font-size: 10.5px; } .jc-chiede.si { border-color: rgba(74,222,128,.45); background: rgba(74,222,128,.08); } .jc-chiede.si b, .jc-chiede.si .jc-attesa { color: var(--ok); }
+.jc-pdf { display: none; justify-content: center; } .jc-pdf.c { display: flex; animation: sorge .5s var(--facile) forwards; opacity: 0; transform: translateY(6px); }
+.pdf-foglio { display: flex; flex-direction: column; gap: 4px; width: 46%; min-width: 110px; padding: 10px 11px; border-radius: 4px; background: #fff; color: #222; box-shadow: 0 8px 24px rgba(0,0,0,.4); font-size: 8.5px; }
+.pdf-foglio b { font-size: 9.5px; letter-spacing: .08em; color: #2563eb; } .pdf-foglio i { height: 3px; border-radius: 2px; background: #e2e2e2; } .pdf-foglio i.corta { width: 60%; } .pdf-foglio em { margin-top: 3px; font-style: normal; font-weight: 700; text-align: right; }
+.pc-demo .fin-jack { height: 100%; }
+@container (max-width: 520px) { .jc { grid-template-columns: 1fr; } .jc-file { display: none; } .jc-lavoro { padding: 9px 10px; gap: 6px; } .fin { font-size: 9.5px; } .pdf-foglio { width: 60%; } }
+.jc-demo .tel-chat, .mem-demo .tel-chat { font-size: 12px; }
+.jc-tel-chiede { padding: 9px 10px; border: 1px solid rgba(251,191,36,.45); border-radius: 12px; background: rgba(251,191,36,.08); }
+.jc-tel-chiede p { margin: 0 0 7px; } .jc-tel-chiede .tasti { display: flex; gap: 6px; }
+.jc-tel-chiede .tasti span { flex: 1; padding: 5px 0; border-radius: 8px; background: var(--bg-sopra); text-align: center; font-weight: 650; }
+.jc-tel-chiede .tasti .si { background: var(--testo); color: #111; transition: transform .2s; }
+.jc-tel-chiede.fatto { border-color: rgba(74,222,128,.45); background: rgba(74,222,128,.08); } .jc-tel-chiede.fatto .tasti { display: none; } .jc-tel-chiede.fatto p::after { content: " Consentito ✓"; color: var(--ok); font-weight: 650; }
+
+/* — Memoria: schermata di blocco, notifica, chiamata — */
+.mem-demo { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.mem-demo .tel { width: 250px; } .mem-demo .tel-vetro { height: 500px; }
+.tel-blocco, .tel-chiamata { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; padding-top: 58px; opacity: 0; pointer-events: none; transition: opacity .6s; }
+.tel-blocco { background: radial-gradient(90% 60% at 30% 100%, #7c3aed99, transparent 70%), radial-gradient(80% 60% at 80% 0%, #2563eb99, transparent 70%), #0c0c14; }
+.tel-blocco.c, .tel-chiamata.c { opacity: 1; }
+.tb-data { color: #e8e8f0; font-size: 13px; font-weight: 600; }
+.tb-ora { margin-top: 2px; color: #fff; font-size: 64px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.tel-android .tb-ora { font-size: 58px; font-weight: 400; }
+.tb-giorni { margin-top: 10px; height: 18px; color: #c7c7d4; font-size: 11.5px; }
+.notifica { display: flex; gap: 9px; width: calc(100% - 20px); margin-top: auto; margin-bottom: 120px; padding: 10px 11px; border-radius: 18px; background: rgba(40,40,48,.75); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; opacity: 0; transform: translateY(16px) scale(.96); transition: opacity .45s, transform .45s var(--facile); }
+.notifica.c { opacity: 1; transform: none; }
+.notifica img { width: 30px; height: 30px; border-radius: 8px; }
+.notifica div { flex: 1; min-width: 0; font-size: 11.5px; } .notifica b { font-size: 11.5px; } .notifica .nt-ora { float: right; color: #b0b0bc; font-size: 10.5px; } .notifica p { margin: 2px 0 0; line-height: 1.35; }
+.tel-chiamata { padding-top: 52px; background: linear-gradient(180deg, #1c2333, #0d0f14 70%); color: #fff; }
+.ch-sopra { color: #b8bfd0; font-size: 11px; }
+.ch-logo { position: relative; margin-top: 26px; width: 78px; height: 78px; }
+.ch-logo img { width: 78px; height: 78px; border-radius: 22px; }
+.ch-logo::before, .ch-logo::after { content: ""; position: absolute; inset: -10px; border-radius: 30px; border: 2px solid rgba(255,255,255,.25); animation: squilla 1.6s ease-out infinite; }
+.ch-logo::after { animation-delay: .8s; }
+@keyframes squilla { from { transform: scale(.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+.tel-chiamata.risposta .ch-logo { display: none; }
+.ch-nome { margin-top: 18px; font-size: 22px; font-weight: 650; }
+.ch-stato { margin-top: 3px; color: #b8bfd0; font-size: 12px; }
+.ch-puntini { display: none; width: 150px; height: 150px; margin-top: 6px; }
+.tel-chiamata.risposta .ch-puntini { display: block; }
+.ch-detto { min-height: 50px; margin: 6px 16px 0; text-align: center; font-size: 12.5px; line-height: 1.45; color: #e6e9f2; }
+.ch-tasti { position: absolute; left: 0; right: 0; bottom: 46px; display: flex; justify-content: space-around; }
+.ch-tasti span { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: #d6dae4; }
+.ch-tasti i { width: 50px; height: 50px; border-radius: 50%; background: #ef4444 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 15.5c5-4.6 13-4.6 18 0l-2.3 2.3-3.4-1.6v-2.6a12 12 0 0 0-6.6 0v2.6l-3.4 1.6z' fill='%23fff'/%3E%3C/svg%3E") center/26px no-repeat; }
+.ch-si i { background-color: #22c55e; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z' fill='%23fff'/%3E%3C/svg%3E"); background-size: 22px; animation: chiama-tasto 1.2s ease-in-out infinite; }
+@keyframes chiama-tasto { 50% { transform: translateY(-4px); } }
+.tel-chiamata.risposta .ch-si { display: none; } .tel-chiamata.risposta .ch-no span, .tel-chiamata.risposta .ch-no { font-size: 0; }
+.tel-chiamata.risposta .ch-tasti { justify-content: center; }
+.mem-demo .b-jack .quando { display: inline-block; margin-top: 5px; padding: 4px 9px; border-radius: 9px; background: rgba(79,134,247,.15); color: var(--accento-chiaro); font-weight: 650; font-size: 11px; }
+.giorno-chat { align-self: center; color: var(--fioco); font-size: 10.5px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .ch-logo::before, .ch-logo::after, .ch-si i { animation: none; } }
+/* Paint riempie lo schermo del PC senza uscire: il foglio si adatta all'altezza */
+.pc-desk .pd-finestra { height: 100%; display: flex; flex-direction: column; }
+.pc-desk .pd-area { flex: 1; min-height: 0; display: grid; place-items: center; }
+.pc-desk .pd-foglio { height: 100%; max-width: 100%; width: auto; aspect-ratio: 480 / 320; }
+.pc-desk .pd-tela { width: 100%; height: 100%; }
+.pc-desk .pd-strumenti, .pc-desk .pd-titolo, .pc-desk .pd-menu, .pc-desk .pd-barra { flex-shrink: 0; }
+/* dentro telefono e computer i paragrafi non prendono lo stile dei testi della pagina */
+.riga-f .tel p, .riga-f .pc-demo p { margin: 0; font-size: inherit; color: inherit; line-height: 1.4; }
+.riga-f .notifica p { margin-top: 2px; font-size: 11.5px; line-height: 1.35; }
+.riga-f .ch-detto { margin: 6px 16px 0; font-size: 12.5px; line-height: 1.45; color: #e6e9f2; min-height: 50px; text-align: center; }
+.riga-f .jc-chiede p { margin: 4px 0 6px; }
+.riga-f .jc-tel-chiede p { margin: 0 0 7px; }
+.tel:has(.tel-blocco.c) .tel-ora, .tel:has(.tel-chiamata.c) .tel-ora { visibility: hidden; }
+.tel:has(.tel-blocco.c) .tel-stato, .tel:has(.tel-chiamata.c) .tel-stato { color: #fff; }
+.jc-demo, .mem-demo { width: 100%; max-width: none !important; }
+.jc-demo.finito .jc-chiede { display: none; }
+@media (max-width: 760px) {
+  .scena-disp .tel-vetro { height: 400px; }
+  .scena-disp .tel { width: 224px; }
+  .pc-schermo { aspect-ratio: 4 / 3.5; border-width: 7px; }
+  .pc-win .pc-base { height: 18px; } .pc-win .pc-base::after { margin-top: 18px; }
+}

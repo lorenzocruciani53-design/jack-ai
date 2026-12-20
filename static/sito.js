@@ -33,6 +33,7 @@
 
   // I puntini della voce (static/puntini-voce.js), gli stessi della conversazione a voce di Jack
   const nuvole = new Map();
+  window.__nuvole = nuvole; // anche le scene della pagina Funzioni (sito-dispositivi.js) ci parlano
   if (window.PuntiniVoce) document.querySelectorAll("canvas.puntini").forEach((c) => nuvole.set(c, window.PuntiniVoce(c, { colori: c.dataset.colori.split(","), stato: c.dataset.stato })));
 
   // Le voci vere di Jack: lo stesso audio con cui si presentano nell'app («Ciao, sono…»), da static/voci.
@@ -43,38 +44,48 @@
     ["gemini-Algenib", "Pietro", "Profondo e pacato", "#8a7cf0", "#3a2f8f"], ["gemini-Puck", "Nico", "Energico e brillante", "#ff8a5c", "#e8458b"]];
   // Cosa dice ogni voce (trascritto dai file audio)
   const FRASI = {"gemini-Achernar": "Ciao, sono Sofia. Mi piace parlare con calma, senza fretta. Dimmi pure, ti ascolto.", "gemini-Sulafat": "Ciao, sono Giulia. Raccontami com'è andata la giornata. Io sono qui.", "gemini-Laomedeia": "Eccomi, sono Marta. Hai qualcosa da fare oggi? Dai, la facciamo insieme!", "gemini-Kore": "Ciao, sono Elena. Vado dritta al punto. Dimmi cosa ti serve e lo sistemiamo.", "gemini-Achird": "Ehi, ciao, sono Luca. Facciamo due chiacchiere? Dimmi tutto.", "gemini-Charon": "Ciao, sono Marco. Ti spiego le cose in modo semplice e chiaro, un passo alla volta.", "gemini-Algenib": "Ciao, sono Pietro. Prenditi un momento. Quando vuoi, parliamo.", "gemini-Puck": "Ciao, sono Nico. Pronto a partire? Chiedimi qualsiasi cosa."};
-  let audio = null, analisi = null, campioni = null, misura = 0, chiParla = null, fine = null;
+  // L'audio suona con un normale lettore (funziona su ogni telefono, anche col tasto silenzioso su iPhone):
+  // il volume per i puntini si ricava a parte, decodificando lo stesso file, e si legge al secondo giusto.
+  let audio = null, misura = 0, chiParla = null, fine = null;
+  const profili = new Map();
+  async function profilo(url) {
+    if (profili.has(url)) return profili.get(url);
+    const p = (async () => {
+      try {
+        const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const dati = await (await fetch(url)).arrayBuffer();
+        const ac = new C(1, 22050, 22050);
+        const buf = await new Promise((ok, no) => { const r = ac.decodeAudioData(dati, ok, no); if (r?.then) r.then(ok, no); });
+        const ch = buf.getChannelData(0), passo = Math.floor(buf.sampleRate / 50), out = new Float32Array(Math.ceil(ch.length / passo));
+        let max = 0;
+        for (let i = 0; i < out.length; i++) { let q = 0; const fine = Math.min(ch.length, (i + 1) * passo); for (let j = i * passo; j < fine; j++) q += ch[j] * ch[j]; out[i] = Math.sqrt(q / passo); if (out[i] > max) max = out[i]; }
+        if (max) for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i] / max * 1.1);
+        return out;
+      } catch { return null; } // senza profilo i puntini respirano da soli
+    })();
+    profili.set(url, p);
+    return p;
+  }
   function ferma() {
     if (!audio) return;
-    audio.pause(); cancelAnimationFrame(misura);
+    audio.pause(); clearTimeout(misura);
     chiParla?.stato("presenta"); chiParla = null; fine?.(); fine = null;
   }
   function suona(id, nome, nuvola, quandoFinisce) {
     ferma();
-    if (!audio) {
-      audio = new Audio(); audio.preload = "auto"; audio.setAttribute("playsinline", "");
-      // Su iPhone e iPad l'audio passato per Web Audio tace col tasto silenzioso: lì i puntini respirano da soli
-      const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-      if (!ios) try { // il volume vero, per i puntini (se il browser non lo permette, respirano da soli)
-        const C = window.AudioContext || window.webkitAudioContext, ac = new C();
-        const sorgente = ac.createMediaElementSource(audio); analisi = ac.createAnalyser(); analisi.fftSize = 512;
-        sorgente.connect(analisi); analisi.connect(ac.destination); campioni = new Uint8Array(analisi.fftSize);
-        suona.ac = ac;
-      } catch { analisi = null; }
-    }
-    if (suona.ac && suona.ac.state === "suspended") suona.ac.resume(); // dentro il tocco, se no Safari resta muto
+    if (!audio) { audio = new Audio(); audio.preload = "auto"; audio.setAttribute("playsinline", ""); }
+    const url = `/static/voci/${id}.mp3?v=3`;
     chiParla = nuvola; fine = quandoFinisce;
-    audio.src = `/static/voci/${id}.mp3?v=3`;
+    audio.src = url;
     audio.onended = audio.onerror = () => { const f = fine; fine = null; ferma(); f?.(); };
     nuvola?.stato("parla");
-    audio.play().catch(() => { const f = fine; fine = null; ferma(); f?.(); });
+    audio.play().catch(() => { const f = fine; fine = null; ferma(); f?.(); }); // play() subito, dentro il tocco
+    let env = null;
+    profilo(url).then((p) => { env = p; });
     const segui = () => {
-      if (analisi && chiParla) {
-        analisi.getByteTimeDomainData(campioni);
-        let somma = 0; for (const v of campioni) somma += ((v - 128) / 128) ** 2;
-        chiParla.livello(Math.min(1, Math.sqrt(somma / campioni.length) * 4.5));
-      }
-      if (chiParla) misura = requestAnimationFrame(segui);
+      if (!chiParla) return;
+      if (env) chiParla.livello(env[Math.min(env.length - 1, Math.floor(audio.currentTime * 50))] || 0);
+      misura = setTimeout(segui, 40);
     };
     segui();
   }
