@@ -3820,7 +3820,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         # Il testo scritto in un terminale e' un comando: stessi controlli di esegui_comando.
         scritto = str(argomenti.get("testo") or "")
         rischio = permessi_code.rischio_comando(scritto)
-        no = await _autorizza(stato, "comando", "normale" if rischio == "lettura" else rischio, {
+        no = await _autorizza(stato, "comando", "normale" if rischio in ("lettura", "sicuro") else rischio, {
             "pc": pc_nome, "cartella": cartella, "comando": scritto[:2000],
             "perche": str(argomenti.get("spiegazione") or "")[:300]})
         if no:

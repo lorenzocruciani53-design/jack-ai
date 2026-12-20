@@ -452,9 +452,9 @@ try:
         # Nessun comando distruttivo viene mai eseguito qui: i blocchi si provano sulla decisione, e come
         # comando «pericoloso» si usa attrib (che legge e basta).
         from app import permessi_code as pm
-        chk("modalita': Auto fa le cose normali, chiede le pericolose, blocca le distruttive",
-            (pm.decidi("auto", "comando", "normale"), pm.decidi("auto", "comando", "pericoloso"), pm.decidi("auto", "comando", "vietato"))
-            == ("esegui", "chiedi", "blocca"))
+        chk("modalita': Auto fa le cose sicure, chiede le sconosciute e le pericolose, blocca le distruttive",
+            (pm.decidi("auto", "comando", "sicuro"), pm.decidi("auto", "comando", "normale"), pm.decidi("auto", "comando", "pericoloso"),
+             pm.decidi("auto", "comando", "vietato")) == ("esegui", "chiedi", "chiedi", "blocca"))
         chk("modalita': Manuale chiede per file e comandi, non per leggere",
             (pm.decidi("manuale", "file"), pm.decidi("manuale", "comando", "normale"), pm.decidi("manuale", "comando", "lettura"))
             == ("chiedi", "chiedi", "esegui"))
@@ -463,8 +463,8 @@ try:
         chk("modalita': Ignora fa tutto tranne distruggere il sistema",
             (pm.decidi("ignora", "comando", "pericoloso"), pm.decidi("ignora", "comando", "vietato")) == ("esegui", "blocca"))
         chk("modalita' sconosciuta = come prima", pm.valido("boh") == "accetta" and pm.valido("AUTO") == "auto")
-        chk("comandi riconosciuti", [pm.rischio_comando(x) for x in ("dir", "python app.py", "attrib app.py", "rd /s /q C:\\")]
-            == ["lettura", "normale", "pericoloso", "vietato"])
+        chk("comandi riconosciuti", [pm.rischio_comando(x) for x in ("dir", "python app.py", "python -c 1", "attrib app.py", "rd /s /q C:\\")]
+            == ["lettura", "sicuro", "normale", "pericoloso", "vietato"])
         chk("schermo e impostazioni passano dal PC (prima rispondevano «Strumento non disponibile»)",
             {"pc_guarda_schermo", "pc_clicca", "pc_impostazioni", "pc_comando"} <= ai_router._NOMI_PC_TUTTI)
 
