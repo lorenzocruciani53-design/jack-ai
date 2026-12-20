@@ -177,6 +177,13 @@ def account_per(fornitore: str, sub: str, email: str) -> tuple[str, bool]:
                               togli_password=not users.email_confermata(esistente))
         return esistente["username"], False
     nome = users.nome_da_email(email or f"{fornitore}.utente@x.it")
-    users.registra(nome, email, None, confermata=True)
+    try:
+        users.registra(nome, email, None, confermata=True)
+    except users.EmailGiaUsata:  # creato un istante fa da un'altra scheda: si entra in quello
+        esistente = users.trova_da_email(email)
+        if not esistente:
+            raise
+        users.collega_accesso(esistente["username"], fornitore, sub)
+        return esistente["username"], False
     users.collega_accesso(nome, fornitore, sub)
     return nome, True

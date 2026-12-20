@@ -287,8 +287,9 @@ async def _ciclo_team() -> None:
 
 @app.on_event("startup")
 async def _avvia_ciclo_promemoria() -> None:
-    from . import controllo_avvio
+    from . import controllo_avvio, tentativi
     controllo_avvio.stampa()  # nei log: le impostazioni che mancano sul server pubblico
+    asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
     asyncio.create_task(_ciclo_promemoria())
     asyncio.create_task(_ciclo_proattivo())
     asyncio.create_task(_ciclo_sveglia())

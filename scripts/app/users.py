@@ -10,8 +10,11 @@ dizionario in memoria (con salvataggio su file in uso locale, vedi persistenza_l
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -37,21 +40,59 @@ def _parse(dt) -> datetime | None:
     return datetime.fromisoformat(dt)
 
 
+# bcrypt guarda solo i primi 72 byte: una frase lunga valeva quanto il suo inizio, senza dirlo. Dal 20/12/2026 la
+# password passa prima da SHA-256 (44 byte in base64) e conta tutta; gli hash di prima (senza «j1$») restano validi.
+_PREFISSO = "j1$"
+
+
+def _prepara(testo: str) -> bytes:
+    return base64.b64encode(hashlib.sha256(testo.encode("utf-8")).digest())
+
+
 def _hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return _PREFISSO + bcrypt.hashpw(_prepara(password), bcrypt.gensalt()).decode("utf-8")
 
 
 def _controlla_hash(testo: str, hash_salvato: str | None) -> bool:
     if not hash_salvato:
         return False
     try:
-        return bcrypt.checkpw(testo.encode("utf-8"), hash_salvato.encode("utf-8"))
+        if hash_salvato.startswith(_PREFISSO):
+            return bcrypt.checkpw(_prepara(testo), hash_salvato[len(_PREFISSO):].encode("utf-8"))
+        return bcrypt.checkpw(testo.encode("utf-8")[:72], hash_salvato.encode("utf-8"))
     except ValueError:
         return False
 
 
+def impronta_reset(token: str) -> str:
+    """Nel database resta solo l'impronta del link per la password: chi legge il database non puo' usarlo."""
+    return hashlib.sha256(("reset|" + token).encode()).hexdigest()
+
+
 def e_bloccato(u: dict) -> bool:
     return u.get("stato") == "bloccato"
+
+
+_BLOCCATI: dict[str, tuple[float, bool]] = {}  # utente -> (fino a quando vale la risposta, bloccato?)
+
+
+def bloccato_da_poco(username: str) -> bool:
+    """A ogni richiesta: l'account e' bloccato (anche a mano nel database, senza passare da Jack)? Si rilegge al
+    massimo ogni 5 minuti per utente; se il database non risponde vale l'ultima risposta."""
+    if not username:
+        return False
+    fino, bloccato = _BLOCCATI.get(username, (0.0, False))
+    if time.monotonic() < fino:
+        return bloccato
+    try:
+        u = ottieni_utente(username)
+    except Exception:  # noqa: BLE001
+        return bloccato
+    bloccato = bool(u) and e_bloccato(u)
+    if len(_BLOCCATI) > 20000:
+        _BLOCCATI.clear()
+    _BLOCCATI[username] = (time.monotonic() + 300, bloccato)
+    return bloccato
 
 
 class _BackendMemoria:
@@ -121,13 +162,13 @@ class _BackendMemoria:
         if not u:
             return None
         token = secrets.token_urlsafe(24)
-        u["reset_token"] = token
+        u["reset_token"] = impronta_reset(token)
         u["reset_scade"] = (_ora() + timedelta(hours=RESET_VALIDO_ORE)).isoformat()
         return token
 
     def consuma_reset(self, token: str) -> str | None:
         for u in self._utenti.values():
-            if u.get("reset_token") == token:
+            if u.get("reset_token") and u.get("reset_token") in (impronta_reset(token), token):
                 if _parse(u["reset_scade"]) <= _ora():
                     return None
                 u["reset_token"] = None
@@ -240,13 +281,14 @@ class _BackendSupabase:
             return None
         token = secrets.token_urlsafe(24)
         scade = (_ora() + timedelta(hours=RESET_VALIDO_ORE)).isoformat()
-        self.client.table("users").update({"reset_token": token, "reset_scade": scade}).eq(
+        self.client.table("users").update({"reset_token": impronta_reset(token), "reset_scade": scade}).eq(
             "username", username
         ).execute()
         return token
 
     def consuma_reset(self, token: str) -> str | None:
-        resp = self.client.table("users").select("*").eq("reset_token", token).limit(1).execute()
+        # anche il token com'era: i link mandati prima del 20/12/2026 restano buoni fino alla scadenza
+        resp = self.client.table("users").select("*").in_("reset_token", [impronta_reset(token), token]).limit(1).execute()
         righe = resp.data or []
         if not righe or _parse(righe[0]["reset_scade"]) <= _ora():
             return None
@@ -315,11 +357,21 @@ def email_valida(email: str) -> bool:
     return bool(_RE_EMAIL.match(email or "")) and len(email) <= 254
 
 
+class EmailGiaUsata(ValueError):
+    """Due registrazioni con la stessa email nello stesso istante: il database (indice unico) ne tiene una."""
+
+
 def registra(username: str, email: str, password: str | None, confermata: bool = False) -> dict:
     """Crea un account nuovo. Chi chiama ha gia' controllato nome, email e password.
     Senza password (entrato con Google o Apple) si accede solo da li', finche' non ne sceglie
     una con "Password dimenticata?". confermata = l'email e' gia' sicuramente sua."""
-    return _ottieni_backend().registra(username, email, _hash_password(password) if password else None, confermata)
+    try:
+        return _ottieni_backend().registra(username, email, _hash_password(password) if password else None, confermata)
+    except Exception as exc:  # noqa: BLE001
+        testo = str(exc).lower()
+        if "23505" in testo or "duplicate" in testo:
+            raise EmailGiaUsata("Esiste già un account con questa email.") from exc
+        raise
 
 
 def email_confermata(u: dict) -> bool:
@@ -439,6 +491,7 @@ def conta(dal: str = "") -> int:
 
 def imposta_stato(username: str, stato: str) -> bool:
     """«attivo» o «bloccato» (sospeso: non entra piu')."""
+    _BLOCCATI.pop(username, None)
     return _ottieni_backend().aggiorna(username, {"stato": stato})
 
 

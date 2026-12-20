@@ -199,3 +199,8 @@ create index if not exists promemoria_utente_idx on promemoria (username, quando
 create index if not exists promemoria_da_mandare_idx on promemoria (quando) where notificato = false;
 create index if not exists push_sottoscrizioni_utente_idx on push_sottoscrizioni (username);
 create index if not exists condivisioni_utente_idx on condivisioni (username, conv_id);
+
+-- Email unica (due registrazioni nello stesso istante creavano due account). Prima controlla che questa dia 0 righe:
+--   select lower(email), count(*) from users where email is not null group by 1 having count(*) > 1;
+-- poi esegui:
+create unique index if not exists users_email_unica on users (lower(email)) where email is not null;

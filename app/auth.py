@@ -5,7 +5,7 @@ import time
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import config, users, dispositivi
+from . import config, dispositivi, tentativi, users
 
 COOKIE_NAME = "jack_session"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # un anno, rinnovato a ogni apertura
@@ -25,27 +25,25 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 # --- Protezione dai tentativi ripetuti (indovinare la password) ---
-# In memoria: basta, perche' un riavvio azzera anche chi sta provando. Si blocca per
-# coppia (indirizzo, utente) dopo 5 errori e per singolo indirizzo dopo 15, per 15 minuti.
+# Si blocca per coppia (indirizzo, utente) dopo 5 errori e per singolo indirizzo dopo 15, per 15 minuti.
+# Il registro resta anche dopo un riavvio del server (tentativi.py): prima ogni aggiornamento lo azzerava.
 _FINESTRA_FALLITI = 15 * 60
 _MAX_PER_UTENTE = 5
 _MAX_PER_INDIRIZZO = 15
-_FALLITI: dict[tuple[str, str], list[float]] = {}
+_FALLITI = tentativi.Registro("login")  # "indirizzo|utente" (o "indirizzo|*") -> orari degli errori
 
 
-def _recenti(chiave: tuple[str, str]) -> list[float]:
-    ora = time.time()
-    v = [t for t in _FALLITI.get(chiave, []) if ora - t < _FINESTRA_FALLITI]
-    if v:
-        _FALLITI[chiave] = v
-    else:
-        _FALLITI.pop(chiave, None)
-    return v
+def _chiave(indirizzo: str, username: str) -> str:
+    return f"{indirizzo}|{username}"
+
+
+def _recenti(chiave: str) -> list[float]:
+    return tentativi.recenti(_FALLITI, chiave, _FINESTRA_FALLITI)
 
 
 def secondi_di_blocco(indirizzo: str, username: str) -> int:
     """0 se puo' provare, altrimenti quanti secondi deve aspettare."""
-    for chiave, massimo in (((indirizzo, username.lower()), _MAX_PER_UTENTE), ((indirizzo, "*"), _MAX_PER_INDIRIZZO)):
+    for chiave, massimo in ((_chiave(indirizzo, username.lower()), _MAX_PER_UTENTE), (_chiave(indirizzo, "*"), _MAX_PER_INDIRIZZO)):
         v = _recenti(chiave)
         if len(v) >= massimo:
             return max(1, int(_FINESTRA_FALLITI - (time.time() - v[0])))
@@ -54,15 +52,15 @@ def secondi_di_blocco(indirizzo: str, username: str) -> int:
 
 def registra_fallimento(indirizzo: str, username: str) -> None:
     ora = time.time()
-    for chiave in ((indirizzo, username.lower()), (indirizzo, "*")):
-        _FALLITI.setdefault(chiave, []).append(ora)
+    for chiave in (_chiave(indirizzo, username.lower()), _chiave(indirizzo, "*")):
+        tentativi.aggiungi(_FALLITI, chiave, ora)
     if len(_FALLITI) > 5000:  # evita che la memoria cresca all'infinito
         for k in list(_FALLITI)[:2500]:
             _recenti(k)
 
 
 def azzera_fallimenti(indirizzo: str, username: str) -> None:
-    _FALLITI.pop((indirizzo, username.lower()), None)
+    _FALLITI.pop(_chiave(indirizzo, username.lower()), None)
 
 
 def verifica_login(username: str, password: str) -> None:
@@ -103,6 +101,8 @@ def read_session(token: str) -> dict | None:
     if sessione.get("s") and dispositivi.revocato(sessione.get("u", ""), sessione["s"]):
         return None
     if dispositivi.chiusa(sessione.get("u", ""), float(sessione.get("t") or firmata.timestamp()), sessione.get("s")):  # password cambiata, sospeso o scollegato
+        return None
+    if users.bloccato_da_poco(sessione.get("u", "")):  # bloccato anche a mano nel database: fuori da ogni dispositivo
         return None
     return sessione
 

@@ -1117,6 +1117,12 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+ACCOUNT PIU' PROTETTO (20/12): dopo 5 PIN, password o codici sbagliati c'e' una pausa che raddoppia a ogni serie
+(5 minuti, 10, 20... fino a un giorno) e resta anche dopo un aggiornamento di Jack. I PC collegati rinnovano da soli
+il codice di collegamento; un PC spento per piu' di 3-6 mesi va ricollegato da Jack Code. Mentre lo schermo del PC e'
+guardato da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso. Gli aggiornamenti di
+Jack.exe e Jack.app si installano solo se firmati da Jack.
+
 PICCOLE COSE (20/12): l'app non accumula piu' sul telefono le versioni vecchie dei suoi file; le app pubblicate
 hanno l'icona di Jack; il pulsante «Continua con Google» c'e' solo se l'accesso con Google e' attivo. Paint,
 «Guardami e rifallo», la luminosita' e la cornice con Esc ci sono solo sui PC Windows (sul Mac no).

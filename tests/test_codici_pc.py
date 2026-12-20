@@ -1,0 +1,34 @@
+"""Codici dei PC collegati: scadono (da 3 a 6 mesi) e si rinnovano da soli a ogni collegamento."""
+import os, pathlib, sys, time
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="")
+from app import collegamento_pc as cp, users
+
+ok = True
+
+
+def ver(c, m):
+    global ok
+    print(("OK   " if c else "FAIL ") + m)
+    ok &= bool(c)
+
+
+users.registra("elio", "elio@esempio.it", "password-123", confermata=True)
+codice = cp.nuovo_codice("elio")
+ver(codice.count(".") == 3 and cp.utente_da_codice(codice) == "elio", "codice nuovo con il periodo: valido")
+ver(not cp.da_rinnovare(codice), "del periodo di adesso: niente da rinnovare")
+vero = time.time
+time.time = lambda: vero() + cp.PERIODO_CODICE  # 3 mesi dopo
+ver(cp.utente_da_codice(codice) == "elio" and cp.da_rinnovare(codice), "3 mesi dopo vale ancora, ma si rinnova")
+time.time = lambda: vero() + 2 * cp.PERIODO_CODICE + 10
+ver(cp.utente_da_codice(codice) is None, "6 mesi dopo senza collegarsi: scaduto")
+time.time = vero
+finto = codice.rsplit(".", 1)[0] + f".p{cp._periodo() + 5}"
+ver(cp.utente_da_codice(finto) is None, "periodo inventato: rifiutato")
+vecchio = "jackpc." + codice.split(".")[1] + "." + cp._firma("elio")
+ver(cp.utente_da_codice(vecchio) == "elio" and cp.da_rinnovare(vecchio), "codice di prima: vale ancora e si rinnova")
+time.time = lambda: cp.FINE_CODICI_VECCHI + 1
+ver(cp.utente_da_codice(vecchio) is None, "codice di prima dopo il 30/6/2027: non vale")
+time.time = vero
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

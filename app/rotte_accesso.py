@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, inviti, piani, preferenze, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, inviti, piani, preferenze, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, versiona_asset
 
@@ -36,7 +36,7 @@ _AVVISI_OK = {
     "account-eliminato": "Account eliminato: i tuoi dati sono stati cancellati.",
 }
 _ATTESA_CODICE = "jack_attesa"  # cookie firmato: password (o Google/Apple) giusta, manca il codice
-_REGISTRAZIONI: dict[str, list[float]] = {}  # indirizzo -> orari delle registrazioni recenti
+_REGISTRAZIONI = tentativi.Registro("registrazioni")  # indirizzo -> orari delle registrazioni recenti
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
 _MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "dimenticata", "nuova-password")
 
@@ -149,7 +149,7 @@ async def login_submit(request: Request, username: str = Form(...), password: st
     username = _nome_da_campo(scritto)
     attesa = auth.secondi_di_blocco(ip, username)
     if attesa:
-        return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti.",
+        return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.",
                                scritto, stato=429)
     try:
         auth.verifica_login(username, password)
@@ -193,7 +193,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
                                              "informativa privacy.", email, stato=400)
     ip = _indirizzo_client(request)
     adesso = time.time()
-    recenti = [t for t in _REGISTRAZIONI.get(ip, []) if adesso - t < 3600]
+    recenti = tentativi.recenti(_REGISTRAZIONI, ip, 3600)
     if len(recenti) >= 5:
         return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
     if not users.email_valida(email):
@@ -203,8 +203,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
     if len(password) > 200:
         return _pagina_accesso("registrati", "La password è troppo lunga (massimo 200 caratteri).", email, stato=400)
     # Il tentativo conta prima di guardare se l'email c'e' gia': se no si scopre chi e' iscritto senza limiti.
-    recenti.append(adesso)
-    _REGISTRAZIONI[ip] = recenti
+    tentativi.aggiungi(_REGISTRAZIONI, ip, adesso)
     esistente = users.trova_da_email(email)
     if esistente:
         if not users.email_confermata(esistente):
@@ -227,10 +226,16 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
             print("[email] registrazione rifiutata: il servizio email non e' configurato", flush=True)
             return JSONResponse({"error": "Le iscrizioni sono ferme per qualche minuto: riprova più tardi."}, status_code=503)
         # Senza servizio email (Jack sul proprio PC) non si puo' mandare il link: si entra subito.
-        users.registra(nome, email, password, confermata=True)
+        try:
+            users.registra(nome, email, password, confermata=True)
+        except users.EmailGiaUsata:
+            return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
         _segna_da_configurare(nome, request)
         return _entra(nome, _nato_adesso(nome))
-    users.registra(nome, email, password, confermata=False)
+    try:
+        users.registra(nome, email, password, confermata=False)
+    except users.EmailGiaUsata:
+        return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
     _nato_adesso(nome)
     _segna_da_configurare(nome, request)
     try:
@@ -331,7 +336,7 @@ async def login_codice(request: Request, codice: str = Form(...)):
     ip = _indirizzo_client(request)
     attesa = auth.secondi_di_blocco(ip, username)
     if attesa:
-        return _pagina_accesso("codice", f"Troppi tentativi sbagliati: riprova tra {attesa // 60 + 1} minuti.", stato=429)
+        return _pagina_accesso("codice", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.", stato=429)
     if not due_passaggi.verifica(username, codice):
         auth.registra_fallimento(ip, username)
         return _pagina_accesso("codice", "Codice sbagliato o già usato: aspetta quello nuovo.", stato=401)
@@ -417,7 +422,7 @@ def _controlla_password(user: str, password: str, request: Request | None = None
     chiave = f"pw:{user}"
     attesa = _pin_in_pausa(chiave)
     if attesa:
-        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
     profilo = users.ottieni_utente(user) or {}
     if not users.ha_password(profilo):
         # Entra solo con Google o Apple: niente password da chiedere, ma con una sessione rubata (vecchia) non si
@@ -511,7 +516,7 @@ async def api_due_passaggi_azione(azione: str, request: Request):
     chiave = f"2fa:{user}"
     attesa = _pin_in_pausa(chiave)
     if attesa:
-        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
     if not due_passaggi.verifica(user, codice):
         _pin_errato(chiave)
         return JSONResponse({"error": "Codice sbagliato o già usato."}, status_code=400)
@@ -567,11 +572,14 @@ async def api_email_prova(request: Request):
     try:
         await email_sender.invia_email_prova(email)
     except email_sender.EmailError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=503)
+        print(f"[email] prova non inviata: {exc}", flush=True)  # i dettagli del fornitore solo nei log
+        amministratore = piani.amministratore(user)
+        return JSONResponse({"error": "L'email non è partita: riprova tra qualche minuto." + (f" Dettagli: {exc}" if amministratore else "")},
+                            status_code=503)
     return {"ok": True, "messaggio": f"Email di prova inviata a {email}: controlla anche lo spam."}
 
 
-_INVII_RESET: dict[str, list[float]] = {}  # indirizzo (e "*" per tutti) -> orari delle richieste dell'ultima ora
+_INVII_RESET = tentativi.Registro("reset")  # indirizzo (e "*" per tutti) -> orari delle richieste dell'ultima ora
 
 
 def _troppi_reset(request: Request) -> bool:
@@ -580,12 +588,10 @@ def _troppi_reset(request: Request) -> bool:
     adesso = time.time()
     troppi = False
     for chiave, massimo in ((_indirizzo_client(request), 10), ("*", 60)):
-        recenti = [t for t in _INVII_RESET.get(chiave, []) if adesso - t < 3600]
-        troppi = troppi or len(recenti) >= massimo
-        _INVII_RESET[chiave] = recenti
+        troppi = troppi or len(tentativi.recenti(_INVII_RESET, chiave, 3600)) >= massimo
     if not troppi:
         for chiave in (_indirizzo_client(request), "*"):
-            _INVII_RESET[chiave].append(adesso)
+            tentativi.aggiungi(_INVII_RESET, chiave, adesso)
     if len(_INVII_RESET) > 5000:
         _INVII_RESET.clear()
     return troppi
@@ -688,20 +694,38 @@ async def api_reset_password(request: Request):
 
 # --- PIN ----------------------------------------------------------------------
 
-_TENTATIVI_PIN: dict[str, tuple[int, float]] = {}  # utente -> (errori, bloccato fino a)
+# PIN, password e codici dei due passaggi: dopo 5 errori una pausa di 5 minuti, che raddoppia a ogni altra serie
+# di 5 (10, 20, 40 minuti... fino a un giorno). Una settimana senza errori e si riparte da capo. Il registro resta
+# anche dopo un riavvio: prima ogni aggiornamento del server ridava 5 tentativi, e un PIN di 4 cifre si trovava
+# in pochi giorni.
+_TENTATIVI_PIN = tentativi.Registro("pin", a_tuple=True)  # chiave -> (errori, in pausa fino a, ultimo errore)
 _MAX_TENTATIVI_PIN = 5
 _PAUSA_PIN_SECONDI = 300
+_PAUSA_PIN_MASSIMA = 86400
 
 
 def _pin_in_pausa(user: str) -> int:
     """Secondi che mancano prima di poter riprovare il PIN (0 = si può provare)."""
-    errori, fino = _TENTATIVI_PIN.get(user, (0, 0.0))
-    return max(0, int(fino - time.time())) if errori >= _MAX_TENTATIVI_PIN else 0
+    voce = _TENTATIVI_PIN.get(user)
+    return max(0, int(float(voce[1]) - time.time())) if voce else 0
 
 
 def _pin_errato(user: str) -> None:
-    errori, fino = _TENTATIVI_PIN.get(user, (0, 0.0))
-    if errori >= _MAX_TENTATIVI_PIN and fino <= time.time():
+    voce = _TENTATIVI_PIN.get(user) or (0, 0.0, 0.0)
+    errori, ultimo = int(voce[0]), float(voce[-1])
+    adesso = time.time()
+    if adesso - ultimo > tentativi._TENUTA:
         errori = 0
     errori += 1
-    _TENTATIVI_PIN[user] = (errori, time.time() + _PAUSA_PIN_SECONDI if errori >= _MAX_TENTATIVI_PIN else 0.0)
+    pausa = 0.0
+    if errori % _MAX_TENTATIVI_PIN == 0:
+        pausa = min(_PAUSA_PIN_MASSIMA, _PAUSA_PIN_SECONDI * 2 ** (errori // _MAX_TENTATIVI_PIN - 1))
+    _TENTATIVI_PIN[user] = (errori, adesso + pausa if pausa else 0.0, adesso)
+
+
+def tra_quanto(secondi: int) -> str:
+    """«tra 3 minuti», «tra 2 ore»."""
+    if secondi >= 5400:
+        return f"tra {round(secondi / 3600)} ore"
+    minuti = secondi // 60 + 1
+    return "tra un minuto" if minuti == 1 else f"tra {minuti} minuti"

@@ -36,7 +36,7 @@ jobs:
           python-version: "3.12"
 
       - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, comtypes), icona vicino all'orologio (pystray) e PyInstaller
-        run: python -m pip install --quiet pywebview websockets mss pillow pyautogui comtypes pystray pyinstaller
+        run: python -m pip install --quiet pywebview websockets mss pillow pyautogui comtypes pystray pyinstaller cryptography
 
       - name: Versione (il commit) per l'aggiornamento da solo
         shell: bash
@@ -50,8 +50,16 @@ jobs:
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.permessi_code --hidden-import app.disegno
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_guardami --hidden-import app.mac
           --hidden-import pystray._win32 --hidden-import comtypes.client --hidden-import pygetwindow
+          --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
           --collect-submodules websockets
           --distpath ../dist jack_windows.py
+
+      # Solo un Jack.exe firmato viene installato dai PC che si aggiornano da soli (desktop/firma_aggiornamento.py).
+      - name: Firma Jack.exe
+        shell: bash
+        env:
+          JACK_FIRMA_AGGIORNAMENTI: ${{ secrets.JACK_FIRMA_AGGIORNAMENTI }}
+        run: python desktop/firma_aggiornamento.py "${{ github.sha }}" dist/Jack.exe
 
       - name: Pubblica Jack.exe come release scaricabile
         uses: softprops/action-gh-release@v2
@@ -62,4 +70,5 @@ jobs:
           make_latest: false
           files: |
             dist/Jack.exe
+            dist/Jack.exe.firma
             desktop/versione.txt

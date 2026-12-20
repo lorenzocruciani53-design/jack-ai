@@ -634,6 +634,10 @@ async def ws_pc(ws: WebSocket):
         if voce["tolto"]:  # scollegato per sempre mentre era spento
             await ws.send_text(json.dumps({"tipo": "scollega"}))
             return
+        if collegamento_pc.da_rinnovare(str(ciao.get("codice") or "")):  # il codice del periodo nuovo: il PC lo salva
+            with contextlib.suppress(collegamento_pc.ErroreCollegamento):
+                nuovo = await asyncio.to_thread(collegamento_pc.nuovo_codice, utente)
+                await ws.send_text(json.dumps({"tipo": "codice", "codice": nuovo}))
         agente = collegamento_pc.registra(utente, pc_id, voce["nome"], sistema, ws, str(ciao.get("host") or "")[:60],
                                           voce["pausa"])
         while True:

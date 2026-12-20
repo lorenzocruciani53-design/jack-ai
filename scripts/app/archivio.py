@@ -112,15 +112,18 @@ def _indirizzo(percorso: str, query: dict) -> str:
     return f"https://{_host()}{percorso}" + (f"?{q}" if q else "")
 
 
-def indirizzo_firmato(metodo: str, chiave: str, scadenza: int = 900, query: dict | None = None) -> str:
+def indirizzo_firmato(metodo: str, chiave: str, scadenza: int = 900, query: dict | None = None,
+                      intestazioni: dict | None = None) -> str:
     percorso = _percorso(chiave)
-    q, _ = firma(metodo, _host(), percorso, query, scadenza=scadenza)
+    q, _ = firma(metodo, _host(), percorso, query, intestazioni, scadenza=scadenza)
     return _indirizzo(percorso, q)
 
 
-def indirizzo_caricamento(chiave: str, scadenza: int = 3600) -> str:
-    """Indirizzo a cui il browser manda il file (PUT). Vale un'ora: un video da 2 GB col telefono ci mette."""
-    return indirizzo_firmato("PUT", chiave, scadenza)
+def indirizzo_caricamento(chiave: str, scadenza: int = 3600, peso: int = 0) -> str:
+    """Indirizzo a cui il browser manda il file (PUT). Vale un'ora: un video da 2 GB col telefono ci mette.
+    Con `peso` la lunghezza entra nella firma: si carica esattamente il file dichiarato (e contato nel piano),
+    non uno piu' grande."""
+    return indirizzo_firmato("PUT", chiave, scadenza, intestazioni={"content-length": str(peso)} if peso > 0 else None)
 
 
 def indirizzo_lettura(chiave: str, tipo: str = "", nome: str = "", in_linea: bool = True, scadenza: int = 3600) -> str:

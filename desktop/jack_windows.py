@@ -49,6 +49,9 @@ COMANDO_APRI: list[str] | None = [sys.executable] if COMPILATO else None
 # Gli aggiornamenti: la CI pubblica qui Jack.exe e versione.txt (il commit da cui e' compilato).
 RILASCIO = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-windows"
 RILASCIO_MAC = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-mac"
+# Chiave pubblica degli aggiornamenti (Ed25519): un pacchetto nuovo si installa solo se la sua firma .firma e' buona
+# con questa. La privata sta solo nel segreto JACK_FIRMA_AGGIORNAMENTI di GitHub (vedi desktop/firma_aggiornamento.py).
+CHIAVE_AGGIORNAMENTI = "CjwVpI0neuKPVYscwdFv6RTodTo4yizDZ/aG1zIubvc="
 AGENTE_MAC = Path.home() / "Library" / "LaunchAgents" / "com.lorenzocruciani.jack.sfondo.plist"
 
 # Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
@@ -119,6 +122,25 @@ def versione_mia() -> str:
         return (Path(getattr(sys, "_MEIPASS", "")) / "versione.txt").read_text(encoding="utf-8").strip() if COMPILATO else ""
     except OSError:
         return ""
+
+
+def firma_buona(file: Path, versione: str, indirizzo_firma: str) -> bool:
+    """La firma del pacchetto scaricato e' quella di Jack? Senza firma, o con una firma sbagliata, no."""
+    try:
+        import base64
+        import hashlib
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        with urllib.request.urlopen(indirizzo_firma, timeout=20) as r:
+            firma = base64.b64decode(r.read(400).decode("ascii").strip())
+        h = hashlib.sha256()
+        with open(file, "rb") as f:
+            for pezzo in iter(lambda: f.read(1 << 20), b""):
+                h.update(pezzo)
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(CHIAVE_AGGIORNAMENTI)).verify(
+            firma, f"jack-aggiornamento|{versione}|{h.hexdigest()}".encode())
+        return True
+    except Exception:  # noqa: BLE001 - niente firma, firma sbagliata o rete: niente aggiornamento
+        return False
 
 
 def _ultima_versione(rilascio: str, file: str = "versione.txt") -> str:
@@ -213,6 +235,8 @@ def scarica_aggiornamento_mac() -> None:
             archivio = Path(tmp) / nome
             with urllib.request.urlopen(f"{RILASCIO_MAC}/{nome}", timeout=60) as r, open(archivio, "wb") as f:
                 shutil.copyfileobj(r, f, 1 << 20)
+            if not firma_buona(archivio, ultima, f"{RILASCIO_MAC}/{nome}.firma"):
+                raise ValueError("firma mancante o sbagliata")
             fuori = Path(tmp) / "fuori"
             subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archivio), str(fuori)], check=True, timeout=120,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -255,6 +279,8 @@ def aggiorna_da_solo() -> None:
         with open(nuovo, "rb") as f:
             if f.read(2) != b"MZ" or nuovo.stat().st_size < 5_000_000:
                 raise ValueError("non e' un programma")
+        if not firma_buona(nuovo, ultima, f"{RILASCIO}/Jack.exe.firma"):
+            raise ValueError("firma mancante o sbagliata")
         exe.replace(vecchio)
         try:
             nuovo.replace(exe)
@@ -375,8 +401,19 @@ def sfondo() -> int:
     return 0
 
 
+def _guardato() -> bool:
+    """Lo schermo di questo PC lo sta guardando il telefono (o un altro computer) in questo momento?"""
+    try:
+        from app import cornice
+        return cornice._remoto_ora()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _testo_stato() -> str:
     s = agente_pc.STATO
+    if _guardato():
+        return "Lo schermo e' guardato da un altro dispositivo"
     if not agente_pc.leggi_config():
         return "Questo PC non e' collegato"
     if agente_pc.in_pausa():
@@ -425,6 +462,14 @@ def vassoio(fermo: threading.Event) -> None:
         immagine = Image.open(icona()) if icona() else Image.new("RGB", (64, 64), "black")
     except Exception:  # noqa: BLE001
         immagine = Image.new("RGB", (64, 64), "black")
+    # Mentre lo schermo e' guardato da lontano l'icona ha un punto rosso: sul Mac non c'e' la cornice, e anche su
+    # Windows chi e' davanti al PC lo vede sempre, anche a cornice chiusa.
+    try:
+        from PIL import ImageDraw
+        guardato = immagine.convert("RGBA").resize((64, 64))
+        ImageDraw.Draw(guardato).ellipse((38, 38, 62, 62), fill=(235, 50, 60, 255), outline=(255, 255, 255, 255), width=3)
+    except Exception:  # noqa: BLE001
+        guardato = immagine
     icon = pystray.Icon("Jack", immagine, "Jack", pystray.Menu(
         pystray.MenuItem(lambda item: _testo_stato(), None, enabled=False),
         pystray.Menu.SEPARATOR,
@@ -436,20 +481,29 @@ def vassoio(fermo: threading.Event) -> None:
     ))
 
     def aggiorna():
+        prima = False
         while not fermo.is_set():
             try:
+                ora = _guardato()
+                if ora != prima:
+                    icon.icon = guardato if ora else immagine
+                    prima = ora
                 icon.title = f"Jack · {_testo_stato()}"
                 icon.update_menu()
             except Exception:  # noqa: BLE001
                 pass
-            fermo.wait(5)
+            fermo.wait(2)
         try:
             icon.stop()
         except Exception:  # noqa: BLE001
             pass
 
     threading.Thread(target=aggiorna, daemon=True).start()
-    icon.run()
+    try:
+        icon.run()
+    except Exception:  # noqa: BLE001 - l'icona non parte (es. Mac senza barra dei menu): si resta in sottofondo
+        while not fermo.is_set():
+            fermo.wait(3600)
 
 
 def ricollega_pc() -> None:

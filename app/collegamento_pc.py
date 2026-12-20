@@ -26,6 +26,7 @@ import hmac
 import itertools
 import json
 import os
+import re
 import secrets
 import time
 
@@ -78,21 +79,40 @@ def _generazione(utente: str) -> str:
     return f"|g{n}" if n else ""
 
 
-def _firma(utente: str) -> str | None:
+# Codici con scadenza: ogni codice vale per un periodo di 90 giorni e per quello dopo (da 3 a 6 mesi). A ogni
+# collegamento il server manda al PC il codice del periodo nuovo, che il PC salva da solo: chi resta acceso non se ne
+# accorge, un codice rubato e mai usato smette di valere, un PC spento per mesi va ricollegato. I codici di prima
+# (senza periodo) valgono fino al 30/6/2027: intanto i PC si aggiornano e li cambiano al primo collegamento.
+PERIODO_CODICE = 90 * 86400
+FINE_CODICI_VECCHI = 1814313600  # 30/6/2027
+
+
+def _periodo(adesso: float | None = None) -> int:
+    return int((adesso or time.time()) // PERIODO_CODICE)
+
+
+def _firma(utente: str, periodo: int | None = None) -> str | None:
     u = users.ottieni_utente(utente)
     if not u or not config.SECRET_KEY:
         return None
     versione = (u.get("password_hash") or "") if storage.is_persistente() else ""
-    testo = f"jackcode-pc|{utente}|{versione}{_generazione(utente)}".encode()
-    return hmac.new(config.SECRET_KEY.encode(), testo, hashlib.sha256).hexdigest()
+    testo = f"jackcode-pc|{utente}|{versione}{_generazione(utente)}" + (f"|p{periodo}" if periodo is not None else "")
+    return hmac.new(config.SECRET_KEY.encode(), testo.encode(), hashlib.sha256).hexdigest()
 
 
 def nuovo_codice(utente: str) -> str:
-    firma = _firma(utente)
+    periodo = _periodo()
+    firma = _firma(utente, periodo)
     if not firma:
         raise ErroreCollegamento("Questo account non può collegare un PC.")
     nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
-    return f"jackpc.{nome}.{firma}"
+    return f"jackpc.{nome}.{firma}.p{periodo}"
+
+
+def da_rinnovare(codice: str) -> bool:
+    """Il PC usa un codice di un periodo passato (o di prima delle scadenze): gli si manda quello nuovo."""
+    parti = str(codice or "").strip().split(".")
+    return len(parti) != 4 or parti[3] != f"p{_periodo()}"
 
 
 def _versione(utente: str) -> str:
@@ -128,14 +148,20 @@ def _chiave_valida(utente: str, chiave: str) -> bool:
 
 def utente_da_codice(codice: str) -> str | None:
     parti = str(codice or "").strip().split(".")
-    if len(parti) != 3 or parti[0] != "jackpc":
+    if len(parti) not in (3, 4) or parti[0] != "jackpc":
         return None
     try:
         utente = base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
     except (ValueError, UnicodeDecodeError):
         return None
+    if len(parti) == 4:
+        m = re.fullmatch(r"p(\d{1,6})", parti[3])
+        if not m or int(m[1]) not in (_periodo(), _periodo() - 1):
+            return None  # scaduto: il PC va ricollegato
+        firma = _firma(utente, int(m[1]))
+        return utente if firma and hmac.compare_digest(firma, parti[2]) else None
     firma = _firma(utente)
-    if firma and hmac.compare_digest(firma, parti[2]):
+    if firma and hmac.compare_digest(firma, parti[2]) and time.time() < FINE_CODICI_VECCHI:
         return utente
     return utente if len(parti[2]) == 64 and _chiave_valida(utente, parti[2]) else None
 

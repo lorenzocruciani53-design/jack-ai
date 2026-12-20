@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, conferme, users
-from .rotte_accesso import _TENTATIVI_PIN, _codice_email, _controlla_password, _pin_errato, _pin_in_pausa
+from .rotte_accesso import _TENTATIVI_PIN, _codice_email, _controlla_password, _pin_errato, _pin_in_pausa, tra_quanto
 from .rotte_conversazioni import _elenco_chat
 from .web_comune import _corpo_json, _require_user
 
@@ -29,7 +29,7 @@ async def api_pin_imposta(request: Request):
     if users.ha_pin(user):
         attesa = _pin_in_pausa(user)
         if attesa:
-            return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+            return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
         if not await run_in_threadpool(users.verifica_pin, user, str(body.get("attuale") or "")):
             _pin_errato(user)
             return JSONResponse({"error": "PIN attuale errato."}, status_code=401)
@@ -78,7 +78,7 @@ async def api_pin_sblocca(request: Request):
         return JSONResponse({"error": "Nessun PIN impostato."}, status_code=400)
     attesa = _pin_in_pausa(user)
     if attesa:
-        return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
+        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
     body = await _corpo_json(request)
     # bcrypt è lento apposta: in un thread a parte, così il server non si blocca intanto.
     if not await run_in_threadpool(users.verifica_pin, user, str(body.get("pin") or "")):

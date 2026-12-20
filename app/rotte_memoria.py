@@ -150,6 +150,7 @@ async def api_mia_email(request: Request):
     try:
         await _manda_conferma(request, user, email, cambio=True)
     except email_sender.EmailError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=503)
+        print(f"[email] link per la nuova email non inviato: {exc}", flush=True)  # i dettagli solo nei log
+        return JSONResponse({"error": "Il link non è partito: riprova tra qualche minuto."}, status_code=503)
     return {"ok": True, "in_attesa": True,
             "messaggio": f"Ti abbiamo mandato un link a {email}: l'email cambia quando lo apri."}

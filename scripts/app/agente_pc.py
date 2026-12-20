@@ -156,7 +156,7 @@ def utente_del_codice(codice: str) -> str:
     """Di che account e' il codice salvato (serve a ricollegare il PC se cambia account)."""
     import base64
     parti = str(codice or "").split(".")
-    if len(parti) != 3:
+    if len(parti) not in (3, 4):
         return ""
     try:
         return base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
@@ -183,11 +183,44 @@ def pc_id() -> str:
     return nuovo
 
 
+def _dpapi(dati: bytes, cifra: bool) -> bytes | None:
+    """Windows: cifra (o decifra) con l'account di Windows (DPAPI). Copiato su un altro PC, o letto da un altro
+    utente di Windows, il codice non vale niente. Fuori da Windows: None."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _Blob(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+        buffer = ctypes.create_string_buffer(dati, len(dati))
+        ingresso = _Blob(len(dati), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char)))
+        uscita = _Blob()
+        funzione = ctypes.windll.crypt32.CryptProtectData if cifra else ctypes.windll.crypt32.CryptUnprotectData
+        if not funzione(ctypes.byref(ingresso), None, None, None, None, 0x1, ctypes.byref(uscita)):  # niente finestre
+            return None
+        try:
+            return ctypes.string_at(uscita.pbData, uscita.cbData)
+        finally:
+            ctypes.windll.kernel32.LocalFree(uscita.pbData)
+    except Exception:  # noqa: BLE001 - DPAPI non disponibile: si resta col file protetto dai permessi
+        return None
+
+
 def leggi_config() -> dict | None:
     try:
         dati = json.loads(_file_config().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    if isinstance(dati, dict) and dati.get("codice_cifrato") and not dati.get("codice"):
+        import base64
+        try:
+            chiaro = _dpapi(base64.b64decode(dati["codice_cifrato"]), cifra=False)
+        except ValueError:
+            chiaro = None
+        dati = {**dati, "codice": chiaro.decode("utf-8", "replace") if chiaro else ""}
     if isinstance(dati, dict) and str(dati.get("server", "")).startswith(("https://", "http://")) and dati.get("codice"):
         return dati
     return None
@@ -201,9 +234,23 @@ def _quando_config() -> int:
 
 
 def salva_config(server: str, codice: str) -> None:
+    """Il codice non resta in chiaro: su Windows cifrato con l'account di Windows; altrove il file e' leggibile
+    solo dal proprietario."""
+    import base64
     f = _file_config()
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"server": server.rstrip("/"), "codice": codice}), encoding="utf-8")
+    cifrato = _dpapi(codice.encode("utf-8"), cifra=True)
+    dati = {"server": server.rstrip("/")}
+    if cifrato:
+        dati["codice_cifrato"] = base64.b64encode(cifrato).decode()
+    else:
+        dati["codice"] = codice
+    f.write_text(json.dumps(dati), encoding="utf-8")
+    if os.name != "nt":
+        try:
+            os.chmod(f, 0o600)
+        except OSError:
+            pass
 
 
 def togli_config() -> None:
@@ -294,6 +341,15 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                             asyncio.create_task(rispondi(ws, dati))
                         elif tipo == "nome":
                             _stato(nome=str(dati.get("nome") or ""))
+                        elif tipo == "codice":  # il codice del periodo nuovo (quello vecchio scade): si salva
+                            nuovo = str(dati.get("codice") or "")
+                            if nuovo.startswith("jackpc.") and utente_del_codice(nuovo) == utente_del_codice(codice):
+                                codice = nuovo
+                                if _thread["fermo"] is fermo:
+                                    _thread["codice"] = nuovo  # cosi' il sottofondo non riparte per il cambio
+                                cfg = leggi_config()
+                                if cfg and cfg.get("server", "").rstrip("/") == server.rstrip("/"):
+                                    salva_config(server, nuovo)
                         elif tipo == "pausa":
                             metti_pausa(bool(dati.get("valore")), da_dire=False)
                         elif tipo == "scollega":

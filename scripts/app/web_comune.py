@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from fastapi import Request
 from fastapi.responses import HTMLResponse
@@ -77,8 +78,30 @@ def _indirizzo_client(request: Request) -> str:
     peer = request.client.host if request.client else "?"
     if config.DATI_LOCALI and peer not in _LOCALI:
         return peer
+    _mostra_intestazioni(request, peer)
+    # Se nei log si vede che l'ultimo X-Forwarded-For e' il proxy di Render (uguale per tutti), su Render si mette
+    # IP_DA_INTESTAZIONE=cf-connecting-ip (o true-client-ip): lo scrive Cloudflare, chi chiama non puo' inventarlo.
+    scelta = os.environ.get("IP_DA_INTESTAZIONE", "").strip().lower()
+    if scelta and scelta != "x-forwarded-for":
+        valore = request.headers.get(scelta, "").split(",")[0].strip()
+        if valore:
+            return valore
     inoltrato = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
     return inoltrato or peer
+
+
+_VISTI = [0]
+
+
+def _mostra_intestazioni(request: Request, peer: str) -> None:
+    """Solo le prime 3 richieste dopo ogni avvio, sul server pubblico: nei log di Render si vede quale
+    intestazione porta l'indirizzo vero (da controllare una volta, poi IP_DA_INTESTAZIONE se serve)."""
+    if _VISTI[0] >= 3 or not config.SERVER_PUBBLICO or "x-forwarded-for" not in request.headers:
+        return
+    _VISTI[0] += 1
+    h = request.headers
+    print(f"[indirizzi] x-forwarded-for={h.get('x-forwarded-for', '')!r} cf-connecting-ip={h.get('cf-connecting-ip', '')!r} "
+          f"true-client-ip={h.get('true-client-ip', '')!r} diretto={peer!r}", flush=True)
 
 
 def _require_user(request: Request) -> str | None:

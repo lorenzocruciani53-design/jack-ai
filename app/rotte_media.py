@@ -106,7 +106,7 @@ async def api_allegati_prepara(request: Request):
     pronti = []
     for f in elenco:
         url, chiave = media.nuovo_nel_archivio(user, f["tipo"], breve=breve and piani.genere_allegato(f["tipo"], f["nome"]) == "video")
-        pronti.append({"url": url, "nome": f["nome"], "carica": archivio.indirizzo_caricamento(chiave)})
+        pronti.append({"url": url, "nome": f["nome"], "carica": archivio.indirizzo_caricamento(chiave, peso=f["peso"])})
     media.aggiungi_spazio(user, sum(f["peso"] for f in elenco))
     return {"file": pronti}
 
