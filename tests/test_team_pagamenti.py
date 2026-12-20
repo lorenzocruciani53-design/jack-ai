@@ -54,12 +54,25 @@ class Finto:
         if p == "/prices":
             return httpx.Response(200, json=self.nuovo("price", currency="eur", unit_amount=int(d["unit_amount"]), lookup_key=d["lookup_key"],
                                                        recurring={"interval": d["recurring[interval]"]},
-                                                       metadata={"tipo": d["metadata[tipo]"], "persone": d["metadata[persone]"]}))
+                                                       metadata={"tipo": d["metadata[tipo]"], "persone": d.get("metadata[persone]", "")}))
         if p == "/checkout/sessions" and req.method == "POST":
             return httpx.Response(200, json=self.nuovo("cs", url="https://checkout.stripe/x", dati=d,
                                                        metadata={k[9:-1]: v for k, v in d.items() if k.startswith("metadata[")}))
         if parti[0] == "checkout":
             return httpx.Response(200, json=self.ogg[parti[2]])
+        if parti[0] == "subscription_items":
+            if len(parti) == 1:  # una voce nuova sull'abbonamento
+                s = self.ogg[d["subscription"]]
+                voce = {"id": f"si_{len(s['items']['data']) + 1}", "price": self.ogg[d["price"]], "quantity": int(d["quantity"])}
+                s["items"]["data"].append(voce)
+                return httpx.Response(200, json=voce)
+            s = next(o for o in self.ogg.values() if o["id"].startswith("sub_") and any(v["id"] == parti[1] for v in o["items"]["data"]))
+            if req.method == "DELETE":
+                s["items"]["data"] = [v for v in s["items"]["data"] if v["id"] != parti[1]]
+                return httpx.Response(200, json={"id": parti[1], "deleted": True})
+            voce = next(v for v in s["items"]["data"] if v["id"] == parti[1])
+            voce["quantity"] = int(d["quantity"])
+            return httpx.Response(200, json=voce)
         if parti[0] == "subscriptions":
             s = self.ogg[parti[1]]
             if req.method == "POST":
@@ -180,6 +193,11 @@ ver(sum("80%" in x for _, x in notifiche) == 1, "l'avviso arriva una volta sola"
 TP.addebita(tid, "piero", tetto)
 ver(not TP.puo_ragionare(tid, "luca") and any("raggiunto il limite" in x for _, x in notifiche), "monte finito: modelli veloci, e chi paga lo sa")
 ver(not crediti._chi("luca")["claude"], "finito il monte, niente ragionamento profondo")
+tt_ora = team.leggi(tid)
+ver(TP.limite_persona(tt_ora) == int(TP.monte_settimana(tt_ora) * TP.LIMITE_PREDEFINITO) and not TP.stato("capo")["monte"]["limite_scelto"],
+    "senza un limite scelto: al massimo un quarto della scorta a persona")
+team.imposta("capo", {"limite_persona": 0})
+ver(TP.limite_persona(team.leggi(tid)) == 0, "il titolare può togliere il limite (0)")
 TP.aggiungi_extra(tid, 4000, "cs_pagato")
 TP.aggiungi_extra(tid, 4000, "cs_pagato")
 ver(TP.stato("capo")["monte"]["extra"] == 4000 and TP.puo_ragionare(tid, "luca"), "crediti in più, una volta sola")
@@ -196,6 +214,13 @@ async def risposta_claude():
     await crediti.addebita_dollari(0.2)
 asyncio.run(risposta_claude())
 ver(TP._leggi_monte(tid)["per_persona"].get("extra1") == 200, "una risposta vera si scala dal monte", TP._leggi_monte(tid)["per_persona"])
+
+
+async def messaggio_veloce():
+    await crediti.inizia("extra2")
+    await crediti.addebita_dollari(0.0008, veloce=True)  # coperto dal credito del messaggio: prima la scorta non lo vedeva
+asyncio.run(messaggio_veloce())
+ver(TP._leggi_monte(tid)["per_persona"].get("extra2") == 1, "la scorta paga tutto, anche i messaggi normali", TP._leggi_monte(tid)["per_persona"])
 
 # --- crediti in più per il Team
 ver("Conferma" in errore(TP.compra_crediti("capo", 25)), "serve l'OK esplicito")
@@ -235,6 +260,31 @@ with team.serratura("monte" + tid):
 prima = TP.stato("capo")["monte"]["extra"]
 ver(TP._togli_rimborsati(tid, "pi_prova", 0.5) == 50 and TP._togli_rimborsati(tid, "pi_prova", 0.5) == 0
     and TP.stato("capo")["monte"]["extra"] == prima - 50, "rimborso a metà: tolti metà dei crediti, una volta sola")
+
+# --- posto potenziato
+team.imposta("capo", {"limite_persona": 0})
+ver(not TP.potenziato("luca") and crediti._piano("luca") == "plus", "senza posto potenziato: Plus normale")
+ver("non è nel Team" in errore(TP.potenzia("capo", "sconosciuto", True)), "solo a chi è nel Team")
+ver("titolare" in errore(TP.potenzia("luca", "luca", True)), "lo dà solo chi paga")
+ver("suo piano" in errore(TP.potenzia("capo", "anna", True)), "chi ha un suo piano non ne ha bisogno")
+r = a(TP.potenzia("capo", "luca", True))
+voce_pot = next(v for v in S.ogg[team.leggi(tid)["abbonamento"]["id"]]["items"]["data"] if v["price"]["metadata"]["tipo"] == "team_potenziato")
+ver(r["fatto"] and voce_pot["quantity"] == 1 and voce_pot["price"]["unit_amount"] == TP.POTENZIATO, "posto potenziato: una voce in più su Stripe", r)
+ver(team.leggi(tid)["abbonamento"]["potenziati"] == 1 and TP.potenziato("luca"), "Luca ha il posto potenziato")
+ver(crediti._piano("luca") == "plus_potenziato" and TP.dal_monte("luca") == "" and "team" not in crediti._chi("luca"),
+    "2,5 volte Plus tutto suo, senza toccare la scorta")
+ver(crediti.CREDITI["plus_potenziato"]["settimana"] == crediti.CREDITI["plus"]["settimana"] * 2.5, "2,5 volte l'uso di Plus")
+ver(piani.piano_di("luca") == "plus" and "plus_potenziato" not in crediti.stato("luca")["piani"], "per la persona resta Plus")
+a(TP.potenzia("capo", "piero", True))
+ver(voce_pot["quantity"] == 2 and TP.potenziato("piero"), "due posti potenziati")
+r = a(TP.potenzia("capo", "luca", False))
+ver(r["fatto"] and voce_pot["quantity"] == 1 and not TP.potenziato("luca") and TP.potenziato("piero"), "tolto a Luca: resta quello di Piero")
+team.cambia(tid, lambda x: x["membri"].pop("piero"))  # Piero esce dal Team col posto potenziato
+ver(TP.stato("capo")["potenziato"]["pagati"] == 1 and TP.stato("capo")["potenziato"]["scelti"] == [], "il posto di chi è uscito resta pagato e libero")
+r = a(TP.potenzia("capo", "", False))
+ver(r["fatto"], "togli i posti liberi", r)
+ver(not any(v["price"]["metadata"]["tipo"] == "team_potenziato" for v in S.ogg[team.leggi(tid)["abbonamento"]["id"]]["items"]["data"])
+    and team.leggi(tid)["abbonamento"]["potenziati"] == 0, "nessun posto potenziato: la voce sparisce da Stripe")
 
 # --- rotte
 from fastapi.testclient import TestClient

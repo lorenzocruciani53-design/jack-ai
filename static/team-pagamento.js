@@ -102,7 +102,7 @@
     const quota = m.settimana ? Math.min(100, Math.round((m.usati / m.settimana) * 100)) : 0;
     const parte = (n) => (m.settimana ? `${Math.round((n / m.settimana) * 100)}%` : "0%");
     parti.push(h("h2", { testo: "Uso del Team" }),
-      h("p", { class: "tm-muto", testo: "Ognuno scrive a Jack con l'uso di Plus. Il ragionamento profondo si prende da una scorta in comune che riparte ogni lunedì. Chi ha un suo piano usa il suo." }),
+      h("p", { class: "tm-muto", testo: "Ognuno ha Jack con le funzioni di Plus, e quello che Jack usa si prende da una scorta in comune che riparte ogni lunedì. Chi ha un posto potenziato o un suo piano usa il suo." }),
       h("div", { class: "tm-monte", role: "progressbar", "aria-valuenow": String(quota), "aria-valuemin": "0", "aria-valuemax": "100" },
         h("div", { class: "tm-monte-pieno" + (quota >= 80 ? " quasi" : ""), style: `width:${quota}%` })),
       h("p", { class: "tm-piccolo", testo: `${quota}% usato questa settimana` + (m.extra ? " · più l'uso extra comprato" : "") }));
@@ -120,7 +120,37 @@
       h("button", { type: "button", class: "tm-bottone-leggero", testo: "Salva", onclick: async () => {
         try { T.aggiorna((await api("/api/team", { azione: "impostazioni", impostazioni: { limite_persona: Math.round((Math.min(100, Math.max(0, Number(limite.value) || 0)) / 100) * (m.settimana || 0)) } })).team); avviso("Salvato"); }
         catch (e) { avviso(e.message, true); }
-      } })), h("p", { class: "tm-muto tm-piccolo", testo: "0 = nessun limite." }));
+      } })), h("p", { class: "tm-muto tm-piccolo", testo: m.limite_scelto ? "0 = nessun limite." : "Se non lo cambiate, ognuno può usare al massimo un quarto della scorta. 0 = nessun limite." }));
+    // Posti potenziati: 2,5 volte l'uso di Plus tutto suo, foto di qualita', senza toccare la scorta.
+    const pot = d.potenziato;
+    if (pot && pot.membri) {
+      const prezzoPot = prezzo((ab?.periodo === "anno" ? pot.anno : pot.mese) / 100, ab?.periodo || "mese");
+      parti.push(h("h2", { testo: "Posti potenziati" }),
+        h("p", { class: "tm-muto", testo: `Per chi lavora tanto con Jack: 2,5 volte l'uso di Plus tutto suo, che non tocca la scorta del Team, e le foto di qualità. ${prezzoPot} in più a posto.` }));
+      if (ab?.stato !== "active") {
+        parti.push(h("p", { class: "tm-muto tm-piccolo", testo: "Si possono dare quando il Team è attivo e pagato, dopo la prova." }));
+      } else {
+        parti.push(h("div", { class: "tm-potenziati" }, pot.membri.map((p) => {
+          const si = pot.scelti.includes(p.username);
+          return h("div", { class: "tm-riga" }, h("span", { testo: p.nome || p.username }),
+            si ? h("span", { class: "tm-stato verde", testo: "Potenziato" }) : null,
+            h("button", { type: "button", class: "tm-bottone-leggero", testo: si ? "Togli" : "Dai il posto potenziato", onclick: (e) => {
+              if (!confirm(si ? `Togliere il posto potenziato a ${p.nome || p.username}? I giorni non usati vengono scalati dal prossimo rinnovo.`
+                : `Dare un posto potenziato a ${p.nome || p.username}? Costa ${prezzoPot} in più; la parte per i giorni che restano si paga adesso.`)) return;
+              vaiA({ azione: "potenziato", persona: p.username, si: !si }, e.target);
+            } }));
+        })));
+        const liberi = (pot.pagati || 0) - pot.scelti.length;
+        if (liberi > 0) {
+          parti.push(h("div", { class: "tm-riga" }, h("span", { class: "tm-muto", testo: liberi === 1 ? "1 posto potenziato pagato è libero (chi lo aveva è uscito dal Team)." : `${liberi} posti potenziati pagati sono liberi (chi li aveva è uscito dal Team).` }),
+            h("button", { type: "button", class: "tm-bottone-leggero", testo: "Togli i posti liberi", onclick: (e) => {
+              if (confirm("Togliere i posti potenziati liberi? I giorni non usati vengono scalati dal prossimo rinnovo.")) vaiA({ azione: "potenziato", persona: "", si: false }, e.target);
+            } })));
+        }
+      }
+    } else if (pot?.mio) {
+      parti.push(h("p", { class: "tm-piccolo", testo: "Hai un posto potenziato: 2,5 volte l'uso di Plus tutto tuo." }));
+    }
     if (ab && d.pagamenti_attivi) {
       parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" }, d.pacchetti.map((p) => h("button", { type: "button", class: "tm-bottone-leggero",
         testo: `Uso extra · ${formatoEuro(p.euro)}`, onclick: (e) => {

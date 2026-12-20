@@ -458,6 +458,15 @@ def _livello(regola: dict, usate: int) -> tuple[int, dict | None]:
     return -1, None
 
 
+def _foto_standard_dal_team(username: str, piano: str) -> bool:
+    """Chi ha Jack solo grazie al Team, con un posto normale: foto in qualita' standard (quelle di qualita' costano
+    a parte e il prezzo del Team non cresce con le persone). Col posto potenziato, quelle di Plus."""
+    if piano != "plus" or not foto_qualita_attive() or _piano_proprio(username) != "gratis":
+        return False
+    from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti, che usa questo file
+    return bool(team_pagamenti.dal_monte(username))
+
+
 def prenota_foto(username: str, standard: bool = False) -> dict:
     """Conta una foto prima di crearla. Ritorna {'qualita', 'modello', 'in_qualita', 'nota'}.
     Limite se le foto di oggi sono finite. Se poi la creazione non riesce: restituisci_foto.
@@ -468,7 +477,7 @@ def prenota_foto(username: str, standard: bool = False) -> dict:
     if _senza_limiti(username):
         return {"qualita": "massima", "modello": _modello("FOTO", "max"), "in_qualita": True, "nota": ""}
     piano = piano_di(username)
-    regola = {**FOTO[piano], "livelli": []} if standard else _regola_foto(piano)
+    regola = {**FOTO[piano], "livelli": []} if standard or _foto_standard_dal_team(username, piano) else _regola_foto(piano)
     esito: dict = {}
 
     def conta(dati: dict) -> None:

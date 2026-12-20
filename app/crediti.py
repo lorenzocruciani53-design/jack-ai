@@ -36,6 +36,9 @@ CREDITI = {
     "plus": {"batteria": 300, "settimana": 1500},
     "pro": {"batteria": 1100, "settimana": 5500},
     "max": {"batteria": 2000, "settimana": 10000},
+    # Jack Team, posto potenziato (team_pagamenti.potenziato): 2,5 volte Plus, tutto suo, non tocca la scorta
+    # del Team. Non e' un piano da scegliere: per le persone resta «Plus» (piani.py), cambia solo quanto uso.
+    "plus_potenziato": {"batteria": 750, "settimana": 3750},
 }
 # Crediti extra a cifra libera, in euro interi IVA inclusa: piu' se ne prendono, piu' crediti per euro. I
 # pacchetti sono la stessa regola gia' pronta. Guadagno ~44% o piu' anche se finiscono tutti in Claude
@@ -121,6 +124,17 @@ def _lunedi_prossimo() -> datetime:
     return _inizio_settimana() + timedelta(days=7)
 
 
+def _piano(username: str) -> str:
+    """Il piano per i conti dei crediti: quello della persona, o «plus_potenziato» per chi ha Jack dal Team con un
+    posto potenziato. Solo chi ha Plus dal Team paga una lettura in piu'."""
+    piano = piani.piano_di(username)
+    if piano == "plus" and piani._piano_proprio(username) == "gratis":
+        from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
+        if team_pagamenti.potenziato(username):
+            return "plus_potenziato"
+    return piano
+
+
 def _voce(tipo: str, claude: bool) -> str:
     return tipo if tipo in ("code", "lavoro") else ("claude" if claude else "messaggi")
 
@@ -200,7 +214,7 @@ def _messaggio_finiti(s: dict, piano: str) -> str:
                  f"puoi riscrivere tra {minuti} minut{'o' if minuti == 1 else 'i'}.")
     if piano == "gratis":
         return testo + " Con Plus hai molto più uso, e c'è il ragionamento più profondo di Jack."
-    sopra = piani._successivo(piano)
+    sopra = piani._successivo(piano) if piano in piani.ORDINE else None  # il posto potenziato del Team: niente «passa a»
     if sopra:
         return testo + (f" Se ti serve subito, in Impostazioni › Piano puoi prendere dell'uso extra, "
                         f"oppure passare a {piani.NOMI[sopra]}.")
@@ -257,7 +271,7 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> dic
     dopo = {"ricarica": False, "abbonamento": False}
     if not username or piani._senza_limiti(username):
         return dopo
-    piano = piani.piano_di(username)
+    piano = _piano(username)
     finiti: list[str] = []
 
     def conta(dati: dict) -> None:
@@ -282,7 +296,7 @@ def restituisci_messaggio(username: str, tipo: str = "chat", quanti: int = 1) ->
     """Jack non e' riuscito a rispondere: il credito torna indietro."""
     if not username or piani._senza_limiti(username):
         return
-    piano = piani.piano_di(username)
+    piano = _piano(username)
 
     def ridai(dati: dict) -> None:
         s = _stato(dati, piano)
@@ -307,7 +321,7 @@ def _chi(username: str) -> dict | None:
         return {"username": username, "piano": "gratis", "claude": False, "tipo": TIPO.get()}
     if piani._senza_limiti(username):
         return {"username": username, "senza_limiti": True, "claude": True, "tipo": TIPO.get()}
-    piano = piani.piano_di(username)  # database irraggiungibile: Gratis, cioe' prudenti
+    piano = _piano(username)  # database irraggiungibile: Gratis, cioe' prudenti
     dati = preferenze.interni(username)
     s = _stato(dati, piano)
     chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo(s, piano), "tipo": TIPO.get(),
@@ -391,6 +405,13 @@ async def addebita_dollari(costo: float, veloce: bool = False) -> None:
     if not chi or chi.get("interno") or chi.get("senza_limiti") or costo <= 0:
         return
     quanti = max(1, math.ceil(costo * CREDITI_PER_DOLLARO))
+    if chi.get("team"):
+        # La scorta del Team paga TUTTO quello che Jack costa per chi ha Jack solo grazie al Team, anche la parte
+        # coperta dal credito del messaggio. Prima quella parte non la vedeva: la spesa vera cresceva con le
+        # persone mentre il prezzo del Team resta fisso (50 persone che lo usano tanto = in perdita).
+        from . import team_pagamenti
+        await asyncio.to_thread(team_pagamenti.addebita, chi["team"], chi["username"], quanti)
+        chi["claude"] = chi["claude"] and await asyncio.to_thread(team_pagamenti.puo_ragionare, chi["team"], chi["username"])
     if veloce:
         coperti = min(quanti, int(chi.get("prepagati") or 0))
         chi["prepagati"] = int(chi.get("prepagati") or 0) - coperti
@@ -410,8 +431,6 @@ async def addebita_dollari(costo: float, veloce: bool = False) -> None:
 
     await asyncio.to_thread(preferenze.aggiorna_interni, chi["username"], togli)
     if chi.get("team"):
-        from . import team_pagamenti
-        await asyncio.to_thread(team_pagamenti.addebita, chi["team"], chi["username"], quanti)
         chi["claude"] = chi["claude"] and await asyncio.to_thread(team_pagamenti.puo_ragionare, chi["team"], chi["username"])
     if servono[0] and ricarica_automatica:
         ricarica_automatica(chi["username"])  # in sottofondo: la risposta non aspetta il pagamento
@@ -422,7 +441,7 @@ async def addebita_dollari(costo: float, veloce: bool = False) -> None:
 def aggiungi_extra(username: str, quanti: int) -> int:
     """Aggiunge crediti extra (dopo un pagamento, o regalati). Ritorna il nuovo totale."""
     totale = [0]
-    piano = piani.piano_di(username)
+    piano = _piano(username)
 
     def metti(dati: dict) -> None:
         s = _stato(dati, piano)
@@ -438,7 +457,7 @@ def accredita_pagamento(username: str, quanti: int, id_pagamento: str) -> tuple[
     """Crediti extra comprati: si aggiungono UNA volta sola per pagamento (Stripe puo' avvisare piu' volte, e
     anche il ritorno dalla pagina di pagamento li conferma). Ritorna (aggiunti adesso?, totale extra)."""
     esito = [False, 0]
-    piano = piani.piano_di(username)
+    piano = _piano(username)
 
     def metti(dati: dict) -> None:
         esito[0], esito[1] = accredita_in(dati, piano, quanti, id_pagamento)
@@ -499,7 +518,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
     if not username:
         return fuori
     senza = piani._senza_limiti(username)
-    piano = "max" if senza else piani.piano_di(username)
+    piano = "max" if senza else _piano(username)
     if not senza:
         regola = CREDITI[piano]
 
@@ -542,13 +561,13 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
 
 def stato(username: str) -> dict:
     """Per Impostazioni › Piano: quanto resta nelle due barre, quando si ricaricano, crediti extra e regole."""
-    regole = {"ore_batteria": ORE_BATTERIA, "piani": CREDITI, "pacchetti": PACCHETTI, "fasce": FASCE_EXTRA,
+    regole = {"ore_batteria": ORE_BATTERIA, "piani": {k: v for k, v in CREDITI.items() if k in piani.ORDINE}, "pacchetti": PACCHETTI, "fasce": FASCE_EXTRA,
               "euro_min": EXTRA_EURO_MIN, "euro_max": EXTRA_EURO_MAX}
     if not username:
         return {"senza_limiti": False, **regole}
     if piani._senza_limiti(username):
         return {"senza_limiti": True, **regole}
-    piano = piani.piano_di(username)
+    piano = _piano(username)
     s = _stato(preferenze.interni(username), piano)
     regola = CREDITI[piano]
     usata = s["batteria_usata"]

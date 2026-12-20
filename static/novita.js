@@ -238,6 +238,8 @@
       titolo: "Jack come app vera", testo: "Su Android, se le notifiche dell'icona di Jack erano grigie: toglila e reinstalla Jack da Chrome (⋮ › Installa app). Ora diventa un'app vera, con le sue notifiche. E si apre anche senza rete." },
     { id: "avviso-ia", dove: "#input-messaggio",
       titolo: "Jack può sbagliare", testo: "Sotto la casella ora c'è un promemoria: Jack è un'intelligenza artificiale e a volte sbaglia. Prima di mandare preventivi, fatture o cose importanti, dai sempre un'occhiata." },
+    { id: "team-posto-potenziato", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Posto potenziato nel Team", testo: "Chi nel Team usa Jack tutto il giorno può avere un posto potenziato: 49 € al mese in più, 2,5 volte l'uso di Plus tutto suo e foto di qualità. Gli altri usano la scorta comune, al massimo un quarto a testa (il titolare lo cambia). Lo trovi in Team › Impostazioni › Pagamento." },
   ];
   const CHIAVE = "jack_novita_viste";
   const viste = new Set();

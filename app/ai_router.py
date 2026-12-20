@@ -1410,7 +1410,12 @@ con 7,5 volte i crediti di Gratis; Pro e Max hanno le STESSE funzioni di Plus co
 file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
 Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
 in Plus, Pro o Max e non li comprende. Le persone entrano con un invito per email (Team > Persone): niente link,
-lo accetta solo chi entra in Jack con quell'indirizzo.
+lo accetta solo chi entra in Jack con quell'indirizzo. Ognuno nel Team ha Jack con le funzioni di Plus; quello che
+Jack usa per loro si prende da una scorta in comune che riparte ogni lunedi' (di base al massimo un quarto a
+persona, il titolare lo cambia in Team > Impostazioni > Pagamento). Le foto dei posti normali sono in qualita'
+standard. «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 10 mesi), lo da' chi paga in Team >
+Impostazioni > Pagamento quando il Team e' attivo e pagato: 2,5 volte l'uso di Plus tutto suo, che non tocca la
+scorta, e le foto di qualita' di Plus.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
 Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino alla fine del mese pagato, poi
 Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando adesso solo la differenza per i giorni

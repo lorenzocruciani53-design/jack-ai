@@ -581,7 +581,9 @@ async def api_tavoli_azione(request: Request):
     except ValueError as exc:
         return _errore(exc)
     if azione in ("apri", "intervieni") and tavolo.get("in_corso"):
-        V.avvia_giri(team.di(user)["id"], tavolo["id"])  # i giri partono qui, nel ciclo del server
+        t = await asyncio.to_thread(team.di, user)  # legge l'archivio: mai nel ciclo del server
+        if t:
+            V.avvia_giri(t["id"], tavolo["id"])  # i giri partono qui, nel ciclo del server
     return {"tavolo": tavolo}
 
 
@@ -614,6 +616,8 @@ async def api_team_pagamento_azione(request: Request):
             return {"url": await team_pagamenti.compra_crediti(user, numero("euro"), base, b.get("ok") is True)}
         if azione == "conferma":
             return await team_pagamenti.conferma(user, str(b.get("sessione") or ""))
+        if azione == "potenziato":
+            return await team_pagamenti.potenzia(user, str(b.get("persona") or ""), b.get("si") is True)
     except PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)

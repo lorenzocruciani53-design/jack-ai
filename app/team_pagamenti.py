@@ -15,10 +15,23 @@ Monte crediti
   risposte col ragionamento profondo (che costano davvero) si scalano ANCHE dal monte del Team, uno per tutti,
   che riparte ogni lunedi'. Finito il monte, Jack risponde coi modelli gratuiti fino a lunedi' (o finche' chi
   paga aggiunge crediti). Chi ha un suo piano Plus/Pro/Max usa il suo e non tocca il monte.
-- Un limite a persona, facoltativo (impostazioni del Team: «limite_persona», crediti a settimana).
+- La scorta paga TUTTO il costo di Jack per queste persone (anche la parte del credito del messaggio): cosi' la
+  spesa vera di una fascia non supera mai la sua scorta, qualunque sia il numero di persone (crediti.addebita_dollari).
+- Un limite a persona (impostazioni del Team: «limite_persona», crediti a settimana): se il titolare non l'ha
+  scelto vale un quarto della scorta (LIMITE_PREDEFINITO), cosi' una persona sola non la finisce a tutti. 0 = nessuno.
+
+Posto potenziato
+- Chi paga puo' dare un posto potenziato a qualcuno del Team: +49 € al mese a posto (POTENZIATO, l'anno 10 mesi),
+  una voce in piu' dello stesso abbonamento su Stripe con quantita' = posti. Chi ce l'ha ha 2,5 volte l'uso di Plus
+  tutto suo («plus_potenziato» in crediti.py), le foto di qualita' di Plus, e non tocca la scorta.
+- Si da' solo con l'abbonamento attivo e pagato (non in prova). Salendo si paga subito la parte dei giorni che
+  restano; togliendolo, i giorni non usati diventano credito sul prossimo rinnovo.
+- I posti normali del Team fanno foto in qualita' standard (piani.prenota_foto): quelle di qualita' costano a parte
+  e con 50 persone mangiavano tutto il prezzo.
 - A chi paga: un avviso all'80% e uno quando il monte e' finito, una volta a settimana. Mai ricariche automatiche.
 - Crediti in piu' per il Team: si comprano a pacchetti, solo con un OK esplicito, e non scadono.
-I conti (caso peggiore, monte usato tutto): ~50% di margine per ogni fascia, vedi MOTORI_AI.md.
+I conti (caso peggiore, tutto usato fino in fondo, IVA e commissioni tolte): fascia 5 +17 € al mese, 15 +35 €,
+50 +72 €; ogni posto potenziato +16 € (49 € contro ~22 $ di costo massimo). Vedi MOTORI_AI.md.
 """
 from __future__ import annotations
 
@@ -36,7 +49,9 @@ FASCE_IN_VENDITA = set(TEAM_FASCE)
 MESI_ANNO = 10                                     # l'anno costa 10 mesi
 MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del monte, per fascia
 MONTE_PROVA = 2000                                 # in prova: un assaggio
-VERSIONE_CONDIZIONI_TEAM = "2026-12-19"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
+VERSIONE_CONDIZIONI_TEAM = "2026-12-20"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
+POTENZIATO = 4900                                  # centesimi al mese per un posto potenziato (l'anno: 10 mesi)
+LIMITE_PREDEFINITO = 0.25                          # senza un limite scelto: un quarto della scorta a persona
 PACCHETTI_TEAM = (25, 50, 100)                     # euro: crediti in piu' per il Team (crediti.crediti_per_euro)
 PERIODI = ("mese", "anno")
 STATI_VIVI = ("active", "trialing", "past_due")
@@ -45,6 +60,10 @@ _PREZZI: dict[str, str] = {}
 
 def prezzo(persone: int, periodo: str) -> int:
     return TEAM_FASCE[persone] * (MESI_ANNO if periodo == "anno" else 1)
+
+
+def prezzo_potenziato(periodo: str) -> int:
+    return POTENZIATO * (MESI_ANNO if periodo == "anno" else 1)
 
 
 def fascia_per(n_persone: int) -> int:
@@ -103,6 +122,37 @@ def _fascia_del_prezzo(p: dict) -> tuple[int, str] | None:
     return persone, periodo
 
 
+def _potenziato_del_prezzo(p: dict) -> str | None:
+    """Il periodo di un prezzo del posto potenziato di Jack Team (in euro e con la cifra giusta), o None."""
+    if not isinstance(p, dict) or str(p.get("currency") or "").lower() != "eur":
+        return None
+    periodo = {"month": "mese", "year": "anno"}.get((p.get("recurring") or {}).get("interval") or "")
+    if (p.get("metadata") or {}).get("tipo") != "team_potenziato" or not periodo:
+        return None
+    return periodo if int(p.get("unit_amount") or 0) == prezzo_potenziato(periodo) else None
+
+
+async def _prezzo_potenziato_stripe(periodo: str) -> str:
+    pg = _pg()
+    cent = prezzo_potenziato(periodo)
+    chiave = f"jack_team_potenziato_{periodo}_{cent}"
+    if chiave in _PREZZI:
+        return _PREZZI[chiave]
+    trovati = await pg._stripe("GET", "/prices", [("lookup_keys[]", chiave), ("active", "true"), ("limit", "1")])
+    p = next(iter(trovati.get("data") or []), None)
+    if not p:
+        p = await pg._stripe("POST", "/prices", {
+            "currency": "eur", "unit_amount": str(cent), "recurring[interval]": "month" if periodo == "mese" else "year",
+            "product_data[name]": "Jack Team · posto potenziato", "lookup_key": chiave, "transfer_lookup_key": "true",
+            "metadata[tipo]": "team_potenziato", "tax_behavior": "inclusive",
+        }, chiave_unica=f"jack-prezzo-{chiave}")
+    if _potenziato_del_prezzo(p) != periodo:
+        print(f"[team_pagamenti] il prezzo {p.get('id')} ({chiave}) non torna: controllalo in Stripe")
+        raise pg.PagamentoError("Il pagamento non è partito: riprova tra poco.")
+    _PREZZI[chiave] = p["id"]
+    return p["id"]
+
+
 async def _prezzo_stripe(persone: int, periodo: str) -> str:
     pg = _pg()
     cent = prezzo(persone, periodo)
@@ -126,9 +176,11 @@ async def _prezzo_stripe(persone: int, periodo: str) -> str:
 
 def _riassunto(sub: dict) -> dict:
     voci = (sub.get("items") or {}).get("data") or []
-    voce = voci[0] if voci else {}
+    # La voce della fascia e quella dei posti potenziati: Stripe non garantisce l'ordine, si riconoscono dal prezzo.
+    voce = next((v for v in voci if _fascia_del_prezzo(v.get("price") or {})), voci[0] if voci else {})
+    pot = next((v for v in voci if _potenziato_del_prezzo(v.get("price") or {})), {})
     fascia = _fascia_del_prezzo(voce.get("price") or {})
-    return {"id": str(sub.get("id") or ""), "team": str((sub.get("metadata") or {}).get("team") or ""),
+    return {"potenziati": int(pot.get("quantity") or 0), "voce_potenziati": str(pot.get("id") or ""),"id": str(sub.get("id") or ""), "team": str((sub.get("metadata") or {}).get("team") or ""),
             "persone": fascia[0] if fascia else 0, "periodo": fascia[1] if fascia else "",
             "stato": str(sub.get("status") or ""), "voce": str(voce.get("id") or ""),
             "fine": _iso(sub.get("current_period_end") or voce.get("current_period_end")),
@@ -177,6 +229,7 @@ def _salva(tid: str, r: dict) -> tuple[dict, list[str]]:
         else:
             ab.pop("insoluto_dal", None)
         ab.update({k: r[k] for k in ("id", "persone", "periodo", "stato", "voce", "fine", "disdetto", "prova_fino", "prezzo", "creato")},
+                  potenziati=int(r.get("potenziati") or 0), voce_potenziati=str(r.get("voce_potenziati") or ""),
                   piano="plus", controllato=time.time())
         t["abbonamento"] = ab
         if r["stato"] in STATI_VIVI:
@@ -290,6 +343,8 @@ async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
     # rinnovo, e intanto resta quello che e' gia' pagato.
     sale = prezzo(persone, periodo) > int(ab.get("prezzo") or 0) and not (ab.get("periodo") == "anno" and periodo == "mese")
     dati = {"items[0][id]": ab["voce"], "items[0][price]": await _prezzo_stripe(persone, periodo)}
+    if ab.get("voce_potenziati") and periodo != ab.get("periodo"):
+        dati.update({"items[1][id]": ab["voce_potenziati"], "items[1][price]": await _prezzo_potenziato_stripe(periodo)})
     if sale:
         dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
     else:
@@ -311,6 +366,52 @@ async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
                 f"{persone} persone, {quanto}. Fino ad allora resta quello che avete già pagato."}
     return {"fatto": True, "testo": f"Fatto: ora il Team è fino a {persone} persone, {quanto}."
             + (" La differenza per i giorni che restano è stata addebitata adesso." if ab.get("stato") != "trialing" else "")}
+
+
+async def potenzia(username: str, persona: str, si: bool) -> dict:
+    """Dare (si=True) o togliere un posto potenziato a una persona del Team. Cambia la quantita' sull'abbonamento:
+    in piu' si paga subito la parte dei giorni che restano; in meno, i giorni non usati vanno sul prossimo rinnovo."""
+    pg = _pg()
+    t = await asyncio.to_thread(_controlla, username)
+    libera = not persona and not si  # «Togli i posti liberi»: quelli di chi e' uscito dal Team
+    if not libera and persona not in t["membri"]:
+        raise pg.PagamentoError("Questa persona non è nel Team.")
+    ab = t.get("abbonamento") or {}
+    if ab.get("stato") != "active":
+        raise pg.PagamentoError("Il posto potenziato si può dare quando il Team è attivo e pagato (non durante la prova).")
+    from . import piani
+    if si and piani._piano_proprio(persona) != "gratis":
+        raise pg.PagamentoError("Questa persona ha già un suo piano Jack: usa quello, non serve il posto potenziato.")
+    scelti = [u for u in (t.get("potenziati") or []) if u in t["membri"]]
+    if libera and len(scelti) >= int(ab.get("potenziati") or 0):
+        return {"fatto": True, "testo": "Non ci sono posti potenziati liberi."}
+    if not libera and si == (persona in scelti):
+        return {"fatto": True, "testo": "È già così."}
+    if not libera:
+        scelti = scelti + [persona] if si else [u for u in scelti if u != persona]
+    quanti = len(scelti)
+    try:
+        if ab.get("voce_potenziati"):
+            if quanti:
+                dati = {"quantity": str(quanti)}
+                dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"} if si
+                            else {"proration_behavior": "create_prorations"})
+                await pg._stripe("POST", f"/subscription_items/{ab['voce_potenziati']}", dati)
+            else:
+                await pg._stripe("DELETE", f"/subscription_items/{ab['voce_potenziati']}", {"proration_behavior": "create_prorations"})
+        else:
+            await pg._stripe("POST", "/subscription_items", {
+                "subscription": ab["id"], "price": await _prezzo_potenziato_stripe(ab.get("periodo") or "mese"), "quantity": "1",
+                "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
+    except pg.ErroreStripe as exc:
+        raise pg.PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
+    await asyncio.to_thread(team.cambia, t["id"], lambda x: x.__setitem__("potenziati", scelti))
+    sub = await pg._stripe("GET", f"/subscriptions/{ab['id']}")
+    await _registra(sub)
+    quanto = pg._euro(prezzo_potenziato(ab.get("periodo") or "mese")) + (" all'anno" if ab.get("periodo") == "anno" else " al mese")
+    if si:
+        return {"fatto": True, "testo": f"Fatto: posto potenziato dato, {quanto} in più. La parte per i giorni che restano è stata addebitata adesso."}
+    return {"fatto": True, "testo": "Fatto: posto potenziato tolto. I giorni non usati vengono scalati dal prossimo rinnovo."}
 
 
 async def disdici(username: str, riattiva: bool = False) -> dict:
@@ -583,7 +684,34 @@ def dal_monte(username: str) -> str:
     if not username or piani._piano_proprio(username) != "gratis":
         return ""
     t = team.di(username)
-    return t["id"] if t and team.attivo(t) else ""
+    if not t or not team.attivo(t) or _ha_potenziato(t, username):
+        return ""
+    return t["id"]
+
+
+def _ha_potenziato(t: dict, username: str) -> bool:
+    """Il posto potenziato vale per i primi «potenziati» (quanti ne paga l'abbonamento) di quelli scelti, ancora nel Team."""
+    ab = t.get("abbonamento") or {}
+    if ab.get("stato") not in ("active", "past_due"):
+        return False
+    scelti = [u for u in (t.get("potenziati") or []) if u in (t.get("membri") or {})]
+    return username in scelti[:max(0, int(ab.get("potenziati") or 0))]
+
+
+def potenziato(username: str) -> bool:
+    """Ha un posto potenziato del Team? (crediti._piano, piani.prenota_foto)"""
+    if not username:
+        return False
+    t = team.di(username)
+    return bool(t and team.attivo(t) and _ha_potenziato(t, username))
+
+
+def limite_persona(t: dict) -> int:
+    """Crediti a settimana al massimo per persona dalla scorta: quello scelto, o un quarto della scorta. 0 = nessuno."""
+    scelto = (t.get("impostazioni") or {}).get("limite_persona")
+    if scelto is None:
+        return int(monte_settimana(t) * LIMITE_PREDEFINITO)
+    return max(0, int(scelto or 0))
 
 
 def puo_ragionare(tid: str, username: str) -> bool:
@@ -596,7 +724,7 @@ def puo_ragionare(tid: str, username: str) -> bool:
         usati, extra, mio = m["usati"], m["extra"], int(m["per_persona"].get(username) or 0)
     if usati >= monte_settimana(t) and extra <= 0:
         return False
-    limite = int((t.get("impostazioni") or {}).get("limite_persona") or 0)
+    limite = limite_persona(t)
     return not limite or mio < limite
 
 
@@ -650,18 +778,25 @@ def stato(username: str) -> dict:
         m = json.loads(json.dumps(_leggi_monte(t["id"])))  # una copia: un altro thread puo' cambiarlo intanto
     tetto = monte_settimana(t)
     out = {"monte": {"settimana": tetto, "usati": m["usati"], "extra": m["extra"], "mio": int(m["per_persona"].get(username) or 0),
-                     "limite_persona": int((t.get("impostazioni") or {}).get("limite_persona") or 0)},
+                     "limite_persona": limite_persona(t),
+                     "limite_scelto": (t.get("impostazioni") or {}).get("limite_persona") is not None},
            "fasce": [{"persone": p, "mese": c, "anno": c * MESI_ANNO, "monte": MONTE[p], "in_vendita": p in FASCE_IN_VENDITA}
                      for p, c in sorted(TEAM_FASCE.items())],
            "pacchetti": [{"euro": e, "crediti": crediti.crediti_per_euro(e)} for e in PACCHETTI_TEAM],
            "persone": len(t["membri"]), "in_prova": team.in_prova(t), "prova_fino": t.get("prova_fino"),
-           "pagamenti_attivi": _pg().attivi(), "consigliata": fascia_per(len(t["membri"]))}
+           "pagamenti_attivi": _pg().attivi(), "consigliata": fascia_per(len(t["membri"])),
+           "potenziato": {"mese": prezzo_potenziato("mese"), "anno": prezzo_potenziato("anno"), "mio": _ha_potenziato(t, username)}}
     if team.decide_soldi(t, username):
         out["abbonamento"] = t.get("abbonamento")
         # Senza nomi: una classifica di chi usa Jack sarebbe un controllo a distanza dei dipendenti (art. 4 dello Statuto
         # dei lavoratori, e §8 delle condizioni del Team). Per i casi di troppo uso c'e' il limite a persona.
         usi = [n for n in m["per_persona"].values() if n > 0]
         out["uso_diviso"] = {"persone": len(usi), "piu_alto": max(usi, default=0)}
+        ab = t.get("abbonamento") or {}
+        scelti = [u for u in (t.get("potenziati") or []) if u in t["membri"]]
+        out["potenziato"].update(pagati=int(ab.get("potenziati") or 0), scelti=scelti,
+                                 membri=[{"username": u, "nome": team.nome_di(u)}
+                                         for u in t["membri"]])
     return out
 
 

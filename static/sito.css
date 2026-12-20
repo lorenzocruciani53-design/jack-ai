@@ -1206,3 +1206,11 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 }
 .riga-f .team-app p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--testo); max-width: none; }
 .riga-f .team-app .fattura small { font-size: 12px; }
+.piani.tre-p { grid-template-columns: repeat(4, 1fr); max-width: none; }
+.potenziato-b { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 14px; padding: 22px 24px; border: 1px solid var(--bordo-forte); border-radius: 20px; background: linear-gradient(120deg, rgba(37,99,235,.10), var(--bg-card) 60%); text-align: left; }
+.potenziato-b h3 { margin: 12px 0 6px; font-size: 18px; }
+.potenziato-b p { margin: 0; color: var(--muto); font-size: 14.5px; line-height: 1.55; max-width: 620px; }
+.potenziato-b .prezzo { flex: none; font-size: 30px; font-weight: 720; letter-spacing: -.03em; white-space: nowrap; }
+.potenziato-b .prezzo small { font-size: 14px; font-weight: 500; color: var(--muto); letter-spacing: 0; }
+@media (max-width: 900px) { .piani.tre-p { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .piani.tre-p { grid-template-columns: 1fr; } .potenziato-b { flex-direction: column; align-items: flex-start; gap: 12px; } }

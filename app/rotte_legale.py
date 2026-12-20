@@ -15,7 +15,7 @@ router = APIRouter()
 # --- Informativa privacy e termini di servizio --------------------------------------
 
 VERSIONE_LEGALE = "2026-12-19"
-_DATA_LEGALE = "20 dicembre 2026"  # divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+_DATA_LEGALE = "20 dicembre 2026"  # Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
                   "team": "Condizioni di Jack Team", "note": "Note legali"}
 
@@ -138,7 +138,10 @@ def _pagina_legale(nome: str) -> HTMLResponse:
                         f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
         monte = ", ".join(f"{pagamenti._numero(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
         corpo = (corpo.replace("{{FASCE}}", fasce).replace("{{MONTE}}", monte)
-                 .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA)))
+                 .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA))
+                 .replace("{{POTENZIATO}}", f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('mese'))} al mese oppure "
+                          f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('anno'))} all'anno")
+                 .replace("{{LIMITE_PREDEFINITO}}", "un quarto"))
     pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
     pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
               .replace("{{ATTUALE_PRIVACY}}", 'aria-current="page"' if nome == "privacy" else "")

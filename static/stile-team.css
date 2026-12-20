@@ -337,3 +337,5 @@ a.tm-fascia-link-intera { display: block; color: inherit; text-decoration: none;
 a.tm-fascia-link-intera:hover { background: var(--bg-sopra); }
 .tm-resoconto-mesi { margin: 0 0 18px; }
 .tm-resoconto-mese { min-width: 150px; text-align: center; text-transform: capitalize; }
+.tm-potenziati { display: grid; gap: 8px; margin: 8px 0 14px; }
+.tm-potenziati .tm-riga > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
