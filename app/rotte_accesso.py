@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, inviti, piani, preferenze, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, email_temporanee, inviti, piani, preferenze, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, versiona_asset
 
@@ -198,6 +198,8 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
     if not users.email_valida(email):
         return _pagina_accesso("registrati", "Scrivi un'email valida, per esempio nome@esempio.it.", email, stato=400)
+    if email_temporanee.e_temporanea(email):
+        return _pagina_accesso("registrati", email_temporanee.MESSAGGIO, email, stato=400)
     if len(password) < MINIMO_PASSWORD:
         return _pagina_accesso("registrati", "La password deve avere almeno 8 caratteri.", email, stato=400)
     if len(password) > 200:

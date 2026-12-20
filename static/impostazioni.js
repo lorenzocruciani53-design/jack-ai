@@ -2073,7 +2073,7 @@
 
   // Uso extra: un pacchetto o la cifra che vuoi. Il prezzo lo decide il server; prima di pagare, il consenso.
   function compraCrediti(scelta, prezzo) {
-    const consenso = casellaConsenso("Voglio poterlo usare subito. So che se recedo entro 14 giorni mi rimborsate solo la parte che non ho ancora usato.");
+    const consenso = casellaConsenso("Ho almeno 18 anni (o il permesso di un genitore). Voglio poterlo usare subito. So che se recedo entro 14 giorni mi rimborsate solo la parte che non ho ancora usato.");
     modulo(`Uso extra da ${prezzo}`, {
       nota: `Paghi ${prezzo} una volta sola, IVA inclusa, sulla pagina sicura di Stripe. Non scade e si usa quando hai raggiunto i limiti del piano.`,
       campi: [consenso],
@@ -2173,7 +2173,7 @@
       return true;
     };
     // Accesa la prima volta: si sceglie tutto, poi si salva la carta sulla pagina di Stripe (senza pagare niente).
-    const consensoRicarica = () => casellaConsenso("Voglio che ogni ricarica parta da sola, con la mia carta. So che, se recedo entro 14 giorni da una ricarica, mi rimborsate solo la parte che non ho ancora usato.");
+    const consensoRicarica = () => casellaConsenso("Ho almeno 18 anni (o il permesso di un genitore). Voglio che ogni ricarica parta da sola, con la mia carta. So che, se recedo entro 14 giorni da una ricarica, mi rimborsate solo la parte che non ho ancora usato.");
     const riaccendi = () => {
       const consenso = consensoRicarica();
       modulo("Riaccendere la ricarica automatica?", {
@@ -2258,18 +2258,29 @@
   // Abbonamento nuovo: prima il riepilogo e la casella con cui si chiede di iniziare subito.
   function chiediAbbonamento(p, pag) {
     const pagaDopo = p.id === "plus" && pag.plus_paghi_dal;
+    // Ogni mese o ogni anno (due mesi in regalo): la scelta e' qui, non sulle schede, per tenerle semplici.
+    let annuale = false;
+    const annoPrezzo = pag.prezzi_anno?.[p.id];
+    const nota = h("p", { class: "imp-nota" });
+    const scriviNota = () => {
+      const periodo = annuale ? "anno" : "mese";
+      nota.textContent = `${euro(annuale ? annoPrezzo : pag.prezzi?.[p.id])} ${annuale ? "all'anno" : "al mese"}, IVA inclusa. `
+        + (pagaDopo ? `Non perdi la prova: paghi la prima volta il ${pag.plus_paghi_dal}. ` : `Paghi adesso il primo ${periodo}. `)
+        + `Si rinnova da solo ogni ${periodo}; lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del ${periodo} pagato.`
+        + " Se hai un codice sconto, lo scrivi nella pagina di pagamento.";
+    };
+    scriviNota();
+    const periodo = annoPrezzo ? ui.segmenti([["mese", "Ogni mese"], ["anno", "Ogni anno · 2 mesi in regalo"]], "mese",
+      (v) => { annuale = v === "anno"; scriviNota(); }, "Ogni quanto pagare") : null;
     const consenso = casellaConsenso(pagaDopo
-      ? `Voglio iniziare subito. So che il primo addebito è il ${pag.plus_paghi_dal} e che, se recedo entro 14 giorni, pago solo i giorni già avuti dopo quella data.`
-      : "Voglio iniziare subito. So che, se recedo entro 14 giorni, pago solo i giorni che ho già avuto e il resto mi viene rimborsato.");
+      ? `Ho almeno 18 anni (o il permesso di un genitore). Voglio iniziare subito. So che il primo addebito è il ${pag.plus_paghi_dal} e che, se recedo entro 14 giorni, pago solo i giorni già avuti dopo quella data.`
+      : "Ho almeno 18 anni (o il permesso di un genitore). Voglio iniziare subito. So che, se recedo entro 14 giorni, pago solo i giorni che ho già avuto e il resto mi viene rimborsato.");
     modulo(`Abbonarti a ${p.nome}?`, {
-      nota: `${euro(pag.prezzi?.[p.id])} al mese, IVA inclusa. `
-        + (pagaDopo ? `Non perdi la prova: paghi la prima volta il ${pag.plus_paghi_dal}. ` : "Paghi adesso il primo mese. ")
-        + "Si rinnova da solo ogni mese; lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato.",
-      campi: [consenso],
+      campi: [periodo, nota, consenso].filter(Boolean),
       testo: "Vai al pagamento",
       invia: async (chiudi) => {
         if (!consenso.si()) return SPUNTA;
-        const errore = await scegliPiano(p.id, { consenso: true });
+        const errore = await scegliPiano(p.id, { consenso: true, annuale });
         if (errore) return errore;
         chiudi();
         return null;
@@ -2315,8 +2326,10 @@
     });
   }
 
-  function chiediCambio(ab, id, prezzi, carta) {
-    const nuovo = nomePiano(id), prezzo = euro(prezzi[id]);
+  function chiediCambio(ab, id, prezziMese, carta, prezziAnno) {
+    // Chi paga ogni anno resta annuale anche cambiando piano.
+    const prezzi = ab.annuale && prezziAnno ? prezziAnno : prezziMese;
+    const nuovo = nomePiano(id), prezzo = euro(prezzi[id]) + (ab.annuale ? " all'anno" : " al mese");
     const resta = id === ab.piano_ora;  // c'era un passaggio a un piano piu' basso: si annulla
     const sale = ORDINE_PIANI.indexOf(id) > ORDINE_PIANI.indexOf(ab.piano_ora);
     // Quanto si paga adesso salendo: la differenza di prezzo per la parte di mese che resta (come la calcola Stripe).
@@ -2324,11 +2337,11 @@
     const pagatoOra = ab.piano === ab.piano_ora ? ab.prezzo : prezzi[ab.piano_ora];
     const differenza = inizio && fine > Date.now() ? (prezzi[id] - pagatoOra) * Math.min(1, (fine - Date.now()) / (fine - inizio)) : 0;
     const conCarta = carta ? `, con ${carta}` : "";
-    let nota = resta ? `Annulli il passaggio a ${nomePiano(ab.piano)}: resti su ${nuovo} anche dopo il ${ab.rinnovo}, a ${prezzo} al mese.`
-      : sale && ab.in_prova ? `Passi subito a ${nuovo}. La prova gratuita finisce qui: adesso paghi ${prezzo}${conCarta}, e poi ogni mese da oggi.`
-      : sale && differenza > 0 ? `Passi subito a ${nuovo}. Adesso paghi circa ${numero(Math.max(1, Math.round(differenza / 100)))} €${conCarta}: la differenza per i giorni che restano fino al ${ab.rinnovo}. Dal ${ab.rinnovo}, ${prezzo} al mese.`
-      : sale ? `Passi subito a ${nuovo}. Adesso paghi solo la differenza per i giorni che restano fino al ${ab.rinnovo}${conCarta}. Dal ${ab.rinnovo}, ${prezzo} al mese.`
-      : `Fino al ${ab.rinnovo} resti su ${nomePiano(ab.piano_ora)}, che hai già pagato. Poi passi a ${nuovo}: ${prezzo} al mese.`;
+    let nota = resta ? `Annulli il passaggio a ${nomePiano(ab.piano)}: resti su ${nuovo} anche dopo il ${ab.rinnovo}, a ${prezzo}.`
+      : sale && ab.in_prova ? `Passi subito a ${nuovo}. La prova gratuita finisce qui: adesso paghi ${euro(prezzi[id])}${conCarta}, e poi ogni ${ab.annuale ? "anno" : "mese"} da oggi.`
+      : sale && differenza > 0 ? `Passi subito a ${nuovo}. Adesso paghi circa ${numero(Math.max(1, Math.round(differenza / 100)))} €${conCarta}: la differenza per i giorni che restano fino al ${ab.rinnovo}. Dal ${ab.rinnovo}, ${prezzo}.`
+      : sale ? `Passi subito a ${nuovo}. Adesso paghi solo la differenza per i giorni che restano fino al ${ab.rinnovo}${conCarta}. Dal ${ab.rinnovo}, ${prezzo}.`
+      : `Fino al ${ab.rinnovo} resti su ${nomePiano(ab.piano_ora)}, che hai già pagato. Poi passi a ${nuovo}: ${prezzo}.`;
     if (ab.disdetto) nota += " L'abbonamento si riattiva e si rinnova da solo.";
     modulo(resta ? `Restare su ${nuovo}?` : `Passare a ${nuovo}?`, {
       nota, testo: resta ? `Resta su ${nuovo}` : `Passa a ${nuovo}`,
@@ -2494,12 +2507,12 @@
         const frase = ab.insoluto ? `L'ultimo rinnovo non è stato pagato: aggiorna la carta in «Carta e fatture» entro il ${ab.insoluto_fino}, se no il piano si ferma.`
           : ab.disdetto && ab.in_prova ? `Disdetto: la prova gratuita finisce il ${ab.termina}, poi torni a Gratis. Non paghi niente.`
           : ab.disdetto ? `Disdetto: resta attivo fino al ${ab.termina}, poi torni a Gratis. Non ti verrà addebitato più niente.`
-          : ab.in_prova ? `Gratis fino al ${ab.rinnovo}, il giorno del primo addebito; poi si rinnova da solo ogni mese. Se disdici prima, non paghi niente.`
-          : ab.cambio_il ? `Dal ${ab.cambio_il} passi a ${nomePiano(ab.piano)}: ${euro(ab.prezzo)} al mese.`
+          : ab.in_prova ? `Gratis fino al ${ab.rinnovo}, il giorno del primo addebito; poi si rinnova da solo ogni ${ab.annuale ? "anno" : "mese"}. Se disdici prima, non paghi niente.`
+          : ab.cambio_il ? `Dal ${ab.cambio_il} passi a ${nomePiano(ab.piano)}: ${euro(ab.prezzo)} ${ab.annuale ? "all'anno" : "al mese"}.`
           : `Si rinnova da solo il ${ab.rinnovo}. Lo disdici quando vuoi, con un clic.`;
         testa = h("div", { class: "piani-testa" + (ab.insoluto ? " piani-attenzione" : "") },
           h("span", { class: "piani-etichetta" }, ab.insoluto ? "Pagamento non riuscito" : ab.in_prova ? "Il tuo abbonamento · in prova" : "Il tuo abbonamento"),
-          h("strong", {}, ab.cambio_il ? nomePiano(ab.piano_ora) : `${nomePiano(ab.piano_ora)} · ${euro(ab.prezzo)} al mese`),
+          h("strong", {}, ab.cambio_il ? nomePiano(ab.piano_ora) : `${nomePiano(ab.piano_ora)} · ${euro(ab.prezzo)} ${ab.annuale ? "all'anno" : "al mese"}`),
           h("p", {}, frase),
           pag.carta && !ab.disdetto && h("p", { class: "piani-carta-salvata" }, `Paghi con ${pag.carta}.`),
           h("div", { class: "piani-testa-azioni" },
@@ -2540,11 +2553,11 @@
         }
         if (ab) {  // gia' abbonato: si cambia piano
           if (p.id === ab.piano_ora) {  // se ha chiesto di scendere, qui ci ripensa
-            return ab.cambio_il ? ui.bottone(`Resta su ${p.nome}`, () => chiediCambio(ab, p.id, pag.prezzi, pag.carta), "primario") : attivo("Il tuo piano");
+            return ab.cambio_il ? ui.bottone(`Resta su ${p.nome}`, () => chiediCambio(ab, p.id, pag.prezzi, pag.carta, pag.prezzi_anno), "primario") : attivo("Il tuo piano");
           }
           if (p.id === "gratis") return null;
           if (p.id === ab.piano) return h("span", { class: "piani-presto" }, `Dal ${ab.cambio_il}`);
-          return ui.bottone(`Passa a ${p.nome}`, () => chiediCambio(ab, p.id, pag.prezzi, pag.carta), p.consigliato ? "primario" : "");
+          return ui.bottone(`Passa a ${p.nome}`, () => chiediCambio(ab, p.id, pag.prezzi, pag.carta, pag.prezzi_anno), p.consigliato ? "primario" : "");
         }
         if (p.id === "gratis") return piano === "gratis" ? attivo("Il tuo piano") : null;
         if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
@@ -3128,7 +3141,12 @@
       if (!r.ok) { numeri.replaceChildren(nota(r.errore)); servizi.replaceChildren(); return; }
       const n = r.dati.numeri;
       const cifra = (v, t) => h("div", { class: "gest-cifra" }, h("b", {}, v ?? "—"), h("span", {}, t));
-      numeri.replaceChildren(cifra(n.utenti, "account"), cifra(n.nuovi_7_giorni, "nuovi in 7 giorni"), cifra(n.segnalazioni_7_giorni, "segnalazioni in 7 giorni"));
+      const soldi = (v) => (v == null ? null : `${Number(v).toLocaleString(window.LOCALE_APP || "it-IT", { maximumFractionDigits: 2 })} €`);
+      const abbonati = n.abbonati ? Object.values(n.abbonati).reduce((a, b) => a + b, 0) : null;
+      numeri.replaceChildren(cifra(n.utenti, "account"), cifra(n.nuovi_7_giorni, "nuovi in 7 giorni"), cifra(n.segnalazioni_7_giorni, "segnalazioni in 7 giorni"),
+        ...(n.abbonati ? [cifra(abbonati, Object.entries(n.abbonati).map(([p, q]) => `${q} ${p}`).join(" · ") || "abbonati"),
+          cifra(soldi(n.al_mese), "abbonamenti al mese"), cifra(soldi(n.incassato_30_giorni), `incassati in 30 giorni${n.rimborsato_30_giorni ? ` (${soldi(n.rimborsato_30_giorni)} rimborsati)` : ""}`)] : []),
+        cifra(n.spesa_mese == null ? null : `${n.spesa_mese} $`, `ragionamento a pagamento questo mese, su ${n.tetto_mese} $`));
       const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
       const spenti = elenco.filter((s) => !s.acceso);
       servizi.replaceChildren(ui.gruppo("Stato del server", elenco.map((s) => h("div", { class: "imp-riga gest-servizio" },
@@ -3151,11 +3169,11 @@
     campo.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(cerca, 250); });
     cerca();
 
-    function chiediAzione(u, azione, titolo, spiegazione, testo, variante) {
+    function chiediAzione(u, azione, titolo, spiegazione, testo, variante, dati = {}) {
       modulo(titolo, {
         nota: spiegazione, testo, variante,
         invia: async (chiudi) => {
-          const r = await chiama(`/api/gestione/utenti/${encodeURIComponent(u.username)}/azione`, { json: { azione } });
+          const r = await chiama(`/api/gestione/utenti/${encodeURIComponent(u.username)}/azione`, { json: { azione, ...dati } });
           if (!r.ok) return r.errore;
           chiudi();
           avviso(r.dati.esito);
@@ -3184,6 +3202,25 @@
           ? ui.bottone("Riattiva l'account", () => chiediAzione(u, "riattiva", `Riattivare ${u.username}?`, "Potrà entrare di nuovo.", "Riattiva", "primario"))
           : !io && ui.bottone("Sospendi l'account", () => chiediAzione(u, "sospendi", `Sospendere ${u.username}?`,
             "Non potrà più entrare finché non lo riattivi, ed esce subito da tutti i dispositivi. I suoi dati restano.", "Sospendi", "pericolo")),
+        u.regalo
+          ? ui.bottone("Togli il piano regalato", () => chiediAzione(u, "togli-regalo", "Togliere il piano regalato?",
+            "Torna al piano che aveva prima (o a quello che paga).", "Togli", "pericolo"))
+          : !io && ui.bottone("Regala un piano per 30 giorni", () => {
+            let pianoScelto = "plus";
+            const scelta = ui.segmenti([["plus", "Plus"], ["pro", "Pro"], ["max", "Max"]], pianoScelto, (v) => { pianoScelto = v; }, "Piano da regalare");
+            modulo(`Regalare un piano a ${u.username}?`, {
+              nota: "Vale da subito per 30 giorni, poi torna da solo al piano di prima. Non paga niente.", campi: [scelta],
+              testo: "Regala", variante: "primario",
+              invia: async (chiudi) => {
+                const r = await chiama(`/api/gestione/utenti/${encodeURIComponent(u.username)}/azione`, { json: { azione: "regala", piano: pianoScelto } });
+                if (!r.ok) return r.errore;
+                chiudi();
+                avviso(r.dati.esito);
+                apriUtente(u.username);
+                return null;
+              },
+            });
+          }),
       ].filter(Boolean);
       const elenco = (titolo, righe) => (righe.length ? h("details", { class: "imp-domanda gest-dettagli" },
         h("summary", {}, `${titolo} (${righe.length})`, h("span", { html: IC.freccia })), h("ul", { class: "gest-elenco" }, righe)) : null);

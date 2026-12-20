@@ -241,7 +241,9 @@ chiede anche lui a Stripe: i crediti si aggiungono una volta sola.
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
    `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
    `payment_intent.succeeded`, `payment_intent.payment_failed`, `customer.updated`, `charge.refunded`,
-   `charge.dispute.created` (sono i 12 di `pagamenti.EVENTI`: rimborsi e contestazioni tolgono crediti e piano).
+   `charge.dispute.created`, `invoice.upcoming` (sono i 13 di `pagamenti.EVENTI`: rimborsi e contestazioni tolgono
+   crediti e piano; `invoice.upcoming` manda l'email prima del rinnovo di un abbonamento annuale: in Impostazioni ›
+   Billing › Subscriptions › «Upcoming renewal events» mettere 7 giorni).
 3. Impostazioni › Billing › Customer portal: salvarlo almeno una volta (cambio carta e fatture; disdetta e cambio
    piano conviene farli da Jack).
 4. Impostazioni › Email ai clienti: ricevute accese.

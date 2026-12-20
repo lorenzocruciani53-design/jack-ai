@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import ai_router, auth, backup, config, email_sender, memoria, storage, users
+from . import ai_router, auth, backup, config, email_sender, email_temporanee, memoria, storage, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _manda_conferma
 from .web_comune import _corpo_json, _require_user
 
@@ -130,6 +130,8 @@ async def api_mia_email(request: Request):
     email = str(body.get("email") or "").strip().lower()
     if not users.email_valida(email):
         return JSONResponse({"error": "Indirizzo email non valido."}, status_code=400)
+    if email_temporanee.e_temporanea(email):
+        return JSONResponse({"error": email_temporanee.MESSAGGIO}, status_code=400)
     attuale = ((users.ottieni_utente(user) or {}).get("email") or "").lower()
     if email == attuale:
         return {"ok": True, "in_attesa": False}

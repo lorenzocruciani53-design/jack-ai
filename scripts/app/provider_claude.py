@@ -37,6 +37,12 @@ PREZZO_INGRESSO = 4.00
 PREZZO_USCITA = 20.00
 PREZZO_CACHE_LETTA = 0.20
 PREZZO_CACHE_SCRITTA = 5.00   # 1,25 volte l'ingresso (cache di 5 minuti)
+# Il modello veloce (Haiku 5.5) risponde ai messaggi normali di chi ha un piano: circa un millesimo di dollaro a
+# messaggio, contro i modelli gratuiti che erano gli stessi del piano Gratis. Niente riserve sul server (fallbacks):
+# questo modello non le ha; se non risponde si torna ai gratuiti.
+MODELLO_VELOCE = "claude-haiku-5-5"
+# (ingresso, uscita, cache letta, cache scritta) per milione di token; oltre 100.000 token di domanda il listino x5
+PREZZI_VELOCE = (0.10, 0.50, 0.01, 0.125)
 BETA = ["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"]
 MAX_TOKEN = 64000
 
@@ -67,6 +73,28 @@ _spesa = {"mese": _mese(), "dollari": 0.0, "richieste": 0}   # quanto risulta ne
 _da_salvare = {"dollari": 0.0, "richieste": 0}              # contato qui, non ancora sommato al database
 _letta = [0.0]                                               # quando si e' letto il database l'ultima volta
 _salvataggio_in_corso = [False]
+
+
+# Allarme sulla spesa: un'email a chi gestisce Jack quando la spesa del mese passa meta', 80% e tutto il tetto.
+SOGLIE_ALLARME = (0.5, 0.8, 1.0)
+
+
+def _allarme_spesa(soglia: float, dollari: float) -> None:
+    """Dal thread del salvataggio: un'email (se l'invio e' attivo e c'e' a chi mandarla)."""
+    import asyncio
+
+    from . import email_sender
+    destinatario = config.SEGNALAZIONI_EMAIL
+    print(f"[claude] spesa del mese: {dollari:.2f} $ su {tetto_mese():.0f} $ ({int(soglia * 100)}%)", file=sys.stderr)
+    if not destinatario or not email_sender.servizio_configurato():
+        return
+    testo = (f"La spesa del ragionamento a pagamento di questo mese è arrivata a {dollari:.2f} $, il {int(soglia * 100)}% "
+             f"del tetto ({tetto_mese():.0f} $, CLAUDE_TETTO_MESE su Render)."
+             + (" Da adesso Jack usa solo i modelli gratuiti fino al mese prossimo." if soglia >= 1 else ""))
+    try:
+        asyncio.run(email_sender.invia_email(destinatario, f"Jack: spesa al {int(soglia * 100)}% del tetto", f"<p>{testo}</p>"))
+    except Exception as exc:  # noqa: BLE001 - un allarme che non parte resta nei log
+        print(f"[claude] allarme spesa non inviato: {exc!r}", file=sys.stderr)
 
 
 def tetto_mese() -> float:
@@ -123,17 +151,26 @@ def _salva() -> None:
                     return
             mese = _mese()
             risultato = {}
+            superate: list[float] = []
 
             def somma(d: dict) -> None:
                 mesi = {k: v for k, v in (d.get("_mesi") or {}).items() if k >= f"{int(mese[:4]) - 1}{mese[4:]}"}
                 voce = mesi.get(mese) or {}
+                avvisi = list(voce.get("avvisi") or [])
                 voce = {"dollari": round(float(voce.get("dollari") or 0) + dollari, 5),
                         "richieste": int(voce.get("richieste") or 0) + richieste}
+                for soglia in SOGLIE_ALLARME:  # una volta per soglia al mese, anche con piu' server
+                    if voce["dollari"] >= tetto_mese() * soglia and soglia not in avvisi:
+                        avvisi.append(soglia)
+                        superate.append(soglia)
+                voce["avvisi"] = avvisi
                 mesi[mese] = voce
                 d["_mesi"] = mesi
                 risultato.update(voce)
 
             preferenze.aggiorna_interni(_RIGA, somma)
+            for soglia in superate:
+                _allarme_spesa(soglia, risultato["dollari"])
             with _lock:
                 _da_salvare["dollari"] = round(_da_salvare["dollari"] - dollari, 5)
                 _da_salvare["richieste"] -= richieste
@@ -144,13 +181,17 @@ def _salva() -> None:
             _salvataggio_in_corso[0] = False
 
 
-def _conta(usage) -> float:
+def _conta(usage, veloce: bool = False) -> float:
     if usage is None:
         return 0.0
-    costo = ((getattr(usage, "input_tokens", 0) or 0) * PREZZO_INGRESSO
-             + (getattr(usage, "output_tokens", 0) or 0) * PREZZO_USCITA
-             + (getattr(usage, "cache_read_input_tokens", 0) or 0) * PREZZO_CACHE_LETTA
-             + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * PREZZO_CACHE_SCRITTA) / 1_000_000
+    ingresso, uscita, letta, scritta = PREZZO_INGRESSO, PREZZO_USCITA, PREZZO_CACHE_LETTA, PREZZO_CACHE_SCRITTA
+    if veloce:
+        domanda = sum(getattr(usage, k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        ingresso, uscita, letta, scritta = (x * (5 if domanda > 100_000 else 1) for x in PREZZI_VELOCE)
+    costo = ((getattr(usage, "input_tokens", 0) or 0) * ingresso
+             + (getattr(usage, "output_tokens", 0) or 0) * uscita
+             + (getattr(usage, "cache_read_input_tokens", 0) or 0) * letta
+             + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * scritta) / 1_000_000
     with _lock:
         if _spesa["mese"] != _mese():
             _spesa.update(mese=_mese(), dollari=0.0, richieste=0)
@@ -327,7 +368,7 @@ def _ricorda(chiave: str, contenuto: list) -> None:
 # ---------------------------------------------------------------- chiamata
 
 async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: str = "high",
-                 su_testo=None) -> dict:
+                 su_testo=None, veloce: bool = False) -> dict:
     """Ritorna la risposta nel formato OpenAI che usa il resto di Jack. `su_testo(pezzo)` riceve il
     testo man mano che arriva. Solleva ClaudeNonDisponibile se non si puo' usare o non risponde."""
     if not disponibile():
@@ -336,45 +377,98 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
 
     sistema, msgs = converti(messages)
     parametri = dict(
-        model=MODELLO, max_tokens=MAX_TOKEN, messages=msgs, betas=BETA,
+        model=MODELLO_VELOCE if veloce else MODELLO, max_tokens=16000 if veloce else MAX_TOKEN, messages=msgs,
+        betas=[b for b in BETA if not (veloce and b.startswith("server-side-fallback"))],
         thinking={"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
-        output_config={"effort": effort}, fallbacks="default",
+        output_config={"effort": effort},
         cache_control={"type": "ephemeral"},  # nei lavori a piu' passaggi il prefisso costa un decimo
     )
+    if not veloce:
+        parametri["fallbacks"] = "default"
     if sistema:
         parametri["system"] = sistema
     lista = strumenti(tools)
     if lista:
         parametri["tools"] = lista
+    stima = crediti.riserva_claude(veloce)  # piu' passi insieme (gli aiutanti dei lavori) non superano i crediti
+    if stima is None:
+        raise ClaudeNonDisponibile("crediti gia' impegnati da altri passi in corso")
+    try:
+        risposta = await _flusso(anthropic, parametri, su_testo, veloce)
+    except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
+        raise _errore_servizio(anthropic, exc) from exc
+    finally:
+        crediti.libera_claude(stima)
+    await crediti.addebita_dollari(_conta(getattr(risposta, "usage", None), veloce), veloce)  # i crediti di chi la usa
+    return _risposta_openai(risposta)
+
+
+async def _addebita_interrotta(flusso, scritti: int, veloce: bool) -> None:
+    """Una risposta interrotta a meta' costa lo stesso: si addebita quello che si sa (la domanda intera, dal primo
+    evento) piu' una stima di quanto ha scritto (circa 3 caratteri per token). Prima non si addebitava niente."""
+    try:
+        uso = flusso.current_message_snapshot.usage
+    except Exception:  # noqa: BLE001 - interrotta prima ancora di cominciare: niente da addebitare
+        return
+    from types import SimpleNamespace
+    stimato = SimpleNamespace(
+        input_tokens=getattr(uso, "input_tokens", 0) or 0,
+        cache_read_input_tokens=getattr(uso, "cache_read_input_tokens", 0) or 0,
+        cache_creation_input_tokens=getattr(uso, "cache_creation_input_tokens", 0) or 0,
+        output_tokens=max(getattr(uso, "output_tokens", 0) or 0, scritti // 3))
+    await crediti.addebita_dollari(_conta(stimato, veloce), veloce)
+
+
+async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool):
+    """La chiamata in streaming, con un secondo giro se il JSON di uno strumento non si legge."""
     for tentativo in range(2):
+        flusso, scritti = None, 0
         try:
             async with _ottieni_client().beta.messages.stream(**parametri) as flusso:
                 async for evento in flusso:
-                    if evento.type == "text" and su_testo:
-                        su_testo(evento.text)
-                risposta = await flusso.get_final_message()
-            break
+                    if evento.type == "text":
+                        scritti += len(evento.text)
+                        if su_testo:
+                            su_testo(evento.text)
+                    elif evento.type == "input_json":
+                        scritti += len(getattr(evento, "partial_json", "") or "")
+                return await flusso.get_final_message()
         except ValueError:
-            # JSON di uno strumento illeggibile: si rifa' il giro (una volta).
+            # JSON di uno strumento illeggibile: si rifa' il giro (una volta), cancellando il testo gia' mostrato
+            # (se no al secondo giro la risposta usciva doppia). Il primo giro e' costato: si addebita.
+            if flusso is not None:
+                await _addebita_interrotta(flusso, scritti, veloce)
+            if scritti and su_testo:
+                su_testo(None)
             if tentativo:
                 raise ClaudeNonDisponibile("risposta di Claude non leggibile")
-        except anthropic.RateLimitError as exc:
-            _pausa(120)
-            raise ClaudeNonDisponibile("Claude: troppe richieste in questo momento") from exc
-        except anthropic.AuthenticationError as exc:
-            _pausa(3600)
-            raise ClaudeNonDisponibile("Claude: chiave non valida") from exc
-        except anthropic.BadRequestError as exc:
-            print(f"[claude] richiesta rifiutata: {exc.message}", file=sys.stderr)
-            raise ClaudeNonDisponibile("Claude: richiesta non accettata") from exc
-        except anthropic.APIStatusError as exc:
-            _pausa(120)
-            raise ClaudeNonDisponibile(f"Claude: errore del servizio ({exc.status_code})") from exc
-        except anthropic.APIConnectionError as exc:
-            _pausa(60)
-            raise ClaudeNonDisponibile("Claude: problema di rete") from exc
-    await crediti.addebita_dollari(_conta(getattr(risposta, "usage", None)))  # i crediti di chi la usa
+            continue
+        except (anthropic.APIStatusError, anthropic.APIConnectionError):
+            if flusso is not None and scritti:
+                await _addebita_interrotta(flusso, scritti, veloce)
+            raise
+    raise ClaudeNonDisponibile("risposta di Claude non leggibile")
 
+
+def _errore_servizio(anthropic, exc) -> ClaudeNonDisponibile:
+    """Gli errori del servizio diventano ClaudeNonDisponibile (si prosegue coi gratuiti), con una pausa se serve."""
+    if isinstance(exc, anthropic.RateLimitError):
+        _pausa(120)
+        return ClaudeNonDisponibile("Claude: troppe richieste in questo momento")
+    if isinstance(exc, anthropic.AuthenticationError):
+        _pausa(3600)
+        return ClaudeNonDisponibile("Claude: chiave non valida")
+    if isinstance(exc, anthropic.BadRequestError):
+        print(f"[claude] richiesta rifiutata: {exc.message}", file=sys.stderr)
+        return ClaudeNonDisponibile("Claude: richiesta non accettata")
+    if isinstance(exc, anthropic.APIStatusError):
+        _pausa(120)
+        return ClaudeNonDisponibile(f"Claude: errore del servizio ({exc.status_code})")
+    _pausa(60)
+    return ClaudeNonDisponibile("Claude: problema di rete")
+
+
+def _risposta_openai(risposta) -> dict:
     if risposta.stop_reason == "refusal":
         return {"choices": [{"message": {"role": "assistant", "content": (
             "Questa richiesta non posso portarla avanti: rientra tra le cose su cui il servizio che uso "

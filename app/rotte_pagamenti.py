@@ -50,7 +50,7 @@ async def api_scegli_piano(request: Request):
     """Abbonarsi a {"piano"}, o passarci se l'abbonamento c'e' gia': {"url"} da aprire o {"fatto", "testo"}."""
     async def fare(user, corpo):
         return await pagamenti.scegli_piano(user, str(corpo.get("piano") or ""), str(request.base_url),
-                                            consenso=corpo.get("consenso") is True)
+                                            consenso=corpo.get("consenso") is True, annuale=corpo.get("annuale") is True)
     return await _pagamento(request, fare)
 
 

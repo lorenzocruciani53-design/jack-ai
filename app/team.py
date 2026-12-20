@@ -256,6 +256,7 @@ def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None
         raise ValueError("Dai un nome al Team.")
     scelti = team_catalogo.moduli_del_settore(settore) if moduli is None else \
         list(dict.fromkeys([*team_catalogo.SEMPRE, *[m for m in moduli if m in team_catalogo.MODULI]]))
+    from . import piani  # qui dentro: piani usa team
     ora = _adesso()
     tid = uuid.uuid4().hex[:16]
     team = {
@@ -268,7 +269,8 @@ def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None
                          "dipendenti_aprono_gruppi": False, "dipendenti_aprono_tavoli": False},
         "azienda": _pulisci_azienda(azienda or {}),
         "logo": "",
-        "prova_fino": (ora + timedelta(days=GIORNI_PROVA)).isoformat(),
+        # Una prova per persona: chi ne ha gia' avuta una (Team chiuso e rifatto) parte senza, e si abbona.
+        "prova_fino": (ora if piani.prova_team_gia_usata(username) else ora + timedelta(days=GIORNI_PROVA)).isoformat(),
         "abbonamento": None,
         "memoria": [], "registro": [],
     }

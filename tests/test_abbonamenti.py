@@ -155,6 +155,11 @@ class FintoStripe:
             return 200, {"data": [o for o in self.ogg.values() if o["id"].startswith("in_") and o.get("subscription") == d.get("subscription")
                                   and o.get("status") == d.get("status")]}
         if p == "/invoice_payments" and m == "GET":
+            if isinstance(d, list):
+                d = dict(d)
+            if d.get("payment[payment_intent]"):  # cercare la fattura di un addebito (versione «basil»)
+                return 200, {"data": [o for o in self.ogg.values() if o["id"].startswith("inpay_")
+                                      and (o.get("payment") or {}).get("payment_intent") == d["payment[payment_intent]"]]}
             return 200, {"data": [o for o in self.ogg.values() if o["id"].startswith("inpay_") and o.get("invoice") == d.get("invoice")
                                   and o.get("status") == d.get("status")]}
         if p == "/refunds" and m == "POST":
@@ -197,6 +202,7 @@ class FintoStripe:
                 pi = self.nuovo("pi", object="payment_intent", status="succeeded", amount=prezzo["unit_amount"], currency="eur")
                 fattura = self.nuovo("in", object="invoice", subscription=sub["id"], status="paid", amount_paid=prezzo["unit_amount"],
                                      created=int(time.time()))
+                sub["latest_invoice"] = fattura["id"]
                 self.nuovo("inpay", object="invoice_payment", invoice=fattura["id"], status="paid", amount_paid=prezzo["unit_amount"],
                            payment={"type": "payment_intent", "payment_intent": pi["id"]})
         else:
@@ -343,9 +349,12 @@ id2 = asyncio.run(pagamenti._pagina("carla", {"mode": "subscription", "line_item
 S.paga(id2)
 cc.post("/api/pagamenti/conferma", json={"sessione": id2})
 sub2 = S.ogg[id2]["subscription"]
-chk("due abbonamenti: chiuso il vecchio (con i giorni restituiti), resta il nuovo",
-    S.ogg[sub1]["status"] == "canceled" and S.ogg[sub1]["prorate"] == "true" and preferenze.interni("carla")["_abbonamento"]["id"] == sub2
+resi_doppio = [o for o in S.ogg.values() if o["id"].startswith("re_") and o.get("metadata", {}).get("motivo") == "abbonamento doppio"]
+chk("due abbonamenti: chiuso il vecchio, resta il nuovo",
+    S.ogg[sub1]["status"] == "canceled" and preferenze.interni("carla")["_abbonamento"]["id"] == sub2
     and piani.piano_di("carla") == "pro")
+chk("i giorni non usati del vecchio tornano sulla carta (non restano come credito su Stripe)",
+    S.ogg[sub1].get("latest_invoice") is None or len(resi_doppio) == 1, resi_doppio)
 avviso_stripe(cc, "customer.subscription.deleted", {"id": sub1, "object": "subscription", "metadata": {"username": "carla"}})
 chk("l'avviso della chiusura del vecchio non tocca quello buono", piani.piano_di("carla") == "pro")
 
@@ -677,7 +686,7 @@ voce = S.ogg[sub_ivo]["items"]["data"][0]
 voce["current_period_start"] -= 3 * 86400
 voce["current_period_end"] -= 3 * 86400
 r = ci.post("/api/pagamenti/recesso", json={"contratto": "abbonamento", "nome": "Ivo Bianchi", "email": "ivo@prova.it"})
-rimborsi = [o for o in S.ogg.values() if o["id"].startswith("re_")]
+rimborsi = [o for o in S.ogg.values() if o["id"].startswith("re_") and o["metadata"].get("username") == "ivo"]
 chk("recesso: abbonamento chiuso subito", S.ogg[sub_ivo]["status"] == "canceled" and piani.piano_di("ivo") == "gratis", r.text)
 chk("recesso: rimborsata la parte non usata (18 € su 20)", len(rimborsi) == 1 and rimborsi[0]["amount"] == 1800
     and rimborsi[0]["metadata"]["motivo"] == "recesso", rimborsi)
@@ -686,7 +695,8 @@ registro = preferenze.interni("ivo").get("_recessi") or []
 chk("recesso: dichiarazione salvata con data e ora", len(registro) == 1 and "Ivo Bianchi" in registro[0]["dichiarazione"]
     and registro[0]["quando"], registro)
 r = ci.post("/api/pagamenti/recesso", json={"contratto": "abbonamento", "nome": "Ivo Bianchi", "email": "ivo@prova.it"})
-chk("recesso due volte: no", r.status_code == 400 and len([o for o in S.ogg if o.startswith("re_")]) == 1, r.text)
+chk("recesso due volte: no", r.status_code == 400 and len([o for o in S.ogg.values() if o["id"].startswith("re_")
+                                                          and o["metadata"].get("username") == "ivo"]) == 1, r.text)
 # In prova non si e' pagato niente: si chiude e basta
 users.registra("lia", "lia@prova.it", "segreta123", confermata=True)
 cl = entra("lia")
@@ -716,6 +726,31 @@ ADESSO_VERO = time.time
 pagamenti.time.time = lambda: ADESSO_VERO() + 15 * 86400
 chk("dopo 14 giorni il recesso non c'e' piu'", pagamenti.contratti_recedibili(preferenze.interni("anna")) == [])
 pagamenti.time.time = ADESSO_VERO
+
+# Versione «basil»: l'addebito rimborsato non dice piu' la sua fattura. L'abbonamento si chiude lo stesso.
+fattura2 = S.ogg[sub2]["latest_invoice"]
+pi2 = next(o["payment"]["payment_intent"] for o in S.ogg.values() if o["id"].startswith("inpay_") and o["invoice"] == fattura2)
+importo2 = S.ogg[pi2]["amount"]
+avviso_stripe(cc, "charge.refunded", {"id": "ch_basil", "object": "charge", "amount": importo2, "amount_refunded": importo2,
+                                      "payment_intent": pi2, "customer": S.ogg[sub2]["customer"], "metadata": {"username": "carla"}})
+chk("rimborso intero di un abbonamento (senza fattura sull'addebito): abbonamento chiuso", S.ogg[sub2]["status"] == "canceled")
+
+# Piano annuale (10 mesi al prezzo di 12) e codici sconto nella pagina di Stripe.
+users.registra("yuri", "yuri@prova.it", "segreta123", confermata=True)
+preferenze.aggiorna_interni("yuri", lambda d: d.__setitem__("_prova", {"piano": "plus", "fino": "2020-01-01T00:00:00+00:00"}))
+cy = entra("yuri")
+r = cy.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True, "annuale": True})
+inviati = S.ultima("POST", "/checkout/sessions")
+prezzo_anno = S.ogg[inviati["line_items[0][price]"]]
+chk("annuale: prezzo di Pro all'anno (1000 €) creato da solo, codici sconto ammessi",
+    r.status_code == 200 and prezzo_anno["unit_amount"] == 100000 and prezzo_anno["recurring"] == {"interval": "year"}
+    and prezzo_anno["lookup_key"] == "jack_pro_anno_100000" and inviati.get("allow_promotion_codes") == "true", (r.text, inviati))
+cs_yuri = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
+cy.post("/api/pagamenti/conferma", json={"sessione": cs_yuri["id"]})
+ab_yuri = cy.get("/api/whoami").json()["pagamenti"]["abbonamento"]
+chk("annuale: Pro attivo, si vede che e' all'anno", piani.piano_di("yuri") == "pro" and ab_yuri["annuale"] is True
+    and ab_yuri["prezzo"] == 100000, ab_yuri)
+chk("i prezzi all'anno arrivano all'app", cy.get("/api/whoami").json()["pagamenti"]["prezzi_anno"]["plus"] == 20000)
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

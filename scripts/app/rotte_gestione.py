@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, assistenza, config, email_sender, gestione, segnalazioni, users
+from . import accesso_esterno, assistenza, config, email_sender, gestione, pagamenti, segnalazioni, users
 from .web_comune import _NON_GESTORE, _corpo_json, _gestore, _require_user
 
 router = APIRouter()
@@ -37,8 +37,9 @@ async def api_gestione_panoramica(request: Request):
     chi = _gestore(request)
     if not chi:
         return JSONResponse(_NON_GESTORE, status_code=403)
-    servizi, numeri = await asyncio.gather(asyncio.to_thread(gestione.servizi), asyncio.to_thread(gestione.numeri))
-    return {"servizi": servizi, "numeri": numeri}
+    servizi, numeri, soldi = await asyncio.gather(asyncio.to_thread(gestione.servizi), asyncio.to_thread(gestione.numeri),
+                                                  pagamenti.incassi())
+    return {"servizi": servizi, "numeri": {**numeri, **soldi}}
 
 
 @router.get("/api/gestione/utenti")
@@ -67,7 +68,8 @@ async def api_gestione_azione(request: Request, username: str):
         return JSONResponse(_NON_GESTORE, status_code=403)
     body = await _corpo_json(request)
     try:
-        esito = await gestione.agisci(chi, username, str(body.get("azione") or ""), accesso_esterno.indirizzo_base(request))
+        esito = await gestione.agisci(chi, username, str(body.get("azione") or ""), accesso_esterno.indirizzo_base(request),
+                                      piano=str(body.get("piano") or ""))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     except email_sender.EmailError as exc:

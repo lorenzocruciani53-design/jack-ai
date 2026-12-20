@@ -21,7 +21,10 @@ AZIONI = {
     "togli-due-passaggi": "Tolta la verifica in due passaggi",
     "sospendi": "Account sospeso",
     "riattiva": "Account riattivato",
+    "regala": "Regalato un piano per 30 giorni",
+    "togli-regalo": "Tolto il piano regalato",
 }
+GIORNI_REGALO = 30
 MAX_REGISTRO = 50
 
 
@@ -69,8 +72,11 @@ def numeri() -> dict:
         recenti = segnalazioni.elenco(200)
     except Exception:  # noqa: BLE001
         recenti = []
+    from . import provider_claude
+    s = provider_claude.spesa()
     return {"utenti": totale, "nuovi_7_giorni": nuovi,
-            "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana)}
+            "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana),
+            "spesa_mese": round(s["dollari"], 2), "tetto_mese": s["tetto"]}
 
 
 def _riga(u: dict) -> dict:
@@ -103,6 +109,7 @@ def scheda(username: str) -> dict | None:
         "dispositivi": [{"nome": d.get("nome") or "Dispositivo", "ultimo": d.get("ultimo") or ""}
                         for d in dispositivi.elenco(username, None)],
         "registro": list(reversed(interni.get("_registro_gestione") or []))[:20],
+        "regalo": piani.piano_regalato(interni) or "",
         "segnalazioni": [{"tipo": s.get("tipo"), "testo": s.get("testo"), "quando": s.get("creata_at")}
                          for s in segnalazioni.elenco(10, username=username)],
     }
@@ -126,7 +133,7 @@ def _esci_ovunque(username: str) -> int:
     return len(elenco)
 
 
-async def agisci(chi: str, username: str, azione: str, base: str = "") -> str:
+async def agisci(chi: str, username: str, azione: str, base: str = "", piano: str = "") -> str:
     """Esegue l'azione e ritorna cosa e' successo (per chi gestisce). ValueError se non si puo'."""
     profilo = users.ottieni_utente(username)
     if not profilo:
@@ -157,6 +164,19 @@ async def agisci(chi: str, username: str, azione: str, base: str = "") -> str:
         users.imposta_stato(username, "bloccato")
         n = _esci_ovunque(username)
         esito = f"Account sospeso e scollegato da {n} {'dispositivo' if n == 1 else 'dispositivi'}."
+    elif azione == "regala":
+        if piano not in piani.ORDINE[1:]:
+            raise ValueError("Scegli Plus, Pro o Max.")
+        fino = datetime.now(timezone.utc) + timedelta(days=GIORNI_REGALO)
+        preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_piano_regalato", {
+            "piano": piano, "fino": fino.isoformat(), "da": chi}))
+        nota = f"{piani.NOMI[piano]} fino al {fino.strftime('%d/%m/%Y')}"
+        esito = f"{piani.NOMI[piano]} regalato fino al {fino.strftime('%d/%m/%Y')}: vale da subito, senza riavviare niente."
+    elif azione == "togli-regalo":
+        if not piani.piano_regalato(preferenze.interni(username)):
+            raise ValueError("Non ha un piano regalato.")
+        preferenze.aggiorna_interni(username, lambda d: d.pop("_piano_regalato", None))
+        esito = "Piano regalato tolto."
     else:  # riattiva
         users.imposta_stato(username, "attivo")
         esito = "Account riattivato: può entrare di nuovo."

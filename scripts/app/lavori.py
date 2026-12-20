@@ -28,6 +28,10 @@ from . import crediti, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
+# Su Gratis un lavoro e' un aiutante solo, uno alla volta, e costa 5 crediti: prima 4 parti x 25 giri facevano
+# piu' di 100 chiamate per 1 credito, consumando le quote gratuite di tutti.
+MAX_ATTIVI_GRATIS = 1
+COSTO_GRATIS = 5
 DURATA_MASSIMA = 2 * 3600    # oltre, si chiude con quello che c'e'
 DURATA_PARTE = 25 * 60       # una singola parte non puo' bloccare tutto il lavoro
 TIENI_FINITI = 24 * 3600     # quanto restano visibili nell'elenco quelli finiti
@@ -92,7 +96,16 @@ def _segna(lav: dict, testo: str) -> None:
         del lav["passi"][:-MAX_PASSI]
 
 
-def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "") -> dict:
+def e_gratis(username: str) -> bool:
+    """Il piano di chi sta usando Jack, gia' letto all'inizio della risposta (niente letture in piu')."""
+    chi = crediti._UTENTE.get()
+    if chi and chi.get("username") == username:
+        return chi.get("piano") == "gratis"
+    from . import piani
+    return piani.piano_di(username) == "gratis"
+
+
+def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis: bool = False) -> dict:
     """Fa partire un lavoro. Ritorna il lavoro (pubblico) o solleva ValueError con il motivo."""
     richiesta = (richiesta or "").strip()
     if not richiesta:
@@ -100,12 +113,15 @@ def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "") -> dict
     if not conv_id:
         raise ValueError("serve una chat in cui lasciare il risultato")
     _pulisci_vecchi()
-    if sum(1 for v in _LAVORI.values() if v["username"] == username and v["stato"] == "in_corso") >= MAX_ATTIVI_PER_UTENTE:
-        raise ValueError(f"ci sono gia' {MAX_ATTIVI_PER_UTENTE} lavori in corso: aspetta che uno finisca o fermane uno")
+    massimo = MAX_ATTIVI_GRATIS if gratis else MAX_ATTIVI_PER_UTENTE
+    if sum(1 for v in _LAVORI.values() if v["username"] == username and v["stato"] == "in_corso") >= massimo:
+        raise ValueError("c'e' gia' un lavoro in corso: sul piano Gratis se ne fa uno alla volta" if gratis else
+                         f"ci sono gia' {MAX_ATTIVI_PER_UTENTE} lavori in corso: aspetta che uno finisca o fermane uno")
     titolo = " ".join((titolo or richiesta).split())[:70]
     lav = {
         "id": uuid.uuid4().hex[:8], "username": username, "richiesta": richiesta[:6000], "titolo": titolo,
         "conv_id": conv_id, "stato": "in_corso", "parti": [], "passi": [], "inizio": _adesso(),
+        "max_parti": 1 if gratis else MAX_PARTI,
     }
     _LAVORI[lav["id"]] = lav
     task = asyncio.get_running_loop().create_task(_esegui(lav))
@@ -216,14 +232,14 @@ async def _organizza(lav: dict) -> list[dict]:
     _segna(lav, "Organizzo il lavoro")
     try:
         testo = await asyncio.wait_for(_testo([
-            {"role": "system", "content": PROMPT_PIANO.format(max=MAX_PARTI)},
+            {"role": "system", "content": PROMPT_PIANO.format(max=lav.get("max_parti", MAX_PARTI))},
             {"role": "user", "content": lav["richiesta"]},
         ]), 60)
         dati = _json_dal_testo(testo) or {}
     except Exception:  # noqa: BLE001 - senza piano si fa tutto in una parte
         dati = {}
     parti = []
-    for p in (dati.get("parti") or [])[:MAX_PARTI]:
+    for p in (dati.get("parti") or [])[:lav.get("max_parti", MAX_PARTI)]:
         if isinstance(p, dict) and str(p.get("compito", "")).strip():
             parti.append({"titolo": " ".join(str(p.get("titolo") or "Parte").split())[:40],
                           "compito": str(p["compito"]).strip()[:4000], "stato": "attesa"})

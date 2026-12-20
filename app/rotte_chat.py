@@ -353,17 +353,23 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             modo_code=str(ctx.get("modo") or ""),
             riassunto_chat=riassunto_breve if ctx.get("vocale") else riassunto_lungo,
         )
-    except ai_router.AIRouterError as exc:
-        await asyncio.to_thread(crediti.restituisci_messaggio, user, tipo_crediti)  # nessuna risposta: il credito torna
-        corpo_errore = {"error": str(exc), "conversation_id": conv_id}
+    except Exception as exc:  # noqa: BLE001 - anche un errore nostro: il credito torna e il messaggio resta
+        imprevisto = not isinstance(exc, ai_router.AIRouterError)
+        if imprevisto:
+            print(f"[chat] risposta fallita: {exc!r}", file=sys.stderr)  # il dettaglio nel registro, non all'utente
+        spiegazione = "qualcosa non ha funzionato da parte nostra, riprova tra poco." if imprevisto else str(exc)
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(crediti.restituisci_messaggio, user, tipo_crediti)  # nessuna risposta: il credito torna
+        corpo_errore = {"error": spiegazione[:1].upper() + spiegazione[1:], "conversation_id": conv_id}
         if indice_troncamento is None:
             # il messaggio resta nella chat (si puo' rimandare), non sparisce
             ctx["salvato"] = True
-            if not gia_salvato:
-                storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
-            storage.salva_messaggio(conv_id, "assistant", f"_Non sono riuscito a rispondere: {exc}_")
-            corpo_errore["salvato"] = True
-        return JSONResponse(corpo_errore, status_code=502)
+            with contextlib.suppress(Exception):
+                if not gia_salvato:
+                    storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+                storage.salva_messaggio(conv_id, "assistant", f"_Non sono riuscito a rispondere: {spiegazione}_")
+                corpo_errore["salvato"] = True
+        return JSONResponse(corpo_errore, status_code=500 if imprevisto else 502)
     finally:
         _IN_CORSO.get(user, {}).pop(conv_id, None)
         _TESTI_IN_CORSO.pop((user, conv_id), None)

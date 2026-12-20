@@ -365,5 +365,8 @@ def _elimina_tutto_di(user: str) -> None:
             condivisioni.revoca(user, v["conv_id"])
     with _passo(user, "segnalazioni"):
         segnalazioni.elimina_di(user)
+    with _passo(user, "prove legali da conservare"):
+        from . import pagamenti
+        pagamenti.conserva_prove_legali(user)
     preferenze.elimina_tutto(user)
     users.elimina_utente(user)

@@ -250,7 +250,7 @@ def da_dire(dati: dict, testo: str, tipo: str = "pagamenti") -> None:
 
 # ---------------------------------------------------------------- uso dalla chat
 
-def prenota_messaggio(username: str, tipo: str = "chat") -> dict:
+def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> dict:
     """Toglie 1 credito prima di rispondere. Esauriti se non ce ne sono (ne' sul piano ne' extra).
     Ritorna cosa fare dopo, in sottofondo: {"ricarica": comprare crediti extra?, "abbonamento": chiedere a Stripe
     del rinnovo?} (letti nella stessa lettura dei dati, senza costi in piu')."""
@@ -263,11 +263,12 @@ def prenota_messaggio(username: str, tipo: str = "chat") -> dict:
     def conta(dati: dict) -> None:
         s = _stato(dati, piano)
         dopo["abbonamento"] = piani.abbonamento_da_controllare(dati.get("_abbonamento"), _ora())
-        if not _puo(s, piano):
-            finiti.append(_messaggio_finiti(s, piano))
+        if not _puo(s, piano) or _disponibili_piano(s, piano) + _extra_utili(s, piano) < quanti:
+            finiti.append(_messaggio_finiti(s, piano) if not _puo(s, piano) else
+                          f"Per questo servono {quanti} crediti e ora ne hai {_disponibili_piano(s, piano) + _extra_utili(s, piano)}.")
             dati[_CHIAVE] = s
             return
-        dagli_extra = _togli(s, piano, 1, _voce(tipo, False))
+        dagli_extra = _togli(s, piano, quanti, _voce(tipo, False))
         dopo["ricarica"] = serve_ricarica(dati, s, piano, dagli_extra)
         dati[_CHIAVE] = s
 
@@ -277,7 +278,7 @@ def prenota_messaggio(username: str, tipo: str = "chat") -> dict:
     return dopo
 
 
-def restituisci_messaggio(username: str, tipo: str = "chat") -> None:
+def restituisci_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> None:
     """Jack non e' riuscito a rispondere: il credito torna indietro."""
     if not username or piani._senza_limiti(username):
         return
@@ -285,10 +286,10 @@ def restituisci_messaggio(username: str, tipo: str = "chat") -> None:
 
     def ridai(dati: dict) -> None:
         s = _stato(dati, piano)
-        s["batteria_usata"] = max(0.0, s["batteria_usata"] - 1)
-        s["settimana_usati"] = max(0, int(s["settimana_usati"]) - 1)
+        s["batteria_usata"] = max(0.0, s["batteria_usata"] - quanti)
+        s["settimana_usati"] = max(0, int(s["settimana_usati"]) - quanti)
         voce = _voce(tipo, False)
-        s["per_tipo"][voce] = max(0, int(s["per_tipo"].get(voce) or 0) - 1)
+        s["per_tipo"][voce] = max(0, int(s["per_tipo"].get(voce) or 0) - quanti)
         dati[_CHIAVE] = s
 
     preferenze.aggiorna_interni(username, ridai)
@@ -310,6 +311,7 @@ def _chi(username: str) -> dict | None:
     dati = preferenze.interni(username)
     s = _stato(dati, piano)
     chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo(s, piano), "tipo": TIPO.get(),
+           "disponibili": _disponibili_piano(s, piano) + _extra_utili(s, piano),
            # Prova, regalo per un invito o piano assegnato: si', ma senza finire il tetto di chi paga (provider_claude)
            "non_pagante": piano != "gratis" and not piani.piano_abbonamento(dati.get("_abbonamento")) and not dati.get("_team")}
     if piano != "gratis" and dati.get("_team"):  # solo chi e' in un Team: per gli altri nessuna lettura in piu'
@@ -328,7 +330,47 @@ async def inizia(username: str) -> None:
     chi = await asyncio.to_thread(_chi, username)
     if chi:
         chi["tipo"] = tipo
+        chi["prepagati"] = 1  # il credito del messaggio: copre la prima parte del modello veloce (addebita_dollari)
     _UTENTE.set(chi)
+
+
+# Crediti stimati delle chiamate a Claude ancora in corso, per persona. Gli aiutanti di un lavoro (fino a 4 insieme)
+# prima partivano tutti con gli stessi crediti e insieme li superavano anche di parecchio (un passo del ragionamento
+# profondo puo' costare piu' di un dollaro). Ora un passo in piu' parte solo se restano crediti oltre a quelli
+# gia' impegnati dagli altri; se no fa il passo coi modelli gratuiti.
+STIMA_CLAUDE = {"veloce": 5, "profondo": 300}
+_IN_VOLO: dict[str, int] = {}
+
+
+def riserva_claude(veloce: bool = False) -> int | None:
+    """Prima di chiamare Claude: impegna la stima. None se gli altri passi in corso hanno gia' impegnato tutto."""
+    chi = _UTENTE.get()
+    if not chi or chi.get("interno") or chi.get("senza_limiti") or not chi.get("username"):
+        return 0
+    stima = STIMA_CLAUDE["veloce" if veloce else "profondo"]
+    impegnati = _IN_VOLO.get(chi["username"], 0)
+    if impegnati and int(chi.get("disponibili") or 0) - impegnati < 1:
+        return None
+    _IN_VOLO[chi["username"]] = impegnati + stima
+    return stima
+
+
+def libera_claude(stima: int) -> None:
+    chi = _UTENTE.get()
+    if not stima or not chi or not chi.get("username"):
+        return
+    resto = _IN_VOLO.get(chi["username"], 0) - stima
+    if resto > 0:
+        _IN_VOLO[chi["username"]] = resto
+    else:
+        _IN_VOLO.pop(chi["username"], None)
+
+
+def paga_il_modello_veloce() -> bool:
+    """Chi sta scrivendo ha un piano (anche in prova) e crediti: i suoi messaggi li fa il modello veloce di Claude.
+    Mai per Gratis, per il banco di prova e per i lavori interni («_...»): a Lorenzo non devono costare."""
+    chi = _UTENTE.get()
+    return bool(chi and chi.get("claude") and not chi.get("interno"))
 
 
 def non_pagante() -> bool:
@@ -342,21 +384,29 @@ def claude_permesso() -> bool:
     return True if chi is None else bool(chi.get("claude"))
 
 
-async def addebita_dollari(costo: float) -> None:
-    """Dopo una risposta di Claude: toglie i crediti che e' costata a chi sta usando Jack."""
+async def addebita_dollari(costo: float, veloce: bool = False) -> None:
+    """Dopo una risposta di Claude: toglie i crediti che e' costata a chi sta usando Jack. Col modello veloce il
+    credito gia' pagato per il messaggio ne copre la prima parte: un messaggio normale resta 1 credito (o 2)."""
     chi = _UTENTE.get()
     if not chi or chi.get("interno") or chi.get("senza_limiti") or costo <= 0:
         return
     quanti = max(1, math.ceil(costo * CREDITI_PER_DOLLARO))
+    if veloce:
+        coperti = min(quanti, int(chi.get("prepagati") or 0))
+        chi["prepagati"] = int(chi.get("prepagati") or 0) - coperti
+        quanti -= coperti
+        if quanti <= 0:
+            return
     piano = chi["piano"]
     servono = [False]
 
     def togli(dati: dict) -> None:
         s = _stato(dati, piano)
-        dagli_extra = _togli(s, piano, quanti, _voce(chi.get("tipo") or "chat", True))
+        dagli_extra = _togli(s, piano, quanti, _voce(chi.get("tipo") or "chat", not veloce))
         servono[0] = serve_ricarica(dati, s, piano, dagli_extra)
         dati[_CHIAVE] = s
         chi["claude"] = _puo(s, piano)  # finiti a meta' lavoro: dal prossimo passo i modelli gratuiti
+        chi["disponibili"] = _disponibili_piano(s, piano) + _extra_utili(s, piano)
 
     await asyncio.to_thread(preferenze.aggiorna_interni, chi["username"], togli)
     if chi.get("team"):

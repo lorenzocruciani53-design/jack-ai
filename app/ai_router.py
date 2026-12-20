@@ -1117,6 +1117,14 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+PIANI (20/12): con Plus, Pro e Max (anche in prova) i messaggi normali e le foto allegate li fa un modello migliore
+di quello del piano Gratis; costa all'utente come un messaggio normale. L'abbonamento si puo' pagare ogni mese o
+ogni anno (un anno costa come 10 mesi): si sceglie nella finestra «Abbonarti a...» in Impostazioni › Piano, e chi
+paga l'anno riceve un'email prima del rinnovo. I codici sconto si scrivono nella pagina di pagamento. Prima di
+pagare si spunta la casella «ho almeno 18 anni (o il permesso di un genitore)». Le email usa e getta non vanno bene
+per creare un account. Su Gratis i lavori in sottofondo vanno uno alla volta, con un aiutante solo, e costano 5
+crediti; la prova del Team si ha una volta sola per persona.
+
 ACCOUNT PIU' PROTETTO (20/12): dopo 5 PIN, password o codici sbagliati c'e' una pausa che raddoppia a ogni serie
 (5 minuti, 10, 20... fino a un giorno) e resta anche dopo un aggiornamento di Jack. I PC collegati rinnovano da soli
 il codice di collegamento; un PC spento per piu' di 3-6 mesi va ricollegato da Jack Code. Mentre lo schermo del PC e'
@@ -2225,15 +2233,26 @@ RIPOSO_MODELLO = 90
 
 # Claude (a pagamento, facoltativo): il «cervello forte», vedi provider_claude.py e chat_completion.
 MODELLO_CLAUDE = "claude"
+# Chi ha un piano (anche in prova): i messaggi normali e le foto li fa il modello veloce di Claude (pochissimo costo,
+# scala i crediti come il resto) invece dei gratuiti del piano Gratis; se non risponde, si torna ai gratuiti.
+MODELLO_CLAUDE_VELOCE = "claude-veloce"
 
 
-async def _chiama_claude(messages: list[dict], tools: list[dict] | None) -> dict | None:
+def _claude_veloce_per_chi_paga() -> bool:
+    return crediti.paga_il_modello_veloce() and provider_claude.disponibile()
+
+
+async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce: bool = False) -> dict | None:
     """Chiede a Claude; None se non si puo' (niente chiave, tetto del mese, servizio giu'): allora
     si prosegue con i modelli gratuiti, senza che l'utente veda un errore."""
     scritto = False
 
-    def su_testo(pezzo: str) -> None:
+    def su_testo(pezzo: str | None) -> None:
         nonlocal scritto
+        if pezzo is None:  # il servizio rifa' il giro: il testo gia' mostrato si cancella (se no esce doppio)
+            scritto = False
+            _evento("reset")
+            return
         scritto = True
         _evento("testo", pezzo)
 
@@ -2241,7 +2260,7 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None) -> dict
     # quando fa da riserva a una chiacchierata (prima sempre alto: costo e attesa del massimo anche per un saluto).
     sforzo = {"alto": "high", "medio": "medium"}.get(_PENSIERO.get(), "low")
     try:
-        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo)
+        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce)
         _segna_ai("claude")
     except provider_claude.ClaudeNonDisponibile as exc:
         print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
@@ -2273,6 +2292,11 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     global _openrouter_fermo_fino
     errore: AIRouterError | None = None
     claude_provato = model == MODELLO_CLAUDE
+    if model == MODELLO_CLAUDE_VELOCE:
+        risposta = await _chiama_claude(messages, tools, veloce=True)
+        if risposta is not None:
+            return risposta
+        model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     if model == MODELLO_CLAUDE:
         risposta = await _chiama_claude(messages, tools)
         if risposta is not None:
@@ -2659,7 +2683,10 @@ async def chat_completion(
             {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria + oggi_per_jack()}, *history,
             {"role": "user", "content": contenuto}
         ]
-        data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
+        # Chi ha un piano: la foto la guarda Claude (prima sempre il modello gratuito, anche per chi paga).
+        data = await _chiama_claude(messages, None, veloce=True) if _claude_veloce_per_chi_paga() else None
+        if data is None:
+            data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
         return {"reply": content, "passi": [], "fonti": []}
@@ -2726,6 +2753,8 @@ async def chat_completion(
     _ATTENDI_SEGNALE.set(attende_segnale)
     if attende_segnale:
         prompt_sistema += ragionamento.ISTRUZIONE_SEGNALE
+    if model in (MODELLO_GENERICO, MODELLO_FORTE, MODELLO_CODICE) and not vocale and _claude_veloce_per_chi_paga():
+        model = MODELLO_CLAUDE_VELOCE
     # Sui conti e sulle decisioni un altro modello, di un'altra famiglia, risolve lo stesso problema per
     # conto suo MENTRE Jack lavora (cosi' non si aspetta di piu'): alla fine si confrontano le conclusioni.
     indipendente = None
@@ -4262,14 +4291,23 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             else "Nessun risultato trovato nelle conversazioni passate."
         )
     elif nome == "avvia_lavoro_in_sottofondo" and username:
+        gratis, pagato = lavori.e_gratis(username), 0
         try:
+            if gratis:  # su Gratis un lavoro costa qualche credito (fa molte chiamate)
+                await asyncio.to_thread(crediti.prenota_messaggio, username, "lavoro", lavori.COSTO_GRATIS)
+                pagato = lavori.COSTO_GRATIS
             lav = lavori.avvia(username, str(argomenti.get("richiesta") or user_message),
-                               stato.get("conv_id", ""), str(argomenti.get("titolo") or ""))
+                               stato.get("conv_id", ""), str(argomenti.get("titolo") or ""), gratis=gratis)
             _evento("lavoro", lav["id"])
             risposta(f"Lavoro avviato (id {lav['id']}, «{lav['titolo']}»). Va avanti da solo: il risultato arrivera' "
                      "in questa chat con una notifica. Ora di' all'utente, in una o due frasi, che ci stai lavorando, "
                      "che puo' continuare a scriverti e che lo vede col tasto dei lavori in alto.")
+        except crediti.Esauriti as exc:
+            risposta(f"Non ho potuto avviare il lavoro: {exc} Dillo all'utente: sul piano Gratis un lavoro in sottofondo "
+                     f"costa {lavori.COSTO_GRATIS} crediti; con un piano no.")
         except ValueError as exc:
+            if pagato:
+                await asyncio.to_thread(crediti.restituisci_messaggio, username, "lavoro", pagato)
             risposta(f"Non ho potuto avviare il lavoro: {exc}. Dillo all'utente.")
     elif nome == "lavori_in_sottofondo" and username:
         risposta(lavori.descrivi_per_jack(username))

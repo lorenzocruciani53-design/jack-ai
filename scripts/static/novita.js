@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "piani-anno-e-sconti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Più valore per chi si abbona", testo: "Con Plus, Pro o Max ora anche i messaggi di tutti i giorni e le foto che alleghi li fa il cervello più bravo, non quello del piano Gratis. Puoi pagare ogni anno e avere due mesi in regalo, e se hai un codice sconto lo scrivi nella pagina di pagamento. Su Gratis i lavori in sottofondo vanno uno alla volta e costano 5 crediti." },
     { id: "sicurezza-tentativi", dove: "#form-invio",
       titolo: "Account più protetto", testo: "Dopo 5 PIN o codici sbagliati Jack ti fa aspettare, e ogni volta un po' di più (fino a un giorno): il conto resta anche quando Jack si aggiorna. I PC collegati rinnovano da soli il loro codice; un PC rimasto spento per mesi va ricollegato. Quando qualcuno guarda lo schermo del PC da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso." },
     { id: "app-piu-ordinata", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

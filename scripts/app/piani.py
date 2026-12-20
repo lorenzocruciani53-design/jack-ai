@@ -29,6 +29,9 @@ NOMI = {"gratis": "Gratis", "plus": "Plus", "pro": "Pro", "max": "Max"}
 # Prezzi al mese in centesimi, IVA inclusa: li mostra la pagina Piano e li fa pagare Stripe (pagamenti.py).
 # Cambiarli vale per chi si abbona dopo: chi e' gia' abbonato continua a pagare il prezzo che ha scelto.
 PREZZI = {"gratis": 0, "plus": 2000, "pro": 10000, "max": 20000}
+# Pagando un anno intero: 10 mesi al prezzo di 12 (due mesi in regalo). Cambiando qui, Stripe crea i prezzi nuovi
+# da solo e chi e' gia' abbonato tiene il suo.
+PREZZI_ANNO = {"plus": 20000, "pro": 100000, "max": 200000}
 
 # Abbonamento pagato (stati di Stripe). Due margini di sicurezza:
 GRAZIA_RINNOVO = timedelta(days=3)   # l'avviso del rinnovo e' in ritardo: chi ha pagato non perde il piano
@@ -187,6 +190,24 @@ def _prova_gia_usata(username: str) -> bool:
     return esito["usata"]
 
 
+def prova_team_gia_usata(username: str) -> bool:
+    """La prova di un Team si da' una volta per persona (e per casella email): chi chiude il Team e ne apre un
+    altro, o rifa' l'account, parte senza prova. La segna adesso. (Non si somma a niente: la prova personale
+    e' per la persona, questa per il Team.)"""
+    profilo = _profilo(username) or {}
+    chiavi = [f"u:{username.lower()}"] + ([f"e:{i}"] if (i := _impronta_email(profilo.get("email") or "")) else [])
+    esito = {"usata": False}
+
+    def segna(dati: dict) -> None:
+        usate = dati.setdefault("team", {})
+        esito["usata"] = any(k in usate for k in chiavi)
+        for k in chiavi:
+            usate.setdefault(k, datetime.now(timezone.utc).isoformat()[:10])
+
+    preferenze.aggiorna_interni(_PROVE_USATE, segna)
+    return esito["usata"]
+
+
 def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
     """La prova salvata; se l'account non l'ha mai avuta, la fa partire adesso (una volta sola).
     None se il database non risponde: meglio Gratis per un momento che una prova regalata due volte.
@@ -272,6 +293,9 @@ def _piano_proprio(username: str) -> str:
         letti = preferenze.interni(username)
     except Exception:  # noqa: BLE001 - database irraggiungibile: ci pensa la prova (prudente)
         letti = None
+    regalo = piano_regalato(letti)  # dal pannello di gestione, senza riavviare il server
+    if regalo and ORDINE.index(regalo) > ORDINE.index(piano):
+        piano = regalo
     pagato = piano_abbonamento((letti or {}).get("_abbonamento"))
     if pagato and ORDINE.index(pagato) > ORDINE.index(piano):
         return pagato  # chi ha un piano regalato e ne paga uno piu' alto, ha quello che paga
@@ -284,6 +308,17 @@ def _piano_proprio(username: str) -> str:
         if _regalo_in_corso(letti):  # 7 giorni per ogni amico invitato che ha pagato (inviti.py)
             return "plus"
     return piano
+
+
+def piano_regalato(letti: dict | None) -> str | None:
+    """Il piano regalato da chi gestisce Jack (Impostazioni › Gestione), se non e' scaduto."""
+    r = (letti or {}).get("_piano_regalato") or {}
+    try:
+        if r.get("piano") in ORDINE[1:] and datetime.fromisoformat(r["fino"]) > datetime.now(timezone.utc):
+            return r["piano"]
+    except (KeyError, TypeError, ValueError):
+        pass
+    return None
 
 
 def _regalo_in_corso(letti: dict | None) -> bool:

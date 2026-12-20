@@ -167,7 +167,7 @@ async def _esegui_attivita(p: dict) -> None:
         try:
             if not await asyncio.to_thread(storage.ottieni_conversazione, user, conv_id):
                 conv_id = (await asyncio.to_thread(storage.crea_conversazione, user, None))["id"]
-            lavori.avvia(user, testo, conv_id)
+            lavori.avvia(user, testo, conv_id, gratis=await asyncio.to_thread(lavori.e_gratis, user))
             await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant",
                                     "🔄 Jack si era riavviato a metà lavoro: lo riprendo da capo, ti avviso quando ho finito.")
         except Exception as exc:  # noqa: BLE001

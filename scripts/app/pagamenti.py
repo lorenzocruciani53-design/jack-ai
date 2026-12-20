@@ -61,6 +61,7 @@ EVENTI = (
     "payment_intent.succeeded", "payment_intent.payment_failed",
     "customer.updated",
     "charge.refunded", "charge.dispute.created",
+    "invoice.upcoming",
 )
 STATI_VIVI = ("active", "trialing", "past_due")  # abbonamento in piedi (past_due: Stripe sta riprovando a incassare)
 MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
@@ -151,13 +152,45 @@ def manca_venditore() -> bool:
     return bool(_env("STRIPE_SECRET_KEY")) and not attivi()
 
 
+_ARCHIVIO_LEGALE = "_archivio_legale"  # «utente» interno: le prove dei pagamenti degli account eliminati
+ANNI_PROVE = 10
+
+
+def conserva_prove_legali(username: str) -> bool:
+    """Account eliminato: le prove di consensi, acquisti, abbonamento e recessi restano, separate, per 10 anni
+    (art. 2220 del Codice civile; servono anche in caso di contestazione). Prima sparivano con l'account.
+    Niente chat o altro: solo quello che dice chi ha pagato cosa e quando."""
+    d = preferenze.interni(username)
+    prove = {k[1:]: d[k] for k in ("_consensi", "_acquisti", "_recessi") if d.get(k)}
+    ab = d.get("_abbonamento") or {}
+    cliente = (d.get("_stripe") or {}).get("cliente")
+    if not prove and not ab.get("id") and not cliente:
+        return False
+    adesso = datetime.now(timezone.utc)
+    voce = {"username": username, "email": (users.ottieni_utente(username) or {}).get("email") or "",
+            "eliminato": adesso.isoformat(), "fino": (adesso + timedelta(days=365 * ANNI_PROVE)).isoformat(),
+            "cliente_stripe": cliente or "", **prove}
+    if ab.get("id"):
+        voce["abbonamento"] = {k: ab.get(k) for k in ("id", "piano", "inizio", "fine", "stato", "prezzo")}
+
+    def metti(dati: dict) -> None:
+        voci = {k: v for k, v in (dati.get("_voci") or {}).items() if str(v.get("fino") or "") > adesso.isoformat()}
+        voci[f"{username}|{adesso.isoformat()}"] = voce
+        dati["_voci"] = voci
+
+    preferenze.aggiorna_interni(_ARCHIVIO_LEGALE, metti)
+    return True
+
+
 def _registra_consenso(username: str, cosa: str) -> str:
     """«Voglio iniziare subito»: quando e su quali condizioni (serve come prova, art. 59 del Codice del consumo)."""
     quando = datetime.now(timezone.utc).isoformat()
 
     def metti(d: dict) -> None:
         voci = [v for v in (d.get("_consensi") or []) if isinstance(v, dict)]
-        voci.append({"cosa": cosa, "quando": quando, "condizioni": VERSIONE_CONDIZIONI})
+        # Con la stessa casella dichiara di avere 18 anni o il permesso di un genitore (dai 14 anni si entra in
+        # Jack, ma un contratto a pagamento lo fa un maggiorenne).
+        voci.append({"cosa": cosa, "quando": quando, "condizioni": VERSIONE_CONDIZIONI, "maggiorenne": True})
         d["_consensi"] = voci[-50:]
 
     _aggiorna(username, metti)
@@ -469,30 +502,36 @@ def _email_crediti(esito, centesimi: int, base: str = "", ricarica: bool = False
 # ---------------------------------------------------------------- abbonamento
 
 def _piano_del_prezzo(prezzo) -> str | None:
-    """Il piano di un prezzo di Stripe, solo se e' un prezzo di Jack: euro, al mese, col piano nei metadati."""
+    """Il piano di un prezzo di Stripe, solo se e' un prezzo di Jack: euro, al mese o all'anno, col piano nei metadati."""
     if not isinstance(prezzo, dict) or str(prezzo.get("currency") or "").lower() != "eur":
         return None
-    if (prezzo.get("recurring") or {}).get("interval") != "month":
+    if (prezzo.get("recurring") or {}).get("interval") not in ("month", "year"):
         return None
     piano = (prezzo.get("metadata") or {}).get("piano")
     if piano in piani.ORDINE[1:]:
         return piano
     chiave = str(prezzo.get("lookup_key") or "")
-    return next((p for p in piani.ORDINE[1:] if chiave.startswith(f"jack_{p}_mese_")), None)
+    return next((p for p in piani.ORDINE[1:] if chiave.startswith((f"jack_{p}_mese_", f"jack_{p}_anno_"))), None)
 
 
-async def _prezzo(piano: str) -> str:
-    """L'id del prezzo mensile del piano su Stripe. Si crea da solo la prima volta (niente da preparare a mano
-    nella dashboard); cambiando piani.PREZZI se ne crea uno nuovo e chi e' gia' abbonato tiene il suo."""
-    centesimi = piani.PREZZI[piano]
-    chiave = f"jack_{piano}_mese_{centesimi}"
+def prezzo_testo(piano: str, annuale: bool = False, centesimi: int | None = None) -> str:
+    """«20 € al mese» o «200 € all'anno»."""
+    importo = centesimi if centesimi else (piani.PREZZI_ANNO if annuale else piani.PREZZI)[piano]
+    return f"{_euro(importo)} {'all’anno' if annuale else 'al mese'}"
+
+
+async def _prezzo(piano: str, annuale: bool = False) -> str:
+    """L'id del prezzo del piano su Stripe (al mese, o all'anno). Si crea da solo la prima volta (niente da preparare
+    a mano nella dashboard); cambiando piani.PREZZI se ne crea uno nuovo e chi e' gia' abbonato tiene il suo."""
+    centesimi = (piani.PREZZI_ANNO if annuale else piani.PREZZI)[piano]
+    chiave = f"jack_{piano}_{'anno' if annuale else 'mese'}_{centesimi}"
     if chiave in _PREZZI:
         return _PREZZI[chiave]
     trovati = await _stripe("GET", "/prices", [("lookup_keys[]", chiave), ("active", "true"), ("limit", "1")])
     prezzo = next(iter(trovati.get("data") or []), None)
     if not prezzo:
         prezzo = await _stripe("POST", "/prices", {
-            "currency": "eur", "unit_amount": str(centesimi), "recurring[interval]": "month",
+            "currency": "eur", "unit_amount": str(centesimi), "recurring[interval]": "year" if annuale else "month",
             "product_data[name]": f"Jack {piani.NOMI[piano]}", "lookup_key": chiave, "transfer_lookup_key": "true",
             "metadata[piano]": piano, "tax_behavior": "inclusive",
         }, chiave_unica=f"jack-prezzo-{chiave}")  # uguale per tutti: due server insieme creano un prezzo solo
@@ -517,6 +556,7 @@ def _riassunto(sub: dict) -> dict:
         "fine_disdetta": _iso(sub.get("cancel_at")), "prezzo": prezzo.get("unit_amount"), "voce": str(voce.get("id") or ""),
         "prova_fino": _iso(sub.get("trial_end")) if sub.get("status") == "trialing" else "",
         "creato": int(sub.get("created") or 0), "username": str((sub.get("metadata") or {}).get("username") or ""),
+        "annuale": (prezzo.get("recurring") or {}).get("interval") == "year",
     }
 
 
@@ -557,7 +597,7 @@ def _applica_abbonamento(username: str, r: dict) -> tuple[dict, list[str]]:
         if not pf or piani.ORDINE.index(r["piano"]) >= piani.ORDINE.index(pf["piano"]):
             ab.pop("piano_fino", None)  # scaduto, o gia' superato da un piano uguale o piu' alto
         ab.update({k: r[k] for k in ("id", "piano", "stato", "inizio", "fine", "disdetto", "fine_disdetta", "prezzo", "voce", "creato",
-                                     "prova_fino")},
+                                     "prova_fino", "annuale")},
                   controllato=time.time())
         d["_abbonamento"] = ab
         salvato.update(ab)
@@ -578,12 +618,99 @@ async def _registra(username: str, sub: dict) -> dict | None:
     salvato, doppi = await asyncio.to_thread(_applica_abbonamento, username, r)
     for vecchio in doppi:
         try:
-            # prorate: i giorni non usati tornano come credito sul cliente, scalato dal prossimo rinnovo
-            await _stripe("DELETE", f"/subscriptions/{vecchio}", {"prorate": "true"})
-            print(f"[pagamenti] «{username}» aveva due abbonamenti: chiuso {vecchio}")
+            resi = await _chiudi_doppio(username, vecchio)
+            print(f"[pagamenti] «{username}» aveva due abbonamenti: chiuso {vecchio}, resi {resi} centesimi")
         except PagamentoError:
             print(f"[pagamenti] «{username}» ha due abbonamenti e {vecchio} non si chiude: chiudilo in Stripe")
     return salvato
+
+
+async def incassi() -> dict:
+    """Per Impostazioni › Gestione: abbonati per piano, quanto rendono al mese, incassato e rimborsato negli ultimi
+    30 giorni (letti da Stripe solo quando si apre il pannello). Vuoto se i pagamenti non sono attivi o Stripe tace."""
+    if not _env("STRIPE_SECRET_KEY"):
+        return {}
+    try:
+        abbonati: dict[str, int] = {}
+        al_mese = 0
+        dopo = ""
+        for _ in range(10):  # fino a 1000 abbonamenti
+            pagina = await _stripe("GET", "/subscriptions", [("status", "active"), ("limit", "100")]
+                                   + ([("starting_after", dopo)] if dopo else []))
+            for sub in pagina.get("data") or []:
+                voce = ((sub.get("items") or {}).get("data") or [{}])[0]
+                prezzo = voce.get("price") or {}
+                piano = _piano_del_prezzo(prezzo)
+                if not piano:
+                    continue
+                abbonati[piano] = abbonati.get(piano, 0) + 1
+                importo = int(prezzo.get("unit_amount") or 0)
+                al_mese += importo // 12 if (prezzo.get("recurring") or {}).get("interval") == "year" else importo
+            if not pagina.get("has_more") or not pagina.get("data"):
+                break
+            dopo = pagina["data"][-1]["id"]
+        da = int(time.time()) - 30 * 86400
+        incassato = rimborsato = 0
+        dopo = ""
+        for _ in range(10):
+            pagina = await _stripe("GET", "/charges", [("created[gte]", str(da)), ("limit", "100")]
+                                   + ([("starting_after", dopo)] if dopo else []))
+            for c in pagina.get("data") or []:
+                if c.get("paid") and c.get("status") == "succeeded":
+                    incassato += int(c.get("amount") or 0)
+                    rimborsato += int(c.get("amount_refunded") or 0)
+            if not pagina.get("has_more") or not pagina.get("data"):
+                break
+            dopo = pagina["data"][-1]["id"]
+    except PagamentoError as exc:
+        print(f"[pagamenti] incassi non letti: {exc}")
+        return {}
+    return {"abbonati": abbonati, "al_mese": round(al_mese / 100, 2), "incassato_30_giorni": round(incassato / 100, 2),
+            "rimborsato_30_giorni": round(rimborsato / 100, 2)}
+
+
+async def _avvisa_rinnovo_annuale(fattura: dict) -> None:
+    """Stripe avvisa del prossimo rinnovo (invoice.upcoming, i giorni prima si scelgono in Stripe): per chi paga
+    l'anno un'email con data e importo, cosi' il rinnovo non arriva a sorpresa. Per il mese no (sarebbe ogni mese)."""
+    dettagli = (fattura.get("parent") or {}).get("subscription_details") or {}
+    id_sub = _id(fattura.get("subscription")) or _id(dettagli.get("subscription"))
+    if not id_sub:
+        return
+    sub = await _stripe("GET", f"/subscriptions/{id_sub}")
+    r = _riassunto(sub)
+    nome = await _utente_di(sub)
+    if not nome or not r["annuale"] or sub.get("cancel_at_period_end") or sub.get("cancel_at"):
+        return
+    importo = int(fattura.get("amount_due") or fattura.get("total") or r["prezzo"] or 0)
+    _manda_email(nome, "Il tuo abbonamento annuale si rinnova", f"Jack {piani.NOMI.get(r['piano'], '')} si rinnova",
+                 f"Il {_giorno(r['fine'] or '')} l'abbonamento annuale si rinnova da solo: {_euro(importo)}, IVA inclusa.",
+                 ["Se va bene così non devi fare niente.",
+                  "Se non vuoi rinnovarlo, disdici prima di quel giorno in Impostazioni › Piano: resti abbonato fino "
+                  "alla fine dell'anno pagato e poi non paghi più niente."])
+
+
+async def _chiudi_doppio(username: str, vecchio: str) -> int:
+    """Due abbonamenti insieme: il vecchio si chiude e la parte del mese non usata torna sulla carta. Prima restava
+    come credito sul cliente di Stripe, scalato da un rinnovo che, dopo una disdetta, non arrivava mai."""
+    sub = await _stripe("GET", f"/subscriptions/{vecchio}")
+    r = _riassunto(sub)
+    if sub.get("status") not in ("canceled", "incomplete_expired"):
+        sub = await _stripe("DELETE", f"/subscriptions/{vecchio}")
+    pagati: list[tuple[str, int]] = []
+    fattura = _id(sub.get("latest_invoice"))
+    if r["stato"] != "trialing" and fattura:
+        pagamenti_f = await _stripe("GET", "/invoice_payments", [("invoice", fattura), ("status", "paid"), ("limit", "10")])
+        for p in pagamenti_f.get("data") or []:
+            pay = p.get("payment") or {}
+            if pay.get("type") == "payment_intent" and int(p.get("amount_paid") or 0) > 0:
+                pagati.append((_id(pay.get("payment_intent")), int(p["amount_paid"])))
+    totale = sum(c for _, c in pagati)
+    inizio, fine = piani._data(r["inizio"]), piani._data(r["fine"])
+    adesso = datetime.now(timezone.utc)
+    if not totale or not inizio or not fine or fine <= max(inizio, adesso):
+        return 0
+    rimborso = math.floor(totale * (fine - adesso) / (fine - inizio))
+    return await _rimborsa(pagati, rimborso, f"doppio-{vecchio}", username, "abbonamento doppio") if rimborso >= 50 else 0
 
 
 async def _abbonamento_dal_checkout(sessione: dict, username: str) -> dict:
@@ -627,16 +754,18 @@ def _prima_volta(username: str, segno: str, id_abbonamento) -> bool:
 def _email_attivazione(username: str, ab: dict) -> None:
     """La conferma del contratto, con quello che serve sapere (Codice del consumo art. 51, supporto durevole)."""
     nome = piani.NOMI.get(ab.get("piano"), "Jack")
-    prezzo = _euro(int(ab.get("prezzo") or piani.PREZZI.get(ab.get("piano"), 0)))
+    annuale = bool(ab.get("annuale"))
+    periodo = "anno" if annuale else "mese"
+    prezzo = _euro(int(ab.get("prezzo") or (piani.PREZZI_ANNO if annuale else piani.PREZZI).get(ab.get("piano"), 0)))
     fino = _giorno(datetime.fromtimestamp(int(ab.get("creato") or time.time()) + GIORNI_RECESSO * 86400, timezone.utc).isoformat())
     if ab.get("stato") == "trialing":
         primo = f"Fino al {_giorno(ab.get('fine') or '')} è gratis (prova gratuita): il primo addebito di {prezzo} è quel giorno."
     else:
         primo = f"Hai pagato {prezzo} oggi."
     _manda_email(username, f"Abbonamento {nome} attivo", f"Benvenuto in Jack {nome}", primo, [
-        f"Piano: <strong>Jack {nome}</strong>, {prezzo} al mese, IVA inclusa.",
-        f"Si rinnova da solo ogni mese: il prossimo addebito è il {_giorno(ab.get('fine') or '')}.",
-        "Puoi disdire quando vuoi, con un clic, in Impostazioni › Piano: resti abbonato fino alla fine del mese "
+        f"Piano: <strong>Jack {nome}</strong>, {prezzo} {'all’anno' if annuale else 'al mese'}, IVA inclusa.",
+        f"Si rinnova da solo ogni {periodo}: il prossimo addebito è il {_giorno(ab.get('fine') or '')}.",
+        f"Puoi disdire quando vuoi, con un clic, in Impostazioni › Piano: resti abbonato fino alla fine del {periodo} "
         "pagato e poi non paghi più niente.",
         "Le ricevute di ogni pagamento te le manda Stripe; le trovi anche in «Carta e fatture».",
     ], nota=_nota_recesso(fino))
@@ -674,7 +803,7 @@ def _quando_paga(ab: dict) -> str:
     return f"il primo addebito è il {data}" if ab.get("stato") == "trialing" else f"si rinnova da solo il {data}"
 
 
-async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool = False) -> dict:
+async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool = False, annuale: bool = False) -> dict:
     """Abbonarsi a un piano, o passare a un altro se l'abbonamento c'e' gia'.
     Ritorna {"url": pagina di Stripe da aprire} oppure {"fatto": True, "testo": cosa e' cambiato}."""
     _controlla_attivi(username)
@@ -696,10 +825,12 @@ async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool
     if not consenso:
         raise PagamentoError(CONSENSO_MANCANTE)
     sito = _indirizzo(base)
-    quando = await asyncio.to_thread(_registra_consenso, username, f"abbonamento {piani.NOMI[piano]}")
+    quando = await asyncio.to_thread(_registra_consenso, username, f"abbonamento {piani.NOMI[piano]}"
+                                     + (" annuale" if annuale else ""))
     dati = {
         "mode": "subscription",
-        "line_items[0][price]": await _prezzo(piano),
+        "line_items[0][price]": await _prezzo(piano, annuale),
+        "allow_promotion_codes": "true",  # i codici sconto creati nella dashboard di Stripe (Prodotti › Coupon)
         "line_items[0][quantity]": "1",
         "metadata[tipo]": "abbonamento",
         "metadata[piano]": piano,
@@ -718,7 +849,7 @@ async def _metti_prezzo(ab: dict, piano: str, sale: bool, finisci_prova: bool = 
     """Cambia il prezzo dell'abbonamento su Stripe. Sale: paga subito la differenza per i giorni che restano (se la
     banca vuole una conferma, il cambio resta in attesa finche' l'utente non paga). Scende: nessun conguaglio, il
     prezzo nuovo vale dal prossimo rinnovo."""
-    dati = {"items[0][id]": ab["voce"], "items[0][price]": await _prezzo(piano)}
+    dati = {"items[0][id]": ab["voce"], "items[0][price]": await _prezzo(piano, bool(ab.get("annuale")))}
     if sale:
         dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete",
                      "expand[]": "latest_invoice"})
@@ -764,7 +895,7 @@ async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
 
         await asyncio.to_thread(_aggiorna, username, tieni)
         return {"fatto": True, "testo": f"Fatto: fino al {data} resti su {piani.NOMI[pagato]}, poi passi a "
-                f"{piani.NOMI[nuovo]} ({_euro(piani.PREZZI[nuovo])} al mese)."}
+                f"{piani.NOMI[nuovo]} ({prezzo_testo(nuovo, bool(ab.get('annuale')))})."}
     # Sale. Se prima era stato chiesto di scendere, si torna al piano pagato (senza conguaglio): cosi' la
     # differenza si calcola da quello che ha gia' pagato, non da quello piu' basso.
     if attuale != pagato:
@@ -780,9 +911,10 @@ async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
     nuovo_ab = await _registra(username, sub) or {}
     if in_prova:
         return {"fatto": True, "testo": f"Fatto: ora hai {piani.NOMI[nuovo]}. La prova gratuita finisce qui: hai pagato "
-                f"{_euro(piani.PREZZI[nuovo])}, e si rinnova da solo il {_giorno(nuovo_ab.get('fine') or '')}."}
+                f"{prezzo_testo(nuovo, bool(ab.get('annuale'))).rsplit(' ', 2)[0]}, e si rinnova da solo il "
+                f"{_giorno(nuovo_ab.get('fine') or '')}."}
     return {"fatto": True, "testo": f"Fatto: ora hai {piani.NOMI[nuovo]}. Hai pagato solo la differenza per i giorni "
-            f"che restano; dal {data} paghi {_euro(piani.PREZZI[nuovo])} al mese."}
+            f"che restano; dal {data} paghi {prezzo_testo(nuovo, bool(ab.get('annuale')))}."}
 
 
 async def _riattiva(username: str, ab: dict) -> dict:
@@ -1181,6 +1313,8 @@ async def gestisci_evento(evento: dict) -> None:
                                    "in Impostazioni › Piano › Carta e fatture, se no il piano si ferma.")
 
             await asyncio.to_thread(_aggiorna, nome, avvisa)
+    elif tipo == "invoice.upcoming":
+        await _avvisa_rinnovo_annuale(ogg)
     elif tipo in ("payment_intent.succeeded", "payment_intent.payment_failed"):
         if (ogg.get("metadata") or {}).get("tipo") != "ricarica":
             return  # i pagamenti dalle pagine di Stripe arrivano con checkout.session.completed
@@ -1257,8 +1391,26 @@ async def _rimborso_o_contestazione(tipo: str, ogg: dict) -> None:
     pi = _id(carica.get("payment_intent"))
     if pi:
         await asyncio.to_thread(_togli_rimborsati, nome, pi, quota)
-    if _id(carica.get("invoice")) and quota >= 0.999:
-        await _chiudi_abbonamento_della(_id(carica.get("invoice")), nome)
+    if quota >= 0.999:
+        fattura = await _fattura_del_pagamento(carica)
+        if fattura:
+            await _chiudi_abbonamento_della(fattura, nome)
+
+
+async def _fattura_del_pagamento(carica: dict) -> str:
+    """La fattura pagata con questo addebito. Con la versione «basil» dell'API l'addebito non la dice piu' (il campo
+    «invoice» non c'e'): si cerca tra i pagamenti delle fatture. Prima un abbonamento rimborsato restava aperto."""
+    fattura = _id(carica.get("invoice"))
+    pi = _id(carica.get("payment_intent"))
+    if fattura or not pi:
+        return fattura
+    try:
+        trovati = await _stripe("GET", "/invoice_payments", [("payment[type]", "payment_intent"),
+                                                            ("payment[payment_intent]", pi), ("limit", "1")])
+    except PagamentoError:
+        return ""
+    dati = trovati.get("data") or []
+    return _id(dati[0].get("invoice")) if dati else ""
 
 
 async def chiudi_tutto(username: str) -> None:
@@ -1294,7 +1446,8 @@ def stato(username: str, letti: dict | None = None) -> dict:
         abbonamento = {
             "piano": ab["piano"],  # quello che si paga al prossimo rinnovo
             "piano_ora": piano,    # quello che vale adesso (puo' essere piu' alto fino alla fine del mese)
-            "prezzo": ab.get("prezzo") or piani.PREZZI[ab["piano"]],
+            "prezzo": ab.get("prezzo") or (piani.PREZZI_ANNO if ab.get("annuale") else piani.PREZZI)[ab["piano"]],
+            "annuale": bool(ab.get("annuale")),
             "rinnovo": _giorno(ab.get("fine") or ""),
             "periodo": [ab.get("inizio") or "", ab.get("fine") or ""],  # per stimare la differenza di un cambio verso l'alto
             "disdetto": bool(ab.get("disdetto")),
@@ -1312,6 +1465,7 @@ def stato(username: str, letti: dict | None = None) -> dict:
         "manca_venditore": manca_venditore(),
         "recesso": contratti_recedibili(d),
         "prezzi": piani.PREZZI,
+        "prezzi_anno": piani.PREZZI_ANNO,
         "abbonamento": abbonamento,
         "carta": (st.get("carta") or {}).get("testo") or "",
         "cliente": bool(st.get("cliente")),
@@ -1351,7 +1505,7 @@ def contratti_recedibili(d: dict) -> list[dict]:
     return fuori
 
 
-async def _rimborsa(pagati: list[tuple[str, int]], quanto: int, chiave: str, username: str) -> int:
+async def _rimborsa(pagati: list[tuple[str, int]], quanto: int, chiave: str, username: str, motivo: str = "recesso") -> int:
     """Rimborsa «quanto» (centesimi) sui pagamenti indicati, dal piu' recente. Chiavi fisse: se si riprova, Stripe
     non rimborsa due volte. Ritorna quanto e' stato rimborsato davvero."""
     fatto = 0
@@ -1364,7 +1518,7 @@ async def _rimborsa(pagati: list[tuple[str, int]], quanto: int, chiave: str, use
         try:
             await _stripe("POST", "/refunds", {
                 "payment_intent": pi, "amount": str(parte), "reason": "requested_by_customer",
-                "metadata[username]": username, "metadata[motivo]": "recesso",
+                "metadata[username]": username, "metadata[motivo]": motivo,
             }, chiave_unica=f"jack-{chiave}-{pi}-{parte}")
             fatto += parte
         except PagamentoError as exc:
