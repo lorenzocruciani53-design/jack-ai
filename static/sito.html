@@ -37,7 +37,7 @@
 
   /* ── Apertura ── */
   .eroe { position: relative; padding: calc(118px + env(safe-area-inset-top)) 20px 34px; text-align: center; }
-  .eroe img.logo { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 26px; box-shadow: 0 10px 40px rgba(0,0,0,.5); opacity: 0; animation: sorge .8s var(--facile) forwards; }
+  .eroe img.logo-vecchio { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 26px; box-shadow: 0 10px 40px rgba(0,0,0,.5); opacity: 0; animation: sorge .8s var(--facile) forwards; }
   .eroe h1 { margin: 0; font-size: clamp(42px, 8.4vw, 92px); line-height: 1; letter-spacing: -.045em; font-weight: 750; }
   .eroe h1 span { display: inline-block; opacity: 0; transform: translateY(16px); filter: blur(6px); animation: sorge .9s var(--facile) .15s forwards; }
   .eroe h1 span + span { animation-delay: .5s; color: var(--muto); }
@@ -277,6 +277,149 @@
   .piede span { margin-right: auto; display: flex; align-items: center; gap: 8px; }
   .piede img { width: 20px; height: 20px; border-radius: 5px; }
 
+
+  /* L'arrivo di Jack: il logo con le orbite che si disegnano */
+  .arrivo { position: relative; width: 150px; height: 150px; margin: -10px auto 14px; display: grid; place-items: center; }
+  .arrivo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .arrivo ellipse { fill: none; stroke: rgba(236,236,236,.35); stroke-width: 1.2; stroke-dasharray: 300; stroke-dashoffset: 300; animation: disegna 1.4s var(--facile) forwards; }
+  .arrivo g { transform-origin: 75px 75px; animation: orbita 14s linear infinite; }
+  .arrivo g:nth-of-type(2) { animation-duration: 18s; animation-direction: reverse; } .arrivo g:nth-of-type(3) { animation-duration: 22s; }
+  .arrivo g:nth-of-type(2) ellipse { animation-delay: .15s; } .arrivo g:nth-of-type(3) ellipse { animation-delay: .3s; }
+  .arrivo circle { fill: var(--accento-chiaro); opacity: 0; animation: appare .4s ease 1.2s forwards; filter: drop-shadow(0 0 6px var(--accento-chiaro)); }
+  .arrivo::before { content: ""; position: absolute; inset: 30px; border-radius: 50%; background: radial-gradient(circle, rgba(79,134,247,.35), transparent 70%); animation: alone 4s ease-in-out infinite; }
+  .arrivo img { position: relative; width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.6); opacity: 0; transform: scale(.6); animation: entra-logo .9s cubic-bezier(.3,1.5,.5,1) .2s forwards; }
+  @keyframes disegna { to { stroke-dashoffset: 0; } }
+  @keyframes orbita { to { transform: rotate(360deg); } }
+  @keyframes appare { to { opacity: 1; } }
+  @keyframes alone { 50% { transform: scale(1.25); opacity: .6; } }
+  @keyframes entra-logo { to { opacity: 1; transform: none; } }
+  .slogan-piccolo { display: inline-block; margin-bottom: 18px; padding: 5px 14px; border: 1px solid var(--bordo-forte); border-radius: 999px; color: var(--muto); font-size: 13px; font-weight: 600; letter-spacing: .02em; opacity: 0; animation: sorge .8s var(--facile) .05s forwards; }
+
+  /* Le animazioni delle sezioni girano solo quando si vedono */
+  .vivo:not(.in-vista), .vivo:not(.in-vista) * { animation-play-state: paused !important; }
+
+  /* ── I pezzi forti (griglia a mattoni) ── */
+  .mattoni { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-top: 46px; }
+  .mattone { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--bordo); border-radius: 22px; background: var(--bg-card); }
+  .mattone.l4 { grid-column: span 4; } .mattone.l2 { grid-column: span 2; } .mattone.l3 { grid-column: span 3; }
+  .mattone h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -.015em; }
+  .mattone p { margin: 0; color: var(--muto); font-size: 14.5px; }
+  .mattone .etich { align-self: flex-start; margin-bottom: 14px; padding: 3px 10px; border-radius: 999px; background: var(--bg-sopra); color: var(--muto); font-size: 12px; font-weight: 600; }
+  .mattone .demo { margin-top: 18px; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; font-size: 13px; }
+
+  .paint { display: grid; grid-template-columns: 1fr 1.25fr; gap: 22px; align-items: center; }
+  .paint .demo { margin: 0; }
+  .richiesta { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg); font-size: 13.5px; }
+  .richiesta .scritta { flex: 1; overflow: hidden; white-space: nowrap; border-right: 2px solid var(--accento); width: 0; animation: batte 8s steps(34) infinite; }
+  @keyframes batte { 0% { width: 0; } 25%, 100% { width: 100%; border-color: transparent; } }
+  .tela { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+  .tela .opera { position: absolute; inset: 0; animation: sviluppa 8s ease-in-out infinite;
+    background:
+      radial-gradient(circle at 70% 58%, #ffe2a8 0 3%, #ffb86b 6%, transparent 22%),
+      linear-gradient(180deg, #2b2752 0%, #8a4f7d 34%, #f08a5d 54%, #ffbe76 60%, #3a5a7a 61%, #1f3550 80%, #142338 100%); }
+  .tela .opera::before { content: ""; position: absolute; left: 22%; bottom: 30%; width: 7%; height: 34%; background: linear-gradient(90deg, #e9e2d6 0 33%, #b33a3a 33% 66%, #e9e2d6 66%); clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%); box-shadow: 0 0 0 0 transparent; }
+  .tela .opera::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 32%; background: repeating-linear-gradient(170deg, rgba(255,255,255,.08) 0 3px, transparent 3px 14px), linear-gradient(180deg, transparent, rgba(0,0,0,.35)); }
+  .tela .faro { position: absolute; left: 20.5%; bottom: 63%; width: 10%; height: 5%; border-radius: 3px; background: #fff7cf; box-shadow: 0 0 30px 12px rgba(255,236,160,.7); animation: luce 8s ease-in-out infinite; }
+  .tela .scoglio { position: absolute; left: 8%; bottom: 22%; width: 38%; height: 12%; border-radius: 50% 60% 0 0; background: #1a1d26; }
+  .tela .grana { position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(255,255,255,.025) 0 2px, transparent 2px 5px); mix-blend-mode: overlay; }
+  .tela .stato-tela { position: absolute; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 11.5px; font-weight: 600; }
+  .tela .stato-tela::after { content: "Jack sta dipingendo…"; animation: stato-testo 8s steps(1) infinite; }
+  @keyframes sviluppa { 0%, 26% { filter: blur(26px) saturate(.4); transform: scale(1.12); opacity: .4; } 62%, 100% { filter: none; transform: none; opacity: 1; } }
+  @keyframes luce { 0%, 55% { opacity: 0; } 70%, 100% { opacity: 1; } }
+  @keyframes stato-testo { 0% { content: "Jack sta dipingendo…"; } 62% { content: "Fatto · in alta qualità"; } }
+
+  .pensiero-demo { display: grid; gap: 7px; padding: 12px 14px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg); }
+  .pensiero-demo .testa-p { display: flex; align-items: center; gap: 8px; color: var(--muto); font-weight: 600; }
+  .pensiero-demo span.r { position: relative; padding-left: 16px; color: var(--muto); font-size: 12.5px; opacity: 0; animation: riga 9s infinite; }
+  .pensiero-demo span.r::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--muto); }
+  .pensiero-demo span.r:nth-of-type(2) { animation-delay: 1.2s; } .pensiero-demo span.r:nth-of-type(3) { animation-delay: 2.4s; } .pensiero-demo span.r:nth-of-type(4) { animation-delay: 3.6s; }
+  @keyframes riga { 0%, 4% { opacity: 0; transform: translateY(4px); } 10%, 85% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; } }
+
+  .fonti { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fonti span { padding: 3px 10px; border-radius: 999px; background: var(--bg-tenue); color: var(--muto); font-size: 12px; }
+  .bolla-demo { align-self: flex-end; max-width: 92%; padding: 8px 12px; border-radius: 16px 16px 5px 16px; background: var(--bolla); }
+  .file-demo { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--bordo); border-radius: 12px; background: var(--bg); }
+  .file-demo .ic { display: grid; place-items: center; width: 30px; height: 34px; border-radius: 7px; background: #7c5cff; color: #fff; font-size: 11px; font-weight: 800; }
+  .file-demo small { display: block; color: var(--muto); font-size: 11.5px; }
+  .file-demo .barra { flex: 1; height: 4px; border-radius: 2px; background: var(--bg-sopra); overflow: hidden; }
+  .file-demo .barra i { display: block; height: 100%; width: 0; background: var(--accento-chiaro); animation: carica 6s ease-in-out infinite; }
+  @keyframes carica { 0% { width: 0; } 60%, 100% { width: 100%; } }
+  .app-rete { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 18px; }
+  .app-rete span { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg); animation: galleggia 5s ease-in-out infinite; }
+  .app-rete span:nth-child(2n) { animation-delay: -1.5s; } .app-rete span:nth-child(3n) { animation-delay: -3s; }
+  .app-rete img { width: 46%; height: 46%; object-fit: contain; }
+  @keyframes galleggia { 50% { transform: translateY(-4px); } }
+
+  /* ── Jack Team ── */
+  .team { display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px; margin-top: 46px; align-items: stretch; }
+  .team .carta h3 { font-size: 21px; }
+  .fasce { display: grid; gap: 8px; margin-top: 18px; }
+  .fascia { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg); }
+  .fascia b { font-size: 18px; letter-spacing: -.02em; }
+  .fascia span { color: var(--muto); font-size: 14px; }
+  .fascia small { margin-left: auto; padding: 2px 9px; border-radius: 999px; background: var(--bg-sopra); color: var(--muto); font-size: 11.5px; font-weight: 600; }
+  .team-app { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 22px; background: var(--bg); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .team-app .barra-t { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--bordo); background: var(--bg-lato); font-weight: 650; font-size: 14px; }
+  .team-app .barra-t small { color: var(--muto); font-weight: 500; }
+  .team-app .barra-t .schede-t { margin-left: auto; display: flex; gap: 4px; font-size: 12px; color: var(--muto); }
+  .team-app .barra-t .schede-t span { padding: 3px 9px; border-radius: 7px; } .team-app .barra-t .schede-t span:first-child { background: var(--bg-sopra); color: var(--testo); }
+  .flusso { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; font-size: 13.5px; }
+  .flusso > div { opacity: 0; transform: translateY(8px); transition: opacity .5s var(--facile), transform .5s var(--facile); }
+  .in-vista .flusso > div { opacity: 1; transform: none; }
+  .in-vista .flusso > div:nth-child(2) { transition-delay: .9s; } .in-vista .flusso > div:nth-child(3) { transition-delay: 1.8s; } .in-vista .flusso > div:nth-child(4) { transition-delay: 2.7s; }
+  .persona { display: flex; gap: 10px; }
+  .persona .av { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #5a4a3a; font-size: 12px; font-weight: 700; }
+  .persona .av.j { background: #000; } .persona .av.j img { width: 20px; height: 20px; }
+  .persona b { font-size: 13px; } .persona p { margin: 2px 0 0; color: var(--testo); }
+  .persona .menz { color: var(--accento-chiaro); font-weight: 600; }
+  .fattura { display: flex; align-items: center; gap: 12px; margin-left: 40px; padding: 12px 14px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); }
+  .fattura .qr { flex: none; width: 46px; height: 46px; border-radius: 6px; background:
+      conic-gradient(from 90deg at 30% 30%, #ececec 25%, transparent 0) 0 0/12px 12px,
+      repeating-linear-gradient(90deg, #ececec 0 3px, transparent 3px 7px); background-color: #2a2a2a; }
+  .fattura small { display: block; color: var(--muto); font-size: 12px; }
+  .fattura .chip-x { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: rgba(74,222,128,.12); color: var(--ok); font-size: 11.5px; font-weight: 650; }
+
+  /* ── Piani nel dettaglio ── */
+  .regalo { display: flex; align-items: center; gap: 18px; max-width: 760px; margin: 40px auto 0; padding: 18px 22px; border: 1px solid rgba(79,134,247,.35); border-radius: 20px; background: linear-gradient(110deg, rgba(37,99,235,.16), rgba(167,139,250,.1)); }
+  .regalo .scatola { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--accento); font-size: 26px; animation: dondola 3s ease-in-out infinite; }
+  @keyframes dondola { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-10deg); } 85% { transform: rotate(8deg); } 92% { transform: rotate(-4deg); } }
+  .regalo b { display: block; font-size: 18px; letter-spacing: -.01em; }
+  .regalo span { color: var(--muto); font-size: 14.5px; }
+  .piani { align-items: stretch; }
+  .piano { display: flex; flex-direction: column; }
+  .piano .per { margin: -6px 0 14px; color: var(--muto); font-size: 13.5px; }
+  .piano .in-piu { margin: 0 0 10px; color: var(--testo); font-size: 13.5px; font-weight: 600; }
+  .piano ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13.5px; }
+  .piano li { position: relative; padding-left: 23px; color: var(--testo); }
+  .piano li::before { content: ""; position: absolute; left: 0; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-sopra) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.3l2.2 2.2L11.5 5.7' fill='none' stroke='%23ececec' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px no-repeat; }
+  .piano li small { color: var(--muto); }
+  .piano .bottone { margin-top: auto; min-height: 42px; font-size: 14.5px; }
+  .piano ul { margin-bottom: 22px; }
+  .piano.evid .bottone { background: var(--testo); color: #111; border: 0; }
+  .uso { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .uso .carta { padding: 22px; }
+  .misura { margin-top: 16px; height: 12px; border-radius: 6px; background: var(--bg-sopra); overflow: hidden; }
+  .misura i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accento), var(--accento-chiaro)); }
+  .misura.ore i { animation: batteria 7s ease-in-out infinite; }
+  .misura.sett i { animation: settimana 9s ease-in-out infinite; }
+  @keyframes batteria { 0% { width: 100%; } 35% { width: 18%; } 45% { width: 18%; } 100% { width: 100%; } }
+  @keyframes settimana { 0% { width: 100%; } 80% { width: 30%; } 88% { width: 30%; } 92%, 100% { width: 100%; } }
+  .misura-testo { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muto); font-size: 12.5px; }
+  .domande { max-width: 760px; margin: 40px auto 0; display: grid; gap: 8px; }
+  .domande details { border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); }
+  .domande summary { list-style: none; display: flex; justify-content: space-between; gap: 12px; padding: 16px 20px; font-weight: 600; cursor: pointer; }
+  .domande summary::-webkit-details-marker { display: none; }
+  .domande summary::after { content: "+"; color: var(--muto); font-size: 20px; line-height: 1; transition: transform .2s; }
+  .domande details[open] summary::after { transform: rotate(45deg); }
+  .domande details p { margin: 0; padding: 0 20px 18px; color: var(--muto); font-size: 15px; }
+
+  @media (max-width: 900px) {
+    .mattoni { grid-template-columns: 1fr 1fr; } .mattone.l4, .mattone.l3 { grid-column: span 2; } .mattone.l2 { grid-column: span 1; }
+    .paint { grid-template-columns: 1fr; }
+    .team, .uso { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) { .mattone.l2 { grid-column: span 2; } .regalo { flex-direction: column; text-align: center; } }
+
   /* Telefono e tablet */
   @media (max-width: 900px) {
     .palco { grid-template-columns: 1fr; }
@@ -307,7 +450,14 @@
 </header>
 
 <section class="eroe">
-  <img class="logo" src="/static/icons/jack-logo.webp" alt="">
+  <div class="arrivo" aria-hidden="true">
+    <svg viewBox="0 0 150 150">
+      <g><ellipse cx="75" cy="75" rx="70" ry="24"/><circle cx="145" cy="75" r="3"/></g>
+      <g><ellipse cx="75" cy="75" rx="70" ry="24" transform="rotate(60 75 75)"/><circle cx="40" cy="14.4" r="2.6"/></g>
+      <g><ellipse cx="75" cy="75" rx="70" ry="24" transform="rotate(-60 75 75)"/><circle cx="40" cy="135.6" r="2.6"/></g>
+    </svg>
+    <img src="/static/icons/jack-logo.webp" alt="">
+  </div>
   <h1><span>Tu vivi.</span> <span>Jack lavora.</span></h1>
   <p>Gli chiedi una cosa al volo, dal telefono. Jack la fa sul tuo computer, e quando torni è già pronta.</p>
   <div class="azioni">
@@ -390,6 +540,47 @@
   <div class="foglio"><button class="chiudi" id="chiudi" aria-label="Chiudi">×</button><div id="foglio"></div></div>
 </div>
 
+<!-- ══ I pezzi forti ══ -->
+<section class="sezione entra">
+  <h2>E poi tutto il resto. <span>Fatto bene.</span></h2>
+  <p class="intro">Jack Code è solo una parte. Ecco cosa trovi dentro Jack, dal primo giorno.</p>
+  <div class="mattoni">
+    <div class="mattone l4 paint vivo">
+      <div>
+        <span class="etich">Paint</span>
+        <h3>Gli descrivi un'immagine. Jack la dipinge.</h3>
+        <p>Foto, disegni e quadri da una frase, oppure ritocchi alle tue foto. Già col piano Gratis: 20 al giorno.</p>
+        <div class="demo"><div class="richiesta"><svg class="i" viewBox="0 0 24 24" style="color:var(--muto)"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg><span class="scritta">Un faro al tramonto, dipinto a olio</span></div></div>
+      </div>
+      <div class="tela"><div class="opera"></div><div class="scoglio"></div><div class="faro"></div><div class="grana"></div><span class="stato-tela"></span></div>
+    </div>
+    <div class="mattone l2 vivo">
+      <span class="etich">Ragionamento profondo</span>
+      <h3>Per le domande difficili, ci pensa bene.</h3>
+      <p>Conti, contratti, scelte importanti: Jack si prende il tempo di ragionare prima di risponderti.</p>
+      <div class="demo"><div class="pensiero-demo"><span class="testa-p"><span class="punto"></span>Ci penso bene…</span><span class="r">Leggo le condizioni del mutuo</span><span class="r">Confronto tasso fisso e variabile</span><span class="r">Calcolo la rata nei due casi</span><span class="r">Controllo i conti</span></div></div>
+    </div>
+    <div class="mattone l2">
+      <span class="etich">Ricerca sul web</span>
+      <h3>Notizie di oggi, con le fonti.</h3>
+      <p>Cerca, legge e ti risponde in breve. Le fonti le vedi sotto, sempre.</p>
+      <div class="demo"><div class="bolla-demo">Cosa cambia con la nuova legge di bilancio?</div><div class="fonti"><span>ansa.it</span><span>ilsole24ore.com</span><span>gazzettaufficiale.it</span></div></div>
+    </div>
+    <div class="mattone l2 vivo">
+      <span class="etich">Allegati</span>
+      <h3>Video di un'ora, PDF lunghi, audio.</h3>
+      <p>Gli dai la riunione registrata e ti restituisce i punti che contano.</p>
+      <div class="demo"><div class="file-demo"><span class="ic">▶</span><div style="flex:1">Riunione.mp4<small>58 minuti · riassunto in 5 punti</small><div class="barra"><i></i></div></div></div></div>
+    </div>
+    <div class="mattone l2 vivo">
+      <span class="etich">App collegate</span>
+      <h3>Lavora con le app che usi già.</h3>
+      <p>Posta, calendario, file, note: le colleghi una volta e Jack le usa per te.</p>
+      <div class="app-rete"><span><img src="/static/connettori/gmail.svg" alt="Gmail"></span><span><img src="/static/connettori/google_calendar.svg" alt="Calendar"></span><span><img src="/static/connettori/google_drive.svg" alt="Drive"></span><span><img src="/static/connettori/notion.svg" alt="Notion"></span><span><img src="/static/connettori/outlook.svg" alt="Outlook"></span><span><img src="/static/connettori/spotify.svg" alt="Spotify"></span><span><img src="/static/connettori/todoist.svg" alt="Todoist"></span><span><img src="/static/connettori/dropbox.svg" alt="Dropbox"></span><span><img src="/static/connettori/alexa.svg" alt="Alexa"></span><span><img src="/static/connettori/slack.svg" alt="Slack"></span></div>
+    </div>
+  </div>
+</section>
+
 <!-- ══ Ovunque ══ -->
 <section class="sezione entra">
   <h2>Un solo Jack. <span>Telefono, computer, sito.</span></h2>
@@ -452,17 +643,81 @@
   </div>
 </section>
 
-<!-- ══ Piani ══ -->
+<!-- ══ Jack Team ══ -->
 <section class="sezione entra">
-  <h2>Inizia gratis. <span>Cresci quando ti serve.</span></h2>
-  <p class="intro">Alla registrazione hai 7 giorni di Plus in regalo. I piani cambiano per quanto puoi usare Jack: è sempre lo stesso Jack.</p>
-  <div class="piani">
-    <div class="piano"><h3>Gratis</h3><div class="prezzo">0 €</div><p>Chat, foto e ricerca per conoscere Jack.</p></div>
-    <div class="piano evid"><h3>Plus</h3><div class="prezzo">20 € <small>/ mese</small></div><p>Tutto di Gratis, più Jack Code sul tuo PC e molto più uso.</p></div>
-    <div class="piano"><h3>Pro</h3><div class="prezzo">100 € <small>/ mese</small></div><p>Tutto di Plus, con molto più spazio per chi ci lavora ogni giorno.</p></div>
-    <div class="piano"><h3>Max</h3><div class="prezzo">200 € <small>/ mese</small></div><p>Tutto di Pro, con il massimo dell'uso e dello spazio.</p></div>
+  <h2>Jack Team. <span>Un Jack per tutta l'azienda.</span></h2>
+  <p class="intro">Per chi lavora con altri: soci, dipendenti, collaboratori. Ognuno ha il suo Jack, e il Team ha uno spazio in comune.</p>
+  <div class="team">
+    <div class="carta">
+      <h3>Tutto quello che serve a una piccola azienda</h3>
+      <ul>
+        <li>Preventivi e fatture in PDF, con il file XML FatturaPA e il QR per il bonifico</li>
+        <li>La chat del Team: scrivi @Jack e risponde a tutti</li>
+        <li>I Tavoli: più Jack discutono una scelta, poi decide il titolare</li>
+        <li>Il resoconto del mese e tutto esportabile in un file</li>
+        <li>Chi non ha un suo piano usa Jack con le funzioni di Plus</li>
+      </ul>
+      <div class="fasce">
+        <div class="fascia"><b>49 €</b><span>al mese · fino a 5 persone</span><small>14 giorni gratis</small></div>
+        <div class="fascia"><b>99 €</b><span>al mese · fino a 15 persone</span><small>presto</small></div>
+        <div class="fascia"><b>199 €</b><span>al mese · fino a 50 persone</span><small>presto</small></div>
+      </div>
+      <p style="margin-top:14px;font-size:13.5px">Pagando l'anno, 2 mesi sono in regalo. Jack Team è un abbonamento a parte: non è compreso in Plus, Pro e Max.</p>
+    </div>
+    <div class="team-app vivo">
+      <div class="barra-t">Edilizia Rossi &amp; Figli <small>· Team</small><span class="schede-t"><span>Chat</span><span>Fatture</span><span>Tavoli</span></span></div>
+      <div class="flusso">
+        <div class="persona"><span class="av">MR</span><div><b>Marco</b><p><span class="menz">@Jack</span> quanto abbiamo fatturato a novembre?</p></div></div>
+        <div class="persona"><span class="av j"><img src="/static/icons/jack-logo.webp" alt=""></span><div><b>Jack</b><p>12.480 € in 9 fatture. Due non sono ancora state pagate: Bianchi (640 €) e Verdi (1.250 €). Preparo un sollecito?</p></div></div>
+        <div class="persona"><span class="av" style="background:#3a4a5a">GN</span><div><b>Giulia</b><p>Sì, e fai la fattura per il cantiere di via Roma.</p></div></div>
+        <div class="fattura"><span class="qr"></span><div>Fattura 2026/112 · via Roma<small>PDF · XML FatturaPA · QR per il bonifico</small></div><span class="chip-x">Pronta</span></div>
+      </div>
+    </div>
   </div>
-  <p class="nota-piani">Per aziende e gruppi di lavoro c'è Jack Team: preventivi, fatture elettroniche e una chat del gruppo con Jack dentro.</p>
+</section>
+
+<!-- ══ Piani ══ -->
+<section class="sezione entra" id="piani">
+  <h2>Inizia gratis. <span>Cresci quando ti serve.</span></h2>
+  <p class="intro">Le funzioni sono le stesse per tutti: i piani cambiano per quanto puoi usare Jack. Prezzi al mese, IVA inclusa, disdici quando vuoi.</p>
+  <div class="regalo vivo"><span class="scatola">🎁</span><div><b>7 giorni di Plus in regalo</b><span>Partono da soli quando inizi a usare Jack. Senza carta: alla fine scegli tu se abbonarti o restare su Gratis.</span></div></div>
+  <div class="piani">
+    <div class="piano">
+      <h3>Gratis</h3><div class="prezzo">0 €</div><p class="per">Per conoscere Jack</p>
+      <ul><li>Chat, voce, memoria e ricerca sul web</li><li>Paint: 20 foto al giorno</li><li>Video allegati fino a 5 minuti, file fino a 100 MB</li><li>1 GB per i tuoi file</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Inizia gratis</a>
+    </div>
+    <div class="piano evid">
+      <h3>Plus</h3><div class="prezzo">20 € <small>/ mese</small></div><p class="per">Per chi usa Jack ogni giorno</p>
+      <p class="in-piu">Tutto quello di Gratis, e in più:</p>
+      <ul><li>Ragionamento profondo per le domande difficili</li><li>Jack Code sul tuo PC: siti, documenti, programmi</li><li>Molto più uso di Gratis</li><li>100 foto al giorno, le prime 20 in alta qualità</li><li>Video allegati fino a 1 ora, file fino a 500 MB</li><li>25 GB per i tuoi file</li><li>Uso extra quando finisce, che non scade</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Prova 7 giorni gratis</a>
+    </div>
+    <div class="piano">
+      <h3>Pro</h3><div class="prezzo">100 € <small>/ mese</small></div><p class="per">Per chi ci lavora tutto il giorno</p>
+      <p class="in-piu">Tutto quello di Plus, e in più:</p>
+      <ul><li>3,7 volte l'uso di Plus</li><li>300 foto al giorno, le prime 40 in qualità molto alta</li><li>500 file allegati al giorno <small>(Plus: 200)</small></li><li>50 GB per i tuoi file</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Scegli Pro</a>
+    </div>
+    <div class="piano">
+      <h3>Max</h3><div class="prezzo">200 € <small>/ mese</small></div><p class="per">Per lavori lunghi e senza pause</p>
+      <p class="in-piu">Tutto quello di Pro, e in più:</p>
+      <ul><li>Quasi il doppio dell'uso di Pro</li><li>1.000 foto al giorno: le prime 15 in qualità massima, poi 25 molto alta</li><li>1.000 file allegati al giorno <small>(Pro: 500)</small></li><li>100 GB per i tuoi file</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Scegli Max</a>
+    </div>
+  </div>
+  <div class="uso">
+    <div class="carta vivo"><h3>Come funziona l'uso</h3><p>C'è un limite di poche ore che si ricarica da solo, un po' alla volta. Non ti blocca a lungo: dopo una pausa riparti.</p><div class="misura ore"><i></i></div><div class="misura-testo"><span>Queste ore</span><span>si ricarica in 6 ore</span></div></div>
+    <div class="carta vivo"><h3>E quello della settimana</h3><p>Poi c'è il limite della settimana, che riparte ogni lunedì. In «Il tuo uso» vedi sempre a che punto sei, in percentuale.</p><div class="misura sett"><i></i></div><div class="misura-testo"><span>La settimana</span><span>riparte lunedì</span></div></div>
+  </div>
+  <div class="domande">
+    <details><summary>Devo mettere la carta per la prova?</summary><p>No. Ogni account ha 7 giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.</p></details>
+    <details><summary>Cosa succede alla fine della prova?</summary><p>L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano.</p></details>
+    <details><summary>In cosa sono diversi Pro e Max?</summary><p>Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. Le funzioni sono le stesse di Plus.</p></details>
+    <details><summary>Cosa consuma di più?</summary><p>Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte, che ripartono a mezzanotte.</p></details>
+    <details><summary>Cosa succede quando raggiungo il limite?</summary><p>Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade.</p></details>
+    <details><summary>Jack Team è compreso nel mio piano?</summary><p>No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team. Se hai già Plus, Pro o Max lo tieni; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.</p></details>
+  </div>
 </section>
 
 <!-- ══ Il primo lavoro ══ -->
@@ -685,6 +940,8 @@
   // Le sezioni entrano quando arrivano sullo schermo
   const os = new IntersectionObserver((v) => v.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("vista-ok"); os.unobserve(e.target); } }), { threshold: 0.15 });
   document.querySelectorAll(".entra").forEach((e) => os.observe(e));
+  const ov = new IntersectionObserver((v) => v.forEach((e) => e.target.classList.toggle("in-vista", e.isIntersecting)), { threshold: 0.2 });
+  document.querySelectorAll(".vivo").forEach((e) => ov.observe(e));
   addEventListener("scroll", () => $("testa").classList.toggle("giu", scrollY > 10), { passive: true });
 
   // Il primo lavoro: lo si tiene da parte per ritrovarlo dopo la registrazione
