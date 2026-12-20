@@ -536,3 +536,25 @@ a.riquadro:hover { border-color: var(--bordo-forte); transform: translateY(-2px)
 .visuale .seguito { margin-top: 8px; }
 .piede { border-top: 1px solid var(--bordo); }
 @media (max-width: 900px) { .uso { grid-template-columns: 1fr; } .eroe { padding-top: calc(130px + env(safe-area-inset-top)); } }
+
+/* ══ Versione pulita (20/12): una colonna, tutto centrato, un'idea per blocco ══ */
+.riga-f, .riga-f.inversa { grid-template-columns: 1fr; max-width: 760px; gap: 34px; margin-top: 160px; text-align: center; }
+.riga-f.inversa .visuale { order: 0; }
+.riga-f .occhiello { text-align: center; }
+.riga-f p { max-width: 560px; margin-left: auto; margin-right: auto; }
+.riga-f .piccolo { display: none; }
+.visuale { min-height: 300px; align-items: center; }
+.visuale > * { width: 100%; max-width: 520px; }
+.visuale .sfera, .visuale .nomi { width: auto; }
+.visuale .ricordo { text-align: left; }
+.riga-f .team-app { text-align: left; }
+.tre { max-width: 980px; margin-left: auto; margin-right: auto; }
+.quattro { max-width: 860px; margin-left: auto; margin-right: auto; }
+.piano-breve { text-align: center; }
+.piano-breve .prezzo { margin-bottom: 0; }
+.piano-breve p { margin-top: 8px; }
+.riquadro h3 { margin-top: 2px; }
+.piede.semplice { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.piede.semplice span { margin-right: auto; display: flex; align-items: center; gap: 8px; }
+.sezione > h2 span:empty { display: none; }
+.testata-pag h1 { font-size: clamp(44px, 7.4vw, 84px); }
