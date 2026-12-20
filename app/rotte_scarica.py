@@ -5,7 +5,7 @@ import hashlib
 import httpx
 import re
 import time
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from .web_comune import STATIC
 
@@ -33,6 +33,14 @@ def pagina_scarica():
 def pagina_sito():
     """Pagina pubblica che presenta Jack (in prova qui; poi andra' su «/» al posto del solo login)."""
     return HTMLResponse((STATIC / "sito.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+
+
+@router.get("/scopri/{pagina}", response_class=HTMLResponse)
+def pagina_sito_interna(pagina: str):
+    """Le pagine del sito con i dettagli: funzioni, Jack Team, piani."""
+    if pagina not in ("funzioni", "team", "piani"):
+        raise HTTPException(404)
+    return HTMLResponse((STATIC / f"sito-{pagina}.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
 
 
 @router.get("/scarica/{sistema}")

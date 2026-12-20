@@ -10,444 +10,19 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<style>
-  /* Gli stessi colori del tema scuro di Jack (static/stile-base.css) */
-  :root {
-    --bg: #1b1b1b; --bg-lato: #141414; --bg-card: #242424; --bg-tenue: #262626; --bg-sopra: #303030;
-    --testo: #ececec; --muto: #a3a3a0; --fioco: #6f6f6c; --bordo: #2f2f2f; --bordo-forte: #3d3d3d;
-    --bolla: #2c2c2c; --accento: #2563eb; --accento-chiaro: #4f86f7; --ok: #4ade80;
-    --facile: cubic-bezier(.2,.8,.2,1);
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--testo); font: 16px/1.55 Inter, -apple-system, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
-  a { color: inherit; }
-  svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-  /* ── Testata ── */
-  .testa { position: fixed; inset: 0 0 auto; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 12px clamp(16px, 4vw, 40px); padding-top: calc(12px + env(safe-area-inset-top)); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .3s; }
-  .testa.giu { border-bottom-color: var(--bordo); }
-  .marchio { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 650; font-size: 17px; }
-  .marchio img { width: 30px; height: 30px; border-radius: 8px; }
-  .testa nav { margin-left: auto; display: flex; gap: 4px; }
-  .testa nav a { padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 550; text-decoration: none; color: var(--muto); transition: color .15s, background .15s; }
-  .testa nav a:hover { color: var(--testo); background: var(--bg-tenue); }
-  .testa nav a.pieno { color: #111; background: var(--testo); }
-  .testa nav a.pieno:hover { background: #fff; }
-
-  /* ── Apertura ── */
-  .eroe { position: relative; padding: calc(118px + env(safe-area-inset-top)) 20px 34px; text-align: center; }
-  .eroe img.logo-vecchio { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 26px; box-shadow: 0 10px 40px rgba(0,0,0,.5); opacity: 0; animation: sorge .8s var(--facile) forwards; }
-  .eroe h1 { margin: 0; font-size: clamp(42px, 8.4vw, 92px); line-height: 1; letter-spacing: -.045em; font-weight: 750; }
-  .eroe h1 span { display: inline-block; opacity: 0; transform: translateY(16px); filter: blur(6px); animation: sorge .9s var(--facile) .15s forwards; }
-  .eroe h1 span + span { animation-delay: .5s; color: var(--muto); }
-  .eroe p { max-width: 560px; margin: 22px auto 0; color: var(--muto); font-size: clamp(17px, 2.2vw, 20px); opacity: 0; animation: sorge .8s var(--facile) .8s forwards; }
-  .azioni { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
-  .eroe .azioni { margin-top: 30px; opacity: 0; animation: sorge .8s var(--facile) 1s forwards; }
-  @keyframes sorge { to { opacity: 1; transform: none; filter: none; } }
-  .bottone { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; transition: transform .1s, background .15s; }
-  .bottone:active { transform: scale(.97); }
-  .bottone.primo { background: var(--testo); color: #111; }
-  .bottone.primo:hover { background: #fff; }
-  .bottone.secondo { background: var(--bg-card); color: var(--testo); border: 1px solid var(--bordo); }
-  .bottone.secondo:hover { background: var(--bg-sopra); }
-
-  /* ── Il film ── */
-  .film { max-width: 1240px; margin: 0 auto; padding: 0 clamp(12px, 3vw, 28px); opacity: 0; animation: sorge 1s var(--facile) 1.2s forwards; }
-  .scelte { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
-  .scelte button { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 1px solid var(--bordo); border-radius: 999px; background: none; color: var(--muto); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; transition: color .2s, background .2s, border-color .2s; }
-  .scelte button:hover { color: var(--testo); background: var(--bg-tenue); }
-  .scelte button[aria-pressed="true"] { color: var(--testo); background: var(--bg-card); border-color: var(--bordo-forte); }
-  .scelte button i { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--testo); opacity: .7; }
-  .palco { display: grid; grid-template-columns: minmax(290px, 30%) 1fr; gap: 14px; }
-  .lato { position: relative; overflow: hidden; border: 1px solid var(--bordo); border-radius: 24px; }
-  .etichetta { position: absolute; top: 14px; left: 14px; z-index: 6; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px; font-weight: 600; }
-  .etichetta i { width: 7px; height: 7px; border-radius: 50%; background: #ff5d5d; animation: pulsa 1.6s infinite; }
-  .etichetta.pc i { background: var(--fioco); animation: none; }
-  .lavora .etichetta.pc i { background: var(--ok); animation: pulsa-v 1.6s infinite; }
-  @keyframes pulsa { 0% { box-shadow: 0 0 0 0 rgba(255,93,93,.6); } 70% { box-shadow: 0 0 0 7px rgba(255,93,93,0); } }
-  @keyframes pulsa-v { 0% { box-shadow: 0 0 0 0 rgba(74,222,128,.6); } 70% { box-shadow: 0 0 0 7px rgba(74,222,128,0); } }
-  .cronometro { position: absolute; top: 14px; right: 14px; z-index: 6; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
-
-  /* Sinistra: la vita. Ogni scena ha il suo luogo. */
-  .vita { height: clamp(560px, 68vh, 650px); background: #222; }
-  .vita .sfondo { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; }
-  .vita .sfondo.su { opacity: 1; }
-  .s-macchina { background: linear-gradient(180deg, #1b2440 0%, #3a3550 38%, #b26a52 60%, #26232c 61%, #141418 100%); }
-  .s-macchina::before { content: ""; position: absolute; left: 50%; top: 55%; width: 150px; height: 150px; margin-left: -75px; border-radius: 50%; background: radial-gradient(circle, #ffd29a 0%, #ff9a6a 40%, transparent 70%); }
-  .s-macchina::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 8px; height: 38%; margin-left: -4px; background: repeating-linear-gradient(#d8d2be 0 40px, transparent 40px 90px); animation: corre .6s linear infinite; transform: perspective(200px) rotateX(55deg); transform-origin: bottom; }
-  @keyframes corre { to { background-position: 0 90px; } }
-  .s-aula { background: linear-gradient(180deg, #3b3a36 0%, #4a463e 55%, #2b2925 56%, #1a1917 100%); }
-  .s-aula::before { content: ""; position: absolute; left: 12%; right: 12%; top: 14%; height: 30%; border: 8px solid #5a4630; border-radius: 4px; background: #24382e; box-shadow: inset 0 0 40px rgba(0,0,0,.4); }
-  .s-aula::after { content: "1929 → crisi"; position: absolute; left: 20%; top: 22%; color: rgba(255,255,255,.55); font: italic 600 22px/1 Georgia, serif; }
-  .s-negozio { background: radial-gradient(80% 50% at 50% 30%, #7a4a2a 0%, #3d2617 55%, #1c130d 100%); }
-  .s-negozio::before { content: ""; position: absolute; left: 50%; top: 16%; width: 140px; height: 110px; margin-left: -70px; border-radius: 70px 70px 10px 10px; background: radial-gradient(circle at 50% 70%, #ffb054 0%, #d9622b 35%, #3a1d10 70%); box-shadow: 0 0 80px rgba(255,140,60,.45); }
-  .s-negozio::after { content: ""; position: absolute; inset: auto 0 0; height: 30%; background: repeating-linear-gradient(90deg, #4a2f1e 0 60px, #43291a 60px 120px); }
-  .film.fermo .s-macchina::after { animation-play-state: paused; }
-
-  /* Il telefono: l'app di Jack com'è davvero (tema scuro) */
-  .telefono { position: absolute; left: 50%; bottom: 26px; z-index: 4; width: 250px; height: 450px; margin-left: -125px; padding: 9px; border-radius: 40px; background: #0b0b0c; box-shadow: 0 0 0 2px #2c2c2e, 0 30px 70px rgba(0,0,0,.6); }
-  .schermo { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; border-radius: 32px; background: var(--bg); }
-  .stato-tel { display: flex; justify-content: space-between; align-items: center; height: 30px; padding: 0 22px; font-size: 11px; font-weight: 650; }
-  .stato-tel::after { content: ""; position: absolute; top: 8px; left: 50%; width: 72px; height: 20px; margin-left: -36px; border-radius: 12px; background: #000; }
-  .barra-tel { display: flex; align-items: center; gap: 12px; padding: 6px 14px 8px; font-size: 14px; font-weight: 650; }
-  .barra-tel svg { width: 17px; height: 17px; color: var(--muto); }
-  .barra-tel svg:last-child { margin-left: auto; }
-  .msgs { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 6px 12px 8px; overflow: hidden; font-size: 12.5px; line-height: 1.5; }
-  .m { opacity: 0; transform: translateY(8px); transition: opacity .35s var(--facile), transform .35s var(--facile); }
-  .m.su { opacity: 1; transform: none; }
-  .m.tu { align-self: flex-end; max-width: 84%; padding: 7px 12px; border-radius: 16px 16px 5px 16px; background: var(--bolla); }
-  .m.tu:has(.allegato) { padding: 0; background: none; }
-  .m.jack { align-self: stretch; }
-  .m.jack b { font-weight: 650; }
-  .pensa { display: flex; align-items: center; gap: 8px; color: var(--muto); font-weight: 500; }
-  .punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accento); animation: respiro 1.4s ease-in-out infinite; }
-  @keyframes respiro { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
-  .m .chip { display: inline-block; margin: 6px 5px 0 0; padding: 4px 11px; border: 1px solid var(--bordo-forte); border-radius: 999px; font-size: 11.5px; font-weight: 550; }
-  .m .chip.si { background: var(--testo); color: #111; border-color: var(--testo); }
-  .allegato { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 7px 9px; border: 1px solid var(--bordo); border-radius: 12px; background: var(--bg-card); font-size: 11.5px; }
-  .allegato .ic { display: grid; place-items: center; flex: none; width: 26px; height: 30px; border-radius: 6px; background: #e5484d; color: #fff; font-size: 8.5px; font-weight: 800; }
-  .allegato .ic.audio { background: #7c5cff; font-size: 13px; } .allegato .ic.web { background: var(--accento); }
-  .allegato small { display: block; color: var(--muto); font-size: 10.5px; }
-  .casella-tel { display: flex; align-items: center; gap: 9px; margin: 0 10px 12px; padding: 8px 8px 8px 13px; border: 1px solid var(--bordo); border-radius: 22px; background: var(--bg-card); color: var(--fioco); font-size: 12px; transition: border-color .3s; }
-  .casella-tel span.t { flex: 1; }
-  .casella-tel svg { width: 15px; height: 15px; color: var(--muto); }
-  .casella-tel .voce { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--bg-sopra); }
-  .casella-tel.ascolta { border-color: var(--accento); color: var(--testo); }
-  .onda { display: none; align-items: center; gap: 2px; height: 16px; flex: 1; }
-  .ascolta .onda { display: flex; } .ascolta span.t { display: none; }
-  .onda i { width: 3px; height: 4px; border-radius: 2px; background: var(--accento-chiaro); animation: onda .9s ease-in-out infinite; }
-  .onda i:nth-child(2n) { animation-delay: -.3s; } .onda i:nth-child(3n) { animation-delay: -.6s; } .onda i:nth-child(5n) { animation-delay: -.15s; }
-  @keyframes onda { 50% { height: 15px; } }
-
-  /* Destra: Jack sul computer (app di Jack, scheda Code). Disegnata a misura fissa e scalata. */
-  .pc { background: radial-gradient(120% 90% at 70% 0%, #26262a 0%, #151516 60%); }
-  .scala { position: absolute; left: 0; top: 0; width: 860px; height: 560px; transform-origin: 0 0; }
-  .app { position: absolute; inset: 52px 22px 22px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 14px; background: var(--bg); box-shadow: 0 30px 80px rgba(0,0,0,.6); font-size: 12.5px; }
-  .app-testa { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; background: var(--bg-lato); border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; }
-  .app-testa i { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; }
-  .app-testa b { margin: 0 auto; font-weight: 600; }
-  .app-corpo { flex: 1; display: grid; grid-template-columns: 172px 1fr 310px; min-height: 0; }
-  .lat { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; background: var(--bg-lato); border-right: 1px solid var(--bordo); }
-  .lat .nome { display: flex; align-items: center; gap: 7px; padding: 2px 4px 8px; font-weight: 650; font-size: 13px; }
-  .lat .nome img { width: 20px; height: 20px; border-radius: 5px; }
-  .interr { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; margin-bottom: 6px; border-radius: 10px; background: var(--bg-card); font-size: 11.5px; font-weight: 600; text-align: center; color: var(--muto); }
-  .interr span { padding: 4px 0; border-radius: 7px; } .interr span + span { background: var(--bg-sopra); color: var(--testo); }
-  .voce-lat { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; color: var(--testo); }
-  .voce-lat svg { width: 14px; height: 14px; color: var(--muto); }
-  .gruppo { margin: 12px 8px 4px; color: var(--fioco); font-size: 10.5px; font-weight: 600; }
-  .sess { padding: 6px 8px; border-radius: 8px; color: var(--muto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sess.attiva { background: var(--bg-tenue); color: var(--testo); }
-  .lat .pcs { margin-top: auto; display: flex; align-items: center; gap: 7px; padding: 6px 8px; color: var(--muto); font-size: 11.5px; }
-  .lat .pcs i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-  .centro { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--bordo); }
-  .centro-testa { display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-weight: 600; }
-  .centro-testa small { margin-left: auto; padding: 2px 8px; border: 1px solid var(--bordo); border-radius: 999px; color: var(--muto); font-size: 10.5px; font-weight: 550; }
-  .conv { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 6px 16px; overflow: hidden; line-height: 1.55; }
-  .conv > div { opacity: 0; transform: translateY(6px); transition: opacity .35s var(--facile), transform .35s var(--facile); }
-  .conv > div.su { opacity: 1; transform: none; }
-  .conv .tu { align-self: flex-end; max-width: 86%; padding: 8px 13px; border-radius: 18px 18px 5px 18px; background: var(--bolla); }
-  .conv .da { align-self: flex-end; margin-top: -8px; color: var(--fioco); font-size: 10.5px; }
-  .conv ul { list-style: none; margin: 6px 0 0 2px; padding: 0; display: grid; gap: 6px; }
-  .conv li { position: relative; padding-left: 18px; color: var(--muto); font-size: 12px; opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s; }
-  .conv li.su { opacity: 1; transform: none; }
-  .conv li::before { content: ""; position: absolute; left: 3px; top: .5em; width: 7px; height: 7px; border-radius: 50%; background: var(--muto); opacity: .6; }
-  .conv li.ora { color: var(--testo); }
-  .conv li.ora::before { background: var(--accento); opacity: 1; animation: respiro 1.4s ease-in-out infinite; }
-  .conv code { padding: 1px 5px; border-radius: 5px; background: var(--bg-card); font: 11px ui-monospace, Consolas, monospace; color: #c4a5ff; }
-  .casella-pc { display: flex; align-items: center; gap: 8px; margin: 8px 14px 12px; padding: 9px 10px 9px 13px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: var(--fioco); }
-  .casella-pc span { flex: 1; }
-  .casella-pc small { padding: 2px 8px; border-radius: 999px; background: var(--bg-sopra); color: var(--muto); font-size: 10.5px; font-weight: 600; }
-  .pannello { display: flex; flex-direction: column; min-width: 0; background: var(--bg-lato); }
-  .schede { display: flex; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--bordo); font-size: 11.5px; font-weight: 600; color: var(--muto); }
-  .schede span { padding: 4px 10px; border-radius: 7px; } .schede span:first-child { background: var(--bg-sopra); color: var(--testo); }
-  .vista { position: relative; flex: 1; margin: 10px; overflow: hidden; border-radius: 8px; background: #fff; color: #1d1d1f; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
-  .vista .vuota { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: #9a9a94; font-size: 11.5px; }
-  .vista [data-t] { opacity: 0; transform: translateY(5px); transition: opacity .35s var(--facile), transform .35s var(--facile); }
-  .vista [data-t].su { opacity: 1; transform: none; }
-
-  /* Documenti dentro l'anteprima */
-  .doc { padding: 16px 18px; font-size: 10.5px; line-height: 1.45; }
-  .doc h5 { margin: 0; font-size: 14px; letter-spacing: -.01em; }
-  .doc .sotto { color: #7a7a74; font-size: 9.5px; margin-bottom: 10px; }
-  .doc .riga { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #ececea; }
-  .doc .riga span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .doc .tot { margin-top: 8px; text-align: right; font-size: 12.5px; font-weight: 750; }
-  .doc h6 { margin: 10px 0 3px; font-size: 11px; }
-  .doc ul { margin: 0; padding-left: 14px; }
-  .doc .dom { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #eef3ff; }
-  .sito-mini { font-size: 10px; }
-  .sito-mini header { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: #1d140e; color: #fbe9d6; font-weight: 700; font-size: 11.5px; }
-  .sito-mini header small { font-weight: 500; opacity: .7; }
-  .sito-mini .grande { height: 96px; display: grid; place-items: center; background: radial-gradient(circle at 50% 60%, #ffb054, #c2461c 60%, #3a1d10); color: #fff; text-align: center; font: 700 17px/1.1 Georgia, serif; text-shadow: 0 2px 10px rgba(0,0,0,.4); }
-  .sito-mini .grande small { display: block; font: 500 9.5px Inter, sans-serif; opacity: .9; margin-top: 4px; }
-  .sito-mini .menu { padding: 8px 12px; }
-  .sito-mini .menu div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #e6ded5; }
-  .sito-mini .orari { margin: 0 12px; padding: 6px 8px; border-radius: 6px; background: #f7f1ea; color: #6b5440; }
-  .sito-mini .prenota { display: block; margin: 9px auto 0; width: max-content; padding: 6px 14px; border-radius: 999px; background: #c2461c; color: #fff; font-weight: 700; }
-
-  /* Cornice animata: quella che Jack mostra quando lavora sul PC */
-  .cornice { position: absolute; inset: 0; border-radius: 24px; pointer-events: none; z-index: 5; opacity: 0; transition: opacity .6s; }
-  .cornice::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: conic-gradient(from var(--giro, 0deg), transparent 0 60%, var(--accento-chiaro) 78%, #a78bfa 88%, transparent 100%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: gira 3s linear infinite; }
-  .lavora .cornice { opacity: 1; }
-  @property --giro { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
-  @keyframes gira { to { --giro: 360deg; } }
-  .film.fermo .cornice::before { animation-play-state: paused; }
-
-  /* Fine scena */
-  .fine { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 24px; text-align: center; background: rgba(20,20,20,.8); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .6s; }
-  .finito .fine { opacity: 1; pointer-events: auto; }
-  .fine strong { display: block; font-size: clamp(34px, 5.6vw, 58px); letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-  .fine p { margin: 12px 0 22px; color: var(--muto); font-size: 17px; }
-  .didascalia { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 12px 6px 0; color: var(--fioco); font-size: 13px; }
-  .didascalia button { padding: 0; border: 0; background: none; color: var(--muto); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-  .didascalia button:hover { color: var(--testo); }
-
-  /* Il lavoro finito, da aprire */
-  .vela { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; pointer-events: none; transition: opacity .3s; }
-  .vela.aperta { opacity: 1; pointer-events: auto; }
-  .foglio { position: relative; width: min(640px, 100%); max-height: calc(100dvh - 40px); overflow: auto; border-radius: 10px; background: #fff; color: #1d1d1f; box-shadow: 0 40px 100px rgba(0,0,0,.6); transform: translateY(16px) scale(.98); transition: transform .35s var(--facile); }
-  .vela.aperta .foglio { transform: none; }
-  .foglio .doc { font-size: 14px; padding: clamp(22px, 5vw, 44px); }
-  .foglio .doc h5 { font-size: 24px; } .foglio .doc .sotto { font-size: 12.5px; } .foglio .doc h6 { font-size: 15px; } .foglio .doc .tot { font-size: 18px; }
-  .foglio .sito-mini { font-size: 14px; }
-  .foglio .sito-mini header { padding: 16px 60px 16px 22px; font-size: 16px; } .foglio .sito-mini .grande { height: 200px; font-size: 34px; } .foglio .sito-mini .grande small { font-size: 14px; }
-  .foglio .sito-mini .menu { padding: 16px 22px; } .foglio .sito-mini .orari { margin: 0 22px; padding: 10px 12px; } .foglio .sito-mini .prenota { margin: 18px auto 10px; padding: 10px 22px; }
-  .foglio .nota { margin: 0; padding: 14px clamp(22px, 5vw, 44px) 24px; color: #6b6b66; font-size: 12.5px; }
-  .chiudi { position: absolute; top: 12px; right: 12px; z-index: 2; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #f0f0ee; color: #1d1d1f; font-size: 18px; cursor: pointer; }
-
-  /* ── Sezioni sotto ── */
-  .sezione { max-width: 1100px; margin: 130px auto 0; padding: 0 clamp(16px, 4vw, 28px); }
-  .sezione > h2 { margin: 0; text-align: center; font-size: clamp(32px, 5vw, 54px); line-height: 1.05; letter-spacing: -.035em; font-weight: 720; }
-  .sezione > h2 span { color: var(--muto); }
-  .sezione > p.intro { max-width: 600px; margin: 16px auto 0; text-align: center; color: var(--muto); font-size: 18px; }
-  .entra { opacity: 0; transform: translateY(24px); transition: opacity .8s var(--facile), transform .8s var(--facile); }
-  .entra.vista-ok { opacity: 1; transform: none; }
-  .griglia { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 46px; }
-  .carta { padding: 26px; border: 1px solid var(--bordo); border-radius: 22px; background: var(--bg-card); }
-  .carta .ic { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 18px; border-radius: 12px; background: var(--bg-sopra); }
-  .carta .ic svg { width: 20px; height: 20px; }
-  .carta h3 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.015em; }
-  .carta p { margin: 0; color: var(--muto); font-size: 15px; }
-  .carta ul { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 14.5px; }
-  .carta li { display: flex; gap: 9px; }
-  .carta li::before { content: ""; flex: none; width: 16px; height: 16px; margin-top: 3px; border-radius: 50%; background: var(--bg-sopra) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.3l2.2 2.2L11.5 5.7' fill='none' stroke='%23ececec' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; }
-  .carta .piccolo { display: inline-block; margin-top: 16px; padding: 3px 10px; border: 1px solid var(--bordo-forte); border-radius: 999px; color: var(--muto); font-size: 12.5px; text-decoration: none; }
-
-  .voci { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; margin-top: 46px; }
-  .voci .carta { display: flex; flex-direction: column; justify-content: center; }
-  .nomi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-  .nomi button { padding: 8px 14px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; transition: background .15s, border-color .15s; }
-  .nomi button:hover { background: var(--bg-sopra); }
-  .nomi button.scelta { background: var(--testo); color: #111; border-color: var(--testo); }
-  .cerchio { position: relative; display: grid; place-items: center; min-height: 300px; border: 1px solid var(--bordo); border-radius: 22px; background: radial-gradient(circle at 50% 45%, #23243a 0%, var(--bg-card) 65%); overflow: hidden; }
-  .sfera { width: 150px; height: 150px; margin-bottom: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9db8ff, #2563eb 45%, #1b1f5a 80%); box-shadow: 0 0 80px rgba(79,134,247,.45); animation: parla 2.4s ease-in-out infinite; }
-  @keyframes parla { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.07); } 55% { transform: scale(.97); } 75% { transform: scale(1.04); } }
-  .cerchio p { position: absolute; bottom: 22px; left: 0; right: 0; margin: 0; text-align: center; color: var(--muto); font-size: 15px; }
-  .cerchio p b { color: var(--testo); }
-
-  .memoria { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 46px; }
-  .ricordi { display: grid; gap: 10px; }
-  .ricordo { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); }
-  .ricordo .quando { flex: none; min-width: 76px; color: var(--muto); font-size: 13px; font-weight: 600; }
-  .ricordo p { margin: 0; font-size: 15px; }
-  .ricordo p small { display: block; color: var(--muto); font-size: 13px; }
-
-  .piani { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 46px; }
-  .piano { padding: 22px; border: 1px solid var(--bordo); border-radius: 20px; background: var(--bg-card); }
-  .piano.evid { border-color: var(--bordo-forte); background: linear-gradient(180deg, #2b2b2b, var(--bg-card)); }
-  .piano h3 { margin: 0; font-size: 17px; }
-  .piano .prezzo { margin: 8px 0 12px; font-size: 30px; font-weight: 720; letter-spacing: -.03em; }
-  .piano .prezzo small { font-size: 14px; font-weight: 500; color: var(--muto); letter-spacing: 0; }
-  .piano p { margin: 0; color: var(--muto); font-size: 14px; }
-  .nota-piani { margin: 18px 0 0; text-align: center; color: var(--muto); font-size: 14px; }
-
-  .finale { max-width: 760px; margin: 150px auto 0; padding: 0 20px; text-align: center; }
-  .finale h2 { margin: 0 0 26px; font-size: clamp(30px, 5vw, 50px); letter-spacing: -.035em; line-height: 1.08; }
-  .casella-finale { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 20px; border: 1px solid var(--bordo-forte); border-radius: 28px; background: var(--bg-card); box-shadow: 0 20px 60px rgba(0,0,0,.35); text-align: left; transition: border-color .2s; }
-  .casella-finale:focus-within { border-color: var(--muto); }
-  .casella-finale input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--testo); font: inherit; font-size: 17px; }
-  .casella-finale input::placeholder { color: var(--fioco); }
-  .casella-finale button { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--testo); color: #111; cursor: pointer; }
-  .casella-finale button svg { width: 19px; height: 19px; }
-  .finale small { display: block; margin-top: 14px; color: var(--fioco); font-size: 13.5px; }
-
-  .piede { max-width: 1100px; margin: 120px auto 0; padding: 26px clamp(16px, 4vw, 28px) calc(30px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: 18px; border-top: 1px solid var(--bordo); color: var(--fioco); font-size: 13.5px; }
-  .piede a { text-decoration: none; } .piede a:hover { color: var(--testo); }
-  .piede span { margin-right: auto; display: flex; align-items: center; gap: 8px; }
-  .piede img { width: 20px; height: 20px; border-radius: 5px; }
-
-
-  /* L'arrivo di Jack: il logo con le orbite che si disegnano */
-  .arrivo { position: relative; width: 150px; height: 150px; margin: -10px auto 14px; display: grid; place-items: center; }
-  .arrivo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .arrivo ellipse { fill: none; stroke: rgba(236,236,236,.35); stroke-width: 1.2; stroke-dasharray: 300; stroke-dashoffset: 300; animation: disegna 1.4s var(--facile) forwards; }
-  .arrivo g { transform-origin: 75px 75px; animation: orbita 14s linear infinite; }
-  .arrivo g:nth-of-type(2) { animation-duration: 18s; animation-direction: reverse; } .arrivo g:nth-of-type(3) { animation-duration: 22s; }
-  .arrivo g:nth-of-type(2) ellipse { animation-delay: .15s; } .arrivo g:nth-of-type(3) ellipse { animation-delay: .3s; }
-  .arrivo circle { fill: var(--accento-chiaro); opacity: 0; animation: appare .4s ease 1.2s forwards; filter: drop-shadow(0 0 6px var(--accento-chiaro)); }
-  .arrivo::before { content: ""; position: absolute; inset: 30px; border-radius: 50%; background: radial-gradient(circle, rgba(79,134,247,.35), transparent 70%); animation: alone 4s ease-in-out infinite; }
-  .arrivo img { position: relative; width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.6); opacity: 0; transform: scale(.6); animation: entra-logo .9s cubic-bezier(.3,1.5,.5,1) .2s forwards; }
-  @keyframes disegna { to { stroke-dashoffset: 0; } }
-  @keyframes orbita { to { transform: rotate(360deg); } }
-  @keyframes appare { to { opacity: 1; } }
-  @keyframes alone { 50% { transform: scale(1.25); opacity: .6; } }
-  @keyframes entra-logo { to { opacity: 1; transform: none; } }
-  .slogan-piccolo { display: inline-block; margin-bottom: 18px; padding: 5px 14px; border: 1px solid var(--bordo-forte); border-radius: 999px; color: var(--muto); font-size: 13px; font-weight: 600; letter-spacing: .02em; opacity: 0; animation: sorge .8s var(--facile) .05s forwards; }
-
-  /* Le animazioni delle sezioni girano solo quando si vedono */
-  .vivo:not(.in-vista), .vivo:not(.in-vista) * { animation-play-state: paused !important; }
-
-  /* ── I pezzi forti (griglia a mattoni) ── */
-  .mattoni { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-top: 46px; }
-  .mattone { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--bordo); border-radius: 22px; background: var(--bg-card); }
-  .mattone.l4 { grid-column: span 4; } .mattone.l2 { grid-column: span 2; } .mattone.l3 { grid-column: span 3; }
-  .mattone h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -.015em; }
-  .mattone p { margin: 0; color: var(--muto); font-size: 14.5px; }
-  .mattone .etich { align-self: flex-start; margin-bottom: 14px; padding: 3px 10px; border-radius: 999px; background: var(--bg-sopra); color: var(--muto); font-size: 12px; font-weight: 600; }
-  .mattone .demo { margin-top: 18px; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; font-size: 13px; }
-
-  .paint { display: grid; grid-template-columns: 1fr 1.25fr; gap: 22px; align-items: center; }
-  .paint .demo { margin: 0; }
-  .richiesta { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg); font-size: 13.5px; }
-  .richiesta .scritta { flex: 1; overflow: hidden; white-space: nowrap; border-right: 2px solid var(--accento); width: 0; animation: batte 8s steps(34) infinite; }
-  @keyframes batte { 0% { width: 0; } 25%, 100% { width: 100%; border-color: transparent; } }
-  .tela { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
-  .tela .opera { position: absolute; inset: 0; animation: sviluppa 8s ease-in-out infinite;
-    background:
-      radial-gradient(circle at 70% 58%, #ffe2a8 0 3%, #ffb86b 6%, transparent 22%),
-      linear-gradient(180deg, #2b2752 0%, #8a4f7d 34%, #f08a5d 54%, #ffbe76 60%, #3a5a7a 61%, #1f3550 80%, #142338 100%); }
-  .tela .opera::before { content: ""; position: absolute; left: 22%; bottom: 30%; width: 7%; height: 34%; background: linear-gradient(90deg, #e9e2d6 0 33%, #b33a3a 33% 66%, #e9e2d6 66%); clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%); box-shadow: 0 0 0 0 transparent; }
-  .tela .opera::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 32%; background: repeating-linear-gradient(170deg, rgba(255,255,255,.08) 0 3px, transparent 3px 14px), linear-gradient(180deg, transparent, rgba(0,0,0,.35)); }
-  .tela .faro { position: absolute; left: 20.5%; bottom: 63%; width: 10%; height: 5%; border-radius: 3px; background: #fff7cf; box-shadow: 0 0 30px 12px rgba(255,236,160,.7); animation: luce 8s ease-in-out infinite; }
-  .tela .scoglio { position: absolute; left: 8%; bottom: 22%; width: 38%; height: 12%; border-radius: 50% 60% 0 0; background: #1a1d26; }
-  .tela .grana { position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(255,255,255,.025) 0 2px, transparent 2px 5px); mix-blend-mode: overlay; }
-  .tela .stato-tela { position: absolute; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 11.5px; font-weight: 600; }
-  .tela .stato-tela::after { content: "Jack sta dipingendo…"; animation: stato-testo 8s steps(1) infinite; }
-  @keyframes sviluppa { 0%, 26% { filter: blur(26px) saturate(.4); transform: scale(1.12); opacity: .4; } 62%, 100% { filter: none; transform: none; opacity: 1; } }
-  @keyframes luce { 0%, 55% { opacity: 0; } 70%, 100% { opacity: 1; } }
-  @keyframes stato-testo { 0% { content: "Jack sta dipingendo…"; } 62% { content: "Fatto · in alta qualità"; } }
-
-  .pensiero-demo { display: grid; gap: 7px; padding: 12px 14px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg); }
-  .pensiero-demo .testa-p { display: flex; align-items: center; gap: 8px; color: var(--muto); font-weight: 600; }
-  .pensiero-demo span.r { position: relative; padding-left: 16px; color: var(--muto); font-size: 12.5px; opacity: 0; animation: riga 9s infinite; }
-  .pensiero-demo span.r::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--muto); }
-  .pensiero-demo span.r:nth-of-type(2) { animation-delay: 1.2s; } .pensiero-demo span.r:nth-of-type(3) { animation-delay: 2.4s; } .pensiero-demo span.r:nth-of-type(4) { animation-delay: 3.6s; }
-  @keyframes riga { 0%, 4% { opacity: 0; transform: translateY(4px); } 10%, 85% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; } }
-
-  .fonti { display: flex; flex-wrap: wrap; gap: 6px; }
-  .fonti span { padding: 3px 10px; border-radius: 999px; background: var(--bg-tenue); color: var(--muto); font-size: 12px; }
-  .bolla-demo { align-self: flex-end; max-width: 92%; padding: 8px 12px; border-radius: 16px 16px 5px 16px; background: var(--bolla); }
-  .file-demo { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--bordo); border-radius: 12px; background: var(--bg); }
-  .file-demo .ic { display: grid; place-items: center; width: 30px; height: 34px; border-radius: 7px; background: #7c5cff; color: #fff; font-size: 11px; font-weight: 800; }
-  .file-demo small { display: block; color: var(--muto); font-size: 11.5px; }
-  .file-demo .barra { flex: 1; height: 4px; border-radius: 2px; background: var(--bg-sopra); overflow: hidden; }
-  .file-demo .barra i { display: block; height: 100%; width: 0; background: var(--accento-chiaro); animation: carica 6s ease-in-out infinite; }
-  @keyframes carica { 0% { width: 0; } 60%, 100% { width: 100%; } }
-  .app-rete { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 18px; }
-  .app-rete span { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg); animation: galleggia 5s ease-in-out infinite; }
-  .app-rete span:nth-child(2n) { animation-delay: -1.5s; } .app-rete span:nth-child(3n) { animation-delay: -3s; }
-  .app-rete img { width: 46%; height: 46%; object-fit: contain; }
-  @keyframes galleggia { 50% { transform: translateY(-4px); } }
-
-  /* ── Jack Team ── */
-  .team { display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px; margin-top: 46px; align-items: stretch; }
-  .team .carta h3 { font-size: 21px; }
-  .fasce { display: grid; gap: 8px; margin-top: 18px; }
-  .fascia { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg); }
-  .fascia b { font-size: 18px; letter-spacing: -.02em; }
-  .fascia span { color: var(--muto); font-size: 14px; }
-  .fascia small { margin-left: auto; padding: 2px 9px; border-radius: 999px; background: var(--bg-sopra); color: var(--muto); font-size: 11.5px; font-weight: 600; }
-  .team-app { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 22px; background: var(--bg); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
-  .team-app .barra-t { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--bordo); background: var(--bg-lato); font-weight: 650; font-size: 14px; }
-  .team-app .barra-t small { color: var(--muto); font-weight: 500; }
-  .team-app .barra-t .schede-t { margin-left: auto; display: flex; gap: 4px; font-size: 12px; color: var(--muto); }
-  .team-app .barra-t .schede-t span { padding: 3px 9px; border-radius: 7px; } .team-app .barra-t .schede-t span:first-child { background: var(--bg-sopra); color: var(--testo); }
-  .flusso { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; font-size: 13.5px; }
-  .flusso > div { opacity: 0; transform: translateY(8px); transition: opacity .5s var(--facile), transform .5s var(--facile); }
-  .in-vista .flusso > div { opacity: 1; transform: none; }
-  .in-vista .flusso > div:nth-child(2) { transition-delay: .9s; } .in-vista .flusso > div:nth-child(3) { transition-delay: 1.8s; } .in-vista .flusso > div:nth-child(4) { transition-delay: 2.7s; }
-  .persona { display: flex; gap: 10px; }
-  .persona .av { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #5a4a3a; font-size: 12px; font-weight: 700; }
-  .persona .av.j { background: #000; } .persona .av.j img { width: 20px; height: 20px; }
-  .persona b { font-size: 13px; } .persona p { margin: 2px 0 0; color: var(--testo); }
-  .persona .menz { color: var(--accento-chiaro); font-weight: 600; }
-  .fattura { display: flex; align-items: center; gap: 12px; margin-left: 40px; padding: 12px 14px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); }
-  .fattura .qr { flex: none; width: 46px; height: 46px; border-radius: 6px; background:
-      conic-gradient(from 90deg at 30% 30%, #ececec 25%, transparent 0) 0 0/12px 12px,
-      repeating-linear-gradient(90deg, #ececec 0 3px, transparent 3px 7px); background-color: #2a2a2a; }
-  .fattura small { display: block; color: var(--muto); font-size: 12px; }
-  .fattura .chip-x { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: rgba(74,222,128,.12); color: var(--ok); font-size: 11.5px; font-weight: 650; }
-
-  /* ── Piani nel dettaglio ── */
-  .regalo { display: flex; align-items: center; gap: 18px; max-width: 760px; margin: 40px auto 0; padding: 18px 22px; border: 1px solid rgba(79,134,247,.35); border-radius: 20px; background: linear-gradient(110deg, rgba(37,99,235,.16), rgba(167,139,250,.1)); }
-  .regalo .scatola { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--accento); font-size: 26px; animation: dondola 3s ease-in-out infinite; }
-  @keyframes dondola { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-10deg); } 85% { transform: rotate(8deg); } 92% { transform: rotate(-4deg); } }
-  .regalo b { display: block; font-size: 18px; letter-spacing: -.01em; }
-  .regalo span { color: var(--muto); font-size: 14.5px; }
-  .piani { align-items: stretch; }
-  .piano { display: flex; flex-direction: column; }
-  .piano .per { margin: -6px 0 14px; color: var(--muto); font-size: 13.5px; }
-  .piano .in-piu { margin: 0 0 10px; color: var(--testo); font-size: 13.5px; font-weight: 600; }
-  .piano ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13.5px; }
-  .piano li { position: relative; padding-left: 23px; color: var(--testo); }
-  .piano li::before { content: ""; position: absolute; left: 0; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-sopra) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.3l2.2 2.2L11.5 5.7' fill='none' stroke='%23ececec' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px no-repeat; }
-  .piano li small { color: var(--muto); }
-  .piano .bottone { margin-top: auto; min-height: 42px; font-size: 14.5px; }
-  .piano ul { margin-bottom: 22px; }
-  .piano.evid .bottone { background: var(--testo); color: #111; border: 0; }
-  .uso { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
-  .uso .carta { padding: 22px; }
-  .misura { margin-top: 16px; height: 12px; border-radius: 6px; background: var(--bg-sopra); overflow: hidden; }
-  .misura i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accento), var(--accento-chiaro)); }
-  .misura.ore i { animation: batteria 7s ease-in-out infinite; }
-  .misura.sett i { animation: settimana 9s ease-in-out infinite; }
-  @keyframes batteria { 0% { width: 100%; } 35% { width: 18%; } 45% { width: 18%; } 100% { width: 100%; } }
-  @keyframes settimana { 0% { width: 100%; } 80% { width: 30%; } 88% { width: 30%; } 92%, 100% { width: 100%; } }
-  .misura-testo { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muto); font-size: 12.5px; }
-  .domande { max-width: 760px; margin: 40px auto 0; display: grid; gap: 8px; }
-  .domande details { border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); }
-  .domande summary { list-style: none; display: flex; justify-content: space-between; gap: 12px; padding: 16px 20px; font-weight: 600; cursor: pointer; }
-  .domande summary::-webkit-details-marker { display: none; }
-  .domande summary::after { content: "+"; color: var(--muto); font-size: 20px; line-height: 1; transition: transform .2s; }
-  .domande details[open] summary::after { transform: rotate(45deg); }
-  .domande details p { margin: 0; padding: 0 20px 18px; color: var(--muto); font-size: 15px; }
-
-  @media (max-width: 900px) {
-    .mattoni { grid-template-columns: 1fr 1fr; } .mattone.l4, .mattone.l3 { grid-column: span 2; } .mattone.l2 { grid-column: span 1; }
-    .paint { grid-template-columns: 1fr; }
-    .team, .uso { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 560px) { .mattone.l2 { grid-column: span 2; } .regalo { flex-direction: column; text-align: center; } }
-
-  /* Telefono e tablet */
-  @media (max-width: 900px) {
-    .palco { grid-template-columns: 1fr; }
-    .vita { height: 350px; }
-    .telefono { bottom: 10px; transform: scale(.7); transform-origin: 50% 100%; }
-    .pc { aspect-ratio: 620 / 560; }
-    .scala { width: 620px; }
-    .app-corpo { grid-template-columns: 1fr 270px; } .lat { display: none; }
-    .etichetta, .cronometro { top: 10px; padding: 4px 10px; font-size: 11.5px; }
-    .etichetta { left: 10px; } .cronometro { right: 10px; }
-    .griglia, .piani { grid-template-columns: 1fr 1fr; }
-    .voci, .memoria { grid-template-columns: 1fr; }
-    .testa nav a.scarica { display: none; }
-  }
-  @media (max-width: 560px) { .griglia, .piani { grid-template-columns: 1fr; } .sezione { margin-top: 100px; } .scelte button { padding: 7px 12px; font-size: 13px; } }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; } }
-</style>
+<link rel="stylesheet" href="/static/sito.css?v=2">
 </head>
 <body>
 
 <header class="testa" id="testa">
-  <a class="marchio" href="#"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
+  <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
+  <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
   <nav>
-    <a class="scarica" href="/scarica">Scarica l'app</a>
     <a href="/?modo=accedi">Accedi</a>
     <a class="pieno" href="/?modo=registrati">Prova Jack</a>
   </nav>
 </header>
+<nav class="menu-tel" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
 
 <section class="eroe">
   <div class="arrivo" aria-hidden="true">
@@ -461,7 +36,7 @@
   <h1><span>Tu vivi.</span> <span>Jack lavora.</span></h1>
   <p>Gli chiedi una cosa al volo, dal telefono. Jack la fa sul tuo computer, e quando torni è già pronta.</p>
   <div class="azioni">
-    <a class="bottone primo" href="/?modo=registrati">Dagli il primo lavoro</a>
+    <a class="bottone primo" href="/?modo=registrati">Prova Jack gratis</a>
     <a class="bottone secondo" href="#film">Guardalo lavorare</a>
   </div>
 </section>
@@ -540,129 +115,38 @@
   <div class="foglio"><button class="chiudi" id="chiudi" aria-label="Chiudi">×</button><div id="foglio"></div></div>
 </div>
 
-<!-- ══ I pezzi forti ══ -->
 <section class="sezione entra">
-  <h2>E poi tutto il resto. <span>Fatto bene.</span></h2>
-  <p class="intro">Jack Code è solo una parte. Ecco cosa trovi dentro Jack, dal primo giorno.</p>
-  <div class="mattoni">
-    <div class="mattone l4 paint vivo">
-      <div>
-        <span class="etich">Paint</span>
-        <h3>Gli descrivi un'immagine. Jack la dipinge.</h3>
-        <p>Foto, disegni e quadri da una frase, oppure ritocchi alle tue foto. Già col piano Gratis: 20 al giorno.</p>
-        <div class="demo"><div class="richiesta"><svg class="i" viewBox="0 0 24 24" style="color:var(--muto)"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg><span class="scritta">Un faro al tramonto, dipinto a olio</span></div></div>
-      </div>
-      <div class="tela"><div class="opera"></div><div class="scoglio"></div><div class="faro"></div><div class="grana"></div><span class="stato-tela"></span></div>
-    </div>
-    <div class="mattone l2 vivo">
-      <span class="etich">Ragionamento profondo</span>
-      <h3>Per le domande difficili, ci pensa bene.</h3>
-      <p>Conti, contratti, scelte importanti: Jack si prende il tempo di ragionare prima di risponderti.</p>
-      <div class="demo"><div class="pensiero-demo"><span class="testa-p"><span class="punto"></span>Ci penso bene…</span><span class="r">Leggo le condizioni del mutuo</span><span class="r">Confronto tasso fisso e variabile</span><span class="r">Calcolo la rata nei due casi</span><span class="r">Controllo i conti</span></div></div>
-    </div>
-    <div class="mattone l2">
-      <span class="etich">Ricerca sul web</span>
-      <h3>Notizie di oggi, con le fonti.</h3>
-      <p>Cerca, legge e ti risponde in breve. Le fonti le vedi sotto, sempre.</p>
-      <div class="demo"><div class="bolla-demo">Cosa cambia con la nuova legge di bilancio?</div><div class="fonti"><span>ansa.it</span><span>ilsole24ore.com</span><span>gazzettaufficiale.it</span></div></div>
-    </div>
-    <div class="mattone l2 vivo">
-      <span class="etich">Allegati</span>
-      <h3>Video di un'ora, PDF lunghi, audio.</h3>
-      <p>Gli dai la riunione registrata e ti restituisce i punti che contano.</p>
-      <div class="demo"><div class="file-demo"><span class="ic">▶</span><div style="flex:1">Riunione.mp4<small>58 minuti · riassunto in 5 punti</small><div class="barra"><i></i></div></div></div></div>
-    </div>
-    <div class="mattone l2 vivo">
-      <span class="etich">App collegate</span>
-      <h3>Lavora con le app che usi già.</h3>
-      <p>Posta, calendario, file, note: le colleghi una volta e Jack le usa per te.</p>
-      <div class="app-rete"><span><img src="/static/connettori/gmail.svg" alt="Gmail"></span><span><img src="/static/connettori/google_calendar.svg" alt="Calendar"></span><span><img src="/static/connettori/google_drive.svg" alt="Drive"></span><span><img src="/static/connettori/notion.svg" alt="Notion"></span><span><img src="/static/connettori/outlook.svg" alt="Outlook"></span><span><img src="/static/connettori/spotify.svg" alt="Spotify"></span><span><img src="/static/connettori/todoist.svg" alt="Todoist"></span><span><img src="/static/connettori/dropbox.svg" alt="Dropbox"></span><span><img src="/static/connettori/alexa.svg" alt="Alexa"></span><span><img src="/static/connettori/slack.svg" alt="Slack"></span></div>
-    </div>
+  <span class="occhiello">Cosa sa fare</span>
+  <h2>Non solo lavori lunghi. <span>Anche tutto il resto.</span></h2>
+  <p class="intro">Disegna, parla, si ricorda di te. Sul telefono, sul computer e dal sito.</p>
+  <div class="tre">
+    <a class="riquadro" href="/scopri/funzioni#paint"><div class="vetrina vivo"><div class="tela"><div class="opera"></div><div class="scoglio"></div><div class="faro"></div><div class="grana"></div><span class="stato-tela"></span></div></div><h3>Disegna</h3><p>Gli descrivi un'immagine e Jack la dipinge, o ritocca le tue foto.</p><span class="vai">Paint</span></a>
+    <a class="riquadro" href="/scopri/funzioni#voce"><div class="vetrina"><div class="sfera"></div></div><h3>Parla</h3><p>Una conversazione a voce vera, in italiano, con otto voci da scegliere.</p><span class="vai">La voce</span></a>
+    <a class="riquadro" href="/scopri/funzioni#memoria"><div class="vetrina"><div class="ricordo"><span class="quando">Venerdì</span><p>«Mario Rossi non ha ancora risposto. Lo richiami?»</p></div></div><h3>Si ricorda</h3><p>Sa chi sei e cosa stai facendo. Ti ricorda le cose al momento giusto.</p><span class="vai">La memoria</span></a>
   </div>
+  <a class="seguito" href="/scopri/funzioni">Tutte le funzioni</a>
 </section>
 
-<!-- ══ Ovunque ══ -->
 <section class="sezione entra">
+  <span class="occhiello">Ovunque</span>
   <h2>Un solo Jack. <span>Telefono, computer, sito.</span></h2>
-  <p class="intro">Inizi una cosa da una parte e la finisci dall'altra. Le chat, la memoria e i lavori sono gli stessi ovunque.</p>
-  <div class="griglia">
-    <div class="carta">
-      <div class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="11" y1="18" x2="13" y2="18"/></svg></div>
-      <h3>Sul telefono</h3>
-      <p>Quello che ti viene in mente, quando ti viene in mente.</p>
-      <ul><li>Parli e Jack ti risponde a voce</li><li>Foto, documenti, scontrini</li><li>Ti avvisa quando un lavoro è finito</li></ul>
-      <a class="piccolo" href="/scarica">Android e iPhone</a>
-    </div>
-    <div class="carta">
-      <div class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
-      <h3>Sul computer</h3>
-      <p>Dove Jack lavora davvero: sui tuoi file, con i tuoi programmi.</p>
-      <ul><li>Jack Code: documenti, siti e programmi</li><li>Lo comandi anche dal telefono</li><li>Si collega da solo quando lo installi</li></ul>
-      <a class="piccolo" href="/scarica">Windows e Mac · dal piano Plus</a>
-    </div>
-    <div class="carta">
-      <div class="ic"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg></div>
-      <h3>Dal sito</h3>
-      <p>Da qualsiasi computer, senza installare niente.</p>
-      <ul><li>Tutte le tue chat e i progetti</li><li>Ricerca sul web, PDF, immagini</li><li>Paint: disegni e foto ritoccate</li></ul>
-      <a class="piccolo" href="/?modo=registrati">Si apre nel browser</a>
-    </div>
+  <p class="intro">Inizi una cosa da una parte e la finisci dall'altra. Chat, memoria e lavori sono gli stessi ovunque.</p>
+  <div class="tre">
+    <div class="riquadro"><div class="ic-r"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="11" y1="18" x2="13" y2="18"/></svg></div><h3>Sul telefono</h3><p>Per chiedere al volo, a voce o con una foto. Ti avvisa quando un lavoro è pronto.</p><span class="tag">Android e iPhone</span></div>
+    <div class="riquadro"><div class="ic-r"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div><h3>Sul computer</h3><p>Dove Jack lavora davvero, con Jack Code: sui tuoi file e con i tuoi programmi.</p><span class="tag">Windows e Mac · dal piano Plus</span></div>
+    <div class="riquadro"><div class="ic-r"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg></div><h3>Dal sito</h3><p>Da qualsiasi computer, senza installare niente. Trovi tutte le tue chat.</p><span class="tag">Nel browser</span></div>
   </div>
+  <a class="seguito" href="/scarica">Scarica l'app</a>
 </section>
 
-<!-- ══ Voce ══ -->
 <section class="sezione entra">
-  <h2>Parlagli. <span>Ti risponde subito.</span></h2>
-  <p class="intro">Una conversazione a voce vera, in italiano, senza aspettare. Scegli tu con chi parlare.</p>
-  <div class="voci">
-    <div class="cerchio"><div class="sfera"></div><p><b id="nome-voce">Sofia</b> · <span id="tipo-voce">voce femminile</span></p></div>
-    <div class="carta">
-      <h3>Otto voci italiane</h3>
-      <p>Ognuna con il suo carattere. La cambi quando vuoi, direttamente nella conversazione a voce.</p>
-      <div class="nomi" id="nomi"></div>
-    </div>
-  </div>
-</section>
-
-<!-- ══ Memoria ══ -->
-<section class="sezione entra">
-  <h2>Si ricorda di te. <span>E ci pensa lui.</span></h2>
-  <p class="intro">Jack non riparte da zero ogni volta: sa chi sei, cosa stai facendo e cosa gli hai chiesto di ricordarti.</p>
-  <div class="memoria">
-    <div class="ricordi">
-      <div class="ricordo"><span class="quando">Lunedì</span><p>«Il mio listino è nella cartella Lavori»<small>Jack se lo ricorda per i prossimi preventivi.</small></p></div>
-      <div class="ricordo"><span class="quando">Mercoledì</span><p>«L'esame di storia è il 14»<small>Jack ti prepara le domande la settimana prima.</small></p></div>
-      <div class="ricordo"><span class="quando">Venerdì</span><p>«Mario Rossi non ha ancora risposto. Lo richiami?»<small>Jack te lo ricorda da solo, come gli avevi chiesto.</small></p></div>
-    </div>
-    <div class="carta">
-      <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/><line x1="9" y1="21" x2="15" y2="21"/></svg></div>
-      <h3>La memoria è tua</h3>
-      <p>Vedi tutto quello che Jack ricorda di te, lo correggi o lo cancelli quando vuoi. Le chat che vuoi tenere per te le chiudi con un codice.</p>
-      <ul><li>Memoria da vedere e modificare</li><li>Promemoria che arrivano sul telefono</li><li>Chat protette</li></ul>
-    </div>
-  </div>
-</section>
-
-<!-- ══ Jack Team ══ -->
-<section class="sezione entra">
-  <h2>Jack Team. <span>Un Jack per tutta l'azienda.</span></h2>
-  <p class="intro">Per chi lavora con altri: soci, dipendenti, collaboratori. Ognuno ha il suo Jack, e il Team ha uno spazio in comune.</p>
-  <div class="team">
-    <div class="carta">
-      <h3>Tutto quello che serve a una piccola azienda</h3>
-      <ul>
-        <li>Preventivi e fatture in PDF, con il file XML FatturaPA e il QR per il bonifico</li>
-        <li>La chat del Team: scrivi @Jack e risponde a tutti</li>
-        <li>I Tavoli: più Jack discutono una scelta, poi decide il titolare</li>
-        <li>Il resoconto del mese e tutto esportabile in un file</li>
-        <li>Chi non ha un suo piano usa Jack con le funzioni di Plus</li>
-      </ul>
-      <div class="fasce">
-        <div class="fascia"><b>49 €</b><span>al mese · fino a 5 persone</span><small>14 giorni gratis</small></div>
-        <div class="fascia"><b>99 €</b><span>al mese · fino a 15 persone</span><small>presto</small></div>
-        <div class="fascia"><b>199 €</b><span>al mese · fino a 50 persone</span><small>presto</small></div>
-      </div>
-      <p style="margin-top:14px;font-size:13.5px">Pagando l'anno, 2 mesi sono in regalo. Jack Team è un abbonamento a parte: non è compreso in Plus, Pro e Max.</p>
+  <span class="occhiello">Jack Team</span>
+  <h2>Jack Team. <span>Per chi lavora con altri.</span></h2>
+  <div class="largo">
+    <div class="testo">
+      <h3>Il tuo Team, con Jack in mezzo</h3>
+      <p>Chat in comune dove chiedi a @Jack, preventivi e fatture elettroniche, decisioni prese insieme. Da 49 € al mese per tutto il Team.</p>
+      <div class="azioni"><a class="bottone primo" href="/scopri/team">Scopri Jack Team</a></div>
     </div>
     <div class="team-app vivo">
       <div class="barra-t">Edilizia Rossi &amp; Figli <small>· Team</small><span class="schede-t"><span>Chat</span><span>Fatture</span><span>Tavoli</span></span></div>
@@ -676,49 +160,20 @@
   </div>
 </section>
 
-<!-- ══ Piani ══ -->
-<section class="sezione entra" id="piani">
+<section class="sezione entra">
+  <span class="occhiello">Piani</span>
   <h2>Inizia gratis. <span>Cresci quando ti serve.</span></h2>
-  <p class="intro">Le funzioni sono le stesse per tutti: i piani cambiano per quanto puoi usare Jack. Prezzi al mese, IVA inclusa, disdici quando vuoi.</p>
+  <p class="intro">Le funzioni sono le stesse per tutti: i piani cambiano per quanto puoi usare Jack.</p>
   <div class="regalo vivo"><span class="scatola">🎁</span><div><b>7 giorni di Plus in regalo</b><span>Partono da soli quando inizi a usare Jack. Senza carta: alla fine scegli tu se abbonarti o restare su Gratis.</span></div></div>
-  <div class="piani">
-    <div class="piano">
-      <h3>Gratis</h3><div class="prezzo">0 €</div><p class="per">Per conoscere Jack</p>
-      <ul><li>Chat, voce, memoria e ricerca sul web</li><li>Paint: 20 foto al giorno</li><li>Video allegati fino a 5 minuti, file fino a 100 MB</li><li>1 GB per i tuoi file</li></ul>
-      <a class="bottone secondo" href="/?modo=registrati">Inizia gratis</a>
-    </div>
-    <div class="piano evid">
-      <h3>Plus</h3><div class="prezzo">20 € <small>/ mese</small></div><p class="per">Per chi usa Jack ogni giorno</p>
-      <p class="in-piu">Tutto quello di Gratis, e in più:</p>
-      <ul><li>Ragionamento profondo per le domande difficili</li><li>Jack Code sul tuo PC: siti, documenti, programmi</li><li>Molto più uso di Gratis</li><li>100 foto al giorno, le prime 20 in alta qualità</li><li>Video allegati fino a 1 ora, file fino a 500 MB</li><li>25 GB per i tuoi file</li><li>Uso extra quando finisce, che non scade</li></ul>
-      <a class="bottone secondo" href="/?modo=registrati">Prova 7 giorni gratis</a>
-    </div>
-    <div class="piano">
-      <h3>Pro</h3><div class="prezzo">100 € <small>/ mese</small></div><p class="per">Per chi ci lavora tutto il giorno</p>
-      <p class="in-piu">Tutto quello di Plus, e in più:</p>
-      <ul><li>3,7 volte l'uso di Plus</li><li>300 foto al giorno, le prime 40 in qualità molto alta</li><li>500 file allegati al giorno <small>(Plus: 200)</small></li><li>50 GB per i tuoi file</li></ul>
-      <a class="bottone secondo" href="/?modo=registrati">Scegli Pro</a>
-    </div>
-    <div class="piano">
-      <h3>Max</h3><div class="prezzo">200 € <small>/ mese</small></div><p class="per">Per lavori lunghi e senza pause</p>
-      <p class="in-piu">Tutto quello di Pro, e in più:</p>
-      <ul><li>Quasi il doppio dell'uso di Pro</li><li>1.000 foto al giorno: le prime 15 in qualità massima, poi 25 molto alta</li><li>1.000 file allegati al giorno <small>(Pro: 500)</small></li><li>100 GB per i tuoi file</li></ul>
-      <a class="bottone secondo" href="/?modo=registrati">Scegli Max</a>
-    </div>
+  <div class="quattro">
+    <div class="piano-breve"><h3>Gratis</h3><div class="prezzo">0 €</div><p>Per conoscere Jack: chat, voce, memoria e Paint.</p></div>
+    <div class="piano-breve evid"><h3>Plus</h3><div class="prezzo">20 € <small>/ mese</small></div><p>Per ogni giorno: Jack Code e ragionamento profondo.</p></div>
+    <div class="piano-breve"><h3>Pro</h3><div class="prezzo">100 € <small>/ mese</small></div><p>Per chi ci lavora tutto il giorno: 3,7 volte l'uso di Plus.</p></div>
+    <div class="piano-breve"><h3>Max</h3><div class="prezzo">200 € <small>/ mese</small></div><p>Per lavori lunghi e senza pause: il massimo dell'uso.</p></div>
   </div>
-  <div class="uso">
-    <div class="carta vivo"><h3>Come funziona l'uso</h3><p>C'è un limite di poche ore che si ricarica da solo, un po' alla volta. Non ti blocca a lungo: dopo una pausa riparti.</p><div class="misura ore"><i></i></div><div class="misura-testo"><span>Queste ore</span><span>si ricarica in 6 ore</span></div></div>
-    <div class="carta vivo"><h3>E quello della settimana</h3><p>Poi c'è il limite della settimana, che riparte ogni lunedì. In «Il tuo uso» vedi sempre a che punto sei, in percentuale.</p><div class="misura sett"><i></i></div><div class="misura-testo"><span>La settimana</span><span>riparte lunedì</span></div></div>
-  </div>
-  <div class="domande">
-    <details><summary>Devo mettere la carta per la prova?</summary><p>No. Ogni account ha 7 giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.</p></details>
-    <details><summary>Cosa succede alla fine della prova?</summary><p>L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano.</p></details>
-    <details><summary>In cosa sono diversi Pro e Max?</summary><p>Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. Le funzioni sono le stesse di Plus.</p></details>
-    <details><summary>Cosa consuma di più?</summary><p>Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte, che ripartono a mezzanotte.</p></details>
-    <details><summary>Cosa succede quando raggiungo il limite?</summary><p>Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade.</p></details>
-    <details><summary>Jack Team è compreso nel mio piano?</summary><p>No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team. Se hai già Plus, Pro o Max lo tieni; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.</p></details>
-  </div>
+  <a class="seguito" href="/scopri/piani">Confronta i piani</a>
 </section>
+
 
 <!-- ══ Il primo lavoro ══ -->
 <section class="finale entra">
@@ -728,225 +183,17 @@
     <input id="primo-testo" autocomplete="off" placeholder="Es. «Fammi il preventivo per il bagno di Mario»" aria-label="Il primo lavoro per Jack">
     <button aria-label="Dallo a Jack"><svg class="i" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
   </form>
-  <small>Crei l'account in un minuto e Jack comincia da qui.</small>
+  <small>Gratis, con 7 giorni di Plus in regalo. Crei l'account in un minuto.</small>
 </section>
 
 <footer class="piede">
-  <span><img src="/static/icons/jack-logo.webp" alt="">© 2026 Jack</span>
-  <a href="/scarica">Scarica l'app</a>
-  <a href="/termini">Termini</a>
-  <a href="/privacy">Privacy</a>
+  <div class="marchio-piede"><span><img src="/static/icons/jack-logo.webp" alt="">Jack</span><em>Tu vivi. Jack lavora.</em><small>© 2026 Jack</small></div>
+  <div class="col"><b>Jack</b><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/funzioni#code">Jack Code</a><a href="/scopri/team">Jack Team</a><a href="/scopri/piani">Piani</a></div>
+  <div class="col"><b>Inizia</b><a href="/?modo=registrati">Crea l'account</a><a href="/?modo=accedi">Accedi</a><a href="/scarica">Scarica l'app</a></div>
+  <div class="col"><b>Legale</b><a href="/termini">Termini</a><a href="/privacy">Privacy</a></div>
 </footer>
 
-<script>
-(() => {
-  const $ = (id) => document.getElementById(id);
-  const film = $("film"), pc = $("pc"), scala = $("scala"), tel = $("tel"), conv = $("conv"), vista = $("vista");
-
-  // ── Le tre scene. Nell'anteprima, g(n) fa comparire il pezzo al passo n (da 0 a 7). ──
-  const SCENE = [
-    {
-      nome: "Il preventivo, in macchina", sfondo: "s-macchina", luogo: "Tu · in macchina", ora: "08:42", voce: true,
-      sessione: "Preventivo Mario Rossi", altre: ["Lettera al commercialista", "Foto per Instagram"],
-      chiedi: "Fai il preventivo per Mario Rossi: rifacimento bagno, 12 metri di piastrelle. Poi mandaglielo.",
-      ok: "Ci penso io, lo preparo sul PC1.",
-      passi: ["Cerco <code>Mario Rossi</code> nei contatti", "Leggo <code>Listino 2026.xlsx</code>", "Scrivo <code>Preventivo_47_Rossi.pdf</code>", "Lo mando a <code>m.rossi@esempio.it</code>"],
-      risposta: "Preventivo pronto e spedito a Mario Rossi: <b>1.808,40 €</b> con IVA al 10%.",
-      fatto: `<b>Fatto.</b> Ho mandato il preventivo a Mario Rossi: 1.808,40 € con IVA.<div class="allegato"><span class="ic">PDF</span><span>Preventivo_47_Rossi.pdf<small>142 KB</small></span></div>`,
-      poi: `Se non risponde entro venerdì, te lo ricordo io?<br><span class="chip si">Sì, grazie</span><span class="chip">No</span>`,
-      tempo: 134, frase: "Il preventivo è partito. Tu intanto guidavi.", apri: "Apri il preventivo",
-      anteprima: (g) => `<div class="doc">
-        <h5 ${g(0)}>Preventivo n. 47</h5><div class="sotto" ${g(0)}>Rifacimento bagno · Spett.le Mario Rossi</div>
-        <div class="riga" ${g(1)}><span>Rimozione del vecchio rivestimento</span><span>380,00 €</span></div>
-        <div class="riga" ${g(2)}><span>Piastrelle gres 60×60 · 12 m² × 32,00 €</span><span>384,00 €</span></div>
-        <div class="riga" ${g(3)}><span>Posa piastrelle · 12 m² × 45,00 €</span><span>540,00 €</span></div>
-        <div class="riga" ${g(4)}><span>Smontaggio e rimontaggio sanitari</span><span>220,00 €</span></div>
-        <div class="riga" ${g(5)}><span>Smaltimento macerie</span><span>120,00 €</span></div>
-        <div class="riga" ${g(6)}><span>Imponibile · IVA 10%</span><span>1.644,00 € · 164,40 €</span></div>
-        <div class="tot" ${g(7)}>Totale 1.808,40 €</div></div>`,
-      nota: "Esempio dimostrativo: cliente, indirizzo e prezzi sono inventati. Con il tuo listino e i tuoi clienti, Jack prepara il tuo.",
-    },
-    {
-      nome: "Gli appunti, a lezione", sfondo: "s-aula", luogo: "Tu · a lezione", ora: "11:15",
-      sessione: "Appunti di storia", altre: ["Preventivo Mario Rossi", "Lettera al commercialista"],
-      allegato: `<div class="allegato"><span class="ic audio">♪</span><span>Lezione_storia.m4a<small>48 minuti</small></span></div>`,
-      chiedi: "Fammi gli appunti di questa lezione e preparami per l'esame.",
-      ok: "Ascolto la lezione e preparo gli appunti sul PC1.",
-      passi: ["Trascrivo 48 minuti di lezione", "Trovo i concetti che contano", "Scrivo <code>Appunti_Storia.pdf</code>", "Preparo 10 domande per l'esame"],
-      risposta: "Appunti pronti: <b>4 pagine</b> e <b>10 domande</b> come quelle dell'esame.",
-      fatto: `<b>Fatto.</b> 4 pagine di appunti e 10 domande.<div class="allegato"><span class="ic">PDF</span><span>Appunti_Storia.pdf<small>4 pagine</small></span></div>`,
-      poi: `Stasera ti interrogo io?<br><span class="chip si">Sì, alle 21</span><span class="chip">Domani</span>`,
-      tempo: 221, frase: "48 minuti di lezione, già da studiare. Tu eri ancora in aula.", apri: "Apri gli appunti",
-      anteprima: (g) => `<div class="doc">
-        <h5 ${g(0)}>La crisi del 1929</h5><div class="sotto" ${g(0)}>Appunti della lezione · 4 pagine</div>
-        <h6 ${g(1)}>Le cause</h6><ul ${g(2)}><li>Speculazione in Borsa e credito facile</li><li>Sovrapproduzione industriale e agricola</li></ul>
-        <h6 ${g(3)}>Il crollo</h6><ul ${g(4)}><li>24 ottobre 1929, il «giovedì nero» di Wall Street</li><li>Fallimenti di banche e aziende</li></ul>
-        <h6 ${g(5)}>Le risposte</h6><ul ${g(6)}><li>Il New Deal di Roosevelt</li></ul>
-        <div class="dom" ${g(7)}><b>Domanda 1 di 10</b><br>Perché il crollo della Borsa si trasformò in una crisi mondiale?</div></div>`,
-      nota: "Esempio dimostrativo. Jack prepara gli appunti dalle tue lezioni, dai tuoi libri e dalle tue foto alla lavagna.",
-    },
-    {
-      nome: "Il sito, in pizzeria", sfondo: "s-negozio", luogo: "Tu · in pizzeria", ora: "17:30",
-      sessione: "Sito della pizzeria", altre: ["Appunti di storia", "Preventivo Mario Rossi"],
-      chiedi: "Fammi il sito della pizzeria: menù, orari e un pulsante per prenotare.",
-      ok: "Lo costruisco sul PC1 e ti mando l'anteprima.",
-      passi: ["Scrivo <code>index.html</code>", "Scrivo <code>stile.css</code>", "Aggiungo menù, orari e prenotazioni", "Avvio l'anteprima"],
-      risposta: "Il sito è pronto: lo vedi qui accanto, in <b>Anteprima</b>.",
-      fatto: `<b>Fatto.</b> Il sito è pronto, guardalo:<div class="allegato"><span class="ic web">www</span><span>Da Gino · Pizzeria<small>Anteprima del sito</small></span></div>`,
-      poi: `Vuoi cambiare qualcosa?<br><span class="chip">Colori più caldi</span><span class="chip si">Va benissimo</span>`,
-      tempo: 245, frase: "Il sito della pizzeria c'è. Tu intanto stendevi le pizze.", apri: "Apri il sito",
-      anteprima: (g) => `<div class="sito-mini">
-        <header ${g(0)}>Da Gino<small>Menù · Orari · Prenota</small></header>
-        <div class="grande" ${g(1)}><div>Pizza nel forno a legna<small>Dal 1987, sotto casa tua</small></div></div>
-        <div class="menu" ${g(3)}><div><span>Margherita</span><span>6,00 €</span></div><div><span>Diavola</span><span>7,50 €</span></div><div><span>Quattro formaggi</span><span>8,00 €</span></div></div>
-        <div class="orari" ${g(5)}>Aperti tutti i giorni, 18:30 – 23:30 · chiuso il martedì</div>
-        <span class="prenota" ${g(7)}>Prenota un tavolo</span></div>`,
-      nota: "Esempio dimostrativo: la pizzeria è inventata. Con le tue foto, il tuo menù e i tuoi orari, Jack costruisce il tuo.",
-    },
-  ];
-
-  // ── Il PC è disegnato a misura fissa e scalato sul riquadro ──
-  const adatta = () => {
-    const w = pc.clientWidth, h = pc.clientHeight, W = scala.offsetWidth, s = Math.min(w / W, h / 560);
-    scala.style.transform = `translate(${(w - W * s) / 2}px, ${(h - 560 * s) / 2}px) scale(${s})`;
-  };
-  new ResizeObserver(adatta).observe(pc);
-
-  // Pulsanti delle scene, con una barretta che avanza
-  const scelte = SCENE.map((sc, i) => {
-    const b = document.createElement("button"); b.innerHTML = `${sc.nome}<i></i>`;
-    b.onclick = () => { manuale = false; carica(i, true); };
-    $("scelte").appendChild(b); return b;
-  });
-
-  // ── Regia: un solo orologio (requestAnimationFrame) che si ferma quando il film non si vede ──
-  let visibile = false, avviato = false;
-  let scena = 0, eventi = [], fatti = 0, t = 0, ultimo = 0, gira = false, manuale = false, raf = 0, scritture = [];
-  const DURATA = 26500, PC_DA = 6000, PC_A = 22000;
-
-  const nuovo = (dove, classe, html) => {
-    const d = document.createElement("div"); d.className = classe; d.innerHTML = html; dove.appendChild(d);
-    requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add("su"))); return d;
-  };
-  const scrivi = (el, testo, ms) => scritture.push({ el, testo, da: t, ms });
-
-  function carica(i, parti) {
-    scena = i; avviato = true; const sc = SCENE[i];
-    cancelAnimationFrame(raf); gira = false; t = 0; fatti = 0; scritture = [];
-    scelte.forEach((b, j) => { b.setAttribute("aria-pressed", j === i); b.querySelector("i").style.width = "0"; });
-    document.querySelectorAll(".vita .sfondo").forEach((s) => s.classList.toggle("su", s.classList.contains(sc.sfondo)));
-    $("luogo").textContent = sc.luogo; $("ora").textContent = sc.ora;
-    tel.innerHTML = ""; conv.innerHTML = ""; $("casella-tel").classList.remove("ascolta");
-    pc.classList.remove("lavora", "finito"); $("pc-stato").textContent = "Il tuo PC · a casa"; $("cronometro").textContent = "0:00";
-    $("titolo-sess").textContent = "Nuova sessione";
-    $("sessioni").innerHTML = sc.altre.map((n) => `<div class="sess">${n}</div>`).join("");
-    vista.innerHTML = `<div class="vuota">Qui vedi quello che Jack sta facendo</div>`;
-
-    // Il copione della scena
-    const ev = [], a = (ms, fare) => ev.push([ms, fare]);
-    let fineDomanda, attesa, elenco;
-    if (sc.voce) {
-      a(500, () => $("casella-tel").classList.add("ascolta"));
-      a(800, () => scrivi(nuovo(tel, "m tu", ""), sc.chiedi, 3000));
-      fineDomanda = 4100; a(fineDomanda, () => $("casella-tel").classList.remove("ascolta"));
-    } else {
-      if (sc.allegato) a(500, () => nuovo(tel, "m tu", sc.allegato));
-      a(1100, () => scrivi(nuovo(tel, "m tu", ""), sc.chiedi, 2400));
-      fineDomanda = 3800;
-    }
-    a(fineDomanda + 600, () => { nuovo(tel, "m jack", sc.ok); attesa = nuovo(tel, "m jack", `<span class="pensa"><span class="punto"></span>Lavoro sul PC1…</span>`); });
-    a(PC_DA, () => {
-      pc.classList.add("lavora"); $("pc-stato").textContent = "Jack · sul tuo PC1";
-      $("titolo-sess").textContent = sc.sessione;
-      $("sessioni").insertAdjacentHTML("afterbegin", `<div class="sess attiva">${sc.sessione}</div>`);
-      nuovo(conv, "tu", sc.chiedi); nuovo(conv, "da", "dal telefono");
-      elenco = nuovo(conv, "jack", `<span class="pensa"><span class="punto"></span>Sto lavorando…</span><ul></ul>`).querySelector("ul");
-      vista.innerHTML = sc.anteprima((n) => `data-t="${n}"`);
-    });
-    const passo = (PC_A - PC_DA - 1500) / sc.passi.length;
-    sc.passi.forEach((p, k) => a(PC_DA + 700 + k * passo, () => {
-      elenco.querySelector(".ora")?.classList.remove("ora");
-      const li = document.createElement("li"); li.className = "ora"; li.innerHTML = p; elenco.appendChild(li);
-      requestAnimationFrame(() => requestAnimationFrame(() => li.classList.add("su")));
-    }));
-    for (let n = 0; n <= 7; n++) a(PC_DA + 1600 + n * ((PC_A - PC_DA - 2600) / 7), () => vista.querySelectorAll(`[data-t="${n}"]`).forEach((e) => e.classList.add("su")));
-    a(PC_A, () => {
-      elenco.querySelector(".ora")?.classList.remove("ora");
-      const p = elenco.parentElement.querySelector(".pensa"); p.textContent = "Fatto"; p.style.color = "var(--ok)";
-      nuovo(conv, "jack", sc.risposta);
-    });
-    a(PC_A + 700, () => { pc.classList.remove("lavora"); $("pc-stato").textContent = "Il tuo PC · a casa"; attesa?.remove(); nuovo(tel, "m jack", sc.fatto); });
-    a(PC_A + 2400, () => nuovo(tel, "m jack", sc.poi));
-    a(DURATA - 1200, () => {
-      pc.classList.add("finito");
-      $("fine-tempo").textContent = durata(sc.tempo); $("fine-frase").textContent = sc.frase; $("apri").textContent = sc.apri;
-      $("prossima").textContent = i < SCENE.length - 1 ? "Prossimo lavoro" : "Ricomincia";
-    });
-    a(DURATA + 5000, () => carica((scena + 1) % SCENE.length, true));
-    eventi = ev.sort((x, y) => x[0] - y[0]);
-    if (parti && visibile && !manuale) suona();
-  }
-
-  const durata = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
-  const orologio = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
-  function battito(ora) {
-    if (!gira) return;
-    t += Math.min(100, ora - ultimo); ultimo = ora;
-    while (gira && fatti < eventi.length && eventi[fatti][0] <= t) eventi[fatti++][1]();
-    if (!gira) return;
-    scritture = scritture.filter((s) => {
-      const k = Math.min(1, (t - s.da) / s.ms); s.el.textContent = s.testo.slice(0, Math.ceil(k * s.testo.length)); return k < 1;
-    });
-    const sc = SCENE[scena], k = Math.min(1, Math.max(0, (t - PC_DA) / (PC_A - PC_DA)));
-    $("cronometro").textContent = orologio(Math.round(k * sc.tempo));
-    scelte[scena].querySelector("i").style.width = Math.min(100, (t / DURATA) * 100) + "%";
-    raf = requestAnimationFrame(battito);
-  }
-  function suona() { if (gira) return; gira = true; ultimo = performance.now(); film.classList.remove("fermo"); $("pausa").textContent = "Metti in pausa"; raf = requestAnimationFrame(battito); }
-  function pausa() { cancelAnimationFrame(raf); if (!gira) return; gira = false; film.classList.add("fermo"); $("pausa").textContent = "Riprendi"; }
-
-  // Parte quando il film si vede, si ferma quando esce dallo schermo: niente lavoro inutile in sottofondo.
-  new IntersectionObserver(([e]) => {
-    visibile = e.isIntersecting && e.intersectionRatio > 0.3;
-    if (visibile && !avviato) { avviato = true; carica(0, true); }
-    else if (visibile && !manuale) suona();
-    else if (!visibile) pausa();
-  }, { threshold: [0, 0.3] }).observe(film);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) pausa(); else if (visibile && !manuale) suona(); });
-  $("pausa").onclick = () => { if (gira) { manuale = true; pausa(); } else { manuale = false; suona(); } };
-  $("prossima").onclick = () => { manuale = false; carica((scena + 1) % SCENE.length, true); };
-
-  // Il lavoro finito, da aprire
-  const vela = $("vela");
-  $("apri").onclick = () => {
-    const sc = SCENE[scena];
-    $("foglio").innerHTML = sc.anteprima(() => "") + `<p class="nota">${sc.nota}</p>`;
-    manuale = true; pausa(); vela.classList.add("aperta"); $("chiudi").focus();
-  };
-  const chiudi = () => { vela.classList.remove("aperta"); $("apri").focus(); };
-  $("chiudi").onclick = chiudi;
-  vela.onclick = (e) => { if (e.target === vela) chiudi(); };
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && vela.classList.contains("aperta")) chiudi(); });
-
-  // Le voci (le stesse di Jack)
-  const VOCI = [["Sofia", "f"], ["Giulia", "f"], ["Marta", "f"], ["Elena", "f"], ["Luca", "m"], ["Marco", "m"], ["Pietro", "m"], ["Nico", "m"]];
-  const nomi = VOCI.map(([n, g], i) => {
-    const b = document.createElement("button"); b.textContent = n; if (!i) b.classList.add("scelta");
-    b.onclick = () => { nomi.forEach((x) => x.classList.remove("scelta")); b.classList.add("scelta"); $("nome-voce").textContent = n; $("tipo-voce").textContent = g === "f" ? "voce femminile" : "voce maschile"; };
-    $("nomi").appendChild(b); return b;
-  });
-
-  // Le sezioni entrano quando arrivano sullo schermo
-  const os = new IntersectionObserver((v) => v.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("vista-ok"); os.unobserve(e.target); } }), { threshold: 0.15 });
-  document.querySelectorAll(".entra").forEach((e) => os.observe(e));
-  const ov = new IntersectionObserver((v) => v.forEach((e) => e.target.classList.toggle("in-vista", e.isIntersecting)), { threshold: 0.2 });
-  document.querySelectorAll(".vivo").forEach((e) => ov.observe(e));
-  addEventListener("scroll", () => $("testa").classList.toggle("giu", scrollY > 10), { passive: true });
-
-  // Il primo lavoro: lo si tiene da parte per ritrovarlo dopo la registrazione
-  $("primo").addEventListener("submit", () => { try { sessionStorage.setItem("jack_primo_lavoro", $("primo-testo").value.trim().slice(0, 500)); } catch {} });
-})();
-</script>
+<script src="/static/sito-film.js?v=2"></script>
+<script src="/static/sito.js?v=2"></script>
 </body>
 </html>
