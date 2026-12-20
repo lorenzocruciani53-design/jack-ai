@@ -462,6 +462,43 @@ def scadenze(t: dict, oggi: date | None = None, giorni: int = 0, username: str |
     return uscita
 
 
+def avvisa_scadenze(t: dict) -> int:
+    """Una volta al giorno, in orario di lavoro: a ogni persona un avviso con le scadenze di oggi e quelle che entrano
+    adesso nel preavviso (dei moduli che vede; nei moduli «propri» solo le sue). Lo chiama il giro del server
+    (main.py) ogni 2 ore: niente AI, non costa niente. Ritorna quante persone sono state avvisate."""
+    from zoneinfo import ZoneInfo
+    from datetime import datetime
+    from .team_chat import in_orario
+    if not t or not in_orario(t):
+        return 0
+    oggi = datetime.now(ZoneInfo("Europe/Rome")).date()
+
+    def segna(x: dict):
+        gia = x.get("scadenze_avvisate") == oggi.isoformat()
+        x["scadenze_avvisate"] = oggi.isoformat()
+        return "gia" if gia else "nuovo"
+    if t.get("scadenze_avvisate") == oggi.isoformat() or team.cambia(t["id"], segna) != "nuovo":
+        return 0
+    from . import push
+    avvisati = 0
+    for u in t.get("membri", []):
+        try:
+            # oggi in scadenza, o il primo giorno del preavviso (i giorni dopo restano in «Da fare oggi», senza suonare)
+            nuove = [s for s in scadenze(t, oggi, 0, u) if s["mancano"] == 0 or
+                     s["mancano"] == max(next((r.get("preavviso", 0) for r in team_catalogo.MODULI[s["modulo"]].get("scadenze", [])
+                                              if r["scheda"] == s["scheda"] and r["testo"] == s["testo"]), 0), 1)]
+            if not nuove:
+                continue
+            primo = nuove[0]
+            testo = (f"{primo['testo']}: {primo['titolo']}" + (" (oggi)" if primo["mancano"] == 0 else f" (tra {primo['mancano']} giorni)")
+                     + (f" e altre {len(nuove) - 1}" if len(nuove) > 1 else ""))
+            push.manda(u, "Scadenze del Team", testo[:180], url=f"/team#modulo/{primo['modulo']}")
+            avvisati += 1
+        except Exception as exc:  # noqa: BLE001 - una persona senza notifiche non ferma le altre
+            print(f"[team_schede] scadenze: {exc}")
+    return avvisati
+
+
 # --- Excel e CSV -----------------------------------------------------------------------------------------------
 def _tabella_da_file(dati: bytes, nome: str = "") -> list[list]:
     """Righe (liste di celle) da un Excel o da un CSV (separatore indovinato, anche col punto e virgola)."""

@@ -64,7 +64,14 @@
     if (m.livello === "gestisce") {
       barra.append(h("details", { class: "tm-altro" }, h("summary", { class: "tm-bottone-leggero", testo: "Altro", "aria-label": "Altre azioni" }),
         h("div", { class: "tm-altro-menu" },
-          h("button", { type: "button", testo: "Importa le fatture vecchie (XML o ZIP)", onclick: (e) => { e.target.closest("details").open = false; storico(); } }))));
+          h("button", { type: "button", testo: "Importa le fatture vecchie (XML o ZIP)", onclick: (e) => { e.target.closest("details").open = false; storico(); } }),
+          h("button", { type: "button", testo: `Numerazione (la prossima è la ${dati.riassunto?.prossimo_numero || 1})`, onclick: async (e) => {
+            e.target.closest("details").open = false;
+            const ultimo = prompt("Hai già fatto fatture quest'anno fuori da Jack? Scrivi il numero dell'ultima: Jack riparte dal successivo.");
+            if (ultimo === null || !ultimo.trim()) return;
+            try { const r = await api("/api/team/documenti", { azione: "numerazione", ultimo: ultimo.trim() }); avviso(`La prossima fattura sarà la ${r.prossimo}/${r.anno}`); elenco(); }
+            catch (err) { avviso(err.message, true); }
+          } }))));
     }
     const lista = h("div", { class: "tm-righe" });
     if (!documenti.length) {
@@ -85,12 +92,15 @@
   }
 
   // ------------------------------------------------------------------ un documento
+  let creando = false;  // un doppio tocco faceva due bozze
   async function nuovo(tipo) {
+    if (creando) return;
+    creando = true;
     try {
       const { documento } = await api("/api/team/documenti", { azione: "crea", tipo, dati: {} });
       history.replaceState(null, "", `#modulo/${stato.m.id}/${tipo === "preventivo" ? "preventivo" : "fattura"}/${documento.id}`);
       editor(documento);
-    } catch (e) { avviso(e.message, true); }
+    } catch (e) { avviso(e.message, true); } finally { creando = false; }
   }
   async function apri(id) {
     T.metti(stato.m.nome, h("div", { class: "tm-caricamento" }));
@@ -139,8 +149,25 @@
     if (!righe.length && modificabile) righe.push({ descrizione: "", quantita: 1, unita: "", prezzo: "", sconto: 0, iva: regime === "forfettario" ? 0 : 22 });
     const corpoRighe = h("div", { class: "tm-doc-righe" });
     const conti = h("div", { class: "tm-doc-conti" });
-    const ritenuta = h("input", { type: "checkbox", disabled: !modificabile });
-    ritenuta.checked = !!d.ritenuta?.aliquota;
+    // Ritenuta d'acconto e cassa previdenziale: gli stessi casi del server (CASSE e CAUSALI_RITENUTA in team_fatture.py)
+    const RITENUTE = { prof: [20, 100, "A", "Professionista: 20%"], agente: [23, 50, "R", "Agente: 23% sul 50%"],
+      agente_dip: [23, 20, "R", "Agente con dipendenti: 23% sul 20%"], condominio: [4, 100, "W", "Lavori per un condominio: 4%"] };
+    const ritenuta = h("select", { class: "tm-campo", disabled: !modificabile, "aria-label": "Ritenuta d'acconto" },
+      h("option", { value: "", testo: "Nessuna" }), Object.entries(RITENUTE).map(([k, v]) => h("option", { value: k, testo: v[3] })));
+    const rd = d.ritenuta;
+    if (rd?.aliquota) {
+      const k = Object.keys(RITENUTE).find((x) => RITENUTE[x][0] === rd.aliquota && RITENUTE[x][1] === (rd.base || 100));
+      if (k) ritenuta.value = k;
+      else { ritenuta.append(h("option", { value: "altra", testo: `${rd.aliquota}% sul ${rd.base || 100}%` })); ritenuta.value = "altra"; }
+    }
+    const leggiRitenuta = () => ritenuta.value === "altra" ? rd : (RITENUTE[ritenuta.value]
+      ? { aliquota: RITENUTE[ritenuta.value][0], base: RITENUTE[ritenuta.value][1], causale: RITENUTE[ritenuta.value][2] } : null);
+    const CASSE = { TC22: ["Rivalsa INPS", 4], TC01: ["Cassa forense", 4], TC02: ["Cassa dottori commercialisti", 4],
+      TC03: ["Cassa geometri", 5], TC04: ["Inarcassa", 4], TC21: ["ENPAP", 2], TC17: ["EPPI", 5] };
+    const cassa = h("select", { class: "tm-campo", disabled: !modificabile, "aria-label": "Cassa previdenziale" },
+      h("option", { value: "", testo: "Nessuna" }), Object.entries(CASSE).map(([k, v]) => h("option", { value: k, testo: `${v[0]} ${v[1]}%` })));
+    cassa.value = d.cassa?.tipo && CASSE[d.cassa.tipo] ? d.cassa.tipo : "";
+    const aliquotaCassa = () => (cassa.value === d.cassa?.tipo && d.cassa?.aliquota) || CASSE[cassa.value]?.[1] || 0;
     const disegnaRighe = () => {
       corpoRighe.replaceChildren(h("div", { class: "tm-doc-riga tm-doc-intestazione", "aria-hidden": "true" },
         ["Descrizione", "Q.tà", "Prezzo", "Sc. %", "IVA", ""].map((t) => h("span", { testo: t }))));
@@ -175,21 +202,34 @@
       const cent = (x) => Math.round((x + 1e-9) * 100) / 100;
       let imponibile = 0, senza = 0;
       const perAliquota = {};
+      const senzaBollo = ["N6.1", "N6.3", "N6.7", "N3.1", "N3.2"];
+      const valide = righe.filter((r) => String(r.descrizione || "").trim());
       for (const r of righe) {
         const imp = cent(numero(r.quantita || 1) * numero(r.prezzo) * (1 - numero(r.sconto) / 100));
         const aliq = regime === "forfettario" ? 0 : Number(r.iva ?? 22);
         const nat = aliq ? "" : (regime === "forfettario" ? "N2.2" : (r.natura || "N2.2"));
         imponibile = cent(imponibile + imp);
         perAliquota[aliq] = cent((perAliquota[aliq] || 0) + imp);
-        if (!aliq && !["N6.1", "N6.3", "N6.7", "N3.1", "N3.2"].includes(nat)) senza = cent(senza + imp);
+        if (!aliq && !senzaBollo.includes(nat)) senza = cent(senza + imp);
+      }
+      const compensi = imponibile;
+      const contributo = cassa.value ? cent(compensi * aliquotaCassa() / 100) : 0;
+      if (contributo) {  // con l'IVA piu' alta delle righe (in forfettario senza IVA), come sul server
+        const aliq = regime === "forfettario" ? 0 : Math.max(...valide.map((r) => Number(r.iva ?? 22)), 0) || (valide.length ? 0 : 22);
+        const nat = aliq ? "" : (regime === "forfettario" ? "N2.2" : (valide.find((r) => !Number(r.iva))?.natura || "N2.2"));
+        imponibile = cent(imponibile + contributo);
+        perAliquota[aliq] = cent((perAliquota[aliq] || 0) + contributo);
+        if (!aliq && !senzaBollo.includes(nat)) senza = cent(senza + contributo);
       }
       const iva = cent(Object.entries(perAliquota).reduce((s, [a, imp]) => s + cent(imp * Number(a) / 100), 0));
       const bollo = senza > 77.47 && d.bollo !== false ? 2 : 0;
       const totale = cent(imponibile + iva + (d.bollo_al_cliente === false ? 0 : bollo));
-      const rit = ritenuta.checked && regime !== "forfettario" ? Math.round(imponibile * 20) / 100 : 0;
+      const rt = leggiRitenuta();
+      const rit = rt && regime !== "forfettario" ? cent((compensi + (cassa.value === "TC22" ? contributo : 0)) * (rt.base || 100) / 100 * rt.aliquota / 100) : 0;
       const voce = (nome, v, forte) => h("div", { class: "tm-doc-voce" + (forte ? " forte" : "") }, h("span", { testo: nome }), h("span", { testo: v }));
-      conti.replaceChildren(...[voce("Imponibile", euro(imponibile)), iva ? voce("IVA", euro(iva)) : null, bollo ? voce("Bollo", euro(bollo)) : null,
-        voce("Totale", euro(totale), true), rit ? voce("Ritenuta 20%", "− " + euro(rit)) : null, rit ? voce("Netto a pagare", euro(totale - rit), true) : null,
+      conti.replaceChildren(...[contributo ? voce("Compensi", euro(compensi)) : null, contributo ? voce(`${CASSE[cassa.value][0]} ${aliquotaCassa()}%`, euro(contributo)) : null,
+        voce("Imponibile", euro(imponibile)), iva ? voce("IVA", euro(iva)) : null, bollo ? voce("Bollo", euro(bollo)) : null,
+        voce("Totale", euro(totale), true), rit ? voce(`Ritenuta ${rt.aliquota}%${(rt.base || 100) < 100 ? ` sul ${rt.base}%` : ""}`, "− " + euro(rit)) : null, rit ? voce("Netto a pagare", euro(totale - rit), true) : null,
         d.tipo === "fattura" && d.totali.pagato ? voce("Già incassato", euro(d.totali.pagato)) : null].filter(Boolean));
     };
     disegnaRighe();
@@ -200,17 +240,20 @@
         disegnaRighe(); aggiornaConti(); corpoRighe.querySelector(".tm-doc-riga:last-child input")?.focus();
       } }) : null, conti));
     ritenuta.addEventListener("change", aggiornaConti);
+    cassa.addEventListener("change", aggiornaConti);
     const note = h("textarea", { class: "tm-campo", rows: "3", placeholder: "Condizioni, tempi, garanzia…", disabled: !modificabile });
     note.value = d.note || "";
     parti.push(h("div", { class: "tm-griglia-campi" },
-      regime !== "forfettario" && (modificabile || ritenuta.checked) ? h("label", { class: "tm-spunta tm-largo" }, ritenuta, h("span", { testo: "Ritenuta d'acconto del 20% (se il cliente è un'azienda e tu un professionista)" })) : null,
+      regime !== "forfettario" && (modificabile || ritenuta.value) ? h("label", { class: "tm-etichetta-campo" }, h("span", { testo: "Ritenuta d'acconto (se il cliente è un'azienda)" }), ritenuta) : null,
+      modificabile || cassa.value ? h("label", { class: "tm-etichetta-campo" }, h("span", { testo: "Cassa previdenziale" }), cassa) : null,
       modificabile || note.value ? h("label", { class: "tm-etichetta-campo tm-largo" }, h("span", { testo: "Note" }), note) : null));
 
     const dati = () => ({
       ...(sceltaCliente.value ? { cliente_id: sceltaCliente.value } : {}),
       oggetto: oggetto.value, data: data.value, [d.tipo === "preventivo" ? "valido_fino" : "scadenza"]: scadenza.value, note: note.value,
       righe: righe.filter((r) => String(r.descrizione || "").trim()).map((r) => ({ ...r, quantita: numero(r.quantita || 1), prezzo: numero(r.prezzo), sconto: numero(r.sconto) })),
-      ritenuta: ritenuta.checked ? { aliquota: 20 } : null,
+      ritenuta: leggiRitenuta(),
+      cassa: cassa.value ? { tipo: cassa.value, aliquota: aliquotaCassa() } : null,
     });
     const salva = async (silenzioso) => {
       if (!modificabile) return d;
@@ -260,6 +303,17 @@
       if (d.tipo === "fattura" && d.totali.resta > 0) bottoni.unshift(b("Segna incassata", () => incasso(d), "tm-bottone"));
       bottoni.push(h("a", { class: "tm-bottone-leggero", href: `/api/team/documenti/${d.id}/xml`, testo: "File per la fattura elettronica" }));
       if (d.tipo === "fattura") bottoni.push(b("Nota di credito", () => { if (confirm("Fare una nota di credito che storna questa fattura?")) azione({ azione: "nota" }, "Nota di credito in bozza"); }));
+      if (m.livello === "gestisce" && !d.numero_esterno) bottoni.push(b("Scartata dallo SDI", () => {
+        const motivo = prompt("Lo SDI l'ha scartata? Scrivi il motivo della ricevuta di scarto (facoltativo). Poi la correggi e la rimandi con lo stesso numero e la stessa data.");
+        if (motivo !== null) azione({ azione: "scartata", motivo }, "Segnata scartata: correggila e rimandala");
+      }));
+    } else if (d.stato === "scartata") {
+      bottoni.push(b("Rimanda", async () => {
+        try {
+          await salva(true);
+          await azione({ azione: "rimanda" }, "Pronta da rimandare: scarica il file nuovo per la fattura elettronica");
+        } catch (e) { avviso(e.message, true); }
+      }, "tm-bottone"));
     }
     if (modificabile && (d.tipo === "preventivo" || d.stato === "bozza") && m.livello === "gestisce") {
       bottoni.push(b("Elimina", async () => {
@@ -269,6 +323,10 @@
     }
     parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" }, bottoni));
     if (d.link_cliente) parti.push(h("p", { class: "tm-muto tm-piccolo" }, "Link del cliente: ", h("a", { href: d.link_cliente, target: "_blank", rel: "noopener", testo: location.origin + d.link_cliente })));
+    if (d.stato === "scartata") {
+      const ultimo = d.scarti?.[d.scarti.length - 1];
+      parti.push(h("p", { class: "tm-muto tm-piccolo", testo: `Scartata dallo SDI${ultimo?.motivo ? ": " + ultimo.motivo : ""}. Correggi quello che serve e premi «Rimanda» entro il ${corta(d.rimandare_entro)}: numero e data restano gli stessi.` }));
+    }
     if (d.stato === "emessa" && d.tipo === "fattura") {
       parti.push(h("p", { class: "tm-muto tm-piccolo", testo: "Il file per la fattura elettronica si carica nel programma che usi per mandarle allo SDI (quello della banca, del commercialista, o il portale dell'Agenzia delle Entrate)." }));
     }

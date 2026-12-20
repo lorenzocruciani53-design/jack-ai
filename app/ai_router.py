@@ -1117,6 +1117,21 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+TEAM (20/12): nel Team ora entrano altre persone. Da Team > Persone chi gestisce (soci, titolare; un amministratore
+solo dipendenti) scrive l'email e il ruolo: parte un avviso (email, e notifica se ha gia' l'account), ma NON c'e' un
+link d'invito: l'invito lo vede e lo accetta solo chi entra in Jack con quell'email confermata (pagina del Team, o
+Impostazioni > Team). Scade dopo 14 giorni; i posti sono quelli della fascia (persone + inviti in attesa). Chi gestisce
+toglie le persone («Togli»), ognuno puo' uscire («Esci dal Team»), tranne il titolare e l'ultimo socio. Si vendono
+tutte le fasce (5, 15, 50). Fatture: ritenuta anche per agenti (23% sul 50% o sul 20%) e lavori per condomini (4%),
+cassa previdenziale (rivalsa INPS, cassa forense, Inarcassa, geometri, commercialisti, ENPAP, EPPI) nel totale e nel
+file per lo SDI, «Numerazione» per ripartire dall'ultima fattura fatta fuori da Jack, «Scartata dallo SDI» e poi
+«Rimanda» (stesso numero e data, entro 5 giorni), controllo nel VIES della partita IVA dei clienti di altri Paesi UE,
+dati dell'azienda fissati al momento dell'emissione, preventivo accettato solo nella versione letta dal cliente.
+Finita la prova i documenti si leggono e si scaricano ma non se ne emettono di nuovi. Le scadenze dei moduli arrivano
+come notifica una volta al giorno in orario di lavoro; ai dipendenti fuori orario non arriva niente. Chi paga vede
+come e' diviso l'uso del Team senza i nomi (quante persone, il piu' alto, il proprio). Tetti: Jack nelle chat del
+Team 200 volte al giorno, 10 Tavoli al giorno; nei verbali le proposte sono dei Jack, non delle persone.
+
 APP (20/12): nell'app Android si entra anche con Google (la pagina si apre in Chrome e poi torna da sola nell'app;
 collegare Google a un account gia' aperto si fa dal sito). «Collega Apple» collega davvero l'account aperto. In
 Jack Code il Python del browser resta pronto: dalla seconda esecuzione parte subito. La ricerca in Progetti filtra
@@ -1157,8 +1172,7 @@ solo se l'utente li accende (Impostazioni > Notifiche di Jack).
 
 FATTURE DEL TEAM PIU' PRECISE (20/12): note di credito anche parziali (la fattura resta da incassare per la
 differenza; per il resto se ne fa un'altra); la data della fattura e' quella dell'emissione se la bozza e' vecchia;
-il codice destinatario del cliente deve avere 7 caratteri; l'IBAN lo cambiano solo titolare o soci. Il Team per ora
-e' di una persona: si vende solo la fascia fino a 5.
+il codice destinatario del cliente deve avere 7 caratteri; l'IBAN lo cambiano solo titolare o soci.
 
 PIU' VELOCE (20/12): le domande normali portano meno istruzioni e il ragionamento profondo si usa con lo sforzo
 giusto (alto solo per le domande davvero difficili). Se tutti i servizi gratuiti sono pieni, chi ha il ragionamento
@@ -1392,9 +1406,8 @@ Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento p
 con 7,5 volte i crediti di Gratis; Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
 file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
 Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
-in Plus, Pro o Max e non li comprende. PER ORA nel Team c'e' solo chi lo crea: non si possono ancora invitare soci o
-dipendenti, quindi si vende solo la fascia da 5, e Tavoli e chat con altre persone arrivano con gli inviti. Non dire
-mai che si possono gia' aggiungere persone.
+in Plus, Pro o Max e non li comprende. Le persone entrano con un invito per email (Team > Persone): niente link,
+lo accetta solo chi entra in Jack con quell'indirizzo.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
 Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino alla fine del mese pagato, poi
 Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando adesso solo la differenza per i giorni

@@ -258,8 +258,9 @@ async def _ciclo_proattivo() -> None:
 
 
 def _giro_team() -> list[tuple[str, str]]:
-    """Per ogni Team: l'avviso del resoconto il primo del mese, e i Tavoli rimasti a meta' (da riprendere)."""
-    from . import team, team_resoconto
+    """Per ogni Team: l'avviso del resoconto il primo del mese, quello delle scadenze del giorno, e i Tavoli rimasti a
+    meta' (da riprendere)."""
+    from . import team, team_resoconto, team_schede
     da_riprendere = []
     for tid in team.tutti_gli_id():
         try:
@@ -267,6 +268,7 @@ def _giro_team() -> list[tuple[str, str]]:
             if not t:
                 continue
             team_resoconto.avvisa_se_serve(t)
+            team_schede.avvisa_scadenze(t)
             da_riprendere += [(tid, v["id"]) for v in team_tavoli._leggi(tid)["tavoli"] if v.get("stato") == "discussione"]
         except Exception as exc:  # noqa: BLE001 - un Team rotto non ferma gli altri
             print(f"[team] giro {tid}: {exc!r}", file=sys.stderr)

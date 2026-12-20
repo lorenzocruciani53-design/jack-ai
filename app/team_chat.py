@@ -446,6 +446,12 @@ def in_orario(t: dict, quando: datetime | None = None) -> bool:
     return int(o.get("dalle", 8)) <= ora.hour < int(o.get("alle", 19))
 
 
+def puo_disturbare(t: dict, username: str) -> bool:
+    """Una notifica del Team a questa persona adesso? Fuori orario ai dipendenti no (condizioni del Team, §8): la
+    trovano dopo, aprendo Jack. Titolare e soci le ricevono sempre."""
+    return in_orario(t) or team.ruolo(t, username) != "dipendente"
+
+
 def _chi_avvisare(t: dict, c: dict, m: dict, indice: dict) -> list[str]:
     menzionati = set(m.get("menzioni", []))
     fuori = not in_orario(t)
@@ -540,18 +546,20 @@ def _testo_chat(t: dict, messaggi: list[dict]) -> str:
 # Quante volte si chiama Jack (in chat e «Cosa mi sono perso»): i modelli gratuiti hanno una quota al giorno condivisa
 # con tutto Jack, e una persona sola non deve poterla finire per tutti.
 PER_PERSONA_ORA, PER_TEAM_ORA = 20, 60
+PER_TEAM_GIORNO = 200  # senza, 60 all'ora facevano 1440 al giorno per un Team solo
 _chiamate: dict[str, list[float]] = {}
 
 
 def _entro_il_limite(tid: str, username: str) -> bool:
     ora = time.monotonic()
     with _serratura_cache:
-        for chiave, tetto in ((username, PER_PERSONA_ORA), ("team:" + tid, PER_TEAM_ORA)):
-            recenti = [x for x in _chiamate.get(chiave, []) if ora - x < 3600]
+        for chiave, tetto, finestra in ((username, PER_PERSONA_ORA, 3600), ("team:" + tid, PER_TEAM_ORA, 3600),
+                                        ("giorno:" + tid, PER_TEAM_GIORNO, 86400)):
+            recenti = [x for x in _chiamate.get(chiave, []) if ora - x < finestra]
             _chiamate[chiave] = recenti
             if len(recenti) >= tetto:
                 return False
-        for chiave in (username, "team:" + tid):
+        for chiave in (username, "team:" + tid, "giorno:" + tid):
             _chiamate[chiave].append(ora)
     return True
 

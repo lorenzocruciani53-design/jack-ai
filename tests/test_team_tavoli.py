@@ -136,5 +136,11 @@ r = cl.get(f"/api/team/tavoli/{v['id']}/verbale")
 ver(r.status_code == 200 and "Verbale del Tavolo" in r.text, "verbale dalle API")
 ver(cl.post("/api/team/tavoli", json={"azione": "boh"}).status_code == 400, "azione sconosciuta")
 
+ver("scritte i Jack dei partecipanti" in r.text, "il verbale dice che le proposte sono dei Jack, non delle persone")
+ver("mai «Mario propone" in V.PROMPT_SINTESI, "la sintesi non mette le idee dei Jack in bocca alle persone")
+V.TAVOLI_AL_GIORNO = 1
+ver("domani" in errore(V.apri, "capo", "Assumiamo un apprendista?", ["luca"]), "tetto di Tavoli al giorno per Team")
+V.TAVOLI_AL_GIORNO = 10
+
 print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
 sys.exit(1 if conti["fail"] else 0)

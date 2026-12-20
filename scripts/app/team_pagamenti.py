@@ -31,9 +31,8 @@ from datetime import datetime, timedelta, timezone
 from . import crediti, media, team
 
 TEAM_FASCE = {5: 4900, 15: 9900, 50: 19900}      # persone: centesimi al mese
-# Finche' non si possono aggiungere persone al Team (inviti), si vende solo la fascia piu' piccola: le altre
-# si pagherebbero per gente che non puo' entrare. Quando arrivano gli inviti: FASCE_IN_VENDITA = set(TEAM_FASCE).
-FASCE_IN_VENDITA = {5}
+# Le fasce che si vendono: tutte, da quando nel Team si invitano persone (20/12). Prima solo la piu' piccola.
+FASCE_IN_VENDITA = set(TEAM_FASCE)
 MESI_ANNO = 10                                     # l'anno costa 10 mesi
 MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del monte, per fascia
 MONTE_PROVA = 2000                                 # in prova: un assaggio
@@ -240,7 +239,7 @@ async def scegli(username: str, persone: int, periodo: str, base: str = "", acce
     if persone not in TEAM_FASCE or periodo not in PERIODI:
         raise pg.PagamentoError("Fascia non valida.")
     if persone not in FASCE_IN_VENDITA:
-        raise pg.PagamentoError("Per ora c'è solo la fascia fino a 5 persone: le altre arrivano quando si potranno aggiungere persone al Team.")
+        raise pg.PagamentoError("Questa fascia per ora non si può scegliere.")
     if len(t["membri"]) > persone:
         raise pg.PagamentoError(f"Nel Team siete in {len(t['membri'])}: scegli una fascia più grande.")
     ab = t.get("abbonamento") or {}
@@ -657,8 +656,10 @@ def stato(username: str) -> dict:
            "pagamenti_attivi": _pg().attivi(), "consigliata": fascia_per(len(t["membri"]))}
     if team.decide_soldi(t, username):
         out["abbonamento"] = t.get("abbonamento")
-        out["per_persona"] = sorted(({"nome": team.nome_di(u), "usati": n} for u, n in m["per_persona"].items()),
-                                    key=lambda x: -x["usati"])
+        # Senza nomi: una classifica di chi usa Jack sarebbe un controllo a distanza dei dipendenti (art. 4 dello Statuto
+        # dei lavoratori, e §8 delle condizioni del Team). Per i casi di troppo uso c'e' il limite a persona.
+        usi = [n for n in m["per_persona"].values() if n > 0]
+        out["uso_diviso"] = {"persone": len(usi), "piu_alto": max(usi, default=0)}
     return out
 
 

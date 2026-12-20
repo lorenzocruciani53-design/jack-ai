@@ -172,5 +172,14 @@ ver(cl.get(f"/api/team/chat/{g['id']}").status_code == 200 and cl.get("/api/team
 ver(cl.post("/api/team/chat", json={"azione": "cerca", "testo": "api"}).json()["trovati"], "ricerca dalle API")
 ver(TestClient(main.app).get("/api/team/chat").status_code == 401, "senza account niente")
 
+# --- quante volte si chiama Jack: per persona, per Team all'ora e per Team al giorno (20/12)
+C.PER_PERSONA_ORA, C.PER_TEAM_ORA, C.PER_TEAM_GIORNO = 1000, 1000, 3
+C._chiamate.clear()
+ver(all(C._entro_il_limite("tx", f"p{i}") for i in range(3)) and not C._entro_il_limite("tx", "p9"),
+    "tetto al giorno per Team, anche con persone diverse")
+ver(C._entro_il_limite("ty", "p9"), "un altro Team non ne risente")
+C.PER_PERSONA_ORA, C.PER_TEAM_ORA, C.PER_TEAM_GIORNO = 20, 60, 200
+C._chiamate.clear()
+
 print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
 sys.exit(1 if conti["fail"] else 0)

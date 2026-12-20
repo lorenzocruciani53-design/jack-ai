@@ -64,7 +64,7 @@
         periodo === "anno" ? h("div", { class: "tm-muto tm-piccolo", testo: "2 mesi gratis" }) : null,
         h("div", { class: "tm-muto tm-piccolo", testo: i ? `Ragionamento profondo in comune: ${String(+(f.monte / d.fasce[i - 1].monte).toFixed(1)).replace(".", ",")} volte la fascia sotto` : "Ragionamento profondo in comune per tutto il Team" }),
         attuale ? h("span", { class: "tm-stato verde", testo: "La vostra" })
-          : f.in_vendita === false ? h("span", { class: "tm-muto tm-piccolo", testo: "In arrivo, con gli inviti" })
+          : f.in_vendita === false ? h("span", { class: "tm-muto tm-piccolo", testo: "Per ora non disponibile" })
           : h("button", { type: "button", class: "tm-bottone" + (ab ? "-leggero" : ""), disabled: troppo || !d.pagamenti_attivi ? "" : null,
             title: troppo ? `Siete in ${d.persone}` : "", testo: ab ? "Passa a questa" : "Scegli",
             onclick: (e) => scegli(f.persone, e.target) }));
@@ -106,9 +106,12 @@
       h("div", { class: "tm-monte", role: "progressbar", "aria-valuenow": String(quota), "aria-valuemin": "0", "aria-valuemax": "100" },
         h("div", { class: "tm-monte-pieno" + (quota >= 80 ? " quasi" : ""), style: `width:${quota}%` })),
       h("p", { class: "tm-piccolo", testo: `${quota}% usato questa settimana` + (m.extra ? " · più l'uso extra comprato" : "") }));
-    if (d.per_persona?.length) {
-      parti.push(h("details", {}, h("summary", { testo: "Chi li usa" }),
-        h("ul", {}, d.per_persona.map((x) => h("li", { testo: `${x.nome}: ${parte(x.usati)}` })))));
+    if (d.uso_diviso?.persone) {
+      // Senza nomi (niente classifiche dei dipendenti): quante persone, quanto la più attiva, e la tua parte.
+      parti.push(h("details", {}, h("summary", { testo: "Com'è diviso" }),
+        h("ul", {}, h("li", { testo: `Usato da ${d.uso_diviso.persone} ${d.uso_diviso.persone === 1 ? "persona" : "persone"} questa settimana` }),
+          h("li", { testo: `Chi ne usa di più: ${parte(d.uso_diviso.piu_alto)}` }),
+          h("li", { testo: `Tu: ${parte(m.mio || 0)}` }))));
     }
     // Il limite il server lo tiene in crediti: qui si sceglie in percentuale della scorta settimanale.
     const limite = h("input", { class: "tm-campo tm-campo-corto", type: "number", min: "0", max: "100", step: "5",

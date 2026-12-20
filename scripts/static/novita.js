@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "team-persone", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Nel Team entrano le persone", testo: "Da Team › Persone inviti soci o dipendenti con la loro email: l'invito lo vede solo chi entra in Jack con quell'indirizzo, niente link da girare. Ora ci sono anche le fasce da 15 e 50 persone. Nelle fatture trovi la ritenuta per agenti e condomini, la cassa previdenziale, il numero da cui ripartire e il «Rimanda» per quelle scartate dallo SDI. Le scadenze del Team arrivano come notifica." },
     { id: "app-piu-comoda", dove: "#form-invio",
       titolo: "Più comodo, su ogni dispositivo", testo: "Nell'app per Android ora entri anche con Google. In Jack Code il Python parte subito dalla seconda volta e la ricerca dei progetti filtra mentre scrivi. Se chiedi qualcosa al PC mentre è spento, Jack ti avvisa appena si riaccende. Su Windows, dal menu dell'icona di Jack vicino all'orologio ora puoi anche disinstallarlo." },
     { id: "risposte-piu-solide", dove: "#form-invio",
@@ -29,7 +31,7 @@
     { id: "privacy-dati-riservati", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "I tuoi dati, più protetti", testo: "Quello che Jack legge dalle app collegate (posta, Drive…) e i dati del Team vanno solo a servizi che non li conservano e non li usano per addestrarsi, anche nei messaggi dopo. «Scarica i miei dati» ora contiene tutto: promemoria, app collegate, dispositivi, piano e Team. I messaggi su sonno e umore partono solo se li accendi tu." },
     { id: "team-fatture-precise", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Fatture del Team più precise", testo: "Le note di credito ora possono essere anche parziali: la fattura resta da incassare per la differenza. La fattura prende la data giusta quando la emetti, il codice destinatario del cliente si controlla prima (7 caratteri) e l'IBAN lo cambiano solo il titolare o i soci. Per ora il Team è per una persona: si vende la fascia fino a 5, le altre arrivano con gli inviti." },
+      titolo: "Fatture del Team più precise", testo: "Le note di credito ora possono essere anche parziali: la fattura resta da incassare per la differenza. La fattura prende la data giusta quando la emetti, il codice destinatario del cliente si controlla prima (7 caratteri) e l'IBAN lo cambiano solo il titolare o i soci." },
     { id: "risposte-piu-leggere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Più veloce", testo: "Le domande di tutti i giorni partono prima: il ragionamento profondo si accende solo quando serve davvero. Le chat lunghe si riaprono senza sparire e ricomparire, e se i servizi sono tutti pieni, chi ha Plus o più riceve comunque la risposta." },
     { id: "piano-solo-cose-vere", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),

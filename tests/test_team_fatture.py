@@ -90,12 +90,30 @@ notifiche = []
 F_push = __import__("app.push", fromlist=["manda"])
 F_push.manda = lambda u, ti, co, url="/", extra=None: notifiche.append((u, ti)) or 1
 ver("nome e cognome" in errore(F.accetta_pubblico, token, "A"), "serve il nome per accettare")
-pagina = F.accetta_pubblico(token, "Mario Bianchi")
+import re as _re
+from app import team_chat as _TC
+letta = _re.search(r"name=versione value=(\w+)", pagina).group(1)
+# Cambiato dopo l'invio: la versione letta prima non si accetta piu', quella nuova si'
+F.modifica("capo", p["id"], {"note": "Prezzi aggiornati"})
+ver("aggiornato mentre lo leggevi" in errore(F.accetta_pubblico, token, "Mario Bianchi", letta), "versione vecchia: non si accetta")
+ver(F.leggi("capo", p["id"])["stato"] == "mandato", "resta da accettare")
+nuova = _re.search(r"name=versione value=(\w+)", F.pagina_pubblica(token)).group(1)
+ver(nuova != letta and "Prezzi aggiornati" in F.pagina_pubblica(token), "il link mostra la versione nuova")
+_in_orario_vero = _TC.in_orario
+_TC.in_orario = lambda t, quando=None: True  # in orario: tutti avvisati
+pagina = F.accetta_pubblico(token, "Mario Bianchi", nuova)
+_TC.in_orario = _in_orario_vero
 ver("Accettato da Mario Bianchi" in pagina, "il cliente accetta dal link")
-ver(F.leggi("capo", p["id"])["stato"] == "accettato" and F.leggi("capo", p["id"])["accettazione"]["nome"] == "Mario Bianchi",
-    "segnato chi ha accettato")
+acc = F.leggi("capo", p["id"])["accettazione"]
+ver(F.leggi("capo", p["id"])["stato"] == "accettato" and acc["nome"] == "Mario Bianchi", "segnato chi ha accettato")
+ver(acc["versione"] == nuova and acc["totale"] > 0 and acc["righe"] and acc["righe"][0]["descrizione"],
+    "salvato cosa ha accettato (righe, totale, versione)", acc)
 ver(("capo", "Preventivo accettato") in notifiche and ("garzone", "Preventivo accettato") in notifiche,
     "notifica a chi ha il modulo", notifiche)
+T_ = F.team.di("capo")
+_TC.in_orario = lambda t, quando=None: False  # fuori orario (condizioni §8): i dipendenti no, il titolare si'
+ver(_TC.puo_disturbare(T_, "capo") and not _TC.puo_disturbare(T_, "garzone"), "fuori orario i dipendenti non ricevono notifiche")
+_TC.in_orario = _in_orario_vero
 ver("già stato accettato" in errore(F.modifica, "capo", p["id"], {"note": "x"}), "un preventivo accettato non si cambia")
 
 # --- fattura dal preventivo: bozza senza numero, emessa col numero
@@ -192,6 +210,12 @@ ver(trova(".//TipoDocumento") == "TD01" and trova(".//ImportoTotaleDocumento") =
 ver(len(radice.findall(".//DettaglioLinee")) == 2 and trova(".//DatiRiepilogo/Imposta") == "356.40", "righe e riepilogo IVA")
 ver(trova(".//DatiPagamento//IBAN") == "IT60X0542811101000000123456", "IBAN nel pagamento")
 ver(ET.fromstring(F.xml("capo", n["id"])[1]).findtext(".//TipoDocumento") == "TD04", "nota di credito = TD04")
+# I dati dell'azienda restano quelli del giorno dell'emissione
+team.cambia_azienda("capo", {"indirizzo": "Via Nuova 99", "iban": "IT07X0542811101000000654321"})
+dopo = ET.fromstring(F.xml("capo", f["id"])[1])
+ver(dopo.findtext(".//CedentePrestatore//Indirizzo") == "Via Roma 1" and dopo.findtext(".//DatiPagamento//IBAN") == "IT60X0542811101000000123456",
+    "fattura emessa: XML con i dati di quando e' uscita, anche dopo un cambio")
+team.cambia_azienda("capo", {"indirizzo": "Via Roma 1", "iban": "IT60X0542811101000000123456"})
 ver("emesse" in errore(F.xml, "capo", vuota["id"]), "niente XML dalle bozze")
 
 # forfettario con bollo addebitato e ritenuta ignorata
@@ -264,7 +288,10 @@ ver(r.status_code == 200 and "Accetto il preventivo" in r.text and r.headers.get
 ver(anonimo.get(link + "/pdf").content.startswith(b"%PDF"), "il cliente scarica il PDF")
 r = anonimo.post(link, content="nome=Lu", headers={"Content-Type": "application/x-www-form-urlencoded"})
 ver(r.status_code == 200 and "nome e cognome" in r.text, "nome troppo corto: la pagina lo dice")
-r = anonimo.post(link, content="nome=Giulia+Neri", headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
+senza_versione = anonimo.post(link, content="nome=Giulia+Neri", headers={"Content-Type": "application/x-www-form-urlencoded"})
+ver(senza_versione.status_code == 200 and "aggiornato mentre lo leggevi" in senza_versione.text, "modulo senza versione: si rilegge")
+v_pag = _re.search(r"name=versione value=(\w+)", anonimo.get(link).text).group(1)
+r = anonimo.post(link, content=f"nome=Giulia+Neri&versione={v_pag}", headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
 ver(r.status_code == 303, "accettato: torna alla pagina (ricaricare non rimanda)")
 ver("Accettato da Giulia Neri" in anonimo.get(link).text, "la pagina mostra chi ha accettato")
 ver(anonimo.get("/p/" + "a" * 24).status_code == 404, "link inventato: non trovato")
@@ -292,5 +319,92 @@ ver("supera" in errore(F.emetti, "capo", n3["id"]), "una nota non toglie più di
 F.modifica("capo", n3["id"], {"righe": [{"descrizione": "Lavoro A", "prezzo": 100, "iva": 22}]})
 F.emetti("capo", n3["id"])
 ver(F.leggi("capo", f2["id"])["stato_attuale"] == "stornata", "seconda nota per il resto: ora è stornata del tutto")
+# --- scarto dello SDI: stesso numero e stessa data, nome del file nuovo (20/12)
+f3 = F.crea("capo", "fattura", {"righe": [{"descrizione": "Lavoro C", "prezzo": 200, "iva": 22}]})
+F.modifica("capo", f3["id"], {"cliente": dict(F.leggi("capo", f["id"])["cliente"])})
+f3 = F.emetti("capo", f3["id"])
+nome_prima, _ = F.xml("capo", f3["id"])
+ver("solo le fatture" in errore(F.rimanda, "capo", f3["id"]), "non si rimanda una fattura non scartata")
+da_incassare = F.elenco("capo")["riassunto"]["da_incassare"]
+s3 = F.segna_scartata("capo", f3["id"], "Codice fiscale del cliente sbagliato")
+ver(s3["stato_attuale"] == "scartata" and s3.get("rimandare_entro") and s3["puo_modificare"], "scartata: si corregge entro 5 giorni", s3.get("rimandare_entro"))
+ver("scartata dallo SDI" in errore(F.xml, "capo", f3["id"]), "niente file mentre è scartata")
+ver("nota di credito" in errore(F.nota_di_credito, "capo", f3["id"]), "niente nota di credito su una scartata")
+ver(F.elenco("capo")["riassunto"]["da_incassare"] == F._soldi(da_incassare - 244), "una scartata non conta tra quelle da incassare")
+F.modifica("capo", f3["id"], {"oggetto": "Lavoro C corretto", "data": "2020-01-01"})
+r3 = F.rimanda("capo", f3["id"])
+nome_dopo, _ = F.xml("capo", f3["id"])
+ver(r3["numero"] == f3["numero"] and r3["data"] == f3["data"] and r3["stato_attuale"] != "scartata", "rimandata con lo stesso numero e la stessa data", (r3["numero"], r3["data"]))
+ver(nome_dopo != nome_prima, "il file ha un nome nuovo (lo SDI rifiuta i doppioni)", (nome_prima, nome_dopo))
+ver(len({F.progressivo_file({"anno": 2026, "numero": 9, "invii": i}) for i in range(1, 7)}) == 6, "sei invii, sei nomi diversi")
+n4 = F.nota_di_credito("capo", f3["id"])
+F.emetti("capo", n4["id"])
+ver(F.leggi("capo", f3["id"])["stato_attuale"] == "stornata", "nota emessa: la fattura è stornata")
+ver("note di credito" in errore(F.segna_scartata, "capo", f3["id"]), "con una nota sopra, prima si scarta la nota")
+F.segna_scartata("capo", n4["id"], "")
+ver(F.leggi("capo", f3["id"])["stato_attuale"] != "stornata", "nota scartata: la fattura torna da incassare")
+
+# --- cassa previdenziale e ritenute diverse dal 20%
+righe_c = [{"descrizione": "Consulenza", "quantita": 1, "prezzo": 1000, "iva": 22}]
+tc = F.totali({"righe": righe_c, "cassa": {"tipo": "TC04", "aliquota": 4}, "ritenuta": {"aliquota": 20}})
+ver(tc["contributo"] == 40.0 and tc["imponibile"] == 1040.0 and tc["iva"] == 228.8, "Inarcassa 4%: nell'imponibile, con l'IVA", tc)
+ver(tc["ritenuta"] == 200.0 and tc["da_pagare"] == 1068.8, "la ritenuta non si calcola sul contributo della cassa", tc)
+tc = F.totali({"righe": righe_c, "cassa": {"tipo": "TC22", "aliquota": 4}, "ritenuta": {"aliquota": 20}})
+ver(tc["ritenuta"] == 208.0, "rivalsa INPS: fa parte del compenso, ci va la ritenuta", tc["ritenuta"])
+tc = F.totali({"righe": [{"descrizione": "x", "quantita": 1, "prezzo": 1000, "iva": 0}], "cassa": {"tipo": "TC22", "aliquota": 4}}, "forfettario")
+ver(tc["contributo"] == 40.0 and tc["iva"] == 0 and tc["bollo"] == 2.0 and tc["totale"] == 1042.0, "forfettario: rivalsa senza IVA", tc)
+ver(F.totali({"righe": righe_c, "ritenuta": {"aliquota": 23, "base": 50}})["ritenuta"] == 115.0, "agente: 23% sul 50%")
+ver("percentuale" in errore(F.crea, "capo", "preventivo", {"righe": righe_c, "cassa": {"tipo": "TC99"}}), "cassa sconosciuta rifiutata")
+pc = F.crea("capo", "preventivo", {"righe": righe_c, "cassa": {"tipo": "TC01"}, "ritenuta": {"aliquota": 20, "causale": "Z!"}})
+ver(pc["cassa"] == {"tipo": "TC01", "aliquota": 4.0} and pc["ritenuta"]["causale"] == "A", "cassa forense al 4% di base, causale pulita", (pc.get("cassa"), pc.get("ritenuta")))
+fc = F.da_preventivo("capo", pc["id"])
+ver(fc["cassa"] == pc["cassa"], "la fattura dal preventivo si porta la cassa")
+F.modifica("capo", fc["id"], {"cliente": dict(F.leggi("capo", f["id"])["cliente"])})
+F.emetti("capo", fc["id"])
+_, xc = F.xml("capo", fc["id"])
+radice = ET.fromstring(xc)
+cp = radice.find(".//DatiCassaPrevidenziale")
+ver(cp is not None and cp.findtext("TipoCassa") == "TC01" and cp.findtext("ImportoContributoCassa") == "40.00"
+    and cp.findtext("ImponibileCassa") == "1000.00" and cp.findtext("AliquotaIVA") == "22.00", "XML: DatiCassaPrevidenziale", ET.tostring(cp) if cp is not None else None)
+ver(cp is not None and cp.findtext("Ritenuta") is None, "XML: niente ritenuta sul contributo della cassa forense")
+imp_xml = sum(float(x.findtext("ImponibileImporto")) for x in radice.iter("DatiRiepilogo"))
+ver(abs(imp_xml - 1040.0) < 0.001, "XML: il riepilogo IVA comprende il contributo", imp_xml)
+pdf_c = F.pdf("capo", fc["id"])[1]
+ver(pdf_c[:4] == b"%PDF", "PDF con la cassa")
+pq = F.crea("capo", "preventivo", {"righe": righe_c, "ritenuta": {"aliquota": 20}})
+import segno.helpers
+presi, vero_epc = {}, segno.helpers.make_epc_qr
+segno.helpers.make_epc_qr = lambda **k: presi.update(k) or "qr"
+F.qr_bonifico(team.di("capo"), next(d for d in F._leggi(t["id"])["documenti"] if d["id"] == pq["id"]))
+segno.helpers.make_epc_qr = vero_epc
+ver(presi.get("amount") == 1020.0, "QR del preventivo con ritenuta: l'importo che il cliente bonifica davvero", presi.get("amount"))
+
+# --- numerazione: si riparte dall'ultima fattura fatta fuori da Jack, mai indietro
+ver("non torna indietro" in errore(F.imposta_numerazione, "capo", 0), "non si torna sotto le fatture già emesse con Jack")
+ver("per esempio 37" in errore(F.imposta_numerazione, "capo", "trentasette"), "numero non valido")
+ver("titolare" in errore(F.imposta_numerazione, "garzone", 500), "la numerazione la cambia il titolare")
+ver(F.imposta_numerazione("capo", 500)["prossimo"] == 501, "si riparte dalla 501")
+ver(F.elenco("capo")["riassunto"]["prossimo_numero"] == 501, "l'elenco dice qual è la prossima")
+f5 = F.crea("capo", "fattura", {"righe": righe_c})
+F.modifica("capo", f5["id"], {"cliente": dict(F.leggi("capo", f["id"])["cliente"])})
+ver(F.emetti("capo", f5["id"])["numero"] == 501, "e la prossima fattura è la 501")
+
+# --- VIES per i clienti degli altri Paesi UE
+vies = F.partita_iva_nel_vies
+f6 = F.crea("capo", "fattura", {"righe": [{"descrizione": "Export", "prezzo": 100, "iva": 0, "natura": "N6.9"}]})
+F.modifica("capo", f6["id"], {"cliente": {"nome": "Muster GmbH", "piva": "DE123456789", "nazione": "DE", "indirizzo": "Hauptstr. 1",
+                                          "cap": "10115", "comune": "Berlin"}})
+F.partita_iva_nel_vies = lambda n, p: False
+ver("VIES" in errore(F.emetti, "capo", f6["id"]), "partita IVA che il VIES non conosce: non si emette")
+F.partita_iva_nel_vies = lambda n, p: None
+ver("VIES" not in errore(F.emetti, "capo", f6["id"]), "VIES che non risponde: non blocca")
+F.partita_iva_nel_vies = vies
+
+# --- prova finita: i documenti si leggono, ma non ne escono di nuovi
+team.cambia(t["id"], lambda x: x.update(prova_fino="2000-01-01T00:00:00+00:00"))
+ver("fermo" in errore(F.crea, "capo", "preventivo", {}), "Team fermo: niente documenti nuovi")
+ver("fermo" in errore(F.emetti, "capo", f6["id"]), "Team fermo: niente fatture emesse")
+ver(F.elenco("capo")["documenti"] and F.pdf("capo", f["id"])[1][:4] == b"%PDF", "Team fermo: si leggono e si scaricano")
+team.cambia(t["id"], lambda x: x.update(prova_fino=(F._adesso() + timedelta(days=30)).isoformat()))
 print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
 sys.exit(1 if conti["fail"] else 0)

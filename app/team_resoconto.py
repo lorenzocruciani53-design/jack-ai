@@ -144,8 +144,9 @@ def avvisa_se_serve(t: dict) -> bool:
 
 def _avvisa(t: dict, mese: str) -> None:
     from . import push
+    from .team_chat import puo_disturbare
     for u in t["membri"]:
-        if puo_vedere(t, u):
+        if puo_vedere(t, u) and puo_disturbare(t, u):
             try:
                 push.manda(u, "Jack Team", f"Il resoconto di {nome_mese(mese)} è pronto.", url=f"/team#resoconto/{mese}")
             except Exception as exc:  # noqa: BLE001

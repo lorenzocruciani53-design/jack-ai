@@ -32,7 +32,22 @@ def api_team(request: Request):
     user = _require_user(request)
     if not user:
         return _non_autenticato()
-    return {"team": team.vista(user)}
+    v = team.vista(user)
+    return {"team": v} if v else {"team": None, "inviti": team.inviti_per(user)}
+
+
+def _manda_invito(request: Request, invito: dict) -> None:
+    """L'email dell'invito, senza link d'invito: chi la riceve entra in Jack con quell'indirizzo e trova l'invito."""
+    from . import accesso_esterno, email_sender
+    s = email_sender.sicuro
+    testo = (f"{s(invito['da_nome'])} ti ha invitato nel Team «{s(invito['nome_team'])}» come "
+             f"{s(team.NOMI_RUOLI[invito['ruolo']].lower())}. Per entrare, accedi a Jack (o registrati) con questo "
+             "indirizzo email e apri Team: trovi l'invito da accettare.")
+    email_sender.in_sottofondo(email_sender.invia_avviso(
+        invito["email"], f"Invito nel Team «{invito['nome_team'][:40]}»", "Ti hanno invitato in un Team", testo,
+        link=f"{accesso_esterno.indirizzo_base(request)}/team", testo_link="Apri Jack",
+        nota="Non c'è un link d'invito: entra solo chi usa questo indirizzo email. Se non conosci chi ti ha invitato, "
+             f"ignora questa email: l'invito scade da solo tra {team.GIORNI_INVITO} giorni."))
 
 
 @router.get("/api/team/catalogo")
@@ -79,11 +94,24 @@ async def api_team_azione(request: Request):
             await asyncio.to_thread(team.ricorda, user, str(body.get("testo") or ""))
         elif azione == "dimentica":
             await asyncio.to_thread(team.dimentica, user, str(body.get("id") or ""))
+        elif azione == "invita":
+            invito = await asyncio.to_thread(team.invita, user, str(body.get("email") or ""), str(body.get("ruolo") or ""))
+            if invito["manda_email"]:
+                _manda_invito(request, invito)
+        elif azione == "annulla_invito":
+            await asyncio.to_thread(team.annulla_invito, user, str(body.get("id") or ""))
+        elif azione == "togli":
+            await asyncio.to_thread(team.togli_persona, user, str(body.get("persona") or ""))
+        elif azione == "esci":
+            await asyncio.to_thread(team.esci, user)
+        elif azione == "rispondi_invito":
+            await asyncio.to_thread(team.rispondi_invito, user, str(body.get("team") or ""), str(body.get("id") or ""),
+                                    bool(body.get("accetta")))
         else:
             return JSONResponse({"error": "Azione sconosciuta."}, status_code=400)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-    return {"team": await asyncio.to_thread(team.vista, user)}
+    return await asyncio.to_thread(api_team, request)
 
 
 @router.post("/api/team/logo")
@@ -284,6 +312,9 @@ async def api_documenti_azione(request: Request):
         "emetti": lambda: {"documento": F.emetti(user, did)},
         "fattura": lambda: {"documento": F.da_preventivo(user, did)},
         "nota": lambda: {"documento": F.nota_di_credito(user, did)},
+        "scartata": lambda: {"documento": F.segna_scartata(user, did, str(body.get("motivo") or ""))},
+        "rimanda": lambda: {"documento": F.rimanda(user, did)},
+        "numerazione": lambda: F.imposta_numerazione(user, body.get("ultimo"), body.get("anno")),
         "pagamento": lambda: {"documento": F.segna_pagamento(user, did, body.get("importo") or 0, str(body.get("quando") or ""),
                                                              str(body.get("metodo") or "bonifico"))},
         "togli_pagamento": lambda: {"documento": F.togli_pagamento(user, did, _intero(body.get("indice")))},
@@ -368,9 +399,10 @@ async def pdf_preventivo(token: str):
 async def accetta_preventivo(request: Request, token: str):
     from urllib.parse import parse_qs
     grezzo = (await request.body())[:4000].decode("utf-8", "replace")
-    nome = (parse_qs(grezzo).get("nome") or [""])[0]
+    modulo = parse_qs(grezzo)
+    nome, versione = (modulo.get("nome") or [""])[0], (modulo.get("versione") or [""])[0][:32]
     try:
-        pagina = await asyncio.to_thread(team_fatture.accetta_pubblico, token, nome)
+        pagina = await asyncio.to_thread(team_fatture.accetta_pubblico, token, nome, versione)
         if pagina is not None:  # ricaricare la pagina non rimanda il modulo
             return RedirectResponse(f"/p/{token}", status_code=303, headers=_TESTATA_PUBBLICA)
     except ValueError as exc:

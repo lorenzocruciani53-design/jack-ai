@@ -3107,10 +3107,12 @@
     Promise.all([chiama("/api/team"), account.username ? account : caricaAccount()]).then(([r, a]) => {
       a = a || {};
       const t = r.ok ? r.dati.team : null;
-      el.replaceChildren(ui.gruppo("", [ui.colonna(t ? t.nome : "Jack Team",
+      const invito = !t && r.ok ? (r.dati.inviti || [])[0] : null;
+      el.replaceChildren(ui.gruppo("", [ui.colonna(t ? t.nome : invito ? `Invito nel Team «${invito.nome_team}»` : "Jack Team",
         t ? `${t.io.nome_ruolo} · ${t.membri.length} ${t.membri.length === 1 ? "persona" : "persone"}`
+          : invito ? `${invito.da} ti ha invitato come ${invito.nome_ruolo.toLowerCase()}. Rispondi dalla pagina del Team.`
           : `Per lavorare con soci o dipendenti: moduli del vostro mestiere, preventivi e fatture, chat del Team e Tavoli in cui i Jack ragionano insieme. Un abbonamento a parte per tutto il Team, da ${a.team_prezzi?.[0] ? euro(a.team_prezzi[0].mese) : "49 €"} al mese: non è compreso in Plus, Pro o Max.`,
-        h("div", { class: "imp-azioni" }, ui.bottone(t ? "Apri il Team" : "Crea un Team", () => { location.href = "/team"; }, "primario")))]));
+        h("div", { class: "imp-azioni" }, ui.bottone(t ? "Apri il Team" : invito ? "Vedi l'invito" : "Crea un Team", () => { location.href = "/team"; }, "primario")))]));
     });
   }
 

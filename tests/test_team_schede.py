@@ -158,5 +158,20 @@ ver(cl.get(f"/api/team/file/{fid}").status_code == 200, "GET foto")
 r = cl.post("/api/team/importa/magazzino/articoli", content=csv_dati)
 ver(r.status_code == 400, "importa negato a chi usa")
 
+# --- avvisi delle scadenze: una volta al giorno, in orario di lavoro (20/12)
+from app import push, team_chat
+avvisi = []
+vero_push, vero_orario = push.manda, team_chat.in_orario
+push.manda = lambda u, ti, co, url="/", extra=None: avvisi.append((u, co, url)) or 1
+S.aggiungi("capo", "manutenzioni", "piani", {"cosa": "Caldaia Verdi", "prossima": date.today().isoformat()})
+team_chat.in_orario = lambda t: False
+ver(S.avvisa_scadenze(team.di("capo")) == 0 and not avvisi, "fuori orario: nessun avviso")
+team_chat.in_orario = lambda t: True
+ver(S.avvisa_scadenze(team.di("capo")) >= 1 and any(u == "capo" and "Caldaia Verdi" in co and url == "/team#modulo/manutenzioni"
+                                                     for u, co, url in avvisi), "in orario: avviso della scadenza di oggi", avvisi)
+n = len(avvisi)
+ver(S.avvisa_scadenze(team.di("capo")) == 0 and len(avvisi) == n, "lo stesso giorno non si ripete")
+push.manda, team_chat.in_orario = vero_push, vero_orario
+
 print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
 sys.exit(0 if not conti["fail"] else 1)

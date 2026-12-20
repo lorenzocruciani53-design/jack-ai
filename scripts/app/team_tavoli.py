@@ -21,12 +21,13 @@ import asyncio
 import json
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import media, team
 
 GIRI_MASSIMI = 3
 MAX_TAVOLI = 200
+TAVOLI_AL_GIORNO = 10  # ogni Tavolo sono fino a 3 giri per partecipante, piu' la sintesi: un tetto per Team
 MAX_INTERVENTO = 1500
 _compiti_in_corso: dict[str, asyncio.Task] = {}
 _ciclo: asyncio.AbstractEventLoop | None = None  # il ciclo del server: i giri partono li' anche se chiede un thread
@@ -147,6 +148,9 @@ def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MAS
          "giri": [], "interventi": [], "sintesi": None, "voti": {}, "pareri": {}, "decisione": None, "compiti": []}
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
+        ieri = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        if sum(1 for x in dati["tavoli"] if (x.get("creato") or "") > ieri) >= TAVOLI_AL_GIORNO:
+            raise ValueError(f"Oggi il Team ha già aperto {TAVOLI_AL_GIORNO} Tavoli: il prossimo si apre domani.")
         if len(dati["tavoli"]) >= MAX_TAVOLI:
             dati["tavoli"] = [x for x in dati["tavoli"] if x["stato"] != "chiuso"][-MAX_TAVOLI + 1:]
         dati["tavoli"].append(v)
@@ -243,7 +247,9 @@ PROMPT_SINTESI = (
     "Sei Jack. Hai ascoltato un Tavolo del Team «{team}» sull'obiettivo «{obiettivo}». Scrivi la sintesi per le "
     "persone, in italiano, SOLO come JSON: {{\"riassunto\": \"3-5 frasi\", \"proposte\": [{{\"titolo\": \"breve\", "
     "\"pro\": [\"...\"], \"contro\": [\"...\"]}}], \"da_decidere\": [\"domande aperte\"], \"compiti\": [{{\"testo\": "
-    "\"cosa fare\", \"chi\": \"nome di una persona tra: {persone}\"}}]}}. Massimo 4 proposte. Niente che non sia stato detto."
+    "\"cosa fare\", \"chi\": \"nome di una persona tra: {persone}\"}}]}}. Massimo 4 proposte. Niente che non sia stato detto. "
+    "Chi parla sono i Jack (un'AI), non le persone: scrivi «il Jack di Mario propone…», mai «Mario propone…». Attribuisci "
+    "qualcosa a una persona solo se l'ha scritto lei (le righe con «(la persona)»)."
 )
 
 
@@ -499,7 +505,9 @@ def verbale(username: str, vid: str) -> str:
     t = _team(username)
     v = _trova(t, _leggi(t["id"]), vid, username)
     righe = [f"Verbale del Tavolo «{v['obiettivo']}»", f"Team {t['nome']} · aperto il {v['creato'][:10]}",
-             "Partecipanti: " + ", ".join(team.nome_di(u) for u in v["partecipanti"]), ""]
+             "Partecipanti: " + ", ".join(team.nome_di(u) for u in v["partecipanti"]),
+             "Le proposte e la sintesi le hanno scritte i Jack dei partecipanti (un'AI), non le persone: sono delle "
+             "persone solo la decisione, i voti e quello che hanno scritto loro.", ""]
     s = v.get("sintesi") or {}
     if s:
         righe += ["Sintesi", s.get("riassunto", ""), ""]
@@ -524,8 +532,9 @@ def verbale(username: str, vid: str) -> str:
 
 def _avvisa(t: dict, v: dict, autore: str, testo: str) -> None:
     from . import push
+    from .team_chat import puo_disturbare
     for u in v["partecipanti"]:
-        if u == autore:
+        if u == autore or not puo_disturbare(t, u):
             continue
         try:
             push.manda(u, "Tavolo", testo, url=f"/team#tavoli/{v['id']}")

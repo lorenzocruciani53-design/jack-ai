@@ -12,6 +12,8 @@
 
   let team = null;
   let catalogo = null;
+  let inviti = [];          // chi non e' in un Team: gli inviti per la sua email confermata
+  let creaComunque = false; // ha visto gli inviti e preferisce creare un Team suo
   const viste = {};  // nome -> funzione che disegna (team-schede.js e gli altri ne aggiungono)
   window.JackTeam = { viste, get team() { return team; }, api, h, avviso, vai, ricarica, formatoData, formatoEuro };
 
@@ -106,7 +108,7 @@
   window.addEventListener("hashchange", mostra);
   function mostra() {
     apriMenu(false);
-    if (!team) return avvioGuidato();
+    if (!team) return inviti.length && !creaComunque ? mostraInviti() : avvioGuidato();
     const [nome, ...resto] = (location.hash.slice(1) || "oggi").split("/");
     const disegna = viste[nome] || viste.oggi;
     contenuto.replaceChildren();
@@ -124,10 +126,35 @@
   async function ricarica() {
     const dati = await api("/api/team");
     team = dati.team;
+    inviti = dati.inviti || [];
     disegnaMenu();
     mostra();
   }
   function aggiorna(nuovo) { team = nuovo; disegnaMenu(); mostra(); }
+  function aggiornaDa(dati) { team = dati.team; inviti = dati.inviti || []; disegnaMenu(); mostra(); }
+
+  // ------------------------------------------------------------------ inviti (per chi non e' ancora in un Team)
+  function mostraInviti() {
+    $("tm-cambia").hidden = false;
+    const schede = inviti.map((i) => h("section", { class: "tm-sezione" },
+      h("h2", { testo: i.nome_team }),
+      h("p", { testo: `${i.da} ti ha invitato come ${i.nome_ruolo.toLowerCase()}.` }),
+      h("p", { class: "tm-muto tm-piccolo", testo: i.tipo === "soci" ? "Un Team di soci: le decisioni importanti si votano."
+        : "Un'azienda: il titolare decide cosa vede ognuno." }),
+      h("div", { class: "tm-azioni" },
+        h("button", { type: "button", class: "tm-bottone-leggero", testo: "No, grazie", onclick: async () => {
+          try { aggiornaDa(await api("/api/team", { azione: "rispondi_invito", team: i.team, id: i.id, accetta: false })); }
+          catch (e) { avviso(e.message, true); }
+        } }),
+        h("button", { type: "button", class: "tm-bottone", testo: "Entra nel Team", onclick: async () => {
+          try { aggiornaDa(await api("/api/team", { azione: "rispondi_invito", team: i.team, id: i.id, accetta: true })); vai("oggi"); avviso("Benvenuto nel Team"); }
+          catch (e) { avviso(e.message, true); }
+        } }))));
+    titolo.textContent = inviti.length === 1 ? "Hai un invito" : "Hai degli inviti";
+    document.title = "Inviti · Jack Team";
+    contenuto.replaceChildren(...schede, h("p", { class: "tm-muto tm-piccolo" }, "Preferisci un Team tuo? ",
+      h("button", { type: "button", class: "tm-link", testo: "Crealo", onclick: () => { creaComunque = true; mostra(); } })));
+  }
   JackTeam.aggiorna = aggiorna;
 
   // ------------------------------------------------------------------ Oggi
@@ -183,6 +210,12 @@
       if (team.io.titolare && (p.ruolo === "dipendente" || p.ruolo === "amministratore")) {
         riga.append(h("button", { type: "button", class: "tm-bottone-leggero", onclick: () => permessi(p), testo: "Permessi" }));
       }
+      if (p.si_toglie) {
+        riga.append(h("button", { type: "button", class: "tm-bottone-leggero", testo: "Togli", "aria-label": `Togli ${p.nome} dal Team`, onclick: async () => {
+          if (!confirm(`Togliere ${p.nome} dal Team? Non vedrà più niente del Team; quello che ha scritto resta.`)) return;
+          try { aggiornaDa(await api("/api/team", { azione: "togli", persona: p.id })); avviso("Fatto"); } catch (e) { avviso(e.message, true); }
+        } }));
+      }
       elenco.append(riga);
     }
     const io = team.membri.find((x) => x.io) || {};
@@ -192,13 +225,46 @@
       try { aggiorna((await api("/api/team", { azione: "profilo", testo: profilo.value })).team); avviso("Salvato"); }
       catch (e) { avviso(e.message, true); }
     } });
-    metti("Persone",
-      h("section", { class: "tm-sezione" }, elenco,
-        h("p", { class: "tm-muto tm-piccolo", testo: "Presto potrai far entrare le altre persone del Team." })),
+    const parti = [h("section", { class: "tm-sezione" }, elenco)];
+    if (team.io.invita?.length) parti.push(sezioneInvita());
+    metti("Persone", ...parti.concat([
       h("section", { class: "tm-sezione" }, h("h2", { testo: "Di cosa ti occupi" }),
         h("p", { class: "tm-muto", testo: "Lo leggono gli altri del Team e i Jack quando lavorano insieme." }),
-        profilo, h("div", { class: "tm-azioni" }, salvaProfilo)));
+        profilo, h("div", { class: "tm-azioni" }, salvaProfilo)),
+      team.io.ruolo !== "titolare" ? h("div", { class: "tm-azioni" }, h("button", { type: "button", class: "tm-bottone-leggero tm-rosso", testo: "Esci dal Team",
+        onclick: async () => {
+          if (!confirm(`Uscire dal Team «${team.nome}»? Per rientrare servirà un nuovo invito.`)) return;
+          try { aggiornaDa(await api("/api/team", { azione: "esci" })); avviso("Sei uscito dal Team"); }
+          catch (e) { avviso(e.message, true); }
+        } })) : null]).filter(Boolean));
   };
+
+  function sezioneInvita() {
+    const email = h("input", { class: "tm-campo", type: "email", placeholder: "nome@esempio.it", autocomplete: "off", "aria-label": "Email di chi inviti" });
+    const ruolo = h("select", { class: "tm-campo", "aria-label": "Ruolo" },
+      team.io.invita.map((r) => h("option", { value: r, testo: { socio: "Socio", pagante: "Si occupa solo del pagamento", amministratore: "Amministratore", dipendente: "Dipendente" }[r] || r })));
+    ruolo.value = team.io.invita.includes("dipendente") ? "dipendente" : team.io.invita[0];
+    const manda = h("button", { type: "submit", class: "tm-bottone", testo: "Invita" });
+    const modulo = h("form", { class: "tm-riga tm-invita" }, email, ruolo, manda);
+    modulo.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!email.value.trim()) return email.focus();
+      manda.disabled = true;
+      try { aggiornaDa(await api("/api/team", { azione: "invita", email: email.value.trim(), ruolo: ruolo.value })); avviso("Invito mandato"); }
+      catch (err) { avviso(err.message, true); }
+      finally { manda.disabled = false; }
+    });
+    const attesa = (team.inviti || []).map((i) => h("div", { class: "tm-persona" },
+      h("div", { class: "tm-avatar tm-avatar-attesa", "aria-hidden": "true", testo: "@" }),
+      h("div", { class: "tm-persona-testo" }, h("div", { testo: i.email }),
+        h("div", { class: "tm-muto", testo: `${i.nome_ruolo} · in attesa fino al ${formatoData(i.scade)}` })),
+      h("button", { type: "button", class: "tm-bottone-leggero", testo: "Annulla", onclick: async () => {
+        try { aggiornaDa(await api("/api/team", { azione: "annulla_invito", id: i.id })); } catch (err) { avviso(err.message, true); }
+      } })));
+    return h("section", { class: "tm-sezione" }, h("h2", { testo: "Fai entrare qualcuno" }),
+      h("p", { class: "tm-muto", testo: `Scrivi la sua email: gli arriva un avviso, e l'invito lo vede solo chi entra in Jack con quell'indirizzo. Niente link da girare. Posti: ${team.membri.length + (team.inviti || []).length} di ${team.posti}.` }),
+      modulo, attesa.length ? h("div", { class: "tm-elenco" }, attesa) : null);
+  }
 
   function permessi(p) {
     const righe = [];
@@ -246,11 +312,13 @@
     if (!team.io.gestisce && !team.io.soldi) return vai("oggi");
     const sezioni = [];
     const imp = team.impostazioni;
-    // Nome
-    const nome = h("input", { class: "tm-campo", maxlength: "60", value: team.nome, "aria-label": "Nome del Team" });
-    sezioni.push(h("section", { class: "tm-sezione" }, h("h2", { testo: "Nome del Team" }), nome,
-      h("div", { class: "tm-azioni" }, h("button", { type: "button", class: "tm-bottone", testo: "Salva",
-        onclick: () => salvaImpostazioni({ nome: nome.value }) }))));
+    // Nome (lo cambia chi gestisce il Team: chi si occupa solo del pagamento non lo vede, non potrebbe salvarlo)
+    if (team.io.gestisce) {
+      const nome = h("input", { class: "tm-campo", maxlength: "60", value: team.nome, "aria-label": "Nome del Team" });
+      sezioni.push(h("section", { class: "tm-sezione" }, h("h2", { testo: "Nome del Team" }), nome,
+        h("div", { class: "tm-azioni" }, h("button", { type: "button", class: "tm-bottone", testo: "Salva",
+          onclick: () => salvaImpostazioni({ nome: nome.value }) }))));
+    }
     // Come lavorate
     if (team.io.gestisce) {
       const dalle = h("input", { class: "tm-campo tm-campo-ora", type: "number", min: "0", max: "23", value: imp.orario.dalle, "aria-label": "Dalle" });
