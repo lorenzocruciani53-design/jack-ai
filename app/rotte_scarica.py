@@ -29,6 +29,12 @@ def pagina_scarica():
     return HTMLResponse((STATIC / "scarica.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
 
 
+@router.get("/scopri", response_class=HTMLResponse)
+def pagina_sito():
+    """Pagina pubblica che presenta Jack (in prova qui; poi andra' su «/» al posto del solo login)."""
+    return HTMLResponse((STATIC / "sito.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+
+
 @router.get("/scarica/{sistema}")
 def scarica_app(sistema: str):
     indirizzo = _APP_SCARICABILI.get(sistema)

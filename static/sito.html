@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#08090c">
+<title>Jack · Tu vivi. Jack lavora.</title>
+<meta name="description" content="Gli chiedi una cosa al volo, dal telefono. Jack la fa sul tuo computer e quando torni è pronta.">
+<link rel="icon" href="/static/icons/jack-logo.webp">
+<link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
+<link rel="stylesheet" href="/static/font/inter.css">
+<style>
+  :root {
+    --bg: #08090c; --testo: #f2f2f0; --muto: #9a9ca3; --fioco: #5d6069; --bordo: rgba(255,255,255,.08);
+    --accento: #5b8def; --accento2: #8fb3ff; --verde: #3ecf8e; --carta: #111318; --carta2: #171a21;
+    --facile: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--testo); font: 16px/1.55 Inter, -apple-system, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; }
+
+  /* ── Testata ─────────────────────────────────────────── */
+  .testa { position: fixed; inset: 0 0 auto; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 14px clamp(16px, 4vw, 40px); padding-top: calc(14px + env(safe-area-inset-top)); background: linear-gradient(var(--bg), rgba(8,9,12,0)); }
+  .marchio { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 650; letter-spacing: -.01em; }
+  .marchio img { width: 28px; height: 28px; border-radius: 8px; }
+  .testa nav { margin-left: auto; display: flex; gap: 6px; }
+  .testa nav a { padding: 8px 15px; border-radius: 999px; font-size: 14px; font-weight: 550; text-decoration: none; color: var(--muto); transition: color .15s, background .15s; }
+  .testa nav a:hover { color: var(--testo); background: rgba(255,255,255,.06); }
+  .testa nav a.pieno { color: #0b0c10; background: var(--testo); }
+  .testa nav a.pieno:hover { background: #fff; }
+
+  /* ── Apertura ────────────────────────────────────────── */
+  .eroe { position: relative; padding: calc(120px + env(safe-area-inset-top)) 20px 40px; text-align: center; }
+  .eroe::before { content: ""; position: absolute; inset: -20% 10% auto; height: 620px; background: radial-gradient(closest-side, rgba(91,141,239,.22), transparent 70%); filter: blur(20px); pointer-events: none; z-index: -1; }
+  .eroe h1 { margin: 0; font-size: clamp(44px, 9vw, 96px); line-height: .98; letter-spacing: -.045em; font-weight: 750; }
+  .eroe h1 span { display: inline-block; opacity: 0; transform: translateY(18px); filter: blur(6px); animation: sorge .9s var(--facile) forwards; }
+  .eroe h1 span:nth-child(2) { animation-delay: .35s; background: linear-gradient(90deg, var(--accento2), var(--accento)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .eroe p { max-width: 540px; margin: 22px auto 0; color: var(--muto); font-size: clamp(17px, 2.2vw, 20px); opacity: 0; animation: sorge .8s var(--facile) .7s forwards; }
+  .eroe .azioni { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 30px; opacity: 0; animation: sorge .8s var(--facile) .9s forwards; }
+  @keyframes sorge { to { opacity: 1; transform: none; filter: none; } }
+  .bottone { display: inline-flex; align-items: center; gap: 9px; min-height: 50px; padding: 0 24px; border: 0; border-radius: 14px; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; transition: transform .1s, background .15s, box-shadow .2s; }
+  .bottone:active { transform: scale(.97); }
+  .bottone.primo { background: var(--accento); color: #fff; box-shadow: 0 8px 30px rgba(91,141,239,.35); }
+  .bottone.primo:hover { background: #6d9af2; box-shadow: 0 10px 40px rgba(91,141,239,.5); }
+  .bottone.secondo { background: rgba(255,255,255,.06); color: var(--testo); }
+  .bottone.secondo:hover { background: rgba(255,255,255,.1); }
+  .bottone svg { width: 18px; height: 18px; }
+
+  /* ── Il film: schermo diviso ─────────────────────────── */
+  .film { max-width: 1180px; margin: 10px auto 0; padding: 0 clamp(12px, 3vw, 28px); opacity: 0; animation: sorge 1s var(--facile) 1.1s forwards; }
+  .palco { position: relative; display: grid; grid-template-columns: minmax(280px, 34%) 1fr; gap: 14px; }
+  .lato { position: relative; overflow: hidden; border: 1px solid var(--bordo); border-radius: 24px; background: var(--carta); }
+  .etichetta { position: absolute; top: 14px; left: 14px; z-index: 6; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px; font-weight: 600; color: #e7e8ea; }
+  .etichetta i { width: 7px; height: 7px; border-radius: 50%; background: var(--fioco); }
+  .etichetta.viva i { background: #ff5d5d; box-shadow: 0 0 0 0 rgba(255,93,93,.6); animation: pulsa 1.6s infinite; }
+  .etichetta.lavora i { background: var(--verde); animation: pulsa-v 1.6s infinite; }
+  @keyframes pulsa { 70% { box-shadow: 0 0 0 7px rgba(255,93,93,0); } }
+  @keyframes pulsa-v { 0% { box-shadow: 0 0 0 0 rgba(62,207,142,.6); } 70% { box-shadow: 0 0 0 7px rgba(62,207,142,0); } }
+
+  /* Sinistra: la vita (in macchina, all'alba) */
+  .vita { height: clamp(500px, 62vh, 600px); background: linear-gradient(180deg, #1b2440 0%, #3a3550 38%, #b26a52 62%, #2a2530 63%, #15151a 100%); }
+  .sole { position: absolute; left: 50%; top: 58%; width: 150px; height: 150px; margin-left: -75px; border-radius: 50%; background: radial-gradient(circle, #ffd29a 0%, #ff9a6a 40%, rgba(255,140,90,0) 70%); opacity: .85; }
+  .colline { position: absolute; left: -10%; right: -10%; top: 54%; height: 70px; background: #241f2a; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+  .strada { position: absolute; left: 50%; bottom: 0; width: 160%; height: 38%; transform: translateX(-50%) perspective(260px) rotateX(58deg); transform-origin: bottom; background: linear-gradient(#26262c, #1a1a1f); }
+  .strada::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 8px; margin-left: -4px; background: repeating-linear-gradient(#e8e3d0 0 40px, transparent 40px 90px); animation: corre .6s linear infinite; }
+  @keyframes corre { to { background-position: 0 90px; } }
+  .cruscotto { position: absolute; inset: auto 0 0; height: 92px; background: linear-gradient(180deg, #0c0c10, #050507); border-radius: 50% 50% 0 0 / 40px 40px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.5); }
+  .film.fermo .strada::after { animation-play-state: paused; }
+
+  .telefono { position: absolute; left: 50%; bottom: 46px; z-index: 4; width: 232px; height: 400px; margin-left: -116px; padding: 10px; border-radius: 38px; background: #0c0d10; box-shadow: 0 0 0 2px #2a2c33, 0 30px 60px rgba(0,0,0,.6); transform: rotate(-3deg); }
+  .schermo { position: relative; height: 100%; overflow: hidden; border-radius: 29px; background: linear-gradient(180deg, #12141a, #0b0c10); display: flex; flex-direction: column; padding: 34px 12px 12px; }
+  .schermo::before { content: ""; position: absolute; top: 9px; left: 50%; width: 70px; height: 20px; margin-left: -35px; border-radius: 12px; background: #000; }
+  .ora { position: absolute; top: 10px; left: 18px; font-size: 11px; font-weight: 650; }
+  .t-testa { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--bordo); font-size: 13px; font-weight: 650; }
+  .t-testa img { width: 22px; height: 22px; border-radius: 6px; }
+  .t-testa small { display: block; color: var(--verde); font-size: 10.5px; font-weight: 550; }
+  .t-chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding-top: 10px; overflow: hidden; }
+  .nuvola { max-width: 88%; padding: 8px 11px; border-radius: 16px; font-size: 12.5px; line-height: 1.4; opacity: 0; transform: translateY(8px) scale(.98); transition: opacity .35s var(--facile), transform .35s var(--facile); }
+  .nuvola.su { opacity: 1; transform: none; }
+  .nuvola.mia { align-self: flex-end; background: var(--accento); color: #fff; border-bottom-right-radius: 5px; }
+  .nuvola.jack { align-self: flex-start; background: var(--carta2); border: 1px solid var(--bordo); border-bottom-left-radius: 5px; }
+  .nuvola.jack b { color: var(--verde); font-weight: 650; }
+  .nuvola .chip { display: inline-block; margin: 7px 5px 0 0; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.08); font-size: 11.5px; font-weight: 600; }
+  .nuvola .chip.si { background: var(--verde); color: #04130b; }
+  .allegato { display: flex; align-items: center; gap: 8px; margin-top: 7px; padding: 7px 8px; border-radius: 10px; background: rgba(255,255,255,.05); font-size: 11.5px; }
+  .allegato .pdf { display: grid; place-items: center; width: 26px; height: 30px; border-radius: 5px; background: #e5484d; color: #fff; font-size: 8.5px; font-weight: 800; }
+  .microfono { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 12px; border-radius: 999px; background: var(--carta2); border: 1px solid var(--bordo); font-size: 12px; color: var(--muto); transition: border-color .3s, background .3s; }
+  .microfono.attivo { border-color: rgba(91,141,239,.6); background: rgba(91,141,239,.12); color: var(--testo); }
+  .onda { display: flex; align-items: center; gap: 2px; height: 18px; }
+  .onda i { width: 3px; height: 4px; border-radius: 2px; background: currentColor; opacity: .5; }
+  .microfono.attivo .onda i { background: var(--accento2); opacity: 1; animation: onda .9s ease-in-out infinite; }
+  .onda i:nth-child(2n) { animation-delay: -.3s !important; } .onda i:nth-child(3n) { animation-delay: -.6s !important; } .onda i:nth-child(5n) { animation-delay: -.15s !important; }
+  @keyframes onda { 50% { height: 17px; } }
+
+  /* Destra: il PC di Jack. Disegnato a misura fissa e scalato, così è identico su ogni schermo. */
+  .pc { background: radial-gradient(120% 90% at 70% 0%, #1a2340 0%, #0d0f15 55%); }
+  .pc-scala { position: absolute; left: 0; top: 0; width: 760px; height: 540px; transform-origin: 0 0; }
+  .barra-pc { position: absolute; inset: auto 0 0; height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(10,12,18,.75); border-top: 1px solid var(--bordo); }
+  .barra-pc i { width: 22px; height: 22px; border-radius: 6px; background: rgba(255,255,255,.1); transition: background .3s, box-shadow .3s; }
+  .barra-pc i.acceso { background: var(--accento); box-shadow: 0 0 12px rgba(91,141,239,.7); }
+  .cornice { position: absolute; inset: 0; border-radius: 24px; pointer-events: none; z-index: 5; opacity: 0; transition: opacity .6s; }
+  .cornice::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: conic-gradient(from var(--giro, 0deg), transparent 0 60%, var(--accento) 75%, var(--verde) 85%, transparent 100%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: gira 3s linear infinite; }
+  .lavora .cornice { opacity: 1; }
+  @property --giro { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  @keyframes gira { to { --giro: 360deg; } }
+  .film.fermo .cornice::before { animation-play-state: paused; }
+
+  .finestra { position: absolute; overflow: hidden; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: #f7f7f5; color: #1d1d1f; box-shadow: 0 24px 60px rgba(0,0,0,.55); opacity: 0; transform: translateY(14px) scale(.97); transition: opacity .45s var(--facile), transform .45s var(--facile), filter .45s; }
+  .finestra.su { opacity: 1; transform: none; }
+  .finestra.dietro { filter: brightness(.55); transform: scale(.98); }
+  .f-testa { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; background: #eaeae7; border-bottom: 1px solid #dcdcd8; font-size: 11.5px; font-weight: 600; color: #55554f; }
+  .f-testa i { width: 10px; height: 10px; border-radius: 50%; background: #d4d4cf; }
+  .f-testa span { margin-left: 8px; }
+  .f-corpo { padding: 14px 16px; font-size: 12.5px; }
+
+  .contatti { left: 34px; top: 40px; width: 280px; }
+  .scheda-cliente { display: flex; gap: 11px; align-items: center; padding: 10px; border-radius: 10px; transition: background .4s; }
+  .scheda-cliente.trovata { background: #e3ecfd; }
+  .avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #c9b79c; color: #fff; font-weight: 700; }
+  .scheda-cliente small { display: block; color: #7a7a74; }
+  .riga-cerca { margin-bottom: 8px; padding: 7px 10px; border-radius: 8px; background: #fff; border: 1px solid #e0e0dc; color: #1d1d1f; min-height: 31px; }
+
+  .listino { left: 60px; top: 110px; width: 380px; }
+  .listino table, .documento table { width: 100%; border-collapse: collapse; }
+  .listino td { padding: 5px 6px; border-bottom: 1px solid #ececea; }
+  .listino td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .listino tr { transition: background .3s; }
+  .listino tr.preso { background: #fff3c4; }
+
+  .documento { left: 120px; top: 28px; width: 380px; }
+  .documento .f-corpo { padding: 18px 22px; min-height: 360px; }
+  .doc-testa { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+  .doc-testa b { font-size: 16px; letter-spacing: -.01em; }
+  .doc-testa small { display: block; color: #7a7a74; font-size: 11px; }
+  .documento td { padding: 5px 0; border-bottom: 1px solid #ececea; font-size: 12px; }
+  .documento td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .documento tr { opacity: 0; transform: translateX(-6px); transition: opacity .3s, transform .3s; }
+  .documento tr.su { opacity: 1; transform: none; }
+  .totali { margin-top: 12px; display: grid; gap: 3px; justify-items: end; font-size: 12px; color: #55554f; opacity: 0; transition: opacity .4s; }
+  .totali.su { opacity: 1; }
+  .totali b { color: #1d1d1f; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .cursore { display: inline-block; width: 2px; height: 1em; margin-left: 1px; vertical-align: -2px; background: var(--accento); animation: lampeggia 1s steps(1) infinite; }
+  @keyframes lampeggia { 50% { opacity: 0; } }
+
+  .file-pdf { position: absolute; left: 560px; top: 300px; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 140px; font-size: 11px; text-align: center; color: #e7e8ea; opacity: 0; transform: translateY(-40px) scale(.6); transition: opacity .4s, transform .6s cubic-bezier(.3,1.5,.5,1); }
+  .file-pdf.su { opacity: 1; transform: none; }
+  .file-pdf .pdf { display: grid; place-items: center; width: 44px; height: 54px; border-radius: 7px; background: #e5484d; color: #fff; font-size: 12px; font-weight: 800; box-shadow: 0 10px 24px rgba(229,72,77,.4); }
+
+  .posta { left: 40px; top: 262px; width: 340px; }
+  .posta .campo { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid #ececea; }
+  .posta .campo span:first-child { width: 42px; color: #8a8a84; }
+  .posta .invio { display: inline-block; margin-top: 12px; padding: 7px 16px; border-radius: 8px; background: var(--accento); color: #fff; font-weight: 650; transition: background .3s, transform .15s; }
+  .posta .invio.fatto { background: var(--verde); color: #04130b; }
+
+  /* Pannellino dei passi, come quello vero di Jack quando lavora sul PC */
+  .passi { position: absolute; right: 16px; top: 56px; z-index: 50; width: 228px; padding: 12px 12px 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: rgba(14,16,22,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 16px 40px rgba(0,0,0,.4); font-size: 12px; opacity: 0; transform: translateX(10px); transition: opacity .4s, transform .4s var(--facile); }
+  .lavora .passi, .passi.resta { opacity: 1; transform: none; }
+  .passi h4 { margin: 0 0 8px; display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muto); }
+  .passi h4 img { width: 16px; height: 16px; border-radius: 4px; }
+  .passi ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .passi li { display: flex; align-items: center; gap: 8px; color: var(--fioco); transition: color .3s; }
+  .passi li::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
+  .passi li.adesso { color: var(--testo); }
+  .passi li.adesso::before { border-color: var(--accento2); border-right-color: transparent; animation: ruota .7s linear infinite; }
+  .passi li.ok { color: #c9cbd0; }
+  .passi li.ok::before { border: 0; background: var(--verde) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%2304130b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; }
+  @keyframes ruota { to { transform: rotate(360deg); } }
+
+  .cronometro { position: absolute; top: 14px; right: 14px; z-index: 6; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; color: #e7e8ea; }
+  .pc .attesa { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fioco); font-size: 14px; transition: opacity .5s; }
+  .pc .attesa span { display: flex; align-items: center; gap: 10px; }
+  .pc .attesa img { width: 26px; height: 26px; border-radius: 7px; opacity: .6; }
+  .lavora .attesa, .finito .attesa { opacity: 0; }
+
+  /* Fine della scena */
+  .fine { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 24px; text-align: center; background: rgba(8,9,12,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .6s; }
+  .finito .fine { opacity: 1; pointer-events: auto; }
+  .fine strong { display: block; font-size: clamp(34px, 6vw, 58px); letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .fine p { margin: 12px 0 22px; color: var(--muto); font-size: 17px; }
+  .fine .azioni { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+  .didascalia { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 14px 6px 0; color: var(--fioco); font-size: 13px; }
+  .didascalia button { padding: 0; border: 0; background: none; color: var(--muto); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .didascalia button:hover { color: var(--testo); }
+
+  /* Il preventivo aperto, a tutta pagina */
+  .vela { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; pointer-events: none; transition: opacity .3s; }
+  .vela.aperta { opacity: 1; pointer-events: auto; }
+  .foglio { position: relative; width: min(620px, 100%); max-height: calc(100dvh - 40px); overflow: auto; padding: clamp(24px, 5vw, 48px); border-radius: 6px; background: #fff; color: #1d1d1f; box-shadow: 0 40px 100px rgba(0,0,0,.6); transform: translateY(16px) scale(.98); transition: transform .35s var(--facile); font-size: 14px; }
+  .vela.aperta .foglio { transform: none; }
+  .foglio h3 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+  .foglio .intesta { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 2px solid #1d1d1f; }
+  .foglio .intesta small, .foglio .nota { color: #6b6b66; font-size: 12.5px; }
+  .foglio table { width: 100%; border-collapse: collapse; }
+  .foglio th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: #8a8a84; padding: 0 0 8px; }
+  .foglio td { padding: 9px 0; border-bottom: 1px solid #ececea; vertical-align: top; }
+  .foglio td:last-child, .foglio th:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .foglio .somma { margin: 16px 0 0 auto; width: min(260px, 100%); display: grid; grid-template-columns: 1fr auto; gap: 6px; font-variant-numeric: tabular-nums; }
+  .foglio .somma .tot { padding-top: 8px; border-top: 2px solid #1d1d1f; font-size: 18px; font-weight: 750; }
+  .foglio .nota { margin-top: 24px; }
+  .chiudi { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #f0f0ee; color: #1d1d1f; font-size: 18px; cursor: pointer; }
+
+  .piede { max-width: 1180px; margin: 80px auto 0; padding: 26px clamp(16px, 4vw, 40px) calc(30px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 18px; border-top: 1px solid var(--bordo); color: var(--fioco); font-size: 13.5px; }
+  .piede a { text-decoration: none; } .piede a:hover { color: var(--testo); }
+  .piede span { margin-right: auto; }
+
+  /* Telefono e tablet: prima la vita, sotto il PC */
+  @media (max-width: 820px) {
+    .palco { grid-template-columns: 1fr; }
+    .vita { height: 340px; }
+    .telefono { bottom: 12px; transform: rotate(-2deg) scale(.7); transform-origin: 50% 100%; }
+    .etichetta, .cronometro { top: 10px; padding: 4px 10px; font-size: 11.5px; }
+    .etichetta { left: 10px; } .cronometro { right: 10px; }
+    .pc { min-height: 0; aspect-ratio: 760 / 540; }
+    .testa nav a:not(.pieno):not(.accedi) { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="testa">
+  <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
+  <nav>
+    <a href="/scarica">Scarica</a>
+    <a class="accedi" href="/?modo=accedi">Accedi</a>
+    <a class="pieno" href="/?modo=registrati">Prova Jack</a>
+  </nav>
+</header>
+
+<section class="eroe">
+  <h1><span>Tu vivi.</span> <span>Jack lavora.</span></h1>
+  <p>Gli chiedi una cosa al volo, dal telefono. Jack la fa sul tuo computer, e quando torni è già pronta.</p>
+  <div class="azioni">
+    <a class="bottone primo" href="/?modo=registrati">Dagli il primo lavoro</a>
+    <a class="bottone secondo" href="#film"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>Guardalo lavorare</a>
+  </div>
+</section>
+
+<section class="film fermo" id="film" aria-label="Jack prepara un preventivo mentre tu guidi">
+  <div class="palco">
+    <!-- La vita -->
+    <div class="lato vita" aria-hidden="true">
+      <div class="sole"></div><div class="colline"></div><div class="strada"></div><div class="cruscotto"></div>
+      <span class="etichetta viva"><i></i>Tu · in macchina</span>
+      <div class="telefono">
+        <div class="schermo">
+          <span class="ora">08:42</span>
+          <div class="t-testa"><img src="/static/icons/jack-logo.webp" alt=""><div>Jack<small id="t-stato">in linea</small></div></div>
+          <div class="t-chat" id="t-chat"></div>
+          <div class="microfono" id="microfono"><span class="onda"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="mic-testo">Parla con Jack</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Il PC -->
+    <div class="lato pc" id="pc" aria-hidden="true">
+      <div class="cornice"></div>
+      <span class="etichetta" id="pc-etichetta"><i></i>Il tuo PC · a casa</span>
+      <span class="cronometro" id="cronometro">0:00</span>
+      <div class="pc-scala" id="pc-scala">
+        <div class="attesa"><span><img src="/static/icons/jack-logo.webp" alt="">Jack aspetta il tuo primo lavoro</span></div>
+
+        <div class="finestra contatti" id="w-contatti">
+          <div class="f-testa"><i></i><i></i><i></i><span>Contatti</span></div>
+          <div class="f-corpo">
+            <div class="riga-cerca" id="cerca"></div>
+            <div class="scheda-cliente" id="cliente"><span class="avatar">MR</span><div><b>Mario Rossi</b><small>Via dei Tigli 14, Perugia</small><small>m.rossi@esempio.it</small></div></div>
+          </div>
+        </div>
+
+        <div class="finestra listino" id="w-listino">
+          <div class="f-testa"><i></i><i></i><i></i><span>Listino 2026.xlsx</span></div>
+          <div class="f-corpo">
+            <table>
+              <tr data-r="rimozione"><td>Rimozione rivestimento</td><td>a corpo</td><td>380,00</td></tr>
+              <tr data-r="piastrelle"><td>Piastrelle gres 60×60</td><td>€/m²</td><td>32,00</td></tr>
+              <tr data-r="posa"><td>Posa piastrelle</td><td>€/m²</td><td>45,00</td></tr>
+              <tr><td>Parquet rovere</td><td>€/m²</td><td>58,00</td></tr>
+              <tr data-r="sanitari"><td>Smontaggio e rimontaggio sanitari</td><td>a corpo</td><td>220,00</td></tr>
+              <tr data-r="smaltimento"><td>Smaltimento macerie</td><td>a corpo</td><td>120,00</td></tr>
+              <tr><td>Tinteggiatura</td><td>€/m²</td><td>9,50</td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="finestra documento" id="w-documento">
+          <div class="f-testa"><i></i><i></i><i></i><span>Preventivo 47 · Rossi</span></div>
+          <div class="f-corpo">
+            <div class="doc-testa"><div><b>Preventivo n. 47</b><small>Rifacimento bagno</small></div><div style="text-align:right"><small>Spett.le</small><b style="font-size:12.5px">Mario Rossi</b></div></div>
+            <div id="doc-intro" style="min-height:36px;color:#55554f;font-size:12px;margin-bottom:8px"></div>
+            <table id="doc-righe"></table>
+            <div class="totali" id="totali"><span>Imponibile 1.644,00 €</span><span>IVA 10% 164,40 €</span><b>Totale 1.808,40 €</b></div>
+          </div>
+        </div>
+
+        <div class="file-pdf" id="file-pdf"><span class="pdf">PDF</span>Preventivo_47_Rossi.pdf</div>
+
+        <div class="finestra posta" id="w-posta">
+          <div class="f-testa"><i></i><i></i><i></i><span>Nuovo messaggio</span></div>
+          <div class="f-corpo">
+            <div class="campo"><span>A</span><span>Mario Rossi</span></div>
+            <div class="campo"><span>Ogg.</span><span>Preventivo rifacimento bagno</span></div>
+            <div class="campo"><span>📎</span><span>Preventivo_47_Rossi.pdf</span></div>
+            <span class="invio" id="invio">Invia</span>
+          </div>
+        </div>
+
+
+        <div class="passi" id="passi">
+          <h4><img src="/static/icons/jack-logo.webp" alt="">Jack sta lavorando</h4>
+          <ol>
+            <li>Capisco cosa serve</li>
+            <li>Trovo il cliente</li>
+            <li>Prendo i prezzi dal listino</li>
+            <li>Scrivo il preventivo</li>
+            <li>Creo il PDF</li>
+            <li>Lo mando a Mario Rossi</li>
+          </ol>
+        </div>
+
+        <div class="barra-pc"><i></i><i data-app="contatti"></i><i data-app="listino"></i><i data-app="documento"></i><i data-app="posta"></i><i></i></div>
+      </div>
+
+
+      <div class="fine">
+        <div>
+          <strong id="fine-tempo">2 min 14 s</strong>
+          <p>Il preventivo è partito. Tu intanto guidavi.</p>
+          <div class="azioni">
+            <button class="bottone primo" id="apri">Apri il preventivo</button>
+            <button class="bottone secondo" id="rivedi">Rivedi</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didascalia"><span>Scena ricostruita: un lavoro tipico, con i tempi di Jack accelerati per il video.</span><button id="pausa">Metti in pausa</button></div>
+</section>
+
+<div class="vela" id="vela" role="dialog" aria-modal="true" aria-label="Il preventivo preparato da Jack">
+  <div class="foglio">
+    <button class="chiudi" id="chiudi" aria-label="Chiudi">×</button>
+    <div class="intesta">
+      <div><h3>Preventivo n. 47</h3><small>Perugia, 20 dicembre 2026 · valido 30 giorni</small></div>
+      <div><small>Spett.le</small><br><b>Mario Rossi</b><br><small>Via dei Tigli 14, Perugia</small></div>
+    </div>
+    <p>Gentile signor Rossi, come d'accordo al telefono le mando il preventivo per il rifacimento del bagno (12 m² di rivestimento).</p>
+    <table>
+      <tr><th>Voce</th><th>Importo</th></tr>
+      <tr><td>Rimozione del vecchio rivestimento</td><td>380,00 €</td></tr>
+      <tr><td>Piastrelle in gres 60×60 · 12 m² × 32,00 €</td><td>384,00 €</td></tr>
+      <tr><td>Posa piastrelle · 12 m² × 45,00 €</td><td>540,00 €</td></tr>
+      <tr><td>Smontaggio e rimontaggio sanitari</td><td>220,00 €</td></tr>
+      <tr><td>Smaltimento macerie</td><td>120,00 €</td></tr>
+    </table>
+    <div class="somma"><span>Imponibile</span><span>1.644,00 €</span><span>IVA 10%</span><span>164,40 €</span><span class="tot">Totale</span><span class="tot">1.808,40 €</span></div>
+    <p class="nota">Esempio dimostrativo: cliente, indirizzo e prezzi sono inventati. Con il tuo listino e i tuoi clienti, Jack prepara il tuo.</p>
+  </div>
+</div>
+
+<footer class="piede">
+  <span>© 2026 Jack</span>
+  <a href="/scarica">Scarica l'app</a>
+  <a href="/termini">Termini</a>
+  <a href="/privacy">Privacy</a>
+</footer>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const film = $("film"), pc = $("pc"), scala = $("pc-scala"), chat = $("t-chat");
+  const passi = [...document.querySelectorAll("#passi li")];
+  const finestre = ["contatti", "listino", "documento", "posta"];
+
+  // Il PC è disegnato a 760×540 e scalato sul riquadro: identico su ogni schermo, senza ricalcoli pesanti.
+  const adatta = () => {
+    const w = pc.clientWidth, h = pc.clientHeight, s = Math.min(w / 760, h / 540);
+    scala.style.transform = `translate(${(w - 760 * s) / 2}px, ${(h - 540 * s) / 2}px) scale(${s})`;
+  };
+  new ResizeObserver(adatta).observe(pc);
+
+  // ── Il copione: ogni passo ha il suo momento (in millisecondi) ──
+  const RIGHE = [
+    ["Rimozione del vecchio rivestimento", "380,00"],
+    ["Piastrelle gres 60×60 · 12 m²", "384,00"],
+    ["Posa piastrelle · 12 m²", "540,00"],
+    ["Smontaggio e rimontaggio sanitari", "220,00"],
+    ["Smaltimento macerie", "120,00"],
+  ];
+  const DURATA_VERA = 134; // secondi mostrati dal cronometro a fine scena (2 min 14 s)
+  const copione = [];
+  const a = (t, fare) => copione.push([t, fare]);
+
+  let timer = [], inizio = 0, trascorso = 0, inCorso = false, finito = false, cron = 0, battito = 0;
+
+  const scrivi = (el, testo, ms, poi) => {
+    let i = 0; el.textContent = ""; const c = document.createElement("span"); c.className = "cursore";
+    const passo = Math.max(14, ms / testo.length);
+    const vai = () => { el.textContent = testo.slice(0, ++i); el.appendChild(c); if (i < testo.length) timer.push(setTimeout(vai, passo)); else { c.remove(); poi && poi(); } };
+    vai();
+  };
+  const nuvola = (classe, html) => { const n = document.createElement("div"); n.className = "nuvola " + classe; n.innerHTML = html; chat.appendChild(n); requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add("su"))); return n; };
+  const finestra = (nome, su = true) => { $("w-" + nome).classList.toggle("su", su); document.querySelector(`.barra-pc [data-app="${nome}"]`)?.classList.toggle("acceso", su); };
+  let strato = 1;
+  const davanti = (nome) => { $("w-" + nome).style.zIndex = ++strato; finestre.forEach((f) => $("w-" + f).classList.toggle("dietro", f !== nome && $("w-" + f).classList.contains("su"))); };
+  const passo = (n) => passi.forEach((li, i) => { li.className = i < n ? "ok" : i === n ? "adesso" : ""; });
+
+  // 0–4,5 s: parli a Jack dal telefono
+  a(600, () => { $("microfono").classList.add("attivo"); $("mic-testo").textContent = "Ti ascolto…"; });
+  a(900, () => { const n = nuvola("mia", ""); scrivi(n, "Jack, fai il preventivo per Mario Rossi: rifacimento bagno, 12 metri di piastrelle. Poi mandaglielo.", 3000); });
+  a(4300, () => { $("microfono").classList.remove("attivo"); $("mic-testo").textContent = "Parla con Jack"; });
+  a(4900, () => { nuvola("jack", "Ci penso io. Lo preparo sul tuo PC."); $("t-stato").textContent = "al lavoro sul PC…"; });
+  // Il PC si accende
+  a(5600, () => { pc.classList.add("lavora"); $("pc-etichetta").classList.add("lavora"); $("pc-etichetta").lastChild.textContent = "Jack · sul tuo PC"; passo(0); avviaCronometro(); });
+  a(6700, () => { passo(1); finestra("contatti"); davanti("contatti"); });
+  a(7200, () => scrivi($("cerca"), "Mario Rossi", 700));
+  a(8200, () => $("cliente").classList.add("trovata"));
+  a(9200, () => { passo(2); finestra("listino"); davanti("listino"); });
+  a(10200, () => finestra("contatti", false));
+  ["rimozione", "piastrelle", "posa", "sanitari", "smaltimento"].forEach((r, i) => a(9900 + i * 420, () => document.querySelector(`[data-r="${r}"]`).classList.add("preso")));
+  a(13000, () => finestra("listino", false));
+  a(12400, () => { passo(3); finestra("documento"); davanti("documento"); scrivi($("doc-intro"), "Come d'accordo al telefono, le mando il preventivo per il rifacimento del bagno.", 1500); });
+  RIGHE.forEach(([voce, euro], i) => a(14100 + i * 520, () => { const tr = document.createElement("tr"); tr.innerHTML = `<td>${voce}</td><td>${euro} €</td>`; $("doc-righe").appendChild(tr); requestAnimationFrame(() => requestAnimationFrame(() => tr.classList.add("su"))); }));
+  a(16900, () => $("totali").classList.add("su"));
+  a(18000, () => { passo(4); $("file-pdf").classList.add("su"); });
+  a(19300, () => { passo(5); finestra("posta"); davanti("posta"); });
+  a(20600, () => { $("invio").classList.add("fatto"); $("invio").textContent = "Inviato ✓"; });
+  a(21300, () => { passo(6); fermaCronometro(); });
+  a(21900, () => { pc.classList.remove("lavora"); $("passi").classList.add("resta"); $("t-stato").textContent = "in linea";
+    nuvola("jack", `<b>Fatto.</b> Ho mandato il preventivo a Mario Rossi: 1.808,40 € con IVA.<div class="allegato"><span class="pdf">PDF</span>Preventivo_47_Rossi.pdf</div>`); });
+  a(23600, () => nuvola("jack", `Se non risponde entro venerdì, te lo ricordo io?<br><span class="chip si">Sì, grazie</span><span class="chip">No</span>`));
+  a(25600, () => { finito = true; pc.classList.add("finito"); $("pausa").textContent = "Rivedi da capo"; });
+  copione.sort((x, y) => x[0] - y[0]);
+
+  // Il cronometro conta i secondi "veri" di Jack, compressi nella durata del video.
+  const T0 = 5600, T1 = 21300;
+  function avviaCronometro() {
+    const tick = () => {
+      const t = Math.min(1, Math.max(0, (trascorso + (inCorso ? performance.now() - inizio : 0) - T0) / (T1 - T0)));
+      const s = Math.round(t * DURATA_VERA);
+      $("cronometro").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      if (t < 1 && inCorso) cron = requestAnimationFrame(tick);
+    };
+    cancelAnimationFrame(cron); cron = requestAnimationFrame(tick);
+  }
+  function fermaCronometro() { cancelAnimationFrame(cron); $("cronometro").textContent = `${Math.floor(DURATA_VERA / 60)}:${String(DURATA_VERA % 60).padStart(2, "0")}`; }
+
+  // ── Regia: avvia, metti in pausa, riprendi, ricomincia ──
+  let prossimo = 0;
+  function suona() {
+    if (inCorso || finito) return;
+    inCorso = true; inizio = performance.now(); film.classList.remove("fermo");
+    for (let i = prossimo; i < copione.length; i++) {
+      const [t, fare] = copione[i];
+      timer.push(setTimeout(() => { prossimo = i + 1; fare(); }, Math.max(0, t - trascorso)));
+    }
+    if (pc.classList.contains("lavora")) avviaCronometro();
+    $("pausa").textContent = "Metti in pausa";
+  }
+  function pausa() {
+    if (!inCorso) return;
+    inCorso = false; trascorso += performance.now() - inizio;
+    timer.forEach(clearTimeout); timer = []; cancelAnimationFrame(cron); film.classList.add("fermo");
+    if (!finito) $("pausa").textContent = "Riprendi";
+  }
+  function daCapo() {
+    pausa(); finito = false; prossimo = 0; trascorso = 0;
+    chat.innerHTML = ""; $("doc-righe").innerHTML = ""; $("doc-intro").textContent = ""; $("cerca").textContent = "";
+    pc.classList.remove("lavora", "finito"); $("passi").classList.remove("resta"); passo(-1);
+    $("pc-etichetta").classList.remove("lavora"); $("pc-etichetta").lastChild.textContent = "Il tuo PC · a casa";
+    finestre.forEach((f) => { finestra(f, false); $("w-" + f).classList.remove("dietro"); $("w-" + f).style.zIndex = ""; }); strato = 1;
+    document.querySelectorAll(".preso, .trovata, .su").forEach((e) => { if (!e.closest(".eroe")) e.classList.remove("preso", "trovata", "su"); });
+    $("invio").classList.remove("fatto"); $("invio").textContent = "Invia"; $("cronometro").textContent = "0:00"; $("t-stato").textContent = "in linea";
+    suona();
+  }
+
+  // Parte quando il film si vede, si ferma quando esce dallo schermo: niente lavoro inutile in sottofondo.
+  let visto = false;
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && e.intersectionRatio > 0.35) { if (!visto) { visto = true; setTimeout(suona, 400); } else if (!manuale) suona(); }
+    else pausa();
+  }, { threshold: [0, 0.35] }).observe(film);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pausa(); else if (visto && !manuale) suona(); });
+
+  let manuale = false;
+  $("pausa").addEventListener("click", () => {
+    if (finito) { manuale = false; daCapo(); }
+    else if (inCorso) { manuale = true; pausa(); }
+    else { manuale = false; suona(); }
+  });
+  $("rivedi").addEventListener("click", () => { manuale = false; daCapo(); });
+
+  // Il preventivo vero, da aprire
+  const vela = $("vela");
+  $("apri").addEventListener("click", () => { vela.classList.add("aperta"); $("chiudi").focus(); });
+  const chiudi = () => { vela.classList.remove("aperta"); $("apri").focus(); };
+  $("chiudi").addEventListener("click", chiudi);
+  vela.addEventListener("click", (e) => { if (e.target === vela) chiudi(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && vela.classList.contains("aperta")) chiudi(); });
+})();
+</script>
+</body>
+</html>
