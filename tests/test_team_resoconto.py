@@ -38,7 +38,7 @@ notifiche = []
 push.manda = lambda u, ti, co, url="/", extra=None: notifiche.append((u, co, url)) or 1
 
 
-async def finto(messaggi):
+async def finto(messaggi, riservata=False):
     if "SOLO come JSON" in messaggi[0]["content"]:
         return '{"riassunto": "ok", "proposte": [{"titolo": "Sì", "pro": [], "contro": []}], "compiti": []}'
     return "Va bene."

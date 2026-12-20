@@ -138,7 +138,7 @@ try:
         return "image/png", buf.getvalue()
     restituite: list = []
     generatore.genera_opera = genera_finta
-    piani.prenota_foto = lambda u: {"modello": "", "nota": ""}
+    piani.prenota_foto = lambda u, standard=False: {"modello": "", "nota": ""}
     piani.restituisci_foto = lambda u, s: restituite.append(s)
     media.salva_media = lambda u, t, d: "/media/opera.png"
     try:
