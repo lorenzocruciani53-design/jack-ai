@@ -870,3 +870,58 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
   .pc-schermo { aspect-ratio: 4 / 3.5; border-width: 7px; }
   .pc-win .pc-base { height: 18px; } .pc-win .pc-base::after { margin-top: 18px; }
 }
+
+/* ══ Jack Code identico all'app: la finestra è disegnata a misura fissa e scalata dentro lo schermo ══ */
+.fin-jack { background: var(--bg); }
+.jc-vano { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.jc-scala { position: absolute; left: 0; top: 0; width: 860px; transform-origin: 0 0; }
+.jc-app.app { position: static; inset: auto; width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.jc-app .app-corpo { grid-template-columns: 172px 1fr 290px; }
+.jc-app .lat, .jc-app .pannello { display: flex; }
+.jc-stretto .jc-scala { width: 400px; }
+.jc-stretto .jc-app .app-corpo { grid-template-columns: 1fr; }
+.jc-stretto .jc-app .lat, .jc-stretto .jc-app .pannello { display: none; }
+.jc-stretto .jc-app .centro { border-right: 0; }
+.jc-conv { justify-content: flex-end; }
+.jc-conv .testo-j { color: var(--testo); }
+.jc-conv .fatto-j { color: var(--testo); }
+.jc-conv .fatto-j .chip-j { margin-top: 6px; }
+/* la scheda del permesso, come in Jack Code (stile-piani-code.css) */
+.code-consenso { width: 100%; max-width: 580px; padding: 12px 14px; border: 1px solid var(--bordo-forte); border-radius: 16px; background: var(--bg-card); transition: border-color .2s; }
+.cs-testa { display: flex; align-items: center; gap: 8px; font-size: .93em; line-height: 1.35; }
+.cs-testa b { font-weight: 650; }
+.cs-icona { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 9px; background: color-mix(in srgb, var(--accento) 14%, transparent); color: var(--accento-chiaro); }
+.cs-icona svg { width: 14px; height: 14px; }
+.cs-comando { margin: 9px 0 7px; padding: 8px 10px; border-radius: 10px; background: var(--bg-tenue); font: .86em/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--testo); }
+.cs-dove { display: flex; align-items: center; gap: 6px; color: var(--muto); font-size: .8em; }
+.cs-dove svg { width: 12px; height: 12px; flex: none; }
+.cs-azioni { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cs-azioni span { padding: 6px 12px; border-radius: 10px; background: var(--bg-tenue); color: var(--testo); font-size: .88em; font-weight: 600; transition: transform .12s; }
+.cs-azioni .cs-si { background: var(--accento); color: #fff; }
+.cs-azioni .cs-si.premuto { transform: scale(.94); }
+.cs-esito { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-size: .86em; font-weight: 600; animation: sorge .25s var(--facile) forwards; opacity: 0; }
+.cs-esito svg { width: 14px; height: 14px; }
+.code-consenso.deciso { border-color: var(--bordo); }
+.tel .code-consenso { padding: 10px 11px; font-size: 11.5px; } .tel .cs-azioni span { padding: 5px 9px; }
+.tel .cs-comando { margin: 7px 0 5px; padding: 6px 8px; }
+/* anteprima del PDF nel pannello */
+.jc-doc { position: absolute; inset: 0; padding: 18px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 10.5px; opacity: 0; transform: translateY(6px); transition: opacity .45s var(--facile), transform .45s var(--facile); }
+.jc-doc b { color: #2563eb; letter-spacing: .1em; font-size: 12px; } .jc-doc-sotto { color: #666; }
+.jc-doc table { width: 100%; margin-top: 8px; border-collapse: collapse; } .jc-doc td { padding: 5px 0; border-bottom: 1px solid #eee; } .jc-doc td + td { text-align: right; font-variant-numeric: tabular-nums; }
+.jc-doc em { margin-top: 8px; font-style: normal; font-weight: 700; text-align: right; font-size: 12px; }
+.jc-demo.finito .jc-doc { opacity: 1; transform: none; } .jc-demo.finito .jc-vuota { opacity: 0; }
+.jc-vuota { transition: opacity .3s; }
+/* telefono: casella come nell'app (+, testo, microfono, tasto voce che diventa «invia») */
+.tel-casella { gap: 7px; padding: 6px 6px 6px 10px; }
+.tel-casella > svg.i { width: 15px; height: 15px; color: var(--muto); flex: none; }
+.tel-casella span:not(.tc-tasto) { flex: 1; }
+.tc-tasto { position: relative; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--testo); color: #111; }
+.tc-tasto svg { position: absolute; width: 14px; height: 14px; stroke-width: 2.4; transition: opacity .15s; }
+.tc-invia { opacity: 0; }
+.tel-casella:has(.scrive) .tc-invia { opacity: 1; } .tel-casella:has(.scrive) .tc-onde { opacity: 0; } .tel-casella:has(.scrive) .tc-mic { display: none; }
+.tel-testa svg.i { width: 17px; height: 17px; color: var(--muto); }
+.jc-app .app-corpo { grid-template-rows: minmax(0, 1fr); min-height: 0; height: 100%; }
+.jc-app .centro, .jc-app .conv { min-height: 0; }
+.jc-app .conv { padding-bottom: 4px; }
+.cs-azioni span:not(.cs-si) { background: var(--bg-sopra); }
+.tel .cs-azioni { gap: 5px; } .tel .cs-azioni span { font-size: 10.5px; }

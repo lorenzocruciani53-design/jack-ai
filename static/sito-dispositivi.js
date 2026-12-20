@@ -96,39 +96,68 @@
     schede.forEach((b, i) => b.addEventListener("click", () => { scena = i; r.parti(); }));
   }
 
-  // ══ Jack Code ══
+  // ══ Jack Code: la stessa finestra dell'app (sessioni, chat, Anteprima), scalata dentro lo schermo ══
   const jc = document.getElementById("jc-demo");
   if (jc) {
     const $ = (s) => jc.querySelector(s);
-    const chat = $(".jc-chat"), casella = $(".jc-scrive"), passi = $(".jc-passi"), tel = $(".tel");
+    const chat = $(".jc-chat"), casella = $(".jc-scrive"), tel = $(".tel"), conv = $(".jc-conv");
+    const vano = $(".jc-vano"), scala = $(".jc-scala");
+    // misura fissa, rimpicciolita: così l'interfaccia è identica a quella vera a ogni larghezza
+    const adatta = () => {
+      const w = vano.clientWidth; if (!w) return;
+      const stretto = w < 470; jc.classList.toggle("jc-stretto", stretto);
+      const base = stretto ? 400 : 860, k = w / base;
+      scala.style.transform = `scale(${k})`; scala.style.height = `${vano.clientHeight / k}px`;
+    };
+    new ResizeObserver(adatta).observe(vano); adatta();
+    const SVG = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+    const MATITA = SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>');
+    const CARTELLA = SVG('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
+    const SPUNTA = SVG('<polyline points="20 6 9 17 4 12"/>');
     const RICHIESTA = "Fammi il preventivo del bagno di Mario Rossi col mio listino, e salvalo in Lavori";
-    let telChiede = null;
-    const passo = (t) => { passi.querySelectorAll("span:not(.ok)").forEach((x) => x.classList.add("ok")); passi.append(el("span", "", t)); };
+    // la scheda del permesso, uguale a quella di Jack Code
+    const consenso = () => {
+      const c = el("div", "code-consenso");
+      c.innerHTML = `<div class="cs-testa"><span class="cs-icona">${MATITA}</span><span>Jack vuole creare un file su <b>PC1</b></span></div>
+        <pre class="cs-comando">Preventivo-Rossi.pdf</pre><div class="cs-dove">${CARTELLA}<span>Documenti › Lavori</span></div>
+        <div class="cs-azioni"><span class="cs-si">Consenti</span><span>Sempre in questa chat</span><span>No</span></div>`;
+      return c;
+    };
+    const decidi = (c) => { c.classList.add("deciso"); c.querySelector(".cs-azioni").innerHTML = `<span class="cs-esito">${SPUNTA}Consentito</span>`; };
+    let lista = null, cardPc = null, cardTel = null;
+    const voce = (t) => {
+      lista.querySelectorAll("li.ora").forEach((x) => x.classList.remove("ora"));
+      const li = el("li", "ora", t); lista.append(li); requestAnimationFrame(() => li.classList.add("su"));
+    };
+    const metti = (box, nodo) => { box.append(nodo); requestAnimationFrame(() => nodo.classList.add("su")); return nodo; };
     regia(jc, () => {
       jc.classList.remove("finito");
-      chat.replaceChildren(); passi.replaceChildren();
-      $(".jc-chiede").classList.remove("c", "si"); $(".jc-attesa").textContent = "Aspetta la risposta dal telefono…";
-      $(".jc-pdf").classList.remove("c"); $(".jc-nuovo").classList.remove("c");
-      jc.querySelectorAll(".jc-file span").forEach((x) => x.classList.remove("letto"));
-      casella.textContent = "Scrivi a Jack…";
+      chat.replaceChildren(); conv.replaceChildren(); lista = cardPc = cardTel = null;
+      casella.textContent = "Scrivi a Jack…"; casella.classList.remove("scrive");
     }, [
       [300, (f) => { f ? chat.append(el("div", "b-tu", RICHIESTA)) : scrivi(casella, RICHIESTA, 1700, () => chat.append(el("div", "b-tu", RICHIESTA))); }],
-      [2400, () => { const j = el("div", "b-jack"); j.append(el("span", "stato-j", "Ci lavoro sul tuo computer")); chat.append(j); passo("Apro Listino-2026.xlsx"); jc.querySelector('[data-f="listino"]').classList.add("letto"); }],
-      [3700, () => passo("Trovo i prezzi: piastrelle, sanitari, posa")],
-      [5000, () => passo("Calcolo: 1.808,40 € con IVA")],
-      [6300, () => {
-        passi.querySelectorAll("span").forEach((x) => x.classList.add("ok"));
-        $(".jc-chiede").classList.add("c");
-        telChiede = el("div", "jc-tel-chiede"); telChiede.append(el("p", "", "Posso creare Preventivo-Rossi.pdf in Lavori?"));
-        const t = el("div", "tasti"); t.append(el("span", "", "No"), el("span", "si", "Consenti")); telChiede.append(t);
-        chat.append(telChiede);
+      // la stessa sessione si apre sul PC: il messaggio arriva «dal telefono»
+      [2300, () => {
+        metti(conv, el("div", "tu", RICHIESTA)); metti(conv, el("div", "da", "dal telefono"));
+        const j = el("div", "stato-j", "Ci lavoro su PC1"); const b = el("div", "b-jack"); b.append(j); chat.append(b);
+        const d = metti(conv, el("div", "testo-j")); d.append(document.createTextNode("Apro il listino e preparo il preventivo."));
+        lista = el("ul"); d.append(lista); voce("Leggo Listino-2026.xlsx");
       }],
-      [7900, () => { const si = telChiede?.querySelector(".si"); if (si) tocca($(".dito"), si, tel); }],
-      [8300, () => { telChiede?.classList.add("fatto"); $(".jc-chiede").classList.add("si"); $(".jc-attesa").textContent = "Consentito dal telefono ✓"; }],
-      [9000, () => passo("Scrivo il PDF")],
-      [10400, () => {
-        passi.querySelectorAll("span").forEach((x) => x.classList.add("ok"));
-        $(".jc-pdf").classList.add("c"); $(".jc-nuovo").classList.add("c"); jc.classList.add("finito");
+      [3600, () => voce("Prendo i prezzi di piastrelle, sanitari e posa")],
+      [4900, () => voce("Calcolo il totale: 1.808,40 € con IVA al 10%")],
+      // il permesso: compare sul PC e sul telefono, uguale
+      [6200, () => {
+        lista.querySelectorAll("li.ora").forEach((x) => x.classList.remove("ora"));
+        cardPc = metti(conv, el("div")); cardPc.append(consenso());
+        cardTel = consenso(); chat.append(cardTel);
+      }],
+      [7800, () => { const si = cardTel?.querySelector(".cs-si"); if (si) { si.classList.add("premuto"); tocca($(".dito"), si, tel); } }],
+      [8200, () => { if (cardTel) decidi(cardTel); if (cardPc) decidi(cardPc.firstChild); }],
+      [8900, () => { const d = metti(conv, el("div", "testo-j")); lista = el("ul"); d.append(lista); voce("Scrivo Preventivo-Rossi.pdf in Lavori"); }],
+      [10300, () => {
+        lista.querySelectorAll("li.ora").forEach((x) => x.classList.remove("ora"));
+        jc.classList.add("finito");
+        metti(conv, el("div", "fatto-j", "Fatto: il preventivo è in Lavori. Totale 1.808,40 € con IVA al 10%."));
         const j = el("div", "b-jack", "Fatto. 1.808,40 € con IVA, salvato in Lavori."); const c = el("span", "chip-j"); c.append(el("span", "pdf", "PDF"), document.createTextNode("Preventivo-Rossi.pdf"));
         j.append(el("br"), c); chat.append(j);
       }],
