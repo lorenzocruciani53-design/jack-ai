@@ -33,6 +33,8 @@ main {
   text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
 .caricamento-conversazione { display: flex; justify-content: center; padding: 24px 0; color: var(--muto); font-size: 0.9em; }
+/* La chat non si e' caricata (senza rete): messaggio e «Riprova» uno sotto l'altro. */
+.caricamento-conversazione.non-riuscito { flex-direction: column; align-items: center; gap: 10px; padding: 24px 16px; text-align: center; }
 .btn-messaggi-precedenti {
   align-self: center; margin: 4px auto 0; padding: 7px 14px; border: 1px solid var(--bordo); border-radius: 999px;
   background: var(--bg-card); color: var(--muto); font: inherit; font-size: 0.85em; cursor: pointer;
@@ -860,3 +862,8 @@ body:has(> .pagina-condivisa) { display: block; height: auto; min-height: 100dvh
 .intestazione-condivisa { display: flex; flex-direction: column; gap: 4px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--bordo); }
 .intestazione-condivisa strong { font-size: 1.2em; }
 .pagina-condivisa .messaggi { display: flex; flex-direction: column; gap: 18px; }
+
+/* Sotto la casella: Jack è un'IA e può sbagliare (non nella chat nuova, che resta solo saluto e casella) */
+.avviso-ia { margin: 7px 0 -10px; text-align: center; font-size: 11.5px; line-height: 1.3; color: var(--muto); opacity: .85; user-select: none; }
+body.chat-vuota .avviso-ia { display: none; }
+@media (max-width: 420px) { .avviso-ia { font-size: 10.5px; letter-spacing: -.01em; } }

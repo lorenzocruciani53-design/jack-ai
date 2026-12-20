@@ -236,6 +236,8 @@
       titolo: "Il tuo registro", testo: "Di' «ho speso 30 euro di benzina» o «oggi 5 km di corsa», anche con la foto di uno scontrino: Jack lo segna. Poi chiedi «quanto ho speso questo mese?»." },
     { id: "app-vera-android", dove: "#input-messaggio",
       titolo: "Jack come app vera", testo: "Su Android, se le notifiche dell'icona di Jack erano grigie: toglila e reinstalla Jack da Chrome (⋮ › Installa app). Ora diventa un'app vera, con le sue notifiche. E si apre anche senza rete." },
+    { id: "avviso-ia", dove: "#input-messaggio",
+      titolo: "Jack può sbagliare", testo: "Sotto la casella ora c'è un promemoria: Jack è un'intelligenza artificiale e a volte sbaglia. Prima di mandare preventivi, fatture o cose importanti, dai sempre un'occhiata." },
   ];
   const CHIAVE = "jack_novita_viste";
   const viste = new Set();
