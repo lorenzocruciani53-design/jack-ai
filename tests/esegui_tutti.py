@@ -2,7 +2,8 @@
 nessuna prova consuma le quote gratuite del Jack vero o scrive nei suoi dati. Lo usa anche la GitHub Action
 (.github/workflows/test.yml). Uso: python tests/esegui_tutti.py [nomi...]   (senza nomi: tutti)
 
-Restano fuori i test che hanno bisogno di un server finto acceso a parte (vedi tests/LEGGIMI.md) o di Windows.
+Restano fuori i test che hanno bisogno di un server finto acceso a parte (vedi tests/LEGGIMI.md) e, su Linux,
+quelli dell'app per PC.
 Esce con 1 se anche un solo test fallisce."""
 from __future__ import annotations
 
@@ -18,7 +19,9 @@ CARTELLA = pathlib.Path(__file__).resolve().parent
 A_PARTE = {
     "test_fase_a", "test_fase_b", "test_stream", "test_aggiorna", "test_diag", "test_app_jack",
 }
-SOLO_WINDOWS = {"test_jack_windows", "test_pc_windows"}
+# L'app per PC (Windows e Mac): comandi di Windows, profili dei browser, cattura dello schermo. Su Linux (GitHub, server)
+# non c'e' e queste prove girano solo sul PC.
+SOLO_PC = {"test_dove_app", "test_jack_code_schermo", "test_mac_pc"}
 CHIAVI_VUOTE = ("OPENROUTER_API_KEY", "GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_API_KEY",
                 "ANTHROPIC_API_KEY", "NVIDIA_NIM_API_KEY", "POLLINATIONS_API_KEY", "RESEND_API_KEY", "STRIPE_SECRET_KEY",
                 "STRIPE_WEBHOOK_SECRET", "SUPABASE_URL", "SUPABASE_KEY", "BREVO_API_KEY", "BRAVE_API_KEY", "R2_ACCESS_KEY_ID",
@@ -41,7 +44,7 @@ def _uno(nome: str) -> tuple[str, bool, float, str]:
 
 def main(nomi: list[str]) -> int:
     if not nomi:
-        fuori = A_PARTE | (SOLO_WINDOWS if os.name != "nt" else set())
+        fuori = A_PARTE | (SOLO_PC if sys.platform.startswith("linux") else set())
         nomi = sorted(p.stem for p in CARTELLA.glob("test_*.py") if p.stem not in fuori)
     falliti = []
     with ThreadPoolExecutor(max_workers=4) as gruppo:
