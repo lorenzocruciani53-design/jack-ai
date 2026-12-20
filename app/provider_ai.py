@@ -255,14 +255,17 @@ def togli_pensieri(testo: str) -> str:
 class FiltroPensieri:
     """Toglie il pensiero grezzo all'inizio della risposta anche quando arriva a pezzi (in diretta): trattiene
     solo i primi caratteri finche' non e' chiaro se iniziano con <think>, cosi' la diretta non rallenta.
-    metti(pezzo) -> quello che si puo' mostrare subito; fine() -> l'eventuale resto. «pensa» = sta pensando."""
+    metti(pezzo) -> quello che si puo' mostrare subito; fine() -> l'eventuale resto. «pensa» = sta pensando.
+    Un pensiero mai chiuso (il modello si e' fermato a meta') non e' una risposta: fine() da' "" e «aperto» e' vero,
+    cosi' chi chiama prova un altro modello invece di mostrare il ragionamento grezzo."""
 
     def __init__(self) -> None:
         self.stato = "inizio"  # inizio -> dentro -> fuori
         self.attesa = ""
         self.chiusura = ""
         self.pensa = False
-        self.pensiero = []  # se il modello non chiude mai il pensiero, meglio quello che niente
+        self.pensiero = []
+        self.aperto = False
 
     def metti(self, pezzo: str) -> str:
         if self.stato == "fuori":
@@ -293,7 +296,7 @@ class FiltroPensieri:
         return fuori
 
     def fine(self) -> str:
-        fuori = self.attesa if self.stato == "inizio" else (
-            ("".join(self.pensiero) + self.attesa).strip() if self.stato == "dentro" else "")
+        fuori = self.attesa if self.stato == "inizio" else ""
+        self.aperto = self.stato == "dentro"
         self.attesa, self.pensiero = "", []
         return fuori

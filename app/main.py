@@ -290,6 +290,7 @@ async def _avvia_ciclo_promemoria() -> None:
     from . import controllo_avvio, tentativi
     controllo_avvio.stampa()  # nei log: le impostazioni che mancano sul server pubblico
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
+    asyncio.create_task(asyncio.to_thread(_riprendi_lavori_rimasti))  # dopo un arresto improvviso
     asyncio.create_task(_ciclo_promemoria())
     asyncio.create_task(_ciclo_proattivo())
     asyncio.create_task(_ciclo_sveglia())
@@ -302,6 +303,15 @@ async def _avvia_ciclo_promemoria() -> None:
         cfg = agente_pc.leggi_config()
         if cfg:
             _avvia_online(cfg["server"], cfg["codice"])
+
+
+def _riprendi_lavori_rimasti() -> None:
+    try:
+        quanti = lavori.riprendi_rimasti()
+        if quanti:
+            print(f"[lavori] {quanti} lavori rimasti a meta' ripartono", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[lavori] ripresa dei lavori rimasti non riuscita: {exc!r}", file=sys.stderr)
 
 
 @app.on_event("shutdown")

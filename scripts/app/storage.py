@@ -263,9 +263,25 @@ class _BackendMemoria:
         return _al_massimo_per_chat(trovati, per_chat)[:limit]
 
 
+def _a_gruppi(ids: list[str], quanti: int = 80) -> list[list[str]]:
+    """Gli id delle chat vanno nell'indirizzo della richiesta: con centinaia di chat diventava troppo lungo e la
+    ricerca falliva. A gruppi di 80 (circa 3.000 caratteri) passa sempre."""
+    ids = list(ids)
+    return [ids[i:i + quanti] for i in range(0, len(ids), quanti)] or [[]]
+
+
 class _BackendSupabase:
     def __init__(self, client):
         self.client = client
+
+    def _a_pagine(self, fai) -> list[dict]:
+        """Supabase da' al massimo 1000 righe per richiesta: si leggono a pezzi. fai(da, a) -> righe."""
+        righe: list[dict] = []
+        while True:
+            pezzo = fai(len(righe), len(righe) + self.PAGINA - 1) or []
+            righe.extend(pezzo)
+            if len(pezzo) < self.PAGINA:
+                return righe
 
     def crea_conversazione(self, username: str, project_id: str | None = None) -> dict:
         riga = {"username": username, "title": "Nuova chat"}
@@ -275,14 +291,15 @@ class _BackendSupabase:
         return resp.data[0]
 
     def elenca_conversazioni(self, username: str) -> list[dict]:
-        resp = (
+        righe = self._a_pagine(lambda da, a: (
             self.client.table("conversations")
             .select("*")
             .eq("username", username)
             .order("updated_at", desc=True)
+            .range(da, a)
             .execute()
-        )
-        return [_vista_conv(c) for c in (resp.data or [])]
+        ).data)
+        return [_vista_conv(c) for c in righe]
 
     def aggiorna_conversazione(self, username: str, conv_id: str, campi: dict) -> bool:
         if not self.ottieni_conversazione(username, conv_id):
@@ -384,30 +401,26 @@ class _BackendSupabase:
             self.client.table("conversations").update({"title": nuovo_titolo.strip()[:60]}).eq("id", conv_id).execute()
 
     def messaggi(self, conv_id: str, limit: int | None = None) -> list[dict]:
-        resp = (
-            self.client.table("messages")
-            .select("role, content, created_at")
-            .eq("conversation_id", conv_id)
-            .order("created_at")
-            .execute()
-        )
-        righe = resp.data or []
-        if limit:
-            righe = righe[-limit:]
+        if limit:  # solo gli ultimi: dal piu' recente, poi rigirati (prima in una chat lunga mancavano proprio quelli)
+            righe = (
+                self.client.table("messages")
+                .select("role, content, created_at")
+                .eq("conversation_id", conv_id)
+                .order("created_at", desc=True)
+                .order("id", desc=True)
+                .limit(limit)
+                .execute()
+            ).data or []
+            righe.reverse()
+        else:
+            righe = self._a_pagine(lambda da, a: self._righe_in_ordine(conv_id, "role, content, created_at", da, a))
         return [{"role": r["role"], "content": r["content"]} for r in righe]
 
     def tutti_messaggi(self, conv_id: str) -> list[dict]:
-        resp = (
-            self.client.table("messages")
-            .select("role, content, extra, created_at")
-            .eq("conversation_id", conv_id)
-            .order("created_at")
-            .order("id")
-            .execute()
-        )
+        righe = self._a_pagine(lambda da, a: self._righe_in_ordine(conv_id, "role, content, extra, created_at", da, a))
         return [
             {"role": r["role"], "content": r["content"], "created_at": r.get("created_at"), **({"extra": r["extra"]} if r.get("extra") else {})}
-            for r in (resp.data or [])
+            for r in righe
         ]
 
     PAGINA = 1000  # Supabase non da' piu' di 1000 righe per richiesta: le chat lunghissime si leggono a pezzi
@@ -425,13 +438,8 @@ class _BackendSupabase:
 
     def messaggi_per_ai(self, conv_id: str) -> list[dict]:
         # Del campo extra serve solo il riassunto: i passi e le fonti di ogni risposta qui non servono.
-        righe: list[dict] = []
-        while True:
-            pezzo = self._righe_in_ordine(conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato",
-                                          len(righe), len(righe) + self.PAGINA - 1)
-            righe.extend(pezzo)
-            if len(pezzo) < self.PAGINA:
-                break
+        righe = self._a_pagine(lambda da, a: self._righe_in_ordine(
+            conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato", da, a))
         return [{"role": r["role"], "content": r["content"], **({"riassunto": r["riassunto"]} if r.get("riassunto") else {}),
                  **({"riservato": True} if r.get("riservato") else {})}
                 for r in righe]
@@ -447,17 +455,11 @@ class _BackendSupabase:
         return True
 
     def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
-        resp = (
-            self.client.table("messages")
-            .select("id")
-            .eq("conversation_id", conv_id)
-            .order("created_at")
-            .order("id")
-            .execute()
-        )
-        ids = [r["id"] for r in (resp.data or [])][max(0, da_indice):]
-        if ids:
-            self.client.table("messages").delete().in_("id", ids).execute()
+        righe = self._a_pagine(lambda da, a: self._righe_in_ordine(conv_id, "id", da, a))
+        ids = [r["id"] for r in righe][max(0, da_indice):]
+        for gruppo in _a_gruppi(ids):
+            if gruppo:
+                self.client.table("messages").delete().in_("id", gruppo).execute()
 
     def salva_messaggio(
         self, conv_id: str, role: str, content: str, durata_secondi: float | None = None, extra: dict | None = None
@@ -471,51 +473,54 @@ class _BackendSupabase:
         self.client.table("conversations").update({"updated_at": _ora()}).eq("id", conv_id).execute()
 
     def _conv_ids(self, username: str) -> list[str]:
-        resp = self.client.table("conversations").select("id").eq("username", username).execute()
-        return [c["id"] for c in (resp.data or [])]
+        righe = self._a_pagine(lambda da, a: (
+            self.client.table("conversations").select("id").eq("username", username).order("id").range(da, a).execute()
+        ).data)
+        return [c["id"] for c in righe]
 
     def messaggi_dal(self, username: str, dal_iso: str) -> list[dict]:
-        conv_ids = self._conv_ids(username)
-        if not conv_ids:
-            return []
-        resp = (
-            self.client.table("messages")
-            .select("conversation_id,created_at")
-            .in_("conversation_id", conv_ids)
-            .eq("role", "user")
-            .gte("created_at", dal_iso)
-            .limit(5000)
-            .execute()
-        )
-        return resp.data or []
+        righe: list[dict] = []
+        for gruppo in _a_gruppi(self._conv_ids(username)):
+            if gruppo:
+                righe.extend((
+                    self.client.table("messages")
+                    .select("conversation_id,created_at")
+                    .in_("conversation_id", gruppo)
+                    .eq("role", "user")
+                    .gte("created_at", dal_iso)
+                    .limit(5000)
+                    .execute()
+                ).data or [])
+        return righe[:5000]
 
     def conta_messaggi_oggi(self, username: str) -> int:
-        conv_ids = self._conv_ids(username)
-        if not conv_ids:
-            return 0
-        resp = (
-            self.client.table("messages")
-            .select("id", count="exact")
-            .in_("conversation_id", conv_ids)
-            .eq("role", "user")
-            .gte("created_at", _inizio_giornata())
-            .execute()
-        )
-        return resp.count or 0
+        totale = 0
+        for gruppo in _a_gruppi(self._conv_ids(username)):
+            if gruppo:
+                totale += (
+                    self.client.table("messages")
+                    .select("id", count="exact")
+                    .in_("conversation_id", gruppo)
+                    .eq("role", "user")
+                    .gte("created_at", _inizio_giornata())
+                    .execute()
+                ).count or 0
+        return totale
 
     def tempo_utilizzo_oggi(self, username: str) -> float:
-        conv_ids = self._conv_ids(username)
-        if not conv_ids:
-            return 0.0
-        resp = (
-            self.client.table("messages")
-            .select("durata_secondi")
-            .in_("conversation_id", conv_ids)
-            .eq("role", "assistant")
-            .gte("created_at", _inizio_giornata())
-            .execute()
-        )
-        return sum(r["durata_secondi"] or 0 for r in (resp.data or []))
+        totale = 0.0
+        for gruppo in _a_gruppi(self._conv_ids(username)):
+            if gruppo:
+                righe = (
+                    self.client.table("messages")
+                    .select("durata_secondi")
+                    .in_("conversation_id", gruppo)
+                    .eq("role", "assistant")
+                    .gte("created_at", _inizio_giornata())
+                    .execute()
+                ).data or []
+                totale += sum(r["durata_secondi"] or 0 for r in righe)
+        return totale
 
     def messaggi_recenti_utente(self, username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:
         """Gli ultimi messaggi delle chat piu' recenti dell'utente (per la memoria per significato)."""
@@ -556,16 +561,19 @@ class _BackendSupabase:
         # Con per_chat: una chat con tanti risultati non deve coprire le altre. Si cerca a giri, togliendo
         # ogni volta le chat che hanno gia' abbastanza risultati (pochi giri: resta veloce).
         for _giro in range(4 if per_chat else 1):
-            resp = (
-                self.client.table("messages")
-                .select("conversation_id, content, created_at")
-                .in_("conversation_id", da_cercare)
-                .ilike("content", f"%{query}%")
-                .order("created_at", desc=True)
-                .limit(limit)
-                .execute()
-            )
-            righe = resp.data or []
+            righe = []
+            for gruppo in _a_gruppi(da_cercare):  # a gruppi: con centinaia di chat l'indirizzo era troppo lungo
+                righe.extend((
+                    self.client.table("messages")
+                    .select("conversation_id, content, created_at")
+                    .in_("conversation_id", gruppo)
+                    .ilike("content", f"%{query}%")
+                    .order("created_at", desc=True)
+                    .limit(limit)
+                    .execute()
+                ).data or [])
+            righe.sort(key=lambda r: r["created_at"] or "", reverse=True)
+            righe = righe[:limit]
             trovati.extend(
                 {
                     "conversation_id": r["conversation_id"],

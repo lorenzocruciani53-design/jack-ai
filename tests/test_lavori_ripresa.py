@@ -1,0 +1,73 @@
+"""Lavori in sottofondo: ripartono anche dopo un arresto improvviso del server (prima solo dopo uno spegnimento
+normale), una volta sola, e quelli finiti o fermati non ripartono."""
+import asyncio, os, pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", JACK_PERSONALE="", ANTHROPIC_API_KEY="",
+                  OPENROUTER_API_KEY="", GROQ_API_KEY="")
+from app import lavori, preferenze, promemoria
+
+ok = True
+
+
+def ver(c, m, extra=""):
+    global ok
+    print(("OK   " if c else "FAIL ") + m, "" if c else extra)
+    ok &= bool(c)
+
+
+def aperti():
+    return preferenze.interni(lavori.APERTI).get("_voci") or {}
+
+
+def ripresi(utente):
+    return [promemoria.da_eseguire(p) for p in promemoria.elenca(utente) if lavori.da_riprendere(promemoria.da_eseguire(p))]
+
+
+attesa = asyncio.Event()
+
+
+async def finto_lavora(lav):
+    await attesa.wait()
+    lav["risultato"] = "fatto"
+
+lavori._lavora = finto_lavora
+lavori.push.manda = lambda *a, **k: None
+
+
+async def main():
+    l1 = lavori.avvia("olga", "Confronta 5 aspirapolvere", "c1")
+    await asyncio.sleep(0.2)
+    ver(l1["id"] in aperti(), "il lavoro in corso e' segnato nel database")
+    # Arresto improvviso: il server si ferma senza lo spegnimento normale. Al nuovo avvio...
+    for t in list(lavori._TASK.values()):
+        t.cancel()
+    await asyncio.sleep(0.1)
+    lavori._LAVORI.clear()
+    quanti = lavori.riprendi_rimasti()
+    ver(quanti == 1 and len(ripresi("olga")) == 1, "dopo un arresto improvviso riparte da solo", (quanti, ripresi("olga")))
+    ver(lavori.da_riprendere(ripresi("olga")[0]) == ("c1", "Confronta 5 aspirapolvere"), "con la sua chat e la richiesta")
+    ver(not aperti() and lavori.riprendi_rimasti() == 0, "una volta sola")
+
+    l2 = lavori.avvia("piero", "Ricerca sui voli", "c2")
+    await asyncio.sleep(0.2)
+    ver(lavori.riprogramma_in_corso() == 1 and l2["id"] not in aperti(), "spegnimento normale: riprogrammato e tolto dal registro")
+    for t in list(lavori._TASK.values()):
+        t.cancel()
+    await asyncio.sleep(0.1)
+    ver(lavori.riprendi_rimasti() == 0 and len(ripresi("piero")) == 1, "all'avvio non riparte due volte")
+
+    l3 = lavori.avvia("rita", "Riassunto lungo", "c3")
+    await asyncio.sleep(0.2)
+    attesa.set()
+    await asyncio.sleep(0.3)
+    ver(l3["id"] not in aperti(), "finito: tolto dal registro")
+    attesa.clear()
+    l4 = lavori.avvia("rita", "Altro", "c3")
+    await asyncio.sleep(0.2)
+    lavori.ferma("rita", l4["id"])
+    await asyncio.sleep(0.3)
+    ver(l4["id"] not in aperti() and lavori.riprendi_rimasti() == 0, "fermato dall'utente: non riparte")
+
+asyncio.run(main())
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

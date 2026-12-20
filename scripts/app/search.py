@@ -12,7 +12,10 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
+import httpx
 from ddgs import DDGS
+
+from . import config
 
 # Il timeout di 5 secondi usato di default dalla libreria è pensato per una rete rapida:
 # con il server su Render (più lento a volte) un margine maggiore evita fallimenti
@@ -64,6 +67,23 @@ _PAROLE_RECENTI = re.compile(
 )
 
 
+def _brave(query: str, quanti: int, recenti: bool = False) -> list[dict]:
+    """La riserva ufficiale (solo con BRAVE_API_KEY): stessi campi dei risultati di ddgs."""
+    if not config.BRAVE_API_KEY:
+        return []
+    try:
+        r = httpx.get("https://api.search.brave.com/res/v1/web/search", timeout=_TIMEOUT_SECONDI,
+                      params={"q": query[:400], "count": min(20, quanti), **({"freshness": "pw"} if recenti else {})},
+                      headers={"X-Subscription-Token": config.BRAVE_API_KEY, "Accept": "application/json"})
+        r.raise_for_status()
+        voci = ((r.json() or {}).get("web") or {}).get("results") or []
+    except Exception as exc:  # noqa: BLE001 - anche la riserva puo' mancare: resta nei log
+        print(f"[ricerca] riserva non riuscita: {type(exc).__name__}", flush=True)
+        return []
+    return [{"title": v.get("title") or "", "href": v.get("url") or "", "body": re.sub(r"<[^>]+>", "", v.get("description") or "")}
+            for v in voci if v.get("url")]
+
+
 def web_search(query: str, max_results: int = 5) -> str:
     timelimit = "w" if _PAROLE_RECENTI.search(query or "") else None
     try:
@@ -78,8 +98,11 @@ def web_search(query: str, max_results: int = 5) -> str:
     if not grezzi:  # i motori gratuiti ogni tanto falliscono: un secondo giro, senza limiti di data
         try:
             grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2))
-        except Exception as exc:
-            return f"(ricerca web non riuscita: {exc})"
+        except Exception as exc:  # noqa: BLE001
+            print(f"[ricerca] motori gratuiti non riusciti: {type(exc).__name__}", flush=True)
+            grezzi = []
+    if not grezzi:  # bloccati (succede con gli indirizzi dei server): la riserva ufficiale, se c'e'
+        grezzi = _brave(query, max_results * 2, recenti=bool(timelimit))
     if not grezzi:
         return "(nessun risultato trovato: riprova con parole diverse o piu' generiche, anche in inglese)"
     risultati = [r for r in grezzi if not _escluso(r.get("href") or "")]
@@ -113,4 +136,7 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
                 buoni.setdefault(url, {"titolo": r.get("title") or url, "url": url, "testo": r.get("body") or ""})
         if len(buoni) >= min(4, max_results):
             break
+    if not buoni:
+        for r in _brave(query, max_results):
+            buoni.setdefault(r["href"], {"titolo": r["title"] or r["href"], "url": r["href"], "testo": r["body"]})
     return list(buoni.values())[:max_results]

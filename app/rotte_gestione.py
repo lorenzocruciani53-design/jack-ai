@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, assistenza, config, email_sender, gestione, pagamenti, segnalazioni, users
+from . import accesso_esterno, assistenza, config, email_sender, gestione, pagamenti, registro_ai, segnalazioni, users
 from .web_comune import _NON_GESTORE, _corpo_json, _gestore, _require_user
 
 router = APIRouter()
@@ -40,6 +40,14 @@ async def api_gestione_panoramica(request: Request):
     servizi, numeri, soldi = await asyncio.gather(asyncio.to_thread(gestione.servizi), asyncio.to_thread(gestione.numeri),
                                                   pagamenti.incassi())
     return {"servizi": servizi, "numeri": {**numeri, **soldi}}
+
+
+@router.get("/api/gestione/servizi-ai")
+async def api_gestione_servizi_ai(request: Request):
+    """Quali servizi di AI rispondono, quanti errori, tempi medi e token (da quando il server e' partito)."""
+    if not _gestore(request):
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    return registro_ai.riepilogo()
 
 
 @router.get("/api/gestione/utenti")

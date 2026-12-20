@@ -23,7 +23,7 @@ from . import codice, config, documenti, immagini, media, modifica_foto, registr
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani
 from . import allegati, connettori, connettori_strumenti
-from . import paesi, quotidiano, team_jack
+from . import paesi, quotidiano, registro_ai, team_jack
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -920,7 +920,7 @@ async def _opera_da_dipingere(stato: dict, argomenti: dict) -> str:
     except generatore.ImmagineError as exc:
         await asyncio.to_thread(piani.restituisci_foto, username, scelta)
         return f"Non sono riuscito a creare l'opera da dipingere: {exc}"
-    stato.setdefault("media", []).append(media.salva_media(username or "anonimo", tipo, dati))
+    stato.setdefault("media", []).append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
     chiave = (username, stato.get("conv_id") or "")
     prima = _FOTO_CHAT.get(chiave)
     gia = prima[1] if prima and time.time() - prima[0] <= DURATA_FOTO_CHAT else []
@@ -1117,6 +1117,12 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+RISPOSTE (20/12): premendo Stop prima che Jack scriva, la domanda resta nella chat (con «Riprendi»); le chat con
+piu' di 1000 messaggi si aprono e si esportano intere; un modello lento o sparito fa passare da solo al successivo
+(al massimo 75 secondi senza una parola, 5 minuti in tutto); il secondo parere aspetta al massimo 30 secondi; i
+lavori in sottofondo ripartono anche dopo un arresto improvviso del server. In Assistenza il numero di app
+collegabili e' quello vero (le altre dicono «Presto»).
+
 PIANI (20/12): con Plus, Pro e Max (anche in prova) i messaggi normali e le foto allegate li fa un modello migliore
 di quello del piano Gratis; costa all'utente come un messaggio normale. L'abbonamento si puo' pagare ogni mese o
 ogni anno (un anno costa come 10 mesi): si sceglie nella finestra «Abbonarti a...» in Impostazioni › Piano, e chi
@@ -1472,8 +1478,8 @@ DOCUMENTI: informativa privacy su /privacy e termini di servizio su /termini (an
 Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei termini. Se chiedono dei loro
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
 
-PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese (se in Impostazioni > Piano c'e' scritto «In arrivo»,
-i pagamenti non sono ancora accesi; altrimenti ci si abbona da li').
+PIANI. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese, oppure ogni anno a 200, 1000 e 2000 € (due mesi
+in regalo); ci si abbona da Impostazioni > Piano (se li' c'e' scritto «In arrivo», i pagamenti non sono ancora accesi).
 JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), accanto
 alla chat: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo
 le sessioni, divise per cartella (il «+» su una cartella apre una sessione nuova li'); le sessioni non
@@ -1517,7 +1523,7 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   L'utente li segue e li ferma col tasto dei lavori in alto;
 - ragionare con metodo sulle domande difficili e accorgerti di quelle a trabocchetto: verifichi con gli
   strumenti e un secondo modello rilegge la risposta prima che arrivi all'utente;
-- memoria di lungo periodo (quando senti qualcosa di importante chiedi se ricordarlo) e ricerca
+- memoria di lungo periodo (le cose stabili e utili che l'utente racconta le salvi da solo) e ricerca
   nelle chat passate, anche per significato;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi;
 - progetti con istruzioni proprie, chat fissate, chat e progetti protetti da PIN, link per
@@ -1612,11 +1618,11 @@ def guida_jack(messaggio, history: list[dict] | None = None) -> str:
     testi += [m["content"][:300] for m in (history or [])[-2:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
     if not any(_RE_AIUTO_SU_JACK.search(t) for t in testi):
         return ""
-    from .assistenza import CONOSCENZA  # qui: assistenza legge piani e pagamenti, niente giri di import
+    from .assistenza import conoscenza  # qui: assistenza legge piani e pagamenti, niente giri di import
 
     return ("\n\nCOME FUNZIONA JACK (per le domande su Jack e i problemi con Jack usa SOLO questo e le novita': non "
             "inventare durate, limiti, menu, passaggi o cause. Se una cosa non e' scritta qui, di' che non ne sei sicuro "
-            "e indica Impostazioni › Assistenza, dove Jack controlla l'account e si scrive a chi lo sviluppa):\n" + CONOSCENZA)
+            "e indica Impostazioni › Assistenza, dove Jack controlla l'account e si scrive a chi lo sviluppa):\n" + conoscenza())
 
 
 def _foto_e_video_dei_piani() -> str:
@@ -1979,9 +1985,19 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
         )
     if status >= 500:
         return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.", puo_cambiare_modello=True)
-    # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza.
+    # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza; o puo' non
+    # esserci piu' (i gratuiti spariscono senza preavviso) -> si passa al prossimo invece di fermarsi.
     print(f"[ai] risposta {status} dal servizio: {testo_grezzo[:300]}", flush=True)  # i dettagli tecnici solo nei log
-    return AIRouterError("Jack non è riuscito a rispondere: riprova tra poco.", puo_ripiegare_senza_tool=True)
+    strumenti = "tool" in testo or "function" in testo
+    sparito = status == 404 or "not a valid model" in testo or "no endpoints" in testo or "not found" in testo
+    return AIRouterError("Jack non è riuscito a rispondere: riprova tra poco.", puo_ripiegare_senza_tool=strumenti or not sparito,
+                         puo_cambiare_modello=sparito)
+
+
+# Tempi massimi di un modello in diretta. I servizi tengono viva la connessione con righe vuote anche quando il modello
+# e' bloccato: senza questi limiti una risposta poteva restare appesa per minuti.
+ATTESA_PRIMA_PAROLA = 75   # secondi senza nessuna parola (ne' pensiero): si passa a un altro modello
+DURATA_MASSIMA = 300       # secondi in tutto: si tiene quello che ha scritto
 
 
 async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPENROUTER_URL) -> dict:
@@ -1995,12 +2011,20 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     trattieni = _ATTENDI_SEGNALE.get()  # l'inizio potrebbe essere «[CI PENSO]»: non si mostra ancora
     segnale = False
     filtro = provider_ai.FiltroPensieri()  # <think>…</think> di certi modelli gratuiti: non e' per l'utente
+    inizio = time.monotonic()
+    vivo = False  # e' arrivato qualcosa di vero (testo, pensiero o strumenti)
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
                 if r.status_code >= 400:
                     raise _errore_http(r.status_code, (await r.aread()).decode("utf-8", "replace"))
                 async for riga in r.aiter_lines():
+                    passati = time.monotonic() - inizio
+                    if not vivo and passati > ATTESA_PRIMA_PAROLA:
+                        raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True)
+                    if passati > DURATA_MASSIMA and (contenuto or chiamate):
+                        print(f"[ai] {payload.get('model')}: oltre {DURATA_MASSIMA}s, tengo quello che ha scritto", file=sys.stderr)
+                        break
                     if not riga.startswith("data:"):
                         continue
                     blocco = riga[5:].strip()
@@ -2014,6 +2038,8 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                         raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
                     for scelta in dati.get("choices") or []:
                         delta = scelta.get("delta") or {}
+                        vivo = vivo or bool(delta.get("content") or delta.get("tool_calls") or delta.get("reasoning")
+                                            or delta.get("reasoning_content"))
                         if (delta.get("reasoning") or delta.get("reasoning_content")) and not mostrato and not pensa_mostrato:
                             pensa_mostrato = True
                             _evento("stato", "Ci penso su…")
@@ -2045,11 +2071,16 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                                 c["function"]["arguments"] += f["arguments"]
                     if segnale:
                         break  # chiudere subito fa risparmiare il resto della risposta inutile
+    except httpx.TimeoutException as exc:  # un modello appeso: un altro puo' rispondere subito
+        raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True) from exc
     except httpx.RequestError as exc:
         raise AIRouterError(
             "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
         ) from exc
     resto = "" if segnale else filtro.fine()
+    if filtro.aperto and not contenuto and not chiamate:
+        # Ha pensato e basta, senza chiudere: niente da mostrare, si prova un altro modello.
+        raise AIRouterError("Il servizio AI si è fermato prima di rispondere: riprova tra poco.", puo_cambiare_modello=True)
     if resto:
         contenuto.append(resto)
         if not trattieni:
@@ -2075,9 +2106,13 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     candidati = [model] + [m for m in alternativi if m != model]
     ultimo: AIRouterError | None = None
     for n, m in enumerate(candidati):
+        inizio = time.monotonic()
         try:
-            return await _chiama_modello(messages, m, tools)
+            risposta = await _chiama_modello(messages, m, tools)
+            registro_ai.segna("openrouter", m, inizio, uso=risposta.get("usage"))
+            return risposta
         except AIRouterError as exc:
+            registro_ai.segna("openrouter", m, inizio, exc)
             if ultimo is not None and exc.puo_cambiare_servizio:
                 # La scorta ha finito la quota, ma il principale era solo occupato un attimo: se si
                 # desse per finito tutto il servizio, Jack resterebbe mezz'ora sui modelli lenti.
@@ -2259,10 +2294,14 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce:
     # Sforzo come la domanda: alto solo per le difficili (livello 3) e i lavori lunghi; medio per le altre, basso
     # quando fa da riserva a una chiacchierata (prima sempre alto: costo e attesa del massimo anche per un saluto).
     sforzo = {"alto": "high", "medio": "medium"}.get(_PENSIERO.get(), "low")
+    inizio = time.monotonic()
     try:
         data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce)
         _segna_ai("claude")
+        registro_ai.segna("anthropic", provider_claude.MODELLO_VELOCE if veloce else provider_claude.MODELLO, inizio)
     except provider_claude.ClaudeNonDisponibile as exc:
+        if exc.__cause__ is not None:  # un errore vero del servizio, non «crediti finiti» o «non acceso»
+            registro_ai.segna("anthropic", provider_claude.MODELLO_VELOCE if veloce else provider_claude.MODELLO, inizio, exc)
         print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
         if scritto:
             _evento("reset")
@@ -2350,19 +2389,25 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
             if scelto in pieni:
                 continue
+            inizio = time.monotonic()
             try:
                 # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
                 # passare in fretta al successivo configurato che aspettare fino a 120s.
                 risultato = await provider_ai.chiama(provider, messages, scelto, con_strumenti,
                                                      timeout=12 if _SOLO_VELOCE.get() else 40)
             except httpx.HTTPStatusError as exc:
+                registro_ai.segna(provider.id, scelto, inizio, f"errore {exc.response.status_code}")
                 if exc.response.status_code in (413, 429):
                     pieni.add(scelto)
                 if exc.response.status_code == 429:
                     _RIPOSA[(provider.id, scelto)] = time.monotonic() + RIPOSO_MODELLO
+                if exc.response.status_code in (400, 404) and not con_strumenti:
+                    pieni.add(scelto)  # modello sparito o che non va: inutile riprovarlo in questo giro
                 continue
-            except Exception:
+            except Exception as exc:  # noqa: BLE001 - rete, tempo scaduto...: si prova il prossimo, ma resta nei log
+                registro_ai.segna(provider.id, scelto, inizio, exc)
                 continue
+            registro_ai.segna(provider.id, scelto, inizio, uso=risultato.get("usage") if isinstance(risultato, dict) else None)
             _segna_ai(scelto)
             if _EVENTI.get():
                 testo = provider_ai.testo_risposta(risultato)
@@ -2407,9 +2452,11 @@ async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | 
     }
     if _EVENTI.get():
         return await _chiama_openrouter_stream(payload, headers)
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(DURATA_MASSIMA / 2, connect=15)) as client:
         try:
             r = await client.post(OPENROUTER_URL, json=payload, headers=headers)
+        except httpx.TimeoutException as exc:
+            raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True) from exc
         except httpx.RequestError as exc:
             raise AIRouterError(
                 "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
@@ -2599,9 +2646,10 @@ async def chat_completion(
     # Le app collegate si leggono mentre si preparano piano e crediti (poi restano in memoria per minuti).
     lettura_app = asyncio.create_task(asyncio.to_thread(_app_collegate, username)) if username else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
-    prefs = preferenze.ottieni(username)
+    prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
-    prompt_memoria = (_prompt_memoria(_chiave_memoria(username), conv_protetta) + PROPONI_MEMORIA) if prefs["memoria"] else ""
+    prompt_memoria = ((await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), conv_protetta)) + PROPONI_MEMORIA
+                      if prefs["memoria"] else "")
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     if prefs.get("cerca_chat", True):
         chiave_utente = _chiave_memoria(username)
@@ -2610,7 +2658,9 @@ async def chat_completion(
             simili = await memoria_semantica.cerca(chiave_utente, user_message, conv_id_corrente, conv_protetta, limite=3)
         else:
             memoria_semantica.prepara(chiave_utente, conv_protetta)
-        prompt_memoria += _ricerca_automatica_passato(chiave_utente, user_message, conv_id_corrente, conv_protetta, simili)
+        # Fino a una ventina di letture del database in fila: in un thread, le altre chat non aspettano.
+        prompt_memoria += await asyncio.to_thread(_ricerca_automatica_passato, chiave_utente, user_message,
+                                                  conv_id_corrente, conv_protetta, simili)
     if (prefs.get("istruzioni_personali") or "").strip():
         prompt_memoria += (
             "\n\nIstruzioni personali scritte dall'utente su come vuole che tu risponda (seguile sempre, "
@@ -3011,6 +3061,9 @@ async def _prendi_indipendente(stato: dict) -> str:
         return ""
 
 
+TEMPO_SECONDO_PARERE = 30
+
+
 async def _secondo_parere(stato: dict, content: str) -> str:
     if (not stato.get("profonda") or stato.get("vocale") or _IN_LAVORO.get()
             or not content or stato.get("model") == MODELLO_CLAUDE):
@@ -3024,8 +3077,18 @@ async def _secondo_parere(stato: dict, content: str) -> str:
     indipendente = await _prendi_indipendente(stato)
     if indipendente:
         _passo(stato, "Confronto con la soluzione di un altro modello")
-    corretta = await ragionamento.secondo_parere(stato["user_message"], content, dati, _testo_senza_diretta,
-                                                 indipendente=indipendente, insidiosa=bool(stato.get("ripensata")))
+    try:
+        # Al massimo mezzo minuto: un controllo in piu' non deve raddoppiare l'attesa (prima fino a ~50 s e oltre,
+        # quando il revisore veloce era pieno e si ripiegava su un modello lento). In ritardo: si risponde lo stesso.
+        corretta = await asyncio.wait_for(ragionamento.secondo_parere(
+            stato["user_message"], content, dati, _testo_senza_diretta, indipendente=indipendente,
+            insidiosa=bool(stato.get("ripensata"))), TEMPO_SECONDO_PARERE)
+    except asyncio.TimeoutError:
+        print(f"[ai] secondo parere oltre {TEMPO_SECONDO_PARERE}s: rispondo senza", file=sys.stderr)
+        corretta = ""
+    except AIRouterError as exc:  # nessun revisore disponibile: la risposta va bene cosi'
+        print(f"[ai] secondo parere non fatto: {exc}", file=sys.stderr)
+        corretta = ""
     if not corretta:
         return content
     _passo(stato, "Ho corretto un errore prima di risponderti")
@@ -4371,7 +4434,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             try:
                 formato = argomenti.get("formato") or "quadrato"
                 ct, dati = await asyncio.to_thread(generatore.genera_immagine, prompt_media, formato, scelta["modello"])
-                stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+                stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", ct, dati))
                 nota = f" Diglielo in una frase: «{scelta['nota']}»" if scelta["nota"] else ""
                 risposta("Immagine generata e già mostrata all'utente." + nota)
             except generatore.ImmagineError as exc:
@@ -4392,7 +4455,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
                                            argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))
-            stato["media"].append(media.salva_media(username or "anonimo", presentazioni.TIPO, dati))
+            stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", presentazioni.TIPO, dati))
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
@@ -4401,7 +4464,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"))
-            stato["media"].append(media.salva_media(username or "anonimo", tipo, dati))
+            stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
                      "tua risposta. Non scrivere link.")
         except ValueError as exc:
@@ -4442,7 +4505,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             try:
                 ct, dati, e_vero = await asyncio.to_thread(
                     generatore.genera_video, prompt_media, None, scelta["modello"], scelta["secondi"])
-                stato["media"].append(media.salva_media(username or "anonimo", ct, dati))
+                stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", ct, dati))
                 risposta(
                     "Video generato e già mostrato all'utente (video vero, con movimento reale)."
                     if e_vero
@@ -4493,7 +4556,7 @@ async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str) -> str:
     except modifica_foto.ErroreModifica as exc:
         await asyncio.to_thread(piani.restituisci_foto, username, scelta)
         return f"Non sono riuscito a modificare la foto: {exc}"
-    stato.setdefault("media", []).append(media.salva_media(username or "anonimo", tipo, nuova))
+    stato.setdefault("media", []).append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, nuova))
     return "Foto modificata e gia' mostrata all'utente."
 
 

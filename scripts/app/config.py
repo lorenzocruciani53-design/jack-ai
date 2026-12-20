@@ -10,6 +10,9 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "")
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+# Facoltativa: la ricerca web ufficiale di Brave (2000 ricerche gratis al mese), usata solo quando i motori gratuiti
+# senza chiave non rispondono (bloccano spesso gli indirizzi dei server).
+BRAVE_API_KEY = os.environ.get("BRAVE_API_KEY", "")
 # Facoltativa e A PAGAMENTO: il «cervello forte» (Claude) per domande difficili, lavori in sottofondo e
 # lavori lunghi (vedi provider_claude.py). Senza, Jack usa solo i modelli gratuiti. Tetto: CLAUDE_TETTO_MESE.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")

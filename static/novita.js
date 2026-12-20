@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "risposte-piu-solide", dove: "#form-invio",
+      titolo: "Risposte più solide", testo: "Se premi Stop prima che Jack scriva, la tua domanda resta nella chat e la riprendi quando vuoi. Le chat lunghissime si aprono intere, anche oltre i mille messaggi. Se un servizio è lento o sparisce, Jack passa da solo al successivo invece di farti aspettare, e i lavori in sottofondo ripartono anche dopo un guasto del server." },
     { id: "piani-anno-e-sconti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Più valore per chi si abbona", testo: "Con Plus, Pro o Max ora anche i messaggi di tutti i giorni e le foto che alleghi li fa il cervello più bravo, non quello del piano Gratis. Puoi pagare ogni anno e avere due mesi in regalo, e se hai un codice sconto lo scrivi nella pagina di pagamento. Su Gratis i lavori in sottofondo vanno uno alla volta e costano 5 crediti." },
     { id: "sicurezza-tentativi", dove: "#form-invio",

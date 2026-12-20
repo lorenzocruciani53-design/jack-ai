@@ -112,7 +112,8 @@ async def api_chat(
             corpo = {"error": "Qualcosa non ha funzionato da parte nostra: riprova tra poco."}
             if ctx.get("utente_salvato") and not ctx.get("salvato"):
                 with contextlib.suppress(Exception):
-                    storage.salva_messaggio(ctx["conv_id"], "assistant", "_Non sono riuscito a rispondere: riprova._")
+                    await asyncio.to_thread(storage.salva_messaggio, ctx["conv_id"], "assistant",
+                                            "_Non sono riuscito a rispondere: riprova._")
                     corpo.update(salvato=True, conversation_id=ctx["conv_id"])
             coda.put_nowait(("fine", {"status": 500, "corpo": corpo}))
         await bt()  # qui e non nella connessione: vale anche se l'app e' gia' chiusa
@@ -159,7 +160,7 @@ async def api_chat_ferma(request: Request):
         mio = chiave == body.get("id") or (body.get("conv_id") and ctx.get("conv_id") == body.get("conv_id"))
         if utente == user and mio and not task.done() and not ctx.get("salvato"):
             task.cancel()
-            _salva_interrotta(ctx)
+            await asyncio.to_thread(_salva_interrotta, ctx)
     # Se stava usando lo schermo di un PC, sul PC la cornice dice «Fermato» e Jack non tocca piu' niente.
     asyncio.create_task(ai_router.fine_schermo(user, fermato=True))
     return {"ok": True}
@@ -193,12 +194,12 @@ def _posizione_da_riscrivere(tutti: list[dict], indice: int, testo: str) -> int 
 
 
 def _salva_interrotta(ctx: dict) -> None:
-    """L'utente ha premuto Stop: conserva il suo messaggio e la parte di risposta gia' scritta."""
-    if not ctx.get("conv_id") or ctx.get("salvato"):
+    """L'utente ha premuto Stop: conserva il suo messaggio e la parte di risposta gia' scritta. Anche se Jack non
+    aveva ancora scritto niente: prima la domanda spariva riaprendo la chat (resta, con «Riprendi»)."""
+    if not ctx.get("conv_id") or ctx.get("salvato") or ctx.get("testo_utente") is None:
         return
     testo = "".join(ctx.get("parziale", [])).strip()
-    if not testo:
-        return
+    ctx["salvato"] = True  # una volta sola, anche se Stop arriva due volte
     try:
         if ctx.get("trunc") is not None:
             storage.tronca_messaggi(ctx["conv_id"], ctx["trunc"])
@@ -209,12 +210,33 @@ def _salva_interrotta(ctx: dict) -> None:
         pass
 
 
+def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dict | None, bool]:
+    """(istruzioni del progetto, progetto di codice, PC e cartella, chat col PIN): tutte letture del database."""
+    istruzioni_progetto, progetto_codice, luogo_pc = "", "", None
+    conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
+    if conv_dati.get("project_id"):
+        pr = storage.ottieni_progetto(user, conv_dati["project_id"])
+        istruzioni_progetto = (pr or {}).get("instructions", "") or ""
+        # Jack Code: gli strumenti sui file solo nei progetti di codice e solo dal piano Plus in su.
+        # Una sessione su un PC (luogo: PC e cartella) lavora sui file di quel computer.
+        if pr and piani.ammette(user, "jack_code"):
+            luogo = collegamento_pc.luogo(user, pr["id"])
+            if luogo:
+                progetto_codice = pr["id"]
+                luogo_pc = {**luogo, "pc_nome": collegamento_pc.nome_di(user, luogo["pc"]), "telefono": telefono}
+            elif _e_codice(user, pr):
+                progetto_codice = pr["id"]
+    return istruzioni_progetto, progetto_codice, luogo_pc, storage.conversazione_bloccata(user, conv_id)
+
+
 async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
 
-    profilo = users.ottieni_utente(user)
+    # Ogni lettura del database va in un thread: il server ha un processo solo e il database e' dall'altra parte
+    # dell'oceano, quindi ogni attesa qui fermava le risposte di tutti gli altri.
+    profilo = await asyncio.to_thread(users.ottieni_utente, user)
     if not profilo or users.e_bloccato(profilo):
         return JSONResponse({"error": "Il tuo account è sospeso."}, status_code=403)
 
@@ -228,38 +250,23 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
                             status_code=409)
 
     if conversation_id:
-        if not storage.ottieni_conversazione(user, conversation_id):
+        if not await asyncio.to_thread(storage.ottieni_conversazione, user, conversation_id):
             return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
-        if _bloccata_e_chiusa(request, user, conversation_id):
+        if await asyncio.to_thread(_bloccata_e_chiusa, request, user, conversation_id):
             return JSONResponse(_ERRORE_PIN, status_code=423)
         conv_id = conversation_id
     else:
         if project_id:
-            p = storage.ottieni_progetto(user, project_id)
+            p = await asyncio.to_thread(storage.ottieni_progetto, user, project_id)
             if not p:
                 return JSONResponse({"error": "progetto non trovato"}, status_code=404)
             if p.get("locked") and not auth.pin_sbloccato(request, user):
                 return JSONResponse(_ERRORE_PIN, status_code=423)
-        conv_id = storage.crea_conversazione(user, project_id or None)["id"]
+        conv_id = (await asyncio.to_thread(storage.crea_conversazione, user, project_id or None))["id"]
 
     # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
-    istruzioni_progetto = ""
-    progetto_codice = ""
-    luogo_pc = None
-    conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
-    if conv_dati.get("project_id"):
-        pr = storage.ottieni_progetto(user, conv_dati["project_id"])
-        istruzioni_progetto = (pr or {}).get("instructions", "") or ""
-        # Jack Code: gli strumenti sui file solo nei progetti di codice e solo dal piano Plus in su.
-        # Una sessione su un PC (luogo: PC e cartella) lavora sui file di quel computer.
-        if pr and piani.ammette(user, "jack_code"):
-            luogo = collegamento_pc.luogo(user, pr["id"])
-            if luogo:
-                progetto_codice = pr["id"]
-                luogo_pc = {**luogo, "pc_nome": collegamento_pc.nome_di(user, luogo["pc"]),
-                            "telefono": bool(ctx.get("telefono"))}
-            elif _e_codice(user, pr):
-                progetto_codice = pr["id"]
+    istruzioni_progetto, progetto_codice, luogo_pc, conv_protetta = await asyncio.to_thread(
+        _dove_lavora, user, conv_id, bool(ctx.get("telefono")))
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
@@ -332,7 +339,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     # riavvia, la chat non resta vuota (e quindi non viene scartata).
     gia_salvato = bool(note_allegato) and indice_troncamento is None
     if gia_salvato:
-        storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+        await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", messaggio_utente_salvato)
         ctx["utente_salvato"] = True
         _TESTI_IN_CORSO[(user, conv_id)] = ""  # e' gia' nella chat: non va ridisegnato
     ai_usata = ai_router.segui_ai()  # quale AI scrive la risposta: si mostra sotto (e si salva)
@@ -347,7 +354,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             istruzioni_progetto=istruzioni_progetto,
             vocale=bool(ctx.get("vocale")),
             conv_id_corrente=conv_id,
-            conv_protetta=storage.conversazione_bloccata(user, conv_id),
+            conv_protetta=conv_protetta,
             progetto_codice=progetto_codice,
             luogo_pc=luogo_pc,
             modo_code=str(ctx.get("modo") or ""),
@@ -366,8 +373,9 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             ctx["salvato"] = True
             with contextlib.suppress(Exception):
                 if not gia_salvato:
-                    storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
-                storage.salva_messaggio(conv_id, "assistant", f"_Non sono riuscito a rispondere: {spiegazione}_")
+                    await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", messaggio_utente_salvato)
+                await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant",
+                                        f"_Non sono riuscito a rispondere: {spiegazione}_")
                 corpo_errore["salvato"] = True
         return JSONResponse(corpo_errore, status_code=500 if imprevisto else 502)
     finally:
@@ -377,9 +385,9 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
 
     ctx["salvato"] = True
     if indice_troncamento is not None:
-        storage.tronca_messaggi(conv_id, indice_troncamento)
+        await asyncio.to_thread(storage.tronca_messaggi, conv_id, indice_troncamento)
     if not gia_salvato:
-        storage.salva_messaggio(conv_id, "user", messaggio_utente_salvato)
+        await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", messaggio_utente_salvato)
     reply = esito["reply"]
     extra = {"passi": esito.get("passi", []), "fonti": esito.get("fonti", [])} if esito.get("passi") or esito.get("fonti") else None
     nome_ai = ai_router.nome_ai(ai_usata[-1]) if ai_usata else ""
@@ -387,7 +395,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         extra = {**(extra or {}), "ai": nome_ai}
     if esito.get("riservato"):  # posta, Drive, Team...: anche i messaggi dopo vanno solo a chi non addestra
         extra = {**(extra or {}), "riservato": True}
-    storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata, extra=extra)
+    await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
     risposta = {"reply": reply, "conversation_id": conv_id}

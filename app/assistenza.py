@@ -29,7 +29,7 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Voce: con che voce legge le risposte, «Interrompimi parlando», «Ehi Jack», conversazione a voce.
 - Chat: chat archiviate (Riprendi, Elimina, Archivia tutte) e link condivisi (Copia, Revoca, Revoca tutti).
 - Memoria: «Ricorda tra una chat e l'altra», «Rileggi le chat passate», ricordi divisi per categoria, da correggere o cancellare, «Aggiungi un ricordo».
-- Connettori: 65 app collegabili (Gmail, Drive, Calendar, Spotify, Outlook, Notion, Dropbox...), anche più account; connettore personalizzato.
+- Connettori: {connettori} (Gmail, Drive, Calendar, Spotify, Outlook, Notion, Dropbox...), anche più account; connettore personalizzato. Quelli con «Presto» non si possono ancora collegare.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
 - Piano: piano attuale, «Il tuo uso» in percentuale (limite di poche ore che si ricarica da solo in 6 ore + limite settimanale che riparte il lunedì), uso extra in euro (da Plus in su, non scade), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
@@ -62,6 +62,18 @@ ELENCO DEI BOTTONI (id: cosa fa):
 """
 
 _uso: dict[str, list[float]] = {}
+
+
+def conoscenza() -> str:
+    """La guida dell'app con i numeri di adesso."""
+    return CONOSCENZA.replace("{connettori}", _connettori_pronti())
+
+
+def _connettori_pronti() -> str:
+    """Quante app si collegano davvero adesso (le altre in Impostazioni dicono «Presto»): prima diceva sempre 65."""
+    from . import connettori
+    pronti = sum(1 for s in connettori.CATALOGO if connettori.attivo(s))
+    return f"{pronti} app collegabili su {len(connettori.CATALOGO)}"
 
 
 def _giorno(iso: str) -> str:
@@ -243,7 +255,7 @@ async def rispondi(user: str, domanda: str, storia: list[dict], bottoni: list[di
     problemi = controllo(user, q)
     ammessi = {str(b.get("id")) for b in bottoni if b.get("id")}
     elenco = "\n".join(f"- {b['id']}: {str(b.get('domanda') or '')[:80]}" for b in bottoni if b.get("id"))[:4000]
-    sistema = _ISTRUZIONI.format(conoscenza=CONOSCENZA, stato=_stato_testo(user, q, problemi), bottoni=elenco or "(nessuno)")
+    sistema = _ISTRUZIONI.format(conoscenza=conoscenza(), stato=_stato_testo(user, q, problemi), bottoni=elenco or "(nessuno)")
     messaggi = [{"role": "system", "content": sistema}]
     for m in (storia or [])[-8:]:
         testo = str(m.get("testo") or "").strip()[:600]

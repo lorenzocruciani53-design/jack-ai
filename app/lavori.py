@@ -11,6 +11,8 @@ mentre l'utente continua a chattare. Funziona come gli «aiutanti» di un assist
 Vivono in memoria (sono task asyncio del server). Se il server si riavvia a meta' (un
 aggiornamento su Render), allo spegnimento ogni lavoro in corso viene riprogrammato come
 attivita' da rifare subito (vedi riprogramma_in_corso + promemoria): riparte da solo.
+Se invece si ferma di colpo (memoria finita, un errore grave) lo spegnimento non avviene: per questo ogni lavoro
+in corso e' segnato anche nel database (_lavori_aperti) e all'avvio quelli rimasti ripartono (riprendi_rimasti).
 Finche' c'e' un lavoro in corso il server si tiene sveglio da se' (vedi main.py, _ciclo_sveglia).
 """
 from __future__ import annotations
@@ -24,7 +26,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 
-from . import crediti, promemoria, push, storage
+from . import crediti, preferenze, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
@@ -37,6 +39,7 @@ DURATA_PARTE = 25 * 60       # una singola parte non puo' bloccare tutto il lavo
 TIENI_FINITI = 24 * 3600     # quanto restano visibili nell'elenco quelli finiti
 MAX_PASSI = 40               # righe di avanzamento tenute per lavoro
 PREFISSO_RIPRESA = "[lavoro:"  # promemoria «da fare» che fa ripartire un lavoro interrotto
+APERTI = "_lavori_aperti"     # riga del database con i lavori in corso di tutti (per gli arresti improvvisi)
 
 _LAVORI: dict[str, dict] = {}
 _TASK: dict[str, asyncio.Task] = {}
@@ -144,11 +147,52 @@ def ferma(username: str, lid: str) -> bool:
     return True
 
 
+def _tra_poco() -> str:
+    return (datetime.now(promemoria.FUSO) + timedelta(minutes=1)).replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+def _segna_aperto(lav: dict) -> None:
+    def fai(d: dict) -> None:
+        voci = dict(d.get("_voci") or {})
+        voci[lav["id"]] = {"username": lav["username"], "conv_id": lav["conv_id"], "richiesta": lav["richiesta"],
+                           "inizio": time.time()}
+        d["_voci"] = voci
+    preferenze.aggiorna_interni(APERTI, fai)
+
+
+def _togli_aperti(ids: list[str]) -> None:
+    def fai(d: dict) -> None:
+        d["_voci"] = {k: v for k, v in (d.get("_voci") or {}).items() if k not in ids}
+    if ids:
+        preferenze.aggiorna_interni(APERTI, fai)
+
+
+def riprendi_rimasti() -> int:
+    """All'avvio: i lavori rimasti segnati come aperti (il server si e' fermato di colpo, senza riprogrammarli)
+    diventano attivita' da rifare tra un minuto, come allo spegnimento normale."""
+    voci = preferenze.interni(APERTI).get("_voci") or {}
+    if not voci:
+        return 0
+    _togli_aperti(list(voci))
+    quanti = 0
+    for v in voci.values():
+        if time.time() - float(v.get("inizio") or 0) > DURATA_MASSIMA + 3600:
+            continue  # troppo vecchio: chi l'aveva chiesto non se lo aspetta piu'
+        try:
+            promemoria.crea(v["username"], f"{PREFISSO_RIPRESA}{v['conv_id']}] {v['richiesta']}"[:promemoria.MAX_TESTO],
+                            _tra_poco(), esegui=True)
+            quanti += 1
+        except Exception as exc:  # noqa: BLE001
+            print(f"[lavori] non riesco a riprendere un lavoro rimasto: {exc!r}", file=sys.stderr)
+    return quanti
+
+
 def riprogramma_in_corso() -> int:
     """Allo spegnimento del server: ogni lavoro a meta' diventa un'attivita' da rifare tra un
     minuto (i promemoria stanno nel database, sopravvivono al riavvio)."""
     quanti = 0
-    tra_poco = (datetime.now(promemoria.FUSO) + timedelta(minutes=1)).replace(tzinfo=None).isoformat(timespec="seconds")
+    tra_poco = _tra_poco()
+    fatti = []
     for lav in list(_LAVORI.values()):
         if lav["stato"] != "in_corso":
             continue
@@ -156,9 +200,12 @@ def riprogramma_in_corso() -> int:
         try:
             promemoria.crea(lav["username"], testo, tra_poco, esegui=True)
             lav["stato"] = "interrotto"
+            fatti.append(lav["id"])
             quanti += 1
         except Exception as exc:  # noqa: BLE001
             print(f"[lavori] non riesco a riprogrammare {lav['id']}: {exc!r}", file=sys.stderr)
+    with contextlib.suppress(Exception):
+        _togli_aperti(fatti)  # gia' riprogrammati: all'avvio non devono ripartire due volte
     return quanti
 
 
@@ -287,6 +334,8 @@ async def _esegui(lav: dict) -> None:
     ai_router._EVENTI.set(None)
     ai_router._SOLO_VELOCE.set(False)
     inizio = time.monotonic()
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(_segna_aperto, lav)
     try:
         await asyncio.wait_for(_lavora(lav), DURATA_MASSIMA)
         lav["stato"] = "fatto"
@@ -305,6 +354,9 @@ async def _esegui(lav: dict) -> None:
     finally:
         lav.setdefault("finito", _adesso())
         print(f"[lavori] {lav['id']} {lav['stato']} in {int(time.monotonic() - inizio)}s", file=sys.stderr)
+        if lav["stato"] != "interrotto":  # finito, fallito o fermato: non va ripreso
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(_togli_aperti, [lav["id"]])
     with contextlib.suppress(Exception):
         await asyncio.to_thread(push.manda, lav["username"], "Jack", titolo_push[:120], "/chat")
 
