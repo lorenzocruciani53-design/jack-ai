@@ -44,50 +44,66 @@
     ["gemini-Algenib", "Pietro", "Profondo e pacato", "#8a7cf0", "#3a2f8f"], ["gemini-Puck", "Nico", "Energico e brillante", "#ff8a5c", "#e8458b"]];
   // Cosa dice ogni voce (trascritto dai file audio)
   const FRASI = {"gemini-Achernar": "Ciao, sono Sofia. Mi piace parlare con calma, senza fretta. Dimmi pure, ti ascolto.", "gemini-Sulafat": "Ciao, sono Giulia. Raccontami com'è andata la giornata. Io sono qui.", "gemini-Laomedeia": "Eccomi, sono Marta. Hai qualcosa da fare oggi? Dai, la facciamo insieme!", "gemini-Kore": "Ciao, sono Elena. Vado dritta al punto. Dimmi cosa ti serve e lo sistemiamo.", "gemini-Achird": "Ehi, ciao, sono Luca. Facciamo due chiacchiere? Dimmi tutto.", "gemini-Charon": "Ciao, sono Marco. Ti spiego le cose in modo semplice e chiaro, un passo alla volta.", "gemini-Algenib": "Ciao, sono Pietro. Prenditi un momento. Quando vuoi, parliamo.", "gemini-Puck": "Ciao, sono Nico. Pronto a partire? Chiedimi qualsiasi cosa."};
-  // L'audio suona con un normale lettore (funziona su ogni telefono, anche col tasto silenzioso su iPhone):
-  // il volume per i puntini si ricava a parte, decodificando lo stesso file, e si legge al secondo giusto.
-  let audio = null, misura = 0, chiParla = null, fine = null;
-  const profili = new Map();
-  async function profilo(url) {
-    if (profili.has(url)) return profili.get(url);
-    const p = (async () => {
-      try {
-        const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-        const dati = await (await fetch(url)).arrayBuffer();
-        const ac = new C(1, 22050, 22050);
-        const buf = await new Promise((ok, no) => { const r = ac.decodeAudioData(dati, ok, no); if (r?.then) r.then(ok, no); });
-        const ch = buf.getChannelData(0), passo = Math.floor(buf.sampleRate / 50), out = new Float32Array(Math.ceil(ch.length / passo));
-        let max = 0;
-        for (let i = 0; i < out.length; i++) { let q = 0; const fine = Math.min(ch.length, (i + 1) * passo); for (let j = i * passo; j < fine; j++) q += ch[j] * ch[j]; out[i] = Math.sqrt(q / passo); if (out[i] > max) max = out[i]; }
-        if (max) for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i] / max * 1.1);
-        return out;
-      } catch { return null; } // senza profilo i puntini respirano da soli
-    })();
-    profili.set(url, p);
-    return p;
+  // L'audio suona con un normale lettore (funziona su ogni telefono, anche col tasto silenzioso su iPhone).
+  // Sul telefono ogni attesa si sente: le voci (piccole, 35-70 KB) si scaricano UNA volta, appena la sezione
+  // si avvicina, e si suonano dalla memoria: niente viaggio fino al server a ogni tocco, niente scatti.
+  // Il volume per i puntini si ricava a parte dallo stesso file, quando il telefono è libero.
+  let audio = null, misura = 0, chiParla = null, fine = null, turno = 0;
+  const pronte = new Map(), inArrivo = new Map(), profili = new Map();
+  const indirizzo = (id) => `/static/voci/${id}.mp3?v=3`;
+  function prepara(id) {
+    if (!inArrivo.has(id)) inArrivo.set(id, fetch(indirizzo(id)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((dati) => {
+      pronte.set(id, URL.createObjectURL(new Blob([dati], { type: "audio/mpeg" })));
+      const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const quando = window.requestIdleCallback || ((f) => setTimeout(f, 300));
+      if (C) quando(() => {
+        try {
+          const ac = new C(1, 22050, 22050), ok = (buf) => {
+            const ch = buf.getChannelData(0), passo = Math.floor(buf.sampleRate / 50), out = new Float32Array(Math.ceil(ch.length / passo));
+            let max = 0;
+            for (let i = 0; i < out.length; i++) { let q = 0; const f = Math.min(ch.length, (i + 1) * passo); for (let j = i * passo; j < f; j++) q += ch[j] * ch[j]; out[i] = Math.sqrt(q / passo); if (out[i] > max) max = out[i]; }
+            if (max) for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i] / max * 1.1);
+            profili.set(id, out);
+          };
+          const r = ac.decodeAudioData(dati, ok, () => {}); r?.catch?.(() => {});
+        } catch {} // senza profilo i puntini «parlano» da soli
+      });
+    }).catch(() => inArrivo.delete(id)));
+    return inArrivo.get(id);
   }
   function ferma() {
+    turno++;
     if (!audio) return;
     audio.pause(); clearTimeout(misura);
-    chiParla?.stato("presenta"); chiParla = null; fine?.(); fine = null;
+    chiParla?.stato("presenta"); chiParla = null; const f = fine; fine = null; f?.();
   }
   function suona(id, nome, nuvola, quandoFinisce) {
     ferma();
+    const mio = ++turno;
     if (!audio) { audio = new Audio(); audio.preload = "auto"; audio.setAttribute("playsinline", ""); }
-    const url = `/static/voci/${id}.mp3?v=3`;
+    const chiudi = () => { if (mio !== turno) return; ferma(); };
     chiParla = nuvola; fine = quandoFinisce;
-    audio.src = url;
-    audio.onended = audio.onerror = () => { const f = fine; fine = null; ferma(); f?.(); };
+    audio.src = pronte.get(id) || indirizzo(id);
+    audio.onended = audio.onerror = chiudi;
     nuvola?.stato("parla");
-    audio.play().catch(() => { const f = fine; fine = null; ferma(); f?.(); }); // play() subito, dentro il tocco
-    let env = null;
-    profilo(url).then((p) => { env = p; });
+    // play() subito, dentro il tocco. Un «no» arrivato tardi da una voce di prima non deve fermare questa.
+    audio.play().catch((e) => { if (mio === turno && e?.name !== "AbortError") chiudi(); });
+    prepara(id);
     const segui = () => {
-      if (!chiParla) return;
-      if (env) chiParla.livello(env[Math.min(env.length - 1, Math.floor(audio.currentTime * 50))] || 0);
+      if (mio !== turno || !chiParla) return;
+      const env = profili.get(id);
+      if (env && !audio.paused) chiParla.livello(env[Math.min(env.length - 1, Math.floor(audio.currentTime * 50))] || 0);
       misura = setTimeout(segui, 40);
     };
     segui();
+  }
+  // Le voci si preparano quando la sezione si avvicina (prima quella che si vede, poi le altre, una alla volta)
+  const daPreparare = document.querySelector("#nomi, [data-voce]");
+  if (daPreparare) {
+    let via = false;
+    const tutte = () => { if (via) return; via = true; VOCI.reduce((catena, [id]) => catena.then(() => prepara(id)), Promise.resolve()); };
+    new IntersectionObserver((v, o) => { if (v.some((e) => e.isIntersecting)) { o.disconnect(); tutte(); } }, { rootMargin: "700px 0px" }).observe(daPreparare);
+    addEventListener("load", () => setTimeout(tutte, 4000), { once: true }); // comunque, poco dopo: sono 400 KB in tutto
   }
 
   if ($("nomi")) {

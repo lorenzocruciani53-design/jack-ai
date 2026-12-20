@@ -62,13 +62,14 @@
         giorno: "Mercoledì 23:10", arrivo: ["Giovedì", "6:29", "6:30"], chiamata: true,
         detto: "Buongiorno! Sono le 6:30: il treno parte alle 7:15. Ti conviene uscire entro le 6:50." },
     ];
-    let scena = 0;
+    let scena = 0, orologio = 0;
     const r = regia(mem, () => {
       const s = SCENE[scena];
       schede.forEach((b, k) => b.setAttribute("aria-selected", String(k === scena)));
       chat.replaceChildren(el("span", "giorno-chat", s.giorno));
       blocco.classList.remove("c"); chiamata.classList.remove("c", "risposta"); $(".notifica").classList.remove("c");
       $(".ch-detto").textContent = ""; $(".ch-stato").textContent = "ti sta chiamando…"; nuvola()?.stato("riposo");
+      chiamata.classList.remove("chiusa"); $(".ch-scorri").classList.remove("va"); clearInterval(orologio);
       $(".tb-data").textContent = ""; $(".tb-giorni").textContent = ""; $(".tb-ora").textContent = "";
       casella.textContent = "Scrivi a Jack…";
     }, [
@@ -83,15 +84,40 @@
         if (!s.chiamata) { $(".notifica p").textContent = s.avviso; $(".notifica").classList.add("c"); }
         else { chiamata.classList.add("c"); }
       }],
-      [9300, () => { if (SCENE[scena].chiamata) tocca($(".tel-chiamata .dito"), $(".ch-si i"), chiamata); }],
-      [9700, () => {
+      // la notifica si tocca: si apre Jack sul promemoria, e lo si segna come fatto
+      [9500, () => { if (!SCENE[scena].chiamata) $(".notifica").classList.add("premuta"); }],
+      [9900, () => {
+        const s = SCENE[scena]; if (s.chiamata) return;
+        blocco.classList.remove("c"); $(".notifica").classList.remove("c", "premuta");
+        chat.append(el("span", "giorno-chat", "Giovedì 9:00"));
+        const j = el("div", "b-jack promemoria-j"); j.append(el("span", "quando", "Promemoria"), el("br"), document.createTextNode(s.avviso)); chat.append(j);
+      }],
+      [11600, (f) => { if (SCENE[scena].chiamata) return; const t = "Fatto, grazie!"; f ? chat.append(el("div", "b-tu", t)) : scrivi(casella, t, 700, () => chat.append(el("div", "b-tu", t))); }],
+      [13300, () => { if (!SCENE[scena].chiamata) chat.append(el("div", "b-jack", "Perfetto, l'ho segnato come fatto.")); }],
+      // si risponde: su iPhone col cursore «scorri per rispondere», su Android col tasto verde
+      [9300, () => {
+        if (!SCENE[scena].chiamata) return;
+        const scorri = $(".ch-scorri");
+        if (getComputedStyle(scorri).display !== "none") {
+          scorri.style.setProperty("--lungo", `${scorri.clientWidth - 54}px`); scorri.classList.add("va");
+          tocca($(".tel-chiamata .dito"), scorri.querySelector("b"), chiamata);
+        } else tocca($(".tel-chiamata .dito"), $(".ch-si i"), chiamata);
+      }],
+      [10000, () => {
         const s = SCENE[scena]; if (!s.chiamata) return;
-        chiamata.classList.add("risposta"); $(".ch-stato").textContent = "0:01"; nuvola()?.stato("parla");
+        chiamata.classList.add("risposta"); nuvola()?.stato("parla");
+        let sec = 0; $(".ch-stato").textContent = "0:00";
+        orologio = setInterval(() => { sec++; $(".ch-stato").textContent = `0:${String(sec).padStart(2, "0")}`; }, 1000);
         let i = 0; const parole = s.detto.split(" ");
-        const avanti = () => { if (!r.attiva() || !chiamata.classList.contains("risposta")) return; $(".ch-detto").textContent = parole.slice(0, ++i).join(" "); if (i < parole.length) setTimeout(avanti, 210); };
+        const avanti = () => {
+          if (!r.attiva() || !chiamata.classList.contains("risposta")) return;
+          $(".ch-detto").textContent = parole.slice(0, ++i).join(" ");
+          if (i < parole.length) setTimeout(avanti, /[.,:!?]$/.test(parole[i - 1]) ? 380 : 200);
+        };
         avanti();
       }],
-      [13000, () => { if (SCENE[scena].chiamata) $(".ch-stato").textContent = "0:04"; }],
+      [16200, () => { if (!SCENE[scena].chiamata) return; nuvola()?.stato("riposo"); }],
+      [17000, () => { if (!SCENE[scena].chiamata) return; clearInterval(orologio); chiamata.classList.add("chiusa"); $(".ch-stato").textContent = "Chiamata terminata"; }],
     ], () => { scena = (scena + 1) % SCENE.length; r.parti(); });
     schede.forEach((b, i) => b.addEventListener("click", () => { scena = i; r.parti(); }));
   }

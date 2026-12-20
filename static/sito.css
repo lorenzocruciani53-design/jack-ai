@@ -925,3 +925,177 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .jc-app .conv { padding-bottom: 4px; }
 .cs-azioni span:not(.cs-si) { background: var(--bg-sopra); }
 .tel .cs-azioni { gap: 5px; } .tel .cs-azioni span { font-size: 10.5px; }
+
+/* ══ Paint vero (Windows 11) a tutto schermo, con la cornice di Jack. Disegnato a misura fissa e scalato. ══ */
+.pc-schermo:has(.pw) .win-barra, .pc-schermo:has(.pw) .mac-menu, .pc-schermo:has(.pw) .mac-dock { display: none; }
+.pc-schermo:has(.pw) .pc-desk { position: absolute; inset: 0; padding: 0; display: block; }
+.pw { position: absolute; inset: 0; overflow: hidden; }
+.pw-scala { position: absolute; left: 0; top: 0; width: 1024px; transform-origin: 0 0; display: flex; flex-direction: column;
+  font: 12px/1.3 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; color: #1b1b1b; -webkit-font-smoothing: antialiased; }
+.pw-desk { position: relative; flex: 1; min-height: 0; }
+.pw-paint { position: absolute; inset: 0; display: flex; flex-direction: column; background: #f3f3f3; opacity: 0; transform: scale(.965); transform-origin: 50% 70%;
+  transition: opacity .32s var(--facile), transform .42s var(--facile); }
+.pw.aperto .pw-paint { opacity: 1; transform: none; }
+.pw svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pw-titolo { display: flex; align-items: center; gap: 10px; height: 32px; padding-left: 12px; font-size: 12px; }
+.pw-ico { width: 16px; height: 16px; flex: none; }
+.pw-ico, .pw-ico * { stroke-linecap: butt; }
+.pw-tasti { margin-left: auto; display: flex; height: 100%; }
+.pw-tasti i { display: grid; place-items: center; width: 46px; }
+.pw-tasti svg { width: 10px; height: 10px; stroke-width: 1; }
+.pw-menu { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 8px; font-size: 13px; }
+.pw-menu > span:not(.pw-dx) { padding: 5px 10px; border-radius: 5px; }
+.pw-sep { width: 1px; height: 18px; margin: 0 8px; background: #d6d6d6; }
+.pw-menu > .pw-i { width: 30px; height: 26px; padding: 5px 7px; color: #1b1b1b; }
+.pw-menu > .pw-i + .pw-i { color: #a0a0a0; }
+.pw-dx { margin-left: auto; display: flex; gap: 6px; } .pw-dx .pw-i { width: 30px; height: 26px; padding: 5px 7px; }
+.pw-nastro { display: flex; align-items: stretch; height: 92px; margin: 0 6px; padding: 6px 4px 4px; background: #fbfbfb; border: 1px solid #e5e5e5; border-radius: 8px; }
+.pw-g { display: flex; flex-direction: column; align-items: center; padding: 0 12px; border-right: 1px solid #e5e5e5; }
+.pw-g:last-child { border-right: 0; }
+.pw-g small { margin-top: auto; padding-top: 4px; color: #5d5d5d; font-size: 11.5px; white-space: nowrap; }
+.pw-in { flex: 1; display: flex; align-items: center; gap: 4px; }
+.pw-i { width: 18px; height: 18px; color: #1b1b1b; }
+.pw-big { width: 26px; height: 26px; stroke-width: 1.3; }
+.pw-2x2, .pw-3x2 { display: grid; gap: 4px 8px; } .pw-2x2 { grid-template-columns: repeat(2, 18px); } .pw-3x2 { grid-template-columns: repeat(3, 26px); gap: 2px 2px; }
+.pw-3x2 > * { width: 26px; height: 26px; padding: 4px; border-radius: 5px; } .pw-3x2 > svg { padding: 4px; }
+.pw-matita { display: grid; place-items: center; transition: background .2s, box-shadow .2s; }
+.pw-matita svg { width: 18px; height: 18px; }
+.pw.matita .pw-matita { background: #e6effc; box-shadow: inset 0 0 0 1px #bcd4f6; color: #005fb8; }
+.pw-forme { display: grid; grid-template-columns: repeat(3, 20px); gap: 2px 3px; padding: 3px; border: 1px solid #e3e3e3; border-radius: 6px; background: #fff; }
+.pw-f { width: 20px; height: 18px; padding: 2px; stroke-width: 1.4; color: #333; }
+.pw-col .pw-in { gap: 8px; }
+.pw-c1, .pw-c2 { display: grid; place-items: center; border-radius: 50%; }
+.pw-c1 { width: 36px; height: 36px; box-shadow: 0 0 0 2px #005fb8; padding: 3px; } .pw-c2 { width: 26px; height: 26px; border: 1px solid #c9c9c9; }
+.pw-c1 i, .pw-c2 i { width: 100%; height: 100%; border-radius: 50%; } .pw-c1 i { background: #000; transition: background .15s; } .pw-c2 i { background: #fff; }
+.pw-tav { display: grid; grid-template-columns: repeat(10, 18px); gap: 5px; }
+.pw-tav i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); }
+.pw-mod { width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(#f33, #fd3, #3d5, #3cf, #36f, #c3f, #f33); box-shadow: inset 0 0 0 4px #fbfbfb, 0 0 0 1px #d0d0d0; }
+.pw-area { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; margin-top: 6px; background: #eceef3; overflow: hidden; }
+.pw-foglio { position: relative; height: 84%; aspect-ratio: 3 / 2; max-width: 92%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 4px 14px rgba(0,0,0,.06); }
+.pw-tela { display: block; width: 100%; height: 100%; image-rendering: auto; }
+.pw-man { position: absolute; right: -4px; bottom: -4px; width: 7px; height: 7px; background: #fff; border: 1px solid #8a8a8a; }
+.pw-stato { display: flex; align-items: center; gap: 18px; height: 30px; padding: 0 14px; color: #3d3d3d; font-size: 12px; border-top: 1px solid #e5e5e5; }
+.pw-stato > span { display: flex; align-items: center; gap: 6px; } .pw-stato .pw-i { width: 15px; height: 15px; color: #555; }
+.pw-pos b { font-weight: 400; font-variant-numeric: tabular-nums; min-width: 70px; }
+.pw-zoom { margin-left: auto; } .pw-zoom i { position: relative; width: 120px; height: 3px; margin-left: 6px; border-radius: 2px; background: #8a8a8a; }
+.pw-zoom b { position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; margin: -5.5px; border-radius: 50%; background: #005fb8; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #ccc; }
+/* barra delle applicazioni di Windows 11 */
+.pw-barra { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 46px; flex: none;
+  background: rgba(238,240,245,.94); border-top: 1px solid rgba(0,0,0,.08); }
+.pw-barra > span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; position: relative; }
+.pb-start { grid-template-columns: repeat(2, 8.5px); gap: 1.5px; align-content: center; justify-content: center; }
+.pb-start i { width: 8.5px; height: 8.5px; border-radius: 1.5px; background: linear-gradient(135deg, #34a6ff, #0067c0); }
+.pb-cerca .pw-i { width: 19px; height: 19px; }
+.pb-cartella i { width: 22px; height: 17px; border-radius: 2px 3px 3px 3px; background: linear-gradient(#ffd863, #f4b400); box-shadow: inset 0 3px 0 #ffe9a3; }
+.pb-paint svg { width: 24px; height: 24px; } .pb-jack img { width: 24px; height: 24px; border-radius: 6px; }
+.pb-paint { background: rgba(255,255,255,.7); } .pb-paint::after { content: ""; position: absolute; bottom: 1px; width: 16px; height: 3px; border-radius: 2px; background: #005fb8; }
+.pb-jack::after { content: ""; position: absolute; bottom: 1px; width: 6px; height: 3px; border-radius: 2px; background: #8a8a8a; }
+.pb-ora { position: absolute !important; right: 12px; width: auto !important; display: flex !important; flex-direction: column; align-items: flex-end; font-size: 11.5px; line-height: 1.35; color: #1b1b1b; }
+.pb-ora small { font-size: 11.5px; }
+/* la cornice di Jack (app/cornice.py): bordo colorato che gira, pillola in alto, passaggi a destra, «Ferma Jack» */
+.jk { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .45s var(--facile); }
+.pw.jack .jk { opacity: 1; }
+.jk-bordo, .jk-alone { position: absolute; inset: 0; overflow: hidden; }
+.jk-bordo { padding: 4px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.jk-alone { opacity: .32; -webkit-mask: linear-gradient(90deg, #000, transparent 22px, transparent calc(100% - 22px), #000), linear-gradient(#000, transparent 22px, transparent calc(100% - 22px), #000);
+  mask: linear-gradient(90deg, #000, transparent 22px, transparent calc(100% - 22px), #000), linear-gradient(#000, transparent 22px, transparent calc(100% - 22px), #000); }
+.jk-bordo i, .jk-alone i { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; min-width: 2400px; min-height: 2400px; margin: -1200px 0 0 -1200px;
+  background: conic-gradient(from 0deg, #3e7aff, #7b5cff, #c668ff, #40beff, #ffffff 8%, #3e7aff 14%, #7b5cff, #c668ff, #40beff, #3e7aff); animation: jk-gira 7s linear infinite; animation-play-state: paused; }
+.pw.jack.in-vista .jk-bordo i, .pw.jack.in-vista .jk-alone i { animation-play-state: running; }
+@keyframes jk-gira { to { transform: rotate(1turn); } }
+.pw.rosso .jk-bordo i, .pw.rosso .jk-alone i { filter: hue-rotate(130deg) saturate(1.3); }
+.jk-ang { position: absolute; width: 26px; height: 26px; border: 3.5px solid rgba(190,200,255,.95); border-radius: 12px 0 0 0; border-right: 0; border-bottom: 0; }
+.jk-ang:nth-of-type(1) { left: 9px; top: 9px; } .jk-ang:nth-of-type(2) { right: 9px; top: 9px; transform: scaleX(-1); }
+.jk-ang:nth-of-type(3) { left: 9px; bottom: 9px; transform: scaleY(-1); } .jk-ang:nth-of-type(4) { right: 9px; bottom: 9px; transform: scale(-1); }
+.jk-pillola { position: absolute; left: 50%; top: 12px; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px 0 10px; border-radius: 99px;
+  background: rgba(14,18,34,.94); box-shadow: 0 0 0 1.5px rgba(150,160,255,.9), 0 8px 24px rgba(0,0,0,.25); color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap;
+  transform: translate(-50%, -64px); transition: transform .5s var(--facile); }
+.pw.jack .jk-pillola { transform: translate(-50%, 0); }
+.jk-sfera { position: relative; width: 22px; height: 22px; } .jk-sfera::before, .jk-sfera::after { content: ""; position: absolute; inset: 0; margin: auto; border-radius: 50%; }
+.jk-sfera::before { background: rgba(110,130,255,.55); animation: jk-respiro 1.5s ease-in-out infinite; } .jk-sfera::after { width: 10px; height: 10px; background: #fff; }
+@keyframes jk-respiro { 50% { transform: scale(.72); opacity: .6; } }
+.jk-pillola kbd { margin-left: 8px; padding: 3px 8px; border-radius: 6px; background: #30374f; box-shadow: inset 0 0 0 1px #828cb4; color: #e1e6ff; font: 600 10.5px/1.2 inherit; }
+.pw.finito .jk-pillola kbd { display: none; }
+.jk-pannello { position: absolute; right: 16px; top: 62px; width: 262px; border-radius: 14px; background: rgba(12,16,32,.76); box-shadow: inset 0 0 0 1px rgba(122,140,255,.6);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; transform: translateX(90px); opacity: 0; transition: transform .5s var(--facile), opacity .4s; }
+.pw.jack .jk-pannello { transform: none; opacity: 1; }
+.jk-testa { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,.12); }
+.jk-testa i { width: 8px; height: 8px; border-radius: 50%; background: #6f8bff; box-shadow: 0 0 8px #6f8bff; }
+.jk-testa b { font-size: 12.5px; } .jk-testa small { margin-left: auto; color: #96a0c3; font-size: 11px; font-variant-numeric: tabular-nums; }
+.jk-righe { padding: 5px 0 7px; }
+.jk-riga { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 5px 14px; color: #b0b8d6; font-size: 11.5px; line-height: 1.35; animation: jk-entra .3s var(--facile) both; }
+.jk-riga.ora { color: #fff; }
+.jk-riga::before { content: ""; flex: none; width: 15px; height: 15px; margin-top: .5px; border-radius: 50%; background: #34c77b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100%; }
+.jk-riga.ora::before { background: none; border: 2px solid rgba(255,255,255,.18); border-top-color: #8ca0ff; animation: jk-gira .75s linear infinite; box-sizing: border-box; }
+@keyframes jk-entra { from { opacity: 0; transform: translateX(30px); } }
+.jk-ferma { position: absolute; left: 50%; bottom: 74px; display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 20px 0 16px; border-radius: 99px;
+  background: rgba(14,18,34,.94); box-shadow: 0 0 0 2px rgba(255,120,140,.95), 0 8px 24px rgba(0,0,0,.3); color: #fff; font-weight: 600; font-size: 14.5px;
+  transform: translate(-50%, 80px); transition: transform .5s var(--facile), opacity .3s; }
+.jk-ferma i { width: 13px; height: 13px; border-radius: 3px; background: #ff5a70; }
+.pw.jack .jk-ferma { transform: translate(-50%, 0); } .pw.finito .jk-ferma { opacity: 0; }
+.jk-cursore { position: absolute; left: 0; top: 0; width: 20px; height: 22px; opacity: 0; transition: opacity .3s; will-change: transform; }
+.pw.mano .jk-cursore { opacity: 1; }
+.jk-cursore.va { transition: transform .62s cubic-bezier(.45,.05,.25,1), opacity .3s; }
+.jk-cursore svg { position: relative; width: 22px; height: 24px; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
+.jk-luce { position: absolute; left: -9px; top: -9px; width: 20px; height: 20px; border-radius: 50%; background: rgba(96,130,255,.55); animation: jk-respiro 1.2s ease-in-out infinite; }
+.jk-fumetto { position: absolute; left: 18px; top: 22px; padding: 6px 11px; border-radius: 11px; background: rgba(14,18,36,.9); box-shadow: inset 0 0 0 1.3px rgba(122,140,255,.92);
+  color: #eef1ff; font-size: 12px; font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity .25s; }
+.jk-fumetto.si { opacity: 1; }
+.jk-onda { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.jk-onda::before, .jk-onda::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 3px solid rgba(130,150,255,.9); opacity: 0; transform: scale(.1); }
+.jk-onda.via::before { animation: jk-clic .6s ease-out; } .jk-onda.via::after { animation: jk-clic .6s .16s ease-out; }
+@keyframes jk-clic { 0% { opacity: 1; transform: scale(.1); } 100% { opacity: 0; transform: scale(1); } }
+/* finestra stretta (telefono): Paint mostra solo i gruppi essenziali, come fa davvero */
+.pw-stretto .pw-poco, .pw-stretto .pw-dx, .pw-stretto .pw-stato > span:nth-child(2) { display: none; }
+.pw-stretto .pw-tav { grid-template-columns: repeat(10, 15px); gap: 4px; } .pw-stretto .pw-tav i { width: 15px; height: 15px; }
+.pw-stretto .pw-zoom i { width: 60px; }
+.pw-stretto .jk-pannello { width: 236px; top: 60px; right: 12px; }
+@media (prefers-reduced-motion: reduce) { .jk-bordo i, .jk-alone i, .jk-sfera::before, .jk-luce { animation: none !important; } }
+
+/* ══ La chiamata di Jack, rifinita ══ */
+.tel-chiamata { background: #0b0d14; overflow: hidden; padding-top: 50px; }
+.ch-sfondo { position: absolute; inset: -20%; z-index: -1; background: radial-gradient(40% 32% at 30% 22%, rgba(255,179,122,.42), transparent 70%), radial-gradient(45% 35% at 75% 40%, rgba(242,112,138,.34), transparent 70%),
+  radial-gradient(60% 40% at 50% 95%, rgba(90,80,200,.35), transparent 70%), #0b0d14; filter: blur(8px); animation: ch-deriva 14s ease-in-out infinite alternate; }
+@keyframes ch-deriva { to { transform: translate(4%, 3%) scale(1.06); } }
+.tel-chiamata > :not(.ch-sfondo) { position: relative; }
+.ch-sopra { display: flex; align-items: center; gap: 5px; color: rgba(255,255,255,.72); font-size: 11px; font-weight: 500; }
+.ch-sopra svg { width: 11px; height: 11px; fill: currentColor; }
+.ch-logo { margin-top: 24px; }
+.ch-nome { margin-top: 16px; font-size: 25px; font-weight: 600; letter-spacing: -.01em; }
+.ch-stato { color: rgba(255,255,255,.72); font-variant-numeric: tabular-nums; }
+.ch-tasti { bottom: 44px; } .ch-tasti span { color: rgba(255,255,255,.85); }
+.ch-tasti i { display: grid; place-items: center; width: 56px; height: 56px; background: #ef4444 !important; }
+.ch-tasti .ch-si i { background: #22c55e !important; }
+.ch-tasti svg { width: 24px; height: 24px; fill: #fff; }
+.ch-no svg { transform: rotate(135deg); }
+.ch-scorri { display: none; position: absolute; left: 18px; right: 18px; bottom: 52px; height: 54px; border-radius: 99px; background: rgba(255,255,255,.16);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); align-items: center; }
+.ch-scorri b { position: absolute; left: 4px; top: 4px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #fff; transition: transform .7s cubic-bezier(.5,0,.2,1); z-index: 1; }
+.ch-scorri b svg { width: 22px; height: 22px; fill: #22c55e; }
+.ch-scorri span { flex: 1; padding-left: 50px; text-align: center; font-size: 13px; color: transparent; background: linear-gradient(90deg, rgba(255,255,255,.45) 30%, #fff 50%, rgba(255,255,255,.45) 70%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; animation: ch-luce 2.2s linear infinite; }
+@keyframes ch-luce { to { background-position: -200% 0; } }
+.ch-scorri.va b { transform: translateX(calc(var(--lungo, 180px))); }
+.tel-iphone .ch-scorri { display: flex; } .tel-iphone .ch-tasti { display: none; }
+.tel-chiamata.risposta .ch-scorri, .tel-chiamata.risposta .ch-tasti { display: none !important; }
+.ch-comandi, .ch-giu { display: none; }
+.tel-chiamata.risposta .ch-comandi { display: flex; position: absolute; left: 14px; right: 14px; bottom: 112px; justify-content: space-around; }
+.ch-comandi span { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; color: rgba(255,255,255,.8); }
+.ch-comandi i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.16); }
+.ch-comandi .on i { background: #fff; color: #111; }
+.ch-comandi svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tel-chiamata.risposta .ch-giu { display: grid; place-items: center; position: absolute; left: 50%; bottom: 42px; margin-left: -28px; }
+.ch-giu i { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #ef4444; }
+.ch-giu svg { width: 24px; height: 24px; fill: #fff; transform: rotate(135deg); }
+.tel-chiamata.risposta .ch-puntini { width: 136px; height: 136px; margin-top: 10px; }
+.tel-chiamata.risposta .ch-nome { margin-top: 26px; }
+.tel-chiamata.chiusa .ch-puntini, .tel-chiamata.chiusa .ch-comandi, .tel-chiamata.chiusa .ch-giu { opacity: .35; transition: opacity .4s; }
+.riga-f .ch-detto { min-height: 56px; margin: 4px 18px 0; font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { .ch-sfondo, .ch-scorri span { animation: none; } }
+.ch-tasti i, .ch-si i { background-image: none !important; }
+.notifica { transition: transform .2s, opacity .4s; } .notifica.premuta { transform: scale(.96); }
+.promemoria-j .quando { margin: 0; }
+.tel-chiamata.risposta .ch-puntini { width: 104px; height: 104px; margin-top: 4px; }
+.tel-chiamata.risposta .ch-nome { margin-top: 14px; }
+.tel-chiamata.risposta .ch-comandi { bottom: 104px; }
+.riga-f .tel-chiamata.risposta .ch-detto { min-height: 0; margin-top: 2px; font-size: 12px; }
