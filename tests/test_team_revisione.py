@@ -36,7 +36,7 @@ def errore(f, *a, **k):
 push.manda = lambda u, ti, co, url="/", extra=None: 1
 
 
-async def finto_servizio(messaggi):
+async def finto_servizio(messaggi, riservata=False):
     return "Jack: va bene."
 
 

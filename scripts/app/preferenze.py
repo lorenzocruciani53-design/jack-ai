@@ -35,7 +35,7 @@ PREDEFINITE: dict = {
     "proattivo": True,          # Jack si fa vivo da solo (app/proattivo.py), al massimo una volta al giorno
     "pro_compleanni": True,     # ...per compleanni e anniversari che ricorda
     "pro_eventi": True,         # ...per chiedere com'e' andata un impegno
-    "pro_benessere": True,      # ...se il diario dice che dormi poco o sei giu'
+    "pro_benessere": False,     # ...se il diario dice che dormi poco o sei giu' (dati sulla salute: solo se lo accendi tu)
     "pro_domenica": True,       # ...la domenica sera, con la settimana che arriva
     "lingua_app": "",           # lingua dell'interfaccia (vedi static/lingua.js): email, notifiche e prime frasi di Jack
     "paese": "",                # dove vive l'utente (codice ISO, es. "IT"): tasse, documenti, numeri utili, valuta (app/paesi.py)

@@ -37,7 +37,7 @@ push.manda = lambda u, ti, co, url="/", extra=None: notifiche.append((u, ti, co)
 domande = []
 
 
-async def finto_servizio(messaggi):
+async def finto_servizio(messaggi, riservata=False):
     domande.append(messaggi)
     return "Jack: Domani alle 8 da Bianchi, ci va Luca."
 

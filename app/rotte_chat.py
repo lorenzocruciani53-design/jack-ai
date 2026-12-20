@@ -379,6 +379,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     nome_ai = ai_router.nome_ai(ai_usata[-1]) if ai_usata else ""
     if nome_ai:
         extra = {**(extra or {}), "ai": nome_ai}
+    if esito.get("riservato"):  # posta, Drive, Team...: anche i messaggi dopo vanno solo a chi non addestra
+        extra = {**(extra or {}), "riservato": True}
     storage.salva_messaggio(conv_id, "assistant", reply, durata_secondi=durata, extra=extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 

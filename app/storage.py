@@ -172,7 +172,8 @@ class _BackendMemoria:
 
     def messaggi_per_ai(self, conv_id: str) -> list[dict]:
         return [{"role": m["role"], "content": m["content"],
-                 **({"riassunto": m["extra"]["riassunto"]} if (m.get("extra") or {}).get("riassunto") else {})}
+                 **({"riassunto": m["extra"]["riassunto"]} if (m.get("extra") or {}).get("riassunto") else {}),
+                 **({"riservato": True} if (m.get("extra") or {}).get("riservato") else {})}
                 for m in self._messaggi.get(conv_id, [])]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
@@ -426,11 +427,13 @@ class _BackendSupabase:
         # Del campo extra serve solo il riassunto: i passi e le fonti di ogni risposta qui non servono.
         righe: list[dict] = []
         while True:
-            pezzo = self._righe_in_ordine(conv_id, "role, content, riassunto:extra->riassunto", len(righe), len(righe) + self.PAGINA - 1)
+            pezzo = self._righe_in_ordine(conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato",
+                                          len(righe), len(righe) + self.PAGINA - 1)
             righe.extend(pezzo)
             if len(pezzo) < self.PAGINA:
                 break
-        return [{"role": r["role"], "content": r["content"], **({"riassunto": r["riassunto"]} if r.get("riassunto") else {})}
+        return [{"role": r["role"], "content": r["content"], **({"riassunto": r["riassunto"]} if r.get("riassunto") else {}),
+                 **({"riservato": True} if r.get("riservato") else {})}
                 for r in righe]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:

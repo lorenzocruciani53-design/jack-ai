@@ -577,7 +577,7 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
     risposta = await ai_router.chiamata_di_servizio([
         {"role": "system", "content": ISTRUZIONI_JACK.format(nome=t["nome"], settore=settore, persone=persone, memoria=memoria)},
         {"role": "user", "content": "La chat finora:\n" + _testo_chat(t, ultimi) + "\n\nOra rispondi tu, Jack, all'ultima richiesta."},
-    ])
+    ], riservata=True)
     risposta = re.sub(r"^\s*Jack\s*:\s*", "", (risposta or "").strip())
     if not risposta:
         risposta = "Adesso non riesco a rispondere: riprova tra un minuto."
@@ -610,5 +610,5 @@ async def cosa_mi_sono_perso(username: str) -> str:
                                       "decisioni, richieste fatte a chi legge, cose da fare, problemi. Niente chiacchiere. "
                                       "Una sezione breve per chat, con il nome della chat."},
         {"role": "user", "content": testo},
-    ])
+    ], riservata=True)
     return (risposta or "").strip() or "Adesso non riesco a fare il riassunto: riprova tra un minuto."

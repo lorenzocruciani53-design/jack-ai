@@ -18,7 +18,7 @@ def chk(n, c, extra=""):
 # --- Il modello gratuito, finto: ricorda cosa gli si chiede e risponde con un riassunto in italiano.
 chiamate = []
 GUASTO = [False]
-async def finto_servizio(messaggi):
+async def finto_servizio(messaggi, riservata=False):
     chiamate.append(messaggi)
     if GUASTO[0]:
         return ""

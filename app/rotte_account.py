@@ -314,6 +314,10 @@ async def api_elimina_account(request: Request):
         await team_pagamenti.account_eliminato(user)  # e quello del Team, se era l'ultima persona
     except pagamenti.PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
+    from . import connettori  # le app collegate: Google ritira anche il permesso dal suo lato
+    for v in await asyncio.to_thread(connettori.elenco, user):
+        with _passo(user, "app collegate"):
+            await connettori.scollega(user, v["id"])
     await asyncio.to_thread(_elimina_tutto_di, user)
     await collegamento_pc.chiudi_tutti(user, "Account eliminato.")  # i PC collegati adesso vengono staccati
     if email:
@@ -323,34 +327,43 @@ async def api_elimina_account(request: Request):
     return resp
 
 
+@contextlib.contextmanager
+def _passo(user: str, cosa: str):
+    """Un pezzo dell'eliminazione: se non riesce si va avanti con il resto, ma resta scritto nei log (prima spariva)."""
+    try:
+        yield
+    except Exception as exc:  # noqa: BLE001
+        print(f"[elimina-account] {user}: {cosa} non cancellati: {exc!r}", file=sys.stderr, flush=True)
+
+
 def _elimina_tutto_di(user: str) -> None:
     # Per primo: il nome non torna mai libero e le sessioni sugli altri dispositivi smettono subito di valere.
     dispositivi.segna_eliminato(user)
-    with contextlib.suppress(Exception):
+    with _passo(user, "sessioni"):
         dispositivi.chiudi_tutte(user)
     for c in storage.elenca_conversazioni(user):
-        with contextlib.suppress(Exception):
+        with _passo(user, "chat"):
             storage.elimina_conversazione(user, c["id"])
     for p in storage.elenca_progetti(user):
-        with contextlib.suppress(Exception):
+        with _passo(user, "progetti"):
             storage.elimina_progetto(user, p["id"], elimina_chat=True)
-    with contextlib.suppress(Exception):
+    with _passo(user, "memoria"):
         memoria.elimina_tutti(ai_router._chiave_memoria(user))
-    with contextlib.suppress(Exception):
+    with _passo(user, "promemoria"):
         for p in promemoria.elenca(user, solo_da_fare=False):
             promemoria.elimina(user, p["id"])
-    with contextlib.suppress(Exception):
+    with _passo(user, "notifiche"):
         for s in push.sottoscrizioni_di(user):
             push.annulla_sottoscrizione(s["endpoint"])
-    with contextlib.suppress(Exception):
+    with _passo(user, "file"):
         media.elimina_tutti(user)  # allegati e immagini create da Jack, nel database e nell'archivio
-    with contextlib.suppress(Exception):
+    with _passo(user, "app online"):
         from . import pubblicate  # le app online dell'account vanno via con lui
         pubblicate.ritira_tutte(user)
-    with contextlib.suppress(Exception):  # i link condivisi smettono di funzionare
+    with _passo(user, "link condivisi"):  # i link condivisi smettono di funzionare
         for v in condivisioni.elenca(user):
             condivisioni.revoca(user, v["conv_id"])
-    with contextlib.suppress(Exception):
+    with _passo(user, "segnalazioni"):
         segnalazioni.elimina_di(user)
     preferenze.elimina_tutto(user)
     users.elimina_utente(user)

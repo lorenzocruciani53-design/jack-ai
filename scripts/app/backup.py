@@ -43,14 +43,51 @@ def dati_utente(user: str, con_protette: bool) -> dict:
     ]
     return {
         "esportato_il": datetime.now(timezone.utc).isoformat(),
-        "account": {"utente": user, "email": profilo.get("email")},
+        "account": {"utente": user, "email": profilo.get("email"), "creato": profilo.get("created_at"),
+                    "accesso_con": [k for k in ("google_sub", "apple_sub") if profilo.get(k)]},
         "preferenze": preferenze.ottieni(user),
         "memoria": [f["testo"] for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))],
         "registro": registro.tutte(user),
         "progetti": progetti,
         "conversazioni": chat,
         "conversazioni_protette_escluse": escluse,
+        "file_e_foto": "Allegati, foto e file creati sono nei messaggi come collegamenti /media/...: si aprono "
+                       "dall'account finché esiste.",
+        **_altri_dati(user),
     }
+
+
+def _altri_dati(user: str) -> dict:
+    """Il resto (art. 15 e 20 GDPR): promemoria, cose da ricordare, app collegate, dispositivi, piano, Team...
+    Ogni parte per conto suo: se una non si legge, le altre arrivano lo stesso."""
+    from . import connettori, crediti, dispositivi, promemoria, pubblicate, quotidiano, team
+
+    def team_mio():
+        t = team.di(user)
+        if not t:
+            return None
+        return {"nome": t.get("nome"), "ruolo": team.ruolo(t, user),
+                "nota": "I documenti del Team si scaricano da Impostazioni › Team › «Esporta tutto»."}
+
+    parti = {
+        "promemoria": lambda: promemoria.elenca(user, solo_da_fare=False),
+        "cose_ricordate": lambda: quotidiano._leggi(user, "cose"),
+        "schede_di_studio": lambda: quotidiano._leggi(user, "schede"),
+        "app_online": lambda: pubblicate.elenca(user),
+        "app_collegate": lambda: [{"servizio": v["nome_servizio"], "account": v["account"], "dal": v["dal"]}
+                                  for v in connettori.elenco(user)],
+        "dispositivi": lambda: dispositivi.elenco(user, None),
+        "piano_e_uso": lambda: crediti.stato(user),
+        "team": team_mio,
+    }
+    uscita = {}
+    for nome, leggi in parti.items():
+        try:
+            uscita[nome] = leggi()
+        except Exception as exc:  # noqa: BLE001 - una parte che non si legge non ferma le altre
+            print(f"[esporta] {nome}: {exc!r}", file=sys.stderr)
+            uscita[nome] = "non disponibile in questo momento"
+    return uscita
 
 
 def zip_di(user: str) -> tuple[str, bytes]:

@@ -66,13 +66,16 @@ ver(m and "dentista" in m["testo"] and "andata" in m["titolo"], "il giorno dopo:
 ver(len(preferenze.interni(E).get("_eventi_recenti") or []) == 1, "«compra il latte» non e' un impegno")
 ver(proattivo.scegli(E, ore(20)) is None, "due giorni dopo non si chiede piu'")
 
-# --- sonno e umore
+# --- sonno e umore: dati sulla salute, spento finche' l'utente non lo accende (20/12)
 S = "dorme-poco"
+ver(not preferenze.ottieni(S)["pro_benessere"], "sonno e umore: spento di base")
+preferenze.imposta(S, {"pro_benessere": True})
 registro.aggiungi(S, [{"categoria": "sonno", "descrizione": "ore", "valore": 7.5, "unita": "ore", "data": f"2026-12-{g:02d}"} for g in range(5, 14)])
 registro.aggiungi(S, [{"categoria": "sonno", "descrizione": "ore", "valore": 5, "unita": "ore", "data": f"2026-12-{g:02d}"} for g in (17, 18, 19)])
 m = proattivo.scegli(S, ore(19))
 ver(m and "sonno" in m["titolo"].lower(), "dorme molto meno del solito: un pensiero sul sonno", m)
 G = "giu"
+preferenze.imposta(G, {"pro_benessere": True})
 registro.aggiungi(G, [{"categoria": "diario", "descrizione": "giornata", "valore": 3, "unita": "umore", "data": f"2026-12-{g:02d}"} for g in (17, 18, 19)])
 m = proattivo.scegli(G, ore(19))
 ver(m and "Come stai" in m["titolo"], "umore giu' da giorni: come stai?", m)

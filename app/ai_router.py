@@ -1117,6 +1117,11 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+DATI PIU' PROTETTI (20/12): quello che leggi dalle app collegate (posta, Drive...) e i dati del Team vanno solo a
+servizi che non li conservano ne' li usano per addestrarsi, anche nei messaggi dopo della stessa chat. «Scarica i miei
+dati» contiene anche promemoria, app collegate, dispositivi, piano e Team. I messaggi da solo su sonno e umore partono
+solo se l'utente li accende (Impostazioni > Notifiche di Jack).
+
 FATTURE DEL TEAM PIU' PRECISE (20/12): note di credito anche parziali (la fattura resta da incassare per la
 differenza; per il resto se ne fa un'altra); la data della fattura e' quella dell'emissione se la bozza e' vecchia;
 il codice destinatario del cliente deve avere 7 caratteri; l'IBAN lo cambiano solo titolare o soci. Il Team per ora
@@ -1745,6 +1750,23 @@ _ATTENDI_SEGNALE: contextvars.ContextVar = contextvars.ContextVar("jack_attendi_
 # prepara prima di chiedere (vedi segui_ai); ogni chiamata riuscita fatta per l'utente ci scrive il modello.
 _AI_USATA: contextvars.ContextVar = contextvars.ContextVar("jack_ai_usata", default=None)
 _DI_SERVIZIO: contextvars.ContextVar = contextvars.ContextVar("jack_di_servizio", default=False)
+# Dati che non devono finire a chi addestra i modelli (posta, Drive e altre app collegate, documenti del Team):
+# allora OpenRouter solo con fornitori che non conservano i dati, e tra le riserve solo chi non addestra.
+_RISERVATO: contextvars.ContextVar = contextvars.ContextVar("jack_riservato", default=False)
+_RISERVE_SENZA_ADDESTRAMENTO = ("groq", "cloudflare")
+
+
+def _dati_riservati(messages: list[dict]) -> bool:
+    if _RISERVATO.get():
+        return True
+    for m in messages:
+        if m.get("riservato"):
+            return True
+        for c in m.get("tool_calls") or []:
+            nome = (c.get("function") or {}).get("name", "")
+            if nome in connettori_strumenti.NOMI or nome in team_jack.NOMI:
+                return True
+    return False
 
 
 def segui_ai() -> list:
@@ -2258,6 +2280,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 _openrouter_fermo_fino = time.monotonic() + (_secondi_a_mezzanotte_utc() if exc.per_oggi else PAUSA_OPENROUTER)
             _evento("reset")
     altri = _servizi_di_riserva()
+    if _dati_riservati(messages):
+        altri = [p for p in altri if p.id in _RISERVE_SENZA_ADDESTRAMENTO]
     nim = next((p for p in altri if p.id == "nvidia_nim"), None)
     if nim and not veloce:
         risultato = await _chiama_gemello_nvidia(nim, messages, model, tools)
@@ -2333,7 +2357,9 @@ async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | 
     if not config.OPENROUTER_API_KEY:
         print("[ai] OPENROUTER_API_KEY non impostata: crea una chiave su openrouter.ai", flush=True)  # solo nei log
         raise AIRouterError("Jack non è ancora pronto a rispondere: riprova più tardi.")
-    payload = {"model": model, "messages": messages}
+    payload = {"model": model, "messages": [{k: v for k, v in m.items() if k != "riservato"} for m in messages]}
+    if _dati_riservati(messages):
+        payload["provider"] = {"data_collection": "deny"}  # solo fornitori che non conservano ne' addestrano
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
@@ -4126,8 +4152,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in quotidiano.NOMI and username:
         risposta(await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages))
     elif nome in team_jack.NOMI and username:
+        stato["riservato"] = True
         risposta(await asyncio.to_thread(team_jack.esegui, nome, argomenti, username))
     elif nome in connettori_strumenti.NOMI and username:
+        stato["riservato"] = True
         risposta(await connettori_strumenti.esegui(stato, nome, argomenti,
                                                    lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok)))
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
@@ -4437,7 +4465,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
             content += f"\n\n[📎 {_DA_SCARICARE[estensione]}]({percorso})"
         else:
             content += f"\n\n![media]({percorso})"
-    return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", []))}
+    return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
+            **({"riservato": True} if stato.get("riservato") else {})}
 
 
 async def _finale(stato: dict, msg: dict) -> dict:
@@ -4499,17 +4528,21 @@ async def indovina_nome(username: str, parte_email: str) -> dict:
         return {}
 
 
-async def chiamata_di_servizio(messaggi: list[dict]) -> str:
+async def chiamata_di_servizio(messaggi: list[dict], riservata: bool = False) -> str:
     """Una richiesta di servizio (es. il riassunto di una chat lunga) a un modello gratuito: niente testo in chat,
-    niente segnale «ci penso», mai Claude (non costa crediti a nessuno). '' se nessun servizio risponde."""
+    niente segnale «ci penso», mai Claude (non costa crediti a nessuno). '' se nessun servizio risponde.
+    riservata: dati del Team o delle app collegate, solo a chi non addestra i modelli."""
     segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _SOLO_VELOCE.set(False),
              _DI_SERVIZIO.set(True))
+    segno_riservato = _RISERVATO.set(True) if riservata or _dati_riservati(messaggi) else None
     try:
         data = await _chiama_con_riserve(messaggi, MODELLO_GENERICO, tools=None)
         return str(data["choices"][0]["message"].get("content") or "")
     except (AIRouterError, KeyError, IndexError, TypeError):
         return ""
     finally:
+        if segno_riservato is not None:
+            _RISERVATO.reset(segno_riservato)
         _DI_SERVIZIO.reset(segni[4])
         _SOLO_VELOCE.reset(segni[3])
         _PENSIERO.reset(segni[2])

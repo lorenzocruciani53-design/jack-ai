@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "privacy-dati-riservati", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "I tuoi dati, più protetti", testo: "Quello che Jack legge dalle app collegate (posta, Drive…) e i dati del Team vanno solo a servizi che non li conservano e non li usano per addestrarsi, anche nei messaggi dopo. «Scarica i miei dati» ora contiene tutto: promemoria, app collegate, dispositivi, piano e Team. I messaggi su sonno e umore partono solo se li accendi tu." },
     { id: "team-fatture-precise", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Fatture del Team più precise", testo: "Le note di credito ora possono essere anche parziali: la fattura resta da incassare per la differenza. La fattura prende la data giusta quando la emetti, il codice destinatario del cliente si controlla prima (7 caratteri) e l'IBAN lo cambiano solo il titolare o i soci. Per ora il Team è per una persona: si vende la fascia fino a 5, le altre arrivano con gli inviti." },
     { id: "risposte-piu-leggere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

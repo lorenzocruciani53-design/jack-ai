@@ -252,7 +252,7 @@ def _risposta_buona(testo: str) -> str:
     return testo.strip()
 
 
-async def _riassumi(vecchio: str, parte: list[dict]) -> str:
+async def _riassumi(vecchio: str, parte: list[dict], riservata: bool = False) -> str:
     """Il riassunto aggiornato delle risposte di Jack, da un modello gratuito. '' se non riesce."""
     from . import ai_router  # qui: ai_router importa gia' mezza app
 
@@ -262,7 +262,7 @@ async def _riassumi(vecchio: str, parte: list[dict]) -> str:
     risposta = await ai_router.chiamata_di_servizio([
         {"role": "system", "content": ISTRUZIONI.format(tetto=TETTO_JACK)},
         {"role": "user", "content": domanda},
-    ])
+    ], riservata=riservata)  # chat con posta, Drive o dati del Team: solo servizi che non addestrano
     return _risposta_buona(risposta)
 
 
@@ -284,7 +284,7 @@ async def aggiorna(conv_id: str) -> None:
                 if ai_fino >= copre:
                     break
                 fine = _pezzo(messaggi, ai_fino, copre)
-                nuovo = await _riassumi(scritto, messaggi[ai_fino:fine])
+                nuovo = await _riassumi(scritto, messaggi[ai_fino:fine], any(m.get("riservato") for m in messaggi))
                 if not nuovo:
                     _FERMO[conv_id] = time.monotonic() + PAUSA_ERRORE
                     break

@@ -234,7 +234,7 @@ async def _parla(t: dict, v: dict, chi: str) -> str:
     storia = _contesto(t, v)
     domanda = (f"La discussione finora:\n{storia}\n\n" if storia else "Siete i primi a parlare.\n\n") + \
         f"Giro {len(v['giri']) + 1} di {v['giri_previsti']}. Ora parla tu, Jack di {team.nome_di(chi)}."
-    testo = await ai_router.chiamata_di_servizio([{"role": "system", "content": sistema}, {"role": "user", "content": domanda}])
+    testo = await ai_router.chiamata_di_servizio([{"role": "system", "content": sistema}, {"role": "user", "content": domanda}], riservata=True)
     testo = re.sub(r"^\s*\[?Jack di [^\]:]+\]?\s*:\s*", "", (testo or "").strip())
     return testo[:2000]
 
@@ -263,7 +263,7 @@ async def _sintesi(t: dict, v: dict) -> dict:
     persone = ", ".join(team.nome_di(u) for u in v["partecipanti"])
     testo = await ai_router.chiamata_di_servizio([
         {"role": "system", "content": PROMPT_SINTESI.format(team=t["nome"], obiettivo=v["obiettivo"], persone=persone)},
-        {"role": "user", "content": _contesto(t, v) or "(nessun intervento)"}])
+        {"role": "user", "content": _contesto(t, v) or "(nessun intervento)"}], riservata=True)
     x = _json(testo) or {}
     nomi = {team.nome_di(u).lower(): u for u in v["partecipanti"]}
     nomi.update({team.nome_di(u).lower().split(" ")[0]: u for u in v["partecipanti"]})
