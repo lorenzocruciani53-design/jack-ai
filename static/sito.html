@@ -10,7 +10,7 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=3">
+<link rel="stylesheet" href="/static/sito.css?v=6">
 </head>
 <body>
 
@@ -18,11 +18,12 @@
   <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
   <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
   <nav>
-    <a href="/?modo=accedi">Accedi</a>
+    <a class="accedi" href="/?modo=accedi">Accedi</a>
     <a class="pieno" href="/?modo=registrati">Prova Jack</a>
+    <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
   </nav>
 </header>
-<nav class="menu-tel" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
 
 <section class="eroe">
   <div class="arrivo" aria-hidden="true">
@@ -116,8 +117,8 @@
   <span class="occhiello">Cosa sa fare</span>
   <h2>E poi tutto il resto. <span></span></h2>
   <div class="tre">
-    <a class="riquadro" href="/scopri/funzioni#paint"><div class="vetrina vivo"><div class="tela"><div class="opera"></div><div class="scoglio"></div><div class="faro"></div><div class="grana"></div><span class="stato-tela"></span></div></div><h3>Disegna</h3><p>Gli descrivi un'immagine e Jack la dipinge.</p></a>
-    <a class="riquadro" href="/scopri/funzioni#voce"><div class="vetrina"><div class="sfera"></div></div><h3>Parla</h3><p>A voce, in italiano, senza aspettare.</p></a>
+    <a class="riquadro" href="/scopri/funzioni#paint"><div class="vetrina"><img class="foto" src="/static/sito-img/faro-klein.webp" alt="Un faro al tramonto dipinto a olio da Jack" loading="lazy"></div><h3>Disegna</h3><p>Gli descrivi un'immagine e Jack la dipinge.</p></a>
+    <a class="riquadro" href="/scopri/funzioni#voce"><div class="vetrina"><canvas class="puntini" data-colori="#ffb37a,#f2708a" data-stato="parla" aria-hidden="true"></canvas></div><h3>Parla</h3><p>A voce, in italiano, senza aspettare.</p></a>
     <a class="riquadro" href="/scopri/funzioni#memoria"><div class="vetrina"><div class="ricordo"><span class="quando">Venerdì</span><p>«Mario non ha ancora risposto. Lo richiami?»</p></div></div><h3>Si ricorda</h3><p>Sa chi sei e ti ricorda le cose.</p></a>
   </div>
   <a class="seguito" href="/scopri/funzioni">Tutte le funzioni</a>
@@ -161,7 +162,8 @@
   <a href="/privacy">Privacy</a>
 </footer>
 
-<script src="/static/sito-film.js?v=3"></script>
-<script src="/static/sito.js?v=3"></script>
+<script src="/static/sito-film.js?v=6"></script>
+<script src="/static/puntini-voce.js?v=1"></script>
+<script src="/static/sito.js?v=6"></script>
 </body>
 </html>

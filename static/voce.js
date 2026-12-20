@@ -52,7 +52,7 @@
     </div>
     <div class="voce-centro">
       <button type="button" class="voce-sfera" data-azione="sfera" aria-label="Tocca per parlare o interrompere">
-        <i></i><i></i><i></i><i></i>
+        <canvas class="voce-puntini" aria-hidden="true"></canvas>
       </button>
       <p class="voce-stato" aria-live="polite">Parla pure</p>
       <p class="voce-sottotitolo"></p>
@@ -76,6 +76,8 @@
   if (leggero) el.classList.add("statica");
   const $ = (sel) => el.querySelector(sel);
   const testoStato = $(".voce-stato");
+  // I puntini al centro (static/puntini-voce.js): prendono i colori della voce scelta.
+  const puntini = window.PuntiniVoce($(".voce-puntini"), { colori: ["#ffffff", "#7aa2ff"], stato: "pausa", punti: leggero ? 100 : 200 });
   const sottotitolo = $(".voce-sottotitolo");
 
   // Sottotitolo piccolo sotto lo stato: "tu" (le tue parole) o "jack" (la frase che dice).
@@ -87,6 +89,7 @@
   function imposta(nuovo, messaggio) {
     stato = nuovo;
     el.dataset.stato = nuovo;
+    puntini.stato(nuovo);
     const etichettaMuto = $('[data-etichetta="muto"]');
     if (etichettaMuto) etichettaMuto.textContent = nuovo === "pausa" ? "Riprendi" : "Pausa";
     $('[data-azione="muto"]')?.setAttribute("aria-label", nuovo === "pausa" ? "Riprendi" : "Pausa");
@@ -343,7 +346,7 @@
   function aggiornaPill() {
     const v = (voci || []).find((x) => x.id === vocePref);
     $(".voce-pill-nome").textContent = v ? v.nome : "Voce";
-    if (v?.colori) $(".voce-pill-sfera").style.background = sferaColori(v.colori);
+    if (v?.colori) { $(".voce-pill-sfera").style.background = sferaColori(v.colori); puntini.colori(v.colori); }
   }
   const sferaColori = ([a, b]) => `radial-gradient(circle at 30% 28%, #fff8 0, transparent 38%), linear-gradient(140deg, ${a}, ${b})`;
 
@@ -375,6 +378,8 @@
   let indiceGalleria = -1;
   let riprendiDopo = false;
   let fermaScorri = 0;
+  let nuvole = []; // i puntini di ogni carta
+  const accendiCarta = (i) => nuvole.forEach((n, k) => { n.attivo(k === i); n.stato(k === i ? "presenta" : "riposo"); });
 
   function provaVoce(v) {
     if (!lettoreProva) { lettoreProva = new Audio(); lettoreProva.setAttribute("playsinline", ""); }
@@ -391,6 +396,7 @@
     indiceGalleria = i;
     [...pista.children].forEach((c, k) => c.classList.toggle("attiva", k === i));
     [...punti.children].forEach((c, k) => c.classList.toggle("attivo", k === i));
+    accendiCarta(i);
     tastoScegli.textContent = voci[i].id === vocePref ? `Continua con ${voci[i].nome}` : `Scegli ${voci[i].nome}`;
     if (suona) provaVoce(voci[i]);
   }
@@ -414,6 +420,7 @@
     if (i !== indiceGalleria) {
       [...pista.children].forEach((c, k) => c.classList.toggle("attiva", k === i));
       [...punti.children].forEach((c, k) => c.classList.toggle("attivo", k === i));
+      accendiCarta(i);
     }
     fermaScorri = setTimeout(() => evidenzia(centrale(), true), 140);
   }, { passive: true });
@@ -429,13 +436,14 @@
       c.type = "button";
       c.className = "vg-carta";
       c.style.setProperty("--sfera", sferaColori(v.colori || ["#999", "#555"]));
-      c.innerHTML = `<span class="vg-sfera"><i></i></span><strong></strong><span class="vg-descr"></span>`;
+      c.innerHTML = `<span class="vg-sfera"><canvas aria-hidden="true"></canvas></span><strong></strong><span class="vg-descr"></span>`;
       c.querySelector("strong").textContent = v.nome;
       c.querySelector(".vg-descr").textContent = v.descr;
       c.addEventListener("click", () => (k === indiceGalleria ? provaVoce(v) : vaiA(k)));
       return c;
     }));
     punti.replaceChildren(...voci.map(() => document.createElement("i")));
+    nuvole = [...pista.querySelectorAll(".vg-sfera canvas")].map((cv, k) => window.PuntiniVoce(cv, { colori: voci[k].colori || ["#999999", "#555555"], attivo: false, punti: leggero ? 90 : 170 }));
     galleria.hidden = false;
     document.body.classList.add("galleria-voci-aperta");
     indiceGalleria = -1;
@@ -445,6 +453,7 @@
   function chiudiGalleria() {
     if (galleria.hidden) return;
     galleria.hidden = true;
+    nuvole.forEach((n) => n.attivo(false));
     document.body.classList.remove("galleria-voci-aperta");
     lettoreProva?.pause();
     if (riprendiDopo && !el.hidden) { sbloccaAudio(); ascolta(); }
@@ -709,11 +718,12 @@
       chiuso() {
         if (mio !== turno || stato !== "ascolto") return;
         window.JackAscolto.suono(false);
-        el.style.setProperty("--livello", "0");
+        el.style.setProperty("--livello", "0"); puntini.livello(0);
         imposta("pensa");
       },
       livello(v) {
         el.style.setProperty("--livello", v.toFixed(3));
+        puntini.livello(v);
       },
       parole(testo) {
         if (mio === turno && stato === "ascolto") sottotitola(testo, "tu");
@@ -733,7 +743,7 @@
   }
 
   function smettiDiAscoltare() {
-    el.style.setProperty("--livello", "0");
+    el.style.setProperty("--livello", "0"); puntini.livello(0);
     ascolto?.annulla();
     ascolto = null;
   }

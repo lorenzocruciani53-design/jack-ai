@@ -10,7 +10,7 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=3">
+<link rel="stylesheet" href="/static/sito.css?v=6">
 </head>
 <body>
 
@@ -18,11 +18,12 @@
   <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
   <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni" class="attiva" aria-current="page">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
   <nav>
-    <a href="/?modo=accedi">Accedi</a>
+    <a class="accedi" href="/?modo=accedi">Accedi</a>
     <a class="pieno" href="/?modo=registrati">Prova Jack</a>
+    <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
   </nav>
 </header>
-<nav class="menu-tel" aria-label="Sito"><a href="/scopri/funzioni" class="attiva" aria-current="page">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni" class="attiva" aria-current="page">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
 
 <section class="testata-pag">
   <h1>Tutto quello che fa Jack.</h1>
@@ -32,11 +33,14 @@
 <section class="riga-f entra" id="paint">
   <div>
     <span class="occhiello">Paint</span>
-    <h2>Gli descrivi un'immagine. Jack la dipinge.</h2>
-    <p>Foto, disegni e quadri da una frase, o ritocchi alle tue foto. 20 al giorno già col piano Gratis.</p>
+    <h2>Gli chiedi un disegno. Jack lo fa.</h2>
+    <p>Da una frase dipinge un quadro. Da una foto, la ricopia in Paint sul tuo computer, tratto per tratto.</p>
 
   </div>
-  <div class="visuale vivo"><div class="richiesta"><svg class="i" viewBox="0 0 24 24" style="color:var(--muto)"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg><span class="scritta">Un faro al tramonto, dipinto a olio</span></div><div class="tela"><div class="opera"></div><div class="scoglio"></div><div class="faro"></div><div class="grana"></div><span class="stato-tela"></span></div></div>
+  <div class="visuale"><div class="esempi">
+    <figure><div class="chiesto">Un faro al tramonto, dipinto a olio</div><img src="/static/sito-img/faro-klein.webp" alt="Faro al tramonto dipinto a olio da Jack" loading="lazy"><figcaption>Da una frase</figcaption></figure>
+    <figure><div class="chiesto"><img src="/static/sito-img/gioconda-originale.webp" alt="">Ricopiami questa in Paint</div><img src="/static/sito-img/paint-gioconda.webp" alt="La Gioconda ridisegnata da Jack in Paint" loading="lazy"><figcaption>Ricopiata in Paint da Jack</figcaption></figure>
+  </div></div>
 </section>
 
 <section class="riga-f entra" id="voce">
@@ -46,7 +50,7 @@
     <p>Una conversazione a voce vera, in italiano. Otto voci da scegliere.</p>
 
   </div>
-  <div class="visuale"><div class="sfera"></div><div class="nomi" id="nomi"></div><p style="display:none"><b id="nome-voce"></b><span id="tipo-voce"></span></p></div>
+  <div class="visuale"><canvas class="puntini grande" id="puntini-voce" data-colori="#f4b6c8,#b7a6f0" data-stato="presenta" aria-hidden="true"></canvas><p class="chi-parla"><b id="nome-voce">Sofia</b> · <span id="tipo-voce">Dolce e tranquilla</span></p><div class="nomi" id="nomi"></div></div>
 </section>
 
 <section class="riga-f entra" id="memoria">
@@ -88,6 +92,7 @@
 </footer>
 
 
-<script src="/static/sito.js?v=3"></script>
+<script src="/static/puntini-voce.js?v=1"></script>
+<script src="/static/sito.js?v=6"></script>
 </body>
 </html>

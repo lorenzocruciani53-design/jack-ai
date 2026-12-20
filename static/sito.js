@@ -9,6 +9,16 @@
   document.querySelectorAll(".vivo").forEach((e) => ov.observe(e));
   addEventListener("scroll", () => $("testa").classList.toggle("giu", scrollY > 10), { passive: true });
 
+  // Menu a tendina sul telefono
+  const apri = $("apri-menu"), tendina = $("tendina");
+  if (apri && tendina) {
+    const chiudi = () => { tendina.hidden = true; apri.setAttribute("aria-expanded", "false"); };
+    apri.onclick = (e) => { e.stopPropagation(); tendina.hidden = !tendina.hidden; apri.setAttribute("aria-expanded", String(!tendina.hidden)); };
+    document.addEventListener("click", (e) => { if (!tendina.hidden && !tendina.contains(e.target)) chiudi(); });
+    addEventListener("keydown", (e) => { if (e.key === "Escape") chiudi(); });
+    tendina.querySelectorAll("a").forEach((a) => a.addEventListener("click", chiudi));
+  }
+
   // Sottomenu: illumina la sezione che si sta leggendo
   const voci = [...document.querySelectorAll(".sottomenu a")];
   if (voci.length) {
@@ -21,13 +31,19 @@
     sezioni.forEach((s) => s && segui.observe(s));
   }
 
-  // Le voci (le stesse di Jack)
+  // I puntini della voce (static/puntini-voce.js), gli stessi della conversazione a voce di Jack
+  const nuvole = new Map();
+  if (window.PuntiniVoce) document.querySelectorAll("canvas.puntini").forEach((c) => nuvole.set(c, window.PuntiniVoce(c, { colori: c.dataset.colori.split(","), stato: c.dataset.stato })));
+
+  // Le voci (le stesse di Jack, con i loro colori): toccandone una, i puntini prendono i suoi colori
   if ($("nomi")) {
-    const VOCI = [["Sofia", "f"], ["Giulia", "f"], ["Marta", "f"], ["Elena", "f"], ["Luca", "m"], ["Marco", "m"], ["Pietro", "m"], ["Nico", "m"]];
-    const nomi = VOCI.map(([n, g], i) => {
-      const b = document.createElement("button"); b.textContent = n; if (!i) b.classList.add("scelta");
-      b.onclick = () => { nomi.forEach((x) => x.classList.remove("scelta")); b.classList.add("scelta"); $("nome-voce").textContent = n; $("tipo-voce").textContent = g === "f" ? "voce femminile" : "voce maschile"; };
-      $("nomi").appendChild(b); return b;
+    const VOCI = [["Sofia", "Dolce e tranquilla", "#f4b6c8", "#b7a6f0"], ["Giulia", "Calda e accogliente", "#ffb37a", "#f2708a"], ["Marta", "Allegra e vivace", "#ffe07a", "#ff9f5a"], ["Elena", "Decisa e diretta", "#9ad0ff", "#5a6cf0"],
+      ["Luca", "Amichevole, alla mano", "#8fe3b0", "#3fb6a8"], ["Marco", "Chiaro e preciso", "#b8f0ff", "#4aa8e8"], ["Pietro", "Profondo e pacato", "#8a7cf0", "#3a2f8f"], ["Nico", "Energico e brillante", "#ff8a5c", "#e8458b"]];
+    const nuvola = nuvole.get($("puntini-voce"));
+    const nomi = VOCI.map(([n, d, a, b], i) => {
+      const t = document.createElement("button"); t.type = "button"; t.textContent = n; t.style.setProperty("--c", a); if (!i) t.classList.add("scelta");
+      t.onclick = () => { nomi.forEach((x) => x.classList.remove("scelta")); t.classList.add("scelta"); $("nome-voce").textContent = n; $("tipo-voce").textContent = d; nuvola?.colori([a, b]); };
+      $("nomi").appendChild(t); return t;
     });
   }
 

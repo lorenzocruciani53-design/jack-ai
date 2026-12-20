@@ -18,6 +18,8 @@
   const PASSI = [
     { id: "sicurezza-tentativi", dove: "#form-invio",
       titolo: "Account più protetto", testo: "Dopo 5 PIN o codici sbagliati Jack ti fa aspettare, e ogni volta un po' di più (fino a un giorno): il conto resta anche quando Jack si aggiorna. I PC collegati rinnovano da soli il loro codice; un PC rimasto spento per mesi va ricollegato. Quando qualcuno guarda lo schermo del PC da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso." },
+    { id: "voce-puntini", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "La voce ha un volto nuovo", testo: "Quando parli con Jack ora c'è una nuvola di puntini che respira: si allarga mentre parli tu, si stringe mentre pensa e ondeggia quando risponde. Ha i colori della voce che hai scelto, e anche le voci da scegliere si presentano così." },
     { id: "app-piu-ordinata", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Piccole cose sistemate", testo: "L'app tiene sul telefono solo l'ultima versione dei suoi file (prima si accumulavano a ogni aggiornamento). Le app che pubblichi hanno l'icona di Jack, e nelle novità le funzioni solo per Windows lo dicono." },
     { id: "privacy-dati-riservati", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),

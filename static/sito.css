@@ -558,3 +558,43 @@ a.riquadro:hover { border-color: var(--bordo-forte); transform: translateY(-2px)
 .piede.semplice span { margin-right: auto; display: flex; align-items: center; gap: 8px; }
 .sezione > h2 span:empty { display: none; }
 .testata-pag h1 { font-size: clamp(44px, 7.4vw, 84px); }
+
+/* ══ Immagini vere e puntini della voce (20/12) ══ */
+.vetrina img.foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vetrina canvas.puntini { width: 190px; height: 190px; }
+canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-width: none; }
+.chi-parla { margin: 0; text-align: center; color: var(--muto); }
+.chi-parla b { color: var(--testo); }
+.nomi button.scelta { background: var(--c, var(--testo)); border-color: var(--c, var(--testo)); color: #111; }
+.visuale:has(.esempi) { padding: clamp(14px, 3vw, 26px); }
+.esempi { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: none !important; }
+.esempi figure { margin: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.esempi .chiesto { align-self: flex-end; display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border-radius: 16px 16px 5px 16px; background: var(--bolla); font-size: 13.5px; }
+.esempi .chiesto img { width: 26px; height: 38px; object-fit: cover; border-radius: 5px; }
+.esempi figure > img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 14px; background: #fff; box-shadow: 0 14px 40px rgba(0,0,0,.4); }
+.esempi figure:last-child > img { object-fit: contain; }
+.esempi figcaption { color: var(--fioco); font-size: 12.5px; text-align: center; }
+@media (max-width: 640px) { .esempi { grid-template-columns: 1fr; } }
+
+/* ══ Telefono (20/12): testata con menu a tendina, film leggibile ══ */
+.apri-menu { display: none; place-items: center; width: 40px; height: 40px; margin-left: 2px; padding: 0; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); cursor: pointer; }
+.apri-menu svg { width: 18px; height: 18px; transition: transform .25s var(--facile); }
+.apri-menu[aria-expanded="true"] svg { transform: rotate(90deg); }
+.tendina { position: fixed; top: calc(64px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 31; display: grid; padding: 8px; border: 1px solid var(--bordo-forte); border-radius: 20px; background: var(--bg-card); box-shadow: 0 30px 80px rgba(0,0,0,.6); animation: sorge .25s var(--facile); }
+.tendina[hidden] { display: none; }
+.tendina a { padding: 14px 16px; border-radius: 12px; color: var(--testo); font-size: 17px; font-weight: 600; text-decoration: none; }
+.tendina a:hover, .tendina a.attiva { background: var(--bg-sopra); }
+.menu-tel { display: none !important; }
+@media (max-width: 900px) {
+  .testa .menu-sito, .testa nav a.accedi { display: none; }
+  .apri-menu { display: grid; }
+  .testa { gap: 8px; }
+  .eroe, .testata-pag { padding-top: calc(112px + env(safe-area-inset-top)); }
+  /* Il film: del computer si vede solo la colonna dove Jack lavora, grande abbastanza da leggerla */
+  .scala { width: 380px; }
+  .pc { aspect-ratio: 380 / 560; }
+  .app-corpo { grid-template-columns: 1fr; }
+  .pannello { display: none; }
+  .vita { height: 330px; }
+  .etichetta, .cronometro { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(20,20,20,.92); }
+}
