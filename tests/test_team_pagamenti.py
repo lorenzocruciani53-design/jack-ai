@@ -115,6 +115,9 @@ ver(st["in_prova"] and st["monte"]["settimana"] == TP.MONTE_PROVA and st["consig
 ver("abbonamento" not in TP.stato("luca"), "il dipendente non vede l'abbonamento")
 
 # --- abbonarsi
+ver("solo la fascia fino a 5" in errore(TP.scegli("capo", 15, "mese", accetto=True)), "senza inviti si vende solo la fascia da 5")
+ver([f["in_vendita"] for f in TP.stato("capo")["fasce"]] == [True, False, False], "le fasce grandi «in arrivo»")
+TP.FASCE_IN_VENDITA = set(TP.TEAM_FASCE)  # da qui: come quando ci saranno gli inviti
 ver("titolare" in errore(TP.scegli("luca", 15, "mese")), "il dipendente non paga")
 ver("condizioni" in errore(TP.scegli("capo", 15, "mese")), "servono le condizioni accettate")
 ver("Fascia" in errore(TP.scegli("capo", 7, "mese", accetto=True)), "fascia inesistente")

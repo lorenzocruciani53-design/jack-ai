@@ -31,6 +31,9 @@ from datetime import datetime, timedelta, timezone
 from . import crediti, media, team
 
 TEAM_FASCE = {5: 4900, 15: 9900, 50: 19900}      # persone: centesimi al mese
+# Finche' non si possono aggiungere persone al Team (inviti), si vende solo la fascia piu' piccola: le altre
+# si pagherebbero per gente che non puo' entrare. Quando arrivano gli inviti: FASCE_IN_VENDITA = set(TEAM_FASCE).
+FASCE_IN_VENDITA = {5}
 MESI_ANNO = 10                                     # l'anno costa 10 mesi
 MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del monte, per fascia
 MONTE_PROVA = 2000                                 # in prova: un assaggio
@@ -236,6 +239,8 @@ async def scegli(username: str, persone: int, periodo: str, base: str = "", acce
     t = await asyncio.to_thread(_controlla, username)
     if persone not in TEAM_FASCE or periodo not in PERIODI:
         raise pg.PagamentoError("Fascia non valida.")
+    if persone not in FASCE_IN_VENDITA:
+        raise pg.PagamentoError("Per ora c'è solo la fascia fino a 5 persone: le altre arrivano quando si potranno aggiungere persone al Team.")
     if len(t["membri"]) > persone:
         raise pg.PagamentoError(f"Nel Team siete in {len(t['membri'])}: scegli una fascia più grande.")
     ab = t.get("abbonamento") or {}
@@ -645,7 +650,8 @@ def stato(username: str) -> dict:
     tetto = monte_settimana(t)
     out = {"monte": {"settimana": tetto, "usati": m["usati"], "extra": m["extra"], "mio": int(m["per_persona"].get(username) or 0),
                      "limite_persona": int((t.get("impostazioni") or {}).get("limite_persona") or 0)},
-           "fasce": [{"persone": p, "mese": c, "anno": c * MESI_ANNO, "monte": MONTE[p]} for p, c in sorted(TEAM_FASCE.items())],
+           "fasce": [{"persone": p, "mese": c, "anno": c * MESI_ANNO, "monte": MONTE[p], "in_vendita": p in FASCE_IN_VENDITA}
+                     for p, c in sorted(TEAM_FASCE.items())],
            "pacchetti": [{"euro": e, "crediti": crediti.crediti_per_euro(e)} for e in PACCHETTI_TEAM],
            "persone": len(t["membri"]), "in_prova": team.in_prova(t), "prova_fino": t.get("prova_fino"),
            "pagamenti_attivi": _pg().attivi(), "consigliata": fascia_per(len(t["membri"]))}

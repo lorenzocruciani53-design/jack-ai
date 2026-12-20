@@ -91,6 +91,9 @@ ver(team.di("tito")["impostazioni"]["orario"]["alle"] == 17, "orario di lavoro")
 ver("Orario" in errore(team.imposta, "tito", {"orario": {"dalle": 20, "alle": 8}}), "orario al contrario: no")
 ver("partita IVA" in errore(team.cambia_azienda, "tito", {"piva": "11111111111"}), "dati dell'azienda controllati")
 team.cambia_azienda("tito", {"cap": "00100", "comune": "Roma", "provincia": "rm"})
+ver("titolare o un socio" in errore(team.cambia_azienda, "ammi", {"iban": "IT96X0306909606100000063125"}), "l'amministratore non cambia l'IBAN")
+team.cambia_azienda("ammi", {"telefono": "06 123"})
+ver(team.di("tito")["azienda"].get("telefono") == "06 123", "l'amministratore cambia gli altri dati")
 ver(team.di("tito")["azienda"]["provincia"] == "RM" and team.di("tito")["azienda"]["piva"] == "01114601006",
     "i dati si aggiungono senza perdere i vecchi")
 

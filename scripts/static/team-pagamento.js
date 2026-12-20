@@ -64,6 +64,7 @@
         periodo === "anno" ? h("div", { class: "tm-muto tm-piccolo", testo: "2 mesi gratis" }) : null,
         h("div", { class: "tm-muto tm-piccolo", testo: i ? `Ragionamento profondo in comune: ${String(+(f.monte / d.fasce[i - 1].monte).toFixed(1)).replace(".", ",")} volte la fascia sotto` : "Ragionamento profondo in comune per tutto il Team" }),
         attuale ? h("span", { class: "tm-stato verde", testo: "La vostra" })
+          : f.in_vendita === false ? h("span", { class: "tm-muto tm-piccolo", testo: "In arrivo, con gli inviti" })
           : h("button", { type: "button", class: "tm-bottone" + (ab ? "-leggero" : ""), disabled: troppo || !d.pagamenti_attivi ? "" : null,
             title: troppo ? `Siete in ${d.persone}` : "", testo: ab ? "Passa a questa" : "Scegli",
             onclick: (e) => scegli(f.persone, e.target) }));

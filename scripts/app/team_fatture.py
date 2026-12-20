@@ -29,6 +29,7 @@ import secrets
 import uuid
 import zipfile
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from xml.etree import ElementTree as ET
 
 from . import media, team, team_schede
@@ -63,7 +64,8 @@ def _adesso() -> datetime:
 
 
 def _oggi() -> date:
-    return date.today()
+    # La data italiana: il server gira in UTC, e tra mezzanotte e le 2 (e a Capodanno) date.today() era ieri.
+    return datetime.now(ZoneInfo("Europe/Rome")).date()
 
 
 def _soldi(x) -> float:
@@ -140,10 +142,11 @@ def totali(doc: dict, regime: str = "ordinario") -> dict:
         ritenuta = _soldi(imponibile * float(rit.get("base", 100)) / 100 * float(rit["aliquota"]) / 100)
     totale = _soldi(imponibile + iva + bollo_al_cliente)
     pagato = _soldi(sum(float(p.get("importo") or 0) for p in doc.get("pagamenti", [])))
-    da_pagare = _soldi(totale - ritenuta)
+    stornato = _soldi(sum(float(n.get("importo") or 0) for n in doc.get("note_credito", [])))
+    da_pagare = _soldi(max(0.0, totale - ritenuta - stornato))
     return {"righe": righe, "riepilogo": sorted(riepilogo.values(), key=lambda v: (-v["aliquota"], v["natura"])),
             "imponibile": imponibile, "iva": iva, "bollo": bollo, "bollo_al_cliente": bollo_al_cliente,
-            "ritenuta": ritenuta, "totale": totale, "da_pagare": da_pagare, "pagato": pagato,
+            "ritenuta": ritenuta, "totale": totale, "stornato": stornato, "da_pagare": da_pagare, "pagato": pagato,
             "resta": _soldi(max(0.0, da_pagare - pagato))}
 
 
@@ -155,6 +158,8 @@ def stato_attuale(doc: dict, regime: str = "ordinario", oggi: date | None = None
         return "stornata"
     if doc["tipo"] == "fattura" and s == "emessa":
         t = totali(doc, regime)
+        if t["stornato"] and t["da_pagare"] <= 0:
+            return "stornata"
         if t["pagato"] >= t["da_pagare"] > 0:
             return "pagata"
         if doc.get("scadenza") and date.fromisoformat(doc["scadenza"]) < oggi:
@@ -396,6 +401,11 @@ def controlla(t: dict, doc: dict) -> list[str]:
             manca.append("la provincia del cliente in 2 lettere, per esempio MI")
     if doc.get("data") and doc.get("stato") == "bozza" and doc["data"] > _oggi().isoformat():
         manca.append("una data che non sia nel futuro")
+    if (c.get("nazione") or "IT") == "IT" and c.get("sdi") and not re.fullmatch(r"[A-Z0-9]{7}", c["sdi"]):
+        manca.append("un codice destinatario del cliente di 7 caratteri (quelli di 6 sono degli enti pubblici, "
+                     "che Jack per ora non fattura)" if len(c["sdi"]) == 6 else "un codice destinatario del cliente di 7 caratteri")
+    if c.get("pec") and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", c["pec"]):
+        manca.append("una PEC del cliente scritta bene")
     if c.get("piva") and (c.get("nazione") or "IT") == "IT" and not team.partita_iva_valida(c["piva"]):
         manca.append("una partita IVA del cliente giusta")
     if c.get("cf") and not c.get("piva") and not team.codice_fiscale_valido(c["cf"]):
@@ -417,8 +427,23 @@ def emetti(username: str, did: str) -> dict:
         manca = controlla(t, doc)
         if manca:
             raise ValueError("Per emetterla manca: " + "; ".join(manca) + ".")
+        if doc["tipo"] == "nota" and doc.get("rif_fattura"):
+            f = next((d for d in dati["documenti"] if d["id"] == doc["rif_fattura"].get("id")), None)
+            regime = t["azienda"].get("regime", "ordinario")
+            if f and totali(doc, regime)["da_pagare"] > totali(f, regime)["da_pagare"] + 0.005:
+                raise ValueError(f"La nota supera quello che resta della fattura ({euro(totali(f, regime)['da_pagare'])}): "
+                                 "togli o cambia qualche riga.")
         oggi = _oggi()
-        doc["anno"] = date.fromisoformat(doc.get("data") or oggi.isoformat()).year
+        # La data: quella della bozza solo se ha senso (non nel futuro, non piu' vecchia di 12 giorni, il tempo per
+        # mandarla allo SDI, e non prima dell'ultima emessa: numeri e date devono andare nello stesso ordine).
+        serie = ("preventivo",) if doc["tipo"] == "preventivo" else ("fattura", "nota")
+        ultima = max((d["data"] for d in dati["documenti"] if d["tipo"] in serie and d.get("numero") and d.get("data")
+                      and d["stato"] not in ("bozza", "storico")), default="")
+        data = doc.get("data") or oggi.isoformat()
+        if data > oggi.isoformat() or data < (oggi - timedelta(days=12)).isoformat() or (ultima and data < ultima):
+            data = oggi.isoformat()
+        doc["data"] = data
+        doc["anno"] = date.fromisoformat(data).year
         doc["numero"] = _prossimo_numero(dati, doc["tipo"], doc["anno"])
         doc["stato"] = "emessa"
         doc["emessa"] = _adesso().isoformat(timespec="seconds")
@@ -427,7 +452,12 @@ def emetti(username: str, did: str) -> dict:
         if doc["tipo"] == "nota" and doc.get("rif_fattura"):
             f = next((d for d in dati["documenti"] if d["id"] == doc["rif_fattura"].get("id")), None)
             if f:
-                f["stornata_da"] = {"id": doc["id"], "numero": numero_leggibile(doc)}
+                regime = t["azienda"].get("regime", "ordinario")
+                importo = totali(doc, regime)["da_pagare"]
+                resta = totali(f, regime)["da_pagare"]  # gia' tolte le note di prima
+                f.setdefault("note_credito", []).append({"id": doc["id"], "numero": numero_leggibile(doc), "importo": importo})
+                if importo >= resta - 0.005:  # tutta: la fattura e' stornata; se no resta da incassare la differenza
+                    f["stornata_da"] = {"id": doc["id"], "numero": numero_leggibile(doc)}
         if doc.get("da_preventivo"):
             p = next((d for d in dati["documenti"] if d["id"] == doc["da_preventivo"]), None)
             if p:
@@ -466,12 +496,15 @@ def nota_di_credito(username: str, did: str) -> dict:
     f = _trova(dati, did, liv)
     if f["tipo"] != "fattura" or f["stato"] == "bozza":
         raise ValueError("La nota di credito si fa su una fattura emessa.")
-    gia = next((d for d in dati["documenti"] if d["tipo"] == "nota" and (d.get("rif_fattura") or {}).get("id") == f["id"]), None)
-    if gia and gia["stato"] == "bozza":
-        return vista(t, gia, liv)
-    if gia:
-        raise ValueError(f"Questa fattura è già stornata con la nota {numero_leggibile(gia)}.")
-    nota = crea(username, "nota", {"righe": f["righe"], "oggetto": f"Storno fattura {numero_leggibile(f)} del {f['data']}"})
+    note = [d for d in dati["documenti"] if d["tipo"] == "nota" and (d.get("rif_fattura") or {}).get("id") == f["id"]]
+    bozza = next((d for d in note if d["stato"] == "bozza"), None)
+    if bozza:
+        return vista(t, bozza, liv)
+    if f.get("stornata_da"):
+        raise ValueError(f"Questa fattura è già stornata del tutto con la nota {f['stornata_da']['numero']}.")
+    # La nota parte con le righe della fattura: per uno storno parziale si tolgono o si cambiano prima di emetterla.
+    parziale = " (parte restante)" if f.get("note_credito") else ""
+    nota = crea(username, "nota", {"righe": f["righe"], "oggetto": f"Storno fattura {numero_leggibile(f)} del {f['data']}{parziale}"})
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
         n = _trova(dati, nota["id"], liv)
@@ -892,7 +925,7 @@ def crea_pdf(t: dict, doc: dict) -> bytes:
         if v["natura"] and v["natura"] != "N2.2":
             diciture.append(f"{v['natura']}: {NATURE.get(v['natura'], '')}.")
     if tot["bollo"]:
-        diciture.append("Imposta di bollo assolta in modo virtuale ai sensi dell'art. 15 del DPR 642/72.")
+        diciture.append("Imposta di bollo assolta in modo virtuale ai sensi dell'art. 6 del D.M. 17 giugno 2014.")
     if doc["tipo"] != "preventivo" and doc.get("numero"):
         diciture.append("Copia di cortesia: l'originale è la fattura elettronica trasmessa allo SDI.")
     for blocco in ([doc["note"]] if doc.get("note") else []) + diciture:

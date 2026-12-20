@@ -485,10 +485,14 @@ def cambia_azienda(username: str, dati: dict) -> dict:
     if not decide_soldi(team, username) and ruolo(team, username) != "amministratore":
         raise ValueError("I dati dell'azienda li cambia chi gestisce il Team.")
     pulita = _pulisci_azienda(dati, team.get("azienda"))
+    nuovo_iban = pulita.get("iban", "") != (team.get("azienda") or {}).get("iban", "")
+    if nuovo_iban and not decide_soldi(team, username):
+        # E' dove arrivano i soldi dei clienti: un amministratore non lo cambia (rischio di truffa).
+        raise ValueError("L'IBAN lo cambia solo il titolare o un socio.")
 
     def fai(t):
         t["azienda"] = pulita
-        _annota(t, username, "ha cambiato i dati dell'azienda")
+        _annota(t, username, "ha cambiato i dati dell'azienda" + (", anche l'IBAN" if nuovo_iban else ""))
     return cambia(team["id"], fai)
 
 

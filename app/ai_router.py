@@ -1117,6 +1117,11 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+FATTURE DEL TEAM PIU' PRECISE (20/12): note di credito anche parziali (la fattura resta da incassare per la
+differenza; per il resto se ne fa un'altra); la data della fattura e' quella dell'emissione se la bozza e' vecchia;
+il codice destinatario del cliente deve avere 7 caratteri; l'IBAN lo cambiano solo titolare o soci. Il Team per ora
+e' di una persona: si vende solo la fascia fino a 5.
+
 PIU' VELOCE (20/12): le domande normali portano meno istruzioni e il ragionamento profondo si usa con lo sforzo
 giusto (alto solo per le domande davvero difficili). Se tutti i servizi gratuiti sono pieni, chi ha il ragionamento
 profondo (da Plus, con uso disponibile) riceve comunque la risposta. Le chat lunghe si riaprono senza ridisegnarsi;
@@ -1349,7 +1354,9 @@ Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento p
 con 7,5 volte i crediti di Gratis; Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
 file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
 Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
-in Plus, Pro o Max e non li comprende.
+in Plus, Pro o Max e non li comprende. PER ORA nel Team c'e' solo chi lo crea: non si possono ancora invitare soci o
+dipendenti, quindi si vende solo la fascia da 5, e Tavoli e chat con altre persone arrivano con gli inviti. Non dire
+mai che si possono gia' aggiungere persone.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
 Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino alla fine del mese pagato, poi
 Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando adesso solo la differenza per i giorni
