@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import ai_router, auth, backup, email_sender, memoria, storage, users
+from . import ai_router, auth, backup, config, email_sender, memoria, storage, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _manda_conferma
 from .web_comune import _corpo_json, _require_user
 
@@ -81,7 +81,7 @@ async def api_cancella_memoria(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    errore = _controlla_password(user, body.get("password") or "")
+    errore = _controlla_password(user, body.get("password") or "", request)
     if errore:
         return errore
     return {"eliminate": memoria.elimina_tutti(ai_router._chiave_memoria(user))}
@@ -106,7 +106,7 @@ async def api_cancella_chat(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    errore = _controlla_password(user, body.get("password") or "")
+    errore = _controlla_password(user, body.get("password") or "", request)
     if errore:
         return errore
     sbloccato = auth.pin_sbloccato(request, user)
@@ -137,6 +137,8 @@ async def api_mia_email(request: Request):
     if altro and altro["username"] != user:
         return JSONResponse({"error": "Questa email è già usata da un altro account."}, status_code=409)
     if not email_sender.servizio_configurato():
+        if config.SERVER_PUBBLICO:  # sul server mai un'email cambiata senza conferma
+            return JSONResponse({"error": "Non riesco a mandare email in questo momento: riprova più tardi."}, status_code=503)
         users.imposta_email(user, email)  # Jack sul proprio PC: nessun link da mandare
         return {"ok": True, "in_attesa": False}
     if time.time() - _ULTIMO_INVIO.get(email, 0) < 60:

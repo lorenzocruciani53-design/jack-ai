@@ -120,6 +120,18 @@ def _nell_elenco(tid: str) -> None:
         _conosciuti.update(ids)
 
 
+def elimina_dati(tid: str) -> None:
+    """Il Team chiuso (l'ultima persona ha eliminato l'account): via tutti i suoi file e i suoi dati, ovunque siano
+    (Team, schede, chat, Tavoli, documenti, foto, logo: tutto sta sotto il proprietario «team:<id>»)."""
+    with serratura(tid):
+        media.elimina_tutti(proprietario(tid))
+        _cache.pop(tid, None)
+    with serratura("_elenco"):
+        ids = [x for x in tutti_gli_id() if x != tid]
+        media._ottieni_backend().salva("team:_elenco", "application/json", json.dumps(ids).encode("utf-8"), media_id=_ELENCO)
+        _conosciuti.discard(tid)
+
+
 def cambia(tid: str, funzione) -> dict:
     """Legge, cambia e riscrive il Team sotto la sua serratura. funzione(team) puo' alzare ValueError."""
     with serratura(tid):

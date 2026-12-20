@@ -391,7 +391,8 @@ def nome_da_email(email: str) -> str:
     nome, n = base, 1
     if nome in riservati:
         n, nome = 2, f"{base}2"
-    while ottieni_utente(nome) or nome in riservati:
+    from . import dispositivi  # i nomi degli account eliminati non tornano mai liberi (sessioni e prova rimaste)
+    while ottieni_utente(nome) or nome in riservati or dispositivi.nome_eliminato(nome):
         n += 1
         nome = f"{base}{n}"
     return nome

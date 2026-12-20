@@ -6,11 +6,13 @@ preferenze dell'utente (chiavi che iniziano per "_"), senza nuove tabelle.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import secrets
 import time
 from datetime import datetime, timedelta
 
-from . import preferenze, promemoria
+from . import config, preferenze, promemoria
 
 _DURATA_CACHE = 60  # secondi: il controllo "e' stato tolto?" non legge il database a ogni richiesta
 _revocati: dict[str, tuple[float, set]] = {}
@@ -18,6 +20,46 @@ _revocati: dict[str, tuple[float, set]] = {}
 
 def nuovo_id() -> str:
     return secrets.token_hex(8)
+
+
+# --- nomi degli account eliminati: mai piu' riusati ------------------------------------------------------------------
+# Un account eliminato lascia cookie validi sui suoi altri dispositivi (fino a un anno) e gettoni di Alexa: se il nome
+# tornasse libero, chi si iscrive dopo e lo riceve si troverebbe quelle sessioni nel suo account. Si tiene solo
+# un'impronta del nome (non il nome), in una riga interna comune.
+_ELIMINATI = "_nomi_eliminati"
+_eliminati: list = [0.0, set()]  # [scadenza della cache, impronte]
+
+
+def _impronta_nome(username: str) -> str:
+    chiave = (config.SECRET_KEY or "jack").encode()
+    return hmac.new(chiave, str(username or "").strip().lower().encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _impronte_eliminati() -> set:
+    if time.monotonic() > _eliminati[0]:
+        try:
+            _eliminati[1] = set(preferenze.interni(_ELIMINATI).get("impronte") or []) | _eliminati[1]
+        except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima risposta nota
+            return _eliminati[1]
+        _eliminati[0] = time.monotonic() + 300
+    return _eliminati[1]
+
+
+def nome_eliminato(username: str) -> bool:
+    """Il nome era di un account eliminato? Allora nessuna sessione vale e nessuno lo riceve piu'."""
+    return bool(username) and _impronta_nome(username) in _impronte_eliminati()
+
+
+def segna_eliminato(username: str) -> None:
+    impronta = _impronta_nome(username)
+
+    def metti(d: dict) -> None:
+        elenco = d.setdefault("impronte", [])
+        if impronta not in elenco:
+            elenco.append(impronta)
+
+    preferenze.aggiorna_interni(_ELIMINATI, metti)
+    _eliminati[1].add(impronta)
 
 
 def nome_da_user_agent(ua: str) -> str:

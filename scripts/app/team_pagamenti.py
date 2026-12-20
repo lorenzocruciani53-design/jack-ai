@@ -323,6 +323,36 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
             "dopo avete 30 giorni per scaricare tutto (Impostazioni › Esporta), poi resta solo da leggere."}
 
 
+async def account_eliminato(username: str) -> None:
+    """Chi elimina l'account esce dal Team. Se era l'ultima persona (oggi un Team ha una persona sola) il Team si
+    chiude: si ferma subito l'abbonamento chiudendo il cliente del Team su Stripe, poi si cancellano i suoi dati.
+    PagamentoError se Stripe non risponde: meglio non eliminare l'account che lasciare un Team che addebita."""
+    t = await asyncio.to_thread(team.di, username)
+    if not t:
+        return
+    if any(m != username for m in t.get("membri", {})):
+        def esci(x: dict) -> None:
+            x.get("membri", {}).pop(username, None)
+            team._annota(x, username, "ha eliminato il suo account ed è uscito dal Team")
+        await asyncio.to_thread(team.cambia, t["id"], esci)
+        return
+    pg = _pg()
+    cliente = (t.get("stripe") or {}).get("cliente")
+    if cliente:
+        if not pg.attivi():
+            if (t.get("abbonamento") or {}).get("stato") in STATI_VIVI:
+                raise pg.PagamentoError("Non riesco a fermare l'abbonamento del Team in questo momento: scrivi "
+                                        "all'assistenza. L'account non è stato eliminato.")
+        else:
+            try:
+                await pg._stripe("DELETE", f"/customers/{cliente}")
+            except pg.ErroreStripe as exc:
+                if exc.stato != 404:  # 404: gia' chiuso
+                    raise pg.PagamentoError("Non riesco a fermare l'abbonamento del Team in questo momento: riprova "
+                                            "tra poco. L'account non è stato eliminato.") from exc
+    await asyncio.to_thread(team.elimina_dati, t["id"])
+
+
 async def portale(username: str, base: str = "") -> str:
     pg = _pg()
     t = await asyncio.to_thread(_controlla, username)

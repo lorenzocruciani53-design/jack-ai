@@ -56,7 +56,7 @@ async def api_pin_dimenticato(request: Request):
     if not users.ha_password(profilo) and not conferme.serve(user):
         return JSONResponse({"error": "Per scegliere un PIN nuovo serve una password o un'email confermata: crea prima una password in Account."},
                             status_code=400)
-    errore = _controlla_password(user, body.get("password") or "")
+    errore = _controlla_password(user, body.get("password") or "", request)
     if errore:
         return errore
     errore = await _codice_email(user, "pin", body.get("codice"))

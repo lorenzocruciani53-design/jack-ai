@@ -31,6 +31,7 @@ _MESSAGGI_ACCESSO = {
 }
 _AVVISI_OK = {
     "email-confermata": "Email confermata: ora puoi accedere.",
+    "email-cambiata": "Nuova email confermata: accedi con quella.",
     "password-cambiata": "Password salvata: ora accedi.",
     "account-eliminato": "Account eliminato: i tuoi dati sono stati cancellati.",
 }
@@ -195,6 +196,9 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         return _pagina_accesso("registrati", "La password deve avere almeno 8 caratteri.", email, stato=400)
     if len(password) > 200:
         return _pagina_accesso("registrati", "La password è troppo lunga (massimo 200 caratteri).", email, stato=400)
+    # Il tentativo conta prima di guardare se l'email c'e' gia': se no si scopre chi e' iscritto senza limiti.
+    recenti.append(adesso)
+    _REGISTRAZIONI[ip] = recenti
     esistente = users.trova_da_email(email)
     if esistente:
         if not users.email_confermata(esistente):
@@ -211,10 +215,11 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
                                        email, stato=503)
             return _pagina_accesso("inviata", email=email)
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
-    recenti.append(adesso)
-    _REGISTRAZIONI[ip] = recenti
     nome = users.nome_da_email(email)
     if not email_sender.servizio_configurato():
+        if config.SERVER_PUBBLICO:  # mai account confermati senza email su un server aperto a tutti
+            print("[email] registrazione rifiutata: il servizio email non e' configurato", flush=True)
+            return JSONResponse({"error": "Le iscrizioni sono ferme per qualche minuto: riprova più tardi."}, status_code=503)
         # Senza servizio email (Jack sul proprio PC) non si puo' mandare il link: si entra subito.
         users.registra(nome, email, password, confermata=True)
         _segna_da_configurare(nome, request)
@@ -239,6 +244,9 @@ async def conferma_email(request: Request, token: str):
         return RedirectResponse(f"/?errore={esito}", status_code=303)
     if cambio and cambio[0] and cambio[0].lower() != cambio[1].lower():
         conferme.avvisa(username, "email-cambiata", accesso_esterno.indirizzo_base(request), dettaglio=cambio[1], a=cambio[0])
+        # Il link del cambio conferma l'indirizzo e basta: se l'email nuova era scritta male, chi la riceve non deve
+        # entrare nell'account. Chi era gia' dentro resta dentro; gli altri accedono come sempre.
+        return RedirectResponse("/chat" if _require_user(request) == username else "/?ok=email-cambiata", status_code=303)
     return _entra_o_codice(username)
 
 
@@ -354,7 +362,7 @@ def chat_page(request: Request):
 def _rinnova_accesso(request: Request, risposta: HTMLResponse) -> HTMLResponse:
     # L'accesso si rinnova a ogni apertura: chi usa Jack non viene mai buttato fuori.
     sessione = auth.get_session(request)
-    risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione.get("s")),
+    risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione.get("s"), sessione.get("e") or 0),
                         max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return risposta
 
@@ -394,15 +402,21 @@ async def api_imposta_password(request: Request):
     return {"ok": True}
 
 
-def _controlla_password(user: str, password: str) -> JSONResponse | None:
-    """None se la password e' giusta; altrimenti la risposta d'errore (con pausa dopo 5 errori)."""
+def _controlla_password(user: str, password: str, request: Request | None = None) -> JSONResponse | None:
+    """None se la password e' giusta; altrimenti la risposta d'errore (con pausa dopo 5 errori). Chi non ha una
+    password (entra solo con Google o Apple) deve essere entrato da poco su questo dispositivo."""
     chiave = f"pw:{user}"
     attesa = _pin_in_pausa(chiave)
     if attesa:
         return JSONResponse({"error": f"Troppi tentativi: riprova tra {attesa // 60 + 1} minuti."}, status_code=429)
     profilo = users.ottieni_utente(user) or {}
     if not users.ha_password(profilo):
-        return None  # entra solo con Google: non c'e' una password da chiedere
+        # Entra solo con Google o Apple: niente password da chiedere, ma con una sessione rubata (vecchia) non si
+        # accendono i due passaggi, non si cancellano chat e memoria, non si elimina l'account.
+        if request is not None and auth.entrato_da_poco(request):
+            return None
+        return JSONResponse({"error": "Per sicurezza esci ed entra di nuovo con Google o Apple, poi riprova entro 15 minuti."},
+                            status_code=401)
     if not users.verifica_password(user, password or ""):
         _pin_errato(chiave)
         return JSONResponse({"error": "Password errata."}, status_code=401)
@@ -476,7 +490,7 @@ async def api_due_passaggi_azione(azione: str, request: Request):
         return {"ok": True, "recuperi": recuperi}
     if azione not in ("inizia", "spegni"):
         return JSONResponse({"error": "azione sconosciuta"}, status_code=404)
-    errore = _controlla_password(user, str(body.get("password") or ""))
+    errore = _controlla_password(user, str(body.get("password") or ""), request)
     if errore:
         return errore
     if azione == "inizia":
@@ -511,7 +525,7 @@ async def api_cambia_password(request: Request):
         return JSONResponse({"error": "Non hai ancora una password: creala col link che ti mandiamo per email."}, status_code=400)
     if len(nuova) > 200:
         return JSONResponse({"error": "La nuova password è troppo lunga (massimo 200 caratteri)."}, status_code=400)
-    errore = _controlla_password(user, body.get("attuale") or "")
+    errore = _controlla_password(user, body.get("attuale") or "", request)
     if errore:
         return errore
     errore = await _codice_email(user, "password", body.get("codice"))
@@ -548,6 +562,26 @@ async def api_email_prova(request: Request):
     return {"ok": True, "messaggio": f"Email di prova inviata a {email}: controlla anche lo spam."}
 
 
+_INVII_RESET: dict[str, list[float]] = {}  # indirizzo (e "*" per tutti) -> orari delle richieste dell'ultima ora
+
+
+def _troppi_reset(request: Request) -> bool:
+    """Password dimenticata: al massimo 10 richieste all'ora da una rete e 60 all'ora in tutto. Se no chiunque, con
+    tanti indirizzi diversi, finisce le email del giorno e da li' nessuno riesce piu' a iscriversi."""
+    adesso = time.time()
+    troppi = False
+    for chiave, massimo in ((_indirizzo_client(request), 10), ("*", 60)):
+        recenti = [t for t in _INVII_RESET.get(chiave, []) if adesso - t < 3600]
+        troppi = troppi or len(recenti) >= massimo
+        _INVII_RESET[chiave] = recenti
+    if not troppi:
+        for chiave in (_indirizzo_client(request), "*"):
+            _INVII_RESET[chiave].append(adesso)
+    if len(_INVII_RESET) > 5000:
+        _INVII_RESET.clear()
+    return troppi
+
+
 @router.get("/password-dimenticata", response_class=HTMLResponse)
 def pagina_password_dimenticata():
     return _pagina_accesso("dimenticata")
@@ -556,15 +590,16 @@ def pagina_password_dimenticata():
 @router.post("/password-dimenticata", response_class=HTMLResponse)
 async def password_dimenticata_modulo(request: Request, email: str = Form("")):
     email = email.strip().lower()
+    if _troppi_reset(request):
+        return _pagina_accesso("dimenticata", "Troppe richieste in poco tempo: riprova tra un'ora.", email, stato=429)
     utente = users.trova_da_email(email) if users.email_valida(email) else None
     if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email, 0) > 60:
         _ULTIMO_INVIO["reset:" + email] = time.time()
         token = await asyncio.to_thread(users.genera_reset, utente["username"])
         try:
             await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
-        except email_sender.EmailError:
-            return _pagina_accesso("dimenticata", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
-                                   email, stato=503)
+        except email_sender.EmailError as exc:  # stessa risposta di chi non ha un account: non si rivela chi c'e'
+            print(f"[email] link per la password non inviato: {exc}", flush=True)
     return _pagina_accesso("dimenticata", email=email,
                            ok="Se l'email è collegata a un account, ti abbiamo mandato un link: vale un'ora.")
 
@@ -574,6 +609,8 @@ async def api_password_dimenticata(request: Request):
     body = await _corpo_json(request)
     email = str(body.get("email") or "").strip()
     messaggio_generico = "Se l'indirizzo è collegato a un account, riceverai un'email con le istruzioni."
+    if _troppi_reset(request):
+        return JSONResponse({"error": "Troppe richieste in poco tempo: riprova tra un'ora."}, status_code=429)
     utente = users.trova_da_email(email) if email else None
     # Un link al minuto per indirizzo, come dal modulo: se no chiunque brucia le email del giorno.
     if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) > 60:
@@ -582,8 +619,8 @@ async def api_password_dimenticata(request: Request):
         link = f"{config.SITE_URL}/reset-password/{token}"
         try:
             await email_sender.invia_email_reset(email, link)
-        except email_sender.EmailError as exc:
-            return JSONResponse({"error": str(exc)}, status_code=503)
+        except email_sender.EmailError as exc:  # niente dettagli tecnici e niente differenze con chi non c'e'
+            print(f"[email] link per la password non inviato: {exc}", flush=True)
     return {"ok": True, "messaggio": messaggio_generico}
 
 
@@ -619,6 +656,8 @@ async def api_reset_password(request: Request):
     password = str(body.get("password") or "")
     if len(password) < MINIMO_PASSWORD:
         return JSONResponse({"error": "password troppo corta (minimo 8 caratteri)"}, status_code=400)
+    if len(password) > 200:  # bcrypt taglia in silenzio oltre 72 byte: come negli altri moduli, al massimo 200
+        return JSONResponse({"error": "password troppo lunga (massimo 200 caratteri)"}, status_code=400)
     username = users.consuma_reset(token)
     if not username:
         return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=404)

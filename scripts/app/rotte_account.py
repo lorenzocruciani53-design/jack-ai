@@ -301,7 +301,7 @@ async def api_elimina_account(request: Request):
     body = await _corpo_json(request)
     if str(body.get("conferma") or "").strip().upper() != "ELIMINA":
         return JSONResponse({"error": "Scrivi ELIMINA per confermare."}, status_code=400)
-    errore = _controlla_password(user, body.get("password") or "")
+    errore = _controlla_password(user, body.get("password") or "", request)
     if errore:
         return errore
     errore = await _codice_email(user, "elimina", body.get("codice"))
@@ -310,6 +310,7 @@ async def api_elimina_account(request: Request):
     email = await asyncio.to_thread(conferme.email_di, user)
     try:
         await pagamenti.chiudi_tutto(user)  # prima si ferma l'abbonamento: niente addebiti a un account che non c'e' piu'
+        await team_pagamenti.account_eliminato(user)  # e quello del Team, se era l'ultima persona
     except pagamenti.PagamentoError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
     await asyncio.to_thread(_elimina_tutto_di, user)
@@ -322,6 +323,10 @@ async def api_elimina_account(request: Request):
 
 
 def _elimina_tutto_di(user: str) -> None:
+    # Per primo: il nome non torna mai libero e le sessioni sugli altri dispositivi smettono subito di valere.
+    dispositivi.segna_eliminato(user)
+    with contextlib.suppress(Exception):
+        dispositivi.chiudi_tutte(user)
     for c in storage.elenca_conversazioni(user):
         with contextlib.suppress(Exception):
             storage.elimina_conversazione(user, c["id"])

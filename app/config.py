@@ -90,6 +90,10 @@ DATI_LOCALI = os.environ.get("DATI_LOCALI", "").strip().lower() in ("1", "true",
 DATI_LOCALI_DIR = os.environ.get("DATI_LOCALI_DIR", "dati_locali")
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
+# Jack aperto a chiunque (Render, o un mini PC usato come server): c'e' il database vero e non e' il Jack personale.
+# Qui le scorciatoie del PC personale (account confermati senza email, ...) non valgono mai.
+SERVER_PUBBLICO = (bool(SUPABASE_URL or os.environ.get("RENDER_EXTERNAL_URL"))
+                   and os.environ.get("JACK_PERSONALE") != "1")
 
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "Jack <onboarding@resend.dev>")

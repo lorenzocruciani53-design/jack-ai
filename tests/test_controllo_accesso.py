@@ -82,7 +82,7 @@ mandate.clear(); conferme = []
 async def finta_conferma(*a, **k): conferme.append(a)
 from app import rotte_accesso
 rotte_accesso._manda_conferma = finta_conferma
-for _ in range(6):
+for _ in range(5):  # anche i tentativi con un'email gia' iscritta contano nel limite di 5 all'ora
     r = anon.post("/registrati", data={"email": "pippo@example.com", "password": "password-del-ladro", "accetto": "1"})
 chk("registrarsi con l'email di un altro non gli cambia la password", users.verifica_password("pippo", "la-password-di-pippo") and not users.verifica_password("pippo", "password-del-ladro"))
 chk("parte un solo link, a quell'email", len(mandate) == 1 and mandate[0][0] == "pippo@example.com" and "/reset-password/" in mandate[0][1] and not conferme, (mandate, conferme))
@@ -145,10 +145,11 @@ chk("account eliminato", r.status_code == 200, (r.status_code, r.text[:200]))
 chk("via anche le segnalazioni", not segnalazioni.elenco(username=E))
 chk("via anche i link condivisi", condivisioni.voce_di(tok_cond) is None and TestClient(main.app).get(f"/api/condivisi/{tok_cond}").status_code == 404)
 chk("dopo l'eliminazione compare la conferma", "Account eliminato" in TestClient(main.app).get("/?ok=account-eliminato").text)
+rotte_accesso._REGISTRAZIONI.clear()  # un'altra persona, un'altra rete
 anon2 = TestClient(main.app, follow_redirects=False)
 r = anon2.post("/registrati", data={"email": "riuso.prova@altro.it", "password": "password-nuova-1", "accetto": "1"})
 nuovo = users.trova_da_email("riuso.prova@altro.it")
-chk("l'altra persona ha lo stesso nome utente", nuovo and nuovo["username"] == E, nuovo)
+chk("l'altra persona riceve un nome nuovo: quello eliminato non torna libero", nuovo and nuovo["username"] != E, nuovo)
 chk("il vecchio cookie non apre il nuovo account", auth.read_session(vecchio) is None)
 chk("chi si e' appena registrato e' dentro", anon2.get("/api/conversations").status_code == 200)
 

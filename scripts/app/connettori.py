@@ -319,6 +319,42 @@ TRASPORTO = None  # i test mettono qui un httpx.MockTransport
 _CLIENTI: dict[int, httpx.AsyncClient] = {}
 
 
+def _ip_non_pubblico(testo: str) -> bool:
+    import ipaddress
+    ip = ipaddress.ip_address(testo.split("%")[0])
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
+            or ip.is_unspecified)
+
+
+def _indirizzo_pubblico(nome: str, porta: int) -> str:
+    """L'indirizzo IP a cui collegarsi per questo nome, solo se tutti quelli che risponde sono pubblici."""
+    try:
+        trovati = [info[4][0] for info in socket.getaddrinfo(nome, porta, type=socket.SOCK_STREAM)]
+    except socket.gaierror as exc:
+        raise httpx.ConnectError(f"Indirizzo sconosciuto: {nome}") from exc
+    if not trovati or any(_ip_non_pubblico(x) for x in trovati):
+        raise httpx.ConnectError("Questo indirizzo porta a una rete privata: Jack non puo' usarlo.")
+    return trovati[0]
+
+
+class _SoloIndirizziPubblici(httpx.AsyncHTTPTransport):
+    """Sul server, ogni richiesta dei connettori (anche verso gli indirizzi che un server MCP scritto a mano indica
+    per il gettone o la registrazione) va solo verso la rete pubblica: il nome si risolve qui, si controlla, e la
+    connessione va proprio a quell'indirizzo. Cosi' nessuno usa Jack per arrivare alla rete interna del server, ne'
+    con un nome che al controllo porta fuori e un attimo dopo dentro (DNS rebinding)."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        nome = request.url.host
+        porta = request.url.port or (443 if request.url.scheme == "https" else 80)
+        ip = await asyncio.to_thread(_indirizzo_pubblico, nome, porta)
+        if ip != nome:
+            request.extensions = {**request.extensions, "sni_hostname": nome}  # il certificato resta quello del nome
+            request.url = request.url.copy_with(host=ip)  # l'intestazione Host resta il nome
+        return await super().handle_async_request(request)
+
+
 def http() -> httpx.AsyncClient:
     """Un client per ciclo di eventi: le connessioni restano aperte fra una chiamata e l'altra."""
     if TRASPORTO is not None:
@@ -328,7 +364,9 @@ def http() -> httpx.AsyncClient:
     if cliente is None or cliente.is_closed:
         if len(_CLIENTI) > 8:
             _CLIENTI.clear()
-        cliente = _CLIENTI[ciclo] = httpx.AsyncClient(timeout=20, follow_redirects=False,
+        # Sul PC personale un server MCP sulla propria rete (o sul PC stesso) e' lecito; sul server no.
+        trasporto = _SoloIndirizziPubblici() if config.SERVER_PUBBLICO else None
+        cliente = _CLIENTI[ciclo] = httpx.AsyncClient(timeout=20, follow_redirects=False, transport=trasporto,
                                                       headers={"User-Agent": "Jack/1.0"})
     return cliente
 
@@ -346,8 +384,7 @@ def url_pubblico(url: str) -> str:
     except socket.gaierror:
         raise ErroreConnettore("Non trovo questo indirizzo: controlla che sia scritto giusto.")
     for info in indirizzi:
-        ip = ipaddress.ip_address(info[4][0].split("%")[0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+        if _ip_non_pubblico(info[4][0]):
             raise ErroreConnettore("Questo indirizzo porta a una rete privata: Jack non puo' usarlo.")
     return url
 

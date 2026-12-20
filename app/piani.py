@@ -75,7 +75,8 @@ def amministratore(username: str, profilo: dict | None = None) -> bool:
     if username.lower() in admin:
         return True
     profilo = _profilo(username) if profilo is None else profilo
-    return str((profilo or {}).get("email") or "").lower() in admin
+    # Per email solo se confermata: chi si iscrive con l'email (non sua) di un amministratore non diventa amministratore.
+    return bool(profilo) and users.email_confermata(profilo) and str(profilo.get("email") or "").lower() in admin
 
 
 def _data(testo) -> datetime | None:

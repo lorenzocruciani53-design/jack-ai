@@ -40,6 +40,11 @@ def _http() -> httpx.AsyncClient:
     return connettori.http()
 
 
+def _server_pubblico() -> bool:
+    from . import config
+    return config.SERVER_PUBBLICO
+
+
 def _origine(url: str) -> str:
     p = urlparse(url)
     return f"{p.scheme}://{p.netloc}"
@@ -123,8 +128,15 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
     if registrazione and not meta.get("registration_endpoint"):
         raise ErroreMCP("Questo servizio non permette ancora a Jack di collegarsi da solo.")
     for chiave in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
-        if meta.get(chiave) and urlparse(meta[chiave]).scheme != "https" and not meta[chiave].startswith("http://127.0.0.1"):
+        if (meta.get(chiave) and urlparse(meta[chiave]).scheme != "https"
+                and (_server_pubblico() or not meta[chiave].startswith("http://127.0.0.1"))):
             raise ErroreMCP("Il servizio usa un collegamento non sicuro: Jack non lo usa.")
+        if meta.get(chiave) and controlla:  # anche gli indirizzi che il server indica devono portare fuori
+            import asyncio
+            try:
+                await asyncio.to_thread(controlla, meta[chiave])
+            except Exception:  # noqa: BLE001
+                raise ErroreMCP("Il servizio indica un indirizzo nella rete privata: Jack non lo usa.") from None
     if not scope and risorsa_meta and isinstance(risorsa_meta.get("scopes_supported"), list):
         scope = " ".join(str(x) for x in risorsa_meta["scopes_supported"][:20])
     return {

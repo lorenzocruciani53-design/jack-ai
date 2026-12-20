@@ -77,16 +77,28 @@ def verifica_login(username: str, password: str) -> None:
         raise LoginError("Credenziali non valide.")
 
 
-def create_session_token(username: str, sid: str | None = None) -> str:
+def create_session_token(username: str, sid: str | None = None, entrato: float | None = None) -> str:
     # "s" distingue un dispositivo dall'altro, per poterlo scollegare. "t" e' l'ora precisa: quella della firma e' al
     # secondo, e chi entrava nello stesso secondo in cui si chiudevano le sessioni (account appena nato) restava fuori.
-    return _serializer().dumps({"u": username, "s": sid or dispositivi.nuovo_id(), "t": round(time.time(), 3)})
+    # "e" e' quando si e' entrati davvero (password, Google, Apple): resta uguale quando l'accesso si rinnova.
+    adesso = round(time.time(), 3)
+    return _serializer().dumps({"u": username, "s": sid or dispositivi.nuovo_id(), "t": adesso,
+                                "e": adesso if entrato is None else entrato})
+
+
+def entrato_da_poco(request: Request, secondi: int = 15 * 60) -> bool:
+    """L'accesso di questo dispositivo e' recente? Per le azioni delicate di chi non ha una password (solo Google o
+    Apple): una sessione rubata, vecchia, non basta."""
+    sessione = read_session(request.cookies.get(COOKIE_NAME, "")) or {}
+    return time.time() - float(sessione.get("e") or 0) <= secondi
 
 
 def read_session(token: str) -> dict | None:
     try:
         sessione, firmata = _serializer().loads(token, max_age=COOKIE_MAX_AGE, return_timestamp=True)
     except (BadSignature, SignatureExpired):
+        return None
+    if dispositivi.nome_eliminato(sessione.get("u", "")):  # account eliminato: le sessioni degli altri dispositivi non valgono
         return None
     if sessione.get("s") and dispositivi.revocato(sessione.get("u", ""), sessione["s"]):
         return None
