@@ -131,7 +131,14 @@
         const st = (await p.stato_pc()) || {};
         const r = await api("/api/code/pc/codice", { json: { pc_id: st.pc_id || "" } });
         if (!r.ok) return { errore: await erroreDa(r) };
-        const dopo = await p.collega_pc(location.origin, (await r.json()).codice);
+        let dopo = await p.collega_pc(location.origin, (await r.json()).codice);
+        // Jack.exe di prima del 20/12/2026: conosce solo il codice senza «.p<periodo>». Si riprova con quello,
+        // e appena collegato il server gli manda il codice nuovo (intanto Jack.exe si aggiorna da solo).
+        if (dopo && dopo.stato === "errore" && /codice non valido/i.test(dopo.messaggio || "")) {
+          const r2 = await api("/api/code/pc/codice", { json: { pc_id: st.pc_id || "", formato: "vecchio" } });
+          if (!r2.ok) return { errore: await erroreDa(r2) };
+          dopo = await p.collega_pc(location.origin, (await r2.json()).codice);
+        }
         if (dopo && !dopo.configurato) return { errore: dopo.messaggio || "Non riesco a collegare questo PC." };
         const pc = await aspettaPc(st.pc_id, 25);
         return pc ? { nome: pc.nome, id: pc.id } : { errore: "Ci sta mettendo più del solito: appena è pronto lo trovi in «I tuoi PC»." };

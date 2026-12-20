@@ -148,7 +148,10 @@ async def api_code_pc_codice(request: Request):
     if _PC_ID.fullmatch(pc_id):
         await collegamento_pc.riammetti(user, pc_id)
     try:
-        return {"codice": await asyncio.to_thread(collegamento_pc.nuovo_codice, user)}
+        # «vecchio»: per i Jack.exe di prima del 20/12/2026, che accettano solo il codice senza «.p<periodo>».
+        # Il server lo accetta fino al 30/6/2027; appena il PC e' collegato gli manda quello nuovo.
+        vecchio = body.get("formato") == "vecchio"
+        return {"codice": await asyncio.to_thread(collegamento_pc.nuovo_codice, user, vecchio)}
     except collegamento_pc.ErroreCollegamento as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
@@ -488,7 +491,7 @@ async def api_code_online(request: Request):
         return JSONResponse({"error": "Si fa dall'app di Jack sul computer."}, status_code=400)
     body = await _corpo_json(request)
     codice = "".join(str(body.get("codice") or "").split())
-    if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}", codice):
+    if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}(?:\.p\d{1,6})?", codice):
         return JSONResponse({"error": "Codice non valido: copialo di nuovo da Jack online, in Jack Code."}, status_code=400)
     server = str(body.get("server") or JACK_ONLINE).rstrip("/")
     if not server.startswith("https://"):

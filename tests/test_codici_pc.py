@@ -7,9 +7,9 @@ from app import collegamento_pc as cp, users
 ok = True
 
 
-def ver(c, m):
+def ver(c, m, *extra):
     global ok
-    print(("OK   " if c else "FAIL ") + m)
+    print(("OK   " if c else "FAIL ") + m, *([] if c else extra))
     ok &= bool(c)
 
 
@@ -30,5 +30,13 @@ ver(cp.utente_da_codice(vecchio) == "elio" and cp.da_rinnovare(vecchio), "codice
 time.time = lambda: cp.FINE_CODICI_VECCHI + 1
 ver(cp.utente_da_codice(vecchio) is None, "codice di prima dopo il 30/6/2027: non vale")
 time.time = vero
+# Jack.exe di prima del 20/12/2026 accetta solo il formato senza periodo: per lui si chiede il codice «vecchio».
+per_vecchi = cp.nuovo_codice("elio", vecchio=True)
+ver(per_vecchi == vecchio and cp.utente_da_codice(per_vecchi) == "elio" and cp.da_rinnovare(per_vecchi),
+    "codice per i Jack.exe vecchi: vale e appena collegato si rinnova", per_vecchi)
+import re
+sorgente = (pathlib.Path(__file__).resolve().parents[1] / "desktop" / "jack_windows.py").read_text(encoding="utf-8")
+schema = re.search(r're\.fullmatch\(r"(jackpc[^"]+)", codice\)', sorgente)[1]
+ver(re.fullmatch(schema, codice) and re.fullmatch(schema, vecchio), "Jack.exe accetta tutti e due i formati")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

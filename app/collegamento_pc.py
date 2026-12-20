@@ -109,13 +109,15 @@ def _firma(utente: str, periodo: int | None = None) -> str | None:
     return hmac.new(config.SECRET_KEY.encode(), testo.encode(), hashlib.sha256).hexdigest()
 
 
-def nuovo_codice(utente: str) -> str:
-    periodo = _periodo()
+def nuovo_codice(utente: str, vecchio: bool = False) -> str:
+    """vecchio: il formato senza periodo, per i Jack.exe di prima del 20/12/2026 (vale fino a FINE_CODICI_VECCHI;
+    una volta collegato, il PC riceve subito quello nuovo: vedi da_rinnovare)."""
+    periodo = None if vecchio and time.time() < FINE_CODICI_VECCHI else _periodo()
     firma = _firma(utente, periodo)
     if not firma:
         raise ErroreCollegamento("Questo account non può collegare un PC.")
     nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
-    return f"jackpc.{nome}.{firma}.p{periodo}"
+    return f"jackpc.{nome}.{firma}" + (f".p{periodo}" if periodo is not None else "")
 
 
 def da_rinnovare(codice: str) -> bool:

@@ -83,7 +83,8 @@ class Ponte:
         if str(server or "").rstrip("/") != INDIRIZZO:
             return {**self.stato_pc(), "stato": "errore", "messaggio": "Indirizzo non valido."}
         codice = str(codice or "").strip()
-        if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}", codice):
+        # Due formati: «jackpc.<utente>.<64 hex>» e, dal 20/12/2026, con il periodo in fondo («.p123»).
+        if not re.fullmatch(r"jackpc\.[A-Za-z0-9_-]+\.[0-9a-f]{64}(?:\.p\d{1,6})?", codice):
             return {**self.stato_pc(), "stato": "errore", "messaggio": "Codice non valido."}
         agente_pc.metti_pausa(False)
         agente_pc.salva_config(INDIRIZZO, codice)
