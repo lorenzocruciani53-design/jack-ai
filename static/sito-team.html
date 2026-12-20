@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#1b1b1b">
 <title>Jack Team · Jack</title>
-<meta name="description" content="Jack Team: un Jack per tutta l'azienda. Da 49 € al mese.">
+<meta name="description" content="Jack Team: chat, gruppi, Tavoli, clienti, preventivi e fatture per tutta l'azienda. Da 49 € al mese, 14 giorni gratis.">
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=21">
+<link rel="stylesheet" href="/static/sito.css?v=22">
 </head>
 <body>
 
@@ -26,48 +26,88 @@
 <nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team" class="attiva" aria-current="page">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
 
 <section class="testata-pag">
-  <h1>Jack Team.</h1>
-  <p>Un Jack per tutta l'azienda.</p>
-  <div class="azioni"><a class="bottone primo" href="/?modo=registrati">Prova 14 giorni gratis</a></div>
+  <span class="occhiello">Jack Team</span>
+  <h1>Un Jack per tutta l'azienda.</h1>
+  <p>Chat, gruppi, clienti, preventivi e fatture in un posto solo. Jack lavora con tutti, e ognuno ha anche il suo Jack personale.</p>
+  <div class="azioni"><a class="bottone primo" href="/?modo=registrati">Prova 14 giorni gratis</a><a class="bottone secondo" href="#prezzi">Vedi i prezzi</a></div>
+  <p class="sotto-cta">Senza carta. Da 49 € al mese per tutto il Team, non a persona.</p>
 </section>
+
+<section class="sezione entra" id="come">
+  <span class="occhiello">Come si parte</span>
+  <h2>Pronto in cinque minuti. <span></span></h2>
+<div class="passi4"><div class="passo4"><span class="n4">1</span><h3>Crei il Team</h3><p>Dici a Jack che lavoro fate: idraulici, studio, ristorante, cantiere… Ci sono 57 settori, e Jack prepara le schede giuste per il vostro.</p></div><div class="passo4"><span class="n4">2</span><h3>Inviti le persone</h3><p>Scrivi la loro email. Ricevono l'invito nel loro Jack e toccano «Accetta». Niente link da girare, niente password da dare.</p></div><div class="passo4"><span class="n4">3</span><h3>Dai i ruoli</h3><p>In azienda: titolare, amministratori e dipendenti. Tra soci: soci e chi paga. Per ogni scheda scegli chi gestisce, chi usa e chi non vede.</p></div><div class="passo4"><span class="n4">4</span><h3>Lavorate</h3><p>Ognuno scrive a Jack dal telefono o dal computer. Jack fa da collega a tutti, con i permessi di chi gli parla.</p></div></div></section>
 
 <section class="riga-f entra" id="chat">
   <div>
-    <span class="occhiello">Chat del Team</span>
-    <h2>Scrivi @Jack, e risponde a tutti.</h2>
-    <p>Una chat in comune. Jack conosce i vostri clienti, i lavori e le fatture.</p>
+    <span class="occhiello">Chat</span>
+    <h2>Tutto il Team, i gruppi, le chat a due.</h2>
+    <p>Una chat per tutti, i gruppi per reparto o per cantiere, le chat a due tra colleghi. Scrivi <b>@Jack</b> e risponde lì, a tutti, sapendo solo quello che tutti i presenti possono sapere.</p>
+    <ul class="punti-f"><li>In <b>Bacheca</b> Jack scrive da solo cosa succede: un preventivo accettato, una fattura pagata, una scadenza.</li><li>Fuori orario i dipendenti non ricevono notifiche, salvo i messaggi urgenti del titolare.</li><li>Le chat personali con il proprio Jack restano private.</li></ul>
   </div>
     <div class="team-app vivo">
-      <div class="barra-t">Edilizia Rossi &amp; Figli <small>· Team</small></div>
+      <div class="barra-t">Cantiere via Roma <small>· Gruppo</small></div>
       <div class="flusso">
-        <div class="persona"><span class="av">MR</span><div><b>Marco</b><p><span class="menz">@Jack</span> quanto abbiamo fatturato a novembre?</p></div></div>
-        <div class="persona"><span class="av j"><img src="/static/icons/jack-logo.webp" alt=""></span><div><b>Jack</b><p>12.480 € in 9 fatture. Due non sono ancora state pagate: Bianchi (640 €) e Verdi (1.250 €). Preparo un sollecito?</p></div></div>
-        <div class="persona"><span class="av" style="background:#3a4a5a">GN</span><div><b>Giulia</b><p>Sì, e fai la fattura per il cantiere di via Roma.</p></div></div>
-        <div class="fattura"><span class="qr"></span><div>Fattura 2026/112 · via Roma<small>PDF · XML FatturaPA · QR per il bonifico</small></div><span class="chip-x">Pronta</span></div>
+        <div class="persona"><span class="av" style="background:#3a4a5a">GN</span><div><b>Giulia</b><p>Le piastrelle arrivano giovedì, non mercoledì. Avviso io il cliente.</p></div></div>
+        <div class="persona"><span class="av" style="background:#4a3a5a">LB</span><div><b>Luca</b><p>Allora il bagno lo chiudiamo venerdì. La posa la seguo io.</p></div></div>
+        <div class="persona"><span class="av">MR</span><div><b>Marco</b><p><span class="menz">@Jack</span> fai il riassunto per chi non c'era</p></div></div>
+        <div class="persona"><span class="av j"><img src="/static/icons/jack-logo.webp" alt=""></span><div><b>Jack</b><p>Piastrelle giovedì, bagno chiuso venerdì. Luca segue la posa, Giulia avvisa il cliente.</p></div></div>
+        <div class="fattura bach"><span class="bach-ic"></span><div>Bacheca · Preventivo 2026/041 accettato<small>Mario Rossi l'ha accettato online, 1.808,40 €</small></div><span class="chip-x">Nuovo</span></div>
       </div>
     </div>
 </section>
 
-<section class="riga-f entra" id="fatture">
+<section class="riga-f entra inversa" id="tavoli">
   <div>
-    <span class="occhiello">Fatture</span>
-    <h2>Preventivi e fatture, pronti da mandare.</h2>
-    <p>In PDF, con il file per la fattura elettronica e il QR per il bonifico.</p>
+    <span class="occhiello">Tavoli</span>
+    <h2>I vostri Jack si mettono d'accordo.</h2>
+    <p>Scegli una decisione da prendere: «Compriamo il furgone nuovo?». I Jack di ognuno discutono per voi, ognuno con quello che sa, al massimo tre giri. Poi arrivano i pro e i contro, la decisione e il verbale, con compiti, scadenze e promemoria per chi deve fare cosa. Tra soci si vota, in azienda decide il titolare.</p>
 
   </div>
-  <div class="visuale"><div class="fattura" style="margin-left:0"><span class="qr"></span><div>Fattura 2026/112 · Bianchi<small>PDF · fattura elettronica · QR</small></div><span class="chip-x">Pronta</span></div></div>
+  <div class="visuale"><div class="tavolo"><div class="tv-testa"><b>Furgone nuovo: sì o no?</b><small>Giro 2 di 3</small></div><div class="tv-voce"><span class="tv-chi" style="--c:#4f86f7">Jack di Marco</span><p>Il vecchio ha 280.000 km: quest'anno 3.400 € di riparazioni.</p></div><div class="tv-voce"><span class="tv-chi" style="--c:#f2708a">Jack di Sara</span><p>Con il noleggio a lungo termine la rata è 610 € al mese, assicurazione compresa.</p></div><div class="tv-voce"><span class="tv-chi" style="--c:#3fb6a8">Jack di Luca</span><p>A marzo partono due cantieri fuori città: serve un mezzo sicuro.</p></div><div class="tv-esito"><b>Decisione</b><p>Noleggio da marzo. Sara chiede due preventivi entro venerdì.</p></div></div></div>
 </section>
+
+<section class="riga-f entra" id="tuo-jack">
+  <div>
+    <span class="occhiello">Il tuo Jack</span>
+    <h2>Ognuno ha il suo Jack, con le sue chiavi.</h2>
+    <p>Nella tua chat personale chiedi quello che ti serve: Jack lo fa nel Team, con i tuoi permessi. Il dipendente non vede gli incassi se tu non vuoi; il titolare vede tutto.</p>
+
+  </div>
+  <div class="visuale"><div class="chiedi-lista"><span>«Aggiungi il cliente Rossi, via Garibaldi 12»</span><span>«Fammi il preventivo per il bagno di Rossi»</span><span>«Chi mi deve ancora pagare?»</span><span>«Cosa scade questa settimana?»</span><span>«Scrivi nel gruppo Cantiere Roma che domani si parte alle 7»</span></div></div>
+</section>
+
+<section class="riga-f entra" id="fatture">
+  <div>
+    <span class="occhiello">Preventivi e fatture</span>
+    <h2>Preventivi e fatture, pronti da mandare.</h2>
+    <p>Jack li prepara dai tuoi listini e dai dati del cliente. Il cliente riceve il preventivo con un link e lo accetta online; la fattura esce in PDF col tuo logo e nel formato della fattura elettronica.</p>
+<ul class="punti-f"><li>Fattura elettronica (XML) da caricare nel tuo programma o da girare al commercialista</li><li>IVA, regime forfettario, bollo, ritenuta d'acconto e casse previdenziali (Inarcassa, Cassa forense, geometri…)</li><li>QR per il bonifico, numerazione per anno, note di credito, solleciti dopo 15 giorni</li><li>Ogni mese il resoconto: fatturato, incassato, preventivi aperti</li></ul>
+  </div>
+  <div class="visuale"><div class="doc-f"><div class="df-testa"><b>Preventivo 2026/041</b><span class="chip-x">Accettato online</span></div><div class="df-cli">Per: Mario Rossi · Bagno, via Garibaldi 12</div><div class="df-righe"><span>Demolizione e smaltimento</span><b>690,00 €</b><span>Impianto idraulico</span><b>520,00 €</b><span>Sanitari e posa</span><b>434,00 €</b></div><div class="df-tot"><span>Imponibile</span><b>1.644,00 €</b><span>IVA 10%</span><b>164,40 €</b><span class="t">Totale</span><b class="t">1.808,40 €</b></div><div class="fattura df-fatt"><span class="qr"></span><div>Fattura 2026/112 · Rossi<small>PDF · fattura elettronica · QR</small></div><span class="chip-x">Pronta</span></div></div></div>
+</section>
+
+<section class="sezione entra" id="settori">
+  <span class="occhiello">Fatto per il vostro lavoro</span>
+  <h2>Le schede giuste per ogni settore. <span></span></h2>
+  <p class="intro">Clienti, preventivi e fatture ci sono sempre. Poi Jack aggiunge quello che serve a voi: sono 41 schede, scelte in base al settore.</p>
+<div class="chip-griglia"><span>Clienti</span><span>Impianti</span><span>Rapportini con firma</span><span>Cantieri</span><span>SAL e computo</span><span>Magazzino</span><span>Listino</span><span>Agenda</span><span>Turni</span><span>Prenotazioni</span><span>Menu</span><span>HACCP</span><span>Scadenze</span><span>e altre…</span></div></section>
+
+<section class="sezione entra" id="fiducia">
+  <span class="occhiello">Fiducia</span>
+  <h2>Le regole sono chiare. <span></span></h2>
+<div class="fiducia-g"><div class="scheda-t"><h3>Jack non fa la spia</h3><p>Jack ha gli stessi permessi di chi gli parla. Dove leggono più persone vale il permesso più basso. L'uso diviso si vede senza nomi.</p></div><div class="scheda-t"><h3>I dati sono vostri</h3><p>I dati del Team non servono ad addestrare modelli di IA. Esporti tutto quando vuoi: Excel, PDF, fatture, verbali e chat, anche a Team fermo.</p></div><div class="scheda-t"><h3>Il Team non resta senza capo</h3><p>Se il titolare se ne va, diventa titolare la persona con il ruolo più alto. Il Team è dell'azienda, non di una persona.</p></div></div></section>
 
 <section class="sezione entra" id="prezzi">
   <span class="occhiello">Prezzi</span>
   <h2>Un prezzo per tutto il Team. <span></span></h2>
-  <p class="intro">Non si paga a persona. IVA inclusa.</p>
-  <div class="tre">
-    <div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo">49 € <small>/ mese</small></div><p>14 giorni gratis</p></div>
-    <div class="piano-breve"><h3>Fino a 15 persone</h3><div class="prezzo">99 € <small>/ mese</small></div><p>In arrivo</p></div>
-    <div class="piano-breve"><h3>Fino a 50 persone</h3><div class="prezzo">199 € <small>/ mese</small></div><p>In arrivo</p></div>
-  </div>
-</section>
+  <p class="intro">Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, e il ragionamento profondo arriva da una scorta in comune che si ricarica ogni lunedì.</p>
+<div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>2 mesi gratis</span></button></div><div class="tre"><div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo" data-m="49 € <small>/ mese</small>" data-a="490 € <small>/ anno</small>">49 € <small>/ mese</small></div><p>Per la piccola ditta o lo studio. Scorta comune di ragionamento profondo.</p><a class="bottone primo" href="/?modo=registrati">Prova 14 giorni gratis</a></div><div class="piano-breve"><h3>Fino a 15 persone</h3><div class="prezzo" data-m="99 € <small>/ mese</small>" data-a="990 € <small>/ anno</small>">99 € <small>/ mese</small></div><p>Per l'azienda che cresce. Il doppio della scorta comune.</p><a class="bottone secondo" href="/?modo=registrati">Prova 14 giorni gratis</a></div><div class="piano-breve"><h3>Fino a 50 persone</h3><div class="prezzo" data-m="199 € <small>/ mese</small>" data-a="1.990 € <small>/ anno</small>">199 € <small>/ mese</small></div><p>Per più reparti e cantieri. Quattro volte la scorta comune.</p><a class="bottone secondo" href="/?modo=registrati">Prova 14 giorni gratis</a></div></div><p class="nota-fondo">Prezzi IVA inclusa. Prova di 14 giorni senza carta, una volta per persona. Disdici quando vuoi: hai 30 giorni per esportare tutto.</p></section>
+
+<section class="sezione entra">
+  <span class="occhiello">Domande</span>
+  <h2>Domande su Jack Team <span></span></h2>
+<div class="domande"><details><summary>Chi entra nel Team deve pagare?</summary><p>No. Ognuno si fa un account Jack (gratis) e accetta l'invito. Finché è nel Team ha Jack con le funzioni di Plus, compreso dal prezzo del Team.</p></details><details><summary>Posso invitare clienti o persone di altre aziende?</summary><p>Oggi nelle chat e nei gruppi ci sono solo le persone del Team. Ai clienti Jack manda i preventivi con un link, che accettano online senza bisogno di Jack.</p></details><details><summary>Le fatture vanno allo SDI da sole?</summary><p>Jack prepara la fattura elettronica (il file XML) pronta da caricare nel programma che usi già o da mandare al commercialista. L'invio diretto allo SDI arriverà più avanti.</p></details><details><summary>Si può stare in più Team?</summary><p>No, una persona sta in un Team alla volta. Il tuo Jack personale resta tuo, con le sue chat private.</p></details><details><summary>Cosa succede se disdico?</summary><p>Il Team funziona fino alla fine del periodo pagato. Poi hai 30 giorni per esportare tutto; dopo resta solo in lettura.</p></details><details><summary>Jack sostituisce il commercialista?</summary><p>No. Jack prepara i documenti e fa i conti, ma può sbagliare: controlla sempre prima di mandare, e per le scelte fiscali senti il tuo commercialista.</p></details></div></section>
 
 
 <!-- ══ Il primo lavoro ══ -->
@@ -92,6 +132,6 @@
 
 <script src="/static/puntini-voce.js?v=2"></script>
 
-<script src="/static/sito.js?v=12"></script>
+<script src="/static/sito.js?v=13"></script>
 </body>
 </html>

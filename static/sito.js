@@ -137,3 +137,19 @@
   // Il primo lavoro: lo si tiene da parte per ritrovarlo dopo la registrazione
   $("primo")?.addEventListener("submit", () => { try { sessionStorage.setItem("jack_primo_lavoro", $("primo-testo").value.trim().slice(0, 500)); } catch {} });
 })();
+
+// Piani: «Per te / Per il tuo team» e «Mensile / Annuale»
+(() => {
+  const schede = document.querySelectorAll(".scelta-piani [data-vista]");
+  schede.forEach((b) => b.addEventListener("click", () => {
+    const v = b.dataset.vista;
+    schede.forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    document.querySelectorAll("[data-vede]").forEach((el) => { el.hidden = el.dataset.vede !== v; });
+  }));
+  if (location.hash === "#team") document.querySelector('.scelta-piani [data-vista="team"]')?.click();
+  document.querySelectorAll("[data-periodo]").forEach((g) => g.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    const p = b.dataset.p;
+    document.querySelectorAll("[data-periodo] button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.p === p)));
+    document.querySelectorAll(".prezzo[data-m]").forEach((el) => { el.innerHTML = p === "a" ? el.dataset.a : el.dataset.m; });
+  })));
+})();
