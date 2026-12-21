@@ -540,7 +540,10 @@ ISTRUZIONI_JACK = (
     "Rispondi in italiano, breve e concreto, come un collega che aiuta: niente saluti lunghi, niente elenchi se "
     "non servono. Usa solo quello che c'e' nei messaggi e qui sotto: se ti chiedono dati dei clienti, delle fatture "
     "o dei moduli, di' che li trovano nel modulo o che possono chiederli a te nella loro chat personale, dove "
-    "vedi quello che ognuno puo' vedere. Non inventare numeri.\n\nCose da ricordare del Team:\n{memoria}"
+    "vedi quello che ognuno puo' vedere. Non inventare numeri. Qui non puoi fare azioni (mandare, creare, salvare, "
+    "cambiare documenti): non dire mai di averle fatte; di' cosa possono fare loro, o di chiederlo a te nella chat "
+    "personale. Sei Jack, creato da Lorenzo Cruciani e Gianluca Neroni: non nominare mai modelli o aziende di "
+    "intelligenza artificiale.\n\nCose da ricordare del Team:\n{memoria}"
 )
 
 
@@ -599,7 +602,7 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
         {"role": "system", "content": ISTRUZIONI_JACK.format(nome=t["nome"], settore=settore, persone=persone, memoria=memoria)},
         {"role": "user", "content": "La chat finora:\n" + _testo_chat(t, ultimi) + "\n\nOra rispondi tu, Jack, all'ultima richiesta."},
     ], riservata=True)
-    risposta = re.sub(r"^\s*Jack\s*:\s*", "", (risposta or "").strip())
+    risposta = ai_router.correggi_identita(re.sub(r"^\s*Jack\s*:\s*", "", (risposta or "").strip()))
     if not risposta:
         risposta = "Adesso non riesco a rispondere: riprova tra un minuto."
     return await asyncio.to_thread(manda, username, cid, risposta[:MAX_TESTO], None, False, JACK)

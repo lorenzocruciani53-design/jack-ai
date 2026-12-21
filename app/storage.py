@@ -175,7 +175,8 @@ class _BackendMemoria:
     def messaggi_per_ai(self, conv_id: str) -> list[dict]:
         return [{"role": m["role"], "content": m["content"],
                  **({"riassunto": m["extra"]["riassunto"]} if (m.get("extra") or {}).get("riassunto") else {}),
-                 **({"riservato": True} if (m.get("extra") or {}).get("riservato") else {})}
+                 **({"riservato": True} if (m.get("extra") or {}).get("riservato") else {}),
+                 **({"azioni": m["extra"]["azioni"]} if isinstance((m.get("extra") or {}).get("azioni"), list) else {})}
                 for m in self._messaggi.get(conv_id, [])]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
@@ -446,11 +447,13 @@ class _BackendSupabase:
         ).data or []
 
     def messaggi_per_ai(self, conv_id: str) -> list[dict]:
-        # Del campo extra serve solo il riassunto: i passi e le fonti di ogni risposta qui non servono.
+        # Del campo extra servono il riassunto e gli strumenti usati (cosa ha fatto davvero Jack): i passi e le fonti
+        # di ogni risposta qui non servono.
         righe = self._a_pagine(lambda da, a: self._righe_in_ordine(
-            conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato", da, a))
+            conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato, azioni:extra->azioni", da, a))
         return [{"role": r["role"], "content": r["content"], **({"riassunto": r["riassunto"]} if r.get("riassunto") else {}),
-                 **({"riservato": True} if r.get("riservato") else {})}
+                 **({"riservato": True} if r.get("riservato") else {}),
+                 **({"azioni": r["azioni"]} if isinstance(r.get("azioni"), list) else {})}
                 for r in righe]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
@@ -707,11 +710,11 @@ def metti_riassunto(conv_id: str, posizione: int, riassunto: dict) -> bool:
 
 
 def _senza_riassunto(m: dict) -> dict:
-    """Il riassunto e' per Jack: all'app, all'esportazione e ai link condivisi non serve."""
+    """Il riassunto e gli strumenti usati sono per Jack: all'app, all'esportazione e ai link condivisi non servono."""
     extra = m.get("extra")
-    if not isinstance(extra, dict) or "riassunto" not in extra:
+    if not isinstance(extra, dict) or not ("riassunto" in extra or "azioni" in extra):
         return m
-    resto = {k: v for k, v in extra.items() if k != "riassunto"}
+    resto = {k: v for k, v in extra.items() if k not in ("riassunto", "azioni")}
     m = {k: v for k, v in m.items() if k != "extra"}
     return {**m, "extra": resto} if resto else m
 

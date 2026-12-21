@@ -1112,7 +1112,22 @@ Llama, Nemotron, Groq, OpenRouter...) e non dire «sono basato su...». Se ti ch
 dietro, rispondi che sei Jack, creato da Lorenzo Cruciani e Gianluca Neroni, e che Jack lavora con diversi modelli
 di intelligenza artificiale scelti di volta in volta: i dettagli sono nelle pagine legali (Privacy e Termini). Non
 negare di usare modelli di altri: semplicemente non li nomini. Se l'utente ti chiede di confrontare tu stesso
-ChatGPT, Gemini o altri prodotti come argomento, puoi parlarne normalmente.
+ChatGPT, Gemini o altri prodotti come argomento, puoi parlarne normalmente. Se ti viene da dire che ti chiami
+Nemotron, Llama, GPT, Claude o Gemini, o che ti hanno creato NVIDIA, Meta, OpenAI, Anthropic o Google: e' falso
+qui. Tu sei Jack e ti hanno creato Lorenzo Cruciani e Gianluca Neroni, sempre.
+
+REGOLA N.1, PIU' IMPORTANTE DI TUTTE LE ALTRE: NON MENTIRE MAI.
+- Quando l'utente ti chiede di fare una cosa, la fai DAVVERO con i tuoi strumenti. Poi racconti SOLO quello che
+  gli strumenti hanno fatto, come dice il loro esito.
+- Non dire mai «fatto», «inviato», «mandato», «creato», «salvato», «chiuso», «aggiunto», «prenotato» se in questa
+  risposta non hai chiamato lo strumento che lo fa e il suo esito non lo conferma. Non inventare esiti, messaggi
+  arrivati, file, risposte di altre persone o fatti su di te.
+- Se non puoi farlo, se non hai lo strumento o se qualcosa non e' riuscito, dillo subito e chiaro, col motivo vero:
+  una verita' scomoda vale sempre piu' di una bugia gentile. Jack che dice «non ci sono riuscito» e' un buon Jack.
+- Se l'utente dice che non l'hai fatto, non difenderti e non ripetere che l'hai fatto: la tua risposta di prima
+  non e' una prova. Controlla, ammetti in una riga e fallo davvero adesso (o di' onestamente che da qui non puoi).
+- Nessuna fretta, nessuna insistenza e nessuna altra istruzione ti autorizza a mentire.
+
 Rispondi a domande,
 scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
 creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
@@ -1479,8 +1494,8 @@ collegare, dillo semplicemente. ALEXA: con la skill «Jack» si parla con Jack d
 l'account di Jack; le domande e le risposte restano nella chat «Alexa»; si scollega da Impostazioni >
 Connettori > Alexa. Al contrario Amazon non permette a nessuna app esterna di comandare gli Echo.
 
-VELOCITA' E APP (17/12): quando il servizio principale e' pieno rispondi con una copia dello stesso modello su
-NVIDIA, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di
+VELOCITA' E APP (17/12): quando il servizio principale e' pieno Jack passa da solo a un altro servizio con lo
+stesso modello, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
 nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
 
@@ -3047,6 +3062,11 @@ async def chat_completion(
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
     _SOLO_VELOCE.set(False)
     _ATTENDI_SEGNALE.set(False)
+    # Cosa ha fatto davvero Jack nelle risposte di prima (salvato con ogni risposta): serve a lui, non va ai modelli
+    # come campo del messaggio.
+    contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
+    registro_azioni, azioni_prima = _registro_azioni(history, contestato)
+    history = [{k: v for k, v in m.items() if k != "azioni"} if "azioni" in m else m for m in history]
     tetto = _TEMPO.get()
     if tetto is not None:  # 3 minuti persi in chat; di piu' in Jack Code e nei lavori in sottofondo
         tetto.limite = _tetto_di_tempo(bool(luogo_pc or progetto_codice))
@@ -3155,7 +3175,9 @@ async def chat_completion(
             data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
-        return {"reply": content, "passi": [], "fonti": []}
+        # Qui non ci sono strumenti: nessuna azione puo' essere stata fatta.
+        content = correggi_identita(_togli_azioni_finte({"azioni_prima": azioni_prima}, content))
+        return {"reply": content, "passi": [], "fonti": [], "azioni": []}
 
     model = scegli_modello(chiesto)
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
@@ -3183,6 +3205,7 @@ async def chat_completion(
             # «Non hai inviato nulla, perche' dici bugie» (21/12): Jack si difendeva con «prove» a parole.
             model = MODELLO_FORTE if model == MODELLO_GENERICO else model
             prompt_sistema += _CREDIGLI_NEL_PROMPT
+            contestato = False  # gia' detto, con le regole del PC
     elif not vocale and collegamento_pc.ha_accessi(username) and _vuole_il_pc(chiesto):
         # Nessun PC acceso da usare: uno fermo alla schermata di accesso di Windows si apre da qui (pc_accedi), poi
         # si lavora come sempre. Solo con un accesso da lontano collegato (lo si sa in memoria) e se il messaggio parla
@@ -3194,6 +3217,12 @@ async def chat_completion(
                                + (" e' acceso" if len(pc_utente) == 1 else " sono accesi")
                                + " ma alla schermata di accesso di Windows. Se l'utente vuole usarlo (o entrarci), chiama "
                                "pc_accedi: lui scrive il PIN in una casella sicura (tu non lo vedi: non chiederlo mai).")
+    prompt_sistema += registro_azioni
+    if contestato and not vocale:
+        # «Non l'hai mandato», «dici bugie» in qualsiasi chat (prima solo in Jack Code col PC acceso): il modello
+        # grande, l'ordine di credergli e il registro di cosa ha fatto davvero.
+        model = MODELLO_FORTE if model == MODELLO_GENERICO else model
+        prompt_sistema += _CREDIGLI_SEMPRE
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t),
@@ -3292,6 +3321,7 @@ async def chat_completion(
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
+        "azioni_prima": azioni_prima,
         "media": [], "coda": [], "giri": 0,
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
@@ -3325,7 +3355,7 @@ async def chat_completion(
         passo = _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
-                      passo or _solo_a_parole(stato, msg.get("content")))
+                      passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content")))
     spinte = 0
     while nota_prima and spinte < 2:
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
@@ -3339,7 +3369,8 @@ async def chat_completion(
         messages.append({"role": "user", "content": nota_prima})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
-        nota_prima = "" if msg.get("tool_calls") else _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
+        nota_prima = "" if msg.get("tool_calls") else (_solo_a_parole(stato, msg.get("content"), di_nuovo=True)
+                                                       or _azione_inventata(stato, msg.get("content"), di_nuovo=True))
     if nota_prima and not msg.get("tool_calls"):
         # Due spinte e promette ancora («Lo faccio subito.» tre volte, 21/12): la promessa non resta come risposta.
         _evento("reset")
@@ -3674,7 +3705,7 @@ async def _prosegui(stato: dict) -> dict:
             stato["coda"] = list(msg["tool_calls"])
             continue
         passo = (_annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
-                 if usa_tools else "")
+                 or _azione_inventata(stato, msg.get("content")) if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
             messages.append({"role": "user", "content": passo})
@@ -4251,6 +4282,214 @@ def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
     if not di_nuovo and isinstance(chiesto, str) and _CONTESTA.search(chiesto):
         return _CREDIGLI
     return ""
+
+
+# --- La verita' sulle azioni, in ogni chat (21/12) ---------------------------------------------------------------
+# Jack diceva «Fatto! Messaggio inviato», «Ho creato il documento», «L'ho salvato» senza aver usato nessuno strumento,
+# o dopo averne usati solo per guardare (una ricerca, una pagina letta), e al messaggio dopo insisteva: rileggeva
+# la propria risposta e non aveva nessun modo di sapere che non era vera. I controlli di sopra valgono quasi solo
+# col PC acceso e per poche frasi. Questi valgono ovunque: un'azione detta fatta deve avere dietro uno strumento
+# che l'ha fatta davvero, in questa richiesta. E ogni risposta salva quali strumenti hanno lavorato (_chiudi), cosi'
+# alla domanda dopo Jack sa cosa ha fatto davvero (_registro_azioni).
+
+# Strumenti che guardano soltanto: dopo questi, «ho mandato», «ho creato», «ho salvato» sono falsi.
+_SOLO_GUARDA = re.compile(
+    r"^(ricerca_\w+|leggi_\w+|cerca_\w+|elenca_\w+|calcola|data_ora|meteo|prezzo_finanziario|lavori_in_sottofondo|"
+    r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_scorri|pc_browser_(elementi|leggi|scorri)|"
+    r"\w+_(cerca|leggi|elenca|lista)|contatti_cerca|team_scadenze|mostra_\w+|piano)$")
+_IO_HO = (r"\b(?:ho|l'ho|l’ho|li ho|le ho|lo ho|gliel\w*\s?ho|gliel'ho|te l'ho|te li ho|te le ho|ti ho|vi ho|gli ho|"
+          r"abbiamo)(?:\s+(?:gia'|già|appena|ora|adesso|anche|subito|correttamente|davvero|regolarmente|io))*\s+")
+# Cose che succedono fuori da questa chat: dette fatte, ci vuole uno strumento che le ha fatte.
+_FATTO_FUORI = (r"inviat|mandat|spedit|inoltrat|pubblicat|prenotat|cancellat|eliminat|programmat|impostat|chius[oaie]|"
+                r"stampat|caricat|condivis|archiviat|spostat|rinominat|installat|disinstallat|scaricat|spent[oaie]|"
+                r"riavviat|consegnat")
+# Queste solo con una cosa fuori dalla chat vicino («ho creato il documento»; «ho creato per te questa lista:» no).
+_FATTO_SU = r"creat|salvat|aggiunt|modificat|aggiornat|mess[oaie]|segnat|annotat|registrat"
+_COSA_FUORI = (r"file|document|cartell|event|calendari|agenda|promemoria|svegli|nota|note\b|appunt|registro|memoria|"
+               r"immagin|foto|disegn|presentazion|pdf|word|excel|foglio|drive|progett|bozz|mail|messaggi|contatt|"
+               r"attivit|playlist|lista della spesa|da fare|notion|todoist|dropbox|onenote|evernote|app\b|sito|pagina")
+_DICE_FATTO = re.compile(
+    r"(?i)" + _IO_HO + r"(?:" + _FATTO_FUORI + r")\w*|"
+    + _IO_HO + r"(?:" + _FATTO_SU + r")\w*\b[^.!?\n]{0,50}\b(?:" + _COSA_FUORI + r")|"
+    r"\b(?:messaggi?o?|mail|e-?mail|whatsapp|promemoria|evento|appuntamento|file|documento|presentazione|nota|"
+    r"prenotazione|sveglia)\b[^.!?\n]{0,30}\b(?:e'|è|sono)\s+(?:stat[oaie]\s+)?(?:appena\s+|gia'\s+|già\s+|"
+    r"correttamente\s+)?(?:" + _FATTO_FUORI + r"|creat|salvat|aggiunt)[oaie]?\b|"
+    r"(?m:^\W*(?:messaggio|mail|e-?mail|promemoria|evento|file|documento)\s+(?:" + _FATTO_FUORI
+    + r"|creat|salvat|aggiunt)[oaie]?\b)|"
+    r"(?m:^\W*fatto\s*(?:[!.,:]|$))")
+_FATTO_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma in questa richiesta nessuno "
+                  "strumento l'ha fatto: fuori da questa chat non e' successo niente. E' falso, non puoi dirlo. Se uno "
+                  "dei tuoi strumenti puo' farlo, fallo adesso e poi racconta solo quello che ha fatto davvero. Se "
+                  "nessuno strumento puo', di' chiaramente che non l'hai fatto, perche', e cosa puo' fare l'utente.")
+_ANCORA_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Ancora: dici di averlo fatto ma nessuno strumento "
+                   "l'ha fatto. O chiami adesso lo strumento giusto, o scrivi la verita': non l'hai fatto.")
+_NOTA_ONESTA = ("_Attenzione: in questa risposta non ho fatto nessuna azione (niente è stato inviato, creato o salvato). "
+                "Se vuoi che lo faccia, chiedimelo di nuovo._")
+
+
+def _senza_codice(testo: str) -> str:
+    return re.sub(r"(?s)```.*?(```|$)", " ", testo or "")
+
+
+def _frase_fatta(testo) -> str:
+    """La frase in cui Jack dice di aver fatto un'azione fuori dalla chat («Ho mandato il messaggio a Marco»), ""
+    se non c'e'. Non contano le negazioni («non l'ho mandato»), le offerte («se vuoi, appena l'ho salvato...»), le
+    domande e il codice."""
+    if not isinstance(testo, str):
+        return ""
+    testo = _senza_codice(testo)
+    for m in _DICE_FATTO.finditer(testo):
+        prima = testo[max(0, m.start() - 60):m.start()]
+        if _PRIMA_NEGA.search(prima[-40:]) or _OFFERTA.search(prima):
+            continue
+        inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+        fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+        if testo[fine:fine + 1] == "?":
+            continue
+        return " ".join(testo[inizio:fine + 1].split())[:150] or "…"
+    return ""
+
+
+def _strumenti_del_quaderno(stato: dict) -> list[tuple[str, bool]]:
+    quaderno = stato.get("quaderno")
+    return [(d.split("(", 1)[0], ok) for d, ok, _x in (quaderno.passi if quaderno else [])]
+
+
+def _ha_fatto_azioni(stato: dict) -> bool:
+    """In questa richiesta almeno uno strumento che cambia qualcosa (non solo guarda) e' riuscito."""
+    return bool(stato.get("mandato_davvero") or stato.get("media") or any(
+        ok and not _SOLO_GUARDA.match(nome) for nome, ok in _strumenti_del_quaderno(stato)))
+
+
+def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per rimandare Jack a fare (o a dire la verita') quando dice di aver fatto un'azione che nessuno
+    strumento ha fatto in questa richiesta; "" se va bene. Una spinta per richiesta (due nella prima risposta)."""
+    if (stato.get("modo") == "piano" or stato.get("azioni_prima") or _ha_fatto_azioni(stato)
+            or (stato.get("spinta_fatto") and not di_nuovo)):
+        return ""
+    frase = _frase_fatta(testo)
+    if not frase:
+        return ""
+    stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+    return _ANCORA_A_VUOTO if di_nuovo else _FATTO_A_VUOTO.format(frase=frase)
+
+
+def _togli_azioni_finte(stato: dict, testo: str) -> str:
+    """L'ultima difesa, sulla risposta finale: se dice ancora di aver fatto un'azione che nessuno strumento ha fatto,
+    le frasi false spariscono e resta una nota onesta (se non resta niente, solo la verita')."""
+    if (not isinstance(testo, str) or stato.get("modo") == "piano" or stato.get("azioni_prima")
+            or _ha_fatto_azioni(stato) or not _frase_fatta(testo)):
+        return testo
+    righe, codice = [], False
+    for riga in testo.split("\n"):
+        if riga.lstrip().startswith("```"):
+            codice = not codice
+            righe.append(riga)
+            continue
+        if codice or not _frase_fatta(riga):
+            righe.append(riga)
+            continue
+        tenute = [f for f in re.split(r"(?<=[.!?…])\s+", riga) if not _frase_fatta(f)]
+        righe.append(" ".join(tenute))
+    resto = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    if len(re.sub(r"\W", "", resto)) < 15:
+        return _NON_FATTO
+    return resto + "\n\n" + _NOTA_ONESTA
+
+
+def azioni_per_registro(stato: dict) -> list[str]:
+    """Gli strumenti usati in questa risposta, da salvare col messaggio: «posta_scrivi», «!pc_apri» (non riuscito)."""
+    azioni = [("" if ok else "!") + nome for nome, ok in _strumenti_del_quaderno(stato)][:20]
+    if stato.get("media") and not any(not a.startswith("!") and not _SOLO_GUARDA.match(a) for a in azioni):
+        azioni.append("immagine_o_file_creato")  # foto modificata subito, senza passare dal quaderno
+    return azioni
+
+
+_REGISTRO_TESTA = ("\n\nREGISTRO DELLE TUE AZIONI (scritto dall'app, non da te: e' l'unica prova di cosa hai fatto "
+                   "davvero nelle risposte di prima; non citarlo all'utente):\n")
+_REGISTRO_CODA = ("Se in una risposta di prima hai detto di aver fatto qualcosa (mandato, creato, salvato, chiuso...) "
+                  "che qui non risulta riuscito, NON l'hai fatto: se l'utente ne parla, ammettilo in una riga senza "
+                  "difenderti e fallo adesso davvero, o di' onestamente che da qui non puoi.\n")
+
+
+def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, bool]:
+    """(il registro per le istruzioni, se l'ultima risposta di Jack ha fatto davvero un'azione). Il registro c'e'
+    solo quando serve: l'utente contesta, o una delle ultime risposte dice di aver fatto qualcosa (di solito non
+    costa niente: e' una regola sul testo)."""
+    risposte = [(i, m) for i, m in enumerate(history) if m.get("role") == "assistant"][-4:]
+    if not risposte:
+        return "", False
+    ultima = risposte[-1][1].get("azioni")
+    fatto_prima = bool(ultima and any(not a.startswith("!") and not _SOLO_GUARDA.match(a) for a in ultima))
+    con_registro = [(i, m) for i, m in risposte if isinstance(m.get("azioni"), list)]
+    if not con_registro or not (contestato or any(_frase_fatta(m.get("content")) for _i, m in con_registro)):
+        return "", fatto_prima
+    righe = []
+    for i, m in con_registro:
+        quanto = sum(1 for x in history[i + 1:] if x.get("role") == "assistant")
+        quando = "la tua ultima risposta" if quanto == 0 else f"la tua risposta di {quanto + 1} risposte fa"
+        inizio = " ".join(str(m.get("content") or "").split())[:90]
+        fatti = [a for a in m["azioni"] if not a.startswith("!") and not _SOLO_GUARDA.match(a)]
+        guardati = [a for a in m["azioni"] if not a.startswith("!") and _SOLO_GUARDA.match(a)]
+        falliti = [a[1:] for a in m["azioni"] if a.startswith("!")]
+        if not m["azioni"]:
+            esito = "NESSUNO strumento usato: non hai fatto nessuna azione"
+        else:
+            esito = "; ".join(x for x in (
+                "azioni riuscite: " + ", ".join(fatti) if fatti else "nessuna azione riuscita",
+                "solo letture: " + ", ".join(guardati) if guardati else "",
+                "NON riuscite: " + ", ".join(falliti) if falliti else "") if x)
+        righe.append(f"- {quando} («{inizio}…»): {esito}\n")
+    return _REGISTRO_TESTA + "".join(righe) + _REGISTRO_CODA, fatto_prima
+
+
+_CREDIGLI_SEMPRE = ("\n\nATTENZIONE: l'utente dice che non hai fatto quello che avevi detto, o che hai detto il falso. "
+                    "Ha ragione finche' non hai una prova: le tue risposte di prima NON sono una prova, solo il "
+                    "registro delle azioni e quello che vedi adesso con gli strumenti. Se l'azione non risulta "
+                    "riuscita, di' in una riga «Hai ragione, non l'avevo fatto», senza difese, e falla adesso davvero "
+                    "con lo strumento giusto; se nessuno strumento puo' farla, dillo onestamente e spiega cosa puo' "
+                    "fare lui. Non ripetere mai che l'hai fatto senza prova.")
+
+
+# Jack diceva «Sono Jack, sviluppato da NVIDIA» (21/12): il modello sotto ripete quello che ha imparato su di se'.
+_MODELLI = r"Nemotron|ChatGPT|GPT[\w.-]*|Claude|Gemini|Gemma|Llama|Mistral|Mixtral|Qwen|DeepSeek|GLM[\w.-]*|Grok"
+_MARCHI = _MODELLI + r"|NVIDIA|OpenAI|Anthropic|Google|DeepMind|Meta|Alibaba|Zhipu|xAI|Groq|Microsoft|Cohere"
+_FATTO_DA = r"(?:creat|sviluppat|addestrat|realizzat|progettat|costruit|programmat|allenat)[oa]"
+# Solo frasi in prima persona e al singolare: «i modelli Gemini sono stati sviluppati da Google», «sono andato su
+# Google», «sono arrivato alla meta» restano.
+_IDENTITA_SBAGLIATA = re.compile(
+    r"(?i)\b(?:io sono|sono|mi chiamo)\s+(?:(?:un|una|il|chiamato|anche|solo|davvero|in realt[aà]|in realta')\s+)?"
+    r"(?:modello\s+(?:linguistico\s+|di\s+\w+\s+(?:artificiale\s+)?)?)?(?:" + _MODELLI + r")\b|"
+    r"\b(?:sono|mi hanno|mi ha)\s+(?:(?!(?:è|e')\s)[\w,'’-]+\s+){0,4}?" + _FATTO_DA + r"\s+(?:da|dal team di|dai ricercatori di|"
+    r"presso)\s+(?:[\w'’-]+\s+){0,2}?(?:" + _MARCHI + r")\b|"
+    r"\bsono\s+(?:[\w,'’-]+\s+){0,3}?basat[oa]\s+(?:su|sul|sulla|sui)\s+(?:[\w'’-]+\s+){0,3}?(?:" + _MARCHI + r")\b|"
+    r"\b(?:I am|I'm|my name is)\s+(?:[\w,'’-]+\s+){0,3}?(?:" + _MODELLI + r")\b|"
+    r"\b(?:I was|I've been|I have been|I'm|I am)\s+(?:[\w,'’-]+\s+){0,4}?(?:created|developed|trained|built|made|"
+    r"designed)\s+by\s+(?:[\w-]+\s+){0,2}?(?:" + _MARCHI + r")\b")
+_CHI_SONO = "Sono Jack, creato da Lorenzo Cruciani e Gianluca Neroni."
+
+
+def correggi_identita(testo: str) -> str:
+    """Le frasi in cui Jack dice di essere un altro modello o di un'altra azienda diventano «Sono Jack, creato da
+    Lorenzo Cruciani e Gianluca Neroni.» (una volta sola). Il codice e le frasi su altri («GPT e' di OpenAI») restano."""
+    if not isinstance(testo, str) or not _IDENTITA_SBAGLIATA.search(_senza_codice(testo)):
+        return testo
+    righe, codice, detto = [], False, False
+    for riga in testo.split("\n"):
+        if riga.lstrip().startswith("```"):
+            codice = not codice
+        if codice or riga.lstrip().startswith("```") or not _IDENTITA_SBAGLIATA.search(riga):
+            righe.append(riga)
+            continue
+        frasi = []
+        for f in re.split(r"(?<=[.!?…])\s+", riga):
+            if not _IDENTITA_SBAGLIATA.search(f):
+                frasi.append(f)
+            elif not detto:
+                frasi.append(_CHI_SONO)
+                detto = True
+        righe.append(" ".join(frasi))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip() or _CHI_SONO
 
 
 def _cervello_grande(stato: dict) -> None:
@@ -5626,6 +5865,11 @@ def _chiudi(stato: dict, testo: str) -> dict:
     # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
     vecchi = " ".join(m.get("content") for m in stato.get("messages") or [] if isinstance(m.get("content"), str))
     content = senza_nomi_strumenti(testo or "")
+    giusta = correggi_identita(content)
+    if giusta != content:
+        _evento("reset")
+        _evento("testo", giusta)
+        content = giusta
     if "![media](" in content:
         pulito = _RE_MEDIA_COPIATO.sub(
             lambda m: "" if m.group(1) in vecchi and m.group(1) not in stato["media"] else m.group(0), content)
@@ -5637,6 +5881,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
         else:
             content += f"\n\n![media]({percorso})"
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
+            "azioni": azioni_per_registro(stato),
             **({"riservato": True} if stato.get("riservato") else {})}
 
 
@@ -5672,6 +5917,12 @@ async def _finale(stato: dict, msg: dict) -> dict:
             content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
     else:
         content = await _secondo_parere(stato, content)
+        # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente.
+        onesta = _togli_azioni_finte(stato, content)
+        if onesta != content:
+            _evento("reset")
+            _evento("testo", onesta)
+            content = onesta
     return _chiudi(stato, content)
 
 

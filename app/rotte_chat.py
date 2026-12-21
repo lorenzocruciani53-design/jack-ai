@@ -415,6 +415,10 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     # era pure sbagliato): resta solo nei registri interni (registro_ai), nell'app c'e' solo Jack.
     if esito.get("riservato"):  # posta, Drive, Team...: anche i messaggi dopo vanno solo a chi non addestra
         extra = {**(extra or {}), "riservato": True}
+    if isinstance(esito.get("azioni"), list):
+        # Quali strumenti hanno lavorato davvero (anche nessuno): al messaggio dopo Jack non puo' piu' credere alle
+        # sue parole di prima («Fatto! Inviato») se dietro non c'era niente (ai_router._registro_azioni).
+        extra = {**(extra or {}), "azioni": esito["azioni"]}
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
