@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pc-frecce-e-fai-veloce", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Disegni in Paint: frecce e «fai veloce»", testo: "Quando Jack ricopia una foto in Paint lavora a zone: vedi più frecce, una per ogni parte del disegno, e il numero dipende da quanto è grande il lavoro. Se prendi il mouse le frecce spariscono e resta solo il tuo cursore; lascialo un paio di secondi e ripartono. Se vuoi finire prima, scrivi «fai veloce» in chat mentre disegna: passa al pennello grosso per il resto." },
     { id: "pc-paint-piu-affidabile", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack sul PC: più preciso", testo: "Quando gli chiedi di ricopiare una foto in Paint si mette subito al lavoro, senza chiederti la qualità, e con Paint appena aperto non si ferma più al primo colore. Se chiude una finestra controlla che sia chiusa davvero: se il programma chiede di salvare, te lo dice. Se qualcosa non va prova un'altra strada, e se proprio non ci riesce ti spiega il perché. Nelle risposte non compaiono più nomi di comandi." },
     { id: "gestione-contatore-gratis", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,

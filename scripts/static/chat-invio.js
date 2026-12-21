@@ -335,6 +335,8 @@ function impostaInvioOccupato(occupato, fermabile) {
 // Messaggi scritti mentre Jack sta ancora rispondendo: aspettano in fila, si vedono uno per uno
 // sopra la casella e partono da soli appena finisce. Ognuno si puo' mandare subito, riprendere o togliere.
 let codaMessaggi = [];
+// «fai veloce», «più veloce», «sbrigati», «accelera»...: messaggi brevi, solo quelli (non una richiesta nuova)
+const RE_VELOCE = /^\s*(dai[,!\s]*)?(fai|vai|fallo|più|piu|un po'|un po)?\s*(veloce|in fretta|presto|più in fretta|piu in fretta)\s*[!.]*\s*$|^\s*(sbrigati|accelera|velocizza|fai presto)\s*[!.]*\s*$/i;
 
 function aggiornaCodaMessaggio() {
   const box = document.getElementById("coda-messaggio");
@@ -1086,6 +1088,20 @@ formEl.addEventListener("submit", (e) => {
   const files = fileInAttesa.map((f) => f.file);
   if (inviandoOra) {
     if (!testo && !files.length) { if (fermaRisposta) fermaRisposta(); return; }
+    if (!files.length && RE_VELOCE.test(testo)) {
+      // «Fai veloce» mentre Jack lavora sul PC: accelera subito, senza aspettare la fine della risposta.
+      inputEl.value = "";
+      ridimensionaInputMessaggio();
+      fetch("/api/chat/veloce", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({}))
+        .then((d) => {
+          if (d.accelera) return avviso("Ok, Jack fa più veloce.");
+          codaMessaggi.push({ testo, files, chat: conversazioneAttivaId });  // non sta usando il PC: come sempre
+          aggiornaCodaMessaggio();
+        });
+      return;
+    }
     codaMessaggi.push({ testo, files, chat: conversazioneAttivaId });
     inputEl.value = "";
     ridimensionaInputMessaggio();

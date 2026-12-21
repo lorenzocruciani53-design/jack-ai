@@ -126,6 +126,59 @@ def rendi(piano: dict) -> "Image.Image":
     return tela
 
 
+def quante_frecce(tratti: int) -> int:
+    """Quante frecce aiutanti si vedono: dipende dal lavoro (pochi tratti, poche frecce; un quadro grande, fino a 12)."""
+    return max(1, min(12, round((max(0, tratti) / 250) ** 0.5)))
+
+
+def a_turno(tratti: list, zone: int, alto: int) -> list:
+    """I tratti di un colore divisi in «zone» fasce orizzontali e presi a turno, una fascia dopo l'altra: ogni freccia
+    lavora sulla sua parte e si vedono avanzare tutte insieme. Ritorna [(zona, tratto), ...]; il primo tratto resta
+    il primo (serve a controllare il colore)."""
+    if zone <= 1 or len(tratti) < 2:
+        return [(0, t) for t in tratti]
+    fasce: list[list] = [[] for _ in range(zone)]
+    for t in tratti:
+        fasce[min(zone - 1, max(0, t[2] * zone // max(1, alto)))].append(t)
+    primo = tratti[0]
+    ordine = []
+    indici = [0] * zone
+    while len(ordine) < len(tratti):
+        for z in range(zone):
+            if indici[z] < len(fasce[z]):
+                ordine.append((z, fasce[z][indici[z]]))
+                indici[z] += 1
+    i = next(k for k, (_, t) in enumerate(ordine) if t is primo)
+    ordine.insert(0, ordine.pop(i))
+    return ordine
+
+
+def ingrossa(tratti: list, passo: int, nuovo: int) -> list:
+    """«Fai veloce»: i tratti di un colore rifatti per un pennello di «nuovo» pixel invece di «passo». Le righe vicine
+    diventano una sola (al centro della fascia) e i pezzi che si toccano si uniscono: molti meno tratti, qualche
+    bordo meno preciso."""
+    k = max(1, round(nuovo / max(1, passo)))
+    if k <= 1:
+        return [list(t) for t in tratti]
+    altezza = k * passo
+    per_fascia: dict[int, list] = {}
+    for x0, x1, y in tratti:
+        per_fascia.setdefault(y // altezza, []).append((x0, x1))
+    nuovi = []
+    for fascia in sorted(per_fascia):
+        y = fascia * altezza + altezza // 2
+        pezzi = sorted(per_fascia[fascia])
+        a, b = pezzi[0]
+        for x0, x1 in pezzi[1:]:
+            if x0 <= b + nuovo:  # si toccano (o quasi): un tratto solo
+                b = max(b, x1)
+            else:
+                nuovi.append([a, b, y])
+                a, b = x0, x1
+        nuovi.append([a, b, y])
+    return nuovi
+
+
 def durata_stimata(piano: dict) -> int:
     """Secondi, piu' o meno: ogni tratto qualche millesimo, ogni colore un paio di secondi."""
     return int(piano["tratti"] * 0.017 + len(piano["strati"]) * 2.2 + 8)
@@ -680,6 +733,16 @@ def _imposta_colore(u, colore: str, posti: dict) -> None:
                         "scrivere il colore.")
 
 
+def _accelera(strati: list, passo: int, dettaglio: str) -> int:
+    """«Fai veloce» dalla chat: pennello grosso (quello di «basso») per gli strati che restano. Quanti tratti restano."""
+    nuovo = max(passo + 1, round(PUNTA["basso"] * passo / max(1, PUNTA.get(dettaglio, passo))))
+    _spessore(PUNTA["basso"])
+    time.sleep(1.0)  # che sparisca l'anteprima della punta al centro della tela
+    for resto in strati:
+        resto["tratti"] = ingrossa(resto["tratti"], passo, nuovo)
+    return sum(len(s["tratti"]) for s in strati)
+
+
 def _vicino(a: tuple, colore: str, tolleranza: int = 14) -> bool:
     b = [int(colore[i:i + 2], 16) for i in (1, 3, 5)]
     return all(abs(x - y) <= tolleranza for x, y in zip(a, b))
@@ -747,13 +810,30 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
     inizio = time.time()
     fatti = 0
     tutti = piano["tratti"]
+    zone = quante_frecce(tutti)
+    alto_disegno = max(1, piano["disegno"][1] + piano["disegno"][3])
+    punte = [None] * zone  # dove lavora ogni freccia
+    ultime_frecce = 0.0
+    veloce = False
     try:
         for i, strato in enumerate(piano["strati"], 1):
             if cornice.fermato():
                 raise _Fermato(fatti, tutti)
+            if not veloce and cornice.veloce_chiesto(inizio):
+                veloce = True
+                tutti = fatti + _accelera(piano["strati"][i - 1:], passo, dettaglio)
+                avanza("Faccio veloce: pennello grosso per il resto")
             avanza(f"Colore {i} di {len(piano['strati'])} ({strato['colore']}), {int(100 * fatti / max(1, tutti))}% fatto")
             _imposta_colore(u, strato["colore"], posti)
-            for n, (x0, x1, y) in enumerate(strato["tratti"]):
+            ordine = a_turno(strato["tratti"], zone, alto_disegno)
+            n = -1
+            while n + 1 < len(ordine):
+                n += 1
+                zona, (x0, x1, y) = ordine[n]
+                punte[zona] = (ox + x1, oy + y)
+                if zone > 1 and time.time() - ultime_frecce > 0.1:
+                    ultime_frecce = time.time()
+                    cornice.frecce([p for p in punte if p])
                 if mano.toccato():  # l'utente ha preso il mouse: si lascia il tasto e si aspetta che lo lasci
                     u.mouse_event(0x0004, 0, 0, 0, 0)
                     mano.aspetta(preso=True)
@@ -787,8 +867,18 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
                     time.sleep(0.02)  # Paint respira
                     if cornice.fermato():
                         raise _Fermato(fatti, tutti)
+                    if not veloce and cornice.veloce_chiesto(inizio):
+                        # «Fai veloce» a meta' colore: il resto di questo colore e i colori dopo, col pennello grosso.
+                        veloce = True
+                        strato["tratti"] = [tr for _, tr in ordine[n + 1:]]
+                        tutti = fatti + _accelera(piano["strati"][i - 1:], passo, dettaglio)
+                        avanza("Faccio veloce: pennello grosso per il resto")
+                        ordine = a_turno(strato["tratti"], zone, alto_disegno)
+                        n = -1
     except ErroreDisegno as exc:
         raise ErroreDisegno(f"{exc} Il disegno è fatto al {int(100 * fatti / max(1, tutti))}%.") from exc
+    finally:
+        cornice.frecce(None)
     # Paint disegna con un po' di ritardo rispetto al mouse: si aspetta che anche l'ultimo tratto sia sulla tela
     # (prova del 19/12: la foto finale scattata subito non aveva ancora gli ultimi 19 tratti).
     if piano["strati"] and piano["strati"][-1]["tratti"]:
@@ -800,7 +890,8 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
                 break
             time.sleep(0.5)
     secondi = int(time.time() - inizio)
-    return (f"Disegno finito in Paint: {len(piano['strati'])} colori, {tutti} tratti col mouse, punta di {passo} px, "
+    return (f"Disegno finito in Paint{' (veloce, come chiesto: pennello grosso dopo la richiesta)' if veloce else ''}: "
+            f"{len(piano['strati'])} colori, {tutti} tratti col mouse, punta di {passo} px, "
             f"in {secondi // 60} min {secondi % 60} s. Il disegno e' {piano['disegno'][2]}x{piano['disegno'][3]} px al "
             "centro della tela. Non e' stato salvato: se l'utente lo vuole, ctrl+s.")
 

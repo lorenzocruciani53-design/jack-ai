@@ -48,7 +48,7 @@ VALIDITA_RICHIESTA_SOSPESA = 12 * 3600
 # momento, come uno uscito da poco, invece di dire subito «e' spento» a chi stava lavorando.
 RITORNO_AVVIO = 90
 _AVVIO = time.monotonic()
-_SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma",
+_SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma", "schermo_veloce",
                  "schermo_guardami_fine"}  # domande che Jack fa da solo, non richieste di chi usa Jack
 _USCITI: dict[tuple[str, str], float] = {}
 ATTESA_CONSENSO = 300  # secondi per il pulsante «Esegui» in chat

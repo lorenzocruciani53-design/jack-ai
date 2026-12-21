@@ -166,6 +166,16 @@ async def api_chat_ferma(request: Request):
     return {"ok": True}
 
 
+@router.post("/api/chat/veloce")
+async def api_chat_veloce(request: Request):
+    """«Fai veloce» scritto mentre Jack lavora sul PC (per esempio un disegno in Paint): il PC accelera da subito,
+    senza aspettare la fine della risposta. {"accelera": false} se Jack non sta usando un PC: il messaggio si accoda."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"accelera": await ai_router.accelera_schermo(user)}
+
+
 @router.get("/api/chat/in-corso")
 def api_chat_in_corso(request: Request, conv: str = ""):
     """L'app riaperta chiede se Jack sta ancora rispondendo in questa chat."""

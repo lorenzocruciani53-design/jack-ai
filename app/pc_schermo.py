@@ -691,11 +691,17 @@ def _jack(nome: str, a: dict) -> dict:
         cornice.esito(segno, 1)
         return {**dati}
     segno = cornice.passo(cornice.frase(nome, a))
+    # Mentre Jack muove mouse e tastiera la cornice lo sa: se no prendeva i suoi movimenti per quelli dell'utente
+    # («Il cursore è tuo») e nascondeva le sue frecce (prova del disegno, 21/12). Se l'utente prende davvero il
+    # mouse lo dice mano.aspetta, con la pausa.
+    cornice.muove(True)
     try:
         testo = _AZIONI_JACK[nome](a)
     except Exception:
         cornice.esito(segno, 2)
         raise
+    finally:
+        cornice.muove(False)
     cornice.esito(segno, 1)
     cornice.azione(nome)
     return {"testo": testo}
@@ -719,6 +725,9 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True}
         if nome == "ferma":
             cornice.ferma()
+            return {"ok": True}
+        if nome == "veloce":  # «fai veloce» dalla chat: il lavoro in corso finisce prima (nel disegno, pennello grosso)
+            cornice.veloce()
             return {"ok": True}
         if nome == "finestra":  # solo il titolo: niente cornice, niente mouse
             return {"ok": True, "titolo": finestra_davanti()}

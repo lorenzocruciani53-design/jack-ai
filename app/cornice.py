@@ -30,6 +30,8 @@ _PASSI = _CARTELLA / "cornice_passi.json"
 _PAUSA = _CARTELLA / "cornice_pausa"  # "fino a quando|quanti secondi mancano": il cursore ce l'ha l'utente
 _MUOVE = _CARTELLA / "cornice_muove"  # c'e' mentre Jack sta usando mouse o tastiera
 _REMOTO = _CARTELLA / "cornice_remoto"  # lo schermo lo sta guardando (o usando) il telefono
+_VELOCE = _CARTELLA / "cornice_veloce"  # l'utente ha chiesto di fare veloce (vale per il lavoro di adesso)
+_FRECCE = _CARTELLA / "cornice_frecce.json"  # le frecce aiutanti: [[x, y], ...] dove lavora ognuna
 FERMO_PER = 60  # secondi in cui, dopo «Ferma», Jack non puo' fare niente
 SENZA_AZIONI = 90  # la cornice se ne va da sola
 # Strumenti che muovono qualcosa sullo schermo: con questi compare la cornice.
@@ -107,6 +109,38 @@ def _in_pausa() -> float:
         return float(restano) if time.time() - float(quando) < 0.6 else 0.0
     except (OSError, ValueError):
         return 0.0
+
+
+def veloce() -> None:
+    """L'utente ha chiesto «fai veloce» (dalla chat)."""
+    _segna(_VELOCE)
+
+
+def veloce_chiesto(dal: float) -> bool:
+    """«Fai veloce» chiesto dopo l'istante «dal» (l'inizio del lavoro di adesso)?"""
+    return _quando(_VELOCE) > dal
+
+
+def frecce(punti: list | None) -> None:
+    """Dove lavorano le frecce aiutanti (una per zona del lavoro); None o [] = nessuna."""
+    if os.environ.get("JACK_SENZA_CORNICE"):
+        return
+    try:
+        if punti:
+            _FRECCE.write_text(json.dumps([[int(x), int(y)] for x, y in punti[:24]]), encoding="ascii")
+        else:
+            _FRECCE.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _leggi_frecce() -> list:
+    try:
+        if time.time() - _FRECCE.stat().st_mtime > 3:  # un lavoro finito o fermato non lascia frecce sullo schermo
+            return []
+        return [tuple(p) for p in json.loads(_FRECCE.read_text(encoding="ascii"))][:24]
+    except (OSError, ValueError, TypeError):
+        return []
 
 
 def pensiero(frase: str) -> None:
@@ -706,6 +740,9 @@ def main() -> int:
     tasti_img = {False: disegni.bottone(False), True: disegni.bottone(True)}
     ferma = Strato(*tasti_img[False].size, cliccabile=True)
     freccia = Strato(*disegni.cursore(0).size)
+    aiutanti: list = []      # le frecce aiutanti (spariscono quando il cursore e' dell'utente)
+    dove_aiutanti: list = []   # dove stanno adesso (scivolano verso il punto nuovo)
+    punti_aiutanti: list = []
     fumetto = Strato(disegni.px(270), disegni.px(62))
     pannello = Strato(disegni.px(disegni.PANNELLO), disegni.px(440))
     passi: list = []
@@ -750,6 +787,7 @@ def main() -> int:
             cosa, finito = _cosa(), _quando(_FINE)
             passi = _leggi_passi()
             pausa = _in_pausa()
+            punti_aiutanti = _leggi_frecce()
             if pausa:
                 azione_t = ora  # aspettare l'utente non e' stare senza far niente
             if cosa == "guarda" and _quando(_AZIONE) - vista_azione > 0.6 and scansione is None:
@@ -845,6 +883,23 @@ def main() -> int:
             freccia.mostra(xc, yc, int(255 * mio * opacita_mia), nuovo)
         else:
             u.SetWindowPos(W.HWND(freccia.hwnd), W.HWND(-1), xc, yc, 0, 0, 0x0001 | 0x0010)
+
+        # Le frecce aiutanti: una per zona del lavoro, scivolano dove lavora ognuna. Quando il cursore e' dell'utente
+        # spariscono con la freccia di Jack: resta solo il suo.
+        while len(aiutanti) < len(punti_aiutanti):
+            aiutanti.append(Strato(freccia.w, freccia.h))
+            dove_aiutanti.append(None)
+        for i, strato in enumerate(aiutanti):
+            if i >= len(punti_aiutanti) or mio * opacita_mia < 0.05:
+                strato.nascondi()
+                dove_aiutanti[i] = None
+                continue
+            tx, ty = punti_aiutanti[i]
+            px0, py0 = dove_aiutanti[i] or (tx, ty)
+            px0, py0 = px0 + (tx - px0) * 0.35, py0 + (ty - py0) * 0.35
+            dove_aiutanti[i] = (px0, py0)
+            strato.mostra(int(px0) - disegni.punta, int(py0) - disegni.punta, int(200 * mio * opacita_mia),
+                          nuovo if not strato.visibile else None)
 
         # Il fumetto: l'ultima cosa che ha detto o sta facendo; se tace da un po', sta pensando.
         ultimo = passi[-1] if passi else None

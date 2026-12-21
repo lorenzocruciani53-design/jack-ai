@@ -788,8 +788,9 @@ TOOLS_SCHERMO = [
                "prima, in questa chat): apre Paint da solo, trova la tela, prende la matita e la disegna col mouse colore "
                "per colore, riga per riga, come un pittore. Usalo SEMPRE quando l'utente chiede di disegnare, ricopiare o "
                "replicare una foto (una macchina, un quadro, un tramonto...): non aprire Paint prima e non disegnare a "
-               "mano. Ci mette qualche minuto (dettaglio alto: 5-12 minuti; massimo: da mezz'ora a due ore): dillo all'utente e "
-               "che non tocchi il mouse; Esc o «Ferma Jack» lo fermano. Disegna in un foglio nuovo di Paint (non tocca "
+               "mano. Ci mette qualche minuto (dettaglio alto: 5-12 minuti; massimo: da mezz'ora a due ore): dillo all'utente, "
+               "che non tocchi il mouse (se lo prende Jack si mette in pausa) e che se vuole finire prima puo' scrivere "
+               "«fai veloce» in chat mentre disegna; Esc o «Ferma Jack» lo fermano. Disegna in un foglio nuovo di Paint (non tocca "
                "quelli aperti) con le proporzioni della foto. Alla fine il disegno NON e' salvato.",
                {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
                 "dettaglio": _DETTAGLIO_DISEGNO,
@@ -4541,6 +4542,19 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                  "riesci a vederlo di' che l'hai mandato ma non sei riuscito a controllarlo: non dire «fatto» o «arrivato» "
                  "senza averlo visto.\n" + testo)
     return testo
+
+
+async def accelera_schermo(utente: str) -> bool:
+    """«Fai veloce» mentre Jack usa il PC: il PC finisce il lavoro piu' in fretta (nel disegno: pennello grosso per
+    il resto). False se Jack non sta usando un PC o il PC non risponde."""
+    voce = SCHERMI_IN_USO.get(utente)
+    if not voce:
+        return False
+    try:
+        esito = await collegamento_pc.chiedi(utente, voce[0], "schermo_veloce", {}, attesa=10)
+    except Exception:  # noqa: BLE001 - PC uscito: il messaggio va in coda come gli altri
+        return False
+    return bool(esito.get("ok"))
 
 
 async def fine_schermo(utente: str, fermato: bool = False) -> None:
