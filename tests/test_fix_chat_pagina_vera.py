@@ -408,18 +408,38 @@ SCENARI = r'''
       ver(conversazioneAttivaId === "D" && righe().length === 2, "e resta la chat aperta per ultima", righe().join(" | "));
     });
 
-    await scenario("messaggio senza rete in una chat aperta", async () => {
+    // 21/12: la rete cade di solito perche' Jack online si sta aggiornando (il server riparte): il messaggio si
+    // rimanda da solo, una volta. Prima tornava sempre nella casella con «rimandalo».
+    await scenario("messaggio senza rete in una chat aperta: si rimanda da solo", async () => {
       await apriConversazione("A");
       await finche(libero);
-      const quante = righe().length;
+      S.chatHandler = S.rispondi("risposta al rinvio");
       S.online = false;
       inputEl.value = "";
       await inviaMessaggio("parte senza rete", []);
       await pausa(3000);
       S.online = true;
-      await finche(() => libero() && inputEl.value === "parte senza rete", 15000);
-      ver(inputEl.value === "parte senza rete" && righe().length === quante && testoAvviso().startsWith("Il messaggio non è arrivato a Jack"),
-        "messaggio non arrivato: torna nella casella e lo dice", `casella=${inputEl.value} avviso=${testoAvviso()} righe=${righe().length}/${quante}`);
+      await finche(() => libero() && righe().includes("J:risposta al rinvio"), 15000);
+      const mandati = righe().filter((r) => r === "U:parte senza rete").length;
+      ver(mandati === 1 && righe().includes("J:risposta al rinvio") && inputEl.value === ""
+          && testoAvviso().startsWith("La connessione con Jack era caduta"),
+        "messaggio non arrivato: si rimanda da solo, arriva una volta sola e lo dice",
+        `mandati=${mandati} casella=${inputEl.value} avviso=${testoAvviso()} righe=${righe().join(" | ")}`);
+      inputEl.value = "";
+    });
+
+    await scenario("messaggio senza rete, e cade anche il rinvio", async () => {
+      await apriConversazione("A");
+      await finche(libero);
+      const quante = righe().length;
+      S.chatHandler = () => { throw new TypeError("Failed to fetch"); };
+      inputEl.value = "";
+      await inviaMessaggio("non parte mai", []);
+      await finche(() => libero() && inputEl.value === "non parte mai", 15000);
+      const tentativi = S.richieste.filter((r) => r === "POST /api/chat").length;
+      ver(inputEl.value === "non parte mai" && righe().length === quante && testoAvviso().startsWith("Il messaggio non è arrivato a Jack"),
+        "anche il rinvio non arriva: torna nella casella e lo dice", `casella=${inputEl.value} avviso=${testoAvviso()} righe=${righe().length}/${quante}`);
+      ver(tentativi >= 2, "(prova) il rinvio e' partito una volta prima di arrendersi", tentativi);
       inputEl.value = "";
     });
 

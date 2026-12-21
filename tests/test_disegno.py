@@ -214,7 +214,7 @@ try:
 
     async def modello_finto(messages, model, tools=None, **k):
         visti["tools"] = {t["function"]["name"] for t in tools or []}
-        visti["ultimo"] = messages[-1]["content"]
+        visti.setdefault("ultimo", messages[-1]["content"])  # la prima chiamata (poi «Fatto.» a vuoto viene rimandato)
         return {"choices": [{"message": {"content": "Fatto."}}]}
     ai_router._descrivi_foto = descrivi_finta
     ai_router._chiama_con_riserve = modello_finto

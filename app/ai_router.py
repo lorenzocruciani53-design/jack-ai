@@ -3296,16 +3296,21 @@ async def chat_completion(
         passo = _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
-                      passo)
-    if nota_prima:
-        # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o annuncia un passo e si ferma: si riprova
-        # una volta.
+                      passo or _solo_a_parole(stato, msg.get("content")))
+    spinte = 0
+    while nota_prima and spinte < 2:
+        # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
+        # riprova col modello grande (una seconda volta solo se promette ancora). La frase a vuoto sparisce dallo
+        # schermo: prima restava, e sotto arrivava la risposta nuova.
+        spinte += 1
         _cervello_grande(stato)
+        _evento("reset")
         if msg.get("content"):
             messages.append({"role": "assistant", "content": msg["content"]})
         messages.append({"role": "user", "content": nota_prima})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
+        nota_prima = "" if msg.get("tool_calls") else _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
     if supporta_tool and msg.get("tool_calls"):
         _commento(stato, msg)
         messages.append(msg)
@@ -3705,21 +3710,25 @@ _PAROLE_PC = re.compile(
     r"connession|calcolatric|blocco note|notepad|download|documenti|paint|disegn|dipin|ricopi)", re.I)
 
 
-def _vuole_il_pc(messaggio) -> bool:
-    return isinstance(messaggio, str) and bool(_PAROLE_PC.search(messaggio))
-
-
-# In una sessione su una cartella «fammi una pagina web» e' lavoro sui file: il modello veloce ci generava
 # L'utente dice che Jack non ha fatto una cosa, o che ha detto il falso.
 _CONTESTA = re.compile(r"(?i)\b(non (hai|l'hai|li hai|lo hai|la hai|ha) (\w+ ){0,2}(inviat|mandat|scritt|fatt|apert|cliccat|"
                        r"spedit|risposto)|non (e'|è) (arrivat|partit|vero)|non (c'e'|c'è) niente|bugi[ae]|ment(i|ito)\b|"
-                       r"falso|non (ha )?funzionat)")
+                       r"falso|non (ha )?funzionat)|"
+                       # «per quale motivo parli senza fare nulla?», «non sa fare un cazzo» (21/12, Paint su PC2)
+                       r"\b(parli|parla) (e basta|e non fai|senza fare)|\bsenza fare (nulla|niente)\b|"
+                       r"\bnon (fai|stai facendo|sai fare|sa fare) (nulla|niente|un cazzo|una mazza)\b|"
+                       r"\bmi prendi in giro\b|\bnon (e'|è) successo niente\b")
 _CREDIGLI_NEL_PROMPT = ("\n\nATTENZIONE: l'utente dice che non hai fatto quello che avevi detto (o che hai detto il falso). Ha "
              "ragione finche' non lo vedi coi tuoi occhi ADESSO: le tue risposte di prima non sono una prova. Non "
              "difenderti e non elencare prove a parole: scusati in una riga, poi guarda sul PC (pc_apri, pc_elementi, "
              "pc_foto_schermo) e fai la cosa davvero, fino in fondo, senza chiedere «vuoi che...?».")
 
 
+def _vuole_il_pc(messaggio) -> bool:
+    return isinstance(messaggio, str) and bool(_PAROLE_PC.search(messaggio))
+
+
+# In una sessione su una cartella «fammi una pagina web» e' lavoro sui file: il modello veloce ci generava
 # un'immagine e diceva di aver creato il file.
 _PAROLE_LAVORO = re.compile(
     r"\b(fa(i|mmi|cciamo|re)|crea\w*|costruisc\w*|svilupp\w*|scriv\w*|gener\w*|modific\w*|sistem\w*|aggiung\w*|"
@@ -4114,6 +4123,62 @@ def _fatto_a_parole(stato: dict, testo) -> bool:
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
     return bool(pc_acceso and isinstance(testo, str) and _A_PAROLE.search(testo)
                 and "pc_apri" in str(stato.get("nomi_attivi") or ""))
+
+
+# Promette un'azione sul PC, o la racconta, senza aver usato nessuno strumento (21/12, sessione su PC2: «prendo in
+# mano Paint e disegno subito», «sto aprendo Paint sul PC ora», «ora apro Paint e disegno. Dai che arrivo», «Paint e'
+# aperto su PC2, la foto arrivera' in chat tra poco»: quattro risposte di fila e Paint mai aperto). _ANNUNCIA_E_SI_FERMA
+# guarda solo l'ultima frase e pochi verbi. Questo vale solo per la prima risposta di una richiesta, quando non e'
+# partito nessuno strumento: dopo, «fatto» o «e' aperto» possono essere veri.
+_PROMETTE = re.compile(
+    r"(?i)\bsto (aprendo|lavorando|facendo|disegnando|scrivendo|cercando|preparando|andando|provando|controllando|"
+    r"guardando|mandando|inviando|cliccando|avviando|entrando|accendendo|spegnendo|riavviando|copiando|creando|"
+    r"leggendo|chiudendo|installando|scaricando)\b|"
+    r"\b(ora|adesso|subito|intanto|quindi|allora|poi) (lo |la |li |le |ti |te lo |te la )?(apro|faccio|disegno|scrivo|"
+    r"vado|lancio|avvio|mando|invio|clicco|cerco|preparo|prendo|controllo|guardo|provo|entro|accendo|spengo|riavvio|"
+    r"copio|creo|leggo|chiudo|installo|scarico|mi (metto|collego|connetto))\b|"
+    r"\b(apro|disegno|faccio|scrivo|mando|invio|vado|parto|comincio|inizio|procedo) (subito|adesso|ora)\b|"
+    r"\bprendo in mano\b|\bmi (metto|butto) (subito )?(al lavoro|all'opera)\b|\b(dai che|ecco che|eccomi,?) arrivo\b|"
+    r"\barrivo subito\b|\bmi sono (connesso|collegato) a\b|"
+    r"\bsono pront[oa] a (disegnar|aprir|scriver|mandar|inviar|partir|lavorar|cominciar|iniziar|cliccar)\w*|"
+    r"\b(e'|è) (gia' |già |ora |adesso )?(apert[oa]|avviat[oa]) (su|sul|nel|in)\b|"
+    r"\barriv\w* (in chat |sul telefono |qui )?(tra poco|fra poco|a breve|tra un (attimo|momento))\b|"
+    r"^\W*fatto\b")
+# «Se vuoi, ora apro Paint»: un'offerta, non una promessa.
+_OFFERTA = re.compile(r"(?i)\b(se vuoi|se preferisci|se mi dici|se serve|posso|potrei|vuoi che|appena|quando)\b[^.!?\n]*$")
+_SOLO_PROMESSE = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma in questa risposta non hai "
+                  "usato nessuno strumento: sul PC non e' successo niente. Se l'utente ti ha chiesto di fare qualcosa "
+                  "sul PC (anche in un messaggio di prima: «ok lavora», «sbrigati», «allora?» vogliono dire «fallo»), "
+                  "fallo adesso con gli strumenti pc_* e poi racconta solo quello che hanno fatto davvero. Se invece non "
+                  "c'e' niente da fare, rispondi senza dire che lo fai o che l'hai fatto.")
+_ANCORA_PROMESSE = ("(Controllo automatico di Jack, non dell'utente) Di nuovo nessuno strumento: hai promesso ancora "
+                    "senza fare. Chiama adesso lo strumento che serve (per aprire un programma: pc_apri), senza scrivere "
+                    "niente prima.")
+_CREDIGLI = ("(Controllo automatico di Jack, non dell'utente) L'utente dice che non l'hai fatto davvero, e in questa "
+             "risposta non hai usato nessuno strumento. Non scusarti e non difenderti a parole: guarda adesso con gli "
+             "strumenti (pc_elementi o pc_foto_schermo) e, se quello che aveva chiesto non c'e', fallo adesso con gli "
+             "strumenti pc_*.")
+
+
+def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per la prima risposta senza strumenti, con un PC acceso, che promette o racconta un'azione («sto aprendo
+    Paint», «Fatto!») o che a «parli senza fare nulla» risponde ancora senza fare; "" se va bene."""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    if not (pc_acceso and isinstance(testo, str) and "pc_apri" in str(stato.get("nomi_attivi") or "")):
+        return ""
+    for m in _PROMETTE.finditer(testo):
+        if _OFFERTA.search(testo[max(0, m.start() - 60):m.start()]):
+            continue
+        if di_nuovo:
+            return _ANCORA_PROMESSE
+        inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?:\n") + 1
+        fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+        return _SOLO_PROMESSE.format(frase=" ".join(testo[inizio:fine].split())[:150])
+    chiesto = stato.get("user_message")
+    # «parli senza fare nulla», «non hai aperto niente», «dici bugie» (vedi _CONTESTA) e ancora nessuno strumento.
+    if not di_nuovo and isinstance(chiesto, str) and _CONTESTA.search(chiesto):
+        return _CREDIGLI
+    return ""
 
 
 def _cervello_grande(stato: dict) -> None:

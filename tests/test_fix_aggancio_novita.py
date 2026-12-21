@@ -11,11 +11,11 @@ def chk(n, c, extra=""):
 ids = re.findall(r'\{ id: "([^"]+)"', js)
 doppi = sorted({i for i in ids if ids.count(i) > 1})
 chk("nessun id ripetuto", not doppi, doppi)
-NUOVI = ["chat-solida-senza-rete", "risposte-piu-ordinate", "mail-e-documenti", "voce-e-promemoria-ora-giusta",
-         "team-ruoli-e-tavoli", "jack-code-piu-sicuro", "pc-collegati-con-conferma"]
-inizio = ids.index(NUOVI[0]) if NUOVI[0] in ids else -1
-chk("i passi nuovi ci sono, insieme e vicino alla cima (sopra solo novita' piu' recenti)",
-    0 <= inizio <= 15 and ids[inizio:inizio + len(NUOVI)] == NUOVI, ids[:len(NUOVI) + 5])
+# Dal 21/12 le novita' dicono solo cose nuove e utili, mai correzioni (regole in testa a static/novita.js, prova in
+# tests/test_novita.py): le schede di correzioni di questo giro («chat-solida-senza-rete», «risposte-piu-ordinate»...)
+# sono state tolte apposta. Restano quelle che portano qualcosa da usare.
+for rimasta in ("mail-e-documenti", "jack-code-piu-sicuro", "pc-collegati-con-conferma"):
+    chk(f"la novita' «{rimasta}» c'e' ancora", rimasta in ids, ids[:12])
 chk("«Chiamami alle 7» non promette piu' lo squillo", "il telefono suona come una chiamata" not in js)
 chk("«Chiamami alle 7» spiega la notifica-chiamata", "notifica come una chiamata, la tocchi e Jack te lo dice a voce" in js)
 testi = " ".join(re.findall(r'(?:titolo|testo): "([^"]*)"', js))
