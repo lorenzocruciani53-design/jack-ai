@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1006431880591",
+    "project_id": "jack-dfed4",
+    "storage_bucket": "jack-dfed4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1006431880591:android:e1af5f3b4f7f81904d77fa",
+        "android_client_info": {
+          "package_name": "com.lorenzocruciani.jack"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCk80GmNXgQXT-3_phq8Uty_rNeg1IE0oM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
