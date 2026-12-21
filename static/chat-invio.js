@@ -884,6 +884,11 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     }
     aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai);
     for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
+    if (dati.titolo_dopo) {
+      // Il titolo della chat nuova si scrive ancora: arriva da solo nell'elenco, senza far aspettare la risposta.
+      setTimeout(ricaricaElenco, 3000);
+      setTimeout(ricaricaElenco, 9000);
+    }
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));

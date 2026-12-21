@@ -106,7 +106,27 @@ m = c.get(f"/api/conversations/{conv}/messages").json()["messages"]
 chk("Stop: salvati utente + risposta parziale", len(m) == n0 + 2 and m[-1]["role"] == "assistant" and "parola0" in m[-1]["content"] and "interrotta" in m[-1]["content"], str(m[-2:]))
 chk("Stop: la risposta non e' completa", "parola59" not in m[-1]["content"])
 
-# strumenti nuovi, via il flusso reale
+# Stop premuto da un ALTRO dispositivo (per chat): chi aspettava la risposta riceve la fine e non resta su
+# «Sto pensando» per sempre (simulazione 21/12 con 120 utenti: il PC restava fermo all'infinito).
+import threading
+fine_altrove = {}
+def _aspetta():
+    t0 = time.time()
+    with c.stream("POST", "/api/chat", data={"message": "lento per favore", "conversation_id": conv, "stream": "1",
+                                             "id_invio": "prova-stop-altrove"}, timeout=40) as r:
+        for riga in r.iter_lines():
+            if riga.startswith("data:") and '"fine"' in riga:
+                fine_altrove.update(json.loads(riga[5:])["d"], secondi=time.time() - t0)
+                return
+th = threading.Thread(target=_aspetta)
+th.start()
+time.sleep(1.0)
+httpx.post(B + "/api/chat/ferma", json={"conv_id": conv}, cookies=c.cookies)  # l'altro dispositivo: solo la chat
+th.join(25)
+chk("Stop da un altro dispositivo: chi aspettava riceve la fine", fine_altrove.get("corpo", {}).get("fermato") is True
+    and fine_altrove.get("secondi", 99) < 10, str(fine_altrove)[:200])
+chk("e la chat si riapre con la parte gia' scritta", fine_altrove.get("corpo", {}).get("salvato") is True, str(fine_altrove)[:200])
+
 ct, ev = stream("fai il conto", conv)
 chk("calcola via Jack", "TOOL:12*12+sqrt(16) = 148" == ev[-1]["d"]["corpo"]["reply"], ev[-1]["d"]["corpo"]["reply"])
 ct, ev = stream("che ora e data e' a Tokyo", conv)

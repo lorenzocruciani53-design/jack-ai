@@ -774,6 +774,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
     } else if (e.t === "consenso") {
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
+    } else if (e.t === "accesso-pc") {
+      window.dispatchEvent(new CustomEvent("jack-accesso-pc", { detail: e.d })); // la casella per il PIN di Windows
     } else if (e.t === "schermo-pc" || e.t === "avvertenza") {
       window.dispatchEvent(new CustomEvent("jack-" + e.t, { detail: e.d })); // Jack Code: schermo del PC, avvisi
     } else if (e.t === "fonte") {
@@ -882,6 +884,11 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     }
     aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai);
     for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
+    if (dati.titolo_dopo) {
+      // Il titolo della chat nuova si scrive ancora: arriva da solo nell'elenco, senza far aspettare la risposta.
+      setTimeout(ricaricaElenco, 3000);
+      setTimeout(ricaricaElenco, 9000);
+    }
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
@@ -965,7 +972,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
         messaggiEl.scrollTop = messaggiEl.scrollHeight;
       });
     }
-    if (riaggancia) seguiRispostaInCorso(conversazioneAttivaId, testo);
+    if (riaggancia) seguiRispostaInCorso(conversazioneAttivaId, testo, lista.length > 0);
     else svuotaCodaMessaggi();
     if (lista.length) caricaLimitiAllegati(true); // i file di oggi e lo spazio sono cambiati
   }
@@ -987,7 +994,7 @@ let chatSeguita = null;
 // La chat di cui si sta aspettando la risposta qui sotto («Sto pensando» acceso senza un invio di questa pagina).
 // Serve ad apriConversazione: se intanto apri un'altra chat, quella si deve disegnare lo stesso.
 let chatInAttesa = null;
-async function seguiRispostaInCorso(convId, testoInviato) {
+async function seguiRispostaInCorso(convId, testoInviato, conFile) {
   if (!convId || chatSeguita === convId) return;
   const chiedi = () => fetch(`/api/chat/in-corso?conv=${encodeURIComponent(convId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const pausa = () => new Promise((ok) => setTimeout(ok, 2500));
@@ -998,7 +1005,7 @@ async function seguiRispostaInCorso(convId, testoInviato) {
     // senza rete si riprova finche' torna
     for (let n = 0; !stato && testoInviato !== undefined && n < 120; n++) { await pausa(); stato = await chiedi(); }
     if (!stato) {
-      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato);
+      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato, conFile);
       return;
     }
     if (stato.in_corso && conversazioneAttivaId === convId && !inviandoOra) {
@@ -1024,7 +1031,7 @@ async function seguiRispostaInCorso(convId, testoInviato) {
     }
     if (conversazioneAttivaId === convId) {
       await apriConversazione(convId);
-      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato);
+      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato, conFile);
     }
   } finally {
     chatSeguita = null;
@@ -1032,12 +1039,22 @@ async function seguiRispostaInCorso(convId, testoInviato) {
   }
 }
 
-// La rete era caduta mentre partiva il messaggio: se la chat ricaricata non lo ha, torna nella casella.
-function rimettiSeNonArrivato(testo) {
+// La rete era caduta mentre partiva il messaggio (spesso: Jack online si stava aggiornando e il server ripartiva):
+// se la chat ricaricata non lo ha, si rimanda da solo, una volta. Se non arriva neanche cosi', torna nella casella.
+// Prima tornava sempre nella casella con «rimandalo» (21/12: due volte di fila mentre il server si aggiornava).
+const rimandatiDaSoli = new Set();
+function rimettiSeNonArrivato(testo, conFile) {
   if (!testo) return;
   const pezzo = testo.slice(0, 40);
   const arrivato = Array.from(messaggiEl.querySelectorAll(".riga.utente")).some((r) => (r.dataset.testo || r.textContent || "").includes(pezzo));
   if (arrivato) return;
+  if (!conFile && !rimandatiDaSoli.has(testo) && !inputEl.value.trim() && !inviandoOra) {
+    rimandatiDaSoli.add(testo);
+    setTimeout(() => rimandatiDaSoli.delete(testo), 120000);
+    avviso("La connessione con Jack era caduta: rimando il messaggio.", 4000);
+    inviaMessaggio(testo, []);
+    return;
+  }
   if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
   avviso("Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.", 8000);
 }

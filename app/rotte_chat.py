@@ -85,6 +85,7 @@ async def api_chat(
                  "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti}
     utente = _require_user(request)
     bt = BackgroundTasks()
+    ctx["coda"] = coda  # per «Stop» premuto da un altro dispositivo: chi aspetta qui deve ricevere la fine
 
     def evento(tipo: str, dato: str = "") -> None:
         if tipo == "testo":
@@ -161,6 +162,13 @@ async def api_chat_ferma(request: Request):
         if utente == user and mio and not task.done() and not ctx.get("salvato"):
             task.cancel()
             await asyncio.to_thread(_salva_interrotta, ctx)
+            # Chi aspettava questa risposta (anche un ALTRO dispositivo, se Stop e' stato premuto altrove) riceve la
+            # fine e ricarica la chat con la parte gia' scritta. Prima restava su «Sto pensando» per sempre (21/12,
+            # simulazione con 120 utenti: Stop sul telefono e il PC fermo all'infinito).
+            if ctx.get("coda") is not None:
+                ctx["coda"].put_nowait(("fine", {"status": 409, "corpo": {
+                    "error": "Risposta fermata.", "fermato": True, "salvato": bool(ctx.get("salvato")),
+                    "conversation_id": ctx.get("conv_id")}}))
     # Se stava usando lo schermo di un PC, sul PC la cornice dice «Fermato» e Jack non tocca piu' niente.
     asyncio.create_task(ai_router.fine_schermo(user, fermato=True))
     return {"ok": True}
@@ -433,9 +441,13 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         lavoro_titolo = asyncio.create_task(_genera_e_salva_titolo(conv_id, scambio))
         _LAVORI_IN_CORSO.add(lavoro_titolo)
         lavoro_titolo.add_done_callback(_LAVORI_IN_CORSO.discard)
-        pronti, _ = await asyncio.wait({lavoro_titolo}, timeout=2.5)
+        # Al massimo mezzo secondo: prima fino a 2,5 s DOPO la risposta, col tasto ancora su Stop e il messaggio dopo
+        # in fila (simulazione 21/12). Se il titolo arriva dopo, l'app ricarica l'elenco da sola (titolo_dopo).
+        pronti, _ = await asyncio.wait({lavoro_titolo}, timeout=0.5)
         if pronti and not lavoro_titolo.exception():
             titolo_aggiornato = lavoro_titolo.result()
+        else:
+            risposta["titolo_dopo"] = True
     elif sum(1 for m in [*tutti, *scambio] if m.get("role") == "user") in (2, 4, 8, 16, 32):
         # Poi solo ogni tanto (2°, 4°, 8°... messaggio), in background: prima si rifaceva a OGNI messaggio, una
         # chiamata in piu' ogni volta sulle quote gratuite. aggiorna_titolo_automatico non lo cambia se e' uguale.
