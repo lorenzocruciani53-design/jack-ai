@@ -16,6 +16,7 @@ NON li scriviamo fissi nel codice: li chiediamo al servizio stesso (endpoint /mo
 teniamo in cache per un'ora, cosi' restano sempre aggiornati da soli."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -105,6 +106,12 @@ PROVIDERS: list[Provider] = [
         base_url="https://api.groq.com/openai/v1",
         chiave=lambda: config.GROQ_API_KEY,
         accetta_modello=lambda m: not _parole_da_escludere(m),
+    ),
+    Provider(
+        id="mistral", nome="Mistral",
+        base_url="https://api.mistral.ai/v1",
+        chiave=lambda: config.MISTRAL_API_KEY,
+        accetta_modello=lambda m: not _parole_da_escludere(m) and "ocr" not in m and "voxtral" not in m,
     ),
     Provider(
         id="nvidia_nim", nome="NVIDIA NIM",
@@ -204,12 +211,35 @@ def _pulito(messaggio: dict) -> dict:
 pulito = _pulito  # anche per chi chiama i servizi da se' (il gemello NVIDIA in ai_router)
 
 
+def _id_mistral(vecchio) -> str:
+    """Mistral accetta solo id di 9 lettere e cifre per le chiamate agli strumenti (gli altri servizi ne danno di piu'
+    lunghi, es. «call_abc...»): se la risposta era iniziata altrove, li si accorcia sempre allo stesso modo."""
+    testo = str(vecchio or "")
+    if re.fullmatch(r"[A-Za-z0-9]{9}", testo):
+        return testo
+    return hashlib.sha1(testo.encode()).hexdigest()[:9]
+
+
+def _per_mistral(messaggi: list[dict]) -> list[dict]:
+    fuori = []
+    for m in messaggi:
+        m = dict(m)
+        if m.get("tool_calls"):
+            m["tool_calls"] = [{**c, "id": _id_mistral(c.get("id"))} for c in m["tool_calls"]]
+        if m.get("role") == "tool":
+            m["tool_call_id"] = _id_mistral(m.get("tool_call_id"))
+        fuori.append(m)
+    return fuori
+
+
 async def chiama(provider: Provider, messages: list[dict], model: str, tools: list[dict] | None,
                   timeout: int = 120, extra: dict | None = None) -> dict:
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o
     httpx.RequestError in caso di problema: chi chiama decide come reagire (qui restiamo
     generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
     payload: dict = {"model": model, "messages": [_pulito(m) for m in messages]}
+    if provider.id == "mistral":
+        payload["messages"] = _per_mistral(payload["messages"])
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"

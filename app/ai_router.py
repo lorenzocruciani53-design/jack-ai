@@ -67,8 +67,11 @@ MODELLI_CON_SFORZO = {"nvidia/nemotron-3-ultra-550b-a55b:free"}  # accettano «e
 # Quando OpenRouter non risponde: i servizi di riserva nell'ordine migliore e, per ognuno, i
 # modelli che al banco di prova hanno fatto tutto giusto (anche con gli strumenti). Groq e'
 # il piu' veloce, NVIDIA il piu' lento ma con quota sua; Gemini oggi e' spesso sovraccarico.
-ORDINE_RISERVE = ["groq", "cloudflare", "nvidia_nim", "gemini"]
+# Mistral per primo (21/12/2026): il piano gratuito regge molte piu' richieste degli altri (Groq e Cloudflare finivano
+# in pochi minuti e Jack diceva «nessun servizio AI risponde»).
+ORDINE_RISERVE = ["mistral", "groq", "cloudflare", "nvidia_nim", "gemini"]
 MODELLI_PREFERITI = {
+    "mistral": ["mistral-medium-latest", "mistral-small-latest"],
     "groq": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
     # gpt-oss-120b di scorta (21/12/2026): se uno dei due sparisce dal catalogo, c'e' gia' chi lo sostituisce.
     "cloudflare": ["@cf/qwen/qwen3.8-27b", "@cf/zai-org/glm-4.7-flash", "@cf/openai/gpt-oss-120b"],
@@ -81,6 +84,7 @@ MODELLI_PREFERITI = {
 # (_TIPO_RICHIESTA): "difficile", "codice", "scrittura" o "generico".
 RISERVE_PER_TIPO = {
     "difficile": {
+        "mistral": ["mistral-large-latest", "mistral-medium-latest"],
         "groq": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
         "cloudflare": ["@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b", "@cf/zai-org/glm-4.7-flash"],
     },

@@ -42,6 +42,8 @@ def servizi() -> list[dict]:
         ("Email di Jack", bool(config.SUPPORTO_EMAIL),
          "Mostrata in Assistenza; ci arrivano idee e problemi.", "SUPPORTO_EMAIL", True),
         ("OpenRouter", bool(config.OPENROUTER_API_KEY), "Il cervello principale gratuito.", "OPENROUTER_API_KEY", True),
+        ("Mistral", bool(config.MISTRAL_API_KEY), "Riserva principale gratuita (console.mistral.ai, piano Experiment).",
+         "MISTRAL_API_KEY", False),
         ("Groq", bool(config.GROQ_API_KEY), "Trascrizione di audio e video, secondo parere, riserva.", "GROQ_API_KEY", True),
         ("NVIDIA", bool(config.NVIDIA_NIM_API_KEY), "Ragionamento sulle domande difficili, riserva.", "NVIDIA_NIM_API_KEY", True),
         ("Cloudflare AI", bool(config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN),

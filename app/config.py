@@ -20,6 +20,9 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Altri servizi AI gratuiti (senza carta di credito), usati come riserva quando OpenRouter
 # esaurisce il limite giornaliero gratuito, e per il secondo parere (vedi ai_router.py).
 # Tutti e 3 opzionali: quelli non impostati vengono semplicemente saltati.
+# console.mistral.ai, piano gratuito «Experiment» (21/12/2026): circa 1 richiesta al secondo, la quota piu' larga tra le
+# riserve. In cambio Mistral puo' usare le richieste per addestrarsi: le chat con dati riservati non ci vanno.
+MISTRAL_API_KEY = os.environ.get("MISTRAL_API_KEY", "")
 NVIDIA_NIM_API_KEY = os.environ.get("NVIDIA_NIM_API_KEY", "")  # build.nvidia.com, gratis
 GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")  # aistudio.google.com, gratis
 # La chiave Google ha la fatturazione accesa? Le condizioni dell'API Gemini (versione del 25/9/2025) permettono alle
