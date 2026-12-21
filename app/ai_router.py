@@ -1583,7 +1583,7 @@ PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €
 Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento profondo, Jack Code e i crediti extra,
 con piu' uso di Gratis e senza la soglia dei 100 messaggi al giorno (Gratis: fino a 300 messaggi al giorno e 1.000 a
 settimana; dopo i primi 100 del giorno le risposte sono un po' piu' semplici; Plus 1.500 a settimana); Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
-file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
+file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.{{RAGIONAMENTO_ADESSO}}
 Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
 in Plus, Pro o Max e non li comprende. Le persone entrano con un invito per email (Team > Persone): niente link,
 lo accetta solo chi entra in Jack con quell'indirizzo. Ognuno nel Team ha Jack con le funzioni di Plus; quello che
@@ -1904,6 +1904,14 @@ def _modello_dei_piani() -> str:
             "soglia dei 100 messaggi al giorno: non dire che le risposte sono di un modello migliore.")
 
 
+# Senza il servizio a pagamento (piani.ragionamento_profondo_attivo) il ragionamento profondo non c'e' (22/12/2026).
+_RAGIONAMENTO_SPENTO = ("Il ragionamento profondo col modello piu' potente per ora non e' attivo, per nessun piano: sulle "
+                        "domande difficili ci pensa su, per tutti, il modello gratuito piu' grande, e se i servizi "
+                        "gratuiti sono tutti pieni non c'e' un'altra strada. Quello che queste istruzioni e le carte del "
+                        "piano dicono del ragionamento profondo «da Plus» vale da quando sara' acceso: non dire che lo usi "
+                        "o che un piano lo ha in piu'; se te lo chiedono, di' che per ora non c'e'.")
+
+
 def _riempi_novita(testo: str) -> str:
     """Al posto dei segnaposto, le frasi vere di adesso (foto e video dei piani, video accesi o no, modello dei piani)."""
     if "{{FOTO_E_VIDEO_DEI_PIANI}}" in testo:
@@ -1918,6 +1926,8 @@ def _riempi_novita(testo: str) -> str:
         testo = testo.replace("{{CHIAMATA}}", _come_chiama())
     if "{{FOTO_CREDITI}}" in testo:
         testo = testo.replace("{{FOTO_CREDITI}}", _foto_e_crediti())
+    if "{{RAGIONAMENTO_ADESSO}}" in testo:
+        testo = testo.replace("{{RAGIONAMENTO_ADESSO}}", "" if piani.ragionamento_profondo_attivo() else " ADESSO: " + _RAGIONAMENTO_SPENTO)
     return testo
 
 
@@ -2166,6 +2176,8 @@ def situazione_per_jack() -> str:
         elif chi.get("non_pagante"):
             testo += " senza pagarlo (in prova, in regalo per un invito o assegnato)"
     riga = f"\n\nCHI TI SCRIVE: {testo}."
+    if not piani.ragionamento_profondo_attivo():
+        riga += " " + _RAGIONAMENTO_SPENTO.replace("Quello che queste istruzioni e le carte del piano dicono", "Quello che le carte del piano dicono")
     if _RISERVE_PER_SOGLIA.get():
         riga += (f" Oggi ha gia' scritto piu' di {crediti.SOGLIA_RISERVE_GRATIS} messaggi: adesso gli rispondono i "
                  "modelli gratuiti di riserva, un po' piu' semplici (fino a "
@@ -6835,6 +6847,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 promemoria.crea, username, testo, argomenti.get("quando", ""),
                 ripeti=ripeti or ("giorno" if buongiorno else ""),
                 esegui=buongiorno or bool(avvisa_se) or argomenti.get("esegui") in (True, "true"), fuso=fuso_utente)
+            p = await asyncio.to_thread(quotidiano.doppione_chiamata, username, p) or p  # mai due chiamate di fila
             avviso = "" if push.qualche_via() and await asyncio.to_thread(push.sottoscrizioni_di, username) else (
                 " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "
                 "apre (diglielo, e che puo' attivarle in Impostazioni > Notifiche)."

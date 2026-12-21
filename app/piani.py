@@ -412,6 +412,14 @@ def video_attivi() -> bool:
     return bool(config.POLLINATIONS_VIDEO_MODEL or any(os.environ.get(f"VIDEO_MODELLO_{p.upper()}", "").strip() for p in _SOPRA))
 
 
+def ragionamento_profondo_attivo() -> bool:
+    """Il ragionamento profondo col modello piu' potente esiste solo col servizio a pagamento configurato
+    (provider_claude, ANTHROPIC_API_KEY). Senza, sulle domande difficili ci pensa su, per tutti i piani, il modello
+    gratuito piu' grande: niente di diverso da Plus in su (22/12/2026: Jack lo prometteva lo stesso). Quando sul server
+    si mette la chiave, quello che lo promette torna da solo."""
+    return bool(getattr(config, "ANTHROPIC_API_KEY", ""))
+
+
 def foto_qualita_attive() -> bool:
     """Le foto top esistono davvero solo col modello a pagamento acceso (chiave Pollinations e FOTO_MODELLO_TOP).
     Senza, sono tutte dello stesso generatore gratuito: Jack non promette foto top e non le conta."""

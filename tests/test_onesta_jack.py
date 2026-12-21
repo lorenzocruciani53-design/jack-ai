@@ -237,6 +237,26 @@ chk("riserve: resta il registro delle azioni", "REGISTRO DELLE TUE AZIONI" in te
 chk("riserve: resta l'ATTENZIONE di chi contesta", "l'utente dice che non hai fatto" in testo)
 chk("riserve: nel tetto", len(testo) <= ai_router._ISTRUZIONI_MAX_RISERVE + 3000, len(testo))
 
+# ---------------------------------------------------------------- il ragionamento profondo solo se c'e' davvero
+from app import piani  # noqa: E402
+
+SPENTO = "per ora non e' attivo"
+chk("senza la chiave del servizio a pagamento il ragionamento profondo non c'e'", not piani.ragionamento_profondo_attivo())
+chk("…la guida di Jack lo dice", SPENTO in ai_router._riempi_novita(ai_router.NOVITA_E_LIMITI))
+token = crediti._UTENTE.set({"username": "p", "piano": "plus"})
+chk("…e a chi ha Plus Jack non dice di usarlo", SPENTO in ai_router.situazione_per_jack())
+crediti._UTENTE.reset(token)
+guida = assistenza.conoscenza()
+chk("…Assistenza non lo promette", "il ragionamento profondo da Plus in su" not in guida and "non prometterlo" in guida)
+config.ANTHROPIC_API_KEY = "prova"
+chk("con la chiave torna da solo, nella guida", piani.ragionamento_profondo_attivo()
+    and SPENTO not in ai_router._riempi_novita(ai_router.NOVITA_E_LIMITI))
+token = crediti._UTENTE.set({"username": "p", "piano": "plus"})
+chk("…per chi scrive", SPENTO not in ai_router.situazione_per_jack())
+crediti._UTENTE.reset(token)
+chk("…e in Assistenza", "Jack Code e il ragionamento profondo da Plus in su" in assistenza.conoscenza())
+config.ANTHROPIC_API_KEY = ""
+
 # ---------------------------------------------------------------- fuori dalla chat normale
 t = ai_router.onesta_fuori_chat("Ho mandato la mail a Giulia. Il preventivo è pronto qui sotto con tutti i numeri.",
                                 "manda la mail a Giulia")

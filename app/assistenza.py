@@ -36,7 +36,7 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite di poche ore che si ricarica da solo in 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno e uno alla settimana), uso extra in euro (da Plus in su, non scade), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
 - Assistenza: questa pagina.
 
-PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. Jack Code e il ragionamento profondo da Plus in su (non nominare mai i modelli che ci sono dietro). Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni o dell'uso extra non usati. Nell'app l'uso si mostra in percentuale; i numeri esatti, piano per piano, sono nei Termini di servizio (/termini). {gratis}
+PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. {ragionamento} (non nominare mai i modelli che ci sono dietro). Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni o dell'uso extra non usati. Nell'app l'uso si mostra in percentuale; i numeri esatti, piano per piano, sono nei Termini di servizio (/termini). {gratis}
 
 ACCESSO E SICUREZZA: password dimenticata → link via email (vale un'ora). Cambi importanti (password, email, PIN nuovo, eliminare l'account) chiedono un codice di 6 cifre via email, valido 10 minuti; se non arriva guardare in Spam/Promozioni e dopo un minuto chiederne un altro. Senza email collegata non si può recuperare la password. Accesso sospetto: cambiare password, uscire dagli altri dispositivi, accendere la verifica in due passaggi. Nessuno di Jack chiede mai password o codici.
 
@@ -69,7 +69,12 @@ _uso: dict[str, list[float]] = {}
 
 def conoscenza() -> str:
     """La guida dell'app con i numeri di adesso."""
-    return CONOSCENZA.replace("{connettori}", _connettori_pronti()).replace("{gratis}", _gratis())
+    # Il ragionamento profondo solo quando c'e' davvero (22/12/2026): senza il servizio a pagamento non esiste.
+    ragionamento = ("Jack Code e il ragionamento profondo da Plus in su" if piani.ragionamento_profondo_attivo() else
+                    "Jack Code da Plus in su; il ragionamento profondo col modello piu' potente per ora non e' attivo "
+                    "per nessun piano: non prometterlo")
+    return (CONOSCENZA.replace("{connettori}", _connettori_pronti()).replace("{gratis}", _gratis())
+            .replace("{ragionamento}", ragionamento))
 
 
 def _gratis() -> str:
