@@ -6847,7 +6847,6 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 promemoria.crea, username, testo, argomenti.get("quando", ""),
                 ripeti=ripeti or ("giorno" if buongiorno else ""),
                 esegui=buongiorno or bool(avvisa_se) or argomenti.get("esegui") in (True, "true"), fuso=fuso_utente)
-            p = await asyncio.to_thread(quotidiano.doppione_chiamata, username, p) or p  # mai due chiamate di fila
             avviso = "" if push.qualche_via() and await asyncio.to_thread(push.sottoscrizioni_di, username) else (
                 " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "
                 "apre (diglielo, e che puo' attivarle in Impostazioni > Notifiche)."
