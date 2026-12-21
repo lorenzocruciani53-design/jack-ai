@@ -582,6 +582,7 @@ def servizio(server: str, fermo: threading.Event) -> None:
     """Jack.exe in sottofondo: tiene il PC collegato secondo collegamento.json (che la finestra di
     Jack scrive e toglie) finche' non lo si chiude. Si accorge da solo dei cambi."""
     attuale, scritta, vivo = None, 0, 0.0
+    server = SERVER_TRASLOCATI.get(server.rstrip("/"), server)  # un Jack.exe vecchio col server di prima
     while not fermo.is_set():
         cfg = leggi_config()
         adesso = _quando_config()

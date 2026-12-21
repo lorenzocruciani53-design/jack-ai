@@ -79,6 +79,18 @@ ver(cfg and cfg["server"] == "https://jack-ai-eu.onrender.com" and cfg["codice"]
     "il PC collegato al server vecchio si sposta sul nuovo con lo stesso codice", str(cfg)[:80])
 agente_pc._LETTA.update(chiave=None, dati=None)
 ver(agente_pc.leggi_config()["server"] == "https://jack-ai-eu.onrender.com", "e resta spostato anche riletto dal file")
+# Il sottofondo partito col server vecchio (prima dell'aggiornamento) si collega lo stesso, non resta «spento».
+import threading  # noqa: E402
+avviati = []
+vero_avvia, vero_ferma = agente_pc.avvia_in_thread, agente_pc.ferma_thread
+agente_pc.avvia_in_thread = lambda server, codice: avviati.append((server, codice))
+agente_pc.ferma_thread = lambda: None
+fermo = threading.Event()
+threading.Timer(0.5, fermo.set).start()
+agente_pc.servizio("https://jack-ai-koka.onrender.com", fermo)
+agente_pc.avvia_in_thread, agente_pc.ferma_thread = vero_avvia, vero_ferma
+ver(avviati == [("https://jack-ai-eu.onrender.com", "jackpc.codice-di-prova")],
+    "il sottofondo partito col server vecchio si collega al nuovo", str(avviati))
 radice = pathlib.Path(__file__).resolve().parent.parent
 for f in ("desktop/jack_windows.py", "mobile/capacitor.config.json", "app/rotte_code.py", ".github/workflows/sveglia.yml"):
     testo = (radice / f).read_text(encoding="utf-8")
