@@ -48,7 +48,24 @@ cornice.veloce()
 ver(cornice.veloce_chiesto(inizio) and not cornice.veloce_chiesto(time.time() + 5), "«veloce» chiesto: vale per il lavoro di adesso")
 os.environ.pop("JACK_SENZA_CORNICE", None)
 cornice.frecce([(10, 20), (30, 40)])
-ver(cornice._leggi_frecce() == [(10, 20), (30, 40)], "le frecce arrivano alla cornice")
+lette = cornice._leggi_frecce()
+ver([(x, y) for x, y, _, _ in lette] == [(10, 20), (30, 40)], "le frecce arrivano alla cornice", lette)
+ver([c for _, _, c, _ in lette] == list(cornice.COLORI_MANI[:2]), "senza colore: quello della mano col suo numero")
+cornice.frecce([{"x": 5, "y": 6, "colore": "#123456", "etichetta": "  Ryanair   voli  "},
+                {"x": 7, "y": 8, "colore": "rosso; cattivo", "etichetta": "x" * 80}] + [(1, 1)] * 30)
+lette = cornice._leggi_frecce()
+ver(lette[0] == (5, 6, "#123456", "Ryanair voli") and lette[1][2] == cornice.COLORI_MANI[1] and len(lette[1][3]) == 24,
+    "colore ed etichetta di ogni mano (un colore strano non passa)", lette[:2])
+ver(len(lette) == cornice.MAX_FRECCE == 20, "al massimo 20 frecce", len(lette))
+cornice._FRECCE.write_text("[[3, 4], [5, 6]]", encoding="utf-8")  # come scrive il Jack di prima
+ver(cornice._leggi_frecce() == [(3, 4, cornice.COLORI_MANI[0], ""), (5, 6, cornice.COLORI_MANI[1], "")],
+    "la cornice nuova legge anche le frecce del Jack di prima")
+from app import squadra
+ver(tuple(squadra.COLORI) == tuple(cornice.COLORI_MANI), "stessi colori nel riquadro in chat e sul PC")
+d = cornice.Disegni(400, 300, 1.25)
+im = d.aiutante("#2ec27e", "Ryanair")
+ver(im.size == d.grande_aiutante and im.getpixel((d.punta + 3, d.punta + 8))[:3] != (0, 0, 0)
+    and d.aiutante("#2ec27e", "Ryanair") is im, "la freccia colorata con l'etichetta si disegna una volta sola")
 cornice.frecce(None)
 ver(cornice._leggi_frecce() == [], "a lavoro finito nessuna freccia")
 cornice.muove(True)

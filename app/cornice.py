@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -31,7 +32,12 @@ _PAUSA = _CARTELLA / "cornice_pausa"  # "fino a quando|quanti secondi mancano": 
 _MUOVE = _CARTELLA / "cornice_muove"  # c'e' mentre Jack sta usando mouse o tastiera
 _REMOTO = _CARTELLA / "cornice_remoto"  # lo schermo lo sta guardando (o usando) il telefono
 _VELOCE = _CARTELLA / "cornice_veloce"  # l'utente ha chiesto di fare veloce (vale per il lavoro di adesso)
-_FRECCE = _CARTELLA / "cornice_frecce.json"  # le frecce aiutanti: [[x, y], ...] dove lavora ognuna
+_FRECCE = _CARTELLA / "cornice_frecce.json"  # le frecce aiutanti: [[x, y, colore, etichetta], ...] dove lavora ognuna
+MAX_FRECCE = 20
+# I colori delle mani (gli stessi del riquadro «Squadra» in chat, vedi squadra.COLORI).
+COLORI_MANI = ("#4f8cff", "#ff6b6b", "#2ec27e", "#f5a623", "#a66cff", "#00b8d9", "#ff7ac6", "#8bc34a", "#ff8a3d",
+               "#5c6bc0", "#26a69a", "#e53935", "#ffd23f", "#7e57c2", "#29b6f6", "#ec407a", "#9ccc65", "#ffa726",
+               "#78909c", "#d4e157")
 FERMO_PER = 60  # secondi in cui, dopo «Ferma», Jack non puo' fare niente
 SENZA_AZIONI = 90  # la cornice se ne va da sola
 # Strumenti che muovono qualcosa sullo schermo: con questi compare la cornice.
@@ -122,12 +128,20 @@ def veloce_chiesto(dal: float) -> bool:
 
 
 def frecce(punti: list | None) -> None:
-    """Dove lavorano le frecce aiutanti (una per zona del lavoro); None o [] = nessuna."""
+    """Dove lavorano le frecce aiutanti, una per mano o per zona del lavoro: (x, y) oppure
+    {"x", "y", "colore", "etichetta"}. Senza colore, quello della mano col suo numero. None o [] = nessuna."""
     if os.environ.get("JACK_SENZA_CORNICE"):
         return
     try:
         if punti:
-            _FRECCE.write_text(json.dumps([[int(x), int(y)] for x, y in punti[:24]]), encoding="ascii")
+            righe = []
+            for i, p in enumerate(punti[:MAX_FRECCE]):
+                x, y, colore, etichetta = ((p.get("x"), p.get("y"), p.get("colore"), p.get("etichetta"))
+                                           if isinstance(p, dict) else (p[0], p[1], None, None))
+                colore = colore if isinstance(colore, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", colore) else \
+                    COLORI_MANI[i % len(COLORI_MANI)]
+                righe.append([int(x), int(y), colore, " ".join(str(etichetta or "").split())[:24]])
+            _FRECCE.write_text(json.dumps(righe, ensure_ascii=False), encoding="utf-8")
         else:
             _FRECCE.unlink(missing_ok=True)
     except OSError:
@@ -138,8 +152,11 @@ def _leggi_frecce() -> list:
     try:
         if time.time() - _FRECCE.stat().st_mtime > 3:  # un lavoro finito o fermato non lascia frecce sullo schermo
             return []
-        return [tuple(p) for p in json.loads(_FRECCE.read_text(encoding="ascii"))][:24]
-    except (OSError, ValueError, TypeError):
+        # Anche [x, y] da solo: il Jack del PC acceso prima di un aggiornamento scrive ancora cosi'.
+        return [(int(p[0]), int(p[1]), str(p[2]) if len(p) > 2 else COLORI_MANI[i % len(COLORI_MANI)],
+                 str(p[3]) if len(p) > 3 else "")
+                for i, p in enumerate(json.loads(_FRECCE.read_text(encoding="utf-8"))[:MAX_FRECCE])]
+    except (OSError, ValueError, TypeError, IndexError):
         return []
 
 
@@ -312,6 +329,7 @@ class Disegni:
         self.nastri = {False: self._nastro(COLORI), True: self._nastro(ROSSI), "pausa": self._nastro(AMBRA)}
         self._pillole: dict[str, tuple] = {}
         self._cursori = None
+        self._aiutanti: dict = {}
         self._righe: dict = {}
         self._fondi: dict = {}
         self._rotelle: list = []
@@ -447,6 +465,48 @@ class Disegni:
                 im.alpha_composite(sopra)
                 self._cursori.append(im)
         return self._cursori[int(secondi * 12) % 24]
+
+    @property
+    def grande_aiutante(self) -> tuple[int, int]:
+        return self.px(44) + self.px(150), self.px(56)
+
+    def aiutante(self, colore: str, etichetta: str = ""):
+        """La freccia di una mano: il suo colore, ferma (con 20 frecce che pulsano lo schermo non sarebbe calmo) e,
+        se c'e', una piccola etichetta accanto alla punta. Una volta per colore ed etichetta."""
+        chiave = (colore, etichetta)
+        if chiave in self._aiutanti:
+            return self._aiutanti[chiave]
+        try:
+            rgb = tuple(int(colore[i:i + 2], 16) for i in (1, 3, 5))
+        except (TypeError, ValueError):
+            rgb = (84, 108, 255)
+        freccia = [(0, 0), (0, 17), (4.2, 13.2), (7.1, 19.6), (10.6, 18), (7.6, 11.8), (13.4, 11.8)]
+        lato = self.px(44)
+
+        def forma(g, k):
+            o = self.px(14)
+            punti = [((o + x * self.s) * k, (o + y * self.s) * k) for x, y in freccia]
+            g.polygon(punti, fill=(*rgb, 255))
+            g.line(punti + punti[:2], fill=(255, 255, 255, 255), width=int(1.5 * self.s * k), joint="curve")
+
+        w, h = self.grande_aiutante
+        im = self.Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        sopra = self._liscio(lato, lato, forma)
+        ombra = self.Image.new("RGBA", (lato, lato), (0, 0, 20, 0))
+        ombra.putalpha(sopra.getchannel("A").point(lambda v: v * 2 // 5))
+        im.alpha_composite(ombra.filter(self.ImageFilter.GaussianBlur(self.px(2))), (self.px(1), self.px(2)))
+        im.alpha_composite(sopra)
+        if etichetta:
+            font = self.carattere(self.px(11))
+            largo = min(w - self.px(32), int(font.getlength(etichetta)) + self.px(14))
+            x0, y0, alto = self.px(30), self.px(30), self.px(20)
+            g = self.ImageDraw.Draw(im)
+            g.rounded_rectangle((x0, y0, x0 + largo, y0 + alto), radius=alto // 2, fill=(*rgb, 235))
+            chiaro = sum(rgb) > 560  # sui colori chiari (giallo) il testo scuro si legge meglio
+            g.text((x0 + self.px(7), y0 + alto // 2), etichetta, font=font, anchor="lm",
+                   fill=(20, 20, 30, 255) if chiaro else (255, 255, 255, 255))
+        self._aiutanti[chiave] = im
+        return im
 
     @property
     def punta(self) -> int:
@@ -887,19 +947,21 @@ def main() -> int:
         # Le frecce aiutanti: una per zona del lavoro, scivolano dove lavora ognuna. Quando il cursore e' dell'utente
         # spariscono con la freccia di Jack: resta solo il suo.
         while len(aiutanti) < len(punti_aiutanti):
-            aiutanti.append(Strato(freccia.w, freccia.h))
+            aiutanti.append(Strato(*disegni.grande_aiutante))
             dove_aiutanti.append(None)
         for i, strato in enumerate(aiutanti):
             if i >= len(punti_aiutanti) or mio * opacita_mia < 0.05:
                 strato.nascondi()
                 dove_aiutanti[i] = None
                 continue
-            tx, ty = punti_aiutanti[i]
+            tx, ty, colore, etichetta = punti_aiutanti[i]
             px0, py0 = dove_aiutanti[i] or (tx, ty)
             px0, py0 = px0 + (tx - px0) * 0.35, py0 + (ty - py0) * 0.35
             dove_aiutanti[i] = (px0, py0)
-            strato.mostra(int(px0) - disegni.punta, int(py0) - disegni.punta, int(200 * mio * opacita_mia),
-                          nuovo if not strato.visibile else None)
+            immagine = disegni.aiutante(colore, etichetta)
+            strato.mostra(int(px0) - disegni.punta, int(py0) - disegni.punta, int(230 * mio * opacita_mia),
+                          immagine if getattr(strato, "immagine", None) is not immagine else None)
+            strato.immagine = immagine
 
         # Il fumetto: l'ultima cosa che ha detto o sta facendo; se tace da un po', sta pensando.
         ultimo = passi[-1] if passi else None

@@ -24,7 +24,7 @@ from . import codice, config, documenti, immagini, media, modifica_foto, registr
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, generatore, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
-from . import paesi, quotidiano, registro_ai, team_jack
+from . import paesi, quotidiano, registro_ai, squadra, team_jack
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -1576,6 +1576,9 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   minuti, fino a 3 insieme (sul piano Gratis uno alla volta); il risultato arriva nella chat da cui sono
   partiti, con una notifica.
   L'utente li segue e li ferma col tasto dei lavori in alto;
+- la squadra (squadra_avvia, dal piano Plus): per un lavoro che si divide in pezzi indipendenti da fare subito
+  (confronti, la stessa ricerca su piu' siti, piu' fonti) piu' mani lavorano insieme, una per pezzo, e
+  l'utente le vede nel riquadro «Squadra»: Plus 4 mani, Pro 10, Max 20;
 - ragionare con metodo sulle domande difficili e accorgerti di quelle a trabocchetto: verifichi con gli
   strumenti e un secondo modello rilegge la risposta prima che arrivi all'utente;
 - memoria di lungo periodo (le cose stabili e utili che l'utente racconta le salvi da solo) e ricerca
@@ -1848,6 +1851,9 @@ _SOLO_VELOCE: contextvars.ContextVar = contextvars.ContextVar("jack_veloce", def
 # Vero dentro un lavoro in sottofondo (vedi lavori.py): piu' passaggi, pensiero «alto»
 # e niente strumenti per far partire altri lavori (un lavoro non ne apre altri a catena).
 _IN_LAVORO: contextvars.ContextVar = contextvars.ContextVar("jack_in_lavoro", default=False)
+# Il numero della mano, dentro una mano della squadra (squadra.py): risposte rapide, niente ragionamento profondo,
+# niente lavori o altre squadre a catena. 0 fuori dalla squadra.
+_MANO: contextvars.ContextVar = contextvars.ContextVar("jack_mano", default=0)
 # Quanto pensare prima di rispondere: "spento" (veloce), "medio" (domande difficili e codice in chat:
 # qualcuno aspetta) o "alto" (lavori in sottofondo: nessuno aspetta, conta solo la qualita').
 _PENSIERO: contextvars.ContextVar = contextvars.ContextVar("jack_pensiero", default="spento")
@@ -1932,6 +1938,7 @@ _STATO_STRUMENTI = {
     "pubblica_app": "Metto l'app online…", "app_online": "Guardo le tue app online…",
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
     "elimina_promemoria": "Elimino il promemoria…",
+    "squadra_avvia": "Chiamo la squadra…",
     "avvia_lavoro_in_sottofondo": "Preparo il lavoro in sottofondo…", "lavori_in_sottofondo": "Guardo i lavori in corso…",
     "ferma_lavoro_in_sottofondo": "Fermo il lavoro…",
 }
@@ -3061,7 +3068,7 @@ async def chat_completion(
     # Le domande difficili seguono il percorso normale CON gli strumenti (a memoria si sbaglia proprio
     # dove serve precisione), piu' il metodo di ragionamento e, alla fine, il secondo parere di un altro modello.
     valutazione = ragionamento.valuta(chiesto)
-    profonda = valutazione.profonda and not vocale
+    profonda = valutazione.profonda and not vocale and not _MANO.get()
     if profonda:
         prompt_sistema += ragionamento.METODO_PROFONDO
     # Quanto pensare segue la difficolta': 2 = «medio» (qualcuno aspetta), 3 e i lavori in sottofondo = «alto».
@@ -3102,7 +3109,7 @@ async def chat_completion(
         prompt_sistema = (voce_veloce.ISTRUZIONI_STRUMENTI + voce_veloce.adesso(promemoria.fuso_da_preferenze(prefs))
                           + prompt_memoria[:2500]
                           + PROMPT_VOCALE)
-    if _IN_LAVORO.get() or vocale or not conv_id_corrente:
+    if _IN_LAVORO.get() or _MANO.get() or vocale or not conv_id_corrente:
         tools_base = [t for t in tools_base if t["function"]["name"] not in _STRUMENTI_LAVORI]
     if luogo_pc and not vocale:
         tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
@@ -3113,6 +3120,10 @@ async def chat_completion(
     if not _ha_allegati(history, user_message):
         tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
     tools = _strumenti_attivi(tools_base, prefs)
+    # La squadra (piu' mani insieme): solo nelle chat normali e a chi ha un piano con piu' di una mano.
+    if (conv_id_corrente and not vocale and not _IN_LAVORO.get() and not _MANO.get() and not luogo_pc
+            and not progetto_codice and squadra.mani_ora() > 1):
+        tools = [*tools, squadra.STRUMENTO]
     # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
     app_collegate = await lettura_app if lettura_app else []
     # Vita di tutti i giorni (app/quotidiano.py).
@@ -4754,6 +4765,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             if risultati_ricerca
             else "Nessun risultato trovato nelle conversazioni passate."
         )
+    elif nome == "squadra_avvia" and username:
+        risposta(await squadra.lavora(str(argomenti.get("richiesta") or user_message), username,
+                                      stato.get("conv_id", ""), argomenti.get("confermato") in (True, "true")))
     elif nome == "avvia_lavoro_in_sottofondo" and username:
         # Di solito il piano e' gia' letto (nessuna lettura); se manca lo si legge dal database: in un thread.
         gratis, pagato = await asyncio.to_thread(lavori.e_gratis, username), 0

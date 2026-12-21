@@ -81,6 +81,22 @@ main {
 .pensiero-passi li.in-corso::before { background: var(--accento); animation: respiro 1.4s ease-in-out infinite; }
 .pensiero-passi li.fatto::before, .traccia-elenco li::before { background: var(--muto); opacity: 0.6; }
 
+/* La squadra di Jack: piu' mani insieme, una riga colorata per mano (oltre 8: pallini) */
+.squadra { margin: 10px 0 0 4px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px; max-width: 520px; }
+.squadra-testa { font-size: 0.84em; font-weight: 600; color: var(--muto); margin-bottom: 8px; }
+.squadra-mani { display: flex; flex-direction: column; gap: 5px; }
+.squadra-mano { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.84em; line-height: 1.4; }
+.squadra-punto { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--colore); opacity: 0.45; }
+.squadra-mano[data-stato="lavoro"] .squadra-punto { opacity: 1; animation: respiro 1.4s ease-in-out infinite; }
+.squadra-mano[data-stato="fatto"] .squadra-punto { opacity: 1; }
+.squadra-mano[data-stato="fallito"] .squadra-punto { opacity: 1; background: none; box-shadow: inset 0 0 0 2px var(--colore); }
+.squadra-titolo { font-weight: 600; flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.squadra-passo { color: var(--muto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.squadra-mani.pallini { flex-direction: row; flex-wrap: wrap; gap: 7px; }
+.squadra-mani.pallini .squadra-titolo, .squadra-mani.pallini .squadra-passo { display: none; }
+.squadra-mani.pallini .squadra-punto { width: 13px; height: 13px; }
+@media (prefers-reduced-motion: reduce) { .squadra-mano[data-stato="lavoro"] .squadra-punto { animation: none; } }
+
 /* Ragionamento (si apre sopra la risposta) */
 .traccia-ragionamento { margin-bottom: 10px; }
 .traccia-intestazione {

@@ -94,6 +94,7 @@ VOCI = {
     "claude": "Risposte col ragionamento profondo",
     "code": "Jack Code",
     "lavoro": "Lavori in sottofondo e attività programmate",
+    "squadra": "Squadra di Jack",
     "foto": "Foto top",
 }
 GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
@@ -144,7 +145,7 @@ def _piano(username: str) -> str:
 
 
 def _voce(tipo: str, claude: bool) -> str:
-    return tipo if tipo in ("code", "lavoro") else ("claude" if claude else "messaggi")
+    return tipo if tipo in ("code", "lavoro", "squadra") else ("claude" if claude else "messaggi")
 
 
 def _stato(dati: dict, piano: str) -> dict:

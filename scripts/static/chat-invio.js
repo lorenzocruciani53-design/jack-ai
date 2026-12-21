@@ -309,6 +309,49 @@ function aggiungiPassoPensiero(rigaCaricamento, testo) {
   if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
 }
 
+// La squadra di Jack: piu' mani che lavorano insieme, una riga colorata per mano (fino a 8) o un pallino (oltre).
+// Arriva tutto lo stato a ogni aggiornamento (al massimo 4 al secondo); si toccano solo le righe cambiate.
+function mostraSquadra(rigaCaricamento, dati) {
+  let d;
+  try { d = JSON.parse(dati); } catch { return; }
+  const pensiero = rigaCaricamento.querySelector(".msg.pensiero");
+  if (!pensiero || !Array.isArray(d.mani) || !d.mani.length) return;
+  let box = pensiero.querySelector(".squadra");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "squadra";
+    box.innerHTML = '<div class="squadra-testa"></div><div class="squadra-mani"></div>';
+    pensiero.appendChild(box);
+  }
+  const tutte = d.mani.length;
+  const finite = d.mani.filter((m) => m.stato === "fatto" || m.stato === "fallito").length;
+  box.querySelector(".squadra-testa").textContent = finite === tutte
+    ? `Squadra: ${tutte} mani hanno finito, metto insieme i risultati`
+    : `Squadra: ${tutte} mani al lavoro insieme, ${finite} hanno finito`;
+  const elenco = box.querySelector(".squadra-mani");
+  elenco.classList.toggle("pallini", tutte > 8);
+  d.mani.forEach((m, i) => {
+    let el = elenco.children[i];
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "squadra-mano";
+      el.innerHTML = '<span class="squadra-punto"></span><span class="squadra-titolo"></span><span class="squadra-passo"></span>';
+      elenco.appendChild(el);
+    }
+    const chiave = `${m.stato}|${m.titolo}|${m.passo}`;
+    if (el.dataset.k === chiave) return;
+    el.dataset.k = chiave;
+    el.dataset.stato = m.stato;
+    el.style.setProperty("--colore", /^#[0-9a-f]{6}$/i.test(m.colore) ? m.colore : "var(--accento)");
+    const passo = m.stato === "fatto" ? "Fatto" : m.stato === "attesa" ? "In attesa" : (m.passo || "Al lavoro");
+    el.querySelector(".squadra-titolo").textContent = m.titolo;
+    el.querySelector(".squadra-passo").textContent = passo;
+    el.title = `${m.titolo}: ${passo}`;
+  });
+  const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 160;
+  if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
+}
+
 // Jack riparte col testo (ha cambiato servizio AI): il passaggio in corso diventa fatto.
 function riprendiPensiero(rigaCaricamento) {
   const passi = rigaCaricamento.querySelector(".pensiero-passi");
@@ -709,6 +752,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       if (!passiRagionamento.includes(e.d)) passiRagionamento.push(e.d);
       aggiungiPassoPensiero(rigaCaricamento, e.d);
       window.dispatchEvent(new CustomEvent("jack-stato", { detail: e.d })); // la voce dice «un attimo» solo se Jack cerca davvero
+    } else if (e.t === "squadra") {
+      mostraSquadra(rigaCaricamento, e.d);
     } else if (e.t === "file") {
       window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
     } else if (e.t === "file-pc") {

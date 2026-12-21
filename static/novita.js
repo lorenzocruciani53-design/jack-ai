@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "squadra-di-jack", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "La squadra di Jack", testo: "Per un lavoro che si divide in pezzi, come confrontare più siti o prodotti, Jack chiama più mani che lavorano insieme, una per pezzo: le vedi nel riquadro «Squadra», ognuna col suo colore, e poi Jack mette insieme i risultati. Quante mani dipende dal lavoro: fino a 4 con Plus, 10 con Pro, 20 con Max. Se costa più di 100 crediti, prima te lo chiede." },
     { id: "pc-frecce-e-fai-veloce", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Disegni in Paint: frecce e «fai veloce»", testo: "Quando Jack ricopia una foto in Paint lavora a zone: vedi più frecce, una per ogni parte del disegno, e il numero dipende da quanto è grande il lavoro. Se prendi il mouse le frecce spariscono e resta solo il tuo cursore; lascialo un paio di secondi e ripartono. Se vuoi finire prima, scrivi «fai veloce» in chat mentre disegna: passa al pennello grosso per il resto." },
     { id: "pc-paint-piu-affidabile", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
