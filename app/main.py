@@ -45,7 +45,9 @@ def salute():
 
 # Le pagine che i motori di ricerca possono leggere e mettere nei risultati: sono quelle di /sitemap.xml. Tutto il
 # resto e' privato: static/robots.txt dice cosa non aprire, e _intestazioni_sicurezza risponde «noindex».
-_PAGINE_PUBBLICHE = ("/scopri", "/scopri/funzioni", "/scopri/team", "/scopri/piani", "/scarica", "/termini", "/privacy",
+_PAGINE_PUBBLICHE = ("/scopri", "/scopri/funzioni", "/scopri/team", "/scopri/piani", "/scopri/sicurezza", "/scopri/aiuto",
+                     "/scopri/novita", "/scopri/artigiani", "/scopri/professionisti", "/scopri/studenti", "/scopri/attivita",
+                     "/scarica", "/termini", "/privacy",
                      "/vendita", "/note-legali", "/condizioni-team")
 # Se static/robots.txt non si legge: mai un errore (per un motore di ricerca vorrebbe dire «non leggere niente»).
 _ROBOTS_DI_RISERVA = "User-agent: *\nDisallow: /api/\n"

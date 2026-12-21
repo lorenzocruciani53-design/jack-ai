@@ -1,0 +1,302 @@
+
+</head>
+<body>
+
+<header class="testa" id="testa">
+  <a class="marchio" href="#"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
+  <nav>
+    <a class="scarica" href="/scarica">Scarica l'app</a>
+    <a href="/?modo=accedi">Accedi</a>
+    <a class="pieno" href="/?modo=registrati">Prova Jack</a>
+  </nav>
+</header>
+
+<section class="eroe">
+  <div class="arrivo" aria-hidden="true">
+    <svg viewBox="0 0 150 150">
+      <g><ellipse cx="75" cy="75" rx="70" ry="24"/><circle cx="145" cy="75" r="3"/></g>
+      <g><ellipse cx="75" cy="75" rx="70" ry="24" transform="rotate(60 75 75)"/><circle cx="40" cy="14.4" r="2.6"/></g>
+      <g><ellipse cx="75" cy="75" rx="70" ry="24" transform="rotate(-60 75 75)"/><circle cx="40" cy="135.6" r="2.6"/></g>
+    </svg>
+    <img src="/static/icons/jack-logo.webp" alt="">
+  </div>
+  <h1><span>Tu vivi.</span> <span>Jack lavora.</span></h1>
+  <p>Gli chiedi una cosa al volo, dal telefono. Jack la fa sul tuo computer, e quando torni è già pronta.</p>
+  <div class="azioni">
+    <a class="bottone primo" href="/?modo=registrati">Dagli il primo lavoro</a>
+    <a class="bottone secondo" href="#film">Guardalo lavorare</a>
+  </div>
+</section>
+
+<!-- ══ Il film: tre lavori, uno dopo l'altro ══ -->
+<section class="film fermo" id="film" aria-label="Jack al lavoro">
+  <div class="scelte" id="scelte"></div>
+  <div class="palco">
+    <div class="lato vita" aria-hidden="true">
+      <div class="sfondo s-macchina"></div><div class="sfondo s-aula"></div><div class="sfondo s-negozio"></div>
+      <span class="etichetta"><i></i><span id="luogo">Tu</span></span>
+      <div class="telefono">
+        <div class="schermo">
+          <div class="stato-tel"><span id="ora">08:42</span><span>5G</span></div>
+          <div class="barra-tel">
+            <svg class="i" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>Jack
+            <svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+          </div>
+          <div class="msgs" id="tel"></div>
+          <div class="casella-tel" id="casella-tel">
+            <svg class="i" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span class="t">Scrivi a Jack…</span>
+            <span class="onda"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <svg class="i" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+            <span class="voce"><svg class="i" viewBox="0 0 24 24"><line x1="6" y1="9" x2="6" y2="15"/><line x1="10" y1="6" x2="10" y2="18"/><line x1="14" y1="8" x2="14" y2="16"/><line x1="18" y1="10" x2="18" y2="14"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lato pc" id="pc" aria-hidden="true">
+      <div class="cornice"></div>
+      <span class="etichetta pc"><i></i><span id="pc-stato">Il tuo PC · a casa</span></span>
+      <span class="cronometro" id="cronometro">0:00</span>
+      <div class="scala" id="scala">
+        <div class="app">
+          <div class="app-testa"><i></i><i></i><i></i><b>Jack</b></div>
+          <div class="app-corpo">
+            <aside class="lat">
+              <div class="nome"><img src="/static/icons/jack-logo.webp" alt="">Jack</div>
+              <div class="interr"><span>Chat</span><span>Code</span></div>
+              <div class="voce-lat"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Nuova sessione</div>
+              <div class="voce-lat"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg>Cerca</div>
+              <div class="gruppo">Nessuna cartella</div>
+              <div id="sessioni"></div>
+              <div class="pcs"><i></i>PC1 · in linea</div>
+            </aside>
+            <div class="centro">
+              <div class="centro-testa"><span id="titolo-sess">Nuova sessione</span><small>PC1</small></div>
+              <div class="conv" id="conv"></div>
+              <div class="casella-pc"><span>Scrivi a Jack…</span><small>Auto</small></div>
+            </div>
+            <div class="pannello">
+              <div class="schede"><span>Anteprima</span><span>Modifiche</span></div>
+              <div class="vista" id="vista"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="fine">
+        <div>
+          <strong id="fine-tempo">0:00</strong>
+          <p id="fine-frase"></p>
+          <div class="azioni">
+            <button class="bottone primo" id="apri">Apri</button>
+            <button class="bottone secondo" id="prossima">Prossimo lavoro</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didascalia"><span>Scene ricostruite: lavori tipici di Jack, con i tempi accelerati per il video.</span><button id="pausa">Metti in pausa</button></div>
+</section>
+
+<div class="vela" id="vela" role="dialog" aria-modal="true" aria-label="Il lavoro finito">
+  <div class="foglio"><button class="chiudi" id="chiudi" aria-label="Chiudi">×</button><div id="foglio"></div></div>
+</div>
+
+<!-- ══ I pezzi forti ══ -->
+<section class="sezione entra">
+  <h2>E poi tutto il resto. <span>Fatto bene.</span></h2>
+  <p class="intro">Jack Code è solo una parte. Ecco cosa trovi dentro Jack, dal primo giorno.</p>
+  <div class="mattoni">
+    <div class="mattone l4 paint vivo">
+      <div>
+        <span class="etich">Paint</span>
+        <h3>Gli descrivi un'immagine. Jack la dipinge.</h3>
+        <p>Foto, disegni e quadri da una frase, oppure ritocchi alle tue foto. Già col piano Gratis: 20 al giorno.</p>
+        <div class="demo"><div class="richiesta"><svg class="i" viewBox="0 0 24 24" style="color:var(--muto)"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg><span class="scritta">Un faro al tramonto, dipinto a olio</span></div></div>
+      </div>
+      <div class="tela"><div class="opera"></div><div class="scoglio"></div><div class="faro"></div><div class="grana"></div><span class="stato-tela"></span></div>
+    </div>
+    <div class="mattone l2 vivo">
+      <span class="etich">Ragionamento profondo</span>
+      <h3>Per le domande difficili, ci pensa bene.</h3>
+      <p>Conti, contratti, scelte importanti: Jack si prende il tempo di ragionare prima di risponderti.</p>
+      <div class="demo"><div class="pensiero-demo"><span class="testa-p"><span class="punto"></span>Ci penso bene…</span><span class="r">Leggo le condizioni del mutuo</span><span class="r">Confronto tasso fisso e variabile</span><span class="r">Calcolo la rata nei due casi</span><span class="r">Controllo i conti</span></div></div>
+    </div>
+    <div class="mattone l2">
+      <span class="etich">Ricerca sul web</span>
+      <h3>Notizie di oggi, con le fonti.</h3>
+      <p>Cerca, legge e ti risponde in breve. Le fonti le vedi sotto, sempre.</p>
+      <div class="demo"><div class="bolla-demo">Cosa cambia con la nuova legge di bilancio?</div><div class="fonti"><span>ansa.it</span><span>ilsole24ore.com</span><span>gazzettaufficiale.it</span></div></div>
+    </div>
+    <div class="mattone l2 vivo">
+      <span class="etich">Allegati</span>
+      <h3>Video di un'ora, PDF lunghi, audio.</h3>
+      <p>Gli dai la riunione registrata e ti restituisce i punti che contano.</p>
+      <div class="demo"><div class="file-demo"><span class="ic">▶</span><div style="flex:1">Riunione.mp4<small>58 minuti · riassunto in 5 punti</small><div class="barra"><i></i></div></div></div></div>
+    </div>
+    <div class="mattone l2 vivo">
+      <span class="etich">App collegate</span>
+      <h3>Lavora con le app che usi già.</h3>
+      <p>Posta, calendario, file, note: le colleghi una volta e Jack le usa per te.</p>
+      <div class="app-rete"><span><img src="/static/connettori/gmail.svg" alt="Gmail"></span><span><img src="/static/connettori/google_calendar.svg" alt="Calendar"></span><span><img src="/static/connettori/google_drive.svg" alt="Drive"></span><span><img src="/static/connettori/notion.svg" alt="Notion"></span><span><img src="/static/connettori/outlook.svg" alt="Outlook"></span><span><img src="/static/connettori/spotify.svg" alt="Spotify"></span><span><img src="/static/connettori/todoist.svg" alt="Todoist"></span><span><img src="/static/connettori/dropbox.svg" alt="Dropbox"></span><span><img src="/static/connettori/alexa.svg" alt="Alexa"></span><span><img src="/static/connettori/slack.svg" alt="Slack"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ Ovunque ══ -->
+<section class="sezione entra">
+  <h2>Un solo Jack. <span>Telefono, computer, sito.</span></h2>
+  <p class="intro">Inizi una cosa da una parte e la finisci dall'altra. Le chat, la memoria e i lavori sono gli stessi ovunque.</p>
+  <div class="griglia">
+    <div class="carta">
+      <div class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="11" y1="18" x2="13" y2="18"/></svg></div>
+      <h3>Sul telefono</h3>
+      <p>Quello che ti viene in mente, quando ti viene in mente.</p>
+      <ul><li>Parli e Jack ti risponde a voce</li><li>Foto, documenti, scontrini</li><li>Ti avvisa quando un lavoro è finito</li></ul>
+      <a class="piccolo" href="/scarica">Android e iPhone</a>
+    </div>
+    <div class="carta">
+      <div class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+      <h3>Sul computer</h3>
+      <p>Dove Jack lavora davvero: sui tuoi file, con i tuoi programmi.</p>
+      <ul><li>Jack Code: documenti, siti e programmi</li><li>Lo comandi anche dal telefono</li><li>Si collega da solo quando lo installi</li></ul>
+      <a class="piccolo" href="/scarica">Windows e Mac · dal piano Plus</a>
+    </div>
+    <div class="carta">
+      <div class="ic"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg></div>
+      <h3>Dal sito</h3>
+      <p>Da qualsiasi computer, senza installare niente.</p>
+      <ul><li>Tutte le tue chat e i progetti</li><li>Ricerca sul web, PDF, immagini</li><li>Paint: disegni e foto ritoccate</li></ul>
+      <a class="piccolo" href="/?modo=registrati">Si apre nel browser</a>
+    </div>
+  </div>
+</section>
+
+<!-- ══ Voce ══ -->
+<section class="sezione entra">
+  <h2>Parlagli. <span>Ti risponde subito.</span></h2>
+  <p class="intro">Una conversazione a voce vera, in italiano, senza aspettare. Scegli tu con chi parlare.</p>
+  <div class="voci">
+    <div class="cerchio"><div class="sfera"></div><p><b id="nome-voce">Sofia</b> · <span id="tipo-voce">voce femminile</span></p></div>
+    <div class="carta">
+      <h3>Otto voci italiane</h3>
+      <p>Ognuna con il suo carattere. La cambi quando vuoi, direttamente nella conversazione a voce.</p>
+      <div class="nomi" id="nomi"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ Memoria ══ -->
+<section class="sezione entra">
+  <h2>Si ricorda di te. <span>E ci pensa lui.</span></h2>
+  <p class="intro">Jack non riparte da zero ogni volta: sa chi sei, cosa stai facendo e cosa gli hai chiesto di ricordarti.</p>
+  <div class="memoria">
+    <div class="ricordi">
+      <div class="ricordo"><span class="quando">Lunedì</span><p>«Il mio listino è nella cartella Lavori»<small>Jack se lo ricorda per i prossimi preventivi.</small></p></div>
+      <div class="ricordo"><span class="quando">Mercoledì</span><p>«L'esame di storia è il 14»<small>Jack ti prepara le domande la settimana prima.</small></p></div>
+      <div class="ricordo"><span class="quando">Venerdì</span><p>«Mario Rossi non ha ancora risposto. Lo richiami?»<small>Jack te lo ricorda da solo, come gli avevi chiesto.</small></p></div>
+    </div>
+    <div class="carta">
+      <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/><line x1="9" y1="21" x2="15" y2="21"/></svg></div>
+      <h3>La memoria è tua</h3>
+      <p>Vedi tutto quello che Jack ricorda di te, lo correggi o lo cancelli quando vuoi. Le chat che vuoi tenere per te le chiudi con un codice.</p>
+      <ul><li>Memoria da vedere e modificare</li><li>Promemoria che arrivano sul telefono</li><li>Chat protette</li></ul>
+    </div>
+  </div>
+</section>
+
+<!-- ══ Jack Team ══ -->
+<section class="sezione entra">
+  <h2>Jack Team. <span>Un Jack per tutta l'azienda.</span></h2>
+  <p class="intro">Per chi lavora con altri: soci, dipendenti, collaboratori. Ognuno ha il suo Jack, e il Team ha uno spazio in comune.</p>
+  <div class="team">
+    <div class="carta">
+      <h3>Tutto quello che serve a una piccola azienda</h3>
+      <ul>
+        <li>Preventivi e fatture in PDF, con il file XML FatturaPA e il QR per il bonifico</li>
+        <li>La chat del Team: scrivi @Jack e risponde a tutti</li>
+        <li>I Tavoli: più Jack discutono una scelta, poi decide il titolare</li>
+        <li>Il resoconto del mese e tutto esportabile in un file</li>
+        <li>Chi non ha un suo piano usa Jack con le funzioni di Plus</li>
+      </ul>
+      <div class="fasce">
+        <div class="fascia"><b>49 €</b><span>al mese · fino a 5 persone</span><small>14 giorni gratis</small></div>
+        <div class="fascia"><b>99 €</b><span>al mese · fino a 15 persone</span><small>presto</small></div>
+        <div class="fascia"><b>199 €</b><span>al mese · fino a 50 persone</span><small>presto</small></div>
+      </div>
+      <p style="margin-top:14px;font-size:13.5px">Pagando l'anno, 2 mesi sono in regalo. Jack Team è un abbonamento a parte: non è compreso in Plus, Pro e Max.</p>
+    </div>
+    <div class="team-app vivo">
+      <div class="barra-t">Edilizia Rossi &amp; Figli <small>· Team</small><span class="schede-t"><span>Chat</span><span>Fatture</span><span>Tavoli</span></span></div>
+      <div class="flusso">
+        <div class="persona"><span class="av">MR</span><div><b>Marco</b><p><span class="menz">@Jack</span> quanto abbiamo fatturato a novembre?</p></div></div>
+        <div class="persona"><span class="av j"><img src="/static/icons/jack-logo.webp" alt=""></span><div><b>Jack</b><p>12.480 € in 9 fatture. Due non sono ancora state pagate: Bianchi (640 €) e Verdi (1.250 €). Preparo un sollecito?</p></div></div>
+        <div class="persona"><span class="av" style="background:#3a4a5a">GN</span><div><b>Giulia</b><p>Sì, e fai la fattura per il cantiere di via Roma.</p></div></div>
+        <div class="fattura"><span class="qr"></span><div>Fattura 2026/112 · via Roma<small>PDF · XML FatturaPA · QR per il bonifico</small></div><span class="chip-x">Pronta</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ Piani ══ -->
+<section class="sezione entra" id="piani">
+  <h2>Inizia gratis. <span>Cresci quando ti serve.</span></h2>
+  <p class="intro">Le funzioni sono le stesse per tutti: i piani cambiano per quanto puoi usare Jack. Prezzi al mese, IVA inclusa, disdici quando vuoi.</p>
+  <div class="regalo vivo"><span class="scatola">🎁</span><div><b>7 giorni di Plus in regalo</b><span>Partono da soli quando inizi a usare Jack. Senza carta: alla fine scegli tu se abbonarti o restare su Gratis.</span></div></div>
+  <div class="piani">
+    <div class="piano">
+      <h3>Gratis</h3><div class="prezzo">0 €</div><p class="per">Per conoscere Jack</p>
+      <ul><li>Chat, voce, memoria e ricerca sul web</li><li>Paint: 20 foto al giorno</li><li>Video allegati fino a 5 minuti, file fino a 100 MB</li><li>1 GB per i tuoi file</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Inizia gratis</a>
+    </div>
+    <div class="piano evid">
+      <h3>Plus</h3><div class="prezzo">20 € <small>/ mese</small></div><p class="per">Per chi usa Jack ogni giorno</p>
+      <p class="in-piu">Tutto quello di Gratis, e in più:</p>
+      <ul><li>Ragionamento profondo per le domande difficili</li><li>Jack Code sul tuo PC: siti, documenti, programmi</li><li>Molto più uso di Gratis</li><li>100 foto al giorno, le prime 20 in alta qualità</li><li>Video allegati fino a 1 ora, file fino a 500 MB</li><li>25 GB per i tuoi file</li><li>Uso extra quando finisce, che non scade</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Prova 7 giorni gratis</a>
+    </div>
+    <div class="piano">
+      <h3>Pro</h3><div class="prezzo">100 € <small>/ mese</small></div><p class="per">Per chi ci lavora tutto il giorno</p>
+      <p class="in-piu">Tutto quello di Plus, e in più:</p>
+      <ul><li>3,7 volte l'uso di Plus</li><li>300 foto al giorno, le prime 40 in qualità molto alta</li><li>500 file allegati al giorno <small>(Plus: 200)</small></li><li>50 GB per i tuoi file</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Scegli Pro</a>
+    </div>
+    <div class="piano">
+      <h3>Max</h3><div class="prezzo">200 € <small>/ mese</small></div><p class="per">Per lavori lunghi e senza pause</p>
+      <p class="in-piu">Tutto quello di Pro, e in più:</p>
+      <ul><li>Quasi il doppio dell'uso di Pro</li><li>1.000 foto al giorno: le prime 15 in qualità massima, poi 25 molto alta</li><li>1.000 file allegati al giorno <small>(Pro: 500)</small></li><li>100 GB per i tuoi file</li></ul>
+      <a class="bottone secondo" href="/?modo=registrati">Scegli Max</a>
+    </div>
+  </div>
+  <div class="uso">
+    <div class="carta vivo"><h3>Come funziona l'uso</h3><p>C'è un limite di poche ore che si ricarica da solo, un po' alla volta. Non ti blocca a lungo: dopo una pausa riparti.</p><div class="misura ore"><i></i></div><div class="misura-testo"><span>Queste ore</span><span>si ricarica in 6 ore</span></div></div>
+    <div class="carta vivo"><h3>E quello della settimana</h3><p>Poi c'è il limite della settimana, che riparte ogni lunedì. In «Il tuo uso» vedi sempre a che punto sei, in percentuale.</p><div class="misura sett"><i></i></div><div class="misura-testo"><span>La settimana</span><span>riparte lunedì</span></div></div>
+  </div>
+  <div class="domande">
+    <details><summary>Devo mettere la carta per la prova?</summary><p>No. Ogni account ha 7 giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.</p></details>
+    <details><summary>Cosa succede alla fine della prova?</summary><p>L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano.</p></details>
+    <details><summary>In cosa sono diversi Pro e Max?</summary><p>Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. Le funzioni sono le stesse di Plus.</p></details>
+    <details><summary>Cosa consuma di più?</summary><p>Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte, che ripartono a mezzanotte.</p></details>
+    <details><summary>Cosa succede quando raggiungo il limite?</summary><p>Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade.</p></details>
+    <details><summary>Jack Team è compreso nel mio piano?</summary><p>No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team. Se hai già Plus, Pro o Max lo tieni; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.</p></details>
+  </div>
+</section>
+
+<!-- ══ Il primo lavoro ══ -->
+<section class="finale entra">
+  <h2>Cosa vuoi toglierti dalla lista oggi?</h2>
+  <form class="casella-finale" id="primo" action="/" method="get">
+    <input type="hidden" name="modo" value="registrati">
+    <input id="primo-testo" autocomplete="off" placeholder="Es. «Fammi il preventivo per il bagno di Mario»" aria-label="Il primo lavoro per Jack">
+    <button aria-label="Dallo a Jack"><svg class="i" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
+  </form>
+  <small>Crei l'account in un minuto e Jack comincia da qui.</small>
+</section>
+
+<footer class="piede">
+  <span><img src="/static/icons/jack-logo.webp" alt="">© 2026 Jack</span>
+  <a href="/scarica">Scarica l'app</a>
+  <a href="/termini">Termini</a>
+  <a href="/privacy">Privacy</a>
+</footer>
+

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<script src="/static/lingua.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1b1b1b">
+<title>Jack per studenti</title>
+<meta name="description" content="Appunti dalla lezione, schede, interrogazioni e lingue. Jack ti spiega finché non capisci.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jack">
+<meta property="og:title" content="Jack per studenti">
+<meta property="og:description" content="Appunti dalla lezione, schede, interrogazioni e lingue. Jack ti spiega finché non capisci.">
+<meta property="og:image" content="{{SITO}}/static/sito-img/anteprima.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Jack · Tu vivi. Jack lavora.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/static/icons/jack-logo.webp">
+<link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
+<link rel="stylesheet" href="/static/font/inter.css">
+<link rel="stylesheet" href="/static/sito.css?v=25">
+</head>
+<body>
+
+<header class="testa" id="testa">
+  <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
+  <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
+  <nav>
+    <a class="accedi" href="/?modo=accedi">Accedi</a>
+    <a class="pieno" href="/?modo=registrati">Prova Jack</a>
+    <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
+  </nav>
+</header>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
+
+<section class="testata-pag">
+  <span class="occhiello">Per studenti</span>
+  <h1>Ti spiega finché non capisci. <span>Poi ti interroga.</span></h1>
+  <p>Appunti dalla lezione, schede per ripassare, interrogazioni prima dell'esame. Jack ti aiuta a capire, non a copiare.</p>
+  <div class="azioni"><a class="bottone primo" href="/?modo=registrati">Prova Jack gratis</a><a class="bottone secondo" href="/scopri/piani">Vedi i piani</a></div>
+  <p class="sotto-cta">Gratis, con 7 giorni di Plus in regalo. Senza carta.</p>
+</section>
+
+<section class="sezione entra">
+  <span class="occhiello">Prova a chiedergli</span>
+  <h2>Glielo dici come lo diresti a un collega. <span></span></h2>
+<div class="chiedi-lista"><span>«Fammi le schede di questi appunti e poi interrogami»</span><span>«Spiegami gli integrali come se avessi 12 anni»</span><span>«Registra la lezione e fammi il riassunto»</span><span>«Fammi 10 domande sul capitolo 3»</span><span>«Correggi il mio tema e spiegami gli errori»</span><span>«Traduci questo articolo e fammene un riassunto»</span></div></section>
+
+<section class="sezione entra">
+  <span class="occhiello">Cosa fa per te</span>
+  <h2>Il lavoro noioso lo fa Jack. <span></span></h2>
+<div class="fiducia-g"><div class="scheda-t"><h3>Appunti dalla lezione</h3><p>Registra la lezione o fai una foto alla lavagna: Jack ti dà appunti in ordine e un riassunto.</p></div><div class="scheda-t"><h3>Schede e interrogazioni</h3><p>«Fammi le schede di questi appunti», poi «interrogami»: ti fa le domande e ti dice dove sbagli.</p></div><div class="scheda-t"><h3>Spiega come vuoi tu</h3><p>Più semplice, con un esempio, passo per passo: chiedi finché non è chiaro.</p></div><div class="scheda-t"><h3>Lingue</h3><p>Jack parla 50 lingue: traduce, corregge, e ti fa fare conversazione a voce.</p></div><div class="scheda-t"><h3>Presentazioni</h3><p>«Fammi un PowerPoint su…»: te lo prepara e lo scarichi.</p></div><div class="scheda-t"><h3>Gratis per iniziare</h3><p>Gratis basta per studiare tutti i giorni. E i primi 7 giorni hai Plus in regalo.</p></div></div></section>
+
+<section class="sezione entra">
+  <span class="occhiello">Domande</span>
+  <h2>Domande frequenti <span></span></h2>
+<div class="domande"><details><summary>Da che età si può usare?</summary><p>Da 14 anni. Per comprare un piano servono 18 anni, oppure il permesso di un genitore.</p></details><details><summary>Jack fa i compiti al posto mio?</summary><p>Può, ma non ti conviene: all'esame ci sei tu. Usalo per capire, ripassare e farti interrogare.</p></details></div></section>
+
+
+<!-- ══ Il primo lavoro ══ -->
+<section class="finale entra">
+  <h2>Cosa vuoi toglierti dalla lista oggi?</h2>
+  <form class="casella-finale" id="primo" action="/" method="get">
+    <input type="hidden" name="modo" value="registrati">
+    <input id="primo-testo" autocomplete="off" placeholder="Es. «Fammi il preventivo per il bagno di Mario»" aria-label="Il primo lavoro per Jack">
+    <button aria-label="Dallo a Jack"><svg class="i" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
+  </form>
+  <small>Gratis, con 7 giorni di Plus in regalo.</small>
+</section>
+
+<footer class="piede legale">
+  <div class="piede-su">
+    <a class="piede-marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack · Tu vivi. Jack lavora.</a>
+    <label class="lingua-sito" hidden><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><select id="lingua-sito" aria-label="Lingua"></select></label>
+  </div>
+  <div class="piede-mappa">
+    <nav aria-label="Jack per"><b>Per chi</b><a href="/scopri/artigiani">Artigiani</a><a href="/scopri/professionisti">Professionisti</a><a href="/scopri/studenti">Studenti</a><a href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/team">Aziende</a></nav>
+    <nav aria-label="Jack"><b>Jack</b><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/piani">Piani</a><a href="/scopri/novita">Novità</a><a href="/scarica">Scarica l'app</a></nav>
+    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a></nav>
+    <nav aria-label="Informazioni legali"><b>Legale</b><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
+  </div>
+  <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
+</footer>
+
+
+<script src="/static/puntini-voce.js?v=2"></script>
+
+<script src="/static/sito.js?v=14"></script>
+</body>
+</html>

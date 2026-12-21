@@ -2,15 +2,25 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<script src="/static/lingua.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#1b1b1b">
 <title>Jack · Tu vivi. Jack lavora.</title>
 <meta name="description" content="Gli chiedi una cosa al volo, dal telefono. Jack la fa sul tuo computer e quando torni è pronta.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jack">
+<meta property="og:title" content="Jack · Tu vivi. Jack lavora.">
+<meta property="og:description" content="Gli chiedi una cosa al volo, dal telefono. Jack la fa sul tuo computer e quando torni è pronta.">
+<meta property="og:image" content="{{SITO}}/static/sito-img/anteprima.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Jack · Tu vivi. Jack lavora.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=24">
+<link rel="stylesheet" href="/static/sito.css?v=25">
 </head>
 <body>
 
@@ -159,7 +169,13 @@
 <footer class="piede legale">
   <div class="piede-su">
     <a class="piede-marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack · Tu vivi. Jack lavora.</a>
-    <nav aria-label="Informazioni legali"><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
+    <label class="lingua-sito" hidden><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><select id="lingua-sito" aria-label="Lingua"></select></label>
+  </div>
+  <div class="piede-mappa">
+    <nav aria-label="Jack per"><b>Per chi</b><a href="/scopri/artigiani">Artigiani</a><a href="/scopri/professionisti">Professionisti</a><a href="/scopri/studenti">Studenti</a><a href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/team">Aziende</a></nav>
+    <nav aria-label="Jack"><b>Jack</b><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/piani">Piani</a><a href="/scopri/novita">Novità</a><a href="/scarica">Scarica l'app</a></nav>
+    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a></nav>
+    <nav aria-label="Informazioni legali"><b>Legale</b><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
   </div>
   <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
 </footer>
@@ -167,6 +183,6 @@
 <script src="/static/sito-film.js?v=6"></script>
 <script src="/static/puntini-voce.js?v=2"></script>
 
-<script src="/static/sito.js?v=13"></script>
+<script src="/static/sito.js?v=14"></script>
 </body>
 </html>

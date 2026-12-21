@@ -9,6 +9,14 @@
   document.querySelectorAll(".vivo").forEach((e) => ov.observe(e));
   addEventListener("scroll", () => $("testa").classList.toggle("giu", scrollY > 10), { passive: true });
 
+  // La lingua del sito (static/lingua.js traduce la pagina, come nell'app): la scelta vale anche per l'app.
+  const sceltaLingua = $("lingua-sito");
+  if (sceltaLingua && window.LINGUE_APP && window.cambiaLinguaApp) {
+    for (const [codice, nome] of Object.entries(window.LINGUE_APP)) sceltaLingua.add(new Option(nome, codice, false, codice === window.LINGUA_APP));
+    sceltaLingua.onchange = () => window.cambiaLinguaApp(sceltaLingua.value);
+    sceltaLingua.parentElement.hidden = false;
+  }
+
   // Menu a tendina sul telefono
   const apri = $("apri-menu"), tendina = $("tendina");
   if (apri && tendina) {

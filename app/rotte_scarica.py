@@ -14,8 +14,11 @@ router = APIRouter()
 
 def _pagina_sito(nome: str) -> HTMLResponse:
     """Una pagina pubblica, col piè di pagina che dice chi gestisce Jack (nome, sede, P.IVA: dalle impostazioni)."""
+    from .config import SITE_URL
     from .rotte_legale import riga_titolare
     testo = (STATIC / nome).read_text(encoding="utf-8")
+    # L'immagine dell'anteprima (WhatsApp, Telegram, social) vuole l'indirizzo intero del sito.
+    testo = testo.replace("{{SITO}}", SITE_URL.rstrip("/"))
     testo = re.sub(r"<!--DATI_TITOLARE-->.*?<!--/DATI_TITOLARE-->", lambda _: riga_titolare(), testo, flags=re.S)
     return HTMLResponse(testo, headers={"Cache-Control": "public, max-age=600"})
 
@@ -43,10 +46,14 @@ def pagina_sito():
     return _pagina_sito("sito.html")
 
 
+# Le pagine /scopri/<nome> (static/sito-<nome>.html). Le stesse sono in /sitemap.xml (app/main.py).
+PAGINE_SITO = ("funzioni", "team", "piani", "sicurezza", "aiuto", "novita", "artigiani", "professionisti", "studenti", "attivita")
+
+
 @router.get("/scopri/{pagina}", response_class=HTMLResponse)
 def pagina_sito_interna(pagina: str):
-    """Le pagine del sito con i dettagli: funzioni, Jack Team, piani."""
-    if pagina not in ("funzioni", "team", "piani"):
+    """Le pagine del sito con i dettagli: funzioni, Jack Team, piani, sicurezza, aiuto, novita' e le pagine per mestiere."""
+    if pagina not in PAGINE_SITO:
         raise HTTPException(404)
     return _pagina_sito(f"sito-{pagina}.html")
 
