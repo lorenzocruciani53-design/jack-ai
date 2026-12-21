@@ -91,6 +91,57 @@ agente_pc.servizio("https://jack-ai-koka.onrender.com", fermo)
 agente_pc.avvia_in_thread, agente_pc.ferma_thread = vero_avvia, vero_ferma
 ver(avviati == [("https://jack-ai-eu.onrender.com", "jackpc.codice-di-prova")],
     "il sottofondo partito col server vecchio si collega al nuovo", str(avviati))
+# Le chiamate /api/ dell'app Android vecchia le fa il server nuovo (li' c'e' il PC collegato per Jack Code).
+import httpx  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
+from fastapi import Request as Req  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+visto = {}
+
+
+def nuovo_server(req: httpx.Request) -> httpx.Response:
+    visto.update(url=str(req.url), cookie=req.headers.get("cookie"), corpo=req.content, host=req.headers.get("host"))
+    return httpx.Response(200, headers=[("content-type", "text/event-stream"), ("set-cookie", "a=1"),
+                                        ("set-cookie", "b=2")], stream=Flusso())
+
+
+class Flusso(httpx.AsyncByteStream):  # come una risposta in diretta (SSE) del server vero
+    async def __aiter__(self):
+        yield b"event: fine\n"
+        yield b"data: {}\n\n"
+
+
+trasloco._client["c"] = httpx.AsyncClient(transport=httpx.MockTransport(nuovo_server))
+prova = FastAPI()
+
+
+@prova.middleware("http")
+async def _m(request: Req, call_next):
+    if trasloco.da_inoltrare(request):
+        return await trasloco.inoltra(request)
+    return await call_next(request)
+
+
+@prova.get("/code")
+def _pagina():
+    return {"qui": True}
+
+
+tc = TestClient(prova)
+r = tc.post("/api/code/pc?x=1", content=b'{"a":1}', headers={"cookie": "jack_session=TOK", "user-agent": android})
+ver(visto.get("url") == "https://jack-nuovo.onrender.com/api/code/pc?x=1" and visto.get("cookie") == "jack_session=TOK"
+    and visto.get("corpo") == b'{"a":1}' and visto.get("host") == "jack-nuovo.onrender.com",
+    "la chiamata arriva al server nuovo con accesso e contenuto", str(visto))
+ver(r.status_code == 200 and r.text == "event: fine\ndata: {}\n\n"
+    and r.headers.get_list("set-cookie") == ["a=1", "b=2"], "e la risposta torna intera", r.text)
+ver(tc.get("/code").json() == {"qui": True}, "le pagine dell'app Android vecchia restano qui")
+trasloco.NUOVO = ""
+ver(not trasloco.da_inoltrare(richiesta("/api/code/pc")), "senza JACK_TRASLOCO non si inoltra niente")
+trasloco.NUOVO = "https://jack-nuovo.onrender.com"
+main_py = (pathlib.Path(__file__).resolve().parent.parent / "app" / "main.py").read_text(encoding="utf-8")
+ver("trasloco.da_inoltrare(request)" in main_py, "il server vecchio inoltra davvero le chiamate")
+
 radice = pathlib.Path(__file__).resolve().parent.parent
 for f in ("desktop/jack_windows.py", "mobile/capacitor.config.json", "app/rotte_code.py", ".github/workflows/sveglia.yml"):
     testo = (radice / f).read_text(encoding="utf-8")

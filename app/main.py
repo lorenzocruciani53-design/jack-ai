@@ -214,6 +214,8 @@ async def _trasloco(request: Request, call_next):
     """Sul server vecchio (JACK_TRASLOCO impostato) le pagine aperte dal browser passano al server nuovo."""
     if trasloco.da_spostare(request):
         return trasloco.rinvio(request)
+    if trasloco.da_inoltrare(request):  # l'app Android vecchia: le chiamate le fa il server nuovo (PC, chat in corso)
+        return await trasloco.inoltra(request)
     return await call_next(request)
 
 
