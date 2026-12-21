@@ -2767,7 +2767,38 @@ async def _chiama_riserva_a_pezzi(provider, messages: list[dict], model: str, to
     return await _chiama_openrouter_stream(payload, headers, url=f"{provider.base_url}/chat/completions")
 
 
+# Quando tante persone usano Jack insieme, i servizi gratuiti finiscono la quota DEL MINUTO e si liberano dopo pochi
+# secondi. Prima si rispondeva subito «nessun servizio risponde, riprova»: ora, una volta per risposta, si aspetta il
+# primo posto libero (al massimo ATTESA_POSTO secondi) e si riprova. Mai per le chiamate di servizio, mai se le quote
+# finite sono quelle del giorno (li' aspettare non serve).
+ATTESA_POSTO = 20
+_HA_ATTESO: contextvars.ContextVar = contextvars.ContextVar("jack_ha_atteso_posto", default=False)
+
+
+def _attesa_posto() -> float | None:
+    if _DI_SERVIZIO.get() or _HA_ATTESO.get():
+        return None
+    attesa = quote_ai.prossimo_risveglio(ATTESA_POSTO)
+    return None if attesa is None else attesa + 0.5
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
+    """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
+    try:
+        return await _chiama_con_riserve_subito(messages, model, tools)
+    except TempoScaduto:
+        raise
+    except AIRouterError:
+        attesa = _attesa_posto()
+        if attesa is None:
+            raise
+        _HA_ATTESO.set(True)
+        _evento("stato", "Tante persone stanno usando Jack in questo momento: aspetto un posto libero…")
+        await asyncio.sleep(attesa)
+        return await _chiama_con_riserve_subito(messages, model, tools)
+
+
+async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """Come _chiama_libero, ma dentro una richiesta dell'utente (fissa_modello) tiene il modello che ha risposto alla
     chiamata di prima: prima lui (anche su un altro servizio), poi, solo se non risponde, gli altri."""
     fisso = _MODELLO_FISSO.get()

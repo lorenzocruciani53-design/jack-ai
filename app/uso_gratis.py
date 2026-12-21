@@ -24,12 +24,14 @@ from . import config, email_sender, piani, preferenze, quote_ai
 
 # Quante richieste al giorno reggono le riserve, oltre a OpenRouter (stime del 21/12/2026: Groq circa 100 al giorno
 # per modello, due modelli; Cloudflare 10.000 «neuroni», circa 100 risposte). Per sapere a che punto si e', non limiti.
-RISERVE_AL_GIORNO = {"mistral": 2000, "groq": 200, "cloudflare": 100}  # Mistral: stima prudente (1 al secondo)
+RISERVE_AL_GIORNO = {"mistral": 2000, "nvidia_nim": 1000, "groq": 200, "cloudflare": 100}  # Mistral: stima prudente (1 al secondo)
+# NVIDIA: 40 richieste al minuto, nessun tetto del giorno dichiarato; 1.000 e' una stima prudente, per non promettere troppo.
 # Richieste per ogni messaggio, in media: una domanda semplice ne usa una, con gli strumenti (ricerca, file) 2 o 3.
 RICHIESTE_PER_MESSAGGIO = 2
 # Nomi generici: nell'app niente nomi di altre AI (Lorenzo, 21/12). Il nome del servizio resta solo dove serve per
 # agire (la nota sui 10 $ e «Stato del server», con le chiavi da mettere su Render).
-NOMI = {"openrouter": "Cervello principale", "mistral": "Riserva grande", "groq": "Riserva veloce", "cloudflare": "Riserva di scorta"}
+NOMI = {"openrouter": "Cervello principale", "mistral": "Riserva grande", "nvidia_nim": "Riserva gemella",
+        "groq": "Riserva veloce", "cloudflare": "Riserva di scorta"}
 _STATO = "_uso_gratis"  # riga interna: {"_avvisato": "2026-12-21"}
 
 
@@ -47,6 +49,8 @@ def capacita() -> dict:
         voci["openrouter"] = _numero("OPENROUTER_GRATIS_AL_GIORNO", 50)
     if config.MISTRAL_API_KEY:
         voci["mistral"] = RISERVE_AL_GIORNO["mistral"]
+    if config.NVIDIA_NIM_API_KEY:
+        voci["nvidia_nim"] = RISERVE_AL_GIORNO["nvidia_nim"]
     if config.GROQ_API_KEY:
         voci["groq"] = RISERVE_AL_GIORNO["groq"]
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:

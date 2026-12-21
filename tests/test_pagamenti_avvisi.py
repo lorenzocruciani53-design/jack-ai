@@ -138,6 +138,9 @@ def finto_stripe(req: httpx.Request) -> httpx.Response:
 pagamenti._trasporto = httpx.MockTransport(finto_stripe)
 
 chk("whoami: pagamenti accesi", c.get("/api/whoami").json()["crediti"]["pagamenti_attivi"] is True)
+# Ugo e' in prova: l'uso extra si compra solo con un abbonamento (a prova finita resterebbe fermo). Si abbona.
+preferenze.aggiorna_interni("ugo", lambda d: d.__setitem__("_abbonamento", {"piano": "plus", "stato": "active",
+    "fine": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()}))
 r = c.post("/api/pagamenti/crediti", json={"pacchetto": 1, "consenso": True})
 chk("Compra: torna l'indirizzo della pagina di Stripe", r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/"), r.text)
 inviati = parse_qs(richieste[-1].content.decode())

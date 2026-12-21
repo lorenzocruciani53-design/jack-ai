@@ -109,6 +109,15 @@ def disponibile(servizio: str, modello: str | None = None, dimensione: int = 0) 
     return not (dimensione and fino > adesso and dimensione >= rifiutata)
 
 
+def prossimo_risveglio(entro: float) -> float | None:
+    """Tra quanti secondi si libera il primo servizio o modello a riposo, se succede entro `entro` secondi (quota del
+    minuto finita, errore passeggero). None se non riposa nessuno o se riposano tutti piu' a lungo (quota del giorno,
+    modello guasto): li' aspettare non serve."""
+    adesso = _ora()
+    attese = [fino - adesso for fino, _ in _riposa.values() if 0 < fino - adesso <= entro]
+    return min(attese) if attese else None
+
+
 def dimensione(messages: list[dict] | None, tools: list[dict] | None = None) -> int:
     """Quanto e' grande una richiesta, in caratteri (basta per confrontarla con una rifiutata)."""
     totale = 0
