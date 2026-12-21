@@ -30,6 +30,9 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # Un «if» non puo' leggere i segreti: qui si guarda solo se c'e' la firma Microsoft (vedi sotto).
+      FIRMA_MICROSOFT: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +72,28 @@ jobs:
           $p = Start-Process -FilePath "dist\Jack.exe" -ArgumentList "--prova" -Wait -PassThru
           if (Test-Path $env:JACK_PROVA_ESITO) { Get-Content $env:JACK_PROVA_ESITO }
           if ($p.ExitCode -ne 0) { throw "Jack.exe --prova non e' passata (codice $($p.ExitCode)): non si pubblica." }
+
+      # Firma Microsoft (Azure Artifact Signing): Windows sa chi ha fatto Jack.exe e smette di mostrare
+      # «PC protetto» come se fosse un programma sconosciuto. Parte solo quando su GitHub ci sono i segreti
+      # AZURE_* (li crea Lorenzo col suo account Azure): finche' mancano, Jack.exe esce come prima.
+      # Va PRIMA della firma per gli aggiornamenti, perche' cambia il file e quella firma ne controlla ogni byte.
+      # L'azione e' fissata alla versione esatta (v2.0.0): per cambiarla si cambia questa riga.
+      - name: Firma Microsoft di Jack.exe (toglie l'avviso «PC protetto»)
+        if: ${{ env.FIRMA_MICROSOFT == 'true' }}
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_FIRMA_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_FIRMA_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_FIRMA_PROFILO }}
+          files: ${{ github.workspace }}\dist\Jack.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Jack
+          description-url: https://jack-ai-koka.onrender.com
 
       # Solo un Jack.exe firmato viene installato dai PC che si aggiornano da soli (desktop/firma_aggiornamento.py).
       - name: Firma Jack.exe
