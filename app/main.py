@@ -202,6 +202,8 @@ class _GzipSenzaStreaming:
             await self.app(scope, receive, send)
 
 
+from . import ambiente_prova  # noqa: E402
+ambiente_prova.aggancia(app)  # Jack di prova: striscia in alto e robots.txt chiuso (prima della compressione)
 app.add_middleware(_GzipSenzaStreaming)
 app.add_middleware(_LimiteCorpo)  # per ultimo: e' il primo a vedere la richiesta
 
@@ -544,6 +546,8 @@ async def _ciclo_resta_acceso() -> None:
     (conta come una visita). Solo su Render: RENDER_EXTERNAL_URL c'e' solo li'."""
     indirizzo = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
     if not indirizzo.startswith("https://"):  # sul PC o sul mini PC non si addormenta nessuno
+        return
+    if ambiente_prova.attivo():  # il Jack di prova si addormenta: le 750 ore gratuite del mese sono per tutto l'account
         return
 
     while True:

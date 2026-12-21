@@ -1,3 +1,8 @@
+-- Tutte le tabelle di Jack (controllate col codice il 21/12/2026: 12 tabelle, nient'altro). Serve anche a creare
+-- da zero il database del «Jack di prova» (docs/jack_di_prova.md): progetto Supabase nuovo > SQL Editor > incolla
+-- tutto questo file > Run. Su un database nuovo va bene cosi' com'e', le note qui sotto valgono solo per i database vecchi.
+-- Quando si aggiunge una tabella o una colonna nel codice, va aggiunta anche qui (e in app/backup.py, TABELLE_COPIA).
+--
 -- Da eseguire una volta nell'SQL editor di Supabase (Project > SQL editor).
 -- Se avevi già la vecchia tabella "messages" senza conversation_id, cancellala
 -- prima di rieseguire questo schema (drop table if exists messages;) - i vecchi

@@ -48,6 +48,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from . import config, conferme, crediti, email_sender, piani, preferenze, users
+from . import ambiente_prova  # Jack di prova: solo le chiavi di prova di Stripe
 
 API = "https://api.stripe.com/v1"
 # Forma delle risposte fissata: se Stripe esce con una versione nuova, Jack continua a leggere le stesse cose.
@@ -122,7 +123,7 @@ def attivi() -> bool:
     """Pagamenti accesi: c'e' la chiave di Stripe e, se e' quella dei soldi veri, anche chi vende e il segreto degli
     avvisi di Stripe (senza, i pagamenti andrebbero a buon fine ma Jack non saprebbe mai di rinnovi e rimborsi)."""
     chiave = _env("STRIPE_SECRET_KEY")
-    if not chiave:
+    if not chiave or not ambiente_prova.chiave_stripe_permessa(chiave):  # Jack di prova: mai i soldi veri
         return False
     if chiave.startswith(("sk_live_", "rk_live_")):
         return venditore_pronto() and bool(_env("STRIPE_WEBHOOK_SECRET"))
@@ -135,6 +136,8 @@ def _solo_prove_per(username: str) -> bool:
     sul proprio PC (JACK_PERSONALE=1) tutti, perche' e' un banco di prova."""
     chiave = _env("STRIPE_SECRET_KEY")
     if not chiave or chiave.startswith(("sk_live_", "rk_live_")) or os.environ.get("JACK_PERSONALE") == "1":
+        return False
+    if ambiente_prova.attivo():  # il Jack di prova e' un banco di prova: la carta finta la usano tutti
         return False
     ammessi = {x.strip().lower() for x in _env("STRIPE_PROVA_PER").split(",") if x.strip()}
     return not ("*" in ammessi or piani.amministratore(username) or username.lower() in ammessi)
@@ -237,6 +240,8 @@ async def _stripe(metodo: str, percorso: str, dati=None, chiave_unica: str | Non
     chiave = os.environ.get("STRIPE_SECRET_KEY", "").strip()
     if not chiave:
         raise PagamentoError("I pagamenti non sono ancora attivi.")
+    if not ambiente_prova.chiave_stripe_permessa(chiave):
+        raise PagamentoError("Nel Jack di prova si paga solo con le chiavi di prova di Stripe.")
     intestazioni = {"Authorization": f"Bearer {chiave}", "Stripe-Version": VERSIONE}
     if chiave_unica:
         intestazioni["Idempotency-Key"] = chiave_unica

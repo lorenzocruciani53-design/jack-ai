@@ -143,9 +143,12 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
     Ritorna quante sono state mandate con successo. Una sottoscrizione scaduta/non
     piu' valida (l'utente ha disinstallato l'app, revocato il permesso...) viene
     rimossa da sola, senza far fallire le altre."""
-    from . import notifiche_app
+    from . import ambiente_prova, notifiche_app
     web, app = disponibile(), notifiche_app.disponibile()
     if not (web or app):
+        return 0
+    if not ambiente_prova.notifica_permessa(username):  # Jack di prova: solo all'account con l'email EMAIL_PROVA
+        print(f"[prova] notifica non mandata: «{titolo}»", flush=True)
         return 0
     inviate = 0
     for s in sottoscrizioni_di(username):

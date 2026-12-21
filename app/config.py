@@ -7,6 +7,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Il «Jack di prova» (docs/jack_di_prova.md): un secondo Jack con un database suo, dove provare le modifiche prima di
+# pubblicarle, senza toccare dati, soldi o persone vere. Si accende con JACK_AMBIENTE=prova; le regole sono in
+# app/ambiente_prova.py. Se qualcosa punta al Jack vero (database, Stripe dei soldi veri, archivio) non parte proprio.
+from . import ambiente_prova  # noqa: E402
+
+PROVA = ambiente_prova.attivo()
+if ambiente_prova.problemi_avvio():
+    raise RuntimeError("Jack di prova, non parto: " + " ".join(ambiente_prova.problemi_avvio()))
+# Sul Jack di prova le email partono solo verso questo indirizzo (le altre finiscono nei log, con i link) e le notifiche
+# solo all'account con questa email.
+EMAIL_PROVA = os.environ.get("EMAIL_PROVA", "").strip()
+
 SECRET_KEY = os.environ.get("SECRET_KEY", "")
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
@@ -63,7 +75,8 @@ TITOLARE_REA = os.environ.get("TITOLARE_REA", "")
 R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY", "")
 R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "") or CLOUDFLARE_ACCOUNT_ID
-R2_BUCKET = os.environ.get("R2_BUCKET", "jack-allegati")
+# Il Jack di prova ha un archivio suo: la copia notturna del database butta le copie vecchie dell'archivio in cui scrive.
+R2_BUCKET = os.environ.get("R2_BUCKET", "").strip() or (ambiente_prova.BUCKET_PROVA if PROVA else ambiente_prova.BUCKET_VERO)
 # Facoltativo: per un bucket nella giurisdizione UE l'indirizzo e' <account>.eu.r2.cloudflarestorage.com.
 R2_ENDPOINT = os.environ.get("R2_ENDPOINT", "")
 

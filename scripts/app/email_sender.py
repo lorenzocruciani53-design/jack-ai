@@ -98,6 +98,10 @@ async def _resend(destinatario: str, oggetto: str, corpo_html: str, allegati: li
 
 async def invia_email(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:
     """allegati: [(nome_file, bytes)], facoltativi."""
+    from . import ambiente_prova
+    if not ambiente_prova.email_permessa(destinatario):  # Jack di prova: solo verso EMAIL_PROVA, le altre nei log
+        ambiente_prova.scrivi_email_nei_log(destinatario, oggetto, corpo_html)
+        return
     servizio = servizio_configurato()
     if servizio == "brevo":
         await _brevo(destinatario, oggetto, corpo_html, allegati)

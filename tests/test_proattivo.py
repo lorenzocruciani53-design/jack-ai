@@ -125,7 +125,8 @@ ver("Jack si fa vivo da solo" in imp and "pro_compleanni" in imp, "Impostazioni 
 ver('id: "jack-si-fa-vivo"' in (RADICE / "static" / "novita.js").read_text(encoding="utf-8"), "passo novita'")
 from app import main
 avvio = [f.__name__ for f in main.app.router.on_startup]
-ver(avvio == ["_avvia_ciclo_promemoria"], "all'avvio parte solo l'avvio dei giri (che non blocca)", avvio)
+# _controlla_segno (app/ambiente_prova.py): sul Jack vero parte in sottofondo, non fa aspettare la prima pagina.
+ver([f for f in avvio if f != "_controlla_segno"] == ["_avvia_ciclo_promemoria"], "all'avvio parte solo l'avvio dei giri (che non blocca)", avvio)
 ver("asyncio.create_task(_ciclo_proattivo())" in (RADICE / "app" / "main.py").read_text(encoding="utf-8"), "il giro parte con il server")
 
 print(f"\n{conti['ok']} ok, {conti['fail']} fail")
