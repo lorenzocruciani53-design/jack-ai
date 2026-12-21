@@ -305,6 +305,23 @@ function esitoAccount() {
   else await apriLaPrimaDisponibile();
 })();
 
+// Con calma, dopo l'avvio: le chat piu' recenti non ancora sul dispositivo si scaricano in sottofondo, una alla
+// volta, cosi' aprirle e' istantaneo invece di «Caricamento…» (soprattutto col server lontano).
+(window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(async () => {
+  await new Promise((ok) => setTimeout(ok, 3000));
+  const buona = (c) => !c.nascosta && !c.archived && !c.protetta && !chatDiCodice(c);
+  const daPrendere = conversazioni.filter(buona).slice(0, 6).filter((c) => !messaggiDallaCache(c.id)).reverse();
+  for (const c of daPrendere) {
+    if (inviandoOra || document.hidden || modoProtetto) return;
+    try {
+      const r = await fetch(`/api/conversations/${c.id}/messages`);
+      if (!r.ok) return;
+      const dati = await r.json();
+      if (!messaggiDallaCache(c.id)) salvaMessaggiInCache(c.id, dati.messages || []);
+    } catch { return; }
+  }
+});
+
 // Immagini e video arrivano dopo il testo e allungano la chat: se eri in fondo, ci resti.
 let inFondo = true;
 messaggiEl.addEventListener("scroll", () => {

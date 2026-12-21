@@ -6,7 +6,8 @@
 // mentre il server (che su Render puo' metterci qualche secondo) li aggiorna in silenzio.
 // Mai le chat protette dal PIN. Si cancella uscendo dall'account.
 const CHIAVE_CACHE = "jack-cache-chat";
-const MAX_CHAT_IN_CACHE = 6;
+// 15 chat (erano 6): aprire una chat non ancora salvata mostrava «Caricamento…» finche' il server rispondeva.
+const MAX_CHAT_IN_CACHE = 15;
 
 function leggiCache() {
   try {
@@ -20,7 +21,11 @@ function scriviCache(c) {
   try {
     localStorage.setItem(CHIAVE_CACHE, JSON.stringify(c));
   } catch {
-    /* spazio finito: pazienza, si carica dalla rete come prima */
+    // Spazio finito: si tengono le chat piu' recenti (meta'), e solo se non basta si svuota tutto.
+    if ((c.messaggi || []).length > 1) {
+      c.messaggi = c.messaggi.slice(0, Math.floor(c.messaggi.length / 2));
+      return scriviCache(c);
+    }
     try { localStorage.removeItem(CHIAVE_CACHE); } catch { /* niente */ }
   }
 }
