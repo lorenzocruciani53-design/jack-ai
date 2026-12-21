@@ -364,6 +364,8 @@ FOTO = {
 # (FOTO_CREDITI_TOP, 1 credito = 0,001 $). Chi ne fa tante finisce prima i crediti; la spesa massima di ogni piano
 # resta quella dei crediti, quindi non si va mai in perdita. Solo per chi paga (non Gratis, non la prova).
 # Senza crediti (o col Gratis) le foto sono standard, col generatore gratuito.
+# FOTO_MODELLO_TOP puo' essere una fila separata da virgole («nanobanana,seedream»): se il primo non risponde si prova
+# il successivo (generatore.modelli_in_fila). I crediti sono gli stessi: in fila solo modelli che costano uguale o meno.
 FOTO_CREDITI_TOP_PREDEFINITI = 20
 VIDEO = {
     "gratis": {"a_settimana": 0, "secondi": 0, "qualita": ""},

@@ -75,6 +75,16 @@ MODELLI_PREFERITI = {
     "nvidia_nim": ["nvidia/nemotron-3-ultra-550b-a55b"],
     "gemini": ["models/gemini-3.8-flash", "models/gemini-flash-latest"],
 }
+# Smistamento sulle riserve per tipo di richiesta (21/12/2026): il modello piu' adatto per primo, poi gli altri dello
+# stesso servizio. Domande difficili e lavori lunghi prima a gpt-oss-120b, che ragiona prima di rispondere; codice,
+# testi da scrivere e chiacchiere seguono MODELLI_PREFERITI (Qwen 3.8 per primo). Il tipo lo decide chat_completion
+# (_TIPO_RICHIESTA): "difficile", "codice", "scrittura" o "generico".
+RISERVE_PER_TIPO = {
+    "difficile": {
+        "groq": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
+        "cloudflare": ["@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b", "@cf/zai-org/glm-4.7-flash"],
+    },
+}
 MODELLI_VISIONE_ALTERNATIVI = ["google/gemma-4-31b-it:free", "particle-ai/particle-1:free"]
 
 PAROLE_RICERCA = [
@@ -1918,6 +1928,10 @@ def _chiave_memoria(username: str) -> str:
     return username
 
 
+MESSAGGIO_TUTTI_PIENI = ("In questo momento i servizi che fanno rispondere Jack sono tutti pieni: riprova tra "
+                         "qualche minuto.")
+
+
 class AIRouterError(Exception):
     def __init__(
         self, messaggio: str, puo_ripiegare_senza_tool: bool = False, puo_cambiare_modello: bool = False,
@@ -2019,6 +2033,8 @@ _RISERVE_A_PEZZI = ("groq",)
 # solo dopo un modello diverso. Una mappa per richiesta: {modello chiesto: (servizio, modello che ha risposto)}.
 _MODELLO_FISSO: contextvars.ContextVar = contextvars.ContextVar("jack_modello_fisso", default=None)
 _RISPOSTO_DA: contextvars.ContextVar = contextvars.ContextVar("jack_risposto_da", default=None)
+# Che tipo di richiesta e' (vedi RISERVE_PER_TIPO): lo decide chat_completion, lo usano le riserve.
+_TIPO_RICHIESTA: contextvars.ContextVar = contextvars.ContextVar("jack_tipo_richiesta", default="generico")
 
 
 def _nome_base(modello: str) -> str:
@@ -2532,10 +2548,11 @@ def _servizi_di_riserva() -> list:
     return sorted(altri, key=lambda p: ORDINE_RISERVE.index(p.id) if p.id in ORDINE_RISERVE else len(ORDINE_RISERVE))
 
 
-def _modelli_per(provider_id: str, modelli: list[str], categoria: str, quanti: int = 2) -> list[str]:
-    """I modelli da provare su un servizio: prima quelli promossi dal banco di prova (se il
-    servizio li offre oggi), altrimenti il piu' adatto secondo il nome."""
-    preferiti = [m for m in MODELLI_PREFERITI.get(provider_id, []) if m in modelli]
+def _modelli_per(provider_id: str, modelli: list[str], categoria: str, quanti: int = 2, tipo: str = "") -> list[str]:
+    """I modelli da provare su un servizio: prima quelli adatti al tipo di richiesta (RISERVE_PER_TIPO), poi quelli
+    promossi dal banco di prova (se il servizio li offre oggi), altrimenti il piu' adatto secondo il nome."""
+    ordine = RISERVE_PER_TIPO.get(tipo, {}).get(provider_id) or MODELLI_PREFERITI.get(provider_id, [])
+    preferiti = [m for m in ordine if m in modelli]
     if preferiti:
         return preferiti[:quanti]
     m = _modello_ragionevole(modelli, categoria=categoria)
@@ -2836,6 +2853,7 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         messages = [{**messages[0], "content": messages[0]["content"].replace(ragionamento.ISTRUZIONE_SEGNALE, "")},
                     *messages[1:]]
     categoria = _categoria_per_modello(model)
+    leggera = richiesta_per_riserve(messages, tools) if any(p.id in _RISERVE_LEGGERE for p in altri) else None
     for provider in altri:
         if provider.id == "nvidia_nim" and veloce and not solo and _nome_base(model) != evita:
             _altro_tentativo()
@@ -2843,6 +2861,9 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
             if risultato is not None:
                 _ha_risposto("nvidia_nim", model)
                 return risultato
+        # Groq, Cloudflare e Gemini ricevono la richiesta su misura (vedi richiesta_per_riserve); NVIDIA, che regge un
+        # milione di token come OpenRouter, quella intera.
+        msgs, tls = leggera if leggera and provider.id in _RISERVE_LEGGERE else (messages, tools)
         modelli = await provider_ai.modelli_disponibili(provider)
         if solo:
             candidati = [m for m in modelli if _nome_base(m) == base][:1]
@@ -2854,38 +2875,40 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                 [m for m in modelli if provider_ai.CAPACITA_VISIONE in provider_ai.capacita_modello(m)]
             )[:2]
         else:
-            candidati = _modelli_per(provider.id, modelli, categoria)
+            tipo = _TIPO_RICHIESTA.get()
+            candidati = (_modelli_per(provider.id, modelli, categoria, tipo=tipo) if tipo in RISERVE_PER_TIPO else
+                         _modelli_per(provider.id, modelli, categoria))
         if evita:
             candidati = [m for m in candidati if _nome_base(m) != evita]
-        if tools and _SOLO_VELOCE.get():  # con gli strumenti gpt-oss sbaglia meno
+        if tls and _SOLO_VELOCE.get():  # con gli strumenti gpt-oss sbaglia meno
             candidati = sorted(candidati, key=lambda m: "gpt-oss" not in m)
         # Quelli che si sa gia' pieni, guasti o troppo piccoli per questa richiesta (quote_ai) non si chiamano:
         # prima si chiamavano lo stesso e ogni risposta perdeva tentativi (Groq 413, Cloudflare 429, NVIDIA guasto).
-        grandezza = quote_ai.dimensione(messages, tools)
+        grandezza = quote_ai.dimensione(msgs, tls)
         candidati = [m for m in candidati if quote_ai.disponibile(provider.id, m, grandezza)]
         if not candidati:
             continue
         svegli = [m for m in candidati if _RIPOSA.get((provider.id, m), 0) < time.monotonic()]
         candidati = svegli or candidati  # se riposano tutti, si prova lo stesso
         pieni: set[str] = set()  # al limite: riprovarli senza strumenti farebbe dire "non posso farlo"
-        for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
-            if scelto in pieni or not quote_ai.disponibile(provider.id, scelto, quote_ai.dimensione(messages, con_strumenti)):
+        for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tls, None) if tls else (None,))]:
+            if scelto in pieni or not quote_ai.disponibile(provider.id, scelto, quote_ai.dimensione(msgs, con_strumenti)):
                 continue  # appena finito a riposo (anche durante questo giro): un altro tentativo sarebbe perso
             _altro_tentativo()
             inizio = time.monotonic()
             a_pezzi = provider.id in _RISERVE_A_PEZZI and bool(_EVENTI.get()) and not _SOLO_VELOCE.get()  # a voce: come prima
             try:
                 if a_pezzi:
-                    risultato = await _chiama_riserva_a_pezzi(provider, messages, scelto, con_strumenti)
+                    risultato = await _chiama_riserva_a_pezzi(provider, msgs, scelto, con_strumenti)
                 else:
                     # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
                     # passare in fretta al successivo configurato che aspettare fino a 120s.
-                    risultato = await provider_ai.chiama(provider, messages, scelto, con_strumenti,
+                    risultato = await provider_ai.chiama(provider, msgs, scelto, con_strumenti,
                                                          timeout=12 if _SOLO_VELOCE.get() else 40)
             except httpx.HTTPStatusError as exc:
                 registro_ai.segna(provider.id, scelto, inizio, f"errore {exc.response.status_code}")
                 motivo = quote_ai.da_errore(provider.id, scelto, exc.response.status_code, exc.response.text,
-                                            exc.response.headers, quote_ai.dimensione(messages, con_strumenti))
+                                            exc.response.headers, quote_ai.dimensione(msgs, con_strumenti))
                 if motivo in ("giorno", "guasto", "chiave"):
                     pieni.add(scelto)  # riprovarlo senza strumenti sarebbe un altro tentativo perso
                 if exc.response.status_code in (413, 429):
@@ -2938,6 +2961,11 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         risposta = await _chiama_claude(messages, tools)
         if risposta is not None:
             return risposta
+    if errore and errore.per_oggi and altri:
+        # «Per oggi Jack ha finito le risposte: riprova domani» era vero solo per OpenRouter: le riserve hanno limiti al
+        # minuto e si liberano presto. Cosi' sembrava che tutto dipendesse da un servizio solo.
+        raise AIRouterError(MESSAGGIO_TUTTI_PIENI, puo_cambiare_modello=errore.puo_cambiare_modello,
+                            puo_cambiare_servizio=errore.puo_cambiare_servizio, per_oggi=True)
     if errore:
         raise errore
     raise AIRouterError(
@@ -3361,6 +3389,9 @@ async def chat_completion(
             model = MODELLO_FORTE
     else:
         _PENSIERO.set("spento")
+    _TIPO_RICHIESTA.set("difficile" if profonda or _IN_LAVORO.get() else
+                        "codice" if _categoria_richiesta(chiesto) == provider_ai.CAPACITA_CODICE else
+                        "scrittura" if _RE_SCRITTURA.search(chiesto or "") else "generico")
     # Ramo veloce di una chat normale (non a voce, nei lavori, su un PC o in Jack Code: li' le risposte sono azioni
     # con gli strumenti, non indovinelli). Misurato (scripts/prova_ragionamento.py): il modello veloce quasi mai si
     # accorge da solo che la domanda e' insidiosa, e risponde d'istinto sbagliando proprio li'. Su tutto cio' che
@@ -3565,6 +3596,162 @@ def _accorcia_per_riserve(messages: list[dict]) -> list[dict]:
     return [{**m, "content": m["content"][:pezzo] + _ACCORCIATO_PER_RISERVE}
             if m.get("role") == "tool" and isinstance(m.get("content"), str) and len(m["content"]) > pezzo else m
             for m in messages]
+
+
+# RICHIESTE LEGGERE PER LE RISERVE (21/12/2026). Una richiesta di Jack pesa circa 13.000 token (37 strumenti con le
+# loro spiegazioni, 18.000 caratteri di istruzioni): OpenRouter e NVIDIA la reggono, ma Groq gratuito la rifiuta come
+# troppo grande (413, tetto di token al minuto) e Cloudflare se la mangia in poche decine di risposte. Cosi', quando
+# OpenRouter finiva le risposte del giorno, non rispondeva piu' nessuno. A queste riserve ora va una richiesta su
+# misura: solo gli strumenti che servono a questa domanda (e quelli gia' usati in questa richiesta), le istruzioni
+# senza le parti che qui non servono e gli ultimi messaggi della chat. Le regole su chi e' Jack e sul non mentire
+# restano sempre intere.
+_RISERVE_LEGGERE = ("groq", "cloudflare", "gemini")
+STRUMENTI_PER_RISERVE = 8
+_MESSAGGI_PER_RISERVE = 16
+_ISTRUZIONI_MAX_RISERVE = 20_000  # caratteri, circa 5.500 token
+_PARAGRAFI_ACCESSORI = re.compile(r"^(COSA SAI FARE\b|Impostazioni \(ingranaggio|L'app: se la chiudono)")
+_TITOLI_DA_TENERE = ("REGOLA N.1", "IDENTITA'", "COME RAGIONI", "RAGIONAMENTO", "MEMORIA AUTOMATICA")
+_NOTA_POCHI_STRUMENTI = (
+    "\n\nIN QUESTO MOMENTO hai solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se ti "
+    "serve uno strumento che non vedi, di' che adesso non riesci a farlo e di riprovare tra poco: non fingere mai di "
+    "averlo fatto.")
+_RE_PAROLA_STRUMENTO = re.compile(r"[a-zà-ÿ0-9]{3,}")
+_PAROLE_CORTE_VUOTE = {
+    "che", "per", "una", "uno", "del", "dei", "della", "delle", "con", "non", "come", "anche", "alla", "alle", "sul",
+    "sulla", "nel", "nella", "gli", "lei", "lui", "suo", "sua", "mio", "mia", "tuo", "tua", "poi", "fai", "fare", "puo",
+    "piu", "piu'", "ora", "the", "and", "and", "you", "dal", "dalla", "tra", "fra", "ogni", "solo", "quando", "questo",
+    "questa", "quello", "quella", "usa", "usalo", "utente", "jack", "mai", "sempre", "cosa", "chi", "dove",
+}
+
+
+def _radici_brevi(testo: str) -> set[str]:
+    """Le radici (5 lettere) delle parole da 3 lettere in su: «mail», «foto», «chat» contano anche se corte."""
+    return {p[:5] for p in _RE_PAROLA_STRUMENTO.findall((testo or "").lower())
+            if p not in _PAROLE_CORTE_VUOTE and p not in _PAROLE_VUOTE}
+
+
+def _testo_utente(messages: list[dict], quanti: int = 2) -> str:
+    testi = []
+    for m in messages:
+        if m.get("role") != "user":
+            continue
+        c = m.get("content")
+        if isinstance(c, list):  # messaggi con foto: le parti di testo
+            c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+        if isinstance(c, str):
+            testi.append(c[:1500])
+    return " ".join(testi[-quanti:])
+
+
+def _strumenti_usati(messages: list[dict]) -> set[str]:
+    return {c["function"].get("name") for m in messages if m.get("role") == "assistant"
+            for c in (m.get("tool_calls") or []) if isinstance(c, dict) and isinstance(c.get("function"), dict)}
+
+
+# Le richieste piu' comuni e i loro strumenti: piu' sicuro delle sole parole («foto» non c'e' nella spiegazione di
+# genera_immagine, scritta in inglese per i prompt; «quanto fa il 22% di 1450» non ha parole in comune con calcola).
+_INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
+    (r"\bfoto|immagin|disegn|dipint|ritratt|illustra|\blogo\b|sfondo|wallpaper", ("genera_immagine", "modifica_immagine")),
+    (r"\d\s*[-+*/x×:^]\s*\d|\d\s*%|\bquanto fa\b|calcol|percentual|radice quadrata|\bmedia\b|\binteress",
+     ("calcola",)),
+    (r"\bmeteo\b|che tempo fa|\bpiov|\bnevic|temperatur|previsioni", ("meteo",)),
+    (r"\bricordami|promemori|\bsveglia|\bavvisami|\bavvertimi|\b(fra|tra) \d+ (minuti|ore)",
+     ("crea_promemoria", "elenca_promemoria", "elimina_promemoria")),
+    (r"\bcerca|notizi|\bultim[ie]\b|\boggi\b|attual|chi ha vinto|risultat|quando esce|classifica",
+     ("ricerca_web", "leggi_pagina_web")),
+    (r"https?://|www\.", ("leggi_pagina_web",)),
+    (r"che or[ae] (e|è|sono)|che giorno|che data", ("data_ora",)),
+    (r"\bprezz|\bazion[ei]\b|\bborsa\b|bitcoin|cripto|\bcambio\b|\betf\b|quotazion", ("prezzo_finanziario",)),
+    (r"\bricorda(ti)? che\b|\bsalva(ti)? che\b|\bdimentica|cosa sai di me|cosa ricordi|\bmemoria\b",
+     ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione")),
+    (r"\b(cancell|elimin|togli|svuot)\w*\b.{0,40}\bchat\b", ("elimina_chat",)),
+    (r"presentazion|\bslide|powerpoint", ("crea_presentazione",)),
+    (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocumento\b|foglio di calcolo", ("crea_file",)),
+    (r"\bapp\b|\bsito\b|pagina web|\bgioco\b", ("pubblica_app",)),
+    (r"interrogami|ripass|\bschede\b|flashcard", ("ripasso", "crea_schede", "esito_scheda", "programma_ripasso")),
+    (r"\bdiario\b", ("scrivi_diario", "leggi_diario")),
+    (r"ne abbiamo parlato|ti avevo detto|l'altra volta|chat precedent|conversazioni passate",
+     ("cerca_nelle_conversazioni_passate",)),
+)]
+# Quanto deve somigliare la spiegazione di uno strumento alle parole dell'utente per mandarlo (una parola che c'e' in
+# due strumenti soli vale 0,5): sotto, sono parole comuni («domani», «tutte») e lo strumento non serve.
+_SOMIGLIANZA_MINIMA = 0.5
+
+
+def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
+                           quanti: int = STRUMENTI_PER_RISERVE) -> list[dict] | None:
+    """Gli strumenti che servono a questa domanda: quelli gia' usati in questa richiesta, quelli delle richieste
+    comuni (_INTENTI_STRUMENTI), poi i piu' vicini alle parole dell'utente (le parole rare contano di piu': «mail»
+    pesa piu' di «tutte»). Nello stesso ordine di prima. Una chiacchiera non ne riceve nessuno."""
+    if not tools or len(tools) <= quanti:
+        return tools
+    usati = _strumenti_usati(messages)
+    domanda = _testo_utente(messages)
+    usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(domanda) for n in nomi}
+    cercate = _radici_brevi(domanda)
+    radici = [_radici_brevi(t["function"]["name"].replace("_", " ") + " " + (t["function"].get("description") or ""))
+              for t in tools]
+    quante: dict[str, int] = {}
+    for rs in radici:
+        for r in rs:
+            quante[r] = quante.get(r, 0) + 1
+    punti = [(sum(1 / quante[r] for r in rs & cercate), i) for i, rs in enumerate(radici)]
+    scelti = {i for i, t in enumerate(tools) if t["function"]["name"] in usati}
+    for p, i in sorted(punti, key=lambda x: (-x[0], x[1])):
+        if len(scelti) >= quanti or p < _SOMIGLIANZA_MINIMA:
+            break
+        scelti.add(i)
+    return [t for i, t in enumerate(tools) if i in scelti] or None
+
+
+def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], domanda: str) -> str:
+    """Le istruzioni senza le parti che qui non servono: la guida su cosa sa fare Jack e sulle impostazioni (solo se
+    la domanda e' su Jack), e i paragrafi delle funzioni i cui strumenti questa volta non ci sono."""
+    su_jack = bool(_RE_DOMANDA_SU_JACK.search(domanda) or _RE_PIANI_E_APP.search(domanda))
+    via = tutti - tenuti
+    tenuti_par = []
+    for par in testo.split("\n\n"):
+        pulito = par.strip()
+        titolo = _RE_TITOLO_NOVITA.match(pulito)
+        if not su_jack and _PARAGRAFI_ACCESSORI.match(pulito):
+            continue
+        if (titolo and not any(t in titolo.group(1) for t in _TITOLI_DA_TENERE) and len(pulito) <= 3000
+                and not (su_jack and titolo.group(1).startswith("COSA SAI FARE"))):
+            nomi = set(re.findall(r"\b[a-z]+(?:_[a-z0-9]+)+\b", pulito))
+            if nomi & via and not nomi & tenuti:
+                continue
+        tenuti_par.append(par)
+    # Le domande su Jack si portano dietro tutte le novita' (fino a 45.000 caratteri): alle riserve le prime che
+    # stanno nel tetto, sempre con la guida «COSA SAI FARE» e le regole senza titolo.
+    while sum(len(x) + 2 for x in tenuti_par) > _ISTRUZIONI_MAX_RISERVE:
+        via_ora = next((i for i in range(len(tenuti_par) - 1, -1, -1)
+                        if (t := _RE_TITOLO_NOVITA.match(tenuti_par[i].strip()))
+                        and not any(x in t.group(1) for x in (*_TITOLI_DA_TENERE, "COSA SAI FARE"))), None)
+        if via_ora is None:
+            break
+        del tenuti_par[via_ora]
+    return "\n\n".join(tenuti_par)
+
+
+def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tuple[list[dict], list[dict] | None]:
+    """La stessa richiesta, alleggerita per le riserve piccole (vedi sopra). I messaggi veri non si toccano."""
+    scelti = _strumenti_per_riserve(messages, tools)
+    sistema = messages[0] if messages and messages[0].get("role") == "system" else None
+    resto = messages[1:] if sistema else list(messages)
+    if len(resto) > _MESSAGGI_PER_RISERVE:
+        inizio = len(resto) - _MESSAGGI_PER_RISERVE
+        # Mai cominciare da un risultato di strumento: senza la chiamata che l'ha chiesto il servizio rifiuta tutto.
+        while inizio > 0 and resto[inizio].get("role") == "tool":
+            inizio -= 1
+        resto = resto[inizio:]
+    if sistema and isinstance(sistema.get("content"), str):
+        tenuti = {t["function"]["name"] for t in scelti or []}
+        tutti = {t["function"]["name"] for t in tools or []}
+        testo = _istruzioni_per_riserve(sistema["content"], tenuti, tutti, _testo_utente(messages, 1))
+        if tools and len(scelti or []) < len(tools):
+            testo += _NOTA_POCHI_STRUMENTI
+        sistema = {**sistema, "content": testo}
+    return ([sistema] if sistema else []) + resto, scelti
 
 
 def _alleggerisci(messages: list[dict]) -> None:

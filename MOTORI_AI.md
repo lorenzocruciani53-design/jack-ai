@@ -83,6 +83,14 @@ I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_c
 6. Gemini 3.8 Flash, solo con `GOOGLE_A_PAGAMENTO=1`;
 7. per ultimo Claude Opus 5.5, solo per chi ha un piano con crediti e mai per le chiamate di servizio.
 
+**Richieste leggere per le riserve (21/12/2026).** Una richiesta intera pesa circa 13.000 token (37 strumenti e 18.000 caratteri di istruzioni): Groq gratuito la rifiuta come troppo grande e Cloudflare se la mangia in poche decine di risposte. A Groq, Cloudflare e Gemini va quindi una richiesta su misura, circa 4.000-6.000 token: al massimo 8 strumenti, quelli che servono a quella domanda (`_INTENTI_STRUMENTI` e le parole dell'utente) più quelli già usati; le istruzioni senza le parti accessorie (le regole su chi è Jack e sul non mentire restano intere); gli ultimi 16 messaggi. NVIDIA, che regge un milione di token, riceve la richiesta intera. Vedi `richiesta_per_riserve` in `app/ai_router.py`.
+
+**Riserve per tipo di richiesta.** Le domande difficili e i lavori lunghi vanno prima a gpt-oss-120b (Groq e Cloudflare), che ragiona prima di rispondere; codice, testi e chiacchiere a Qwen 3.8 (`RISERVE_PER_TIPO`).
+
+**Quando sono pieni tutti.** Il messaggio non è più «riprova domani» (vero solo per OpenRouter) ma «i servizi sono tutti pieni: riprova tra qualche minuto».
+
+**Foto top in fila.** `FOTO_MODELLO_TOP` può essere una fila separata da virgole (per esempio `nanobanana,seedream`): se il primo modello non risponde si prova il successivo, e se non risponde nessuno la foto è standard e non si paga. In fila solo modelli che costano uguale o meno del primo: i crediti sono gli stessi.
+
 Coi dati riservati (posta e altre app collegate, documenti del Team) OpenRouter usa solo fornitori che non
 conservano i dati, e tra le riserve restano solo Groq e Cloudflare.
 

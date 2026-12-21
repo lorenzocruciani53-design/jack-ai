@@ -308,6 +308,11 @@ def _scarica_immagine(prompt: str, width: int, height: int, seed: int | None = N
     return dati
 
 
+def modelli_in_fila(modello: str) -> list[str]:
+    """«nanobanana, seedream» -> ["nanobanana", "seedream"]: i modelli da provare in ordine."""
+    return [m.strip() for m in (modello or "").split(",") if m.strip()]
+
+
 def genera_immagine(prompt: str, formato: str = "quadrato", modello: str = "") -> tuple[str, bytes]:
     """Genera una singola immagine. Ritorna (content_type, bytes).
     Con `modello` (foto top, a pagamento): solo con la chiave; se non viene, TopNonRiuscita (mai una standard
@@ -318,8 +323,15 @@ def genera_immagine(prompt: str, formato: str = "quadrato", modello: str = "") -
         if not usa_chiave():
             raise TopNonRiuscita("foto top non disponibili")
         larghezza, altezza = dimensioni(formato)
-        dati = _scarica(_url_con_chiave(arricchisci_prompt(prompt), larghezza, altezza, None, modello),
-                        {"Authorization": f"Bearer {config.POLLINATIONS_API_KEY}"})
+        dati = None
+        # FOTO_MODELLO_TOP puo' essere una fila («nanobanana,seedream,gptimage»): se il primo non risponde si passa al
+        # successivo; se non risponde nessuno, la foto standard gratuita (e non si paga).
+        for uno in modelli_in_fila(modello):
+            dati = _scarica(_url_con_chiave(arricchisci_prompt(prompt), larghezza, altezza, None, uno),
+                            {"Authorization": f"Bearer {config.POLLINATIONS_API_KEY}"})
+            if dati is not None:
+                break
+            log.warning("Foto top: %s non ha risposto, provo il prossimo.", uno)
         if dati is None:
             raise TopNonRiuscita("il modello delle foto top non ha risposto (chiave senza credito?)")
     else:
