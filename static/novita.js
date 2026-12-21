@@ -3,8 +3,13 @@
    sono ricordate sull'account (vale per PC, telefono e sito).
    Mai un giro lungo: al massimo 5 passi, i piu' recenti (le altre si segnano viste). Chi torna dopo una
    settimana e mezza (o entra la prima volta) le vede solo se sono meno di 6, se no niente giro.
-   A OGNI MODIFICA CHE SI VEDE: aggiungi un passo con un `id` NUOVO (frasi brevi, parole semplici)
-   e togli quelli vecchi. Non riusare un id e non cambiarlo: ricomparirebbe.
+   QUANDO SI AGGIUNGE UN PASSO (regole di Lorenzo, 21/12: «alla gente non frega niente se ho aggiunto due font»):
+   - solo una cosa NUOVA che la persona puo' USARE, o un cambiamento che VEDE e le serve. Mai correzioni,
+     «piu' solido/preciso/veloce», dettagli interni, elenchi di sistemazioni: quelli non sono novita'.
+   - titolo = cosa ci guadagna lei («Guarda il tuo PC da fuori casa»), non il nome della funzione.
+   - testo: al massimo 2 frasi brevi (~200 caratteri): cosa fa e come si usa. Parole semplici.
+   - `prova` (facoltativo): una frase d'esempio; il tasto «Prova» la scrive nella casella.
+   - `id` NUOVO ogni volta: non riusarlo e non cambiarlo (ricomparirebbe). Togli i passi vecchi.
    `dove` = cosa illuminare, `apri` = cosa mostrare prima, `chiudi` = come rimetterlo a posto. */
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -17,56 +22,41 @@
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
     { id: "pc-accendi-e-entra", dove: "#form-invio",
-      titolo: "Accendi il PC da lontano", testo: "Scrivi «accendi il PC» e Jack accende un tuo computer fisso collegato col cavo di rete: il segnale lo manda un altro tuo PC acceso in casa, e in un paio di minuti è pronto. Un portatile solo Wi-Fi da spento non si accende. Solo su Windows: se accendi «Accesso da lontano» dal menu di Jack vicino all'orologio, quando il PC è alla schermata di accesso o bloccato Jack ti mostra una casella per il PIN. Lo scrivi tu, va solo al PC e non viene salvato." },
+      titolo: "Accendi il PC da lontano", testo: "Scrivi «accendi il PC» e Jack accende il tuo computer fisso, se è collegato col cavo di rete e in casa c'è un altro tuo PC acceso.",
+      prova: "accendi il PC" },
+    { id: "pc-foto-schermo", dove: "#form-invio",
+      titolo: "Guarda il tuo PC da fuori casa", testo: "Chiedi a Jack di farti vedere lo schermo: ti manda in chat la foto del tuo PC com'è adesso.",
+      prova: "fammi vedere lo schermo del PC" },
+    { id: "paint-foto-e-fai-veloce", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Il disegno in Paint ti arriva in chat", testo: "Quando Jack finisce di ricopiare una foto in Paint, ti manda la foto del disegno qui. Se vuoi che finisca prima, scrivi «fai veloce» mentre disegna." },
+    { id: "scrivi-mentre-lavora", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Scrivi anche mentre Jack lavora", testo: "Il messaggio si mette in fila e parte appena Jack finisce. Se è urgente, tocca «Ferma e invia»." },
     { id: "browser-di-jack", dove: "#form-invio",
-      titolo: "Il browser di Jack", testo: "Quando Jack cerca o confronta qualcosa sui siti dal tuo PC, ora usa un browser tutto suo: lavora da dentro la pagina senza muovere il tuo mouse, così intanto puoi continuare a usare il computer. Per più siti insieme apre più finestre affiancate, ognuna con la sua freccia colorata e il suo nome. Si ferma prima di pagare: quel clic lo fai tu. Se un sito ti chiede di entrare col tuo account, fallo tu nella sua finestra la prima volta; poi Jack se lo ricorda." },
+      titolo: "Jack usa i siti senza toccare il tuo mouse", testo: "Quando cerca o confronta qualcosa sui siti dal tuo PC, Jack lavora in una finestra tutta sua: tu intanto usi il computer. Prima di pagare si ferma: quel clic lo fai tu.",
+      prova: "confronta i prezzi di una friggitrice ad aria su tre siti" },
     { id: "squadra-di-jack", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "La squadra di Jack", testo: "Per un lavoro che si divide in pezzi, come confrontare più siti o prodotti, Jack chiama più mani che lavorano insieme, una per pezzo: le vedi nel riquadro «Squadra», ognuna col suo colore, e poi Jack mette insieme i risultati. Quante mani dipende dal lavoro: fino a 4 con Plus, 10 con Pro, 20 con Max. Se costa più di 100 crediti, prima te lo chiede." },
-    { id: "pc-frecce-e-fai-veloce", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Disegni in Paint: frecce e «fai veloce»", testo: "Quando Jack ricopia una foto in Paint lavora a zone: vedi più frecce, una per ogni parte del disegno, e il numero dipende da quanto è grande il lavoro. Se prendi il mouse le frecce spariscono e resta solo il tuo cursore; lascialo un paio di secondi e ripartono. Se vuoi finire prima, scrivi «fai veloce» in chat mentre disegna: passa al pennello grosso per il resto." },
-    { id: "pc-paint-piu-affidabile", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Jack sul PC: più preciso", testo: "Quando gli chiedi di ricopiare una foto in Paint si mette subito al lavoro, senza chiederti la qualità, e con Paint appena aperto non si ferma più al primo colore. Se chiude una finestra controlla che sia chiusa davvero: se il programma chiede di salvare, te lo dice. Se qualcosa non va prova un'altra strada, e se proprio non ci riesce ti spiega il perché. Nelle risposte non compaiono più nomi di comandi." },
+      titolo: "Lavori grandi, fatti in parallelo", testo: "Per confrontare tanti prodotti o siti, Jack fa lavorare più aiutanti insieme e ti dà un risultato solo, prima. Con Plus fino a 4, con Pro 10, con Max 20.",
+      prova: "confronta 5 offerte di internet per casa e dimmi la migliore" },
     { id: "gestione-contatore-gratis", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount.amministratore && !document.body.classList.contains("app-code"),
-      titolo: "Gestione: Gratis oggi", testo: "Solo per chi gestisce Jack. In Gestione vedi quante persone con Gratis hanno scritto oggi e quante risposte gratuite sono già state usate, servizio per servizio. Se ti avvicini al limite ti arriva un'email, al massimo una al giorno: è il momento di decidere un budget per il Gratis." },
+      titolo: "Gestione: quanto costa il Gratis oggi", testo: "In Gestione vedi quante persone usano Gratis oggi e quanto manca al limite delle risposte gratuite. Se ci si avvicina, ti arriva un'email." },
     { id: "gratis-tetto-giorno", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Gratis: messaggi di oggi", testo: "Con Gratis ora c'è anche un tetto di messaggi al giorno, che riparte a mezzanotte: lo vedi qui, sotto l'uso della settimana. Così le risposte gratuite restano veloci per tutti. In più Jack ricorda quali servizi sono pieni o fermi e non perde tempo a chiamarli: quando sono occupati, la risposta arriva prima." },
-    { id: "chat-solida-senza-rete", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Chat più solida", testo: "Se manca la rete Jack te lo dice e ti fa riprovare: niente più schermate ferme su «Caricamento…». Se premi Stop, la parte già scritta resta; se Jack non riesce a rispondere vedi subito il perché, e se i servizi sono lenti te lo dice dopo pochi minuti. Una risposta troppo lunga si ferma con un avviso: scrivi «continua» e va avanti. I lavori in sottofondo riprendono da dove erano rimasti." },
-    { id: "risposte-piu-ordinate", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Risposte più ordinate", testo: "Gli elenchi hanno i sotto-punti rientrati e il testo barrato si vede barrato. Ai conti semplici Jack risponde subito. Se chiedi dove si trova una cosa, ti indica la sezione giusta delle Impostazioni. «Dimentica…» toglie solo quel ricordo, e se l'indizio è troppo vago non cancella niente. Un link non può più scrivere a Jack al posto tuo: al massimo trovi il testo nella casella, e decidi tu se mandarlo." },
+      titolo: "Quanti messaggi ti restano oggi", testo: "Con Gratis c'è un numero di messaggi al giorno, che riparte a mezzanotte. Quanti te ne restano lo vedi qui." },
     { id: "mail-e-documenti", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Mail e documenti", testo: "Con la posta collegata Jack legge anche i PDF e i documenti allegati a una mail. Un PDF fatto di scansioni o foto lo guarda come immagini invece di darti errore. Un PDF in russo, greco, arabo o cinese te lo prepara in Word, dove le lettere si leggono bene. Per i vecchi .doc, .xls e .ppt ti spiega come salvarli. E prima di creare un documento nel tuo Drive o OneDrive, o una playlist, ti chiede conferma." },
-    { id: "voce-e-promemoria-ora-giusta", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Voce e promemoria", testo: "Quando tocchi l'altoparlante sotto una risposta, il tasto resta acceso mentre Jack prepara e legge l'audio. Leggere ad alta voce e ascoltarti hanno un tetto al giorno: se finisce, Jack te lo dice e riprende il giorno dopo. Se vivi fuori dall'Italia, i promemoria che si ripetono arrivano sempre alla tua ora, anche quando cambia l'ora legale." },
-    { id: "team-ruoli-e-tavoli", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Team: ruoli e Tavoli", testo: "A un Tavolo siedono al massimo 8 persone, così la discussione resta chiara. Chi si occupa solo del pagamento vede il pagamento e i dati dell'azienda, non chat, Bacheca e Tavoli. Un socio non può togliere dal Team chi l'ha creato o chi lo paga. Se il Team è pieno quando accetti, l'invito resta valido. Un preventivo accettato lo riapre solo chi gestisce i preventivi, le fatture vecchie si importano con gli sconti e nel registro resta chi ha tolto un incasso." },
+      titolo: "Jack legge gli allegati delle mail", testo: "Con la posta collegata, Jack apre anche i PDF e i documenti allegati e te li riassume.",
+      prova: "riassumimi l'allegato dell'ultima mail che ho ricevuto" },
     { id: "jack-code-piu-sicuro", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Jack Code più sicuro", testo: "Jack non cancella mai tutta la tua cartella utente, nemmeno con «Ignora autorizzazioni». Ti chiede il permesso se un comando può leggere file fuori dalla cartella o file con chiavi e password, e in Auto prima di avviare un programma che ha appena scritto. «Ignora autorizzazioni» vale solo nella sessione in cui la accendi; «Sempre in questa chat» dura 7 giorni e resta anche quando Jack si aggiorna." },
+      titolo: "I tuoi file sono al sicuro", testo: "Jack Code ti chiede il permesso prima di leggere file con password o fuori dalla cartella, e non cancella mai la tua cartella utente." },
     { id: "pc-collegati-con-conferma", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
-      titolo: "Collegare un PC, con conferma", testo: "La prima volta che colleghi un computer al tuo account, Jack sul computer te lo chiede con una sua finestrella: rispondi «Sì» lì davanti. Se scolleghi un PC «Per sempre» il suo collegamento smette di valere: per rimetterlo tocca «Collega» da quel PC." },
+      titolo: "Nessuno si collega al tuo PC senza di te", testo: "La prima volta che colleghi un computer, Jack te lo chiede su quel computer: rispondi «Sì» lì davanti." },
     { id: "team-persone", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Nel Team entrano le persone", testo: "Da Team › Persone inviti soci o dipendenti con la loro email: l'invito lo vede solo chi entra in Jack con quell'indirizzo, niente link da girare. Ora ci sono anche le fasce da 15 e 50 persone. Nelle fatture trovi la ritenuta per agenti e condomini, la cassa previdenziale, il numero da cui ripartire e il «Rimanda» per quelle scartate dallo SDI. Le scadenze del Team arrivano come notifica." },
-    { id: "app-piu-comoda", dove: "#form-invio",
-      titolo: "Più comodo, su ogni dispositivo", testo: "Nell'app per Android ora entri anche con Google. In Jack Code il Python parte subito dalla seconda volta e la ricerca dei progetti filtra mentre scrivi. Se chiedi qualcosa al PC mentre è spento, Jack ti avvisa appena si riaccende. Su Windows, dal menu dell'icona di Jack vicino all'orologio ora puoi anche disinstallarlo." },
-    { id: "risposte-piu-solide", dove: "#form-invio",
-      titolo: "Risposte più solide", testo: "Se premi Stop prima che Jack scriva, la tua domanda resta nella chat e la riprendi quando vuoi. Le chat lunghissime si aprono intere, anche oltre i mille messaggi. Se un servizio è lento o sparisce, Jack passa da solo al successivo invece di farti aspettare, e i lavori in sottofondo ripartono anche dopo un guasto del server." },
+      titolo: "Invita soci e dipendenti nel Team", testo: "Da Team › Persone li inviti con la loro email: l'invito lo vede solo chi entra con quell'indirizzo, niente link da girare." },
     { id: "piani-anno-e-sconti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Più valore per chi si abbona", testo: "Con Plus, Pro o Max ora anche i messaggi di tutti i giorni e le foto che alleghi li fa il cervello più bravo, non quello del piano Gratis. Puoi pagare ogni anno e avere due mesi in regalo, e se hai un codice sconto lo scrivi nella pagina di pagamento. Su Gratis i lavori in sottofondo vanno uno alla volta e costano 5 crediti." },
-    { id: "sicurezza-tentativi", dove: "#form-invio",
-      titolo: "Account più protetto", testo: "Dopo 5 PIN o codici sbagliati Jack ti fa aspettare, e ogni volta un po' di più (fino a un giorno): il conto resta anche quando Jack si aggiorna. I PC collegati rinnovano da soli il loro codice; un PC rimasto spento per mesi va ricollegato. Quando qualcuno guarda lo schermo del PC da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso." },
+      titolo: "Due mesi gratis pagando l'anno", testo: "Con Plus, Pro o Max puoi pagare una volta l'anno e hai due mesi in regalo. E ti risponde sempre il cervello più bravo di Jack." },
     { id: "voce-puntini", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "La voce ha un volto nuovo", testo: "Quando parli con Jack ora c'è una nuvola di puntini che respira: si allarga mentre parli tu, si stringe mentre pensa e ondeggia quando risponde. Ha i colori della voce che hai scelto, e anche le voci da scegliere si presentano così." },
-    { id: "app-piu-ordinata", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Piccole cose sistemate", testo: "L'app tiene sul telefono solo l'ultima versione dei suoi file (prima si accumulavano a ogni aggiornamento). Le app che pubblichi hanno l'icona di Jack, e nelle novità le funzioni solo per Windows lo dicono." },
+      titolo: "La voce di Jack ha un volto", testo: "Quando parli con Jack vedi una nuvola di puntini: si allarga mentre parli tu e ondeggia mentre ti risponde." },
     { id: "privacy-dati-riservati", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "I tuoi dati, più protetti", testo: "Quello che Jack legge dalle app collegate (posta, Drive…) e i dati del Team vanno solo a servizi che non li conservano e non li usano per addestrarsi, anche nei messaggi dopo. «Scarica i miei dati» ora contiene tutto: promemoria, app collegate, dispositivi, piano e Team. I messaggi su sonno e umore partono solo se li accendi tu." },
-    { id: "team-fatture-precise", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Fatture del Team più precise", testo: "Le note di credito ora possono essere anche parziali: la fattura resta da incassare per la differenza. La fattura prende la data giusta quando la emetti, il codice destinatario del cliente si controlla prima (7 caratteri) e l'IBAN lo cambiano solo il titolare o i soci." },
-    { id: "risposte-piu-leggere", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Più veloce", testo: "Le domande di tutti i giorni partono prima: il ragionamento profondo si accende solo quando serve davvero. Le chat lunghe si riaprono senza sparire e ricomparire, e se i servizi sono tutti pieni, chi ha Plus o più riceve comunque la risposta." },
-    { id: "piano-solo-cose-vere", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Il Piano, più chiaro", testo: "In Impostazioni › Piano trovi solo quello che il tuo piano ha davvero oggi. Le foto ritoccate e i disegni per Paint contano come foto normali. E se la prova finisce a metà settimana, l'uso resta nella stessa percentuale: non ti ritrovi bloccato fino a lunedì." },
+      titolo: "Scarica tutto quello che Jack sa di te", testo: "Da Privacy › «Scarica i miei dati» hai in un file chat, promemoria, app collegate e piano." },
     { id: "esci-da-tutti-anche-pc", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
       titolo: "Account più protetto", testo: "«Esci da tutti gli altri dispositivi» ora stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno. Il link che conferma una nuova email non fa più entrare: dopo, accedi tu. Chi entra solo con Google o Apple, per le cose delicate rientra prima." },
     { id: "piani-cosa-ce-in-piu", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
@@ -348,6 +338,7 @@
         <div class="novita-etichetta">✦ Novità <span></span></div>
         <h2 id="novita-titolo"></h2>
         <p></p>
+        <button type="button" class="novita-prova" hidden></button>
         <button type="button" class="novita-mostra" hidden>Mostrami</button>
         <button type="button" class="novita-ok"></button>
       </div>`;
@@ -357,6 +348,7 @@
     const scheda = giro.querySelector(".novita-scheda");
     const ok = giro.querySelector(".novita-ok");
     const mostrami = giro.querySelector(".novita-mostra");
+    const prova = giro.querySelector(".novita-prova");
     let n = -1;
     let timer = null;
 
@@ -385,6 +377,8 @@
       // toccate): si illumina il tasto e «Mostrami» le apre, se vuoi. Menu e altri punti si aprono come prima.
       const inImpostazioni = p.chiudi === chiudiImpostazioni && !$("#imp:not([hidden])");
       mostrami.hidden = !inImpostazioni;
+      prova.hidden = !p.prova;
+      prova.textContent = p.prova ? `Prova: «${p.prova}»` : "";
       if (!inImpostazioni) p.apri?.();
       scheda.classList.remove("pronta");
       clearTimeout(timer);
@@ -414,6 +408,17 @@
     giro.chiudi = chiudi; // per il tasto Indietro
     giro.querySelector(".novita-x").addEventListener("click", chiudi);
     ok.addEventListener("click", () => (n < daVedere.length - 1 ? vai(n + 1) : chiudi()));
+    // «Prova»: la frase d'esempio va nella casella (non parte da sola: la mandi tu, magari cambiandola).
+    prova.addEventListener("click", () => {
+      const frase = daVedere[n].prova;
+      const casella = document.getElementById("input-messaggio");
+      chiudi();
+      if (casella && frase) {
+        casella.value = frase;
+        casella.dispatchEvent(new Event("input", { bubbles: true }));
+        casella.focus();
+      }
+    });
     mostrami.addEventListener("click", () => {
       mostrami.hidden = true;
       daVedere[n].apri?.();

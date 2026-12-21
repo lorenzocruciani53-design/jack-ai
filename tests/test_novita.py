@@ -35,5 +35,12 @@ with TestClient(main.app) as c:
 js = (RADICE / "static" / "novita.js").read_text(encoding="utf-8")
 chk("la pagina usa «assente» e il massimo di 5", "d.assente" in js and "MASSIMO = 5" in js)
 
+# Le novita' che la gente vede (le piu' recenti) sono brevi e utili: niente muri di testo (21/12).
+import re as _re
+recenti = _re.findall(r'\{ id: "([^"]+)".*?testo: "((?:[^"\\]|\\.)*)"', js, _re.S)[:12]
+lunghe = [i for i, t in recenti if len(t) > 230]
+chk("le 12 novita' piu' recenti hanno al massimo ~2 frasi", not lunghe, lunghe)
+chk("c'e' il tasto «Prova» che scrive la frase d'esempio", "novita-prova" in js and "p.prova" in js)
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
