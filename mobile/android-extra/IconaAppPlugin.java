@@ -71,6 +71,29 @@ public class IconaAppPlugin extends Plugin {
         }
     }
 
+    /** Android 14+: la chiamata di Jack a schermo intero serve un permesso che l'utente da' nelle impostazioni.
+     *  {serve: true} se manca; con apri=true porta alla pagina giusta delle impostazioni. */
+    @PluginMethod
+    public void permessoChiamate(PluginCall call) {
+        JSObject r = new JSObject();
+        boolean serve = false;
+        if (Build.VERSION.SDK_INT >= 34) {
+            android.app.NotificationManager nm =
+                (android.app.NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+            serve = nm != null && !nm.canUseFullScreenIntent();
+            if (serve && Boolean.TRUE.equals(call.getBoolean("apri", false))) {
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:" + getContext().getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(i);
+                } catch (Exception e) { /* telefono senza quella pagina: resta la notifica che squilla */ }
+            }
+        }
+        r.put("serve", serve);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void versione(PluginCall call) {
         JSObject r = new JSObject();

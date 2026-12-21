@@ -265,6 +265,25 @@
       const r = await fetch("/api/push/app", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
       if (r.ok) localStorage.setItem(CHIAVE, JSON.stringify({ t: token, g: oggi }));
     } catch { /* riprova alla prossima apertura */ }
+    schermoChiamate(plugin);
+  }
+
+  // Android 14+: senza questo permesso «Jack ti chiama» arriva come notifica e non a tutto schermo. Lo si chiede
+  // una volta a settimana al massimo, e solo se manca davvero.
+  async function schermoChiamate(plugin) {
+    if (!plugin.permessoChiamate) return;
+    const CHIESTO = "jack-permesso-chiamate";
+    try {
+      if (Date.now() - Number(localStorage.getItem(CHIESTO) || 0) < 7 * 86400e3) return;
+      if (!(await plugin.permessoChiamate({ apri: false }))?.serve) return;
+      localStorage.setItem(CHIESTO, String(Date.now()));
+    } catch { return; }
+    quandoLibero(() => mostra({
+      titolo: "Jack ti chiama a schermo intero",
+      sotto: "Attiva il permesso, così le chiamate di Jack squillano come una telefonata.",
+      bottone: "Attiva",
+      azione: (scheda) => { plugin.permessoChiamate({ apri: true }).catch(() => {}); scheda.remove(); },
+    }));
   }
 
   // Dopo l'apertura, quando la pagina e' gia' ferma: non deve rubare niente al primo colpo d'occhio.

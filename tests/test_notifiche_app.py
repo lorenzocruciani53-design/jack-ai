@@ -152,5 +152,17 @@ ver("/api/push/app" in app_js and "tokenNotifiche" in app_js and "setTimeout(not
 ver('prendi("risposto")' in js and "if (subito) rispondi.click();" in js,
     "rispondendo dal telefono Jack parla subito, senza un secondo squillo")
 
+
+# ---- «chiamami» diventa sempre una chiamata, anche se il modello sceglie il promemoria
+from app import ai_router  # noqa: E402
+for frase, si in [("chiamami tra 2 minuti e dimmi ciao", True), ("Svegliami alle 7", True),
+                  ("telefonami domani", True), ("ricordami di chiamare mamma", False), ("chiama Marco", False)]:
+    ver(bool(ai_router._CHIEDE_CHIAMATA.search(frase)) == si, f"chiamata riconosciuta giusta: {frase!r}")
+sorgente = (RADICE / "app" / "ai_router.py").read_text(encoding="utf-8")
+ver("testo = quotidiano.PREFISSO_CHIAMATA + testo" in sorgente, "il promemoria chiesto come chiamata squilla come chiamata")
+ver("serve aver acceso le notifiche" not in sorgente, "Jack non dice piu' di attivare le notifiche a chi le ha gia'")
+ver("permessoChiamate" in app_js and "permessoChiamate" in (RADICE / "mobile" / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8"),
+    "Android 14: si chiede il permesso della chiamata a schermo intero")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

@@ -89,7 +89,11 @@ def prova_android(con_firma: bool) -> tuple[str, str, dict, str]:
         main_dir = tmp / "mobile" / "android" / "app" / "src" / "main"
         main_dir.mkdir(parents=True)
         (main_dir / "AndroidManifest.xml").write_text(MANIFEST, encoding="utf-8")
-        (tmp / "mobile" / "android" / "app" / "build.gradle").write_text('android { namespace "x" }\n', encoding="utf-8")
+        # Come il progetto vero di Capacitor: col plugin di Google gia' previsto (serve con google-services.json)
+        (tmp / "mobile" / "android" / "app" / "build.gradle").write_text(
+            'android { namespace "x" }\n// google-services.json -> apply plugin google-services\n', encoding="utf-8")
+        (tmp / "mobile" / "android" / "build.gradle").write_text("classpath 'com.google.gms:google-services:4.4.0'\n",
+                                                                 encoding="utf-8")
         ambiente = {**os.environ, "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"}
         ambiente.pop("JACK_FIRMA", None)
         if con_firma:

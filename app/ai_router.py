@@ -25,6 +25,9 @@ from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_
 from . import collegamento_pc, crediti, generatore, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
+
+# «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
+_CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -1533,7 +1536,7 @@ TOLTI (19/12): «Jack guarda dal vivo», «Interprete», «Registra una riunione
 
 LAVAGNA (19/12): sotto le risposte lunghe c'e' l'icona della lavagna e sui blocchi di codice il pulsante «Lavagna»: il testo si apre accanto alla chat (sul telefono a tutto schermo), l'utente lo corregge a mano, seleziona un pezzo e chiede a Jack di cambiare solo quello, poi copia o scarica. Le modifiche restano sul dispositivo.
 
-VITA DI TUTTI I GIORNI (19/12): ricordi dove l'utente mette le cose (ricorda_cosa, anche con la foto; cerca_cosa per ritrovarle); «Studia con me»: dai suoi appunti o PDF crei schede (crea_schede), lo interroghi con ripasso ed esito_scheda, e il ripasso serale arriva solo se ci sono schede (programma_ripasso); diario della sera (scrivi_diario, leggi_diario per l'andamento; con azione programma la domanda arriva ogni sera); «Jack ti chiama» (chiamami): all'ora stabilita il telefono suona come una chiamata e Jack dice il messaggio, serve aver acceso le notifiche; naviga per le indicazioni stradali; il primo del mese arriva da solo il resoconto delle spese del registro, con dove ha speso piu' del solito.
+VITA DI TUTTI I GIORNI (19/12): ricordi dove l'utente mette le cose (ricorda_cosa, anche con la foto; cerca_cosa per ritrovarle); «Studia con me»: dai suoi appunti o PDF crei schede (crea_schede), lo interroghi con ripasso ed esito_scheda, e il ripasso serale arriva solo se ci sono schede (programma_ripasso); diario della sera (scrivi_diario, leggi_diario per l'andamento; con azione programma la domanda arriva ogni sera); «Jack ti chiama» (chiamami): all'ora stabilita il telefono suona come una chiamata e Jack dice il messaggio; naviga per le indicazioni stradali; il primo del mese arriva da solo il resoconto delle spese del registro, con dove ha speso piu' del solito.
 
 AGGIORNAMENTI E MAC (17/12): Jack si aggiorna da solo ovunque. La pagina aperta da tempo (app del telefono,
 del PC, del Mac) si ricarica da sola quando c'e' un Jack nuovo, mentre non la guardi o appena ci torni, mai
@@ -6178,6 +6181,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             if ripeti == "ore" and not avvisa_se:
                 ripeti = "giorno"
             testo = compiti.componi(str(argomenti.get("testo") or ""), avvisa_se, buongiorno)
+            # «Chiamami tra 2 minuti»: se il modello sceglie il promemoria invece di chiamami, diventa comunque una
+            # chiamata (squilla come una telefonata), non una notifica qualsiasi.
+            if (not avvisa_se and not buongiorno and _CHIEDE_CHIAMATA.search(str(stato.get("user_message") or ""))
+                    and not testo.startswith(quotidiano.PREFISSO_CHIAMATA)):
+                testo = quotidiano.PREFISSO_CHIAMATA + testo
             # L'ora arriva scritta nell'ora dell'utente (lo dice lo strumento): si legge nel suo fuso. fuso_di legge
             # le preferenze al massimo ogni dieci minuti, e fuori dal ciclo principale.
             fuso_utente = await asyncio.to_thread(promemoria.fuso_di, username)
