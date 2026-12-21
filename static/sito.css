@@ -1297,3 +1297,20 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .quattro { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; max-width: 1120px; margin: 46px auto 0; padding: 0 20px; }
 @media (max-width: 1000px) { .quattro { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .quattro { grid-template-columns: 1fr; } }
+
+/* ── Tendina del Team e fascia della sicurezza in fondo a ogni pagina ── */
+.menu-per-titolo { padding: 10px 12px 4px; color: var(--fioco); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; border-top: 1px solid var(--bordo); margin-top: 4px; }
+.menu-sito .menu-per-lista a.primo-team b { font-size: 14.5px; }
+.tendina a.piccola { padding: 9px 16px 9px 30px; font-size: 15px; font-weight: 500; color: var(--muto); }
+.fascia-sicura { display: flex; align-items: center; gap: 16px; max-width: 1072px; margin: 90px auto 0; padding: 18px 22px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: var(--testo); text-decoration: none; transition: border-color .2s; }
+.fascia-sicura:hover { border-color: var(--bordo-forte); }
+.fascia-sicura .scudo { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--bg-sopra); }
+.fascia-sicura .scudo .i { width: 20px; height: 20px; }
+.fs-testo { display: grid; gap: 3px; flex: 1; }
+.fs-testo b { font-size: 15px; font-weight: 600; }
+.fs-testo span { color: var(--muto); font-size: 14px; }
+.fs-vai { flex: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.fs-vai::after { content: " →"; }
+.fascia-sicura + .piede.legale { margin-top: 28px; }
+@media (max-width: 1120px) { .fascia-sicura { margin-left: 24px; margin-right: 24px; } }
+@media (max-width: 640px) { .fascia-sicura { flex-wrap: wrap; } .fs-vai { width: 100%; padding-left: 56px; } }

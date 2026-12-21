@@ -23,20 +23,25 @@ regalo = corpo[corpo.index('  <div class="regalo vivo">'):corpo.index('  <div cl
 tela = '<div class="tela"><div class="opera"></div><div class="scoglio"></div><div class="faro"></div><div class="grana"></div><span class="stato-tela"></span></div>'
 spunta = lambda: ''
 
+FASCIA_SICURA = ('''<a class="fascia-sicura entra" href="/scopri/sicurezza"><span class="scudo"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><polyline points="9 12 11 14 15 10"/></svg></span>'''
+  '''<span class="fs-testo"><b>Jack lavora per te. Comandi sempre tu.</b><span>Il PC lo colleghi tu, niente parte senza il tuo OK, i tuoi dati restano tuoi.</span></span>'''
+  '''<span class="fs-vai">Sicurezza e privacy</span></a>''')
+
 def pagina(titolo, descr, attiva, contenuto, film_js=False):
     voce = lambda k, n, u: f'<a href="{u}"{" class=\"attiva\" aria-current=\"page\"" if k == attiva else ""}>{n}</a>'
-    per_chi = [("artigiani", "Artigiani", "/scopri/artigiani", "Preventivi dal furgone, clienti in ordine"),
-               ("professionisti", "Professionisti", "/scopri/professionisti", "Documenti lunghi, posta e scadenze"),
-               ("studenti", "Studenti", "/scopri/studenti", "Appunti, schede e interrogazioni"),
-               ("attivita", "Negozi e ristoranti", "/scopri/attivita", "Social, recensioni e turni"),
-               ("team", "Aziende", "/scopri/team", "Jack Team per tutta l'azienda")]
-    tendina_per = ''.join(f'<a href="{u}"><b>{n}</b><small>{d}</small></a>' for k, n, u, d in per_chi)
+    mestieri = [("artigiani", "Artigiani", "/scopri/artigiani", "Preventivi dal furgone, clienti in ordine"),
+                ("professionisti", "Professionisti", "/scopri/professionisti", "Documenti lunghi, posta e scadenze"),
+                ("studenti", "Studenti", "/scopri/studenti", "Appunti, schede e interrogazioni"),
+                ("attivita", "Negozi e ristoranti", "/scopri/attivita", "Social, recensioni e turni")]
+    tendina_team = ('<a class="primo-team" href="/scopri/team"><b>Jack Team</b><small>Un Jack per tutta l\'azienda</small></a>'
+                    '<span class="menu-per-titolo">Per il tuo lavoro</span>'
+                    + ''.join(f'<a href="{u}"><b>{n}</b><small>{d}</small></a>' for k, n, u, d in mestieri))
     menu = (voce("funzioni", "Funzioni", "/scopri/funzioni")
-            + f'<div class="menu-per{" attiva" if attiva == "per" else ""}"><button type="button" aria-expanded="false" aria-haspopup="true">Per chi<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><div class="menu-per-lista">{tendina_per}</div></div>'
-            + voce("team", "Team", "/scopri/team") + voce("piani", "Piani", "/scopri/piani") + voce("sicurezza", "Sicurezza", "/scopri/sicurezza"))
-    menu_tel = (voce("funzioni", "Funzioni", "/scopri/funzioni") + voce("team", "Team", "/scopri/team") + voce("piani", "Piani", "/scopri/piani")
-                + voce("sicurezza", "Sicurezza", "/scopri/sicurezza") + '<span class="tendina-titolo">Per chi</span>'
-                + ''.join(f'<a class="piccola" href="{u}">{n}</a>' for k, n, u, d in per_chi[:4]))
+            + f'<div class="menu-per{" attiva" if attiva in ("team", "per") else ""}"><button type="button" aria-expanded="false" aria-haspopup="true">Team<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><div class="menu-per-lista">{tendina_team}</div></div>'
+            + voce("piani", "Piani", "/scopri/piani"))
+    menu_tel = (voce("funzioni", "Funzioni", "/scopri/funzioni") + voce("team", "Team", "/scopri/team")
+                + ''.join(f'<a class="piccola" href="{u}">{n}</a>' for k, n, u, d in mestieri)
+                + voce("piani", "Piani", "/scopri/piani"))
     return f'''<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -59,7 +64,7 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=26">
+<link rel="stylesheet" href="/static/sito.css?v=27">
 </head>
 <body>
 
@@ -86,6 +91,7 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
   <small>Gratis, con 7 giorni di Plus in regalo.</small>
 </section>
 
+{FASCIA_SICURA if attiva != "sicurezza" else ""}
 <footer class="piede legale">
   <div class="piede-su">
     <a class="piede-marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack · Tu vivi. Jack lavora.</a>
@@ -103,7 +109,7 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
 {'<script src="/static/sito-film.js?v=6"></script>' if film_js else ''}
 <script src="/static/puntini-voce.js?v=2"></script>
 {'<script src="/static/sito-paint.js?v=5"></script><script src="/static/sito-dispositivi.js?v=3"></script>' if attiva == 'funzioni' else ''}
-<script src="/static/sito.js?v=15"></script>
+<script src="/static/sito.js?v=16"></script>
 </body>
 </html>
 '''
@@ -197,17 +203,6 @@ IC_MESTIERE = {
 def mestiere(k, titolo, testo):
     return (f'<a class="riquadro" href="/scopri/{k}"><span class="ic-r"><svg class="i" viewBox="0 0 24 24">{IC_MESTIERE[k]}</svg></span>'
             f'<h3>{titolo}</h3><p>{testo}</p><span class="vai">Scopri</span></a>')
-home += sezione("Per il tuo lavoro", "Fatto per come lavori tu.", "", None, '<div class="quattro">'
-  + mestiere("artigiani", "Artigiani", "Il preventivo lo detti in macchina, Jack lo prepara. Clienti e scadenze in ordine.")
-  + mestiere("professionisti", "Professionisti", "Contratti lunghi letti in un colpo, bozze pronte, posta e scadenze sotto controllo.")
-  + mestiere("studenti", "Studenti", "Appunti dalla lezione, schede per ripassare, e poi ti interroga.")
-  + mestiere("attivita", "Negozi e ristoranti", "Post e foto per i social, risposte alle recensioni, turni e menu tradotti.")
-  + '</div>')
-home += sezione("Sicurezza", "Lavora per te.", "Comandi sempre tu.", "Jack usa il tuo computer e legge la tua posta solo come decidi tu.", griglia(
-  ("Il PC lo colleghi tu", "Jack lavora solo sui computer che colleghi tu, nella cartella che scegli. Lo vedi al lavoro e lo fermi quando vuoi."),
-  ("Niente parte senza il tuo OK", "Messaggi, mail e modifiche nelle tue app: Jack li prepara, e li manda solo dopo il tuo sì."),
-  ("I tuoi dati restano tuoi", "La posta e i dati del Team non servono ad addestrare l'IA. Vedi, scarichi e cancelli tutto quando vuoi.")),
-  ("Come ti proteggiamo", "/scopri/sicurezza"))
 home += sezione("Piani", "Inizia gratis.", "", "I primi 7 giorni hai Plus in regalo, senza carta.",
   '''  <div class="quattro">
     <div class="piano-breve"><h3>Gratis</h3><div class="prezzo">0 €</div></div>
@@ -354,6 +349,12 @@ t += riga("fatture", "Preventivi e fatture", "Preventivi e fatture, pronti da ma
   '<div class="fattura df-fatt"><span class="qr"></span><div>Fattura 2026/112 · Rossi<small>PDF · fattura elettronica · QR</small></div><span class="chip-x">Pronta</span></div></div>', vivo=False)
 t += sezione("Fatto per il vostro lavoro", "Le schede giuste per ogni settore.", "", "Clienti, preventivi e fatture ci sono sempre. Poi Jack aggiunge quello che serve a voi: sono 41 schede, scelte in base al settore.",
   '<div class="chip-griglia"><span>Clienti</span><span>Impianti</span><span>Rapportini con firma</span><span>Cantieri</span><span>SAL e computo</span><span>Magazzino</span><span>Listino</span><span>Agenda</span><span>Turni</span><span>Prenotazioni</span><span>Menu</span><span>HACCP</span><span>Scadenze</span><span>e altre…</span></div>', id_="settori")
+t += sezione("Per il tuo lavoro", "Jack, mestiere per mestiere.", "", "Cosa chiedergli e cosa fa per te, lavoro per lavoro.", '<div class="quattro">'
+  + mestiere("artigiani", "Artigiani", "Il preventivo lo detti in macchina, Jack lo prepara. Clienti e scadenze in ordine.")
+  + mestiere("professionisti", "Professionisti", "Contratti lunghi letti in un colpo, bozze pronte, posta e scadenze sotto controllo.")
+  + mestiere("studenti", "Studenti", "Appunti dalla lezione, schede per ripassare, e poi ti interroga.")
+  + mestiere("attivita", "Negozi e ristoranti", "Post e foto per i social, risposte alle recensioni, turni e menu tradotti.")
+  + '</div>', id_="mestieri")
 t += sezione("Fiducia", "Le regole sono chiare.", "", None,
   '<div class="fiducia-g">' + scheda("Jack non fa la spia", "Jack ha gli stessi permessi di chi gli parla. Dove leggono più persone vale il permesso più basso. L'uso diviso si vede senza nomi.")
   + scheda("I dati sono vostri", "I dati del Team non servono ad addestrare modelli di IA. Esporti tutto quando vuoi: Excel, PDF, fatture, verbali e chat, anche a Team fermo.")
