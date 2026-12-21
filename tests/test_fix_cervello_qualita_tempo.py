@@ -137,7 +137,7 @@ esito, fatti, passati = asyncio.run(chiedi("quanto fa 2+2 e che giorno e' oggi?"
     ("ok", 400, con_strumento("data_ora", {})),
     ("ok", 400, finale("Fa 4.")),
 ]))
-ver(isinstance(esito, dict) and esito["reply"] == "Fa 4." and len(fatti) == 3 and passati >= 1200,
+ver(isinstance(esito, dict) and esito["reply"] == "Fa 4." and len(fatti) == 3 and passati >= 1199.9,  # 1199.9999 su Linux: i decimali
     "20 minuti di lavoro vero (3 giri che rispondono): nessun taglio", repr(esito), fatti, passati)
 
 # ------------------------------------------------------------------ 4. Il tetto vale per tutta la risposta, non per giro
