@@ -3303,9 +3303,10 @@ async def chat_completion(
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t),
-                                           fuso=promemoria.fuso_da_preferenze(prefs))
+                                           fuso=promemoria.fuso_da_preferenze(prefs),
+                                           filtro=_filtro_voce(azioni_prima))
         if detto:
-            return {"reply": detto, "passi": [], "fonti": []}
+            return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
         _SOLO_VELOCE.set(True)
 
     # Le domande difficili seguono il percorso normale CON gli strumenti (a memoria si sbaglia proprio
@@ -4639,6 +4640,31 @@ def correggi_identita(testo: str) -> str:
                 detto = True
         righe.append(" ".join(frasi))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip() or _CHI_SONO
+
+
+# A voce veloce Jack non ha strumenti (le richieste che ne hanno bisogno vanno per la strada normale): ogni «ho mandato»,
+# «ho impostato» e' falso per forza. Una frase cosi' diventa questa, una volta sola, prima che la voce la dica.
+_FATTO_A_VOCE = "Questo però non l'ho fatto davvero: se vuoi, chiedimelo e lo faccio."
+
+
+def _filtro_voce(azioni_prima: bool = False):
+    """Il controllo delle frasi della voce veloce (vedi voce_veloce._Uscita), una frase intera per volta: chi e' Jack
+    (correggi_identita) e le azioni che a voce non ha fatto. Le frasi ripetute spariscono: la correzione si dice una
+    volta sola."""
+    gia: set = set()
+
+    def filtro(frase: str) -> str:
+        if _IDENTITA_SBAGLIATA.search(frase):
+            vera = _CHI_SONO
+        elif not azioni_prima and _frase_fatta(frase):
+            vera = _FATTO_A_VOCE
+        else:
+            return frase
+        if vera in gia:
+            return ""
+        gia.add(vera)
+        return vera
+    return filtro
 
 
 def _cervello_grande(stato: dict) -> None:

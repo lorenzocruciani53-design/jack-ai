@@ -103,9 +103,71 @@ def _rete() -> httpx.AsyncClient:
     return _client
 
 
-async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None) -> str | None:
+# Le parole da cui puo' partire una frase falsa su chi e' Jack («sono Llama, creato da Meta») o su un'azione che a voce
+# non ha fatto («ho mandato il messaggio»): da li' si aspetta la fine della frase, la si controlla intera e solo dopo
+# la si fa dire. Il resto esce subito come prima: la voce legge comunque solo frasi intere (o la prima fino alla
+# virgola), quindi l'attesa e' al massimo quella di una frase, e solo per queste.
+_DA_CONTROLLARE = re.compile(
+    r"(?i)(?<![\w'’])(?:io|sono|mi chiamo|mi hanno|mi ha|ho|l'ho|l’ho|gliel'ho|gliel’ho|abbiamo|"
+    r"i am|i'm|i was|i've|i have|my name)(?![\w'’])")
+_FINE_FRASE = re.compile(r"[.!?…](?=\s)|\n")
+_TROPPO_TRATTENUTO = 400
+
+
+class _Uscita:
+    """Il testo che arriva dal modello, passato a `pezzo` man mano: con un filtro, le frasi a rischio escono solo
+    intere e controllate. `detto` e' quello che e' uscito davvero (la risposta da salvare)."""
+
+    def __init__(self, pezzo, filtro=None):
+        self.pezzo, self.filtro = pezzo, filtro
+        self.letto = 0  # quanto del testo del modello e' gia' passato
+        self.detto = ""
+
+    def _manda(self, testo: str) -> None:
+        if testo:
+            self.pezzo(testo)
+            self.detto += testo
+
+    def avanza(self, testo: str, fine: bool = False) -> None:
+        if not self.filtro:
+            self._manda(testo[self.letto:])
+            self.letto = len(testo)
+            return
+        while self.letto < len(testo):
+            resto = testo[self.letto:]
+            rischio = _DA_CONTROLLARE.search(resto)
+            if not rischio:
+                # L'ultima parola puo' essere a meta' («h» di «ho»): si tiene finche' non e' intera.
+                taglio = len(resto) if fine else max(resto.rfind(" "), resto.rfind("\n")) + 1
+                self._manda(resto[:taglio])
+                self.letto += taglio
+                return
+            self._manda(resto[:rischio.start()])
+            self.letto += rischio.start()
+            resto = testo[self.letto:]
+            fine_frase = _FINE_FRASE.search(resto)
+            if fine_frase:
+                taglio = fine_frase.end()
+            elif fine or len(resto) > _TROPPO_TRATTENUTO:
+                taglio = len(resto)
+            else:
+                return  # si aspetta la fine della frase
+            frase = resto[:taglio]
+            controllata = self.filtro(frase)
+            if controllata != frase:
+                # Gli spazi intorno restano quelli di prima: la frase nuova si attacca come quella vecchia.
+                spazi = frase[len(frase.rstrip()):]
+                controllata = (controllata.strip() + spazi) if controllata.strip() else ""
+                if controllata and self.detto.strip() and self.detto.rstrip()[-1] not in ".!?…:\n":
+                    controllata = controllata[0].lower() + controllata[1:]  # «Certo, questo pero'...»
+            self._manda(controllata)
+            self.letto += taglio
+
+
+async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None) -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
-    percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana."""
+    percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
+    filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE)."""
     if not config.GROQ_API_KEY or serve_strumento(messaggio):
         return None
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{contesto[:3000]}"}]
@@ -113,7 +175,7 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                  for m in storia[-8:] if m.get("role") in ("user", "assistant")]
     messaggi.append({"role": "user", "content": messaggio})
     for modello in MODELLI:
-        testo, emesso = "", 0
+        testo, uscita = "", _Uscita(pezzo, filtro)
         corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200}
         if "gpt-oss" in modello:
             corpo["reasoning_effort"] = "low"
@@ -134,14 +196,17 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                         continue
                     if "<think>" in testo:
                         break
-                    pezzo(testo[emesso:])
-                    emesso = len(testo)
+                    uscita.avanza(testo)
         except (httpx.HTTPError, ValueError):
-            if emesso:
-                return testo.strip()  # gia' detto a meta': non si ricomincia
+            if uscita.letto:
+                uscita.avanza(testo, fine=True)
+                return uscita.detto.strip()  # gia' detto a meta': non si ricomincia
             continue
         if SEGNALE in testo:
             return None
-        if emesso:
-            return testo.strip()
+        pulito = testo.split("<think>", 1)[0]  # il ragionamento ad alta voce non si dice
+        if pulito.strip() and not SEGNALE.startswith(pulito.strip()[:len(SEGNALE)]):
+            uscita.avanza(pulito, fine=True)
+            if uscita.detto.strip():
+                return uscita.detto.strip()
     return None

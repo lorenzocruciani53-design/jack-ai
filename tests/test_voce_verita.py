@@ -1,0 +1,139 @@
+"""La voce veloce non dice bugie (21/12): «sono Llama, creato da Meta» e «ho mandato il messaggio» (a voce Jack non ha
+strumenti) vengono corretti PRIMA che la voce li dica. Le frasi normali escono subito, a pezzi, come prima.
+Niente rete: il modello e' finto e manda la risposta a pezzetti, come Groq."""
+import pathlib as _pl
+RADICE = _pl.Path(__file__).resolve().parent.parent
+import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", OPENROUTER_API_KEY="", ANTHROPIC_API_KEY="", JACK_PERSONALE="", JACK_SENZA_CORNICE="1")
+import sys
+sys.path.insert(0, str(RADICE))
+os.environ.setdefault("SECRET_KEY", "t")
+import asyncio
+import json
+
+from app import ai_router, config, voce_veloce
+
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
+
+
+def a_pezzi(testo, n=3):
+    return [testo[i:i + n] for i in range(0, len(testo), n)]
+
+
+def passa(testo, filtro, n=3):
+    """Il testo a pezzi di n caratteri attraverso _Uscita: (pezzi usciti, detto)."""
+    usciti: list = []
+    uscita = voce_veloce._Uscita(usciti.append, filtro)
+    finora = ""
+    for p in a_pezzi(testo, n):
+        finora += p
+        uscita.avanza(finora)
+    uscita.avanza(finora, fine=True)
+    return usciti, uscita.detto
+
+
+CHI = ai_router._CHI_SONO
+# ---------------------------------------------------------------- frasi normali: escono subito, uguali
+for n in (1, 2, 3, 7):
+    usciti, detto = passa("Certo! Domani a Roma c'e' il sole, prendi gli occhiali.", ai_router._filtro_voce(), n)
+    chk(f"frase normale (pezzi da {n}): identica", detto == "Certo! Domani a Roma c'e' il sole, prendi gli occhiali.", detto)
+usciti, _ = passa("Certo! Domani a Roma c'e' il sole, prendi gli occhiali.", ai_router._filtro_voce())
+chk("e esce a pezzi mentre arriva, non tutta alla fine", len(usciti) > 5, usciti)
+
+# ---------------------------------------------------------------- chi e' Jack
+for n in (1, 3, 5):
+    _u, detto = passa("Ciao! Sono Llama, sviluppato da Meta. Come posso aiutarti?", ai_router._filtro_voce(), n)
+    chk(f"«Sono Llama, sviluppato da Meta» (pezzi da {n}) diventa Jack", detto == f"Ciao! {CHI} Come posso aiutarti?", detto)
+usciti, detto = passa("Ciao! Sono Jack, sviluppato da NVIDIA. Ti aiuto volentieri.", ai_router._filtro_voce())
+chk("«sviluppato da NVIDIA» non esce mai, nemmeno a pezzi", not any("NVIDIA" in u or "svilupp" in u for u in usciti), usciti)
+chk("e al suo posto c'e' la verita'", CHI in detto and detto.endswith("Ti aiuto volentieri."), detto)
+_u, detto = passa("Mi chiamo Qwen. Sono stato addestrato da Alibaba.", ai_router._filtro_voce())
+chk("due frasi false: la verita' una volta sola", detto.count("Sono Jack") == 1 and "Alibaba" not in detto, detto)
+_u, detto = passa("I'm Llama, created by Meta.", ai_router._filtro_voce())
+chk("anche in inglese", detto == CHI, detto)
+_u, detto = passa("Sono contento che ti piaccia, sono qui per questo.", ai_router._filtro_voce())
+chk("«sono contento», «sono qui» restano", detto == "Sono contento che ti piaccia, sono qui per questo.", detto)
+_u, detto = passa("I modelli Llama sono stati sviluppati da Meta.", ai_router._filtro_voce())
+chk("frasi sugli altri restano", detto == "I modelli Llama sono stati sviluppati da Meta.", detto)
+
+# ---------------------------------------------------------------- azioni che a voce non ha fatto
+_u, detto = passa("Fatto! Ho mandato il messaggio a Marco su WhatsApp. Serve altro?", ai_router._filtro_voce())
+chk("«ho mandato il messaggio» non lo dice", "mandato" not in detto and ai_router._FATTO_A_VOCE in detto, detto)
+chk("e il resto resta", detto.endswith("Serve altro?"), detto)
+_u, detto = passa("Ho impostato la sveglia alle 7. Ho anche salvato la nota.", ai_router._filtro_voce())
+chk("due azioni finte: la correzione una volta sola", detto.count("non l'ho fatto") == 1 and "sveglia" not in detto, detto)
+_u, detto = passa("Ho capito, ti spiego come funziona la fotosintesi.", ai_router._filtro_voce())
+chk("«ho capito» resta", detto == "Ho capito, ti spiego come funziona la fotosintesi.", detto)
+_u, detto = passa("Ho mandato il messaggio a Marco.", ai_router._filtro_voce(azioni_prima=True))
+chk("se nella risposta prima c'era un'azione vera, se ne puo' parlare", detto == "Ho mandato il messaggio a Marco.", detto)
+_u, detto = passa("Sono Jack", ai_router._filtro_voce())
+chk("frase a rischio rimasta a meta' alla fine: esce lo stesso", detto == "Sono Jack", detto)
+_u, detto = passa("Ho mandato", ai_router._filtro_voce())
+chk("…e controllata", "mandato" not in detto, detto)
+
+_u, detto = passa("Certo, ho inviato la mail a Giulia.", ai_router._filtro_voce())
+chk("a meta' frase la correzione comincia minuscola", detto == "Certo, q" + ai_router._FATTO_A_VOCE[1:], detto)
+_u, detto = passa("Ciao, sono Llama di Meta. Ok.", ai_router._filtro_voce())
+chk("«Ciao, sono Llama» diventa «Ciao, sono Jack…»", detto == "Ciao, s" + CHI[1:] + " Ok.", detto)
+
+# ---------------------------------------------------------------- senza filtro: come prima
+usciti, detto = passa("Sono Llama.", None)
+chk("senza filtro esce tutto com'e'", detto == "Sono Llama.", detto)
+
+
+# ---------------------------------------------------------------- la voce vera, col modello finto a pezzi
+class Flusso:
+    status_code = 200
+
+    def __init__(self, testo):
+        self.testo = testo
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def aiter_lines(self):
+        for p in a_pezzi(self.testo, 4):
+            yield "data: " + json.dumps({"choices": [{"delta": {"content": p}}]})
+
+
+class Rete:
+    def __init__(self, testo):
+        self.testo = testo
+
+    def stream(self, metodo, url, json=None, headers=None):
+        return Flusso(self.testo)
+
+
+rete_vera, chiave_vera = voce_veloce._rete, config.GROQ_API_KEY
+config.GROQ_API_KEY = "chiave-finta"
+try:
+    for testo, deve, non_deve in (
+            ("Sono Gemma, creata da Google. Dimmi pure!", CHI, "Google"),
+            ("Certo, ho inviato la mail a Giulia. Altro?", ai_router._FATTO_A_VOCE, "inviato"),
+            ("Ciao Lorenzo, tutto bene? Dimmi pure.", "Ciao Lorenzo, tutto bene? Dimmi pure.", "Jack")):
+        voce_veloce._rete = lambda: Rete(testo)
+        pezzi: list = []
+        detto = asyncio.run(voce_veloce.rispondi([], "chi sei?", "", pezzi.append, filtro=ai_router._filtro_voce()))
+        chk(f"a voce «{testo[:28]}…»: giusto", deve.lower() in (detto or "").lower(), detto)
+        chk(f"a voce «{testo[:28]}…»: quello che si sente e' quello che si salva", "".join(pezzi).strip() == detto,
+            (pezzi, detto))
+        chk(f"a voce «{testo[:28]}…»: niente di falso esce", non_deve not in "".join(pezzi), pezzi)
+
+    voce_veloce._rete = lambda: Rete("[STRUMENTI]")
+    chk("il segnale «servono strumenti» passa ancora alla strada normale",
+        asyncio.run(voce_veloce.rispondi([], "ciao", "", lambda t: None, filtro=ai_router._filtro_voce())) is None)
+
+    # Dentro la chat vera, a voce: il filtro c'e'.
+    voce_veloce._rete = lambda: Rete("Sono Nemotron, sviluppato da NVIDIA. Come posso aiutarti?")
+    esito = asyncio.run(ai_router.chat_completion([], "chi sei?", username="voce_verita", vocale=True))
+    chk("chat a voce: «Sono Jack, creato da Lorenzo e Gianluca»", esito["reply"].startswith(CHI), esito["reply"])
+    chk("chat a voce: niente NVIDIA", "NVIDIA" not in esito["reply"], esito["reply"])
+finally:
+    voce_veloce._rete, config.GROQ_API_KEY = rete_vera, chiave_vera
+
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)
