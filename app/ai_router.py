@@ -2473,11 +2473,13 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     return risultato
 
 
-async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None, solo: bool = False) -> dict:
+async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None, solo: bool = False,
+                             evita: str = "") -> dict:
     """Chiama il modello; se e' sovraccarico prova i modelli alternativi gratuiti. solo: solo quel modello (lo stesso
     della chiamata di prima, vedi _MODELLO_FISSO), gli altri li prova chi chiama dopo il suo gemello."""
     alternativi = MODELLI_VISIONE_ALTERNATIVI if model == MODELLO_VISIONE else MODELLI_ALTERNATIVI
     candidati = [model] + ([] if solo else [m for m in alternativi if m != model])
+    candidati = [m for m in candidati if not evita or _nome_base(m) != evita]  # appena provato: non di nuovo
     # Quelli che si sa gia' pieni o guasti (quote_ai) non si chiamano: sarebbe un tentativo perso.
     candidati = [m for m in candidati if quote_ai.disponibile("openrouter", m)] or ([] if solo else candidati[:1])
     if not candidati:
@@ -2751,29 +2753,32 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 print(f"[ai] {scelta[1]} ({scelta[0]}) non risponde piu': cambio modello a meta' richiesta",
                       file=sys.stderr)
                 _altro_tentativo()
+                # Lui e' appena stato provato ovunque: non lo si richiama (prima un timeout si aspettava due volte).
+                return await _chiama_libero(messages, model, tools, evita=_nome_base(scelta[1]))
         return await _chiama_libero(messages, model, tools)
     finally:
         _RISPOSTO_DA.reset(segno)
         if risposto:
-            fisso[model] = risposto[-1]
+            fisso[model] = fisso["_ultimo"] = risposto[-1]
 
 
 async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | None,
-                         solo: tuple[str, str] | None = None) -> dict:
+                         solo: tuple[str, str] | None = None, evita: str = "") -> dict:
     """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
     configurati (Groq, NVIDIA NIM, Google Gemini, Cloudflare Workers AI - vedi provider_ai.py),
     cosi' Jack continua a rispondere invece di fermarsi. Su questi niente streaming "a pezzi":
     arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza.
     solo=(servizio, modello): solo quel modello, ovunque ci sia (OpenRouter, il gemello su NVIDIA, le riserve che
-    lo offrono, prima il servizio che ha risposto l'ultima volta); se non risponde nessuno, AIRouterError."""
+    lo offrono, prima il servizio che ha risposto l'ultima volta); se non risponde nessuno, AIRouterError.
+    evita: il nome base (_nome_base) di un modello appena provato ovunque, da non richiamare."""
     global _openrouter_fermo_fino
     errore: AIRouterError | None = None
     base = _nome_base(solo[1]) if solo else ""
     # Il nome su OpenRouter dello stesso modello (il gemello su NVIDIA si segna col nome di OpenRouter).
-    su_openrouter = (solo[1] if solo and solo[0] == "openrouter" else
-                     next((m for m in [MODELLO_GENERICO, *MODELLI_ALTERNATIVI] if _nome_base(m) == base), None)
-                     if solo else model)
+    di_openrouter = [MODELLO_GENERICO, *MODELLI_ALTERNATIVI]
+    su_openrouter = ((solo[1] if solo[1] in di_openrouter else
+                      next((m for m in di_openrouter if _nome_base(m) == base), None)) if solo else model)
     # Il tetto di tempo della risposta (vedi TEMPO_PERSO_CHAT): si controlla con _altro_tentativo prima di ogni
     # nuovo tentativo, qui sotto e in _chiama_openrouter.
     _apri_tentativi()
@@ -2792,11 +2797,15 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
     risparmia = _RISPARMIA_OPENROUTER.get()
-    if (config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter")
-            and (su_openrouter if solo else not veloce and not risparmia)):
+    # Col modello fisso OpenRouter si prova per primo solo se e' li' che ha risposto l'ultima volta: a voce, se aveva
+    # risposto il gemello su NVIDIA, non si torna su OpenRouter (piu' lento, e consuma le risposte gratuite del giorno).
+    primo_openrouter = (bool(su_openrouter) and (solo[0] == "openrouter" or not veloce and not risparmia) if solo
+                        else not veloce and not risparmia)
+    if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter") and primo_openrouter:
         _altro_tentativo()
         try:
             return await (_chiama_openrouter(messages, su_openrouter, tools, solo=True) if solo else
+                         _chiama_openrouter(messages, model, tools, evita=evita) if evita else
                          _chiama_openrouter(messages, model, tools))
         except TempoScaduto:
             raise  # gia' perso troppo tempo in questa risposta: niente riserve, si dice subito
@@ -2809,14 +2818,18 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
     if _dati_riservati(messages):
         altri = [p for p in altri if p.id in _RISERVE_SENZA_ADDESTRAMENTO]
     nim = next((p for p in altri if p.id == "nvidia_nim"), None)
-    if nim and (su_openrouter in _GEMELLI_NVIDIA if solo else not veloce):
+    if nim and (su_openrouter in _GEMELLI_NVIDIA if solo else not veloce and _nome_base(model) != evita):
         _altro_tentativo()
         risultato = await _chiama_gemello_nvidia(nim, messages, su_openrouter, tools)
         if risultato is not None:
-            _ha_risposto("openrouter", su_openrouter)  # e' lo stesso modello: la prossima volta di nuovo lui
+            _ha_risposto("nvidia_nim", su_openrouter)  # lo stesso modello (col nome di OpenRouter)
             return risultato
     if solo:  # prima il servizio che ha risposto l'ultima volta
         altri = sorted(altri, key=lambda p: p.id != solo[0])
+    if quote_ai.dimensione(messages, tools) > _TROPPO_PER_RISERVE:
+        # Un libro letto a otto parti per volta e OpenRouter che si ferma a meta': alle riserve si danno i risultati
+        # lunghi accorciati (prima nessuna lo reggeva e la risposta finiva in «nessun servizio risponde»).
+        messages = _accorcia_per_riserve(messages)
     if _ATTENDI_SEGNALE.get() and messages and isinstance(messages[0].get("content"), str):
         # I modelli di riserva (gpt-oss, qwen...) ragionano gia' da se': col segnale ripartirebbero da capo
         # solo per metterci di piu'. Qui la regola si toglie e la risposta arriva diretta, come prima.
@@ -2824,11 +2837,11 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                     *messages[1:]]
     categoria = _categoria_per_modello(model)
     for provider in altri:
-        if provider.id == "nvidia_nim" and veloce and not solo:
+        if provider.id == "nvidia_nim" and veloce and not solo and _nome_base(model) != evita:
             _altro_tentativo()
             risultato = await _chiama_gemello_nvidia(provider, messages, model, tools)
             if risultato is not None:
-                _ha_risposto("openrouter", model)
+                _ha_risposto("nvidia_nim", model)
                 return risultato
         modelli = await provider_ai.modelli_disponibili(provider)
         if solo:
@@ -2842,6 +2855,8 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
             )[:2]
         else:
             candidati = _modelli_per(provider.id, modelli, categoria)
+        if evita:
+            candidati = [m for m in candidati if _nome_base(m) != evita]
         if tools and _SOLO_VELOCE.get():  # con gli strumenti gpt-oss sbaglia meno
             candidati = sorted(candidati, key=lambda m: "gpt-oss" not in m)
         # Quelli che si sa gia' pieni, guasti o troppo piccoli per questa richiesta (quote_ai) non si chiamano:
@@ -2912,7 +2927,8 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         raise AIRouterError(f"{solo[1]} non risponde su nessun servizio.", puo_cambiare_modello=True)
     if (veloce or risparmia) and config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter"):
         _altro_tentativo()
-        return await _chiama_openrouter(messages, model, tools)
+        return await (_chiama_openrouter(messages, model, tools, evita=evita) if evita else
+                      _chiama_openrouter(messages, model, tools))
     if not claude_provato and not _DI_SERVIZIO.get():
         _altro_tentativo()
         # Tutti i servizi gratuiti pieni o fermi: chi ha il ragionamento profondo (da Plus, con crediti) non resta
@@ -3535,6 +3551,20 @@ _STRUMENTI_LAVORI = ("avvia_lavoro_in_sottofondo", "lavori_in_sottofondo", "ferm
 # Nei lavori lunghi i risultati vecchi si accorciano: i modelli gratuiti hanno memoria limitata.
 RISULTATI_INTERI = 8
 RISULTATO_ACCORCIATO = 700
+
+
+# Oltre questa grandezza (caratteri) nessuna riserva regge la richiesta: i risultati lunghi si accorciano per loro.
+_TROPPO_PER_RISERVE = 200_000
+_ACCORCIATO_PER_RISERVE = ("\n[… risultato lungo accorciato per questo modello, che regge meno testo: se ti serve il "
+                           "resto, rileggilo a pezzi (per un allegato: leggi_allegato una parte per volta).]")
+
+
+def _accorcia_per_riserve(messages: list[dict]) -> list[dict]:
+    """Una copia dei messaggi con ogni risultato di strumento lungo ridotto a una parte (25.000 caratteri)."""
+    pezzo = allegati.PARTE
+    return [{**m, "content": m["content"][:pezzo] + _ACCORCIATO_PER_RISERVE}
+            if m.get("role") == "tool" and isinstance(m.get("content"), str) and len(m["content"]) > pezzo else m
+            for m in messages]
 
 
 def _alleggerisci(messages: list[dict]) -> None:
@@ -4417,7 +4447,10 @@ def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
 _SOLO_GUARDA = re.compile(
     r"^(ricerca_\w+|leggi_\w+|cerca_\w+|elenca_\w+|calcola|data_ora|meteo|prezzo_finanziario|lavori_in_sottofondo|"
     r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_scorri|pc_browser_(elementi|leggi|scorri)|"
-    r"\w+_(cerca|leggi|elenca|lista)|contatti_cerca|team_scadenze|mostra_\w+|piano)$")
+    r"\w+_(cerca|leggi|elenca|lista)|contatti_cerca|team_scadenze|mostra_\w+|piano|"
+    # Guardano soltanto anche questi (21/12): prima contavano come azioni, e un «ho aggiunto l'evento» dopo aver solo
+    # guardato il calendario passava per vero.
+    r"calendario_eventi|attivita_elenco|connettore_strumenti|ripasso|naviga)$")
 _IO_HO = (r"\b(?:ho|l'ho|l’ho|li ho|le ho|lo ho|gliel\w*\s?ho|gliel'ho|te l'ho|te li ho|te le ho|ti ho|vi ho|gli ho|"
           r"abbiamo)(?:\s+(?:gia'|già|appena|ora|adesso|anche|subito|correttamente|davvero|regolarmente|io))*\s+")
 # Cose che succedono fuori da questa chat: dette fatte, ci vuole uno strumento che le ha fatte.
@@ -4476,7 +4509,7 @@ def _frase_fatta(testo) -> str:
 _ESITO_NON_FATTO = re.compile(
     r"(?i)^\W*(ATTENZIONE: .{0,60}non risult|L'utente NON|NON MANDATO|NON ESEGUITO|MANDATO NO|Non fatto|Non registrato|"
     r"Nessun[ao]? (\w+ )?(e' stat|è stat|creat|eliminat|mandat|aggiunt)|Nessun[ao]? da |Manca|Mancano|Niente da salvare|"
-    r"Sono \d+ persone: il massimo)")
+    r"Sono \d+ persone: il massimo|Mandate 0 mail|Eliminate davvero 0 )")
 
 
 def _strumenti_del_quaderno(stato: dict) -> list[tuple[str, bool]]:
@@ -4537,26 +4570,30 @@ _MAX_RICEVUTE = 8
 # Gli esiti che il codice delle app collegate, della vita di tutti i giorni e del Team scrive solo quando l'azione e'
 # riuscita (dopo la risposta positiva del servizio): sono gia' la ricevuta.
 _ESITO_RIUSCITO = re.compile(
-    r"^(Mail mandata |Risposta mandata |Bozza (di risposta )?salvata |Mandate \d+ mail |Creato in |Evento aggiunto |"
+    r"^(Mail mandata |Risposta mandata |Bozza (di risposta )?salvata |Mandate [1-9]\d* mail |Creato in |Evento aggiunto |"
     r"Aggiunta in |Fatto: «|Pagina «|Salvato: |Create \d+ schede |Musica ripartita|Sta suonando: |Volume al |"
-    r"Eliminate davvero |[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
+    r"Eliminate davvero [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
 
 
 def _ricevuta(stato: dict, testo: str, visto: bool = True) -> dict | None:
     """Aggiunge una ricevuta (senza indirizzi web, una riga, al massimo 8 per risposta). Ritorna quella aggiunta."""
-    testo = " ".join(re.sub(r"https?://\S+", "", str(testo or "")).split()).strip(" .")[:160]
+    testo = " ".join(re.sub(r"https?://\S+", "", str(testo or "")).split()).strip(" .")
+    # La nota in fondo («non l'ho visto comparire...») resta intera anche quando il resto va accorciato: senza, la riga
+    # restava mozza e non diventava piu' ✓ (vedi _messaggio_visto).
+    coda = next((c for c in (_NON_VISTO, _MAIL_NON_RICONTROLLATA) if testo.endswith(c)), "")
+    testo = testo[:len(testo) - len(coda)][:160 - len(coda)] + coda
     ricevute = stato.setdefault("ricevute", [])
     if not testo:
         return None
-    if len(ricevute) >= _MAX_RICEVUTE and not any(r["testo"] == testo for r in ricevute):
-        # Oltre le 8 righe non si perdono: si contano, e in fondo c'e' «…e altre N azioni» (vedi ricevute_della_risposta).
-        oltre = stato.setdefault("ricevute_oltre", {})
-        oltre[testo] = oltre.get(testo, False) or bool(visto)
-        return None
     for r in ricevute:
-        if r["testo"] == testo:
-            r["visto"] = r["visto"] or visto
+        if r["testo"] == testo:  # la stessa azione un'altra volta (tre «Promemoria eliminato»): si conta
+            r["volte"] = r.get("volte", 1) + 1
+            r["visto"] = r["visto"] and visto
             return r
+    if len(ricevute) >= _MAX_RICEVUTE:
+        # Oltre le 8 righe non si perdono: si contano, e in fondo c'e' «…e altre N azioni» (vedi ricevute_della_risposta).
+        stato.setdefault("ricevute_oltre", []).append(bool(visto))
+        return None
     nuova = {"testo": testo, "visto": bool(visto)}
     ricevute.append(nuova)
     return nuova
@@ -4577,21 +4614,34 @@ _NON_VISTO = " (non l'ho visto comparire nella chat)"
 _MAIL_NON_RICONTROLLATA = " (non ho potuto ricontrollarla)"
 
 
+# Negli elementi dello schermo il testo scritto in una casella e' «(contiene «...»)»: un messaggio rimasto nella casella
+# di scrittura (non partito) non deve sembrare un messaggio arrivato nella chat.
+_DENTRO_CASELLA = re.compile(r"\(contiene «[^»]*»\)")
+
+
+def _si_vede(inizio: str, testo_visto) -> bool:
+    """L'inizio del messaggio compare sullo schermo, fuori dalle caselle di scrittura?"""
+    if not inizio or not isinstance(testo_visto, str):
+        return False
+    return inizio in " ".join(_DENTRO_CASELLA.sub(" ", testo_visto).split()).lower()
+
+
 def _messaggio_visto(stato: dict, testo_visto) -> None:
     """Un messaggio mandato dal PC e non ancora visto nella chat: se adesso compare (Jack ha guardato), la ricevuta
     diventa ✓."""
     attesa = stato.get("invio_da_vedere")
-    if attesa and isinstance(testo_visto, str) and attesa["inizio"] in " ".join(testo_visto.split()).lower():
+    if attesa and _si_vede(attesa["inizio"], testo_visto):
         attesa["ricevuta"]["visto"] = True
         attesa["ricevuta"]["testo"] = attesa["ricevuta"]["testo"].replace(_NON_VISTO, "")
         stato.pop("invio_da_vedere", None)
 
 
 def ricevute_della_risposta(stato: dict) -> list[dict]:
-    ricevute = [dict(r) for r in stato.get("ricevute") or []]
-    oltre = stato.get("ricevute_oltre") or {}
+    ricevute = [{"testo": r["testo"] + (f" (×{r['volte']})" if r.get("volte", 1) > 1 else ""), "visto": r["visto"]}
+                for r in stato.get("ricevute") or []]
+    oltre = stato.get("ricevute_oltre") or []
     if oltre:
-        tutte = all(oltre.values())
+        tutte = all(oltre)
         ricevute.append({"testo": f"…e altr{'a 1 azione' if len(oltre) == 1 else f'e {len(oltre)} azioni'}"
                                   + (", controllat" + ("a" if len(oltre) == 1 else "e") if tutte else
                                      " (non tutte ricontrollate)"), "visto": tutte})
@@ -4708,10 +4758,12 @@ def _filtro_voce(azioni_prima: bool = False):
     volta sola."""
     gia: set = set()
 
-    def filtro(frase: str) -> str:
-        if _IDENTITA_SBAGLIATA.search(frase):
+    def filtro(frase: str, gia_detto: str = "") -> str:
+        """frase: la parte trattenuta; gia_detto: l'inizio della stessa frase, gia' uscito (per le negazioni)."""
+        intera = gia_detto + frase
+        if _IDENTITA_SBAGLIATA.search(intera):
             vera = _CHI_SONO
-        elif not azioni_prima and _frase_fatta(frase):
+        elif not azioni_prima and _frase_fatta(intera):
             vera = _FATTO_A_VOCE
         else:
             return frase
@@ -4731,10 +4783,11 @@ _TETTO_LETTURA = 2_400_000  # caratteri di tutta la richiesta: oltre, una parte 
 
 def _parti_insieme(stato: dict) -> int:
     fisso = _MODELLO_FISSO.get() or {}
-    servizio, modello = fisso.get(stato.get("model")) or ("openrouter", stato.get("model"))
-    if servizio not in ("openrouter", "nvidia_nim") or _FINESTRE.get(modello, 0) < 900_000:
-        return 1
-    if servizio == "openrouter" and (openrouter_in_pausa() or not config.OPENROUTER_API_KEY):
+    # Il modello di stato puo' essere appena cambiato (passato al forte): conta chi ha risposto per ultimo.
+    servizio, modello = fisso.get(stato.get("model")) or fisso.get("_ultimo") or ("openrouter", stato.get("model"))
+    if servizio != "openrouter" or _FINESTRE.get(modello, 0) < 900_000:
+        return 1  # il gemello su NVIDIA e le riserve: non si sa quanto reggono, una parte per volta
+    if openrouter_in_pausa() or not config.OPENROUTER_API_KEY or not quote_ai.disponibile("openrouter", modello):
         return 1  # risponderanno le riserve, che reggono molto meno
     spazio = _TETTO_LETTURA - quote_ai.dimensione(stato.get("messages"), stato.get("tools"))
     return max(1, min(PARTI_INSIEME, spazio // allegati.PARTE))
@@ -5525,7 +5578,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         posta = re.search(r"(?i)gmail|outlook|posta|mail", str(invio.get("app") or ""))
         # La ricevuta: ✓ solo se il messaggio si vede gia' nella finestra; se no ⚠, e diventa ✓ appena Jack lo vede
         # (_messaggio_visto, con pc_elementi «cerca» o una foto dello schermo).
-        visto_subito = bool(inizio) and inizio in " ".join(testo.split()).lower()
+        visto_subito = _si_vede(inizio, testo)
         a_chi = " ".join(str(invio.get("a") or "").split())[:60] or "?"
         dove = " · ".join(x for x in (" ".join(str(invio.get("app") or "").split())[:40], pc_nome) if x)
         if posta or bozza:
@@ -5600,7 +5653,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         mandato = scritti.pop(chi, "")
         prima_riga = next((r for r in str(mandato).splitlines() if r.strip()), "")
         inizio = " ".join(prima_riga.split())[:18].lower()
-        visto_subito = bool(inizio) and inizio in " ".join(testo.split()).lower()
+        visto_subito = _si_vede(inizio, testo)
         ricevuta = _ricevuta(stato, f"Messaggio mandato a {manda_a or 'il destinatario della pagina'} (browser di Jack · {pc['nome']})"
                              + ("" if visto_subito else _NON_VISTO), visto=visto_subito)
         if ricevuta and not visto_subito and inizio:
@@ -5828,9 +5881,12 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         elif len(await asyncio.to_thread(memoria.elenca_fatti, chiave)) >= memoria.MAX_RICORDI:
             risposta("La memoria è piena: dì all'utente che può fare spazio in Impostazioni > Memoria.")
         else:
-            await asyncio.to_thread(memoria.salva_fatto, chiave, testo_fatto, argomenti.get("categoria"))
-            # Riletto: la ricevuta dice «ricordato» solo se il ricordo c'e' davvero.
-            if await asyncio.to_thread(memoria.esiste_gia, chiave, testo_fatto):
+            salvato = await asyncio.to_thread(memoria.salva_fatto, chiave, testo_fatto, argomenti.get("categoria"))
+            # Riletto: la ricevuta dice «ricordato» solo se il ricordo c'e' davvero. Per id: il testo salvato puo'
+            # essere ripulito («[lavoro] ...» diventa la categoria) e col testo non si ritroverebbe.
+            rid = salvato.get("id") if isinstance(salvato, dict) else None
+            if (any(f.get("id") == rid for f in await asyncio.to_thread(memoria.elenca_fatti, chiave)) if rid else
+                    await asyncio.to_thread(memoria.esiste_gia, chiave, testo_fatto)):
                 risposta("Fatto salvato nel profilo a lungo termine.")
                 _ricevuta(stato, f"Ricordato: «{testo_fatto[:120]}»")
             else:

@@ -77,6 +77,16 @@ chk("a meta' frase la correzione comincia minuscola", detto == "Certo, q" + ai_r
 _u, detto = passa("Ciao, sono Llama di Meta. Ok.", ai_router._filtro_voce())
 chk("«Ciao, sono Llama» diventa «Ciao, sono Jack…»", detto == "Ciao, s" + CHI[1:] + " Ok.", detto)
 
+# Trovati dalla revisione (21/12): la negazione o l'offerta prima della parola a rischio era gia' uscita e il filtro
+# non la vedeva («Non questo pero' non l'ho fatto...»).
+for vera in ("Non ho mandato nessun messaggio a Marco.", "Purtroppo non l'ho salvato il file.",
+             "Se vuoi, ho modo di mandare il messaggio a Marco.", "Il messaggio è stato mandato? No, non ancora."):
+    for n in (1, 3, 6):
+        _u, detto = passa(vera, ai_router._filtro_voce(), n)
+        chk(f"frase onesta resta com'e' (pezzi da {n}): «{vera[:30]}»", detto == vera, detto)
+_u, detto = passa("Creato da Meta, sono Llama.", ai_router._filtro_voce())
+chk("«Creato da Meta, sono Llama» non lascia passare «Meta»", detto == CHI, detto)
+
 # ---------------------------------------------------------------- senza filtro: come prima
 usciti, detto = passa("Sono Llama.", None)
 chk("senza filtro esce tutto com'e'", detto == "Sono Llama.", detto)

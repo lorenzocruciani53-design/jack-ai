@@ -135,7 +135,7 @@ try:
         ai_router.fissa_modello()
         await ai_router._chiama_con_riserve([{"role": "user", "content": "a"}], LIGHTNING, None)
         await ai_router._chiama_con_riserve([{"role": "user", "content": "b"}], ULTRA, None)
-        return dict(ai_router._MODELLO_FISSO.get())
+        return {k: v for k, v in ai_router._MODELLO_FISSO.get().items() if k != "_ultimo"}
     fisso = asyncio.run(due())
     chk("veloce e forte hanno ognuno il suo modello", fisso == {LIGHTNING: ("openrouter", LIGHTNING),
                                                                ULTRA: ("openrouter", ULTRA)}, fisso)
@@ -148,7 +148,7 @@ try:
         await ai_router._chiama_con_riserve([{"role": "user", "content": "a"}], LIGHTNING, None)
         guasti.add(("openrouter", LIGHTNING))
         await ai_router._chiama_muta([{"role": "user", "content": "controlla"}], LIGHTNING, None)
-        return dict(ai_router._MODELLO_FISSO.get())
+        return {k: v for k, v in ai_router._MODELLO_FISSO.get().items() if k != "_ultimo"}
     fisso = asyncio.run(con_servizio())
     chk("una chiamata di servizio non tocca il modello della risposta", fisso == {LIGHTNING: ("openrouter", LIGHTNING)}, fisso)
 
@@ -156,6 +156,36 @@ try:
     da_capo()
     asyncio.run(richiesta([set()]))
     chk("ogni richiesta ha il suo (fuori dalla richiesta non resta niente)", ai_router._MODELLO_FISSO.get() is None)
+
+    # Dalla revisione (21/12) -----------------------------------------------------------------------------------
+    # 10. Il modello fisso caduto non si richiama subito dopo (prima: Lightning, gemello, di nuovo Lightning, Ultra).
+    da_capo()
+    r = asyncio.run(richiesta([set(), {("openrouter", LIGHTNING), ("nvidia_nim", gemello)}]))
+    tentativi = r[1][1]
+    chk("modello fisso caduto ovunque: non lo si richiama", tentativi.count(("openrouter", LIGHTNING)) == 1, tentativi)
+    chk("…e risponde il prossimo (Ultra)", r[1][0] == ("openrouter", ULTRA), r[1])
+
+    # 11. A voce: se ha risposto il gemello su NVIDIA, la chiamata dopo non torna su OpenRouter.
+    async def a_voce():
+        ai_router.fissa_modello()
+        ai_router._SOLO_VELOCE.set(True)
+        rotti = {(p, m) for p, ms in CATALOGO.items() if p != "nvidia_nim" for m in ms}
+        guasti.update(rotti)  # la prima volta Groq e Cloudflare sono pieni: risponde il gemello su NVIDIA
+        await ai_router._chiama_con_riserve([{"role": "user", "content": "a"}], LIGHTNING, None)
+        guasti.difference_update(rotti)
+        ai_router._RIPOSA.clear(); quote_ai.azzera()
+        prima = len(chiamate)
+        await ai_router._chiama_con_riserve([{"role": "user", "content": "b"}], LIGHTNING, None)
+        return chiamate[prima:]
+    da_capo()
+    chiave_groq = config.GROQ_API_KEY
+    config.GROQ_API_KEY = "finta"
+    try:
+        dopo = asyncio.run(a_voce())
+    finally:
+        config.GROQ_API_KEY = chiave_groq
+    chk("a voce, col gemello NVIDIA: la seconda chiamata va al gemello, non su OpenRouter",
+        dopo == [("nvidia_nim", gemello)], dopo)
 
     # 8. Il nome base: lo stesso modello su servizi diversi.
     chk("nome base: Qwen su Groq e su Cloudflare", ai_router._nome_base("@cf/qwen/qwen3.8-27b") == ai_router._nome_base("qwen/qwen3.8-27b"))

@@ -111,6 +111,23 @@ try:
     pieno = {**corto, "messages": richiesta(2_300_000)}
     chk("richiesta gia' quasi piena: meno parti", asyncio.run(parti({}, pieno)) == 4)
     chk("piena del tutto: una", asyncio.run(parti({}, {**corto, "messages": richiesta(2_500_000)})) == 1)
+    # Dalla revisione (21/12): il modello di stato appena cambiato, il gemello NVIDIA, la quota finita.
+    chk("modello appena passato al forte: conta chi ha risposto per ultimo",
+        asyncio.run(parti({LIGHTNING: ("groq", "qwen/qwen3.8-27b"), "_ultimo": ("groq", "qwen/qwen3.8-27b")},
+                          {**corto, "model": ULTRA})) == 1)
+    chk("ha risposto il gemello su NVIDIA (non si sa quanto regge): una per volta",
+        asyncio.run(parti({LIGHTNING: ("nvidia_nim", LIGHTNING)}, corto)) == 1)
+    quote_ai.riposa("openrouter", LIGHTNING, 600, "prova")
+    chk("quota di Nemotron finita su OpenRouter: una per volta",
+        asyncio.run(parti({LIGHTNING: ("openrouter", LIGHTNING)}, corto)) == 1)
+    quote_ai.azzera()
+    grandi = [{"role": "system", "content": "s"}, {"role": "tool", "tool_call_id": "1", "content": "y" * 200_000},
+              {"role": "tool", "tool_call_id": "2", "content": "corto"}]
+    accorciati = ai_router._accorcia_per_riserve(grandi)
+    chk("alle riserve i risultati lunghi arrivano accorciati a una parte",
+        len(accorciati[1]["content"]) < P + 400 and "rileggilo a pezzi" in accorciati[1]["content"])
+    chk("…quelli corti e le istruzioni restano uguali", accorciati[0] == grandi[0] and accorciati[2] == grandi[2])
+    chk("…e i messaggi veri non si toccano", len(grandi[1]["content"]) == 200_000)
     ai_router._openrouter_fermo_fino = __import__("time").monotonic() + 600
     chk("OpenRouter fermo: una per volta (risponderanno le riserve)", asyncio.run(parti({}, corto)) == 1)
     ai_router._openrouter_fermo_fino = 0

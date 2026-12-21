@@ -49,6 +49,29 @@ for _ in range(12):
 ai_router._ricevuta(st, "Promemoria salvato: «0»")
 chk("al massimo 8 ricevute, senza doppioni", len(st["ricevute"]) == 8)
 
+# Dalla revisione (21/12)
+st = stato_vuoto()
+ai_router._ricevuta_da_esito(st, "posta_a_tanti", "Mandate 0 mail su 5 da Gmail. Non partite: a@b.it (errore).")
+ai_router._ricevuta_da_esito(st, "elimina_chat", "Eliminate davvero 0 chat.")
+chk("«Mandate 0 mail» ed «Eliminate davvero 0»: nessuna ricevuta", not st.get("ricevute"), st.get("ricevute"))
+st["quaderno"].registra("posta_a_tanti", {"a": "x"}, "Mandate 0 mail su 5 da Gmail.")
+chk("…e non contano come azioni fatte", not ai_router._ha_fatto_azioni(st))
+st = stato_vuoto()
+for _ in range(3):
+    ai_router._ricevuta(st, "Promemoria eliminato")
+chk("tre azioni uguali: una riga con «(×3)»",
+    ai_router.ricevute_della_risposta(st) == [{"testo": "Promemoria eliminato (×3)", "visto": True}],
+    ai_router.ricevute_della_risposta(st))
+st = stato_vuoto()
+lunga = "Messaggio mandato a " + "Giovanni Battista " * 8 + "(WhatsApp · PC di casa)" + ai_router._NON_VISTO
+r = ai_router._ricevuta(st, lunga, visto=False)
+chk("riga lunga: la nota «non l'ho visto» resta intera", r["testo"].endswith(ai_router._NON_VISTO) and len(r["testo"]) <= 160, r)
+chk("scritto solo nella casella: non e' «visto»",
+    not ai_router._si_vede("arrivo tardi stas", "3. campo di testo: Scrivi un messaggio (contiene «Arrivo tardi stasera»)"))
+chk("nella chat si': e' «visto»", ai_router._si_vede("arrivo tardi stas", "7. elemento: Tu: Arrivo tardi stasera, 18:02"))
+chk("leggere il calendario non e' un'azione", ai_router._SOLO_GUARDA.match("calendario_eventi")
+    and ai_router._SOLO_GUARDA.match("attivita_elenco") and not ai_router._SOLO_GUARDA.match("calendario_crea"))
+
 # un «No» al pulsante non e' un'azione fatta: «mail mandata» resta una bugia
 st = stato_vuoto()
 st["quaderno"].registra("posta_scrivi", {"a": "g"}, "L'utente NON ha confermato: la mail non e' stata mandata.")
@@ -127,6 +150,14 @@ try:
                                                   conv_id_corrente=cid))
     chk("ricordo vero: ricevuta ✓", any("caffe' amaro" in r["testo"] and r["visto"] for r in esito.get("ricevute") or []),
         esito.get("ricevute"))
+
+    # Un ricordo che il salvataggio ripulisce («[lavoro] ...» diventa la categoria): prima risultava «non salvato».
+    copione[:] = [chiamata("ricorda_informazione", testo="[lavoro] Fa l'ingegnere a Torino"),
+                  {"content": "Me lo ricordo."}]
+    esito = asyncio.run(ai_router.chat_completion([], "ricordati che faccio l'ingegnere", username="ricevute",
+                                                  conv_id_corrente=cid))
+    chk("ricordo col prefisso «[lavoro]»: ricevuta ✓ (riletto per id)",
+        any("ingegnere" in r["testo"] and r["visto"] for r in esito.get("ricevute") or []), esito.get("ricevute"))
 
     copione[:] = [{"content": "Ecco, tutto chiaro: Roma e' la capitale d'Italia."}]
     esito = asyncio.run(ai_router.chat_completion([], "qual e' la capitale d'Italia?", username="ricevute",

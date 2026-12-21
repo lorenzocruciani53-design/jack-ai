@@ -109,7 +109,7 @@ def _rete() -> httpx.AsyncClient:
 # virgola), quindi l'attesa e' al massimo quella di una frase, e solo per queste.
 _DA_CONTROLLARE = re.compile(
     r"(?i)(?<![\w'’])(?:io|sono|mi chiamo|mi hanno|mi ha|ho|l'ho|l’ho|gliel'ho|gliel’ho|abbiamo|"
-    r"i am|i'm|i was|i've|i have|my name)(?![\w'’])")
+    r"(?:creat|svilupp|addestrat|realizzat|progettat|basat)\w*|i am|i'm|i was|i've|i have|my name)(?![\w'’])")
 _FINE_FRASE = re.compile(r"[.!?…](?=\s)|\n")
 _TROPPO_TRATTENUTO = 400
 
@@ -153,7 +153,10 @@ class _Uscita:
             else:
                 return  # si aspetta la fine della frase
             frase = resto[:taglio]
-            controllata = self.filtro(frase)
+            # Il filtro vede anche l'inizio della frase gia' detto: «Non ho mandato niente» e' la verita', non una
+            # bugia (senza il «Non» davanti, «ho mandato niente» sembrava un'azione inventata).
+            gia_detto = self.detto[max(self.detto.rfind(c) for c in ".!?…\n") + 1:]
+            controllata = self.filtro(frase, gia_detto)
             if controllata != frase:
                 # Gli spazi intorno restano quelli di prima: la frase nuova si attacca come quella vecchia.
                 spazi = frase[len(frase.rstrip()):]
