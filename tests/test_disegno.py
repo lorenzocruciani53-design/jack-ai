@@ -259,5 +259,12 @@ chk("«non e' stato inviato»: va bene", not ai_router._mandato_a_parole(_pc(), 
 chk("«Vuoi che continui e invii...?» a chi l'ha gia' chiesto: fallo",
     bool(ai_router._mandato_a_parole(_pc(), "Vuoi che continui e invii un messaggio a Neroni dal PC?")))
 
+chk("«non hai inviato nulla, perche' dici bugie»: Jack deve credere all'utente",
+    bool(ai_router._CONTESTA.search("jack, non hai inviato nulla a neroni, perche dici bugie")))
+chk("«mandagli ciao» non e' una protesta", not ai_router._CONTESTA.search("mandagli ciao"))
+chk("finta azione scritta «[clicca elemento whatsapp]»: rimandato a farla",
+    bool(ai_router._annuncia_e_si_ferma(_pc(), "Se la finestra\n* [clicca elemento whatsapp] aprira' la chat.")))
+chk("«[1]» di una nota non e' una finta azione", not ai_router._CHIAMATA_SCRITTA.search("come dice [1] e [2]"))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

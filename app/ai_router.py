@@ -3151,6 +3151,10 @@ async def chat_completion(
         if model == MODELLO_GENERICO and (_vuole_il_pc(chiesto) or (luogo_pc and _vuole_lavoro(chiesto))) and (
                 luogo_pc or any(p.get("acceso") for p in pc_utente)):
             model = MODELLO_FORTE
+        if _CONTESTA.search(chiesto or "") and any(p.get("acceso") for p in pc_utente):
+            # «Non hai inviato nulla, perche' dici bugie» (21/12): Jack si difendeva con «prove» a parole.
+            model = MODELLO_FORTE if model == MODELLO_GENERICO else model
+            prompt_sistema += _CREDIGLI_NEL_PROMPT
     elif not vocale and collegamento_pc.ha_accessi(username) and _vuole_il_pc(chiesto):
         # Nessun PC acceso da usare: uno fermo alla schermata di accesso di Windows si apre da qui (pc_accedi), poi
         # si lavora come sempre. Solo con un accesso da lontano collegato (lo si sa in memoria) e se il messaggio parla
@@ -3706,6 +3710,16 @@ def _vuole_il_pc(messaggio) -> bool:
 
 
 # In una sessione su una cartella «fammi una pagina web» e' lavoro sui file: il modello veloce ci generava
+# L'utente dice che Jack non ha fatto una cosa, o che ha detto il falso.
+_CONTESTA = re.compile(r"(?i)\b(non (hai|l'hai|li hai|lo hai|la hai|ha) (\w+ ){0,2}(inviat|mandat|scritt|fatt|apert|cliccat|"
+                       r"spedit|risposto)|non (e'|è) (arrivat|partit|vero)|non (c'e'|c'è) niente|bugi[ae]|ment(i|ito)\b|"
+                       r"falso|non (ha )?funzionat)")
+_CREDIGLI_NEL_PROMPT = ("\n\nATTENZIONE: l'utente dice che non hai fatto quello che avevi detto (o che hai detto il falso). Ha "
+             "ragione finche' non lo vedi coi tuoi occhi ADESSO: le tue risposte di prima non sono una prova. Non "
+             "difenderti e non elencare prove a parole: scusati in una riga, poi guarda sul PC (pc_apri, pc_elementi, "
+             "pc_foto_schermo) e fai la cosa davvero, fino in fondo, senza chiedere «vuoi che...?».")
+
+
 # un'immagine e diceva di aver creato il file.
 _PAROLE_LAVORO = re.compile(
     r"\b(fa(i|mmi|cciamo|re)|crea\w*|costruisc\w*|svilupp\w*|scriv\w*|gener\w*|modific\w*|sistem\w*|aggiung\w*|"
@@ -4037,7 +4051,8 @@ _FAI_QUELLO_CHE_DICI = ("(Controllo automatico di Jack, non dell'utente) Hai scr
 
 
 # La chiamata scritta come testo in fondo alla risposta (a volte con un errore inventato): non e' mai partita.
-_CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arguments|espressione)"\s*:.*\}\s*$')
+_CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arguments|espressione)"\s*:.*\}\s*$|'
+                               r'\[\s*(pc_\w+|[Cc]licca|[Ss]crivi|[Aa]pri|[Pp]remi|[Cc]erca|[Mm]anda|[Ii]nvia)\b[^\]\n]{0,80}\]')
 _CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chiamata allo strumento l'hai scritta come testo "
                          "(o con un errore inventato): non e' partita e non e' successo niente. Falla adesso come chiamata "
                          "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
