@@ -623,7 +623,9 @@ def _imposta_colore(u, colore: str, posti: dict) -> None:
     from . import elementi
     _, auto, _ = elementi._uia()
     bottone = posti["colori"]
-    for prova in range(2):
+    # Con Paint appena aperto il primo colore e' lento (circa 14 secondi per trovare le caselle, prova del 21/12) e due
+    # tentativi a volte non bastavano: il disegno della Vespa si e' fermato al colore 1. Ora quattro.
+    for prova in range(4):
         _clicca(u, bottone["x"], bottone["y"], 0.15)
         l, t, r, b = _centro_finestra(u)
         cx, cy = (l + r) // 2, (t + b) // 2
@@ -663,12 +665,14 @@ def _imposta_colore(u, colore: str, posti: dict) -> None:
         if not campione:
             time.sleep(0.3)
             return
-        fine = time.time() + 1.5
+        fine = time.time() + (1.5 + prova)  # Paint lento: ogni tentativo aspetta un po' di piu'
         while time.time() < fine:
             visto, sx, sy = _schermo()
             if _vicino(visto.getpixel((campione["x"] - sx, campione["y"] - sy)), colore, 4):
                 return
             time.sleep(0.15)
+        if prova == 3 and int(u.GetForegroundWindow() or 0) == _PAINT["hwnd"]:
+            return  # dialogo chiuso e Paint davanti: il controllo vero lo fa il primo tratto sulla tela
         _tasto("esc")  # se il dialogo e' rimasto aperto
         time.sleep(0.4)
         _DIALOGO.pop(chiave, None)
@@ -768,6 +772,14 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
                             break
                         _guardia(u, ox + x0, oy + y)
                         _tratto(u, ox + x0, oy + y, ox + x1)
+                    if not _vicino(punto, strato["colore"], 30):
+                        # Una volta si rimette il colore e si ripassa, prima di arrendersi.
+                        _imposta_colore(u, strato["colore"], posti)
+                        _guardia(u, ox + x0, oy + y)
+                        _tratto(u, ox + x0, oy + y, ox + x1)
+                        time.sleep(0.4)
+                        visto, _, _ = _schermo()
+                        punto = visto.getpixel((ox - sx + (x0 + x1) // 2, oy - sy + y))
                     if not _vicino(punto, strato["colore"], 30):
                         raise ErroreDisegno(f"Paint non prende il colore {strato['colore']} (sullo schermo c'è "
                                             f"RGB{punto}): mi fermo al colore {i}.")

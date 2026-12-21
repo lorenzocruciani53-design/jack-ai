@@ -27,7 +27,9 @@ from . import config, email_sender, piani, preferenze, quote_ai
 RISERVE_AL_GIORNO = {"groq": 200, "cloudflare": 100}
 # Richieste per ogni messaggio, in media: una domanda semplice ne usa una, con gli strumenti (ricerca, file) 2 o 3.
 RICHIESTE_PER_MESSAGGIO = 2
-NOMI = {"openrouter": "OpenRouter", "groq": "Groq", "cloudflare": "Cloudflare AI"}  # come in Gestione › Stato del server
+# Nomi generici: nell'app niente nomi di altre AI (Lorenzo, 21/12). Il nome del servizio resta solo dove serve per
+# agire (la nota sui 10 $ e «Stato del server», con le chiavi da mettere su Render).
+NOMI = {"openrouter": "Cervello principale", "groq": "Riserva veloce", "cloudflare": "Riserva di scorta"}
 _STATO = "_uso_gratis"  # riga interna: {"_avvisato": "2026-12-21"}
 
 

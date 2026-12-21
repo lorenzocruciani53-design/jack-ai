@@ -724,7 +724,8 @@ _DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "mass
                                      "di particolari (citta', folla, ringhiere) i dettagli piccoli diventano macchie; "
                                      "massimo = quasi identica anche nei particolari, ma DA MEZZ'ORA A DUE ORE: SOLO se "
                                      "l'utente lo chiede (massimo dettaglio, ogni particolare...); medio e basso = piu' "
-                                     "veloce, piu' a macchie, SOLO se vuole fare in fretta."}
+                                     "veloce, piu' a macchie, SOLO se vuole fare in fretta. NON chiedere mai "
+                                     "all'utente quale dettaglio vuole: se non lo dice, alto, e parti subito."}
 TOOLS_SCHERMO = [
     _strumento("pc_guarda_schermo", "Guarda lo schermo del PC: una foto descritta da un altro modello, con le finestre "
                "aperte e i pulsanti con le coordinate [x,y] da usare con pc_clicca (NON con pc_clicca_elemento). E' "
@@ -1098,7 +1099,16 @@ COME RAGIONI (vale per ogni risposta e ogni azione):
    valori strani, errori), nomi chiari, in blocchi ``` con il linguaggio indicato. Non puoi
    eseguirlo: non dire che "funziona" o che l'hai provato, di' come provarlo.
 7. Fai una domanda solo se manca un'informazione indispensabile; altrimenti procedi con
-   l'ipotesi più ragionevole e dichiarala in una riga.
+   l'ipotesi più ragionevole e dichiarala in una riga. Per foto, disegni, immagini, video e
+   lavori sul PC mettiti SUBITO al lavoro: non chiedere qualità, dettaglio, stile o formato,
+   scegli tu il meglio (l'utente può sempre chiederti di rifare).
+8. I tuoi strumenti sono interni: nella risposta non scrivere MAI i loro nomi (pc_premi_tasti,
+   genera_immagine...) né "uso il comando...": di' cosa fai con parole normali ("chiudo Paint").
+9. Dopo ogni azione credi solo all'esito vero. Non dire "fatto", "chiuso", "mandato" se l'esito
+   non lo conferma. Se qualcosa non va, prova da solo un'altra strada (al massimo 2-3 diverse:
+   un altro pulsante, la tastiera, il menu, guardare lo schermo); se proprio non riesci, di'
+   all'utente il motivo vero in parole semplici e cosa può fare lui. Mai "non ci sono riuscito"
+   senza il perché.
 
 Se ti viene chiesto di accedere a dispositivi, account o reti senza il permesso del
 proprietario, o di aiutare ad attaccare sistemi altrui, rifiuta e spiega perché; puoi
@@ -4251,6 +4261,24 @@ _GUARDA_LO_SCHERMO = re.compile(r"\s*(Se serve controllare il risultato, guarda 
 _CERCA_FOTO = re.compile(r"(non trovo niente con «[^»]*» nel nome): usa pc_guarda_schermo\.")
 
 
+_TASTI_CHIUDI = re.compile(r"(alt\s*\+\s*f4|ctrl\s*\+\s*[wq]|cmd\s*\+\s*[wq]|command\s*\+\s*[wq])")
+
+
+async def _ancora_aperta(utente: str, pc_id: str, titolo: str) -> str:
+    """Dopo alt+f4 (o ctrl+w...): la finestra c'e' ancora? Il modello diceva «ho chiuso Paint» mentre Paint era li',
+    fermo sulla domanda «Vuoi salvare?» (21/12). Ritorna l'avviso da aggiungere all'esito, '' se si e' chiusa."""
+    import asyncio
+    await asyncio.sleep(1.0)
+    prima = await collegamento_pc.chiedi(utente, pc_id, "schermo_finestra", {}, attesa=15)
+    ora = str(prima.get("titolo") or "").strip() if prima.get("ok") else ""
+    if not ora or ora != titolo:
+        return ""
+    return (f"\nATTENZIONE: la finestra «{titolo[:90]}» e' ANCORA APERTA davanti: non si e' chiusa. Di solito chiede se "
+            "salvare (Salva / Non salvare / Annulla): leggi gli elementi e, se l'utente ha chiesto di chiudere senza "
+            "dire di salvare, chiedigli se vuole salvare prima di scegliere. NON dire che l'hai chiusa finche' non e' "
+            "sparita.")
+
+
 def _senza_foto(testo: str) -> str:
     testo = _CERCA_FOTO.sub(r"\1: se e' un contatto, una chat, una mail o un file, scrivilo nella casella «Cerca» del "
                             r"programma; senza «cerca» vedi tutto l'elenco. pc_guarda_schermo solo se la finestra non si "
@@ -4439,7 +4467,14 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "pc_scrivi_testo":
         a.pop("numero", None)
         a.pop("nome", None)
+    chiusura = nome == "pc_premi_tasti" and _TASTI_CHIUDI.fullmatch(tasti)
+    prima_chiusura = ""
+    if chiusura:  # per controllare dopo se la finestra si e' chiusa davvero
+        davanti = await collegamento_pc.chiedi(utente, pc["id"], "schermo_finestra", {}, attesa=15)
+        prima_chiusura = str(davanti.get("titolo") or "").strip() if davanti.get("ok") else ""
     esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=attesa)
+    if esito.get("ok") and prima_chiusura:
+        esito["testo"] = str(esito.get("testo") or "") + await _ancora_aperta(utente, pc["id"], prima_chiusura)
     if not esito.get("ok"):
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
@@ -4930,10 +4965,53 @@ async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str) -> str:
 _RE_MEDIA_COPIATO = re.compile(r"\n*!\[media\]\((/media/[^)\s]+)\)")
 
 
+_NOMI_STRUMENTI: set = set()
+
+
+def _nomi_strumenti() -> set:
+    """Tutti i nomi degli strumenti di Jack (dalle liste di questo modulo), letti una volta."""
+    if not _NOMI_STRUMENTI:
+        for valore in list(globals().values()):
+            if isinstance(valore, list):
+                for t in valore:
+                    if isinstance(t, dict) and isinstance(t.get("function"), dict) and t["function"].get("name"):
+                        _NOMI_STRUMENTI.add(t["function"]["name"])
+    return _NOMI_STRUMENTI
+
+
+_RE_NOME_STRUMENTO = re.compile(r"`?\b[a-z]+(?:_[a-z0-9]+)+\b`?")
+
+
+def senza_nomi_strumenti(testo: str) -> str:
+    """Toglie dalla risposta le frasi che nominano gli strumenti interni («uso il comando pc_premi_tasti»): l'utente
+    non li deve vedere. Se toglierle lasciasse la risposta vuota, toglie solo il nome."""
+    nomi = _nomi_strumenti()
+    trovato = lambda s: any(m.group(0).strip("`") in nomi for m in _RE_NOME_STRUMENTO.finditer(s))
+    if not testo or not trovato(testo):
+        return testo
+    righe = []
+    codice = False  # dentro un blocco di codice non si tocca niente
+    for riga in testo.split("\n"):
+        if riga.lstrip().startswith("```"):
+            codice = not codice
+        if codice or riga.lstrip().startswith("```") or not trovato(riga):
+            righe.append(riga)
+            continue
+        frasi = re.split(r"(?<=[.!?…])\s+", riga)
+        tenute = [f for f in frasi if not trovato(f)]
+        if tenute or not riga.strip():
+            righe.append(" ".join(tenute))
+    pulito = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    if pulito:
+        return pulito
+    return re.sub(r"\s{2,}", " ", _RE_NOME_STRUMENTO.sub(
+        lambda m: "" if m.group(0).strip("`") in nomi else m.group(0), testo)).strip()
+
+
 def _chiudi(stato: dict, testo: str) -> dict:
     # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
     vecchi = " ".join(m.get("content") for m in stato.get("messages") or [] if isinstance(m.get("content"), str))
-    content = testo or ""
+    content = senza_nomi_strumenti(testo or "")
     if "![media](" in content:
         pulito = _RE_MEDIA_COPIATO.sub(
             lambda m: "" if m.group(1) in vecchi and m.group(1) not in stato["media"] else m.group(0), content)

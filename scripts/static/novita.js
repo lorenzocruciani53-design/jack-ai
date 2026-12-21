@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pc-paint-piu-affidabile", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack sul PC: più preciso", testo: "Quando gli chiedi di ricopiare una foto in Paint si mette subito al lavoro, senza chiederti la qualità, e con Paint appena aperto non si ferma più al primo colore. Se chiude una finestra controlla che sia chiusa davvero: se il programma chiede di salvare, te lo dice. Se qualcosa non va prova un'altra strada, e se proprio non ci riesce ti spiega il perché. Nelle risposte non compaiono più nomi di comandi." },
     { id: "gestione-contatore-gratis", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount.amministratore && !document.body.classList.contains("app-code"),
       titolo: "Gestione: Gratis oggi", testo: "Solo per chi gestisce Jack. In Gestione vedi quante persone con Gratis hanno scritto oggi e quante risposte gratuite sono già state usate, servizio per servizio. Se ti avvicini al limite ti arriva un'email, al massimo una al giorno: è il momento di decidere un budget per il Gratis." },
