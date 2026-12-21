@@ -54,7 +54,7 @@ chk("dopo 6 ore la batteria e' piena", s["batteria_rimasti"] == 30 and s["batter
 preferenze.aggiorna_interni("gina", lambda d: d["_crediti"].__setitem__("settimana_usati", 195))
 fatti, errore = manda("gina", 30)
 chk("la settimana finisce a 200 anche con la batteria piena, e lo dice", fatti == 5 and "settimana" in errore and "lunedì" in errore, (fatti, errore))
-preferenze.aggiorna_interni("gina", lambda d: d["_crediti"].__setitem__("settimana", "2020-W01"))
+preferenze.aggiorna_interni("gina", lambda d: d["_crediti"].update(settimana="2020-W01", giorno="2020-01-01"))  # anche il tetto del giorno (50) e' pieno
 chk("settimana nuova: si riparte", manda("gina", 1)[0] == 1)
 
 chk("Gratis: i crediti extra restano da parte", crediti.aggiungi_extra("lia", 500) == 500)

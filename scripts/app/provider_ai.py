@@ -24,7 +24,7 @@ from typing import Callable
 
 import httpx
 
-from . import config
+from . import config, quote_ai
 
 DURATA_CACHE_MODELLI = 3600  # secondi
 
@@ -219,6 +219,7 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(f"{provider.base_url}/chat/completions", json=payload, headers=headers)
     r.raise_for_status()
+    quote_ai.da_risposta(provider.id, model, getattr(r, "headers", None))  # quota finita scritta nelle intestazioni: riposa subito
     dati = r.json()
     try:
         messaggio = dati["choices"][0]["message"]

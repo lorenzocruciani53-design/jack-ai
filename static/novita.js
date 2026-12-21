@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "gratis-tetto-giorno", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Gratis: messaggi di oggi", testo: "Con Gratis ora c'è anche un tetto di messaggi al giorno, che riparte a mezzanotte: lo vedi qui, sotto l'uso della settimana. Così le risposte gratuite restano veloci per tutti. In più Jack ricorda quali servizi sono pieni o fermi e non perde tempo a chiamarli: quando sono occupati, la risposta arriva prima." },
     { id: "chat-solida-senza-rete", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Chat più solida", testo: "Se manca la rete Jack te lo dice e ti fa riprovare: niente più schermate ferme su «Caricamento…». Se premi Stop, la parte già scritta resta; se Jack non riesce a rispondere vedi subito il perché, e se i servizi sono lenti te lo dice dopo pochi minuti. Una risposta troppo lunga si ferma con un avviso: scrivi «continua» e va avanti. I lavori in sottofondo riprendono da dove erano rimasti." },
     { id: "risposte-piu-ordinate", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

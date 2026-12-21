@@ -32,7 +32,9 @@ from . import piani, preferenze
 
 ORE_BATTERIA = 6
 CREDITI = {
-    "gratis": {"batteria": 30, "settimana": 200},
+    # Gratis: anche un tetto al giorno, perche' le quote dei servizi AI gratuiti sono in comune per tutto Jack:
+    # chi scrive tanto in un giorno solo non deve lasciare gli altri senza risposte (quote_ai.py).
+    "gratis": {"batteria": 30, "settimana": 200, "giorno": int(os.environ.get("TETTO_GIORNO_GRATIS", "50") or 50)},
     "plus": {"batteria": 300, "settimana": 1500},
     "pro": {"batteria": 1100, "settimana": 5500},
     "max": {"batteria": 2000, "settimana": 10000},
@@ -121,6 +123,11 @@ def _inizio_settimana() -> datetime:
     return (adesso - timedelta(days=adesso.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def _oggi() -> str:
+    """Il giorno in Italia (il tetto del giorno riparte a mezzanotte, come foto e allegati)."""
+    return _adesso().strftime("%Y-%m-%d")
+
+
 def _lunedi_prossimo() -> datetime:
     return _inizio_settimana() + timedelta(days=7)
 
@@ -153,6 +160,7 @@ def _stato(dati: dict, piano: str) -> dict:
         for campo, limite in (("batteria_usata", "batteria"), ("settimana_usati", "settimana")):
             s[campo] = float(s.get(campo) or 0) * regola[limite] / CREDITI[prima][limite]
         s["settimana_usati"] = int(math.ceil(s["settimana_usati"]))
+        s["giorno_usati"] = int(math.ceil(float(s.get("giorno_usati") or 0) * regola["settimana"] / CREDITI[prima]["settimana"]))
     s["piano"] = piano
     usata = float(s.get("batteria_usata") or 0)
     passato = max(0.0, adesso - float(s.get("batteria_ora") or adesso))
@@ -160,6 +168,8 @@ def _stato(dati: dict, piano: str) -> dict:
     s.update(batteria_usata=usata, batteria_ora=adesso)
     if s.get("settimana") != _settimana():
         s.update(settimana=_settimana(), settimana_usati=0, per_tipo={}, avviso_settimana=0)
+    if s.get("giorno") != _oggi():
+        s.update(giorno=_oggi(), giorno_usati=0)
     s["extra"] = max(0, int(s.get("extra") or 0))
     s["per_tipo"] = dict(s.get("per_tipo") or {})
     s["ultimi"] = [x for x in (s.get("ultimi") or []) if adesso - x[0] <= 3600][-60:]  # per il ritmo dell'ultima ora
@@ -168,7 +178,10 @@ def _stato(dati: dict, piano: str) -> dict:
 
 def _disponibili_piano(s: dict, piano: str) -> int:
     regola = CREDITI[piano]
-    return max(0, math.floor(min(regola["batteria"] - s["batteria_usata"], regola["settimana"] - s["settimana_usati"])))
+    limiti = [regola["batteria"] - s["batteria_usata"], regola["settimana"] - s["settimana_usati"]]
+    if regola.get("giorno"):
+        limiti.append(regola["giorno"] - int(s.get("giorno_usati") or 0))
+    return max(0, math.floor(min(limiti)))
 
 
 def _extra_utili(s: dict, piano: str) -> int:
@@ -187,6 +200,7 @@ def _togli(s: dict, piano: str, quanti: int, voce: str = "messaggi") -> int:
     sulle_barre = quanti - dagli_extra
     s["batteria_usata"] += sulle_barre
     s["settimana_usati"] = int(s["settimana_usati"]) + sulle_barre
+    s["giorno_usati"] = int(s.get("giorno_usati") or 0) + sulle_barre
     return dagli_extra
 
 
@@ -205,8 +219,11 @@ def _quando(ts: float) -> str:
 def _messaggio_finiti(s: dict, piano: str) -> str:
     regola = CREDITI[piano]
     settimana_finita = regola["settimana"] - s["settimana_usati"] < 1
+    giorno_finito = bool(regola.get("giorno")) and regola["giorno"] - int(s.get("giorno_usati") or 0) < 1
     if settimana_finita:
         testo = "Hai raggiunto il limite di questa settimana: riparte lunedì."
+    elif giorno_finito:
+        testo = f"Hai usato i {regola['giorno']} messaggi di oggi: ripartono a mezzanotte."
     else:
         mancano = s["batteria_usata"] - regola["batteria"] + 1
         secondi = mancano * ORE_BATTERIA * 3600 / regola["batteria"]
@@ -312,6 +329,7 @@ def restituisci_messaggio(username: str, tipo: str = "chat", quanti: int = 1) ->
         sulle_barre = quanti - agli_extra
         s["batteria_usata"] = max(0.0, s["batteria_usata"] - sulle_barre)
         s["settimana_usati"] = max(0, int(s["settimana_usati"]) - sulle_barre)
+        s["giorno_usati"] = max(0, int(s.get("giorno_usati") or 0) - sulle_barre)
         voce = _voce(tipo, False)
         s["per_tipo"][voce] = max(0, int(s["per_tipo"].get(voce) or 0) - quanti)
         dati[_CHIAVE] = s
@@ -646,6 +664,7 @@ def stato(username: str) -> dict:
         "batteria_piena": _quando(piena) if piena else "",
         "settimana_rimasti": max(0, regola["settimana"] - int(s["settimana_usati"])),
         "settimana_riparte": _lunedi_prossimo().isoformat(),
+        **({"giorno_rimasti": max(0, regola["giorno"] - int(s.get("giorno_usati") or 0))} if regola.get("giorno") else {}),
         "extra": s["extra"],
         "extra_utili": piano != "gratis",
         "previsione": _previsione_settimana(s, regola)[1],

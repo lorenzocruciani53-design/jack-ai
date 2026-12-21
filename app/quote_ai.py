@@ -1,0 +1,211 @@
+"""Quote e salute dei servizi AI gratuiti: sapere PRIMA di chiamare se un modello puo' rispondere.
+
+I servizi gratuiti hanno quote in comune per tutto Jack (al minuto e al giorno) e a volte un modello si guasta
+per ore. Prima Jack lo scopriva chiamando: ogni richiesta provava modelli gia' pieni o guasti, perdeva tempo e
+consumava tentativi. Qui si ricorda, per ogni (servizio, modello):
+
+- fino a quando riposa: quota del minuto o del giorno finita, modello guasto (es. NVIDIA «DEGRADED»), errori
+  del server. Il tempo viene da «Retry-After» o dalle intestazioni del servizio quando ci sono;
+- la richiesta piu' piccola che ha rifiutato perche' troppo grande (Groq risponde 413 sopra la sua quota di
+  token al minuto): le richieste grandi almeno cosi' non ci vanno piu', quelle piccole si';
+- quante risposte ha dato oggi, per il riepilogo e per scegliere chi ha piu' quota libera.
+
+Tutto in memoria (Jack gira con un processo solo): niente letture del database nel percorso della risposta.
+Dopo un riavvio si riparte da capo, e al primo rifiuto si reimpara."""
+from __future__ import annotations
+
+import time
+from datetime import datetime, timedelta, timezone
+
+RIPOSO_MINUTO = 60          # quota del minuto finita, senza indicazioni dal servizio
+RIPOSO_SERVER = 60          # errore del server (5xx)
+RIPOSO_GUASTO = 30 * 60     # modello guasto o sparito: si riprova tra mezz'ora
+RIPOSO_MASSIMO = 26 * 3600  # nessuna attesa piu' lunga di cosi', qualunque cosa dica il servizio
+RICORDA_TROPPO_GRANDE = 3600  # per un'ora le richieste grandi non vanno a quel modello
+
+_riposa: dict[tuple[str, str], tuple[float, str]] = {}   # (servizio, modello o "*") -> (fino a, perche')
+_troppo_grande: dict[tuple[str, str], tuple[int, float]] = {}  # -> (dimensione rifiutata, fino a)
+_oggi: dict[str, object] = {"giorno": "", "conti": {}}
+
+# Frasi con cui i servizi dicono che il modello non c'e' o e' guasto (non che la richiesta e' sbagliata).
+_GUASTO = ("degraded", "cannot be invoked", "not found", "does not exist", "no endpoints", "is not available",
+           "unavailable", "deprecated", "decommissioned", "no longer supported", "model_not_found")
+# ...e che la quota finita e' quella del giorno.
+_DEL_GIORNO = ("per-day", "per day", "daily", "free-models-per-day", "requests per day", "rpd", "tokens per day",
+               "neurons", "quota exceeded for today")
+
+
+def _ora() -> float:
+    return time.time()
+
+
+def _giorno() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _a_mezzanotte_utc() -> float:
+    adesso = datetime.now(timezone.utc)
+    domani = (adesso + timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
+    return (domani - adesso).total_seconds()
+
+
+def _secondi(valore) -> float | None:
+    """«12», «1.5», «2m59.56s», «7.66s», «350ms» (formati di Retry-After e delle intestazioni di Groq)."""
+    if valore is None:
+        return None
+    testo = str(valore).strip().lower()
+    if not testo:
+        return None
+    try:
+        return max(0.0, float(testo))
+    except ValueError:
+        pass
+    totale, numero, trovato = 0.0, "", False
+    i = 0
+    while i < len(testo):
+        c = testo[i]
+        if c.isdigit() or c == ".":
+            numero += c
+        elif numero:
+            unita = "ms" if testo.startswith("ms", i) else c
+            moltiplica = {"h": 3600, "m": 60, "s": 1, "ms": 0.001}.get(unita)
+            if moltiplica is None:
+                return None
+            totale += float(numero) * moltiplica
+            numero, trovato = "", True
+            i += len(unita) - 1
+        i += 1
+    return totale if trovato and not numero else None
+
+
+def _intestazione(intestazioni, nome: str):
+    if not intestazioni:
+        return None
+    try:
+        return intestazioni.get(nome)
+    except AttributeError:
+        return None
+
+
+def riposa(servizio: str, modello: str | None, secondi: float, perche: str = "") -> None:
+    """Il modello (o, con modello None, tutto il servizio) non si chiama per tot secondi."""
+    chiave = (servizio, modello or "*")
+    fino = _ora() + min(RIPOSO_MASSIMO, max(1.0, secondi))
+    if fino > _riposa.get(chiave, (0.0, ""))[0]:
+        _riposa[chiave] = (fino, perche)
+
+
+def disponibile(servizio: str, modello: str | None = None, dimensione: int = 0) -> bool:
+    """Si puo' chiamare adesso? No se il servizio o il modello riposano, o se una richiesta grande come questa
+    (in caratteri) e' gia' stata rifiutata come troppo grande."""
+    adesso = _ora()
+    if _riposa.get((servizio, "*"), (0.0, ""))[0] > adesso:
+        return False
+    if modello is None:
+        return True
+    if _riposa.get((servizio, modello), (0.0, ""))[0] > adesso:
+        return False
+    rifiutata, fino = _troppo_grande.get((servizio, modello), (0, 0.0))
+    return not (dimensione and fino > adesso and dimensione >= rifiutata)
+
+
+def dimensione(messages: list[dict] | None, tools: list[dict] | None = None) -> int:
+    """Quanto e' grande una richiesta, in caratteri (basta per confrontarla con una rifiutata)."""
+    totale = 0
+    for m in messages or []:
+        contenuto = m.get("content") if isinstance(m, dict) else None
+        if isinstance(contenuto, str):
+            totale += len(contenuto)
+        elif isinstance(contenuto, list):
+            totale += sum(len(str(p.get("text") or "")) if isinstance(p, dict) else 0 for p in contenuto) + 1000
+        if isinstance(m, dict) and m.get("tool_calls"):
+            totale += len(str(m["tool_calls"]))
+    if tools:
+        totale += len(str(tools))
+    return totale
+
+
+def conta(servizio: str) -> None:
+    """Una risposta data: per il conto di oggi."""
+    if _oggi["giorno"] != _giorno():
+        _oggi.update(giorno=_giorno(), conti={})
+    conti = _oggi["conti"]
+    conti[servizio] = conti.get(servizio, 0) + 1
+
+
+def usati_oggi(servizio: str) -> int:
+    return _oggi["conti"].get(servizio, 0) if _oggi["giorno"] == _giorno() else 0
+
+
+def da_risposta(servizio: str, modello: str, intestazioni) -> None:
+    """Risposta riuscita: si conta e, se il servizio dice che la quota e' finita (Groq e OpenRouter lo scrivono
+    nelle intestazioni), si mette a riposo SUBITO, senza aspettare il prossimo rifiuto."""
+    conta(servizio)
+    for resto, attesa, del_giorno in (
+        ("x-ratelimit-remaining-requests", "x-ratelimit-reset-requests", True),
+        ("x-ratelimit-remaining-tokens", "x-ratelimit-reset-tokens", False),
+        ("x-ratelimit-remaining", "x-ratelimit-reset", False),
+    ):
+        rimasti = _intestazione(intestazioni, resto)
+        try:
+            finiti = rimasti is not None and float(rimasti) <= 0
+        except (TypeError, ValueError):
+            finiti = False
+        if not finiti:
+            continue
+        secondi = _secondi(_intestazione(intestazioni, attesa))
+        if secondi is not None and secondi > 10 ** 9:  # OpenRouter: istante in millisecondi
+            secondi = secondi / 1000 - _ora()
+        if secondi is None:
+            secondi = _a_mezzanotte_utc() if del_giorno else RIPOSO_MINUTO
+        riposa(servizio, modello, secondi, "quota finita (intestazioni)")
+
+
+def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", intestazioni=None,
+              dimensione_richiesta: int = 0) -> str:
+    """Un rifiuto del servizio: si capisce perche' e si decide per quanto non richiamarlo. Ritorna il motivo
+    («giorno», «minuto», «troppo_grande», «guasto», «server», «chiave», «richiesta»)."""
+    t = (testo or "").lower()
+    attesa = _secondi(_intestazione(intestazioni, "retry-after"))
+    if stato == 413 or (stato in (400, 429) and ("too large" in t or "request_too_large" in t or "reduce the length" in t)):
+        if modello and dimensione_richiesta:
+            fino = _ora() + RICORDA_TROPPO_GRANDE
+            prima = _troppo_grande.get((servizio, modello))
+            piu_piccola = min(dimensione_richiesta, prima[0]) if prima and prima[1] > _ora() else dimensione_richiesta
+            _troppo_grande[(servizio, modello)] = (piu_piccola, fino)
+        return "troppo_grande"
+    if stato == 429:
+        if any(p in t for p in _DEL_GIORNO):
+            # La quota del giorno e' del servizio intero (OpenRouter, Cloudflare): tutti i suoi modelli riposano.
+            riposa(servizio, None if servizio in ("openrouter", "cloudflare") else modello,
+                   attesa if attesa and attesa > 60 else _a_mezzanotte_utc(), "quota del giorno finita")
+            return "giorno"
+        riposa(servizio, modello, attesa or RIPOSO_MINUTO, "troppe richieste")
+        return "minuto"
+    if stato in (401, 403):
+        riposa(servizio, None, RIPOSO_GUASTO, "chiave rifiutata")
+        return "chiave"
+    if stato in (404, 410) or (stato in (400, 422) and any(p in t for p in _GUASTO)):
+        riposa(servizio, modello, RIPOSO_GUASTO, "modello guasto o sparito")
+        return "guasto"
+    if stato >= 500:
+        riposa(servizio, modello, attesa or RIPOSO_SERVER, "errore del servizio")
+        return "server"
+    return "richiesta"
+
+
+def riepilogo() -> dict:
+    """Per la pagina di gestione: chi riposa e perche', e quante risposte oggi."""
+    adesso = _ora()
+    return {
+        "riposano": [{"servizio": s, "modello": m, "minuti": round((fino - adesso) / 60), "perche": perche}
+                     for (s, m), (fino, perche) in sorted(_riposa.items()) if fino > adesso],
+        "oggi": dict(_oggi["conti"]) if _oggi["giorno"] == _giorno() else {},
+    }
+
+
+def azzera() -> None:
+    """Per i test."""
+    _riposa.clear()
+    _troppo_grande.clear()
+    _oggi.update(giorno="", conti={})

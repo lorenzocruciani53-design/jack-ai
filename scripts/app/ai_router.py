@@ -22,7 +22,7 @@ import httpx
 
 from . import codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, crediti, generatore, permessi_code, piani
+from . import collegamento_pc, crediti, generatore, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, team_jack
 
@@ -44,8 +44,10 @@ MODELLO_GENERICO = "nvidia/nemotron-3.5-lightning:free"
 MODELLO_VISIONE = "nvidia/nemotron-3.5-super-vl:free"
 # Se il modello principale e' sovraccarico (rate limit al minuto, errore del server) si prova
 # automaticamente uno di questi, scelti tra i modelli gratuiti con function calling.
+# GLM 5.3 (21/12/2026, con strumenti e 1M di contesto) in fondo: un altro fornitore dietro, se quelli di NVIDIA
+# e Google sono pieni nello stesso momento.
 MODELLI_ALTERNATIVI = ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free",
-                       "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]
+                       "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "z-ai/glm-5.3:free"]
 # Il «pensiero» (ragionare prima di rispondere): acceso sulle domande difficili e nei lavori
 # lunghi; spento sul resto, perche' su un «ciao» fa solo aspettare (Lightning: 7 s acceso, 2 s spento).
 # Si puo' spegnere solo su questi modelli: altri (es. GLM) lo hanno obbligatorio e rifiutano la richiesta.
@@ -59,7 +61,8 @@ MODELLI_CON_SFORZO = {"nvidia/nemotron-3-ultra-550b-a55b:free"}  # accettano «e
 ORDINE_RISERVE = ["groq", "cloudflare", "nvidia_nim", "gemini"]
 MODELLI_PREFERITI = {
     "groq": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
-    "cloudflare": ["@cf/qwen/qwen3.8-27b", "@cf/zai-org/glm-4.7-flash"],
+    # gpt-oss-120b di scorta (21/12/2026): se uno dei due sparisce dal catalogo, c'e' gia' chi lo sostituisce.
+    "cloudflare": ["@cf/qwen/qwen3.8-27b", "@cf/zai-org/glm-4.7-flash", "@cf/openai/gpt-oss-120b"],
     "nvidia_nim": ["nvidia/nemotron-3-ultra-550b-a55b"],
     "gemini": ["models/gemini-3.8-flash", "models/gemini-flash-latest"],
 }
@@ -2171,8 +2174,13 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
+                servizio = "openrouter" if "openrouter" in url else "nvidia_nim" if "nvidia" in url else "altro"
                 if r.status_code >= 400:
-                    raise _errore_http(r.status_code, (await r.aread()).decode("utf-8", "replace"))
+                    grezzo = (await r.aread()).decode("utf-8", "replace")
+                    quote_ai.da_errore(servizio, payload.get("model"), r.status_code, grezzo, getattr(r, "headers", None),
+                                       quote_ai.dimensione(payload.get("messages"), payload.get("tools")))
+                    raise _errore_http(r.status_code, grezzo)
+                quote_ai.da_risposta(servizio, payload.get("model"), getattr(r, "headers", None))
                 async for riga in r.aiter_lines():
                     passati = time.monotonic() - inizio
                     if not vivo and passati > ATTESA_PRIMA_PAROLA:
@@ -2271,6 +2279,8 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     """Chiama il modello; se e' sovraccarico prova i modelli alternativi gratuiti."""
     alternativi = MODELLI_VISIONE_ALTERNATIVI if model == MODELLO_VISIONE else MODELLI_ALTERNATIVI
     candidati = [model] + [m for m in alternativi if m != model]
+    # Quelli che si sa gia' pieni o guasti (quote_ai) non si chiamano: sarebbe un tentativo perso.
+    candidati = [m for m in candidati if quote_ai.disponibile("openrouter", m)] or candidati[:1]
     ultimo: AIRouterError | None = None
     for n, m in enumerate(candidati):
         if n:
@@ -2409,7 +2419,8 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
     """Lo stesso modello di OpenRouter, preso da NVIDIA. None se non c'e' o non risponde: si va avanti
     con le altre riserve. Col pensiero «spento» il modello risponde di getto, come su OpenRouter."""
     gemello = _GEMELLI_NVIDIA.get(model)
-    if not gemello or _RIPOSA.get(("nvidia_nim", gemello), 0) > time.monotonic():
+    if (not gemello or _RIPOSA.get(("nvidia_nim", gemello), 0) > time.monotonic()
+            or not quote_ai.disponibile("nvidia_nim", gemello, quote_ai.dimensione(messages, tools))):
         return None
     payload: dict = {"model": gemello, "messages": [provider_ai.pulito(m) for m in messages]}
     if tools:
@@ -2425,7 +2436,9 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
             r = await client.post(url, json=payload, headers=headers)
         if r.status_code >= 400:
+            quote_ai.da_errore("nvidia_nim", gemello, r.status_code, r.text, getattr(r, "headers", None), quote_ai.dimensione(messages, tools))
             raise _errore_http(r.status_code, r.text)
+        quote_ai.da_risposta("nvidia_nim", gemello, getattr(r, "headers", None))
         return r.json()
     except AIRouterError as exc:
         if exc.puo_cambiare_modello or exc.puo_cambiare_servizio:
@@ -2524,7 +2537,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
-    if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and not veloce:
+    if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter") and not veloce:
         _altro_tentativo()
         try:
             return await _chiama_openrouter(messages, model, tools)
@@ -2568,6 +2581,12 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
             candidati = _modelli_per(provider.id, modelli, categoria)
         if tools and _SOLO_VELOCE.get():  # con gli strumenti gpt-oss sbaglia meno
             candidati = sorted(candidati, key=lambda m: "gpt-oss" not in m)
+        # Quelli che si sa gia' pieni, guasti o troppo piccoli per questa richiesta (quote_ai) non si chiamano:
+        # prima si chiamavano lo stesso e ogni risposta perdeva tentativi (Groq 413, Cloudflare 429, NVIDIA guasto).
+        grandezza = quote_ai.dimensione(messages, tools)
+        candidati = [m for m in candidati if quote_ai.disponibile(provider.id, m, grandezza)]
+        if not candidati:
+            continue
         svegli = [m for m in candidati if _RIPOSA.get((provider.id, m), 0) < time.monotonic()]
         candidati = svegli or candidati  # se riposano tutti, si prova lo stesso
         pieni: set[str] = set()  # al limite: riprovarli senza strumenti farebbe dire "non posso farlo"
@@ -2583,6 +2602,10 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                                                      timeout=12 if _SOLO_VELOCE.get() else 40)
             except httpx.HTTPStatusError as exc:
                 registro_ai.segna(provider.id, scelto, inizio, f"errore {exc.response.status_code}")
+                motivo = quote_ai.da_errore(provider.id, scelto, exc.response.status_code, exc.response.text,
+                                            exc.response.headers, quote_ai.dimensione(messages, con_strumenti))
+                if motivo in ("giorno", "guasto", "chiave"):
+                    pieni.add(scelto)  # riprovarlo senza strumenti sarebbe un altro tentativo perso
                 if exc.response.status_code in (413, 429):
                     pieni.add(scelto)
                 if exc.response.status_code == 429:

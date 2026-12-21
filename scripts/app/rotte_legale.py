@@ -100,6 +100,7 @@ def _sostituzioni_crediti() -> dict[str, str]:
     piani_html = "".join(
         f"<li>Jack {piani.NOMI[p]}: <strong>{n(crediti.CREDITI[p]['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "
         f"e <strong>{n(crediti.CREDITI[p]['settimana'])}</strong> a settimana"
+        + (f", al massimo <strong>{n(crediti.CREDITI[p]['giorno'])}</strong> al giorno" if crediti.CREDITI[p].get("giorno") else "")
         + (" (solo modelli gratuiti: 1 credito per messaggio)" if p == "gratis" else "") + "</li>"
         for p in piani.ORDINE if p in crediti.CREDITI)
     fasce = sorted(crediti.FASCE_EXTRA)

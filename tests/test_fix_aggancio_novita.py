@@ -13,7 +13,9 @@ doppi = sorted({i for i in ids if ids.count(i) > 1})
 chk("nessun id ripetuto", not doppi, doppi)
 NUOVI = ["chat-solida-senza-rete", "risposte-piu-ordinate", "mail-e-documenti", "voce-e-promemoria-ora-giusta",
          "team-ruoli-e-tavoli", "jack-code-piu-sicuro", "pc-collegati-con-conferma"]
-chk("i passi nuovi ci sono, in cima", ids[:len(NUOVI)] == NUOVI, ids[:len(NUOVI)])
+inizio = ids.index(NUOVI[0]) if NUOVI[0] in ids else -1
+chk("i passi nuovi ci sono, insieme e vicino alla cima (sopra solo novita' piu' recenti)",
+    0 <= inizio <= 5 and ids[inizio:inizio + len(NUOVI)] == NUOVI, ids[:len(NUOVI) + 5])
 chk("«Chiamami alle 7» non promette piu' lo squillo", "il telefono suona come una chiamata" not in js)
 chk("«Chiamami alle 7» spiega la notifica-chiamata", "notifica come una chiamata, la tocchi e Jack te lo dice a voce" in js)
 testi = " ".join(re.findall(r'(?:titolo|testo): "([^"]*)"', js))

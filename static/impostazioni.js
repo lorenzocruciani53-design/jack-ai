@@ -2051,6 +2051,8 @@
       voce("Uso di queste ore", usatiOra, r.batteria,
         usatiOra > 0 ? `Si ricarica da solo, un po' alla volta: torna a 0% ${c.batteria_piena}.` : `Dopo l'uso si ricarica da solo in ${c.ore_batteria} ore.`),
       voce("Uso della settimana", r.settimana - c.settimana_rimasti, r.settimana, `Riparte lunedì.${c.previsione ? " " + c.previsione : ""}`),
+      r.giorno && c.giorno_rimasti !== undefined && voce("Messaggi di oggi", r.giorno - c.giorno_rimasti, r.giorno,
+        `Al massimo ${numero(r.giorno)} al giorno. Ripartono a mezzanotte.`),
       (c.extra > 0 || c.extra_utili) && h("div", { class: "piani-uso-voce" },
         h("div", { class: "piani-uso-riga" }, h("span", {}, "Uso extra"), h("b", {}, c.extra > 0 ? durataExtra(c, piano, c.extra) : "Nessuno")),
         h("small", {}, c.extra_utili ? "Si usa solo quando una barra è piena. Non scade."
