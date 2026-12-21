@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 from . import cornice, mac, mano
@@ -674,6 +675,30 @@ _AZIONI_JACK = {
 }
 
 
+# Il turno del mouse: il PC ha un mouse e una tastiera soli. Le richieste arrivano in parallelo (agente_pc le esegue
+# ognuna nel suo filo): senza turno due lavori insieme (due chat, o un disegno e un clic) muovevano il mouse nello
+# stesso momento e si rovinavano a vicenda. Chi arriva dopo aspetta il suo turno.
+_TURNO = threading.Lock()
+_TURNO_DI = {"cosa": ""}
+ATTESA_TURNO = 90
+
+
+class Occupato(Exception):
+    pass
+
+
+def _prendi_turno(frase: str) -> None:
+    if not _TURNO.acquire(timeout=ATTESA_TURNO):
+        raise Occupato(f"Mouse e tastiera sono ancora occupati da un altro lavoro di Jack ({_TURNO_DI['cosa'] or 'in corso'}): "
+                       "aspetta che finisca e riprova, oppure dillo all'utente.")
+    _TURNO_DI["cosa"] = frase
+
+
+def _lascia_turno() -> None:
+    _TURNO_DI["cosa"] = ""
+    _TURNO.release()
+
+
 def _jack(nome: str, a: dict) -> dict:
     if cornice.fermato():
         raise _Fermato()
@@ -690,7 +715,18 @@ def _jack(nome: str, a: dict) -> dict:
             raise
         cornice.esito(segno, 1)
         return {**dati}
-    segno = cornice.passo(cornice.frase(nome, a))
+    frase = cornice.frase(nome, a)
+    _prendi_turno(frase)
+    try:
+        return _jack_col_turno(nome, a, frase)
+    finally:
+        _lascia_turno()
+
+
+def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
+    if cornice.fermato():
+        raise _Fermato()
+    segno = cornice.passo(frase)
     # Mentre Jack muove mouse e tastiera la cornice lo sa: se no prendeva i suoi movimenti per quelli dell'utente
     # («Il cursore è tuo») e nascondeva le sue frecce (prova del disegno, 21/12). Se l'utente prende davvero il
     # mouse lo dice mano.aspetta, con la pausa.
@@ -748,6 +784,8 @@ def esegui(azione: str, a: dict) -> dict:
                 "niente: digli dove sei arrivato e chiedi come vuole proseguire."}
     except mano.Fermato:
         return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» mentre aspettavi."}
+    except Occupato as exc:
+        return {"ok": False, "errore": str(exc)}
     except mano.Occupato:
         return {"ok": False, "errore": "L'utente sta usando il PC e non l'ha lasciato: chiedigli se puoi continuare."}
     except mano.Cambiato:
