@@ -29,6 +29,7 @@ from . import paesi, quotidiano, registro_ai, squadra, team_jack
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -3008,6 +3009,10 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         risposta = await _chiama_claude(messages, tools)
         if risposta is not None:
             return risposta
+    # Una persona resta senza risposta: lo sa anche chi gestisce Jack (app/sentinella.py). Non se Jack sta per aspettare
+    # un posto libero (_chiama_con_riserve): quella volta di solito la risposta arriva.
+    if not _DI_SERVIZIO.get() and _attesa_posto() is None:
+        sentinella.segnala("ai", "nessun servizio AI libero per rispondere")
     if errore and errore.per_oggi and altri:
         # «Per oggi Jack ha finito le risposte: riprova domani» era vero solo per OpenRouter: le riserve hanno limiti al
         # minuto e si liberano presto. Cosi' sembrava che tutto dipendesse da un servizio solo.

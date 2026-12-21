@@ -132,6 +132,17 @@ asyncio.run(tutto())
 ai_router._chiama_con_riserve_subito = orig
 quote_ai.azzera()
 
+# ---- la sentinella (avvisi a chi gestisce Jack) conta «senza risposta» solo se Jack non aspetta un posto libero
+if (RADICE / "app" / "sentinella.py").is_file():
+    sorgente = (RADICE / "app" / "ai_router.py").read_text(encoding="utf-8")
+    ver("not _DI_SERVIZIO.get() and _attesa_posto() is None:\n        sentinella.segnala(\"ai\"" in sorgente,
+        "nessun avviso di guasto quando Jack sta per aspettare un posto libero")
+    quote_ai.azzera()
+    quote_ai.riposa("groq", "m", 4, "quota del minuto finita")
+    ver(ai_router._attesa_posto() is not None, "con un posto libero a breve si aspetta (e non si avvisa)")
+    quote_ai.azzera()
+    ver(ai_router._attesa_posto() is None, "senza posti liberi a breve si avvisa")
+
 # ---- il contatore del Gratis conta anche la riserva gemella (NVIDIA)
 orig_chiave = uso_gratis.config.NVIDIA_NIM_API_KEY
 try:

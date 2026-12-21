@@ -580,3 +580,7 @@ app.include_router(rotte_code.router)
 app.include_router(rotte_pin.router)
 app.include_router(rotte_chat.router)
 app.include_router(rotte_team.router)
+
+# Un avviso a chi gestisce Jack quando qualcosa si rompe (errori del server, AI, database, pagamenti): app/sentinella.py.
+from . import sentinella  # noqa: E402
+sentinella.installa(app)

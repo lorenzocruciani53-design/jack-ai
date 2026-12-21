@@ -3168,6 +3168,7 @@
     const utenti = h("div", { class: "gest-utenti" }, ui.caricamento());
     const segnalazioni = h("div", {}, ui.caricamento());
     const servizi = h("div", {}, ui.caricamento());
+    const controlli = h("div", {});
     let tipo = "";
     const nota = (t) => h("p", { class: "imp-nota gest-vuoto" }, t);
     const quando = (iso) => (iso ? new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -3175,6 +3176,7 @@
 
     el.append(
       numeri,
+      controlli,
       ui.gruppo("Utenti", [h("div", { class: "imp-riga imp-colonna" }, campo), utenti]),
       ui.gruppo("Segnalazioni", [h("div", { class: "imp-riga imp-colonna" },
         ui.segmenti([["", "Tutte"], ["problema", "Problemi"], ["idea", "Idee"], ["altro", "Altro"]], "", (v) => { tipo = v; caricaSegnalazioni(); }, "Tipo di segnalazione")),
@@ -3203,6 +3205,32 @@
       spenti.length ? `${spenti.length} ${spenti.length === 1 ? "servizio spento" : "servizi spenti"}. Le chiavi vanno nel pannello di Render (Environment), mai in chat.`
         : "Tutto acceso."));
     });
+
+    // ---- la sentinella (app/sentinella.py): ogni controllo verde o rosso e gli ultimi problemi. Si rilegge ogni minuto.
+    const LIVELLI = { verde: ["acceso", "a posto"], rosso: ["spento-importante", "problema"], informativo: ["spento", "da sapere"] };
+    function caricaControlli() {
+      chiama("/api/gestione/controlli").then((r) => {
+        if (!viva()) return;
+        if (!r.ok) return controlli.replaceChildren();
+        const d = r.dati;
+        const ora = (t) => quando(new Date(t * 1000).toISOString());
+        const righe = d.controlli.map((c) => h("div", { class: "imp-riga gest-servizio" },
+          h("span", { class: `gest-pallino ${(LIVELLI[c.livello] || LIVELLI.verde)[0]}`, "aria-label": (LIVELLI[c.livello] || LIVELLI.verde)[1] }),
+          ui.testo(c.nome, c.da ? `${c.testo} Dalle ${ora(c.da)}.` : c.testo)));
+        const ultimi = d.ultimi.length ? h("details", { class: "imp-domanda gest-dettagli" },
+          h("summary", {}, `Ultimi problemi (${d.ultimi.length})`, h("span", { html: IC.freccia })),
+          h("ul", { class: "gest-elenco" }, d.ultimi.map((u) => h("li", {}, h("b", {}, `${ora(u.quando)} · ${u.nome}: `), u.testo)))) : null;
+        const come = !d.invio_attivo ? "Su questo server gli avvisi sono spenti: partono solo da quello pubblico."
+          : d.email && d.notifiche ? "Quando un controllo diventa rosso ti arrivano un'email e una notifica, al massimo una volta all'ora, e un altro avviso quando torna a posto."
+          : d.email ? "Quando un controllo diventa rosso ti arriva un'email, al massimo una volta all'ora, e un'altra quando torna a posto."
+          : d.notifiche ? "Quando un controllo diventa rosso ti arriva una notifica, al massimo una volta all'ora, e un'altra quando torna a posto."
+          : "Gli avvisi non hanno dove arrivare: servono l'invio delle email con SUPPORTO_EMAIL, oppure le notifiche.";
+        controlli.replaceChildren(ui.gruppo("Controlli", [...righe, ultimi].filter(Boolean),
+          `${come} Se il server si spegne non può avvisarti: per quello serve un controllo da fuori su /salute.`));
+      });
+    }
+    caricaControlli();
+    const giroControlli = setInterval(() => (viva() ? caricaControlli() : clearInterval(giroControlli)), 60000);
 
     // ---- il contatore del Gratis: a che punto sono le AI gratuite oggi (uso_gratis.py)
     function contatoreGratis(g) {
