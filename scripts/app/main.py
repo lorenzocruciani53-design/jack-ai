@@ -6,14 +6,14 @@ import sys
 import httpx
 from pathlib import Path
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import agente_pc, ai_router, backup, collegamento_pc, config, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
-from . import preferenze, team_tavoli, voce  # noqa: F401
+from . import preferenze, team_tavoli, trasloco, voce  # noqa: F401
 from .rotte_accesso import _TENTATIVI_PIN, _ULTIMO_INVIO, _manda_conferma  # noqa: F401
 from .rotte_account import _elimina_tutto_di  # noqa: F401
 from .rotte_code import _aspetta_online, _avvia_online  # noqa: F401
@@ -207,6 +207,25 @@ app.add_middleware(_LimiteCorpo)  # per ultimo: e' il primo a vedere la richiest
 @app.exception_handler(_CorpoNonValido)
 async def _gestisci_corpo_non_valido(request: Request, exc: _CorpoNonValido):
     return JSONResponse({"error": "Richiesta non valida."}, status_code=400)
+
+
+@app.middleware("http")
+async def _trasloco(request: Request, call_next):
+    """Sul server vecchio (JACK_TRASLOCO impostato) le pagine aperte dal browser passano al server nuovo."""
+    if trasloco.da_spostare(request):
+        return trasloco.rinvio(request)
+    return await call_next(request)
+
+
+@app.get("/trasloco", include_in_schema=False)
+def _arrivo_dal_trasloco(request: Request, t: str = "", vai: str = "/chat"):
+    """Sul server nuovo: chi arriva dal vecchio entra gia' dentro, dove stava."""
+    from . import auth
+    risposta = RedirectResponse(trasloco.percorso_sicuro(vai), status_code=303)
+    sessione = trasloco.leggi_biglietto(t)
+    if sessione and auth.read_session(sessione):
+        risposta.set_cookie(auth.COOKIE_NAME, sessione, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    return risposta
 
 
 @app.middleware("http")
@@ -463,6 +482,9 @@ async def _avvia_ciclo_promemoria() -> None:
     from . import controllo_avvio, tentativi
     controllo_avvio.stampa()  # nei log: le impostazioni che mancano sul server pubblico
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
+    if trasloco.attivo():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)
+        print(f"[trasloco] server vecchio: le pagine vanno a {trasloco.NUOVO}", file=sys.stderr)
+        return
     asyncio.create_task(asyncio.to_thread(_riprendi_lavori_rimasti))  # dopo un arresto improvviso
     asyncio.create_task(_ciclo_promemoria())
     asyncio.create_task(_ciclo_proattivo())
