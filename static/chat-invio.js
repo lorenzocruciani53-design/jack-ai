@@ -855,6 +855,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
         // Il server ha salvato il messaggio e il motivo per cui Jack non ha risposto: si ricarica per mostrarli.
         conversazioneAttivaId = dati.conversation_id;
         await apriConversazione(conversazioneAttivaId, true);
+      } else if (dati.fermato) {
+        // Stop premuto da un altro dispositivo prima che il messaggio fosse salvato: torna nella casella, non si perde.
+        rimettiNellaCasella(riscrittura, testo, lista);
+        if (riscrittura) await tornaComEra();
       } else if (dati.crediti_finiti) {
         // Crediti finiti: non e' un errore. Il messaggio torna nella casella, da mandare quando si ricaricano.
         if (!riscrittura) {
@@ -884,13 +888,13 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       else conversazioni.unshift({ id: conversazioneAttivaId, title: dati.title });
       renderizzaConversazioni();
     }
-    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai);
-    for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
     if (dati.titolo_dopo) {
       // Il titolo della chat nuova si scrive ancora: arriva da solo nell'elenco, senza far aspettare la risposta.
       setTimeout(ricaricaElenco, 3000);
       setTimeout(ricaricaElenco, 9000);
     }
+    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai);
+    for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
     window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));

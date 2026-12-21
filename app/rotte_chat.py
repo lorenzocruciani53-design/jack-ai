@@ -248,6 +248,19 @@ def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dic
 
 
 async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
+    try:
+        return await _chat_core_interno(request, background_tasks, conversation_id, message, project_id, tronca_da,
+                                        files, ctx)
+    finally:
+        # Il segno «Jack sta rispondendo» messo presto: se la richiesta si ferma prima (errore, crediti finiti...)
+        # va tolto, ma solo il proprio (un altro dispositivo puo' aver mandato nella stessa chat).
+        presto = ctx.get("segno_presto")
+        if presto and _IN_CORSO.get(presto[0], {}).get(presto[1]) == presto[2]:
+            _IN_CORSO[presto[0]].pop(presto[1], None)
+            _TESTI_IN_CORSO.pop((presto[0], presto[1]), None)
+
+
+async def _chat_core_interno(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -281,6 +294,14 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
             if p.get("locked") and not auth.pin_sbloccato(request, user):
                 return JSONResponse(_ERRORE_PIN, status_code=423)
         conv_id = (await asyncio.to_thread(storage.crea_conversazione, user, project_id or None))["id"]
+
+    # Subito, non dopo le letture del database (6-7 viaggi oltre l'oceano, piu' di un secondo): chi apre la chat da
+    # un altro dispositivo deve vedere che Jack sta rispondendo (simulazione 21/12: 15 volte su 35 non si vedeva).
+    if conv_id not in _IN_CORSO.get(user, {}):
+        segno = time.time()
+        _IN_CORSO.setdefault(user, {})[conv_id] = segno
+        _TESTI_IN_CORSO[(user, conv_id)] = message or ""
+        ctx["segno_presto"] = (user, conv_id, segno)
 
     # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
     istruzioni_progetto, progetto_codice, luogo_pc, conv_protetta = await asyncio.to_thread(

@@ -248,7 +248,7 @@ ver(len(ricariche) >= 5 and all(x == ", true" for x in ricariche), "ogni ricaric
 torna = blocco("chat-invio.js", "const tornaComEra = async (") or ""
 ver(ordine(torna, "await apriConversazione(conversazioneAttivaId, true);", "if (!rigaUtente?.isConnected || !righeTolte?.length) return;", "rigaUtente.remove();",
            "messaggiEl.append(...righeTolte);", "aggiornaPulsantiRigenera();"), "riscrittura non partita: si ricarica dal server, e se manca la rete tornano le righe di prima")
-ver(invio.count("await tornaComEra();") == 3, "la chat torna com'era in tutti e tre i casi (rifiuto del server, allegati non partiti, rete assente)", invio.count("await tornaComEra();"))
+ver(invio.count("await tornaComEra();") == 4, "la chat torna com'era in tutti e quattro i casi (rifiuto del server, allegati non partiti, rete assente, Stop da un altro dispositivo)", invio.count("await tornaComEra();"))
 ver(ordine(invio, "} else if (riscrittura) {", "await tornaComEra();", f'avviso("{SENZA_RETE}", 8000);', "} else {", "rimettiNellaCasella(false, testo, lista);",
            'avviso("Niente rete: il messaggio non è partito ed è di nuovo nella casella.", 8000);'),
     "riscrittura mai partita: avviso giusto; messaggio nuovo mai partito: torna nella casella")
