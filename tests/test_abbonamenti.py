@@ -420,7 +420,7 @@ chk("rinnovo pagato: tutto a posto", "insoluto_dal" not in preferenze.interni("c
 # Il rinnovo che tarda: Jack chiede lui a Stripe (al massimo una volta l'ora), durante una chat.
 preferenze.aggiorna_interni("carla", lambda d: d["_abbonamento"].update(fine=iso(-0.5), controllato=0))
 dopo = crediti.prenota_messaggio("carla")
-chk("mese finito senza notizie: da controllare", dopo == {"ricarica": False, "abbonamento": True}, dopo)
+chk("mese finito senza notizie: da controllare", dopo.get("abbonamento") is True and dopo.get("ricarica") is False, dopo)
 asyncio.run(pagamenti.dopo_il_messaggio("carla", dopo))
 salvato = preferenze.interni("carla")["_abbonamento"]
 chk("riletto da Stripe: fine del mese aggiornata", piani._data(salvato["fine"]) > datetime.now(timezone.utc) + timedelta(days=20), salvato)

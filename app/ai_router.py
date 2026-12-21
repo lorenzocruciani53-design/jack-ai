@@ -1569,7 +1569,8 @@ sezione Funzioni, «Riduci le animazioni», «Archivia tutte le chat» e l'impos
 
 PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200).
 Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento profondo, Jack Code e i crediti extra,
-con 7,5 volte i crediti di Gratis; Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
+con piu' uso di Gratis e sempre le risposte migliori (Gratis: fino a 300 messaggi al giorno e 1.000 a settimana; dopo
+i primi 100 del giorno le risposte sono un po' piu' semplici, Plus 1.500 a settimana); Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
 file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
 Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
 in Plus, Pro o Max e non li comprende. Le persone entrano con un invito per email (Team > Persone): niente link,
@@ -2022,6 +2023,14 @@ _RISERVE_SENZA_ADDESTRAMENTO = ("groq", "cloudflare")
 # Titoli, riassunti e le altre chiamate di servizio: prima le riserve, OpenRouter per ultimo. Il gratuito di
 # OpenRouter (50 o 1.000 risposte al giorno per tutto Jack) resta cosi' alle risposte che l'utente aspetta.
 _RISPARMIA_OPENROUTER: contextvars.ContextVar = contextvars.ContextVar("jack_risparmia_openrouter", default=False)
+
+
+def solo_riserve() -> None:
+    """Per il resto di questa richiesta: prima le riserve (Groq, Cloudflare, Gemini...), OpenRouter solo se non
+    risponde nessuna. Per chi ha Gratis e oggi ha gia' scritto piu' di crediti.SOGLIA_RISERVE_GRATIS messaggi: le
+    risposte gratuite di OpenRouter (in comune per tutto Jack) restano a chi ne ha usate poche. Va chiamata nel
+    task della richiesta (non dentro asyncio.to_thread, dove il valore resterebbe nel thread)."""
+    _RISPARMIA_OPENROUTER.set(True)
 # Riserve che mandano la risposta a pezzi, come OpenRouter: le prime parole si vedono subito invece di aspettare
 # la risposta intera (Groq scrive in formato OpenAI standard, anche gli strumenti).
 _RISERVE_A_PEZZI = ("groq",)

@@ -101,7 +101,9 @@ def _sostituzioni_crediti() -> dict[str, str]:
         f"<li>Jack {piani.NOMI[p]}: <strong>{n(crediti.CREDITI[p]['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "
         f"e <strong>{n(crediti.CREDITI[p]['settimana'])}</strong> a settimana"
         + (f", al massimo <strong>{n(crediti.CREDITI[p]['giorno'])}</strong> al giorno" if crediti.CREDITI[p].get("giorno") else "")
-        + (" (solo modelli gratuiti: 1 credito per messaggio)" if p == "gratis" else "") + "</li>"
+        + (f" (solo modelli gratuiti: 1 credito per messaggio; dopo i primi {n(crediti.SOGLIA_RISERVE_GRATIS)} messaggi "
+           "del giorno rispondono i modelli gratuiti di riserva, con risposte che possono essere più semplici)"
+           if p == "gratis" else "") + "</li>"
         for p in piani.ORDINE if p in crediti.CREDITI)
     fasce = sorted(crediti.FASCE_EXTRA)
     extra = (f"Ogni euro vale {n(fasce[0][1])} crediti, di più per cifre più alte: "

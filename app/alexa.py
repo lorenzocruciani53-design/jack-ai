@@ -486,9 +486,11 @@ async def _finisci_in_chat(lavoro: asyncio.Task, username: str, conv: str) -> No
 async def rispondi_domanda(username: str, domanda: str, dati: dict, attributi: dict, aperta: bool,
                            arrivo: float) -> dict:
     try:
-        await asyncio.to_thread(crediti.prenota_messaggio, username, "chat")
+        dopo = await asyncio.to_thread(crediti.prenota_messaggio, username, "chat")
     except crediti.Esauriti as exc:
         return risposta(per_voce(str(exc), 400))
+    if (dopo or {}).get("solo_riserve"):
+        ai_router.solo_riserve()  # Gratis oltre i primi messaggi di oggi: prima le riserve (crediti.py)
     conv = await asyncio.to_thread(_chat_di_alexa, username, attributi)
     attributi = {**attributi, "conv": conv}
     lavoro = asyncio.create_task(_chiedi_a_jack(username, domanda, conv))

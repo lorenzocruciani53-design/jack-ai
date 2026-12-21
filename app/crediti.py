@@ -32,9 +32,12 @@ from . import piani, preferenze
 
 ORE_BATTERIA = 6
 CREDITI = {
-    # Gratis: anche un tetto al giorno, perche' le quote dei servizi AI gratuiti sono in comune per tutto Jack:
-    # chi scrive tanto in un giorno solo non deve lasciare gli altri senza risposte (quote_ai.py).
-    "gratis": {"batteria": 30, "settimana": 200, "giorno": int(os.environ.get("TETTO_GIORNO_GRATIS", "50") or 50)},
+    # Gratis (21/12/2026, deciso con Lorenzo; prima 30 ogni 6 ore, 50 al giorno e 200 a settimana): fino a 300
+    # messaggi al giorno e 1.000 a settimana (il Plus ne ha 1.500). I primi SOGLIA_RISERVE_GRATIS del giorno col
+    # modello principale; dopo si continua, ma rispondono prima le riserve (ai_router: risparmia OpenRouter), cosi'
+    # le risposte gratuite di OpenRouter, in comune per tutto Jack, restano a chi ne ha usate poche. La batteria
+    # e' grande quanto il giorno: per il Gratis non si ferma piu' a blocchi di poche ore.
+    "gratis": {"batteria": 300, "settimana": 1000, "giorno": int(os.environ.get("TETTO_GIORNO_GRATIS", "300") or 300)},
     "plus": {"batteria": 300, "settimana": 1500},
     "pro": {"batteria": 1100, "settimana": 5500},
     "max": {"batteria": 2000, "settimana": 10000},
@@ -42,6 +45,10 @@ CREDITI = {
     # del Team. Non e' un piano da scegliere: per le persone resta «Plus» (piani.py), cambia solo quanto uso.
     "plus_potenziato": {"batteria": 750, "settimana": 3750},
 }
+# Gratis: oltre questi messaggi del giorno si risponde prima con le riserve (vedi sopra e prenota_messaggio).
+SOGLIA_RISERVE_GRATIS = int(os.environ.get("SOGLIA_RISERVE_GRATIS", "100") or 100)
+AVVISO_RISERVE = (f"Oggi hai scritto più di {SOGLIA_RISERVE_GRATIS} messaggi: puoi continuare, ma da qui le risposte "
+                  "sono un po' più semplici. Con Plus restano sempre al meglio, e c'è il ragionamento più profondo di Jack.")
 # Crediti extra a cifra libera, in euro interi IVA inclusa: piu' se ne prendono, piu' crediti per euro. I
 # pacchetti sono la stessa regola gia' pronta. Guadagno ~44% o piu' anche se finiscono tutti in Claude
 # (a 480 per euro: 0,48 $ di Claude per ogni euro, che senza IVA e commissioni vale ~0,87 $). MOTORI_AI.md.
@@ -287,7 +294,7 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> dic
     """Toglie 1 credito prima di rispondere. Esauriti se non ce ne sono (ne' sul piano ne' extra).
     Ritorna cosa fare dopo, in sottofondo: {"ricarica": comprare crediti extra?, "abbonamento": chiedere a Stripe
     del rinnovo?} (letti nella stessa lettura dei dati, senza costi in piu')."""
-    dopo = {"ricarica": False, "abbonamento": False}
+    dopo = {"ricarica": False, "abbonamento": False, "solo_riserve": False}
     if not username or piani._senza_limiti(username):
         return dopo
     piano = _piano(username)
@@ -303,6 +310,8 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1) -> dic
             return
         dagli_extra = _togli(s, piano, quanti, _voce(tipo, False))
         dopo["ricarica"] = serve_ricarica(dati, s, piano, dagli_extra)
+        # Gratis oltre i primi messaggi del giorno: chi chiama fa rispondere prima le riserve (ai_router.solo_riserve).
+        dopo["solo_riserve"] = piano == "gratis" and int(s.get("giorno_usati") or 0) > SOGLIA_RISERVE_GRATIS
         # Da dove e' stato preso: se Jack poi non risponde, il credito torna li' (restituisci_messaggio).
         if dagli_extra:
             s["presi_dagli_extra"] = dagli_extra
@@ -613,6 +622,11 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
             # Prima gli avvisi dei pagamenti (ricarica fatta o non riuscita, rinnovo non pagato...): una volta sola.
             fuori.extend(dati.pop(_DA_DIRE, None) or [])
             s = _stato(dati, piano)
+            # Gratis oltre la soglia del giorno: si dice una volta al giorno che le risposte diventano piu' semplici.
+            if (piano == "gratis" and int(s.get("giorno_usati") or 0) > SOGLIA_RISERVE_GRATIS
+                    and s.get("avviso_riserve") != s.get("giorno")):
+                s["avviso_riserve"] = s.get("giorno")
+                fuori.append({"tipo": "crediti", "testo": AVVISO_RISERVE})
             uso_b = s["batteria_usata"] / regola["batteria"]
             uso_s = int(s["settimana_usati"]) / regola["settimana"]
             extra = " Se ti serve, in Impostazioni › Piano c'è l'uso extra." if piano != "gratis" else ""
@@ -649,7 +663,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
 def stato(username: str) -> dict:
     """Per Impostazioni › Piano: quanto resta nelle due barre, quando si ricaricano, crediti extra e regole."""
     regole = {"ore_batteria": ORE_BATTERIA, "piani": {k: v for k, v in CREDITI.items() if k in piani.ORDINE}, "pacchetti": PACCHETTI, "fasce": FASCE_EXTRA,
-              "euro_min": EXTRA_EURO_MIN, "euro_max": EXTRA_EURO_MAX}
+              "euro_min": EXTRA_EURO_MIN, "euro_max": EXTRA_EURO_MAX, "soglia_riserve": SOGLIA_RISERVE_GRATIS}
     if not username:
         return {"senza_limiti": False, **regole}
     if piani._senza_limiti(username):

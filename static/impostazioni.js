@@ -1892,7 +1892,10 @@
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
   const numero = (n) => Number(n || 0).toLocaleString(window.LOCALE_APP || "it-IT");
   // I crediti non si mostrano mai: si parla di «uso», in percentuale o in confronto tra piani. I numeri sono nei Termini.
-  const creditiTesto = () => "Un uso di base, che si ricarica da solo ogni poche ore";
+  // Gratis: i primi messaggi del giorno con le risposte migliori, poi piu' semplici (crediti.SOGLIA_RISERVE_GRATIS).
+  const creditiTesto = (c) => (c?.soglia_riserve && c.piani?.gratis?.giorno
+    ? `${numero(c.soglia_riserve)} messaggi al giorno con le risposte migliori, poi più semplici fino a ${numero(c.piani.gratis.giorno)}`
+    : "Un uso di base, che si ricarica da solo ogni poche ore");
   const volte = (r) => String(+r.toFixed(1)).replace(".", ",");
   // L'uso extra in euro (al prezzo base): «circa 12 €».
   const baseExtra = (c) => (c?.fasce?.length ? c.fasce[c.fasce.length - 1][1] : 400);
@@ -2047,12 +2050,16 @@
       h("div", { class: "piani-avanzamento", style: `--p:${Math.min(1, usati / totale).toFixed(3)}` }, h("i")),
       h("small", {}, nota));
     const usatiOra = r.batteria - c.batteria_rimasti;
+    // Col Gratis la barra delle ore e' grande quanto il giorno: mostrarla sarebbe la stessa cosa due volte.
+    const soloGiorno = r.giorno && r.batteria >= r.giorno;
     return h("div", { class: "piani-uso" },
-      voce("Uso di queste ore", usatiOra, r.batteria,
+      !soloGiorno && voce("Uso di queste ore", usatiOra, r.batteria,
         usatiOra > 0 ? `Si ricarica da solo, un po' alla volta: torna a 0% ${c.batteria_piena}.` : `Dopo l'uso si ricarica da solo in ${c.ore_batteria} ore.`),
       voce("Uso della settimana", r.settimana - c.settimana_rimasti, r.settimana, `Riparte lunedì.${c.previsione ? " " + c.previsione : ""}`),
       r.giorno && c.giorno_rimasti !== undefined && voce("Messaggi di oggi", r.giorno - c.giorno_rimasti, r.giorno,
-        `Al massimo ${numero(r.giorno)} al giorno. Ripartono a mezzanotte.`),
+        (piano === "gratis" && c.soglia_riserve
+          ? `I primi ${numero(c.soglia_riserve)} con le risposte migliori, poi più semplici. Al massimo ${numero(r.giorno)} al giorno, ripartono a mezzanotte.`
+          : `Al massimo ${numero(r.giorno)} al giorno. Ripartono a mezzanotte.`)),
       (c.extra > 0 || c.extra_utili) && h("div", { class: "piani-uso-voce" },
         h("div", { class: "piani-uso-riga" }, h("span", {}, "Uso extra"), h("b", {}, c.extra > 0 ? durataExtra(c, piano, c.extra) : "Nessuno")),
         h("small", {}, c.extra_utili ? "Si usa solo quando una barra è piena. Non scade."

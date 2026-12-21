@@ -35,7 +35,7 @@ chk("al massimo 12 messaggi oggi, anche con la batteria piena", fatti == 12, fat
 chk("il messaggio dice che ripartono a mezzanotte e propone Plus",
     errore and "12 messaggi di oggi" in errore and "mezzanotte" in errore and "Plus" in errore, errore)
 s = crediti.stato("anna")
-chk("stato: 0 rimasti oggi, la settimana conta i 12", s.get("giorno_rimasti") == 0 and s["settimana_rimasti"] == 188, s)
+chk("stato: 0 rimasti oggi, la settimana conta i 12", s.get("giorno_rimasti") == 0 and s["settimana_rimasti"] == crediti.CREDITI["gratis"]["settimana"] - 12, s)
 crediti.restituisci_messaggio("anna")
 chk("un credito restituito torna anche nel giorno", crediti.stato("anna").get("giorno_rimasti") == 1)
 ADESSO[0] += 4 * 3600  # stesso giorno, batteria ricaricata: il tetto del giorno resta

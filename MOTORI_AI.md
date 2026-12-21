@@ -142,7 +142,7 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 | **Foto al giorno** | 20 | 100 | 300 | 1000 |
 | **Di cui nella qualità del piano** | tutte standard | 20 in alta qualità | 40 in qualità molto alta | 15 in qualità massima, poi 25 molto alta |
 | **Video a settimana** (spenti per ora, vedi sotto) | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
-| **Crediti** (batteria di 6 ore / settimana) | 30 / 200, solo modelli gratuiti | 300 / 1.500 | 1.100 / 5.500 | 2.000 / 10.000 |
+| **Crediti** (batteria di 6 ore / settimana) | 300 al giorno / 1.000, solo modelli gratuiti (i primi 100 del giorno col modello principale, poi prima le riserve) | 300 / 1.500 | 1.100 / 5.500 | 2.000 / 10.000 |
 | **Costo vero nel caso peggiore** (foto + crediti tutti in Claude, ogni giorno) | 0 € | circa 12,5 $ al mese | circa 65 $ al mese | circa 132 $ al mese |
 | **Incasso netto** (tolti IVA e commissioni) | 0 € | circa 15 € | circa 76 € | circa 153 € |
 
@@ -190,13 +190,20 @@ I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, c
   - **batteria**: si ricarica da sola, un po' alla volta, ed è piena in **6 ore**;
   - **settimana**: riparte il **lunedì a mezzanotte** (ora italiana), come i video.
 - **Gratis non usa mai Claude**: i suoi crediti sono messaggi coi modelli gratuiti, che non costano niente.
+- **Gratis dal 21/12/2026** (prima 30 ogni 6 ore, 50 al giorno, 200 a settimana): fino a **300 messaggi al giorno** e
+  **1.000 a settimana** (il Plus 1.500). I primi **100 del giorno** (`SOGLIA_RISERVE_GRATIS`) rispondono col modello
+  principale, come oggi; dal 101° si continua, ma rispondono prima le riserve (Groq, Cloudflare, Gemini, il gemello su
+  NVIDIA) e OpenRouter solo se non risponde nessuna (`ai_router.solo_riserve`). Così le risposte gratuite di
+  OpenRouter, in comune per tutto Jack, restano a chi ne ha usate poche. Sotto la risposta, una volta al giorno,
+  l'avviso che le risposte diventano un po' più semplici e che con Plus restano al meglio. I numeri si cambiano dal
+  server senza toccare il codice: `TETTO_GIORNO_GRATIS` (300) e `SOGLIA_RISERVE_GRATIS` (100).
 - **Le foto** hanno i loro limiti al giorno e non usano crediti.
 - **Amministratori e sviluppatori**: senza limiti.
 
 | | Gratis | Plus | Pro | Max |
 |---|---|---|---|---|
-| Batteria (piena in 6 ore) | 30 | 300 | 1.100 | 2.000 |
-| Settimana | 200 | 1.500 | 5.500 | 10.000 |
+| Batteria (piena in 6 ore) | 300 (= il giorno) | 300 | 1.100 | 2.000 |
+| Settimana | 1.000 | 1.500 | 5.500 | 10.000 |
 | Claude Opus 5.5 | no | sì | sì | sì |
 | Costo massimo dei crediti al mese | 0 $ | circa 6,5 $ | circa 24 $ | circa 43,5 $ |
 | Più foto nel caso peggiore | 0 $ | circa 6 $ | circa 41 $ | circa 88,5 $ |

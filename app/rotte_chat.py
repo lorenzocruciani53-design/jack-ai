@@ -369,6 +369,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             return JSONResponse({"error": str(finiti) + motivo, "crediti_finiti": True}, status_code=429)
     if dopo.get("ricarica") or dopo.get("abbonamento"):
         background_tasks.add_task(pagamenti.dopo_il_messaggio, user, dopo)  # dopo la risposta: nessuno aspetta
+    if dopo.get("solo_riserve"):
+        ai_router.solo_riserve()  # Gratis oltre i primi 100 messaggi di oggi: prima le riserve (crediti.py)
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
