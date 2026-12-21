@@ -862,6 +862,8 @@ dialog.interprete { position: fixed; inset: 0; z-index: 1200; display: flex; fle
 .novita-etichetta span { margin-left: 6px; color: var(--muto); font-weight: 500; }
 .novita h2 { margin: 6px 0 4px; padding-right: 30px; font-size: 1.1em; font-weight: 650; }
 .novita p { margin: 0 0 14px; color: var(--muto); font-size: 0.93em; line-height: 1.5; }
+.novita-mostra { width: 100%; margin-bottom: 8px; padding: 10px; border: 1px solid var(--bordo, rgba(127,127,127,.3)); border-radius: 12px; background: none; color: var(--testo); font: inherit; font-weight: 600; cursor: pointer; }
+.novita-mostra:hover { background: var(--bg-tenue); }
 .novita-ok { width: 100%; padding: 11px; border: none; border-radius: 12px; background: var(--accento); color: var(--accento-testo); font: inherit; font-weight: 600; cursor: pointer; }
 .novita.esce { opacity: 0; pointer-events: none; animation: none; transition: opacity 0.2s ease; }
 

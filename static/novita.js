@@ -308,6 +308,9 @@
     if (p.dove.startsWith("[data-sezione=")) {
       const titolo = $("#imp:not([hidden]) #imp-pagina-titolo");
       if (visibile(titolo)) return titolo;
+      // Impostazioni chiuse: si illumina il tasto da cui si aprono.
+      const tasto = $("#btn-utente");
+      if (visibile(tasto)) return tasto;
     }
     return null;
   };
@@ -343,6 +346,7 @@
         <div class="novita-etichetta">✦ Novità <span></span></div>
         <h2 id="novita-titolo"></h2>
         <p></p>
+        <button type="button" class="novita-mostra" hidden>Mostrami</button>
         <button type="button" class="novita-ok"></button>
       </div>`;
     // I tocchi sul giro non devono arrivare alla pagina (chiuderebbero il menu che sto mostrando).
@@ -350,6 +354,7 @@
     const luce = giro.querySelector(".novita-luce");
     const scheda = giro.querySelector(".novita-scheda");
     const ok = giro.querySelector(".novita-ok");
+    const mostrami = giro.querySelector(".novita-mostra");
     let n = -1;
     let timer = null;
 
@@ -374,7 +379,11 @@
       if (daVedere[n]?.chiudi !== daVedere[i].chiudi) daVedere[n]?.chiudi?.();
       n = i;
       const p = daVedere[n];
-      p.apri?.();
+      // Le Impostazioni non si aprono da sole (21/12: appena entrato ti ritrovavi nelle Impostazioni senza averle
+      // toccate): si illumina il tasto e «Mostrami» le apre, se vuoi. Menu e altri punti si aprono come prima.
+      const inImpostazioni = p.chiudi === chiudiImpostazioni && !$("#imp:not([hidden])");
+      mostrami.hidden = !inImpostazioni;
+      if (!inImpostazioni) p.apri?.();
       scheda.classList.remove("pronta");
       clearTimeout(timer);
       timer = setTimeout(() => { // si aspetta che menu e barra abbiano finito di aprirsi
@@ -403,6 +412,13 @@
     giro.chiudi = chiudi; // per il tasto Indietro
     giro.querySelector(".novita-x").addEventListener("click", chiudi);
     ok.addEventListener("click", () => (n < daVedere.length - 1 ? vai(n + 1) : chiudi()));
+    mostrami.addEventListener("click", () => {
+      mostrami.hidden = true;
+      daVedere[n].apri?.();
+      clearTimeout(timer);
+      timer = setTimeout(posiziona, 420);
+      setTimeout(posiziona, 900); // a pannello fermo (mentre scorre l'alone finiva sulla voce sbagliata)
+    });
     document.addEventListener("keydown", esc);
     window.addEventListener("resize", rimisura);
     document.body.appendChild(giro);
