@@ -18,7 +18,21 @@ def chiave_pubblica() -> str:
 
 
 def disponibile() -> bool:
+    """Notifiche del browser (Web Push): servono le chiavi VAPID."""
     return bool(config.VAPID_PRIVATE_KEY_PEM and config.VAPID_PUBLIC_KEY)
+
+
+def qualche_via() -> bool:
+    """Si puo' far arrivare una notifica in qualche modo: dal browser o all'app Android (notifiche_app.py)."""
+    from . import notifiche_app
+    return disponibile() or notifiche_app.disponibile()
+
+
+APP = "fcm:"  # le sottoscrizioni dell'app Android: «fcm:<token di Firebase>»
+
+
+def sottoscrivi_app(username: str, token: str) -> None:
+    _ottieni_backend().salva(username, APP + token, "android", "-")
 
 
 class _BackendMemoria:
@@ -129,12 +143,24 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
     Ritorna quante sono state mandate con successo. Una sottoscrizione scaduta/non
     piu' valida (l'utente ha disinstallato l'app, revocato il permesso...) viene
     rimossa da sola, senza far fallire le altre."""
-    if not disponibile():
+    from . import notifiche_app
+    web, app = disponibile(), notifiche_app.disponibile()
+    if not (web or app):
         return 0
-    from pywebpush import WebPushException, webpush
-
     inviate = 0
     for s in sottoscrizioni_di(username):
+        if str(s.get("endpoint", "")).startswith(APP):  # l'app Android: Firebase, anche ad app chiusa
+            if not app:
+                continue
+            esito = notifiche_app.manda(s["endpoint"][len(APP):], titolo, corpo, url, extra)
+            if esito == "ok":
+                inviate += 1
+            elif esito == "non valido":
+                annulla_sottoscrizione(s["endpoint"])
+            continue
+        if not web:
+            continue
+        from pywebpush import WebPushException, webpush
         try:
             webpush(
                 subscription_info={

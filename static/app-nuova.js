@@ -241,8 +241,34 @@
     if (avviso && !rimandata()) quandoLibero(() => mostra(avviso));
   }
 
+  // --- app Android: notifiche e chiamate anche ad app chiusa ---------------------------------------------
+  // L'app nuova ha il suo indirizzo per le notifiche (Firebase): lo si manda al server una volta al giorno (e
+  // subito se cambia), cosi' promemoria e «Jack ti chiama» arrivano anche con l'app chiusa.
+  async function notificheApp() {
+    const C = window.Capacitor;
+    const plugin = C?.Plugins?.IconaApp;
+    if (!C?.isNativePlatform?.() || C.getPlatform?.() !== "android" || !plugin?.tokenNotifiche) return;
+    try {
+      const avvisi = C.Plugins.LocalNotifications;  // Android 13+: il permesso delle notifiche si chiede una volta
+      if (avvisi?.checkPermissions && (await avvisi.checkPermissions()).display !== "granted") await avvisi.requestPermissions?.();
+    } catch { /* senza permesso le notifiche non si vedono, ma il resto va */ }
+    let token = "";
+    try { token = (await plugin.tokenNotifiche())?.token || ""; } catch { return; }  // app senza Firebase
+    if (!token) return;
+    const oggi = new Date().toISOString().slice(0, 10);
+    const CHIAVE = "jack-token-app";
+    try {
+      const fatto = JSON.parse(localStorage.getItem(CHIAVE) || "{}");
+      if (fatto.t === token && fatto.g === oggi) return;
+    } catch { /* si rimanda */ }
+    try {
+      const r = await fetch("/api/push/app", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+      if (r.ok) localStorage.setItem(CHIAVE, JSON.stringify({ t: token, g: oggi }));
+    } catch { /* riprova alla prossima apertura */ }
+  }
+
   // Dopo l'apertura, quando la pagina e' gia' ferma: non deve rubare niente al primo colpo d'occhio.
-  const via = () => setTimeout(controlla, 4000);
+  const via = () => { setTimeout(controlla, 4000); setTimeout(notificheApp, 3000); };
   if (document.readyState === "complete") via();
   else window.addEventListener("load", via, { once: true });
 })();

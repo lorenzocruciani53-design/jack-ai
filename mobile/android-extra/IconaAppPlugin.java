@@ -53,6 +53,24 @@ public class IconaAppPlugin extends Plugin {
     private static final String APK =
             "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/Jack.apk";
 
+    /** L'indirizzo di questo telefono per le notifiche di Jack (Firebase): la pagina lo manda al server. */
+    @PluginMethod
+    public void tokenNotifiche(PluginCall call) {
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t -> {
+                if (t.isSuccessful() && t.getResult() != null) {
+                    JSObject r = new JSObject();
+                    r.put("token", t.getResult());
+                    call.resolve(r);
+                } else {
+                    call.reject("Notifiche non disponibili su questo telefono.");
+                }
+            });
+        } catch (Exception e) { // app compilata senza google-services.json: niente notifiche ad app chiusa
+            call.reject("Notifiche non configurate in questa app.");
+        }
+    }
+
     @PluginMethod
     public void versione(PluginCall call) {
         JSObject r = new JSObject();

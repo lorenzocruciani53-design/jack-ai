@@ -1,0 +1,133 @@
+package com.lorenzocruciani.jack;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
+
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * Le notifiche di Jack anche ad app chiusa (Firebase): i promemoria e gli avvisi come notifiche normali,
+ * «Jack ti chiama» come una chiamata vera (schermata a tutto schermo, suoneria, Rispondi / Rifiuta).
+ * Il server manda solo dati (app/notifiche_app.py): la notifica la costruisce l'app, qui.
+ * Rispondi apre Jack su /chat?chiamata=<codice>&risposto=1: Jack dice il messaggio a voce e poi si parla.
+ */
+public class JackMessaggi extends FirebaseMessagingService {
+    static final String CANALE_CHIAMATE = "jack_chiamate";
+    static final String CANALE_AVVISI = "jack_avvisi";
+    static final int ID_CHIAMATA = 4242;
+    static final String PREF = "jack_notifiche";
+    private static final Pattern CODICE = Pattern.compile("[0-9a-fA-F-]{36}");
+
+    @Override
+    public void onNewToken(String token) {
+        // Il nuovo indirizzo di questo telefono: la pagina lo rimanda al server alla prossima apertura.
+        getSharedPreferences(PREF, MODE_PRIVATE).edit().putString("token", token).apply();
+    }
+
+    private static String valore(Map<String, String> dati, String chiave, String altrimenti) {
+        String v = dati.get(chiave);
+        return v == null || v.isEmpty() ? altrimenti : v;
+    }
+
+    @Override
+    public void onMessageReceived(RemoteMessage messaggio) {
+        Map<String, String> dati = messaggio.getData();
+        String corpo = valore(dati, "corpo", "");
+        if ("chiamata".equals(dati.get("tipo"))) {
+            chiamata(this, corpo, valore(dati, "codice", ""));
+        } else {
+            avviso(this, valore(dati, "titolo", "Jack"), corpo, valore(dati, "url", "/chat"));
+        }
+    }
+
+    /** Apre Jack su un percorso del sito (solo percorsi di Jack: mai un altro sito). */
+    static PendingIntent apri(Context ctx, String percorso, int codiceRichiesta) {
+        if (percorso == null || !percorso.startsWith("/") || percorso.startsWith("//")) percorso = "/chat";
+        Intent intent = new Intent(ctx, MainActivity.class)
+                .putExtra("jack_percorso", percorso)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(ctx, codiceRichiesta, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void canali(Context ctx) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(CANALE_CHIAMATE) == null) {
+            NotificationChannel c = new NotificationChannel(CANALE_CHIAMATE, "Jack ti chiama", NotificationManager.IMPORTANCE_HIGH);
+            c.setDescription("Le chiamate di Jack: sveglie e cose da non perdere.");
+            Uri suoneria = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            c.setSound(suoneria, new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            c.enableVibration(true);
+            c.setVibrationPattern(new long[]{0, 800, 600, 800, 600});
+            c.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(c);
+        }
+        if (nm.getNotificationChannel(CANALE_AVVISI) == null) {
+            NotificationChannel c = new NotificationChannel(CANALE_AVVISI, "Promemoria e avvisi", NotificationManager.IMPORTANCE_HIGH);
+            c.setDescription("Promemoria, lavori finiti e avvisi di Jack.");
+            nm.createNotificationChannel(c);
+        }
+    }
+
+    static void chiamata(Context ctx, String testo, String codice) {
+        canali(ctx);
+        String base = CODICE.matcher(codice).matches() ? "/chat?chiamata=" + codice : "/chat";
+        PendingIntent schermo = apri(ctx, base, 1);
+        PendingIntent rispondi = apri(ctx, base + (base.contains("?") ? "&" : "?") + "risposto=1", 2);
+        PendingIntent rifiuta = PendingIntent.getBroadcast(ctx, 3, new Intent(ctx, ChiamataRifiuta.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Person jack = new Person.Builder().setName("Jack").setImportant(true).build();
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CANALE_CHIAMATE)
+                .setSmallIcon(android.R.drawable.sym_call_incoming)
+                .setContentTitle("Jack ti sta chiamando")
+                .setContentText(testo.isEmpty() ? "Rispondi per sentirlo" : testo)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(schermo)
+                .setFullScreenIntent(schermo, true)
+                .setOngoing(true)
+                .setTimeoutAfter(60000)
+                .setStyle(NotificationCompat.CallStyle.forIncomingCall(jack, rifiuta, rispondi));
+        if (Build.VERSION.SDK_INT < 26) {
+            b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));
+            b.setVibrate(new long[]{0, 800, 600, 800, 600});
+        }
+        Notification n = b.build();
+        n.flags |= Notification.FLAG_INSISTENT; // la suoneria continua finche' non rispondi o rifiuti
+        ((NotificationManager) ctx.getSystemService(NOTIFICATION_SERVICE)).notify(ID_CHIAMATA, n);
+    }
+
+    static void avviso(Context ctx, String titolo, String corpo, String url) {
+        canali(ctx);
+        int id = (int) (System.currentTimeMillis() % 100000) + 5000;
+        Notification n = new NotificationCompat.Builder(ctx, CANALE_AVVISI)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(titolo)
+                .setContentText(corpo)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(corpo))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(apri(ctx, url, id))
+                .build();
+        ((NotificationManager) ctx.getSystemService(NOTIFICATION_SERVICE)).notify(id, n);
+    }
+}

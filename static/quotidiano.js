@@ -90,7 +90,8 @@
 
   // verifica: una promessa (true/false, oppure il testo da dire) per i testi di cui non ci si puo' fidare; senza,
   // il testo e' sicuro (arriva dal service worker, cioe' da una notifica vera di Jack).
-  function chiamaJack(testo, verifica) {
+  // subito: risposta gia' data dalla chiamata del telefono (app Android): niente secondo squillo, Jack parla.
+  function chiamaJack(testo, verifica, subito) {
     chiamata?.chiudi();
     const ferma = squillo();
     const messaggio = h("p", { class: "chi-testo" }, "");
@@ -147,6 +148,7 @@
       }
     });
     setTimeout(() => { if (chiamata?.chiudi === chiudi && !el.classList.contains("in-linea")) chiudi(); }, 60000);
+    if (subito) rispondi.click();
   }
   window.JackChiama = chiamaJack;
   navigator.serviceWorker?.addEventListener("message", (e) => {
@@ -173,7 +175,8 @@
   const p = new URLSearchParams(location.search);
   const prendi = (k) => { const v = p.get(k); if (v != null) p.delete(k); return v; };
   const testoChiamata = prendi("chiamata"), voce = prendi("voce"), scrivi = prendi("scrivi");
-  if (testoChiamata != null || voce != null || scrivi != null) {
+  const risposto = prendi("risposto") === "1";
+  if (testoChiamata != null || voce != null || scrivi != null || risposto) {
     const resto = p.toString(); // non «p.size»: i browser di qualche anno fa non lo conoscono e gli altri parametri sparivano
     history.replaceState(history.state, "", location.pathname + (resto ? "?" + resto : ""));
   }
@@ -183,7 +186,7 @@
     if (testoChiamata) {
       // Fidato solo se l'ha appena annunciato una notifica vera in questa scheda; se no lo conferma il server.
       const corto = accorcia(testoChiamata);
-      if (CODICE_CHIAMATA.test(corto)) chiamaJack("", testoDaCodice(corto));
+      if (CODICE_CHIAMATA.test(corto)) chiamaJack("", testoDaCodice(corto), risposto);
       else chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto));
     } else if (voce === "diario") {
       const b = h("button", { type: "button", class: "riu-btn primario" }, "Racconta a voce");
@@ -205,4 +208,5 @@
       }
     }
   }, 700));
+
 })();

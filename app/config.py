@@ -152,4 +152,7 @@ VIDEO_DURATA_SECONDI = int(os.environ.get("VIDEO_DURATA_SECONDI", "5"))
 # queste due, i promemoria si salvano comunque ma non arriva nessuna notifica.
 VAPID_PRIVATE_KEY_PEM = os.environ.get("VAPID_PRIVATE_KEY_PEM", "").replace("\\n", "\n")
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+# Notifiche all'app Android anche ad app chiusa, e «Jack ti chiama» come una chiamata vera (app/notifiche_app.py):
+# il JSON dell'account di servizio del progetto Firebase di Jack, incollato intero.
+FIREBASE_SERVICE_ACCOUNT = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "")
 VAPID_CONTACT_EMAIL = os.environ.get("VAPID_CONTACT_EMAIL", "")

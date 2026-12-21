@@ -5,7 +5,10 @@
 - il plugin IconaApp, che le cambia su richiesta dalle Impostazioni e aggiorna l'app con un tocco;
 - la firma fissa di Jack (se la CI ha la chiave: JACK_FIRMA e JACK_FIRMA_PASSWORD), cosi' ogni APK nuovo
   si installa sopra quello vecchio invece di chiedere di disinstallarlo;
-- versione-android.json, che la CI pubblica accanto all'APK: il sito lo legge per proporre «Aggiorna».
+- versione-android.json, che la CI pubblica accanto all'APK: il sito lo legge per proporre «Aggiorna»;
+- le notifiche ad app chiusa (Firebase) e «Jack ti chiama» come una chiamata vera (JackMessaggi.java):
+  servono mobile/android-extra/google-services.json (dal progetto Firebase di Jack); senza, l'app si compila
+  lo stesso, solo senza notifiche ad app chiusa.
 Richiede Pillow.
 """
 from __future__ import annotations
@@ -24,6 +27,11 @@ RADICE = MOBILE.parent
 ANDROID = MOBILE / "android" / "app" / "src" / "main"
 ICONE = RADICE / "static" / "icons" / "app"
 PACCHETTO = "com.lorenzocruciani.jack"
+# Il server di Jack, come nell'app (capacitor.config.json): serve se Capacitor non lo dicesse.
+try:
+    SERVER = json.loads((MOBILE / "capacitor.config.json").read_text(encoding="utf-8"))["server"]["url"]
+except (OSError, ValueError, KeyError):
+    SERVER = "https://jack-ai-eu.onrender.com"
 DENSITA = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 
 
@@ -113,8 +121,23 @@ def patch_manifest(ids: list[str], versione: str) -> None:
         </provider>
     </application>"""
         testo = testo.replace("</application>", fornitore, 1)
-    # Microfono per la conversazione vocale, orario preciso per i promemoria, aggiornamenti dall'app.
-    for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM", "REQUEST_INSTALL_PACKAGES"):
+    # Notifiche da Firebase (anche ad app chiusa) e «Rifiuta» della chiamata di Jack.
+    if ".JackMessaggi" not in testo:
+        servizi = f"""
+        <service
+            android:name="{PACCHETTO}.JackMessaggi"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver android:name="{PACCHETTO}.ChiamataRifiuta" android:exported="false" />
+    </application>"""
+        testo = testo.replace("</application>", servizi, 1)
+    # Microfono per la conversazione vocale, orario preciso per i promemoria, aggiornamenti dall'app,
+    # notifiche (Android 13+) e chiamata a tutto schermo.
+    for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM", "REQUEST_INSTALL_PACKAGES",
+                     "POST_NOTIFICATIONS", "USE_FULL_SCREEN_INTENT", "VIBRATE"):
         riga = f'<uses-permission android:name="android.permission.{permesso}" />'
         if f"android.permission.{permesso}" not in testo:
             testo = testo.replace("<application", riga + "\n    <application", 1)
@@ -130,7 +153,8 @@ def versione_app() -> str:
 def aggiungi_plugin(versione: str, firmata: bool = False) -> None:
     java = ANDROID / "java" / Path(*PACCHETTO.split("."))
     java.mkdir(parents=True, exist_ok=True)
-    shutil.copy(MOBILE / "android-extra" / "AggiornamentoFile.java", java / "AggiornamentoFile.java")
+    for nome in ("AggiornamentoFile.java", "JackMessaggi.java", "ChiamataRifiuta.java"):
+        shutil.copy(MOBILE / "android-extra" / nome, java / nome)
     xml = ANDROID / "res" / "xml"
     xml.mkdir(parents=True, exist_ok=True)
     (xml / "jack_aggiornamento.xml").write_text(
@@ -150,6 +174,8 @@ def aggiungi_plugin(versione: str, firmata: bool = False) -> None:
     (java / "MainActivity.java").write_text(
         f"""package {PACCHETTO};
 
+import android.app.NotificationManager;
+import android.content.Intent;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
@@ -158,11 +184,60 @@ public class MainActivity extends BridgeActivity {{
     public void onCreate(Bundle savedInstanceState) {{
         registerPlugin(IconaAppPlugin.class);
         super.onCreate(savedInstanceState);
+        apri(getIntent());
+    }}
+
+    @Override
+    protected void onNewIntent(Intent intent) {{
+        super.onNewIntent(intent);
+        apri(intent);
+    }}
+
+    // Da una notifica di Jack (JackMessaggi): apre quella pagina di Jack, mai un altro sito.
+    private void apri(Intent intent) {{
+        if (intent == null) return;
+        String percorso = intent.getStringExtra("jack_percorso");
+        if (percorso == null || !percorso.startsWith("/") || percorso.startsWith("//")) return;
+        intent.removeExtra("jack_percorso");
+        if (percorso.contains("chiamata=")) {{  // si risponde o si guarda la chiamata: smette di squillare
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(JackMessaggi.ID_CHIAMATA);
+        }}
+        String base = getBridge().getConfig().getServerUrl();
+        if (base == null || base.isEmpty()) base = "{SERVER}";
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        final String indirizzo = base + percorso;
+        getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(indirizzo));
     }}
 }}
 """,
         encoding="utf-8",
     )
+
+
+FIREBASE_GRADLE = """
+// Notifiche di Jack anche ad app chiusa (mobile/prepara_android.py, JackMessaggi.java).
+dependencies {
+    implementation "com.google.firebase:firebase-messaging:23.4.1"
+}
+"""
+
+
+def firebase() -> bool:
+    """La libreria delle notifiche si aggiunge sempre; il collegamento al progetto Firebase di Jack solo se c'e'
+    google-services.json (il modello di Capacitor applica da solo il plugin di Google quando il file c'e')."""
+    gradle = ANDROID.parents[1] / "build.gradle"
+    testo = gradle.read_text(encoding="utf-8")
+    if "firebase-messaging" not in testo:
+        gradle.write_text(testo + FIREBASE_GRADLE, encoding="utf-8")
+    sorgente = MOBILE / "android-extra" / "google-services.json"
+    if not sorgente.is_file():
+        return False
+    # Col file, il plugin di Google deve esserci davvero: se no l'app uscirebbe senza notifiche, in silenzio.
+    radice = ANDROID.parents[2] / "build.gradle"
+    assert "google-services" in radice.read_text(encoding="utf-8"), "build.gradle: manca il plugin google-services"
+    assert "google-services.json" in testo, "app/build.gradle: Capacitor non applica piu' google-services da solo"
+    shutil.copy(sorgente, ANDROID.parents[1] / "google-services.json")
+    return True
 
 
 FIRMA_GRADLE = """
@@ -204,11 +279,13 @@ def main() -> None:
     scrivi_mipmap(ids)
     patch_manifest(ids, versione)
     firmata = firma()
+    notifiche = firebase()
     aggiungi_plugin(versione, firmata)
     (MOBILE / "versione-android.json").write_text(
         json.dumps({"versione": versione_app(), "firma": "jack" if firmata else "prova", "icone": versione}),
         encoding="utf-8")
-    print(f"Android pronto: {len(ids)} icone, versione {versione_app()}, firma {'di Jack' if firmata else 'di prova'}")
+    print(f"Android pronto: {len(ids)} icone, versione {versione_app()}, firma {'di Jack' if firmata else 'di prova'}, "
+          f"notifiche ad app chiusa {'accese' if notifiche else 'spente (manca google-services.json)'}")
 
 
 if __name__ == "__main__":

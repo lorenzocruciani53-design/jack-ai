@@ -123,6 +123,24 @@ async def api_push_sottoscrivi(request: Request):
     return {"ok": True}
 
 
+@router.post("/api/push/app")
+async def api_push_app(request: Request):
+    """L'app Android manda il suo token di Firebase: notifiche e «Jack ti chiama» anche ad app chiusa
+    (app/notifiche_app.py). Lo stesso telefono passato a un altro account va a quell'account."""
+    from . import notifiche_app
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        token = str((await _corpo_json(request))["token"])
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    if not notifiche_app.token_valido(token):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    push.sottoscrivi_app(user, token)
+    return {"ok": True, "attive": notifiche_app.disponibile()}
+
+
 @router.post("/api/push/annulla")
 async def api_push_annulla(request: Request):
     user = _require_user(request)

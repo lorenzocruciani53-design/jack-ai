@@ -57,6 +57,8 @@ def servizi() -> list[dict]:
          "Abbonamenti e crediti extra." + (" Ci sono le chiavi ma mancano i dati di chi vende." if pagamenti.manca_venditore() else ""),
          "STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, TITOLARE_INDIRIZZO, TITOLARE_PIVA", False),
         ("Notifiche push", push.disponibile(), "Promemoria e avvisi sul telefono.", "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY_PEM", True),
+        ("Notifiche dell'app Android", bool(config.FIREBASE_SERVICE_ACCOUNT),
+         "Promemoria e «Jack ti chiama» come una chiamata vera, anche ad app chiusa.", "FIREBASE_SERVICE_ACCOUNT", False),
         ("Accesso con Google", accesso_esterno.attivo("google"), "Il pulsante «Continua con Google».", "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET", True),
         ("Accesso con Apple", accesso_esterno.attivo("apple"), "Il pulsante «Continua con Apple».", "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY", False),
         ("Immagini senza logo", bool(config.POLLINATIONS_API_KEY), "Immagini più grandi e senza il logo di Pollinations.", "POLLINATIONS_API_KEY", False),
