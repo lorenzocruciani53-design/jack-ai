@@ -120,5 +120,68 @@ ver(chiamati == [("groq", "m1")], "la seconda volta: niente tentativi persi su N
 ver({x["servizio"] for x in quote_ai.riepilogo()["riposano"]} == {"nvidia_nim", "cloudflare"}, "riepilogo: chi riposa e perche'",
     quote_ai.riepilogo())
 
+# --- Groq manda la risposta a pezzi (solo quando c'e' qualcuno che guarda): le prime parole si vedono subito
+quote_ai.azzera()
+chiamati.clear()
+a_pezzi = []
+
+
+async def flusso_finto(payload, headers, url=""):
+    a_pezzi.append((url, payload["model"], bool(payload.get("tools"))))
+    ai_router._evento("testo", "Ciao")
+    ai_router._evento("testo", " a pezzi!")
+    return {"choices": [{"message": {"role": "assistant", "content": "Ciao a pezzi!"}}]}
+
+ai_router._chiama_openrouter_stream = flusso_finto
+
+
+class Groq:
+    id = "groq"
+    base_url = "https://api.groq.com/openai/v1"
+    chiave = staticmethod(lambda: "k")
+    intestazioni_extra = staticmethod(lambda: {})
+
+ai_router._servizi_di_riserva = lambda: [Groq()]
+visti = []
+
+
+async def con_chi_guarda():
+    ai_router._EVENTI.set(lambda tipo, dato: visti.append((tipo, dato)))
+    return await ai_router._chiama_con_riserve(domanda, ai_router.MODELLO_GENERICO, [{"type": "function", "function": {"name": "x"}}])
+
+r = asyncio.run(con_chi_guarda())
+ver(a_pezzi == [("https://api.groq.com/openai/v1/chat/completions", "m1", True)] and not chiamati,
+    "Groq con qualcuno che guarda: risposta a pezzi, con gli strumenti", (a_pezzi, chiamati))
+ver([d for t_, d in visti if t_ == "testo"] == ["Ciao", " a pezzi!"] and r["choices"][0]["message"]["content"] == "Ciao a pezzi!",
+    "i pezzi arrivano una volta sola (non anche la risposta intera alla fine)", visti)
+a_pezzi.clear()
+r = asyncio.run(ai_router._chiama_con_riserve(domanda, ai_router.MODELLO_GENERICO, None))
+ver(not a_pezzi and chiamati == [("groq", "m1")], "senza nessuno che guarda (servizio): risposta intera, come prima", (a_pezzi, chiamati))
+
+# --- titoli e riassunti: prima le riserve, il gratuito di OpenRouter resta alle risposte vere
+chiamati.clear()
+openrouter = []
+
+
+async def openrouter_finto(messages, model, tools):
+    openrouter.append(model)
+    return {"choices": [{"message": {"role": "assistant", "content": "da OpenRouter"}}]}
+
+ai_router._chiama_openrouter = openrouter_finto
+config.OPENROUTER_API_KEY = "finta"
+ai_router._servizi_di_riserva = lambda: [Servizio("groq")]
+testo = asyncio.run(ai_router.chiamata_di_servizio([{"role": "user", "content": "riassumi"}]))
+ver(testo == "Ciao!" and not openrouter and chiamati == [("groq", "m1")], "servizio: risponde la riserva, OpenRouter non si tocca",
+    (testo, openrouter, chiamati))
+titolo = asyncio.run(ai_router.genera_titolo([{"role": "user", "content": "ricetta della carbonara"}]))
+ver(not openrouter and titolo == "Ciao!", "titolo: idem", (titolo, openrouter))
+r = asyncio.run(ai_router._chiama_con_riserve(domanda, ai_router.MODELLO_GENERICO, None))
+ver(openrouter == [ai_router.MODELLO_GENERICO], "una risposta vera parte ancora da OpenRouter", openrouter)
+openrouter.clear()
+quote_ai.riposa("groq", None, 600, "prova")
+testo = asyncio.run(ai_router.chiamata_di_servizio([{"role": "user", "content": "riassumi"}]))
+ver(testo == "da OpenRouter", "servizio con le riserve ferme: OpenRouter per ultimo, ma risponde", testo)
+config.OPENROUTER_API_KEY = ""
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

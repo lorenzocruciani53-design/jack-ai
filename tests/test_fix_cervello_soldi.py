@@ -272,6 +272,7 @@ async def con_riserva(risposta):
     async def chiama(provider, messages, model, tools, timeout=120, extra=None):
         return risposta
 
+    ai_router._RISERVE_A_PEZZI = ()  # qui si prova la risposta intera della riserva (quella a pezzi: test_quote_ai)
     veri = (ai_router._servizi_di_riserva, provider_ai.modelli_disponibili, provider_ai.chiama)
     ai_router._servizi_di_riserva, provider_ai.modelli_disponibili, provider_ai.chiama = (lambda: [finto]), modelli, chiama
     segno = ai_router._EVENTI.set(lambda tipo, dato="": eventi.append(tipo))

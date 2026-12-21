@@ -255,6 +255,7 @@ async def modelli_finti(provider):
     return ["m1"]
 
 ai_router._servizi_di_riserva = lambda: [RiservaFinta()]
+ai_router._RISERVE_A_PEZZI = ()  # qui si prova la risposta intera della riserva (quella a pezzi: test_quote_ai)
 ai_router._modelli_per = lambda pid, modelli, categoria, quanti=2: ["m1"]
 provider_ai.modelli_disponibili = modelli_finti
 provider_ai.chiama = chiama_finta

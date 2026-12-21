@@ -1851,6 +1851,12 @@ _DI_SERVIZIO: contextvars.ContextVar = contextvars.ContextVar("jack_di_servizio"
 # allora OpenRouter solo con fornitori che non conservano i dati, e tra le riserve solo chi non addestra.
 _RISERVATO: contextvars.ContextVar = contextvars.ContextVar("jack_riservato", default=False)
 _RISERVE_SENZA_ADDESTRAMENTO = ("groq", "cloudflare")
+# Titoli, riassunti e le altre chiamate di servizio: prima le riserve, OpenRouter per ultimo. Il gratuito di
+# OpenRouter (50 o 1.000 risposte al giorno per tutto Jack) resta cosi' alle risposte che l'utente aspetta.
+_RISPARMIA_OPENROUTER: contextvars.ContextVar = contextvars.ContextVar("jack_risparmia_openrouter", default=False)
+# Riserve che mandano la risposta a pezzi, come OpenRouter: le prime parole si vedono subito invece di aspettare
+# la risposta intera (Groq scrive in formato OpenAI standard, anche gli strumenti).
+_RISERVE_A_PEZZI = ("groq",)
 
 
 def _dati_riservati(messages: list[dict]) -> bool:
@@ -2174,7 +2180,8 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
-                servizio = "openrouter" if "openrouter" in url else "nvidia_nim" if "nvidia" in url else "altro"
+                servizio = ("openrouter" if "openrouter" in url else "nvidia_nim" if "nvidia" in url
+                            else "groq" if "groq" in url else "altro")
                 if r.status_code >= 400:
                     grezzo = (await r.aread()).decode("utf-8", "replace")
                     quote_ai.da_errore(servizio, payload.get("model"), r.status_code, grezzo, getattr(r, "headers", None),
@@ -2512,6 +2519,17 @@ def _ha_chiamate(risultato) -> bool:
         return False
 
 
+async def _chiama_riserva_a_pezzi(provider, messages: list[dict], model: str, tools: list[dict] | None) -> dict:
+    """Una riserva che manda la risposta a pezzi (vedi _RISERVE_A_PEZZI): stessa strada di OpenRouter, con l'indirizzo
+    del servizio. Gli errori arrivano come AIRouterError, e le quote le registra gia' _chiama_openrouter_stream."""
+    payload: dict = {"model": model, "messages": [provider_ai.pulito(m) for m in messages]}
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+    headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
+    return await _chiama_openrouter_stream(payload, headers, url=f"{provider.base_url}/chat/completions")
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
@@ -2537,7 +2555,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
-    if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter") and not veloce:
+    risparmia = _RISPARMIA_OPENROUTER.get()
+    if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter") and not veloce and not risparmia:
         _altro_tentativo()
         try:
             return await _chiama_openrouter(messages, model, tools)
@@ -2591,15 +2610,19 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         candidati = svegli or candidati  # se riposano tutti, si prova lo stesso
         pieni: set[str] = set()  # al limite: riprovarli senza strumenti farebbe dire "non posso farlo"
         for scelto, con_strumenti in [(m, t) for m in candidati for t in ((tools, None) if tools else (None,))]:
-            if scelto in pieni:
-                continue
+            if scelto in pieni or not quote_ai.disponibile(provider.id, scelto, quote_ai.dimensione(messages, con_strumenti)):
+                continue  # appena finito a riposo (anche durante questo giro): un altro tentativo sarebbe perso
             _altro_tentativo()
             inizio = time.monotonic()
+            a_pezzi = provider.id in _RISERVE_A_PEZZI and bool(_EVENTI.get()) and not _SOLO_VELOCE.get()  # a voce: come prima
             try:
-                # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
-                # passare in fretta al successivo configurato che aspettare fino a 120s.
-                risultato = await provider_ai.chiama(provider, messages, scelto, con_strumenti,
-                                                     timeout=12 if _SOLO_VELOCE.get() else 40)
+                if a_pezzi:
+                    risultato = await _chiama_riserva_a_pezzi(provider, messages, scelto, con_strumenti)
+                else:
+                    # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
+                    # passare in fretta al successivo configurato che aspettare fino a 120s.
+                    risultato = await provider_ai.chiama(provider, messages, scelto, con_strumenti,
+                                                         timeout=12 if _SOLO_VELOCE.get() else 40)
             except httpx.HTTPStatusError as exc:
                 registro_ai.segna(provider.id, scelto, inizio, f"errore {exc.response.status_code}")
                 motivo = quote_ai.da_errore(provider.id, scelto, exc.response.status_code, exc.response.text,
@@ -2613,11 +2636,17 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 if exc.response.status_code in (400, 404) and not con_strumenti:
                     pieni.add(scelto)  # modello sparito o che non va: inutile riprovarlo in questo giro
                 continue
+            except TempoScaduto:
+                raise
             except Exception as exc:  # noqa: BLE001 - rete, tempo scaduto...: si prova il prossimo, ma resta nei log
                 registro_ai.segna(provider.id, scelto, inizio, exc)
+                if a_pezzi:
+                    _evento("reset")  # aveva gia' scritto qualcosa: il prossimo riparte da capo
                 continue
             registro_ai.segna(provider.id, scelto, inizio, uso=risultato.get("usage") if isinstance(risultato, dict) else None)
             _segna_ai(scelto)
+            if a_pezzi:
+                return risultato  # testo gia' mostrato a pezzi, e la riga «tagliata» l'ha gia' messa lui
             if isinstance(risultato, dict) and risultato.get("tagliata") and not _DI_SERVIZIO.get():
                 # Finita per lunghezza: in fondo la riga che lo dice (gli strumenti a meta' li ha gia' tolti chiama).
                 try:
@@ -2634,7 +2663,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                     if _ha_chiamate(risultato):
                         _evento("reset")
             return risultato
-    if veloce and config.OPENROUTER_API_KEY and not openrouter_in_pausa():
+    if (veloce or risparmia) and config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter"):
         _altro_tentativo()
         return await _chiama_openrouter(messages, model, tools)
     if not claude_provato and not _DI_SERVIZIO.get():
@@ -4986,12 +5015,14 @@ async def chiamata_di_servizio(messaggi: list[dict], riservata: bool = False) ->
     segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _SOLO_VELOCE.set(False),
              _DI_SERVIZIO.set(True))
     segno_riservato = _RISERVATO.set(True) if riservata or _dati_riservati(messaggi) else None
+    risparmio = _RISPARMIA_OPENROUTER.set(True)
     try:
         data = await _chiama_con_riserve(messaggi, MODELLO_GENERICO, tools=None)
         return str(data["choices"][0]["message"].get("content") or "")
     except (AIRouterError, KeyError, IndexError, TypeError):
         return ""
     finally:
+        _RISPARMIA_OPENROUTER.reset(risparmio)
         if segno_riservato is not None:
             _RISERVATO.reset(segno_riservato)
         _DI_SERVIZIO.reset(segni[4])
@@ -5016,6 +5047,7 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
     richiesta = {"role": "user", "content": "Ora scrivi solo il titolo di questa conversazione, in italiano."}
     # Una chiamata di servizio: niente testo in chat, niente segnale «ci penso», risposta di getto.
     segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _DI_SERVIZIO.set(True))
+    risparmio = _RISPARMIA_OPENROUTER.set(True)  # il titolo non vale una delle risposte gratuite di OpenRouter
     try:
         data = await _chiama_con_riserve([istruzioni, *messaggi_recenti, richiesta], MODELLO_GENERICO, tools=None)
         testo = data["choices"][0]["message"].get("content")
@@ -5029,6 +5061,7 @@ async def genera_titolo(messaggi_recenti: list[dict]) -> str:
     except (AIRouterError, KeyError, IndexError):
         return ""
     finally:
+        _RISPARMIA_OPENROUTER.reset(risparmio)
         _DI_SERVIZIO.reset(segni[3])
         _PENSIERO.reset(segni[2])
         _ATTENDI_SEGNALE.reset(segni[1])
