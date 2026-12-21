@@ -186,14 +186,15 @@ class _GzipSenzaStreaming:
     """Comprime solo le GET (pagine, js, css, json): la POST /api/chat e' uno stream SSE
     e il GZipMiddleware di questa versione di Starlette la tratterrebbe in un buffer,
     facendo arrivare la risposta a blocchi invece che parola per parola. /media/ sono
-    foto e video gia' compressi: ricomprimerli costerebbe solo CPU."""
+    foto e video gia' compressi: ricomprimerli costerebbe solo CPU. Idem le app da scaricare (/scarica/x/file)."""
 
     def __init__(self, app_asgi):
         self.app = app_asgi
         self.gzip = GZipMiddleware(app_asgi, minimum_size=800)
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["method"] == "GET" and not scope["path"].startswith("/media/"):
+        if scope["type"] == "http" and scope["method"] == "GET" and not scope["path"].startswith("/media/") \
+                and not scope["path"].endswith("/file"):  # le app da scaricare: gia' compresse, e la pagina vuole il peso per la percentuale
             await self.gzip(scope, receive, send)
         else:
             await self.app(scope, receive, send)

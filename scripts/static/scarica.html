@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=23">
+<link rel="stylesheet" href="/static/sito.css?v=24">
 <style>
   /* La scheda dell'app, come in uno store */
   .negozio { max-width: 980px; margin: 0 auto; padding: calc(120px + env(safe-area-inset-top)) clamp(16px, 4vw, 28px) 0; display: grid; grid-template-columns: auto 1fr; gap: clamp(20px, 4vw, 40px); align-items: center; }
@@ -295,6 +295,92 @@
     document.getElementById("installa")?.addEventListener("click", installa);
     if (anima) { carta.classList.remove("cambia"); void carta.offsetWidth; carta.classList.add("cambia"); }
   }
+
+  // Mentre il file arriva: l'orbita di Jack che gira e la percentuale. Il file passa da /scarica/<sistema>/file
+  // (GitHub non lo lascia leggere a questa pagina); se qualcosa va storto si scarica nel modo normale.
+  const NOMI = { windows: "Jack.exe", android: "Jack.apk", mac: "Jack-Mac-Apple.zip", "mac-intel": "Jack-Mac-Intel.zip" };
+  const DOPO = {
+    windows: "Apri <b>Jack.exe</b> dai Download. Se Windows mostra «PC protetto», tocca <b>Ulteriori informazioni</b> › <b>Esegui comunque</b>.",
+    android: "Apri <b>Jack.apk</b> dalle notifiche o da Download e tocca <b>Installa</b>.",
+    mac: "Apri il file scaricato e trascina <b>Jack</b> in <b>Applicazioni</b>.",
+  };
+  const mb = (n) => (n / 1048576).toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  let scaricando = null;
+
+  function salva(blob, nome) {
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function scaricaConOrbita(sistema, href) {
+    if (scaricando) return;
+    const vela = document.createElement("div");
+    vela.className = "scaricando";
+    vela.innerHTML = `<div class="scaricando-scheda" role="dialog" aria-live="polite">
+      <div class="arrivo scaricando-orbita" aria-hidden="true">
+        <svg viewBox="0 0 150 150">
+          <g><ellipse cx="75" cy="75" rx="70" ry="24"/><circle cx="145" cy="75" r="3"/></g>
+          <g><ellipse cx="75" cy="75" rx="70" ry="24" transform="rotate(60 75 75)"/><circle cx="40" cy="14.4" r="2.6"/></g>
+          <g><ellipse cx="75" cy="75" rx="70" ry="24" transform="rotate(-60 75 75)"/><circle cx="40" cy="135.6" r="2.6"/></g>
+          <circle class="anello-fondo" cx="75" cy="75" r="44"/><circle class="anello" cx="75" cy="75" r="44" pathLength="100"/>
+        </svg>
+        <img src="/static/icons/jack-logo.webp" alt="">
+      </div>
+      <div class="scaricando-cento">0%</div>
+      <p class="scaricando-testo">Sto scaricando Jack…</p>
+      <p class="scaricando-mb">&nbsp;</p>
+      <button type="button" class="bottone secondo scaricando-chiudi">Annulla</button>
+    </div>`;
+    document.body.appendChild(vela);
+    requestAnimationFrame(() => vela.classList.add("aperta"));
+    const cento = vela.querySelector(".scaricando-cento"), testo = vela.querySelector(".scaricando-testo");
+    const mbRiga = vela.querySelector(".scaricando-mb"), anello = vela.querySelector(".anello"), tasto = vela.querySelector(".scaricando-chiudi");
+    const ctrl = new AbortController();
+    scaricando = ctrl;
+    const chiudi = () => { ctrl.abort(); scaricando = null; vela.classList.remove("aperta"); setTimeout(() => vela.remove(), 300); };
+    tasto.addEventListener("click", chiudi);
+    try {
+      const r = await fetch(`/scarica/${sistema}/file`, { signal: ctrl.signal });
+      if (!r.ok || !r.body) throw new Error("rete");
+      const totale = Number(r.headers.get("content-length")) || 0;
+      const lettore = r.body.getReader(), pezzi = [];
+      let arrivati = 0, ultimo = 0;
+      for (;;) {
+        const { done, value } = await lettore.read();
+        if (done) break;
+        pezzi.push(value); arrivati += value.length;
+        const ora = performance.now();
+        if (ora - ultimo > 60) {
+          ultimo = ora;
+          const p = totale ? Math.min(99, Math.floor(arrivati / totale * 100)) : 0;
+          cento.textContent = totale ? `${p}%` : `${mb(arrivati)} MB`;
+          anello.style.strokeDashoffset = String(100 - p);
+          mbRiga.textContent = totale ? `${mb(arrivati)} di ${mb(totale)} MB` : "";
+        }
+      }
+      if (totale && arrivati < totale) throw new Error("interrotto");
+      cento.textContent = "100%"; anello.style.strokeDashoffset = "0";
+      vela.classList.add("finito");
+      salva(new Blob(pezzi, { type: "application/octet-stream" }), NOMI[sistema]);
+      testo.innerHTML = "<b>Fatto!</b>";
+      mbRiga.innerHTML = DOPO[sistema === "mac-intel" ? "mac" : sistema] || "";
+      tasto.textContent = "Chiudi";
+      scaricando = null;
+    } catch (e) {
+      if (ctrl.signal.aborted) return;
+      scaricando = null; vela.remove();
+      location.href = href;  // piano B: il download normale del browser
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href^='/scarica/']");
+    const sistema = a && a.getAttribute("href").slice(9);
+    if (!sistema || !NOMI[sistema] || !window.ReadableStream || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    scaricaConOrbita(sistema, a.href);
+  });
 
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalla = e; disegnaCarta(false); disegnaPrendi(); });
   if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) document.getElementById("gia").style.display = "block";

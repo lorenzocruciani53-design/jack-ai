@@ -281,6 +281,21 @@
   @keyframes appare { to { opacity: 1; } }
   @keyframes alone { 50% { transform: scale(1.25); opacity: .6; } }
   @keyframes entra-logo { to { opacity: 1; transform: none; } }
+  /* Pagina Scarica: mentre il file arriva, l'orbita di Jack gira e l'anello si riempie con la percentuale */
+  .scaricando { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; transition: opacity .3s; }
+  .scaricando.aperta { opacity: 1; }
+  .scaricando-scheda { width: min(360px, 100%); padding: 30px 26px 24px; border: 1px solid var(--bordo); border-radius: 24px; background: #161618; text-align: center; transform: translateY(12px) scale(.97); transition: transform .4s var(--facile); }
+  .scaricando.aperta .scaricando-scheda { transform: none; }
+  .scaricando-orbita { margin: 0 auto 10px; }
+  .scaricando-orbita g { animation-duration: 3.2s; } .scaricando-orbita g:nth-of-type(2) { animation-duration: 4.4s; } .scaricando-orbita g:nth-of-type(3) { animation-duration: 5.6s; }
+  .scaricando-orbita .anello-fondo, .scaricando-orbita .anello { fill: none; stroke-width: 3; opacity: 1; animation: none; filter: none; }
+  .scaricando-orbita .anello-fondo { stroke: rgba(255,255,255,.08); }
+  .scaricando-orbita .anello { stroke: var(--accento-chiaro); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transform: rotate(-90deg); transform-origin: 75px 75px; transition: stroke-dashoffset .25s linear; filter: drop-shadow(0 0 6px var(--accento-chiaro)); }
+  .scaricando.finito .scaricando-orbita g { animation-duration: 14s; }
+  .scaricando-cento { font-size: 40px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .scaricando-testo { margin: 4px 0 0; color: var(--testo); font-weight: 600; }
+  .scaricando-mb { min-height: 1.4em; margin: 6px 0 20px; color: var(--muto); font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .scaricando-chiudi { width: 100%; justify-content: center; }
   .slogan-piccolo { display: inline-block; margin-bottom: 18px; padding: 5px 14px; border: 1px solid var(--bordo-forte); border-radius: 999px; color: var(--muto); font-size: 13px; font-weight: 600; letter-spacing: .02em; opacity: 0; animation: sorge .8s var(--facile) .05s forwards; }
 
   /* Le animazioni delle sezioni girano solo quando si vedono */

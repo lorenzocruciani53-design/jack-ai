@@ -5,11 +5,19 @@ import hashlib
 import httpx
 import re
 import time
-from fastapi import APIRouter
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from .web_comune import STATIC
 
 router = APIRouter()
+
+
+def _pagina_sito(nome: str) -> HTMLResponse:
+    """Una pagina pubblica, col piè di pagina che dice chi gestisce Jack (nome, sede, P.IVA: dalle impostazioni)."""
+    from .rotte_legale import riga_titolare
+    testo = (STATIC / nome).read_text(encoding="utf-8")
+    testo = re.sub(r"<!--DATI_TITOLARE-->.*?<!--/DATI_TITOLARE-->", lambda _: riga_titolare(), testo, flags=re.S)
+    return HTMLResponse(testo, headers={"Cache-Control": "public, max-age=600"})
 
 
 # Le app da scaricare le compila GitHub (vedi .github/workflows): qui solo un indirizzo stabile.
@@ -26,7 +34,54 @@ _APP_SCARICABILI = {
 @router.get("/scarica", response_class=HTMLResponse)
 def pagina_scarica():
     """Pagina pubblica «Scarica l'app»: riconosce il dispositivo e spiega come avere Jack come app."""
-    return HTMLResponse((STATIC / "scarica.html").read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+    return _pagina_sito("scarica.html")
+
+
+@router.get("/scopri", response_class=HTMLResponse)
+def pagina_sito():
+    """Pagina pubblica che presenta Jack (in prova qui; poi andra' su «/» al posto del solo login)."""
+    return _pagina_sito("sito.html")
+
+
+@router.get("/scopri/{pagina}", response_class=HTMLResponse)
+def pagina_sito_interna(pagina: str):
+    """Le pagine del sito con i dettagli: funzioni, Jack Team, piani."""
+    if pagina not in ("funzioni", "team", "piani"):
+        raise HTTPException(404)
+    return _pagina_sito(f"sito-{pagina}.html")
+
+
+_NOMI_FILE = {"windows": "Jack.exe", "android": "Jack.apk", "mac": "Jack-Mac-Apple.zip", "mac-intel": "Jack-Mac-Intel.zip"}
+
+
+@router.get("/scarica/{sistema}/file")
+async def scarica_app_file(sistema: str):
+    """Lo stesso file, passato da qui: GitHub non lascia leggere i suoi file a un'altra pagina, e la pagina
+    «Scarica» deve poterlo leggere per mostrare l'orbita con la percentuale mentre arriva."""
+    indirizzo = _APP_SCARICABILI.get(sistema)
+    if not indirizzo:
+        raise HTTPException(404)
+    client = httpx.AsyncClient(timeout=httpx.Timeout(30, read=60), follow_redirects=True)
+    try:
+        r = await client.send(client.build_request("GET", indirizzo), stream=True)
+    except httpx.HTTPError:
+        await client.aclose()
+        raise HTTPException(502)
+    if r.status_code != 200:
+        await r.aclose(); await client.aclose()
+        raise HTTPException(502)
+
+    async def pezzi():
+        try:
+            async for pezzo in r.aiter_bytes(256 * 1024):
+                yield pezzo
+        finally:
+            await r.aclose(); await client.aclose()
+
+    intestazioni = {"Content-Disposition": f'attachment; filename="{_NOMI_FILE[sistema]}"', "Cache-Control": "no-store"}
+    if r.headers.get("content-length"):
+        intestazioni["Content-Length"] = r.headers["content-length"]
+    return StreamingResponse(pezzi(), media_type="application/octet-stream", headers=intestazioni)
 
 
 @router.get("/scarica/{sistema}")
