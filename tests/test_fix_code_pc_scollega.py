@@ -258,8 +258,9 @@ async def prova_sempre():
     ver(await consenso("c1", "no") == (False, True) and await consenso(f"chat{cp.MAX_SEMPRE}#file", "no") == (False, True),
         "…e quelli salvati non valgono piu'")
     ver(await consenso("c9", "sempre") == (True, True) and set(await salvati("c9")) == {"c9"}, "dopo, si riparte da capo", await salvati())
+    FRA_POCO = int(time.time()) + 60  # un numero solo: due time.time() di fila su Linux non sono mai uguali
     ver(cp._sempre_vivi(None, "x") == {} and cp._sempre_vivi({"v": "x", "chat": []}, "x") == {}
-        and cp._sempre_vivi({"v": "x", "chat": {"a": "domani", "b": time.time() + 9}}, "x") == {"b": cp._sempre_vivi({"v": "x", "chat": {"b": time.time() + 9}}, "x").get("b")}
+        and cp._sempre_vivi({"v": "x", "chat": {"a": "domani", "b": FRA_POCO}}, "x") == {"b": FRA_POCO}
         and cp._sempre_vivi({"v": "y", "chat": {"b": time.time() + 9}}, "x") == {}, "dati salvati male: ignorati senza errori")
     # Database che non risponde mentre si rileggono: si chiede il permesso, come prima.
     riavvio()

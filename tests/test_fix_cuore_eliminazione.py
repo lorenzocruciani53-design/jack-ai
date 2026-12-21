@@ -131,7 +131,7 @@ ver(len(prove_di("aldo")) == 1, "e le prove dei pagamenti ci sono una volta sola
 
 # ---------------------------------------------------------------- 3. una chat sola non si cancella
 account("gina")
-ostinata = vero_elenco("gina")[0]["id"]
+ostinata = [c for c in vero_elenco("gina") if not c.get("project_id")][0]["id"]  # una chat fuori dai progetti (l'ordine cambia da un sistema all'altro)
 blocco = {"attivo": True}
 
 
