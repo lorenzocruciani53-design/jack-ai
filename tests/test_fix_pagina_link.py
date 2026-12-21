@@ -95,15 +95,15 @@ ver(not altri, "nel server nessun altro indirizzo con ?scrivi= e un testo libero
 ver("window.inviaMessaggioJack =" in leggi("chat-messaggi.js"), "la funzione che la pagina usa per mandare la frase esiste ancora")
 
 # ====================================================================== /chat?chiamata=...
-corpo = quot[quot.index("function chiamaJack(testo, verifica, subito) {"):quot.index("window.JackChiama = chiamaJack;")]
+corpo = quot[quot.index("function chiamaJack(testo, verifica, subito, fonte) {"):quot.index("window.JackChiama = chiamaJack;")]
 controllo, frase, parla = (corpo.find(x) for x in ('if (verifica && !(await verifica)) testo = "";', "const frase = saluto(testo);",
-                                                  "window.JackVoce.apri({ dice: frase })"))
+                                                  "window.JackVoce.apri({ dice: frase, verifica: fonte || (testo ? { testo } : {}) })"))
 ver(0 < controllo < frase < parla and corpo.count("= saluto(testo)") == 1,
     "chiamata: prima si controlla il testo, poi Jack lo dice (un testo non confermato diventa vuoto)", (controllo, frase, parla))
 ver("chiamaJack(testoChiamata" not in quot
-    and "chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto));" in quot,
+    and "chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto), false, { testo: corto });" in quot,
     "il testo arrivato dall'indirizzo passa sempre dal controllo, se non l'ha annunciato una notifica vera in quella scheda")
-vera = quot[quot.index("async function chiamataVera(testo) {"):quot.index("function chiamaJack(testo, verifica, subito) {")]
+vera = quot[quot.index("async function chiamataVera(testo) {"):quot.index("function chiamaJack(testo, verifica, subito, fonte) {")]
 ver('fetch("/api/chiamata/verifica", { method: "POST"' in vera and "if (r.ok) return !!(await r.json()).vera;" in vera
     and vera.count("return false;") == 2, "il controllo lo fa il server; se non risponde o non si capisce: no")
 ver(any(getattr(r, "path", "") == "/api/chiamata/verifica" for r in _rotte(main.app)), "e il server ha quella risposta")

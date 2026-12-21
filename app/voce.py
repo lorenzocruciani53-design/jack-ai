@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import io
 import re
+import sys
 import time
 import wave
 
@@ -216,25 +217,57 @@ def tipo_audio(audio: bytes) -> str:
     return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
+async def _trascrivi_cloudflare(dati: bytes, lingua: str) -> str:
+    url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
+           "/ai/run/@cf/openai/whisper-large-v3-turbo")
+    corpo = {"audio": base64.b64encode(dati).decode()}
+    if lingua != "auto":
+        corpo["language"] = lingua
+    if lingua in ("auto", "it"):
+        corpo["initial_prompt"] = attachments._SUGGERIMENTO_VOCE  # «Ciao Jack» e non «cia»
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.post(url, json=corpo, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"})
+    if r.status_code >= 400:
+        raise VoceError(f"Cloudflare {r.status_code}: {r.text[:150]}")
+    return ((r.json().get("result") or {}).get("text") or "").strip()
+
+
+async def _trascrivi_mistral(dati: bytes, nome_file: str, lingua: str) -> str:
+    """Ultima riserva (Voxtral di Mistral): sul piano gratuito Mistral puo' usare le richieste per addestrarsi, per
+    questo arriva solo dopo le altre due, quando la voce altrimenti non funzionerebbe affatto."""
+    dati_form = {"model": "voxtral-mini-latest"}
+    if lingua != "auto":
+        dati_form["language"] = lingua
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.post("https://api.mistral.ai/v1/audio/transcriptions", data=dati_form,
+                              files={"file": (nome_file or "voce.webm", dati)},
+                              headers={"Authorization": f"Bearer {config.MISTRAL_API_KEY}"})
+    if r.status_code >= 400:
+        raise VoceError(f"Mistral {r.status_code}: {r.text[:150]}")
+    return str(r.json().get("text") or "").strip()
+
+
 async def trascrivi(dati: bytes, nome_file: str = "voce.webm", lingua: str = "auto") -> str:
-    """lingua "auto": la capisce da sola (con l'italiano favorito sulle frasi corte)."""
+    """lingua "auto": la capisce da sola (con l'italiano favorito sulle frasi corte). Tre servizi uno dopo l'altro:
+    il 22/12 Groq e Cloudflare erano finiti insieme e la voce non capiva piu' niente (errore 503)."""
+    errori: list[str] = []
     if config.GROQ_API_KEY:
         try:
             return await attachments.transcribe_audio(dati, nome_file, lingua)
-        except attachments.AttachmentError:
-            if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
-                raise
+        except attachments.AttachmentError as exc:
+            errori.append(f"Groq: {exc}")
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
-        url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
-               "/ai/run/@cf/openai/whisper-large-v3-turbo")
-        async with httpx.AsyncClient(timeout=90) as client:
-            corpo = {"audio": base64.b64encode(dati).decode()}
-            if lingua != "auto":
-                corpo["language"] = lingua
-            r = await client.post(url, json=corpo,
-                                  headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"})
-        if r.status_code >= 400:
-            raise VoceError(f"Trascrizione non riuscita ({r.status_code}).")
-        return ((r.json().get("result") or {}).get("text") or "").strip()
+        try:
+            return await _trascrivi_cloudflare(dati, lingua)
+        except (VoceError, httpx.HTTPError, ValueError) as exc:
+            errori.append(str(exc) or repr(exc))
+    if config.MISTRAL_API_KEY:
+        try:
+            return await _trascrivi_mistral(dati, nome_file, lingua)
+        except (VoceError, httpx.HTTPError, ValueError) as exc:
+            errori.append(str(exc) or repr(exc))
+    if errori:
+        print("[voce] trascrizione non riuscita: " + " | ".join(e[:220] for e in errori), file=sys.stderr)
+        raise VoceError("Non sono riuscito a capire: riprova tra un attimo.")
     print("[voce] per trascrivere serve GROQ_API_KEY (gratis su console.groq.com) o Cloudflare nelle impostazioni del server")
     raise VoceError("Capire la voce non è ancora attivo su questo Jack.")

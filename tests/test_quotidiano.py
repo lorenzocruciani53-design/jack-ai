@@ -140,7 +140,7 @@ ver('src="/static/quotidiano.js"' in html, "chat.html carica quotidiano.js")
 quot = leggi("quotidiano.js")
 ver("inviaMessaggioJack?.(scrivi" not in quot and "FRASI_DA_LINK.get(" in quot and f'["{quotidiano.CODICE_INTERROGAMI}", "Interrogami"]' in quot,
     "?scrivi=: si manda da sola solo la frase del codice fisso")
-ver("chiamaJack(testoChiamata" not in quot and "chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto));" in quot
+ver("chiamaJack(testoChiamata" not in quot and "chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto), false, { testo: corto });" in quot
     and "if (verifica && !(await verifica)) testo = \"\";" in quot,
     "?chiamata=: il testo dell'indirizzo si usa solo se l'ha annunciato una notifica vera o lo conferma il server")
 ver("voce-guida" in voce and "RE_NAVIGA" in voce and '"guida"' in chat, "modalità guida: voce e invio")

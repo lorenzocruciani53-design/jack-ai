@@ -27,7 +27,10 @@ import java.util.regex.Pattern;
  * Rispondi apre Jack su /chat?chiamata=<codice>&risposto=1: Jack dice il messaggio a voce e poi si parla.
  */
 public class JackMessaggi extends FirebaseMessagingService {
-    static final String CANALE_CHIAMATE = "jack_chiamate";
+    // Canale nuovo (22/12/2026): le impostazioni di un canale non si cambiano piu' dopo averlo creato, e quello di
+    // prima poteva essere rimasto senza vibrazione. Si riparte da questo, con suoneria e vibrazione da chiamata.
+    static final String CANALE_CHIAMATE = "jack_chiamate_2";
+    private static final String CANALE_VECCHIO = "jack_chiamate";
     static final String CANALE_AVVISI = "jack_avvisi";
     static final int ID_CHIAMATA = 4242;
     static final String PREF = "jack_notifiche";
@@ -68,6 +71,7 @@ public class JackMessaggi extends FirebaseMessagingService {
     private static void canali(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(CANALE_VECCHIO) != null) nm.deleteNotificationChannel(CANALE_VECCHIO);
         if (nm.getNotificationChannel(CANALE_CHIAMATE) == null) {
             NotificationChannel c = new NotificationChannel(CANALE_CHIAMATE, "Jack ti chiama", NotificationManager.IMPORTANCE_HIGH);
             c.setDescription("Le chiamate di Jack: sveglie e cose da non perdere.");
@@ -75,8 +79,9 @@ public class JackMessaggi extends FirebaseMessagingService {
             c.setSound(suoneria, new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            // Vibra come una chiamata, anche col telefono in modalita' vibrazione (lo squillo continua: FLAG_INSISTENT).
             c.enableVibration(true);
-            c.setVibrationPattern(new long[]{0, 800, 600, 800, 600});
+            c.setVibrationPattern(VIBRAZIONE);
             c.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(c);
         }
@@ -87,10 +92,17 @@ public class JackMessaggi extends FirebaseMessagingService {
         }
     }
 
+    private static final long[] VIBRAZIONE = {0, 1000, 800, 1000, 800};
+
     static void chiamata(Context ctx, String testo, String codice) {
         canali(ctx);
         String base = CODICE.matcher(codice).matches() ? "/chat?chiamata=" + codice : "/chat";
-        PendingIntent schermo = apri(ctx, base, 1);
+        // Lo schermo della chiamata (ChiamataActivity): si accende anche col telefono bloccato, senza mostrare le chat.
+        PendingIntent schermo = PendingIntent.getActivity(ctx, 1,
+                new Intent(ctx, ChiamataActivity.class)
+                        .putExtra(ChiamataActivity.CODICE, CODICE.matcher(codice).matches() ? codice : "")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent rispondi = apri(ctx, base + (base.contains("?") ? "&" : "?") + "risposto=1", 2);
         // Il messaggio resta da parte: se rifiuti o non rispondi, arriva come notifica (cosa c'e' da fare).
         ctx.getSharedPreferences(PREF, MODE_PRIVATE).edit().putString("chiamata_testo", testo).apply();
@@ -124,7 +136,7 @@ public class JackMessaggi extends FirebaseMessagingService {
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(jack, rifiuta, rispondi));
         if (Build.VERSION.SDK_INT < 26) {
             b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));
-            b.setVibrate(new long[]{0, 800, 600, 800, 600});
+            b.setVibrate(VIBRAZIONE);
         }
         Notification n = b.build();
         n.flags |= Notification.FLAG_INSISTENT; // la suoneria continua finche' non rispondi o rifiuti

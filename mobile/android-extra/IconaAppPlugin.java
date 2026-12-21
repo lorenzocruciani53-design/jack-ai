@@ -91,6 +91,25 @@ public class IconaAppPlugin extends Plugin {
             }
         }
         r.put("serve", serve);
+        // Xiaomi, Redmi, POCO: per mostrare la chiamata col telefono bloccato serve un loro permesso in piu'
+        // («Mostra sulla schermata di blocco»), spento di base. La pagina lo spiega e apre la schermata giusta.
+        String marca = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT);
+        r.put("marca", marca);
+        if ("blocco".equals(call.getString("pagina", ""))) {
+            String pacchetto = getContext().getPackageName();
+            Intent miui = new Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                .putExtra("extra_pkgname", pacchetto)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                getContext().startActivity(miui);
+            } catch (Exception e) {
+                try {  // le impostazioni dell'app, su ogni telefono
+                    getContext().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + pacchetto)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception ignorata) { /* niente pagina: resta la notifica che squilla */ }
+            }
+        }
         call.resolve(r);
     }
 

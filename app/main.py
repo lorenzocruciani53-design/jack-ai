@@ -421,6 +421,12 @@ def _manda_promemoria_scaduti() -> list[dict]:
                     conv = storage.crea_conversazione(p["username"], None)
                     storage.salva_messaggio(conv["id"], "assistant", speciale["chat"])
                     push.manda(p["username"], speciale["titolo"], speciale["corpo"], url="/chat")
+                elif (speciale.get("extra") or {}).get("chiamata") and push.sottoscrizioni_di(p["username"]):
+                    # «Jack ti chiama» squilla una volta sola: prima la si prenota, poi parte. Mandandola prima, due
+                    # server accesi insieme (durante un aggiornamento) facevano squillare il telefono due volte.
+                    if promemoria.completa(p) and not push.manda(p["username"], speciale["titolo"], speciale["corpo"],
+                                                                 url=speciale["url"], extra=speciale.get("extra")):
+                        print(f"[promemoria] chiamata {p.get('id')} non consegnata a nessun dispositivo", file=sys.stderr)
                 elif not speciale or push.manda(p["username"], speciale["titolo"], speciale["corpo"],
                                                 url=speciale["url"], extra=speciale.get("extra")):
                     promemoria.completa(p)

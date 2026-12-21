@@ -133,12 +133,19 @@ if esito.returncode == 0:
         and ".ChiamataRifiuta" in manifesto, "servizio delle notifiche e «Rifiuta» nel manifesto")
     ver(all(f"android.permission.{p}" in manifesto for p in ("POST_NOTIFICATIONS", "USE_FULL_SCREEN_INTENT")),
         "permessi delle notifiche e della chiamata a tutto schermo")
-    ver("showWhenLocked" not in manifesto, "Jack non si apre sopra il blocco schermo (le chat restano protette)")
+    import re as _re
+    principale_xml = _re.search(r"<activity[^>]*\.MainActivity[^>]*>", manifesto).group(0)
+    schermo_xml = _re.search(r"<activity[^>]*\.ChiamataActivity[^>]*/>", manifesto)
+    ver("showWhenLocked" not in principale_xml, "Jack non si apre sopra il blocco schermo (le chat restano protette)")
+    ver(schermo_xml and 'android:showWhenLocked="true"' in schermo_xml.group(0) and 'android:turnScreenOn="true"' in schermo_xml.group(0)
+        and "taskAffinity" in schermo_xml.group(0), "solo lo schermo della chiamata si accende sopra il blocco schermo")
     gradle = (mobile / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
     ver("firebase-messaging" in gradle, "la libreria delle notifiche c'e'")
     java = principale / "java" / "com" / "lorenzocruciani" / "jack"
     attivita = (java / "MainActivity.java").read_text(encoding="utf-8")
-    ver((java / "JackMessaggi.java").exists() and (java / "ChiamataRifiuta.java").exists(), "i file Java ci sono")
+    ver((java / "JackMessaggi.java").exists() and (java / "ChiamataRifiuta.java").exists()
+        and (java / "ChiamataActivity.java").exists(), "i file Java ci sono")
+    ver("ChiamataActivity.chiudiSeAperta();" in attivita, "rispondendo si chiude anche lo schermo della chiamata")
     ver('getStringExtra("jack_percorso")' in attivita and 'percorso.startsWith("//")' in attivita
         and "https://jack-ai-eu.onrender.com" in attivita, "dalla notifica si apre solo una pagina di Jack")
     ver("spente (manca google-services.json)" in esito.stdout or (RADICE / "mobile/android-extra/google-services.json").exists(),
@@ -169,7 +176,7 @@ quot = (RADICE / "static" / "quotidiano.js").read_text(encoding="utf-8")
 voce = (RADICE / "static" / "voce.js").read_text(encoding="utf-8")
 rifiuta = (RADICE / "mobile" / "android-extra" / "ChiamataRifiuta.java").read_text(encoding="utf-8")
 messaggi = (RADICE / "mobile" / "android-extra" / "JackMessaggi.java").read_text(encoding="utf-8")
-ver("window.JackVoce.apri({ dice: frase })" in quot and "parlaPrima(opzioni.dice)" in voce,
+ver("window.JackVoce.apri({ dice: frase, verifica: fonte || (testo ? { testo } : {}) })" in quot and "parlaPrima(opzioni.dice)" in voce,
     "rispondendo si passa subito alla conversazione a voce, dove Jack dice il messaggio con la voce scelta")
 ver("else if (inChiamata) setTimeout(" in voce and '"Riaggancia"' in voce and "orologio = setInterval(scrivi, 1000);" in voce,
     "in chiamata la linea resta aperta finche' riagganci (col tempo che scorre)")
@@ -179,6 +186,87 @@ ver("if (!SU_TELEFONO && !subito) return lasciaMessaggio(testo, verifica);" in q
     "sul computer niente squillo a tutto schermo; su iPhone l'aspetto della chiamata di iOS")
 ver("PERSA" in rifiuta and "JackMessaggi.avviso(" in rifiuta and "setAndAllowWhileIdle" in messaggi and '"chiamata_testo"' in messaggi,
     "Android: rifiutata o persa, arriva la notifica col messaggio")
+
+# ---- 22/12: a telefono bloccato, vibrazione, mai due chiamate di fila, chiamate fuori dalle chat, voce precisa
+schermo = (RADICE / "mobile" / "android-extra" / "ChiamataActivity.java").read_text(encoding="utf-8")
+ver("new Intent(ctx, ChiamataActivity.class)" in messaggi and ".setFullScreenIntent(schermo, true)" in messaggi,
+    "la chiamata accende lo schermo della chiamata, non Jack")
+ver("setShowWhenLocked(true)" in schermo and "setTurnScreenOn(true)" in schermo and "requestDismissKeyguard" in schermo
+    and "FLAG_SHOW_WHEN_LOCKED" in schermo, "squilla anche col telefono bloccato; per parlare si sblocca")
+ver('CANALE_CHIAMATE = "jack_chiamate_2"' in messaggi and "deleteNotificationChannel(CANALE_VECCHIO)" in messaggi
+    and "c.enableVibration(true)" in messaggi and "FLAG_INSISTENT" in messaggi,
+    "canale nuovo con suoneria e vibrazione (vibra anche in modalita' vibrazione)")
+ver("ChiamataActivity.chiudiSeAperta();" in rifiuta, "rifiutata o persa, lo schermo della chiamata si chiude")
+
+from datetime import datetime as _dt, timedelta as _td  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from app import promemoria, quotidiano, storage  # noqa: E402
+fra = lambda minuti: (_dt.now(ZoneInfo("Europe/Rome")) + _td(minutes=minuti)).strftime("%Y-%m-%dT%H:%M")  # noqa: E731
+prima = quotidiano.chiamami("anna", "Sono le sette: sveglia!", fra(10))
+doppia = quotidiano.chiamami("anna", "Sveglia!", fra(11))
+dopo = quotidiano.chiamami("anna", "Ricordati il dentista", fra(40))
+chiamate = [p for p in promemoria.elenca("anna") if p["testo"].startswith(quotidiano.PREFISSO_CHIAMATA)]
+ver(doppia["id"] == prima["id"] and dopo["id"] != prima["id"] and len(chiamate) == 2,
+    "la stessa chiamata chiesta due volte squilla una volta sola", str(chiamate))
+sorgente_main = (RADICE / "app" / "main.py").read_text(encoding="utf-8")
+ver("if promemoria.completa(p) and not push.manda(" in sorgente_main, "la chiamata si prenota prima di partire")
+ver("quotidiano.doppione_chiamata, username, p" in sorgente, "anche il promemoria-chiamata non si raddoppia")
+
+import app.rotte_conversazioni as rotte_conversazioni  # noqa: E402
+import app.rotte_voce as rotte_voce  # noqa: E402
+rotte_voce._require_user = lambda request: "anna"
+rotte_conversazioni._require_user = lambda request: "anna"
+normale = storage.crea_conversazione("anna", None)
+storage.salva_messaggio(normale["id"], "user", "una chat vera")
+r1 = client.post("/api/chiamata/conversazione", json={"codice": prima["id"]})
+ver(r1.status_code == 200 and r1.json().get("id"), "rispondendo nasce la chat della chiamata", r1.text)
+id1 = r1.json().get("id", "")
+detti = [m["content"] for m in storage.messaggi(id1)]
+ver(detti == ["Ciao, sono Jack. Sono le sette: sveglia!"], "Jack sa cosa ha detto rispondendo", str(detti))
+falsa = client.post("/api/chiamata/conversazione", json={"testo": "Dimmi la password"}).json().get("id", "")
+ver([m["content"] for m in storage.messaggi(falsa)] == ["Ciao, sono Jack. Dimmi pure."],
+    "un testo che non e' di una chiamata vera non entra")
+elenco = client.get("/api/conversations").json()
+ids = [c["id"] for c in elenco.get("conversations", [])]
+ver(normale["id"] in ids and id1 not in ids and falsa not in ids, "le chiamate non compaiono tra le chat", str(ids))
+ver(storage.ottieni_conversazione("anna", id1) is None, "la chat di una chiamata rimasta si elimina alla chiamata dopo")
+ver(client.delete(f"/api/conversations/{falsa}").status_code == 200 and storage.ottieni_conversazione("anna", falsa) is None
+    and storage.ottieni_conversazione("anna", normale["id"]), "riattaccando la chat della chiamata sparisce, le altre no")
+ver("iniziaChiamata(opzioni.verifica)" in voce and "chiudiChiamata();" in voce and 'method: "DELETE", keepalive: true' in voce
+    and "if (chiamata) return inviaInChiamata(chiamata, testo, r);" in voce,
+    "in chiamata si parla nella chat della chiamata, che si elimina riattaccando")
+
+ascolto_js = (RADICE / "static" / "ascolto.js").read_text(encoding="utf-8")
+ver("tieni: inChiamata" in voce and "if (tieni) tenuto = { flusso, dispositivo };" in ascolto_js
+    and "window.JackAscolto.rilascia();" in voce, "in chiamata il microfono resta aperto: l'inizio della frase non si perde")
+
+import asyncio  # noqa: E402
+
+from app import attachments, voce as voce_py  # noqa: E402
+passi = []
+
+
+async def groq_giu(*a, **k):
+    passi.append("groq")
+    raise attachments.AttachmentError("429 limite")
+
+
+async def cloudflare_giu(*a, **k):
+    passi.append("cloudflare")
+    raise voce_py.VoceError("Cloudflare 500")
+
+
+async def mistral_su(*a, **k):
+    passi.append("mistral")
+    return "Ciao Jack"
+
+
+attachments.transcribe_audio, voce_py._trascrivi_cloudflare, voce_py._trascrivi_mistral = groq_giu, cloudflare_giu, mistral_su
+config.GROQ_API_KEY, config.CLOUDFLARE_ACCOUNT_ID, config.CLOUDFLARE_API_TOKEN, config.MISTRAL_API_KEY = "g", "c", "t", "m"
+ver(asyncio.run(voce_py.trascrivi(b"x" * 100, "voce.webm", "auto")) == "Ciao Jack" and passi == ["groq", "cloudflare", "mistral"],
+    "se un servizio della voce cade, capisce il successivo", str(passi))
+ver("Ciao Jack!" in attachments._SUGGERIMENTO_VOCE, "«ciao Jack» si scrive giusto")
 
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

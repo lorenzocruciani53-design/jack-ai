@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from . import attachments, piani, preferenze, voce
+from . import attachments, piani, preferenze, storage, voce
 from .promemoria import FUSO
 from .web_comune import _corpo_json, _require_user
 
@@ -351,3 +351,42 @@ def _testo_chiamata(username: str, codice: str) -> str:
     gia' suonata; "" se il codice non e' di una sua chiamata."""
     from . import quotidiano
     return (quotidiano.testo_chiamata(username, codice) or "").strip()[:200]
+
+
+def _chat_della_chiamata(username: str, testo: str) -> str:
+    """Una chat nuova per la chiamata, con dentro la frase che Jack ha detto rispondendo (cosi' sa di cosa state
+    parlando). Le chat di chiamate rimaste (app chiusa durante una chiamata) si eliminano qui."""
+    from . import quotidiano
+    for c in storage.elenca_conversazioni(username):
+        if c.get("title") == quotidiano.TITOLO_CHIAMATA:
+            storage.elimina_conversazione(username, c["id"])
+    conv = storage.crea_conversazione(username, None)
+    storage.rinomina_conversazione(username, conv["id"], quotidiano.TITOLO_CHIAMATA)
+    detto = f"Ciao, sono Jack. {testo}" if testo else "Ciao, sono Jack. Dimmi pure."
+    storage.salva_messaggio(conv["id"], "assistant", detto)
+    return conv["id"]
+
+
+@router.post("/api/chiamata/conversazione")
+async def api_chiamata_conversazione(request: Request):
+    """«Rispondi»: la chiamata ha una chat sua, temporanea. Non compare nell'elenco (rotte_conversazioni) e la pagina
+    la elimina riattaccando (DELETE /api/conversations/<id>): le chiamate non restano nelle chat. Il messaggio
+    della chiamata lo prende il server dal suo promemoria (codice) o lo verifica (testo): la pagina non puo' far
+    dire a Jack quello che vuole."""
+    from . import quotidiano
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if _voce_troppo(user, "chiamata"):
+        return JSONResponse({"error": _VOCE_TROPPO}, status_code=429)
+    body = await _corpo_json(request)
+    codice = str(body.get("codice") or "").lower()
+    testo = ""
+    if codice and _CODICE_CHIAMATA.fullmatch(codice):
+        testo = await asyncio.to_thread(_testo_chiamata, user, codice)
+    elif body.get("testo"):
+        scritto = str(body.get("testo"))[:1000]
+        if await asyncio.to_thread(quotidiano.chiamata_vera, user, scritto):
+            testo = " ".join(scritto.split())[:200]
+    conv_id = await asyncio.to_thread(_chat_della_chiamata, user, testo)
+    return {"id": conv_id}

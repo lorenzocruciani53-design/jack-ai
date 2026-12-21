@@ -104,7 +104,8 @@
     window.avviso(testo ? `📞 Jack: ${testo}` : "📞 Jack ti ha cercato.", 9000);
   }
 
-  function chiamaJack(testo, verifica, subito) {
+  // fonte: da dove viene la chiamata ({ codice } o { testo }): il server ci prepara la chat temporanea della chiamata.
+  function chiamaJack(testo, verifica, subito, fonte) {
     chiamata?.chiudi();
     if (!SU_TELEFONO && !subito) return lasciaMessaggio(testo, verifica);
     // Gia' risposto dalla chiamata del telefono: niente secondo squillo.
@@ -133,7 +134,7 @@
       // hai scelto e poi ti ascolta. Un solo schermo, niente frasi di rito.
       const frase = saluto(testo);
       chiudi();
-      if (window.JackVoce?.apri) window.JackVoce.apri({ dice: frase });
+      if (window.JackVoce?.apri) window.JackVoce.apri({ dice: frase, verifica: fonte || (testo ? { testo } : {}) });
       else if ("speechSynthesis" in window) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(frase), { lang: window.LOCALE_APP || "it-IT" }));
     });
     setTimeout(() => {
@@ -188,8 +189,8 @@
     if (testoChiamata) {
       // Fidato solo se l'ha appena annunciato una notifica vera in questa scheda; se no lo conferma il server.
       const corto = accorcia(testoChiamata);
-      if (CODICE_CHIAMATA.test(corto)) chiamaJack("", testoDaCodice(corto), risposto);
-      else chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto));
+      if (CODICE_CHIAMATA.test(corto)) chiamaJack("", testoDaCodice(corto), risposto, { codice: corto });
+      else chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto), false, { testo: corto });
     } else if (voce === "diario") {
       const b = h("button", { type: "button", class: "riu-btn primario" }, "Racconta a voce");
       const el = h("div", { class: "diario-invito", role: "dialog" }, h("strong", {}, "Com'è andata oggi?"),

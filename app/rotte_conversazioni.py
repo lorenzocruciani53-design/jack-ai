@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, storage, users
+from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, quotidiano, storage, users
 from .rotte_media import _cancella_file, _file_delle_chat
 from .web_comune import _IN_CORSO, _corpo_json, _pagina, _require_user
 
@@ -53,6 +53,8 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
     nominati = set(interni.get("_code_nominati") or [])
     convs = []
     for c in tutte:
+        if c.get("title") == quotidiano.TITOLO_CHIAMATA:  # la chat di una chiamata in corso: temporanea, non si vede
+            continue
         protetta = c["id"] in protette
         nascosta = protetta and not sbloccato
         convs.append({**c, "protetta": protetta, "nascosta": nascosta, "title": "" if nascosta else c["title"]})

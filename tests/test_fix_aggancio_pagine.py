@@ -89,7 +89,7 @@ ver(nel_ciclo == [False], "la ricerca gira in un filo a parte, e solo per i codi
 # --- pagina e service worker
 sw, quot = leggi("sw.js"), leggi("quotidiano.js")
 ver('"/chat?chiamata=" + encodeURIComponent(dati.codice || dati.corpo || "")' in sw, "la notifica apre /chat?chiamata=<codice> (o il testo, finche' il server non manda il codice)")
-ver('body: JSON.stringify({ codice })' in quot and "if (CODICE_CHIAMATA.test(corto)) chiamaJack(\"\", testoDaCodice(corto), risposto);" in quot,
+ver('body: JSON.stringify({ codice })' in quot and "if (CODICE_CHIAMATA.test(corto)) chiamaJack(\"\", testoDaCodice(corto), risposto, { codice: corto });" in quot,
     "la pagina riconosce il codice e chiede il testo al server")
 ver('typeof esito === "string") testo = accorcia(esito)' in quot, "e dice il testo che le torna (al massimo 200 simboli)")
 

@@ -22,6 +22,7 @@ public class ChiamataRifiuta extends BroadcastReceiver {
         boolean persa = PERSA.equals(intent.getAction());
         if (persa && !squilla(nm)) return; // gia' risposto o rifiutato
         nm.cancel(JackMessaggi.ID_CHIAMATA);
+        ChiamataActivity.chiudiSeAperta(); // rifiutata dalla notifica o persa: si chiude anche lo schermo
         String testo = ctx.getSharedPreferences(JackMessaggi.PREF, Context.MODE_PRIVATE).getString("chiamata_testo", "");
         if (testo == null) testo = "";
         JackMessaggi.avviso(ctx, persa ? "Chiamata persa da Jack" : "Jack",

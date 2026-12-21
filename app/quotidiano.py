@@ -33,6 +33,9 @@ TESTO_RIPASSO = "📚 Ripasso di oggi"
 TESTO_DIARIO = "📔 Com'è andata oggi? Raccontamelo in 30 secondi."
 TESTO_RESOCONTO = "📊 Resoconto spese del mese"
 PREFISSO_CHIAMATA = "📞 "
+# La chat di una chiamata a cui hai risposto (/api/chiamata/conversazione): temporanea, non compare nell'elenco delle
+# chat e si elimina riattaccando. Le chiamate non restano nelle chat (22/12/2026).
+TITOLO_CHIAMATA = "📞 Chiamata con Jack"
 CODICE_INTERROGAMI = "interrogami"  # /chat?scrivi=<codice>: la pagina lo traduce nella frase «Interrogami»
 
 
@@ -305,9 +308,33 @@ def chiamami(username: str, testo: str, quando: str, ripeti: str = "") -> dict:
     if not testo:
         raise ValueError("Manca cosa dire nella chiamata.")
     # L'ora arriva scritta nell'ora dell'utente (vedi _ORA): si legge nel suo fuso (qui siamo gia' fuori dal ciclo).
-    return promemoria.crea(username, PREFISSO_CHIAMATA + testo, quando,
-                           ripeti if ripeti in ("giorno", "settimana", "lavorativi") else "",
-                           fuso=promemoria.fuso_di(username))
+    p = promemoria.crea(username, PREFISSO_CHIAMATA + testo, quando,
+                        ripeti if ripeti in ("giorno", "settimana", "lavorativi") else "",
+                        fuso=promemoria.fuso_di(username))
+    return doppione_chiamata(username, p) or p
+
+
+def doppione_chiamata(username: str, nuova: dict) -> dict | None:
+    """Una chiamata a meno di 3 minuti da un'altra gia' in programma e' la stessa chiesta due volte (il modello che
+    usa due strumenti nello stesso giro, o la richiesta ripetuta): il 22/12 il telefono ha squillato due volte di fila.
+    Si tiene la prima, la nuova si elimina. None se la nuova e' davvero nuova (o non e' una chiamata)."""
+    if not str(nuova.get("testo") or "").startswith(PREFISSO_CHIAMATA):
+        return None
+    try:
+        ora = datetime.fromisoformat(str(nuova["quando"]).replace("Z", "+00:00"))
+    except (KeyError, ValueError):
+        return None
+    for p in promemoria.elenca(username):
+        if str(p.get("id")) == str(nuova.get("id")) or not str(p.get("testo") or "").startswith(PREFISSO_CHIAMATA):
+            continue
+        try:
+            vicina = abs((datetime.fromisoformat(str(p["quando"]).replace("Z", "+00:00")) - ora).total_seconds()) <= 180
+        except (KeyError, TypeError, ValueError):
+            continue
+        if vicina:
+            promemoria.elimina(username, str(nuova["id"]))
+            return p
+    return None
 
 
 def testo_chiamata(username: str, codice: str) -> str | None:

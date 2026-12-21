@@ -11,6 +11,15 @@
   const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
   const SU_TELEFONO = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   let contesto = null;
+  // In chiamata il microfono resta aperto tra una frase e l'altra (avvia({ tieni: true })): riaprirlo ogni volta
+  // costava mezzo secondo e si perdeva l'inizio di quello che dicevi («ciao Jack» diventava «cia»).
+  let tenuto = null; // { flusso, dispositivo }
+  function rilascia() {
+    const t = tenuto;
+    tenuto = null;
+    t?.flusso.getTracks().forEach((x) => x.stop());
+  }
+  const vivo = (flusso) => flusso.getAudioTracks().some((t) => t.readyState === "live");
 
   function audio() {
     if (!contesto) contesto = new (window.AudioContext || window.webkitAudioContext)();
@@ -75,8 +84,9 @@
   // opzioni: silenzio (ms di pausa dopo cui si ferma), attesa (ms senza sentire nulla),
   // parole(testo), livello(v), fine(testo), errore(messaggio).
   function avvia(opzioni) {
-    const { silenzio = 1300, attesa = 9000, dispositivo = "", lingua = "auto", parole, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
+    const { silenzio = 1300, attesa = 9000, dispositivo = "", lingua = "auto", tieni = false, parole, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
     let flusso = null;
+    let sorgente = null;
     let registratore = null;
     let ric = null;
     let controllo = null;
@@ -87,7 +97,9 @@
     const pulisci = () => {
       clearInterval(controllo);
       if (ric) { const r = ric; ric = null; r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch { /* gia' fermo */ } }
-      flusso?.getTracks().forEach((t) => t.stop());
+      try { sorgente?.disconnect(); } catch { /* gia' staccata */ }
+      sorgente = null;
+      if (flusso && flusso !== tenuto?.flusso) flusso.getTracks().forEach((t) => t.stop());
       livello(0);
       window.dispatchEvent(new CustomEvent("jack-microfono", { detail: false }));
     };
@@ -110,7 +122,12 @@
 
     (async () => {
       try {
-        flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(dispositivo ? { deviceId: { ideal: dispositivo } } : {}) } });
+        if (tieni && tenuto && tenuto.dispositivo === dispositivo && vivo(tenuto.flusso)) flusso = tenuto.flusso;
+        else {
+          if (tenuto) rilascia();
+          flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(dispositivo ? { deviceId: { ideal: dispositivo } } : {}) } });
+          if (tieni) tenuto = { flusso, dispositivo };
+        }
       } catch (e) {
         errore(e?.name === "NotFoundError" ? "Non trovo un microfono su questo dispositivo." : "Serve il permesso del microfono: consentilo e riprova.");
         return;
@@ -126,7 +143,8 @@
       }
       const analizzatore = audio().createAnalyser();
       analizzatore.fftSize = 1024;
-      audio().createMediaStreamSource(flusso).connect(analizzatore);
+      sorgente = audio().createMediaStreamSource(flusso);
+      sorgente.connect(analizzatore);
       const campioni = new Uint8Array(analizzatore.fftSize);
       const pezzi = [];
       registratore.ondataavailable = (e) => e.data.size && pezzi.push(e.data);
@@ -189,5 +207,5 @@
     return comando;
   }
 
-  window.JackAscolto = { avvia, suono, onde, sblocca: audio };
+  window.JackAscolto = { avvia, suono, onde, sblocca: audio, rilascia };
 })();

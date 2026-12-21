@@ -273,9 +273,22 @@
   async function schermoChiamate(plugin) {
     if (!plugin.permessoChiamate) return;
     const CHIESTO = "jack-permesso-chiamate";
+    const CHIESTO_BLOCCO = "jack-permesso-blocco";
     try {
       if (Date.now() - Number(localStorage.getItem(CHIESTO) || 0) < 7 * 86400e3) return;
-      if (!(await plugin.permessoChiamate({ apri: false }))?.serve) return;
+      const stato = await plugin.permessoChiamate({ apri: false });
+      if (!stato?.serve) {
+        // Xiaomi, Redmi, POCO: la chiamata a telefono bloccato ha bisogno di un loro permesso in piu'. Si dice una volta.
+        if (!/xiaomi|redmi|poco/.test(String(stato?.marca || "")) || localStorage.getItem(CHIESTO_BLOCCO)) return;
+        localStorage.setItem(CHIESTO_BLOCCO, "1");
+        quandoLibero(() => mostra({
+          titolo: "Jack ti chiama anche a telefono bloccato",
+          sotto: "Su questo telefono serve un permesso in più: in «Altre autorizzazioni» attiva «Mostra sulla schermata di blocco».",
+          bottone: "Apri",
+          azione: (scheda) => { plugin.permessoChiamate({ pagina: "blocco" }).catch(() => {}); scheda.remove(); },
+        }));
+        return;
+      }
       localStorage.setItem(CHIESTO, String(Date.now()));
     } catch { return; }
     quandoLibero(() => mostra({

@@ -603,15 +603,16 @@
   function avvisaSeTarda(r) {
     r.avvisabile = true;
   }
-  window.addEventListener("jack-stato", (e) => {
+  window.addEventListener("jack-stato", (e) => { if (!chiamata) suStato(e.detail); });
+  function suStato(dettaglio) {
     const r = risposta;
-    if (!r?.avvisabile || r.avvisoDato || /penso|ragion|pensier/i.test(String(e.detail || ""))) return;
+    if (!r?.avvisabile || r.avvisoDato || /penso|ragion|pensier/i.test(String(dettaglio || ""))) return;
     r.avvisoDato = true;
     setTimeout(() => {
       if (r !== risposta || r.turno !== turno || stato !== "pensa" || r.detto || r.frasi.length) return;
       if (attimoPronto) r.avviso = suonaFile(attimoPronto);
     }, ATTESA_PRIMA_DI_AVVISARE);
-  });
+  }
 
   function nuovaRisposta() {
     // partita: la domanda e' davvero partita (prima si aspetta che si fermi la risposta interrotta,
@@ -699,12 +700,14 @@
   }
 
   const rispostaAttesa = () => risposta && stato !== "spento" && risposta.turno === turno && risposta.partita;
-  window.addEventListener("jack-pezzo", (e) => {
+  window.addEventListener("jack-pezzo", (e) => { if (!chiamata) suPezzo(e.detail); });
+  function suPezzo(testo) {
     if (!rispostaAttesa()) return;
-    risposta.tutto += e.detail || "";
+    risposta.tutto += testo || "";
     estraiFrasi(false);
-  });
-  window.addEventListener("jack-pezzo-reset", () => {
+  }
+  window.addEventListener("jack-pezzo-reset", () => { if (!chiamata) suRicomincia(); });
+  function suRicomincia() {
     // Jack ricomincia la risposta (ha cambiato servizio AI): si riparte da capo, in silenzio.
     if (!rispostaAttesa()) return;
     if (!risposta.detto && !risposta.letto) { risposta.tutto = ""; return; } // non aveva ancora detto niente
@@ -713,17 +716,18 @@
     nuovaRisposta();
     risposta.partita = true; // e' la stessa domanda, gia' partita
     imposta("pensa");
-  });
-  window.addEventListener("jack-risposta", (e) => {
+  }
+  window.addEventListener("jack-risposta", (e) => { if (!chiamata) suRisposta(e.detail); });
+  function suRisposta(testo) {
     if (!rispostaAttesa()) return;
     // Se il testo non e' arrivato a pezzi (o era diverso), si legge quello finale.
-    if (!risposta.tutto.trim()) risposta.tutto = e.detail || "";
+    if (!risposta.tutto.trim()) risposta.tutto = testo || "";
     estraiFrasi(true);
-  });
+  }
   window.addEventListener("jack-invio-finito", () => {
     // Deve essere la fine della domanda di adesso: quella di una risposta interrotta arriva
     // prima che la nuova parta, e non conta.
-    if (!rispostaAttesa()) return;
+    if (chiamata || !rispostaAttesa()) return;
     const r = risposta;
     setTimeout(() => {
       if (r !== risposta || !rispostaAttesa() || risposta.finita) return;
@@ -747,6 +751,7 @@
     window.JackAscolto.suono(true);
     ascolto = window.JackAscolto.avvia({
       silenzio: 950, // con meno ti tagliava la frase a meta'
+      tieni: inChiamata, // in chiamata il microfono resta aperto: l'inizio della frase non si perde piu'
       chiuso() {
         if (mio !== turno || stato !== "ascolto") return;
         window.JackAscolto.suono(false);
@@ -794,7 +799,105 @@
     const r = risposta;
     imposta("pensa");
     avvisaSeTarda(r);
+    if (chiamata) return inviaInChiamata(chiamata, testo, r);
     window.inviaMessaggioJack(testo, { vocale: true, guida, interrompi: true, partito: () => { r.partita = true; } });
+  }
+
+  // --- La chiamata ha una chat sua, temporanea ----------------------------------------------
+  // Rispondendo a «Jack ti chiama» si parla in una chat creata apposta (/api/chiamata/conversazione), non in quella
+  // aperta: non compare nell'elenco e si elimina riattaccando. Le chiamate non restano nelle chat.
+  let chiamata = null; // { conv: Promise<id|null>, invio: { controllo, id } | null }
+  function iniziaChiamata(verifica) {
+    const c = { invio: null };
+    c.conv = fetch("/api/chiamata/conversazione", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(verifica || {}) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.id || null)
+      .catch(() => null);
+    chiamata = c;
+  }
+
+  // Ferma la risposta che Jack sta ancora scrivendo nella chiamata (gli hai parlato sopra o hai riagganciato).
+  async function fermaInChiamata(c) {
+    const invio = c?.invio;
+    if (!invio) return;
+    c.invio = null;
+    invio.controllo.abort();
+    const id = await c.conv;
+    if (id) await fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: invio.id, conv_id: id }) }).catch(() => {});
+  }
+
+  async function chiudiChiamata() {
+    const c = chiamata;
+    chiamata = null;
+    if (!c) return;
+    window.JackAscolto.rilascia(); // il microfono si chiude con la chiamata
+    await fermaInChiamata(c);
+    const id = await c.conv;
+    if (id) fetch(`/api/conversations/${id}`, { method: "DELETE", keepalive: true }).catch(() => {});
+  }
+
+  async function leggiEventi(r, suEvento) {
+    const lettore = r.body.getReader();
+    const decodifica = new TextDecoder();
+    let resto = "";
+    for (;;) {
+      const { done, value } = await lettore.read();
+      if (done) return null;
+      resto += decodifica.decode(value, { stream: true });
+      let i;
+      while ((i = resto.indexOf("\n\n")) >= 0) {
+        const blocco = resto.slice(0, i);
+        resto = resto.slice(i + 2);
+        if (!blocco.startsWith("data:")) continue;
+        let e;
+        try { e = JSON.parse(blocco.slice(5)); } catch { continue; }
+        if (e.t === "fine") return e.d;
+        suEvento(e);
+      }
+    }
+  }
+
+  async function inviaInChiamata(c, testo, r) {
+    await fermaInChiamata(c); // una risposta ancora in corso si ferma prima
+    const id = await c.conv;
+    if (c !== chiamata || r !== risposta) return;
+    if (!id) {
+      imposta("pausa", "Non riesco a sentire Jack: controlla la connessione, poi tocca per riprovare.");
+      iniziaChiamata({}); // al prossimo tocco si riprova a collegarsi
+      return;
+    }
+    const controllo = new AbortController();
+    const idInvio = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    c.invio = { controllo, id: idInvio };
+    const corpo = new FormData();
+    corpo.append("message", testo);
+    corpo.append("conversation_id", id);
+    corpo.append("stream", "1");
+    corpo.append("vocale", "1");
+    corpo.append("id_invio", idInvio);
+    if (SU_TELEFONO) corpo.append("dispositivo", "telefono");
+    r.partita = true;
+    try {
+      const risp = await fetch("/api/chat", { method: "POST", body: corpo, signal: controllo.signal });
+      let fine;
+      if (risp.ok && risp.body) {
+        fine = await leggiEventi(risp, (e) => {
+          if (r !== risposta) return;
+          if (e.t === "testo") suPezzo(e.d);
+          else if (e.t === "reset") suRicomincia();
+          else if (e.t === "stato") suStato(e.d);
+        });
+      } else fine = { corpo: await risp.json().catch(() => ({})) };
+      if (r !== risposta || c !== chiamata) return;
+      const dati = fine?.corpo || {};
+      // Anche un errore (crediti finiti, servizi occupati) Jack lo dice a voce, invece di restare muto.
+      suRisposta(dati.reply || dati.error || "Scusa, non ti ho sentito bene: ripeti?");
+    } catch {
+      if (controllo.signal.aborted || r !== risposta) return;
+      imposta("pausa", "La linea è caduta: tocca per riprovare.");
+    } finally {
+      if (c.invio?.id === idInvio) c.invio = null;
+    }
   }
 
   // In guida «portami a…» non passa dall'AI: si apre subito il navigatore (sul telefono, l'app delle mappe).
@@ -815,7 +918,10 @@
   function interrompi() {
     const r = risposta;
     fermaAudio();
-    if (r?.partita && !r.finita) window.fermaRispostaJack?.();
+    if (r?.partita && !r.finita) {
+      if (chiamata) fermaInChiamata(chiamata);
+      else window.fermaRispostaJack?.();
+    }
     ascolta();
   }
 
@@ -825,6 +931,8 @@
     el.classList.toggle("voce-guida", guida);
     $(".voce-titolo").textContent = guida ? "Modalità guida" : opzioni.dice ? "In chiamata con Jack" : "Parla con Jack";
     chiamataInCorso(!!opzioni.dice);
+    if (chiamata) chiudiChiamata(); // una chiamata nuova mentre eri in linea: la chat di quella prima se ne va
+    if (opzioni.dice) iniziaChiamata(opzioni.verifica);
     el.hidden = false;
     document.body.classList.add("voce-attiva");
     window.JACK_VOCE_ATTIVA = true;
@@ -902,6 +1010,7 @@
     guida = false;
     el.classList.remove("voce-guida");
     if (inChiamata) chiamataInCorso(false);
+    chiudiChiamata();
   }
 
   el.addEventListener("click", (e) => {

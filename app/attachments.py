@@ -382,7 +382,8 @@ def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
 _MODELLI_VOCE = ("whisper-large-v3", "whisper-large-v3-turbo")
 # Parole che aiutano a scriverle giuste ("Apri WhatsApp" diventava "Apri un sacco").
 _SUGGERIMENTO_VOCE = (
-    "Conversazione in italiano con l'assistente Jack: WhatsApp, Chrome, Canva, PowerPoint, computer, promemoria."
+    "Ciao Jack! Conversazione in italiano con l'assistente Jack: WhatsApp, Chrome, Canva, PowerPoint, computer, "
+    "promemoria."
 )
 # Frasi che il modello si inventa quando nell'audio non parla nessuno.
 _FRASI_INVENTATE = ("grazie a tutti", "grazie per la visione", "grazie per aver guardato", "sottotitoli")

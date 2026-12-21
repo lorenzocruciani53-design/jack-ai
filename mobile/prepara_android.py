@@ -134,6 +134,22 @@ def patch_manifest(ids: list[str], versione: str) -> None:
         <receiver android:name="{PACCHETTO}.ChiamataRifiuta" android:exported="false" />
     </application>"""
         testo = testo.replace("</application>", servizi, 1)
+    # Lo schermo di «Jack ti chiama»: sopra il blocco schermo e a schermo spento, in un compito tutto suo (finita la
+    # chiamata torna il blocco schermo, non Jack con le chat).
+    if ".ChiamataActivity" not in testo:
+        schermo = f"""
+        <activity
+            android:name="{PACCHETTO}.ChiamataActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="{PACCHETTO}.chiamata"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+    </application>"""
+        testo = testo.replace("</application>", schermo, 1)
     # Microfono per la conversazione vocale, orario preciso per i promemoria, aggiornamenti dall'app,
     # notifiche (Android 13+) e chiamata a tutto schermo.
     for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM", "REQUEST_INSTALL_PACKAGES",
@@ -153,7 +169,7 @@ def versione_app() -> str:
 def aggiungi_plugin(versione: str, firmata: bool = False) -> None:
     java = ANDROID / "java" / Path(*PACCHETTO.split("."))
     java.mkdir(parents=True, exist_ok=True)
-    for nome in ("AggiornamentoFile.java", "JackMessaggi.java", "ChiamataRifiuta.java"):
+    for nome in ("AggiornamentoFile.java", "JackMessaggi.java", "ChiamataRifiuta.java", "ChiamataActivity.java"):
         shutil.copy(MOBILE / "android-extra" / nome, java / nome)
     xml = ANDROID / "res" / "xml"
     xml.mkdir(parents=True, exist_ok=True)
@@ -201,6 +217,7 @@ public class MainActivity extends BridgeActivity {{
         intent.removeExtra("jack_percorso");
         if (percorso.contains("chiamata=")) {{  // si risponde o si guarda la chiamata: smette di squillare
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(JackMessaggi.ID_CHIAMATA);
+            ChiamataActivity.chiudiSeAperta();
         }}
         String base = getBridge().getConfig().getServerUrl();
         if (base == null || base.isEmpty()) base = "{SERVER}";
