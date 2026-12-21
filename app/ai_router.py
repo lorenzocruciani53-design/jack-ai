@@ -2001,6 +2001,32 @@ _RISPARMIA_OPENROUTER: contextvars.ContextVar = contextvars.ContextVar("jack_ris
 # Riserve che mandano la risposta a pezzi, come OpenRouter: le prime parole si vedono subito invece di aspettare
 # la risposta intera (Groq scrive in formato OpenAI standard, anche gli strumenti).
 _RISERVE_A_PEZZI = ("groq",)
+# Un modello per tutta la richiesta (21/12/2026): il modello che ha risposto alla prima chiamata risponde anche alle
+# altre (dopo ogni strumento, la risposta finale), invece di ripartire ogni volta da capo. Prima una richiesta con tre
+# strumenti poteva passare per tre modelli diversi: uno decideva, un altro leggeva il risultato e un terzo scriveva la
+# risposta, senza sapere davvero cosa intendeva il primo (e qui nascevano molte «azioni fatte» inventate). Se quel
+# modello non risponde piu', prima lo stesso modello su un altro servizio (Nemotron su NVIDIA, Qwen su Cloudflare...),
+# solo dopo un modello diverso. Una mappa per richiesta: {modello chiesto: (servizio, modello che ha risposto)}.
+_MODELLO_FISSO: contextvars.ContextVar = contextvars.ContextVar("jack_modello_fisso", default=None)
+_RISPOSTO_DA: contextvars.ContextVar = contextvars.ContextVar("jack_risposto_da", default=None)
+
+
+def _nome_base(modello: str) -> str:
+    """Il nome del modello senza servizio ne' cartella: «@cf/qwen/qwen3.8-27b» e «qwen/qwen3.8-27b» sono lo stesso."""
+    return (modello or "").lower().split(":", 1)[0].rsplit("/", 1)[-1]
+
+
+def _ha_risposto(servizio: str, modello: str) -> None:
+    lista = _RISPOSTO_DA.get()
+    if lista is not None and not _DI_SERVIZIO.get():
+        lista.append((servizio, modello))
+
+
+def fissa_modello() -> dict:
+    """All'inizio di ogni richiesta dell'utente: da qui in poi le chiamate tengono il modello che risponde per primo."""
+    fisso: dict = {}
+    _MODELLO_FISSO.set(fisso)
+    return fisso
 
 
 def _dati_riservati(messages: list[dict]) -> bool:
@@ -2437,12 +2463,15 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     return risultato
 
 
-async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
-    """Chiama il modello; se e' sovraccarico prova i modelli alternativi gratuiti."""
+async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict] | None, solo: bool = False) -> dict:
+    """Chiama il modello; se e' sovraccarico prova i modelli alternativi gratuiti. solo: solo quel modello (lo stesso
+    della chiamata di prima, vedi _MODELLO_FISSO), gli altri li prova chi chiama dopo il suo gemello."""
     alternativi = MODELLI_VISIONE_ALTERNATIVI if model == MODELLO_VISIONE else MODELLI_ALTERNATIVI
-    candidati = [model] + [m for m in alternativi if m != model]
+    candidati = [model] + ([] if solo else [m for m in alternativi if m != model])
     # Quelli che si sa gia' pieni o guasti (quote_ai) non si chiamano: sarebbe un tentativo perso.
-    candidati = [m for m in candidati if quote_ai.disponibile("openrouter", m)] or candidati[:1]
+    candidati = [m for m in candidati if quote_ai.disponibile("openrouter", m)] or ([] if solo else candidati[:1])
+    if not candidati:
+        raise AIRouterError("Il modello di prima e' pieno su questo servizio.", puo_cambiare_modello=True)
     ultimo: AIRouterError | None = None
     for n, m in enumerate(candidati):
         if n:
@@ -2451,6 +2480,7 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
         try:
             risposta = await _chiama_modello(messages, m, tools)
             registro_ai.segna("openrouter", m, inizio, uso=risposta.get("usage"))
+            _ha_risposto("openrouter", m)
             return risposta
         except AIRouterError as exc:
             registro_ai.segna("openrouter", m, inizio, exc)
@@ -2686,13 +2716,47 @@ async def _chiama_riserva_a_pezzi(provider, messages: list[dict], model: str, to
 
 
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
+    """Come _chiama_libero, ma dentro una richiesta dell'utente (fissa_modello) tiene il modello che ha risposto alla
+    chiamata di prima: prima lui (anche su un altro servizio), poi, solo se non risponde, gli altri."""
+    fisso = _MODELLO_FISSO.get()
+    if fisso is None or _DI_SERVIZIO.get() or model in (MODELLO_VISIONE, MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
+        return await _chiama_libero(messages, model, tools)
+    scelta = fisso.get(model)
+    risposto: list = []
+    segno = _RISPOSTO_DA.set(risposto)
+    try:
+        if scelta:
+            try:
+                return await _chiama_libero(messages, model, tools, solo=scelta)
+            except TempoScaduto:
+                raise
+            except AIRouterError:
+                print(f"[ai] {scelta[1]} ({scelta[0]}) non risponde piu': cambio modello a meta' richiesta",
+                      file=sys.stderr)
+                _altro_tentativo()
+        return await _chiama_libero(messages, model, tools)
+    finally:
+        _RISPOSTO_DA.reset(segno)
+        if risposto:
+            fisso[model] = risposto[-1]
+
+
+async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | None,
+                         solo: tuple[str, str] | None = None) -> dict:
     """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
     configurati (Groq, NVIDIA NIM, Google Gemini, Cloudflare Workers AI - vedi provider_ai.py),
     cosi' Jack continua a rispondere invece di fermarsi. Su questi niente streaming "a pezzi":
-    arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza."""
+    arriva la risposta intera. Se un servizio non accetta gli strumenti, lo si riprova senza.
+    solo=(servizio, modello): solo quel modello, ovunque ci sia (OpenRouter, il gemello su NVIDIA, le riserve che
+    lo offrono, prima il servizio che ha risposto l'ultima volta); se non risponde nessuno, AIRouterError."""
     global _openrouter_fermo_fino
     errore: AIRouterError | None = None
+    base = _nome_base(solo[1]) if solo else ""
+    # Il nome su OpenRouter dello stesso modello (il gemello su NVIDIA si segna col nome di OpenRouter).
+    su_openrouter = (solo[1] if solo and solo[0] == "openrouter" else
+                     next((m for m in [MODELLO_GENERICO, *MODELLI_ALTERNATIVI] if _nome_base(m) == base), None)
+                     if solo else model)
     # Il tetto di tempo della risposta (vedi TEMPO_PERSO_CHAT): si controlla con _altro_tentativo prima di ogni
     # nuovo tentativo, qui sotto e in _chiama_openrouter.
     _apri_tentativi()
@@ -2711,10 +2775,12 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
     risparmia = _RISPARMIA_OPENROUTER.get()
-    if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter") and not veloce and not risparmia:
+    if (config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter")
+            and (su_openrouter if solo else not veloce and not risparmia)):
         _altro_tentativo()
         try:
-            return await _chiama_openrouter(messages, model, tools)
+            return await (_chiama_openrouter(messages, su_openrouter, tools, solo=True) if solo else
+                         _chiama_openrouter(messages, model, tools))
         except TempoScaduto:
             raise  # gia' perso troppo tempo in questa risposta: niente riserve, si dice subito
         except AIRouterError as exc:
@@ -2726,11 +2792,14 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     if _dati_riservati(messages):
         altri = [p for p in altri if p.id in _RISERVE_SENZA_ADDESTRAMENTO]
     nim = next((p for p in altri if p.id == "nvidia_nim"), None)
-    if nim and not veloce:
+    if nim and (su_openrouter in _GEMELLI_NVIDIA if solo else not veloce):
         _altro_tentativo()
-        risultato = await _chiama_gemello_nvidia(nim, messages, model, tools)
+        risultato = await _chiama_gemello_nvidia(nim, messages, su_openrouter, tools)
         if risultato is not None:
+            _ha_risposto("openrouter", su_openrouter)  # e' lo stesso modello: la prossima volta di nuovo lui
             return risultato
+    if solo:  # prima il servizio che ha risposto l'ultima volta
+        altri = sorted(altri, key=lambda p: p.id != solo[0])
     if _ATTENDI_SEGNALE.get() and messages and isinstance(messages[0].get("content"), str):
         # I modelli di riserva (gpt-oss, qwen...) ragionano gia' da se': col segnale ripartirebbero da capo
         # solo per metterci di piu'. Qui la regola si toglie e la risposta arriva diretta, come prima.
@@ -2738,13 +2807,16 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                     *messages[1:]]
     categoria = _categoria_per_modello(model)
     for provider in altri:
-        if provider.id == "nvidia_nim" and veloce:
+        if provider.id == "nvidia_nim" and veloce and not solo:
             _altro_tentativo()
             risultato = await _chiama_gemello_nvidia(provider, messages, model, tools)
             if risultato is not None:
+                _ha_risposto("openrouter", model)
                 return risultato
         modelli = await provider_ai.modelli_disponibili(provider)
-        if categoria == provider_ai.CAPACITA_VISIONE:
+        if solo:
+            candidati = [m for m in modelli if _nome_base(m) == base][:1]
+        elif categoria == provider_ai.CAPACITA_VISIONE:
             # Con una foto servono modelli che la vedono: un modello solo testo
             # risponderebbe errore (o peggio inventerebbe). Se il servizio non ne ha si
             # salta; se ne ha, si provano i due migliori (uno puo' essere sovraccarico).
@@ -2800,6 +2872,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                 continue
             registro_ai.segna(provider.id, scelto, inizio, uso=risultato.get("usage") if isinstance(risultato, dict) else None)
             _segna_ai(scelto)
+            _ha_risposto(provider.id, scelto)
             if a_pezzi:
                 return risultato  # testo gia' mostrato a pezzi, e la riga «tagliata» l'ha gia' messa lui
             if isinstance(risultato, dict) and risultato.get("tagliata") and not _DI_SERVIZIO.get():
@@ -2818,6 +2891,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
                     if _ha_chiamate(risultato):
                         _evento("reset")
             return risultato
+    if solo:
+        raise AIRouterError(f"{solo[1]} non risponde su nessun servizio.", puo_cambiare_modello=True)
     if (veloce or risparmia) and config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter"):
         _altro_tentativo()
         return await _chiama_openrouter(messages, model, tools)
@@ -3068,6 +3143,7 @@ async def chat_completion(
     registro_azioni, azioni_prima = _registro_azioni(history, contestato)
     history = [{k: v for k, v in m.items() if k not in ("azioni", "ricevute")} if ("azioni" in m or "ricevute" in m)
                else m for m in history]
+    fissa_modello()  # da qui alla risposta finale, lo stesso modello (vedi _MODELLO_FISSO)
     tetto = _TEMPO.get()
     if tetto is not None:  # 3 minuti persi in chat; di piu' in Jack Code e nei lavori in sottofondo
         tetto.limite = _tetto_di_tempo(bool(luogo_pc or progetto_codice))
