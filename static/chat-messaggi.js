@@ -178,6 +178,7 @@ let aperturaSeq = 0;
 // dallInvio: la ricarica la chiede l'invio stesso (Stop, errore, riscrittura non riuscita) e va fatta anche se
 // l'invio risulta ancora in corso.
 async function apriConversazione(convId, dallInvio = false) {
+  mosseChat++;
   // Si cambia chat mentre Jack risponde in un'altra: quella risposta continua sul server
   // e si rivede tornando li', ma non deve finire in questa.
   if (inviandoOra && convId !== conversazioneAttivaId) lasciaInvioInCorso?.();
@@ -274,6 +275,7 @@ async function apriConversazione(convId, dallInvio = false) {
 
 // projectId: se presente la chat nasce dentro quel progetto.
 async function nuovaConversazione(projectId) {
+  mosseChat++;
   if (inviandoOra) lasciaInvioInCorso?.(); // la risposta in corso resta nella sua chat
   const progetto = typeof projectId === "string" ? projectId : null;
   if (APP_CODE && !progetto) {
@@ -775,8 +777,11 @@ function rimuoviRigheDa(riga) {
   return tolte;
 }
 
+// Un tasto toccato mentre Jack risponde non fa niente: almeno lo si dice (prima sembrava rotto).
+const aspettaJack = () => { mostraAvvisoBreve("Aspetta che Jack finisca di rispondere (o fermalo col quadratino)."); return true; };
+
 async function rigeneraRisposta(rigaUtente) {
-  if (inviandoOra) return;
+  if (inviandoOra) return aspettaJack();
   await rimandaMessaggio(rigaUtente, rigaUtente.dataset.testo || "", rigaUtente._allegati || []);
 }
 
@@ -855,17 +860,17 @@ function creaBarraMessaggio(riga) {
     barra.appendChild(b);
   };
   const modificabile = riga.dataset.testo !== undefined && riga.dataset.indice !== undefined;
-  if (modificabile) tasto("Modifica", IC.matita, () => { if (!inviandoOra) avviaModificaMessaggio(riga); });
+  if (modificabile) tasto("Modifica", IC.matita, () => { if (inviandoOra) aspettaJack(); else avviaModificaMessaggio(riga); });
   // Copia lascia la barra aperta per far vedere la spunta.
   tasto("Copia", IC.copia, (b) => window.copiaNegliAppunti(riga.dataset.testo ?? riga._testoCompleto).then(() => segnaCopiato(b)), true);
-  if (modificabile) tasto("Reinvia", IC.rigenera, () => { if (!inviandoOra) rimandaMessaggio(riga, riga.dataset.testo, riga._allegati || []); });
+  if (modificabile) tasto("Reinvia", IC.rigenera, () => { if (inviandoOra) aspettaJack(); else rimandaMessaggio(riga, riga.dataset.testo, riga._allegati || []); });
   return barra;
 }
 
 // Pulsante "Riprendi" su una risposta che era stata fermata a metà (Stop): invece di
 // ricominciare da capo, chiede a Jack di proseguire esattamente da dove si era fermato.
 function riprendiRisposta() {
-  if (inviandoOra) return;
+  if (inviandoOra) return aspettaJack();
   // La frase compare nella chat come un tuo messaggio: va nella lingua in cui usi Jack, non sempre in italiano.
   inviaMessaggio(traduciFrase("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto."), null);
 }

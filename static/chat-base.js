@@ -8,6 +8,9 @@ const ALTEZZA_MAX_INPUT = 160; // deve restare uguale a max-height di #input-mes
 // una riga sola con lo scorrimento interno: altrimenti scrivendo più di 2 righe non si
 // riesce più a tornare su con il click a modificare quello che si era scritto prima,
 // perché la parte sopra resta nascosta fuori dall'area visibile alta una riga.
+// Quante volte si e' aperta, creata o scritta una chat: l'avvio (lento col server che si sveglia) non deve
+// portarti in un'altra chat se nel frattempo ne hai aperta una o hai scritto (21/12: «passa da sola a un'altra chat»).
+let mosseChat = 0;
 function ridimensionaInputMessaggio() {
   inputEl.style.height = "auto";
   inputEl.style.height = Math.min(inputEl.scrollHeight, ALTEZZA_MAX_INPUT) + "px";

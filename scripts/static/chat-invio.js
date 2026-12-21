@@ -369,6 +369,9 @@ function riprendiPensiero(rigaCaricamento) {
 
 function impostaInvioOccupato(occupato, fermabile) {
   btnInvia.classList.toggle("stop", !!(occupato && fermabile));
+  // Mentre si preparano gli allegati il pulsante resta al suo posto (prima spariva e al suo posto c'era
+  // «Parla con Jack»: il secondo tocco apriva la voce).
+  btnInvia.classList.toggle("occupato", !!occupato);
   btnInvia.title = occupato && fermabile ? "Ferma la risposta (o scrivi e invia: si accoda)" : "Invia";
   btnAllega.disabled = occupato;
   // Accende le animazioni "accelerate" del logo (vedi style.css: body.scrivendo).
@@ -585,6 +588,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     return;
   }
   inviandoOra = true;
+  mosseChat++;
   if (lista.length) {
     impostaInvioOccupato(true);
     lista.splice(0, lista.length, ...(await Promise.all(lista.map(alleggerisci))));
@@ -619,7 +623,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
   impostaInvioOccupato(true);
-  renderizzaConversazioni();
+  // L'elenco delle chat si ridisegna dopo: prima la richiesta parte (con tante chat rallentava il tocco).
+  requestAnimationFrame(() => renderizzaConversazioni());
   const corpo = new FormData();
   corpo.append("message", testo);
   corpo.append("conversation_id", conversazioneAttivaId || "");
@@ -1127,12 +1132,26 @@ document.addEventListener("drop", (e) => {
   allegaDa(e.dataTransfer.files);
 });
 
+// Quando e' partito l'ultimo messaggio: un secondo tocco subito dopo (doppio tocco, o «non e' partito?») non
+// deve fermare la risposta appena chiesta (21/12: il messaggio spariva e tornava nella casella).
+let inviatoAlle = 0;
+// Sul telefono il tocco su Invia toglieva il fuoco alla casella: la tastiera si chiudeva, il pulsante si spostava
+// prima del clic e il tocco andava a vuoto. Cosi' la casella resta attiva e il pulsante fermo.
+btnInvia.addEventListener("mousedown", (e) => e.preventDefault());
+const PAUSA_DOPO_INVIO = 1500;
 formEl.addEventListener("submit", (e) => {
   e.preventDefault();
   const testo = inputEl.value.trim();
   const files = fileInAttesa.map((f) => f.file);
   if (inviandoOra) {
-    if (!testo && !files.length) { if (fermaRisposta) fermaRisposta(); return; }
+    if (!testo && !files.length) {
+      // Fermare si puo' solo col tocco sul quadratino, non con Invio a casella vuota, e non subito dopo l'invio.
+      const dalPulsante = e.submitter === btnInvia;
+      if (fermaRisposta && dalPulsante && btnInvia.classList.contains("stop") && Date.now() - inviatoAlle > PAUSA_DOPO_INVIO) {
+        fermaRisposta();
+      }
+      return;
+    }
     if (!files.length && RE_VELOCE.test(testo)) {
       // «Fai veloce» mentre Jack lavora sul PC: accelera subito, senza aspettare la fine della risposta.
       inputEl.value = "";
@@ -1155,6 +1174,7 @@ formEl.addEventListener("submit", (e) => {
     return;
   }
   if (!testo && !files.length) return;
+  inviatoAlle = Date.now();
   inputEl.value = "";
   ridimensionaInputMessaggio();
   inviaMessaggio(testo, files);
@@ -1420,10 +1440,15 @@ function chiediEmail() {
 
 // Nome completo e soprannome si compilano da soli, una volta.
 async function compilaProfilo() {
+  // Una volta per account su questo dispositivo: se il nome non si trova, prima lo si richiedeva all'AI a ogni
+  // apertura (secondi di attesa e la striscia «Sto svegliando Jack»). Dopo, il nome si mette in Impostazioni.
+  const chiave = `jack_profilo_provato_${statoAccount?.username || ""}`;
+  try { if (localStorage.getItem(chiave)) return; } catch { /* senza memoria locale: si prova */ }
   try {
     const r = await fetch("/api/profilo/compila", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) return;
     const { preferenze: p } = await r.json();
+    try { localStorage.setItem(chiave, "1"); } catch { /* niente */ }
     impostaSaluto(statoAccount.username, p.nome_preferito);
   } catch {
     /* si riprova alla prossima apertura */

@@ -313,7 +313,12 @@
   };
   // Sopra la voce, l'interprete o la fotocamera il giro non parte: aspetta che si chiudano.
   const occupato = () => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
-    || $("dialog.interprete, dialog.vista, .cam"));
+    || $("dialog.interprete, dialog.vista, .cam")
+    // Mentre scrivi o Jack ti risponde il giro non si mette davanti (21/12: copriva Invia e i tocchi andavano persi).
+    || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
+    || Date.now() - ultimoTocco < 4000);
+  let ultimoTocco = 0;
+  for (const tipo of ["pointerdown", "keydown"]) addEventListener(tipo, () => { ultimoTocco = Date.now(); }, true);
 
   let saltata = false;
   window.saltaNovita = () => {

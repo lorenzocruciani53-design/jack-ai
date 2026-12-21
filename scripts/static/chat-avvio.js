@@ -218,6 +218,8 @@ function esitoAccount() {
     }
   }
   const pConv = caricaElencoConversazioni();
+  const mossePrima = mosseChat;
+  const haiGiaFatto = () => mosseChat !== mossePrima || inviandoOra;
 
   try {
     const r = await pWhoami;
@@ -256,12 +258,18 @@ function esitoAccount() {
   }
 
   await pConv;
+  if (haiGiaFatto()) {
+    // Mentre l'elenco arrivava hai aperto un'altra chat o scritto: si resta li', si aggiorna solo l'elenco.
+    renderizzaConversazioni();
+    return;
+  }
   if (apertaDallaCache) {
     // Gia' sullo schermo: si chiede al server solo se e' cambiato qualcosa.
     const ancora = conversazioni.find((c) => c.id === apertaDallaCache.id && !c.nascosta);
     if (ancora) {
       conversazioneAttivaId = ancora.id;
       const r = await api(`/api/conversations/${ancora.id}/messages`);
+      if (haiGiaFatto()) return;
       if (r.ok) {
         const dati = await r.json();
         if (inviandoOra || conversazioneAttivaId !== ancora.id) return; // nel frattempo hai gia' scritto o cambiato chat

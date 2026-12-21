@@ -397,6 +397,9 @@ body.trascinando .area-principale::after {
 #btn-invia .icona-stop { display: none; }
 #btn-invia.stop .icona-stop { display: block; }
 #btn-invia.stop .icona-invia { display: none; }
+/* Jack lavora ma hai scritto qualcosa: la freccia (il messaggio si accoda), non il quadratino che ferma. */
+.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato) #btn-invia.stop .icona-stop { display: none; }
+.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato) #btn-invia.stop .icona-invia { display: block; }
 #form-invio button:disabled, #form-invio textarea:disabled { opacity: 0.5; cursor: default; }
 .piu-wrap { position: relative; display: flex; }
 .menu-popup.menu-piu { position: absolute; bottom: 46px; left: 0; }
@@ -428,8 +431,8 @@ body.trascinando .area-principale::after {
 }
 #form-invio #btn-voce:hover { background: var(--testo); opacity: 0.88; }
 #form-invio #btn-voce .icona { width: 18px; height: 18px; stroke-width: 2.2; }
-.barra-inferiore:not(:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop)) #btn-invia { display: none; }
-.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop) #btn-voce { display: none; }
+.barra-inferiore:not(:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop, #btn-invia.occupato)) #btn-invia { display: none; }
+.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop, #btn-invia.occupato) #btn-voce { display: none; }
 @media (pointer: coarse) { #btn-invia, #form-invio #btn-voce { width: 40px; height: 40px; } }
 /* Le impostazioni del microfono: tasto destro sul microfono, o dal + (non piu' la freccetta in mezzo alla casella). */
 #btn-mic-opzioni { display: none; }
