@@ -40,7 +40,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-INDIRIZZO = os.environ.get("JACK_INDIRIZZO", "https://jack-ai-koka.onrender.com").rstrip("/")
+INDIRIZZO = os.environ.get("JACK_INDIRIZZO", "https://jack-ai-eu.onrender.com").rstrip("/")
 MAC = sys.platform == "darwin"
 DATI = (Path.home() / "Library" / "Application Support" / "Jack") if MAC else \
     Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jack"

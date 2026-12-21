@@ -20,7 +20,7 @@
       "isAvailableWorldwide": false,
       "distributionCountries": ["IT"],
       "category": "ORGANIZERS_AND_ASSISTANTS",
-      "testingInstructions": "Abilita la skill e collega un account di Jack (registrazione gratuita su https://jack-ai-koka.onrender.com). Poi: «Alexa, apri Jack» e fai una domanda qualsiasi, per esempio «che giorno è oggi». Con un'app collegata in Jack (Impostazioni › Connettori) si può chiedere «cosa ho in agenda domani»."
+      "testingInstructions": "Abilita la skill e collega un account di Jack (registrazione gratuita su https://jack-ai-eu.onrender.com). Poi: «Alexa, apri Jack» e fai una domanda qualsiasi, per esempio «che giorno è oggi». Con un'app collegata in Jack (Impostazioni › Connettori) si può chiedere «cosa ho in agenda domani»."
     },
     "privacyAndCompliance": {
       "allowsPurchases": false,
@@ -30,15 +30,15 @@
       "containsAds": false,
       "locales": {
         "it-IT": {
-          "privacyPolicyUrl": "https://jack-ai-koka.onrender.com/privacy",
-          "termsOfUseUrl": "https://jack-ai-koka.onrender.com/termini"
+          "privacyPolicyUrl": "https://jack-ai-eu.onrender.com/privacy",
+          "termsOfUseUrl": "https://jack-ai-eu.onrender.com/termini"
         }
       }
     },
     "apis": {
       "custom": {
         "endpoint": {
-          "uri": "https://jack-ai-koka.onrender.com/alexa",
+          "uri": "https://jack-ai-eu.onrender.com/alexa",
           "sslCertificateType": "Wildcard"
         },
         "interfaces": []

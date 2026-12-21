@@ -69,5 +69,20 @@ ver("if trasloco.attivo():" in main and main.index("if trasloco.attivo():") < ma
 ver('@app.get("/trasloco"' in main and "auth.read_session(sessione)" in main,
     "il server nuovo controlla l'accesso prima di usarlo")
 
+# Il PC collegato al server vecchio passa da solo al nuovo (Jack.exe aggiornato), con lo stesso codice.
+import tempfile  # noqa: E402
+os.environ["JACK_PC_DATI"] = tempfile.mkdtemp(prefix="jack_trasloco_pc_")
+from app import agente_pc  # noqa: E402
+agente_pc.salva_config("https://jack-ai-koka.onrender.com", "jackpc.codice-di-prova")
+cfg = agente_pc.leggi_config()
+ver(cfg and cfg["server"] == "https://jack-ai-eu.onrender.com" and cfg["codice"] == "jackpc.codice-di-prova",
+    "il PC collegato al server vecchio si sposta sul nuovo con lo stesso codice", str(cfg)[:80])
+agente_pc._LETTA.update(chiave=None, dati=None)
+ver(agente_pc.leggi_config()["server"] == "https://jack-ai-eu.onrender.com", "e resta spostato anche riletto dal file")
+radice = pathlib.Path(__file__).resolve().parent.parent
+for f in ("desktop/jack_windows.py", "mobile/capacitor.config.json", "app/rotte_code.py", ".github/workflows/sveglia.yml"):
+    testo = (radice / f).read_text(encoding="utf-8")
+    ver("jack-ai-eu.onrender.com" in testo and "jack-ai-koka" not in testo, f"{f} usa il server di Francoforte")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

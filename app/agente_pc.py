@@ -262,6 +262,10 @@ def _dpapi(dati: bytes, cifra: bool) -> bytes | None:
         return None
 
 
+# Server di Jack online che hanno cambiato indirizzo -> quello nuovo (21/12/2026: da Render negli USA a Francoforte,
+# accanto al database). Chi era collegato al vecchio passa al nuovo senza rifare niente.
+SERVER_TRASLOCATI = {"https://jack-ai-koka.onrender.com": "https://jack-ai-eu.onrender.com"}
+
 _LETTA: dict = {"chiave": None, "dati": None}  # l'ultima lettura di collegamento.json, finche' il file non cambia
 
 
@@ -276,6 +280,14 @@ def leggi_config() -> dict | None:
     if chiave == _LETTA["chiave"]:
         return dict(_LETTA["dati"]) if _LETTA["dati"] else None
     dati = _leggi_config_dal_file(f)
+    nuovo = SERVER_TRASLOCATI.get(str((dati or {}).get("server", "")).rstrip("/"))
+    if nuovo:
+        # PC collegato al server di prima: si sposta da solo su quello nuovo (stesso codice, la chiave e' la stessa).
+        try:
+            salva_config(nuovo, dati["codice"])
+            return leggi_config()
+        except OSError:
+            dati = {**dati, "server": nuovo}
     _LETTA.update(chiave=chiave, dati=dati)
     return dict(dati) if dati else None
 

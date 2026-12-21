@@ -102,7 +102,7 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
           description: Jack
-          description-url: https://jack-ai-koka.onrender.com
+          description-url: https://jack-ai-eu.onrender.com
 
       # Solo un Jack.exe firmato viene installato dai PC che si aggiornano da soli (desktop/firma_aggiornamento.py).
       - name: Firma Jack.exe

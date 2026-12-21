@@ -43,7 +43,7 @@ con lo stesso nome dell'id.
 
 ## Quelli che servono chiavi (da fare una volta su Render)
 
-Indirizzo di ritorno da registrare ovunque: **`https://jack-ai-koka.onrender.com/connettori/ritorno`**
+Indirizzo di ritorno da registrare ovunque: **`https://jack-ai-eu.onrender.com/connettori/ritorno`**
 (se cambi dominio, cambia anche questo). Senza chiavi questi connettori restano nell'elenco come «Presto».
 
 ### Gmail, Drive, Calendar, Attività, Contatti, YouTube → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
@@ -54,11 +54,11 @@ Le stesse chiavi accendono anche «Entra con Google».
 2. «API e servizi» › «Libreria»: abilita **Gmail API**, **Google Drive API**, **Google Calendar API**,
    **Google Tasks API**, **People API** e **YouTube Data API v3**.
 3. «Schermata consenso OAuth»: tipo **Esterno**, nome «Jack», email di assistenza, link a
-   `https://jack-ai-koka.onrender.com/privacy` e `/termini`. Negli ambiti aggiungi:
+   `https://jack-ai-eu.onrender.com/privacy` e `/termini`. Negli ambiti aggiungi:
    `gmail.readonly`, `gmail.compose`, `drive.readonly`, `drive.file`, `calendar.events`, `tasks`,
    `contacts.readonly`, `contacts.other.readonly`, `youtube.readonly`, `openid`, `email`.
 4. «Credenziali» › «Crea credenziali» › **ID client OAuth** › «Applicazione web». URI di reindirizzamento:
-   `https://jack-ai-koka.onrender.com/connettori/ritorno` e `https://jack-ai-koka.onrender.com/auth/google/callback`.
+   `https://jack-ai-eu.onrender.com/connettori/ritorno` e `https://jack-ai-eu.onrender.com/auth/google/callback`.
 5. Copia ID e segreto su Render (Environment) come `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
 6. Stato di pubblicazione:
    - **In produzione** (consigliato): funziona per chiunque, ma finché Google non verifica l'app compare
@@ -70,7 +70,7 @@ Le stesse chiavi accendono anche «Entra con Google».
 ### Spotify → `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`
 
 1. [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) › «Create app».
-2. Redirect URI: `https://jack-ai-koka.onrender.com/connettori/ritorno`; API: **Web API**.
+2. Redirect URI: `https://jack-ai-eu.onrender.com/connettori/ritorno`; API: **Web API**.
 3. «Settings»: copia Client ID e Client secret su Render.
 4. In modalità sviluppo funziona solo per gli account aggiunti in «User Management»; per aprirla a tutti
    va chiesta l'estensione a Spotify. Far partire la musica da Jack richiede **Spotify Premium**.
@@ -79,7 +79,7 @@ Le stesse chiavi accendono anche «Entra con Google».
 
 1. [portal.azure.com](https://portal.azure.com) › «Registrazioni app» › «Nuova registrazione».
 2. Tipi di account: **account in qualsiasi directory dell'organizzazione e account Microsoft personali**.
-3. URI di reindirizzamento, piattaforma **Web**: `https://jack-ai-koka.onrender.com/connettori/ritorno`.
+3. URI di reindirizzamento, piattaforma **Web**: `https://jack-ai-eu.onrender.com/connettori/ritorno`.
 4. «Certificati e segreti» › nuovo segreto client (scade: segnati la data e rinnovalo prima).
 5. «Autorizzazioni API» › Microsoft Graph › delegate: `offline_access`, `openid`, `email`, `profile`,
    `User.Read`, `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `Contacts.Read`, `Files.ReadWrite`,
@@ -89,14 +89,14 @@ Le stesse chiavi accendono anche «Entra con Google».
 ### Slack, GitHub, Asana, Box, HubSpot → `<NOME>_CLIENT_ID`, `<NOME>_CLIENT_SECRET`
 
 Sono MCP ufficiali che non accettano la registrazione automatica: vogliono un'app registrata da Jack una
-volta. In tutti e cinque l'indirizzo di ritorno è `https://jack-ai-koka.onrender.com/connettori/ritorno`;
+volta. In tutti e cinque l'indirizzo di ritorno è `https://jack-ai-eu.onrender.com/connettori/ritorno`;
 i permessi li chiede Jack stesso al momento del collegamento (quelli che dichiara il servizio).
 
 - **Slack** (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`): [api.slack.com/apps](https://api.slack.com/apps) ›
   «Create New App» › «From scratch» › «OAuth & Permissions»: aggiungi il Redirect URL; «Basic Information»:
   Client ID e Client Secret. Segui la guida di Slack per i client MCP se chiede di attivare altro.
 - **GitHub** (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`): [github.com/settings/developers](https://github.com/settings/developers)
-  › «OAuth Apps» › «New OAuth App»: Homepage `https://jack-ai-koka.onrender.com`, Authorization callback URL
+  › «OAuth Apps» › «New OAuth App»: Homepage `https://jack-ai-eu.onrender.com`, Authorization callback URL
   quello sopra; poi «Generate a new client secret».
 - **Asana** (`ASANA_CLIENT_ID`, `ASANA_CLIENT_SECRET`): [app.asana.com/0/my-apps](https://app.asana.com/0/my-apps)
   › «Create new app» › «OAuth»: aggiungi il Redirect URL e copia Client ID e Client secret.

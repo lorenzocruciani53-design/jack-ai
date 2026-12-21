@@ -13,7 +13,7 @@ compare come «Presto».
 ## Come funziona
 
 - **Collegamento dell'account** (OAuth 2, «Auth Code Grant»): quando si abilita la skill, l'app Alexa apre
-  `https://jack-ai-koka.onrender.com/alexa/collega`. Chi non è entrato in Jack fa l'accesso e torna lì da
+  `https://jack-ai-eu.onrender.com/alexa/collega`. Chi non è entrato in Jack fa l'accesso e torna lì da
   solo; poi preme «Consenti». Amazon riceve un codice monouso (vale 5 minuti) e lo scambia su
   `/alexa/token` con i gettoni di Jack. «Scollega Alexa» in Impostazioni › Connettori annulla subito
   tutti i gettoni dati ad Amazon.
@@ -32,14 +32,14 @@ compare come «Presto».
 2. **Build › Interaction Model › JSON Editor**: incolla il contenuto di
    `alexa/skill-package/interactionModels/custom/it-IT.json` › **Save** › **Build skill**.
    Il nome con cui si apre è «jack» (Invocations › Skill Invocation Name).
-3. **Build › Endpoint**: **HTTPS**, Default Region `https://jack-ai-koka.onrender.com/alexa`, certificato:
+3. **Build › Endpoint**: **HTTPS**, Default Region `https://jack-ai-eu.onrender.com/alexa`, certificato:
    *«My development endpoint is a sub-domain of a domain that has a wildcard certificate from a certificate
    authority»*. Salva.
 4. **Build › Account Linking**: attiva *«Do you allow users to create an account or link to an existing
    account with you?»* e lascia spento *«Allow users to enable skill without account linking»*.
    - Authorization Grant Type: **Auth Code Grant**
-   - Your Web Authorization URI: `https://jack-ai-koka.onrender.com/alexa/collega`
-   - Access Token URI: `https://jack-ai-koka.onrender.com/alexa/token`
+   - Your Web Authorization URI: `https://jack-ai-eu.onrender.com/alexa/collega`
+   - Access Token URI: `https://jack-ai-eu.onrender.com/alexa/token`
    - Your Client ID: `jack-alexa`
    - Your Secret: una stringa lunga a caso, per esempio da
      `python -c "import secrets; print(secrets.token_urlsafe(32))"` (la stessa va su Render, punto 6)
@@ -66,7 +66,7 @@ compare come «Presto».
 
 **Distribution**: descrizioni, frasi d'esempio e icone sono già in `alexa/skill-package/skill.json`
 (icone in `alexa/skill-package/assets/images/`, 108 e 512 pixel). Informativa privacy:
-`https://jack-ai-koka.onrender.com/privacy`, termini: `https://jack-ai-koka.onrender.com/termini`.
+`https://jack-ai-eu.onrender.com/privacy`, termini: `https://jack-ai-eu.onrender.com/termini`.
 Paese: Italia. Poi **Certification › Submit for review**: Amazon prova la skill con l'account di prova
 scritto in «Testing instructions» (crea un account di Jack apposta e scrivi lì email e password).
 

@@ -141,7 +141,7 @@ public class IconaAppPlugin extends Plugin {
         Signature[] a = firme(mio);
         Signature[] b = firme(nuovo);
         if (a != null && b != null && b.length > 0 && !Arrays.equals(a, b)) {
-            throw new Exception("Quest'app ha la firma vecchia: disinstallala e installa Jack nuovo da jack-ai-koka.onrender.com/scarica (solo questa volta).");
+            throw new Exception("Quest'app ha la firma vecchia: disinstallala e installa Jack nuovo da jack-ai-eu.onrender.com/scarica (solo questa volta).");
         }
     }
 

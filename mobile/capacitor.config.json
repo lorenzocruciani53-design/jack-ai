@@ -3,7 +3,7 @@
   "appName": "Jack",
   "webDir": "www",
   "server": {
-    "url": "https://jack-ai-koka.onrender.com",
+    "url": "https://jack-ai-eu.onrender.com",
     "cleartext": false,
     "androidScheme": "https"
   },

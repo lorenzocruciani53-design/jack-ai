@@ -16,4 +16,4 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Tocca il server
-        run: curl -fsS --max-time 90 --retry 2 https://jack-ai-koka.onrender.com/salute || true
+        run: curl -fsS --max-time 90 --retry 2 https://jack-ai-eu.onrender.com/salute || true
