@@ -515,6 +515,7 @@ def _schtasks(*argomenti: str) -> bool:
 
 def xml_custode(comando: list[str], utente: str) -> str:
     """L'attivita' pianificata del custode, nel formato che schtasks legge (/xml)."""
+    import ntpath  # percorsi di Windows anche quando le prove girano su Linux (GitHub)
     from xml.sax.saxutils import escape
 
     chi = f"<UserId>{escape(utente)}</UserId>" if utente else ""
@@ -542,7 +543,7 @@ def xml_custode(comando: list[str], utente: str) -> str:
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
     <Priority>5</Priority>
   </Settings>
-  <Actions Context="Author"><Exec><Command>{escape(comando[0])}</Command><Arguments>{escape(subprocess.list2cmdline([*comando[1:], DAL_CUSTODE]))}</Arguments><WorkingDirectory>{escape(str(Path(comando[0]).parent))}</WorkingDirectory></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>{escape(comando[0])}</Command><Arguments>{escape(subprocess.list2cmdline([*comando[1:], DAL_CUSTODE]))}</Arguments><WorkingDirectory>{escape(ntpath.dirname(comando[0]))}</WorkingDirectory></Exec></Actions>
 </Task>
 """
 
