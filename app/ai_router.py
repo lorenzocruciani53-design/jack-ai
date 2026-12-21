@@ -52,6 +52,14 @@ MODELLI_ALTERNATIVI = ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotro
 # Il «pensiero» (ragionare prima di rispondere): acceso sulle domande difficili e nei lavori
 # lunghi; spento sul resto, perche' su un «ciao» fa solo aspettare (Lightning: 7 s acceso, 2 s spento).
 # Si puo' spegnere solo su questi modelli: altri (es. GLM) lo hanno obbligatorio e rifiutano la richiesta.
+# Quanti token regge ogni modello di OpenRouter (catalogo del 21/12/2026): i Nemotron e GLM un milione, Gemma un
+# quarto. Una richiesta enorme (un libro, tanti documenti) non si manda a chi non la regge: sarebbe un tentativo perso
+# (e un errore); quando Nemotron e' pieno risponde GLM, che la legge tutta.
+_FINESTRE = {"nvidia/nemotron-3.5-lightning:free": 1_000_000, "nvidia/nemotron-3-ultra-550b-a55b:free": 1_000_000,
+             "nvidia/nemotron-3.5-super-vl:free": 1_000_000, "z-ai/glm-5.3:free": 1_048_576,
+             "google/gemma-4-31b-it:free": 262_144, "google/gemma-4-26b-a4b-it:free": 262_144}
+_CARATTERI_PER_TOKEN = 3     # stima prudente: in italiano un token e' 3-4 caratteri, nel codice meno
+_POSTO_RISPOSTA = 16_000     # token lasciati liberi per la risposta
 MODELLI_PENSIERO_SPEGNIBILE = {"nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free",
                                "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"}
 MODELLI_CON_SFORZO = {"nvidia/nemotron-3-ultra-550b-a55b:free"}  # accettano «effort» (quanto pensare)
@@ -651,7 +659,9 @@ TOOLS = [
                 "type": "object",
                 "properties": {
                     "file": {"type": "string", "description": "l'indirizzo /media/... dell'allegato (o il suo nome)"},
-                    "parte": {"type": "integer", "description": "quale parte leggere: 1, 2, 3... (25.000 caratteri l'una)"},
+                    "parte": {"type": "integer", "description": "da quale parte leggere: 1, 2, 3... (25.000 caratteri "
+                              "l'una; quando puoi reggerle te ne arrivano diverse di fila: il risultato dice da quale "
+                              "continuare)"},
                     "cerca": {"type": "string", "description": "parola o frase da trovare nel file, al posto di parte"},
                 },
                 "required": ["file"],
@@ -2472,6 +2482,7 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
     candidati = [m for m in candidati if quote_ai.disponibile("openrouter", m)] or ([] if solo else candidati[:1])
     if not candidati:
         raise AIRouterError("Il modello di prima e' pieno su questo servizio.", puo_cambiare_modello=True)
+    candidati = [m for m in candidati if _entra(m, messages, tools)] or candidati[:1]
     ultimo: AIRouterError | None = None
     for n, m in enumerate(candidati):
         if n:
@@ -2493,6 +2504,12 @@ async def _chiama_openrouter(messages: list[dict], model: str, tools: list[dict]
             ultimo = exc
             _evento("reset")  # se aveva gia' scritto qualcosa, si riparte da capo con l'altro modello
     raise ultimo  # non raggiungibile, ma rende chiaro il flusso
+
+
+def _entra(modello: str, messages: list[dict], tools: list[dict] | None) -> bool:
+    """La richiesta sta nella finestra del modello (vedi _FINESTRE)? Per quelli che non si conoscono: si'."""
+    finestra = _FINESTRE.get(modello)
+    return not finestra or quote_ai.dimensione(messages, tools) / _CARATTERI_PER_TOKEN + _POSTO_RISPOSTA <= finestra
 
 
 # Modelli provati (11/12/2026) che leggono bene le foto, in ordine di preferenza.
@@ -4667,6 +4684,24 @@ def _filtro_voce(azioni_prima: bool = False):
     return filtro
 
 
+# Un file lungo letto a parti da 25.000 caratteri: un libro di 500.000 sono venti chiamate al modello (lente, e ognuna
+# consuma una delle risposte gratuite del giorno). Quando chi risponde regge un milione di token (vedi _FINESTRE) le
+# parti arrivano a otto per volta: lo stesso libro in tre letture. Con un modello piccolo, una alla volta come prima.
+PARTI_INSIEME = 8
+_TETTO_LETTURA = 2_400_000  # caratteri di tutta la richiesta: oltre, una parte per volta (resta posto per pensare)
+
+
+def _parti_insieme(stato: dict) -> int:
+    fisso = _MODELLO_FISSO.get() or {}
+    servizio, modello = fisso.get(stato.get("model")) or ("openrouter", stato.get("model"))
+    if servizio not in ("openrouter", "nvidia_nim") or _FINESTRE.get(modello, 0) < 900_000:
+        return 1
+    if servizio == "openrouter" and (openrouter_in_pausa() or not config.OPENROUTER_API_KEY):
+        return 1  # risponderanno le riserve, che reggono molto meno
+    spazio = _TETTO_LETTURA - quote_ai.dimensione(stato.get("messages"), stato.get("tools"))
+    return max(1, min(PARTI_INSIEME, spazio // allegati.PARTE))
+
+
 def _cervello_grande(stato: dict) -> None:
     """Appena Jack usa il PC davvero, i passi dopo li decide il modello grande (il veloce si perde)."""
     if stato.get("model") == MODELLO_GENERICO:
@@ -5987,7 +6022,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         except (TypeError, ValueError):
             parte = 1
         file = _trova_allegato(stato, str(argomenti.get("file") or ""))
-        risposta(await asyncio.to_thread(allegati.leggi_parte, username, file, parte, str(argomenti.get("cerca") or "")))
+        risposta(await asyncio.to_thread(allegati.leggi_parte, username, file, parte, str(argomenti.get("cerca") or ""),
+                                         _parti_insieme(stato)))
     elif nome == "genera_video":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:

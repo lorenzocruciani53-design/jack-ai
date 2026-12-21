@@ -312,9 +312,10 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
 
 
 # ---------------------------------------------------------------- lo strumento leggi_allegato
-def leggi_parte(user: str, url: str, parte: int = 1, cerca: str = "") -> str:
+def leggi_parte(user: str, url: str, parte: int = 1, cerca: str = "", quante: int = 1) -> str:
     """Per lo strumento leggi_allegato: una parte del testo salvato di un allegato, o i punti dove compare
-    una parola. Il risultato e' per Jack."""
+    una parola. Il risultato e' per Jack. quante: parti di fila in una volta sola (i modelli che reggono un milione
+    di token leggono un libro in due o tre volte invece che in venti); i numeri delle parti restano gli stessi."""
     indirizzi = media.indirizzi_in(url)
     if not indirizzi or not media.proprietario_ok(indirizzi[0], user):
         return "Non trovo questo allegato tra quelli dell'utente: controlla l'indirizzo /media/… nel messaggio."
@@ -340,6 +341,8 @@ def leggi_parte(user: str, url: str, parte: int = 1, cerca: str = "") -> str:
             return f"«{cerca}» non compare nel file ({numero(len(testo))} caratteri, {totale} parti)."
         return f"«{cerca}» compare qui (prime {len(trovati)} volte, il file ha {totale} parti):\n" + "\n".join(trovati)
     parte = max(1, min(int(parte or 1), totale))
-    pezzo = testo[(parte - 1) * PARTE: parte * PARTE]
-    seguito = f" Per continuare: parte={parte + 1}." if parte < totale else " È l'ultima parte."
-    return f"Parte {parte} di {totale} del file.{seguito}\n\n{pezzo}"
+    ultima = max(parte, min(totale, parte + max(1, int(quante or 1)) - 1))
+    pezzo = testo[(parte - 1) * PARTE: ultima * PARTE]
+    seguito = f" Per continuare: parte={ultima + 1}." if ultima < totale else " È la fine del file."
+    quali = f"Parte {parte}" if ultima == parte else f"Parti da {parte} a {ultima}"
+    return f"{quali} di {totale} del file.{seguito}\n\n{pezzo}"

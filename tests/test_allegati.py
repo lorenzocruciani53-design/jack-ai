@@ -230,7 +230,9 @@ chk("nella chat resta il file, non il suo testo", url_doc in m[0]["content"] and
 # Messaggio dopo: Jack chiede la parte 5 col nome del file, e la riceve.
 visto["usa_strumento"] = {"file": "bilancio", "parte": 5}
 r = plus.post("/api/chat", data={"message": "e il resto?", "conversation_id": conv_doc})
-chk("messaggio dopo: Jack rilegge la parte 5", r.status_code == 200 and "Parte 5 di 12" in visto.get("strumento", "") and "parte=6" in visto.get("strumento", ""), visto.get("strumento", "")[:200])
+# Col modello da un milione di token (21/12) le parti arrivano diverse insieme: dalla 5 fino alla fine del file.
+chk("messaggio dopo: Jack rilegge dalla parte 5", r.status_code == 200 and "Parti da 5 a 12 di 12" in visto.get("strumento", "") and "fine del file" in visto.get("strumento", ""), visto.get("strumento", "")[:200])
+chk("una parte sola, se il modello ne regge poche (come prima)", allegati.leggi_parte("pia.plus", url_doc, 5).startswith("Parte 5 di 12 del file. Per continuare: parte=6."))
 trovato = allegati.leggi_parte("pia.plus", url_doc, cerca="parola-segreta")
 chk("cerca una parola nel file", "PAROLA-SEGRETA" in trovato and "parte" in trovato, trovato[:200])
 chk("il file di un altro non si legge", "Non trovo" in allegati.leggi_parte("ugo.altro", url_doc, 1))
