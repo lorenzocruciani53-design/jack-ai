@@ -824,8 +824,51 @@ TOOLS_SCHERMO = [
                "salvare o fotografare lui, e non rifare il lavoro per mostrarlo: usa questo.",
                {"spiegazione": _SPIEGA}, []),
 ]
+# Il browser di Jack (app/pc_browser.py): una finestra sua sul PC, comandata da dentro, SENZA il mouse vero.
+_MANO_BROWSER = {"type": "integer", "description": "quale mano (1, 2, 3...): ogni mano ha la sua finestra e la sua "
+                 "freccia colorata. Per piu' siti INSIEME usa mani diverse e chiama gli strumenti delle mani nello "
+                 "stesso passaggio: lavorano in parallelo. Senza: 1."}
+TOOLS_BROWSER = [
+    _strumento("pc_browser_apri", "Apre un sito (o una ricerca, se scrivi parole) nel BROWSER DI JACK sul PC: una finestra "
+               "sua, con un profilo suo, che Jack comanda da dentro SENZA muovere il mouse dell'utente, che intanto puo' "
+               "continuare a lavorare. E' il modo migliore per cercare, leggere, confrontare e compilare moduli sui siti, "
+               "anche piu' siti insieme (una mano per sito, finestre affiancate). Ti risponde con l'elenco numerato di "
+               "link, pulsanti e campi della pagina. Gli accessi (Gmail, Amazon...) li fa l'utente la prima volta in "
+               "quella finestra, poi restano; per le app e i siti dove l'utente e' gia' dentro nel suo browser (WhatsApp "
+               "Web...) usa pc_apri.",
+               {"url": {"type": "string", "description": "indirizzo del sito, oppure parole da cercare"},
+                "mano": _MANO_BROWSER,
+                "etichetta": {"type": "string", "description": "facoltativo: il nome breve sulla freccia (es. «Ryanair»)"},
+                "spiegazione": _SPIEGA}, ["url"]),
+    _strumento("pc_browser_elementi", "Rilegge link, pulsanti e campi della pagina di una mano (numerati); con «cerca» "
+               "solo quelli che contengono quel testo.",
+               {"mano": _MANO_BROWSER, "cerca": {"type": "string"}}, []),
+    _strumento("pc_browser_leggi", "Il TESTO della pagina di una mano (prezzi, articoli, risultati, tabelle): per leggere "
+               "e confrontare.", {"mano": _MANO_BROWSER}, []),
+    _strumento("pc_browser_clicca", "Clicca un link, pulsante o campo dell'ULTIMO elenco di quella mano: «numero» e' il "
+               "numero a sinistra, «nome» il testo dopo i due punti. Non clicca mai pulsanti che pagano o comprano: "
+               "arrivato li', lascia il clic all'utente.",
+               {"mano": _MANO_BROWSER, "numero": {"type": "integer"}, "nome": {"type": "string"},
+                "spiegazione": _SPIEGA}, ["numero", "nome"]),
+    _strumento("pc_browser_scrivi", "Scrive un testo nella pagina di una mano: con «numero» e «nome» clicca prima il campo "
+               "giusto. Con «sostituisci» cancella prima quello che c'e'; con «invio» preme Invio alla fine. Non scrive "
+               "password.",
+               {"mano": _MANO_BROWSER, "testo": {"type": "string"}, "numero": {"type": "integer"},
+                "nome": {"type": "string"}, "sostituisci": {"type": "boolean"}, "invio": {"type": "boolean"},
+                "spiegazione": _SPIEGA}, ["testo"]),
+    _strumento("pc_browser_tasti", "Preme un tasto nella pagina di una mano: invio, esc, tab, giu, su, sinistra, destra, "
+               "backspace, spazio, pagina giu, pagina su.",
+               {"mano": _MANO_BROWSER, "tasti": {"type": "string"}, "spiegazione": _SPIEGA}, ["tasti"]),
+    _strumento("pc_browser_scorri", "Scorre la pagina di una mano (su o giu).",
+               {"mano": _MANO_BROWSER, "direzione": {"type": "string", "description": "su o giu"},
+                "quantita": {"type": "integer"}}, ["direzione"]),
+    _strumento("pc_browser_chiudi", "Chiude la finestra di una mano quando ha finito (chiuse tutte, il browser di Jack "
+               "si chiude).", {"mano": _MANO_BROWSER}, []),
+]
+_NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER}
+TOOLS_SCHERMO += TOOLS_BROWSER
 _NOMI_SCHERMO = {t["function"]["name"] for t in TOOLS_SCHERMO}
-_AZIONI_SCHERMO = {"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "schermo_elementi",
+_AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BROWSER},"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "schermo_elementi",
                    "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
@@ -841,7 +884,8 @@ _MANDA_A = {"type": "string", "description": "SOLO se questa azione MANDA un mes
             "(Invio nella chat, pulsante Invia/Pubblica): a chi e dove, es. «Babbo su WhatsApp». L'app mostra "
             "all'utente destinatario e testo e lo manda solo se conferma."}
 for _t in TOOLS_SCHERMO:
-    if _t["function"]["name"] in ("pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti"):
+    if _t["function"]["name"] in ("pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti",
+                                  "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti"):
         _t["function"]["parameters"]["properties"]["manda_a"] = _MANDA_A
 # Pieno controllo dei PC dell'utente da Jack Code: impostazioni e comandi, su qualunque PC acceso.
 TOOLS_SISTEMA = [
@@ -879,7 +923,8 @@ _SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "
                 "ripristina_file": "Ripristina"}
 _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
                     "elimina_file_progetto": "Elimina"}
-_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi", "pc_finestre", "pc_foto_schermo"}
+_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
+                  "pc_browser_leggi"}
 _COSE_SISTEMA = {"luminosita": "Luminosita'", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Sessioni in cui Jack sta usando uno schermo adesso: lo Stop in chat ferma anche la cornice sul PC.
@@ -983,6 +1028,9 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
   serve: e' lento), poi agisci, poi ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
   password, pagamenti o acquisti: se servono, chiedi all'utente di farli lui. Per i file usa gli strumenti
   dei file, non la tastiera.
+- Per cercare e leggere sui siti (documentazione, prezzi, confronti, moduli) usa il tuo browser (pc_browser_*):
+  non muove il mouse dell'utente e con piu' mani (una per sito, chiamate nello stesso passaggio) lavora in
+  parallelo. Per le app e i siti dove l'utente e' gia' dentro usa pc_apri.
 - L'utente puo' essere lontano dal PC: se vuole VEDERE qualcosa (un disegno, una finestra, «mandamelo»), mandagli
   la foto con pc_foto_schermo. Mai dirgli di trascinare, salvare o fotografare lui, mai rifare un lavoro gia'
   fatto per mostrarlo, mai promettere un'azione («provo», «un attimo») senza farla nello stesso messaggio.
@@ -1588,6 +1636,9 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - la squadra (squadra_avvia, dal piano Plus): per un lavoro che si divide in pezzi indipendenti da fare subito
   (confronti, la stessa ricerca su piu' siti, piu' fonti) piu' mani lavorano insieme, una per pezzo, e
   l'utente le vede nel riquadro «Squadra»: Plus 4 mani, Pro 10, Max 20;
+- il tuo browser sul PC dell'utente (pc_browser_*, quando hai un PC acceso): una finestra tua, con un
+  profilo tuo, che comandi da dentro senza toccare il mouse dell'utente; piu' siti insieme, una mano
+  (finestra e freccia colorata) per sito, affiancate sullo schermo;
 - ragionare con metodo sulle domande difficili e accorgerti di quelle a trabocchetto: verifichi con gli
   strumenti e un secondo modello rilegge la risposta prima che arrivi all'utente;
 - memoria di lungo periodo (le cose stabili e utili che l'utente racconta le salvi da solo) e ricerca
@@ -2008,6 +2059,12 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
                     "pc_trascina": "Trascino il mouse", "pc_disegna_foto": "Ricopio la foto in Paint",
                     "pc_disegna_testo": "Dipingo in Paint", "pc_foto_schermo": "Ti mando la foto dello schermo",
+                    "pc_browser_apri": f"Apro {corto(argomenti.get('url'), 50)} (mano {argomenti.get('mano') or 1})",
+                    "pc_browser_elementi": "Leggo la pagina", "pc_browser_leggi": "Leggo la pagina",
+                    "pc_browser_clicca": f"Clicco «{corto(argomenti.get('nome'), 40)}»",
+                    "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
+                    "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
+                    "pc_browser_chiudi": "Chiudo la finestra",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
                     "pc_finestre": (f"Porto davanti «{corto(argomenti.get('porta_davanti'), 40)}»"
                                     if argomenti.get("porta_davanti") else "Guardo le finestre aperte")}.get(nome, "Uso il PC")
@@ -3425,6 +3482,61 @@ async def _secondo_parere(stato: dict, content: str) -> str:
     return corretta
 
 
+def _mano_libera(call: dict) -> str:
+    """La mano di una chiamata al browser di Jack che puo' lavorare insieme alle altre ('' se no: gli invii, che
+    chiedono conferma all'utente, vanno uno alla volta)."""
+    nome = call["function"]["name"]
+    if nome not in _NOMI_BROWSER or not _argomenti_leggibili(call):
+        return ""
+    a = _json_argomenti(call)
+    if a.get("manda_a") or (nome == "pc_browser_clicca" and _PULSANTE_INVIO.search(_TIPO_ELEMENTO.sub("", str(a.get("nome") or "")))):
+        return ""
+    return f"{a.get('pc') or ''}#{a.get('mano') or 1}"
+
+
+def _mani_insieme(stato: dict, call: dict) -> list[dict]:
+    """Piu' chiamate di fila al browser di Jack, ognuna con una mano diversa: lavorano insieme (le finestre sono
+    separate e non usano il mouse vero). Ritorna il gruppo (con la prima) se sono almeno due, altrimenti []."""
+    prima = _mano_libera(call)
+    if not prima:
+        return []
+    gruppo, mani = [call], {prima}
+    while stato["coda"] and len(gruppo) < 20:
+        mano_dopo = _mano_libera(stato["coda"][0])
+        if not mano_dopo or mano_dopo in mani:
+            break
+        mani.add(mano_dopo)
+        gruppo.append(stato["coda"].pop(0))
+    if len(gruppo) == 1:
+        return []
+    return gruppo
+
+
+async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
+    """Le mani del browser insieme. I risultati tornano nei messaggi nell'ordine delle chiamate."""
+    messages = stato["messages"]
+    if not stato.get("schermo_ok"):
+        await _esegui_chiamata(stato, gruppo[0])  # il permesso di usare lo schermo si chiede una volta sola
+        gruppo = gruppo[1:]
+    gia = len(messages)
+    esiti = await asyncio.gather(*(_esegui_chiamata(stato, c) for c in gruppo), return_exceptions=True)
+    for c, esito in zip(gruppo, esiti):
+        if isinstance(esito, asyncio.CancelledError):
+            raise esito
+        if isinstance(esito, AIRouterError):
+            raise esito
+        if isinstance(esito, Exception) and not any(m.get("tool_call_id") == c["id"] for m in messages[gia:]):
+            messages.append({"role": "tool", "tool_call_id": c["id"],
+                             "content": f"Errore: lo strumento non e' riuscito ({type(esito).__name__}): riprova."})
+    ordine = {c["id"]: i for i, c in enumerate(gruppo)}
+    messages[gia:] = sorted(messages[gia:], key=lambda m: ordine.get(m.get("tool_call_id"), len(ordine)))
+    quaderno = stato.get("quaderno")
+    if quaderno:
+        for c in gruppo:
+            esito = next((m.get("content") or "" for m in messages[gia:] if m.get("tool_call_id") == c["id"]), "")
+            quaderno.registra(c["function"]["name"], _json_argomenti(c), esito, "")
+
+
 async def _prosegui(stato: dict) -> dict:
     """Esegue le chiamate in coda e richiama il modello piu' volte finche' serve (cerca ->
     leggi una pagina -> magari cerca ancora -> rispondi), fino a stato["max_giri"]."""
@@ -3434,6 +3546,10 @@ async def _prosegui(stato: dict) -> dict:
         while stato["coda"]:
             call = stato["coda"].pop(0)
             quaderno = stato.get("quaderno")
+            gruppo = _mani_insieme(stato, call)
+            if gruppo:
+                await _esegui_mani(stato, gruppo)
+                continue
             argomenti = _json_argomenti(call)
             nome = call["function"]["name"]
             if quaderno and quaderno.gia_fallito(nome, argomenti):
@@ -3628,6 +3744,14 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "Ma non insistere: se la ricerca non trova un contatto (prova al massimo anche una parte del nome), "
                   "non scorrere la rubrica e non fare foto: chiedi all'utente come si chiama. L'accesso (codice QR, "
                   "password) lo fa sempre l'utente;\n"
+                  "- per CERCARE, LEGGERE, CONFRONTARE o compilare moduli su siti dove non serve l'accesso dell'utente "
+                  "(voli, prezzi, orari, notizie, prodotti, prenotazioni da preparare) usa il TUO browser (pc_browser_apri "
+                  "e gli altri pc_browser_*): lavora da dentro senza muovere il mouse dell'utente, che intanto usa il PC. "
+                  "Per piu' siti insieme usa una mano per sito (mano 1, 2, 3...) e chiamali nello STESSO passaggio: "
+                  "lavorano in parallelo, ognuno nella sua finestra con la sua freccia. pc_browser_leggi per il testo "
+                  "(prezzi, risultati). Arrivato al pagamento ti fermi: il clic per pagare lo fa l'utente. Alla fine "
+                  "chiudi le finestre (pc_browser_chiudi). Per i servizi dove l'utente e' gia' dentro (WhatsApp, la sua "
+                  "posta, i suoi social) usa invece pc_apri: nel tuo browser l'accesso non c'e' finche' non lo fa lui;\n"
                   "- scorciatoie: una mail con Gmail = pc_apri https://mail.google.com/mail/?view=cm&fs=1&to=INDIRIZZO&su="
                   "OGGETTO&body=TESTO (testi codificati per gli indirizzi: spazio = %20, a capo = %0A): la mail e' gia' "
                   "scritta, poi clicca Invia; con Outlook https://outlook.live.com/mail/0/deeplink/compose?to=...&subject="
@@ -3754,7 +3878,10 @@ def _file_a_memoria(stato: dict, testo) -> bool:
 _ANNUNCIA_E_SI_FERMA = re.compile(
     r"(?i)(^|[.!:\n]\s*)(ora |adesso |allora |quindi |poi )?(provo|riprovo|procedo|passo a|vado a|lancio|eseguo|installo|"
     r"controllo|faccio subito|lo faccio|me ne occupo|sposto|creo|scrivo|apro|leggo|cerco|sistemo|correggo|aggiorno|"
-    r"modifico|cancello|elimino|copio|rinomino|verifico)\b[^.!?\n]{0,160}[.:…]?\s*$")
+    r"modifico|cancello|elimino|copio|rinomino|verifico|disegno|ricopio|rifaccio|riparto|parto|inizio|comincio|"
+    r"ci provo|mi metto|uso|ti mando|ti mostro|preparo)\b[^.!?\n]{0,160}[.:…!]*"
+    # «Provo a usarlo per ricopiare la tua foto. Un attimo...» (21/12): la frase di attesa in fondo non salva.
+    r"(\s*(un (attimo|momento|secondo)|attendi|aspetta|resta in attesa|ci vuole poco)[^.!?\n]{0,40}[.!…]*)?\s*$")
 _FAI_QUELLO_CHE_DICI = ("(Controllo automatico di Jack, non dell'utente) Hai scritto che fai un altro passo («{passo}») "
                         "ma ti sei fermato. Fallo adesso con gli strumenti; se invece hai finito, rispondi all'utente "
                         "senza annunciare altro.")
@@ -3770,7 +3897,8 @@ _CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chi
 def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     """La nota per rimettere in moto Jack quando annuncia un passo e si ferma («Provo con python -m pip.») o scrive la
     chiamata come testo; "" se non serve. Al massimo due volte per richiesta."""
-    if stato.get("spinta_annuncio", 0) >= 2 or not isinstance(testo, str) or not stato.get("luogo_pc"):
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    if stato.get("spinta_annuncio", 0) >= 2 or not isinstance(testo, str) or not (stato.get("luogo_pc") or pc_acceso):
         return ""
     testo = testo.strip()
     scritta = _CHIAMATA_SCRITTA.search(testo)
@@ -4376,6 +4504,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         await collegamento_pc.chiedi(utente, pc["id"], "schermo_nuova", {}, attesa=15)
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
+    if nome in _NOMI_BROWSER:
+        return await _esegui_browser(stato, pc, nome, argomenti, modo)
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
     if nome == "pc_apri" and _TERMINALE.search(cosa):
@@ -4574,6 +4704,60 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                  "la bozza chiusa o «Messaggio inviato») o con pc_elementi «cerca». Se lo vedi di' che e' arrivato; se non "
                  "riesci a vederlo di' che l'hai mandato ma non sei riuscito a controllarlo: non dire «fatto» o «arrivato» "
                  "senza averlo visto.\n" + testo)
+    return testo
+
+
+# Pulsanti che pagano o comprano: il browser di Jack non li clicca mai (arriva fin li' e lascia fare all'utente).
+_PULSANTE_PAGA = re.compile(r"(?i)\b(paga|pagare|pagamento|acquista|compra|ordina ora|conferma (l'|l’)?ordine|completa "
+                            r"(l'|l’)?ordine|procedi (al|con il) pagamento|buy|pay|place order|checkout|abbonati|"
+                            r"prenota e paga|conferma e paga)\b")
+
+
+async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
+    """Il browser di Jack su un PC (pc_browser.py): una finestra per mano, comandata da dentro."""
+    utente, chat = stato["username"], stato.get("conv_id") or ""
+    versione = str(pc.get("versione") or "")
+    if versione.isdigit() and int(versione) < 8:
+        return (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e gli altri "
+                "strumenti dello schermo, e di' all'utente che riaprendo Jack per Windows si aggiorna.")
+    elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
+    if nome == "pc_browser_clicca" and _PULSANTE_PAGA.search(elemento):
+        return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
+                f"nella finestra della mano {argomenti.get('mano') or 1} e che il clic per pagare lo fa lui.")
+    chi = str(argomenti.get("mano") or 1)
+    scritti = stato.setdefault("browser_scritto", {})
+    manda_a = " ".join(str(argomenti.get("manda_a") or "").split())[:120]
+    manda = bool(manda_a) or (nome == "pc_browser_clicca" and bool(_PULSANTE_INVIO.search(elemento)))
+    if nome == "pc_browser_scrivi":
+        scritti[chi] = str(argomenti.get("testo") or "")
+        if not argomenti.get("invio"):
+            manda = False  # scrive soltanto: si manda dopo, con Invio o col pulsante
+    if manda:
+        no = await _conferma_messaggio(stato, pc["nome"], modo, {"a": manda_a or "(vedi la pagina)",
+                                                                  "app": "browser di Jack", "testo": scritti.get(chi, "")},
+                                       argomenti)
+        if no:
+            return no
+    a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
+                                                     "sostituisci", "tasti", "direzione", "quantita")}
+    if nome in ("pc_browser_clicca", "pc_browser_scrivi") and "numero" in a:
+        a["nome"] = elemento
+    SCHERMI_IN_USO[utente] = (pc["id"], chat)
+    stato["schermo_usato"] = True
+    esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=90)
+    if not esito.get("ok"):
+        if esito.get("fermato"):
+            stato["schermo_fermato"] = True
+        errore = str(esito.get("errore") or "non riuscito")
+        if "sconosciut" in errore.lower() or "cartella" in errore.lower():
+            errore = (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e di' "
+                      "all'utente che riaprendo Jack per Windows si aggiorna.")
+        return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
+    testo = str(esito.get("testo") or "Fatto.")
+    if manda:
+        scritti.pop(chi, None)
+        testo = ("MANDATO (l'utente l'aveva confermato). Controlla nella pagina qui sotto che sia partito davvero prima "
+                 "di dirlo all'utente.\n" + testo)
     return testo
 
 

@@ -366,6 +366,21 @@ _RIFIUTI: dict = {"volte": 0}
 ATTESE_RIFIUTO = (60, 600, 3600)  # secondi: dopo il primo, il secondo e dal terzo rifiuto in poi
 
 
+# Render (piano gratuito) spegne il server dopo 15 minuti senza visite HTTP, e la sveglia di GitHub (ogni 10
+# minuti sulla carta) gira davvero ogni 3-6 ore (controllato il 21/12): finche' un PC e' collegato, una visita
+# a /salute ogni 10 minuti lo tiene sveglio. Il collegamento aperto (websocket) da solo non basta di sicuro.
+VISITA_OGNI = 600
+
+
+def _visita(server: str) -> None:
+    import urllib.request
+    try:
+        indirizzo = server.rstrip("/") if server.startswith(("http://", "https://")) else "https://" + server.rstrip("/")
+        urllib.request.urlopen(indirizzo + "/salute", timeout=30).read(64)
+    except Exception:  # noqa: BLE001 - e' solo una sveglia
+        pass
+
+
 def _attesa_dopo_fermata() -> int:
     """Quanti secondi aspetta il servizio prima di far ripartire un collegamento che si e' fermato."""
     volte = _RIFIUTI["volte"]
@@ -424,7 +439,11 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
 
                 async def sorveglia() -> None:
                     """Chi lo scollega (o cambia codice) chiude subito; la pausa messa qui si dice al server."""
+                    ultima_visita = 0.0
                     while not (fermo and fermo.is_set()):
+                        if time.time() - ultima_visita > VISITA_OGNI:
+                            ultima_visita = time.time()
+                            asyncio.get_running_loop().run_in_executor(None, _visita, server)
                         p = _leggi_pausa()
                         if p.get("da_dire"):
                             async with serratura:
