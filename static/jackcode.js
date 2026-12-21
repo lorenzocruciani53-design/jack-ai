@@ -47,6 +47,7 @@
     piano: svg('<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>'),
     avviso: svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'),
     scudo: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+    accendi: svg('<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>'),
     luce: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
     espandi: svg('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'),
     riduci: svg('<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>'),
@@ -352,6 +353,7 @@
     file: (d) => `Jack vuole cambiare un file${d.pc && d.pc !== "Jack online" ? ` su <b>${esc(d.pc)}</b>` : ""}`,
     sistema: (d) => `Jack vuole cambiare un'impostazione di <b>${esc(d.pc)}</b>`,
     comando: (d) => `Jack vuole eseguire un comando su <b>${esc(d.pc)}</b>`,
+    accendi: (d) => `Jack vuole accendere <b>${esc(d.pc)}</b>`,
     messaggio: (d) => d.a ? `Jack vuole mandare un messaggio a <b>${esc(d.a)}</b>` : `Jack vuole mandare un messaggio`,
     connettore: (d) => `Jack vuole ${esc(d.azione || "usare un'app")} con <b>${esc(d.dove || "un'app collegata")}</b>`,
   };
@@ -364,7 +366,8 @@
     const tipo = TITOLI_PERMESSO[d.tipo] ? d.tipo : "comando";
     const pericoloso = d.rischio === "pericoloso";
     const messaggio = tipo === "messaggio";
-    const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat,
+    const accendi = tipo === "accendi";
+    const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat, accendi: IC.accendi,
       connettore: IC.browser }[tipo];
     // Le app collegate si riconoscono dalla loro icona vera (solo quelle di Jack, mai indirizzi esterni).
     const iconaApp = !pericoloso && typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona);
@@ -374,10 +377,11 @@
       ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
       ${tipo === "schermo" ? `<div class="cs-nota">${/darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui." : "Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui."}</div>`
-        : messaggio ? bollaMessaggio(d) : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
+        : messaggio ? bollaMessaggio(d) : accendi ? `<div class="cs-nota">Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti.</div>`
+        : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
       ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : "Consenti"}</button>
+        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : accendi ? "Accendi" : "Consenti"}</button>
         ${pericoloso || messaggio ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
       </div>`);
@@ -427,6 +431,57 @@
       <div class="ca-nota">${bloccato ? "Jack non lo esegue in nessuna modalità." : `Modalità «Ignora autorizzazioni»${d.pc ? " · " + esc(d.pc) : ""}`}</div>`));
     listaMessaggi()?.appendChild(riga);
     riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+
+  // «Accesso da lontano»: la casella per il PIN di Windows. Il PIN va solo al PC (/api/code/accesso-pc): non resta
+  // nella pagina, non va nella chat ne' al modello.
+  window.addEventListener("jack-accesso-pc", (e) => {
+    let d;
+    try { d = JSON.parse(e.detail); } catch { return; }
+    const riga = el("div", "riga jack riga-consenso");
+    const rimasti = Number(d.rimasti) || 0;
+    const card = el("div", "code-consenso code-accesso", `
+      <div class="cs-testa"><span class="cs-icona">${IC.scudo}</span><span>${d.stato === "bloccato" ? `Sblocca <b>${esc(d.pc)}</b>` : `Entra in Windows su <b>${esc(d.pc)}</b>`}</span></div>
+      <div class="cs-nota">Scrivi il PIN o la password di Windows: va solo al PC. Jack non lo salva e non lo legge.${rimasti && rimasti < 3 ? ` Tentativi rimasti: ${rimasti}.` : ""}</div>
+      <div class="cs-pin"><input type="password" maxlength="128" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="PIN o password" aria-label="PIN o password di Windows"></div>
+      <div class="cs-azioni">
+        <button type="button" class="btn-confermo" data-scelta="entra">Entra</button>
+        <button type="button" class="btn-annulla" data-scelta="annulla">Annulla</button>
+      </div>`);
+    riga.appendChild(card);
+    listaMessaggi()?.appendChild(riga);
+    riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const campo = card.querySelector(".cs-pin input");
+    setTimeout(() => campo.focus({ preventScroll: true }), 60);
+    const pulsanti = (si) => card.querySelectorAll(".cs-azioni button").forEach((x) => { x.disabled = !si; });
+    const manda = async (entra) => {
+      const pin = entra ? campo.value : "";
+      if (entra && !pin) { campo.focus(); return; }
+      campo.value = "";
+      campo.disabled = true;
+      pulsanti(false);
+      const r = await api("/api/code/accesso-pc", { json: { id: d.id, pin } });
+      if (r.status === 0) {
+        campo.disabled = false;
+        pulsanti(true);
+        avviso("Connessione assente: il PIN non è arrivato, riscrivilo.");
+        return;
+      }
+      const valido = r.ok && (await r.json()).ok;
+      card.classList.add("deciso", entra && valido ? "concesso" : "negato");
+      card.querySelector(".cs-pin")?.remove();
+      card.querySelector(".cs-azioni").innerHTML = !valido
+        ? `<span class="cs-esito">Richiesta scaduta: non è stato fatto niente.</span>`
+        : entra ? `<span class="cs-esito">${IC.spunta}Mandato al PC: Jack ti dice qui se è entrato</span>`
+        : `<span class="cs-esito">${IC.x}Annullato</span>`;
+    };
+    card.querySelector(".cs-azioni").addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-scelta]");
+      if (b && !b.disabled) manda(b.dataset.scelta === "entra");
+    });
+    campo.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); if (!campo.disabled) manda(true); }
+    });
   });
 
   if (!APP_CODE) {

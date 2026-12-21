@@ -174,7 +174,7 @@ ver(any(c[0] == "Browser.close" for c in comandi) and not pc_browser._MANI and n
 
 # --- il PC e il server sanno del browser
 from app import pc_strumenti
-ver(pc_strumenti.VERSIONE == "8", "versione del PC 8 (col browser)")
+ver(int(pc_strumenti.VERSIONE) >= 8, "versione del PC 8 o piu' (col browser)")
 yml = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
 ver("app.pc_browser" in yml, "il browser di Jack e' dentro Jack.exe")
 

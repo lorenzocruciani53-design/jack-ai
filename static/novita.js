@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pc-accendi-e-entra", dove: "#form-invio",
+      titolo: "Accendi il PC da lontano", testo: "Scrivi «accendi il PC» e Jack accende un tuo computer fisso collegato col cavo di rete: il segnale lo manda un altro tuo PC acceso in casa, e in un paio di minuti è pronto. Un portatile solo Wi-Fi da spento non si accende. Solo su Windows: se accendi «Accesso da lontano» dal menu di Jack vicino all'orologio, quando il PC è alla schermata di accesso o bloccato Jack ti mostra una casella per il PIN. Lo scrivi tu, va solo al PC e non viene salvato." },
     { id: "browser-di-jack", dove: "#form-invio",
       titolo: "Il browser di Jack", testo: "Quando Jack cerca o confronta qualcosa sui siti dal tuo PC, ora usa un browser tutto suo: lavora da dentro la pagina senza muovere il tuo mouse, così intanto puoi continuare a usare il computer. Per più siti insieme apre più finestre affiancate, ognuna con la sua freccia colorata e il suo nome. Si ferma prima di pagare: quel clic lo fai tu. Se un sito ti chiede di entrare col tuo account, fallo tu nella sua finestra la prima volta; poi Jack se lo ricorda." },
     { id: "squadra-di-jack", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

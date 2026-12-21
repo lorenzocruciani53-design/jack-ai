@@ -33,7 +33,7 @@ import re
 import secrets
 import time
 
-from . import config, pc_strumenti, preferenze, storage, users
+from . import config, pc_rete, pc_strumenti, preferenze, storage, users
 
 QUESTO_PC = "questo-pc"
 ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120)
@@ -410,6 +410,11 @@ async def dimentica(utente: str, pc_id: str) -> None:
                                   for x in dati["_pc_chiavi"]]
 
     await asyncio.to_thread(preferenze.aggiorna_interni, utente, aggiorna)
+    porta = _ACCESSI.get(utente, {}).get(pc_id)
+    if porta:  # anche l'accesso da lontano di quel PC: il suo codice non vale piu' (stesso giro)
+        togli_accesso(porta)
+        with contextlib.suppress(Exception):
+            await porta.ws.close()
 
 
 async def riammetti(utente: str, pc_id: str) -> None:
@@ -667,7 +672,11 @@ def elenco(utente: str, dati: dict | None = None) -> list[dict]:
         pausa = bool(v.get("pausa"))
         voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi and not pausa, "questo": False,
                      "pausa": pausa, "in_linea": pc_id in accesi,
-                     "sistema": v.get("sistema") or "", "visto": v.get("visto"), "versione": v.get("versione") or ""})
+                     "sistema": v.get("sistema") or "", "visto": v.get("visto"), "versione": v.get("versione") or "",
+                     # col cavo di rete: da spento si puo' accendere da lontano (sveglia)
+                     "accendibile": bool(pc_rete.con_cavo(v.get("rete"))),
+                     # «Accesso da lontano» collegato: si puo' entrare in Windows col PIN (vedi entra)
+                     "accesso": pc_id in _ACCESSI.get(utente, {}) and not pausa})
     voci.sort(key=lambda x: (not x["questo"], not x["acceso"], not x.get("in_linea"), x["nome"].lower()))
     return voci
 
@@ -737,6 +746,268 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
         return {"ok": False, "errore": f"{agente.nome} non è raggiungibile adesso."}
     finally:
         agente.attese.pop(rid, None)
+
+
+# ------------------------------------------------------------------ accendere un PC spento (Wake-on-LAN)
+# Jack online non puo' mandare il segnale di accensione in una rete di casa: lo manda un altro PC acceso li', con
+# Jack collegato (app/pc_rete.py). Funziona coi PC fissi col cavo di rete; i portatili solo Wi-Fi da spenti no.
+
+ATTESA_SVEGLIA = 180       # secondi: un PC fisso si accende e collega Jack in 1-2 minuti
+ATTESA_DOPO_ACCESSO = 25   # acceso alla schermata di accesso: un attimo per chi entra da solo, poi lo si dice
+VERSIONE_SVEGLIA = 9       # da qui il programma sul PC sa mandare il segnale (pc_strumenti.VERSIONE)
+RETE_DA_RISCRIVERE = 7 * 86400  # le schede di rete uguali a quelle salvate si riscrivono al massimo una volta a settimana
+
+
+def _numero_versione(versione) -> int:
+    try:
+        return int(str(versione or "0").split(".")[0])
+    except ValueError:
+        return 0
+
+
+def salva_rete(utente: str, pc_id: str, grezzo) -> bool:
+    """Le schede di rete che il PC ha appena detto (pc_rete.pulisci). Se adesso il cavo non c'e' (staccato per un
+    po'), restano quelle col cavo di prima: l'indirizzo fisico di una scheda non cambia. True = scritto."""
+    rete = pc_rete.pulisci(grezzo)
+    if rete is None:
+        return False
+    voce = _conosciuti(utente).get(pc_id)
+    if not voce:
+        return False
+    vecchia = voce.get("rete") or {}
+    if not pc_rete.con_cavo(rete) and pc_rete.con_cavo(vecchia):
+        rete = {**rete, "schede": (pc_rete.con_cavo(vecchia) + rete["schede"])[:pc_rete.MAX_SCHEDE]}
+    if vecchia == rete and time.time() - int(voce.get("rete_quando") or 0) < RETE_DA_RISCRIVERE:
+        return False  # niente di nuovo: nessuna scrittura a ogni ricollegamento
+
+    def aggiorna(dati: dict) -> None:
+        pcs = dati.get("_pc_code") or {}
+        v = pcs.get(pc_id)
+        if not v:
+            return
+        v["rete"] = rete
+        v["rete_quando"] = int(time.time())
+        dati["_pc_code"] = pcs
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+    return True
+
+
+def _perche_non_si_accende(rete: dict) -> str:
+    """Le cause piu' probabili se il segnale e' partito ma il PC non si e' collegato."""
+    cause = []
+    if any(s.get("sveglia") is False for s in pc_rete.con_cavo(rete)):
+        cause.append("nella scheda di rete col cavo e' spento «Riattiva con Magic Packet» (Gestione dispositivi › "
+                     "Schede di rete › la scheda col cavo › Risparmio energia e Avanzate)")
+    if rete.get("avvio_rapido"):
+        cause.append("e' acceso l'«Avvio rapido» di Windows, che su molti PC da spenti spegne del tutto la scheda di "
+                     "rete (Pannello di controllo › Opzioni risparmio energia › Specifica comportamento pulsanti)")
+    cause.append("nel BIOS del PC e' spento «Wake on LAN» (o «Power on by PCI-E»)")
+    cause.append("il PC si e' acceso ma e' fermo alla schermata di accesso: Jack si collega solo dopo che si entra "
+                 "in Windows")
+    return "; ".join(cause)
+
+
+async def sveglia(utente: str, pc_id: str, attesa: float = ATTESA_SVEGLIA, avanza=None) -> dict:
+    """Accende un PC spento dell'utente: il segnale lo manda un altro suo PC acceso nella stessa casa, poi si aspetta
+    che Jack su quel PC si colleghi. avanza(testo): a che punto si e' (per la chat)."""
+    nome = nome_di(utente, pc_id)
+    if _AGENTI.get(utente, {}).get(pc_id):
+        return {"ok": True, "acceso": True, "gia": True, "testo": f"{nome} è già acceso e collegato."}
+    conosciuti = await asyncio.to_thread(_conosciuti, utente)
+    voce = conosciuti.get(pc_id)
+    if not voce:
+        return {"ok": False, "errore": "Non conosco questo PC."}
+    if voce.get("pausa"):
+        return {"ok": False, "errore": in_pausa(nome)}
+    rete = voce.get("rete") or {}
+    cavo = pc_rete.con_cavo(rete)
+    if not cavo:
+        return {"ok": False, "errore": f"{nome} non si può accendere da lontano: serve un PC collegato col cavo di rete "
+                "(da spento, un portatile solo Wi-Fi ha la scheda spenta e non lo sveglia niente). Se ha il cavo, "
+                "accendilo una volta a mano con Jack aperto: così Jack impara l'indirizzo della sua scheda di rete."}
+    richiesta = {"mac": [s["mac"] for s in cavo],
+                 "reti": [b for b in (pc_rete.broadcast(s.get("ip"), s.get("prefisso")) for s in cavo) if b]}
+    accesi = [a for pid, a in _AGENTI.get(utente, {}).items() if pid != pc_id and not a.pausa]
+    buoni = [a for a in accesi if _numero_versione(a.versione) >= VERSIONE_SVEGLIA]
+    if not buoni and not locale():
+        if accesi:
+            return {"ok": False, "errore": "Su " + ", ".join(a.nome for a in accesi) + " c'è una versione di Jack che "
+                    "non sa ancora accendere gli altri PC: chiudi e riapri Jack lì (si aggiorna da solo)."}
+        return {"ok": False, "errore": f"Per accendere {nome} serve un altro apparecchio acceso nella stessa casa, con "
+                "Jack collegato (un altro PC o il mini PC): adesso non ce n'è nessuno."}
+
+    def in_casa(a: "Agente") -> bool:
+        sue = ((conosciuti.get(a.pc_id) or {}).get("rete") or {}).get("schede") or []
+        return any(pc_rete.stessa_rete(s, c) for s in sue for c in cavo)
+
+    vicini = [a for a in buoni if in_casa(a)] or buoni  # chi sta nella stessa rete; se non si sa, tutti (non nuoce)
+    esiti = await asyncio.gather(*(chiedi(utente, a.pc_id, "sveglia", richiesta, attesa=20) for a in vicini))
+    da = [a.nome for a, e in zip(vicini, esiti) if e.get("ok")]
+    if locale():
+        esito = await asyncio.to_thread(pc_rete.sveglia, richiesta)
+        if esito.get("ok"):
+            da.append("questo PC")
+    if not da:
+        errore = next((str(e.get("errore")) for e in esiti if e.get("errore")), "il segnale non è partito")
+        return {"ok": False, "errore": f"Non sono riuscito a mandare il segnale di accensione: {errore}"}
+    if avanza:
+        avanza(f"Segnale mandato da {', '.join(da)}: aspetto che {nome} si accenda")
+    fine = time.monotonic() + attesa
+    alla_porta = None  # quando si e' collegato l'accesso da lontano (il PC e' acceso, fermo alla schermata di accesso)
+    while time.monotonic() < fine:
+        await asyncio.sleep(1)
+        if _AGENTI.get(utente, {}).get(pc_id):
+            return {"ok": True, "acceso": True, "da": da, "testo": f"{nome} si è acceso ed è collegato."}
+        if alla_porta is None and _ACCESSI.get(utente, {}).get(pc_id):
+            alla_porta = time.monotonic()
+        if alla_porta is not None and time.monotonic() - alla_porta > ATTESA_DOPO_ACCESSO:
+            return {"ok": True, "acceso": True, "schermata_accesso": True, "da": da,
+                    "testo": f"{nome} si è acceso ed è fermo alla schermata di accesso di Windows."}
+    minuti = max(1, round(attesa / 60))
+    return {"ok": True, "acceso": False, "da": da,
+            "testo": f"Ho mandato il segnale di accensione a {nome} (da {', '.join(da)}), ma dopo {minuti} minuti non si "
+                     f"è collegato. Le cause più probabili: {_perche_non_si_accende(rete)}."}
+
+
+# ------------------------------------------------------------------ accesso da lontano (PIN di Windows)
+# Sul PC un servizio con l'account di sistema (app/pc_accesso.py) si collega con un codice suo, che vale SOLO per
+# questo: dire com'e' la schermata e scrivere il PIN. Il PIN lo scrive l'utente in una casella della chat (mai al
+# modello, mai salvato): passa di qui in memoria e va al PC.
+
+_ACCESSI: dict[str, dict[str, Agente]] = {}
+_PIN: dict[str, tuple[str, str, asyncio.Future]] = {}
+_TENTATIVI_PIN: dict[tuple[str, str], list[float]] = {}
+ATTESA_PIN = 300           # secondi per scrivere il PIN nella casella
+TENTATIVI_PIN = 3          # come sul PC: al massimo 3 tentativi ogni 15 minuti
+FINESTRA_PIN = 15 * 60
+ATTESA_DENTRO = 60         # secondi perche' Jack in sottofondo si colleghi dopo l'accesso
+_CODICE_ACCESSO = re.compile(r"jackacc\.([A-Za-z0-9_-]{1,200})\.([0-9a-f]{64})")
+
+
+def codice_accesso(utente: str, pc_id: str) -> str:
+    """Il codice del servizio di accesso di quel PC. Smette di valere cambiando password o scollegando il PC per
+    sempre; non serve per nient'altro (file, comandi, schermo)."""
+    base = _base_firma(utente)
+    if base is None or not pc_id:
+        raise ErroreCollegamento("Questo account non può usare l'accesso da lontano.")
+    nome = base64.urlsafe_b64encode(utente.encode()).decode().rstrip("=")
+    return f"jackacc.{nome}.{_firma_di(base + '|accesso-da-lontano', None, pc_id, _giro(utente, pc_id))}"
+
+
+def riconosci_accesso(codice: str, pc_id: str) -> str | None:
+    """L'utente del codice, se vale per quel PC (conosciuto e mai tolto). Se no None."""
+    m = _CODICE_ACCESSO.fullmatch(str(codice or ""))
+    if not m or not pc_id:
+        return None
+    try:
+        utente = base64.urlsafe_b64decode(m[1] + "=" * (-len(m[1]) % 4)).decode()
+        atteso = codice_accesso(utente, pc_id)
+    except (ValueError, ErroreCollegamento):
+        return None
+    if not hmac.compare_digest(atteso, str(codice)):
+        return None
+    dati = preferenze.interni(utente)
+    if pc_id not in (dati.get("_pc_code") or {}) or pc_id in (dati.get("_pc_tolti") or {}):
+        return None
+    return utente
+
+
+def ha_accessi(utente: str) -> bool:
+    """C'e' almeno un accesso da lontano collegato per questo account? (in memoria: non costa niente)"""
+    return bool(_ACCESSI.get(utente))
+
+
+def registra_accesso(utente: str, pc_id: str, ws, versione: str = "") -> Agente:
+    vecchio = _ACCESSI.get(utente, {}).get(pc_id)
+    if vecchio:
+        for f in vecchio.attese.values():
+            if not f.done():
+                f.set_exception(ErroreCollegamento("Il PC si è ricollegato: riprova."))
+    agente = Agente(utente, pc_id, nome_di(utente, pc_id), "accesso", ws, versione=versione)
+    _ACCESSI.setdefault(utente, {})[pc_id] = agente
+    return agente
+
+
+def togli_accesso(agente: Agente) -> None:
+    attuali = _ACCESSI.get(agente.utente, {})
+    if attuali.get(agente.pc_id) is agente:
+        attuali.pop(agente.pc_id, None)
+    for f in agente.attese.values():
+        if not f.done():
+            f.set_exception(ErroreCollegamento(f"{agente.nome} si è scollegato."))
+
+
+async def chiedi_accesso(utente: str, pc_id: str, azione: str, argomenti: dict | None = None,
+                         attesa: float = 90) -> dict:
+    """Una domanda al servizio di accesso di quel PC (accesso_stato, accedi)."""
+    agente = _ACCESSI.get(utente, {}).get(pc_id)
+    nome = nome_di(utente, pc_id)
+    if not agente:
+        return {"ok": False, "spento": True, "errore": f"Su {nome} l'accesso da lontano non è collegato."}
+    rid = f"{next(_contatore)}-{secrets.token_hex(4)}"
+    futuro = asyncio.get_running_loop().create_future()
+    agente.attese[rid] = futuro
+    try:
+        await agente.manda({"tipo": "richiesta", "id": rid, "azione": azione, "argomenti": argomenti or {}})
+        return await asyncio.wait_for(futuro, attesa)
+    except asyncio.TimeoutError:
+        return {"ok": False, "errore": f"{nome} non ha risposto in tempo."}
+    except ErroreCollegamento as exc:
+        return {"ok": False, "errore": str(exc)}
+    except Exception:  # noqa: BLE001 - mai il contenuto della richiesta (il PIN) in un errore
+        return {"ok": False, "errore": f"{nome} non è raggiungibile adesso."}
+    finally:
+        agente.attese.pop(rid, None)
+
+
+async def chiedi_pin(utente: str, pc_id: str, avvisa, dettagli: dict) -> str | None:
+    """Mostra in chat la casella per il PIN e aspetta. avvisa(json) manda l'evento all'interfaccia (solo id e nome
+    del PC: il PIN non passa mai di li'). None = annullato o nessuna risposta."""
+    cid = secrets.token_urlsafe(12)
+    futuro = asyncio.get_running_loop().create_future()
+    _PIN[cid] = (utente, pc_id, futuro)
+    try:
+        avvisa(json.dumps({"id": cid, **dettagli}, ensure_ascii=False))
+        return await asyncio.wait_for(futuro, ATTESA_PIN)
+    except asyncio.TimeoutError:
+        return None
+    finally:
+        _PIN.pop(cid, None)
+
+
+def consegna_pin(utente: str, cid: str, pin: str) -> bool:
+    """Dalla casella della chat («Entra»; vuoto = «Annulla»)."""
+    voce = _PIN.get(str(cid or ""))
+    if not voce or voce[0] != utente or voce[2].done():
+        return False
+    voce[2].set_result(str(pin or "") or None)
+    return True
+
+
+def tentativi_rimasti(utente: str, pc_id: str, adesso: float | None = None) -> int:
+    adesso = time.time() if adesso is None else adesso
+    fatti = [x for x in _TENTATIVI_PIN.get((utente, pc_id), []) if adesso - x < FINESTRA_PIN]
+    _TENTATIVI_PIN[(utente, pc_id)] = fatti
+    return max(0, TENTATIVI_PIN - len(fatti))
+
+
+async def entra(utente: str, pc_id: str, pin: str) -> dict:
+    """Scrive il PIN nella schermata di accesso di quel PC e aspetta che Jack li' si colleghi."""
+    if not tentativi_rimasti(utente, pc_id):
+        return {"ok": False, "errore": f"Troppi tentativi: riprova tra {FINESTRA_PIN // 60} minuti."}
+    _TENTATIVI_PIN.setdefault((utente, pc_id), []).append(time.time())
+    esito = await chiedi_accesso(utente, pc_id, "accedi", {"pin": pin}, attesa=90)
+    del pin
+    if not esito.get("ok"):
+        return {"ok": False, "errore": str(esito.get("errore") or "non riuscito")}
+    if not esito.get("entrato"):
+        return {"ok": True, "entrato": False, "rimasti": tentativi_rimasti(utente, pc_id)}
+    _TENTATIVI_PIN.pop((utente, pc_id), None)
+    fine = time.monotonic() + ATTESA_DENTRO
+    while time.monotonic() < fine and not _AGENTI.get(utente, {}).get(pc_id):
+        await asyncio.sleep(1)
+    return {"ok": True, "entrato": True, "collegato": bool(_AGENTI.get(utente, {}).get(pc_id))}
 
 
 # ------------------------------------------------------------------ sessioni: su che PC e in che cartella

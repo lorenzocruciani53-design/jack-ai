@@ -598,6 +598,135 @@ def riparti_aggiornato() -> None:
     accendi_sfondo(("--dopo",))
 
 
+# ------------------------------------------------------------------ Accesso da lontano (solo Windows)
+# Jack scrive il PIN alla schermata di accesso quando lo scrivi tu dal telefono (app/pc_accesso.py). Solo l'account di
+# sistema puo' scrivere li': si installa, col si' dell'amministratore, una copia di Jack in «Programmi» (un programma
+# qualunque non puo' cambiarla: se fosse nella cartella dell'utente, un virus la sostituirebbe e avrebbe il PC in
+# mano) e un'attivita' di Windows che la fa partire all'avvio. Il PIN non si salva da nessuna parte.
+
+NOME_ACCESSO = "Jack accesso"          # l'attivita' di Windows
+CARTELLA_ACCESSO = "Jack Accesso"      # in C:\Program Files
+PORTA_ACCESSO = 8797                   # ne gira uno solo
+ATTESA_INSTALLA = 600                  # secondi: scarica Jack (decine di MB) e prepara l'attivita'
+
+
+def _cartella_pc() -> Path:
+    if agente_pc is not None:
+        return agente_pc.pc_strumenti.cartella_dati()
+    return DATI
+
+
+def accesso_attivo() -> bool:
+    return os.name == "nt" and (_cartella_pc() / "accesso_attivo").exists()
+
+
+def script_accesso(si: bool, cartella: Path) -> str:
+    """Il comando di PowerShell che gira come amministratore, una volta, dopo il si' di Windows. Scarica Jack
+    direttamente in «Programmi» (mai una copia passata dalla cartella dell'utente, che un virus potrebbe cambiare
+    nel frattempo) e registra l'attivita' con l'account di sistema."""
+    togli = (f"Unregister-ScheduledTask -TaskName '{NOME_ACCESSO}' -Confirm:$false -ErrorAction SilentlyContinue; "
+             "Get-Process JackAccesso -ErrorAction SilentlyContinue | Stop-Process -Force; ")
+    if not si:
+        return togli + f"Remove-Item -Recurse -Force (Join-Path $env:ProgramFiles '{CARTELLA_ACCESSO}') -ErrorAction SilentlyContinue"
+    return ("$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; "
+            "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; " + togli +
+            f"$d = Join-Path $env:ProgramFiles '{CARTELLA_ACCESSO}'; New-Item -ItemType Directory -Force -Path $d | Out-Null; "
+            "$e = Join-Path $d 'JackAccesso.exe'; "
+            f"Invoke-WebRequest -UseBasicParsing -Uri '{RILASCIO}/Jack.exe' -OutFile ($e + '.nuovo'); "
+            "if ((Get-Item ($e + '.nuovo')).Length -lt 5MB) { throw 'scaricato male' }; "
+            "Move-Item -Force ($e + '.nuovo') $e; "
+            f"$a = New-ScheduledTaskAction -Execute $e -Argument '--accesso \"{cartella}\"'; "
+            "$t = @((New-ScheduledTaskTrigger -AtStartup), "
+            "(New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))); "
+            "$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; "
+            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+            "-ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable; "
+            f"Register-ScheduledTask -TaskName '{NOME_ACCESSO}' -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null; "
+            f"Start-ScheduledTask -TaskName '{NOME_ACCESSO}'")
+
+
+def _come_amministratore(script: str, attesa: float = ATTESA_INSTALLA) -> int | None:
+    """Fa girare uno script di PowerShell come amministratore: Windows chiede il permesso (finestra di Controllo
+    account utente). None = permesso negato o non partito; altrimenti il codice di uscita (0 = tutto bene)."""
+    import base64
+    import ctypes
+    from ctypes import wintypes
+
+    class SHELLEXECUTEINFOW(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
+                    ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                    ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                    ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                    ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+
+    codificato = base64.b64encode(script.encode("utf-16-le")).decode()  # niente virgolette da proteggere
+    info = SHELLEXECUTEINFOW()
+    info.cbSize = ctypes.sizeof(info)
+    info.fMask = 0x40 | 0x400  # SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC
+    info.lpVerb = "runas"
+    info.lpFile = "powershell.exe"
+    info.lpParameters = f"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {codificato}"
+    info.nShow = 0
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(SHELLEXECUTEINFOW)]
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    if not shell32.ShellExecuteExW(ctypes.byref(info)) or not info.hProcess:
+        return None  # «No» nella finestra di Windows (o non partito)
+    try:
+        k32.WaitForSingleObject(info.hProcess, int(attesa * 1000))
+        uscita = wintypes.DWORD()
+        k32.GetExitCodeProcess(info.hProcess, ctypes.byref(uscita))
+        return int(uscita.value)
+    finally:
+        k32.CloseHandle(info.hProcess)
+
+
+def accesso_da_lontano(si: bool) -> str:
+    """Accende o spegne l'accesso da lontano su questo PC. Ritorna cosa dire all'utente."""
+    if os.name != "nt":
+        return "L'accesso da lontano per ora c'è solo sui PC Windows."
+    cartella = _cartella_pc()
+    if any(c in str(cartella) for c in "'\"`$"):
+        return "La cartella di Jack ha un nome che Windows legge male: l'accesso da lontano non si può accendere."
+    from app import pc_accesso
+    if not si:
+        esito = _come_amministratore(script_accesso(False, cartella), attesa=120)
+        pc_accesso.dimentica(cartella)
+        return ("Accesso da lontano spento." if esito == 0 else
+                "Accesso da lontano spento per Jack (Windows non ha dato il permesso di togliere anche l'attività).")
+    cartella.mkdir(parents=True, exist_ok=True)
+    (cartella / pc_accesso.FILE_VOLUTO).write_text("1", encoding="utf-8")  # prima: il servizio appena partito aspetta il codice
+    esito = _come_amministratore(script_accesso(True, cartella))
+    if esito != 0:
+        pc_accesso.dimentica(cartella)
+        return ("Accesso da lontano non acceso: Windows non ha dato il permesso." if esito is None else
+                "Accesso da lontano non acceso: non sono riuscito a scaricare o installare la parte che serve. Riprova.")
+    return "Accesso da lontano acceso: dal telefono, quando il PC è alla schermata di accesso, Jack ti chiede il PIN."
+
+
+def accesso_sistema() -> int:
+    """JackAccesso.exe --accesso <cartella dei dati dell'utente>: il servizio, con l'account di sistema."""
+    try:
+        cartella = Path(sys.argv[sys.argv.index("--accesso") + 1])
+    except (ValueError, IndexError):
+        return 1
+    unico = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        unico.bind(("127.0.0.1", PORTA_ACCESSO))
+    except OSError:
+        unico.close()
+        return 0  # c'e' gia'
+    from app import pc_accesso
+    registro = Path(sys.executable).resolve().parent / "accesso.log" if COMPILATO else None
+    try:
+        return pc_accesso.servizio(cartella, INDIRIZZO, registro)
+    finally:
+        unico.close()
+
+
 def registro_sfondo() -> None:
     """Jack in sottofondo non ha una finestra (pythonw, Jack.exe senza console): i suoi errori finivano nel nulla e,
     quando si chiudeva, non si sapeva perche'. Ora vanno in sfondo.log, con l'ora di partenza e di uscita (il file
@@ -656,6 +785,11 @@ def disinstalla() -> bool:
         except Exception:  # noqa: BLE001
             pass
     avvio_automatico(False)
+    if accesso_attivo():  # la parte in «Programmi» e la sua attivita': le toglie l'amministratore (Windows lo chiede)
+        try:
+            accesso_da_lontano(False)
+        except Exception:  # noqa: BLE001 - resta ferma da sola: senza i dati dell'utente il servizio esce
+            pass
     if os.name != "nt" or not COMPILATO:
         return False
     exe = Path(sys.executable).resolve()
@@ -895,6 +1029,26 @@ def vassoio(fermo: threading.Event) -> None:
         disinstalla()
         esci(icon)
 
+    def accesso(icon, item=None):
+        attivo = accesso_attivo()
+        domanda = ("Spegnere l'accesso da lontano?\n\nDal telefono Jack non potrà più scrivere il PIN alla schermata di "
+                   "accesso. Windows chiederà il permesso." if attivo else
+                   "Accendere l'accesso da lontano?\n\nQuando il PC è alla schermata di accesso (o bloccato), dal telefono "
+                   "scrivi il PIN o la password di Windows in una casella di Jack e Jack lo scrive qui. Il PIN non viene "
+                   "salvato e non lo legge nessuno.\n\nWindows chiederà il permesso dell'amministratore (per «Windows "
+                   "PowerShell»): serve per installare la parte che scrive nella schermata di accesso.")
+        if _chiedi_windows(domanda) is not True:
+            return
+
+        def fai():
+            esito = accesso_da_lontano(not attivo)
+            _chiedi_windows(esito + "\n\n(Sì o No chiudono questo messaggio.)")
+            try:
+                icon.update_menu()
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=fai, daemon=True).start()
+
     try:
         immagine = Image.open(icona()) if icona() else Image.new("RGB", (64, 64), "black")
     except Exception:  # noqa: BLE001
@@ -914,6 +1068,8 @@ def vassoio(fermo: threading.Event) -> None:
         pystray.MenuItem("Ricollega questo PC", pausa(False), visible=lambda item: collegato() and agente_pc.in_pausa()),
         pystray.MenuItem("Scollega per ora", pausa(True), visible=lambda item: collegato() and not agente_pc.in_pausa()),
         pystray.MenuItem("Scollega per sempre", scollega, visible=collegato),
+        pystray.MenuItem("Accesso da lontano", accesso, checked=lambda item: accesso_attivo(),
+                         visible=lambda item: os.name == "nt" and collegato()),
         pystray.MenuItem("Esci da Jack", esci),
         pystray.Menu.SEPARATOR,
         # Un passo in piu' (il sottomenu) al posto di una finestra «Sei sicuro?».
@@ -1036,9 +1192,10 @@ def prova() -> int:
         mancanti.append("versione.txt")  # senza, Jack.exe non saprebbe mai di essere vecchio
     if agente_pc is None:
         mancanti.append("app.agente_pc")
-    moduli = ["webview", "websockets", "app.pc_strumenti", "app.permessi_code"]
-    if os.name == "nt":  # l'icona vicino all'orologio, lo schermo e la firma degli aggiornamenti
-        moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519"]
+    moduli = ["webview", "websockets", "app.pc_strumenti", "app.permessi_code", "app.pc_rete"]
+    if os.name == "nt":  # l'icona vicino all'orologio, lo schermo, la firma degli aggiornamenti, l'accesso da lontano
+        moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519",
+                   "app.pc_accesso"]
     for modulo in moduli:
         try:
             importlib.import_module(modulo)
@@ -1095,6 +1252,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if "--digita" in sys.argv:  # il pezzo che scrive il PIN nella schermata di accesso (lo fa partire il servizio)
+        from app import pc_accesso
+        sys.exit(pc_accesso.digita_da_ingresso())
+    if "--accesso" in sys.argv:
+        sys.exit(accesso_sistema())
     if "--prova" in sys.argv:
         sys.exit(prova())
     if "--cornice" in sys.argv:

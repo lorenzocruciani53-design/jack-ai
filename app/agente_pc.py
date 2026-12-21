@@ -423,6 +423,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                 await ws.send(json.dumps({"codice": codice, "pc_id": pc_id(), "host": socket.gethostname(),
                                           "sistema": f"{platform.system()} {platform.release()}".strip(),
                                           "versione": pc_strumenti.VERSIONE,
+                                          **({"vuole_accesso": True} if _accesso_voluto() else {}),
                                           **({"pausa": bool(pausa.get("pausa"))} if pausa.get("da_dire") else {})}))
                 ciao = json.loads(await asyncio.wait_for(ws.recv(), 60))
                 if not ciao.get("ok"):
@@ -440,7 +441,13 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                 async def sorveglia() -> None:
                     """Chi lo scollega (o cambia codice) chiude subito; la pausa messa qui si dice al server."""
                     ultima_visita = 0.0
+                    accesso_chiesto = False
                     while not (fermo and fermo.is_set()):
+                        if not accesso_chiesto and _accesso_senza_codice():
+                            # «Accesso da lontano» appena acceso dal menu: il codice per il servizio, senza ricollegarsi
+                            accesso_chiesto = True
+                            async with serratura:
+                                await ws.send(json.dumps({"tipo": "vuole_accesso"}))
                         if time.time() - ultima_visita > VISITA_OGNI:
                             ultima_visita = time.time()
                             asyncio.get_running_loop().run_in_executor(None, _visita, server)
@@ -457,7 +464,20 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                             await ws.send(json.dumps({"tipo": "dimentica"}))
                     await ws.close()
 
+                async def manda_rete() -> None:
+                    """Le schede di rete di questo PC: servono per accenderlo da lontano (o per accenderne un altro
+                    della stessa casa). PowerShell ci mette 1-2 secondi: si legge in un thread, al massimo ogni 6 ore."""
+                    try:
+                        from . import pc_rete
+                        rete = await asyncio.to_thread(pc_rete.per_server)
+                        if rete is not None:
+                            async with serratura:
+                                await ws.send(json.dumps({"tipo": "rete", "rete": rete}))
+                    except Exception:  # noqa: BLE001 - senza, il PC si accende solo a mano (come prima)
+                        pass
+
                 guardia = asyncio.create_task(sorveglia())
+                rete_mandata = asyncio.create_task(manda_rete())
                 try:
                     async for testo in ws:
                         if fermo and fermo.is_set():
@@ -483,6 +503,11 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                                     salva_config(server, nuovo)
                         elif tipo == "pausa":
                             metti_pausa(bool(dati.get("valore")), da_dire=False)
+                        elif tipo == "codice_accesso" and _accesso_voluto():
+                            # il codice del servizio dell'accesso da lontano (vale solo per quello): cifrato col PC
+                            from . import pc_accesso
+                            await asyncio.to_thread(pc_accesso.salva_codice, pc_strumenti.cartella_dati(),
+                                                    str(dati.get("codice") or ""), pc_id())
                         elif tipo == "scollega":
                             segna_rifiuto(True)  # tolto dall'elenco dei PC: non si ricollega da solo (prima di tutto)
                             _ferma_schermo()
@@ -493,6 +518,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                             return
                 finally:
                     guardia.cancel()
+                    rete_mandata.cancel()
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -504,6 +530,15 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
         attesa = min(attesa * 2, 30)
     if fermo is None or _thread.get("fermo") in (None, fermo):  # se e' gia' partito un collegamento nuovo, parla lui
         _stato(stato="spento")
+
+
+def _accesso_voluto() -> bool:
+    """«Accesso da lontano» acceso su questo PC (menu di Jack vicino all'orologio, solo Windows)."""
+    return os.name == "nt" and (pc_strumenti.cartella_dati() / "accesso_attivo").exists()
+
+
+def _accesso_senza_codice() -> bool:
+    return _accesso_voluto() and not (pc_strumenti.cartella_dati() / "accesso.json").exists()
 
 
 # ------------------------------------------------------------------ in un thread (Jack.exe)

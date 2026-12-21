@@ -21,6 +21,7 @@ on:
       - "app/permessi_code.py"
       - "app/disegno.py"
       - "app/pc_guardami.py"
+      - "app/pc_rete.py"
       - "static/icons/app/atomo-512.png"
       - ".github/workflows/build-mac.yml"
   workflow_dispatch: {}
@@ -62,7 +63,7 @@ jobs:
           python -m PyInstaller --noconfirm --windowed --onedir --name Jack
           --icon ../static/icons/app/atomo-512.png --osx-bundle-identifier com.lorenzocruciani.jack
           --add-data "versione.txt:."
-          --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.permessi_code
+          --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.pc_rete --hidden-import app.permessi_code
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app
           --hidden-import app.pc_browser --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices
           --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519

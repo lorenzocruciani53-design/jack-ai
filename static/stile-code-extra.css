@@ -167,6 +167,10 @@
 /* Il messaggio che Jack sta per mandare: si legge come in chat, poi si decide */
 .cs-messaggio { margin: 11px 0 8px; padding: 10px 13px; max-height: 180px; overflow: auto; border-radius: 14px 14px 14px 4px; background: var(--accento-tenue); font-size: 0.92em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-consenso.deciso { opacity: 0.85; }
+/* Accesso da lontano: la casella del PIN di Windows */
+.code-accesso .cs-pin { margin: 10px 0 2px; }
+.code-accesso .cs-pin input { width: 100%; max-width: 260px; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--bordo-forte); border-radius: 10px; background: var(--bg-input); color: var(--testo); font: inherit; font-size: 15px; letter-spacing: 0.08em; transition: border-color 0.15s, box-shadow 0.15s; }
+.code-accesso .cs-pin input:focus { outline: none; border-color: var(--accento); box-shadow: 0 0 0 3px var(--accento-tenue); }
 .code-avvertenza {
   width: 100%; max-width: 580px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #d97706 45%, var(--bordo)); border-radius: 14px;
   background: color-mix(in srgb, #d97706 7%, var(--bg-card));

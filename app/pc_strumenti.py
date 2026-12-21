@@ -33,11 +33,12 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "8"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "9"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
 #                 8: il browser di Jack (pc_browser: browser_*), le mani con le loro finestre e frecce
+#                 9: accendere un altro PC di casa (sveglia, app/pc_rete.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -931,6 +932,9 @@ def esegui(azione: str, a: dict) -> dict:
             return {"ok": True, **sistema(str(a.get("cosa") or ""), a.get("valore"))}
         if azione == "ferma_comandi":
             return {"ok": True, "fermati": ferma_comandi()}
+        if azione in ("sveglia", "rete"):
+            from . import pc_rete  # accendere un altro PC di casa (Wake-on-LAN)
+            return pc_rete.sveglia(a) if azione == "sveglia" else {"ok": True, "rete": pc_rete.per_server()}
         if azione == "comando_pc":
             # Un comando sul PC fuori da una cartella di progetto: parte dalla cartella dell'utente.
             return {"ok": True, "testo": comando(_casa(), str(a.get("comando") or ""), int(a.get("secondi") or 60))}

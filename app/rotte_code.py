@@ -485,6 +485,19 @@ async def api_code_consenso(request: Request):
     return {"ok": ok}
 
 
+@router.post("/api/code/accesso-pc")
+async def api_code_accesso_pc(request: Request):
+    """Il PIN (o la password) di Windows scritto nella casella della chat: va al PC e basta. Non si salva, non va
+    al modello e non finisce nei registri. Vuoto = «Annulla»."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    pin = str(body.get("pin") or "")[:128]
+    ok = collegamento_pc.consegna_pin(user, str(body.get("id") or ""), pin)
+    return {"ok": ok}
+
+
 @router.post("/api/code/online")
 async def api_code_online(request: Request):
     """App di Jack sul PC: collega questo computer a Jack online col codice copiato da li'."""
@@ -644,6 +657,44 @@ async def api_code_editor(request: Request):
     return _esito_pc(esito, _VECCHIO)
 
 
+async def _manda_codice_accesso(agente) -> None:
+    with contextlib.suppress(Exception):
+        codice = await asyncio.to_thread(collegamento_pc.codice_accesso, agente.utente, agente.pc_id)
+        await agente.manda({"tipo": "codice_accesso", "codice": codice})
+
+
+async def _filo_accesso(ws: WebSocket, ciao: dict) -> None:
+    """Il filo col servizio dell'accesso da lontano: puo' solo rispondere (com'e' la schermata, PIN scritto)."""
+    pc_id = str(ciao.get("pc_id") or "")
+    if not _PC_ID.fullmatch(pc_id):
+        await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "PC non riconosciuto."}))
+        return
+    try:
+        utente = await asyncio.to_thread(collegamento_pc.riconosci_accesso, str(ciao.get("codice") or ""), pc_id)
+    except Exception:  # noqa: BLE001 - database che non risponde: il servizio riprova
+        await ws.send_text(json.dumps({"ok": False, "errore": "Jack online non risponde: riprovo…"}))
+        return
+    if not utente:
+        await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice dell'accesso da lontano non "
+                                       "più valido: riaccendilo dal menu di Jack vicino all'orologio."}))
+        return
+    if not piani.ammette(utente, "jack_code"):
+        await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code")}))
+        return
+    agente = collegamento_pc.registra_accesso(utente, pc_id, ws, str(ciao.get("versione") or "")[:20])
+    try:
+        await ws.send_text(json.dumps({"ok": True}))
+        while True:
+            try:
+                dati = json.loads(await ws.receive_text())
+            except ValueError:
+                continue
+            if isinstance(dati, dict) and dati.get("tipo") == "esito":
+                collegamento_pc.ricevuto(agente, dati)
+    finally:
+        collegamento_pc.togli_accesso(agente)
+
+
 @router.websocket("/ws/pc")
 async def ws_pc(ws: WebSocket):
     """Il filo con un PC: il primo messaggio porta il codice, poi arrivano gli esiti."""
@@ -653,6 +704,9 @@ async def ws_pc(ws: WebSocket):
         ciao = json.loads(await asyncio.wait_for(ws.receive_text(), 30))
         if not isinstance(ciao, dict):
             ciao = {}
+        if ciao.get("ruolo") == "accesso":  # il servizio dell'accesso da lontano (app/pc_accesso.py)
+            await _filo_accesso(ws, ciao)
+            return
         codice_pc = str(ciao.get("codice") or "")
         pc_id = str(ciao.get("pc_id") or "")
         pc_buono = bool(_PC_ID.fullmatch(pc_id))
@@ -690,6 +744,8 @@ async def ws_pc(ws: WebSocket):
                                           voce["pausa"], versione)
         if not voce["pausa"]:
             asyncio.get_running_loop().run_in_executor(None, collegamento_pc.avvisa_se_sospesa, utente, pc_id, voce["nome"])
+        if ciao.get("vuole_accesso") is True:  # «Accesso da lontano» acceso su quel PC: il codice per il suo servizio
+            await _manda_codice_accesso(agente)
         while True:
             try:
                 dati = json.loads(await ws.receive_text())
@@ -705,6 +761,11 @@ async def ws_pc(ws: WebSocket):
             elif dati.get("tipo") == "dimentica":
                 await collegamento_pc.dimentica(utente, pc_id)
                 return
+            elif dati.get("tipo") == "vuole_accesso":
+                await _manda_codice_accesso(agente)
+            elif dati.get("tipo") == "rete":  # le sue schede di rete: per accenderlo da lontano (Wake-on-LAN)
+                with contextlib.suppress(Exception):
+                    await asyncio.to_thread(collegamento_pc.salva_rete, utente, pc_id, dati.get("rete"))
     except (WebSocketDisconnect, asyncio.TimeoutError, ValueError, RuntimeError):
         pass
     finally:
