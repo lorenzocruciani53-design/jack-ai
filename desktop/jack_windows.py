@@ -448,15 +448,33 @@ def aggiorna_da_solo() -> None:
 
 # ------------------------------------------------------------------ Jack in sottofondo
 
-def avvio_automatico(si: bool) -> None:
-    """Jack in sottofondo parte all'accesso: su Windows con la chiave «Esegui» dell'utente, sul Mac con un
-    LaunchAgent dell'utente (niente amministratore in nessuno dei due)."""
+def avvio_automatico(si: bool) -> bool:
+    """Jack in sottofondo parte all'accesso: su Windows col custode (vedi sotto) o, se Windows non lo accetta, con la
+    chiave «Esegui» dell'utente; sul Mac con un LaunchAgent dell'utente (niente amministratore in nessun caso).
+    Ritorna True se su Windows c'e' il custode."""
     if not COMANDO_SFONDO:
-        return
+        return False
     if MAC:
         _avvio_mac(si)
-        return
-    if os.name != "nt":
+        return False
+    if not _su_windows():
+        return False
+    if si and custode(True):
+        _chiave_esegui(False)  # una partenza sola all'accesso: quella del custode
+        return True
+    if not si:
+        custode(False)
+    _chiave_esegui(si)
+    return False
+
+
+def _su_windows() -> bool:
+    return os.name == "nt"
+
+
+def _chiave_esegui(si: bool) -> None:
+    """La chiave «Esegui» dell'utente: fa partire Jack in sottofondo all'accesso a Windows (quando il custode non c'e')."""
+    if not COMANDO_SFONDO or not _su_windows():
         return
     try:
         import winreg
@@ -473,6 +491,144 @@ def avvio_automatico(si: bool) -> None:
         pass
 
 
+# ---- Il custode (Windows). Prima Jack in sottofondo partiva solo all'accesso, con la chiave «Esegui»: se poi si
+# chiudeva (un errore, il programma terminato), il PC restava scollegato fino al riavvio, e dal telefono Jack diceva
+# che il collegamento non c'era anche col PC acceso. Ora lo fa partire un'attivita' pianificata dell'utente, all'accesso
+# e ogni 5 minuti, ma solo se non sta gia' girando (IgnoreNew: finche' gira, ogni 5 minuti non parte niente, nemmeno per
+# un attimo). Niente amministratore, niente finestre, anche a batteria, senza limite di durata e a priorita' normale
+# (quella di base delle attivita' pianificate e' bassa: i comandi chiesti dal telefono andrebbero piu' lenti).
+CUSTODE = "Jack"
+OGNI_CUSTODE = 5          # minuti
+DAL_CUSTODE = "--custode"  # il sottofondo acceso dal custode (gli altri gli passano il posto, vedi sfondo)
+_CUSTODE: dict = {"pronto": False}
+
+
+def _schtasks(*argomenti: str) -> bool:
+    try:
+        r = subprocess.run(["schtasks", *argomenti], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=30, creationflags=0x08000000)  # senza finestra
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+
+
+def xml_custode(comando: list[str], utente: str) -> str:
+    """L'attivita' pianificata del custode, nel formato che schtasks legge (/xml)."""
+    from xml.sax.saxutils import escape
+
+    chi = f"<UserId>{escape(utente)}</UserId>" if utente else ""
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Tiene questo PC collegato a Jack: fa partire Jack in sottofondo all'accesso e, se si chiude da solo, lo riaccende entro {OGNI_CUSTODE} minuti.</Description></RegistrationInfo>
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled>{chi}</LogonTrigger>
+    <TimeTrigger><Repetition><Interval>PT{OGNI_CUSTODE}M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>
+  </Triggers>
+  <Principals><Principal id="Author">{chi}<LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>5</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{escape(comando[0])}</Command><Arguments>{escape(subprocess.list2cmdline([*comando[1:], DAL_CUSTODE]))}</Arguments><WorkingDirectory>{escape(str(Path(comando[0]).parent))}</WorkingDirectory></Exec></Actions>
+</Task>
+"""
+
+
+def custode(si: bool) -> bool:
+    """Mette (o toglie) il custode. True se c'e' (o se e' stato tolto)."""
+    if not COMANDO_SFONDO or not _su_windows():
+        return False
+    if not si:
+        _CUSTODE["pronto"] = False
+        return _schtasks("/delete", "/tn", CUSTODE, "/f")
+    if _CUSTODE["pronto"]:
+        return True
+    dominio, nome = os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", "")
+    f = DATI / "custode.xml"
+    try:
+        DATI.mkdir(parents=True, exist_ok=True)
+        f.write_text(xml_custode(COMANDO_SFONDO, f"{dominio}\\{nome}" if dominio and nome else nome), encoding="utf-16")
+    except OSError:
+        return False
+    _CUSTODE["pronto"] = _schtasks("/create", "/tn", CUSTODE, "/xml", str(f), "/f")
+    try:
+        f.unlink()
+    except OSError:
+        pass
+    return _CUSTODE["pronto"]
+
+
+def avvia_custode() -> bool:
+    """Fa partire Jack in sottofondo dal custode (se gira gia', il custode non ne accende un altro)."""
+    return _CUSTODE["pronto"] and _schtasks("/run", "/tn", CUSTODE)
+
+
+def sospendi_custode() -> None:
+    """«Esci da Jack» dall'icona: il custode non lo riaccende fra 5 minuti. Come prima, torna al prossimo accesso a
+    Windows (chiave «Esegui»), e da li' rimette il custode."""
+    if COMANDO_SFONDO and _su_windows() and _schtasks("/change", "/tn", CUSTODE, "/disable"):
+        _CUSTODE["pronto"] = False
+        _chiave_esegui(True)
+
+
+def riparti_aggiornato() -> None:
+    """Accende il sottofondo col programma nuovo, dopo un aggiornamento. Se questo e' quello acceso dal custode, il
+    custode non ne accende un altro finche' questo non si chiude: glielo si richiede tra 6 secondi e, se questo non si
+    era ancora chiuso, tra 25 (a 20 si chiude comunque, vedi spegni_comunque). Senza custode lo si accende subito, e il
+    nuovo aspetta che questo gli lasci il posto."""
+    if DAL_CUSTODE in sys.argv and _su_windows():
+        subprocess.Popen(f'cmd /d /c "ping -n 7 127.0.0.1 >nul & schtasks /run /tn {CUSTODE} >nul 2>&1 & '
+                         f'ping -n 20 127.0.0.1 >nul & schtasks /run /tn {CUSTODE} >nul 2>&1"', close_fds=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=0x00000008 | 0x08000000 | 0x00000200)  # staccato, senza finestra, gruppo suo
+        return
+    accendi_sfondo(("--dopo",))
+
+
+def registro_sfondo() -> None:
+    """Jack in sottofondo non ha una finestra (pythonw, Jack.exe senza console): i suoi errori finivano nel nulla e,
+    quando si chiudeva, non si sapeva perche'. Ora vanno in sfondo.log, con l'ora di partenza e di uscita (il file
+    resta piccolo: oltre 256 KB il vecchio diventa sfondo.log.1)."""
+    if sys.stderr is not None:
+        return  # acceso da un terminale: gli errori si vedono li'
+    f = DATI / "sfondo.log"
+    try:
+        DATI.mkdir(parents=True, exist_ok=True)
+        if f.exists() and f.stat().st_size > 256 * 1024:
+            f.replace(DATI / "sfondo.log.1")
+        registro = open(f, "a", encoding="utf-8", buffering=1)  # noqa: SIM115 - resta aperto finche' gira
+    except OSError:
+        return
+    sys.stderr = registro  # gli errori dei thread (threading.excepthook) e quelli che chiudono il programma
+    import atexit
+    import faulthandler
+
+    try:
+        faulthandler.enable(registro)  # anche i crolli dentro le librerie scritte in C
+    except (OSError, ValueError, RuntimeError):
+        pass
+    def scrivi(cosa: str) -> None:
+        try:
+            print(f"{time.strftime('%d/%m/%Y %H:%M:%S')} {cosa} (pid {os.getpid()})", file=registro)
+        except (OSError, ValueError):
+            pass
+
+    scrivi(f"partito: {' '.join(sys.argv[1:])}")
+    atexit.register(scrivi, "uscito")
+
+
 def _avvio_mac(si: bool) -> None:
     import plistlib
     try:
@@ -480,8 +636,9 @@ def _avvio_mac(si: bool) -> None:
             AGENTE_MAC.unlink(missing_ok=True)
             return
         AGENTE_MAC.parent.mkdir(parents=True, exist_ok=True)
+        # KeepAlive: se si chiude per un errore, macOS lo riaccende (come il custode su Windows); se lo chiudi tu, no.
         dati = {"Label": "com.lorenzocruciani.jack.sfondo", "ProgramArguments": list(COMANDO_SFONDO),
-                "RunAtLoad": True, "ProcessType": "Background"}
+                "RunAtLoad": True, "ProcessType": "Background", "KeepAlive": {"SuccessfulExit": False}}
         if not AGENTE_MAC.exists() or plistlib.loads(AGENTE_MAC.read_bytes()) != dati:
             AGENTE_MAC.write_bytes(plistlib.dumps(dati))
     except (OSError, ValueError):
@@ -559,7 +716,8 @@ def assicura_sfondo() -> None:
         return
     if not agente_pc.leggi_config() or sfondo_acceso():
         return
-    avvio_automatico(True)
+    if avvio_automatico(True) and avvia_custode():
+        return  # lo accende il custode: cosi' lo riaccende anche se mai si chiudesse
     accendi_sfondo()
 
 
@@ -608,7 +766,8 @@ def sorveglia_aggiornamenti(fermo: threading.Event) -> None:
                 continue
             cambiato_da = cambiato_da or time.monotonic()
             if da_far_ripartire(partenza, cambiato_da, time.monotonic()):
-                accendi_sfondo(("--dopo",))  # quello nuovo aspetta che questo gli lasci il posto (vedi _posto_unico)
+                print(f"{time.strftime('%d/%m/%Y %H:%M:%S')} riparto col programma aggiornato", file=sys.stderr)
+                riparti_aggiornato()  # quello nuovo aspetta che questo gli lasci il posto (vedi _posto_unico)
                 fermo.set()
                 spegni_comunque()
         except Exception:  # noqa: BLE001 - qualunque intoppo: si riprova al giro dopo
@@ -645,13 +804,19 @@ def sfondo(dopo: bool = False) -> int:
     vicino all'orologio per aprire Jack, scollegare il PC o chiudere tutto."""
     if agente_pc is None:
         return 0
-    unico = _posto_unico(dopo)
+    registro_sfondo()
+    dal_custode = DAL_CUSTODE in sys.argv
+    # Quello del custode aspetta un momento il posto: puo' essere appena acceso da un altro che glielo sta passando.
+    unico = _posto_unico(dopo or dal_custode)
     if unico is None:
         return 0  # gia' acceso
+    if not dal_custode and agente_pc.leggi_config() and avvio_automatico(True) and avvia_custode():
+        # Acceso da fuori (all'accesso con la chiave «Esegui» di prima, dalla finestra, dopo un aggiornamento): passa
+        # il posto al custode, che cosi' lo tiene in piedi. Senza custode resta lui, con la chiave «Esegui».
+        unico.close()
+        return 0
     fermo = threading.Event()
     threading.Thread(target=agente_pc.servizio, args=(INDIRIZZO, fermo), daemon=True, name="jack-sottofondo").start()
-    if agente_pc.leggi_config():
-        avvio_automatico(True)
     if COMPILATO and os.name == "nt":
         threading.Thread(target=sorveglia_aggiornamenti, args=(fermo,), daemon=True, name="jack-aggiornamenti").start()
     if MAC:
@@ -720,6 +885,8 @@ def vassoio(fermo: threading.Event) -> None:
         return bool(agente_pc.leggi_config())
 
     def esci(icon, item=None):
+        print(f"{time.strftime('%d/%m/%Y %H:%M:%S')} «Esci da Jack» dall'icona", file=sys.stderr)
+        sospendi_custode()  # chiuso da te: il custode non lo riaccende (torna al prossimo accesso a Windows)
         fermo.set()
         icon.stop()
 
