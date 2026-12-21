@@ -387,7 +387,11 @@ const RE_VELOCE = /^\s*(dai[,!\s]*)?(fai|vai|fallo|più|piu|un po'|un po)?\s*(ve
 function aggiornaCodaMessaggio() {
   const box = document.getElementById("coda-messaggio");
   box.hidden = !codaMessaggi.length;
-  box.replaceChildren(...codaMessaggi.map((m) => {
+  // Si dice chiaro che il messaggio e' arrivato e quando parte (21/12: sembrava che non si potesse mandare niente).
+  const titolo = document.createElement("div");
+  titolo.className = "coda-titolo";
+  titolo.textContent = codaMessaggi.length > 1 ? "In fila: partono quando Jack finisce" : "In fila: parte quando Jack finisce";
+  box.replaceChildren(titolo, ...codaMessaggi.map((m) => {
     const riga = document.createElement("div");
     riga.className = "coda-voce";
     const testo = document.createElement("button");
@@ -399,7 +403,8 @@ function aggiornaCodaMessaggio() {
     const ora = document.createElement("button");
     ora.type = "button";
     ora.className = "coda-ora";
-    ora.textContent = "Invia ora";
+    ora.textContent = "Ferma e invia";
+    ora.title = "Ferma quello che Jack sta facendo e manda subito questo";
     ora.hidden = !fermaRisposta;
     ora.addEventListener("click", () => {
       codaMessaggi = [m, ...codaMessaggi.filter((x) => x !== m)];

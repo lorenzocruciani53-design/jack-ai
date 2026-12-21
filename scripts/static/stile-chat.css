@@ -469,6 +469,7 @@ body.trascinando .area-principale::after {
 .coda-voce { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 4px 6px 4px 12px; border: 1px dashed var(--bordo-forte); border-radius: 12px; background: var(--bg-card); }
 .coda-voce button { border: none; background: none; color: var(--testo); font: inherit; cursor: pointer; }
 .coda-testo { flex: 1; min-width: 0; padding: 4px 0; text-align: left; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coda-titolo { padding: 0 4px; color: var(--muto); font-size: 0.75rem; }
 .coda-ora { color: var(--accento) !important; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 .coda-via { color: var(--muto) !important; padding: 4px 8px; }
 
