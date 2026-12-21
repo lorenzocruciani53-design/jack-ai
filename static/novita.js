@@ -21,6 +21,9 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "ricevute-azioni", dove: "#form-invio",
+      titolo: "Vedi cosa ha fatto davvero Jack", testo: "Sotto la risposta c'è una riga per ogni cosa fatta: ✓ quando Jack l'ha ricontrollata, ! quando non ha potuto. Se una riga non c'è, quella cosa non è stata fatta.",
+      prova: "ricordami domani alle 9 di chiamare il dentista" },
     { id: "pc-accendi-e-entra", dove: "#form-invio",
       titolo: "Accendi il PC da lontano", testo: "Scrivi «accendi il PC» e Jack accende il tuo computer fisso, se è collegato col cavo di rete e in casa c'è un altro tuo PC acceso.",
       prova: "accendi il PC" },
