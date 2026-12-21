@@ -49,8 +49,10 @@ for frase in ("Ciao! Io Jack sto benissimo, grazie per chiedere. Sono un'assiste
               "PC2 è acceso e collegato.",
               "Il treno arriva alle 18:40."):
     chk(f"risposta normale lasciata stare: «{frase[:45]}…»", ai_router._solo_a_parole(dict(PC), frase) == "")
-chk("senza un PC acceso non c'e' niente da rimproverare",
-    ai_router._solo_a_parole({"pc_utente": [{"acceso": False}], "nomi_attivi": {"pc_apri"}}, "Sto aprendo Paint.") == "")
+# Col PC spento «Sto aprendo Paint.» e' comunque una promessa a vuoto: la nota pero' non manda Jack sul PC.
+nota = ai_router._solo_a_parole({"pc_utente": [{"acceso": False}], "nomi_attivi": {"pc_apri"}}, "Sto aprendo Paint.")
+chk("senza un PC acceso: promessa fermata, ma senza mandarlo sugli strumenti del PC",
+    nota.startswith("(Controllo automatico") and "pc_" not in nota, nota)
 
 # ---------------------------------------------------------------- «parli senza fare nulla»
 for chiesto in ("per quale motivo parli senza fare nulla?", "non hai aperto niente", "perché dici bugie",

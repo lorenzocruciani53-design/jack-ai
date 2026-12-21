@@ -144,15 +144,16 @@ ver(ai_router._dati_riservati(riassunto_chat.prepara(senza)[0]), "riservato oltr
 visti = []
 
 
+# Una risposta che non e' una promessa: «Fatto.» senza strumenti ora viene rimandato a farlo (21/12).
 async def modello_finto(messages, model, tools=None):
     visti.append({"model": model, "messages": messages, "riservato": ai_router._dati_riservati(messages)})
-    return {"choices": [{"message": {"role": "assistant", "content": "Fatto."}}]}
+    return {"choices": [{"message": {"role": "assistant", "content": "Ecco la risposta."}}]}
 
 
 async def claude_finto(messages, tools, veloce=False):
     visti.append({"model": "claude-veloce" if veloce else "claude", "messages": messages,
                   "riservato": ai_router._dati_riservati(messages)})
-    return {"choices": [{"message": {"role": "assistant", "content": "Fatto."}}]}
+    return {"choices": [{"message": {"role": "assistant", "content": "Ecco la risposta."}}]}
 
 vera_riserve, vero_claude = ai_router._chiama_con_riserve, ai_router._chiama_claude
 

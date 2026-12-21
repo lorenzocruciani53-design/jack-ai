@@ -25,6 +25,7 @@ from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_
 from . import collegamento_pc, crediti, generatore, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
+from . import elimina_chat
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -407,6 +408,30 @@ TOOLS = [
                 "type": "object",
                 "properties": {"id": {"type": "string", "description": "id del promemoria da eliminare"}},
                 "required": ["id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elimina_chat",
+            "description": (
+                "Elimina davvero delle chat dell'utente, quando te lo chiede («cancella tutte le chat di Jack Code», "
+                "«elimina le chat sulla Vespa»). In chat compare un pulsante rosso con quante e quali: si eliminano "
+                "solo se l'utente preme «Elimina», e non si recuperano. La chat in cui state parlando, quelle protette "
+                "dal PIN e quelle dove stai ancora rispondendo restano. Usa solo questo strumento per cancellare chat: "
+                "mai il PC o la pagina di Jack aperta sul PC. Racconta solo l'esito che ti restituisce."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "quali": {"type": "string", "enum": list(elimina_chat.QUALI),
+                              "description": "jack_code = le sessioni di Jack Code; chat = le chat normali (anche "
+                                             "quelle nei progetti); tutte = entrambe"},
+                    "cerca": {"type": "string",
+                              "description": "facoltativo: solo le chat col titolo che contiene queste parole"},
+                },
+                "required": ["quali"],
             },
         },
     },
@@ -1676,6 +1701,9 @@ eliminare l'account), Aspetto (tema, colori, dimensione del testo), Personalizza
 Jack), Voce, Chat (archiviate, link condivisi), Memoria, Connettori, Team, Notifiche (anche i promemoria),
 Privacy e sicurezza (PIN, verifica in due passaggi, dispositivi collegati, scaricare i dati, cancellare le
 chat), Piano, Assistenza. Altre sezioni non ci sono: non inventarne.
+Se l'utente ti chiede di cancellare delle chat (anche le sessioni di Jack Code) lo fai tu con elimina_chat: lui
+conferma col pulsante. Non dire mai «lo faccio» o «fatto» senza aver chiamato uno strumento: se nessuno strumento
+puo' fare quello che chiede, dillo subito e spiega come puo' farlo lui.
 
 L'app: se la chiudono mentre rispondi, finisci lo stesso e la risposta si ritrova alla riapertura
 (si ferma solo con Stop); i messaggi scritti mentre rispondi vanno in coda; su un proprio messaggio
@@ -2021,7 +2049,7 @@ _STATO_STRUMENTI = {
     "dimentica_informazione": "Dimentico questa informazione…", "prezzo_finanziario": "Controllo il prezzo…",
     "pubblica_app": "Metto l'app online…", "app_online": "Guardo le tue app online…",
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
-    "elimina_promemoria": "Elimino il promemoria…",
+    "elimina_promemoria": "Elimino il promemoria…", "elimina_chat": "Preparo le chat da eliminare…",
     "squadra_avvia": "Chiamo la squadra…",
     "avvia_lavoro_in_sottofondo": "Preparo il lavoro in sottofondo…", "lavori_in_sottofondo": "Guardo i lavori in corso…",
     "ferma_lavoro_in_sottofondo": "Fermo il lavoro…",
@@ -3219,7 +3247,8 @@ async def chat_completion(
                           + prompt_memoria[:2500]
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or _MANO.get() or vocale or not conv_id_corrente:
-        tools_base = [t for t in tools_base if t["function"]["name"] not in _STRUMENTI_LAVORI]
+        # elimina_chat vuole il pulsante di conferma: c'e' solo nella chat scritta.
+        tools_base = [t for t in tools_base if t["function"]["name"] not in (*_STRUMENTI_LAVORI, "elimina_chat")]
     if luogo_pc and not vocale:
         tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     elif progetto_codice and not vocale:
@@ -3311,6 +3340,10 @@ async def chat_completion(
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
         nota_prima = "" if msg.get("tool_calls") else _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
+    if nota_prima and not msg.get("tool_calls"):
+        # Due spinte e promette ancora («Lo faccio subito.» tre volte, 21/12): la promessa non resta come risposta.
+        _evento("reset")
+        msg = {"role": "assistant", "content": _NON_FATTO}
     if supporta_tool and msg.get("tool_calls"):
         _commento(stato, msg)
         messages.append(msg)
@@ -4054,9 +4087,13 @@ _ANNUNCIA_E_SI_FERMA = re.compile(
     r"ci provo|mi metto|uso|ti mando|ti mostro|preparo)\b[^.!?\n]{0,160}[.:…!]*"
     # «Provo a usarlo per ricopiare la tua foto. Un attimo...» (21/12): la frase di attesa in fondo non salva.
     r"(\s*(un (attimo|momento|secondo)|attendi|aspetta|resta in attesa|ci vuole poco)[^.!?\n]{0,40}[.!…]*)?\s*$")
+# Quando nessuno strumento puo' farlo, le spinte a «farlo adesso» facevano solo ripetere la promessa: «cancelli tutte
+# le chat su Jack Code?» -> «Lo faccio subito.» tre volte, e quella restava la risposta (21/12). Ora c'e' una via onesta.
+_SE_NON_PUOI = (" Se nessuno dei tuoi strumenti puo' farlo, non promettere: di' chiaramente che da qui non puoi farlo "
+                "e come puo' farlo l'utente.")
 _FAI_QUELLO_CHE_DICI = ("(Controllo automatico di Jack, non dell'utente) Hai scritto che fai un altro passo («{passo}») "
                         "ma ti sei fermato. Fallo adesso con gli strumenti; se invece hai finito, rispondi all'utente "
-                        "senza annunciare altro.")
+                        "senza annunciare altro." + _SE_NON_PUOI)
 
 
 # La chiamata scritta come testo in fondo alla risposta (a volte con un errore inventato): non e' mai partita.
@@ -4133,7 +4170,10 @@ def _fatto_a_parole(stato: dict, testo) -> bool:
 _PROMETTE = re.compile(
     r"(?i)\bsto (aprendo|lavorando|facendo|disegnando|scrivendo|cercando|preparando|andando|provando|controllando|"
     r"guardando|mandando|inviando|cliccando|avviando|entrando|accendendo|spegnendo|riavviando|copiando|creando|"
-    r"leggendo|chiudendo|installando|scaricando)\b|"
+    r"leggendo|chiudendo|installando|scaricando|cancellando|eliminando|sistemando|spostando|salvando|svuotando|"
+    r"pulendo|rinominando|organizzando)\b|"
+    # «Certo, me ne occupo io.», «Ok, procedo.» (21/12, chat senza PC): ma non «non me ne occupo».
+    r"(?<!non )\b(me ne occupo|ci penso io|procedo|provvedo)\b|"
     r"\b(ora|adesso|subito|intanto|quindi|allora|poi) (lo |la |li |le |ti |te lo |te la )?(apro|faccio|disegno|scrivo|"
     r"vado|lancio|avvio|mando|invio|clicco|cerco|preparo|prendo|controllo|guardo|provo|entro|accendo|spengo|riavvio|"
     r"copio|creo|leggo|chiudo|installo|scarico|mi (metto|collego|connetto))\b|"
@@ -4144,36 +4184,68 @@ _PROMETTE = re.compile(
     r"\b(e'|è) (gia' |già |ora |adesso )?(apert[oa]|avviat[oa]) (su|sul|nel|in)\b|"
     r"\barriv\w* (in chat |sul telefono |qui )?(tra poco|fra poco|a breve|tra un (attimo|momento))\b|"
     r"^\W*fatto\b")
-# «Se vuoi, ora apro Paint»: un'offerta, non una promessa.
-_OFFERTA = re.compile(r"(?i)\b(se vuoi|se preferisci|se mi dici|se serve|posso|potrei|vuoi che|appena|quando)\b[^.!?\n]*$")
+# «Se vuoi, ora apro Paint», «se approvi, procedo»: un'offerta, non una promessa.
+_OFFERTA = re.compile(r"(?i)\b(se|posso|potrei|vuoi che|appena|quando)\b[^.!?\n]*$")
 _SOLO_PROMESSE = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma in questa risposta non hai "
                   "usato nessuno strumento: sul PC non e' successo niente. Se l'utente ti ha chiesto di fare qualcosa "
                   "sul PC (anche in un messaggio di prima: «ok lavora», «sbrigati», «allora?» vogliono dire «fallo»), "
                   "fallo adesso con gli strumenti pc_* e poi racconta solo quello che hanno fatto davvero. Se invece non "
-                  "c'e' niente da fare, rispondi senza dire che lo fai o che l'hai fatto.")
+                  "c'e' niente da fare, rispondi senza dire che lo fai o che l'hai fatto." + _SE_NON_PUOI)
 _ANCORA_PROMESSE = ("(Controllo automatico di Jack, non dell'utente) Di nuovo nessuno strumento: hai promesso ancora "
                     "senza fare. Chiama adesso lo strumento che serve (per aprire un programma: pc_apri), senza scrivere "
-                    "niente prima.")
+                    "niente prima." + _SE_NON_PUOI)
+# Lo stesso in una chat senza PC: «Lo faccio subito.» e nient'altro, senza nessuno strumento.
+_PROMESSA_SENZA_FARE = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma non hai usato nessuno "
+                        "strumento: cosi' non succede niente. Se uno dei tuoi strumenti fa quello che l'utente ha "
+                        "chiesto, chiamalo adesso e poi racconta solo quello che ha fatto davvero." + _SE_NON_PUOI)
+_ANCORA_SENZA_FARE = ("(Controllo automatico di Jack, non dell'utente) Di nuovo nessuno strumento: hai promesso ancora "
+                      "senza fare. Chiama adesso quello che serve, senza scrivere niente prima." + _SE_NON_PUOI)
+# Senza PC conta solo una risposta corta che e' tutta una promessa: una lunga che dice «ora te la scrivo:» e poi la
+# scrive (una poesia, una mail) va bene.
+_PROMESSA_CORTA = 240
+# Dopo due spinte promette ancora: meglio la verita' che una promessa a vuoto come risposta.
+_NON_FATTO = ("Non l'ho fatto: non sono riuscito a farlo partire, quindi non è cambiato niente. Riprova a chiedermelo, "
+              "oppure dimmi come preferisci procedere.")
 _CREDIGLI = ("(Controllo automatico di Jack, non dell'utente) L'utente dice che non l'hai fatto davvero, e in questa "
              "risposta non hai usato nessuno strumento. Non scusarti e non difenderti a parole: guarda adesso con gli "
              "strumenti (pc_elementi o pc_foto_schermo) e, se quello che aveva chiesto non c'e', fallo adesso con gli "
              "strumenti pc_*.")
 
 
-def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
-    """La nota per la prima risposta senza strumenti, con un PC acceso, che promette o racconta un'azione («sto aprendo
-    Paint», «Fatto!») o che a «parli senza fare nulla» risponde ancora senza fare; "" se va bene."""
-    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
-    if not (pc_acceso and isinstance(testo, str) and "pc_apri" in str(stato.get("nomi_attivi") or "")):
-        return ""
+def _frase_promessa(testo: str) -> str:
+    """La frase che promette o racconta un'azione («sto aprendo Paint», «Lo faccio subito.»), "" se non c'e'."""
     for m in _PROMETTE.finditer(testo):
         if _OFFERTA.search(testo[max(0, m.start() - 60):m.start()]):
             continue
-        if di_nuovo:
-            return _ANCORA_PROMESSE
         inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?:\n") + 1
         fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
-        return _SOLO_PROMESSE.format(frase=" ".join(testo[inizio:fine].split())[:150])
+        if testo[fine:fine + 1] == "?":  # «Procedo?»: una domanda, non una promessa
+            continue
+        return " ".join(testo[inizio:fine].split())[:150] or "…"
+    return ""
+
+
+def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per la prima risposta senza strumenti che promette o racconta un'azione («sto aprendo Paint», «Lo
+    faccio subito.», «Fatto!») o che, col PC acceso, a «parli senza fare nulla» risponde ancora senza fare; "" se va
+    bene. Col PC acceso conta ogni risposta; senza, solo una risposta corta che e' tutta una promessa."""
+    if not isinstance(testo, str) or stato.get("modo") == "piano":  # in Pianificazione si presenta il piano e basta
+        return ""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    con_pc = pc_acceso and "pc_apri" in str(stato.get("nomi_attivi") or "")
+    if not con_pc:
+        corto = " ".join(testo.split())
+        if not corto or len(corto) > _PROMESSA_CORTA:
+            return ""
+        annuncio = _ANNUNCIA_E_SI_FERMA.search(testo)
+        frase = _frase_promessa(testo) or (
+            corto[:150] if annuncio and not _OFFERTA.search(testo[max(0, annuncio.start() - 60):annuncio.start()]) else "")
+        if not frase:
+            return ""
+        return _ANCORA_SENZA_FARE if di_nuovo else _PROMESSA_SENZA_FARE.format(frase=frase)
+    frase = _frase_promessa(testo)
+    if frase:
+        return _ANCORA_PROMESSE if di_nuovo else _SOLO_PROMESSE.format(frase=frase)
     chiesto = stato.get("user_message")
     # «parli senza fare nulla», «non hai aperto niente», «dici bugie» (vedi _CONTESTA) e ancora nessuno strumento.
     if not di_nuovo and isinstance(chiesto, str) and _CONTESTA.search(chiesto):
@@ -5104,6 +5176,44 @@ async def _consenso_connettore(stato: dict, dettagli: dict, sempre_ok: bool) -> 
     return await collegamento_pc.chiedi_consenso(stato["username"], chat, lambda d: _evento("consenso", d), dettagli)
 
 
+async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
+    """Strumento elimina_chat: sceglie le chat, le mostra nel pulsante di conferma e le elimina solo dopo «Elimina».
+    Prima Jack non aveva modo di farlo e rispondeva «Lo faccio subito.» senza fare niente (21/12)."""
+    quali = str(argomenti.get("quali") or "").strip()
+    if quali not in elimina_chat.QUALI:
+        return "Errore: «quali» deve essere jack_code, chat o tutte."
+    if stato.get("vocale") or _IN_LAVORO.get() or _EVENTI.get() is None:
+        return ("Non fatto: per eliminare le chat serve il pulsante di conferma nella chat scritta. Diglielo: puo' "
+                "chiederlo scrivendo in chat.")
+    cerca = " ".join(str(argomenti.get("cerca") or "").split())[:80]
+    username = stato["username"]
+    scelte = await asyncio.to_thread(elimina_chat.scegli, username, quali, cerca, stato.get("conv_id") or "")
+    lista = scelte["chat"]
+    restano = []
+    if scelte["questa"]:
+        restano.append("questa chat, in cui state parlando (si elimina dal suo menu ⋯)")
+    if scelte["pin"]:
+        restano.append(f"{scelte['pin']} protette dal PIN (prima vanno sbloccate)")
+    if scelte["in_corso"]:
+        restano.append(f"{scelte['in_corso']} dove stai ancora rispondendo")
+    nota = (" Restano: " + "; ".join(restano) + ".") if restano else ""
+    etichetta = elimina_chat.ETICHETTE[quali] + (f" con «{cerca}» nel titolo" if cerca else "")
+    if not lista:
+        return f"Nessuna da eliminare tra le {etichetta}: non e' stato eliminato niente.{nota}"
+    dettagli = {"tipo": "elimina", "rischio": "pericoloso", "quante": len(lista), "cosa": etichetta,
+                "titoli": [c["title"][:80] for c in lista[:6]], "altre": max(0, len(lista) - 6)}
+    # Ogni volta una chiave nuova e «#pericoloso»: niente «Sempre in questa chat», si decide ogni volta.
+    chiave = (stato.get("conv_id") or "") + "#pericoloso#elimina#" + secrets.token_hex(6)
+    if not await collegamento_pc.chiedi_consenso(username, chiave, lambda d: _evento("consenso", d), dettagli):
+        return ("L'utente NON ha premuto «Elimina»: nessuna chat e' stata eliminata. Non riprovare se non te lo chiede "
+                "di nuovo.")
+    fatte = await asyncio.to_thread(elimina_chat.elimina, username, [c["id"] for c in lista])
+    _evento("chat-eliminate", str(fatte))  # la pagina ricarica l'elenco delle chat
+    if fatte < len(lista):
+        nota = f" {len(lista) - fatte} non c'erano piu' (forse gia' eliminate).{nota}"
+    return f"Eliminate davvero {fatte} {etichetta}.{nota}"
+
+
 async def _esegui_chiamata(stato: dict, call: dict) -> None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi."""
     messages = stato["messages"]
@@ -5135,6 +5245,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         stato["riservato"] = True
         risposta(await connettori_strumenti.esegui(stato, nome, argomenti,
                                                    lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok)))
+    elif nome == "elimina_chat" and username:
+        risposta(await _elimina_le_chat(stato, argomenti))
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         risposta(await _esegui_pc(stato, nome, argomenti))
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):

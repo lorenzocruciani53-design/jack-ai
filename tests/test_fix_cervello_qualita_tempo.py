@@ -153,12 +153,13 @@ ver(isinstance(uno, dict) and isinstance(due, dict) and due["reply"] == "Ciao di
     "due risposte diverse: ognuna ha il suo tetto", repr(uno), repr(due))
 
 # ------------------------------------------------------------------ 5. Di piu' in Jack Code e nei lavori
-persi_200 = [("lento", 100), ("lento", 100), ("ok", 1, finale("Fatto."))]
+# Una risposta qualsiasi che non sia una promessa: «Fatto.» senza strumenti ora viene rimandato a farlo (21/12).
+persi_200 = [("lento", 100), ("lento", 100), ("ok", 1, finale("Ecco la pagina con l'orologio."))]
 esito, _, _ = asyncio.run(chiedi("crea una pagina con un orologio", list(persi_200)))
 ver(isinstance(esito, ai_router.TempoScaduto) and set(limiti_visti) == {ai_router.TEMPO_PERSO_CHAT},
     "chat: 200 secondi persi sono troppi", repr(esito), limiti_visti)
 esito, _, _ = asyncio.run(chiedi("crea una pagina con un orologio", list(persi_200), progetto_codice="progetto-finto"))
-ver(isinstance(esito, dict) and esito["reply"] == "Fatto." and set(limiti_visti) == {ai_router.TEMPO_PERSO_CODE},
+ver(isinstance(esito, dict) and esito["reply"].startswith("Ecco la pagina") and set(limiti_visti) == {ai_router.TEMPO_PERSO_CODE},
     "Jack Code: con 200 secondi persi si va avanti (tetto piu' alto)", repr(esito), limiti_visti)
 
 

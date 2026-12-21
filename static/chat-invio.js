@@ -774,6 +774,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
     } else if (e.t === "consenso") {
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
+    } else if (e.t === "chat-eliminate") {
+      ricaricaElenco(); // Jack ha eliminato delle chat (elimina_chat): spariscono subito dall'elenco
     } else if (e.t === "accesso-pc") {
       window.dispatchEvent(new CustomEvent("jack-accesso-pc", { detail: e.d })); // la casella per il PIN di Windows
     } else if (e.t === "schermo-pc" || e.t === "avvertenza") {

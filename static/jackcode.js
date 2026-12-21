@@ -16,6 +16,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const svg = (d) => `<svg viewBox="0 0 24 24" class="icona">${d}</svg>`;
   const IC = {
+    cestino: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
     codice: svg('<polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/>'),
     chat: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
     pc: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/>'),
@@ -356,7 +357,10 @@
     accendi: (d) => `Jack vuole accendere <b>${esc(d.pc)}</b>`,
     messaggio: (d) => d.a ? `Jack vuole mandare un messaggio a <b>${esc(d.a)}</b>` : `Jack vuole mandare un messaggio`,
     connettore: (d) => `Jack vuole ${esc(d.azione || "usare un'app")} con <b>${esc(d.dove || "un'app collegata")}</b>`,
+    elimina: (d) => { const n = Number(d.quante) || 0; return `Jack vuole eliminare <b>${n}</b> ${n === 1 ? "chat" : esc(d.cosa || "chat")}`; },
   };
+  // Le chat da eliminare: i primi titoli e quante altre.
+  const elencoChat = (d) => `<div class="cs-messaggio">${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}${Number(d.altre) > 0 ? `\n… e altre ${Number(d.altre)}` : ""}</div>`;
   // Un messaggio a qualcuno: si vede a chi e cosa, e si decide ogni volta (niente «Sempre»).
   const bollaMessaggio = (d) => `<div class="cs-messaggio">${esc(d.comando)}</div>
       <div class="cs-dove">${d.via === "app" ? IC.chat : IC.pc}<span>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>`;
@@ -367,21 +371,22 @@
     const pericoloso = d.rischio === "pericoloso";
     const messaggio = tipo === "messaggio";
     const accendi = tipo === "accendi";
+    const elimina = tipo === "elimina";
     const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat, accendi: IC.accendi,
-      connettore: IC.browser }[tipo];
+      connettore: IC.browser, elimina: IC.cestino }[tipo];
     // Le app collegate si riconoscono dalla loro icona vera (solo quelle di Jack, mai indirizzi esterni).
     const iconaApp = !pericoloso && typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona);
     const riga = el("div", "riga jack riga-consenso");
     const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
       <div class="cs-testa"><span class="cs-icona${iconaApp ? " cs-icona-app" : ""}">${pericoloso ? IC.avviso : iconaApp ? `<img src="${esc(d.icona)}" alt="" width="20" height="20">` : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
-      ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
+      ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : elimina ? "Eliminate, non si possono più recuperare." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
       ${tipo === "schermo" ? `<div class="cs-nota">${/darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui." : "Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui."}</div>`
-        : messaggio ? bollaMessaggio(d) : accendi ? `<div class="cs-nota">Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti.</div>`
+        : messaggio ? bollaMessaggio(d) : elimina ? elencoChat(d) : accendi ? `<div class="cs-nota">Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti.</div>`
         : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
       ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : accendi ? "Accendi" : "Consenti"}</button>
+        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : accendi ? "Accendi" : elimina ? "Elimina" : "Consenti"}</button>
         ${pericoloso || messaggio ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
       </div>`);
@@ -406,8 +411,8 @@
       card.classList.add("deciso", scelta === "no" ? "negato" : "concesso");
       card.querySelector(".cs-azioni").innerHTML = !valido
         ? `<span class="cs-esito">Richiesta scaduta: non è stato fatto niente.</span>`
-        : scelta === "no" ? `<span class="cs-esito">${IC.x}${messaggio ? "No: Jack non lo manda" : "No: Jack non lo fa"}</span>`
-        : `<span class="cs-esito">${IC.spunta}${messaggio ? "Ok: Jack lo manda e controlla che arrivi" : scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
+        : scelta === "no" ? `<span class="cs-esito">${IC.x}${messaggio ? "No: Jack non lo manda" : elimina ? "No: Jack non le elimina" : "No: Jack non lo fa"}</span>`
+        : `<span class="cs-esito">${IC.spunta}${messaggio ? "Ok: Jack lo manda e controlla che arrivi" : elimina ? "Ok: Jack le elimina" : scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
     });
   });
   // «Ignora autorizzazioni»: un comando pericoloso fatto senza chiedere si vede bene; uno distruttivo e' bloccato.
