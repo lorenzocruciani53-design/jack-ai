@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, assistenza, config, email_sender, gestione, pagamenti, registro_ai, segnalazioni, users
+from . import accesso_esterno, assistenza, config, email_sender, gestione, pagamenti, registro_ai, segnalazioni, sentinella, users
 from .web_comune import _NON_GESTORE, _corpo_json, _gestore, _require_user
 
 router = APIRouter()
@@ -48,6 +48,14 @@ async def api_gestione_servizi_ai(request: Request):
     if not _gestore(request):
         return JSONResponse(_NON_GESTORE, status_code=403)
     return registro_ai.riepilogo()
+
+
+@router.get("/api/gestione/controlli")
+async def api_gestione_controlli(request: Request):
+    """La sentinella (app/sentinella.py): lo stato di ogni controllo, gli ultimi problemi e dove arrivano gli avvisi."""
+    if not _gestore(request):
+        return JSONResponse(_NON_GESTORE, status_code=403)
+    return sentinella.riepilogo()
 
 
 @router.get("/api/gestione/utenti")
