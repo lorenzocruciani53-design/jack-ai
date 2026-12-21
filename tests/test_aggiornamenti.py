@@ -4,6 +4,9 @@ import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
 import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="")
 import asyncio, json, plistlib, re, shutil, subprocess, sys, tempfile, time, types
+# I dati del PC collegato in una cartella di prova: con quella vera, la prova dell'aggiornamento del Mac leggeva il pid
+# di Jack in sottofondo VERO di questo PC e lo chiudeva (il PC si scollegava a ogni giro di prove, 21/12/2026).
+os.environ["JACK_PC_DATI"] = tempfile.mkdtemp(prefix="jack_aggiornamenti_pc_")
 sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")
 import httpx

@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -30,7 +32,11 @@ DURATA_MASSIMA = 600
 
 
 def _uno(nome: str) -> tuple[str, bool, float, str]:
-    ambiente = {**os.environ, **{k: "" for k in CHIAVI_VUOTE}, "PYTHONIOENCODING": "utf-8", "DATI_LOCALI": ""}
+    # JACK_PC_DATI: i dati del PC collegato (stato, codice, pausa) in una cartella di prova per ogni test, mai quella
+    # vera di questo PC, dove gira Jack in sottofondo (una prova lo chiudeva: il PC si scollegava a ogni giro).
+    pc_finto = tempfile.mkdtemp(prefix=f"jack_{nome}_pc_")
+    ambiente = {**os.environ, **{k: "" for k in CHIAVI_VUOTE}, "PYTHONIOENCODING": "utf-8", "DATI_LOCALI": "",
+                "JACK_PC_DATI": pc_finto}
     inizio = time.monotonic()
     try:
         r = subprocess.run([sys.executable, str(CARTELLA / f"{nome}.py")], cwd=CARTELLA.parent, env=ambiente,
@@ -39,6 +45,7 @@ def _uno(nome: str) -> tuple[str, bool, float, str]:
         andato = r.returncode == 0 and not any(riga.startswith("FAIL") for riga in uscita.splitlines())
     except subprocess.TimeoutExpired:
         uscita, andato = f"troppo lento (oltre {DURATA_MASSIMA} s)", False
+    shutil.rmtree(pc_finto, ignore_errors=True)
     return nome, andato, time.monotonic() - inizio, uscita
 
 

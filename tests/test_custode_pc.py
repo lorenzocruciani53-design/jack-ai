@@ -208,6 +208,11 @@ try:
     sorgente = (RADICE / "desktop" / "jack_windows.py").read_text(encoding="utf-8")
     ver("sospendi_custode()  # chiuso da te" in sorgente and "registro_sfondo()\n    dal_custode" in sorgente
         and "riparti_aggiornato()  #" in sorgente, "l'icona, il sottofondo e l'aggiornamento usano il custode")
+    ver("pid != os.getpid() and os.name != \"nt\" and sfondo_acceso()" in sorgente,
+        "l'aggiornamento del Mac non chiude mai processi su Windows (nelle prove chiudeva Jack in sottofondo vero)")
+    ver('"JACK_PC_DATI": pc_finto' in (RADICE / "tests" / "esegui_tutti.py").read_text(encoding="utf-8")
+        and 'os.environ["JACK_PC_DATI"] = tempfile.mkdtemp' in (RADICE / "tests" / "test_aggiornamenti.py").read_text(encoding="utf-8"),
+        "le prove usano una cartella del PC finta, mai quella vera")
 finally:
     for k, v in salvati.items():
         setattr(jw, k, v)

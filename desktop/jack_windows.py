@@ -329,10 +329,11 @@ def applica_aggiornamento_mac() -> None:
     except OSError:
         return
     shutil.rmtree(vecchio, ignore_errors=True)
-    # Anche Jack in sottofondo deve ripartire dal pacchetto nuovo.
+    # Anche Jack in sottofondo deve ripartire dal pacchetto nuovo. Solo sul Mac vero: su Windows os.kill chiude il
+    # processo di colpo, e nelle prove (che fingono un Mac) chiudeva Jack in sottofondo di questo PC.
     try:
         pid = int((agente_pc.leggi_stato() if agente_pc else {}).get("pid") or 0)
-        if pid and pid != os.getpid() and sfondo_acceso():
+        if pid and pid != os.getpid() and os.name != "nt" and sfondo_acceso():
             os.kill(pid, 15)
             time.sleep(0.5)
     except (OSError, ValueError):
