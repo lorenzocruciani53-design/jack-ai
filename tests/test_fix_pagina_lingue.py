@@ -79,18 +79,11 @@ ver(TR in voce and 'nuove.push(tr("Il codice te l\'ho scritto in chat."));' in v
 ver('nuove.push("Il codice te l\'ho scritto in chat.")' not in voce and "mp3(`Ti porto a ${dove}.`)" not in voce, "voce: non restano le versioni solo in italiano")
 tradotta("Il codice te l'ho scritto in chat.", "voce")
 tradotta("Ti porto a {}.", "voce")
-ver("const conSegno = `Ciao, sono Jack. ${testo || SEGNO} Se vuoi, parlami pure.`;" in quot
-    and "const saluto = senzaSegno(window.traduciTesto ? window.traduciTesto(conSegno) : conSegno);" in quot
-    and 'const SEGNO = "\\u2063";' in quot and 'const senzaSegno = (s) => s.replace(SEGNO, "").replace(/ {2,}/g, " ");' in quot,
-    "chiamata: il saluto passa dal traduttore, anche quando non c'e' un messaggio (segno invisibile al posto del testo)")
-ver("JSON.stringify({ testo: saluto })" in quot and "new SpeechSynthesisUtterance(saluto)" in quot
-    and 'lang: saluto === inItaliano ? "it-IT" : window.LOCALE_APP || "it-IT"' in quot, "chiamata: Jack dice il saluto tradotto, con la pronuncia di quella lingua")
-tradotta("Ciao, sono Jack. {} Se vuoi, parlami pure.", "chiamata")
-SEGNO = "\u2063"
-senza_segno = lambda s: re.sub(r" {2,}", " ", s.replace(SEGNO, "", 1))  # noqa: E731
-ver(senza_segno(f"Ciao, sono Jack. {SEGNO} Se vuoi, parlami pure.") == "Ciao, sono Jack. Se vuoi, parlami pure."
-    and senza_segno("Hi, I'm Jack. {0} Feel free to talk to me.".replace("{0}", SEGNO)) == "Hi, I'm Jack. Feel free to talk to me.",
-    "chiamata: tolto il segno, del posto vuoto non resta traccia (nemmeno due spazi)")
+ver('const tr = (s) => (window.traduciTesto ? window.traduciTesto(s) : s);' in quot
+    and 'if (!testo) return tr("Ciao, sono Jack. Dimmi pure.");' in quot and 'return `${tr("Ciao, sono Jack.")} ${testo}`;' in quot,
+    "chiamata: il saluto si dice nella lingua dell'app (il messaggio resta com'e')")
+tradotta("Ciao, sono Jack.", "chiamata")
+tradotta("Ciao, sono Jack. Dimmi pure.", "chiamata")
 
 # ---------------------------------------------------------------- due frasi, due pezzi di testo
 ver('"Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."]),' in conf and '+ "Ecco qualche idea per cominciare.' not in conf

@@ -164,5 +164,21 @@ ver("serve aver acceso le notifiche" not in sorgente, "Jack non dice piu' di att
 ver("permessoChiamate" in app_js and "permessoChiamate" in (RADICE / "mobile" / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8"),
     "Android 14: si chiede il permesso della chiamata a schermo intero")
 
+# ---- la chiamata come al telefono: in linea finche' riagganci, il messaggio se rifiuti o non rispondi
+quot = (RADICE / "static" / "quotidiano.js").read_text(encoding="utf-8")
+voce = (RADICE / "static" / "voce.js").read_text(encoding="utf-8")
+rifiuta = (RADICE / "mobile" / "android-extra" / "ChiamataRifiuta.java").read_text(encoding="utf-8")
+messaggi = (RADICE / "mobile" / "android-extra" / "JackMessaggi.java").read_text(encoding="utf-8")
+ver("window.JackVoce.apri({ dice: frase })" in quot and "parlaPrima(opzioni.dice)" in voce,
+    "rispondendo si passa subito alla conversazione a voce, dove Jack dice il messaggio con la voce scelta")
+ver("else if (inChiamata) setTimeout(" in voce and '"Riaggancia"' in voce and "orologio = setInterval(scrivi, 1000);" in voce,
+    "in chiamata la linea resta aperta finche' riagganci (col tempo che scorre)")
+ver('rifiuta.addEventListener("click", () => { chiudi(); lasciaMessaggio(testo, verifica); });' in quot,
+    "rifiutando nell'app resta il messaggio")
+ver("if (!SU_TELEFONO && !subito) return lasciaMessaggio(testo, verifica);" in quot and '" ios"' in quot,
+    "sul computer niente squillo a tutto schermo; su iPhone l'aspetto della chiamata di iOS")
+ver("PERSA" in rifiuta and "JackMessaggi.avviso(" in rifiuta and "setAndAllowWhileIdle" in messaggi and '"chiamata_testo"' in messaggi,
+    "Android: rifiutata o persa, arriva la notifica col messaggio")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

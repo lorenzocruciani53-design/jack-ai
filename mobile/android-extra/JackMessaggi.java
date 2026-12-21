@@ -92,20 +92,35 @@ public class JackMessaggi extends FirebaseMessagingService {
         String base = CODICE.matcher(codice).matches() ? "/chat?chiamata=" + codice : "/chat";
         PendingIntent schermo = apri(ctx, base, 1);
         PendingIntent rispondi = apri(ctx, base + (base.contains("?") ? "&" : "?") + "risposto=1", 2);
-        PendingIntent rifiuta = PendingIntent.getBroadcast(ctx, 3, new Intent(ctx, ChiamataRifiuta.class),
+        // Il messaggio resta da parte: se rifiuti o non rispondi, arriva come notifica (cosa c'e' da fare).
+        ctx.getSharedPreferences(PREF, MODE_PRIVATE).edit().putString("chiamata_testo", testo).apply();
+        PendingIntent rifiuta = PendingIntent.getBroadcast(ctx, 3,
+                new Intent(ctx, ChiamataRifiuta.class).setAction(ChiamataRifiuta.RIFIUTA),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Person jack = new Person.Builder().setName("Jack").setImportant(true).build();
+        // Dopo un minuto senza risposta: chiamata persa (smette di squillare e lascia il messaggio).
+        PendingIntent persa = PendingIntent.getBroadcast(ctx, 4,
+                new Intent(ctx, ChiamataRifiuta.class).setAction(ChiamataRifiuta.PERSA),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        android.app.AlarmManager sveglia = (android.app.AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (sveglia != null) {
+            long tra = System.currentTimeMillis() + 60000;
+            if (Build.VERSION.SDK_INT >= 23) sveglia.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, tra, persa);
+            else sveglia.set(android.app.AlarmManager.RTC_WAKEUP, tra, persa);
+        }
+        // Il logo di Jack come foto di chi chiama, come in rubrica.
+        Person jack = new Person.Builder().setName("Jack").setImportant(true)
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, R.mipmap.ic_launcher)).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CANALE_CHIAMATE)
                 .setSmallIcon(android.R.drawable.sym_call_incoming)
                 .setContentTitle("Jack ti sta chiamando")
-                .setContentText(testo.isEmpty() ? "Rispondi per sentirlo" : testo)
+                .setContentText("Chiamata in arrivo")  // come al telefono: il messaggio lo senti rispondendo
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(schermo)
                 .setFullScreenIntent(schermo, true)
                 .setOngoing(true)
-                .setTimeoutAfter(60000)
+                .setTimeoutAfter(90000)  // riserva, se la sveglia del minuto non arriva
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(jack, rifiuta, rispondi));
         if (Build.VERSION.SDK_INT < 26) {
             b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));

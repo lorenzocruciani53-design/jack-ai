@@ -96,10 +96,10 @@ ver("window.inviaMessaggioJack =" in leggi("chat-messaggi.js"), "la funzione che
 
 # ====================================================================== /chat?chiamata=...
 corpo = quot[quot.index("function chiamaJack(testo, verifica, subito) {"):quot.index("window.JackChiama = chiamaJack;")]
-controllo, mostra, parla = (corpo.find(x) for x in ('if (verifica && !(await verifica)) testo = "";', "messaggio.textContent = testo;",
-                                                   'fetch("/api/voce/parla"'))
-ver(0 < controllo < mostra < parla and corpo.count("messaggio.textContent") == 1,
-    "chiamata: prima si controlla il testo, poi lo si mostra e lo si dice (un testo non confermato diventa vuoto)", (controllo, mostra, parla))
+controllo, frase, parla = (corpo.find(x) for x in ('if (verifica && !(await verifica)) testo = "";', "const frase = saluto(testo);",
+                                                  "window.JackVoce.apri({ dice: frase })"))
+ver(0 < controllo < frase < parla and corpo.count("= saluto(testo)") == 1,
+    "chiamata: prima si controlla il testo, poi Jack lo dice (un testo non confermato diventa vuoto)", (controllo, frase, parla))
 ver("chiamaJack(testoChiamata" not in quot
     and "chiamaJack(corto, annunciate().some((c) => c.t === corto) ? undefined : chiamataVera(corto));" in quot,
     "il testo arrivato dall'indirizzo passa sempre dal controllo, se non l'ha annunciato una notifica vera in quella scheda")

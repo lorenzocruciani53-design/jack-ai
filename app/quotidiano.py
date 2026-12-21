@@ -442,7 +442,10 @@ STRUMENTI = [
     _f("chiamami", "Jack ti chiama: per una sveglia o una cosa importante da non perdere, all'ora stabilita sul telefono "
        "arriva una notifica-chiamata che resta finche' non la tocca; quando la tocca, Jack gli dice il messaggio a voce. Usala quando l'utente dice «chiamami», «svegliami», "
        "o quando un promemoria è davvero importante e lui vuole essere sicuro di sentirlo.",
-       {"testo": {"type": "string", "description": "cosa dirgli"}, "quando": _ORA,
+       {"testo": {"type": "string", "description": "la frase che Jack gli dice appena risponde, gia' pronta da dire a "
+                  "voce: breve, naturale, rivolta a lui (es. «Sono le sette: è ora di alzarsi!», «Ciao! Ti "
+                  "ricordo la chiamata col dentista.»). Mai la richiesta copiata («dimmi ciao» diventa «Ciao!»)."},
+        "quando": _ORA,
         "ripeti": {"type": "string", "enum": ["", "giorno", "settimana", "lavorativi"]}}, ["testo", "quando"]),
     _f("naviga", "Apre le indicazioni stradali per un posto («portami a…», «come arrivo a…»).",
        {"destinazione": {"type": "string"}, "mezzo": {"type": "string", "enum": ["auto", "piedi", "bici", "mezzi"]}}, ["destinazione"]),

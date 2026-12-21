@@ -70,7 +70,7 @@
         <button type="button" class="voce-tasto voce-chiudi" data-azione="chiudi" aria-label="Termina">
           <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
-        <span class="voce-etichetta">Termina</span>
+        <span class="voce-etichetta" data-etichetta="chiudi">Termina</span>
       </div>
     </div>
     `;
@@ -764,6 +764,7 @@
         if (mio !== turno || (stato !== "ascolto" && stato !== "pensa")) return;
         ascolto = null;
         if (testo) invia(testo);
+        else if (inChiamata) setTimeout(() => { if (mio === turno && !el.hidden && inChiamata) ascolta(); }, 250);
         else imposta("pausa", "Non ti ho sentito: tocca e riprova.");
       },
       errore(messaggio) {
@@ -822,7 +823,8 @@
   function apri(opzioni = {}) {
     guida = !!opzioni.guida;
     el.classList.toggle("voce-guida", guida);
-    $(".voce-titolo").textContent = guida ? "Modalità guida" : "Parla con Jack";
+    $(".voce-titolo").textContent = guida ? "Modalità guida" : opzioni.dice ? "In chiamata con Jack" : "Parla con Jack";
+    chiamataInCorso(!!opzioni.dice);
     el.hidden = false;
     document.body.classList.add("voce-attiva");
     window.JACK_VOCE_ATTIVA = true;
@@ -831,7 +833,61 @@
     sbloccaAudio();
     window.JackAscolto.sblocca();
     caricaVoci();
-    ascolta();
+    if (opzioni.dice) parlaPrima(opzioni.dice);
+    else ascolta();
+  }
+
+  // In chiamata: il tasto rosso diventa «Riaggancia» con la cornetta, e sotto il titolo scorre il tempo della chiamata.
+  // La linea resta aperta finche' non riagganci tu: se resti zitto Jack continua ad ascoltare, non si mette in pausa.
+  let inChiamata = false;
+  let orologio = null;
+  const CORNETTA = '<path transform="rotate(135 12 12)" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>';
+  const CROCE = '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
+  function chiamataInCorso(si) {
+    inChiamata = si;
+    el.classList.toggle("in-chiamata", si);
+    clearInterval(orologio);
+    orologio = null;
+    $('[data-etichetta="chiudi"]').textContent = si ? "Riaggancia" : "Termina";
+    $('[data-azione="chiudi"]').setAttribute("aria-label", si ? "Riaggancia" : "Termina");
+    $('[data-azione="chiudi"] svg').innerHTML = si ? CORNETTA : CROCE;
+    let tempo = $(".voce-tempo");
+    if (!tempo) {
+      tempo = document.createElement("span");
+      tempo.className = "voce-tempo";
+      $(".voce-titolo").after(tempo);
+    }
+    tempo.hidden = !si;
+    if (!si) return;
+    const inizio = Date.now();
+    const scrivi = () => {
+      const sec = Math.floor((Date.now() - inizio) / 1000);
+      tempo.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+    };
+    scrivi();
+    orologio = setInterval(scrivi, 1000);
+  }
+
+  // «Jack ti chiama»: appena rispondi Jack dice il suo messaggio con la tua voce scelta, poi ti ascolta, come al
+  // telefono. Toccando mentre parla lo interrompi e parli tu.
+  async function parlaPrima(frase) {
+    fermaAudio();
+    smettiDiAscoltare();
+    turno += 1;
+    const mio = turno;
+    risposta = null;
+    imposta("parla");
+    sottotitola(frase, "jack");
+    try {
+      await caricaVoci();
+      const blob = await mp3(frase);
+      if (mio !== turno || el.hidden) return;
+      await suona(blob);
+    } catch {
+      // Senza voce la frase resta scritta: il tempo di leggerla, poi si ascolta.
+      await new Promise((fatto) => setTimeout(fatto, 2500));
+    }
+    if (mio === turno && !el.hidden) ascolta();
   }
 
   function chiudi() {
@@ -845,6 +901,7 @@
     window.JACK_VOCE_ATTIVA = false;
     guida = false;
     el.classList.remove("voce-guida");
+    if (inChiamata) chiamataInCorso(false);
   }
 
   el.addEventListener("click", (e) => {

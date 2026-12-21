@@ -167,6 +167,7 @@
 "Accesso",
 "Accesso e password",
 "Accesso in due passaggi",
+"Accetta",
 "Accetta modifiche",
 "Accettato",
 "Accettato da {} il {}",
@@ -2915,6 +2916,7 @@
 "Revoca tutti i link",
 "Revocare tutti i link?",
 "Riaccendere la ricarica automatica?",
+"Riaggancia",
 "Riassumo…",
 "Riattiva",
 "Riattiva l'account",
@@ -4189,5 +4191,7 @@
 "💛 Come stai?",
 "📅 La settimana che arriva",
 "📞 Jack ti chiama: il treno parte alle 7:15.",
+"📞 Jack ti ha cercato.",
+"📞 Jack: {}",
 "😴 Un pensiero sul sonno"
 ]

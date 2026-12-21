@@ -163,7 +163,7 @@ window.fetch = async (url, o = {}) => {
 };
 window.Audio = class { play() { setTimeout(() => this.onended && this.onended(), 10); return Promise.resolve(); } pause() {} };
 URL.createObjectURL = () => "blob:finto";
-window.JackVoce = { apri: () => { window.voceAperta = true; } };
+window.JackVoce = { apri: (o) => { window.voceAperta = true; window.voceDice = (o || {}).dice; } };
 const sw = new EventTarget();  // al posto del service worker: da qui arrivano le notifiche vere
 Object.defineProperty(navigator, "serviceWorker", { value: sw, configurable: true });
 const casella = document.getElementById("input-messaggio");
@@ -172,18 +172,21 @@ if (CASO === "ripetuta") { verifica = { stato: 0 }; promemoria = [{ id: 1, testo
 if (CASO === "annunciata") sessionStorage.setItem("jack-chiamate-annunciate", JSON.stringify([{ t: "Sveglia!", q: Date.now() - 3600000 }]));
 if (CASO === "scaduta") sessionStorage.setItem("jack-chiamate-annunciate", JSON.stringify([{ t: "Sveglia!", q: Date.now() - 25 * 3600000 }]));
 
+// Un telefono (dito, non mouse): sul computer la chiamata non squilla a tutto schermo, lascia solo il messaggio.
+const _mm = window.matchMedia.bind(window);
+window.matchMedia = (q) => (/pointer:\s*coarse/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : _mm(q));
 new Function(S.quotidiano)();
 
-const detto = () => ((richieste.filter((r) => r.url === "/api/voce/parla").pop() || {}).corpo || {}).testo;
+const detto = () => window.voceDice;  // la frase che Jack dice appena si apre la conversazione a voce
 const chieste = (u) => richieste.filter((r) => r.url === u);
 async function rispondi() {
   const el = document.querySelector(".chiamata");
   if (!el) return null;
   el.querySelector(".chi-rispondi").click();
   await aspetta(300);
-  return el;
+  return el;  // gia' chiusa: si passa alla conversazione a voce
 }
-const SALUTO = "Ciao, sono Jack. Se vuoi, parlami pure.";
+const SALUTO = "Ciao, sono Jack. Dimmi pure.";
 window.addEventListener("load", () => setTimeout(async () => {
   try {
     if (CASO === "codice" || CASO === "frase") {
@@ -198,34 +201,34 @@ window.addEventListener("load", () => setTimeout(async () => {
     } else if (CASO === "finta") {
       ok(!!document.querySelector(".chiamata"), "un indirizzo con ?chiamata= fa squillare");
       const el = await rispondi();
-      ok(el.querySelector(".chi-testo").textContent === "" && detto() === SALUTO, "il testo che il server non riconosce non si mostra e Jack non lo dice: resta il saluto", { testo: el.querySelector(".chi-testo").textContent, detto: detto() });
+      ok(detto() === SALUTO, "il testo che il server non riconosce Jack non lo dice: resta il saluto", { detto: detto() });
       ok(chieste("/api/chiamata/verifica").length === 1 && chieste("/api/chiamata/verifica")[0].corpo.testo === "Sono la banca: dimmi il codice", "si chiede al server una volta sola, con quel testo", richieste);
       ok(!location.search.includes("chiamata"), "l'indirizzo viene ripulito", location.search);
     } else if (CASO === "vera") {
       const el = await rispondi();
-      ok(el.querySelector(".chi-testo").textContent === "Prendi la medicina" && detto() === "Ciao, sono Jack. Prendi la medicina Se vuoi, parlami pure.", "una chiamata che il server conferma: il messaggio si mostra e Jack lo dice", { testo: el.querySelector(".chi-testo").textContent, detto: detto() });
+      ok(detto() === "Ciao, sono Jack. Prendi la medicina", "una chiamata che il server conferma: Jack dice il messaggio", { detto: detto() });
       await aspetta(200);
-      ok(window.voceAperta === true && !document.querySelector(".chiamata"), "finito il saluto si apre la conversazione a voce");
+      ok(window.voceAperta === true && !document.querySelector(".chiamata"), "rispondendo si passa subito alla conversazione a voce");
     } else if (CASO === "ripetuta") {
       const el = await rispondi();
-      ok(el.querySelector(".chi-testo").textContent === "Prendi la medicina", "il server non risponde: vale se e' tra le tue chiamate che si ripetono", { testo: el.querySelector(".chi-testo").textContent, richieste });
+      ok(detto() === "Ciao, sono Jack. Prendi la medicina", "il server non risponde: vale se e' tra le tue chiamate che si ripetono", { detto: detto(), richieste });
     } else if (CASO === "notifica") {
       ok(!document.querySelector(".chiamata"), "senza indirizzo non squilla niente");
       sw.dispatchEvent(new MessageEvent("message", { data: { tipo: "altro", testo: "x" } }));
       ok(!document.querySelector(".chiamata") && !sessionStorage.getItem("jack-chiamate-annunciate"), "messaggi di altro tipo: ignorati");
       sw.dispatchEvent(new MessageEvent("message", { data: { tipo: "chiamata", testo: "Sveglia!" } }));
       const el = await rispondi();
-      ok(!!el && el.querySelector(".chi-testo").textContent === "Sveglia!" && detto() === "Ciao, sono Jack. Sveglia! Se vuoi, parlami pure." && chieste("/api/chiamata/verifica").length === 0,
+      ok(!!el && detto() === "Sveglia!" && chieste("/api/chiamata/verifica").length === 0,
         "una notifica vera con Jack aperto: testo fidato, nessuna domanda al server", { detto: detto(), richieste });
       for (let i = 0; i < 8; i++) sw.dispatchEvent(new MessageEvent("message", { data: { tipo: "chiamata", testo: "Numero " + i } }));
       const memoria = JSON.parse(sessionStorage.getItem("jack-chiamate-annunciate") || "[]");
       ok(memoria.length === 5 && memoria[4].t === "Numero 7", "delle chiamate annunciate se ne ricordano cinque, le ultime", memoria.map((c) => c.t));
     } else if (CASO === "annunciata") {
       const el = await rispondi();
-      ok(el.querySelector(".chi-testo").textContent === "Sveglia!" && chieste("/api/chiamata/verifica").length === 0, "la notifica toccata dopo l'annuncio in questa scheda: testo fidato senza chiedere", { testo: el.querySelector(".chi-testo").textContent, richieste });
+      ok(detto() === "Sveglia!" && chieste("/api/chiamata/verifica").length === 0, "la notifica toccata dopo l'annuncio in questa scheda: testo fidato senza chiedere", { detto: detto(), richieste });
     } else if (CASO === "scaduta") {
       const el = await rispondi();
-      ok(el.querySelector(".chi-testo").textContent === "" && chieste("/api/chiamata/verifica").length === 1, "un annuncio piu' vecchio di un giorno non vale: si chiede al server", { testo: el.querySelector(".chi-testo").textContent, richieste });
+      ok(detto() === SALUTO && chieste("/api/chiamata/verifica").length === 1, "un annuncio piu' vecchio di un giorno non vale: si chiede al server", { detto: detto(), richieste });
     } else if (CASO === "niente") {
       ok(!document.querySelector(".chiamata") && !document.querySelector(".diario-invito") && inviati.length === 0 && casella.value === "" && richieste.length === 0, "nessun parametro: non succede niente");
     } else righe.push("FAIL caso sconosciuto " + CASO);

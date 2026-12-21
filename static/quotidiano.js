@@ -91,64 +91,66 @@
   // verifica: una promessa (true/false, oppure il testo da dire) per i testi di cui non ci si puo' fidare; senza,
   // il testo e' sicuro (arriva dal service worker, cioe' da una notifica vera di Jack).
   // subito: risposta gia' data dalla chiamata del telefono (app Android): niente secondo squillo, Jack parla.
+  // Che dispositivo e': la chiamata ha l'aspetto di quella del telefono (iPhone o Android); sul computer, che non
+  // si tiene in mano, niente squillo a tutto schermo: un avviso col messaggio.
+  const SU_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const SU_TELEFONO = SU_IOS || /Android/.test(navigator.userAgent) || !!window.matchMedia?.("(pointer: coarse)").matches;
+
+  // Il messaggio della chiamata, quando non si risponde (rifiutata, persa, o sul computer): Jack lo lascia scritto.
+  async function lasciaMessaggio(testo, verifica) {
+    if (verifica && !(await verifica)) testo = "";
+    else if (verifica) { const esito = await verifica; if (typeof esito === "string") testo = accorcia(esito); }
+    if (typeof window.avviso !== "function") return;
+    window.avviso(testo ? `📞 Jack: ${testo}` : "📞 Jack ti ha cercato.", 9000);
+  }
+
   function chiamaJack(testo, verifica, subito) {
     chiamata?.chiudi();
-    const ferma = squillo();
-    const messaggio = h("p", { class: "chi-testo" }, "");
+    if (!SU_TELEFONO && !subito) return lasciaMessaggio(testo, verifica);
+    // Gia' risposto dalla chiamata del telefono: niente secondo squillo.
+    const ferma = subito ? () => {} : squillo();
     const rispondi = h("button", { type: "button", class: "chi-btn chi-rispondi", "aria-label": "Rispondi", html: svg('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>') });
-    const rifiuta = h("button", { type: "button", class: "chi-btn chi-rifiuta", "aria-label": "Rifiuta", html: svg('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>') });
-    const el = h("div", { class: "chiamata", role: "dialog", "aria-label": "Jack ti chiama" },
-      h("div", { class: "chi-alto" }, h("div", { class: "chi-avatar" }, "J"), h("strong", {}, "Jack"), h("span", { class: "chi-sotto" }, "ti sta chiamando…")),
-      messaggio,
-      h("div", { class: "chi-comandi" }, h("div", {}, rifiuta, h("span", {}, "Rifiuta")), h("div", {}, rispondi, h("span", {}, "Rispondi"))));
+    const rifiuta = h("button", { type: "button", class: "chi-btn chi-rifiuta", "aria-label": "Rifiuta", html: svg('<path transform="rotate(135 12 12)" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>') });  // cornetta giu', come al telefono
+    const sotto = h("span", { class: "chi-sotto" }, subito ? "Collegamento…" : "ti sta chiamando…");
+    const el = h("div", { class: "chiamata" + (SU_IOS ? " ios" : "") + (subito ? " in-linea" : ""), role: "dialog", "aria-label": "Jack ti chiama" },
+      h("div", { class: "chi-alto" },
+        h("div", { class: "chi-avatar" }, h("img", { src: "/static/icons/jack-192.png", alt: "" })),
+        h("strong", {}, "Jack"), sotto),
+      h("div", { class: "chi-comandi" }, h("div", {}, rifiuta, h("span", {}, "Rifiuta")), h("div", {}, rispondi, h("span", {}, SU_IOS ? "Accetta" : "Rispondi"))));
     document.body.append(el);
-    const lettore = new Audio();
-    const chiudi = () => { ferma(); lettore.pause(); el.remove(); chiamata = null; };
+    const chiudi = () => { ferma(); el.classList.add("via"); setTimeout(() => el.remove(), 220); chiamata = null; };
     chiamata = { chiudi };
-    rifiuta.addEventListener("click", chiudi);
+    rifiuta.addEventListener("click", () => { chiudi(); lasciaMessaggio(testo, verifica); });
     rispondi.addEventListener("click", async () => {
       ferma();
       el.classList.add("in-linea");
-      el.querySelector(".chi-sotto").textContent = "in linea";
-      // Un testo non confermato non si mostra e Jack non lo dice: resta solo il saluto.
+      sotto.textContent = "Collegamento…";
+      // Un testo non confermato non si dice: resta solo il saluto.
       if (verifica && !(await verifica)) testo = "";
       else if (verifica) { const esito = await verifica; if (typeof esito === "string") testo = accorcia(esito); } // dal codice
       if (chiamata?.chiudi !== chiudi) return; // chiusa mentre si controllava
-      messaggio.textContent = testo;
-      rispondi.parentElement.hidden = true;
-      rifiuta.nextElementSibling.textContent = "Chiudi";
-      // Come una telefonata vera: Jack dice il messaggio, poi la linea resta aperta e gli parli tu
-      // (si apre la conversazione a voce; la chiamata si chiude da sola).
-      const parliamo = () => {
-        if (chiamata?.chiudi !== chiudi) return; // gia' chiusa a mano
-        chiudi();
-        if (window.JackVoce?.apri) window.JackVoce.apri();
-        else document.getElementById("btn-voce")?.click();
-      };
-      // Il saluto si dice nella lingua dell'app (la parte che cambia, cioe' il tuo messaggio, resta com'e').
-      // Senza messaggio si traduce la stessa frase con un segno invisibile al posto del messaggio e poi lo si
-      // toglie: cosi' anche il saluto da solo e' tradotto bene in ogni lingua, senza una frase in piu'.
-      const SEGNO = "\u2063";
-      const senzaSegno = (s) => s.replace(SEGNO, "").replace(/ {2,}/g, " ");
-      const conSegno = `Ciao, sono Jack. ${testo || SEGNO} Se vuoi, parlami pure.`;
-      const inItaliano = senzaSegno(conSegno);
-      const saluto = senzaSegno(window.traduciTesto ? window.traduciTesto(conSegno) : conSegno);
-      try {
-        const r = await fetch("/api/voce/parla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ testo: saluto }) });
-        if (!r.ok) throw new Error();
-        lettore.src = URL.createObjectURL(await r.blob());
-        lettore.onended = parliamo;
-        await lettore.play();
-      } catch {
-        if ("speechSynthesis" in window) {
-          const u = Object.assign(new SpeechSynthesisUtterance(saluto), { lang: saluto === inItaliano ? "it-IT" : window.LOCALE_APP || "it-IT" });
-          u.onend = parliamo;
-          speechSynthesis.speak(u);
-        } else parliamo();
-      }
+      // Come una telefonata: si passa subito alla conversazione a voce, dove Jack dice il messaggio con la voce che
+      // hai scelto e poi ti ascolta. Un solo schermo, niente frasi di rito.
+      const frase = saluto(testo);
+      chiudi();
+      if (window.JackVoce?.apri) window.JackVoce.apri({ dice: frase });
+      else if ("speechSynthesis" in window) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(frase), { lang: window.LOCALE_APP || "it-IT" }));
     });
-    setTimeout(() => { if (chiamata?.chiudi === chiudi && !el.classList.contains("in-linea")) chiudi(); }, 60000);
+    setTimeout(() => {
+      if (chiamata?.chiudi !== chiudi || el.classList.contains("in-linea")) return;
+      chiudi();
+      lasciaMessaggio(testo, verifica);  // chiamata persa: resta il messaggio
+    }, 60000);
     if (subito) rispondi.click();
+  }
+
+  // Cosa dice Jack appena rispondi: il messaggio, con un «ciao» solo se il messaggio non saluta gia'. Senza messaggio
+  // (non confermato) un saluto breve. Nella lingua dell'app; il messaggio resta com'e'.
+  function saluto(testo) {
+    const tr = (s) => (window.traduciTesto ? window.traduciTesto(s) : s);
+    if (!testo) return tr("Ciao, sono Jack. Dimmi pure.");
+    if (/^(ciao|ehi|hey|buongiorno|buonasera|buon pomeriggio|sveglia)\b/i.test(testo)) return testo;
+    return `${tr("Ciao, sono Jack.")} ${testo}`;
   }
   window.JackChiama = chiamaJack;
   navigator.serviceWorker?.addEventListener("message", (e) => {

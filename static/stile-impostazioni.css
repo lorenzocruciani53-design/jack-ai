@@ -239,22 +239,47 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 /* Jack ti chiama (static/quotidiano.js) */
 .chiamata {
   position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  padding: calc(64px + env(safe-area-inset-top)) 24px calc(48px + env(safe-area-inset-bottom)); background: #101012; color: #fff; text-align: center;
+  padding: calc(88px + env(safe-area-inset-top)) 24px calc(56px + env(safe-area-inset-bottom)); color: #fff; text-align: center;
+  background: radial-gradient(120% 70% at 50% 0%, #26262b 0%, #101012 60%);
+  animation: chi-entra 0.28s ease-out;
 }
+.chiamata.via { opacity: 0; transition: opacity 0.2s ease; }
+@keyframes chi-entra { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
 .chi-alto { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.chi-alto strong { font-size: 1.9em; font-weight: 600; letter-spacing: -0.02em; margin-top: 14px; }
-.chi-sotto { color: #a5a5aa; }
+.chi-alto strong { font-size: 2.1em; font-weight: 600; letter-spacing: -0.02em; margin-top: 22px; }
+.chi-sotto { color: #a5a5aa; font-size: 1.02em; }
 .chi-avatar {
-  display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%; background: #2563eb; font-size: 2.6em; font-weight: 700;
-  animation: chi-pulsa 1.6s ease-out infinite;
+  width: 112px; height: 112px; border-radius: 50%; overflow: hidden; background: #000;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); animation: chi-pulsa 1.8s ease-out infinite;
 }
+.chi-avatar img { width: 100%; height: 100%; display: block; }
 .chiamata.in-linea .chi-avatar { animation: none; }
-@keyframes chi-pulsa { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55); } 100% { box-shadow: 0 0 0 34px rgba(37, 99, 235, 0); } }
-.chi-testo { max-width: 520px; font-size: 1.35em; line-height: 1.45; }
-.chi-comandi { display: flex; gap: 72px; }
+@keyframes chi-pulsa {
+  0% { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 0 0 rgba(255, 255, 255, 0.22); }
+  100% { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 0 30px rgba(255, 255, 255, 0); }
+}
+.chiamata.in-linea .chi-comandi { visibility: hidden; }
+.chi-comandi { display: flex; gap: 88px; }
 .chi-comandi > div { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #d0d0d4; font-size: 0.9em; }
 .chi-comandi > div[hidden] { display: none; }
-.chi-btn { display: grid; place-items: center; width: 72px; height: 72px; border: none; border-radius: 50%; color: #fff; cursor: pointer; }
+.chi-btn { display: grid; place-items: center; width: 72px; height: 72px; border: none; border-radius: 50%; color: #fff; cursor: pointer; transition: transform 0.12s ease; }
+.chi-btn:active { transform: scale(0.94); }
+/* iPhone: come la chiamata di iOS (nome grande, foto piccola in alto, «Accetta»); tablet: tutto un po' piu' grande */
+.chiamata.ios { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif; background: linear-gradient(180deg, #2b2d33 0%, #15161a 100%); }
+.chiamata.ios .chi-alto strong { font-size: 2.6em; font-weight: 400; letter-spacing: -0.01em; margin-top: 10px; }
+.chiamata.ios .chi-avatar { width: 64px; height: 64px; }
+.chiamata.ios .chi-btn { width: 76px; height: 76px; }
+@media (min-width: 700px) {
+  .chiamata .chi-avatar { width: 136px; height: 136px; }
+  .chiamata .chi-alto strong { font-size: 2.6em; }
+  .chi-comandi { gap: 140px; }
+  .chi-btn { width: 84px; height: 84px; }
+}
+/* In chiamata (static/voce.js): il tempo che scorre accanto al titolo, il tasto rosso con la cornetta */
+.voce-tempo { margin-right: auto; color: #9a9aa0; font-variant-numeric: tabular-nums; font-size: 0.95em; }
+.voce-schermo.in-chiamata .voce-titolo::after { content: " ·"; color: #9a9aa0; }
+.chi-rispondi .icona { animation: chi-trilla 1.2s ease-in-out infinite; }
+@keyframes chi-trilla { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-14deg); } 80% { transform: rotate(12deg); } 90% { transform: rotate(-8deg); } }
 .chi-btn .icona { width: 30px; height: 30px; }
 .chi-rispondi { background: #22a356; }
 .chi-rifiuta { background: #e0453a; }
