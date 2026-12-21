@@ -893,7 +893,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       setTimeout(ricaricaElenco, 3000);
       setTimeout(ricaricaElenco, 9000);
     }
-    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai);
+    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai, dati.ricevute);
     for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);

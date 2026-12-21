@@ -625,6 +625,29 @@ function creaBloccoFonti(fonti) {
   return cont;
 }
 
+// Ricevute: una riga per ogni azione vera (mail mandata, promemoria salvato, messaggio visto nella chat). Le scrive
+// il server dopo aver controllato, mai il modello: ✓ controllata, ⚠ fatta ma non ricontrollata.
+function creaBloccoRicevute(ricevute) {
+  const cont = document.createElement("div");
+  cont.className = "blocco-ricevute";
+  ricevute.forEach((r) => {
+    if (!r || !r.testo) return;
+    const riga = document.createElement("div");
+    riga.className = "ricevuta" + (r.visto ? "" : " da-controllare");
+    const segno = document.createElement("span");
+    segno.className = "ricevuta-segno";
+    segno.setAttribute("aria-hidden", "true");
+    segno.textContent = r.visto ? "✓" : "!";
+    const testo = document.createElement("span");
+    testo.className = "ricevuta-testo";
+    testo.textContent = r.testo;
+    riga.title = r.visto ? "Controllato da Jack" : "Fatto, ma non ricontrollato";
+    riga.append(segno, testo);
+    cont.appendChild(riga);
+  });
+  return cont;
+}
+
 // Avvisi di servizio (crediti quasi finiti, chat lunga): una riga sotto la risposta, non salvata nella chat.
 function mostraAvvisoCrediti(a) {
   const div = aggiungiMessaggio("errore", a.testo);
@@ -642,7 +665,7 @@ function mostraAvvisoCrediti(a) {
   div.append(" ", b);
 }
 
-function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai) {
+function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricevute) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
   const riga = document.createElement("div");
   riga.className = "riga " + tipo;
@@ -656,6 +679,7 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai) {
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
   aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  if (ruolo === "assistant" && Array.isArray(ricevute) && ricevute.length) div.appendChild(creaBloccoRicevute(ricevute));
   if (ruolo === "assistant" && testoMostrato.trim()) {
     const azioni = document.createElement("div");
     azioni.className = "azioni-risposta";
@@ -746,7 +770,7 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
   const da = tutti ? 0 : Math.max(0, messaggi.length - MESSAGGI_VISIBILI);
   if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da, primo));
   try {
-    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at, m.extra?.ai); });
+    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at, m.extra?.ai, m.extra?.ricevute); });
   } finally {
     const blocco = bloccoMessaggi;
     bloccoMessaggi = null;

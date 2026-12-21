@@ -176,7 +176,8 @@ class _BackendMemoria:
         return [{"role": m["role"], "content": m["content"],
                  **({"riassunto": m["extra"]["riassunto"]} if (m.get("extra") or {}).get("riassunto") else {}),
                  **({"riservato": True} if (m.get("extra") or {}).get("riservato") else {}),
-                 **({"azioni": m["extra"]["azioni"]} if isinstance((m.get("extra") or {}).get("azioni"), list) else {})}
+                 **({"azioni": m["extra"]["azioni"]} if isinstance((m.get("extra") or {}).get("azioni"), list) else {}),
+                 **({"ricevute": m["extra"]["ricevute"]} if isinstance((m.get("extra") or {}).get("ricevute"), list) else {})}
                 for m in self._messaggi.get(conv_id, [])]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
@@ -450,10 +451,12 @@ class _BackendSupabase:
         # Del campo extra servono il riassunto e gli strumenti usati (cosa ha fatto davvero Jack): i passi e le fonti
         # di ogni risposta qui non servono.
         righe = self._a_pagine(lambda da, a: self._righe_in_ordine(
-            conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato, azioni:extra->azioni", da, a))
+            conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato, azioni:extra->azioni, "
+                     "ricevute:extra->ricevute", da, a))
         return [{"role": r["role"], "content": r["content"], **({"riassunto": r["riassunto"]} if r.get("riassunto") else {}),
                  **({"riservato": True} if r.get("riservato") else {}),
-                 **({"azioni": r["azioni"]} if isinstance(r.get("azioni"), list) else {})}
+                 **({"azioni": r["azioni"]} if isinstance(r.get("azioni"), list) else {}),
+                 **({"ricevute": r["ricevute"]} if isinstance(r.get("ricevute"), list) else {})}
                 for r in righe]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:

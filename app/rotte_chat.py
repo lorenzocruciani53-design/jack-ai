@@ -440,10 +440,14 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         # Quali strumenti hanno lavorato davvero (anche nessuno): al messaggio dopo Jack non puo' piu' credere alle
         # sue parole di prima («Fatto! Inviato») se dietro non c'era niente (ai_router._registro_azioni).
         extra = {**(extra or {}), "azioni": esito["azioni"]}
+    if esito.get("ricevute"):  # le prove delle azioni fatte, scritte dal codice: si vedono sotto la risposta
+        extra = {**(extra or {}), "ricevute": esito["ricevute"]}
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
 
     risposta = {"reply": reply, "conversation_id": conv_id}
+    if esito.get("ricevute"):
+        risposta["ricevute"] = esito["ricevute"]
     # Come Claude: «stai finendo i crediti», «a questo ritmo finiscono giovedi'», «la chat e' lunga». Una volta sola.
     try:
         # Tutta la chat, non solo quello che Jack rilegge: l'avviso dice che e' lunga e che Jack la riassume.

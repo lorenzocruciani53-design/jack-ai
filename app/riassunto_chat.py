@@ -93,7 +93,8 @@ def prepara(messaggi: list[dict]) -> tuple[list[dict], str, str]:
     # Il segno «riservato» (risposte con dati di posta, Drive, Team) resta sui messaggi: prima si perdeva qui, e dal
     # messaggio dopo quei dati potevano andare a servizi che li conservano.
     storia = [{"role": m["role"], "content": m["content"], **({"riservato": True} if m.get("riservato") else {}),
-               **({"azioni": m["azioni"]} if isinstance(m.get("azioni"), list) else {})}  # cosa ha fatto davvero Jack
+               **({"azioni": m["azioni"]} if isinstance(m.get("azioni"), list) else {}),  # cosa ha fatto davvero Jack
+               **({"ricevute": m["ricevute"]} if isinstance(m.get("ricevute"), list) else {})}
               for m in messaggi[inizio:]][-config.HISTORY_LIMIT:]
     if storia and riservata(messaggi) and not any(m.get("riservato") for m in storia):
         # Il messaggio riservato e' finito nel riassunto (o oltre il limite): il segno passa all'ultimo che resta.

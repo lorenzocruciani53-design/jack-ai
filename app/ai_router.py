@@ -3066,7 +3066,8 @@ async def chat_completion(
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
     registro_azioni, azioni_prima = _registro_azioni(history, contestato)
-    history = [{k: v for k, v in m.items() if k != "azioni"} if "azioni" in m else m for m in history]
+    history = [{k: v for k, v in m.items() if k not in ("azioni", "ricevute")} if ("azioni" in m or "ricevute" in m)
+               else m for m in history]
     tetto = _TEMPO.get()
     if tetto is not None:  # 3 minuti persi in chat; di piu' in Jack Code e nei lavori in sottofondo
         tetto.limite = _tetto_di_tempo(bool(luogo_pc or progetto_codice))
@@ -4350,9 +4351,18 @@ def _frase_fatta(testo) -> str:
     return ""
 
 
+# Esiti che il quaderno conta come riusciti (non sono errori) ma dove l'azione NON e' successa: l'utente ha detto no al
+# pulsante, il ricontrollo non ha trovato niente, mancava un dato. Prima «mail mandata» dopo un «No» passava.
+_ESITO_NON_FATTO = re.compile(
+    r"(?i)^\W*(ATTENZIONE: .{0,60}non risult|L'utente NON|NON MANDATO|NON ESEGUITO|MANDATO NO|Non fatto|Non registrato|"
+    r"Nessun[ao]? (\w+ )?(e' stat|è stat|creat|eliminat|mandat|aggiunt)|Nessun[ao]? da |Manca|Mancano|Niente da salvare|"
+    r"Sono \d+ persone: il massimo)")
+
+
 def _strumenti_del_quaderno(stato: dict) -> list[tuple[str, bool]]:
     quaderno = stato.get("quaderno")
-    return [(d.split("(", 1)[0], ok) for d, ok, _x in (quaderno.passi if quaderno else [])]
+    return [(d.split("(", 1)[0], ok and not _ESITO_NON_FATTO.match(str(det or "")))
+            for d, ok, det in (quaderno.passi if quaderno else [])]
 
 
 def _ha_fatto_azioni(stato: dict) -> bool:
@@ -4397,6 +4407,65 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     return resto + "\n\n" + _NOTA_ONESTA
 
 
+# --- Le ricevute (21/12) -------------------------------------------------------------------------------------------
+# Sotto la risposta, una riga per ogni azione vera: «✓ Mail mandata da Gmail a giulia@...», «✓ Promemoria salvato:
+# ...». Le scrive SOLO il codice, dopo che il servizio ha risposto di si' o dopo aver ricontrollato (il promemoria
+# riletto dal database, il messaggio cercato sullo schermo del PC): mai il modello. Quando il controllo non riesce la
+# ricevuta lo dice («⚠ ... non l'ho visto comparire nella chat»). Niente ricevuta = niente fatto: l'utente non deve
+# piu' fidarsi delle parole di Jack, ha la prova. Foto, video e file non ne hanno: si vedono gia' sotto la risposta.
+_MAX_RICEVUTE = 8
+# Gli esiti che il codice delle app collegate, della vita di tutti i giorni e del Team scrive solo quando l'azione e'
+# riuscita (dopo la risposta positiva del servizio): sono gia' la ricevuta.
+_ESITO_RIUSCITO = re.compile(
+    r"^(Mail mandata |Risposta mandata |Bozza (di risposta )?salvata |Mandate \d+ mail |Creato in |Evento aggiunto |"
+    r"Aggiunta in |Fatto: «|Pagina «|Salvato: |Create \d+ schede |Musica ripartita|Sta suonando: |Volume al |"
+    r"Eliminate davvero |[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
+
+
+def _ricevuta(stato: dict, testo: str, visto: bool = True) -> dict | None:
+    """Aggiunge una ricevuta (senza indirizzi web, una riga, al massimo 8 per risposta). Ritorna quella aggiunta."""
+    testo = " ".join(re.sub(r"https?://\S+", "", str(testo or "")).split()).strip(" .")[:160]
+    ricevute = stato.setdefault("ricevute", [])
+    if not testo or len(ricevute) >= _MAX_RICEVUTE:
+        return None
+    for r in ricevute:
+        if r["testo"] == testo:
+            r["visto"] = r["visto"] or visto
+            return r
+    nuova = {"testo": testo, "visto": bool(visto)}
+    ricevute.append(nuova)
+    return nuova
+
+
+def _ricevuta_da_esito(stato: dict, nome: str, esito) -> None:
+    """La ricevuta da un esito gia' scritto dal codice quando l'azione e' riuscita (app collegate, Team, quotidiano)."""
+    if not isinstance(esito, str) or _SOLO_GUARDA.match(nome):
+        return
+    prima = esito.strip().split("\n", 1)[0]
+    if nome == "team_schede" and prima.startswith(("Aggiunta.", "Modificata.")):
+        _ricevuta(stato, "Riga " + ("aggiunta" if prima.startswith("Aggiunta") else "modificata") + " nel modulo del Team")
+    elif _ESITO_RIUSCITO.match(prima):
+        _ricevuta(stato, prima)
+
+
+_NON_VISTO = " (non l'ho visto comparire nella chat)"
+_MAIL_NON_RICONTROLLATA = " (non ho potuto ricontrollarla)"
+
+
+def _messaggio_visto(stato: dict, testo_visto) -> None:
+    """Un messaggio mandato dal PC e non ancora visto nella chat: se adesso compare (Jack ha guardato), la ricevuta
+    diventa ✓."""
+    attesa = stato.get("invio_da_vedere")
+    if attesa and isinstance(testo_visto, str) and attesa["inizio"] in " ".join(testo_visto.split()).lower():
+        attesa["ricevuta"]["visto"] = True
+        attesa["ricevuta"]["testo"] = attesa["ricevuta"]["testo"].replace(_NON_VISTO, "")
+        stato.pop("invio_da_vedere", None)
+
+
+def ricevute_della_risposta(stato: dict) -> list[dict]:
+    return [dict(r) for r in stato.get("ricevute") or []]
+
+
 def azioni_per_registro(stato: dict) -> list[str]:
     """Gli strumenti usati in questa risposta, da salvare col messaggio: «posta_scrivi», «!pc_apri» (non riuscito)."""
     azioni = [("" if ok else "!") + nome for nome, ok in _strumenti_del_quaderno(stato)][:20]
@@ -4432,6 +4501,8 @@ def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, bool]:
         fatti = [a for a in m["azioni"] if not a.startswith("!") and not _SOLO_GUARDA.match(a)]
         guardati = [a for a in m["azioni"] if not a.startswith("!") and _SOLO_GUARDA.match(a)]
         falliti = [a[1:] for a in m["azioni"] if a.startswith("!")]
+        prove = [("✓ " if r.get("visto") else "⚠ ") + str(r.get("testo") or "")[:120]
+                 for r in m.get("ricevute") or [] if isinstance(r, dict)]
         if not m["azioni"]:
             esito = "NESSUNO strumento usato: non hai fatto nessuna azione"
         else:
@@ -4439,6 +4510,8 @@ def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, bool]:
                 "azioni riuscite: " + ", ".join(fatti) if fatti else "nessuna azione riuscita",
                 "solo letture: " + ", ".join(guardati) if guardati else "",
                 "NON riuscite: " + ", ".join(falliti) if falliti else "") if x)
+        if prove:
+            esito += "; ricevute dell'app: " + " | ".join(prove[:5])
         righe.append(f"- {quando} («{inizio}…»): {esito}\n")
     return _REGISTRO_TESTA + "".join(righe) + _REGISTRO_CODA, fatto_prima
 
@@ -5275,7 +5348,19 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         prima_riga = next((r for r in str(invio.get("testo") or "").splitlines() if r.strip()), "")
         inizio = " ".join(prima_riga.split())[:18].lower()
         posta = re.search(r"(?i)gmail|outlook|posta|mail", str(invio.get("app") or ""))
-        if inizio and not bozza and not posta and inizio not in " ".join(testo.split()).lower():
+        # La ricevuta: ✓ solo se il messaggio si vede gia' nella finestra; se no ⚠, e diventa ✓ appena Jack lo vede
+        # (_messaggio_visto, con pc_elementi «cerca» o una foto dello schermo).
+        visto_subito = bool(inizio) and inizio in " ".join(testo.split()).lower()
+        a_chi = " ".join(str(invio.get("a") or "").split())[:60] or "?"
+        dove = " · ".join(x for x in (" ".join(str(invio.get("app") or "").split())[:40], pc_nome) if x)
+        if posta or bozza:
+            _ricevuta(stato, f"Mail mandata a {a_chi} ({dove}){_MAIL_NON_RICONTROLLATA}", visto=False)
+        else:
+            ricevuta = _ricevuta(stato, f"Messaggio mandato a {a_chi} ({dove})" + ("" if visto_subito else _NON_VISTO),
+                                 visto=visto_subito)
+            if ricevuta and not visto_subito and inizio:
+                stato["invio_da_vedere"] = {"inizio": inizio, "ricevuta": ricevuta}
+        if inizio and not bozza and not posta and not visto_subito:
             testo = (f"ATTENZIONE: nell'elenco qui sotto «{inizio}» non compare: forse il messaggio non e' partito. "
                      "Controlla con pc_elementi «cerca» prima di dire qualcosa all'utente.\n" + testo)
         testo = ("MESSAGGIO MANDATO (l'utente l'aveva confermato). Ora controlla che compaia nella chat giusta: "
@@ -5283,6 +5368,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                  "la bozza chiusa o «Messaggio inviato») o con pc_elementi «cerca». Se lo vedi di' che e' arrivato; se non "
                  "riesci a vederlo di' che l'hai mandato ma non sei riuscito a controllarlo: non dire «fatto» o «arrivato» "
                  "senza averlo visto.\n" + testo)
+    elif nome in _SCHERMO_LEGGE or nome in ("pc_apri", "pc_finestre"):
+        _messaggio_visto(stato, testo)  # Jack ha guardato: il messaggio mandato prima adesso si vede?
     return testo
 
 
@@ -5334,9 +5421,19 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
     testo = str(esito.get("testo") or "Fatto.")
     if manda:
-        scritti.pop(chi, None)
+        stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)
+        mandato = scritti.pop(chi, "")
+        prima_riga = next((r for r in str(mandato).splitlines() if r.strip()), "")
+        inizio = " ".join(prima_riga.split())[:18].lower()
+        visto_subito = bool(inizio) and inizio in " ".join(testo.split()).lower()
+        ricevuta = _ricevuta(stato, f"Messaggio mandato a {manda_a or 'il destinatario della pagina'} (browser di Jack · {pc['nome']})"
+                             + ("" if visto_subito else _NON_VISTO), visto=visto_subito)
+        if ricevuta and not visto_subito and inizio:
+            stato["invio_da_vedere"] = {"inizio": inizio, "ricevuta": ricevuta}
         testo = ("MANDATO (l'utente l'aveva confermato). Controlla nella pagina qui sotto che sia partito davvero prima "
                  "di dirlo all'utente.\n" + testo)
+    elif nome in _SCHERMO_LEGGE:
+        _messaggio_visto(stato, testo)
     return testo
 
 
@@ -5476,16 +5573,24 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
         risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
     elif nome in quotidiano.NOMI and username:
-        risposta(await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages))
+        esito_azione = await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages)
+        risposta(esito_azione)
+        _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in team_jack.NOMI and username:
         stato["riservato"] = True
-        risposta(await asyncio.to_thread(team_jack.esegui, nome, argomenti, username))
+        esito_azione = await asyncio.to_thread(team_jack.esegui, nome, argomenti, username)
+        risposta(esito_azione)
+        _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in connettori_strumenti.NOMI and username:
         stato["riservato"] = True
-        risposta(await connettori_strumenti.esegui(stato, nome, argomenti,
-                                                   lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok)))
+        esito_azione = await connettori_strumenti.esegui(
+            stato, nome, argomenti, lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok))
+        risposta(esito_azione)
+        _ricevuta_da_esito(stato, nome, esito_azione)  # solo dopo il si' del servizio (Gmail, Calendar...)
     elif nome == "elimina_chat" and username:
-        risposta(await _elimina_le_chat(stato, argomenti))
+        esito_azione = await _elimina_le_chat(stato, argomenti)
+        risposta(esito_azione)
+        _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         risposta(await _esegui_pc(stato, nome, argomenti))
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
@@ -5549,7 +5654,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("La memoria è piena: dì all'utente che può fare spazio in Impostazioni > Memoria.")
         else:
             await asyncio.to_thread(memoria.salva_fatto, chiave, testo_fatto, argomenti.get("categoria"))
-            risposta("Fatto salvato nel profilo a lungo termine.")
+            # Riletto: la ricevuta dice «ricordato» solo se il ricordo c'e' davvero.
+            if await asyncio.to_thread(memoria.esiste_gia, chiave, testo_fatto):
+                risposta("Fatto salvato nel profilo a lungo termine.")
+                _ricevuta(stato, f"Ricordato: «{testo_fatto[:120]}»")
+            else:
+                risposta("ATTENZIONE: il salvataggio non risulta (riletta la memoria, non c'e'). Di' all'utente che non "
+                         "sei riuscito a ricordarlo, senza dire che l'hai salvato.")
     elif nome == "elenca_informazioni_salvate" and username:
         elenco_fatti = await asyncio.to_thread(memoria.elenca_fatti, _chiave_memoria(username))
         if stato.get("conv_protetta"):
@@ -5571,6 +5682,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             if stato.get("conv_protetta"):
                 rimossi += await asyncio.to_thread(memoria.dimentica_fatto, _chiave_protetta(_chiave_memoria(username)), indizio)
             risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
+            if rimossi:
+                _ricevuta(stato, f"Tolt{'o 1 ricordo' if len(rimossi) == 1 else f'i {len(rimossi)} ricordi'} dalla memoria")
     elif nome == "cerca_nelle_conversazioni_passate" and username:
         query_ricerca = (argomenti.get("query") or "").strip()
         risultati_ricerca = (
@@ -5603,6 +5716,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             lav = lavori.avvia(username, str(argomenti.get("richiesta") or user_message),
                                stato.get("conv_id", ""), str(argomenti.get("titolo") or ""), gratis=gratis)
             _evento("lavoro", lav["id"])
+            _ricevuta(stato, f"Lavoro in sottofondo avviato: «{lav['titolo']}»")
             risposta(f"Lavoro avviato (id {lav['id']}, «{lav['titolo']}»). Va avanti da solo: il risultato arrivera' "
                      "in questa chat con una notifica. Ora di' all'utente, in una o due frasi, che ci stai lavorando, "
                      "che puo' continuare a scriverti e che lo vede col tasto dei lavori in alto.")
@@ -5619,6 +5733,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         # Resta sul ciclo principale: ferma un task (da un thread non si puo' fare).
         ok_ferma = lavori.ferma(username, str(argomenti.get("id") or ""))
         risposta("Lavoro fermato." if ok_ferma else "Non ho trovato un lavoro in corso con quell'id.")
+        if ok_ferma:
+            _ricevuta(stato, "Lavoro in sottofondo fermato")
     elif nome == "crea_promemoria" and username:
         try:
             from . import compiti  # compiti di notte e buongiorno
@@ -5642,7 +5758,15 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "
                 "apre (diglielo, e che puo' attivarle in Impostazioni > Notifiche)."
             )
-            risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {promemoria.ora_locale(p['quando'], username)}.{avviso}")
+            quando_locale = promemoria.ora_locale(p["quando"], username)
+            # Riletto dall'elenco dei promemoria: la ricevuta dice «salvato» solo se c'e' davvero.
+            salvato = any(str(x.get("id")) == str(p["id"]) for x in await asyncio.to_thread(promemoria.elenca, username))
+            if salvato:
+                risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {quando_locale}.{avviso}")
+                _ricevuta(stato, f"Promemoria salvato: «{str(p['testo'])[:90]}» · {quando_locale}")
+            else:
+                risposta("ATTENZIONE: il promemoria non risulta salvato (riletto l'elenco, non c'e'). Di' all'utente che "
+                         "non sei riuscito a crearlo e che puo' riprovare, senza dire che e' salvato.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il promemoria: {exc}")
     elif nome == "pubblica_app" and username:
@@ -5651,6 +5775,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             pubblicata = await asyncio.to_thread(pubblicate.pubblica, username, str(argomenti.get("titolo") or ""),
                                                  str(argomenti.get("html") or ""), str(argomenti.get("id") or "").strip())
             link = f"{config.INDIRIZZO_APP}{pubblicata['url']}"
+            _ricevuta(stato, f"App online: «{pubblicata.get('titolo') or argomenti.get('titolo') or pubblicata['id']}»")
             risposta(f"App online (id {pubblicata['id']}): {link}\nDai all'utente il link cliccabile, di' in una riga cosa fa e "
                      "che puo' mandarlo a chiunque; per correggerla ripubblica con lo stesso id. Non incollare il codice.")
         except pubblicate.ErroreApp as exc:
@@ -5660,6 +5785,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if argomenti.get("azione") == "ritira":
             fatto = await asyncio.to_thread(pubblicate.ritira, username, str(argomenti.get("id") or "").strip())
             risposta("App ritirata: il link non funziona piu'." if fatto else "Non ho trovato quell'app tra le sue.")
+            if fatto:
+                _ricevuta(stato, "App ritirata: il link non funziona piu'")
         else:
             risposta(await asyncio.to_thread(pubblicate.descrivi_per_jack, username, config.INDIRIZZO_APP))
     elif nome == "elenca_promemoria" and username:
@@ -5673,6 +5800,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "elimina_promemoria" and username:
         ok_elimina = await asyncio.to_thread(promemoria.elimina, username, (argomenti.get("id") or "").strip())
         risposta("Promemoria eliminato." if ok_elimina else "Non ho trovato quel promemoria.")
+        if ok_elimina:
+            _ricevuta(stato, "Promemoria eliminato")
     elif nome == "genera_immagine":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
@@ -5727,6 +5856,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "registra_nel_registro":
         try:
             fatte = await asyncio.to_thread(registro.aggiungi, username, argomenti.get("voci"))
+            if fatte:
+                _ricevuta(stato, "Nel registro: " + "; ".join(
+                    f"{v['descrizione']}" + (f" {v['valore']:g}{(' ' + v['unita']) if v['unita'] else ''}"
+                                             if v["valore"] is not None else "") for v in fatte[:3])
+                          + (f" e altre {len(fatte) - 3}" if len(fatte) > 3 else ""))
             risposta("Registrato: " + "; ".join(
                 f"{v['data']} {v['categoria']} {v['descrizione']}"
                 + (f" {v['valore']:g}{(' ' + v['unita']) if v['unita'] else ''}" if v["valore"] is not None else "")
@@ -5743,6 +5877,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolte = await asyncio.to_thread(registro.elimina, username, argomenti.get("ids"),
                                         argomenti.get("categoria_intera", ""))
         risposta(f"Voci eliminate: {tolte}." if tolte else "Nessuna voce eliminata: controlla gli id con leggi_registro.")
+        if tolte:
+            _ricevuta(stato, f"Tolt{'a 1 voce' if tolte == 1 else f'e {tolte} voci'} dal registro")
     elif nome == "leggi_allegato":
         try:
             parte = int(argomenti.get("parte") or 1)
@@ -5881,7 +6017,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
         else:
             content += f"\n\n![media]({percorso})"
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
-            "azioni": azioni_per_registro(stato),
+            "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
             **({"riservato": True} if stato.get("riservato") else {})}
 
 

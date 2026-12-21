@@ -120,6 +120,17 @@ main {
 }
 .blocco-fonti-link:hover { background: var(--bg-sopra); }
 
+/* Ricevute delle azioni vere (scritte dal server dopo il controllo): discrete, una riga ciascuna */
+.blocco-ricevute { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 0.84em; }
+.ricevuta { display: flex; align-items: flex-start; gap: 8px; color: var(--muto); line-height: 1.4; }
+.ricevuta-segno {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+  margin-top: 1px; border-radius: 50%; font-size: 0.78em; font-weight: 700;
+  color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.ricevuta.da-controllare .ricevuta-segno { color: #b45309; background: color-mix(in srgb, #f59e0b 18%, transparent); }
+.ricevuta-testo { overflow-wrap: anywhere; }
+
 /* Azioni sotto le risposte (copia, seleziona, leggi, rigenera) e ora */
 .azioni-risposta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 6px 0 -8px -7px; }
 .btn-azione-msg {
