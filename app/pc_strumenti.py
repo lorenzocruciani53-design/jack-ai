@@ -33,10 +33,11 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "7"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "8"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
+#                 8: il browser di Jack (pc_browser: browser_*), le mani con le loro finestre e frecce
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -933,6 +934,9 @@ def esegui(azione: str, a: dict) -> dict:
         if azione == "comando_pc":
             # Un comando sul PC fuori da una cartella di progetto: parte dalla cartella dell'utente.
             return {"ok": True, "testo": comando(_casa(), str(a.get("comando") or ""), int(a.get("secondi") or 60))}
+        if azione.startswith("browser_"):
+            from . import pc_browser  # il browser di Jack, comandato da dentro (niente mouse vero)
+            return pc_browser.esegui(azione, a)
         if azione.startswith("schermo_"):
             from . import pc_schermo  # mss, Pillow e pyautogui servono solo qui
             return pc_schermo.esegui(azione, a)

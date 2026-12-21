@@ -155,6 +155,24 @@ def aspetta(preso: bool = False) -> None:
         cornice.pausa(0)
 
 
+def aspetta_squadra() -> None:
+    """Le mani del browser di Jack (pc_browser) non toccano mouse e tastiera veri, quindi «toccato» non vale per
+    loro: si fermano mentre l'utente li sta usando (fermi da meno di RIPOSO secondi) e ripartono quando li lascia."""
+    if not WINDOWS or _fermo_da() >= RIPOSO:
+        return
+    inizio = time.time()
+    try:
+        while (quanto := _fermo_da()) < RIPOSO:
+            cornice.pausa(RIPOSO - quanto)
+            if cornice.fermato():
+                raise Fermato()
+            if time.time() - inizio > ATTESA:
+                raise Occupato()
+            time.sleep(0.1)
+    finally:
+        cornice.pausa(0)
+
+
 def schermo_cambiato() -> bool:
     if not _foto:
         return False

@@ -16,6 +16,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "browser-di-jack", dove: "#form-invio",
+      titolo: "Il browser di Jack", testo: "Quando Jack cerca o confronta qualcosa sui siti dal tuo PC, ora usa un browser tutto suo: lavora da dentro la pagina senza muovere il tuo mouse, così intanto puoi continuare a usare il computer. Per più siti insieme apre più finestre affiancate, ognuna con la sua freccia colorata e il suo nome. Si ferma prima di pagare: quel clic lo fai tu. Se un sito ti chiede di entrare col tuo account, fallo tu nella sua finestra la prima volta; poi Jack se lo ricorda." },
     { id: "squadra-di-jack", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "La squadra di Jack", testo: "Per un lavoro che si divide in pezzi, come confrontare più siti o prodotti, Jack chiama più mani che lavorano insieme, una per pezzo: le vedi nel riquadro «Squadra», ognuna col suo colore, e poi Jack mette insieme i risultati. Quante mani dipende dal lavoro: fino a 4 con Plus, 10 con Pro, 20 con Max. Se costa più di 100 crediti, prima te lo chiede." },
     { id: "pc-frecce-e-fai-veloce", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

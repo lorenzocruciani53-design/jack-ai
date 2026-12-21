@@ -64,7 +64,7 @@ jobs:
           --add-data "versione.txt:."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.permessi_code
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app
-          --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices
+          --hidden-import app.pc_browser --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices
           --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
           --collect-submodules websockets
           --distpath ../dist jack_windows.py
