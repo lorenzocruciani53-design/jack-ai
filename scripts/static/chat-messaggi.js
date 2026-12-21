@@ -184,6 +184,7 @@ let aperturaSeq = 0;
 // l'invio risulta ancora in corso.
 async function apriConversazione(convId, dallInvio = false) {
   mosseChat++;
+  const stessaChat = convId === conversazioneAttivaId;
   // Si cambia chat mentre Jack risponde in un'altra: quella risposta continua sul server
   // e si rivede tornando li', ma non deve finire in questa.
   if (inviandoOra && convId !== conversazioneAttivaId) lasciaInvioInCorso?.();
@@ -254,8 +255,14 @@ async function apriConversazione(convId, dallInvio = false) {
   numMessaggi = 0;
   const recenti = dati.messages.slice(-80);
   if (mostrati !== JSON.stringify(recenti)) {
+    // La stessa chat ridisegnata (es. un lavoro in sottofondo appena finito): se stavi leggendo piu' su, resti li'
+    // invece di essere portato in fondo.
+    const stessa = stessaChat && messaggiEl.childElementCount;
+    const leggevi = stessa && messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight > 200
+      ? messaggiEl.scrollTop : null;
     messaggiEl.innerHTML = "";
     disegnaMessaggiInBlocco(dati.messages);
+    if (leggevi !== null) messaggiEl.scrollTop = leggevi;
   } else if (dati.messages.length > recenti.length) {
     // Chat lunga gia' mostrata dal dispositivo: niente secondo disegno (era il lag all'apertura),
     // si aggiorna solo «Mostra i messaggi precedenti» perche' porti a tutta la chat.

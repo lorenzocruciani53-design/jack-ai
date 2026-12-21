@@ -2,7 +2,7 @@
 // 1. La pagina: le app (telefono, PC, Mac) mostrano il sito, quindi prendono ogni novità appena la
 //    pagina si ricarica. Chi la tiene aperta per giorni (l'app sul telefono resta in memoria) non se ne
 //    accorgerebbe: qui la pagina si ricarica da sola quando c'e' un Jack nuovo, nel momento giusto
-//    (mentre non la guardi o appena ci torni, mai mentre scrivi o Jack risponde), sulla stessa chat.
+//    (mentre non la guardi, mai mentre scrivi o Jack risponde), sulla stessa chat.
 // 2. Il guscio dell'app: cio' che sta dentro il file installato (icona, permessi). Su Android con
 //    l'app nuova basta un tocco su «Aggiorna» (resta tutto com'è); il PC e il Mac si aggiornano da soli.
 (() => {
@@ -57,8 +57,9 @@
       if (pagina.nuova && libera()) ricarica(); // mentre non la guardi: al ritorno e' gia' nuova
       return;
     }
+    // Al ritorno si guarda solo se c'e' un Jack nuovo: si ricarica la prossima volta che esci dall'app, mai
+    // davanti ai tuoi occhi (21/12: la pagina che si ricaricava da sola sembrava una chat che cambia da sola).
     await guardaSito();
-    if (pagina.nuova && libera()) ricarica();
   });
   // Ogni tanto anche a pagina aperta; se arriva un Jack nuovo si aspetta un momento tranquillo.
   let ultimoTocco = 0;
@@ -68,7 +69,8 @@
   setInterval(async () => {
     if (document.visibilityState !== "visible") return;
     await guardaSito();
-    if (pagina.nuova && libera() && Date.now() - ultimoTocco > 120e3) ricarica();
+    // A pagina aperta solo dopo 30 minuti senza toccarla (computer lasciato acceso): li' nessuno la sta guardando.
+    if (pagina.nuova && libera() && Date.now() - ultimoTocco > 30 * 60e3) ricarica();
   }, 10 * 60e3);
   versioneSito().then((v) => { if (pagina.mia === null) pagina.mia = v; });
 

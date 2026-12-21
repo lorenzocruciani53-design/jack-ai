@@ -332,8 +332,29 @@ let rinominaInCorso = null;
 const titoliInSospeso = new Map(); // nomi appena scelti che il server non ha ancora confermato
 const titoliScelti = new Set(); // chat rinominate a mano: il titolo automatico non le cambia piu'
 
+// Un dito (o il mouse) appoggiato sull'elenco: ridisegnarlo adesso sposterebbe le chat sotto il dito e il tocco
+// aprirebbe quella sbagliata (21/12). Si ridisegna appena lo lasci.
+const toccoElenco = { giu: false, inSospeso: null };
+elencoConversazioniEl.addEventListener("pointerdown", () => { toccoElenco.giu = true; }, true);
+for (const tipo of ["pointerup", "pointercancel"]) {
+  addEventListener(tipo, () => {
+    if (!toccoElenco.giu) return;
+    toccoElenco.giu = false;
+    // Dopo il clic (che arriva subito dopo pointerup), non prima.
+    setTimeout(() => {
+      const f = toccoElenco.inSospeso;
+      toccoElenco.inSospeso = null;
+      if (f !== null) renderizzaConversazioni(f);
+    }, 60);
+  }, true);
+}
+
 function renderizzaConversazioni(forza = false) {
   const el = elencoConversazioniEl;
+  if (toccoElenco.giu) {
+    toccoElenco.inSospeso = toccoElenco.inSospeso || forza;
+    return;
+  }
   if (!APP_CODE) {
     let firma;
     try {
