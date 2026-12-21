@@ -20,20 +20,20 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=25">
+<link rel="stylesheet" href="/static/sito.css?v=26">
 </head>
 <body>
 
 <header class="testa" id="testa">
   <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
-  <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
+  <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><div class="menu-per"><button type="button" aria-expanded="false" aria-haspopup="true">Per chi<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><div class="menu-per-lista"><a href="/scopri/artigiani"><b>Artigiani</b><small>Preventivi dal furgone, clienti in ordine</small></a><a href="/scopri/professionisti"><b>Professionisti</b><small>Documenti lunghi, posta e scadenze</small></a><a href="/scopri/studenti"><b>Studenti</b><small>Appunti, schede e interrogazioni</small></a><a href="/scopri/attivita"><b>Negozi e ristoranti</b><small>Social, recensioni e turni</small></a><a href="/scopri/team"><b>Aziende</b><small>Jack Team per tutta l'azienda</small></a></div></div><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scopri/sicurezza">Sicurezza</a><a href="/scarica">Scarica</a></nav>
   <nav>
     <a class="accedi" href="/?modo=accedi">Accedi</a>
     <a class="pieno" href="/?modo=registrati">Prova Jack</a>
     <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
   </nav>
 </header>
-<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani">Piani</a><a href="/scopri/sicurezza">Sicurezza</a><span class="tendina-titolo">Per chi</span><a class="piccola" href="/scopri/artigiani">Artigiani</a><a class="piccola" href="/scopri/professionisti">Professionisti</a><a class="piccola" href="/scopri/studenti">Studenti</a><a class="piccola" href="/scopri/attivita">Negozi e ristoranti</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
 
 <section class="eroe">
   <div class="arrivo" aria-hidden="true">
@@ -135,6 +135,18 @@
 </section>
 
 <section class="sezione entra">
+  <span class="occhiello">Per il tuo lavoro</span>
+  <h2>Fatto per come lavori tu. <span></span></h2>
+<div class="quattro"><a class="riquadro" href="/scopri/artigiani"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span><h3>Artigiani</h3><p>Il preventivo lo detti in macchina, Jack lo prepara. Clienti e scadenze in ordine.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/professionisti"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg></span><h3>Professionisti</h3><p>Contratti lunghi letti in un colpo, bozze pronte, posta e scadenze sotto controllo.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/studenti"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/></svg></span><h3>Studenti</h3><p>Appunti dalla lezione, schede per ripassare, e poi ti interroga.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/attivita"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M4 10h16l-1-5H5zM5 10v10h14V10M9 20v-5h6v5"/></svg></span><h3>Negozi e ristoranti</h3><p>Post e foto per i social, risposte alle recensioni, turni e menu tradotti.</p><span class="vai">Scopri</span></a></div></section>
+
+<section class="sezione entra">
+  <span class="occhiello">Sicurezza</span>
+  <h2>Lavora per te. <span>Comandi sempre tu.</span></h2>
+  <p class="intro">Jack usa il tuo computer e legge la tua posta solo come decidi tu.</p>
+<div class="fiducia-g"><div class="scheda-t"><h3>Il PC lo colleghi tu</h3><p>Jack lavora solo sui computer che colleghi tu, nella cartella che scegli. Lo vedi al lavoro e lo fermi quando vuoi.</p></div><div class="scheda-t"><h3>Niente parte senza il tuo OK</h3><p>Messaggi, mail e modifiche nelle tue app: Jack li prepara, e li manda solo dopo il tuo sì.</p></div><div class="scheda-t"><h3>I tuoi dati restano tuoi</h3><p>La posta e i dati del Team non servono ad addestrare l'IA. Vedi, scarichi e cancelli tutto quando vuoi.</p></div></div>  <a class="seguito" href="/scopri/sicurezza">Come ti proteggiamo</a>
+</section>
+
+<section class="sezione entra">
   <span class="occhiello">Piani</span>
   <h2>Inizia gratis. <span></span></h2>
   <p class="intro">I primi 7 giorni hai Plus in regalo, senza carta.</p>
@@ -183,6 +195,6 @@
 <script src="/static/sito-film.js?v=6"></script>
 <script src="/static/puntini-voce.js?v=2"></script>
 
-<script src="/static/sito.js?v=14"></script>
+<script src="/static/sito.js?v=15"></script>
 </body>
 </html>

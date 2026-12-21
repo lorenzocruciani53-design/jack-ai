@@ -20,20 +20,20 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=25">
+<link rel="stylesheet" href="/static/sito.css?v=26">
 </head>
 <body>
 
 <header class="testa" id="testa">
   <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
-  <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani" class="attiva" aria-current="page">Piani</a><a href="/scarica">Scarica</a></nav>
+  <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><div class="menu-per"><button type="button" aria-expanded="false" aria-haspopup="true">Per chi<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><div class="menu-per-lista"><a href="/scopri/artigiani"><b>Artigiani</b><small>Preventivi dal furgone, clienti in ordine</small></a><a href="/scopri/professionisti"><b>Professionisti</b><small>Documenti lunghi, posta e scadenze</small></a><a href="/scopri/studenti"><b>Studenti</b><small>Appunti, schede e interrogazioni</small></a><a href="/scopri/attivita"><b>Negozi e ristoranti</b><small>Social, recensioni e turni</small></a><a href="/scopri/team"><b>Aziende</b><small>Jack Team per tutta l'azienda</small></a></div></div><a href="/scopri/team">Team</a><a href="/scopri/piani" class="attiva" aria-current="page">Piani</a><a href="/scopri/sicurezza">Sicurezza</a><a href="/scarica">Scarica</a></nav>
   <nav>
     <a class="accedi" href="/?modo=accedi">Accedi</a>
     <a class="pieno" href="/?modo=registrati">Prova Jack</a>
     <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
   </nav>
 </header>
-<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani" class="attiva" aria-current="page">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a href="/scopri/piani" class="attiva" aria-current="page">Piani</a><a href="/scopri/sicurezza">Sicurezza</a><span class="tendina-titolo">Per chi</span><a class="piccola" href="/scopri/artigiani">Artigiani</a><a class="piccola" href="/scopri/professionisti">Professionisti</a><a class="piccola" href="/scopri/studenti">Studenti</a><a class="piccola" href="/scopri/attivita">Negozi e ristoranti</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
 
 <section class="testata-pag">
   <h1>Un piano per ogni giornata.</h1>
@@ -103,6 +103,6 @@
 
 <script src="/static/puntini-voce.js?v=2"></script>
 
-<script src="/static/sito.js?v=14"></script>
+<script src="/static/sito.js?v=15"></script>
 </body>
 </html>

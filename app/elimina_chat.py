@@ -11,7 +11,7 @@ from __future__ import annotations
 import contextlib
 import sys
 
-from . import media, preferenze, storage
+from . import diretta, media, preferenze, storage
 
 QUALI = ("jack_code", "chat", "tutte")
 ETICHETTE = {"jack_code": "sessioni di Jack Code", "chat": "chat normali", "tutte": "chat"}
@@ -68,4 +68,6 @@ def elimina(username: str, ids: list[str]) -> int:
                     media.elimina_media(username, indirizzi)
                 except Exception as exc:  # noqa: BLE001 - la chat e' gia' sparita: i file restano, si dice e basta
                     print(f"[elimina_chat] file di una chat non cancellati: {exc}", file=sys.stderr)
+    if fatte:
+        diretta.elenco(username)  # spariscono subito anche dagli altri dispositivi
     return fatte

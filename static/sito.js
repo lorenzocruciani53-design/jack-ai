@@ -9,6 +9,14 @@
   document.querySelectorAll(".vivo").forEach((e) => ov.observe(e));
   addEventListener("scroll", () => $("testa").classList.toggle("giu", scrollY > 10), { passive: true });
 
+  // Menu «Per chi»: si apre col passaggio del mouse (CSS) e, sui touch, col tocco
+  document.querySelectorAll(".menu-per").forEach((m) => {
+    const b = m.querySelector("button");
+    b.onclick = (e) => { e.stopPropagation(); const si = !m.classList.contains("aperto"); m.classList.toggle("aperto", si); b.setAttribute("aria-expanded", String(si)); };
+    document.addEventListener("click", (e) => { if (!m.contains(e.target)) { m.classList.remove("aperto"); b.setAttribute("aria-expanded", "false"); } });
+    addEventListener("keydown", (e) => { if (e.key === "Escape") { m.classList.remove("aperto"); b.setAttribute("aria-expanded", "false"); } });
+  });
+
   // La lingua del sito (static/lingua.js traduce la pagina, come nell'app): la scelta vale anche per l'app.
   const sceltaLingua = $("lingua-sito");
   if (sceltaLingua && window.LINGUE_APP && window.cambiaLinguaApp) {

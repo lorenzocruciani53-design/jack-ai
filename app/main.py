@@ -196,7 +196,8 @@ class _GzipSenzaStreaming:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "GET" and not scope["path"].startswith("/media/") \
-                and not scope["path"].endswith("/file"):  # le app da scaricare: gia' compresse, e la pagina vuole il peso per la percentuale
+                and not scope["path"].endswith("/file") \
+                and scope["path"] != "/api/diretta":  # app da scaricare: gia' compresse; la diretta e' uno stream SSE
             await self.gzip(scope, receive, send)
         else:
             await self.app(scope, receive, send)

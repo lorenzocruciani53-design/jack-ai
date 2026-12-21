@@ -49,6 +49,11 @@ main {
 @keyframes msg-entra { from { opacity: 0; transform: translateY(4px); } }
 .riga.utente.appena-inviata { animation: parte 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
 @keyframes parte { from { opacity: 0; transform: translateY(12px); } }
+/* Il messaggio vola dalla casella al suo posto (animaPartenza in chat-invio.js): «Sto pensando» compare quando e' quasi
+   arrivato. La copia in volo non reagisce al mouse e non mostra la sua barra. */
+.riga.dopo-volo { animation: msg-entra 260ms ease-out 230ms both !important; }
+.riga.in-volo .msg-barra { display: none; }
+.riga.in-volo .msg { will-change: transform, opacity; }
 .riga.verra-rifatta { opacity: 0.35; transition: opacity 0.25s; }
 
 /* Cursore mentre la risposta arriva */

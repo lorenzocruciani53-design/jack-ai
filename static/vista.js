@@ -148,6 +148,7 @@
       corpo.append("stream", "1");
       corpo.append("vocale", "1");
       corpo.append("id_invio", Math.random().toString(36).slice(2));
+      if (window.JACK_PAGINA) corpo.append("pagina", window.JACK_PAGINA); // la chat sotto non la ridisegna in diretta
       for (const f of files) if (f) corpo.append("file", f);
       let scritto = "";
       risposta.hidden = false;

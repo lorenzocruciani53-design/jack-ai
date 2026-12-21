@@ -19,8 +19,6 @@ def testata(occhiello, titolo, scuro, testo, azioni=True, secondo=None):
 
 '''
 
-def griglia(*schede):
-    return '<div class="fiducia-g">' + ''.join(scheda(t, x) for t, x in schede) + '</div>'
 
 def domande(*coppie):
     return '<div class="domande">' + ''.join(f'<details><summary>{d}</summary><p>{r}</p></details>' for d, r in coppie) + '</div>'

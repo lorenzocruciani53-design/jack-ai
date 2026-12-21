@@ -9,26 +9,62 @@ const CHIAVE_CACHE = "jack-cache-chat";
 // 15 chat (erano 6): aprire una chat non ancora salvata mostrava «Caricamento…» finche' il server rispondeva.
 const MAX_CHAT_IN_CACHE = 15;
 
+// Letta una volta sola e tenuta in memoria; scritta una volta sola, quando la pagina e' libera. Con 15 chat la copia
+// pesa anche qualche MB, e all'avvio veniva riletta e riscritta per intero una ventina di volte in pochi secondi:
+// sul telefono la pagina si bloccava proprio mentre si mandava il primo messaggio.
+let cacheInMemoria = null;
+let scritturaInAttesa = 0;
+let cacheChiusa = false; // uscendo dall'account: niente piu' scritture da questa pagina
+const quandoLibera = window.requestIdleCallback
+  ? (f) => requestIdleCallback(f, { timeout: 2000 })
+  : (f) => setTimeout(f, 300);
+const annullaQuandoLibera = (id) => (window.cancelIdleCallback ? cancelIdleCallback(id) : clearTimeout(id));
+
 function leggiCache() {
+  if (cacheInMemoria) return cacheInMemoria;
   try {
-    return JSON.parse(localStorage.getItem(CHIAVE_CACHE) || "null") || {};
+    cacheInMemoria = JSON.parse(localStorage.getItem(CHIAVE_CACHE) || "null") || {};
   } catch {
-    return {};
+    cacheInMemoria = {};
   }
+  return cacheInMemoria;
 }
 
 function scriviCache(c) {
+  if (cacheChiusa) return;
+  cacheInMemoria = c;
+  if (!scritturaInAttesa) scritturaInAttesa = quandoLibera(scriviCacheOra);
+}
+
+function scriviCacheOra() {
+  if (scritturaInAttesa) annullaQuandoLibera(scritturaInAttesa);
+  scritturaInAttesa = 0;
+  const c = cacheInMemoria;
+  if (!c || cacheChiusa) return;
   try {
     localStorage.setItem(CHIAVE_CACHE, JSON.stringify(c));
   } catch {
     // Spazio finito: si tengono le chat piu' recenti (meta'), e solo se non basta si svuota tutto.
     if ((c.messaggi || []).length > 1) {
       c.messaggi = c.messaggi.slice(0, Math.floor(c.messaggi.length / 2));
-      return scriviCache(c);
+      return scriviCacheOra();
     }
+    cacheInMemoria = null;
     try { localStorage.removeItem(CHIAVE_CACHE); } catch { /* niente */ }
   }
 }
+
+// Prima di chiudere o lasciare la pagina in sottofondo (il telefono puo' chiuderla senza avvisare) si scrive subito.
+addEventListener("pagehide", scriviCacheOra);
+document.addEventListener("visibilitychange", () => { if (document.hidden) scriviCacheOra(); });
+// Un'altra scheda di Jack ha cambiato la copia (o l'ha cancellata uscendo dall'account): vale la sua, la prossima
+// lettura la riprende da li' e quello che questa pagina doveva ancora scrivere si lascia perdere.
+addEventListener("storage", (e) => {
+  if (e.key !== CHIAVE_CACHE && e.key !== null) return;
+  if (scritturaInAttesa) annullaQuandoLibera(scritturaInAttesa);
+  scritturaInAttesa = 0;
+  cacheInMemoria = null;
+});
 
 function salvaElencoInCache(dati) {
   const c = leggiCache();
@@ -62,6 +98,10 @@ function messaggiDallaCache(convId) {
 }
 
 window.svuotaCacheJack = () => {
+  cacheChiusa = true;
+  cacheInMemoria = null;
+  if (scritturaInAttesa) annullaQuandoLibera(scritturaInAttesa);
+  scritturaInAttesa = 0;
   try {
     localStorage.removeItem("jack-cache-chat");
     localStorage.removeItem("jack-cache-code");

@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from . import auth, codice, collegamento_pc, condivisioni, config, piani, preferenze, storage, users
+from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, storage, users
 from .rotte_media import _cancella_file, _file_delle_chat
 from .web_comune import _IN_CORSO, _corpo_json, _pagina, _require_user
 
@@ -231,6 +231,7 @@ async def api_update_conversation(request: Request, conv_id: str):
         return JSONResponse(_ERRORE_COLONNA_ARCHIVIO, status_code=503)
     if not aggiornata:
         return JSONResponse({"error": "progetto non trovato"}, status_code=404)
+    diretta.elenco(user)  # rinominata, fissata, archiviata...: si vede subito anche sugli altri dispositivi
     return {"ok": True}
 
 
@@ -307,6 +308,8 @@ def api_delete_conversation(request: Request, conv_id: str, background_tasks: Ba
     indirizzi = _file_delle_chat([conv_id])
     storage.elimina_conversazione(user, conv_id)
     background_tasks.add_task(_cancella_file, user, indirizzi)
+    if not solo_vuota:
+        diretta.elenco(user)  # sparisce subito anche dagli altri dispositivi
     return {"ok": True}
 
 

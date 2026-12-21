@@ -1,0 +1,193 @@
+"""Jack in diretta su tutti i dispositivi, come Claude: scrivi dal telefono e sul PC, con Jack aperto, compaiono subito
+il tuo messaggio, i passaggi e la risposta mentre Jack la scrive, senza ricaricare la pagina.
+
+Ogni pagina aperta tiene una connessione GET /api/diretta (eventi SSE, rotte_chat). Le risposte (rotte_chat) mandano qui
+i loro eventi e da qui vanno a tutte le pagine dello stesso utente, tranne quella che ha scritto finche' segue il suo
+invio (riceve gia' tutto da li'). Tutto in memoria, come _IN_CORSO: il server ha un processo solo.
+
+Eventi (campo "t", la chat in "c"):
+- inizio {u: il messaggio, da: posizione se e' una riscrittura}: Jack comincia a rispondere
+- testo  {g, n, d}: un pezzo della risposta. g = giro (cresce a ogni reset), n = numero del pezzo nel giro: chi arriva
+         a meta' prende l'istantanea (/api/chat/in-corso) e scarta i pezzi che ha gia'
+- reset  {g}: il testo scritto finora si cancella (Jack riparte)
+- stato  {d}: «Cerco sul web…»
+- fine   {}: la risposta e' salvata (o fermata): chi mostra la chat la rilegge
+- elenco {}: l'elenco delle chat e' cambiato (titolo nuovo, chat eliminate)
+- pronto {in_corso: [chat]}: il primo evento di ogni connessione (la pagina si rimette in pari)
+Le chat col PIN non mandano mai testo, ne' il messaggio: solo inizio e fine.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+
+PING = 20  # secondi tra un segno di vita e l'altro: i proxy chiudono le connessioni mute
+DURATA = 15 * 60  # poi la connessione si chiude e la pagina si ricollega da sola (si chiudono quelle rimaste appese)
+MAX_PAGINE = 12  # pagine aperte per utente: oltre, si stacca la piu' vecchia
+CODA = 400  # eventi in attesa per pagina: una pagina che non legge piu' viene staccata (ricollegandosi si rimette in pari)
+MAX_PASSI = 40
+
+
+class Pagina:
+    __slots__ = ("coda", "id", "staccata")
+
+    def __init__(self, pagina: str):
+        self.coda: asyncio.Queue = asyncio.Queue(CODA)
+        self.id = pagina
+        self.staccata = False
+
+
+_PAGINE: dict[str, list[Pagina]] = {}
+_RISPOSTE: dict[tuple[str, str], dict] = {}
+_LOOP: dict = {"l": None}
+
+
+def _riga(evento: dict) -> bytes:
+    return f"data: {json.dumps(evento, ensure_ascii=False, separators=(',', ':'))}\n\n".encode("utf-8")
+
+
+def apri(utente: str, pagina: str = "") -> Pagina:
+    _LOOP["l"] = asyncio.get_running_loop()
+    p = Pagina(pagina[:40])
+    elenco = _PAGINE.setdefault(utente, [])
+    elenco.append(p)
+    while len(elenco) > MAX_PAGINE:
+        _metti(elenco.pop(0), None)
+    return p
+
+
+def chiudi(utente: str, p: Pagina) -> None:
+    elenco = _PAGINE.get(utente)
+    if elenco and p in elenco:
+        elenco.remove(p)
+    if not elenco:
+        _PAGINE.pop(utente, None)
+
+
+def _metti(p: Pagina, riga: bytes | None) -> None:
+    if p.staccata:
+        return
+    try:
+        p.coda.put_nowait(riga)
+        p.staccata = riga is None
+    except asyncio.QueueFull:
+        # Pagina ferma (rete lentissima, telefono addormentato): si stacca. Ricollegandosi rilegge tutto.
+        while not p.coda.empty():
+            p.coda.get_nowait()
+        p.coda.put_nowait(None)
+        p.staccata = True
+
+
+def _manda_qui(utente: str, riga: bytes, salta: str) -> None:
+    for p in list(_PAGINE.get(utente, ())):
+        if not salta or p.id != salta:
+            _metti(p, riga)
+
+
+def _manda(utente: str, evento: dict, salta: str = "") -> None:
+    if not _PAGINE.get(utente):
+        return
+    riga = _riga(evento)
+    loop = _LOOP["l"]
+    try:
+        qui = asyncio.get_running_loop()
+    except RuntimeError:
+        qui = None
+    if loop is not None and qui is not loop:  # da un thread (lettura degli allegati...): le code vivono nel loop
+        loop.call_soon_threadsafe(_manda_qui, utente, riga, salta)
+    else:
+        _manda_qui(utente, riga, salta)
+
+
+def inizio(utente: str, chat: str, testo: str, *, pagina: str = "", privata: bool = False, da: int | None = None) -> None:
+    adesso = time.time()
+    for chiave in [k for k, r in _RISPOSTE.items() if adesso - r["dal"] > 3 * 3600]:  # mai chiuse (non dovrebbe)
+        _RISPOSTE.pop(chiave, None)
+    _RISPOSTE[(utente, chat)] = {"u": "" if privata else testo, "pezzi": [], "g": 0, "passi": [], "privata": privata,
+                                 "pagina": pagina, "dal": adesso}
+    evento: dict = {"t": "inizio", "c": chat}
+    if not privata:
+        evento["u"] = testo
+    if da is not None:
+        evento["da"] = da
+    _manda(utente, evento, salta=pagina)
+
+
+def pezzo(utente: str, chat: str, tipo: str, dato: str = "") -> None:
+    """Un evento della risposta in corso (testo, reset, stato): lo si ricorda per chi arriva dopo e lo si manda."""
+    r = _RISPOSTE.get((utente, chat))
+    if not r:
+        return
+    if tipo == "testo":
+        if not dato:
+            return
+        r["pezzi"].append(dato)
+        if not r["privata"]:
+            _manda(utente, {"t": "testo", "c": chat, "g": r["g"], "n": len(r["pezzi"]) - 1, "d": dato}, r["pagina"])
+    elif tipo == "reset":
+        r["pezzi"] = []
+        r["g"] += 1
+        if not r["privata"]:
+            _manda(utente, {"t": "reset", "c": chat, "g": r["g"]}, r["pagina"])
+    elif tipo == "stato" and dato:
+        if dato not in r["passi"] and len(r["passi"]) < MAX_PASSI:
+            r["passi"].append(dato)
+        if not r["privata"]:
+            _manda(utente, {"t": "stato", "c": chat, "d": dato}, r["pagina"])
+
+
+def staccata(utente: str, chat: str) -> None:
+    """La pagina che ha scritto non segue piu' il suo invio (rete caduta, app chiusa, altra chat): da adesso riceve
+    gli eventi come le altre, cosi' tornando li' vede la risposta andare avanti."""
+    r = _RISPOSTE.get((utente, chat))
+    if r:
+        r["pagina"] = ""
+
+
+def fine(utente: str, chat: str) -> None:
+    if _RISPOSTE.pop((utente, chat), None) is not None:
+        _manda(utente, {"t": "fine", "c": chat})
+
+
+def cambiata(utente: str, chat: str) -> None:
+    """La chat e' cambiata senza una risposta in corso (Stop salvato dopo la fine): chi la mostra la rilegge."""
+    _manda(utente, {"t": "fine", "c": chat})
+
+
+def elenco(utente: str) -> None:
+    _manda(utente, {"t": "elenco"})
+
+
+def istantanea(utente: str, chat: str) -> dict | None:
+    """Quello che Jack ha gia' scritto, per chi apre la chat a meta' risposta."""
+    r = _RISPOSTE.get((utente, chat))
+    if not r:
+        return None
+    if r["privata"]:
+        return {"privata": True}
+    return {"parziale": "".join(r["pezzi"]), "g": r["g"], "n": len(r["pezzi"]), "passi": list(r["passi"])}
+
+
+def in_corso(utente: str) -> list[str]:
+    return [c for (u, c) in list(_RISPOSTE) if u == utente]
+
+
+async def flusso(utente: str, pagina: str):
+    """Gli eventi per una pagina: prima «pronto» (le chat dove Jack sta rispondendo), poi tutto quello che succede."""
+    p = apri(utente, pagina)
+    scade = time.monotonic() + DURATA
+    try:
+        yield b"retry: 1500\n\n"
+        yield _riga({"t": "pronto", "in_corso": in_corso(utente)})
+        while time.monotonic() < scade:
+            try:
+                riga = await asyncio.wait_for(p.coda.get(), timeout=PING)
+            except asyncio.TimeoutError:
+                yield b": ping\n\n"
+                continue
+            if riga is None:
+                return
+            yield riga
+    finally:
+        chiudi(utente, p)

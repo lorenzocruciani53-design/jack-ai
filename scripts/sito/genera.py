@@ -24,8 +24,19 @@ tela = '<div class="tela"><div class="opera"></div><div class="scoglio"></div><d
 spunta = lambda: ''
 
 def pagina(titolo, descr, attiva, contenuto, film_js=False):
-    voci = [("funzioni", "Funzioni", "/scopri/funzioni"), ("team", "Team", "/scopri/team"), ("piani", "Piani", "/scopri/piani")]
-    menu = ''.join(f'<a href="{u}"{" class=\"attiva\" aria-current=\"page\"" if k == attiva else ""}>{n}</a>' for k, n, u in voci)
+    voce = lambda k, n, u: f'<a href="{u}"{" class=\"attiva\" aria-current=\"page\"" if k == attiva else ""}>{n}</a>'
+    per_chi = [("artigiani", "Artigiani", "/scopri/artigiani", "Preventivi dal furgone, clienti in ordine"),
+               ("professionisti", "Professionisti", "/scopri/professionisti", "Documenti lunghi, posta e scadenze"),
+               ("studenti", "Studenti", "/scopri/studenti", "Appunti, schede e interrogazioni"),
+               ("attivita", "Negozi e ristoranti", "/scopri/attivita", "Social, recensioni e turni"),
+               ("team", "Aziende", "/scopri/team", "Jack Team per tutta l'azienda")]
+    tendina_per = ''.join(f'<a href="{u}"><b>{n}</b><small>{d}</small></a>' for k, n, u, d in per_chi)
+    menu = (voce("funzioni", "Funzioni", "/scopri/funzioni")
+            + f'<div class="menu-per{" attiva" if attiva == "per" else ""}"><button type="button" aria-expanded="false" aria-haspopup="true">Per chi<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><div class="menu-per-lista">{tendina_per}</div></div>'
+            + voce("team", "Team", "/scopri/team") + voce("piani", "Piani", "/scopri/piani") + voce("sicurezza", "Sicurezza", "/scopri/sicurezza"))
+    menu_tel = (voce("funzioni", "Funzioni", "/scopri/funzioni") + voce("team", "Team", "/scopri/team") + voce("piani", "Piani", "/scopri/piani")
+                + voce("sicurezza", "Sicurezza", "/scopri/sicurezza") + '<span class="tendina-titolo">Per chi</span>'
+                + ''.join(f'<a class="piccola" href="{u}">{n}</a>' for k, n, u, d in per_chi[:4]))
     return f'''<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -48,7 +59,7 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=25">
+<link rel="stylesheet" href="/static/sito.css?v=26">
 </head>
 <body>
 
@@ -61,7 +72,7 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
     <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
   </nav>
 </header>
-<nav class="tendina" id="tendina" aria-label="Sito" hidden>{menu}<a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden>{menu_tel}<a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
 
 {contenuto}
 <!-- ══ Il primo lavoro ══ -->
@@ -92,7 +103,7 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
 {'<script src="/static/sito-film.js?v=6"></script>' if film_js else ''}
 <script src="/static/puntini-voce.js?v=2"></script>
 {'<script src="/static/sito-paint.js?v=5"></script><script src="/static/sito-dispositivi.js?v=3"></script>' if attiva == 'funzioni' else ''}
-<script src="/static/sito.js?v=14"></script>
+<script src="/static/sito.js?v=15"></script>
 </body>
 </html>
 '''
@@ -174,6 +185,29 @@ home += sezione("Cosa sa fare", "E poi tutto il resto.", "", None,
     <a class="riquadro" href="/scopri/funzioni#memoria"><div class="vetrina"><div class="ricordo"><span class="quando">Venerdì</span><p>«Mario non ha ancora risposto. Lo richiami?»</p></div></div><h3>Si ricorda</h3><p>Sa chi sei e ti ricorda le cose.</p></a>
   </div>
 ''', ("Tutte le funzioni", "/scopri/funzioni"))
+def griglia(*schede):
+    return '<div class="fiducia-g">' + ''.join(f'<div class="scheda-t"><h3>{t}</h3><p>{x}</p></div>' for t, x in schede) + '</div>'
+
+IC_MESTIERE = {
+  "artigiani": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+  "professionisti": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  "studenti": '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/>',
+  "attivita": '<path d="M4 10h16l-1-5H5zM5 10v10h14V10M9 20v-5h6v5"/>',
+}
+def mestiere(k, titolo, testo):
+    return (f'<a class="riquadro" href="/scopri/{k}"><span class="ic-r"><svg class="i" viewBox="0 0 24 24">{IC_MESTIERE[k]}</svg></span>'
+            f'<h3>{titolo}</h3><p>{testo}</p><span class="vai">Scopri</span></a>')
+home += sezione("Per il tuo lavoro", "Fatto per come lavori tu.", "", None, '<div class="quattro">'
+  + mestiere("artigiani", "Artigiani", "Il preventivo lo detti in macchina, Jack lo prepara. Clienti e scadenze in ordine.")
+  + mestiere("professionisti", "Professionisti", "Contratti lunghi letti in un colpo, bozze pronte, posta e scadenze sotto controllo.")
+  + mestiere("studenti", "Studenti", "Appunti dalla lezione, schede per ripassare, e poi ti interroga.")
+  + mestiere("attivita", "Negozi e ristoranti", "Post e foto per i social, risposte alle recensioni, turni e menu tradotti.")
+  + '</div>')
+home += sezione("Sicurezza", "Lavora per te.", "Comandi sempre tu.", "Jack usa il tuo computer e legge la tua posta solo come decidi tu.", griglia(
+  ("Il PC lo colleghi tu", "Jack lavora solo sui computer che colleghi tu, nella cartella che scegli. Lo vedi al lavoro e lo fermi quando vuoi."),
+  ("Niente parte senza il tuo OK", "Messaggi, mail e modifiche nelle tue app: Jack li prepara, e li manda solo dopo il tuo sì."),
+  ("I tuoi dati restano tuoi", "La posta e i dati del Team non servono ad addestrare l'IA. Vedi, scarichi e cancelli tutto quando vuoi.")),
+  ("Come ti proteggiamo", "/scopri/sicurezza"))
 home += sezione("Piani", "Inizia gratis.", "", "I primi 7 giorni hai Plus in regalo, senza carta.",
   '''  <div class="quattro">
     <div class="piano-breve"><h3>Gratis</h3><div class="prezzo">0 €</div></div>

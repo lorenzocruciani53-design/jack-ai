@@ -577,6 +577,178 @@ function codiceAperto(testo) {
   return { inizio: aperto.inizio, lingua: aperto.lingua, codice: codice.replace(/\n$/, "") };
 }
 
+// Il testo di Jack mentre arriva, gia' formattato. vista: {riga, div, testo, pronto, stabileEl, codaEl, fine, codice}.
+// La usano l'invio e chi segue la risposta da un altro dispositivo (diretta.js).
+function disegnaTestoInArrivo(vista) {
+  vista.pronto = false;
+  if (!vista.div) return;
+  // Segue il fondo mentre Jack scrive solo se l'utente era già vicino al fondo:
+  // altrimenti, se ha scorso su per rileggere, non lo strappa giù ad ogni pezzo di testo.
+  const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
+  // Si vede gia' formattata mentre arriva (titoli, elenchi, grassetti, tabelle), non coi
+  // simboli. Per restare fluidi: i blocchi finiti (fino all'ultima riga vuota) si
+  // formattano una volta sola e restano; a ogni aggiornamento si riformatta solo l'ultimo
+  // pezzo, che e' corto. Alla fine il messaggio viene sostituito dalla versione definitiva.
+  if (!vista.stabileEl) {
+    vista.div.textContent = "";
+    const corpo = document.createElement("div");
+    corpo.className = "testo-msg markdown";
+    vista.stabileEl = document.createElement("div");
+    vista.codaEl = document.createElement("div");
+    vista.stabileEl.className = vista.codaEl.className = "md-pezzo";
+    corpo.append(vista.stabileEl, vista.codaEl);
+    vista.div.appendChild(corpo);
+    vista.fine = 0;
+  }
+  const confine = confineStabile(vista.testo, vista.fine);
+  if (confine > vista.fine) {
+    vista.stabileEl.appendChild(window.renderizzaMarkdown(vista.testo.slice(vista.fine, confine)));
+    vista.fine = confine;
+  }
+  let coda = vista.testo.slice(vista.fine);
+  let aperto = codiceAperto(coda);
+  if (codiceAperto.chiusoFino) {
+    // Un blocco di codice appena chiuso diventa subito "finito" (colori una volta sola), senza
+    // aspettare la riga vuota dopo: altrimenti veniva riformattato tutto a ogni pezzo.
+    vista.stabileEl.appendChild(window.renderizzaMarkdown(coda.slice(0, codiceAperto.chiusoFino)));
+    vista.fine += codiceAperto.chiusoFino;
+    coda = vista.testo.slice(vista.fine);
+    aperto = codiceAperto(coda);
+  }
+  if (aperto) {
+    // Un blocco di codice ancora aperto: invece di riformattarlo tutto a ogni pezzo (con codice
+    // lungo la chat scattava e saltava) si aggiunge solo il testo nuovo, senza colori; i colori
+    // arrivano una volta sola quando il blocco si chiude.
+    const chiave = `${vista.fine}:${aperto.inizio}`;
+    if (!vista.codice || vista.codice.chiave !== chiave) {
+      const box = document.createElement("div");
+      box.className = "blocco-codice in-arrivo";
+      const testa = document.createElement("div");
+      testa.className = "blocco-codice-testa";
+      const lingua = document.createElement("span");
+      lingua.textContent = aperto.lingua || "codice";
+      testa.appendChild(lingua);
+      const pre = document.createElement("pre");
+      const codeEl = document.createElement("code");
+      const nodo = document.createTextNode("");
+      codeEl.appendChild(nodo);
+      pre.appendChild(codeEl);
+      box.append(testa, pre);
+      const prima = window.renderizzaMarkdown(codaPulita(coda.slice(0, aperto.inizio)));
+      vista.codaEl.replaceChildren(prima, box);
+      vista.codice = { chiave, nodo, lunghezza: 0 };
+    }
+    const c = vista.codice;
+    if (aperto.codice.length > c.lunghezza) c.nodo.appendData(aperto.codice.slice(c.lunghezza));
+    else if (aperto.codice.length < c.lunghezza) c.nodo.data = aperto.codice;
+    c.lunghezza = aperto.codice.length;
+  } else {
+    vista.codice = null;
+    vista.codaEl.replaceChildren(window.renderizzaMarkdown(codaPulita(coda)));
+  }
+  if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
+}
+
+// --- Il messaggio che parte ---------------------------------------------------------------------------------------
+// Toccando Invia il messaggio compare grande dove l'hai scritto, si rimpicciolisce e vola al suo posto nella chat, con
+// una molla leggera; dalla schermata «Ciao» la casella scende al suo posto e il saluto sfuma. Su ogni dispositivo, anche
+// su quelli con le animazioni ridotte (DISPOSITIVO_LEGGERO): si muovono solo posizione, grandezza e trasparenza, che
+// fa la scheda video da sola, quindi resta fluido anche se intanto la pagina lavora (all'avvio, con tante chat).
+// Prima saliva di 12 px in dissolvenza e, appena aperto Jack, scattava. Niente con «riduci movimento» del sistema.
+const MOVIMENTO_RIDOTTO = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+const MOLLA = (() => {
+  try {
+    // Una molla vera (smorzata): supera di poco l'arrivo e si assesta. linear() dove c'e', se no una curva simile.
+    if (!CSS.supports("animation-timing-function", "linear(0, 1)")) throw new Error("linear()");
+    const z = 0.68, w = 7.8, wd = w * Math.sqrt(1 - z * z);
+    const punti = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      const x = 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+      punti.push(i === 40 ? "1" : x.toFixed(4));
+    }
+    return `linear(${punti.join(", ")})`;
+  } catch {
+    return "cubic-bezier(0.3, 1.3, 0.55, 1)";
+  }
+})();
+let partenzaInvio = null;
+
+function segnaPartenzaInvio() {
+  partenzaInvio = { casella: inputEl.getBoundingClientRect(), quando: performance.now() };
+}
+
+// Dalla schermata col saluto: il saluto sfuma, la casella (al computer era al centro) scende al suo posto.
+function lasciaIlSaluto() {
+  if (!document.body.classList.contains("chat-vuota")) return;
+  const barra = formEl.closest(".barra-inferiore") || document.querySelector(".barra-inferiore");
+  const saluto = document.querySelector(".benvenuto");
+  const barraPrima = barra?.getBoundingClientRect();
+  const s = saluto?.getBoundingClientRect();
+  let copia = null;
+  if (saluto && s?.height) {
+    copia = saluto.cloneNode(true);
+    copia.removeAttribute("id");
+    copia.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    copia.style.cssText = `position:fixed;left:${s.left}px;top:${s.top}px;width:${s.width}px;margin:0;transform:none;` +
+      "display:block;z-index:5;pointer-events:none";
+  }
+  document.body.classList.remove("chat-vuota");
+  if (copia) {
+    document.body.appendChild(copia);
+    const via = () => copia.remove();
+    copia.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-12px) scale(0.97)" }],
+      { duration: 240, easing: "ease-out", fill: "forwards" }).finished.then(via, via);
+  }
+  if (barra && barraPrima) {
+    const dy = barraPrima.top - barra.getBoundingClientRect().top;
+    if (Math.abs(dy) > 4) barra.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 560, easing: MOLLA });
+  }
+}
+
+// true se l'animazione e' partita. riga: il messaggio appena aggiunto (gia' al suo posto, con «Sto pensando» sotto).
+function animaPartenza(riga) {
+  const da = partenzaInvio;
+  partenzaInvio = null;
+  if (!da || !riga?.isConnected || !riga.animate || MOVIMENTO_RIDOTTO?.matches || performance.now() - da.quando > 800) return false;
+  lasciaIlSaluto();
+  const bolla = riga.querySelector(".msg");
+  const r = riga.getBoundingClientRect();
+  const b = bolla?.getBoundingClientRect();
+  if (!b?.width || b.bottom < 0 || b.top > innerHeight) return false;
+  const c = da.casella;
+  // Una copia vola sopra tutto (la chat taglierebbe la bolla sotto il suo bordo); la bolla vera aspetta nascosta.
+  const volo = riga.cloneNode(true);
+  volo.classList.remove("appena-inviata", "mostra-azioni");
+  volo.classList.add("in-volo");
+  volo.removeAttribute("data-indice");
+  volo.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;margin:0;z-index:70;pointer-events:none;animation:none`;
+  const bollaVolo = volo.querySelector(".msg");
+  // Parte piu' grande (al massimo 22%, meno per i messaggi lunghi), col bordo destro e il centro sulla casella.
+  const scala = Math.max(1.05, Math.min(1.22, 1 + 64 / Math.max(b.width, b.height)));
+  const dx = Math.max(-120, Math.min(40, c.right - 10 - b.right));
+  const dy = (c.top + c.height / 2) - (b.top + b.height / 2);
+  const durata = Math.min(720, 480 + Math.abs(dy) * 0.3);
+  bollaVolo.style.transformOrigin = "100% 50%";
+  bolla.style.visibility = "hidden";
+  document.body.appendChild(volo);
+  // Se intanto la chat scorre (arriva gia' il testo di Jack) la copia la segue, cosi' atterra sulla bolla vera.
+  const sopra = messaggiEl.scrollTop;
+  const segui = () => { volo.style.top = `${r.top - (messaggiEl.scrollTop - sopra)}px`; };
+  messaggiEl.addEventListener("scroll", segui, { passive: true });
+  const movimento = bollaVolo.animate(
+    [{ transform: `translate(${dx}px, ${dy}px) scale(${scala})` }, { transform: "none" }],
+    { duration: durata, easing: MOLLA });
+  bollaVolo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" });
+  const fine = () => {
+    messaggiEl.removeEventListener("scroll", segui);
+    bolla.style.visibility = "";
+    volo.remove();
+  };
+  movimento.finished.then(fine, fine);
+  return true;
+}
+
 // righeTolte: in una riscrittura, le righe che rimandaMessaggio ha appena tolto dallo schermo (il messaggio e
 // quello che lo seguiva): se la riscrittura non parte nemmeno, tornano al loro posto.
 async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte) {
@@ -619,14 +791,17 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     posizioneUtente
   );
   const rigaUtente = bollaUtente.parentElement;
-  // Il messaggio "parte" dalla casella; con allegati resta segnato finche' il caricamento non e' finito.
-  rigaUtente?.classList.add("appena-inviata");
+  // Con allegati resta segnato finche' il caricamento non e' finito.
   if (lista.length) rigaUtente?.classList.add("in-invio");
   if (lista.length && rigaUtente) {
     rigaUtente._allegati = lista.map((f, i) => (f instanceof Blob ? { nome: f.name, file: f, url: blobTemporanei[i] } : { nome: f.nome, url: f.url }));
   }
   aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
+  // Il messaggio parte dalla casella: grande dov'era il testo, si rimpicciolisce e vola al suo posto. «Sto pensando»
+  // compare quando e' quasi arrivato. Se non parte dalla casella (coda, riscrittura, voce) sale solo un poco.
+  if (animaPartenza(rigaUtente)) rigaCaricamento.classList.add("dopo-volo");
+  else rigaUtente?.classList.add("appena-inviata");
   impostaInvioOccupato(true);
   // L'elenco delle chat si ridisegna dopo: prima la richiesta parte (con tante chat rallentava il tocco).
   requestAnimationFrame(() => renderizzaConversazioni());
@@ -650,6 +825,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   }
   const idInvio = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   corpo.append("id_invio", idInvio);
+  if (window.JACK_PAGINA) corpo.append("pagina", window.JACK_PAGINA); // gli altri dispositivi la vedono in diretta
   let riaggancia = false;
   let riuscito = false; // Jack ha risposto davvero (serve alla fine, per sapere se la chat va ricaricata)
   const riferimenti = lista.filter((f) => !(f instanceof Blob)).map((f) => ({ url: f.url, nome: f.nome }));
@@ -685,75 +861,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   // Fonti raccolte dalle ricerche web fatte durante questa risposta (titolo+indirizzo),
   // da mostrare in fondo al messaggio invece di sperare che siano citate nel testo.
   let fontiRaccolte = [];
-  const disegna = () => {
-    vista.pronto = false;
-    if (!vista.div) return;
-    // Segue il fondo mentre Jack scrive solo se l'utente era già vicino al fondo:
-    // altrimenti, se ha scorso su per rileggere, non lo strappa giù ad ogni pezzo di testo.
-    const seguiFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
-    // Si vede gia' formattata mentre arriva (titoli, elenchi, grassetti, tabelle), non coi
-    // simboli. Per restare fluidi: i blocchi finiti (fino all'ultima riga vuota) si
-    // formattano una volta sola e restano; a ogni aggiornamento si riformatta solo l'ultimo
-    // pezzo, che e' corto. Alla fine il messaggio viene sostituito dalla versione definitiva.
-    if (!vista.stabileEl) {
-      vista.div.textContent = "";
-      const corpo = document.createElement("div");
-      corpo.className = "testo-msg markdown";
-      vista.stabileEl = document.createElement("div");
-      vista.codaEl = document.createElement("div");
-      vista.stabileEl.className = vista.codaEl.className = "md-pezzo";
-      corpo.append(vista.stabileEl, vista.codaEl);
-      vista.div.appendChild(corpo);
-      vista.fine = 0;
-    }
-    const confine = confineStabile(vista.testo, vista.fine);
-    if (confine > vista.fine) {
-      vista.stabileEl.appendChild(window.renderizzaMarkdown(vista.testo.slice(vista.fine, confine)));
-      vista.fine = confine;
-    }
-    let coda = vista.testo.slice(vista.fine);
-    let aperto = codiceAperto(coda);
-    if (codiceAperto.chiusoFino) {
-      // Un blocco di codice appena chiuso diventa subito "finito" (colori una volta sola), senza
-      // aspettare la riga vuota dopo: altrimenti veniva riformattato tutto a ogni pezzo.
-      vista.stabileEl.appendChild(window.renderizzaMarkdown(coda.slice(0, codiceAperto.chiusoFino)));
-      vista.fine += codiceAperto.chiusoFino;
-      coda = vista.testo.slice(vista.fine);
-      aperto = codiceAperto(coda);
-    }
-    if (aperto) {
-      // Un blocco di codice ancora aperto: invece di riformattarlo tutto a ogni pezzo (con codice
-      // lungo la chat scattava e saltava) si aggiunge solo il testo nuovo, senza colori; i colori
-      // arrivano una volta sola quando il blocco si chiude.
-      const chiave = `${vista.fine}:${aperto.inizio}`;
-      if (!vista.codice || vista.codice.chiave !== chiave) {
-        const box = document.createElement("div");
-        box.className = "blocco-codice in-arrivo";
-        const testa = document.createElement("div");
-        testa.className = "blocco-codice-testa";
-        const lingua = document.createElement("span");
-        lingua.textContent = aperto.lingua || "codice";
-        testa.appendChild(lingua);
-        const pre = document.createElement("pre");
-        const codeEl = document.createElement("code");
-        const nodo = document.createTextNode("");
-        codeEl.appendChild(nodo);
-        pre.appendChild(codeEl);
-        box.append(testa, pre);
-        const prima = window.renderizzaMarkdown(codaPulita(coda.slice(0, aperto.inizio)));
-        vista.codaEl.replaceChildren(prima, box);
-        vista.codice = { chiave, nodo, lunghezza: 0 };
-      }
-      const c = vista.codice;
-      if (aperto.codice.length > c.lunghezza) c.nodo.appendData(aperto.codice.slice(c.lunghezza));
-      else if (aperto.codice.length < c.lunghezza) c.nodo.data = aperto.codice;
-      c.lunghezza = aperto.codice.length;
-    } else {
-      vista.codice = null;
-      vista.codaEl.replaceChildren(window.renderizzaMarkdown(codaPulita(coda)));
-    }
-    if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
-  };
+  const disegna = () => disegnaTestoInArrivo(vista);
   const suEvento = (e) => {
     if (lasciata) return;
     if (e.t === "conv") {
@@ -893,7 +1001,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       setTimeout(ricaricaElenco, 3000);
       setTimeout(ricaricaElenco, 9000);
     }
-    aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai, dati.ricevute);
+    const bollaRisposta = aggiungiMessaggio("assistant", dati.reply, posizioneUtente + 1, passiRagionamento, fontiRaccolte, undefined, dati.ai, dati.ricevute);
+    if (vista.testo) bollaRisposta.parentElement.style.animation = "none"; // lo stesso testo gia' a schermo: niente dissolvenza
     for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
     aggiornaPulsantiRigenera();
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
@@ -994,20 +1103,23 @@ function rimettiNellaCasella(riscrittura, testo, lista) {
   if (files.length && !fileInAttesa.length) aggiungiFiles(files);
 }
 
-// Jack sta rispondendo senza che questa pagina riceva il testo (app chiusa e riaperta, rete
-// caduta): si aspetta che finisca e si ricarica la chat.
+// Jack sta rispondendo senza che questa pagina riceva il testo (app chiusa e riaperta, rete caduta, messaggio scritto
+// da un altro dispositivo): con la diretta (diretta.js) si vedono i passaggi e il testo mentre arrivano, senza si
+// aspetta che finisca. Alla fine la risposta salvata prende il posto di quella in arrivo.
+// statoNoto: lo stato gia' noto (l'evento «inizio» della diretta), senza chiederlo al server.
 let chatSeguita = null;
 // La chat di cui si sta aspettando la risposta qui sotto («Sto pensando» acceso senza un invio di questa pagina).
 // Serve ad apriConversazione: se intanto apri un'altra chat, quella si deve disegnare lo stesso.
 let chatInAttesa = null;
-async function seguiRispostaInCorso(convId, testoInviato, conFile) {
+async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto) {
   if (!convId || chatSeguita === convId) return;
   const chiedi = () => fetch(`/api/chat/in-corso?conv=${encodeURIComponent(convId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const pausa = () => new Promise((ok) => setTimeout(ok, 2500));
   chatSeguita = convId;
   let riga = null;
+  let dalVivo = null;
   try {
-    let stato = await chiedi();
+    let stato = statoNoto || await chiedi();
     // senza rete si riprova finche' torna
     for (let n = 0; !stato && testoInviato !== undefined && n < 120; n++) { await pausa(); stato = await chiedi(); }
     if (!stato) {
@@ -1023,15 +1135,18 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile) {
       riga = mostraCaricamento();
       impostaInvioOccupato(true, true);
       fermaRisposta = () => fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conv_id: convId }) }).catch(() => {});
+      // In diretta la fine arriva da sola (il server si controlla solo ogni tanto, per sicurezza); senza, ogni 2,5 s.
+      dalVivo = window.Diretta?.segui(convId, stato, riga) || null;
       while (stato?.in_corso && conversazioneAttivaId === convId) {
-        await pausa();
+        if (dalVivo ? await dalVivo.aspetta(dalVivo.inDiretta() ? 20000 : 2500) : (await pausa(), false)) break;
         stato = (await chiedi()) || stato;
       }
-      riga.remove();
       fermaRisposta = null;
       inviandoOra = false;
       chatInAttesa = null;
       impostaInvioOccupato(false);
+      // La risposta salvata al posto di quella in arrivo, senza ridisegnare la chat (se lo schermo combacia).
+      if (testoInviato === undefined && dalVivo && conversazioneAttivaId === convId && await dalVivo.concludi()) return;
     } else if (testoInviato === undefined) {
       return; // nessun lavoro in corso: la chat mostrata e' gia' giusta
     }
@@ -1040,6 +1155,9 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile) {
       if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato, conFile);
     }
   } finally {
+    // Dopo la ricarica (prima si toglievano subito e per un attimo la risposta spariva dallo schermo)
+    dalVivo?.chiudi();
+    riga?.remove();
     chatSeguita = null;
     svuotaCodaMessaggi();
   }
@@ -1203,6 +1321,7 @@ formEl.addEventListener("submit", (e) => {
   }
   if (!testo && !files.length) return;
   inviatoAlle = Date.now();
+  segnaPartenzaInvio(); // prima di svuotare la casella: il messaggio parte da li'
   inputEl.value = "";
   ridimensionaInputMessaggio();
   inviaMessaggio(testo, files);

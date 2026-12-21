@@ -9,7 +9,7 @@ import time
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, attachments, auth, collegamento_pc, crediti, immagini, pagamenti, piani, push, riassunto_chat, storage, users
+from . import ai_router, allegati, attachments, auth, collegamento_pc, crediti, diretta, immagini, pagamenti, piani, push, riassunto_chat, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -60,6 +60,7 @@ async def api_chat(
     dispositivo: str = Form(""),
     modo: str = Form(""),
     allegati_caricati: str = Form("", alias="allegati"),
+    pagina: str = Form(""),
     file: list[UploadFile] | None = File(None),
 ):
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
@@ -86,6 +87,7 @@ async def api_chat(
     utente = _require_user(request)
     bt = BackgroundTasks()
     ctx["coda"] = coda  # per «Stop» premuto da un altro dispositivo: chi aspetta qui deve ricevere la fine
+    ctx["pagina"] = pagina[:40]  # la pagina che scrive: gli altri dispositivi vedono la risposta in diretta (diretta.py)
 
     def evento(tipo: str, dato: str = "") -> None:
         if tipo == "testo":
@@ -93,6 +95,8 @@ async def api_chat(
         elif tipo == "reset":
             ctx["parziale"].clear()
         coda.put_nowait((tipo, dato))
+        if ctx.get("diretta") and tipo in ("testo", "reset", "stato"):
+            diretta.pezzo(utente, ctx["diretta"], tipo, dato)
 
     async def lavoro():
         ai_router._EVENTI.set(evento)
@@ -141,6 +145,8 @@ async def api_chat(
         finally:
             if not consegnata:
                 ctx["chiusa"] = True
+                if ctx.get("diretta"):  # la pagina che ha scritto non segue piu': ora la risposta le arriva in diretta
+                    diretta.staccata(utente, ctx["diretta"])
 
     return StreamingResponse(
         generatore(), media_type="text/event-stream",
@@ -162,6 +168,8 @@ async def api_chat_ferma(request: Request):
         if utente == user and mio and not task.done() and not ctx.get("salvato"):
             task.cancel()
             await asyncio.to_thread(_salva_interrotta, ctx)
+            if ctx.get("conv_id"):  # la parte gia' scritta e' salvata: gli altri dispositivi la rileggono
+                diretta.cambiata(user, ctx["conv_id"])
             # Chi aspettava questa risposta (anche un ALTRO dispositivo, se Stop e' stato premuto altrove) riceve la
             # fine e ricarica la chat con la parte gia' scritta. Prima restava su «Sto pensando» per sempre (21/12,
             # simulazione con 120 utenti: Stop sul telefono e il PC fermo all'infinito).
@@ -184,6 +192,16 @@ async def api_chat_veloce(request: Request):
     return {"accelera": await ai_router.accelera_schermo(user)}
 
 
+@router.get("/api/diretta")
+async def api_diretta(request: Request, pagina: str = ""):
+    """Le chat in diretta su tutti i dispositivi (diretta.py): ogni pagina aperta tiene questa connessione."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return StreamingResponse(diretta.flusso(user, pagina), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @router.get("/api/chat/in-corso")
 def api_chat_in_corso(request: Request, conv: str = ""):
     """L'app riaperta chiede se Jack sta ancora rispondendo in questa chat."""
@@ -193,7 +211,11 @@ def api_chat_in_corso(request: Request, conv: str = ""):
     in_corso = conv in _IN_CORSO.get(user, {})
     if in_corso and _bloccata_e_chiusa(request, user, conv):  # col PIN chiuso non si legge la domanda
         return {"in_corso": True, "testo": ""}
-    return {"in_corso": in_corso, "testo": _TESTI_IN_CORSO.get((user, conv), "") if in_corso else ""}
+    risposta = {"in_corso": in_corso, "testo": _TESTI_IN_CORSO.get((user, conv), "") if in_corso else ""}
+    # Quello che Jack ha gia' scritto e i passaggi: chi apre la chat a meta' risposta la vede continuare in diretta.
+    if in_corso:
+        risposta.update(diretta.istantanea(user, conv) or {})
+    return risposta
 
 
 def _posizione_da_riscrivere(tutti: list[dict], indice: int, testo: str) -> int | None:
@@ -254,6 +276,8 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
     finally:
         # Il segno «Jack sta rispondendo» messo presto: se la richiesta si ferma prima (errore, crediti finiti...)
         # va tolto, ma solo il proprio (un altro dispositivo puo' aver mandato nella stessa chat).
+        if ctx.get("diretta"):  # gli altri dispositivi rileggono la chat (anche dopo un errore o uno Stop)
+            diretta.fine(ctx["diretta_di"], ctx["diretta"])
         presto = ctx.get("segno_presto")
         if presto and _IN_CORSO.get(presto[0], {}).get(presto[1]) == presto[2]:
             _IN_CORSO[presto[0]].pop(presto[1], None)
@@ -376,6 +400,10 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     inizio = time.perf_counter()
     _IN_CORSO.setdefault(user, {})[conv_id] = time.time()
     _TESTI_IN_CORSO[(user, conv_id)] = messaggio_utente_salvato
+    # Sugli altri dispositivi con Jack aperto compaiono subito il messaggio e poi la risposta mentre arriva.
+    ctx.update(diretta=conv_id, diretta_di=user)
+    diretta.inizio(user, conv_id, messaggio_utente_salvato, pagina=str(ctx.get("pagina") or ""), privata=conv_protetta,
+                   da=indice_troncamento)
     # Con degli allegati il messaggio si salva subito: se la risposta si pianta o il server si
     # riavvia, la chat non resta vuota (e quindi non viene scartata).
     gia_salvato = bool(note_allegato) and indice_troncamento is None
@@ -446,6 +474,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         extra = {**(extra or {}), "ricevute": esito["ricevute"]}
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
+    diretta.fine(user, conv_id)  # salvata: gli altri dispositivi la mostrano subito, senza aspettare il titolo
 
     risposta = {"reply": reply, "conversation_id": conv_id}
     if esito.get("ricevute"):

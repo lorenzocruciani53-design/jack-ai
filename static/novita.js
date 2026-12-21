@@ -21,6 +21,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "chat-in-diretta-dispositivi", dove: "#messaggi",
+      titolo: "La stessa chat su telefono e PC", testo: "Scrivi dal telefono e sul PC, con Jack aperto, vedi subito il messaggio e la risposta mentre arriva. Senza aggiornare la pagina." },
     { id: "pro-max-ragiona-di-piu", dove: "#form-invio",
       solo: () => typeof statoAccount !== "undefined" && ["pro", "max"].includes(statoAccount.piano) && !document.body.classList.contains("app-code"),
       titolo: "Col tuo piano Jack pensa di più", testo: "Con Pro e Max Jack ragiona a fondo più spesso e porta avanti più lavori in sottofondo insieme: 5 con Pro, 8 con Max.",
