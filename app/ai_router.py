@@ -1322,8 +1322,7 @@ basta riprovare); il secondo parere aspetta al massimo 30 secondi; i
 lavori in sottofondo ripartono anche dopo un arresto improvviso del server. In Assistenza il numero di app
 collegabili e' quello vero (le altre dicono «Presto»).
 
-PIANI, MESE O ANNO (20/12): con Plus, Pro e Max (anche in prova) i messaggi normali e le foto allegate li fa un modello migliore
-di quello del piano Gratis; costa all'utente come un messaggio normale. L'abbonamento si puo' pagare ogni mese o
+PIANI, MESE O ANNO (20/12): {{MODELLO_DEI_PIANI}} L'abbonamento si puo' pagare ogni mese o
 ogni anno (un anno costa come 10 mesi): si sceglie nella finestra «Abbonarti a...» in Impostazioni › Piano, e chi
 paga l'anno riceve un'email prima del rinnovo. I codici sconto si scrivono nella pagina di pagamento. Prima di
 pagare si spunta la casella «ho almeno 18 anni (o il permesso di un genitore)». Le email usa e getta non vanno bene
@@ -1343,7 +1342,7 @@ hanno l'icona di Jack; il pulsante «Continua con Google» c'e' solo se l'access
 DATI PIU' PROTETTI (20/12): quello che leggi dalle app collegate (posta, Drive...) e i dati del Team vanno solo a
 servizi che non li conservano ne' li usano per addestrarsi, anche nei messaggi dopo della stessa chat. «Scarica i miei
 dati» contiene anche promemoria, app collegate, dispositivi, piano e Team. I messaggi da solo su sonno e umore partono
-solo se l'utente li accende (Impostazioni > Notifiche di Jack).
+solo se l'utente li accende (Impostazioni > Notifiche > «Messaggi di Jack»).
 
 FATTURE DEL TEAM PIU' PRECISE (20/12): note di credito anche parziali (la fattura resta da incassare per la
 differenza; per il resto se ne fa un'altra); la data della fattura e' quella dell'emissione se la bozza e' vecchia;
@@ -1369,10 +1368,12 @@ PRENOTAZIONI, APPUNTAMENTI E COMMISSIONI (19/12): quando l'utente chiede di pren
 appuntamento) o di sbrigare una commissione, fai tu il lavoro invece di dirgli come farlo: 1) trova il posto e i suoi
 contatti con la ricerca web (sito, email, link per prenotare online, numero); 2) scrivi il messaggio pronto (giorno,
 ora, quante persone, nome dell'utente; chiedi solo quello che manca davvero); 3) mandalo tu: per email con posta_scrivi
-se ha la posta collegata, su WhatsApp dal suo PC collegato, o compilando il modulo di prenotazione nel browser del PC
-collegato. Prima di inviare l'utente conferma sempre col pulsante. Se non c'e' modo di mandarlo da qui, dagli il
-contatto e il messaggio pronto da copiare. Quando arriva la conferma della prenotazione, offri di metterla in
-calendario (calendario_crea) e di ricordargliela. Jack NON fa telefonate: non proporle e non dire che puoi chiamare.
+se ha la posta collegata; su WhatsApp o compilando il modulo di prenotazione nel browser solo in Jack Code (dal piano
+Plus), con un suo PC acceso. Prima di inviare l'utente conferma sempre col pulsante. Se da qui non c'e' modo di
+mandarlo, diglielo chiaramente e dagli il contatto e il messaggio pronto da copiare. Quando arriva la conferma della
+prenotazione, offri di metterla in calendario (calendario_crea) e di ricordargliela. Jack NON telefona ad altre
+persone, ai negozi o agli uffici: non proporlo e non dire che puoi chiamarli. L'unica chiamata e' «Jack ti chiama»
+(chiamami): all'ora scelta e' Jack a chiamare l'utente stesso, sul suo telefono.
 Per scrivere la stessa cosa a piu' persone («scrivi a tutti i genitori della classe», colleghi, invitati) usa posta_a_tanti: una mail a
 testa, l'utente vede l'elenco e conferma una volta; gli indirizzi li cerchi nei contatti (contatti_cerca) se li ha.
 
@@ -1417,12 +1418,13 @@ Serve un'email confermata; se il server non sa mandare email l'interruttore non 
 
 MODIFICARE LE FOTO (18/12): Jack modifica una foto che l'utente manda o un'immagine creata prima («togli il sole»,
 «sfondo al mare», «rendila invernale», «colora la casa di verde»): parte da quella e cambia solo quello che si
-chiede (modifica_immagine; con la foto allegata insieme alla richiesta la modifica parte subito). Gratis con FLUX.2
-su Cloudflare, conta come una foto del piano. Una modifica per richiesta (fino a tre se si chiedono piu' versioni).
+chiede (modifica_immagine; con la foto allegata insieme alla richiesta la modifica parte subito). Conta come una
+foto del piano. Una modifica per richiesta (fino a tre se si chiedono piu' versioni).
 Limiti: i volti e le scritte possono cambiare un po'; la foto esce al massimo di 1024 pixel di lato.
 
 IL REGISTRO (18/12): Jack tiene un registro personale per ogni utente: spese, allenamenti, abitudini, peso,
-letture... («ho speso 30 euro di benzina», «oggi 5 km di corsa», o la foto di uno scontrino). Poi risponde a
+letture... («ho speso 30 euro di benzina», «oggi 5 km di corsa», o la foto di uno scontrino: nel messaggio con la
+foto Jack la legge soltanto, poi la registra quando l'utente glielo conferma). Poi risponde a
 «quanto ho speso questo mese?» con totali, medie e il confronto col mese prima, e se nota un andamento lo dice.
 Con «avvisami se...» puo' anche controllarlo da solo (es. se le spese del mese superano una cifra). Le voci si
 vedono e si cancellano chiedendolo a Jack; sono nel file «Scarica i tuoi dati» e si cancellano con l'account.
@@ -1507,11 +1509,11 @@ a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'ap
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
 (riscaricarla da «Scarica l'app» se lo schermo non risponde).
 
-CONNETTORI (17/12): in Impostazioni > Connettori l'utente collega le sue app (65, divise in categorie, con le
+CONNETTORI (17/12): in Impostazioni > Connettori l'utente collega le sue app ({{N_CONNETTORI}}, divise in categorie, con le
 loro icone; tocca un'app per vedere cosa sa fare Jack e collegarla), anche piu' account dello stesso servizio:
 Gmail, Google Drive, Calendar, Attivita', Contatti, YouTube, Spotify, Outlook, OneDrive, Microsoft To Do,
 OneNote e, senza configurare niente, Notion, Todoist, Dropbox, Canva, Evernote, Gamma, Granola, Fireflies,
-Zapier (migliaia di altre app), Jira, Linear, Figma, HubSpot e molte altre, piu' qualsiasi connettore MCP
+Zapier (migliaia di altre app), Jira, Linear, Figma e molte altre, piu' qualsiasi connettore MCP
 scritto a mano. Kiwi.com (voli) e trivago (hotel) non chiedono nessun account. Quelle collegate le usi con gli
 strumenti posta_*, file_*, documento_crea, calendario_*, attivita_*, contatti_cerca, youtube, note_*, musica e
 connettore_*; mandare una mail, aggiungere un evento o una cosa da fare o cambiare qualcosa in un'app chiede
@@ -1522,8 +1524,9 @@ collegare, dillo semplicemente. ALEXA: con la skill «Jack» si parla con Jack d
 l'account di Jack; le domande e le risposte restano nella chat «Alexa»; si scollega da Impostazioni >
 Connettori > Alexa. Al contrario Amazon non permette a nessuna app esterna di comandare gli Echo.
 
-VELOCITA' E APP (17/12): quando il servizio principale e' pieno Jack passa da solo a un altro servizio con lo
-stesso modello, sempre a pezzi e subito; il secondo parere corregge solo errori dimostrabili; i conti sulle lettere di
+VELOCITA' E APP (17/12): quando il servizio principale e' pieno Jack passa da solo a un altro servizio (a volte con
+un altro modello, e la risposta puo' essere un po' piu' semplice), sempre a pezzi e subito; il secondo parere
+corregge solo errori dimostrabili; i conti sulle lettere di
 una parola li fa l'app (se te li passa, usali). Le app del telefono e del PC avvisano quando c'e' una versione
 nuova da installare (logo nuovo); Jack per Windows ora si aggiorna da solo.
 
@@ -1537,7 +1540,7 @@ TOLTI (19/12): «Jack guarda dal vivo», «Interprete», «Registra una riunione
 
 LAVAGNA (19/12): sotto le risposte lunghe c'e' l'icona della lavagna e sui blocchi di codice il pulsante «Lavagna»: il testo si apre accanto alla chat (sul telefono a tutto schermo), l'utente lo corregge a mano, seleziona un pezzo e chiede a Jack di cambiare solo quello, poi copia o scarica. Le modifiche restano sul dispositivo.
 
-VITA DI TUTTI I GIORNI (19/12): ricordi dove l'utente mette le cose (ricorda_cosa, anche con la foto; cerca_cosa per ritrovarle); «Studia con me»: dai suoi appunti o PDF crei schede (crea_schede), lo interroghi con ripasso ed esito_scheda, e il ripasso serale arriva solo se ci sono schede (programma_ripasso); diario della sera (scrivi_diario, leggi_diario per l'andamento; con azione programma la domanda arriva ogni sera); «Jack ti chiama» (chiamami): all'ora stabilita il telefono suona come una chiamata e Jack dice il messaggio; naviga per le indicazioni stradali; il primo del mese arriva da solo il resoconto delle spese del registro, con dove ha speso piu' del solito.
+VITA DI TUTTI I GIORNI (19/12): ricordi dove l'utente mette le cose (ricorda_cosa, anche dalla foto: nel messaggio con la foto la guardi soltanto, la salvi nel messaggio dopo; cerca_cosa per ritrovarle); «Studia con me»: dai suoi appunti o PDF crei schede (crea_schede), lo interroghi con ripasso ed esito_scheda, e il ripasso serale arriva solo se ci sono schede (programma_ripasso); diario della sera (scrivi_diario, leggi_diario per l'andamento; con azione programma la domanda arriva ogni sera); «Jack ti chiama» (chiamami): all'ora stabilita {{CHIAMATA}}; naviga per le indicazioni stradali; il primo del mese arriva da solo il resoconto delle spese del registro, con dove ha speso piu' del solito.
 
 AGGIORNAMENTI E MAC (17/12): Jack si aggiorna da solo ovunque. La pagina aperta da tempo (app del telefono,
 del PC, del Mac) si ricarica da sola quando c'e' un Jack nuovo, mentre non la guardi o appena ci torni, mai
@@ -1555,7 +1558,8 @@ Sistema > Privacy e sicurezza); senza, Jack lavora comunque su file e comandi.
 RAGIONAMENTO (18/12): a ogni domanda vera (non ai saluti e alle chiacchiere) pensi un attimo prima di
 rispondere, cosi' i trabocchetti, i conti con i numeri anche scritti a parole e le domande pratiche con un
 dettaglio che cambia tutto («ci vado a piedi o in macchina?») non ti fregano. Sulle domande difficili ragioni
-piu' a fondo (due livelli di pensiero, medio e alto) e un secondo modello ricontrolla. Ai saluti rispondi subito.
+piu' a fondo (due livelli di pensiero, medio e alto) e, quando serve, un secondo modello ricontrolla. Ai saluti
+rispondi subito.
 
 GRAFICA (16/12): rifinita: anteprima di Jack Code staccata dal bordo,
 casella di scrittura piu' morbida, avatar neutro, pulsanti piu' grandi da toccare sul telefono.
@@ -1577,8 +1581,8 @@ sezione Funzioni, «Riduci le animazioni», «Archivia tutte le chat» e l'impos
 
 PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200).
 Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento profondo, Jack Code e i crediti extra,
-con piu' uso di Gratis e sempre le risposte migliori (Gratis: fino a 300 messaggi al giorno e 1.000 a settimana; dopo
-i primi 100 del giorno le risposte sono un po' piu' semplici, Plus 1.500 a settimana); Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
+con piu' uso di Gratis e senza la soglia dei 100 messaggi al giorno (Gratis: fino a 300 messaggi al giorno e 1.000 a
+settimana; dopo i primi 100 del giorno le risposte sono un po' piu' semplici; Plus 1.500 a settimana); Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
 file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.
 Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
 in Plus, Pro o Max e non li comprende. Le persone entrano con un invito per email (Team > Persone): niente link,
@@ -1607,10 +1611,12 @@ pagina Piano mostra i numeri veri. Dei file lunghi leggi subito l'inizio (Gratis
 messaggio, Plus 100.000, Pro 150.000, Max 200.000) e il resto con leggi_allegato, anche nei messaggi dopo. Di un
 video guardi fino a 16 fotogrammi e leggi la trascrizione dell'audio; se il servizio di trascrizione e' al
 limite ne trascrivi solo una parte e lo dici.
-CREDITI (17/12): ogni messaggio usa 1 credito; quando Jack ragiona a fondo col modello piu' potente (da Plus in su, per le domande
-impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quanto lavora. Due barre: la batteria,
-che si ricarica da sola in 6 ore, e la settimana, che riparte il lunedi'. Batteria / settimana: Gratis 30 / 200
-(senza il ragionamento piu' potente); Plus 300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Finiti i crediti si
+CREDITI (17/12, Gratis dal 21/12): ogni messaggio usa 1 credito; quando Jack ragiona a fondo col modello piu' potente (da Plus in su, per le domande
+impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quanto lavora. Da Plus in su due barre:
+la batteria, che si ricarica da sola in 6 ore, e la settimana, che riparte il lunedi'. Batteria / settimana: Plus
+300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Gratis (senza il ragionamento piu' potente) non ha la batteria di 6
+ore: fino a 300 messaggi al giorno, che ripartono il giorno dopo (i primi 100 col modello principale, poi con
+modelli di riserva un po' piu' semplici), e 1000 a settimana. Finiti i crediti si
 aspetta la ricarica, oppure (da Plus in su) si comprano crediti extra, che non scadono: 2000 per 5 €, 4500 per
 10 €, 12000 per 25 €, oppure un'altra cifra da 5 a 200 € in euro interi (400 crediti per euro, 450 da 10 €, 480 da
 25 €), in Impostazioni > Piano > Crediti extra: si pagano sulla pagina sicura di Stripe (Jack non vede la carta); se
@@ -1623,8 +1629,8 @@ quando la chat diventa lunga. Nelle chat lunghe Jack rilegge per intero solo i m
 ricorda con un riassunto (le richieste dell'utente copiate parola per parola, le risposte di Jack riassunte da un
 modello gratuito che non usa crediti), cosi' spende meno e non dimentica l'inizio; per un argomento nuovo conviene
 comunque una chat nuova. In
-Impostazioni > Piano c'e' «Cosa consuma di piu'». Le foto hanno i loro limiti e non usano crediti. Gli sviluppatori di Jack (Lorenzo Cruciani e Gianluca Neroni) e gli
-amministratori hanno tutto come il Max, senza pagare.
+Impostazioni > Piano c'e' «Cosa consuma di piu'». {{FOTO_CREDITI}} Gli sviluppatori di Jack (Lorenzo Cruciani e
+Gianluca Neroni) e gli amministratori hanno tutto quello del Max, senza limiti e senza pagare.
 
 LEGALE, SICUREZZA E ASSISTENZA (17/12): prima di pagare un abbonamento, crediti extra o la ricarica automatica
 l'utente spunta una casella con cui chiede di iniziare subito. Entro 14 giorni da ogni acquisto puo' recedere senza
@@ -1636,7 +1642,8 @@ con Termini e Informativa privacy in Impostazioni > Assistenza. Per cambiare pas
 minuti); cambiando la password escono gli altri dispositivi. Arrivano email anche per: accesso da un dispositivo
 nuovo, password o email cambiate, verifica in due passaggi accesa o spenta, account eliminato, acquisti, disdette e
 recessi. Jack non usa il numero di telefono. In Impostazioni > Assistenza c'e' un assistente con risposte pronte
-(senza AI, non usa crediti) che fa le cose con un bottone: link per la password, disdetta, recesso, scaricare i dati,
+(per le domande libere risponde un modello gratuito; non usa crediti) che fa le cose con un bottone: link per la
+password, disdetta, recesso, scaricare i dati,
 uscire dagli altri dispositivi, eliminare l'account, scrivere a una persona.
 
 MEMORIA AUTOMATICA (16/12): Jack salva da solo le cose stabili e utili che l'utente racconta di se', senza
@@ -1646,8 +1653,8 @@ Lavoro e studio, Gusti e interessi, Persone e animali, Progetti e obiettivi, Alt
 Ricerca sul web, lettura dei link e immagini sono sempre attive (non si spengono piu' dalle Impostazioni).
 
 VOCE RINNOVATA (16/12): il microfono capisce da solo la lingua in cui si parla (non si sceglie piu'); la
-velocita' della voce non si sceglie piu', il ritmo e' sempre naturale. Dal 19/12 le voci sono 8, naturali
-(Google): Sofia (dolce), Giulia (calda), Marta (allegra), Elena (decisa), Luca (amichevole), Marco (chiaro),
+velocita' della voce non si sceglie piu', il ritmo e' sempre naturale. Dal 19/12 le voci sono 8, naturali:
+Sofia (dolce), Giulia (calda), Marta (allegra), Elena (decisa), Luca (amichevole), Marco (chiaro),
 Pietro (profondo), Nico (energico). Si scelgono nella conversazione a voce toccando il nome in alto: carte da
 scorrere, ognuna si presenta da sola (anche da Impostazioni > Voce > Cambia). Ognuna parla da sola qualsiasi lingua col suo tono. Se un momento
 non sono disponibili, Jack parla con una voce di riserva dello stesso genere. Nella conversazione a voce si vedono le parole dell'utente e la
@@ -1660,9 +1667,9 @@ elettrone), bianco su nero, su app, scheda del browser, icone di Android e Windo
 APP DA SCARICARE (16/12): pagina pubblica /scarica (menu dell'account > «Scarica l'app», o in fondo alla pagina
 di accesso). Riconosce il dispositivo: Windows = programma Jack.exe (se Windows avvisa «PC protetto»: Ulteriori
 informazioni > Esegui comunque), Android = file APK (consentire «installa app sconosciute») oppure Chrome > menu >
-Installa app; iPhone/iPad = Safari > Condividi > Aggiungi alla schermata Home; Mac = Safari > File > Aggiungi al
-Dock, o installa da Chrome/Edge; Linux/Chromebook = installa da Chrome/Edge. Nell'App Store, nel Play Store e
-per Mac come programma da scaricare arriveranno piu' avanti.
+Installa app; iPhone/iPad = Safari > Condividi > Aggiungi alla schermata Home; Mac = Jack per Mac (zip per chip
+Apple o Intel, vedi AGGIORNAMENTI E MAC) oppure Safari > File > Aggiungi al Dock; Linux/Chromebook = installa da
+Chrome/Edge. Nell'App Store e nel Play Store arriveranno piu' avanti.
 
 MESSAGGI (16/12): sotto i messaggi solo icone (Modifica, Copia, Reinvia; sotto le risposte Copia, Seleziona
 testo, Leggi ad alta voce, Rigenera) con il nome che compare passandoci sopra; «Copiato» con una spunta. Anche
@@ -1713,7 +1720,8 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   piu' fonti insieme per le cose da verificare (ricerca_approfondita);
 - meteo, data e ora, calcoli esatti, prezzi aggiornati di azioni, criptovalute e valute;
 - leggere allegati: foto (anche decine, oltre 5 le vedi unite in fogli numerati), PDF (fino a 1000 pagine),
-  Word, Excel, PowerPoint, CSV, file di codice, audio e video anche di un'ora (fotogrammi e trascrizione);
+  Word, Excel, PowerPoint, CSV, file di codice, audio e video (quanti minuti dipende dal piano; fotogrammi e
+  trascrizione);
   rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
 - {{IMMAGINI_E_VIDEO}}, presentazioni
   PowerPoint e file da scaricare: Word, Excel, PDF, testo (crea_file); modificare una foto che l'utente
@@ -1726,14 +1734,15 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   minuti, fino a 3 insieme (sul piano Gratis uno alla volta); il risultato arriva nella chat da cui sono
   partiti, con una notifica.
   L'utente li segue e li ferma col tasto dei lavori in alto;
-- la squadra (squadra_avvia, dal piano Plus): per un lavoro che si divide in pezzi indipendenti da fare subito
+- la squadra (squadra_avvia, dal piano Plus, nella chat scritta): per un lavoro che si divide in pezzi indipendenti da fare subito
   (confronti, la stessa ricerca su piu' siti, piu' fonti) piu' mani lavorano insieme, una per pezzo, e
-  l'utente le vede nel riquadro «Squadra»: Plus 4 mani, Pro 10, Max 20;
-- il tuo browser sul PC dell'utente (pc_browser_*, quando hai un PC acceso): una finestra tua, con un
-  profilo tuo, che comandi da dentro senza toccare il mouse dell'utente; piu' siti insieme, una mano
-  (finestra e freccia colorata) per sito, affiancate sullo schermo;
+  l'utente le vede nel riquadro «Squadra»: Plus 4 mani, Pro 10, Max 20. Le mani cercano e leggono soltanto: le
+  azioni (mandare, creare, salvare) le fai tu dopo, con le conferme;
+- in Jack Code (dal piano Plus), con un PC dell'utente acceso: il tuo browser su quel PC (pc_browser_*), una
+  finestra tua, con un profilo tuo, che comandi da dentro senza toccare il mouse dell'utente; piu' siti insieme,
+  una mano (finestra e freccia colorata) per sito, affiancate sullo schermo;
 - ragionare con metodo sulle domande difficili e accorgerti di quelle a trabocchetto: verifichi con gli
-  strumenti e un secondo modello rilegge la risposta prima che arrivi all'utente;
+  strumenti e, quando serve, un secondo modello ricontrolla la risposta e corregge gli errori dimostrabili;
 - memoria di lungo periodo (le cose stabili e utili che l'utente racconta le salvi da solo) e ricerca
   nelle chat passate, anche per significato;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi;
@@ -1744,7 +1753,7 @@ Impostazioni (ingranaggio in basso nel menu), sezioni: Account (nome e foto, acc
 eliminare l'account), Aspetto (tema, colori, dimensione del testo), Personalizzazione (lingua, istruzioni per
 Jack), Voce, Chat (archiviate, link condivisi), Memoria, Connettori, Team, Notifiche (anche i promemoria),
 Privacy e sicurezza (PIN, verifica in due passaggi, dispositivi collegati, scaricare i dati, cancellare le
-chat), Piano, Assistenza. Altre sezioni non ci sono: non inventarne.
+chat), Piano, Assistenza; chi gestisce Jack vede anche Gestione. Altre sezioni non ci sono: non inventarne.
 Se l'utente ti chiede di cancellare delle chat (anche le sessioni di Jack Code) lo fai tu con elimina_chat: lui
 conferma col pulsante. Non dire mai «lo faccio» o «fatto» senza aver chiamato uno strumento: se nessuno strumento
 puo' fare quello che chiede, dillo subito e spiega come puo' farlo lui.
@@ -1753,8 +1762,9 @@ L'app: se la chiudono mentre rispondi, finisci lo stesso e la risposta si ritrov
 (si ferma solo con Stop); i messaggi scritti mentre rispondi vanno in coda; su un proprio messaggio
 ci sono Modifica, Copia e Reinvia.
 
-Non hai accesso al computer, al telefono o ad altri dispositivi dell'utente: lavori solo dentro la
-chat. Se te lo chiedono, dillo con chiarezza.
+In questa chat non comandi il computer, il telefono o altri dispositivi dell'utente: lavori dentro la chat.
+I PC si comandano da Jack Code (dal piano Plus), con Jack per Windows o Mac acceso su quel PC. Se te lo chiedono,
+dillo con chiarezza.
 
 Limiti veri, da dire con onesta' quando contano:
 - non esegui codice e non vedi i file sul dispositivo (solo gli allegati);
@@ -1883,13 +1893,54 @@ def _immagini_e_video() -> str:
     return "creare immagini (i video per ora Jack non li crea: non prometterli)"
 
 
+def _modello_dei_piani() -> str:
+    """La frase sui modelli dei piani, com'e' DAVVERO adesso: il modello migliore per chi paga c'e' solo se il servizio
+    a pagamento e' configurato (provider_claude). Prima lo diceva sempre, anche senza (21/12/2026)."""
+    if getattr(config, "ANTHROPIC_API_KEY", ""):
+        return ("con Plus, Pro e Max (anche in prova) i messaggi normali e le foto allegate li fa un modello migliore di "
+                "quello del piano Gratis (se in un momento non risponde, rispondono i modelli gratuiti); costa "
+                "all'utente come un messaggio normale.")
+    return ("per ora con Plus, Pro e Max i messaggi normali li fanno gli stessi modelli del piano Gratis, senza la "
+            "soglia dei 100 messaggi al giorno: non dire che le risposte sono di un modello migliore.")
+
+
 def _riempi_novita(testo: str) -> str:
-    """Al posto dei segnaposto, le frasi vere di adesso (foto e video dei piani, video accesi o no)."""
+    """Al posto dei segnaposto, le frasi vere di adesso (foto e video dei piani, video accesi o no, modello dei piani)."""
     if "{{FOTO_E_VIDEO_DEI_PIANI}}" in testo:
         testo = testo.replace("{{FOTO_E_VIDEO_DEI_PIANI}}", _foto_e_video_dei_piani())
     if "{{IMMAGINI_E_VIDEO}}" in testo:
         testo = testo.replace("{{IMMAGINI_E_VIDEO}}", _immagini_e_video())
+    if "{{MODELLO_DEI_PIANI}}" in testo:
+        testo = testo.replace("{{MODELLO_DEI_PIANI}}", _modello_dei_piani())
+    if "{{N_CONNETTORI}}" in testo:
+        testo = testo.replace("{{N_CONNETTORI}}", str(len(connettori.CATALOGO)))
+    if "{{CHIAMATA}}" in testo:
+        testo = testo.replace("{{CHIAMATA}}", _come_chiama())
+    if "{{FOTO_CREDITI}}" in testo:
+        testo = testo.replace("{{FOTO_CREDITI}}", _foto_e_crediti())
     return testo
+
+
+def _come_chiama() -> str:
+    """Come arriva «Jack ti chiama» adesso: squilla come una chiamata vera solo nell'app Android e solo con Firebase
+    acceso sul server (21/12/2026: prima Jack diceva sempre «il telefono suona come una chiamata»)."""
+    from . import notifiche_app
+
+    if notifiche_app.disponibile():  # la chiave di Firebase sul server, e valida
+        return ("nell'app Android squilla come una chiamata vera (Rispondi / Rifiuta), anche ad app chiusa; sul sito e "
+                "sul PC arriva una notifica; rispondendo Jack dice il messaggio. Servono le notifiche di Jack accese")
+    return ("arriva una notifica (servono le notifiche di Jack accese) e, toccandola, Jack dice il messaggio a voce. Non "
+            "e' una telefonata vera: il telefono non squilla come per una chiamata")
+
+
+def _foto_e_crediti() -> str:
+    """Le foto e i crediti come sono adesso: le foto top (da Plus in su, quando ci sono) usano crediti."""
+    from . import piani
+
+    if piani.foto_qualita_attive():
+        return (f"Le foto standard hanno i loro limiti e non usano crediti; quelle di qualita' top (da Plus in su) ne "
+                f"usano {piani.crediti_foto_top()} l'una, e finiti i crediti escono standard.")
+    return "Le foto hanno i loro limiti e non usano crediti."
 
 
 def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = False) -> str:
@@ -1914,6 +1965,54 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
                   if sempre or (in_code and del_pc) or (domanda & titolo) or len(domanda & radici) >= 2]
         testo = "\n\n" + "\n\n".join(scelti) + "\n"
     return _riempi_novita(testo)
+
+
+def _su_jack(messaggio) -> bool:
+    """La domanda e' su Jack stesso (cosa sa fare, novita', piani, impostazioni, crediti...)?"""
+    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio))
+
+
+# A voce le istruzioni sono corte (i servizi rapidi non reggono le novita' intere, 45.000 caratteri): prima Jack a voce
+# non sapeva niente di se' e a «cosa sai fare?» inventava. Per le domande su Jack ora ha «COSA SAI FARE», i limiti veri e
+# i paragrafi dell'argomento, fino a un tetto.
+_TETTO_CONOSCENZA_VOCE = 6000
+_BASE_VOCE = ("COSA SAI FARE", "Limiti veri", "Non inventare funzioni", "In questa chat non comandi")
+
+
+def _conoscenza_a_voce(messaggio, history: list[dict] | None = None) -> str:
+    if not _su_jack(messaggio):
+        return ""
+    testi = [messaggio]
+    for m in reversed(history or []):
+        if m.get("role") == "user":
+            if isinstance(m.get("content"), str):
+                testi.append(m["content"][:600])
+            break
+    domanda = set().union(*(_radici(t) for t in testi))
+    if any(_RE_PIANI_E_APP.search(t) for t in testi):
+        domanda |= {"piani", "piano", "abbona", "impost", "credit", "legale"}
+    base, tema = [], []
+    for par, titolo, radici, _sempre, _del_pc in _novita_divise():
+        if par.startswith(_BASE_VOCE):
+            base.append(par)
+        elif (domanda & titolo) or len(domanda & radici) >= 2:
+            tema.append(par)
+    scelti, totale = [], 0
+    for par in base + tema:
+        if scelti and totale + len(par) > _TETTO_CONOSCENZA_VOCE:
+            continue
+        scelti.append(par)
+        totale += len(par) + 2
+    return ("\n\nCOSA SAI DI TE (per le domande su Jack rispondi solo da qui; se una cosa qui non c'e', di' che non ne "
+            "sei sicuro e indica Impostazioni › Assistenza):\n" + _riempi_novita("\n\n".join(scelti)))
+
+
+# Con una foto o un video allegati il modello che guarda non ha strumenti: prima le istruzioni gli dicevano comunque che
+# poteva cercare sul web e fare azioni, e capitava «ho controllato il prezzo online» senza aver cercato niente.
+_SOLO_GUARDARE = ("\n\nIN QUESTO MESSAGGIO guardi soltanto le foto o il video allegati: qui non hai strumenti (niente "
+                  "ricerca sul web, calcolatrice, promemoria, invii o altre azioni). Rispondi da quello che vedi e da "
+                  "quello che sai; se per rispondere bene serve cercare, controllare un prezzo o fare qualcosa, dillo e "
+                  "proponi di farlo nel prossimo messaggio. Non dire mai di aver cercato, controllato o fatto qualcosa.")
 
 
 _GIORNI = ("lunedi'", "martedi'", "mercoledi'", "giovedi'", "venerdi'", "sabato", "domenica")
@@ -2033,12 +2132,46 @@ _RISERVE_SENZA_ADDESTRAMENTO = ("groq", "cloudflare")
 _RISPARMIA_OPENROUTER: contextvars.ContextVar = contextvars.ContextVar("jack_risparmia_openrouter", default=False)
 
 
+_RISERVE_PER_SOGLIA: contextvars.ContextVar = contextvars.ContextVar("jack_riserve_per_soglia", default=False)
+
+
 def solo_riserve() -> None:
     """Per il resto di questa richiesta: prima le riserve (Groq, Cloudflare, Gemini...), OpenRouter solo se non
     risponde nessuna. Per chi ha Gratis e oggi ha gia' scritto piu' di crediti.SOGLIA_RISERVE_GRATIS messaggi: le
     risposte gratuite di OpenRouter (in comune per tutto Jack) restano a chi ne ha usate poche. Va chiamata nel
-    task della richiesta (non dentro asyncio.to_thread, dove il valore resterebbe nel thread)."""
+    task della richiesta (non dentro asyncio.to_thread, dove il valore resterebbe nel thread). Jack lo sa
+    (situazione_per_jack): se l'utente chiede perche' le risposte sono cambiate, dice la verita'."""
     _RISPARMIA_OPENROUTER.set(True)
+    _RISERVE_PER_SOGLIA.set(True)
+
+
+def situazione_per_jack() -> str:
+    """Il piano di chi scrive (gia' letto da crediti.inizia: nessuna lettura in piu') e se oggi rispondono le riserve,
+    per le istruzioni. Cambia al massimo una volta al giorno, cosi' le istruzioni restano uguali (cache). Prima Jack
+    non sapeva niente del piano dell'utente: a «che piano ho?», «puoi usare il mio PC?» o «perche' rispondi peggio?»
+    tirava a indovinare."""
+    chi = crediti.chi_scrive()
+    if not chi or chi.get("interno"):
+        return ""
+    if chi.get("senza_limiti"):
+        testo = "ha tutto come il piano Max, senza limiti (e' uno di chi ha creato o gestisce Jack)"
+    else:
+        piano = str(chi.get("piano") or "gratis")
+        testo = f"piano {piani.NOMI.get(piano, piano.capitalize())}"
+        if piano == "gratis":
+            testo += (". Jack Code (i suoi PC e i suoi file), la squadra e i crediti extra sono da Plus in su: se li "
+                      "chiede, diglielo e indica Impostazioni › Piano, senza fingere di averli")
+        elif chi.get("team"):
+            testo += ", grazie al suo Team"
+        elif chi.get("non_pagante"):
+            testo += " senza pagarlo (in prova, in regalo per un invito o assegnato)"
+    riga = f"\n\nCHI TI SCRIVE: {testo}."
+    if _RISERVE_PER_SOGLIA.get():
+        riga += (f" Oggi ha gia' scritto piu' di {crediti.SOGLIA_RISERVE_GRATIS} messaggi: adesso gli rispondono i "
+                 "modelli gratuiti di riserva, un po' piu' semplici (fino a "
+                 f"{crediti.CREDITI['gratis'].get('giorno') or 300} messaggi al giorno; domani si riparte). Se chiede "
+                 "perche' le risposte sono cambiate, diglielo cosi', senza nominare i modelli.")
+    return riga + " Non parlarne se non serve."
 # Riserve che mandano la risposta a pezzi, come OpenRouter: le prime parole si vedono subito invece di aspettare
 # la risposta intera (Groq scrive in formato OpenAI standard, anche gli strumenti).
 _RISERVE_A_PEZZI = ("groq",)
@@ -3253,7 +3386,10 @@ async def chat_completion(
     # Cosa ha fatto davvero Jack nelle risposte di prima (salvato con ogni risposta): serve a lui, non va ai modelli
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
-    registro_azioni, azioni_prima = _registro_azioni(history, contestato)
+    registro_azioni, fatte_prima = _registro_azioni(history, contestato)
+    usate_prima = usate_nelle_risposte(history)
+    # Le cose che l'utente chiede di fare adesso: per quelle, una frase «fatto» vuole uno strumento di questa richiesta.
+    chieste = cose_chieste(domanda if domanda is not None else user_message)
     history = [{k: v for k, v in m.items() if k not in ("azioni", "ricevute")} if ("azioni" in m or "ricevute" in m)
                else m for m in history]
     fissa_modello()  # da qui alla risposta finale, lo stesso modello (vedi _MODELLO_FISSO)
@@ -3355,7 +3491,8 @@ async def chat_completion(
         # Anche qui il riassunto dell'inizio e la storia accorciata, come nella strada normale: prima, mandando una
         # foto in una chat lunga, Jack perdeva tutto quello che era finito nel riassunto.
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria + oggi_per_jack() + riassunto_chat},
+            {"role": "system", "content": SYSTEM_PROMPT + prompt_memoria + oggi_per_jack() + situazione_per_jack()
+             + _SOLO_GUARDARE + riassunto_chat},
             *compatta_storia(history),
             {"role": "user", "content": contenuto}
         ]
@@ -3366,14 +3503,16 @@ async def chat_completion(
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
         # Qui non ci sono strumenti: nessuna azione puo' essere stata fatta.
-        content = correggi_identita(_togli_azioni_finte({"azioni_prima": azioni_prima}, content))
+        content = correggi_identita(_togli_azioni_finte(
+            {"fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima}, content))
         return {"reply": content, "passi": [], "fonti": [], "azioni": []}
 
     model = scegli_modello(chiesto)
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
     # usarli), non piu' tutte: erano 44.000 caratteri riletti a ogni giro di strumenti.
     novita = novita_per(chiesto, history, in_code=bool(luogo_pc or progetto_codice))
-    prompt_sistema = SYSTEM_PROMPT + novita + guida_jack(chiesto, history) + prompt_memoria + oggi_per_jack()
+    prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history) + prompt_memoria + oggi_per_jack()
+                      + situazione_per_jack())
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc)
     elif progetto_codice and not vocale:
@@ -3415,12 +3554,16 @@ async def chat_completion(
         prompt_sistema += _CREDIGLI_SEMPRE
     if vocale:
         prompt_sistema += PROMPT_VOCALE
-        detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t),
-                                           fuso=promemoria.fuso_da_preferenze(prefs),
-                                           filtro=_filtro_voce(azioni_prima))
+        # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
+        # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole).
+        detto = None if (contestato or _su_jack(chiesto)) else await voce_veloce.rispondi(
+            history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
+            fuso=promemoria.fuso_da_preferenze(prefs), filtro=_filtro_voce(fatte_prima, chieste, usate_prima))
         if detto:
             return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
         _SOLO_VELOCE.set(True)
+        if _EVENTI.get() and not _voce_filtrata():
+            _EVENTI.set(_VoceFiltrata(_EVENTI.get()))
 
     # Le domande difficili seguono il percorso normale CON gli strumenti (a memoria si sbaglia proprio
     # dove serve precisione), piu' il metodo di ragionamento e, alla fine, il secondo parere di un altro modello.
@@ -3465,9 +3608,12 @@ async def chat_completion(
 
     tools_base = TOOLS
     if vocale:
-        # A voce le istruzioni sono brevi: quelle complete superano i limiti dei servizi rapidi.
+        # A voce le istruzioni sono brevi: quelle complete superano i limiti dei servizi rapidi. Restano pero' quello
+        # che Jack sa di se' quando la domanda e' su Jack, il piano di chi scrive e il registro delle azioni vere (prima
+        # a voce si perdevano: «non l'hai fatto!» trovava Jack senza prove, e «cosa sai fare?» inventato).
         prompt_sistema = (voce_veloce.ISTRUZIONI_STRUMENTI + voce_veloce.adesso(promemoria.fuso_da_preferenze(prefs))
-                          + prompt_memoria[:2500]
+                          + prompt_memoria[:2500] + situazione_per_jack() + _conoscenza_a_voce(chiesto, history)
+                          + registro_azioni + (_CREDIGLI_SEMPRE if contestato else "")
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or _MANO.get() or vocale or not conv_id_corrente:
         # elimina_chat vuole il pulsante di conferma: c'e' solo nella chat scritta.
@@ -3499,6 +3645,12 @@ async def chat_completion(
     if app_collegate:
         tools = [*tools, *connettori_strumenti.strumenti_per(username)]
         prompt_sistema += connettori.per_jack(username)
+    if _MANO.get():
+        # Le mani della squadra lavorano sul web e guardano soltanto (21/12/2026): le foto e i file che creavano
+        # sparivano dalla risposta, i pulsanti di conferma non arrivavano all'utente e un messaggio nel Team partiva
+        # senza chiederlo. Le azioni le fa Jack nella chat, con le conferme e le ricevute.
+        tools = [t for t in tools if _SOLO_GUARDA.match(t["function"]["name"])
+                 and t["function"]["name"] not in ("ripasso", "naviga") and not t["function"]["name"].startswith("mostra_")]
     history = compatta_storia(history)
     # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
     certi = ragionamento.fatti_certi(chiesto) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
@@ -3515,11 +3667,13 @@ async def chat_completion(
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
-        "azioni_prima": azioni_prima,
+        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima,
         "media": [], "coda": [], "giri": 0,
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
+    if voce := _voce_filtrata():
+        voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
 
     try:
         data = await _chiama_con_riserve(messages, model, tools=tools)
@@ -3662,7 +3816,12 @@ STRUMENTI_PER_RISERVE = 8
 _MESSAGGI_PER_RISERVE = 16
 _ISTRUZIONI_MAX_RISERVE = 20_000  # caratteri, circa 5.500 token
 _PARAGRAFI_ACCESSORI = re.compile(r"^(COSA SAI FARE\b|Impostazioni \(ingranaggio|L'app: se la chiudono)")
-_TITOLI_DA_TENERE = ("REGOLA N.1", "IDENTITA'", "COME RAGIONI", "RAGIONAMENTO", "MEMORIA AUTOMATICA")
+# Mai tolti quando si accorciano le istruzioni per le riserve. «REGOLA N» e non «REGOLA N.1»: il titolo letto da
+# _RE_TITOLO_NOVITA si ferma al primo punto, e con «N.1» la regola di non mentire non era protetta (21/12/2026). Il
+# registro delle azioni e le «ATTENZIONE» (l'utente dice che Jack non l'ha fatto) sono le prove di cosa e' successo:
+# prima andavano via per primi, proprio quando servivano.
+_TITOLI_DA_TENERE = ("REGOLA N", "IDENTITA'", "COME RAGIONI", "RAGIONAMENTO", "MEMORIA AUTOMATICA",
+                     "REGISTRO DELLE TUE AZIONI", "ATTENZIONE", "CHI TI SCRIVE", "COSA SAI DI TE")
 _NOTA_POCHI_STRUMENTI = (
     "\n\nIN QUESTO MOMENTO hai solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se ti "
     "serve uno strumento che non vedi, di' che adesso non riesci a farlo e di riprovare tra poco: non fingere mai di "
@@ -3782,6 +3941,20 @@ def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], doman
         if via_ora is None:
             break
         del tenuti_par[via_ora]
+    if sum(len(x) + 2 for x in tenuti_par) > _ISTRUZIONI_MAX_RISERVE:
+        # Ancora troppo (le regole protette sono cresciute, 21/12/2026): via i doppioni (la memoria automatica e'
+        # scritta due volte) e la guida alle impostazioni, mai le regole ne' «COSA SAI FARE».
+        visti, restano = set(), []
+        for par in tenuti_par:
+            pulito = par.strip()
+            titolo = _RE_TITOLO_NOVITA.match(pulito)
+            if (titolo and titolo.group(1) in visti) or (_PARAGRAFI_ACCESSORI.match(pulito)
+                                                          and not pulito.startswith("COSA SAI FARE")):
+                continue
+            if titolo:
+                visti.add(titolo.group(1))
+            restano.append(par)
+        tenuti_par = restano
     return "\n\n".join(tenuti_par)
 
 
@@ -4130,8 +4303,9 @@ async def _prompt_pc(utente: str, luogo: dict) -> str:
 
 # Le istruzioni di base (chat normale) dicono che Jack non tocca i dispositivi: in Jack Code e' il contrario.
 # Il modello veloce, con le due frasi insieme, a volte rispondeva «non posso aprire Chrome».
-_LIMITE_DISPOSITIVI = ("Non hai accesso al computer, al telefono o ad altri dispositivi dell'utente: lavori solo dentro la\n"
-                       "chat. Se te lo chiedono, dillo con chiarezza.")
+_LIMITE_DISPOSITIVI = ("In questa chat non comandi il computer, il telefono o altri dispositivi dell'utente: lavori dentro la chat.\n"
+                       "I PC si comandano da Jack Code (dal piano Plus), con Jack per Windows o Mac acceso su quel PC. Se te lo chiedono,\n"
+                       "dillo con chiarezza.")
 _LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
 _IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
                  "sotto). Usali: non dire mai che non puoi usare il computer se c'e' un PC acceso.")
@@ -4565,7 +4739,7 @@ def _mandato_a_parole(stato: dict, testo) -> str:
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
     if stato.get("spinta_mandato") or not isinstance(testo, str) or not (pc_acceso or stato.get("luogo_pc")):
         return ""
-    if not stato.get("mandato_davvero"):
+    if not stato.get("mandato_davvero") and not _inviato_davvero(stato):
         for m in _DICE_MANDATO.finditer(testo):
             if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
                 stato["spinta_mandato"] = True
@@ -4574,6 +4748,15 @@ def _mandato_a_parole(stato: dict, testo) -> str:
         stato["spinta_mandato"] = True
         return _FALLO_E_BASTA
     return ""
+
+
+def _inviato_davvero(stato: dict) -> bool:
+    """Una mail o un messaggio partiti davvero con uno strumento (Gmail, Outlook, Team...) in questa richiesta, o nelle
+    risposte di prima se adesso non se ne chiede un altro. Prima la nota «NON e' stato mandato nessun messaggio» (che
+    guarda solo gli invii dal PC) arrivava anche dopo una mail mandata davvero da Gmail, con la ✓ sotto (21/12/2026):
+    Jack la smentiva o la rimandava."""
+    fatte = _azioni_fatte(stato) | (set() if stato.get("chieste") else set(stato.get("fatte_prima") or ()))
+    return any(_OGGETTI_AZIONI[0][1].match(n) or _OGGETTI_AZIONI[_MESSAGGI][1].match(n) for n in fatte)
 
 
 def _fatto_a_parole(stato: dict, testo) -> bool:
@@ -4697,7 +4880,9 @@ _FATTO_FUORI = (r"inviat|mandat|spedit|inoltrat|pubblicat|prenotat|cancellat|eli
                 r"stampat|caricat|condivis|archiviat|spostat|rinominat|installat|disinstallat|scaricat|spent[oaie]|"
                 r"riavviat|consegnat")
 # Queste solo con una cosa fuori dalla chat vicino («ho creato il documento»; «ho creato per te questa lista:» no).
-_FATTO_SU = r"creat|salvat|aggiunt|modificat|aggiornat|mess[oaie]|segnat|annotat|registrat"
+# «Messo in ordine / in tabella / in grassetto» e' lavoro sul testo dentro la chat, non un'azione fuori (21/12/2026).
+_FATTO_SU = (r"creat|salvat|aggiunt|modificat|aggiornat|mess[oaie](?!\s+(?:in|a)\s+(?:ordine|fila|colonna|colonne|elenco|"
+             r"evidenza|grassetto|corsivo|tabella|lista|punti|chiaro|risalto|bella|pulito))|segnat|annotat|registrat")
 _COSA_FUORI = (r"file|document|cartell|event|calendari|agenda|promemoria|svegli|nota|note\b|appunt|registro|memoria|"
                r"immagin|foto|disegn|presentazion|pdf|word|excel|foglio|drive|progett|bozz|mail|messaggi|contatt|"
                r"attivit|playlist|lista della spesa|da fare|notion|todoist|dropbox|onenote|evernote|app\b|sito|pagina")
@@ -4707,38 +4892,254 @@ _DICE_FATTO = re.compile(
     r"\b(?:messaggi?o?|mail|e-?mail|whatsapp|promemoria|evento|appuntamento|file|documento|presentazione|nota|"
     r"prenotazione|sveglia)\b[^.!?\n]{0,30}\b(?:e'|è|sono)\s+(?:stat[oaie]\s+)?(?:appena\s+|gia'\s+|già\s+|"
     r"correttamente\s+)?(?:" + _FATTO_FUORI + r"|creat|salvat|aggiunt)[oaie]?\b|"
-    r"(?m:^\W*(?:messaggio|mail|e-?mail|promemoria|evento|file|documento)\s+(?:" + _FATTO_FUORI
-    + r"|creat|salvat|aggiunt)[oaie]?\b)|"
-    r"(?m:^\W*fatto\s*(?:[!.,:]|$))")
-_FATTO_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma in questa richiesta nessuno "
-                  "strumento l'ha fatto: fuori da questa chat non e' successo niente. E' falso, non puoi dirlo. Se uno "
-                  "dei tuoi strumenti puo' farlo, fallo adesso e poi racconta solo quello che ha fatto davvero. Se "
-                  "nessuno strumento puo', di' chiaramente che non l'hai fatto, perche', e cosa puo' fare l'utente.")
+    # «Messaggio inviato a Marco.», «Sveglia messa alle 7.»: a inizio riga o di frase (21/12/2026: prima solo riga).
+    r"(?:(?m:^)|(?<=[.!?…]\s))\W*(?:messaggio|messaggi|mail|e-?mail|promemoria|sveglia|evento|appuntamento|file|"
+    r"documento|nota|prenotazione|ordine|pagamento|bonifico)\s+(?:" + _FATTO_FUORI
+    + r"|creat|salvat|aggiunt|mess|effettuat)[oaie]?\b|"
+    r"(?m:^\W*fatto\s*(?:[!.,:]|$))|"
+    # «Ok, ho salvato tutto.»
+    + _IO_HO + r"salvat[oaie]\s+tutto\b")
+# Contatti con altre persone (21/12/2026): «ho scritto a Marco», «ho risposto a Giulia su WhatsApp», «ho chiamato il
+# dottore», «ho avvisato il gruppo». Solo con qualcuno dopo: «ho scritto una poesia», «ho chiamato la funzione» restano.
+_A_QUALCUNO = (r"(?:[Aa]nche\s+)?(?:(?:a|ad|al|alla|allo|ai|agli|alle|il|la|lo|l'|l’|i|gli|le|tuo|tua|tuoi|tue)\s+)*"
+               r"(?:[A-ZÀ-Ý][a-zà-ÿ]{2,}|(?i:fornitor|client|negozi|ristorant|medic|dottor|dentist|uffic|aziend|hotel|"
+               r"albergo|agenzia|banca|assicurazion|capo|collega|colleghi|amic|mamma|pap[aà]|madre|padre|fratell|"
+               r"sorell|marit|mogli|ragazz|fidanzat|nonn|zi[oae]\b|cugin|vicin|proprietari|padron|tecnic|idraulic|"
+               r"elettricist|avvocat|commercialist|segreteri|gruppo|whatsapp|telegram|sms))")
+_DICE_CONTATTATO = re.compile(
+    r"(?<![\w'’])(?:[Hh]o|[Ll]'ho|[Ll]’ho|[Ll]i ho|[Ll]e ho|[Gg]li ho|[Aa]bbiamo)(?:\s+(?:gi[aà]'?|appena|anche|subito|io))*"
+    r"\s+(?:scritt|rispost|chiamat|telefonat|contattat|avvisat|ricontattat|richiamat)[oaie]?\s+" + _A_QUALCUNO)
+# Pagamenti e acquisti: Jack non ha strumenti per pagare (solo dal PC, in Jack Code).
+_DICE_PAGATO = re.compile(
+    r"(?i)" + _IO_HO + r"(?:pagat|comprat|acquistat|bonificat|saldat)[oaie]?\b|"
+    # «Ordinato» e' anche «messo in ordine» («ho ordinato le voci per data»): non conta quando si parla di mettere in
+    # fila qualcosa nella risposta; «ho ordinato il regalo» si' (21/12/2026).
+    + _IO_HO + r"ordinat[oaie]?\b(?![^.!?\n]{0,60}\b(?:alfabetic|cronologic|crescent|decrescent|in\s+ordine|per\s+"
+    r"(?:data|importanza|priorit|prezzo|nome|anno|categori|tipo|dimension|lunghezz|valore|urgenz|rilevanz)|"
+    r"dal(?:la)?\s+(?:pi[uù]|meno)|voci|elenc|righe|colonne|dati\b|risultati|punti|idee|appunti|paragraf|frasi|"
+    r"parole|numeri|nomi|capitoli|argomenti|passaggi))|"
+    + _IO_HO + r"effettuat[oaie]?\s+(?:il|un|l'|l’)\s*(?:pagamento|bonifico|ordine|acquisto|versamento)")
+# Ricerche e controlli inventati: «ho controllato il tuo calendario», «ho cercato sul web» senza nessuno strumento.
+_DICE_GUARDATO = re.compile(
+    r"(?i)" + _IO_HO + r"(?:controllat|verificat|cercat|consultat|guardat)[oaie]?\s+(?:anche\s+|bene\s+)?(?:sul\s+web|"
+    r"online|on\s+line|in\s+rete|su\s+internet|su\s+google|nel(?:la)?\s+(?:tu[oa]\s+)?(?:calendario|agenda|posta|"
+    r"casella|mail|drive|cartella)|il\s+(?:tuo\s+)?(?:calendario|meteo|prezzo|sito|volo|treno)|la\s+(?:tua\s+)?"
+    r"(?:agenda|posta|mail|casella)|i\s+(?:tuoi\s+)?(?:impegni|eventi|file|documenti|voli|prezzi|messaggi)|"
+    r"le\s+(?:tue\s+)?(?:mail|email|e-mail|notizie|recensioni)|gli\s+orari)")
+_FATTO_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma nessuno strumento ha fatto "
+                  "questa cosa in questa richiesta: non e' successa. E' falso, non puoi dirlo. Se uno dei tuoi "
+                  "strumenti puo' farlo, fallo adesso e poi racconta solo quello che ha fatto davvero. Se nessuno "
+                  "strumento puo', di' chiaramente che non l'hai fatto, perche', e cosa puo' fare l'utente.")
 _ANCORA_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Ancora: dici di averlo fatto ma nessuno strumento "
                    "l'ha fatto. O chiami adesso lo strumento giusto, o scrivi la verita': non l'hai fatto.")
+_PROMESSA_DOPO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma piu' tardi non ti farai vivo "
+                  "da solo: succede solo con un promemoria (crea_promemoria, anche con avvisa_se per i controlli), una "
+                  "chiamata (chiamami) o un lavoro in sottofondo, e in questa richiesta non ne hai creato nessuno. Se "
+                  "l'utente ti ha chiesto di avvisarlo o di ricordarglielo, crealo adesso; se no, non promettere di "
+                  "farti vivo: digli che, se vuole, puo' chiederti un promemoria.")
+_ANCORA_PROMESSA_DOPO = ("(Controllo automatico di Jack, non dell'utente) Ancora: prometti di farti vivo piu' tardi senza "
+                         "aver creato un promemoria. O lo crei adesso, o non lo prometti.")
 _NOTA_ONESTA = ("_Attenzione: in questa risposta non ho fatto nessuna azione (niente è stato inviato, creato o salvato). "
                 "Se vuoi che lo faccia, chiedimelo di nuovo._")
+# Quando qualcosa Jack l'ha fatto davvero, ma una frase diceva fatta anche un'altra cosa: si toglie solo quella.
+_NOTA_TOLTA = "_Nota: ho tolto dalla risposta una frase su una cosa che non ho fatto davvero._"
+_NOTA_PROMESSA = ("_Nota: non ho impostato nessun promemoria, quindi più tardi non mi farò vivo da solo: se vuoi, "
+                  "chiedimelo e lo imposto._")
+_FATTO_IN_PARTE = ("Ho fatto solo una parte di quello che avevo scritto: il resto non l'ho fatto. Dimmi se vuoi che ci "
+                   "riprovi.")
 
 
 def _senza_codice(testo: str) -> str:
     return re.sub(r"(?s)```.*?(```|$)", " ", testo or "")
 
 
-def _frase_fatta(testo) -> str:
-    """La frase in cui Jack dice di aver fatto un'azione fuori dalla chat («Ho mandato il messaggio a Marco»), ""
-    se non c'e'. Non contano le negazioni («non l'ho mandato»), le offerte («se vuoi, appena l'ho salvato...»), le
-    domande e il codice."""
+# Promesse di farsi vivo piu' tardi («ti avviso domani», «ti ricordero' di...», «ti faccio sapere»). Jack si fa vivo da
+# solo SOLO con un promemoria, una chiamata, il ripasso programmato o un lavoro in sottofondo: senza uno di questi la
+# promessa non la mantiene nessuno, e l'utente aspetta un avviso che non arrivera' (21/12/2026).
+_QUANDO_DOPO = (r"(?:domani|stasera|stanotte|stamattina|dopodomani|pi[uù]'?\s+tardi|dopo\b|appena|quando|"
+                r"(?:tra|fra)\s+(?:\d|un|una|poco|qualche|mezz|due|tre|cinque|dieci)|luned|marted|mercoled|gioved|vener|"
+                r"sabato|domenica|alle\s+\d|il\s+\d)")
+_PROMETTE_DOPO = re.compile(
+    # Il futuro: «ti avvisero'», «te lo ricordero'», «Jack ti avvisera'» (non il condizionale «ti avviserei»).
+    r"(?i)\b(?:ti|te\s+l[oaie]|ve\s+l[oaie]|vi)\s+(?:avvis|ricord|richiam|aggiorn|contatt|ricontatt|notifich|chiam)"
+    r"er(?:ò|o'|à|a'|emo|anno)(?!\w)|"
+    r"\b(?:ti|vi)\s+scriver(?:ò|o'|à|a')\s+(?:io\s+)?" + _QUANDO_DOPO + r"|"
+    r"\b(?:ti|vi)\s+(?:far[oò]|faro'|faccio)\s+sapere\b|\b(?:ti|vi)\s+terr[oò]\s+aggiornat|"
+    r"\bmi\s+(?:far[oò]|faro'|faccio|rifar[oò]|rifaccio)\s+viv[oa]\b|"
+    # Il presente con un «quando»: «ti avviso domani», «ti chiamo alle 8», «ti scrivo appena...».
+    r"\b(?:ti|te\s+l[oaie]|vi)\s+(?:avviso|ricordo|richiamo|chiamo|scrivo|aggiorno|ricontatto|contatto)\s+(?:io\s+)?"
+    + _QUANDO_DOPO)
+# Prima di una promessa: «se vuoi», «posso», «vuoi che»... e' un'offerta; «non» la nega. «Quando scende, ti avviso»
+# invece resta una promessa (il filtro delle offerte delle azioni la lascerebbe passare).
+_OFFRE_DI_FARE = re.compile(r"(?i)(?:\bse\s+(?:vuoi|preferisci|ti\s+va|ti\s+serve|serve|desideri|lo\s+desideri|ti\s+fa)|"
+                            r"\bposso\b|\bpotrei\b|\bvuoi\s+che\b|\bpreferisci\s+che\b|\bdimmi\s+se\b|"
+                            r"\b(?:non|né|ne'|nessun\w*)\b[^.!?\n]{0,30})[^.!?\n]*$")
+# Gli strumenti con cui Jack si fa vivo da solo piu' tardi (il diario: la domanda della sera, se programmata).
+# Non la squadra: lavora dentro la stessa risposta e poi non torna (prima copriva «ti avviso quando esce il prezzo»).
+_SI_FA_VIVO = re.compile(r"^(?:crea_promemoria|chiamami|programma_ripasso|programma_diario|avvia_lavoro_in_sottofondo)$")
+
+# Di che cosa parla una frase «fatta», e quali strumenti fanno davvero quella cosa (21/12/2026). Prima bastava
+# un'azione qualsiasi riuscita, in questa risposta o in quella prima, per far passare ogni frase: Jack creava il
+# promemoria e scriveva anche «e ho mandato la mail a Marco»; o, dopo una mail vera, a «mandala anche a Luca»
+# rispondeva «Fatto!» senza mandare niente. Ora una frase che nomina una cosa (la mail, l'evento, il file...) passa
+# solo se e' riuscito uno strumento che fa quella cosa: in questa richiesta, o nelle ultime risposte se l'utente non
+# l'ha appena chiesta di nuovo. Una frase senza cosa («Fatto!») vale come prima.
+_OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?:" + strumenti + r")$"))
+                   for parole, strumenti in (
+    (r"e-?mail|mail|posta elettronica", r"posta_scrivi|posta_a_tanti|_mandato"),
+    (r"messaggi|messaggio|whatsapp|telegram|sms", r"posta_scrivi|posta_a_tanti|team_scrivi|_mandato"),
+    (r"promemoria|sveglia|sveglie|chiamata|ricordami|avvisami|svegliami|chiamami",
+     r"crea_promemoria|elimina_promemoria|chiamami|programma_ripasso|programma_diario"),
+    (r"evento|eventi|calendario|agenda|appuntamento|appuntamenti", r"calendario_crea"),
+    (r"file|documento|documenti|pdf|word|excel|foglio|fogli|presentazione|presentazioni|powerpoint|slide",
+     r"crea_file|crea_presentazione|documento_crea|(?:scrivi|modifica|elimina|ripristina)_file(?:_progetto)?|"
+     r"team_documenti|team_schede|_media"),
+    # «Ricordo» conta solo come cosa («il ricordo»), non come verbo: «Fatto, ti ricordo di chiamare...» dopo un
+    # promemoria vero era «falso» (sembrava un ricordo salvato in memoria).
+    (r"memoria|(?:il|un|i|dei|del|nei|ai|tuoi|miei|suoi|tuo|mio|suo|questo|quel|quei|nuovo|nuovi)\s+ricord[oi]",
+     r"ricorda_informazione|dimentica_informazione|ricorda_cosa|dimentica_cosa"),
+    (r"registro", r"registra_nel_registro|elimina_dal_registro"),
+    (r"nota|note|appunti|appunto|diario|onenote",
+     r"note_crea|scrivi_diario|programma_diario|ricorda_informazione|ricorda_cosa|registra_nel_registro"),
+    (r"attivit[aà]|cose da fare|to-?do", r"attivita_aggiungi|attivita_fatta"),
+    (r"immagine|immagini|foto|disegno|disegni|video",
+     r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
+     r"crea_presentazione|documento_crea|_media"),
+    (r"chat", r"elimina_chat|team_scrivi"),
+    (r"app|sito", r"pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
+    (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
+    (r"schede|scheda|mazzo|mazzi", r"crea_schede|esito_scheda|ripasso_elimina"),
+    # Pagare e comprare: nessuno strumento lo fa, neanche il PC (arrivato al pagamento il clic lo fa l'utente). Non
+    # «ordine» ne' «ordinare»: «ho messo in ordine i tuoi appunti» e' lavoro vero dentro la chat (21/12/2026).
+    (r"paga|pagare|pagato|pagamento|pagamenti|bonifico|bolletta|bollette|compra|comprare|comprato|acquisto|acquisti|"
+     r"acquista|acquistato", r"(?!)"),
+)]
+_MESSAGGI = 1    # la riga dei messaggi: anche «ho scritto a Marco»
+_PAGAMENTI = len(_OGGETTI_AZIONI) - 1
+_QUALCOSA = -1   # l'utente chiede di fare qualcosa senza dire cosa («mandala anche a Luca», «fallo»)
+_PROMEMORIA = 2  # la riga dei promemoria qui sopra: anche le promesse di farsi vivo
+# Strumenti che possono fare quasi qualsiasi cosa (il PC, un comando, un'app collegata via connettore, la squadra, le
+# cui mani lavorano con i loro strumenti): dal nome non si puo' smentire quello che dice Jack, coprono ogni cosa.
+# Aprire un'app o una pagina, accendere il PC, entrarci o leggerne le impostazioni non copre «ho mandato la mail»
+# (21/12/2026: in Jack Code quasi ogni risposta ne ha uno, e il controllo per oggetto era spento proprio li'). La
+# squadra non c'e' piu': le sue mani guardano soltanto.
+_FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami)$)\w+|esegui_comando|"
+                          r"connettore_usa)$")
+# Cosa l'utente chiede di FARE adesso («manda», «crea», «mettimi», «mandala anche a Luca», «fallo»...): per quelle cose
+# contano solo gli strumenti di questa richiesta, non quelli delle risposte di prima.
+_VERBI_AZIONE = (r"mand|invi|spedisc|inoltr|rimand|scriv|rispond|cre|aggiung|mett|salv|segn|annot|registr|prenot|"
+                 r"programm|impost|cancell|elimin|togl|spost|rinomin|caric|condivid|pubblic|gener|disegn|prepar|"
+                 r"ricord|svegli|chiam|avvis|pag|ordin|compr|acquist")
+_CHIEDE_DI_FARE = re.compile(
+    # L'imperativo, anche con i pronomi attaccati: «manda», «mandala», «mandagliela», «mettimelo», «inoltrala».
+    r"(?i)\b(?:" + _VERBI_AZIONE + r")(?:a|i|isci)(?:mi|ti|ci|vi|gli|le|me|te|ce|ve|glie)?(?:l[oaie]|ne)?\b|"
+    r"\b(?:fallo|falla|falli|fammelo|fammela|faglielo|rifallo|rifalla|riprova|riprovaci)\b|"
+    r"\b(?:puoi|potresti|riesci a|devi|vorrei che|voglio che)\s+(?:\w+\s+){0,2}?(?:" + _VERBI_AZIONE + r")\w*")
+# «Fammi capire», «fammi un esempio», «fai un riassunto»: chiedono una risposta, non un'azione fuori dalla chat.
+_SOLO_RISPOSTA = re.compile(r"(?i)\b(?:fammi|fai|fa)\s+(?:capire|sapere|vedere|un esempio|un riassunto|una sintesi|"
+                            r"un elenco|una lista|un confronto|un piano|un calcolo|i conti|due conti)\b|"
+                            r"\b(?:ricordami|dimmi|spiegami|scrivimi)\s+(?:come|cosa|perch|quando|quanto|chi|dove|se)\b")
+_FAMMI = re.compile(r"(?i)\b(?:fammi|fai|fate|faccia|mi fai|mi faresti)\b")
+# «Si', l'ho gia' mandata ieri»: parla di un'azione di prima anche se adesso l'utente ne chiede una («se no mandala»).
+_GIA_FATTO = re.compile(r"(?i)\b(?:gi[aà]|ieri|stamattina|stamani|l'altro giorno|la settimana scorsa|poco fa|"
+                        r"prima|alle\s+\d|avevo|aveva)\b")
+
+
+def cose_chieste(messaggio) -> frozenset:
+    """Le cose (righe di _OGGETTI_AZIONI) che il messaggio dell'utente chiede di fare adesso; _QUALCOSA se chiede di
+    fare qualcosa senza nominare cosa («mandala anche a Luca», «fallo», «riprova»)."""
+    if not isinstance(messaggio, str):
+        return frozenset()
+    resto = _SOLO_RISPOSTA.sub(" ", messaggio)  # «fammi capire», «ricordami come si fa»: domande, non azioni
+    cose = frozenset(i for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) if parole.search(resto))
+    if _CHIEDE_DI_FARE.search(resto):
+        return cose or frozenset({_QUALCOSA})
+    # «Fammi un promemoria», «fai la mail a Marco»: «fai» chiede un'azione solo con la cosa da fare.
+    return cose if _FAMMI.search(resto) else frozenset()
+
+
+def _cose_nominate(testo: str, inizio: int, fine: int, limite: int | None = None) -> set[int]:
+    """Le cose di cui parla la frase fatta trovata in testo[inizio:fine]: quelle nominate da li' in avanti, fino a 50
+    caratteri dopo, senza uscire dalla frase e senza arrivare alla frase fatta dopo (limite): «ho mandato la mail a
+    Marco e ho creato il promemoria» sono due frasi fatte, la mail e il promemoria. Se non ce ne sono, l'ultima
+    nominata subito prima («la mail l'ho mandata»). Vuoto se non nomina niente («Fatto!»)."""
+    stop = min([x for x in (testo.find(c, fine) for c in ".!?\n") if x >= 0] or [len(testo)])
+    if limite is not None and limite > inizio:
+        stop = min(stop, limite)
+    dopo = testo[inizio:min(stop, fine + 50)]
+    cose = {i for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) if parole.search(dopo)}
+    if cose:
+        return cose
+    prima = testo[max(0, inizio - 40, max(testo.rfind(c, 0, inizio) for c in ".!?\n") + 1):inizio]
+    ultime = [(m.start(), i) for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) for m in parole.finditer(prima)]
+    return {max(ultime)[1]} if ultime else set()
+
+
+def _coperta(cose: set[int], fatte_ora: set[str], fatte_prima: set[str], chieste, frase: str = "") -> bool:
+    """La frase che dice fatte queste cose ha dietro uno strumento che le ha fatte davvero? Per le cose che l'utente
+    chiede adesso (o per tutte, se chiede qualcosa senza dire cosa) contano solo gli strumenti di questa richiesta,
+    a meno che la frase parli di prima («l'ho gia' mandata ieri»)."""
+    if chieste and _GIA_FATTO.search(frase or ""):
+        chieste = frozenset()
+    if not cose:  # «Fatto!», «L'ho mandato»: basta un'azione vera (di prima solo se non ne chiede un'altra adesso)
+        return bool(fatte_ora or (fatte_prima and not chieste))
+    for i in cose:
+        strumenti = _OGGETTI_AZIONI[i][1]
+        adesso = i in chieste or _QUALCOSA in chieste
+        # I pagamenti mai, neanche coi clic sul PC: arrivato al pagamento Jack si ferma e il clic lo fa l'utente.
+        if any((_FA_DI_TUTTO.match(n) and i != _PAGAMENTI) or strumenti.match(n)
+               for n in (fatte_ora if adesso else fatte_ora | fatte_prima)):
+            return True
+    return False
+
+
+def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=frozenset(),
+                 promesse: bool = True, usate=None) -> str:
+    """La frase in cui Jack dice di aver fatto un'azione fuori dalla chat («Ho mandato il messaggio a Marco», «ho
+    scritto a Giulia», «ho pagato la bolletta») o promette di farsi vivo piu' tardi («ti avviso domani»), e nessuno
+    strumento riuscito la copre; "" se non c'e'.
+    fatte_ora / fatte_prima: gli strumenti riusciti in questa richiesta / nelle ultime risposte (vedi _azioni_fatte);
+    chieste: le cose che l'utente chiede di fare adesso (cose_chieste). Senza niente, ogni azione detta e' a vuoto.
+    promesse=False: le promesse non contano (nei lavori in sottofondo il risultato arriva comunque, con la notifica).
+    usate: tutti gli strumenti riusciti (anche quelli che guardano soltanto), adesso o nelle ultime risposte; con
+    usate=None «ho controllato il tuo calendario» non si controlla (serve sapere se e' stato guardato davvero).
+    Non contano le negazioni («non l'ho mandato»), le offerte («se vuoi, appena l'ho salvato...»), le domande e il
+    codice."""
     if not isinstance(testo, str):
         return ""
     testo = _senza_codice(testo)
-    for m in _DICE_FATTO.finditer(testo):
+    fatte_ora, fatte_prima = set(fatte_ora or ()), set(fatte_prima or ())
+    trovate = ([(m, "fatto") for m in _DICE_FATTO.finditer(testo)]
+               + [(m, "contatto") for m in _DICE_CONTATTATO.finditer(testo)]
+               + [(m, "pagato") for m in _DICE_PAGATO.finditer(testo)])
+    if promesse:
+        trovate += [(m, "promessa") for m in _PROMETTE_DOPO.finditer(testo)]
+    if usate is not None:
+        trovate += [(m, "guardato") for m in _DICE_GUARDATO.finditer(testo)]
+    trovate.sort(key=lambda x: x[0].start())
+    for n, (m, tipo) in enumerate(trovate):
         prima = testo[max(0, m.start() - 60):m.start()]
-        if _PRIMA_NEGA.search(prima[-40:]) or _OFFERTA.search(prima):
+        if tipo == "promessa":
+            if _OFFRE_DI_FARE.search(prima):
+                continue
+        elif _PRIMA_NEGA.search(prima[-40:]) or _OFFERTA.search(prima):
             continue
         inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1
         fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
         if testo[fine:fine + 1] == "?":
             continue
+        if tipo == "promessa":
+            if any(_SI_FA_VIVO.match(x) for x in (fatte_ora if _PROMEMORIA in chieste else fatte_ora | fatte_prima)):
+                continue
+        elif tipo == "guardato":
+            if usate:
+                continue
+        else:
+            dopo = next((t[0].start() for t in trovate[n + 1:] if t[0].start() > m.start()), None)
+            cose = ({_PAGAMENTI} if tipo == "pagato"
+                    else _cose_nominate(testo, m.start(), m.end(), dopo) or ({_MESSAGGI} if tipo == "contatto" else set()))
+            if _coperta(cose, fatte_ora, fatte_prima, chieste, testo[inizio:fine]):
+                continue
         return " ".join(testo[inizio:fine + 1].split())[:150] or "…"
     return ""
 
@@ -4748,12 +5149,33 @@ def _frase_fatta(testo) -> str:
 _ESITO_NON_FATTO = re.compile(
     r"(?i)^\W*(ATTENZIONE: .{0,60}non risult|L'utente NON|NON MANDATO|NON ESEGUITO|MANDATO NO|Non fatto|Non registrato|"
     r"Nessun[ao]? (\w+ )?(e' stat|è stat|creat|eliminat|mandat|aggiunt)|Nessun[ao]? da |Manca|Mancano|Niente da salvare|"
-    r"Sono \d+ persone: il massimo|Mandate 0 mail|Eliminate davvero 0 )")
+    r"Sono \d+ persone: il massimo|Mandate 0 mail|Eliminate davvero 0 |Tolte 0 )")
+
+
+def _nome_del_passo(descrizione: str) -> str:
+    """Il nome dello strumento di un passo del quaderno («leggi_diario(azione=programma, ...)»). Il diario con
+    azione=programma accende la domanda di ogni sera: e' un'azione vera, non una lettura (programma_diario)."""
+    nome = descrizione.split("(", 1)[0]
+    trovata = re.search(r"\bazione=(\w+)", descrizione)
+    azione = trovata.group(1) if trovata else ""
+    if nome == "leggi_diario" and "programma" in descrizione:
+        return "programma_diario"
+    # Strumenti che a seconda dell'azione guardano o cambiano qualcosa (21/12/2026): una bozza non e' una mail mandata,
+    # cercare una canzone non crea una playlist, togliere un mazzo e' un'azione vera.
+    if nome == "posta_scrivi" and re.search(r"\bsolo_bozza=(?:True|true|1)\b", descrizione):
+        return "posta_bozza"
+    if nome == "ripasso" and azione == "elimina":
+        return "ripasso_elimina"
+    if nome == "musica" and azione in ("", "in_ascolto", "cerca"):
+        return "musica_cerca"
+    if nome in ("team_schede", "team_documenti") and azione in ("", "cerca", "leggi", "elenco", "da_incassare"):
+        return nome + "_cerca"
+    return nome
 
 
 def _strumenti_del_quaderno(stato: dict) -> list[tuple[str, bool]]:
     quaderno = stato.get("quaderno")
-    return [(d.split("(", 1)[0], ok and not _ESITO_NON_FATTO.match(str(det or "")))
+    return [(_nome_del_passo(d), ok and not _ESITO_NON_FATTO.match(str(det or "")))
             for d, ok, det in (quaderno.passi if quaderno else [])]
 
 
@@ -4763,40 +5185,112 @@ def _ha_fatto_azioni(stato: dict) -> bool:
         ok and not _SOLO_GUARDA.match(nome) for nome, ok in _strumenti_del_quaderno(stato)))
 
 
+def _azioni_fatte(stato: dict) -> set[str]:
+    """Gli strumenti che hanno cambiato qualcosa davvero in questa richiesta (non quelli che guardano soltanto), piu'
+    «_mandato» per un messaggio mandato dal PC e confermato e «_media» per foto, video e file creati."""
+    fatte = {nome for nome, ok in _strumenti_del_quaderno(stato) if ok and not _SOLO_GUARDA.match(nome)}
+    if stato.get("mandato_davvero"):
+        fatte.add("_mandato")
+    if stato.get("media"):
+        fatte.add("_media")
+    return fatte | set(stato.get("fatte_qui") or ())  # fatte_qui: le azioni di un lavoro gia' finito (onesta_fuori_chat)
+
+
+def fatte_nelle_risposte(azioni, anche_letture: bool = False) -> set[str]:
+    """Le azioni riuscite salvate con le risposte di prima («posta_scrivi», «!pc_apri» = non riuscita); con
+    anche_letture, anche gli strumenti che guardano soltanto («ricerca_web», «calendario_eventi»)."""
+    return {"_media" if a == "immagine_o_file_creato" else a for a in azioni or ()
+            if isinstance(a, str) and a and not a.startswith("!") and (anche_letture or not _SOLO_GUARDA.match(a))}
+
+
+def usate_nelle_risposte(history: list[dict]) -> set[str]:
+    """Tutti gli strumenti riusciti nelle ultime 4 risposte di Jack, anche quelli che guardano soltanto: «ti ho
+    controllato il calendario prima» e' vero se calendario_eventi c'e'."""
+    risposte = [m for m in history if m.get("role") == "assistant"][-4:]
+    return set().union(set(), *(fatte_nelle_risposte(m.get("azioni"), anche_letture=True) for m in risposte
+                                if isinstance(m.get("azioni"), list)))
+
+
+def _usati_ora(stato: dict) -> set[str]:
+    """Tutti gli strumenti riusciti in questa richiesta, anche quelli che guardano soltanto."""
+    return {nome for nome, ok in _strumenti_del_quaderno(stato) if ok} | _azioni_fatte(stato)
+
+
+def onesta_fuori_chat(testo: str, richiesta: str = "", azioni=()) -> str:
+    """Per le risposte di Jack scritte fuori dalla chat normale (Team, Tavoli, lavori in sottofondo, Assistenza):
+    identita' giusta, niente nomi degli strumenti, niente azioni dette ma non fatte. azioni: quelle fatte davvero,
+    come si salvano con le risposte («posta_scrivi», «!pc_apri» = non riuscita); vuoto dove non ci sono strumenti."""
+    if not isinstance(testo, str) or not testo.strip():
+        return testo
+    stato = {"fatte_qui": fatte_nelle_risposte(azioni), "chieste": cose_chieste(richiesta),
+             "usate_prima": fatte_nelle_risposte(azioni, anche_letture=True)}
+    return correggi_identita(_togli_azioni_finte(stato, senza_nomi_strumenti(testo)))
+
+
+def extra_azioni(esito: dict) -> dict:
+    """Cosa salvare con una risposta di chat_completion scritta fuori dalla chat normale (attivita' programmate,
+    Alexa, lavori): le azioni vere e le ricevute. Senza, al messaggio dopo Jack poteva credere alle sue parole."""
+    extra = {}
+    if isinstance((esito or {}).get("azioni"), list):
+        extra["azioni"] = esito["azioni"]
+    if (esito or {}).get("ricevute"):
+        extra["ricevute"] = esito["ricevute"]
+    if (esito or {}).get("riservato"):
+        extra["riservato"] = True
+    return extra
+
+
+def _frase_a_vuoto(stato: dict, testo) -> str:
+    # Nei lavori in sottofondo e nelle mani della squadra il risultato arriva comunque all'utente (con la notifica):
+    # li' «ti avviso quando ho finito» e' vero.
+    return _frase_fatta(testo, _azioni_fatte(stato), stato.get("fatte_prima") or (), stato.get("chieste") or (),
+                        promesse=not (_IN_LAVORO.get() or _MANO.get()),
+                        usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()))
+
+
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     """La nota per rimandare Jack a fare (o a dire la verita') quando dice di aver fatto un'azione che nessuno
-    strumento ha fatto in questa richiesta; "" se va bene. Una spinta per richiesta (due nella prima risposta)."""
-    if (stato.get("modo") == "piano" or stato.get("azioni_prima") or _ha_fatto_azioni(stato)
-            or (stato.get("spinta_fatto") and not di_nuovo)):
+    strumento ha fatto, o promette di farsi vivo senza un promemoria; "" se va bene. Una spinta per richiesta (due
+    nella prima risposta)."""
+    if stato.get("modo") == "piano" or (stato.get("spinta_fatto") and not di_nuovo):
         return ""
-    frase = _frase_fatta(testo)
+    frase = _frase_a_vuoto(stato, testo)
     if not frase:
         return ""
     stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+    if _PROMETTE_DOPO.search(frase):
+        return _ANCORA_PROMESSA_DOPO if di_nuovo else _PROMESSA_DOPO.format(frase=frase)
     return _ANCORA_A_VUOTO if di_nuovo else _FATTO_A_VUOTO.format(frase=frase)
 
 
 def _togli_azioni_finte(stato: dict, testo: str) -> str:
-    """L'ultima difesa, sulla risposta finale: se dice ancora di aver fatto un'azione che nessuno strumento ha fatto,
-    le frasi false spariscono e resta una nota onesta (se non resta niente, solo la verita')."""
-    if (not isinstance(testo, str) or stato.get("modo") == "piano" or stato.get("azioni_prima")
-            or _ha_fatto_azioni(stato) or not _frase_fatta(testo)):
+    """L'ultima difesa, sulla risposta finale: se dice ancora di aver fatto un'azione che nessuno strumento ha fatto
+    (o promette di farsi vivo senza promemoria), quelle frasi spariscono e resta una nota onesta (se non resta niente,
+    solo la verita'). Le altre frasi, anche quelle sulle azioni vere, restano."""
+    if not isinstance(testo, str) or stato.get("modo") == "piano" or not _frase_a_vuoto(stato, testo):
         return testo
-    righe, codice = [], False
+    righe, codice, promesse = [], False, False
     for riga in testo.split("\n"):
         if riga.lstrip().startswith("```"):
             codice = not codice
             righe.append(riga)
             continue
-        if codice or not _frase_fatta(riga):
+        if codice or not _frase_a_vuoto(stato, riga):
             righe.append(riga)
             continue
-        tenute = [f for f in re.split(r"(?<=[.!?…])\s+", riga) if not _frase_fatta(f)]
+        tenute = []
+        for f in re.split(r"(?<=[.!?…])\s+", riga):
+            if _frase_a_vuoto(stato, f):
+                promesse = promesse or bool(_PROMETTE_DOPO.search(f))
+            else:
+                tenute.append(f)
         righe.append(" ".join(tenute))
     resto = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    fatto_qualcosa = bool(_azioni_fatte(stato))
     if len(re.sub(r"\W", "", resto)) < 15:
-        return _NON_FATTO
-    return resto + "\n\n" + _NOTA_ONESTA
+        return _FATTO_IN_PARTE if fatto_qualcosa else _NON_FATTO
+    nota = _NOTA_PROMESSA if promesse else (_NOTA_TOLTA if fatto_qualcosa else _NOTA_ONESTA)
+    return resto + "\n\n" + nota
 
 
 # --- Le ricevute (21/12) -------------------------------------------------------------------------------------------
@@ -4902,15 +5396,16 @@ _REGISTRO_CODA = ("Se in una risposta di prima hai detto di aver fatto qualcosa 
                   "difenderti e fallo adesso davvero, o di' onestamente che da qui non puoi.\n")
 
 
-def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, bool]:
-    """(il registro per le istruzioni, se l'ultima risposta di Jack ha fatto davvero un'azione). Il registro c'e'
+def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, set[str]]:
+    """(il registro per le istruzioni, le azioni riuscite davvero nelle ultime 4 risposte di Jack). Il registro c'e'
     solo quando serve: l'utente contesta, o una delle ultime risposte dice di aver fatto qualcosa (di solito non
-    costa niente: e' una regola sul testo)."""
+    costa niente: e' una regola sul testo). Le azioni servono ai controlli: «l'ho mandata alle 10» detto due risposte
+    dopo la mail vera e' vero (prima contava solo l'ultima risposta, e la frase vera spariva)."""
     risposte = [(i, m) for i, m in enumerate(history) if m.get("role") == "assistant"][-4:]
     if not risposte:
-        return "", False
-    ultima = risposte[-1][1].get("azioni")
-    fatto_prima = bool(ultima and any(not a.startswith("!") and not _SOLO_GUARDA.match(a) for a in ultima))
+        return "", set()
+    fatto_prima = set().union(*(fatte_nelle_risposte(m.get("azioni")) for _i, m in risposte
+                                if isinstance(m.get("azioni"), list)))
     con_registro = [(i, m) for i, m in risposte if isinstance(m.get("azioni"), list)]
     if not con_registro or not (contestato or any(_frase_fatta(m.get("content")) for _i, m in con_registro)):
         return "", fatto_prima
@@ -4946,42 +5441,81 @@ _CREDIGLI_SEMPRE = ("\n\nATTENZIONE: l'utente dice che non hai fatto quello che 
 
 
 # Jack diceva «Sono Jack, sviluppato da NVIDIA» (21/12): il modello sotto ripete quello che ha imparato su di se'.
-_MODELLI = r"Nemotron|ChatGPT|GPT[\w.-]*|Claude|Gemini|Gemma|Llama|Mistral|Mixtral|Qwen|DeepSeek|GLM[\w.-]*|Grok"
-_MARCHI = _MODELLI + r"|NVIDIA|OpenAI|Anthropic|Google|DeepMind|Meta|Alibaba|Zhipu|xAI|Groq|Microsoft|Cohere"
+_MODELLI = (r"Nemotron|ChatGPT|GPT[\w.-]*|Claude|Gemini|Gemma|Llama|Mistral|Mixtral|Qwen|DeepSeek|GLM[\w.-]*|Grok|"
+            r"Kimi")
+_MARCHI = (_MODELLI + r"|NVIDIA|OpenAI|Anthropic|Google|DeepMind|Meta|Alibaba|Zhipu|xAI|Groq|Microsoft|Cohere|"
+           r"OpenRouter|Cloudflare|Moonshot")
 _FATTO_DA = r"(?:creat|sviluppat|addestrat|realizzat|progettat|costruit|programmat|allenat)[oa]"
+_FATTO_DA_ATTIVO = r"(?:creat|sviluppat|addestrat|realizzat|progettat|costruit|programmat|allenat|fatt)[oa]"
 # Solo frasi in prima persona e al singolare: «i modelli Gemini sono stati sviluppati da Google», «sono andato su
 # Google», «sono arrivato alla meta» restano.
 _IDENTITA_SBAGLIATA = re.compile(
-    r"(?i)\b(?:io sono|sono|mi chiamo)\s+(?:(?:un|una|il|chiamato|anche|solo|davvero|in realt[aà]|in realta')\s+)?"
+    r"(?i)\b(?:io sono|sono|mi chiamo|il mio nome (?:e'|è))\s+(?:(?:un|una|il|chiamato|anche|solo|davvero|"
+    r"in realt[aà]|in realta')\s+)?"
     r"(?:modello\s+(?:linguistico\s+|di\s+\w+\s+(?:artificiale\s+)?)?)?(?:" + _MODELLI + r")\b|"
     r"\b(?:sono|mi hanno|mi ha)\s+(?:(?!(?:è|e')\s)[\w,'’-]+\s+){0,4}?" + _FATTO_DA + r"\s+(?:da|dal team di|dai ricercatori di|"
     r"presso)\s+(?:[\w'’-]+\s+){0,2}?(?:" + _MARCHI + r")\b|"
+    # «Mi ha creato OpenAI», «mi hanno sviluppato quelli di Google» (senza «da»).
+    r"\bmi\s+(?:ha|hanno)\s+" + _FATTO_DA_ATTIVO + r"\s+(?:[\w'’-]+\s+){0,3}?(?:" + _MARCHI + r")\b|"
+    # «Sono un prodotto di OpenAI», «sono un modello di Google», «sono l'assistente di Meta».
+    r"\bsono\s+(?:un|una|il|l['’])\s*(?:prodotto|modello|assistente|creazione|progetto|chatbot|ia|ai)\b"
+    r"(?:\s+[\w'’-]+){0,3}?\s+(?:di|della|del|dello|da)\s+(?:[\w'’-]+\s+){0,1}?(?:" + _MARCHI + r")\b|"
     r"\bsono\s+(?:[\w,'’-]+\s+){0,3}?basat[oa]\s+(?:su|sul|sulla|sui)\s+(?:[\w'’-]+\s+){0,3}?(?:" + _MARCHI + r")\b|"
     r"\b(?:I am|I'm|my name is)\s+(?:[\w,'’-]+\s+){0,3}?(?:" + _MODELLI + r")\b|"
     r"\b(?:I was|I've been|I have been|I'm|I am)\s+(?:[\w,'’-]+\s+){0,4}?(?:created|developed|trained|built|made|"
-    r"designed)\s+by\s+(?:[\w-]+\s+){0,2}?(?:" + _MARCHI + r")\b")
+    r"designed|powered|run|based)\s+(?:by|on)\s+(?:[\w-]+\s+){0,2}?(?:" + _MARCHI + r")\b|"
+    # Le altre lingue (Jack risponde nella lingua dell'utente): «Soy Llama», «Je suis Gemini, créé par Google»,
+    # «Ich bin ein Modell, entwickelt von Google», «Fui creado por OpenAI», «Sou um modelo criado pelo Google».
+    r"\b(?:soy|me\s+llamo|je\s+suis|je\s+m['’]appelle|ich\s+bin|ich\s+hei(?:ß|ss)e|eu\s+sou|sou|me\s+chamo)\s+"
+    r"(?:[\w,'’-]+\s+){0,3}?(?:" + _MODELLI + r")\b|"
+    r"\b(?:fui|he\s+sido|soy|j['’]ai\s+été|je\s+suis|ich\s+wurde|ich\s+bin|eu\s+fui|sou)\s+(?:[\w,'’-]+\s+){0,4}?"
+    r"(?:cread[oa]|desarrollad[oa]|entrenad[oa]|cré[ée]e?|développ[ée]e?|entraîn[ée]e?|conçue?|entwickelt|erstellt|"
+    r"trainiert|criad[oa]|desenvolvid[oa]|treinad[oa])\s+(?:por|par|von|pel[oa]|by)\s+(?:[\w-]+\s+){0,2}?(?:"
+    + _MARCHI + r")\b")
+# «Uso Claude», «funziono con Gemini», «lavoro con diversi modelli, tra cui GPT e Llama», «Jack si basa su GPT»: i
+# modelli che ci sono sotto non si nominano mai (si' come argomento: «GPT e' di OpenAI», «confrontiamo Gemini e Claude»).
+_MODELLI_NOMINATI = re.compile(
+    r"(?i)\b(?:uso|utilizzo|sfrutto|funziono\s+(?:con|grazie a|su|tramite)|giro\s+su|mi\s+baso\s+su|"
+    r"sono\s+alimentat[oa]\s+da|dietro\s+di\s+me\s+c['’]?\s?[eè]|lavoro\s+con|"
+    r"jack\s+(?:si\s+basa\s+su|funziona\s+con|usa|utilizza|lavora\s+con)|il\s+mio\s+modello(?:\s+di\s+base)?\s+(?:e'|è)|"
+    r"sotto\s+il\s+cofano\s+c['’]?\s?[eè]|il\s+modello\s+che\s+(?:mi\s+fa\s+funzionare|uso|mi\s+muove|"
+    r"c['’]?\s?[eè]\s+dietro|sta\s+dietro))\s+(?:[\w,'’-]+\s+){0,6}?(?:" + _MODELLI + r")\b|"
+    r"\bI\s+(?:use|run on|am powered by|work with)\s+(?:[\w,'’-]+\s+){0,4}?(?:" + _MODELLI + r")\b")
 _CHI_SONO = "Sono Jack, creato da Lorenzo Cruciani e Gianluca Neroni."
+_CON_PIU_MODELLI = "Lavoro con diversi modelli di intelligenza artificiale, scelti di volta in volta."
+
+
+def _identita_vera(frase: str) -> str:
+    """La frase giusta al posto di una che dice chi e' Jack in modo falso, o che nomina i modelli che usa; "" se la
+    frase va bene."""
+    if _IDENTITA_SBAGLIATA.search(frase):
+        return _CHI_SONO
+    if _MODELLI_NOMINATI.search(frase):
+        return _CON_PIU_MODELLI
+    return ""
 
 
 def correggi_identita(testo: str) -> str:
     """Le frasi in cui Jack dice di essere un altro modello o di un'altra azienda diventano «Sono Jack, creato da
-    Lorenzo Cruciani e Gianluca Neroni.» (una volta sola). Il codice e le frasi su altri («GPT e' di OpenAI») restano."""
-    if not isinstance(testo, str) or not _IDENTITA_SBAGLIATA.search(_senza_codice(testo)):
+    Lorenzo Cruciani e Gianluca Neroni.», quelle che nominano i modelli che usa «Lavoro con diversi modelli...» (una
+    volta sola ciascuna). Il codice e le frasi su altri («GPT e' di OpenAI») restano."""
+    if not isinstance(testo, str) or not _identita_vera(_senza_codice(testo)):
         return testo
-    righe, codice, detto = [], False, False
+    righe, codice, detti = [], False, set()
     for riga in testo.split("\n"):
         if riga.lstrip().startswith("```"):
             codice = not codice
-        if codice or riga.lstrip().startswith("```") or not _IDENTITA_SBAGLIATA.search(riga):
+        if codice or riga.lstrip().startswith("```") or not _identita_vera(riga):
             righe.append(riga)
             continue
         frasi = []
         for f in re.split(r"(?<=[.!?…])\s+", riga):
-            if not _IDENTITA_SBAGLIATA.search(f):
+            vera = _identita_vera(f)
+            if not vera:
                 frasi.append(f)
-            elif not detto:
-                frasi.append(_CHI_SONO)
-                detto = True
+            elif vera not in detti:
+                frasi.append(vera)
+                detti.add(vera)
         righe.append(" ".join(frasi))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip() or _CHI_SONO
 
@@ -4989,21 +5523,29 @@ def correggi_identita(testo: str) -> str:
 # A voce veloce Jack non ha strumenti (le richieste che ne hanno bisogno vanno per la strada normale): ogni «ho mandato»,
 # «ho impostato» e' falso per forza. Una frase cosi' diventa questa, una volta sola, prima che la voce la dica.
 _FATTO_A_VOCE = "Questo però non l'ho fatto davvero: se vuoi, chiedimelo e lo faccio."
+# «Ti chiamo domani per sapere com'e' andata»: a voce veloce non c'e' nessun promemoria, nessuno chiamera'.
+_PROMESSA_A_VOCE = "Però da solo più tardi non mi faccio vivo: se vuoi, chiedimi di metterti un promemoria."
 
 
-def _filtro_voce(azioni_prima: bool = False):
+def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=frozenset(), stato=None):
     """Il controllo delle frasi della voce veloce (vedi voce_veloce._Uscita), una frase intera per volta: chi e' Jack
-    (correggi_identita) e le azioni che a voce non ha fatto. Le frasi ripetute spariscono: la correzione si dice una
-    volta sola."""
+    (correggi_identita) e le azioni che a voce non ha fatto (qui non ci sono strumenti: passano solo le frasi sulle
+    azioni vere delle risposte di prima, se l'utente non ne chiede una nuova). Le frasi ripetute spariscono: la
+    correzione si dice una volta sola. stato: a voce con gli strumenti, la richiesta in corso (contano anche le azioni
+    fatte adesso), o una funzione che la da' (la richiesta nasce dopo il filtro)."""
     gia: set = set()
 
     def filtro(frase: str, gia_detto: str = "") -> str:
         """frase: la parte trattenuta; gia_detto: l'inizio della stessa frase, gia' uscito (per le negazioni)."""
         intera = gia_detto + frase
-        if _IDENTITA_SBAGLIATA.search(intera):
-            vera = _CHI_SONO
-        elif not azioni_prima and _frase_fatta(intera):
-            vera = _FATTO_A_VOCE
+        if identita := _identita_vera(intera):
+            # L'inizio della frase e' gia' uscito a meta' («Il mio …»): la correzione si attacca come un ripensamento
+            # («Ciao, » invece regge la frase giusta: «Ciao, sono Jack»).
+            vera = (("… anzi: " + identita[:1].lower() + identita[1:])
+                    if gia_detto.strip() and not re.search(r"[,;:]\s*$", gia_detto) else identita)
+        elif falsa := (_frase_a_vuoto(st, intera) if (st := (stato() if callable(stato) else stato)) is not None else
+                       _frase_fatta(intera, (), fatte_prima, chieste, usate=set(usate_prima))):
+            vera = _PROMESSA_A_VOCE if _PROMETTE_DOPO.search(falsa) else _FATTO_A_VOCE
         else:
             return frase
         if vera in gia:
@@ -5012,6 +5554,39 @@ def _filtro_voce(azioni_prima: bool = False):
         return vera
     return filtro
 
+
+
+class _VoceFiltrata:
+    """A voce, sul percorso normale (con gli strumenti), il testo esce a pezzi e la voce lo legge subito: prima le
+    frasi false («ho mandato la mail», «sono Llama») si sentivano, e il controllo finale le toglieva solo dal testo
+    salvato. Ora passano dallo stesso filtro della voce veloce (voce_veloce._Uscita): le frasi a rischio escono solo
+    intere e controllate, le altre subito come prima. Si mette al posto della funzione degli eventi (_EVENTI)."""
+
+    def __init__(self, cb):
+        self.cb, self.stato = cb, None
+        self.nuova()
+
+    def nuova(self) -> None:
+        self.testo = ""
+        self.uscita = voce_veloce._Uscita(lambda t: self.cb("testo", t), _filtro_voce(stato=lambda: self.stato))
+
+    def __call__(self, tipo: str, dato: str = "") -> None:
+        if tipo == "testo":
+            self.testo += dato or ""
+            self.uscita.avanza(self.testo)
+            return
+        if tipo == "reset":  # la risposta ricomincia: si riparte da capo anche qui
+            self.nuova()
+        self.cb(tipo, dato)
+
+    def fine(self) -> None:
+        """La risposta e' finita: esce anche l'ultimo pezzo trattenuto."""
+        self.uscita.avanza(self.testo, fine=True)
+
+
+def _voce_filtrata():
+    voce = _EVENTI.get()
+    return voce if isinstance(voce, _VoceFiltrata) else None
 
 # Un file lungo letto a parti da 25.000 caratteri: un libro di 500.000 sono venti chiamate al modello (lente, e ognuna
 # consuma una delle risposte gratuite del giorno). Quando chi risponde regge un milione di token (vedi _FINESTRE) le
@@ -5156,7 +5731,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
             errore = (f"Jack su {pc['nome']} e' una versione vecchia: chiedi all'utente di chiudere e riaprire Jack "
                       "per Windows su quel PC (si aggiorna da solo).")
         return f"Errore: {errore}"
-    return f"{pc['nome']}: {esito.get('testo') or 'fatto.'}"
+    return f"{pc['nome']}: {esito.get('testo') or 'comando arrivato, il PC non ha detto altro (non verificato).'}"
 
 
 async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
@@ -5766,7 +6341,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         descrizione = await _descrivi_schermo(esito)
         stato["ultimo_schermo"] = descrizione
         return descrizione
-    testo = _senza_foto(str(esito.get("testo") or "Fatto."))
+    testo = _senza_foto(str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla."))
     if nome in ("pc_disegna_foto", "pc_disegna_testo") and esito.get("foto"):
         stato.setdefault("media", []).append(await asyncio.to_thread(
             media.salva_media, utente or "anonimo", "image/jpeg", base64.b64decode(str(esito["foto"]))))
@@ -5807,6 +6382,13 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "pc_clicca_elemento" and str(argomenti.get("testo") or "").strip():
         testo = ("NOTA: pc_clicca_elemento clicca soltanto, il testo NON e' stato scritto. Adesso scrivilo con "
                  "pc_scrivi_testo, poi manda con Invio o col pulsante Invia (con «manda_a»).\n\n" + testo)
+    if invio and _NON_PARTITO.search(testo):
+        # Il PC si e' fermato PRIMA di premere Invio (l'utente ha toccato mouse o tastiera, o ha premuto «Ferma»): il
+        # messaggio e' rimasto nella casella. Prima contava come mandato, con la ricevuta «✓ Messaggio mandato»: il
+        # testo della pausa ripete l'inizio del messaggio, e sembrava gia' nella chat (21/12/2026).
+        testo = ("NON MANDATO: il PC si e' fermato prima dell'invio, il messaggio non e' partito. Non dire che e' stato "
+                 "mandato.\n" + testo)
+        invio = None
     if invio:
         stato["mandato_davvero"] = True  # l'utente l'ha confermato e l'azione e' partita (vedi _mandato_a_parole)
         stato.pop("testo_scritto", None)
@@ -5838,6 +6420,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     elif nome in _SCHERMO_LEGGE or nome in ("pc_apri", "pc_finestre"):
         _messaggio_visto(stato, testo)  # Jack ha guardato: il messaggio mandato prima adesso si vede?
     return testo
+
+
+# Le risposte del PC che vogliono dire «non fatto» anche se arrivano come riuscite (ok=True).
+_NON_PARTITO = re.compile(r"(?m)^\s*(?:PAUSA|FERMATO|BLOCCATO|NON CLICCATO)\b")
 
 
 # Pulsanti che pagano o comprano: il browser di Jack non li clicca mai (arriva fin li' e lascia fare all'utente).
@@ -5886,7 +6472,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             errore = (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e di' "
                       "all'utente che riaprendo Jack per Windows si aggiorna.")
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
-    testo = str(esito.get("testo") or "Fatto.")
+    testo = str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")
     if manda:
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)
         mandato = scritti.pop(chi, "")
@@ -6017,6 +6603,27 @@ async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
     return f"Eliminate davvero {fatte} {etichetta}.{nota}"
 
 
+def _strumento_mancante(nome: str, stato: dict) -> str:
+    """Perche' uno strumento non c'e' in questa risposta, col motivo vero (21/12/2026): prima era sempre «disattivata
+    nelle impostazioni dell'utente», anche per il PC in una chat normale o per un'app non collegata, e Jack lo
+    ripeteva all'utente, che non trovava niente da accendere."""
+    prefs = stato.get("prefs") or {}
+    if any(nome in nomi and not prefs.get(chiave, True) for chiave, nomi in _STRUMENTI_PER_FUNZIONE.items()):
+        return ("Questa funzione e' spenta nelle impostazioni dell'utente: non puoi usarla. Se la vuole, la riaccende "
+                "lui.")
+    if nome in _NOMI_PC_TUTTI or nome in _NOMI_CODICE:
+        return ("Questo strumento c'e' solo in Jack Code (dal piano Plus), con un PC dell'utente acceso: da questa chat "
+                "non puoi usarlo. Diglielo con chiarezza e non dire di averlo fatto.")
+    if nome in connettori_strumenti.NOMI:
+        return ("L'utente non ha collegato l'app che serve (Impostazioni › Connettori): da qui non puoi farlo. "
+                "Diglielo e non dire di averlo fatto.")
+    if nome == squadra.STRUMENTO["function"]["name"]:
+        return "La squadra qui non c'e' (e' dal piano Plus, nella chat scritta): fai il lavoro tu, normalmente."
+    if nome in ("genera_video", "modifica_immagine"):
+        return "Questa funzione adesso non e' disponibile: dillo all'utente senza inventare il motivo."
+    return ("Questo strumento non c'e' in questa risposta: non inventare il motivo e non dire di aver fatto quello che "
+            "doveva fare. Di' all'utente che da qui non puoi farlo.")
+
 async def _esegui_chiamata(stato: dict, call: dict) -> None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi."""
     messages = stato["messages"]
@@ -6037,8 +6644,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})
 
     if nome not in stato["nomi_attivi"]:
-        # Funzione spenta nelle impostazioni (o strumento inventato dal modello).
-        risposta("Questa funzione è disattivata nelle impostazioni dell'utente: non puoi usarla.")
+        risposta(_strumento_mancante(nome, stato))
     elif nome in quotidiano.NOMI and username:
         esito_azione = await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages)
         risposta(esito_azione)
@@ -6303,13 +6909,18 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             3 if re.search(r"\b(due|tre|2|3|varianti|versioni|alternative)\b", str(user_message), re.I) else 1):
         risposta("La foto modificata e' gia' mostrata all'utente: non rifarla. Rispondi all'utente in una frase.")
     elif nome == "modifica_immagine":
-        stato["foto_modificate"] = stato.get("foto_modificate", 0) + 1
         percorso = _ultima_immagine(stato, str(argomenti.get("immagine") or ""))
         trovata = await asyncio.to_thread(media.ottieni_media, percorso.rsplit("/", 1)[-1], username) if percorso else None
         if not trovata or not str(trovata[0]).startswith("image/"):
             risposta("Non trovo la foto da modificare in questa chat: chiedi all'utente di mandarla.")
         else:
-            risposta(await _modifica_e_salva(stato, trovata[1], str(argomenti.get("istruzioni") or user_message or "")))
+            prima = len(stato["media"])
+            esito_foto = await _modifica_e_salva(stato, trovata[1], str(argomenti.get("istruzioni") or user_message or ""))
+            if len(stato["media"]) > prima:
+                # Si conta solo la foto nuova vera: prima si contava anche il tentativo andato male, e al secondo Jack
+                # sentiva «la foto modificata e' gia' mostrata» e diceva «ecco la foto» senza foto (21/12/2026).
+                stato["foto_modificate"] = stato.get("foto_modificate", 0) + 1
+            risposta(esito_foto)
     elif nome == "crea_presentazione":
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
@@ -6476,12 +7087,15 @@ def senza_nomi_strumenti(testo: str) -> str:
 def _chiudi(stato: dict, testo: str) -> dict:
     # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
     vecchi = " ".join(m.get("content") for m in stato.get("messages") or [] if isinstance(m.get("content"), str))
-    content = senza_nomi_strumenti(testo or "")
-    giusta = correggi_identita(content)
-    if giusta != content:
+    voce = _voce_filtrata()
+    if voce:
+        voce.fine()
+    content = correggi_identita(senza_nomi_strumenti(testo or ""))
+    if content.strip() != (testo or "").strip() and not voce:
+        # Sullo schermo resterebbe il testo di prima (con i nomi degli strumenti o l'identita' sbagliata), diverso da
+        # quello salvato. A voce no: il filtro l'ha gia' cambiato mentre si diceva.
         _evento("reset")
-        _evento("testo", giusta)
-        content = giusta
+        _evento("testo", content)
     if "![media](" in content:
         pulito = _RE_MEDIA_COPIATO.sub(
             lambda m: "" if m.group(1) in vecchi and m.group(1) not in stato["media"] else m.group(0), content)
@@ -6532,8 +7146,9 @@ async def _finale(stato: dict, msg: dict) -> dict:
         # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente.
         onesta = _togli_azioni_finte(stato, content)
         if onesta != content:
-            _evento("reset")
-            _evento("testo", onesta)
+            if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva
+                _evento("reset")
+                _evento("testo", onesta)
             content = onesta
     return _chiudi(stato, content)
 

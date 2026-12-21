@@ -65,8 +65,22 @@ _u, detto = passa("Ho impostato la sveglia alle 7. Ho anche salvato la nota.", a
 chk("due azioni finte: la correzione una volta sola", detto.count("non l'ho fatto") == 1 and "sveglia" not in detto, detto)
 _u, detto = passa("Ho capito, ti spiego come funziona la fotosintesi.", ai_router._filtro_voce())
 chk("«ho capito» resta", detto == "Ho capito, ti spiego come funziona la fotosintesi.", detto)
-_u, detto = passa("Ho mandato il messaggio a Marco.", ai_router._filtro_voce(azioni_prima=True))
-chk("se nella risposta prima c'era un'azione vera, se ne puo' parlare", detto == "Ho mandato il messaggio a Marco.", detto)
+_u, detto = passa("Ho mandato il messaggio a Marco.", ai_router._filtro_voce({"_mandato"}))
+chk("se nelle risposte prima c'era l'invio vero, se ne puo' parlare", detto == "Ho mandato il messaggio a Marco.", detto)
+# 21/12/2026: un'azione vera di prima copre solo le frasi su quella cosa, e solo se adesso non ne chiede un'altra.
+_u, detto = passa("Ho mandato il messaggio a Marco.", ai_router._filtro_voce({"crea_promemoria"}))
+chk("un promemoria vero di prima non copre «ho mandato il messaggio»", "mandato" not in detto, detto)
+_u, detto = passa("Ho mandato il messaggio anche a Luca.",
+                  ai_router._filtro_voce({"_mandato"}, ai_router.cose_chieste("manda il messaggio anche a Luca")))
+chk("«mandalo anche a Luca»: l'invio di prima non copre quello nuovo", "mandato" not in detto, detto)
+_u, detto = passa("Va bene, ti chiamo domani per sapere com'è andata.", ai_router._filtro_voce())
+chk("«ti chiamo domani» a voce: nessuno chiamera', non lo promette", "domani" not in detto
+    and ai_router._PROMESSA_A_VOCE.lower() in detto.lower(), detto)
+_u, detto = passa("Ti consiglio di bere molta acqua.", ai_router._filtro_voce())
+chk("«ti consiglio…» resta com'e'", detto == "Ti consiglio di bere molta acqua.", detto)
+_u, detto = passa("Lavoro con diversi modelli, tra cui Claude e GPT.", ai_router._filtro_voce())
+chk("a voce non nomina i modelli che usa", "Claude" not in detto and "GPT" not in detto
+    and ai_router._CON_PIU_MODELLI in detto, detto)
 _u, detto = passa("Sono Jack", ai_router._filtro_voce())
 chk("frase a rischio rimasta a meta' alla fine: esce lo stesso", detto == "Sono Jack", detto)
 _u, detto = passa("Ho mandato", ai_router._filtro_voce())

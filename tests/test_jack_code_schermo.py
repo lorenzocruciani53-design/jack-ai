@@ -188,8 +188,8 @@ try:
         and not pc_schermo.delicato({"cosa": "web.whatsapp.com"}) and pc_schermo.delicato({"cosa": r"C:\x\gioco.com"}))
     base_chat = ai_router.SYSTEM_PROMPT + ai_router.NOVITA_E_LIMITI
     in_code = ai_router._prompt_per_code(base_chat)
-    chk("in Jack Code niente «non hai accesso al computer»", "Non hai accesso al computer" in base_chat
-        and "Non hai accesso al computer" not in in_code and "JACK CODE" in in_code and "non esegui codice e non vedi" not in in_code)
+    chk("in Jack Code niente «in questa chat non comandi il computer»", ai_router._LIMITE_DISPOSITIVI in base_chat
+        and ai_router._LIMITE_DISPOSITIVI not in in_code and "JACK CODE" in in_code and "non esegui codice e non vedi" not in in_code)
     con_pc = ai_router._prompt_pc_utente([{"id": "x", "nome": "PC1", "acceso": True}], "auto")
     chk("PC: Jack sa che sono i PC e gli account dell'utente", "lecito" in con_pc and "RICONTROLLA" in con_pc
         and "manda_a" in con_pc, con_pc[-600:])

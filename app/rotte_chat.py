@@ -238,7 +238,8 @@ def _salva_interrotta(ctx: dict) -> None:
     aveva ancora scritto niente: prima la domanda spariva riaprendo la chat (resta, con «Riprendi»)."""
     if not ctx.get("conv_id") or ctx.get("salvato") or ctx.get("testo_utente") is None:
         return
-    testo = "".join(ctx.get("parziale", [])).strip()
+    # Anche il pezzo interrotto con l'identita' giusta: resta nella chat e Jack lo rilegge.
+    testo = ai_router.correggi_identita("".join(ctx.get("parziale", [])).strip())
     ctx["salvato"] = True  # una volta sola, anche se Stop arriva due volte
     try:
         if ctx.get("trunc") is not None:

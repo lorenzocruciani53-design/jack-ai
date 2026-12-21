@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 import httpx
 from pathlib import Path
@@ -330,12 +331,18 @@ async def _esegui_attivita(p: dict) -> None:
         esito = await ai_router.chat_completion(
             [], compiti.istruzioni(tipo, condizione, compito),
             username=user, conv_id_corrente=conv["id"])
-        await asyncio.to_thread(storage.salva_messaggio, conv["id"], "assistant", esito["reply"])
+        await asyncio.to_thread(storage.salva_messaggio, conv["id"], "assistant", esito["reply"], None,
+                                ai_router.extra_azioni(esito) or None)
         if tipo == "buongiorno":
             await asyncio.to_thread(compiti.salva_buongiorno, user, esito["reply"])
             await asyncio.to_thread(push.manda, user, "☀️ Buongiorno", (esito["reply"] or "")[:120], "/chat")
             return
-        await asyncio.to_thread(push.manda, user, "Jack", f"Ho fatto: {richiesta[:80]}", "/chat")
+        # Non piu' «Ho fatto: …» scritto dal codice a prescindere (21/12/2026): l'inizio della risposta vera, che dice
+        # lei se e' riuscita o no.
+        anteprima = re.sub(r"!\[[^\]]*\]\([^)]*\)|\[📎[^\]]*\]\([^)]*\)", " ", esito.get("reply") or "")  # foto e file
+        anteprima = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", anteprima)  # dei link resta il testo
+        anteprima = " ".join(re.sub(r"[#*_`>|]+", " ", anteprima).split())[:120]
+        await asyncio.to_thread(push.manda, user, f"⏰ {compito[:60]}", anteprima or "Ti ho risposto in chat.", "/chat")
     except Exception as exc:  # noqa: BLE001
         print(f"[attivita] {p.get('id')} fallita: {exc!r}", file=sys.stderr)
         if pagato:  # niente di fatto: il credito torna

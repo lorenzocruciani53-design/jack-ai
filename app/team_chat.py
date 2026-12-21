@@ -602,7 +602,9 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
         {"role": "system", "content": ISTRUZIONI_JACK.format(nome=t["nome"], settore=settore, persone=persone, memoria=memoria)},
         {"role": "user", "content": "La chat finora:\n" + _testo_chat(t, ultimi) + "\n\nOra rispondi tu, Jack, all'ultima richiesta."},
     ], riservata=True)
-    risposta = ai_router.correggi_identita(re.sub(r"^\s*Jack\s*:\s*", "", (risposta or "").strip()))
+    # Qui Jack non ha strumenti: «ho mandato la mail», «ti avviso domani» sarebbero falsi (21/12/2026).
+    risposta = ai_router.onesta_fuori_chat(re.sub(r"^\s*Jack\s*:\s*", "", (risposta or "").strip()),
+                                           (ultimi[-1].get("testo") if ultimi else "") or "")
     if not risposta:
         risposta = "Adesso non riesco a rispondere: riprova tra un minuto."
     return await asyncio.to_thread(manda, username, cid, risposta[:MAX_TESTO], None, False, JACK)

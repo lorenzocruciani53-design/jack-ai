@@ -422,8 +422,9 @@ Diversi aiutanti hanno fatto una parte ciascuno. Ecco i loro risultati:
 
 Scrivi ora la risposta finale completa per l'utente, in italiano: unisci tutto in modo ordinato,
 togli le ripetizioni, segnala se due parti si contraddicono, tieni fonti e numeri. Non parlare degli
-«aiutanti» o delle «parti»: rispondi come se avessi fatto tutto tu. Se qualche parte non e' riuscita,
-dillo chiaramente in una riga."""
+«aiutanti» o delle «parti». Scrivi solo quello che risulta dai risultati qui sopra: non dire di aver
+fatto (mandato, salvato, creato, prenotato...) niente che li' non ci sia. Se qualche parte non e'
+riuscita, dillo chiaramente in una riga. Sei Jack: non nominare modelli o aziende di AI."""
 
 PROMPT_VERIFICA = """Ricontrolla questa risposta a un lavoro richiesto dall'utente prima di consegnarla.
 Richiesta: «{richiesta}»
@@ -504,6 +505,10 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
             username=lav["username"], conv_id_corrente=lav["conv_id"],
         ), DURATA_PARTE)
         parte["risultato"] = str(esito.get("reply") or "")
+        # Le azioni vere della parte: la risposta finale si controlla con queste (niente «ho mandato» inventato), e si
+        # salvano col messaggio per le risposte dopo.
+        parte["azioni"] = [a for a in esito.get("azioni") or [] if isinstance(a, str)][:40]
+        parte["ricevute"] = list(esito.get("ricevute") or [])[:8]
         parte["stato"] = "fatto"
     except asyncio.CancelledError:
         raise
@@ -668,9 +673,16 @@ async def _lavora(lav: dict) -> None:
         if controllo and controllo.strip().upper().rstrip(".!") != "OK" and len(controllo) > len(risposta) * 0.6:
             risposta = controllo
 
+    from . import ai_router
+
+    azioni = [a for p in parti for a in p.get("azioni") or []]
+    risposta = ai_router.onesta_fuori_chat(risposta, lav["richiesta"], azioni)
     secondi = int(_adesso() - lav["inizio"])
     durata = f"{secondi} secondi" if secondi < 60 else f"{secondi // 60} min"
     testo = f"✅ **Lavoro finito: {lav['titolo']}** · fatto in sottofondo in {durata}\n\n{risposta.strip()}"
     lav["anteprima"] = " ".join(re.sub(r"[#*_`>|]+", " ", risposta).split())[:160]
-    extra = {"passi": list(lav["passi"])}
+    extra = {"passi": list(lav["passi"]), "azioni": azioni}
+    ricevute = [r for p in parti for r in p.get("ricevute") or []][:8]
+    if ricevute:
+        extra["ricevute"] = ricevute
     await asyncio.to_thread(storage.salva_messaggio, lav["conv_id"], "assistant", testo, None, extra)

@@ -75,7 +75,7 @@ registro, prima = ai_router._registro_azioni(
     [{"role": "assistant", "content": "Ho mandato la mail.", "azioni": ["posta_scrivi"]}], False)
 chk("azione vera prima: «si', l'ho mandata» non e' una bugia", prima and "azioni riuscite: posta_scrivi" in registro, registro)
 chk("chat normale senza azioni dette: nessun registro (istruzioni piu' corte)",
-    ai_router._registro_azioni([{"role": "assistant", "content": "Roma e' la capitale.", "azioni": []}], False) == ("", False))
+    ai_router._registro_azioni([{"role": "assistant", "content": "Roma e' la capitale.", "azioni": []}], False) == ("", set()))
 
 # lo storage restituisce gli strumenti usati (solo a Jack) e l'esportazione no
 cid = storage.crea_conversazione("verita", None)["id"]

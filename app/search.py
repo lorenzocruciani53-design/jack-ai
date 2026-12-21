@@ -100,12 +100,16 @@ def web_search(query: str, max_results: int = 5) -> str:
         )
     except Exception:
         grezzi = []
+    guasto = False
     if not grezzi:  # i motori gratuiti ogni tanto falliscono: un secondo giro, senza limiti di data
         try:
             grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2))
         except Exception as exc:  # noqa: BLE001
             print(f"[ricerca] motori gratuiti non riusciti: {type(exc).__name__}", flush=True)
-            grezzi = []
+            grezzi, guasto = [], True
+    if not grezzi and guasto:
+        # Non «nessun risultato»: Jack diceva «non risultano scioperi domani» senza aver potuto cercare (21/12/2026).
+        return "Errore: la ricerca sul web adesso non funziona (i motori non rispondono). Non e' «nessun risultato»."
     if not grezzi:
         return "(nessun risultato trovato: riprova con parole diverse o piu' generiche, anche in inglese)"
     return _formatta(grezzi, max_results)

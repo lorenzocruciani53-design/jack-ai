@@ -402,7 +402,10 @@ def per_voce(testo: str, massimo: int = 1500) -> str:
     if len(t) > massimo:
         taglio = max(t.rfind(". ", 0, massimo), t.rfind("? ", 0, massimo), t.rfind("! ", 0, massimo))
         t = t[: taglio + 1 if taglio > massimo // 2 else massimo].rstrip() + " Il resto te l'ho scritto nella chat di Jack."
-    return t or "Fatto."
+    if t:
+        return t
+    # Non «Fatto.»: una risposta senza parole da leggere non e' la prova di un'azione (21/12/2026).
+    return "Te l'ho scritto nella chat di Jack." if (testo or "").strip() else "Non ho una risposta da darti: riprova."
 
 
 def risposta(testo: str, fine: bool = True, riprova: str = "", attributi: dict | None = None,
@@ -470,7 +473,8 @@ async def _chiedi_a_jack(username: str, domanda: str, conv: str) -> str:
         raise
     testo = esito.get("reply") or ""
     await asyncio.to_thread(storage.salva_messaggio, conv, "user", f"🔊 {domanda}")
-    await asyncio.to_thread(storage.salva_messaggio, conv, "assistant", testo)
+    # Con le azioni vere: al messaggio dopo Jack sa cosa ha fatto davvero, non solo cosa ha detto.
+    await asyncio.to_thread(storage.salva_messaggio, conv, "assistant", testo, None, ai_router.extra_azioni(esito) or None)
     return testo
 
 

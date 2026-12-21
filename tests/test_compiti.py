@@ -86,7 +86,7 @@ VISTO["push"].clear()
 normale = promemoria.crea("teo", "Cerca le notizie sul Giubileo", domani, esegui=True)
 RISPOSTA["testo"] = "Ecco le notizie."
 corri(main._esegui_attivita(normale))
-ok("E' l'ora di un'attività" in VISTO["domande"][-1][0] and VISTO["push"][-1][2].startswith("Ho fatto"), "le attività di prima funzionano come prima")
+ok("E' l'ora di un'attività" in VISTO["domande"][-1][0] and VISTO["push"][-1][2] == "Ecco le notizie.", "le attività di prima funzionano come prima")
 
 # --- Buongiorno
 b = crea_con_strumento(testo="", quando=domani, buongiorno=True)

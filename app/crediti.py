@@ -385,6 +385,12 @@ def _chi(username: str) -> dict | None:
     return chi
 
 
+def chi_scrive() -> dict | None:
+    """Chi sta usando Jack in questa risposta, come l'ha letto inizia() (piano, se e' senza limiti...): None fuori da
+    una risposta. Serve a Jack per sapere col piano di chi sta lavorando, senza letture in piu'."""
+    return _UTENTE.get()
+
+
 async def inizia(username: str) -> None:
     """All'inizio di una risposta: chi e', che piano ha, se Claude puo' lavorare per lui (una lettura sola,
     fuori dal ciclo principale, cosi' le altre chat non aspettano)."""

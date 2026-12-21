@@ -109,7 +109,18 @@ def _rete() -> httpx.AsyncClient:
 # virgola), quindi l'attesa e' al massimo quella di una frase, e solo per queste.
 _DA_CONTROLLARE = re.compile(
     r"(?i)(?<![\w'’])(?:io|sono|mi chiamo|mi hanno|mi ha|ho|l'ho|l’ho|gliel'ho|gliel’ho|abbiamo|"
-    r"(?:creat|svilupp|addestrat|realizzat|progettat|basat)\w*|i am|i'm|i was|i've|i have|my name)(?![\w'’])")
+    r"(?:creat|svilupp|addestrat|realizzat|progettat|basat)\w*|i am|i'm|i was|i've|i have|i use|i run|my name|"
+    # «Ti chiamo domani», «te lo ricordero'», «vi faro' sapere», «mi faccio vivo»: promesse che qui nessuno mantiene.
+    # Parole singole: una frase si trattiene solo se la parola arriva intera, e «lavoro con» arrivava a pezzi («Lavoro»
+    # usciva da solo e «con» non bastava piu'). Anche i nomi dei modelli: «I am Llama» si ferma su «Llama».
+    r"ti|te|vi|mi|nome|modello|modelli|cofano|dietro|jack|uso|utilizzo|lavoro|funziono|giro|am|my|was|"
+    r"llama|meta|gpt|chatgpt|openai|claude|anthropic|gemini|google|mistral|qwen|deepseek|kimi|grok|nvidia|nemotron|"
+    # «Fatto!», «Messaggio inviato a Marco.», «Sveglia messa alle 7.» (21/12/2026): azioni dette senza «ho».
+    r"fatto|messaggio|messaggi|mail|e-mail|email|promemoria|sveglia|evento|appuntamento|file|documento|nota|"
+    r"prenotazione|ordine|pagamento|bonifico|"
+    # Le altre lingue: «Soy Llama», «Je suis Gemini», «Ich bin...», «Fui creado por...», «Sou...».
+    r"soy|fui|me llamo|je suis|je m'appelle|j'ai été|ich bin|ich wurde|sou|eu sou|me chamo|"
+    r"cread\w*|desarrollad\w*|entrenad\w*|cré\w*|développ\w*|entwickelt|erstellt|criad\w*|desenvolvid\w*)(?![\w'’])")
 _FINE_FRASE = re.compile(r"[.!?…](?=\s)|\n")
 _TROPPO_TRATTENUTO = 400
 

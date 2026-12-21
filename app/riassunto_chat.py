@@ -219,6 +219,13 @@ def _per_il_modello(messaggi: list[dict]) -> str:
         t = _pulito(m.get("content"))
         if len(t) > PEZZO_INGRESSO:  # di una risposta enorme: inizio e fine (spesso la conclusione)
             t = t[: PEZZO_INGRESSO * 3 // 4] + " […] " + t[-PEZZO_INGRESSO // 4:]
+        if m.get("role") != "user" and isinstance(m.get("azioni"), list):
+            # Cosa ha fatto davvero Jack, scritto dall'app (21/12/2026): un «ho mandato la mail» senza azione dietro
+            # non deve diventare un fatto nel riassunto, che Jack rilegge per tutta la chat.
+            fatte = [a for a in m["azioni"] if isinstance(a, str) and a and not a.startswith("!")]
+            fallite = [a[1:] for a in m["azioni"] if isinstance(a, str) and a.startswith("!")]
+            t += (" [registro dell'app: " + (", ".join(fatte) if fatte else "nessuno strumento usato")
+                  + (f"; non riusciti: {', '.join(fallite)}" if fallite else "") + "]")
         righe.append(("Utente: " if m.get("role") == "user" else "Jack: ") + t)
     return "\n\n".join(righe)
 
@@ -241,6 +248,9 @@ ISTRUZIONI = (
     "Jack. Tieni: risposte date e conclusioni, decisioni prese insieme, cose fatte (file, codice, ricerche, "
     "promemoria), numeri, nomi, date, indirizzi, link, cose promesse o ancora da fare, preferenze e correzioni "
     "dell'utente.\n"
+    "Le note [registro dell'app: ...] dopo le risposte di Jack le scrive l'app: dicono quali strumenti hanno lavorato "
+    "davvero. Se Jack dice di aver fatto qualcosa (mandato, salvato, creato, prenotato...) che li' non risulta, "
+    "scrivi che l'ha detto ma non risulta fatto. Non copiare le note ne' i nomi degli strumenti.\n"
     "Regole: in italiano; elenco puntato con frasi brevi; niente saluti, niente commenti, niente consigli nuovi; "
     "non inventare niente; al massimo {tetto} caratteri. Se c'e' un riassunto precedente, uniscilo alla parte nuova "
     "in un solo riassunto: non ripetere, togli quello che e' stato superato o corretto dopo."

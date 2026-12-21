@@ -31,4 +31,5 @@ ok(interno[a["id"]]["quando"] > datetime.now(timezone.utc).isoformat() and not i
 asyncio.run(main._esegui_attivita(da_fare[0]))
 conv = storage.elenca_conversazioni("u")
 ok(conv and storage.messaggi(conv[0]["id"])[-1]["content"] == "ecco le notizie", "il risultato è in una chat nuova")
-ok(avvisi[-1][2].startswith("Ho fatto"), "arriva l'avviso")
+# Non piu' «Ho fatto: …» scritto dal codice a prescindere (21/12/2026): l'avviso porta l'inizio della risposta vera.
+ok(avvisi[-1][2] == "ecco le notizie" and avvisi[-1][1].startswith("⏰"), "arriva l'avviso, con la risposta vera")

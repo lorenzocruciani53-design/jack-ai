@@ -97,24 +97,32 @@ def _sostituzioni_crediti() -> dict[str, str]:
     """Nei Termini: come si misura l'uso in crediti, piano per piano (nell'app si vede solo in percentuale)."""
     from . import team_pagamenti
     n = pagamenti._numero
-    piani_html = "".join(
-        f"<li>Jack {piani.NOMI[p]}: <strong>{n(crediti.CREDITI[p]['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "
-        f"e <strong>{n(crediti.CREDITI[p]['settimana'])}</strong> a settimana"
-        + (f", al massimo <strong>{n(crediti.CREDITI[p]['giorno'])}</strong> al giorno" if crediti.CREDITI[p].get("giorno") else "")
-        + (f" (solo modelli gratuiti: 1 credito per messaggio; dopo i primi {n(crediti.SOGLIA_RISERVE_GRATIS)} messaggi "
-           "del giorno rispondono i modelli gratuiti di riserva, con risposte che possono essere più semplici)"
-           if p == "gratis" else "") + "</li>"
-        for p in piani.ORDINE if p in crediti.CREDITI)
+    def riga(p: str) -> str:
+        c = crediti.CREDITI[p]
+        if p == "gratis":
+            # Il Gratis non ha piu' il limite di poche ore (21/12/2026): solo quello del giorno e della settimana.
+            return (f"<li>Jack {piani.NOMI[p]}: al massimo <strong>{n(c.get('giorno') or c['batteria'])}</strong> messaggi "
+                    f"al giorno e <strong>{n(c['settimana'])}</strong> a settimana (solo modelli gratuiti: 1 credito per "
+                    f"messaggio; dopo i primi {n(crediti.SOGLIA_RISERVE_GRATIS)} messaggi del giorno rispondono i modelli "
+                    "gratuiti di riserva, con risposte che possono essere più semplici)</li>")
+        return (f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "
+                f"e <strong>{n(c['settimana'])}</strong> a settimana"
+                + (f", al massimo <strong>{n(c['giorno'])}</strong> al giorno" if c.get("giorno") else "") + "</li>")
+
+    piani_html = "".join(riga(p) for p in piani.ORDINE if p in crediti.CREDITI)
     fasce = sorted(crediti.FASCE_EXTRA)
     extra = (f"Ogni euro vale {n(fasce[0][1])} crediti, di più per cifre più alte: "
              + ", ".join(f"{n(c)} per euro da {e} €" for e, c in fasce[1:]) + ".")
     team = (", ".join(f"{n(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
             + f" ({n(team_pagamenti.MONTE_PROVA)} durante la prova)")
     video = piani.video_attivi()  # i video si promettono solo quando ci sono davvero
+    # Le foto top usano crediti (21/12/2026: prima i Termini dicevano che nessuna foto ne usa).
+    foto_top = (f" Fanno eccezione le foto di qualità top (da Plus in su): usano {n(piani.crediti_foto_top())} crediti "
+                "l'una e, finiti i crediti, escono in qualità standard." if piani.foto_qualita_attive() else "")
     return {"{{ORE_BATTERIA}}": str(crediti.ORE_BATTERIA), "{{CREDITI_PIANI}}": piani_html,
             "{{CREDITI_EXTRA}}": extra, "{{CREDITI_TEAM}}": team,
             "{{E_VIDEO}}": " e video" if video else "", "{{E_VIDEO_CREATI}}": " e video creati" if video else " create",
-            "{{I_VIDEO}}": ", i video" if video else ""}
+            "{{I_VIDEO}}": ", i video" if video else "", "{{FOTO_TOP}}": foto_top}
 
 
 def _pagina_legale(nome: str) -> HTMLResponse:

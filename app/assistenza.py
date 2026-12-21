@@ -33,10 +33,10 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Team: Jack Team, per lavorare con soci o dipendenti (ha un abbonamento a parte): «Crea un Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
-- Piano: piano attuale, «Il tuo uso» in percentuale (limite di poche ore che si ricarica da solo in 6 ore + limite settimanale che riparte il lunedì), uso extra in euro (da Plus in su, non scade), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
+- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite di poche ore che si ricarica da solo in 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno e uno alla settimana), uso extra in euro (da Plus in su, non scade), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
 - Assistenza: questa pagina.
 
-PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. Jack Code e il ragionamento profondo da Plus in su (non nominare mai i modelli che ci sono dietro). Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni o dell'uso extra non usati. Nell'app l'uso si mostra in percentuale: non dire mai numeri di crediti; come si misura, piano per piano, è nei Termini di servizio (/termini).
+PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. Jack Code e il ragionamento profondo da Plus in su (non nominare mai i modelli che ci sono dietro). Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni o dell'uso extra non usati. Nell'app l'uso si mostra in percentuale; i numeri esatti, piano per piano, sono nei Termini di servizio (/termini). {gratis}
 
 ACCESSO E SICUREZZA: password dimenticata → link via email (vale un'ora). Cambi importanti (password, email, PIN nuovo, eliminare l'account) chiedono un codice di 6 cifre via email, valido 10 minuti; se non arriva guardare in Spam/Promozioni e dopo un minuto chiederne un altro. Senza email collegata non si può recuperare la password. Accesso sospetto: cambiare password, uscire dagli altri dispositivi, accendere la verifica in due passaggi. Nessuno di Jack chiede mai password o codici.
 
@@ -69,7 +69,15 @@ _uso: dict[str, list[float]] = {}
 
 def conoscenza() -> str:
     """La guida dell'app con i numeri di adesso."""
-    return CONOSCENZA.replace("{connettori}", _connettori_pronti())
+    return CONOSCENZA.replace("{connettori}", _connettori_pronti()).replace("{gratis}", _gratis())
+
+
+def _gratis() -> str:
+    """I limiti del Gratis come sono adesso (21/12/2026): prima «non dire mai numeri», mentre Jack in chat li dice."""
+    g = crediti.CREDITI["gratis"]
+    return (f"Il Gratis: fino a {g.get('giorno') or g['batteria']} messaggi al giorno (i primi "
+            f"{crediti.SOGLIA_RISERVE_GRATIS} con il modello principale, poi con quelli di riserva, che possono dare "
+            f"risposte più semplici) e {g['settimana']} alla settimana.")
 
 
 def _connettori_pronti() -> str:
@@ -265,7 +273,7 @@ async def rispondi(user: str, domanda: str, storia: list[dict], bottoni: list[di
         if testo:
             messaggi.append({"role": "user" if m.get("chi") == "tu" else "assistant", "content": testo})
     messaggi.append({"role": "user", "content": domanda})
-    testo = _pulisci_risposta(await ai_router.chiamata_di_servizio(messaggi))
+    testo = ai_router.correggi_identita(_pulisci_risposta(await ai_router.chiamata_di_servizio(messaggi)))
     if not testo:
         return {"risposta": "", "azioni": []}
     testo, azioni = leggi_bottoni(testo, ammessi)

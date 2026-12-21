@@ -341,12 +341,18 @@ def forse_segnale(testo: str) -> bool:
 _RE_FALLITO = re.compile(
     r"^\s*(ERRORE|Errore|Error|Non sono riuscit|Non riesco|Non ho potuto|Non è stato possibile|Impossibile|"
     r"Nessun risultato|Non ho trovato|Pagina non (?:trovata|disponibile)|Timeout|Questa funzione è disattivata|"
-    r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO)", re.IGNORECASE)
+    r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO|"
+    # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
+    # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
+    r"FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
+    r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto)", re.IGNORECASE)
 _RE_FALLITO_DENTRO = re.compile(r"\b(traceback|exception|timed out|http (?:4|5)\d\d|status(?: code)? (?:4|5)\d\d|"
                                 r"non valid[oa]|non riuscit[oa]|fallit[oa]|non disponibile)\b", re.IGNORECASE)
 # Strumenti che «elencano»: «nessun promemoria» e' una risposta, non un problema da risolvere.
-_SOLO_INFORMATIVI = {"piano", "elenca_promemoria", "elenca_informazioni_salvate", "lavori_in_sottofondo", "data_ora",
-                     "ricorda_informazione", "dimentica_informazione", "elimina_promemoria"}
+# Non quelli che scrivono (ricorda_informazione, dimentica_informazione, elimina_promemoria): «Non ho trovato quel
+# promemoria» o «La memoria e' piena» sono azioni non fatte, non risposte (21/12/2026).
+_SOLO_INFORMATIVI = {"piano", "elenca_promemoria", "elenca_informazioni_salvate", "lavori_in_sottofondo", "data_ora"}
 NON_RIPETERE = ("NON ESEGUITO: hai gia' provato esattamente questa azione con gli stessi dati ed e' fallita. "
                 "Ripeterla non cambia l'esito: cambia strategia (altri termini, altra fonte, altro strumento, "
                 "altro percorso o approccio) oppure, se davvero non c'e' modo, spiega all'utente il problema.")
@@ -385,7 +391,10 @@ def fallito(nome: str, risultato: str) -> str:
         return ""
     if _RE_FALLITO.match(testo):
         return _breve(testo, 160)
-    if len(testo) < 300 and _RE_FALLITO_DENTRO.search(testo):
+    # Senza il testo tra virgolette: «Recupero esame fallito» o "bonifico non riuscito" sono parole dell'utente
+    # dentro un evento o un promemoria creati davvero, non un errore (21/12/2026).
+    senza_citazioni = re.sub(r"«[^»]*»|\"[^\"]*\"|“[^”]*”", " ", testo)
+    if len(testo) < 300 and _RE_FALLITO_DENTRO.search(senza_citazioni):
         return _breve(testo, 160)
     return ""
 
@@ -414,7 +423,11 @@ class Quaderno:
         if nome == "piano":
             return ""
         motivo = errore_extra or fallito(nome, risultato)
-        dettaglio = ", ".join(f"{k}={_breve(v, 40)}" for k, v in list(argomenti.items())[:2]) if argomenti else ""
+        coppie = list(argomenti.items())[:2] if argomenti else []
+        for chiave in ("azione", "solo_bozza"):  # cosa fa davvero uno strumento con piu' azioni (ai_router._nome_del_passo)
+            if argomenti and chiave in argomenti and chiave not in dict(coppie):
+                coppie.append((chiave, argomenti[chiave]))
+        dettaglio = ", ".join(f"{k}={_breve(v, 40)}" for k, v in coppie)
         descr = f"{nome}({dettaglio})"
         if motivo and nome not in self._COMANDI:
             self.falliti.add(_firma(nome, argomenti))

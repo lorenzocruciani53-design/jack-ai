@@ -184,6 +184,12 @@ def etichetta_passo(nome: str, argomenti: dict) -> str:
 
 # ------------------------------------------------------------------ richieste ai servizi
 
+# Una scrittura (mandare, creare, eliminare) senza risposta puo' essere andata a buon fine lo stesso: «riprova» faceva
+# partire la stessa mail due volte (21/12/2026).
+_FORSE_FATTO = ("non so se e' andata. Prima di riprovare controlla (per una mail tra le inviate, per un evento nel "
+                "calendario), per non farlo due volte, e di' all'utente che non e' sicuro.")
+
+
 async def _chiama(stato: dict, voce: dict, metodo: str, url: str, **kw) -> httpx.Response:
     """Richiesta col gettone dell'account; se il servizio lo rifiuta si rinnova una volta."""
     username = stato["username"]
@@ -193,9 +199,11 @@ async def _chiama(stato: dict, voce: dict, metodo: str, url: str, **kw) -> httpx
         try:
             r = await connettori.http().request(metodo, url, headers=intestazioni, **kw)
         except httpx.TimeoutException:
-            raise ErroreConnettore(f"{connettori.etichetta(voce)} ci mette troppo a rispondere: riprova.")
+            raise ErroreConnettore(f"{connettori.etichetta(voce)} ci mette troppo a rispondere: "
+                                   + ("riprova." if metodo.upper() == "GET" else _FORSE_FATTO))
         except httpx.HTTPError:
-            raise ErroreConnettore(f"{connettori.etichetta(voce)} non risponde: riprova tra poco.")
+            raise ErroreConnettore(f"{connettori.etichetta(voce)} non risponde: "
+                                   + ("riprova tra poco." if metodo.upper() == "GET" else _FORSE_FATTO))
         if r.status_code != 401:
             kw["headers"] = {k: v for k, v in intestazioni.items() if k != "Authorization"}
             return r
@@ -1451,7 +1459,9 @@ async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
         if nome == "connettore_usa":
             return await connettore_usa(stato, argomenti, consenso)
     except ErroreConnettore as exc:
-        return str(exc)
+        # «Errore: …» in testa: prima «Gmail ha dato un errore (500)…» contava come riuscito e copriva «ho mandato la
+        # mail» (21/12/2026).
+        return f"Errore: {exc}"
     except attachments.AttachmentError as exc:  # un file che non si riesce a leggere non fa cadere lo strumento
         return f"Non sono riuscito a leggere il file: {exc}."
     except (ValueError, TypeError, KeyError) as exc:

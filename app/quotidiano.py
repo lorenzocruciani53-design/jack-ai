@@ -347,20 +347,23 @@ def link_navigatore(destinazione: str, mezzo: str = "auto") -> str:
 def programma(username: str, cosa: str, ora: str) -> str:
     """Accende (o sposta) il ripasso o il diario di ogni sera. ora "HH:MM"; ora vuota = spegni."""
     testo = TESTO_RIPASSO if cosa == "ripasso" else TESTO_DIARIO
-    for p in promemoria.elenca(username):
-        if p["testo"].endswith(testo):
+    m = re.fullmatch(r"(\d{1,2})[:.](\d{2})", (ora or "").strip())
+    if ora and (not m or int(m.group(1)) > 23 or int(m.group(2)) > 59):
+        # Prima di toccare quello che c'e': prima si cancellava e poi si scopriva l'ora sbagliata, e Jack diceva «resta
+        # alle 21» mentre era sparito (21/12/2026).
+        raise ValueError("Ora non valida: usa HH:MM (es. 21:30). Quello di prima e' rimasto com'era.")
+    vecchi = [p for p in promemoria.elenca(username) if p["testo"].endswith(testo)]
+    nuovo = None
+    if ora:
+        adesso = datetime.now(promemoria.FUSO)
+        q = adesso.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+        if q <= adesso:
+            q += timedelta(days=1)
+        nuovo = promemoria.crea(username, testo, q.isoformat(), "giorno")
+    for p in vecchi:  # il vecchio si toglie solo dopo aver creato il nuovo
+        if not nuovo or str(p.get("id")) != str(nuovo.get("id")):
             promemoria.elimina(username, p["id"])
-    if not ora:
-        return "spento"
-    m = re.fullmatch(r"(\d{1,2})[:.](\d{2})", ora.strip())
-    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
-        raise ValueError("Ora non valida: usa HH:MM (es. 21:30).")
-    adesso = datetime.now(promemoria.FUSO)
-    q = adesso.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
-    if q <= adesso:
-        q += timedelta(days=1)
-    promemoria.crea(username, testo, q.isoformat(), "giorno")
-    return q.strftime("%H:%M")
+    return q.strftime("%H:%M") if ora else "spento"
 
 
 def promemoria_speciale(p: dict) -> dict | None:
@@ -522,8 +525,21 @@ def esegui(nome: str, argomenti: dict, username: str, messaggi: list[dict]) -> s
             return andamento_diario(username, a.get("giorni") or 30)
         if nome == "chiamami":
             p = chiamami(username, a.get("testo"), str(a.get("quando") or ""), str(a.get("ripeti") or ""))
-            return (f"Chiamata programmata per {promemoria.ora_locale(p['quando'], username)}. Ricorda all'utente che serve aver acceso "
-                    "le notifiche di Jack sul telefono (Impostazioni › Notifiche).")
+            # Riletta e con le notifiche guardate davvero, come i promemoria (21/12/2026): prima «Chiamata programmata»
+            # anche a chi non ha le notifiche accese, e la chiamata non arrivava.
+            if not any(str(x.get("id")) == str(p.get("id")) for x in promemoria.elenca(username)):
+                return "Non fatto: la chiamata non risulta salvata. Dillo all'utente e proponi di riprovare."
+            from . import notifiche_app, push
+
+            # Un dispositivo conta solo se la sua strada c'e' davvero: l'app Android con Firebase sul server, il
+            # browser con le chiavi delle notifiche web.
+            accese = any(notifiche_app.disponibile() if str(x.get("endpoint") or "").startswith(push.APP)
+                         else push.disponibile() for x in push.sottoscrizioni_di(username))
+            return (f"Chiamata programmata per {promemoria.ora_locale(p['quando'], username)}. "
+                    + ("Le notifiche di Jack sono attive su almeno un dispositivo." if accese else
+                       "ATTENZIONE: le notifiche di Jack non sono attive su nessun dispositivo: senza, la chiamata non "
+                       "squilla (si vede solo aprendo Jack). Diglielo chiaramente: si accendono in Impostazioni › "
+                       "Notifiche."))
         if nome == "naviga":
             link = link_navigatore(str(a.get("destinazione") or ""), str(a.get("mezzo") or "auto"))
             return f"Percorso pronto. Dai all'utente questo link per aprire il navigatore: {link}"
