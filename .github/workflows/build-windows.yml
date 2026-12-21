@@ -42,8 +42,17 @@ jobs:
 
       # Versioni fissate (quelle con cui Jack e' provato): una libreria che cambia da sola non entra in Jack.exe
       # senza che nessuno l'abbia guardata. Per aggiornarne una si cambia il numero qui. PyInstaller resta l'ultimo.
-      - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, comtypes), icona vicino all'orologio (pystray) e PyInstaller
-        run: python -m pip install --quiet pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 pystray==0.19.5 cryptography==51.0.1 pyinstaller
+      - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, comtypes), icona vicino all'orologio (pystray)
+        run: python -m pip install --quiet pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 pystray==0.19.5 cryptography==51.0.1
+
+      # PyInstaller col suo lanciatore compilato qui, non quello gia' pronto: il lanciatore gia' pronto e' lo
+      # stesso di tanti programmi cattivi, e gli antivirus scambiano per virus chiunque lo usi. Uno compilato
+      # apposta e' diverso e viene bloccato molto meno.
+      - name: Installa PyInstaller (lanciatore compilato apposta, meno falsi allarmi degli antivirus)
+        shell: pwsh
+        env:
+          PYINSTALLER_COMPILE_BOOTLOADER: "1"
+        run: python -m pip install --quiet --no-binary pyinstaller pyinstaller
 
       - name: Versione (il commit) per l'aggiornamento da solo
         shell: bash
@@ -53,7 +62,7 @@ jobs:
         working-directory: desktop
         run: >
           python -m PyInstaller --noconfirm --onefile --windowed --name Jack
-          --icon ../static/icons/jack.ico --add-data "../static/icons/jack.ico;." --add-data "versione.txt;."
+          --icon ../static/icons/jack.ico --version-file info_windows.txt --add-data "../static/icons/jack.ico;." --add-data "versione.txt;."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.pc_rete --hidden-import app.pc_accesso --hidden-import app.permessi_code --hidden-import app.disegno
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_guardami --hidden-import app.pc_browser --hidden-import app.mac
           --hidden-import pystray._win32 --hidden-import comtypes.client --hidden-import pygetwindow

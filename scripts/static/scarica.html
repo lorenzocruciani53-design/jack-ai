@@ -185,7 +185,8 @@
     windows: {
       nome: "Windows", titolo: "Jack per Windows", sotto: "Un programma vero: si apre dalla sua icona, in una finestra tutta sua.",
       azioni: [["Scarica per Windows", "/scarica/windows", IC.scarica]],
-      passi: ["Apri il file <b>Jack.exe</b> che hai scaricato.",
+      passi: ["Se il browser dice che il file non viene scaricato di solito, scegli <b>Mantieni</b> (in Edge: <b>⋯</b> › <b>Mantieni</b> › <b>Mostra altro</b> › <b>Mantieni comunque</b>).",
+        "Apri il file <b>Jack.exe</b> che hai scaricato.",
         "Se Windows mostra «<b>PC protetto</b>», tocca <b>Ulteriori informazioni</b> e poi <b>Esegui comunque</b>: succede con le app nuove che non sono ancora nello Store.",
         "Accedi: da qui in poi Jack resta collegato."],
       nota: "<b>Senza scaricare niente:</b> in Edge o Chrome apri Jack e scegli dal menu <kbd>⋯</kbd> › <b>App</b> › <b>Installa Jack</b>.",
@@ -205,6 +206,8 @@
       azioni: [["Scarica l'app (APK)", "/scarica/android", IC.scarica]],
       passi: ["Apri il file scaricato (lo trovi anche nelle notifiche o in <b>Download</b>).",
         "Se il telefono lo chiede, consenti al browser di <b>installare app sconosciute</b>.",
+        "Se compare l'avviso di Play Protect, tocca <b>Altri dettagli</b> e poi <b>Installa comunque</b>: succede con le app che non vengono dal Play Store.",
+        "Se il telefono dice «<b>App non installata</b>», disinstalla prima il Jack che avevi e riprova: chat e impostazioni restano nel tuo account.",
         "Tocca <b>Installa</b>, poi apri Jack e accedi."],
       nota: "<b>Oppure, senza scaricare file:</b> apri Jack in Chrome e scegli dal menu <kbd>⋮</kbd> › <b>Installa app</b>. Nel Play Store arriverà più avanti.",
     },
@@ -301,7 +304,7 @@
   const NOMI = { windows: "Jack.exe", android: "Jack.apk", mac: "Jack-Mac-Apple.zip", "mac-intel": "Jack-Mac-Intel.zip" };
   const DOPO = {
     windows: "Apri <b>Jack.exe</b> dai Download. Se Windows mostra «PC protetto», tocca <b>Ulteriori informazioni</b> › <b>Esegui comunque</b>.",
-    android: "Apri <b>Jack.apk</b> dalle notifiche o da Download e tocca <b>Installa</b>.",
+    android: "Apri <b>Jack.apk</b> dalle notifiche o da Download e tocca <b>Installa</b>. Se Play Protect avvisa, tocca <b>Altri dettagli</b> › <b>Installa comunque</b>.",
     mac: "Apri il file scaricato e trascina <b>Jack</b> in <b>Applicazioni</b>.",
   };
   const mb = (n) => (n / 1048576).toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
