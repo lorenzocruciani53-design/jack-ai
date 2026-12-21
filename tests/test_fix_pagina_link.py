@@ -50,6 +50,16 @@ ver('prendi("scrivi")' in quot and 'prendi("chiamata")' in quot and "history.rep
     "i parametri si tolgono dall'indirizzo: ricaricando la pagina non si ripete niente")
 
 
+def _rotte(contenitore):
+    """Tutte le rotte dell'app, anche dentro i router inclusi (FastAPI nuovo li tiene a parte)."""
+    for r in getattr(contenitore, "routes", []):
+        dentro = getattr(r, "original_router", None)
+        if dentro is not None:
+            yield from _rotte(dentro)
+        else:
+            yield r
+
+
 def da_link(scrivi: str):
     """Le regole qui sopra, in python: (frase mandata da sola, testo messo nella casella)."""
     frase = FRASI.get(scrivi.strip().lower())
@@ -96,7 +106,7 @@ ver("chiamaJack(testoChiamata" not in quot
 vera = quot[quot.index("async function chiamataVera(testo) {"):quot.index("function chiamaJack(testo, verifica) {")]
 ver('fetch("/api/chiamata/verifica", { method: "POST"' in vera and "if (r.ok) return !!(await r.json()).vera;" in vera
     and vera.count("return false;") == 2, "il controllo lo fa il server; se non risponde o non si capisce: no")
-ver(any(getattr(r, "path", "") == "/api/chiamata/verifica" for r in main.app.routes), "e il server ha quella risposta")
+ver(any(getattr(r, "path", "") == "/api/chiamata/verifica" for r in _rotte(main.app)), "e il server ha quella risposta")
 ver("sessionStorage.setItem(CHIAVE_ANNUNCIATE" in quot and "localStorage" not in quot and ".slice(-5)" in quot and "24 * 3600000" in quot,
     "le chiamate annunciate si ricordano solo in quella scheda, poche e per un giorno")
 ver("ricordaAnnunciata(accorcia(e.data.testo));" in quot, "si ricordano solo quelle arrivate dal service worker (una notifica vera di Jack)")
@@ -161,7 +171,7 @@ ver(not sbagliati, f"{len(NON_SI_PREMONO)} indirizzi che fanno qualcosa restano 
 
 # Le pagine vere del server: quelle che «fanno qualcosa» appena aperte devono essere tra le vietate.
 primi = {}
-for r in main.app.routes:
+for r in _rotte(main.app):
     percorso = getattr(r, "path", "")
     if "GET" in (getattr(r, "methods", None) or {"GET"}):
         primi.setdefault((percorso.split("/") + [""])[1], []).append(percorso)

@@ -21,24 +21,107 @@ SALTA_JS = {"sw.js", "markdown.js", "lingua.js"}
 _LETTERE = re.compile(r"[A-Za-zÀ-ÿ]{2}")
 _IDENTIFICATORE = re.compile(r"^[a-z0-9_\-.:/@#\[\]=*>+~,()|^$?!%&]+$")  # classi, chiavi, selettori, percorsi
 _CODICE = re.compile(r"(=>|\bfunction\b|querySelector|getElementById|\breturn\b|;\s*$|^\s*(?!\{\} ?[A-Za-zÀ-ÿ])[{}\[\]]|\.(js|css|png|svg|mp3|json)\b|^\w+\(|^--|^@|^\$)")
-_LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\]|\\.)*)`', re.S)
+# Parole dopo cui «/» apre un'espressione regolare e non e' una divisione.
+_PRIMA_DI_REGEX = {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do",
+                   "else", "yield", "await"}
+_NOME_JS = re.compile(r"[A-Za-z_$][\w$]*")
+_NUMERO_JS = re.compile(r"\d[\w.]*")
+# Un selettore CSS: «.riga.utente:last-of-type .msg», «#lista > li», «input[type=file]».
+_SELETTORE = re.compile(r"^(?:[>+~,]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]]*\])*|[.#:][\w()-]+(?:[.#:][\w()-]+|\[[^\]]*\])*)$")
 _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*)"')
 
 
-def _template(s: str) -> str:
-    """`ciao ${nome}!` -> «ciao {}!» (anche con graffe annidate dentro ${...})."""
-    fuori, i, prof = [], 0, 0
-    while i < len(s):
-        if s.startswith("${", i) and prof == 0:
-            prof, i = 1, i + 2
-            while i < len(s) and prof:
-                prof += {"{": 1, "}": -1}.get(s[i], 0)
+def stringhe_js(src: str) -> list[tuple[str, str]]:
+    """Le stringhe di un file JavaScript, lette come le legge il browser: [(apice, contenuto)], con l'apice
+    («'», «"» o «`»). Salta commenti (anche in coda alla riga) ed espressioni regolari, cosi' un apice o una
+    «/*» dentro una di loro non fa perdere il conto. Nei template le parti ${...} diventano «{}», e le stringhe
+    scritte dentro ${...} si raccolgono anche loro."""
+    trovate: list[tuple[str, str]] = []
+    n = len(src)
+
+    def stringa(i: int) -> int:
+        apice, j = src[i], i + 1
+        while j < n and src[j] != apice and src[j] != "\n":
+            j += 2 if src[j] == "\\" else 1
+        trovate.append((apice, src[i + 1:min(j, n)]))
+        return j + 1 if j < n and src[j] == apice else j  # non chiusa: si ferma a fine riga
+
+    def regex(i: int) -> int | None:
+        """Dove finisce l'espressione regolare che parte da i (con le lettere dopo), o None se non lo e'."""
+        j, classe = i + 1, False
+        while j < n and src[j] != "\n":
+            c = src[j]
+            if c == "\\":
+                j += 2
+                continue
+            if c == "[":
+                classe = True
+            elif c == "]":
+                classe = False
+            elif c == "/" and not classe:
+                j += 1
+                while j < n and (src[j].isalnum() or src[j] == "_"):
+                    j += 1
+                return j
+            j += 1
+        return None
+
+    def template(i: int) -> int:
+        j, testo = i + 1, []
+        while j < n:
+            c = src[j]
+            if c == "\\":
+                testo.append(src[j:j + 2])
+                j += 2
+            elif c == "`":
+                j += 1
+                break
+            elif c == "$" and src.startswith("{", j + 1):
+                j = codice(j + 2, dentro=True)
+                testo.append("{}")
+            else:
+                testo.append(c)
+                j += 1
+        trovate.append(("`", "".join(testo)))
+        return j
+
+    def codice(i: int, dentro: bool = False) -> int:
+        ultimo, parola, prof = "", "", 0  # ultimo: "" (inizio), "id", "valore", "segno"
+        while i < n:
+            c = src[i]
+            if c in " \t\r\n":
                 i += 1
-            fuori.append("{}")
-            continue
-        fuori.append(s[i])
-        i += 1
-    return "".join(fuori)
+            elif src.startswith("//", i):
+                k = src.find("\n", i)
+                i = n if k < 0 else k
+            elif src.startswith("/*", i):
+                k = src.find("*/", i + 2)
+                i = n if k < 0 else k + 2
+            elif c in "'\"":
+                i, ultimo = stringa(i), "valore"
+            elif c == "`":
+                i, ultimo = template(i), "valore"
+            elif c == "/":
+                fine = regex(i) if ultimo in ("", "segno") or (ultimo == "id" and parola in _PRIMA_DI_REGEX) else None
+                i, ultimo = (fine, "valore") if fine else (i + 1, "segno")
+            elif c == "{":
+                prof, ultimo, i = prof + 1, "segno", i + 1
+            elif c == "}":
+                if dentro and prof == 0:
+                    return i + 1
+                prof, ultimo, i = prof - 1, "valore", i + 1
+            elif c in ")]":
+                ultimo, i = "valore", i + 1
+            elif m := _NOME_JS.match(src, i):
+                ultimo, parola, i = "id", m.group(0), m.end()
+            elif m := _NUMERO_JS.match(src, i):
+                ultimo, i = "valore", m.end()
+            else:
+                ultimo, i = "segno", i + 1
+        return i
+
+    codice(0)
+    return trovate
 
 
 def _pulita(s: str) -> str:
@@ -54,6 +137,8 @@ def _buona(s: str) -> bool:
         return False
     if _IDENTIFICATORE.match(s) or _CODICE.search(s):
         return False
+    if re.search(r"(?:^|\s)[.#][a-zA-Z]|\w:[a-z]|\[", s) and all(_SELETTORE.match(w) for w in s.split()):
+        return False  # selettore CSS: «.riga.utente:last-of-type .msg» (una frase vera ha parole senza punti davanti)
     if " " not in s and not (s[:1].isupper() or re.search(r"[À-ÿ«»…]", s)):
         return False  # una parola minuscola senza spazi: quasi sempre un nome nel codice
     parole = s.split()
@@ -86,11 +171,8 @@ def frasi() -> list[str]:
     for f in sorted(STATIC.glob("*.js")):
         if f.name in SALTA_JS:
             continue
-        t = re.sub(r"^\s*//.*$", "", f.read_text(encoding="utf-8"), flags=re.M)
-        t = re.sub(r"/\*.*?\*/", "", t, flags=re.S)
-        for m in _LIT.finditer(t):
-            s = next(g for g in m.groups() if g is not None)
-            aggiungi(_template(s) if m.group(3) is not None else s)
+        for _apice, s in stringhe_js(f.read_text(encoding="utf-8")):
+            aggiungi(s)  # nei template le parti ${...} sono gia' «{}»
     for f in sorted(STATIC.glob("*.html")):
         t = re.sub(r"<script.*?</script>|<style.*?</style>|<!--.*?-->", "", f.read_text(encoding="utf-8"), flags=re.S)
         for s in re.findall(r">([^<>]+)<", t) + _ATTR.findall(t):

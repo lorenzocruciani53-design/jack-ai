@@ -88,6 +88,16 @@ finally:
     quotidiano.chiamata_vera = vera_originale
     rotte_voce._VOCE_USO.clear()
 
+def _rotte(contenitore):
+    """Tutte le rotte dell'app, anche dentro i router inclusi (FastAPI nuovo li tiene a parte)."""
+    for r in getattr(contenitore, "routes", []):
+        dentro = getattr(r, "original_router", None)
+        if dentro is not None:
+            yield from _rotte(dentro)
+        else:
+            yield r
+
+
 # --- service worker e pagina si parlano come prima (col codice il testo non e' nell'indirizzo: tests/test_fix_aggancio_pagine.py)
 sw = (RADICE / "static" / "sw.js").read_text(encoding="utf-8")
 pagina = (RADICE / "static" / "quotidiano.js").read_text(encoding="utf-8")
@@ -95,7 +105,7 @@ ver('"/chat?chiamata=" + encodeURIComponent(dati.codice || dati.corpo || "")' in
 ver('postMessage({ tipo: "chiamata", testo: dati.corpo })' in sw, "e avvisa le finestre di Jack gia' aperte")
 ver("requireInteraction: true" in sw and 'tag: "jack-chiamata"' in sw, "resta sullo schermo finche' non la tocchi")
 ver('prendi("chiamata")' in pagina and '"/api/chiamata/verifica"' in pagina, "la pagina legge quel testo e lo fa controllare dal server")
-ver(sum(1 for r in main.app.routes if getattr(r, "path", "") == "/api/chiamata/verifica") >= 1, "e il server ha la risposta")
+ver(sum(1 for r in _rotte(main.app) if getattr(r, "path", "") == "/api/chiamata/verifica") >= 1, "e il server ha la risposta")
 
 # --- il sito dice la verita' con parole semplici
 sito = (RADICE / "static" / "sito-funzioni.html").read_text(encoding="utf-8")
