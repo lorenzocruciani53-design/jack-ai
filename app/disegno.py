@@ -43,6 +43,20 @@ class ErroreDisegno(Exception):
     pass
 
 
+# La foto del disegno finito (JPEG in base64, ritagliata dallo schermo): va in chat, cosi' l'utente lo vede anche
+# da lontano (21/12: lontano da casa chiedeva «mandamelo» e Jack rifaceva il disegno da capo).
+ULTIMA = {"foto": ""}
+
+
+def _foto_disegno(img, sx: int, sy: int, ox: int, oy: int, disegno) -> str:
+    dx, dy, dw, dh = disegno
+    l, t = max(0, ox - sx + dx), max(0, oy - sy + dy)
+    pezzo = img.crop((l, t, min(img.width, l + dw), min(img.height, t + dh))).convert("RGB")
+    buf = io.BytesIO()
+    pezzo.save(buf, "JPEG", quality=90)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 # ------------------------------------------------------------------ dalla foto al piano
 
 def apri_foto(dati) -> "Image.Image":
@@ -754,6 +768,7 @@ def disegna(a: dict, avanza=None) -> str:
         raise ErroreDisegno("Disegnare in Paint si può solo su un PC Windows.")
     from . import cornice, mano
     avanza = avanza or (lambda frase: None)
+    ULTIMA["foto"] = ""
     foto = apri_foto(str(a.get("immagine") or ""))
     dettaglio = str(a.get("dettaglio") or PREDEFINITO).lower()
     if dettaglio not in DETTAGLI:
@@ -889,6 +904,11 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza) -> str:
             if _vicino(visto.getpixel((ox - sx + (x0 + x1) // 2, oy - sy + y)), piano["strati"][-1]["colore"], 30):
                 break
             time.sleep(0.5)
+    try:
+        visto, _, _ = _schermo()
+        ULTIMA["foto"] = _foto_disegno(visto, sx, sy, ox, oy, piano["disegno"])
+    except Exception:  # noqa: BLE001 - senza foto il disegno resta fatto
+        ULTIMA["foto"] = ""
     secondi = int(time.time() - inizio)
     return (f"Disegno finito in Paint{' (veloce, come chiesto: pennello grosso dopo la richiesta)' if veloce else ''}: "
             f"{len(piano['strati'])} colori, {tutti} tratti col mouse, punta di {passo} px, "

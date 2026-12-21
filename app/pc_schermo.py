@@ -740,6 +740,10 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
         cornice.muove(False)
     cornice.esito(segno, 1)
     cornice.azione(nome)
+    if nome == "disegna":  # la foto del disegno finito, da mostrare in chat
+        from . import disegno
+        if disegno.ULTIMA["foto"]:
+            return {"testo": testo, "foto": disegno.ULTIMA["foto"]}
     return {"testo": testo}
 
 

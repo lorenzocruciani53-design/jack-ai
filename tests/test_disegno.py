@@ -238,5 +238,15 @@ finally:
     collegamento_pc.chiedi = vero_chiedi
     ai_router._descrivi_foto, ai_router._chiama_con_riserve = vero_descrivi, vero_chiama
 
+# La foto del disegno finito va in chat: solo il quadro, preso dallo schermo (21/12: «mandamelo» da fuori casa).
+schermo = Image.new("RGB", (800, 600), "white")
+schermo.paste(Image.new("RGB", (100, 50), "red"), (210, 130))
+ritaglio = Image.open(io.BytesIO(base64.b64decode(disegno._foto_disegno(schermo, 0, 0, 200, 120, [10, 10, 100, 50]))))
+chk("foto del disegno: grande quanto il quadro", ritaglio.size == (100, 50), ritaglio.size)
+r, g, b = ritaglio.getpixel((50, 25))
+chk("foto del disegno: e' il quadro (rosso)", r > 200 and g < 60 and b < 60, (r, g, b))
+chk("pc_foto_schermo c'e' e usa la foto dello schermo", ai_router._AZIONI_SCHERMO.get("pc_foto_schermo") == "schermo_guarda")
+chk("«su Paint ricopia questa foto» = lavoro sul PC (modello forte)", ai_router._vuole_il_pc("su Paint ricopia questa foto"))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

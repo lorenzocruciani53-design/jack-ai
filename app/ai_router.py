@@ -791,7 +791,8 @@ TOOLS_SCHERMO = [
                "mano. Ci mette qualche minuto (dettaglio alto: 5-12 minuti; massimo: da mezz'ora a due ore): dillo all'utente, "
                "che non tocchi il mouse (se lo prende Jack si mette in pausa) e che se vuole finire prima puo' scrivere "
                "«fai veloce» in chat mentre disegna; Esc o «Ferma Jack» lo fermano. Disegna in un foglio nuovo di Paint (non tocca "
-               "quelli aperti) con le proporzioni della foto. Alla fine il disegno NON e' salvato.",
+               "quelli aperti) con le proporzioni della foto. Alla fine il disegno NON e' salvato, ma la sua foto arriva da sola in "
+               "chat: l'utente lo vede anche da lontano. Non rifarlo mai per «mandarlo» o «mostrarlo».",
                {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
                 "dettaglio": _DETTAGLIO_DISEGNO,
                 "spiegazione": _SPIEGA}, []),
@@ -817,6 +818,11 @@ TOOLS_SCHERMO = [
                "che usa da solo quelli gia' aperti.",
                {"porta_davanti": {"type": "string", "description": "facoltativo: parte del titolo della finestra"},
                 "spiegazione": _SPIEGA}, []),
+    _strumento("pc_foto_schermo", "MANDA all'utente, in chat, la foto dello schermo del PC com'e' adesso (istantaneo): "
+               "quando vuole VEDERE qualcosa che sta sul PC («mandamelo», «fammelo vedere», «mostrami il disegno», "
+               "«com'e' venuto?», «fammi vedere lo schermo»), anche se e' fuori casa. Non dirgli mai di trascinare, "
+               "salvare o fotografare lui, e non rifare il lavoro per mostrarlo: usa questo.",
+               {"spiegazione": _SPIEGA}, []),
 ]
 _NOMI_SCHERMO = {t["function"]["name"] for t in TOOLS_SCHERMO}
 _AZIONI_SCHERMO = {"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "schermo_elementi",
@@ -824,7 +830,7 @@ _AZIONI_SCHERMO = {"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "scherm
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
                    "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna",
-                   "pc_disegna_testo": "schermo_disegna"}
+                   "pc_disegna_testo": "schermo_disegna", "pc_foto_schermo": "schermo_guarda"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
               "sessione o l'unico acceso"}
@@ -873,7 +879,7 @@ _SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "
                 "ripristina_file": "Ripristina"}
 _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
                     "elimina_file_progetto": "Elimina"}
-_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi", "pc_finestre"}
+_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi", "pc_finestre", "pc_foto_schermo"}
 _COSE_SISTEMA = {"luminosita": "Luminosita'", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Sessioni in cui Jack sta usando uno schermo adesso: lo Stop in chat ferma anche la cornice sul PC.
@@ -977,6 +983,9 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
   serve: e' lento), poi agisci, poi ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
   password, pagamenti o acquisti: se servono, chiedi all'utente di farli lui. Per i file usa gli strumenti
   dei file, non la tastiera.
+- L'utente puo' essere lontano dal PC: se vuole VEDERE qualcosa (un disegno, una finestra, «mandamelo»), mandagli
+  la foto con pc_foto_schermo. Mai dirgli di trascinare, salvare o fotografare lui, mai rifare un lavoro gia'
+  fatto per mostrarlo, mai promettere un'azione («provo», «un attimo») senza farla nello stesso messaggio.
 - Prova i programmi DAVVERO prima di dire che funzionano: se chiedono di scrivere qualcosa (input), passa le
   risposte con «ingresso» di esegui_comando e controlla che l'uscita sia giusta (per un gioco, una partita
   intera). Un EOFError o un altro errore vuol dire che NON l'hai provato: sistemalo o riprova con «ingresso»,
@@ -1998,7 +2007,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_scrivi_testo": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
                     "pc_trascina": "Trascino il mouse", "pc_disegna_foto": "Ricopio la foto in Paint",
-                    "pc_disegna_testo": "Dipingo in Paint",
+                    "pc_disegna_testo": "Dipingo in Paint", "pc_foto_schermo": "Ti mando la foto dello schermo",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
                     "pc_finestre": (f"Porto davanti «{corto(argomenti.get('porta_davanti'), 40)}»"
                                     if argomenti.get("porta_davanti") else "Guardo le finestre aperte")}.get(nome, "Uso il PC")
@@ -3531,7 +3540,7 @@ _PAROLE_PC = re.compile(
     r"cambia|whatsapp|telegram|chrome|edge|firefox|browser|gmail|outlook|mail|youtube|spotify|excel|word|powerpoint|"
     r"teams|luminosit|volume|audio|muto|schermo|desktop|finestr|programm|wi-?fi|bluetooth|stampa|stampante|pc\d*|"
     r"computer|cartell|file|disco|dischi|spazio libero|memoria|ram\b|process[oi]|indirizzo ip|\bip\b|rete\b|internet|"
-    r"connession|calcolatric|blocco note|notepad|download|documenti)", re.I)
+    r"connession|calcolatric|blocco note|notepad|download|documenti|paint|disegn|dipin|ricopi)", re.I)
 
 
 def _vuole_il_pc(messaggio) -> bool:
@@ -4494,6 +4503,14 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if "sconosciut" in errore.lower():
             errore = f"Jack su {pc_nome} e' una versione vecchia: chiedi all'utente di riaprire o riscaricare Jack per Windows."
         return errore if errore.startswith("FERMATO") else f"Errore: {_senza_foto(errore)}"
+    if nome == "pc_foto_schermo":
+        dati = str(esito.get("immagine") or "")
+        if not dati:
+            return "Errore: la foto dello schermo non e' arrivata dal PC."
+        stato.setdefault("media", []).append(await asyncio.to_thread(
+            media.salva_media, utente or "anonimo", "image/jpeg", base64.b64decode(dati.split(",", 1)[-1])))
+        return ("La foto dello schermo e' gia' in chat sotto la tua risposta: l'utente la vede. Digli solo, in una "
+                "riga, cosa mostra; non dirgli di salvarla, trascinarla o fotografarla.")
     if nome == "pc_guarda_schermo":
         davanti = next((f[2:] for f in esito.get("finestre") or [] if str(f).startswith("» ")), "")
         if davanti:
@@ -4502,6 +4519,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         stato["ultimo_schermo"] = descrizione
         return descrizione
     testo = _senza_foto(str(esito.get("testo") or "Fatto."))
+    if nome in ("pc_disegna_foto", "pc_disegna_testo") and esito.get("foto"):
+        stato.setdefault("media", []).append(await asyncio.to_thread(
+            media.salva_media, utente or "anonimo", "image/jpeg", base64.b64decode(str(esito["foto"]))))
+        testo += (" La foto del disegno finito e' gia' in chat sotto la tua risposta: l'utente la vede anche da "
+                  "lontano. Non dirgli di salvarla, trascinarla o fotografarla, e non rifare il disegno per mandarlo.")
     finestra = re.search(r"[Ff]inestra «(.+?)»", testo)  # l'elenco di pc_elementi, o quello che torna dopo un'azione
     if finestra:
         stato["finestra_vista"] = finestra.group(1)
