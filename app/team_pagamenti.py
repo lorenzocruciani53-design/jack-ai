@@ -603,7 +603,9 @@ async def _rimborso_o_contestazione(tipo: str, ogg: dict) -> bool:
     quota = 1.0 if tipo != "charge.refunded" else ((int(carica.get("amount_refunded") or 0) / totale) if totale else 1.0)
     if pi:
         await asyncio.to_thread(_togli_rimborsati, tid, pi, quota)
-    fattura = pg._id(carica.get("invoice"))
+    # Con la versione dell'API usata da Jack l'addebito non dice piu' la sua fattura: la si cerca tra i pagamenti
+    # delle fatture, come per i piani personali. Prima un Team rimborsato o contestato restava acceso e si rinnovava.
+    fattura = await pg._fattura_del_pagamento(carica)
     if fattura and quota >= 0.999:
         f = await pg._stripe("GET", f"/invoices/{fattura}")
         dettagli = (f.get("parent") or {}).get("subscription_details") or {}
@@ -675,6 +677,12 @@ def monte_settimana(t: dict) -> int:
     if team.in_prova(t) or ab.get("stato") == "trialing":
         return MONTE_PROVA  # in prova (anche quella gestita da Stripe) il monte piccolo: niente paga, niente fascia piena
     return MONTE.get(max(int(ab.get("persone") or 0), persone_fino_valide(ab)), MONTE_PROVA)
+
+
+def in_prova(tid: str) -> bool:
+    """Il Team e' ancora in prova (anche quella gestita da Stripe)? Chi ha Jack solo da lui non ha ancora pagato niente."""
+    t = team.leggi(tid)
+    return bool(t) and (team.in_prova(t) or (t.get("abbonamento") or {}).get("stato") == "trialing")
 
 
 def dal_monte(username: str) -> str:

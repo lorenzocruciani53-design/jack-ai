@@ -21,6 +21,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "pro-max-ragiona-di-piu", dove: "#form-invio",
+      solo: () => typeof statoAccount !== "undefined" && ["pro", "max"].includes(statoAccount.piano) && !document.body.classList.contains("app-code"),
+      titolo: "Col tuo piano Jack pensa di più", testo: "Con Pro e Max Jack ragiona a fondo più spesso e porta avanti più lavori in sottofondo insieme: 5 con Pro, 8 con Max.",
+      prova: "confronta affitto e mutuo per una casa da 200.000 € e dimmi cosa mi conviene" },
     { id: "ricevute-azioni", dove: "#form-invio",
       titolo: "Vedi cosa ha fatto davvero Jack", testo: "Sotto la risposta c'è una riga per ogni cosa fatta: ✓ quando Jack l'ha ricontrollata, ! quando non ha potuto. Se una riga non c'è, quella cosa non è stata fatta.",
       prova: "ricordami domani alle 9 di chiamare il dentista" },

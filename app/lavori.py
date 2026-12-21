@@ -33,6 +33,9 @@ from . import crediti, preferenze, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
+# Pro e Max possono far lavorare Jack su piu' cose insieme (21/12/2026): e' uno dei vantaggi veri dei piani alti.
+# Ogni lavoro si paga coi crediti di chi lo chiede, quindi il costo massimo del piano non cambia.
+MAX_ATTIVI_PIANO = {"pro": 5, "max": 8}
 # Su Gratis un lavoro e' un aiutante solo, uno alla volta, e costa 5 crediti: prima 4 parti x 25 giri facevano
 # piu' di 100 chiamate per 1 credito, consumando le quote gratuite di tutti.
 MAX_ATTIVI_GRATIS = 1
@@ -117,6 +120,17 @@ def e_gratis(username: str) -> bool:
     return piani.piano_di(username) == "gratis"
 
 
+def max_attivi(username: str) -> int:
+    """Quanti lavori insieme puo' avere chi non e' su Gratis: dal piano gia' letto all'inizio della risposta. Fuori da
+    una risposta (un promemoria che fa ripartire un lavoro) il numero di Plus, senza letture in piu'."""
+    chi = crediti._UTENTE.get()
+    if chi and chi.get("username") == username:
+        if chi.get("senza_limiti"):
+            return MAX_ATTIVI_PIANO["max"]
+        return MAX_ATTIVI_PIANO.get(chi.get("piano") or "", MAX_ATTIVI_PER_UTENTE)
+    return MAX_ATTIVI_PER_UTENTE
+
+
 class _Ripresa(str):
     """La richiesta di un lavoro interrotto da un riavvio, che riparte: e' il testo di sempre, e in piu' dice quale
     lavoro era (per ritrovare le parti gia' pronte) e quante volte e' gia' ripartito. La crea da_riprendere e la
@@ -148,10 +162,10 @@ def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis:
         _CONSEGNE.add(consegna)
         consegna.add_done_callback(_CONSEGNE.discard)
         raise ValueError("interrotto troppe volte dai riavvii: non riparte, in chat va quello che era pronto")
-    massimo = MAX_ATTIVI_GRATIS if gratis else MAX_ATTIVI_PER_UTENTE
+    massimo = MAX_ATTIVI_GRATIS if gratis else max_attivi(username)
     if sum(1 for v in _LAVORI.values() if v["username"] == username and v["stato"] == "in_corso") >= massimo:
         raise ValueError("c'è già un lavoro in corso: sul piano Gratis se ne fa uno alla volta" if gratis else
-                         f"ci sono già {MAX_ATTIVI_PER_UTENTE} lavori in corso: aspetta che uno finisca o fermane uno")
+                         f"ci sono già {massimo} lavori in corso: aspetta che uno finisca o fermane uno")
     lav = {
         "id": uuid.uuid4().hex[:8], "username": username, "richiesta": richiesta[:6000], "titolo": titolo,
         "conv_id": conv_id, "stato": "in_corso", "parti": [], "passi": [], "inizio": _adesso(),

@@ -420,6 +420,13 @@ async def crea_pagamento(username: str, scelta, base: str = "") -> str:
         raise PagamentoError(f"Scegli una cifra intera tra {crediti.EXTRA_EURO_MIN} e {crediti.EXTRA_EURO_MAX} €.")
     if await asyncio.to_thread(piani.piano_di, username) == "gratis":
         raise PagamentoError("L'uso extra è da Plus in su.")
+    dati = await asyncio.to_thread(preferenze.interni, username)
+    if (not piani.piano_abbonamento(dati.get("_abbonamento")) and not dati.get("_team")
+            and not await asyncio.to_thread(piani._senza_limiti, username)):
+        # Durante la prova (o con un piano regalato) i crediti comprati, a prova finita, resterebbero fermi: con Gratis
+        # non si usano. Prima si potevano comprare lo stesso, e chi aveva pagato si ritrovava soldi bloccati.
+        raise PagamentoError("L'uso extra si aggiunge a un abbonamento: durante la prova gratuita, quando finisce, "
+                             "resterebbe fermo. Abbonati e poi aggiungilo quando ti serve.")
     if scelta.get("consenso") is not True:
         raise PagamentoError(CONSENSO_MANCANTE)
     quanti = crediti.crediti_per_euro(euro)

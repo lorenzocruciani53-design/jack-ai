@@ -1884,9 +1884,14 @@
       punti: ["Chat, ricerca sul web e lettura di file", "crediti", "foto", "allegati", "Memoria, promemoria e voce"] },
     // Dal Plus in su ogni carta dice cosa c'è IN PIÙ del piano sotto: le funzioni nuove e i numeri che crescono.
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
-      funzioni: ["Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "Uso extra quando finisce, se vuoi anche in automatico"] },
-    { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili", funzioni: [] },
-    { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri", funzioni: [] },
+      funzioni: ["Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "La squadra di Jack: 4 mani che lavorano insieme",
+        "Uso extra quando finisce, se vuoi anche in automatico"] },
+    // I vantaggi di Pro e Max (21/12/2026): gli stessi numeri di ragionamento.SOGLIA_PIANO, lavori.MAX_ATTIVI_PIANO e squadra.MANI.
+    { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
+      funzioni: ["Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme",
+        "La squadra di Jack con 10 mani"] },
+    { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
+      funzioni: ["Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme", "La squadra di Jack con 20 mani"] },
   ];
   const fotoTesto = (f) => `${f.al_giorno} foto al giorno`;
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
@@ -2676,9 +2681,10 @@
           ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
           ["Cosa ottengo in più con Plus?", "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili, Jack Code per creare siti, giochi e programmi, e l'uso extra quando finisce. "
             + `Hai molto più uso che con Gratis, e crescono anche ${a.media?.video_attivi ? "foto, video e file" : "foto e file"}.`],
-          ["In cosa sono diversi Pro e Max?", "Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi. "
+          ["In cosa sono diversi Pro e Max?", "Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi e difficili. "
             + (a.crediti ? `Pro ha ${volte(a.crediti.piani.pro.settimana / a.crediti.piani.plus.settimana)} volte l'uso di Plus, Max ${volte(a.crediti.piani.max.settimana / a.crediti.piani.plus.settimana)} volte. ` : "")
-            + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. Le funzioni sono le stesse di Plus.`],
+            + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. In più Jack ragiona a fondo più spesso, `
+            + "fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
           ["Come funzionano i limiti d'uso?", "Ogni piano ha due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
           ["Cosa succede quando raggiungo il limite?", "Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade"

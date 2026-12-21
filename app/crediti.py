@@ -175,7 +175,10 @@ def _stato(dati: dict, piano: str) -> dict:
     usata = max(0.0, usata - passato * regola["batteria"] / (ORE_BATTERIA * 3600))
     s.update(batteria_usata=usata, batteria_ora=adesso)
     if s.get("settimana") != _settimana():
-        s.update(settimana=_settimana(), settimana_usati=0, per_tipo={}, avviso_settimana=0)
+        # Lo sforamento (una risposta gia' partita che costava piu' dei crediti rimasti) passa alla settimana nuova:
+        # prima il lunedi' spariva, e ogni settimana si poteva andare oltre il tetto di una risposta grossa.
+        sforato = max(0, int(s.get("settimana_usati") or 0) - regola["settimana"]) if s.get("settimana") else 0
+        s.update(settimana=_settimana(), settimana_usati=sforato, per_tipo={}, avviso_settimana=0)
     if s.get("giorno") != _oggi():
         s.update(giorno=_oggi(), giorno_usati=0)
     s["extra"] = max(0, int(s.get("extra") or 0))
@@ -374,6 +377,10 @@ def _chi(username: str) -> dict | None:
         if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
             chi["team"] = tid
             chi["team_rimasti"] = team_pagamenti.rimasti(tid, username)
+            if team_pagamenti.in_prova(tid):
+                # Team in prova: nessuno ha ancora pagato. Come la prova personale, non puo' finire il tetto di spesa
+                # di chi paga (provider_claude): prima i membri di un Team in prova contavano come paganti.
+                chi["non_pagante"] = True
             chi["claude"] = chi["claude"] and chi["team_rimasti"] > 0
     return chi
 

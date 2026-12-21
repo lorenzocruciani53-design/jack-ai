@@ -285,6 +285,11 @@ chk("rinnovo da controllare: periodo finito e non controllato da un'ora",
 # ================================================================ crediti extra a cifra libera
 ca = entra("anna")
 r = ca.post("/api/pagamenti/crediti", json={"euro": 15, "consenso": True})
+chk("in prova senza abbonamento: l'uso extra non si compra (a prova finita resterebbe fermo)",
+    r.status_code == 400 and "prova" in r.json().get("error", ""), r.text)
+# Anna si abbona durante la prova (paga a fine prova, come su Stripe: stato «trialing»): adesso si'.
+preferenze.aggiorna_interni("anna", lambda d: d.__setitem__("_abbonamento", {"piano": "plus", "stato": "trialing", "fine": iso(30)}))
+r = ca.post("/api/pagamenti/crediti", json={"euro": 15, "consenso": True})
 chk("cifra libera 15 €: pagina di Stripe", r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/"), r.text)
 inviati = S.ultima("POST", "/checkout/sessions")
 chk("a Stripe: 1500 centesimi, 6750 crediti, cliente di anna, ritorno con la sessione",

@@ -168,6 +168,23 @@ def _conto_singolo(testo: str) -> bool:
     return len(re.findall(r"[^\W\d_]{2,}", resto)) <= 1 and not _RE_RAGIONAMENTO.search(resto)
 
 
+# Pro e Max ragionano a fondo piu' spesso (21/12/2026): i casi di confine, che con Plus restano al modello veloce,
+# per loro passano al ragionamento profondo. Si paga coi crediti come sempre (costo vero di ogni risposta), quindi il
+# piano non puo' andare in perdita: cambia solo quanto della loro scorta usano per rispondere meglio.
+SOGLIA_PROFONDA = 2
+SOGLIA_PIANO = {"pro": 1.5, "max": 1}
+
+
+def _soglia_profonda() -> float:
+    """Da quanti punti una domanda e' «da ragionare a fondo» per chi sta scrivendo adesso. Fuori da una risposta (test,
+    banco, lavori interni) o per chi non ha crediti per il modello forte: la soglia di sempre."""
+    from . import crediti  # qui dentro: crediti non dipende da questo file
+    chi = crediti._UTENTE.get()
+    if not chi or not chi.get("claude") or chi.get("interno") or chi.get("non_pagante"):
+        return SOGLIA_PROFONDA
+    return SOGLIA_PIANO.get(chi.get("piano") or "", SOGLIA_PROFONDA)
+
+
 def valuta(messaggio: str) -> Valutazione:
     """Smistamento istantaneo. Non chiede niente a nessun modello: guarda la forma della domanda
     (quante richieste contiene, parole che indicano un ragionamento, numeri da far tornare) e
@@ -215,7 +232,7 @@ def valuta(messaggio: str) -> Valutazione:
             # «Ho 3 mele, ne mangio 2…: quante ne ho?» sembra facile ed e' proprio dove si sbaglia di getto.
             punti += 1
             motivi.append("conto da impostare")
-    difficolta = 1 if punti < 2 else (2 if punti < 4 else 3)
+    difficolta = 1 if punti < _soglia_profonda() else (2 if punti < 4 else 3)
     if codice:
         categoria = CODICE
     elif difficolta >= 2:
