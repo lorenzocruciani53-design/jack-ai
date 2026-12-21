@@ -3179,7 +3179,9 @@
       numeri.replaceChildren(cifra(n.utenti, "account"), cifra(n.nuovi_7_giorni, "nuovi in 7 giorni"), cifra(n.segnalazioni_7_giorni, "segnalazioni in 7 giorni"),
         ...(n.abbonati ? [cifra(abbonati, Object.entries(n.abbonati).map(([p, q]) => `${q} ${p}`).join(" · ") || "abbonati"),
           cifra(soldi(n.al_mese), "abbonamenti al mese"), cifra(soldi(n.incassato_30_giorni), `incassati in 30 giorni${n.rimborsato_30_giorni ? ` (${soldi(n.rimborsato_30_giorni)} rimborsati)` : ""}`)] : []),
-        cifra(n.spesa_mese == null ? null : `${n.spesa_mese} $`, `ragionamento a pagamento questo mese, su ${n.tetto_mese} $`));
+        cifra(n.spesa_mese == null ? null : `${n.spesa_mese} $`, `ragionamento a pagamento questo mese, su ${n.tetto_mese} $`),
+        ...(n.gratis ? [cifra(n.gratis.attivi_oggi, `con Gratis attivi oggi, su circa ${n.gratis.persone_che_reggono} che le AI gratuite reggono`)] : []));
+      if (n.gratis) numeri.after(contatoreGratis(n.gratis));
       const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
       const spenti = elenco.filter((s) => !s.acceso);
       servizi.replaceChildren(ui.gruppo("Stato del server", elenco.map((s) => h("div", { class: "imp-riga gest-servizio" },
@@ -3188,6 +3190,23 @@
       spenti.length ? `${spenti.length} ${spenti.length === 1 ? "servizio spento" : "servizi spenti"}. Le chiavi vanno nel pannello di Render (Environment), mai in chat.`
         : "Tutto acceso."));
     });
+
+    // ---- il contatore del Gratis: a che punto sono le AI gratuite oggi (uso_gratis.py)
+    function contatoreGratis(g) {
+      const FRASI = {
+        ok: "Le AI gratuite bastano: il Gratis non ti costa niente.",
+        attenzione: "Ti stai avvicinando al limite delle AI gratuite: è il momento di decidere un budget per il Gratis, o un tetto al giorno più basso.",
+        pieno: "Oggi le AI gratuite sono finite: Jack usa le riserve più lente e poi chiede di riprovare più tardi.",
+      };
+      const righe = g.servizi.map((s) => h("div", { class: "piani-uso-voce" },
+        h("div", { class: "piani-uso-riga" }, h("span", {}, s.nome || s.servizio), h("b", {}, s.finito ? "finita per oggi" : `${numero(s.usate)} su circa ${numero(s.al_giorno)}`)),
+        h("div", { class: "piani-avanzamento", style: `--p:${s.finito ? 1 : Math.min(1, s.usate / Math.max(1, s.al_giorno)).toFixed(3)}` }, h("i"))));
+      return ui.gruppo("Gratis oggi", [
+        h("div", { class: "imp-riga imp-colonna" },
+          ui.testo(g.livello === "ok" ? "Tutto bene" : g.livello === "attenzione" ? "Vicino al limite" : "Limite raggiunto", FRASI[g.livello])),
+        h("div", { class: "piani-uso" }, ...righe),
+      ], `${g.nota ? g.nota + " " : ""}Le richieste si contano da quando il server è ripartito. Oltre ${numero(g.soglia)} persone attive al giorno ti arriva un'email, al massimo una al giorno.`);
+    }
 
     // ---- utenti
     let timer = 0;

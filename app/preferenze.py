@@ -202,6 +202,11 @@ class _BackendMemoria:
     def con_attivo(self, chiave: str) -> list[str]:
         return [u for u, d in self._dati.items() if d.get(chiave) is True]
 
+    def gratis_attivi(self, giorno: str) -> int:
+        return sum(1 for d in self._dati.values()
+                   if isinstance(d.get("_crediti"), dict) and d["_crediti"].get("giorno") == giorno
+                   and d["_crediti"].get("piano") == "gratis")
+
 
 class _BackendSupabase:
     def __init__(self, client):
@@ -221,6 +226,12 @@ class _BackendSupabase:
         righe = self.client.table("preferenze_utente").select("username").eq(f"dati->>{chiave}", "true").execute().data
         return [r["username"] for r in righe or []]
 
+    def gratis_attivi(self, giorno: str) -> int:
+        # Solo il conto (count), nessuna riga: una lettura piccola anche con migliaia di utenti.
+        r = (self.client.table("preferenze_utente").select("username", count="exact")
+             .eq("dati->_crediti->>giorno", giorno).eq("dati->_crediti->>piano", "gratis").limit(1).execute())
+        return int(r.count or 0)
+
 
 _backend = None
 
@@ -237,7 +248,7 @@ def _ottieni_backend():
         # Si rilegge tante volte per messaggio: qualche secondo di memoria evita i viaggi in rete.
         # scrivi/elimina toccano solo la riga di quell'utente: buttano solo la sua memoria, non quella di tutti.
         _backend = Cache(_BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY)), {"leggi"},
-                         scritture_per_chiave={"scrivi", "elimina"}, passanti={"con_attivo"})
+                         scritture_per_chiave={"scrivi", "elimina"}, passanti={"con_attivo", "gratis_attivi"})
     else:
         _backend = persistenza_locale.collega("preferenze", _BackendMemoria(), ["_dati"])
     return _backend
@@ -323,6 +334,11 @@ def utenti_con(chiave: str) -> list[str]:
     if chiave not in _BOOLEANE:
         return []
     return _ottieni_backend().con_attivo(chiave)
+
+
+def gratis_attivi(giorno: str) -> int:
+    """Quanti con Gratis hanno scritto almeno un messaggio quel giorno (crediti.py segna il giorno a ogni messaggio)."""
+    return _ottieni_backend().gratis_attivi(giorno)
 
 
 def elimina_tutto(username: str) -> None:

@@ -179,6 +179,11 @@ async def giro() -> int:
     except Exception as exc:  # noqa: BLE001 - si riprova piu' tardi (vedi _tocca_copia_database)
         print(f"[copia-database] NON RIUSCITA: {exc!r}", file=sys.stderr, flush=True)
         await _avvisa_se_copia_ferma()
+    try:
+        from . import uso_gratis  # il Gratis vicino al limite delle AI gratuite: un'email all'assistenza
+        await uso_gratis.controlla()
+    except Exception as exc:  # noqa: BLE001 - si riprova tra un'ora
+        print(f"[uso-gratis] controllo non riuscito: {exc!r}", file=sys.stderr)
     return partite
 
 

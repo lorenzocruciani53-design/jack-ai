@@ -194,6 +194,12 @@ def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", i
     return "richiesta"
 
 
+def a_riposo(servizio: str, modello: str | None = None) -> str:
+    """Il motivo per cui riposa adesso («quota del giorno finita»...), '' se non riposa."""
+    fino, perche = _riposa.get((servizio, modello or "*"), (0.0, ""))
+    return perche if fino > _ora() else ""
+
+
 def riepilogo() -> dict:
     """Per la pagina di gestione: chi riposa e perche', e quante risposte oggi."""
     adesso = _ora()

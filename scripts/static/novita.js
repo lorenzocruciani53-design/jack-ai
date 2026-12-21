@@ -16,6 +16,9 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "gestione-contatore-gratis", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount.amministratore && !document.body.classList.contains("app-code"),
+      titolo: "Gestione: Gratis oggi", testo: "Solo per chi gestisce Jack. In Gestione vedi quante persone con Gratis hanno scritto oggi e quante risposte gratuite sono già state usate, servizio per servizio. Se ti avvicini al limite ti arriva un'email, al massimo una al giorno: è il momento di decidere un budget per il Gratis." },
     { id: "gratis-tetto-giorno", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Gratis: messaggi di oggi", testo: "Con Gratis ora c'è anche un tetto di messaggi al giorno, che riparte a mezzanotte: lo vedi qui, sotto l'uso della settimana. Così le risposte gratuite restano veloci per tutti. In più Jack ricorda quali servizi sono pieni o fermi e non perde tempo a chiamarli: quando sono occupati, la risposta arriva prima." },
     { id: "chat-solida-senza-rete", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

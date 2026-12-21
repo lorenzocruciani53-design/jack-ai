@@ -1,7 +1,7 @@
 """Il gestionale di Jack (Impostazioni › Gestione), solo per chi gestisce Jack (`piani.amministratore`).
 
 - `servizi()`: quali chiavi e servizi sono accesi sul server e cosa non funziona senza.
-- `numeri()`: quanti account, nuovi negli ultimi 7 giorni, segnalazioni.
+- `numeri()`: quanti account, nuovi negli ultimi 7 giorni, segnalazioni, e il contatore del Gratis (uso_gratis.py).
 - `cerca()` / `scheda()`: trovare un utente e vederne lo stato (mai password, codici o chat).
 - `agisci()`: aiutare chi non riesce piu' a entrare (link per la password, esci dappertutto, togli i due
   passaggi, sospendi/riattiva). Ogni azione finisce nel registro dell'utente: chi, cosa, quando.
@@ -73,11 +73,11 @@ def numeri() -> dict:
         recenti = segnalazioni.elenco(200)
     except Exception:  # noqa: BLE001
         recenti = []
-    from . import provider_claude
+    from . import provider_claude, uso_gratis
     s = provider_claude.spesa()
     return {"utenti": totale, "nuovi_7_giorni": nuovi,
             "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana),
-            "spesa_mese": round(s["dollari"], 2), "tetto_mese": s["tetto"]}
+            "spesa_mese": round(s["dollari"], 2), "tetto_mese": s["tetto"], "gratis": uso_gratis.stato()}
 
 
 def _riga(u: dict) -> dict:
