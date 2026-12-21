@@ -3513,6 +3513,24 @@ MAX_GIRI_LAVORO = 25
 MAX_GIRI_PROFONDO = 10
 # Dopo due passi falliti di fila si passa a un modello piu' grande (piu' lento, ma ragiona meglio).
 MODELLO_FORTE = MODELLI_ALTERNATIVI[0]
+# A piccoli passi (21/12/2026): una richiesta con tante azioni («manda queste 6 mail», «metti in calendario tutte le
+# partite») non sta in 5 giri. Prima al quinto Jack doveva rispondere senza strumenti e spesso scriveva «fatto tutto»
+# a meta'. Ora, finche' nel giro appena fatto un'azione e' riuscita davvero, si aggiungono altri giri (3 per volta,
+# fino a MAX_GIRI_AZIONI): ogni giro e' un passo piccolo e controllato. Quando i giri finiscono lo stesso, Jack deve
+# dire cosa ha fatto e cosa manca (NOTA_GIRI_FINITI), e chiedere se continuare: le ricevute sotto la risposta e il
+# registro delle azioni gli dicono, al messaggio dopo, da dove riprendere.
+MAX_GIRI_AZIONI = 15
+GIRI_IN_PIU = 3
+NOTA_GIRI_FINITI = (
+    "(Controllo automatico di Jack, non dell'utente) Hai usato tutti i passaggi a disposizione per questa risposta: "
+    "adesso rispondi senza strumenti. Di' con precisione cosa hai fatto davvero (solo quello che gli strumenti hanno "
+    "fatto, sono nei risultati qui sopra) e cosa NON hai ancora fatto, poi chiedi all'utente se vuole che continui. "
+    "Non dire che hai finito tutto se non e' vero.")
+
+
+def _azioni_riuscite(stato: dict) -> int:
+    """Quante azioni (strumenti che cambiano qualcosa, non solo guardano) sono riuscite davvero finora."""
+    return sum(1 for nome, ok in _strumenti_del_quaderno(stato) if ok and not _SOLO_GUARDA.match(nome))
 _STRUMENTI_LAVORI = ("avvia_lavoro_in_sottofondo", "lavori_in_sottofondo", "ferma_lavoro_in_sottofondo")
 # Nei lavori lunghi i risultati vecchi si accorciano: i modelli gratuiti hanno memoria limitata.
 RISULTATI_INTERI = 8
@@ -3752,6 +3770,7 @@ async def _prosegui(stato: dict) -> dict:
     messages = stato["messages"]
     while True:
         problemi: list[str] = []
+        azioni_prima_del_giro = _azioni_riuscite(stato)
         while stato["coda"]:
             call = stato["coda"].pop(0)
             quaderno = stato.get("quaderno")
@@ -3786,7 +3805,14 @@ async def _prosegui(stato: dict) -> dict:
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
         _aggiorna_quaderno(stato, problemi)
         stato["giri"] += 1
+        if (stato["giri"] >= stato["max_giri"] and stato["max_giri"] < MAX_GIRI_AZIONI and not _IN_LAVORO.get()
+                and _azioni_riuscite(stato) > azioni_prima_del_giro):
+            # Sta facendo davvero (un'azione riuscita in questo giro): altri passi, invece di fermarlo a meta'.
+            stato["max_giri"] = min(MAX_GIRI_AZIONI, stato["max_giri"] + GIRI_IN_PIU)
         usa_tools = stato["giri"] < stato["max_giri"]
+        if not usa_tools and _azioni_riuscite(stato) and not stato.get("nota_giri_finiti"):
+            stato["nota_giri_finiti"] = True
+            messages.append({"role": "user", "content": NOTA_GIRI_FINITI})
         _alleggerisci(messages)
         data = await _chiama_con_riserve(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
         msg = data["choices"][0]["message"]
@@ -4520,7 +4546,12 @@ def _ricevuta(stato: dict, testo: str, visto: bool = True) -> dict | None:
     """Aggiunge una ricevuta (senza indirizzi web, una riga, al massimo 8 per risposta). Ritorna quella aggiunta."""
     testo = " ".join(re.sub(r"https?://\S+", "", str(testo or "")).split()).strip(" .")[:160]
     ricevute = stato.setdefault("ricevute", [])
-    if not testo or len(ricevute) >= _MAX_RICEVUTE:
+    if not testo:
+        return None
+    if len(ricevute) >= _MAX_RICEVUTE and not any(r["testo"] == testo for r in ricevute):
+        # Oltre le 8 righe non si perdono: si contano, e in fondo c'e' «…e altre N azioni» (vedi ricevute_della_risposta).
+        oltre = stato.setdefault("ricevute_oltre", {})
+        oltre[testo] = oltre.get(testo, False) or bool(visto)
         return None
     for r in ricevute:
         if r["testo"] == testo:
@@ -4557,7 +4588,14 @@ def _messaggio_visto(stato: dict, testo_visto) -> None:
 
 
 def ricevute_della_risposta(stato: dict) -> list[dict]:
-    return [dict(r) for r in stato.get("ricevute") or []]
+    ricevute = [dict(r) for r in stato.get("ricevute") or []]
+    oltre = stato.get("ricevute_oltre") or {}
+    if oltre:
+        tutte = all(oltre.values())
+        ricevute.append({"testo": f"…e altr{'a 1 azione' if len(oltre) == 1 else f'e {len(oltre)} azioni'}"
+                                  + (", controllat" + ("a" if len(oltre) == 1 else "e") if tutte else
+                                     " (non tutte ricontrollate)"), "visto": tutte})
+    return ricevute
 
 
 def azioni_per_registro(stato: dict) -> list[str]:
