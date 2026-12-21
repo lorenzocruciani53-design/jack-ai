@@ -904,6 +904,18 @@ TOOLS_SISTEMA = [
                {"pc": _PC_SCELTA, "comando": {"type": "string"},
                 "perche": {"type": "string", "description": "in poche parole a cosa serve (lo legge l'utente)"},
                 "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
+    _strumento("pc_accendi", "Accende da lontano un PC dell'utente che e' spento: i PC fissi collegati col cavo di rete "
+               "(nell'elenco dei PC: «si puo' accendere da lontano»). Il segnale lo manda un altro PC acceso nella stessa "
+               "casa; poi aspetta fino a 3 minuti che il PC si accenda e si colleghi, e tu continui il lavoro che l'utente "
+               "aveva chiesto su quel PC. Usalo quando l'utente chiede di accendere un PC, o chiede una cosa su un PC "
+               "spento che si puo' accendere. Un portatile solo Wi-Fi da spento non si accende da lontano: diglielo.",
+               {"pc": {"type": "string", "description": "il nome del PC da accendere (es. PC2)"},
+                "spiegazione": _SPIEGA}, []),
+    _strumento("pc_accedi", "Entra in Windows su un PC dell'utente fermo alla schermata di accesso, o sblocca lo schermo "
+               "bloccato: l'app mostra all'utente una casella sicura dove scrive lui il PIN o la password di Windows (tu "
+               "non lo vedi: non chiederlo MAI in chat e non scriverlo mai). Serve l'«Accesso da lontano» acceso su quel PC "
+               "(nell'elenco dei PC: «alla schermata di accesso»). Dopo, continua il lavoro che l'utente aveva chiesto.",
+               {"pc": {"type": "string", "description": "il nome del PC (es. PC2)"}}, []),
     # «Guardami e rifallo» (app/guardami.py, app/pc_guardami.py)
     _strumento("pc_guardami", "Impara un'operazione guardando l'utente farla a mano sul PC, e poi la rifa' da solo. "
                "«Guardami/impara come faccio X»: azione inizia (Jack fa una foto a ogni clic e Invio, non registra i tasti, "
@@ -1034,6 +1046,10 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
 - L'utente puo' essere lontano dal PC: se vuole VEDERE qualcosa (un disegno, una finestra, «mandamelo»), mandagli
   la foto con pc_foto_schermo. Mai dirgli di trascinare, salvare o fotografare lui, mai rifare un lavoro gia'
   fatto per mostrarlo, mai promettere un'azione («provo», «un attimo») senza farla nello stesso messaggio.
+- Un messaggio e' MANDATO solo se in questa richiesta l'hai mandato tu e l'utente ha confermato. Mai dire «inviato»
+  leggendo un elenco o ricordando una risposta di prima. Se l'utente dice che non e' arrivato, o che non l'hai fatto,
+  CREDIGLI: non difenderti e non fare prove a parole, vai a guardare (pc_apri, pc_elementi) e rifallo. Se ti ha gia'
+  detto di farlo, non chiedere «vuoi che continui?»: fallo (prima di mandare l'app gli chiede comunque conferma).
 - Prova i programmi DAVVERO prima di dire che funzionano: se chiedono di scrivere qualcosa (input), passa le
   risposte con «ingresso» di esegui_comando e controlla che l'uscita sia giusta (per un gioco, una partita
   intera). Un EOFError o un altro errore vuol dire che NON l'hai provato: sistemalo o riprova con «ingresso»,
@@ -1192,6 +1208,14 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+ACCENDERE IL PC E PIN DI WINDOWS (21/12): «accendi il PC» accende da lontano un PC fisso collegato col cavo di rete
+(pc_accendi): il segnale lo manda un altro PC dell'utente acceso nella stessa casa con Jack aggiornato; ci vogliono 1-2
+minuti. Sul PC da accendere vanno accesi «Wake on LAN» nel BIOS, «Riattiva con Magic Packet» nella scheda di rete e
+conviene spegnere l'Avvio rapido di Windows. Un portatile solo Wi-Fi da spento non si accende da lontano. Su Windows
+c'e' anche «Accesso da lontano» (menu di Jack vicino all'orologio, chiede il permesso dell'amministratore una volta):
+se il PC e' alla schermata di accesso o bloccato, Jack mostra in chat una casella dove l'utente scrive il PIN o la
+password di Windows (pc_accedi); va solo al PC, non si salva e tu non lo vedi: non chiederlo mai in chat. Al massimo 3
+tentativi ogni 15 minuti. Spegnere il PC si fa col comando di sempre (sul PC acceso).
 APP PUBBLICATE (20/12): una pagina con un campo password non si pubblica (cosi' nessuno puo' usare Jack per finte
 pagine di accesso); nella barra in cima c'e' «Segnala», che scrive a Jack per farla togliere.
 TEAM (20/12): nel Team ora entrano altre persone. Da Team > Persone chi gestisce (soci, titolare; un amministratore
@@ -2074,6 +2098,10 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return f"{cosa}{dove}" + (f": {corto(argomenti['valore'], 12)}" if argomenti.get("valore") else "")
         if nome == "pc_comando" and argomenti.get("comando"):
             return f"Eseguo {corto(argomenti['comando'], 50)}" + (f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else "")
+        if nome == "pc_accendi":
+            return f"Accendo {corto(argomenti.get('pc'), 20)}" if argomenti.get("pc") else "Accendo il PC"
+        if nome == "pc_accedi":
+            return f"Entro in {corto(argomenti.get('pc'), 20)}" if argomenti.get("pc") else "Entro nel PC"
         if nome == "elenca_file_progetto":
             return "Guardo i file del progetto"
         if nome == "elenca_cartella":
@@ -3123,6 +3151,17 @@ async def chat_completion(
         if model == MODELLO_GENERICO and (_vuole_il_pc(chiesto) or (luogo_pc and _vuole_lavoro(chiesto))) and (
                 luogo_pc or any(p.get("acceso") for p in pc_utente)):
             model = MODELLO_FORTE
+    elif not vocale and collegamento_pc.ha_accessi(username) and _vuole_il_pc(chiesto):
+        # Nessun PC acceso da usare: uno fermo alla schermata di accesso di Windows si apre da qui (pc_accedi), poi
+        # si lavora come sempre. Solo con un accesso da lontano collegato (lo si sa in memoria) e se il messaggio parla
+        # del PC: le altre chat non leggono niente in piu'.
+        pc_utente = [p for p in await asyncio.to_thread(_pc_dell_utente, username)
+                     if p.get("accesso") and not p.get("acceso") and not p.get("pausa")]
+        if pc_utente:
+            prompt_sistema += ("\n\nPC DELL'UTENTE: " + ", ".join(p["nome"] for p in pc_utente)
+                               + (" e' acceso" if len(pc_utente) == 1 else " sono accesi")
+                               + " ma alla schermata di accesso di Windows. Se l'utente vuole usarlo (o entrarci), chiama "
+                               "pc_accedi: lui scrive il PIN in una casella sicura (tu non lo vedi: non chiederlo mai).")
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         detto = await voce_veloce.rispondi(history, user_message, prompt_memoria, lambda t: _evento("testo", t),
@@ -3181,8 +3220,10 @@ async def chat_completion(
         tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     elif progetto_codice and not vocale:
         tools_base = [*tools_base, *TOOLS_CODICE]
-        if any(p.get("acceso") for p in pc_utente):
+        if any(p.get("acceso") or p.get("accesso") for p in pc_utente):  # anche fermo alla schermata di accesso
             tools_base = [*tools_base, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
+    elif pc_utente and not vocale:  # chat normale, PC alla schermata di accesso: solo per entrarci
+        tools_base = [*tools_base, *(x for x in TOOLS_SISTEMA if x["function"]["name"] == "pc_accedi")]
     if not _ha_allegati(history, user_message):
         tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
     tools = _strumenti_attivi(tools_base, prefs)
@@ -3248,7 +3289,7 @@ async def chat_completion(
         msg = data["choices"][0]["message"]
     nota_prima = ""
     if supporta_tool and not msg.get("tool_calls"):
-        passo = _annuncia_e_si_ferma(stato, msg.get("content"))
+        passo = _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       passo)
@@ -3590,7 +3631,8 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
-        passo = _annuncia_e_si_ferma(stato, msg.get("content")) if usa_tools else ""
+        passo = (_annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
+                 if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
             messages.append({"role": "user", "content": passo})
@@ -3702,7 +3744,12 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
         nome = p["nome"] + (f" (detto anche {p['alias']})" if p.get("alias") else "")
         sistema = f" ({p['sistema']})" if p.get("sistema") else ""
         stato_pc = ("acceso" if p.get("acceso") else "scollegato per ora dall'utente: non lo puoi usare finche' non tocca "
-                    "«Ricollega» in Jack Code (I tuoi PC)" if p.get("pausa") else "spento o senza Jack aperto")
+                    "«Ricollega» in Jack Code (I tuoi PC)" if p.get("pausa") else
+                    "acceso, alla schermata di accesso di Windows (per entrare: pc_accedi)" if p.get("accesso") else
+                    "spento o senza Jack aperto"
+                    + ("; si puo' accendere da lontano (pc_accendi)" if p.get("accendibile") else ""))
+        if p.get("acceso") and p.get("accesso"):
+            stato_pc += " (se lo schermo e' bloccato, pc_accedi lo sblocca)"
         if p.get("questo"):
             stato_pc += ", e' il computer davanti a cui sta l'utente adesso"
         testa += f"- {nome}{sistema}: {stato_pc}\n"
@@ -3817,8 +3864,110 @@ def _pc_scelto(stato: dict, richiesto) -> dict | str:
     if p.get("pausa"):
         return collegamento_pc.in_pausa(p["nome"])
     if not p.get("acceso"):
+        if p.get("accesso"):
+            return (f"{p['nome']} e' acceso ma alla schermata di accesso di Windows: entra con pc_accedi (l'utente "
+                    "scrive il PIN in una casella sicura), poi riprova questo passo.")
+        if p.get("accendibile"):
+            return (f"{p['nome']} e' spento: si puo' accendere da lontano con pc_accendi (se l'utente vuole), poi "
+                    "riprova questo passo.")
         return f"{p['nome']} e' spento o senza Jack aperto: per comandarlo deve essere acceso con Jack aperto."
     return p
+
+
+async def _accendi_pc(stato: dict, argomenti: dict) -> str:
+    """«Accendi il PC»: un PC spento col cavo di rete, svegliato da un altro PC acceso della stessa casa."""
+    pcs = stato.get("pc_utente") or []
+    voluto = _nome_pc(argomenti.get("pc"))
+    if voluto:
+        p = next((x for x in pcs if voluto in (_nome_pc(x.get("nome")), _nome_pc(x.get("alias")), _nome_pc(x.get("id")))),
+                 None)
+        if not p:
+            nomi = ", ".join(x["nome"] for x in pcs) or "nessuno"
+            return f"Non trovo il PC «{argomenti.get('pc')}». I PC dell'utente: {nomi}."
+    else:
+        spenti = [x for x in pcs if not x.get("acceso") and not x.get("questo") and not x.get("pausa")]
+        candidati = [x for x in spenti if x.get("accendibile")] or spenti
+        if len(candidati) != 1:
+            if not candidati:
+                return "L'utente non ha PC spenti da accendere."
+            return "Quale PC accendo? Spenti: " + ", ".join(x["nome"] for x in candidati) + ". Chiediglielo."
+        p = candidati[0]
+    if p.get("acceso") or p.get("questo"):
+        return f"{p['nome']} e' gia' acceso e collegato: puoi usarlo."
+    if p.get("pausa"):
+        return collegamento_pc.in_pausa(p["nome"])
+    no = await _autorizza(stato, "sistema", "normale", {
+        "tipo": "accendi", "pc": p["nome"], "cartella": "", "comando": f"Accendi {p['nome']}",
+        "perche": str(argomenti.get("spiegazione") or "")[:300]})
+    if no:
+        return no
+    _evento("stato", f"Accendo {p['nome']}…")
+    esito = await collegamento_pc.sveglia(stato["username"], p["id"], avanza=lambda testo: _evento("stato", testo))
+    if not esito.get("ok"):
+        return f"Errore: {esito.get('errore') or 'non riuscito'}"
+    if esito.get("acceso"):
+        stato["pc_utente"] = await asyncio.to_thread(_pc_dell_utente, stato["username"])
+        if esito.get("schermata_accesso"):
+            return (f"{esito.get('testo')} Per entrare chiama pc_accedi: l'utente scrive il PIN in una casella sicura "
+                    "(tu non lo vedi). Poi continua il lavoro che aveva chiesto.")
+        return f"{esito.get('testo')} Ora lo puoi usare: continua il lavoro che l'utente aveva chiesto."
+    return str(esito.get("testo") or "Segnale mandato, ma il PC non si e' collegato.")
+
+
+async def _accedi_pc(stato: dict, argomenti: dict) -> str:
+    """Entrare in Windows (o sbloccarlo) da lontano: il PIN lo scrive l'utente in una casella della chat e va dritto
+    al PC. Qui non passa: questa funzione non lo vede mai."""
+    pcs = stato.get("pc_utente") or []
+    utente = stato["username"]
+    voluto = _nome_pc(argomenti.get("pc"))
+    if voluto:
+        p = next((x for x in pcs if voluto in (_nome_pc(x.get("nome")), _nome_pc(x.get("alias")), _nome_pc(x.get("id")))),
+                 None)
+        if not p:
+            nomi = ", ".join(x["nome"] for x in pcs) or "nessuno"
+            return f"Non trovo il PC «{argomenti.get('pc')}». I PC dell'utente: {nomi}."
+    else:
+        fermi = [x for x in pcs if x.get("accesso") and not x.get("acceso")] or [x for x in pcs if x.get("accesso")]
+        if len(fermi) != 1:
+            if not fermi:
+                return ("Nessun PC dell'utente ha l'accesso da lontano collegato. Si accende sul PC, dal menu di Jack "
+                        "vicino all'orologio › «Accesso da lontano» (solo Windows); senza, il PIN va scritto davanti al PC.")
+            return "Su quale PC entro? " + ", ".join(x["nome"] for x in fermi) + ". Chiediglielo."
+        p = fermi[0]
+    if p.get("pausa"):
+        return collegamento_pc.in_pausa(p["nome"])
+    if not p.get("accesso"):
+        return (f"Su {p['nome']} l'accesso da lontano non e' collegato (o il PC e' spento). Si accende su quel PC, dal "
+                "menu di Jack vicino all'orologio › «Accesso da lontano» (solo Windows).")
+    stato_schermo = await collegamento_pc.chiedi_accesso(utente, p["id"], "accesso_stato", attesa=20)
+    if not stato_schermo.get("ok"):
+        return f"Errore: {stato_schermo.get('errore') or 'il PC non risponde'}"
+    if stato_schermo.get("stato") == "libero":
+        stato["pc_utente"] = await asyncio.to_thread(_pc_dell_utente, utente)
+        return f"Su {p['nome']} Windows e' gia' aperto e sbloccato: puoi usarlo."
+    modo = stato.get("modo") or permessi_code.PREDEFINITO
+    if permessi_code.decidi(modo, "sistema", "normale") == "blocca":  # Piano: si guarda e basta
+        return permessi_code.motivo_blocco(modo, "normale")
+    rimasti = collegamento_pc.tentativi_rimasti(utente, p["id"])
+    if not rimasti:
+        return f"Troppi tentativi col PIN su {p['nome']}: si puo' riprovare tra 15 minuti. Dillo all'utente."
+    pin = await collegamento_pc.chiedi_pin(utente, p["id"], lambda d: _evento("accesso-pc", d), {
+        "pc": p["nome"], "stato": stato_schermo.get("stato") or "accesso", "rimasti": rimasti})
+    if not pin:
+        return "L'utente non ha scritto il PIN (o ha annullato): non sono entrato. Non insistere."
+    _evento("stato", f"Entro in {p['nome']}…")
+    esito = await collegamento_pc.entra(utente, p["id"], pin)
+    del pin
+    if not esito.get("ok"):
+        return f"Errore: {esito.get('errore') or 'non riuscito'}"
+    if not esito.get("entrato"):
+        return (f"Windows su {p['nome']} non ha accettato il PIN (o chiede altro). Tentativi rimasti: "
+                f"{esito.get('rimasti', 0)}. Chiedi all'utente se vuole riprovare (pc_accedi), senza chiedergli il PIN.")
+    stato["pc_utente"] = await asyncio.to_thread(_pc_dell_utente, utente)
+    if not esito.get("collegato"):
+        return (f"Sono entrato in Windows su {p['nome']}, ma Jack li' non si e' ancora collegato: riprova tra un "
+                "minuto.")
+    return f"Sono entrato in Windows su {p['nome']}: ora lo puoi usare. Continua il lavoro che l'utente aveva chiesto."
 
 
 async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> str:
@@ -3911,6 +4060,40 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
 
 
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Neroni su WhatsApp, e poi Jack insisteva).
+_DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|"
+                           r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
+_PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"
+                         r"\b(ha|hanno|aveva|avevano|avra'|avrà)\s+(gia'\s+|già\s+)?$")  # «Marco ti ha mandato»: lui, non Jack
+_CHIEDE_SE_FARE = re.compile(r"(?i)\bvuoi (che|davvero che) (continui|proceda|vada avanti|lo (faccia|mandi|invii|riscriva)|"
+                             r"(ti )?(mandi|invii|riscriva|scriva|apra|riprovi|ci riprovi))\b[^?]{0,140}\?\s*$")
+_NON_HAI_MANDATO = ("(Controllo automatico di Jack, non dell'utente) In questa richiesta NON e' stato mandato nessun "
+                    "messaggio: nessun invio e' partito con la conferma dell'utente. Non dire che e' stato inviato. Se "
+                    "l'utente vuole che lo mandi, fallo adesso con gli strumenti pc_* (apri la chat, scrivi, Invio con "
+                    "«manda_a»: e' l'app a chiedergli conferma). Se parla di un invio di prima e dice che non e' "
+                    "arrivato, credigli: vai a guardare la chat e rifallo. Niente scuse lunghe.")
+_FALLO_E_BASTA = ("(Controllo automatico di Jack, non dell'utente) L'utente ti ha gia' chiesto di farlo: non chiedere "
+                  "«vuoi che...?», fallo adesso con gli strumenti. Prima di mandare un messaggio l'app gli chiede "
+                  "comunque conferma.")
+
+
+def _mandato_a_parole(stato: dict, testo) -> str:
+    """La nota se Jack dice che un messaggio e' partito senza averlo mandato in questa richiesta, o chiede «vuoi che
+    continui?» a chi gli ha appena detto di farlo; "" se va bene. Una volta per richiesta."""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    if stato.get("spinta_mandato") or not isinstance(testo, str) or not (pc_acceso or stato.get("luogo_pc")):
+        return ""
+    if not stato.get("mandato_davvero"):
+        for m in _DICE_MANDATO.finditer(testo):
+            if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
+                stato["spinta_mandato"] = True
+                return _NON_HAI_MANDATO
+    if not stato.get("schermo_usato") and _CHIEDE_SE_FARE.search(testo.strip()):
+        stato["spinta_mandato"] = True
+        return _FALLO_E_BASTA
+    return ""
+
+
 def _fatto_a_parole(stato: dict, testo) -> bool:
     """La prima risposta, senza strumenti, racconta azioni sul PC (o rifiuta di guardare) mentre il PC c'e'."""
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
@@ -3997,6 +4180,10 @@ def _chiave_registro(stato: dict) -> str:
 
 async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     """Impostazioni e comandi su un PC dell'utente (pieno controllo, con la modalita' scelta)."""
+    if nome == "pc_accendi":
+        return await _accendi_pc(stato, argomenti)
+    if nome == "pc_accedi":
+        return await _accedi_pc(stato, argomenti)
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):
         return pc
@@ -4690,6 +4877,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         testo = ("NOTA: pc_clicca_elemento clicca soltanto, il testo NON e' stato scritto. Adesso scrivilo con "
                  "pc_scrivi_testo, poi manda con Invio o col pulsante Invia (con «manda_a»).\n\n" + testo)
     if invio:
+        stato["mandato_davvero"] = True  # l'utente l'ha confermato e l'azione e' partita (vedi _mandato_a_parole)
         stato.pop("testo_scritto", None)
         stato.pop("manda_a", None)
         bozza = stato.pop("bozza_mail", None)

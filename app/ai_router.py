@@ -1046,6 +1046,10 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
 - L'utente puo' essere lontano dal PC: se vuole VEDERE qualcosa (un disegno, una finestra, «mandamelo»), mandagli
   la foto con pc_foto_schermo. Mai dirgli di trascinare, salvare o fotografare lui, mai rifare un lavoro gia'
   fatto per mostrarlo, mai promettere un'azione («provo», «un attimo») senza farla nello stesso messaggio.
+- Un messaggio e' MANDATO solo se in questa richiesta l'hai mandato tu e l'utente ha confermato. Mai dire «inviato»
+  leggendo un elenco o ricordando una risposta di prima. Se l'utente dice che non e' arrivato, o che non l'hai fatto,
+  CREDIGLI: non difenderti e non fare prove a parole, vai a guardare (pc_apri, pc_elementi) e rifallo. Se ti ha gia'
+  detto di farlo, non chiedere «vuoi che continui?»: fallo (prima di mandare l'app gli chiede comunque conferma).
 - Prova i programmi DAVVERO prima di dire che funzionano: se chiedono di scrivere qualcosa (input), passa le
   risposte con «ingresso» di esegui_comando e controlla che l'uscita sia giusta (per un gioco, una partita
   intera). Un EOFError o un altro errore vuol dire che NON l'hai provato: sistemalo o riprova con «ingresso»,
@@ -3285,7 +3289,7 @@ async def chat_completion(
         msg = data["choices"][0]["message"]
     nota_prima = ""
     if supporta_tool and not msg.get("tool_calls"):
-        passo = _annuncia_e_si_ferma(stato, msg.get("content"))
+        passo = _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       passo)
@@ -3627,7 +3631,8 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
-        passo = _annuncia_e_si_ferma(stato, msg.get("content")) if usa_tools else ""
+        passo = (_annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
+                 if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
             messages.append({"role": "user", "content": passo})
@@ -4053,6 +4058,40 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     if scritta:
         return _CHIAMATA_NON_PARTITA
     return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
+
+
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Neroni su WhatsApp, e poi Jack insisteva).
+_DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|"
+                           r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
+_PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"
+                         r"\b(ha|hanno|aveva|avevano|avra'|avrà)\s+(gia'\s+|già\s+)?$")  # «Marco ti ha mandato»: lui, non Jack
+_CHIEDE_SE_FARE = re.compile(r"(?i)\bvuoi (che|davvero che) (continui|proceda|vada avanti|lo (faccia|mandi|invii|riscriva)|"
+                             r"(ti )?(mandi|invii|riscriva|scriva|apra|riprovi|ci riprovi))\b[^?]{0,140}\?\s*$")
+_NON_HAI_MANDATO = ("(Controllo automatico di Jack, non dell'utente) In questa richiesta NON e' stato mandato nessun "
+                    "messaggio: nessun invio e' partito con la conferma dell'utente. Non dire che e' stato inviato. Se "
+                    "l'utente vuole che lo mandi, fallo adesso con gli strumenti pc_* (apri la chat, scrivi, Invio con "
+                    "«manda_a»: e' l'app a chiedergli conferma). Se parla di un invio di prima e dice che non e' "
+                    "arrivato, credigli: vai a guardare la chat e rifallo. Niente scuse lunghe.")
+_FALLO_E_BASTA = ("(Controllo automatico di Jack, non dell'utente) L'utente ti ha gia' chiesto di farlo: non chiedere "
+                  "«vuoi che...?», fallo adesso con gli strumenti. Prima di mandare un messaggio l'app gli chiede "
+                  "comunque conferma.")
+
+
+def _mandato_a_parole(stato: dict, testo) -> str:
+    """La nota se Jack dice che un messaggio e' partito senza averlo mandato in questa richiesta, o chiede «vuoi che
+    continui?» a chi gli ha appena detto di farlo; "" se va bene. Una volta per richiesta."""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    if stato.get("spinta_mandato") or not isinstance(testo, str) or not (pc_acceso or stato.get("luogo_pc")):
+        return ""
+    if not stato.get("mandato_davvero"):
+        for m in _DICE_MANDATO.finditer(testo):
+            if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
+                stato["spinta_mandato"] = True
+                return _NON_HAI_MANDATO
+    if not stato.get("schermo_usato") and _CHIEDE_SE_FARE.search(testo.strip()):
+        stato["spinta_mandato"] = True
+        return _FALLO_E_BASTA
+    return ""
 
 
 def _fatto_a_parole(stato: dict, testo) -> bool:
@@ -4838,6 +4877,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         testo = ("NOTA: pc_clicca_elemento clicca soltanto, il testo NON e' stato scritto. Adesso scrivilo con "
                  "pc_scrivi_testo, poi manda con Invio o col pulsante Invia (con «manda_a»).\n\n" + testo)
     if invio:
+        stato["mandato_davvero"] = True  # l'utente l'ha confermato e l'azione e' partita (vedi _mandato_a_parole)
         stato.pop("testo_scritto", None)
         stato.pop("manda_a", None)
         bozza = stato.pop("bozza_mail", None)

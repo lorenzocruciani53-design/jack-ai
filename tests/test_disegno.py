@@ -248,5 +248,16 @@ chk("foto del disegno: e' il quadro (rosso)", r > 200 and g < 60 and b < 60, (r,
 chk("pc_foto_schermo c'e' e usa la foto dello schermo", ai_router._AZIONI_SCHERMO.get("pc_foto_schermo") == "schermo_guarda")
 chk("«su Paint ricopia questa foto» = lavoro sul PC (modello forte)", ai_router._vuole_il_pc("su Paint ricopia questa foto"))
 
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12, WhatsApp a Neroni): Jack viene rimandato a farlo.
+_pc = lambda **k: {"pc_utente": [{"acceso": True}], **k}
+chk("dice «inviato» senza invio: fermato", bool(ai_router._mandato_a_parole(_pc(), "Fatto! Inviato con successo.")))
+chk("insiste «è stato inviato davvero»: fermato",
+    bool(ai_router._mandato_a_parole(_pc(), "Non ti sto mentendo: il messaggio è stato inviato davvero.")))
+chk("invio vero confermato: lascia dire", not ai_router._mandato_a_parole(_pc(mandato_davvero=True), "Inviato a Neroni."))
+chk("«Marco ti ha mandato una foto»: non e' Jack", not ai_router._mandato_a_parole(_pc(), "Marco ti ha mandato una foto."))
+chk("«non e' stato inviato»: va bene", not ai_router._mandato_a_parole(_pc(), "Il messaggio non è stato inviato."))
+chk("«Vuoi che continui e invii...?» a chi l'ha gia' chiesto: fallo",
+    bool(ai_router._mandato_a_parole(_pc(), "Vuoi che continui e invii un messaggio a Neroni dal PC?")))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
