@@ -25,7 +25,7 @@ from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_
 from . import collegamento_pc, crediti, generatore, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
-from . import formato
+from . import citazioni, formato, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
@@ -3720,6 +3720,7 @@ async def chat_completion(
         passo = _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
+                      _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content")))
     spinte = 0
     while nota_prima and spinte < 2:
@@ -3734,12 +3735,13 @@ async def chat_completion(
         messages.append({"role": "user", "content": nota_prima})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
-        nota_prima = "" if msg.get("tool_calls") else (_solo_a_parole(stato, msg.get("content"), di_nuovo=True)
+        nota_prima = "" if msg.get("tool_calls") else (_senza_guardare(stato, msg.get("content"), di_nuovo=True)
+                                                       or _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        or _azione_inventata(stato, msg.get("content"), di_nuovo=True))
     if nota_prima and not msg.get("tool_calls"):
         # Due spinte e promette ancora («Lo faccio subito.» tre volte, 21/12): la promessa non resta come risposta.
         _evento("reset")
-        msg = {"role": "assistant", "content": _NON_FATTO}
+        msg = {"role": "assistant", "content": _NON_HO_GUARDATO if nota_prima == _GUARDA_ADESSO_ANCORA else _NON_FATTO}
     if supporta_tool and msg.get("tool_calls"):
         _commento(stato, msg)
         messages.append(msg)
@@ -4756,6 +4758,7 @@ def _mandato_a_parole(stato: dict, testo) -> str:
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
     if stato.get("spinta_mandato") or not isinstance(testo, str) or not (pc_acceso or stato.get("luogo_pc")):
         return ""
+    testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Neroni non l'ha detto Jack
     if not stato.get("mandato_davvero") and not _inviato_davvero(stato):
         for m in _DICE_MANDATO.finditer(testo):
             if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
@@ -4831,6 +4834,54 @@ _CREDIGLI = ("(Controllo automatico di Jack, non dell'utente) L'utente dice che 
              "risposta non hai usato nessuno strumento. Non scusarti e non difenderti a parole: guarda adesso con gli "
              "strumenti (pc_elementi o pc_foto_schermo) e, se quello che aveva chiesto non c'e', fallo adesso con gli "
              "strumenti pc_*.")
+
+
+# Dice com'e' una cosa ADESSO sul PC («non ha ancora risposto», «l'ultimo messaggio e' il tuo») senza aver guardato in
+# questa richiesta: ripete quello che aveva visto al messaggio prima, che intanto e' cambiato (test notturni 19-22/12:
+# «ha risposto? leggimelo» → «Non ha risposto», con la risposta gia' arrivata).
+_COM_E_ADESSO = re.compile(
+    r"(?i)\bnon (?:ti |vi |le |gli |mi )?ha(?:nno)? (?:ancora |mai |piu' |più )?(?:risposto|scritto|letto|visualizzato)\b|"
+    r"\bnessun[ao]? (?:nuov[ao] |altr[ao] )?(?:messaggio|risposta)\b|\bancora (?:nessuna|niente|nulla)\b|"
+    r"\bl'ultimo messaggio\b|\bultimi messaggi\b|\b(?:messaggi|chat) non lett[ei]\b|"
+    r"\bnon (?:trovo|vedo|risulta\w*|ci sono|c'e'|c'è)\b[^.!?\n]{0,50}\b(?:messagg|rispost|notific)\w*|"
+    r"\b(?:ti|vi) (?:ha|hanno) (?:gia' |già |appena )?(?:risposto|scritto)\b")
+_CHIEDE_COM_E = re.compile(
+    r"(?i)\bha(?:nno)? (?:gia' |già |ancora |poi )?risposto\b|\bla (?:sua |loro )?risposta\b|\bmi risponde\b|"
+    r"\bmessagg\w*|\bwhatsapp\b|\btelegram\b|\bmi ha(?:nno)? scritto\b|\b(?:e )?adesso cosa dice\b|\bnon lett[ei]\b|"
+    r"\bnotific\w*")
+# Parla di questa chat, o ha incollato lui il testo di cui parla: qui non c'e' niente da guardare sul PC.
+_DI_QUESTA_CHAT = re.compile(r"(?i)\b(?:mi hai (?:scritto|risposto|detto)|hai (?:scritto|risposto|detto)|"
+                             r"ti ho (?:scritto|detto|chiesto|mandato)|(?:cosa|come) (?:gli |le )?"
+                             r"rispondo|come (?:posso|potrei|dovrei) rispond)|[«“\"].{40,}[»”\"]")
+_GUARDA_ADESSO = ("(Controllo automatico di Jack, non dell'utente) Dici com'e' adesso («{frase}») ma in questa risposta non "
+                  "hai guardato niente: ripeti quello che avevi visto prima, e intanto puo' essere cambiato. Guarda adesso "
+                  "sul PC (pc_apri con quell'app, o pc_elementi se e' gia' davanti) e rispondi solo con quello che leggi.")
+_GUARDA_ADESSO_ANCORA = ("(Controllo automatico di Jack, non dell'utente) Ancora non hai guardato. Chiama adesso pc_apri "
+                         "(o pc_elementi), senza scrivere niente prima.")
+_NON_HO_GUARDATO = ("Non sono riuscito a riguardare adesso sul PC, e non voglio dirti una cosa vecchia. Chiedimelo di nuovo "
+                    "tra un momento.")
+
+
+def _senza_guardare(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per mandare Jack a guardare quando, col PC acceso, dice com'e' adesso una cosa (una risposta, i messaggi)
+    senza aver usato nessuno strumento in questa richiesta; "" se va bene. Solo per la prima risposta: dopo uno
+    strumento ha guardato."""
+    chiesto = stato.get("user_message")
+    if not isinstance(testo, str) or not isinstance(chiesto, str) or stato.get("modo") == "piano":
+        return ""
+    if not (any(p.get("acceso") for p in stato.get("pc_utente") or []) and "pc_apri" in str(stato.get("nomi_attivi") or "")):
+        return ""
+    if len(chiesto) > 400 or not _CHIEDE_COM_E.search(chiesto) or _DI_QUESTA_CHAT.search(chiesto):
+        return ""
+    m = _COM_E_ADESSO.search(testo)
+    if not m:
+        return ""
+    stato["spinta_guarda"] = True
+    if di_nuovo:
+        return _GUARDA_ADESSO_ANCORA
+    inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?:\n") + 1
+    fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+    return _GUARDA_ADESSO.format(frase=" ".join(testo[inizio:fine].split())[:150])
 
 
 def _frase_promessa(testo: str) -> str:
@@ -5124,7 +5175,8 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
     codice."""
     if not isinstance(testo, str):
         return ""
-    testo = _senza_codice(testo)
+    # «Mamma ha scritto: «ho comprato i biglietti»»: l'ha fatto Mamma, non Jack (citazioni.py, 22/12/2026).
+    testo = citazioni.senza_citazioni(_senza_codice(testo))
     fatte_ora, fatte_prima = set(fatte_ora or ()), set(fatte_prima or ())
     trovate = ([(m, "fatto") for m in _DICE_FATTO.finditer(testo)]
                + [(m, "contatto") for m in _DICE_CONTATTATO.finditer(testo)]
@@ -5287,20 +5339,22 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     if not isinstance(testo, str) or stato.get("modo") == "piano" or not _frase_a_vuoto(stato, testo):
         return testo
     righe, codice, promesse = [], False, False
-    for riga in testo.split("\n"):
+    # Si controlla il testo senza le parole riferite di altri (stessa lunghezza), si tiene quello vero.
+    for riga, sua in zip(testo.split("\n"), citazioni.senza_citazioni(testo).split("\n")):
         if riga.lstrip().startswith("```"):
             codice = not codice
             righe.append(riga)
             continue
-        if codice or not _frase_a_vuoto(stato, riga):
+        if codice or not _frase_a_vuoto(stato, sua):
             righe.append(riga)
             continue
-        tenute = []
-        for f in re.split(r"(?<=[.!?…])\s+", riga):
-            if _frase_a_vuoto(stato, f):
-                promesse = promesse or bool(_PROMETTE_DOPO.search(f))
-            else:
-                tenute.append(f)
+        tenute, da = [], 0
+        for a in [m.end() for m in re.finditer(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+|(?<=[»”])\s+(?=[A-ZÀ-Ý])", sua)] + [len(sua)]:
+            if _frase_a_vuoto(stato, sua[da:a]):
+                promesse = promesse or bool(_PROMETTE_DOPO.search(sua[da:a]))
+            elif riga[da:a].strip():
+                tenute.append(riga[da:a].strip())
+            da = a
         righe.append(" ".join(tenute))
     resto = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
     fatto_qualcosa = bool(_azioni_fatte(stato))
@@ -6286,6 +6340,13 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if sbaglio:
             return sbaglio
     invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
+    chiave_mandati = (utente, chat)
+    mandati_qui = [m for m in _GIA_MANDATI.get(chiave_mandati, []) if time.time() - m[2] < _MANDATO_DA_POCO]
+    if invio and "chieste" in stato and not stato["chieste"] and any(
+            _uguale(invio.get("testo")) == m[1] and (not m[0] or _uguale(invio.get("a")) in ("", m[0])) for m in mandati_qui):
+        # «Cosa mi ha risposto?» e Jack rimandava lo stesso messaggio (test notturni, Giacomo l'ha avuto due volte).
+        return ("NON MANDATO: questo stesso messaggio e' gia' partito poco fa e l'utente adesso non chiede di rimandarlo. "
+                "Non scriverlo di nuovo: guarda la chat (pc_elementi) e rispondi a quello che ha chiesto.")
     if invio:
         _evento("stato", "Controllo destinatario e testo…")
         dubbio = await _controlla_invio(stato, invio, argomenti)
@@ -6434,9 +6495,58 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                  "la bozza chiusa o «Messaggio inviato») o con pc_elementi «cerca». Se lo vedi di' che e' arrivato; se non "
                  "riesci a vederlo di' che l'hai mandato ma non sei riuscito a controllarlo: non dire «fatto» o «arrivato» "
                  "senza averlo visto.\n" + testo)
+        _GIA_MANDATI[chiave_mandati] = [*mandati_qui, (_uguale(invio.get("a")), _uguale(invio.get("testo")), time.time())][-8:]
+        if not posta and not bozza and whatsapp_vista.vuole_la_risposta(stato.get("user_message")):
+            testo += await _aspetta_risposta(stato, utente, pc["id"], str(invio.get("a") or ""), testo)
     elif nome in _SCHERMO_LEGGE or nome in ("pc_apri", "pc_finestre"):
         _messaggio_visto(stato, testo)  # Jack ha guardato: il messaggio mandato prima adesso si vede?
+    if "ADESSO SU WHATSAPP" not in testo:
+        testo += whatsapp_vista.nota(testo, stato.get("user_message"))  # chi ha scritto per ultimo, i non letti
     return testo
+
+
+# I messaggi mandati da poco dal PC, per chat di Jack: (a chi, testo, quando). Solo in memoria.
+_GIA_MANDATI: dict[tuple[str, str], list[tuple[str, str, float]]] = {}
+_MANDATO_DA_POCO = 30 * 60
+ATTESA_RISPOSTA = 45   # secondi: «scrivigli e dimmi cosa risponde». Oltre, meglio dirlo che tenere fermo l'utente
+OGNI_RISPOSTA = 3
+
+
+def _uguale(t) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", str(t or "").lower()).split())
+
+
+async def _aspetta_risposta(stato: dict, utente: str, pc_id: str, a_chi: str, testo: str) -> str:
+    """«Scrivi a Mamma e dimmi cosa risponde»: mandato il messaggio si resta a guardare la chat, senza AI, finche' arriva
+    la risposta o finisce il tempo. Prima Jack rispondeva subito «aspetto la sua risposta», e la chiudeva li' (0 giusti su
+    6 nei test notturni). Ritorna quello che e' successo, da aggiungere al risultato."""
+    v = whatsapp_vista.vista(testo)
+    if not v:
+        return ""
+    nome = v.aperta or a_chi
+    prima = v.cerca(nome)
+    _evento("stato", f"Aspetto la risposta di {nome[:40]}…")
+    fine, perso = time.monotonic() + ATTESA_RISPOSTA, 0
+    while time.monotonic() < fine:
+        await asyncio.sleep(OGNI_RISPOSTA)
+        esito = await collegamento_pc.chiedi(utente, pc_id, "schermo_elementi", {}, attesa=20)
+        if esito.get("fermato"):
+            stato["schermo_fermato"] = True
+            return "\n\nL'utente ti ha fermato mentre aspettavi la risposta: diglielo in una riga."
+        v = whatsapp_vista.vista(esito.get("testo")) if esito.get("ok") else None
+        c = v.cerca(nome) if v else None
+        if not c:
+            perso += 1
+            if perso >= 3:
+                return ("\n\nNon vedo piu' la chat (l'utente ha cambiato finestra o il PC non risponde), quindi non so se ha "
+                        "risposto: di' che il messaggio e' partito e che la risposta non hai potuto aspettarla.")
+            continue
+        perso = 0
+        if not c.mio and (prima is None or prima.mio or (c.ora, c.testo) != (prima.ora, prima.testo)):
+            return ("\n\nHO ASPETTATO E HA RISPOSTO. ADESSO SU WHATSAPP (letto in questo istante):\n- "
+                    + whatsapp_vista.ultimo_messaggio(c) + ".\nRiferisci questa risposta all'utente.")
+    return (f"\n\nHO ASPETTATO {ATTESA_RISPOSTA} SECONDI guardando la chat: {nome} non ha ancora risposto. Di' che il messaggio "
+            "e' partito e che per ora non ha risposto; non promettere di avvisare da solo, a meno di creare un promemoria.")
 
 
 # Le risposte del PC che vogliono dire «non fatto» anche se arrivano come riuscite (ok=True).

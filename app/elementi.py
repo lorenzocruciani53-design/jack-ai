@@ -163,7 +163,9 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
 
 
 def _riga(i: int, e: dict) -> str:
-    return (f"{i}. {TIPI.get(e['t'], e['t'])}: {e['n'][:80] or '(senza nome)'}" + (f" [= {e['nota']}]" if e.get("nota") else "")
+    # Le righe (una chat con l'ultimo messaggio, una mail) piu' lunghe: a 80 lettere il messaggio arrivava tagliato.
+    return (f"{i}. {TIPI.get(e['t'], e['t'])}: {e['n'][:200 if e['t'] == 'DataItem' else 80] or '(senza nome)'}"
+            + (f" [= {e['nota']}]" if e.get("nota") else "")
             + (f" (contiene «{e['v'][:60]}»)" if e.get("v") else "") + (" [password]" if e["p"] else "")
             + (" [cursore qui]" if e.get("c") else ""))
 
