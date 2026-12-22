@@ -5,7 +5,9 @@ finisce mai in chiaro nel database.
    e chi chiama non puo' inventarselo.
 2. Nel database (riga «_tentativi») resta solo un'impronta dell'indirizzo fatta con la chiave segreta, e solo finche'
    serve; le righe di prima, con l'indirizzo in chiaro, non si ricaricano e non danno errori.
-3. L'informativa privacy dice come stanno le cose (indirizzo, voce, motori di ricerca), e .env.example dice quale
+3. Un ufficio ha un indirizzo solo: chi e' stato invitato in un Team si iscrive anche dopo le cinque dell'ora, gli altri
+   no, e da li' non si possono provare indirizzi all'infinito per scoprire chi e' stato invitato.
+4. L'informativa privacy dice come stanno le cose (indirizzo, voce, motori di ricerca), e .env.example dice quale
    chiave di Supabase serve davvero.
 Nessun servizio vero."""
 import os, pathlib, re, sys, time
@@ -17,7 +19,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
                   BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="")
 from fastapi.testclient import TestClient
 from starlette.requests import Request
-from app import auth, config, main, preferenze, rotte_accesso as ra, tentativi, users, web_comune as wc
+from app import auth, config, main, preferenze, rotte_accesso as ra, team, tentativi, users, web_comune as wc
 
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 ok = True
@@ -103,6 +105,38 @@ ver(r.status_code == 429 and "Troppe registrazioni" in r.text, "la sesta dalla s
 r = cliente(BRUNO).post("/registrati", data={"accetto": "1", "email": "bruno@esempio.it", "password": "lunga-12345"})
 ver(r.status_code == 303 and users.trova_da_email("bruno@esempio.it"),
     "...ma Bruno, da casa sua, si iscrive: il limite non e' di tutti", r.status_code)
+# L'ufficio di Anna: la rete ha gia' finito le cinque iscrizioni dell'ora.
+def iscrivi(chi: str, email: str):
+    return cliente(chi).post("/registrati", data={"accetto": "1", "email": email, "password": "lunga-12345"})
+
+
+users.registra("tito", "tito@esempio.it", "password-tito", confermata=True)
+team.crea("tito", "Officina Tito", "azienda", "ricambi", {})
+for n in range(4):
+    team.invita("tito", f"collega{n}@esempio.it", "dipendente")
+r = iscrivi(ANNA, " Collega0@Esempio.it ")
+ver(r.status_code == 303 and users.trova_da_email("collega0@esempio.it"),
+    "chi e' stato invitato nel Team si iscrive anche dalla rete che ha finito le sue cinque", r.status_code)
+ver(iscrivi(ANNA, "anna10@esempio.it").status_code == 429, "...chi non e' stato invitato no")
+invito = next(i for i in team.di("tito")["inviti"] if i["email"] == "collega1@esempio.it")
+team.annulla_invito("tito", invito["id"])
+ver(iscrivi(ANNA, "collega1@esempio.it").status_code == 429, "un invito annullato non apre piu'")
+vera_lettura = team._indice_inviti
+
+
+def rotta() -> dict:
+    raise OSError("archivio irraggiungibile")
+
+
+team._indice_inviti = rotta
+ver(iscrivi(ANNA, "collega2@esempio.it").status_code == 429, "archivio irraggiungibile: il limite di tutti, non un errore")
+team._indice_inviti = vera_lettura
+mancano = ra.INVITATI_PER_RETE - len(ra._REGISTRAZIONI[f"{ia}|team"])
+esiti = {iscrivi(ANNA, f"provo{n}@esempio.it").status_code for n in range(mancano)}
+ver(0 < mancano < ra.INVITATI_PER_RETE and esiti == {429} and iscrivi(ANNA, "collega3@esempio.it").status_code == 429,
+    "provando un'email dopo l'altra non si scopre chi e' stato invitato: dopo un po' la risposta e' no per tutti", mancano)
+ver(iscrivi(BRUNO, "collega3@esempio.it").status_code == 303, "...e il collega si iscrive da casa sua")
+
 r = cliente(ANNA).post("/password-dimenticata", data={"email": "anna0@esempio.it"})
 ver(r.status_code == 200, "una richiesta di recupero della password")
 
