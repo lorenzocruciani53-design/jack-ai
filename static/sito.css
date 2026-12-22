@@ -8,7 +8,7 @@
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--testo); font: 16px/1.55 Inter, -apple-system, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  body { margin: 0; background: var(--bg); color: var(--testo); font: 16px/1.55 Inter, -apple-system, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; overflow-wrap: break-word; /* una parola lunghissima (tamil, russo) va a capo invece di allargare la pagina */ }
   a { color: inherit; }
   svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   h1, h2 { text-wrap: balance; }
@@ -1164,7 +1164,7 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .scelta-piani, .periodo { display: inline-flex; padding: 4px; gap: 2px; border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card); }
 .scelta-piani { margin-top: 30px; }
 .periodo { margin: 12px auto 0; }
-.sezione > .periodo { display: flex; width: max-content; margin-top: 30px; }
+.sezione > .periodo { display: flex; width: max-content; max-width: 100%; margin-top: 30px; }
 .testata-pag .periodo { display: inline-flex; margin: 30px 0 0 8px; vertical-align: top; }
 .scelta-piani button, .periodo button { border: 0; background: none; color: var(--muto); font: inherit; font-size: 14.5px; font-weight: 600; padding: 9px 18px; border-radius: 999px; cursor: pointer; transition: background .2s, color .2s; display: inline-flex; align-items: center; gap: 7px; }
 .periodo button { font-size: 13.5px; padding: 7px 14px; }
@@ -1333,7 +1333,7 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .fs-vai::after { content: " →"; }
 .fascia-sicura + .piede.legale { margin-top: 28px; }
 @media (max-width: 1120px) { .fascia-sicura { margin-left: 24px; margin-right: 24px; } }
-@media (max-width: 640px) { .fascia-sicura { flex-wrap: wrap; } .fs-vai { width: 100%; padding-left: 56px; } }
+@media (max-width: 640px) { .fascia-sicura { flex-wrap: wrap; } .fs-vai { width: 100%; padding-left: 56px; white-space: normal; overflow-wrap: anywhere; } }
 
 /* ═════════ 22/12: meno vuoto tra le sezioni, e le scene di Jack al lavoro nelle pagine dei mestieri ═════════ */
 .sezione { margin-top: 112px; }

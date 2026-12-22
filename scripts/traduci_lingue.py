@@ -25,7 +25,7 @@ from gemini import chiave  # noqa: E402
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 CARTELLA = RADICE / "static" / "lingue"
-MODELLI = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+MODELLI = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 BLOCCO = 18000  # caratteri per richiesta
 BLOCCO_ALTRI = 5000  # per gli alfabeti non latini: nei blocchi lunghi il modello a volte ne mescola due
 
@@ -50,6 +50,7 @@ Rules:
 - Never translate: Jack, Jack Code, Plus, Pro, Max, Stripe, Google, WhatsApp, Alexa, PIN, email addresses, URLs,
   file names, keyboard keys (Ctrl, Maiusc -> Shift), code. Translate «Gratis» as the word for "Free" plan.
 - «Jack» is the name of the assistant (a he, not an it): always written «Jack», in Latin letters, whatever the alphabet.
+- «da 49 €» is a starting price: always keep the word for "from".
 - Keep symbols, emoji, punctuation like «» › · … and leading/trailing spaces as in the original.
 - If a text is not Italian or is code, return it unchanged."""
 
@@ -123,16 +124,79 @@ def lettere_estranee(codice: str, testo: str, originale: str) -> str:
                            and unicodedata.name(c, "?").split()[0] not in giuste}))
 
 
+# Cosa aggiungere al nome della lingua nelle istruzioni, quando il modello la scambia con un'altra.
+CHIARIMENTI = {"ur": " (the language of Pakistan, never Persian)"}
+
+# Lettere che in quella lingua non esistono: vengono dalla lingua sorella (22/12/2026: 51 frasi in urdu erano in persiano,
+# una in russo era in ucraino, due in slovacco avevano una lettera ceca).
+VIETATE = {"ur": "\u0647", "fa": "\u06c1\u06d2\u0679\u0688", "ru": "іїєґ", "uk": "ыэёъ", "bg": "ыэёіїєґ", "sk": "řěů", "cs": "ľĺŕ",
+           "lt": "āēģķļņ", "lv": "ėęįųą"}
+
+
+def parola_mista(codice: str, testo: str) -> str:
+    """Una parola con due alfabeti dentro («δεltία», «чаtu»): lettere di casa attaccate a minuscole latine. In arabo e in
+    ebraico una lettera sola davanti a un nome («وiPad») e' normale."""
+    if codice not in ALFABETI or codice in ("ja", "zh", "ko", "th"):  # dove non si mettono spazi, i nomi si attaccano
+        return ""
+    prima = 2 if codice in ("ar", "he") else 1
+    for m in re.finditer(r"([^\W\d_a-zA-Z][\u0300-\u036f\u0900-\u0dff]*){%d}[a-z]+" % prima, testo):
+        if ord(m[0][0]) > 0x36F:
+            return m[0]
+    return ""
+
+
+# Parole che dicono «questa e' una frase italiana» (non c'e' niente di loro in «Toque no microfone e fale», che resta cosi' ovunque).
+_ITALIANO = re.compile(r"(?i)\b(?:il|lo|gli|di|del|della|dei|che|non|è|sono|puoi|tuo|tua|tuoi|questo|questa|quando|cosa|anche|più|qui|ogni|nel|nella"
+                       r"|per|con|una|un|da|ti|al|alla|sul|sulla)\b")
+
+
+def senza_alfabeto(codice: str, testo: str) -> bool:
+    """In una lingua che non usa l'alfabeto latino, un testo senza nemmeno una delle sue lettere."""
+    di_casa = set(ALFABETI.get(codice, "").split())
+    return bool(di_casa) and not any(c.isalpha() and unicodedata.name(c, "?").split()[0] in di_casa for c in testo)
+
+
+def rimasta_in_italiano(codice: str, testo: str, originale: str) -> bool:
+    """Una frase che il modello ha ridato tale e quale invece di tradurla (22/12/2026: 321 in ebraico, 79 in russo), o ha
+    scritto con le lettere latine (112 in punjabi). Dove l'alfabeto e' latino dev'essere uguale e lunga, perche' in
+    spagnolo «Chat con Jack» si scrive davvero cosi'."""
+    parole = len(re.findall(r"[a-zà-ÿ]{2,}", originale))
+    if codice in ALFABETI:
+        return senza_alfabeto(codice, testo) and parole >= 3 and bool(_ITALIANO.search(originale))
+    return parole >= 5 and re.sub(r"\{\d*\}", "{}", testo) == re.sub(r"\{\d*\}", "{}", originale) \
+        and bool(_ITALIANO.search(originale))
+
+
 # «Euro» nelle varie lingue, quando il segno € non c'e'.
 _EURO = re.compile(r"(?i)€|eur|evro|eiro|евр|євр|ευρ|يورو|یورو|אירו|欧元|ユーロ|유로|यूरो|युरो|ইউরো|યુરો|ਯੂਰੋ|யூரோ|యూరో|ಯುರೋ|ಯೂರೋ|യൂറോ|ยูโร")
 
 
+# «Da 49 €» e' il prezzo piu' basso: senza il «da» sembra il prezzo di tutti (22/12/2026, era cosi' in piu' di venti lingue).
+_PREZZO_MINIMO = re.compile(r"\b[Dd]a \d[\d.]* €(?= al mese|[,.])")
+_DA = dict(v.split(":") for v in (
+    "en:from|starting;es:desde|partir;fr:partir;de:ab;pt:partir;ro:de la;uk:від;ar:بدء|ابتداء;zh:起;ja:から;ko:부터|부턴;hi:से;bn:থেকে;"
+    "ru:от;tr:başla;pl:od;nl:vanaf;sv:från;no:fra;da:fra;fi:alk;el:από;cs:od;sk:od;hu:-tól|-től;bg:от;hr:od;sr:od;sl:od;he:מ-;"
+    "fa:از;ur:سے;id:mulai|dari;ms:bermula|dari;th:เริ่ม;vi:từ;fil:simula|mula;sw:kuanzia|kutoka;ta:முதல்;te:నుండి;mr:पासून;gu:થી;"
+    "kn:ಿಂದ;ml:മുതൽ;pa:ਤੋਂ;ca:des de|partir;lt:nuo;lv:no;et:alates").split(";"))
+
+
 def sbagliata(codice: str, testo: str, originale: str) -> str:
-    """Perche' una traduzione non va bene ("" = va bene): lettere di un altro alfabeto, o un prezzo in euro diventato
-    un'altra moneta (22/12/2026: «da 49 €» era «fra 49 kr» in norvegese)."""
+    """Perche' una traduzione non va bene ("" = va bene): rimasta in italiano, lettere di un altro alfabeto o della lingua
+    sorella, una parola a meta' tra due alfabeti, un prezzo in euro diventato un'altra moneta (22/12/2026: «da 49 €»
+    era «fra 49 kr» in norvegese) o rimasto senza il suo «da»."""
+    if rimasta_in_italiano(codice, testo, originale):
+        return "e' rimasta in italiano, o scritta con le lettere latine"
     if strane := lettere_estranee(codice, testo, originale):
         return f"lettere di un altro alfabeto: {strane}"
-    return "un prezzo in euro senza euro" if "€" in originale and not _EURO.search(testo) else ""
+    if altre := set(VIETATE.get(codice, "")) & (set(testo.lower()) - set(originale.lower())):
+        return f"lettere di un'altra lingua: {''.join(sorted(altre))}"
+    if mista := parola_mista(codice, testo):
+        return f"una parola con due alfabeti: {mista}"
+    if "€" in originale and not _EURO.search(testo):
+        return "un prezzo in euro senza euro"
+    if _PREZZO_MINIMO.search(originale) and codice in _DA and not re.search(rf"(?i)(?<![a-zà-ž])(?:{_DA[codice]})", testo):
+        return "«da 49 €» e' diventato un prezzo fisso"
+    return ""
 
 
 def _numera(s: str) -> str:
@@ -142,6 +206,18 @@ def _numera(s: str) -> str:
 
 def _segnaposti(s: str) -> list[str]:
     return sorted(re.findall(r"\{\d+\}", s))
+
+
+def _salva_il_salvabile(testo: str) -> dict[str, str]:
+    """Le frasi intere di una risposta col JSON rotto (una virgoletta in piu' a meta'): prima si buttava tutto il blocco e,
+    alla stessa domanda, tornava lo stesso errore (22/12/2026, telugu e marathi). Quella rotta si rifa' al giro dopo."""
+    buone = {}
+    for i, valore in re.findall(r'"(\d+)"\s*:\s*("(?:[^"\\\n]|\\.)*")\s*(?=[,}])', testo):
+        try:
+            buone[i] = json.loads(valore)
+        except ValueError:
+            pass
+    return buone
 
 
 def _chiedi(lingua: str, pezzo: dict[str, str], note: dict[str, str]) -> dict[str, str]:
@@ -170,6 +246,9 @@ def _chiedi(lingua: str, pezzo: dict[str, str], note: dict[str, str]) -> dict[st
                     print(f"   risposta strana da {modello}: non e' un oggetto")
                     continue
                 except (KeyError, IndexError, ValueError) as e:
+                    if buone := _salva_il_salvabile(testo if isinstance(e, json.JSONDecodeError) else ""):
+                        print(f"   {modello}: risposta rotta a meta', tengo {len(buone)} frasi su {len(pezzo)}")
+                        return buone
                     print(f"   risposta strana da {modello}: {e}")
                     continue
             print(f"   {modello}: {r.status_code} {r.text[:120]}")
@@ -177,10 +256,22 @@ def _chiedi(lingua: str, pezzo: dict[str, str], note: dict[str, str]) -> dict[st
     raise SystemExit("Gemini non risponde: riprova piu' tardi (le traduzioni fatte finora sono salvate).")
 
 
+def _nomi_sullo_schermo(frase: str, fatte: dict[str, str]) -> str:
+    """Come si chiamano in quella lingua i pulsanti e i menu nominati nella frase: «Elimina», Impostazioni › Piano. Il
+    22/12/2026 in quasi duemila spiegazioni il pulsante aveva un nome diverso da quello che si vede."""
+    voce = r"[A-ZÀ-Ù][\wà-ù]+(?: e [a-zà-ù]+)?"
+    nomi = re.findall(r"«([^«»]{2,60})»", frase) + re.findall(rf"{voce}(?=»? ›)|(?<=› ){voce}", frase)
+    detti = [f"«{n}» is «{fatte[n]}»" for n in dict.fromkeys(nomi) if fatte.get(n) and n != frase]
+    return "Names already on screen, write them exactly like this: " + ", ".join(detti) + "." if detti else ""
+
+
 def _note(frasi: dict[str, str], fatte: dict[str, str]) -> dict[str, str]:
-    """Le note per le frasi di una richiesta ({id: frase}), con dentro lo slogan come lo dice gia' quella lingua."""
+    """Le note per le frasi di una richiesta ({id: frase}): cosa vuol dire (con dentro lo slogan come lo dice gia' quella
+    lingua) e i nomi dei pulsanti che la frase cita."""
     slogan = {"Tu vivi.": "You live.", "Jack lavora.": "Jack works."}
-    return {i: re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1], slogan[m[1]]), NOTE[f]) for i, f in frasi.items() if f in NOTE}
+    note = {i: " ".join(filter(None, (re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1], slogan[m[1]]), NOTE.get(f, "")),
+                                      _nomi_sullo_schermo(f, fatte)))) for i, f in frasi.items()}
+    return {i: n for i, n in note.items() if n}
 
 
 def _leggi(codice: str) -> dict[str, str]:
@@ -197,7 +288,7 @@ def _scrivi(codice: str, voci: dict[str, str]) -> None:
 
 
 def traduci(codice: str, frasi: list[str]) -> None:
-    lingua = LINGUE[codice]
+    lingua = LINGUE[codice] + CHIARIMENTI.get(codice, "")
     fatte = {k: v.strip() for k, v in _leggi(codice).items() if k in frasi and not sbagliata(codice, v, k)}
     mancano = [f for f in frasi if f not in fatte]
     print(f"{codice} ({lingua}): {len(fatte)} gia' fatte, {len(mancano)} da tradurre")

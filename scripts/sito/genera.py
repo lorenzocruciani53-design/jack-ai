@@ -71,7 +71,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=29">
+<link rel="stylesheet" href="/static/sito.css?v=30">
 {TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=1">' + VIVA_SCRIPT if casa else ''}
 </head>
 <body>

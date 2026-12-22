@@ -70,14 +70,37 @@ if (RADICE / "scripts" / "traduci_lingue.py").exists():
     ver(traduci_lingue.lettere_estranee("mr", "Περισσότερος", "Più tempo") and traduci_lingue.lettere_estranee("ar", "كلمة слово", "x")
         and not traduci_lingue.lettere_estranee("ja", "Jackの再保存ー", "x") and not traduci_lingue.lettere_estranee("de", "größer", "x"),
         "le lettere di un altro alfabeto si riconoscono")
-    ver(traduci_lingue.sbagliata("no", "Fra 49 kr per måned.", "Da 49 € al mese.") and not traduci_lingue.sbagliata("ja", "月額49ユーロ", "Da 49 € al mese."),
-        "un prezzo in euro finito in un'altra moneta si riconosce")
-    strane = {}
+    ver(traduci_lingue.sbagliata("ur", "می‌توانید با Google هم وارد شوید.", "x") and not traduci_lingue.sbagliata("ur", "آپ Google سے بھی داخل ہو سکتے ہیں۔", "x")
+        and traduci_lingue.sbagliata("ru", "Бо ніяких кредитів", "x") and traduci_lingue.sbagliata("sk", "PC sa znova nepřipojí", "x") and not traduci_lingue.sbagliata("cs", "PC se znovu nepřipojí", "x"),
+        "le frasi finite nella lingua sorella (persiano in urdu, ucraino in russo) si riconoscono")
+    ver(traduci_lingue.sbagliata("el", "Μεγάλα δεltία", "x") and traduci_lingue.sbagliata("bn", "কমpiউটার", "x") and not traduci_lingue.sbagliata("ar", "أجهزة Mac وiPad", "x")
+        and not traduci_lingue.sbagliata("ja", "Jackはwebで調べます", "x") and not traduci_lingue.sbagliata("el", "Ο Jack στο iPhone", "x"), "e anche le parole con due alfabeti dentro")
+    frase = "Le tue chat le vedi solo tu, e non le vendiamo."
+    ver(traduci_lingue.sbagliata("he", frase, frase) and traduci_lingue.sbagliata("fr", frase, frase) and not traduci_lingue.sbagliata("es", "Chat con Jack", "Chat con Jack")
+        and not traduci_lingue.sbagliata("ru", "Toque no microfone e fale", "Toque no microfone e fale") and not traduci_lingue.sbagliata("he", "Jack Team", "Jack Team"),
+        "una frase rimasta in italiano si riconosce, i nomi e le frasi gia' in un'altra lingua no")
+    ver(traduci_lingue._salva_il_salvabile('{"0": "uno", "1": "due \\"sì\\"", "2": "tre" rotto", "3": "quattro {0}", "4": "cin') == {"0": "uno", "1": 'due "sì"', "3": "quattro {0}"},
+        "di una risposta rotta a meta' si tengono le frasi intere")
+    ver(traduci_lingue.sbagliata("no", "Fra 49 kr per måned.", "Da 49 € al mese.") and not traduci_lingue.sbagliata("ja", "月額49ユーロから", "Da 49 € al mese.")
+        and traduci_lingue.sbagliata("pl", "Jack Team za 49 € miesięcznie.", "Jack Team, da 49 € al mese.") and traduci_lingue.sbagliata("ja", "月額49ユーロ", "Da 49 € al mese.")
+        and not traduci_lingue.sbagliata("pl", "Od 49 € miesięcznie.", "Da 49 € al mese.") and not traduci_lingue.sbagliata("fr", "une maison de 200 000 €", "una casa da 200.000 € e dimmi"),
+        "un prezzo in euro finito in un'altra moneta, o rimasto senza il «da», si riconosce")
+    nomi = {"Elimina": "Delete", "Impostazioni": "Settings", "Privacy e sicurezza": "Privacy & Security", "Tu vivi.": "You live."}
+    note = traduci_lingue._note({"0": "Tocca «Elimina» in Impostazioni › Privacy e sicurezza.", "1": "Ciao", "2": "Tu guidi."}, nomi)
+    ver(all(x in note["0"] for x in ("«Elimina» is «Delete»", "«Impostazioni» is «Settings»", "«Privacy e sicurezza» is «Privacy & Security»"))
+        and "1" not in note and "You live." in note["2"], "chi traduce sa come si chiamano sullo schermo i pulsanti nominati nella frase", note)
+    strane, latine = {}, {}
     for codice in traduci_lingue.LINGUE:
         for frase, testo in (traduci_lingue._leggi(codice) if codice != "it" else {}).items():
             if traduci_lingue.sbagliata(codice, testo, frase):
                 strane.setdefault(codice, []).append(frase[:40])
+            if re.search(r"[a-zà-ÿ]{3}", frase) and traduci_lingue.senza_alfabeto(codice, testo):
+                latine.setdefault(frase, []).append(codice)
     ver(not strane, "nessuna traduzione in un altro alfabeto o con un'altra moneta", {c: (len(f), f[:3]) for c, f in strane.items()})
+    # Le frasi corte senza una lettera di casa: i nomi («WhatsApp», «Jack Code») restano cosi' in tante lingue, le altre no.
+    corte = [c for lingue in latine.values() if len(lingue) <= 10 for c in lingue]
+    troppe = {c: corte.count(c) for c in set(corte) if corte.count(c) > 25}
+    ver(not troppe, "nessuna lingua con tante frasi corte rimaste in italiano (22/12/2026: 117 in ebraico)", troppe)
 ver(not any("&#" in f for f in DIZIONARIO), "nell'elenco le frasi sono come si vedono sulla pagina («l'uso», non «l&#x27;uso»)")
 
 
