@@ -269,14 +269,42 @@ chiedi("A che ora apre la biblioteca di Montelupo?", ["Alle 9."], riservata=True
 chk("nelle chat con posta o Drive non parte da sola", not cercate, cercate)
 chiedi("A che ora apre la biblioteca di Montelupo?\n\n[allegato]", ["Alle 9."], domanda="A che ora apre la biblioteca di Montelupo?")
 chk("con un allegato la risposta puo' essere li': decide l'AI", not cercate, cercate)
-veloci = []
-async def a_voce(*a, **k):
-    veloci.append(1); return "A memoria."
+veloci, detta = [], "Il lunedì apre alle 14:30."
+async def a_voce(*a, dal_web=None, **k):
+    veloci.append(dal_web); return detta
 voce_veloce.rispondi = a_voce
+e = chiedi("A che ora apre la biblioteca di Montelupo?", ["x"], vocale=True)
+chk("a voce: si cerca, e risponde la strada veloce con i risultati davanti", len(cercate) == 1 and veloci == [RISULTATO] and not viste_ai and e["reply"] == detta
+    and e["fonti"][0]["url"] == "https://comune.esempio.it/b" and "Cerco sul web" in e["passi"][0], (cercate, veloci, e))
+veloci.clear(); trova = ""
+e = chiedi("A che ora apre la biblioteca di Montelupo?", ["x"], vocale=True)
+chk("a voce: se non si trova niente, la strada veloce lo sa", veloci == [""] and not e["fonti"], (veloci, e))
+veloci.clear(); trova, detta = RISULTATO, None
 e = chiedi("A che ora apre la biblioteca di Montelupo?", ["Il lunedì apre alle due e mezza."], vocale=True)
-chk("a voce: si cerca invece di rispondere a memoria", len(cercate) == 1 and not veloci and "due e mezza" in e["reply"], (cercate, veloci, e))
+chk("a voce: se i risultati non bastano ci pensa la strada con gli strumenti, senza cercare di nuovo", len(cercate) == 1 and viste_ai[0][-1]["role"] == "tool" and "due e mezza" in e["reply"], (cercate, e))
+veloci.clear(); detta = "Ecco."
+e = chiedi("Quanto costa il biglietto per il Museo Egizio? E ricordami domani alle 9 di comprarlo", ["Fatto."], vocale=True)
+chk("a voce, se c'e' anche un'azione servono gli strumenti", not (cercate and veloci), (cercate, veloci))
+veloci.clear()
 e = chiedi("Raccontami una barzelletta", ["x"], vocale=True)
-chk("a voce il resto resta istantaneo", not cercate and e["reply"] == "A memoria.", e)
+chk("a voce il resto resta istantaneo", not cercate and veloci == [None] and e["reply"] == detta, e)
+voce_veloce.rispondi = vere[4]
+mandati = []
+class Riga:
+    status_code, headers = 200, {}
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def aiter_lines(self): yield 'data: {"choices":[{"delta":{"content":"Alle 14:30."}}]}'
+class Rete:
+    def stream(self, metodo, url, json=None, headers=None):
+        mandati.append(json["messages"][-1]["content"]); return Riga()
+rete, chiave, voce_veloce._rete, R.config.GROQ_API_KEY = voce_veloce._rete, R.config.GROQ_API_KEY, lambda: Rete(), "finta"
+for web, atteso in ((RISULTATO, "i risultati sono qui sotto"), ("", "non e' uscito niente")):
+    trova = web
+    e = chiedi("A che ora apre la biblioteca di Montelupo?" if web else "Quanti abitanti ha Matera?", ["x"], vocale=True)
+    chk(f"alla strada veloce arriva quello che serve ({'trovato' if web else 'niente'})", len(mandati) == 1 and atteso in mandati[0] and web in mandati[0] and e["reply"] == "Alle 14:30.", (mandati, e))
+    mandati.clear()
+voce_veloce._rete, R.config.GROQ_API_KEY, trova = rete, chiave, RISULTATO
 vere_prefs = R.preferenze.ottieni
 R.preferenze.ottieni = lambda u: {**vere_prefs(u), "ricerca_web": False}
 chiedi("A che ora apre la biblioteca di Montelupo?", ["Non lo so."])

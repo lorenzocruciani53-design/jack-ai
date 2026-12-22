@@ -4161,15 +4161,20 @@ async def chat_completion(
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
-        # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). E cosi' le
-        # domande per cui si sta gia' cercando: la scorciatoia risponderebbe a memoria.
-        detto = None if (contestato or ricerca or _su_jack(chiesto)) else await voce_veloce.rispondi(
+        # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). Per le
+        # domande cercate dall'app aspetta i risultati, se no risponderebbe a memoria; se c'e' anche un'azione servono gli strumenti.
+        visto, dal_web = {}, None
+        if ricerca:
+            _passo(visto, _etichetta_passo("ricerca_web", {"query": cerca.testo}))
+            dal_web = await ricerca
+        detto = None if (contestato or _su_jack(chiesto) or (dal_web and chieste)) else await voce_veloce.rispondi(
             history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
-            fuso=promemoria.fuso_da_preferenze(prefs), nota=certi,
+            fuso=promemoria.fuso_da_preferenze(prefs), nota=certi, dal_web=dal_web,
             filtro=_filtro_voce(fatte_prima, chieste, usate_prima, un_testo=testo_in_chat.vuole_un_testo(chiesto, history)),
             riassunto=riassunto_chat)
         if detto:
-            return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
+            _emetti_fonti(visto, dal_web or "")
+            return {"reply": detto, "passi": visto.get("passi", []), "fonti": visto.get("fonti", []), "azioni": []}
         _SOLO_VELOCE.set(True)
         if _EVENTI.get() and not _voce_filtrata():
             _EVENTI.set(_VoceFiltrata(_EVENTI.get()))

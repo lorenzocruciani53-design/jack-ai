@@ -66,6 +66,13 @@ def nota_lingua(messaggio: str, scelta: str = "", storia: list[dict] = ()) -> st
     return f"\n\n{_PARLA[lingua]} Words they ask you to translate or quote stay in the language they ask for.]"
 
 
+# Quando l'app ha gia' cercato sul web (ai_router, da_cercare): i risultati bastano quasi sempre, e qui l'italiano e' migliore e la
+# risposta immediata. Se non bastano il modello lo segnala, e si passa alla strada con gli strumenti.
+_DAL_WEB = (f"\n\n[Nota dell'app: la ricerca sul web per questa domanda e' gia' fatta, i risultati sono qui sotto. Rispondi con quelli, in 1-3 "
+            f"frasi, senza leggere indirizzi. Se la risposta li' non c'e', scrivi soltanto {SEGNALE}.]\n")
+_NIENTE_DAL_WEB = ("\n\n[Nota dell'app: ho appena cercato sul web e non e' uscito niente. Se la risposta la sai, dilla; se non sei sicuro di un "
+                   "numero o di una data, dillo in poche parole.]")
+
 # Azioni e notizie fresche: mai dalla scorciatoia, o Jack direbbe "fatto" senza aver fatto niente.
 # Parole intere o forme d'azione («segnami», «creami», «apri»), non pezzi di parola: «fotosintesi», «insegnami», «in
 # generale», «ultimamente», «creativo», «filetto», «reazione», «domanda», «risposta», «giornalista» o «aprile»
@@ -288,14 +295,16 @@ def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
 
 
 async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None,
-                   riassunto: str = "", nota: str = "") -> str | None:
+                   riassunto: str = "", nota: str = "", dal_web: str | None = None) -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
     percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
     filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE).
     riassunto: nelle chat lunghe, quello dei messaggi vecchi, che `storia` non ha.
-    nota: accanto alla frase dell'utente, quello che l'app sa gia' (i conti con le date, in che lingua parla)."""
-    if not config.GROQ_API_KEY or serve_strumento(messaggio):
+    nota: accanto alla frase dell'utente, quello che l'app sa gia' (i conti con le date, in che lingua parla).
+    dal_web: i risultati della ricerca gia' fatta dall'app ("" se non e' uscito niente, None se non ha cercato)."""
+    if not config.GROQ_API_KEY or serve_strumento(messaggio) and not dal_web:
         return None
+    nota += "" if dal_web is None else _DAL_WEB + dal_web[:4500] if dal_web else _NIENTE_DAL_WEB
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
                                               f"{_detto_prima(storia, riassunto)}"},
                 *_recenti(storia), {"role": "user", "content": messaggio + nota}]

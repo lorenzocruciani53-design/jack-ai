@@ -226,6 +226,12 @@ _RE_VOCE = re.compile(r"^(\s*(?:-|\d+\.)\s+)(.*)$")
 _RE_BLOCCO = re.compile(r"^\s*```\s*([\w+#.-]*)\s*$")
 _RE_PROSA = re.compile(r"^(?:[A-ZÀ-Þ«\"“'].*?(?:\s+\S+){3}|[^\s#/]\S*(?:\s+\S+){7})")   # una frase: comincia maiuscola, o e' lunga
 _LINGUE_TESTO = re.compile(r"(?i)^(?:testo|text|txt|plain|plaintext|markdown|md|email|e-mail|mail|messaggio|lettera)$")
+# I blocchi che l'app disegna da se' (static/interattivi.js). Qualche AI ne scrive il nome nella riga sotto, o lo storpia: al loro posto
+# in fondo alla risposta restava un riquadro di codice con scritto «suggerimenti» (22/12/2026).
+_NOMI_BLOCCHI = {**dict.fromkeys(("suggerimenti", "suggerimento", "suggestioni", "suggestione", "suggestions", "seguito"), "suggerimenti"),
+                 **dict.fromkeys(("scelta", "scelte", "opzioni"), "scelta"), **dict.fromkeys(("quiz", "questionario"), "quiz"), "testo": "testo"}
+_RE_NOME_SOTTO = re.compile(r"^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$")
+_RE_DENTRO = re.compile(r"^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«\"“])")
 _RE_APERTURA = re.compile(r"(?i)^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|"
                           r"of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))")
 _RE_ECCO = re.compile(r"(?i)^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$")
@@ -279,9 +285,11 @@ def uniforma(testo: str) -> str:
         return testo
     fuori: list[str] = []
     blocco = ""            # "codice" o "testo", dentro un blocco ```
-    primo_livello, titoli_veri, testo_prima, ecco = 0, False, False, ""
+    primo_livello, titoli_veri, testo_prima, ecco, salta = 0, False, False, "", -1
     righe = testo.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     for k, grezza in enumerate(righe):
+        if k == salta:
+            continue
         era_testo, testo_prima = testo_prima, False
         ultima = fuori[-1] if fuori else ""
         if re.match(r"^\s*```", grezza):
@@ -292,6 +300,10 @@ def uniforma(testo: str) -> str:
             m = _RE_BLOCCO.match(grezza)
             lingua = m[1] if m else ""
             dopo = righe[k + 1] if k + 1 < len(righe) else ""
+            sotto = _RE_NOME_SOTTO.match(dopo) if m and not lingua else None
+            nome = _NOMI_BLOCCHI.get((sotto[1] if sotto else lingua).lower(), "")
+            if nome and (not sotto or k + 2 >= len(righe) or _RE_DENTRO.match(righe[k + 2])):
+                lingua, grezza, salta = nome, "```" + nome, k + 1 if sotto else -1
             prosa = m and not lingua and _RE_PROSA.match(dopo) and not re.search(r"[{}<>;=$\\]|\(\)|\s--?\w", dopo)
             blocco = "testo" if m and (_LINGUE_TESTO.match(lingua) or prosa) else "codice"
             if ecco:

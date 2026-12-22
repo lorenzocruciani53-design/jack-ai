@@ -82,6 +82,12 @@ CASI = {
     "comando senza linguaggio": "Lancia:\n\n```\nnpm install --save x\n```\nFatto.",
     "blocco testo": "```email\nOggetto: Ferie\n\nGentile [nome],\n**due giorni**, grazie.\n```",
     "suggerimenti": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "il nome del blocco nella riga sotto": "Affitta.\n\n```\nsuggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "il nome del blocco storpiato": "Affitta.\n\n``` Suggestioni\n- Quanto costa il notaio?\n```\n",
+    "una mail col nome nella riga sotto": "```\n**Testo:**\nOggetto: Ferie\n\nGentile Mario,\n**due giorni**, grazie.\n```\n\nVa bene così?",
+    "una scelta col nome nella riga sotto": "Dimmi tu.\n\n```\nscelta\nMare o monti?\n- Mare\n- Monti\n```\n\nPoi prenoto.",
+    "un elenco di cartelle non e' un quiz": "Le cartelle:\n\n```\nquiz\n├── a.js\n└── b.js\n```\n\nTutto qui.",
+    "un comando che comincia come un nome": "Lancia:\n\n```\nsudo apt install x\n```\n\nE poi:\n\n```\nsc\n```\nFatto.",
     "citazione e spazi": "Testo.   \n\n\n\n> Una citazione\n\n\nFine.",
     "vuoto": "   \n\n",
 }
@@ -102,6 +108,12 @@ atteso = {
     "emoji": "- Rose rosse\n- ✅ Fatto\n- ⚠️ Attenzione\n- Famiglia",
     "non e' una formula": CASI["non e' una formula"],
     "blocco testo": "```testo\nOggetto: Ferie\n\nGentile [nome],\ndue giorni, grazie.\n```",
+    "il nome del blocco nella riga sotto": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "il nome del blocco storpiato": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n```",
+    "una mail col nome nella riga sotto": "```testo\nOggetto: Ferie\n\nGentile Mario,\ndue giorni, grazie.\n```\n\nVa bene così?",
+    "una scelta col nome nella riga sotto": "Dimmi tu.\n\n```scelta\nMare o monti?\n- Mare\n- Monti\n```\n\nPoi prenoto.",
+    "un elenco di cartelle non e' un quiz": CASI["un elenco di cartelle non e' un quiz"],
+    "un comando che comincia come un nome": CASI["un comando che comincia come un nome"],
 }
 python = {n: formato.uniforma(t) for n, t in CASI.items()}
 for n, giusto in atteso.items():
