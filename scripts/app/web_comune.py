@@ -187,7 +187,27 @@ def _require_user(request: Request) -> str | None:
     return auth.get_current_user(request)
 
 
-_THREAD_SESSIONI = ThreadPoolExecutor(max_workers=8, thread_name_prefix="sessione")  # suoi: non aspettano i lavori lenti
+# Suoi: non aspettano i lavori lenti. Erano 8: con 300 persone che aprono l'app insieme (ognuna 5 richieste, ognuna
+# con un controllo da rileggere) la fila arrivava a decine di secondi, e dietro aspettavano anche le richieste di chi
+# era gia' dentro. Ora qui arrivano solo i controlli che leggono davvero il database (vedi scalda_sessione).
+_THREAD_SESSIONI = ThreadPoolExecutor(max_workers=32, thread_name_prefix="sessione")
+
+# Quanti thread aspettano il database insieme. Ogni lettura di Supabase tiene fermo un thread per 30-80 ms (o di piu'
+# col server lontano) senza usare il processore. Python ne dava min(32, processori + 4) ad asyncio.to_thread (12 su un
+# PC con 8 processori, 5 su un server con 1) e 40 alle rotte scritte con «def»: con 150-300 persone insieme le
+# richieste facevano la fila per un thread libero (prova di carico del 21/12, tests/carico_utenti.py: messaggi da 32 s
+# con 300 persone, e il ciclo principale fermo). Ogni thread fermo costa poca memoria. JACK_THREAD per cambiarlo.
+THREAD_ATTESE = max(16, int(os.environ.get("JACK_THREAD", "") or 100))
+
+
+def allarga_thread() -> None:
+    """All'avvio del server (dentro il ciclo principale): piu' thread per asyncio.to_thread e per le rotte «def»."""
+    import anyio.to_thread
+
+    asyncio.get_running_loop().set_default_executor(
+        ThreadPoolExecutor(max_workers=THREAD_ATTESE, thread_name_prefix="attese"))
+    limite = anyio.to_thread.current_default_thread_limiter()
+    limite.total_tokens = max(limite.total_tokens, THREAD_ATTESE)
 
 
 async def scalda_sessione(conn: HTTPConnection) -> None:
@@ -196,7 +216,7 @@ async def scalda_sessione(conn: HTTPConnection) -> None:
     rilegge il database: fatto dentro una rotta async fermava per un attimo tutto Jack. Cosi' la rotta, quando chiama
     _require_user, trova la risposta gia' in memoria."""
     gettone = conn.cookies.get(auth.COOKIE_NAME)
-    if gettone:
+    if gettone and not auth.controllo_in_memoria(gettone):  # gia' tutto in memoria (quasi sempre): niente thread
         with contextlib.suppress(Exception):  # se il database non risponde lo dira' la rotta, come prima
             await asyncio.get_running_loop().run_in_executor(_THREAD_SESSIONI, auth.read_session, gettone)
 

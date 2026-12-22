@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from . import config, preferenze, promemoria
 
 _DURATA_CACHE = 60  # secondi: il controllo "e' stato tolto?" non legge il database a ogni richiesta
+_MAX_IN_MEMORIA = 20000  # utenti ricordati da revocato e chiusa: oltre si riparte (si rilegge al bisogno)
 _revocati: dict[str, tuple[float, set]] = {}
 
 
@@ -106,6 +107,8 @@ def revocato(username: str, sid: str) -> bool:
             elenco = set(preferenze.interni(username).get("_revocati") or [])
         except Exception:
             return sid in elenco  # database irraggiungibile: vale l'ultima risposta nota
+        if len(_revocati) > _MAX_IN_MEMORIA:  # una voce per ogni utente mai visto: la memoria non cresce all'infinito
+            _revocati.clear()
         _revocati[username] = (time.monotonic() + _DURATA_CACHE, elenco)
     return sid in elenco
 
@@ -122,8 +125,17 @@ def chiusa(username: str, firmata: float, sid: str | None = None) -> bool:
             fino, salva = float(d.get("_sessioni_chiuse_fino") or 0), str(d.get("_sessione_salva") or "")
         except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima risposta nota
             return firmata <= fino and not (sid and sid == salva)
+        if len(_chiuse) > _MAX_IN_MEMORIA:
+            _chiuse.clear()
         _chiuse[username] = (time.monotonic() + _DURATA_CACHE, fino, salva)
     return firmata <= fino and not (sid and sid == salva)
+
+
+def controlli_in_memoria(username: str, con_sid: bool, margine: float = 0.0) -> bool:
+    """nome_eliminato, revocato e chiusa risponderebbero senza leggere il database (anche tra `margine` secondi)?"""
+    entro = time.monotonic() + margine
+    return (entro <= _eliminati[0] and entro <= _chiuse.get(username, (0.0,))[0]
+            and (not con_sid or entro <= _revocati.get(username, (0.0,))[0]))
 
 
 def chiudi_tutte(username: str, tranne: str | None = None) -> None:

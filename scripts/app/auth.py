@@ -116,6 +116,18 @@ def read_session(token: str) -> dict | None:
     return sessione
 
 
+def controllo_in_memoria(token: str, margine: float = 2.0) -> bool:
+    """read_session(token) adesso (e per i prossimi `margine` secondi) risponderebbe senza leggere il database?
+    Vero anche per un gettone non valido: read_session lo scarta subito, senza database."""
+    try:
+        sessione = _serializer().loads(token, max_age=COOKIE_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return True
+    username = sessione.get("u", "")
+    return (dispositivi.controlli_in_memoria(username, bool(sessione.get("s")), margine)
+            and users.bloccato_in_memoria(username, margine))
+
+
 def get_session(request: Request) -> dict | None:
     token = request.cookies.get(COOKIE_NAME)
     if not token:
