@@ -167,7 +167,7 @@ async function apriLaPrimaDisponibile() {
     apriHomeCode();
     return;
   }
-  const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c);
+  const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && !chatInFinestra(c.id);
   const prima = conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
   if (prima) await apriConversazione(prima.id);
   else await nuovaConversazione();
@@ -180,6 +180,10 @@ function aggiornaPiede() {
 async function apriDaElenco(conv) {
   if (conv.nascosta) {
     await chiediPin();
+    return;
+  }
+  if (window.JackFinestre?.vaiA(conv.id)) { // sta in una finestra: viene avanti quella
+    if (isMobile()) chiudiSidebar();
     return;
   }
   await apriConversazione(conv.id);

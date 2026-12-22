@@ -841,7 +841,14 @@ function nodoConv(conv) {
   );
   voce.appendChild(azioni);
 
-  voce.addEventListener("click", () => apriDaElenco(attuale()));
+  voce.addEventListener("click", (e) => {
+    const c = attuale();
+    // Ctrl (o Comando) + clic: in una finestra, come i link in una scheda nuova.
+    if ((e.ctrlKey || e.metaKey) && window.JackFinestre && !c.nascosta && !c.protetta && !chatDiCodice(c)) window.JackFinestre.apri(c);
+    else apriDaElenco(c);
+  });
+  // Trascinata sulla pagina si apre in una finestra (finestre.js); solo col mouse, col dito l'elenco scorre.
+  voce.draggable = !APP_CODE && !conv.nascosta && !conv.protetta && !chatDiCodice(conv) && window.matchMedia("(pointer: fine)").matches;
   voce.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     menuConv(attuale(), titolo, e.clientX, e.clientY);
@@ -951,6 +958,10 @@ function menuConv(conv, spanTitolo, x, y) {
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
   ];
+  // Una finestra sopra la pagina (finestre.js). Le chat col PIN restano solo nell'area protetta.
+  if (window.JackFinestre && !conv.protetta && !conv.locked && !chatDiCodice(conv)) {
+    voci.unshift({ testo: "Apri in una finestra", icona: IC.finestra, azione: () => { if (isMobile()) chiudiSidebar(); window.JackFinestre.apri(conv); } });
+  }
   // In Jack Code niente blocco col PIN e niente «Sposta»: una sessione resta dove sono i suoi file.
   if (APP_CODE) voci.splice(2, 2);
   mostraMenu(x, y, voci);

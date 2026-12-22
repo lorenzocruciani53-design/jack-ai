@@ -21,6 +21,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "chat-in-finestre", dove: "#btn-nuova-finestra", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Più chat aperte insieme", testo: "Da qui apri una chat in una finestra sopra questa, e puoi averne più di una. Per una chat che hai già, tocca i tre puntini accanto al nome." },
     { id: "quiz-scelte-suggerimenti", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Fatti interrogare da Jack", testo: "Chiedi un quiz su quello che vuoi e rispondi toccando: alla fine ripassi solo gli errori. Sotto le risposte trovi cosa chiedere dopo: tocca e parte.",
       prova: "fammi un quiz di 5 domande sulla storia di Roma" },

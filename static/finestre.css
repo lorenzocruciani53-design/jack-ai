@@ -1,0 +1,87 @@
+/* Piu' chat in finestre sovrapposte (finestre.js) */
+
+/* --- La pagina principale --- */
+#finestre { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+.jf {
+  position: absolute; display: flex; flex-direction: column; overflow: visible; pointer-events: auto; border: 1px solid var(--bordo-forte); border-radius: 16px;
+  background: var(--bg); color: var(--testo); box-shadow: 0 10px 30px rgb(0 0 0 / 0.16); transition: box-shadow 0.2s, border-color 0.2s;
+}
+.jf[hidden] { display: flex !important; visibility: hidden; pointer-events: none; } /* mai display:none: la chat dentro perderebbe il punto */
+.jf.jf-davanti { box-shadow: 0 18px 56px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.12); }
+.jf-barra {
+  display: flex; align-items: center; gap: 2px; flex-shrink: 0; height: 42px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--bordo); border-radius: 15px 15px 0 0;
+  background: var(--bg-lato); cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.jf-in-mano .jf-barra { cursor: grabbing; }
+.jf-titolo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; font-weight: 600; color: var(--muto); }
+.jf.jf-davanti .jf-titolo { color: var(--testo); }
+.jf-tasto {
+  display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; padding: 0; border: none; border-radius: 9px; background: none; color: var(--muto);
+  cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.jf-tasto .icona { width: 16px; height: 16px; stroke-width: 2; }
+@media (hover: hover) { .jf-tasto:hover { background: var(--bg-sopra); color: var(--testo); } }
+.jf-telaio { flex: 1; min-height: 0; width: 100%; border: none; border-radius: 0 0 15px 15px; background: var(--bg); opacity: 0; transition: opacity 0.2s; }
+.jf.jf-pronta .jf-telaio { opacity: 1; }
+.jf-in-mano { user-select: none; -webkit-user-select: none; }
+.jf-in-mano iframe { pointer-events: none; }
+.jf-in-mano .jf { will-change: transform; }
+
+.jf-rotta { position: absolute; inset: 43px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; border-radius: 0 0 15px 15px; background: var(--bg); text-align: center; color: var(--muto); }
+.jf-rotta p { margin: 0; }
+.jf-rotta button { min-height: 40px; padding: 8px 18px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* I bordi da tirare: un po' fuori dalla finestra, per prenderli facilmente. */
+.jf-bordo { position: absolute; }
+.jf-n, .jf-s { left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
+.jf-e, .jf-w { top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.jf-n { top: -5px; } .jf-s { bottom: -5px; } .jf-e { right: -5px; } .jf-w { left: -5px; }
+.jf-ne, .jf-nw, .jf-se, .jf-sw { width: 16px; height: 16px; }
+.jf-ne { top: -5px; right: -5px; cursor: nesw-resize; } .jf-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.jf-nw { top: -5px; left: -5px; cursor: nwse-resize; } .jf-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+
+/* Le finestre ridotte: linguette sopra la chat. */
+#finestre-ridotte { display: flex; flex-shrink: 0; gap: 8px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
+#finestre-ridotte[hidden] { display: none; }
+#finestre-ridotte::-webkit-scrollbar { display: none; }
+.jf-linguetta {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0; max-width: 200px; min-height: 34px; padding: 6px 14px; border: 1px solid var(--bordo-forte); border-radius: 999px;
+  background: var(--bg-card); color: var(--testo); font: inherit; font-size: 0.88em; cursor: pointer; transition: background 0.15s;
+}
+.jf-linguetta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jf-linguetta i { display: none; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--accento); }
+.jf-linguetta.jf-lavora i, .jf-linguetta.jf-risposta i { display: block; }
+.jf-linguetta.jf-risposta { font-weight: 600; }
+@media (hover: hover) { .jf-linguetta:hover { background: var(--bg-tenue); } }
+@media (pointer: coarse) { .jf-linguetta { min-height: 40px; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animazioni="off"]) .jf-linguetta.jf-lavora i { animation: jf-respira 1.2s ease-in-out infinite; }
+}
+@keyframes jf-respira { 50% { opacity: 0.25; transform: scale(0.7); } }
+
+.riga-nuova-chat { display: flex; align-items: center; gap: 2px; }
+.riga-nuova-chat > .voce-sidebar { flex: 1; min-width: 0; }
+#btn-nuova-finestra { width: 34px; height: 34px; }
+#btn-nuova-finestra .icona { width: 16px; height: 16px; }
+
+/* Telefono: un foglio sopra la chat, che resta visibile in alto. */
+@media (max-width: 760px) {
+  .jf {
+    left: 0 !important; right: 0; top: calc(var(--jf-sopra, 0px) + 58px + env(safe-area-inset-top)) !important; bottom: var(--jf-sotto, 0px);
+    width: auto !important; height: auto !important; border-width: 1px 0 0; border-radius: 20px 20px 0 0;
+  }
+  .jf-barra { position: relative; height: 54px; padding: 8px 6px 0 18px; border-radius: 20px 20px 0 0; }
+  .jf-barra::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--bordo-forte); }
+  .jf-tasto { width: 40px; height: 40px; }
+  .jf-telaio { border-radius: 0; }
+  .jf-bordo { display: none; }
+  #finestre::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.35); opacity: 0; transition: opacity 0.25s; }
+  #finestre.jf-foglio::before { opacity: 1; }
+}
+
+/* --- Dentro la finestra: solo la chat e la barra --- */
+html.finestra :is(#sidebar, #overlay-sidebar, #zona-hover, #apertura, .area-principale > header, #btn-voce, .avviso-ia) { display: none !important; }
+html.finestra { --spazio-laterale: 14px; }
+html.finestra #btn-invia { display: flex !important; }
+html.finestra .barra-inferiore { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+html.finestra .benvenuto-titolo { font-size: 1.5em; }

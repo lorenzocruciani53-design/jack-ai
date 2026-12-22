@@ -509,7 +509,23 @@ def chat_page(request: Request):
         resp = RedirectResponse(f"/alexa/collega?{query}" if query else "/chat", status_code=303)
         resp.delete_cookie(alexa.COOKIE_DOPO)
         return resp
+    if request.query_params.get("finestra"):
+        return _rinnova_accesso(request, _pagina_finestra())
     return _rinnova_accesso(request, _pagina("chat.html"))
+
+
+# Una chat dentro una finestra di Jack (static/finestre.js): la stessa pagina senza gli script che riguardano tutta
+# l'app (menu, Impostazioni, novita', chiamate, lavori, Jack Code, voce), che girano gia' nella pagina principale. Cosi'
+# una finestra si apre in fretta, pesa poco e un promemoria o una novita' non compaiono una volta per finestra.
+_RE_SOLO_PAGINA = re.compile(
+    r'[ \t]*<script src="/static/(?:apertura|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|lavori|'
+    r'editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
+
+
+def _pagina_finestra() -> HTMLResponse:
+    html_chat = _RE_SOLO_PAGINA.sub("", _pagina("chat.html").body.decode("utf-8"))
+    html_chat = html_chat.replace("<html ", '<html class="finestra" ', 1).replace('class="sidebar"', 'class="sidebar chiusa"', 1)
+    return HTMLResponse(html_chat, headers={"Cache-Control": "no-cache"})
 
 
 def _rinnova_accesso(request: Request, risposta: HTMLResponse) -> HTMLResponse:

@@ -207,8 +207,9 @@ function esitoAccount() {
   if (salvato) {
     applicaElenco(salvato);
     renderizzaConversazioni();
-    const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c);
-    const prima = APP_CODE || daAprire ? null : conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
+    const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && (daAprire || !chatInFinestra(c.id));
+    const prima = APP_CODE ? null : daAprire ? conversazioni.find((c) => c.id === daAprire && buona(c))
+      : conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
     const msg = prima && messaggiDallaCache(prima.id);
     if (msg) {
       disegnaMessaggiInBlocco(msg.messaggi, false, msg.primo);
@@ -310,6 +311,7 @@ function esitoAccount() {
 (window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(async () => {
   await new Promise((ok) => setTimeout(ok, 3000));
   const buona = (c) => !c.nascosta && !c.archived && !c.protetta && !chatDiCodice(c);
+  if (document.documentElement.classList.contains("finestra")) return; // ci pensa la pagina principale
   const daPrendere = conversazioni.filter(buona).slice(0, 6).filter((c) => !messaggiDallaCache(c.id)).reverse();
   for (const c of daPrendere) {
     if (inviandoOra || document.hidden || modoProtetto) return;
@@ -333,6 +335,7 @@ for (const evento of ["load", "loadedmetadata"]) {
 
 // Promemoria scaduti senza notifica: compaiono qui, finche' non si tocca OK.
 async function controllaPromemoria() {
+  if (document.documentElement.classList.contains("finestra")) return; // dentro una finestra: li mostra la pagina principale
   if (document.visibilityState !== "visible" || document.getElementById("avviso-promemoria")) return;
   try {
     // Sul telefono, nello stesso giro: c'e' un computer che aspetta «Avviare la connessione?» (jackcode.js)
@@ -422,6 +425,7 @@ if ("serviceWorker" in navigator) {
 // --- Tasto Indietro: chiude il riquadro aperto invece di uscire dalla pagina ---
 // Le Impostazioni se la gestiscono da sole (impostazioni.js).
 (() => {
+  if (document.documentElement.classList.contains("finestra")) return; // Indietro e' della pagina principale
   const perId = (id) => document.getElementById(id);
   const visibile = (id) => !!perId(id) && !perId(id).hidden;
   // Le finestre di conferma e di testo (chiediConferma/chiediTesto) si chiudono come con «Annulla».
@@ -440,6 +444,7 @@ if ("serviceWorker" in navigator) {
     { aperto: () => visibile("overlay-cerca"), chiudi: () => chiudiCerca() },
     { aperto: () => visibile("pagina-progetti") && !(isMobile() && !perId("sidebar").classList.contains("chiusa")), chiudi: () => indietroProgetti() },
     { aperto: () => isMobile() && !perId("sidebar").classList.contains("chiusa"), chiudi: () => chiudiSidebar() },
+    { aperto: () => !!window.JackFinestre?.foglioAperto(), chiudi: () => window.JackFinestre.riduciFoglio() }, // finestre.js
   ];
   let guardia = false; // abbiamo aggiunto un passo alla cronologia da "consumare" con Indietro
   let tornando = false;
@@ -481,6 +486,9 @@ if ("serviceWorker" in navigator) {
   for (const id of ["overlay-media", "menu-piu", "menu-permessi", "overlay-cerca", "sidebar", "overlay-decidi", "overlay-pin", "overlay-progetto", "pagina-progetti"]) {
     if (perId(id)) osserva.observe(perId(id), { attributes: true, attributeFilter: ["hidden", "class"] });
   }
+  addEventListener("load", () => { // le finestre delle chat (finestre.js) nascono dopo
+    if (perId("finestre")) osserva.observe(perId("finestre"), { attributes: true, attributeFilter: ["class"] });
+  }, { once: true });
   // La scheda dei lavori (lavori.js) nasce dopo: la si osserva appena c'e'.
   const scheda = document.querySelector(".lavori-scheda");
   if (scheda) osserva.observe(scheda, { attributes: true, attributeFilter: ["hidden"] });

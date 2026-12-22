@@ -72,6 +72,11 @@ let statoPin = { impostato: false, sbloccato: false };
 let memoriaPersistente = false;
 const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
 const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
+// Questa chat sta gia' in una finestra sopra la pagina (finestre.js)? Aprendo Jack, sotto se ne mostra un'altra.
+const chatInFinestra = (id) => {
+  if (document.documentElement.classList.contains("finestra")) return false;
+  try { return JSON.parse(sessionStorage.getItem("jack-finestre") || "[]").some((f) => f.id === id); } catch { return false; }
+};
 
 function svg(contenuto) {
   return `<svg viewBox="0 0 24 24" class="icona">${contenuto}</svg>`;
@@ -83,6 +88,7 @@ const IC = {
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   progetto: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>'),
   freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
+  finestra: svg('<rect x="3" y="8" width="13" height="13" rx="2.5"/><path d="M8 8V5.5A2.5 2.5 0 0 1 10.5 3h8A2.5 2.5 0 0 1 21 5.5v8a2.5 2.5 0 0 1-2.5 2.5H16"/>'),
   codice: svg('<polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/>'),
   piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
   altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),

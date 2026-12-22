@@ -55,7 +55,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/static/") && url.searchParams.has("v")) {
     event.respondWith(primaLaCache(req));
-  } else if (req.mode === "navigate" && PAGINE_APP.has(url.pathname)) {
+  } else if (req.mode === "navigate" && PAGINE_APP.has(url.pathname) && !url.searchParams.has("finestra")) {
+    // (le chat nelle finestre no: un indirizzo per chat riempirebbe la cache del dispositivo)
     event.respondWith(primaLaRete(req));
   }
   // Tutto il resto (API, media, download, accesso con Google...) va in rete normalmente, senza passare di qui:
