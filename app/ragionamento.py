@@ -434,6 +434,7 @@ class Quaderno:
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
     _DA_RIVEDERE = re.compile(r"Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
+    _INTERI = ("a", "cc", "destinatari", "dove", "cosa", "quando", "inizio", "scadenza")
     # Il mouse serve a un'altra chat, o ce l'ha in mano l'utente: passa da solo, la stessa chiamata dopo e' giusta.
     _PASSA_DA_SOLO = re.compile(r"Errore: [^\n]*(altro lavoro di Jack|L'utente sta usando il PC)")
 
@@ -443,10 +444,11 @@ class Quaderno:
             return ""
         motivo = errore_extra or fallito(nome, risultato)
         coppie = list(argomenti.items())[:2] if argomenti else []
-        for chiave in ("azione", "solo_bozza"):  # cosa fa davvero uno strumento con piu' azioni (ai_router._nome_del_passo)
-            if argomenti and chiave in argomenti and chiave not in dict(coppie):
+        # Cosa fa davvero uno strumento con piu' azioni (_nome_del_passo), e a chi, che cosa e quando (quale_fatto): questi si scrivono interi.
+        for chiave in ("azione", "solo_bozza", "ripeti", *self._INTERI):
+            if argomenti and argomenti.get(chiave) and chiave not in dict(coppie):
                 coppie.append((chiave, argomenti[chiave]))
-        dettaglio = ", ".join(f"{k}={_breve(v, 40)}" for k, v in coppie)
+        dettaglio = ", ".join(f"{k}={_breve(v, 200 if k in self._INTERI else 40)}" for k, v in coppie)
         descr = f"{nome}({dettaglio})"
         if motivo and self._DA_RIVEDERE.match(risultato or "") and _firma(nome, argomenti) not in self.rimandati:
             self.rimandati.add(_firma(nome, argomenti))

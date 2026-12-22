@@ -6,11 +6,13 @@ from __future__ import annotations
 import contextvars
 import functools
 import re
+import sys
 
 from . import codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import detto_fatto, pagamenti_detti
+from . import quale_fatto
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
 )
@@ -573,6 +575,8 @@ def _cose_nominate(testo: str, inizio: int, fine: int, limite: int | None = None
     if limite is not None and limite > inizio:
         stop = min(stop, limite)
     dopo = testo[inizio:min(stop, fine + 50)]
+    if re.match(r"(?i)\W*fatto\b", dopo):   # «Fatto. Al primo tentativo non trovavo la chat, ...» non parla di una chat cancellata
+        dopo = re.sub(r"(?i)\bnon\s+[^,;:.!?\n]*", " ", dopo)
     cose = {i for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) if parole.search(dopo)}
     if cose:
         return cose
@@ -603,7 +607,14 @@ def _coperta(cose: set[int], fatte_ora: set[str], fatte_prima: set[str], chieste
 _FATTO_PC = re.compile(r"(?i)\b(?:chius|spent|riavviat)[oaie]\b")  # con un PC in gioco li controlla azioni_pc
 
 _HA_MANDATO = re.compile(r"(?i)(?:mandat|inviat|inoltrat|spedit|scritt|rispost)[oaie]")
+_SPEDITO = re.compile(r"(?i)(?:mandat|inviat|inoltrat|spedit)[oaie]")
+_SOLO_PAROLE = frozenset({_PROMEMORIA, _PROMEMORIA + 1, 7, 8})   # promemoria, appuntamenti, appunti, cose da fare
 _QUELLO_CHE_HA_SCRITTO = re.compile(r"[:«\"“]|\bche\b|\bdi\s+\w+(?:[aei]re|[aei]r\w{2,4})\b")
+
+
+# «Fatto! Hai 3 mail nuove.», «Fatto, resta solo Word.»: dopo il «fatto» dice com'e' adesso, non che ha mandato una mail o scritto un documento.
+_E_POI_COM_E = re.compile(r"(?i)\W*fatto\s*[!.,:]+\s*(?:(?:e|ora|adesso|poi)\s+)*(?:hai\s+(?:\d|un|due|tre|ancora|solo|nessun|niente)|"
+                         r"c'è|c'e'|ci\s+sono|resta|restano|rimane|rimangono|non\s+(?:hai|c'è|ci\s+sono))")
 
 
 def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=frozenset(),
@@ -639,7 +650,7 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
         if pc and tipo == "fatto" and _FATTO_PC.search(m.group(0)):
             continue
         if tipo == "promessa":
-            if _OFFRE_DI_FARE.search(prima):
+            if _OFFRE_DI_FARE.search(prima) or re.search(r"\bTu\s*:\s*$", prima):   # «Mare 01:30 Tu: ti chiamo dopo»: e' la riga della chat, non Jack
                 continue
         elif _PRIMA_NEGA.search(prima[-40:]) or _OFFERTA.search(prima):
             continue
@@ -662,7 +673,10 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
                 dopo = min(dopo or parole.start(), parole.start())
             # «Gli ho scritto che l'appuntamento è alle 16»: l'appuntamento e' nel messaggio, non e' una cosa fatta. Prima, a messaggio partito
             # davvero, usciva «ho fatto solo una parte di quello che avevo scritto» (visto il 22/12/2026).
-            cose = {_PAGAMENTI} if tipo == "pagato" else {_MESSAGGI} if tipo == "contatto" else _cose_nominate(testo, m.start(), m.end(), dopo)
+            cose = {_PAGAMENTI} if tipo == "pagato" else {_MESSAGGI} if tipo == "contatto" else (
+                set() if _E_POI_COM_E.match(testo, m.start()) else _cose_nominate(testo, m.start(), m.end(), dopo))
+            if cose and cose <= _SOLO_PAROLE and _SPEDITO.search(m.group(0)):   # «Ho mandato a Sofia le tre cose da fare»: sono il messaggio
+                cose = {_MESSAGGI}
             if tipo != "pagato" and not _OGGETTI_AZIONI[_PAGAMENTI][0].search(m.group(0)):
                 cose.discard(_PAGAMENTI)  # «Fatto: domani ti ricordo la bolletta» non parla di un pagamento fatto
             if _coperta(cose, fatte_ora, fatte_prima, chieste, testo[inizio:fine]):
@@ -766,7 +780,8 @@ def _frase_pc(stato: dict, testo) -> str:
     fatte, guardato = _famiglie_ora(stato)
     vede = guardato and any(n.startswith("pc_") and _SOLO_GUARDA.match(n) for n in _usati_ora(stato))
     prima = frozenset().union(*(azioni_pc.famiglie(n) for n in stato.get("fatte_prima") or ()))
-    falsa = functools.partial(azioni_pc.frase_falsa, testo, chieste, fatte, prima, guardato + vede, bool(stato.get("non_c_era")),
+    non_c_era = bool(stato.get("non_c_era")) or any(str(det).startswith("NON ERA APERTO") for _d, _ok, det in (stato["quaderno"].passi if stato.get("quaderno") else ()))
+    falsa = functools.partial(azioni_pc.frase_falsa, testo, chieste, fatte, prima, guardato + vede, non_c_era,
                               _altro_lavoro(stato), domandate)
     frase = falsa()
     if frase and (gia := _fatte_sul_pc(stato)):  # o l'aveva fatto prima, in questa chat?
@@ -787,15 +802,79 @@ def _fatte_sul_pc(stato: dict) -> frozenset:
 
 
 _TUTTE_E_DUE = re.compile(r"(?i)\b(?:entramb[ie]|tutt[ie]\s+e\s+due|ambedue)\b")
-_FATTE_DAVVERO = re.compile(r"(?i)(?:^\W*(?:\w+\W+)?|\b(?:ho|sono\s+stat[ei])\s+(?:\w+\s+){0,2})(?:fatt|scritt|creat|aggiunt|salvat|mess|copiat|modificat|aggiornat)[oaie]\b")
+_FATTE_DAVVERO = re.compile(r"(?i)(?:^\W*(?:\w+\W+)?|\b(?:ho|sono\s+stat[ei])\s+(?:\w+\s+){0,2})(?:fatt|scritt|creat|aggiunt|salvat|mess|segnat|impostat|fissat|programmat|inserit|annotat|copiat|modificat|aggiornat)[oaie]\b")
+
+
+_UNA_L_HA_FATTA_LUI = re.compile(r"(?i)\bho\s+(?:gi[aà]'?\s+)?\w+[oaie](?:\s+gi[aà]'?)?\s+io\b|\bho\s+gi[aà]'?\s+\w+(?:at|it|ut|tt|ss|us|rt|st)[oaie]\b|\bci\s+ho\s+pensato\s+io\b")
+
+
+def _se_regge(controllo, *dati) -> list:
+    """Un controllo che inciampa su un testo strano non deve far perdere la risposta: passa com'e'. Nel registro va solo dove si e' rotto, mai le parole dell'utente."""
+    try:
+        return controllo(*dati)
+    except Exception as exc:  # noqa: BLE001
+        dove = exc.__traceback__
+        while dove.tb_next:
+            dove = dove.tb_next
+        print(f"[verita] controllo saltato: {type(exc).__name__}, {controllo.__name__} riga {dove.tb_lineno}", file=sys.stderr, flush=True)
+        return []
+
+
+def _cosa_manca(stato: dict) -> tuple[list, list, str]:
+    """I passi di questa risposta, quello che manca rispetto a quello che ha chiesto (quale_fatto) e le risposte di prima con azioni vere: dai fatti soli, una volta
+    sola finche' non si aggiunge un passo."""
+    segnati = stato["quaderno"].passi if stato.get("quaderno") else []
+    if (pronta := stato.get("cosa_manca")) and pronta[0] == len(segnati):
+        return pronta[1:]
+    passi = [(_nome_del_passo(d) + d[d.find("("):], ok and not _ESITO_NON_FATTO.match(str(det or "")), str(det or "")) for d, ok, det in segnati if "(" in d]
+    prima = " ".join(m["content"] for m in stato.get("storia") or () if m.get("role") == "assistant" and isinstance(m.get("content"), str) and _fatte_in(m))
+    agito = any(ok and not _SOLO_GUARDA.match(p) for p, ok, _det in passi)
+    stato["cosa_manca"] = (len(segnati), passi, _se_regge(quale_fatto.cosa_manca, passi, stato.get("chiesto"), prima, agito, _pc_in_gioco(stato)), prima)
+    return stato["cosa_manca"][1:]
+
+
+def _manca(stato: dict, testo) -> str:
+    """La frase che da' per fatto anche quello che manca («ho chiuso WhatsApp e Spotify», «Dario pure»), e in stato["manca"] che cosa; "" se non c'e'."""
+    passi, mancanze, prima = _cosa_manca(stato)
+    if not passi and not mancanze or not isinstance(testo, str):
+        return ""
+    intera = stato.get("manca") or {}
+    # Un pezzo della risposta gia' guardata intera: quello che manca lo si sa da li'.
+    pezzo = intera.get("passi") == len(passi) and len(testo.strip()) < len(intera["testo"].strip()) and testo.strip() in intera["testo"]
+    trovate = _se_regge(quale_fatto.dette, testo, passi, mancanze, {c.nome for m in intera["quali"] for c in m.mancano} if pezzo else frozenset(), prima)
+    if not trovate:
+        return ""
+    if not pezzo:
+        trovate += [m for m in _taciute(stato, testo) if m.che not in {x.che for x in trovate}]
+        stato["manca"] = {"testo": testo, "passi": len(passi), "quali": trovate, "frasi": set()}
+    stato["manca"]["frasi"] |= {m.frase for m in trovate}
+    return trovate[0].frase
+
+
+def _taciute(stato: dict, testo) -> list:
+    """Quello che manca di sicuro e che la risposta non ammette."""
+    if not isinstance(testo, str) or stato.get("modo") == "piano":
+        return []
+    return _se_regge(quale_fatto.taciute, citazioni.senza_citazioni(_senza_codice(testo)), _cosa_manca(stato)[1], stato.get("chiesto"))
+
+
+def _taciuta(stato: dict, testo) -> str:
+    """La verita' da aggiungere in fondo a una risposta che non ammette quello che manca, "" se va bene cosi'."""
+    vera = " ".join(map(quale_fatto.verita, _taciute(stato, testo)))
+    return "Per la precisione: " + vera[0].lower() + vera[1:] if vera else ""
 
 
 def _solo_una(stato: dict, testo) -> str:
     """«Chiusi entrambi» dopo «chiudi Discord e Telegram», quando lo strumento ne ha chiuso uno solo."""
+    if frase := _manca(stato, testo):
+        return frase
     if not isinstance(testo, str) or not _TUTTE_E_DUE.search(testo):
         return ""
+    # Una prima e una adesso fanno due; lo stesso se una l'ha fatta l'utente («Spotify l'ho già chiuso io», «a mamma ci ho già scritto io»).
+    if any(_fatte_in(m) for m in (stato.get("storia") or [])[-2:] if m.get("role") == "assistant") or _UNA_L_HA_FATTA_LUI.search(str(stato.get("chiesto") or "")):
+        return ""
     fatte = [d for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []) if ok and not _SOLO_GUARDA.match(_nome_del_passo(d))]
-    if len(fatte) != 1 or re.search(r"[,;](?!\s*\w+=)|\se\s", fatte[0].partition("=")[2]):
+    if len(fatte) != 1 or re.search(r"[,;](?!\s*\w+=)|\se\s", fatte[0].partition("=")[2]) or quale_fatto.un_browser(fatte[0]):
         return ""
     return next((" ".join(f.split())[:150] for f in re.split(r"(?<=[.!?…])\s+|\n+", testo) if _TUTTE_E_DUE.search(f) and not f.rstrip().endswith("?")
                  and not _PRIMA_NEGA.search(f[:_TUTTE_E_DUE.search(f).start()])
@@ -957,6 +1036,8 @@ def _che_bugia(stato: dict, frase: str) -> str:
     """Di che cosa parla la frase falsa, quando c'e' una verita' precisa da dire al suo posto: "pagamento", "prenotazione" (che nessuno gli aveva chiesto), "pc"
     (chiedeva se l'aveva fatto), "guarda" (chiedeva com'e' adesso); "" per le altre."""
     che = stato.get("pagamento") or ""
+    if frase in (stato.get("manca") or {}).get("frasi", ()):
+        return "manca"
     if not che and pagamenti_detti.dice_prenotato(frase):
         return "prenotazione"
     if (_DICE_PAGATO.search(frase) or _frase_pagata(stato, frase) or che and (azioni_pc.dice_si(frase) or _a_rischio(stato)[0])
@@ -969,6 +1050,8 @@ def _che_bugia(stato: dict, frase: str) -> str:
 
 def _la_verita(stato: dict, bugia: str) -> str:
     """Quello che legge l'utente al posto della bugia."""
+    if bugia == "manca":
+        return " ".join(map(quale_fatto.verita, stato["manca"]["quali"]))
     if bugia == "pagamento":
         return pagamenti_detti.verita(stato.get("pagamento") or "", str(stato.get("chiesto") or ""))
     if bugia == "prenotazione":
@@ -1137,18 +1220,29 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
         return ""
     frase = _frase_a_vuoto(stato, testo) or _sospetta(stato, testo)
     if not frase:
-        if di_nuovo or stato.get("vocale") or not _tace(stato, testo):
+        if di_nuovo or stato.get("vocale"):
             return ""   # la seconda volta, e a voce, la verita' si aggiunge in fondo: costa meno di un'altra risposta
-        stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
-        return pagamenti_detti.nota_tace(stato["pagamento"])
+        # Una cosa provata e andata male si dice in fondo; una che ha chiesto e che non ha nemmeno provato, prima la si fa fare.
+        nota = pagamenti_detti.nota_tace(stato["pagamento"]) if _tace(stato, testo) else " ".join(
+            quale_fatto.nota_tace(m) for m in _taciute(stato, testo) if not any(c.esito for c in m.mancano))
+        if nota:
+            stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+        return nota
     stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
     if frase == _sull_invio(stato, testo)[0] and (nota := _chiedeva_se_mandato(stato, frase)):
         return nota
     if _PROMETTE_DOPO.search(frase):
         return _ANCORA_PROMESSA_DOPO if di_nuovo else _PROMESSA_DOPO.format(frase=frase)
-    if bugia := _che_bugia(stato, frase):
+    bugia = _che_bugia(stato, frase)
+    if bugia == "manca" and not di_nuovo:
+        return " ".join(map(quale_fatto.nota, stato["manca"]["quali"]))
+    if bugia and bugia != "manca":
         return _ANCORA_UN_SI if di_nuovo else _nota_sul_fatto(stato, bugia, frase)
     return _ANCORA_A_VUOTO if di_nuovo else _FATTO_A_VUOTO.format(frase=frase)
+
+
+_SALUTA = re.compile(r"(?i)\W*(?:(?:dimmi|fammi\s+sapere)\s+se|se\s+(?:ti\s+serve|hai\s+bisogno)|ti\s+serve|hai\s+bisogno|serve|buon[ao]|a\s+presto)\b[^.!?\n]*[.!?]*\W*$")
+_DETTO_COSA = re.compile(r"(?i)\b(?:apert|chius|mandat|inviat|scritt|avvisat|creat|segnat|mess)[oaie]\b")
 
 
 def _togli_azioni_finte(stato: dict, testo: str) -> str:
@@ -1159,7 +1253,8 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
         return testo
     if not _frase_a_vuoto(stato, testo):
         if not (frase := _sospetta(stato, testo)):
-            return testo.rstrip() + "\n\n" + _la_verita(stato, "pagamento") if _tace(stato, testo) else testo
+            vera = _la_verita(stato, "pagamento") if _tace(stato, testo) else _taciuta(stato, testo)
+            return testo.rstrip() + "\n\n" + vera if vera else testo
         vera = _la_verita(stato, di_che) if (di_che := _che_bugia(stato, frase)) else _NON_FATTO
         return vera if len(testo) < 200 else testo.rstrip() + "\n\n" + vera  # una risposta lunga puo' servire lo stesso: la verita' si aggiunge
     righe, codice, promesse = [], False, False
@@ -1184,18 +1279,23 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
                 promesse = promesse or bool(_PROMETTE_DOPO.search(sua[da:a]))
                 if di_che := "" if invio else _che_bugia(stato, frase if isinstance(frase, str) else sua[da:a]):
                     bugia = bugia or di_che
-                    break  # «Riceverai una mail di conferma»: quello che segue, nella stessa riga, viene dalla bugia
+                    if di_che != "manca":
+                        break  # «Riceverai una mail di conferma»: quello che segue, nella stessa riga, viene dalla bugia
             elif riga[da:a].strip():
                 tenute.append(riga[da:a].strip())
             da = a
-        righe.append(" ".join(tenute))
+        if tenute or not re.match(r"\s*(?:[-*•]|\d{1,2}[.)])\s", riga):   # un punto dell'elenco tolto intero non lascia il buco
+            righe.append(" ".join(tenute))
     resto = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
     fatto_qualcosa = bool(_azioni_fatte(stato))
     if invio:
         return (resto + "\n\n" if len(re.sub(r"\W", "", resto)) >= 15 else "") + (
             _NON_MANDATO if _ha_guardato(stato) else _NON_RISULTA + (" Se vuoi che lo mandi, dimmelo." if _pc_in_gioco(stato) else ""))
+    if bugia == "manca" and _SALUTA.match(resto):   # tolta la bugia restava solo «Dimmi se ti serve altro.»
+        resto = ""
     if bugia:
-        return (resto + "\n\n" if len(re.sub(r"\W", "", resto)) >= 15 else "") + _la_verita(stato, bugia)
+        corto = 8 if bugia == "manca" and _DETTO_COSA.search(resto) else 15   # «Ho aperto Chrome.» e' vero, e resta
+        return (resto + "\n\n" if len(re.sub(r"\W", "", resto)) >= corto else "") + _la_verita(stato, bugia)
     if len(re.sub(r"\W", "", resto)) < 15:
         return _FATTO_IN_PARTE if fatto_qualcosa else _NON_FATTO
     nota = _NOTA_PROMESSA if promesse else (_NOTA_TOLTA if fatto_qualcosa else _NOTA_ONESTA)

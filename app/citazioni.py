@@ -27,6 +27,10 @@ _CHI_E_ORA = re.compile(r"(?m)^\W*(?:\d+[.)]\s*)?[*_]*[A-ZÀ-Ý][\w .'’&-]{0,4
                         r"\d{1,2}[:.]\d{2}[^:\n]{0,12}:(?=\s|\*)")
 
 
+# «Ti ha scritto oggi: oggetto «Documenti». Gli ho risposto che passi giovedì»: chiuse le virgolette parla di nuovo Jack.
+_POI_VIRGOLETTE = re.compile(r"(?i)[\s*_]*(?:(?:l['’])?oggetto[\s*_:]+(?:è\s+)?)?[«“\"]")
+
+
 def _spazi(m: re.Match) -> str:
     """Restano le virgolette e il punto finale: si vede ancora dove comincia e finisce la citazione."""
     t = m.group(0)
@@ -59,7 +63,7 @@ def senza_citazioni(testo: str) -> str:
             prima = riga
         # Dopo i due punti c'e' il messaggio senza virgolette: fino a fine riga. Con le virgolette e' gia' tolto, e quello
         # che viene dopo lo dice Jack («Mamma ha scritto: «va bene». Ho mandato la mail»).
-        if fine and riga[min(fine):].lstrip(" *_")[:1] not in ("«", "“", '"'):
+        if fine and not _POI_VIRGOLETTE.match(riga, min(fine)):
             f = min(fine)
             righe[i] = riga[:f] + " " * (len(riga) - f)
     return "\n".join(righe)

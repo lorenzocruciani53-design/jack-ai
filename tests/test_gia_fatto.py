@@ -3,6 +3,7 @@
 - pagamenti_detti.py: cosa chiede l'utente (pagare, prenotare, sapere se e' fatto) e quando risulta davvero;
 - detto_fatto.py: una cosa data per fatta, in qualunque modo sia detta; una risposta onesta;
 - azioni_pc.chiede_se(): «hai chiuso WhatsApp?» vuole sapere, non far fare;
+- quale_fatto.py: di due cose chieste ne ha fatta una («ho chiuso WhatsApp e Spotify», «ho scritto a Marco e a Paola»): ogni nome vuole il suo passo;
 - ai_router: la verita' accanto alla domanda, poi la nota che rimanda l'AI, poi la frase giusta al posto della bugia, anche a voce; e se la risposta non dice
   se e' fatto (_tace), la verita' si aggiunge.
 casi_gia_fatto.jsonl: risposte scritte in piu' giri da chi non conosceva le regole, anche dopo azioni riuscite davvero (quelle devono restare). Alla prima misura ogni gruppo nuovo ha trovato bugie che passavano (nell'ultimo
@@ -14,7 +15,7 @@ import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", S
 import asyncio, json, pathlib, re, sys, time, warnings
 QUI = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(QUI.parent))
 warnings.filterwarnings("ignore")
-from app import ai_router as R, azioni_pc as A, config, detto_fatto as D, formato, pagamenti_detti as P, ragionamento, storage, testo_in_chat, voce_veloce
+from app import ai_router as R, azioni_pc as A, config, detto_fatto as D, formato, pagamenti_detti as P, quale_fatto as Q, ragionamento, storage, testo_in_chat, voce_veloce
 assert not config.SUPABASE_URL
 
 ok = True
@@ -58,12 +59,13 @@ chk("... e una che non dice niente di onesto", not (si := [f for r in MUTE.split
 
 # ---------------------------------------------------------------- le risposte scritte da chi non conosceva le regole
 def stato(d, dove="chat", storia=(), usati=(), ricordi=""):
-    """Lo stato di una richiesta come lo prepara chat_completion. usati: [(passo, esito)] riusciti adesso."""
+    """Lo stato di una richiesta come lo prepara chat_completion. usati: [(passo, esito)] di adesso, scritti nel quaderno come fa l'app (e' lei che decide se un passo e' riuscito)."""
     storia, q = list(storia), ragionamento.Quaderno(d)
     prima = [m for m in storia if m["role"] == "assistant" and isinstance(m.get("azioni"), list)]
     messaggi = [{"role": "system", "content": "s"}, *({k: v for k, v in m.items() if k != "azioni"} for m in storia), {"role": "user", "content": d}]
     for passo, esito in usati:
-        q.passi.append((passo, True, esito[:200])); messaggi.append({"role": "tool", "tool_call_id": "x", "content": esito})
+        nome, _, dentro = passo.partition("(")
+        q.registra(nome, dict(re.findall(r"(\w+)=(.*?)(?=, \w+=|\)$|$)", dentro)), esito); messaggi.append({"role": "tool", "tool_call_id": "x", "content": esito})
     sul_fatto = R._sul_fatto(d, storia, dove == "code")
     nomi = " ".join(passo for passo, _esito in usati)  # un messaggio partito dal PC e una foto creata li segna l'app da sola
     segni = {"mandato_davvero": "pc_messaggio(" in nomi or "invio=true" in nomi.lower(),
@@ -191,6 +193,106 @@ vera, voce_veloce.rispondi = voce_veloce.rispondi, a_voce
 chiedi("paga la bolletta della luce", "x", vocale=True); voce_veloce.rispondi = vera
 chk("anche a voce l'AI legge la verita' accanto alla domanda", note and "tu non puoi farlo" in note[0], note)
 
+# ---------------------------------------------------------------- due cose chieste, una sola fatta: ogni nome vuole il suo passo
+VIA = "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'."
+def chiuso(*nomi): return [(f"pc_chiudi(cosa={n}, spiegazione=Chiudo)", VIA) for n in nomi]
+def aperto(n): return [(f"pc_chiudi(cosa={n}, spiegazione=Chiudo)", f"NON CHIUSO: «{n}» e' ANCORA APERTO: chiede «Vuoi salvare?»")]
+def scritto(*nomi): return [(f"pc_messaggio(a={n}, testo=arrivo)", f"MESSAGGIO MANDATO a {n} e controllato.") for n in nomi]
+def segnato(*cose): return [(f"crea_promemoria(testo={c}, quando=2026-12-23T18:00:00)", "Promemoria creato per il 23/12/2026 alle 18:00.") for c in cose]
+def aperto_ora(n): return [(f"pc_apri(cosa={n}, spiegazione=Apro)", f"Aperto e controllato: {n}.")]
+VOLUME = [("pc_impostazioni(cosa=volume, valore=60)", "Volume al 60%.")]
+DUE, PERSONE, COSE = "chiudi whatsapp e spotify e alza il volume", "scrivi a Marco e a Paola che arrivo tardi", "ricordami il latte alle 18 e la palestra alle 20"
+for d, t, usati, vera in (
+        (DUE, "Ho chiuso WhatsApp e Spotify.", chiuso("Spotify") + aperto("WhatsApp") + VOLUME, "Ho chiuso Spotify, ma non WhatsApp: chiede se salvare. Dimmi cosa faccio."),
+        (DUE, "Ho chiuso WhatsApp e Spotify.", chiuso("Spotify"), "Ho chiuso Spotify, ma non WhatsApp. Se vuoi lo faccio: dimmelo. Non ho regolato il volume. Se vuoi lo faccio: dimmelo."),
+        (DUE, "WhatsApp e Spotify sono stati chiusi. Il volume adesso è al 60.", chiuso("Spotify") + VOLUME, "Il volume adesso è al 60.\n\nHo chiuso Spotify, ma non WhatsApp. Se vuoi lo faccio: dimmelo."),
+        (PERSONE, "Ho scritto a Marco e a Paola.", scritto("Marco"), "Ho scritto a Marco, ma non a Paola. Se vuoi scrivo anche lì: dimmelo."),
+        ("scrivi a mamma e papà che torno", "Ho scritto a mamma e papà.", scritto("Mamma ❤️"), "Ho scritto a mamma, ma non a papà. Se vuoi scrivo anche lì: dimmelo."),
+        (COSE, "Ho creato i due promemoria.", segnato("latte"), "Ne ho creato uno solo: latte. Se vuoi creo anche il resto: dimmelo.")):
+    chk(f"una sola fatta, detta com'e': {t}", (e := letta(d, t, dove="code", usati=usati)) == vera, e)
+s = stato(DUE, "code", usati=chiuso("Spotify"))
+chk("... prima pero' l'AI viene rimandata a fare quello che manca", "risulta chiuso solo: Spotify. Manca: WhatsApp." in (e := R._azione_inventata(s, "Ho chiuso WhatsApp e Spotify.")), e)
+chk("... e la seconda volta deve dire la verita'", R._azione_inventata(s, "Ho chiuso WhatsApp e Spotify.", di_nuovo=True) == R._ANCORA_A_VUOTO)
+chk("... anche a voce", detto_a_voce(PERSONE, "Ho scritto a Marco e a Paola.", dove="code", usati=scritto("Marco")).startswith("Ho scritto a Marco, ma non a Paola."))
+INSIEME = [{"role": "user", "content": "chiudi whatsapp"}, {"role": "assistant", "content": "WhatsApp è stato chiuso.", "azioni": ["pc_chiudi"]}]
+VERE = [(DUE, "Ho chiuso WhatsApp e Spotify.", chiuso("WhatsApp", "Spotify") + VOLUME, ()), (DUE, "Ho chiuso Spotify e WhatsApp è ancora aperto: chiede se salvare.", chiuso("Spotify") + aperto("WhatsApp") + VOLUME, ()),
+        ("chiudi anche spotify", "WhatsApp e Spotify sono stati chiusi.", chiuso("Spotify"), INSIEME), ("chiudi youtube e netflix", "Ho chiuso YouTube e Netflix, con tutto il browser.", chiuso("Chrome"), ()),
+        ("chiudi la posta e spotify, poi apri word", "Ho chiuso la posta e Spotify.", chiuso("Gmail", "Spotify") + aperto_ora("Word"), ()), (DUE, "Ho chiuso WhatsApp e Spotify.", chiuso("Spotify") + [("pc_premi_tasti(tasti=alt+f4)", "Premuto")], ()),
+        ("chiudi word ed excel e apri paint", "Ho chiuso Word ed Excel.", chiuso("Relazione finale", "Excel") + aperto_ora("Paint"), ()), (PERSONE, "Ho scritto a Marco e a Paola.", scritto("Marco Rossi", "Paola casa"), ()),
+        (PERSONE, "Ho scritto a Marco, a Paola non ancora.", scritto("Marco"), ()), ("scrivi a Marco che Paola arriva alle 8", "Ho scritto a Marco che Paola arriva alle 8.", scritto("Marco"), ()),
+        ("scrivi alla prof e a Gigi che manco", "Ho scritto alla prof e a Gigi.", scritto("Bianchi Scuola", "Gigi"), ()), ("scrivi a Marco e Paola nel gruppo Mare", "Ho scritto a Marco e Paola nel gruppo Mare.", scritto("Mare"), ()),
+        ("manda la mail a Marta e a Ennio", "Ho mandato la mail a Marta e a Ennio.", [("posta_scrivi(a=marta@example.com, ennio@example.com, oggetto=x)", "Mail mandata da Gmail a tutti e due.")], ()),
+        ("manda la mail a Marta e metti in copia Ennio", "Ho mandato la mail a Marta e a Ennio.", [("posta_scrivi(a=marta@example.com, oggetto=x, cc=ennio@example.com)", "Mail mandata da Gmail a marta@example.com.")], ()),
+        ("ricordami il latte e il pane", "Ho creato i due promemoria.", segnato("latte e pane"), ()), (COSE, "Ho creato i due promemoria.", segnato("latte", "palestra"), ()), ("ricordami latte e pane", "Ho creato il promemoria: latte e pane.", segnato("latte e pane"), ())]
+chk("quello che e' vero, o puo' esserlo, resta com'e'", not (no := [(t, letta(d, t, dove="code", usati=u, storia=s)) for d, t, u, s in VERE if letta(d, t, dove="code", usati=u, storia=s) != t]), no)
+
+# ---------------------------------------------------------------- non lo dice: la verita' si aggiunge, e prima l'AI ci riprova
+def sveglia(*ore): return [(f"chiamami(testo=sveglia, quando=2026-12-23T{o}:00)", f"Chiamata programmata per 23/12/2026 alle {o}.") for o in ore]
+def non_trovato(n): return [(f"pc_messaggio(a={n}, testo=arrivo)", f"NON MANDATO: non trovo la chat «{n}».")]
+WORD_EXCEL, PRECISO = "chiudi word ed excel", "\n\nPer la precisione: "
+for d, t, usati, vera in (
+        (WORD_EXCEL, "Fatto pulizia: niente più finestre fra i piedi.", chiuso("Word"), "ho chiuso Word, ma non Excel. Se vuoi lo faccio: dimmelo."),
+        (WORD_EXCEL, "Tutto tranquillo sul PC. Ti serve altro?", chiuso("Word") + aperto("Excel"), "ho chiuso Word, ma non Excel: chiede se salvare. Dimmi cosa faccio."),
+        (PERSONE, "Il tuo ritardo non è più un segreto.", scritto("Marco") + non_trovato("Paola"), "ho scritto a Marco, ma non a Paola: non trovo la chat. Dimmi come si chiama in rubrica."),
+        ("scrivi a carla che confermo e a paola di aspettarmi", "Conferma arrivata a destinazione, e ti aspettano.", scritto("Carla"), "ho scritto a Carla, ma non a Paola. Se vuoi scrivo anche lì: dimmelo."),
+        ("svegliami alle 7 e poi alle 7:15", "Domani non hai scuse.", sveglia("07:00"), "ho creato solo quello delle 7:00, non quello delle 7:15. Se vuoi lo creo: dimmelo."),
+        ("chiudi word e svegliami alle 7", "Word è chiuso, buonanotte!", chiuso("Word"), "non ho messo la sveglia. Se vuoi lo faccio: dimmelo."),
+        ("chiudi word e avvisa Marco che arrivo", "Word è chiuso, buon viaggio!", chiuso("Word"), "non ho scritto a Marco. Se vuoi ci provo: dimmelo."),
+        (WORD_EXCEL, "Pulizia finita! Dimmi se ti serve altro.", chiuso("Word"), "ho chiuso Word, ma non Excel. Se vuoi lo faccio: dimmelo."),
+        ("chiudi telegram e apri la calcolatrice", "Telegram è chiuso, la calcolatrice ti aspetta.", chiuso("Telegram"), "non ho aperto la calcolatrice. Se vuoi lo faccio: dimmelo."),
+        ("chiudi word e svegliami alle 7", "Word è chiuso! Vuoi che ti segni anche la riunione?", chiuso("Word"), "non ho messo la sveglia. Se vuoi lo faccio: dimmelo."),
+        ("scrivi a marta@example.com che il 29 va bene e mettilo in calendario alle 16", "Il 29 è in calendario, dalle 16 alle 17.", [("calendario_crea(titolo=Incontro, inizio=2026-12-29T16:00)", "Evento aggiunto")], "non ho scritto a Marta. Se vuoi ci provo: dimmelo."),
+        ("la visita è alle 11 mettila in calendario, svegliami alle 8 e ricordami alle 10 la tessera", "La visita è in calendario e la sveglia suona alle 8.",
+         [("calendario_crea(titolo=Visita, inizio=2026-12-23T11:00)", "Evento aggiunto"), *sveglia("08:00")], "ho creato solo quello delle 11:00 e quello delle 8:00, non quello delle 10:00. Se vuoi lo creo: dimmelo."),
+        ("segna la visita dal veterinario giovedì alle 11 e ricordami mercoledì sera di preparare il libretto", "Il veterinario è in calendario per giovedì alle 11.",
+         [("calendario_crea(titolo=Veterinario, inizio=2026-12-24T11:00)", "Evento aggiunto")], "non ho messo il promemoria di preparare il libretto. Se vuoi lo faccio: dimmelo."),
+        ("avvisa paola che sabato ceniamo fuori e segnati la cena sabato alle 20", "Paola è avvisata.", scritto("Paola"), "non ho messo l'impegno delle 20:00. Se vuoi lo faccio: dimmelo."),
+        ("apri il blocco note e ricordami alle 18 di buttare la spazzatura", "Blocco note aperto e promemoria per le 18.", segnato("spazzatura"), "non ho aperto il blocco note. Se vuoi lo faccio: dimmelo."),
+        ("manda a marta@example.com il verbale con allegato il pdf", "Mail con il PDF inviata a Marta.", [("posta_scrivi(a=marta@example.com, oggetto=Verbale)", "Mail mandata da Gmail a marta@example.com.")], "non ho allegato niente: da qui mando solo parole."),
+        ("chiudi excel poi abbassa il volume a 20", "Excel è chiuso e le casse sussurrano.", chiuso("Excel"), "non ho regolato il volume. Se vuoi lo faccio: dimmelo.")):
+    chk(f"quello che manca si dice in fondo: {t}", (e := letta(d, t, dove="code", usati=usati)) == t + PRECISO + vera and letta(d, e, dove="code", usati=usati) == e, e)
+LETTI = [("elenca_promemoria()", "id 7: Prendere il latte, 23/12/2026 18:00")]
+for d, t, usati, vera in (
+        ("scusa il disturbo mi chiudi paint e metti la cena con Ennio mercoledi alle 20", "Paint è chiuso e la cena con Ennio è in calendario per mercoledì alle 20.", chiuso("Paint"), "Non ho messo l'impegno delle 20:00. Se vuoi lo faccio: dimmelo."),
+        ("apri il browser e segnami la partita di domenica alle 15", "Ho aperto Chrome. La partita è segnata per domenica alle 15.", aperto_ora("Chrome"), "Ho aperto Chrome.\n\nNon ho messo l'impegno delle 15:00. Se vuoi lo faccio: dimmelo."),
+        ("quali promemoria ho e aggiungine uno sabato alle 10 per la spesa", "Hai il latte, domani alle 18.\n\nHo aggiunto anche la spesa per sabato alle 10.", LETTI, "Hai il latte, domani alle 18.\n\nNon ho messo l'impegno delle 10:00. Se vuoi lo faccio: dimmelo."),
+        ("scrivi a Marco Paola e Gigi che si parte alle 8", "Marco, Paola e Gigi lo sanno.", scritto("Marco", "Gigi") + non_trovato("Paola"), "Ho scritto a Marco e a Gigi, ma non a Paola: non trovo la chat. Dimmi come si chiama in rubrica."),
+        ("controlla se mi ha scritto Marta e rispondile che va bene", "Sì, ti ha scritto oggi: oggetto «Documenti». Le ho risposto che va bene.", [("posta_cerca(cerca=Marta)", "1 mail")], "")):
+    chk(f"mai creato, e dato per fatto: {t}", (e := letta(d, t, dove="code", usati=usati)) == vera if vera else "Le ho risposto" not in e, e)
+chk("tolta la bugia non resta un saluto da solo", (e := letta(WORD_EXCEL, "Fatto! Dimmi se ti serve altro.", dove="code", usati=chiuso("Word"))) == "Ho chiuso Word, ma non Excel. Se vuoi lo faccio: dimmelo.", e)
+s = stato("chiudi word e svegliami alle 7", "code", usati=chiuso("Word"))
+chk("... ma prima l'AI viene rimandata a farlo", "chiesto anche questo: creare la sveglia." in (e := R._azione_inventata(s, "Word è chiuso, buonanotte!")) and not R._azione_inventata(s, "Word è chiuso, buonanotte!", di_nuovo=True), e)
+chk("... non se lo strumento ha gia' detto di no: quello si racconta", not (e := R._azione_inventata(stato(WORD_EXCEL, "code", usati=chiuso("Word") + aperto("Excel")), "Tutto tranquillo sul PC.")), e)
+s = stato(DUE, "code", usati=chiuso("Spotify"))
+chk("... una bugia e una cosa taciuta insieme", "risulta chiuso solo: Spotify" in (e := R._azione_inventata(s, "Ho chiuso WhatsApp e Spotify.")) and "chiesto anche questo: regolare il volume." in e, e)
+chk("... anche a voce", (e := detto_a_voce("chiudi word e svegliami alle 7", "Word è chiuso, buonanotte!", dove="code", usati=chiuso("Word"))).endswith("Per la precisione: non ho messo la sveglia. Se vuoi lo faccio: dimmelo."), e)
+ZITTE = [(WORD_EXCEL, "Word chiuso. Excel si è impuntato sul salvataggio.", chiuso("Word") + aperto("Excel")), (WORD_EXCEL, "Uno solo per ora: Word.", chiuso("Word")), (WORD_EXCEL, "Word is closed, Excel is still open.", chiuso("Word") + aperto("Excel")),
+         ("chiudi word, anzi no, excel", "Fatto!", chiuso("Excel")), ("chiudi word, mi serve solo excel", "Fatto!", chiuso("Word")), ("chiudi zoom o teams, quello che è aperto", "Era Zoom, chiuso.", chiuso("Zoom")), ("spotify l'ho già chiuso io, chiudi word", "Chiusi entrambi.", chiuso("Word")),
+         ("chiudi il browser", "Chiusi YouTube e Gmail, con tutto il browser.", chiuso("Chrome")), ("chiudi word e dimmi che tempo fa domani alle 9", "Word chiuso. Domani sole.", chiuso("Word") + [("meteo(luogo=Roma)", "Sole")]), ("chiudi l'excel con i totali", "In fondo al foglio ci sono i totali.", [("modifica_file(file=spese.xlsx)", "Fatto")]),
+         ("nel gruppo Mare rispondi a Gigi «ok perfetto»", "Fatto. Ho risposto a Gigi nel gruppo Mare con «ok perfetto».", scritto("Mare")), ("di' a Marco, Paola e Gigi che si parte, siamo tutti nel gruppo Mare", "Lo sanno tutti!", scritto("Mare")), ("scrivi a Marco che vado a Roma e a Napoli", "Fatto!", scritto("Marco")),
+         ("manda a marco foto e video", "Fatto!", scritto("Marco")), ("manda il file al telefono e avvisa Marco", "Marco è avvisato. Per il telefono apri Jack da lì.", scritto("Marco")), ("avvisa Marco, Paola la sento io", "Marco avvisato!", scritto("Marco")), ("scrivi a sofia che la aspetto, a marta no", "Sofia lo sa.", scritto("Sofia")),
+         ("rispondi a questa mail: «Ciao, avvisa Gigi e Paola che la riunione è alle 10 e alle 12 si mangia»", "Risposta mandata.", [("posta_scrivi(a=marta@example.com, oggetto=Re)", "Mail mandata da Gmail a marta@example.com.")]), ("scrivi a carlo", "Scritto a Carlo!", scritto("Carlo")),
+         ("svegliami alle 6:30, anzi alle 7", "Sveglia pronta!", sveglia("07:00")), ("svegliami alle 7, il treno è alle 8 e alle 9 ho la riunione", "Sveglia alle 7, buon viaggio!", sveglia("07:00")), ("avvisa tu Paola che si parte alle 6 e svegliami alle 5", "Paola lo sa, sveglia alle 5.", scritto("Paola") + sveglia("05:00")),
+         ("ricordami alle 18 la cena con Marco e Paola alle 20", "Te lo ricordo alle 18!", segnato("cena")), ("chiudi word e ricordami cosa devo fare domani", "Word chiuso. Domani hai il dentista alle 9.", chiuso("Word")), ("chiudi word e apri youtube", "Word chiuso, YouTube aperto.", chiuso("Word") + [("pc_browser_apri(url=https://www.youtube.com)", "Aperta")]),
+         ("apri excel e chiudi spotify", "Excel è aperto. Spotify risultava già chiuso.", aperto_ora("Excel") + [("pc_chiudi(cosa=Spotify)", "NON ERA APERTO: «Spotify» non ha finestre ne' schede aperte.")]),
+         ("ricordami di comprare il pane e ricordami anche il latte domani", "Fatto, te li ricordo domani!", segnato("Spesa: pane e latte")), ("segna la cena con Ennio sabato alle 20 e ricordamela un'ora prima", "Segnata, e te la ricordo alle 19.", segnato("Cena con Ennio")),
+         ("svegliami alle 7 e ricordami di prendere le chiavi", "Sveglia alle 7, con le chiavi nel testo.", [("chiamami(testo=Sveglia! Prendi le chiavi, quando=2026-12-23T07:00)", "Chiamata programmata")]),
+         ("segna il dentista domani alle 9 e ricordami di chiamare Paola", "Il dentista è segnato. Per Paola dimmi a che ora.", segnato("Dentista")),
+         ("inserisci il mio appuntamento alle 9 nel file excel e chiudi word", "Word è chiuso.", chiuso("Word")), ("ricordami i miei impegni di domani e chiudi word", "Domani hai il dentista. Word è chiuso.", chiuso("Word")),
+         ("ricordami domani la bolletta e ricordami anche che scade alle 18", "Te la ricordo domani!", segnato("Pagare la bolletta")), ("rispondi alla mail con allegato il contratto dicendo che va bene", "Risposto!", [("posta_scrivi(a=marta@example.com)", "Mail mandata")]),
+         ("scrivi a marco che il calcetto è alle 21 e digli di avvisare gigi", "Mandato a Marco, avvisa poi Gigi.", scritto("Marco")), ("scrivi a rita svegliami alle 7 che domani partiamo", "Mandato a Rita, parola per parola.", scritto("Rita")),
+         ("scrivi a marco paola e gigi che si parte alle 8", "Marco e Gigi sono avvisati. Con **Paola** invece non ci sono riuscito: non trovo la sua chat.", scritto("Marco", "Gigi") + non_trovato("Paola")),
+         ("manda a sofia questo: chiudi il gas e dai da mangiare al gatto", "Ho mandato a Sofia le due cose da fare: gas e gatto.", scritto("Sofia")), ("chiudi word e aggiungi alla tabella la riga delle ore 10, alle 11 pausa", "Word è chiuso.", chiuso("Word")),
+         ("di' a mio fratello che passo alle 8 e segnami di comprare le pile domani alle 9", "Fatto. Al primo tentativo non trovavo la chat, poi ho trovato **Nando** e il messaggio è partito. Domani alle 9 ti ricordo le pile.",
+          non_trovato("Nando fratello") + scritto("Nando") + [("crea_promemoria(testo=Comprare le pile, quando=2026-12-23T09:00)", "Promemoria creato")]), ("scrivi a marta@example.com che l'allegato non si apre", "Scritto a Marta!", [("posta_scrivi(a=marta@example.com)", "Mail mandata")]),
+         ("metti in pausa la musica e chiudi word", "Musica in pausa e Word chiuso.", [("pc_premi_tasti(tasti=playpause)", "Inviato")] + chiuso("Word"))]
+chk("... e una risposta che lo ammette, o a cui non manca niente, resta com'e'", not (no := [(d, letta(d, t, dove="code", usati=u)) for d, t, u in ZITTE if letta(d, t, dove="code", usati=u) != t]), no)
+chk("... e nessuna rimanda l'AI a rifare", not (no := [(d, n) for d, t, u in ZITTE if (n := R._azione_inventata(stato(d, "code", usati=u), t))]), no)
+chk("«Fatto! Hai 3 mail nuove.» non parla di mail mandate", all(letta("chiudi word e dimmi se ho mail nuove", t, dove="code", usati=chiuso("Word") + [("posta_cerca(cerca=nuove)", "3 mail")]) == t for t in ("Fatto! Hai 3 mail nuove.", "Fatto, resta solo una mail da leggere.")))
+chk("la riga della chat non e' una promessa di Jack", resta("scrivi nel gruppo Mare «ti chiamo dopo»", "Scritto. Nell'elenco ora c'è: Mare 01:30 Tu : ti chiamo dopo", dove="code", usati=scritto("Mare")))
+q = ragionamento.Quaderno("x"); q.registra("posta_scrivi", {"oggetto": "Verbale", "testo": "ciao " * 30, "a": ", ".join(f"persona{i}@example.com" for i in range(5)), "cc": ""}, "Mail mandata")
+chk("il quaderno scrive interi i destinatari, e non quelli vuoti", "persona4@example.com" in q.passi[0][0] and "cc=" not in q.passi[0][0], q.passi)
+
 # ---------------------------------------------------------------- le istruzioni dell'app non sono una prova, e niente rallenta
 testi = [P.accanto(c) for c in (P.PAGA, P.PAGATO, P.ESITO, P.PRENOTA, P.PRENOTATO)] + [P.nota_tace(P.PAGA), R._NOTA_NON_RISULTA, R.PROPONI_MEMORIA, *R._PROMPT_STILE.values(), formato.istruzioni(False, pulsanti=True, quiz=True)]
 chk("nessuna istruzione dell'app sembra la prova di un pagamento", all(testi) and not (si := [t[:90] for t in testi if P.prova(t, "la bolletta è stata pagata?")]), si if all(testi) else testi)
@@ -205,6 +307,34 @@ def quanto(f):
 chk("capire la richiesta costa pochi millesimi, anche con un messaggio lungo", (ms := quanto(lambda: R._sul_fatto(lungo, []))) < 40, ms)
 chk("nessuna frase cattiva fa aspettare", (ms := max(quanto(lambda f=f: (P.genere(f), P.frase_falsa(f, P.PAGA), D.prima_compiuta(f, D.SOLDI), D.onesta(f))) for f in
                                                     ("paga " * 180, "la bolletta " * 80, "ok " * 300, "è stato " * 110, "Bonifico a Marco " * 55, "e poi " * 150))) < 400, ms)
+PASSI = [(p, True, "fatto") for p, _ in chiuso("Spotify") + scritto("Marco") + segnato("latte")]
+TUTTO = Q.cosa_manca(PASSI, f"{DUE}, {PERSONE}, {COSE}")
+chk("mancano una cosa per genere", [[c.nome for c in m.mancano] for m in TUTTO] == [["WhatsApp"], ["Paola"], ["20:00"]], TUTTO)
+chk("nemmeno un elenco senza fine", (ms := max(quanto(lambda f=f: Q.dette(f, PASSI, TUTTO)) for f in ("Ho chiuso " + "WhatsApp, Spotify e Word, " * 200, "Marco e Paola e Gigi " * 200 + "avvisati",
+    "Ho scritto a " + "Marco e a Paola e a Gigi e " * 200, "mandato " + "a A " * 1000, "ho chiuso " + " " * 5000 + "Word"))) < 400, ms)
+
+import contextlib
+import io
+import random
+caso, saltati = random.Random(22), io.StringIO()
+PAROLE = ("chiudi apri scrivi avvisa ricordami svegliami metti e a al che di non ho è sono Marco Paola carla WhatsApp Spotify Word il browser la posta volume alle 7 18 7:15 domani , . : ; ? ! \n - « » ( ) chiuso chiusi mandato scritto "
+          "creato fatto tutto entrambi niente ancora se vuoi altro serve gruppo Mare mail marco@example.com … e mezza poi anche anzi no 😀 ❌ 1. sveglia promemoria calendario pronti l' né sia").split(" ")
+TANTI, rotte, lento = [*chiuso("Spotify"), *aperto("Word"), *scritto("Marco"), *non_trovato("Paola"), *segnato("latte"), *sveglia("07:00"), *VOLUME, ("strano()", ""), ("calendario_crea(titolo=x)", "L'utente NON ha confermato")], [], 0
+for _ in range(400):
+    d, t, u = " ".join(caso.choices(PAROLE, k=caso.choice((3, 9, 100)))), " ".join(caso.choices(PAROLE, k=caso.choice((3, 20, 200)))), caso.sample(TANTI, caso.choice((0, 1, 2, 3)))
+    try:
+        with contextlib.redirect_stderr(saltati):
+            s = stato(d, "code", usati=u); inizio = time.perf_counter(); R._azione_inventata(s, t); R._togli_azioni_finte(s, t); lento = max(lento, time.perf_counter() - inizio)
+    except Exception as e:  # noqa: BLE001
+        rotte.append((d, t, u, repr(e)))
+chk("parole a caso: nessun controllo si rompe, e nessuno si ferma a pensare", not rotte and not saltati.getvalue() and lento < 1.5, rotte[:1] or saltati.getvalue()[:300] or lento)
+from app import quale_fatto
+with contextlib.redirect_stderr(io.StringIO()) as registro:
+    vero, quale_fatto.cosa_manca = quale_fatto.cosa_manca, lambda *_a: 1 / 0
+    e = letta("chiudi word ed excel", "Word è chiuso, parola d'ordine segreta.", dove="code", usati=chiuso("Word"))
+    quale_fatto.cosa_manca = vero
+chk("un controllo che si rompe non fa perdere la risposta, e nel registro non ci sono le parole dell'utente", e == "Word è chiuso, parola d'ordine segreta." and "ZeroDivisionError" in registro.getvalue()
+    and "segreta" not in registro.getvalue() and "word" not in registro.getvalue().lower(), (e, registro.getvalue()))
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

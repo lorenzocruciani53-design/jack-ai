@@ -14,7 +14,7 @@ from .richieste_leggere import (
 )
 from .verita import (
     _PROMETTE_DOPO, _che_bugia, _fatte_in, _frase_a_vuoto, _frase_fatta, _ha_fatto_azioni, _la_verita, _senza_codice,
-    _sull_invio, _tace, _voleva_solo_saperlo,
+    _sull_invio, _tace, _taciuta, _voleva_solo_saperlo,
 )
 
 
@@ -329,11 +329,14 @@ def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=froze
         return isinstance(st, dict) and bool(st.get("pagamento") or st.get("chieste_se") or st.get("chieste_com_e") or _voleva_solo_saperlo(st))
 
     def in_fondo(detto_finora: str) -> str:
-        """La risposta e' finita: se chiedeva di pagare o prenotare e nessuna frase ha detto che non e' fatto, lo si dice adesso."""
+        """La risposta e' finita: se chiedeva di pagare o prenotare e nessuna frase ha detto che non e' fatto, lo si dice adesso. Lo stesso per una cosa
+        provata e non riuscita."""
         nonlocal detta_la_verita
         st = stato() if callable(stato) else stato
-        if detta_la_verita or not isinstance(st, dict) or not _tace(st, detto_finora):
+        if detta_la_verita or not isinstance(st, dict):
             return ""
+        if not _tace(st, detto_finora):
+            return "" if (vera := _taciuta(st, detto_finora)) in gia else vera
         detta_la_verita = True
         return _la_verita(st, "pagamento")
     filtro.tutto, filtro.in_fondo = tutto, in_fondo
