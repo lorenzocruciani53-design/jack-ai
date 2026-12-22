@@ -61,6 +61,8 @@ try:
     salvati = [p for p in promemoria.elenca("passi") if "Chiamare il cliente" in p.get("testo", "")]
     chk("8 azioni di fila: tutte fatte (prima si fermava a 5)", len(salvati) == 8, len(salvati))
     chk("…con 8 ricevute", len(esito.get("ricevute") or []) == 8, len(esito.get("ricevute") or []))
+    for p in salvati:  # gli stessi promemoria chiesti di nuovo non si salvano due volte (e non fanno una ricevuta)
+        promemoria.elimina("passi", str(p["id"]))
     esito12 = chiedi(modello(12))
     righe = esito12.get("ricevute") or []
     chk("12 azioni: 8 righe e in fondo «…e altre 4 azioni, controllate»",

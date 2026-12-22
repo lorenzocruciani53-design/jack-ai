@@ -190,6 +190,50 @@ _TRADUZIONE_LUNGA = """Subito la traduzione, la piu' naturale, in un blocco che 
 Dopo il blocco, solo se cambia il senso, una riga con la sfumatura o l'alternativa."""
 
 
+# Correggere non e' scrivere: con il modulo di chi scrive una mail le AI piccole riscrivevano il messaggio da capo, o rispondevano a chi
+# l'aveva mandato (22/12/2026). L'elenco dopo il testo fa guardare ogni errore: su 12 in quattro testi di prova li hanno tolti tutti.
+_CORREZIONE = """Subito il testo corretto, per intero, in un blocco che comincia con ```testo e finisce con ```. Cambia solo gli errori: il resto \
+resta parola per parola com'era. Se dentro c'e' una domanda non risponderle: correggila.
+Dopo il blocco una riga per ogni errore: «- prima → dopo (motivo in poche parole)». Se non ce ne sono, dillo in una frase."""
+_CHIEDE_DI_CORREGGERE = re.compile(
+    r"(?i)\b(?:corregg(?:i(?!mi se)\w*|ere|ete|erlo|erla|ermi)|correzione|proofread|korrigier\w*|corriger?|corrige(?:me|lo|la)?|(?:controll|guard|ved|legg|rilegg|trov|togli)\w* .{0,25}\berrori\b|"
+    r"error[ei] (?:di )?(?:grammatic\w+|ortografic\w+|ortografia|battitura|italiano)|(?:fix|correct) (?:the |my |this )?(?:\w+ )?(?:errors?|mistakes?|grammar|spelling|text|sentence))\b")
+_ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend(?:i|erl[oa]|imel[oa]|il[oa])\b|accorci\w+|allung\w+|pi[uù] (?:formal|gentil|cort|brev|elegant|professional|semplic|chiar)\w*)")
+
+
+def da_correggere(domanda: str) -> bool:
+    """Vuole il suo testo com'e', senza gli errori: non una versione nuova («correggi e rendila piu' formale»)."""
+    inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
+    return any(_CHIEDE_DI_CORREGGERE.search(x) for x in (inizio, fine)) and not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine))
+
+
+_RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(?P<prima>[^→\n]{1,160}?)\s*(?:→|[-=]>)\s*(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
+_RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
+
+
+def applica_correzioni(risposta: str, domanda: str) -> str:
+    """Facendo l'elenco l'AI trova anche errori che nel testo sopra aveva lasciato («centra → c'entra»): li toglie il programma. Solo i
+    casi sicuri: parole di almeno tre lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
+    blocco = _RE_BLOCCO_INTERO.search(risposta or "")
+    if not blocco:
+        return risposta
+
+    def cerca(cosa: str) -> re.Pattern:
+        return re.compile(r"(?<!\w)" + re.sub(r"['’]", "['’]", re.escape(cosa)) + r"(?!\w)")
+    testo = blocco[1]
+    for riga in risposta[blocco.end():].split("\n"):
+        if not (m := _RE_CAMBIO.match(riga)):
+            continue
+        prima, dopo = (re.sub(r"[*_`«»\"“”]", "", m[x]).strip(" .,") for x in ("prima", "dopo"))
+        if len(prima) < 3 or not dopo or prima == dopo or dopo[0] == "(" or re.search(r"/|…|\.\.\.|\boppure\b", dopo) or " o " in dopo and " o " not in prima:
+            continue
+        com_era, giusto = cerca(prima), cerca(dopo)
+        if (len(com_era.findall(domanda)) == 1 == len(com_era.findall(testo)) and not giusto.search(com_era.sub("", testo))
+                and not (com_era.search(dopo) and giusto.search(testo))):
+            testo = com_era.sub(lambda _: dopo, testo)
+    return risposta[:blocco.start(1)] + testo + risposta[blocco.end(1):]
+
+
 def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
     """Quello su cui si lavora e' piu' di una frase: nel messaggio, o nella risposta di prima («e in inglese?»)."""
     if len(domanda or "") > 140:
@@ -198,15 +242,16 @@ def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
     return len(domanda or "") < 45 and len(prima) > 160
 
 
-def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False) -> str:
+def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False,
+           correggere: bool = False) -> str:
     """La forma da dare alla risposta, da mettere in fondo al messaggio dell'utente (li' anche un modello piccolo la segue; in
     fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma.
-    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare."""
+    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere: il testo c'e' gia'."""
     if sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
     modulo = (_TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
-              else STAMPI[campo])
+              else _CORREZIONE if campo == campi.TESTO and correggere else STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
             "si copiano, nella lingua della risposta; il resto sono istruzioni per te.\n" + modulo + proposte

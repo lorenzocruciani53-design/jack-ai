@@ -56,6 +56,33 @@ ver(formato.vuole_un_quiz("fammi un quiz sui verbi") and formato.vuole_un_quiz("
 ver(formato.vuole_un_quiz("fammene un altro", [{"role": "assistant", "content": "Ecco:\n```quiz\n? Uno\n```"}]), "anche a chi ne vuole un altro uguale")
 ver("```quiz" not in formato.istruzioni(False, True, quiz=False) and "```quiz" in formato.istruzioni(False, True), "senza quiz le istruzioni sono piu' corte")
 
+# Correggere un testo non e' scriverne uno: le AI piccole riscrivevano il messaggio, o rispondevano alla domanda che c'era dentro.
+for frase in ("correggi gli errori: Qual'è il problema?", "Correggi questo messaggio: Ieri o incontrato Paolo", "mi correggi questa mail? Gentile dottoressa", "correggi",
+              "ci sono errori di grammatica in questo testo? Spero che venghi", "correct my grammar: he don't like it"):
+    ver(formato.da_correggere(frase), f"vuole il suo testo senza errori: {frase}")
+for frase in ("correggi e rendila più formale: ciao prof", "riscrivi questo messaggio in modo più gentile: portami i soldi", "scrivi una mail al capo", "correggimi se sbaglio, Roma è del 753?",
+              "ho fatto degli errori con lei, come recupero?", ""):
+    ver(not formato.da_correggere(frase), f"vuole altro: {frase}")
+correzione = formato.stampo(campi.TESTO, 2, correggere=True)
+ver("testo corretto" in correzione and "Oggetto" not in correzione and "```testo" in correzione and "testo corretto" not in formato.stampo(campi.TESTO, 2)
+    and formato.stampo(campi.IDEE, 2, correggere=True) == formato.stampo(campi.IDEE, 2), "le correzioni hanno la loro forma")
+# Quello che l'AI scrive nell'elenco e ha lasciato nel testo lo corregge il programma; il resto non si tocca.
+LUCA = "Correggi: Se vorresti venire ordiniamo la pizza, ce ne per tutti e non centra niente chi paga."
+def corretto(domanda, testo, *elenco, blocco="testo"):
+    fuori = formato.applica_correzioni(f"```{blocco}\n{testo}\n```\n\n" + "\n".join(elenco), domanda)
+    ver(fuori.endswith("\n".join(elenco)) and fuori.count("```") == 2, "l'elenco e il riquadro restano com'erano", fuori)
+    return fuori.split("\n")[1]
+r = corretto(LUCA, "Se vorresti venire ordiniamo la pizza, ce n'è per tutti e non centra niente chi paga.", '- vorresti → volessi (dopo "se" ci vuole il congiuntivo)',
+             "- ce ne per → ce n'è per: manca il verbo", "2. **centra** -> **c'entra** (con l'apostrofo)")
+ver(r == "Se volessi venire ordiniamo la pizza, ce n'è per tutti e non c'entra niente chi paga.", "gli errori dell'elenco spariscono anche dal testo", r)
+ANCHIO = "correggi: Domani vengo anchio, con te o con Ugo. A lui non gli serve la bici."
+r = corretto(ANCHIO, "Domani vengo anch'io, con te o con Ugo. A lui non gli serve la bici.", "- io → anch'io", "- o → ho (verbo avere)", "- gli → (tolto)", "- bici → bicicletta / bicicletta da corsa",
+             "- Ugo → Hugo o Ugo", "- moto → motorino", "- A lui non gli serve → A lui non serve (uno di troppo)", blocco="")
+ver(r == "Domani vengo anch'io, con te o con Ugo. A lui non serve la bici.", "si cambia solo quello che e' sicuro", r)
+r = corretto("correggi: vado a casa e poi a scuola a piedi", "vado a casa e poi a scuola a piedi", "- a → ha")
+ver(r == "vado a casa e poi a scuola a piedi", "una parola che c'e' piu' volte non si tocca", r)
+ver(formato.applica_correzioni("Non ci sono errori.", LUCA) == "Non ci sono errori.", "senza riquadro non cambia niente")
+
 # ------------------------------------------------------------------ 2. mettere in ordine
 CASI = {
     "titoli diversi": "# Come funziona\nTesto.\n\n### Dettagli:\nAltro.\n\n#### 🌟 Extra\nFine.",

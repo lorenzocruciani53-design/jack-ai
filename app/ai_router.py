@@ -4293,7 +4293,7 @@ async def chat_completion(
     if normale and in_chat and not formato.vuole_altra_forma(chiesto):
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento.
         if stampo := formato.stampo(campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history),
-                                    formato.coi_numeri(chiesto)):
+                                    formato.coi_numeri(chiesto), formato.da_correggere(chiesto)):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale,
@@ -8347,6 +8347,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
     if voce:
         voce.fine()
     content = correggi_identita(senza_nomi_strumenti(testo or ""))
+    if isinstance(stato.get("chiesto"), str) and formato.da_correggere(stato["chiesto"]):
+        content = formato.applica_correzioni(content, stato["chiesto"])
     if content.strip() != (testo or "").strip() and not voce:
         # Sullo schermo resterebbe il testo di prima (con i nomi degli strumenti o l'identita' sbagliata), diverso da
         # quello salvato. A voce no: il filtro l'ha gia' cambiato mentre si diceva.
