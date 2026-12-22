@@ -156,11 +156,14 @@ for dette, attesa in ((("A che ora apre la biblioteca di Montelupo il sabato?", 
                       (("quanto costa il biglietto della Pinacoteca di Brera?", "e quella di Bologna?"), "quanto costa il biglietto della Pinacoteca di Bologna"),
                       (("quanto costa il biglietto della Pinacoteca di Brera?", "e del Museo Egizio?"), "quanto costa il biglietto del Museo Egizio"),
                       (("a che ora chiude la Pinacoteca di Brera?", "e gli Uffizi?"), "a che ora chiude la Pinacoteca di Brera gli Uffizi"),
+                      (("Chi ha vinto lo Zecchino d'Oro nel 2010?", "e nel 2011?"), "Chi ha vinto lo Zecchino d'Oro nel 2011"),
+                      (("Chi ha vinto lo Zecchino d'Oro nel 2010?", "e Topo Gigio?"), "Chi ha vinto lo Zecchino d'Oro nel 2010 Topo Gigio"),
                       (("che mercatini ci sono a Forte dei Marmi?", "e a Viareggio?"), "che mercatini ci sono a Viareggio"),
                       (("quanto costa salire sulla Torre di Pisa?", "e il sabato?"), "quanto costa salire sulla Torre di Pisa il sabato"),
                       (("orari dell'Ikea di Padova a Natale", "e a Bologna?"), "orari dell'Ikea a Bologna a Natale")):
     r = cerca(dette[-1], [x for d in dette[:-1] for x in (d, "Ecco: alle 9.")])
     chk(f"«{dette[-1]}» dopo «{dette[-2]}» cerca «{attesa}»", r and r.testo == attesa, r)
+chk("«e Marco?» non si cerca", not cerca("e Marco?", ("A che ora apre la biblioteca di Montelupo?", "Alle 9.")))
 chk("«e quanto costa?» dopo un'altra domanda lunga non si indovina", not cerca("e quanto costa?", ("Mi racconti la storia di Roma?", "Roma nacque...")))
 chk("«grazie!» e «e poi?» non sono domande da cercare", not cerca("grazie!", prima) and not cerca("e poi basta", prima))
 

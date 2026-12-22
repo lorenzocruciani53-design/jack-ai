@@ -317,6 +317,8 @@ def _famiglia(prep: str) -> str:
 
 def _al_suo_posto(prima: str, adesso: str) -> str:
     """La ricerca di prima col nome nuovo al posto del vecchio, o '' se non e' chiaro quale cambiare: allora si mettono in fila."""
+    if (anno := re.fullmatch(r"(?i)(?:(?:nel|del|in|quello del|quella del) )?((?:19|20)\d\d)", adesso)) and len(re.findall(r"\b(?:19|20)\d\d\b", prima)) == 1:
+        return re.sub(r"\b(?:19|20)\d\d\b", anno[1], prima)   # «chi ha vinto Sanremo nel 2010?» «e nel 2011?»
     nuovo = _ALTRO_NOME.match(adesso)
     if not nuovo or _GIORNO.match(nuovo["nome"]):
         return ""
@@ -327,7 +329,7 @@ def _al_suo_posto(prima: str, adesso: str) -> str:
         regole = (lambda p: p == prep, lambda p: _famiglia(p) == _famiglia(prep), lambda p: p in _POSTO and prep in _POSTO)
         scelti = next((s for regola in regole for vecchi in trovati if (s := [v for v in vecchi if v["prep"] and regola(v["prep"])])), [])
     else:
-        scelti = trovati[0] if len(trovati[0]) == 1 else []
+        scelti = trovati[0] if len(trovati[0]) == 1 and not re.search(r"(?i)\bvin(?:to|ce|se)\b", prima) else []
     if not scelti:
         return ""
     v = scelti[-1]
@@ -359,6 +361,8 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int
     if not prima:
         return None
     seguito = re.sub(r"(?i)^(?:e|ed|ma|invece|and)[ ,]+", "", _pulita(domanda))
+    if _piatto(seguito) in _NOMI:
+        return None   # «e Marco?» lo conosce l'utente, non il web
     return Ricerca((_al_suo_posto(prima.testo, seguito) or f"{prima.testo[:_QUERY - 60]} {seguito}")[:_QUERY + 5], prima.recente, True)
 
 
