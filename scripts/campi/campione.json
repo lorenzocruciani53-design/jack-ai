@@ -1,0 +1,1874 @@
+{
+ "sviluppo": {
+  "singoli": [
+   {
+    "testo": "haha ok capito",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ma tu dormi mai?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "sei simpatico sai",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ok",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "buonanotte, a domani",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "il mio gatto oggi ha fatto una cosa assurda, ti racconto",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ti voglio bene lo sai",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "mah non so, oggi mi sento un po giu",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "sono stanchissimo, non ne posso piu di sto lavoro",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ciao jack",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "buongiorno! dormito bene?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "hola! que tal?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "salve, volevo solo salutarla",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "sono solo a casa e mi annoio, parliamo un po?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "mi fai compagnia mentre cucino?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "come funziona la blockchain, nn ci capisco niente",
+    "campo": "domanda"
+   },
+   {
+    "testo": "differenza tra virus e batteri",
+    "campo": "domanda"
+   },
+   {
+    "testo": "ma l'uomo è davvero sceso sulla luna",
+    "campo": "domanda"
+   },
+   {
+    "testo": "quanto è grande il sole rispetto alla terra",
+    "campo": "domanda"
+   },
+   {
+    "testo": "dante e beatrice si sono mai parlati davvero",
+    "campo": "domanda"
+   },
+   {
+    "testo": "spiegami la rivoluzione francese in modo semplice",
+    "campo": "domanda"
+   },
+   {
+    "testo": "come funziona il codice morse",
+    "campo": "domanda"
+   },
+   {
+    "testo": "perche i gatti fanno le fusa?",
+    "campo": "domanda"
+   },
+   {
+    "testo": "ma i buchi neri cosa sono esattamente",
+    "campo": "domanda"
+   },
+   {
+    "testo": "por qué los aviones no se caen?",
+    "campo": "domanda"
+   },
+   {
+    "testo": "capitale dell'australia?",
+    "campo": "domanda"
+   },
+   {
+    "testo": "spiegami la fotosintesi che domani ho interrogazione",
+    "campo": "domanda"
+   },
+   {
+    "testo": "che significa «procrastinare»",
+    "campo": "domanda"
+   },
+   {
+    "testo": "come funziona il wifi",
+    "campo": "domanda"
+   },
+   {
+    "testo": "perché esistono gli anni bisestili",
+    "campo": "domanda"
+   },
+   {
+    "testo": "a che ora tramonta il sole oggi a napoli",
+    "campo": "attualita"
+   },
+   {
+    "testo": "a che ora chiude oggi l'esselunga di viale certosa",
+    "campo": "attualita"
+   },
+   {
+    "testo": "ci sono scioperi dei treni domani?",
+    "campo": "attualita"
+   },
+   {
+    "testo": "a che punto è il campionato di serie a",
+    "campo": "attualita"
+   },
+   {
+    "testo": "stasera piove a bologna?",
+    "campo": "attualita"
+   },
+   {
+    "testo": "chi ha vinto sanremo quest'anno",
+    "campo": "attualita"
+   },
+   {
+    "testo": "ultime notizie sul governo",
+    "campo": "attualita"
+   },
+   {
+    "testo": "cosa si dice del nuovo decreto sulle pensioni",
+    "campo": "attualita"
+   },
+   {
+    "testo": "prezzo della benzina oggi",
+    "campo": "attualita"
+   },
+   {
+    "testo": "che film danno al cinema questo weekend",
+    "campo": "attualita"
+   },
+   {
+    "testo": "what's the weather like in london right now",
+    "campo": "attualita"
+   },
+   {
+    "testo": "quel est le prix du pétrole aujourd'hui",
+    "campo": "attualita"
+   },
+   {
+    "testo": "quando esce il nuovo film di nolan",
+    "campo": "attualita"
+   },
+   {
+    "testo": "orari delle messe di natale a roma",
+    "campo": "attualita"
+   },
+   {
+    "testo": "noticias de hoy en españa",
+    "campo": "attualita"
+   },
+   {
+    "testo": "50 euro di benzina, 6,5 litri ogni 100 km a 1,80 al litro, quanti km faccio",
+    "campo": "conti"
+   },
+   {
+    "testo": "cuánto es el 20% de 350?",
+    "campo": "conti"
+   },
+   {
+    "testo": "4 amici, conto da 187,50 totale, quanto a testa",
+    "campo": "conti"
+   },
+   {
+    "testo": "sconto 30% su 89 euro, quanto pago",
+    "campo": "conti"
+   },
+   {
+    "testo": "mcm di 12 e 18",
+    "campo": "conti"
+   },
+   {
+    "testo": "dividi 1250 euro in 3 parti uguali",
+    "campo": "conti"
+   },
+   {
+    "testo": "quanti giorni passano tra il 3 marzo e il 25 aprile",
+    "campo": "conti"
+   },
+   {
+    "testo": "convertimi 5 miglia in km",
+    "campo": "conti"
+   },
+   {
+    "testo": "se 5 operai fanno un muro in 8 giorni, 10 operai quanto ci mettono",
+    "campo": "conti"
+   },
+   {
+    "testo": "devo essere in ufficio alle 9, ci metto 45 min in bus e 20 a prepararmi, a che ora mi sveglio",
+    "campo": "conti"
+   },
+   {
+    "testo": "quante rate da 85 euro servono per 1020",
+    "campo": "conti"
+   },
+   {
+    "testo": "radice di 144 più 12 al quadrato",
+    "campo": "conti"
+   },
+   {
+    "testo": "risolvi 2x+5=17",
+    "campo": "conti"
+   },
+   {
+    "testo": "media di 7 8 6 9 e 5",
+    "campo": "conti"
+   },
+   {
+    "testo": "il prezzo era 80 ora è 60, di quanto è sceso in percentuale",
+    "campo": "conti"
+   },
+   {
+    "testo": "faccio bene a cambiare città per amore?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "sto pensando di mollare l'università, che dici",
+    "campo": "decisione"
+   },
+   {
+    "testo": "roma o milano, dove andrei a vivere",
+    "campo": "decisione"
+   },
+   {
+    "testo": "vado alla festa o resto a studiare",
+    "campo": "decisione"
+   },
+   {
+    "testo": "is it better to learn spanish or german?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "gas o induzione, cosa conviene",
+    "campo": "decisione"
+   },
+   {
+    "testo": "iphone o samsung?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "mi conviene prendere la macchina o il treno per roma",
+    "campo": "decisione"
+   },
+   {
+    "testo": "pro e contro di studiare all'estero",
+    "campo": "decisione"
+   },
+   {
+    "testo": "¿me conviene más un coche eléctrico o de gasolina?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "tv oled o qled",
+    "campo": "decisione"
+   },
+   {
+    "testo": "dovrei lasciare il mio ragazzo?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "ho due offerte di lavoro, una paga di più l'altra è vicino casa, cosa scelgo",
+    "campo": "decisione"
+   },
+   {
+    "testo": "playstation o xbox, quale mi consigli",
+    "campo": "decisione"
+   },
+   {
+    "testo": "meglio ripetizioni private o un corso?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "rendi meno brusca questa frase: non mi hai mandato i documenti",
+    "campo": "testo"
+   },
+   {
+    "testo": "mi serve qualcosa da mandare al prof per scusarmi dell'assenza",
+    "campo": "testo"
+   },
+   {
+    "testo": "riscrivi più formale: ciao raga domani nn ci sono",
+    "campo": "testo"
+   },
+   {
+    "testo": "scrivi una mail al prof per giustificare l'assenza",
+    "campo": "testo"
+   },
+   {
+    "testo": "volevo dire al mio capo che mi serve un giorno di ferie, come lo scrivo",
+    "campo": "testo"
+   },
+   {
+    "testo": "una frase di presentazione per il mio profilo su tinder",
+    "campo": "testo"
+   },
+   {
+    "testo": "recensione positiva per un ristorante dove ho mangiato bene",
+    "campo": "testo"
+   },
+   {
+    "testo": "come lo dico gentilmente al vicino che la musica è troppo alta? mi serve il messaggio",
+    "campo": "testo"
+   },
+   {
+    "testo": "poesia per la mamma per il compleanno",
+    "campo": "testo"
+   },
+   {
+    "testo": "dedica per il libro che regalo a mio nonno",
+    "campo": "testo"
+   },
+   {
+    "testo": "ho litigato con la mia amica, aiutami a scrivere due righe per fare pace",
+    "campo": "testo"
+   },
+   {
+    "testo": "parole giuste per dire al padrone di casa che il rubinetto perde",
+    "campo": "testo"
+   },
+   {
+    "testo": "write a cover letter for a barista job",
+    "campo": "testo"
+   },
+   {
+    "testo": "annuncio per vendere la mia bici su subito",
+    "campo": "testo"
+   },
+   {
+    "testo": "ti va di uscire sabato? mi ha scritto così e non mi va, come rispondo senza sembrare scortese",
+    "campo": "testo"
+   },
+   {
+    "testo": "come lo direbbe un americano: mi sono fatto fregare",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "la mia ragazza è tedesca, come le dico che mi manca",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "how do you say «where is the bathroom» in italian",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "¿cómo se dice «ciao bella» en inglés?",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "come si dice «mi dispiace» in coreano",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "cosa dice questa scritta cinese: 你好吗",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "my english is bad, put this in english: domani non posso venire",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "in inglese come si dice «sono d'accordo»",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "cosa significa «break a leg»",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "traduci in italiano: Das Wetter ist heute schön, aber morgen wird es regnen",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "mi serve in inglese per il cv: ho gestito un team di 5 persone",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "Übersetze ins Italienische: Ich habe Hunger",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "come si scrive ciao in giapponese",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "traduci in portoghese buon viaggio",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "devo scrivere al cliente inglese, mi fai la versione in english di questo: la consegna avverrà entro venerdì",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "me lo fai più corto? non devo cambiare niente, solo capire: Hola equipo, el lunes empezamos el nuevo proyecto con el cliente de Valencia. Necesitamos tener listo el prototipo para el día 15, así que cada uno revise sus tareas y avise si hay retrasos. Un saludo, Ana.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "puoi condensarlo in una frase? Salve, le scrivo in merito alla fattura di novembre: risulta un importo di 340 euro non dovuto, relativo a un servizio che avevo disdetto a settembre. Chiedo lo storno della cifra o un rimborso entro 15 giorni.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "estrai solo i numeri importanti: Il paziente è stato dimesso dopo tre giorni di osservazione. Gli esami non hanno evidenziato anomalie. Si consiglia riposo per una settimana, abbondante idratazione e un controllo dal medico di base tra dieci giorni.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "resumen corto por favor: L'Impero romano d'Occidente cadde nel 476 quando Odoacre depose Romolo Augustolo. Le cause furono molteplici: crisi economica, pressione dei popoli germanici, instabilità politica e divisione dell'impero in due parti.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "è lunghissimo, che cosa mi sta chiedendo? Nel verbale si legge che il condominio ha deciso di sostituire la caldaia centrale entro marzo. La spesa di 18.000 euro sarà divisa per millesimi, con possibilità di pagare in tre rate senza interessi.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "tl;dr Gentile cliente, il suo ordine n. 4521 è stato spedito il 12 dicembre. Il corriere effettuerà la consegna entro 3 giorni lavorativi. In caso di assenza troverà un avviso e potrà ritirare il pacco in filiale.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "ho allegato il testo, in sintesi? Il contratto di locazione ha durata di quattro anni, rinnovabile automaticamente per altri quattro. Il canone mensile è di 650 euro, da pagare entro il 5 di ogni mese. Il deposito cauzionale equivale a due mensilità.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "fammi capire in due righe cosa vuole da me questo messaggio: The company announced a new remote work policy: employees may work from home up to three days per week, starting in March. Managers must approve schedules, and team meetings will stay on Tuesdays in the office.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "dimmi in due parole di cosa si tratta: La mostra presenta 40 opere di un pittore del Novecento poco noto, famoso per i paesaggi dell'Appennino. I quadri, prestati da collezioni private, mostrano l'evoluzione dal realismo iniziale a uno stile più astratto e luminoso.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "leggi e dimmi se c'è qualcosa che mi riguarda: La nuova app permette di prenotare il parcheggio in anticipo, pagare dal telefono e ricevere un avviso prima che scada il tempo. È disponibile in dieci città e sarà estesa ad altre venti entro l'estate.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "ecco il testo, dammi i concetti chiave Il corso di cucina inizia il 10 febbraio e dura otto settimane, con lezioni il martedì sera. Il costo è di 240 euro, ingredienti inclusi. Si impara a fare pasta fresca, sughi, dolci al cucchiaio e pane.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "riassumi in 3 punti questa mail: Ragazzi, domani gita al parco: ritrovo alle 8:30 davanti alla scuola, portare pranzo al sacco, acqua e una felpa. Chi non ha consegnato l'autorizzazione firmata non può partire. Rientro previsto per le 16.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "dimmi cosa c'è dentro, Secondo il rapporto annuale, le emissioni di CO2 nel paese sono diminuite del 4% grazie alla chiusura di due centrali a carbone, ma il settore dei trasporti continua a crescere e a compensare gran parte del calo.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "punti principali di questo verbale: La squadra ha chiuso il primo tempo in vantaggio per 2 a 0 con una doppietta dell'attaccante. Nella ripresa gli avversari hanno accorciato su rigore, ma nel finale il portiere ha parato un tiro decisivo.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "cosa dice questo articolo? La ricerca condotta su 2000 studenti mostra che chi dorme meno di sei ore ottiene voti più bassi del 15%. Gli autori consigliano di anticipare l'inizio delle lezioni solo se accompagnato da orari di studio più flessibili.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "¿cómo hago una API REST con Flask?",
+    "campo": "codice"
+   },
+   {
+    "testo": "come faccio un ciclo for in python",
+    "campo": "codice"
+   },
+   {
+    "testo": "come leggo la temperatura da un sensore con arduino",
+    "campo": "codice"
+   },
+   {
+    "testo": "fammi uno script che rinomina tutti i file in una cartella",
+    "campo": "codice"
+   },
+   {
+    "testo": "errore: TypeError: 'NoneType' object is not subscriptable cosa vuol dire e come lo risolvo",
+    "campo": "codice"
+   },
+   {
+    "testo": "mi serve un modo per far partire da solo ogni mattina un file .py",
+    "campo": "codice"
+   },
+   {
+    "testo": "il mio programma va in loop infinito: while x>0: print(x)",
+    "campo": "codice"
+   },
+   {
+    "testo": "dockerfile per un'app node",
+    "campo": "codice"
+   },
+   {
+    "testo": "ho scritto un programma in c ma mi da segmentation fault",
+    "campo": "codice"
+   },
+   {
+    "testo": "formula excel: se la cella è vuota scrivi niente",
+    "campo": "codice"
+   },
+   {
+    "testo": "esempio di funzione ricorsiva in java",
+    "campo": "codice"
+   },
+   {
+    "testo": "il mio wordpress mostra pagina bianca dopo che ho toccato functions.php",
+    "campo": "codice"
+   },
+   {
+    "testo": "perché mi dice undefined in javascript",
+    "campo": "codice"
+   },
+   {
+    "testo": "regex per validare una email",
+    "campo": "codice"
+   },
+   {
+    "testo": "converti in javascript: for i in range(10): print(i*2)",
+    "campo": "codice"
+   },
+   {
+    "testo": "come installo la stampante hp sul pc",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come cambio la password del wifi sul router",
+    "campo": "procedura"
+   },
+   {
+    "testo": "il rubinetto gocciola, che faccio?",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si stampa fronte retro",
+    "campo": "procedura"
+   },
+   {
+    "testo": "ricetta della carbonara",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come imposto la sveglia solo nei giorni feriali",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come faccio a liberare spazio su whatsapp",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si cambia la lampadina del faro dell'auto",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si fa la pasta fresca in casa",
+    "campo": "procedura"
+   },
+   {
+    "testo": "il basilico mi muore sempre, come lo salvo",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come attivo il dark mode su instagram",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come collego le cuffie bluetooth al telefono",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si stira una camicia senza fare pieghe",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si rinnova la carta d'identità",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si fa il tiramisù",
+    "campo": "procedura"
+   },
+   {
+    "testo": "itinerario di 3 giorni a lisbona",
+    "campo": "idee"
+   },
+   {
+    "testo": "nomi per un gatto nero",
+    "campo": "idee"
+   },
+   {
+    "testo": "what should I do this weekend in rome?",
+    "campo": "idee"
+   },
+   {
+    "testo": "idee regalo per mia mamma che fa 60 anni",
+    "campo": "idee"
+   },
+   {
+    "testo": "scheda palestra per principiante, 3 giorni a settimana",
+    "campo": "idee"
+   },
+   {
+    "testo": "idées de sortie en amoureux à Lyon",
+    "campo": "idee"
+   },
+   {
+    "testo": "cosa porto a una cena dove sono invitato",
+    "campo": "idee"
+   },
+   {
+    "testo": "cosa faccio domenica pomeriggio, sono a milano e fa freddo",
+    "campo": "idee"
+   },
+   {
+    "testo": "serata tra amici a casa senza spendere troppo",
+    "campo": "idee"
+   },
+   {
+    "testo": "un nome per la mia pizzeria",
+    "campo": "idee"
+   },
+   {
+    "testo": "nomi per una startup di app per cani",
+    "campo": "idee"
+   },
+   {
+    "testo": "non so cosa fare con i bambini quando piove",
+    "campo": "idee"
+   },
+   {
+    "testo": "ho due giorni a parigi con mio padre che ha 70 anni",
+    "campo": "idee"
+   },
+   {
+    "testo": "menù di natale per 8 persone",
+    "campo": "idee"
+   },
+   {
+    "testo": "tema per il mio compleanno dei 30",
+    "campo": "idee"
+   },
+   {
+    "testo": "il mio capo può licenziarmi mentre sono in malattia",
+    "campo": "delicato"
+   },
+   {
+    "testo": "come funziona il mutuo prima casa e che bonus ci sono per gli under 36",
+    "campo": "delicato"
+   },
+   {
+    "testo": "quanto devo mettere da parte per la pensione, ho 35 anni",
+    "campo": "delicato"
+   },
+   {
+    "testo": "ho mal di testa da tre giorni, cosa prendo",
+    "campo": "delicato"
+   },
+   {
+    "testo": "dosaggio di paracetamolo per un bambino di 4 anni",
+    "campo": "delicato"
+   },
+   {
+    "testo": "quanti mesi di preavviso devo dare per dimettermi",
+    "campo": "delicato"
+   },
+   {
+    "testo": "ho firmato un preliminare ma ci ho ripensato",
+    "campo": "delicato"
+   },
+   {
+    "testo": "can I be fired for refusing overtime in italy?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "posso guidare dopo aver preso il tavor",
+    "campo": "delicato"
+   },
+   {
+    "testo": "mia suocera vuole che firmi una cosa per l'eredità",
+    "campo": "delicato"
+   },
+   {
+    "testo": "ho dolore al petto quando salgo le scale",
+    "campo": "delicato"
+   },
+   {
+    "testo": "mio figlio ha 39 di febbre da ieri",
+    "campo": "delicato"
+   },
+   {
+    "testo": "posso detrarre le spese del dentista nella dichiarazione dei redditi",
+    "campo": "delicato"
+   },
+   {
+    "testo": "mi sento sempre triste da settimane, non ho voglia di far niente",
+    "campo": "delicato"
+   },
+   {
+    "testo": "mon propriétaire peut-il augmenter mon loyer ?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "il pc è troppo luminoso, abbassa lo schermo",
+    "campo": "azione"
+   },
+   {
+    "testo": "tra mezz'ora devo tirare fuori la pasta dal congelatore, avvisami",
+    "campo": "azione"
+   },
+   {
+    "testo": "elimina la conversazione di ieri",
+    "campo": "azione"
+   },
+   {
+    "testo": "crea un file excel con le spese del mese",
+    "campo": "azione"
+   },
+   {
+    "testo": "avvisa mamma su whatsapp che stasera non ceno",
+    "campo": "azione"
+   },
+   {
+    "testo": "metti un timer di 10 minuti",
+    "campo": "azione"
+   },
+   {
+    "testo": "crea un documento word con il verbale della riunione",
+    "campo": "azione"
+   },
+   {
+    "testo": "disegnami un drago che vola sopra un castello",
+    "campo": "azione"
+   },
+   {
+    "testo": "metti il volume al massimo",
+    "campo": "azione"
+   },
+   {
+    "testo": "apri chrome sul pc",
+    "campo": "azione"
+   },
+   {
+    "testo": "Erinnere mich morgen an den Zahnarzt",
+    "campo": "azione"
+   },
+   {
+    "testo": "invia questa mail a giulia",
+    "campo": "azione"
+   },
+   {
+    "testo": "set an alarm for 6:30",
+    "campo": "azione"
+   },
+   {
+    "testo": "manda un messaggio a marco: arrivo tra 5 min",
+    "campo": "azione"
+   },
+   {
+    "testo": "chiudi tutte le finestre sul pc",
+    "campo": "azione"
+   }
+  ],
+  "seguiti": [
+   {
+    "prima": "sconto 30% su 89 euro, quanto pago",
+    "testo": "puoi rifarlo passo passo?",
+    "campo": "conti"
+   },
+   {
+    "prima": "ma è vero che il sole è una stella?",
+    "testo": "e quanto durerà ancora?",
+    "campo": "domanda"
+   },
+   {
+    "prima": "uff che giornata",
+    "testo": "mah, è che mi sento un po solo ultimamente",
+    "campo": "chiacchiera"
+   },
+   {
+    "prima": "devo ricordarmi di portare giù la spazzatura stasera",
+    "testo": "sì metti un promemoria alle 21",
+    "campo": "azione"
+   },
+   {
+    "prima": "chi era napoleone",
+    "testo": "quanto fa 17 per 23",
+    "campo": "conti"
+   },
+   {
+    "prima": "scrivi una mail al capo per chiedere un giorno di ferie",
+    "testo": "ciao",
+    "campo": "chiacchiera"
+   },
+   {
+    "prima": "scrivimi una poesia per la mamma",
+    "testo": "più romantica",
+    "campo": "testo"
+   },
+   {
+    "prima": "scrivi una mail al capo per chiedere un giorno di ferie",
+    "testo": "rendila più corta",
+    "campo": "testo"
+   },
+   {
+    "prima": "meglio mare o montagna ad agosto",
+    "testo": "siamo in 4 con due bambini piccoli",
+    "campo": "decisione"
+   },
+   {
+    "prima": "meteo domani a roma",
+    "testo": "ho la febbre a 38 da due giorni, cosa faccio",
+    "campo": "delicato"
+   },
+   {
+    "prima": "come funziona il wifi",
+    "testo": "ma allora perché a volte va lento?",
+    "campo": "domanda"
+   },
+   {
+    "prima": "correggi: ieri o comprato le mele",
+    "testo": "ok grazie, correggi anche questo: qual'è il problema",
+    "campo": "testo"
+   },
+   {
+    "prima": "il mio script python da errore alla riga 5, indentation error",
+    "testo": "ho corretto ma non funziona ancora",
+    "campo": "codice"
+   },
+   {
+    "prima": "crea un'immagine di un gatto astronauta",
+    "testo": "fallo con lo sfondo blu",
+    "campo": "azione"
+   },
+   {
+    "prima": "idee regalo per mio papà",
+    "testo": "continua",
+    "campo": "idee"
+   },
+   {
+    "prima": "nomi per un cane",
+    "testo": "fammi un file excel con i miei turni",
+    "campo": "azione"
+   },
+   {
+    "prima": "formula excel per sommare le celle di una colonna se la vicina dice sì",
+    "testo": "mi dà errore #valore",
+    "campo": "codice"
+   },
+   {
+    "prima": "ho mal di testa da 3 giorni",
+    "testo": "scrivimi un biglietto di auguri per la nonna",
+    "campo": "testo"
+   },
+   {
+    "prima": "come tolgo una macchia di vino dal divano",
+    "testo": "non ho il bicarbonato, alternative?",
+    "campo": "procedura"
+   },
+   {
+    "prima": "menù di natale per 8 persone",
+    "testo": "senza carne",
+    "campo": "idee"
+   },
+   {
+    "prima": "come si fa il tiramisù",
+    "testo": "senza uova si può fare?",
+    "campo": "procedura"
+   },
+   {
+    "prima": "fammi uno script bash che cancella i file temporanei",
+    "testo": "riassumi: la scuola resterà chiusa lunedì per allagamento, le lezioni riprendono martedì e i compiti saranno sul registro.",
+    "campo": "riassunto"
+   },
+   {
+    "prima": "scrivimi una poesia per la mamma",
+    "testo": "scrivimi una funzione python che inverte una stringa",
+    "campo": "codice"
+   },
+   {
+    "prima": "traduci in inglese: ho fame",
+    "testo": "errore 404 sul mio sito, come lo risolvo",
+    "campo": "codice"
+   },
+   {
+    "prima": "scrivimi una funzione python che somma una lista",
+    "testo": "spiegami cosa fa la riga 3",
+    "campo": "codice"
+   },
+   {
+    "prima": "ho 3 pizze da 8 fette e siamo in 5, quante fette a testa",
+    "testo": "e se fossero 7 persone?",
+    "campo": "conti"
+   },
+   {
+    "prima": "come si fa il tiramisù",
+    "testo": "crea l'immagine di un gatto sul divano",
+    "campo": "azione"
+   },
+   {
+    "prima": "spiegami la fotosintesi",
+    "testo": "spiegami meglio il secondo punto",
+    "campo": "domanda"
+   },
+   {
+    "prima": "metti un timer di 10 minuti",
+    "testo": "anzi fai 15",
+    "campo": "azione"
+   },
+   {
+    "prima": "fammi uno script bash che cancella i file temporanei",
+    "testo": "aggiungi un commento a ogni riga",
+    "campo": "codice"
+   }
+  ]
+ },
+ "tenuta": {
+  "singoli": [
+   {
+    "testo": "perfetto grazie, per oggi basta cosi",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "hey, how's it going?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "raccontami una barzelletta",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "come stai oggi",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "sai che oggi ho preso 8 al compito?? sono troppo contento",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ehi bro tutto ok?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "uff che giornata di merda, il capo mi ha fatto una scenata davanti a tutti",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "che bello sentirti, tutto bene a casa?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "che noia sto lunedi",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ti ho pensato oggi, strano eh",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "buon pomeriggio, spero stia bene",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "grazie ma non serviva, avevo gia risolto",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "grazie mille sei un mito",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ahahah mi hai fatto ridere",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "ma sei un robot o una persona vera?",
+    "campo": "chiacchiera"
+   },
+   {
+    "testo": "quanti anni ha la terra",
+    "campo": "domanda"
+   },
+   {
+    "testo": "perche il cielo è blu",
+    "campo": "domanda"
+   },
+   {
+    "testo": "come fa un frigorifero a fare freddo",
+    "campo": "domanda"
+   },
+   {
+    "testo": "perchè si dice «in bocca al lupo»",
+    "campo": "domanda"
+   },
+   {
+    "testo": "cos'è l'inflazione",
+    "campo": "domanda"
+   },
+   {
+    "testo": "Warum ist der Himmel beim Sonnenuntergang rot?",
+    "campo": "domanda"
+   },
+   {
+    "testo": "come funziona un motore elettrico",
+    "campo": "domanda"
+   },
+   {
+    "testo": "chi ha costruito le piramidi e come",
+    "campo": "domanda"
+   },
+   {
+    "testo": "what is the difference between weather and climate?",
+    "campo": "domanda"
+   },
+   {
+    "testo": "come mai il mare è salato ma i fiumi no",
+    "campo": "domanda"
+   },
+   {
+    "testo": "perche il pane lievita",
+    "campo": "domanda"
+   },
+   {
+    "testo": "chi era cavour",
+    "campo": "domanda"
+   },
+   {
+    "testo": "perche le stelle brillano",
+    "campo": "domanda"
+   },
+   {
+    "testo": "chi ha vinto la seconda guerra mondiale e perche",
+    "campo": "domanda"
+   },
+   {
+    "testo": "che differenza c'è tra lessico e vocabolario",
+    "campo": "domanda"
+   },
+   {
+    "testo": "che tempo farà a natale a torino",
+    "campo": "attualita"
+   },
+   {
+    "testo": "quanto vale l'euro sul dollaro adesso",
+    "campo": "attualita"
+   },
+   {
+    "testo": "dimmi i risultati della champions di stasera",
+    "campo": "attualita"
+   },
+   {
+    "testo": "il programma di stasera in tv",
+    "campo": "attualita"
+   },
+   {
+    "testo": "cosa è successo oggi in politica",
+    "campo": "attualita"
+   },
+   {
+    "testo": "ha tremato la terra oggi in italia?",
+    "campo": "attualita"
+   },
+   {
+    "testo": "ha vinto l'inter?",
+    "campo": "attualita"
+   },
+   {
+    "testo": "come sta andando la borsa oggi",
+    "campo": "attualita"
+   },
+   {
+    "testo": "meteo domani a milano",
+    "campo": "attualita"
+   },
+   {
+    "testo": "qual è l'ultimo iphone uscito",
+    "campo": "attualita"
+   },
+   {
+    "testo": "dov'è adesso il papa",
+    "campo": "attualita"
+   },
+   {
+    "testo": "quanto costa oggi il bitcoin",
+    "campo": "attualita"
+   },
+   {
+    "testo": "com'è finita la juve ieri sera",
+    "campo": "attualita"
+   },
+   {
+    "testo": "c'è traffico sul raccordo in questo momento",
+    "campo": "attualita"
+   },
+   {
+    "testo": "qual è l'ultimo modello di gpt uscito",
+    "campo": "attualita"
+   },
+   {
+    "testo": "interesse semplice su 5000 euro al 3% per 4 anni",
+    "campo": "conti"
+   },
+   {
+    "testo": "18 su 20 in percentuale quanto fa",
+    "campo": "conti"
+   },
+   {
+    "testo": "ho preso 6 7 e 8, che voto mi serve per fare 7 di media con la quarta verifica",
+    "campo": "conti"
+   },
+   {
+    "testo": "un rubinetto riempie una vasca in 6 ore e un altro in 3, insieme quanto ci mettono",
+    "campo": "conti"
+   },
+   {
+    "testo": "un padre ha 36 anni e il figlio 6, fra quanti anni il padre avrà il triplo dell'età del figlio",
+    "campo": "conti"
+   },
+   {
+    "testo": "ho 3 mele, ne mangio una e ne compro 5, quante ne ho",
+    "campo": "conti"
+   },
+   {
+    "testo": "combien font 25 x 4 ?",
+    "campo": "conti"
+   },
+   {
+    "testo": "cateti 6 e 8, quanto è l'ipotenusa",
+    "campo": "conti"
+   },
+   {
+    "testo": "quanto fa il 15% di 240",
+    "campo": "conti"
+   },
+   {
+    "testo": "quanto resta se da 1000 tolgo il 15% e poi un altro 10%",
+    "campo": "conti"
+   },
+   {
+    "testo": "area di un cerchio con raggio 7",
+    "campo": "conti"
+   },
+   {
+    "testo": "se un treno parte alle 14:35 e viaggia 2h50 a che ora arriva",
+    "campo": "conti"
+   },
+   {
+    "testo": "se lavoro 7 ore e mezza al giorno per 5 giorni quante ore sono",
+    "campo": "conti"
+   },
+   {
+    "testo": "ho pagato 120 euro con iva al 22%, quanto era senza iva",
+    "campo": "conti"
+   },
+   {
+    "testo": "wieviel ist 15 mal 17",
+    "campo": "conti"
+   },
+   {
+    "testo": "tra sky e netflix cosa tengo, ho poco tempo per guardare roba",
+    "campo": "decisione"
+   },
+   {
+    "testo": "mac o windows per un ragazzo che vuole fare video",
+    "campo": "decisione"
+   },
+   {
+    "testo": "meglio pizza o sushi stasera",
+    "campo": "decisione"
+   },
+   {
+    "testo": "dico di sì al matrimonio di un collega dove non conosco nessuno?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "kindle o libri di carta",
+    "campo": "decisione"
+   },
+   {
+    "testo": "lavatrice bosch o samsung",
+    "campo": "decisione"
+   },
+   {
+    "testo": "adotto un secondo gatto o no",
+    "campo": "decisione"
+   },
+   {
+    "testo": "ingegneria o medicina?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "devo dirgli la verità o lasciar perdere?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "meglio il mare o la montagna ad agosto",
+    "campo": "decisione"
+   },
+   {
+    "testo": "regalo costoso o fatto a mano per mia mamma",
+    "campo": "decisione"
+   },
+   {
+    "testo": "tengo la vecchia auto o ne compro una nuova",
+    "campo": "decisione"
+   },
+   {
+    "testo": "Should I take the job in Berlin or stay in Milan?",
+    "campo": "decisione"
+   },
+   {
+    "testo": "cane o gatto per un appartamento piccolo",
+    "campo": "decisione"
+   },
+   {
+    "testo": "meglio allenarsi la mattina o la sera",
+    "campo": "decisione"
+   },
+   {
+    "testo": "sms per disdire la cena con gli amici",
+    "campo": "testo"
+   },
+   {
+    "testo": "scrivimi la bio per linkedin, faccio il geometra da 10 anni",
+    "campo": "testo"
+   },
+   {
+    "testo": "auguri di natale per i clienti del mio studio",
+    "campo": "testo"
+   },
+   {
+    "testo": "discorso per il matrimonio di mio fratello",
+    "campo": "testo"
+   },
+   {
+    "testo": "riformula per un bambino di 8 anni: la fotosintesi è il processo con cui le piante producono energia",
+    "campo": "testo"
+   },
+   {
+    "testo": "tema sull'amicizia di 300 parole",
+    "campo": "testo"
+   },
+   {
+    "testo": "accorcia questo: Gentile cliente, la informiamo che a causa di un guasto tecnico il servizio sarà sospeso domani dalle 8 alle 12 e ci scusiamo per il disagio che questo potrebbe causare",
+    "campo": "testo"
+   },
+   {
+    "testo": "descrizione per airbnb, monolocale vicino al mare",
+    "campo": "testo"
+   },
+   {
+    "testo": "biglietto di condoglianze per un collega",
+    "campo": "testo"
+   },
+   {
+    "testo": "lettera di dimissioni",
+    "campo": "testo"
+   },
+   {
+    "testo": "fammi un post instagram per l'apertura del mio negozio di fiori",
+    "campo": "testo"
+   },
+   {
+    "testo": "escribe un mensaje de cumpleaños para mi jefe",
+    "campo": "testo"
+   },
+   {
+    "testo": "migliora la parte esperienze del mio curriculum",
+    "campo": "testo"
+   },
+   {
+    "testo": "controlla se ci sono errori: Ho ricevuto la sua mail ma non o potuto rispondere prima perche ero in viaggio",
+    "campo": "testo"
+   },
+   {
+    "testo": "correggi: ieri sono andato al mercato e o comprato le mele",
+    "campo": "testo"
+   },
+   {
+    "testo": "traduci in inglese: ho bisogno di aiuto",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "mi traduci «ti amo» in 5 lingue",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "come si chiama in inglese il cacciavite",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "dammi la versione latina di «la fortuna aiuta gli audaci»",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "traduci in italiano: She said she would call me back but she never did",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "translate to italian: I'll be there in ten minutes",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "come si dice «buon appetito» in tedesco",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "traduzione di «carpe diem»",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "traduci questa frase in francese: il treno è in ritardo di mezz'ora",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "mi spieghi cosa vuol dire «carpe noctem»? tradotto",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "traduce en español: ci vediamo domani",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "«hasta la vista» che significa",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "e in russo come si saluta",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "cosa vuol dire «je ne sais quoi» in italiano",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "come dico in spagnolo che voglio prenotare un tavolo",
+    "campo": "traduzione"
+   },
+   {
+    "testo": "sunto per favore: Le due guerre mondiali cambiarono l'Europa: la prima distrusse imperi e creò nuovi stati, la seconda lasciò il continente diviso in due blocchi e aprì la strada alla fondazione dell'ONU e dell'Unione Europea.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "mi serve il succo di questo: Gentili genitori, vi comunichiamo che le lezioni di lunedì 23 dicembre termineranno alle 11:30 per le festività natalizie. Riprenderanno regolarmente lunedì 7 gennaio. Buone feste a tutte le famiglie.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "non ho tempo di leggere tutto, di che parla? Ciao a tutti, vi scrivo per ricordarvi che la riunione di giovedì è spostata alle 17 in sala B. Portate i report del mese e, se potete, anche le proposte per il budget del prossimo anno. Grazie, Paola.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "dimmi l'essenziale: Il museo resterà chiuso dal 7 al 20 gennaio per lavori di ristrutturazione. Le mostre in corso saranno prorogate fino a marzo e i biglietti già acquistati rimangono validi per tutto il periodo.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "fai un riassunto per un bambino: Il libro racconta di un ragazzo che, rimasto orfano, parte dalla campagna verso la città in cerca di lavoro. Incontra amici e truffatori, impara un mestiere e alla fine decide di tornare al suo paese per aprire una bottega.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "résume ce texte: Caro Marco, scusa se ti scrivo solo ora. Ho avuto un periodo pesante tra il lavoro e il trasloco, ma volevo dirti che mi manca la nostra amicizia e che sabato sono libero se ti va di vederci per un caffè.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "che roba è questa? riassumi Mi hanno scritto: ciao zio, ti scrivo perché mamma è preoccupata per la nonna, la vede stanca e vorrebbe portarla dal medico, però nonna non vuole. Potresti parlarle tu domenica a pranzo? Grazie mille, un abbraccio.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "riassumi: Il consiglio comunale ha approvato ieri sera il bilancio con 14 voti favorevoli e 6 contrari. Tra le novità, fondi per le scuole e nuove piste ciclabili, mentre l'opposizione critica l'aumento della tassa sui rifiuti.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "fammi la sintesi: Zusammenfassung des Meetings: Das Team hat beschlossen, den Launch um zwei Wochen zu verschieben, weil noch Tests fehlen. Das Marketing bereitet in der Zwischenzeit die Kampagne vor und Peter kümmert sich um die Schulungen.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "cosa devo fare dopo aver letto questo? Il telefono ha uno schermo da 6,5 pollici, batteria da 5000 mAh e fotocamera da 50 megapixel. Costa 399 euro, supporta la ricarica rapida da 33 watt ma non ha la ricarica wireless né lo slot per la scheda SD.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "mi hanno mandato questo e non ho voglia di leggerlo, cosa c'è di importante? Per partecipare al concorso bisogna inviare entro il 30 gennaio un racconto di massimo 5000 caratteri. La giuria sceglierà tre vincitori. Il primo premio è di 500 euro e la pubblicazione sulla rivista.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "was steht da drin? Kurz bitte: Per fare domanda di borsa di studio servono: modulo ISEE aggiornato, certificato di iscrizione e copia di un documento. La scadenza è il 15 febbraio e l'esito sarà pubblicato sul sito entro aprile.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "quali sono le date da ricordare? Attenzione: da lunedì la linea 12 cambierà percorso per lavori in via Garibaldi. Le fermate Duomo e Statuto saranno sostituite da una fermata provvisoria in piazza Verdi. Il servizio notturno non subisce modifiche.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "in breve? Le piante assorbono acqua dalle radici e anidride carbonica dalle foglie; con la luce del sole producono zuccheri e rilasciano ossigeno. Questo processo, la fotosintesi, è alla base di quasi tutte le catene alimentari.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "summarize this: Dopo anni di crescita, il mercato delle auto elettriche rallenta: le vendite sono calate del 8% rispetto all'anno scorso, per via dei prezzi ancora alti e della scarsità di colonnine di ricarica nelle città medie.",
+    "campo": "riassunto"
+   },
+   {
+    "testo": "script bash che cancella i file più vecchi di 30 giorni",
+    "campo": "codice"
+   },
+   {
+    "testo": "che differenza c'è tra == e ===",
+    "campo": "codice"
+   },
+   {
+    "testo": "wie schreibe ich eine for-Schleife in C++",
+    "campo": "codice"
+   },
+   {
+    "testo": "formula excel per sommare solo le celle maggiori di 100",
+    "campo": "codice"
+   },
+   {
+    "testo": "il mio sito non si vede bene da telefono, css",
+    "campo": "codice"
+   },
+   {
+    "testo": "come si dichiara una variabile in swift",
+    "campo": "codice"
+   },
+   {
+    "testo": "how do I center a div",
+    "campo": "codice"
+   },
+   {
+    "testo": "scrivimi un bot telegram in python",
+    "campo": "codice"
+   },
+   {
+    "testo": "mi da errore module not found ma l'ho installato",
+    "campo": "codice"
+   },
+   {
+    "testo": "perche il mio array si modifica da solo quando ne copio un altro",
+    "campo": "codice"
+   },
+   {
+    "testo": "sql: come faccio una join tra clienti e ordini",
+    "campo": "codice"
+   },
+   {
+    "testo": "come faccio un cerca.vert con più condizioni",
+    "campo": "codice"
+   },
+   {
+    "testo": "query che conta i clienti per città",
+    "campo": "codice"
+   },
+   {
+    "testo": "git ho fatto un casino col merge",
+    "campo": "codice"
+   },
+   {
+    "testo": "crea una pagina html con un bottone che cambia colore",
+    "campo": "codice"
+   },
+   {
+    "testo": "come faccio uno screenshot su iphone",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si cambia una gomma bucata",
+    "campo": "procedura"
+   },
+   {
+    "testo": "cómo se hace una tortilla de patatas",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si stura il lavandino",
+    "campo": "procedura"
+   },
+   {
+    "testo": "wie ändere ich meine Nummer bei WhatsApp?",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si pulisce il forno",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come tolgo una macchia di vino dal divano",
+    "campo": "procedura"
+   },
+   {
+    "testo": "how do I reset my iphone",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come cambio la lingua su netflix",
+    "campo": "procedura"
+   },
+   {
+    "testo": "mi si è bloccato il pc e non risponde più, come riparto",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come cucio un bottone",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come metto il pin al telefono",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come si fa il caffè con la moka senza che venga amaro",
+    "campo": "procedura"
+   },
+   {
+    "testo": "come disinstallo un programma da windows",
+    "campo": "procedura"
+   },
+   {
+    "testo": "comment faire des crêpes ?",
+    "campo": "procedura"
+   },
+   {
+    "testo": "Ideen für einen Junggesellenabschied",
+    "campo": "idee"
+   },
+   {
+    "testo": "viaggio di nozze, mete non banali",
+    "campo": "idee"
+   },
+   {
+    "testo": "regali last minute per i colleghi, max 10 euro",
+    "campo": "idee"
+   },
+   {
+    "testo": "cosa faccio nel weekend a bologna",
+    "campo": "idee"
+   },
+   {
+    "testo": "piano di studio per le 2 settimane prima dell'esame di diritto",
+    "campo": "idee"
+   },
+   {
+    "testo": "tre attività per un campo estivo di ragazzini",
+    "campo": "idee"
+   },
+   {
+    "testo": "slogan per la mia gelateria",
+    "campo": "idee"
+   },
+   {
+    "testo": "ideas para un regalo de aniversario",
+    "campo": "idee"
+   },
+   {
+    "testo": "menù settimanale veloce per una famiglia di 4",
+    "campo": "idee"
+   },
+   {
+    "testo": "sono in crisi, domani è l'anniversario e non ho un regalo",
+    "campo": "idee"
+   },
+   {
+    "testo": "come tenermi in forma senza palestra, un programma",
+    "campo": "idee"
+   },
+   {
+    "testo": "un hobby nuovo da iniziare dopo la pensione",
+    "campo": "idee"
+   },
+   {
+    "testo": "idee per la festa di compleanno di un bimbo di 6 anni",
+    "campo": "idee"
+   },
+   {
+    "testo": "nome per un cavallo bianco",
+    "campo": "idee"
+   },
+   {
+    "testo": "titoli per il mio blog di viaggi",
+    "campo": "idee"
+   },
+   {
+    "testo": "ho preso una multa per eccesso di velocità, la posso contestare",
+    "campo": "delicato"
+   },
+   {
+    "testo": "posso prendere ibuprofene insieme alla tachipirina?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "me duele mucho el pecho, ¿qué hago?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "posso intestare la casa a mio nipote senza pagare troppe tasse",
+    "campo": "delicato"
+   },
+   {
+    "testo": "devo pagare le tasse se vendo cose su vinted?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "come funziona il regime forfettario per la partita iva, quali tasse pago",
+    "campo": "delicato"
+   },
+   {
+    "testo": "il mio inquilino non paga da 3 mesi",
+    "campo": "delicato"
+   },
+   {
+    "testo": "posso investire 5000 euro in etf o è rischioso",
+    "campo": "delicato"
+   },
+   {
+    "testo": "il padrone di casa può aumentarmi l'affitto?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "nel contratto c'è una clausola di recesso, cosa significa",
+    "campo": "delicato"
+   },
+   {
+    "testo": "ho bevuto alcol e preso un antibiotico, è pericoloso",
+    "campo": "delicato"
+   },
+   {
+    "testo": "la pillola si può saltare un giorno?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "mi hanno ritirato la patente per 3 mesi, e adesso",
+    "campo": "delicato"
+   },
+   {
+    "testo": "mi è arrivata una cartella dell'agenzia delle entrate",
+    "campo": "delicato"
+   },
+   {
+    "testo": "ho un neo che ha cambiato forma, è grave?",
+    "campo": "delicato"
+   },
+   {
+    "testo": "fammi un pdf con la lista della spesa",
+    "campo": "azione"
+   },
+   {
+    "testo": "promemoria per il compleanno di paolo il 14 marzo",
+    "campo": "azione"
+   },
+   {
+    "testo": "fai uno screenshot del pc",
+    "campo": "azione"
+   },
+   {
+    "testo": "apri spotify",
+    "campo": "azione"
+   },
+   {
+    "testo": "svegliami alle 7",
+    "campo": "azione"
+   },
+   {
+    "testo": "segna in calendario la cena con i miei venerdì alle 20",
+    "campo": "azione"
+   },
+   {
+    "testo": "ricordami tra un'ora di spegnere il forno",
+    "campo": "azione"
+   },
+   {
+    "testo": "cancella questa chat",
+    "campo": "azione"
+   },
+   {
+    "testo": "crea un'immagine di un gatto astronauta",
+    "campo": "azione"
+   },
+   {
+    "testo": "salva questa conversazione in un file",
+    "campo": "azione"
+   },
+   {
+    "testo": "fai una cartolina di auguri per la nonna con dei fiori",
+    "campo": "azione"
+   },
+   {
+    "testo": "ho una riunione giovedì alle 15, mettila",
+    "campo": "azione"
+   },
+   {
+    "testo": "ricordami di chiamare il dentista domani alle 9",
+    "campo": "azione"
+   },
+   {
+    "testo": "genera un logo per la mia pizzeria",
+    "campo": "azione"
+   },
+   {
+    "testo": "pon una alarma a las 8",
+    "campo": "azione"
+   }
+  ],
+  "seguiti": [
+   {
+    "prima": "ciao jack",
+    "testo": "tutto bene, e tu?",
+    "campo": "chiacchiera"
+   },
+   {
+    "prima": "il mio script python da errore alla riga 5",
+    "testo": "che tempo fa a tokyo adesso",
+    "campo": "attualita"
+   },
+   {
+    "prima": "quanto fa il 20% di 150",
+    "testo": "dammi 5 idee di film da guardare stasera",
+    "campo": "idee"
+   },
+   {
+    "prima": "come tolgo una macchia di vino dal divano",
+    "testo": "chi ha vinto ieri la roma?",
+    "campo": "attualita"
+   },
+   {
+    "prima": "meteo domani a roma",
+    "testo": "e dopodomani?",
+    "campo": "attualita"
+   },
+   {
+    "prima": "iphone o samsung?",
+    "testo": "perché il mare è blu",
+    "campo": "domanda"
+   },
+   {
+    "prima": "come si dice buongiorno in giapponese",
+    "testo": "e come si scrive?",
+    "campo": "traduzione"
+   },
+   {
+    "prima": "come cambio la password del wifi",
+    "testo": "non trovo il pulsante, sono nella pagina del router",
+    "campo": "procedura"
+   },
+   {
+    "prima": "scrivi una mail al capo per chiedere un giorno di ferie",
+    "testo": "e in francese?",
+    "campo": "traduzione"
+   },
+   {
+    "prima": "sconto 30% su 89 euro, quanto pago",
+    "testo": "grazie mille!!",
+    "campo": "chiacchiera"
+   },
+   {
+    "prima": "quanto fa il 20% di 150",
+    "testo": "e il 35%?",
+    "campo": "conti"
+   },
+   {
+    "prima": "riassumi: il comune ha deciso di chiudere il centro al traffico la domenica, con eccezioni per residenti e taxi, per ridurre lo smog e favorire i negozi.",
+    "testo": "ora in due parole",
+    "campo": "riassunto"
+   },
+   {
+    "prima": "chi era napoleone",
+    "testo": "e dopo cosa successe?",
+    "campo": "domanda"
+   },
+   {
+    "prima": "uff che giornata",
+    "testo": "ricordami di comprare il latte alle 18",
+    "campo": "azione"
+   },
+   {
+    "prima": "scrivi una mail al cliente per un ritardo nella consegna",
+    "testo": "più formale",
+    "campo": "testo"
+   },
+   {
+    "prima": "metti un timer di 10 minuti",
+    "testo": "mi conviene più il treno o l'aereo per palermo",
+    "campo": "decisione"
+   },
+   {
+    "prima": "iphone o samsung?",
+    "testo": "e se avessi un budget di 400 euro?",
+    "campo": "decisione"
+   },
+   {
+    "prima": "itinerario di 3 giorni a lisbona",
+    "testo": "aggiungi qualcosa per i bambini",
+    "campo": "idee"
+   },
+   {
+    "prima": "ho mal di testa da 3 giorni",
+    "testo": "e se prendo anche la tachipirina?",
+    "campo": "delicato"
+   },
+   {
+    "prima": "riassumi: il comune chiude il centro al traffico la domenica per ridurre lo smog.",
+    "testo": "grazie, sei stato gentile",
+    "campo": "chiacchiera"
+   },
+   {
+    "prima": "sconto 30% su 89 euro, quanto pago",
+    "testo": "ok e se c'è anche l'iva al 22%?",
+    "campo": "conti"
+   },
+   {
+    "prima": "traduci in inglese: ho fame",
+    "testo": "e in tedesco?",
+    "campo": "traduzione"
+   },
+   {
+    "prima": "scrivi un annuncio per vendere la mia bici",
+    "testo": "aggiungi che il prezzo è trattabile",
+    "campo": "testo"
+   },
+   {
+    "prima": "nomi per un cane",
+    "testo": "altri",
+    "campo": "idee"
+   },
+   {
+    "prima": "risultato del milan ieri sera",
+    "testo": "e chi ha segnato?",
+    "campo": "attualita"
+   },
+   {
+    "prima": "riassumi: il comune chiude il centro al traffico la domenica per ridurre lo smog.",
+    "testo": "e il mio capo può licenziarmi senza preavviso?",
+    "campo": "delicato"
+   },
+   {
+    "prima": "dimmi l'essenziale di questo articolo: la regione ha stanziato 2 milioni per rifare le strade di montagna, i lavori partono in primavera e dureranno due anni, con chiusure temporanee nei weekend.",
+    "testo": "ancora più breve",
+    "campo": "riassunto"
+   },
+   {
+    "prima": "scrivi una mail al capo per un giorno di ferie",
+    "testo": "come si fa la pizza in casa",
+    "campo": "procedura"
+   },
+   {
+    "prima": "idee regalo per mio papà",
+    "testo": "traduci «sono stanco» in spagnolo",
+    "campo": "traduzione"
+   },
+   {
+    "prima": "il padrone di casa può aumentarmi l'affitto?",
+    "testo": "ho il contratto 4+4, cambia qualcosa?",
+    "campo": "delicato"
+   }
+  ]
+ }
+}

@@ -205,15 +205,19 @@
   // Il codice vero tiene le righe intere e si scorre di lato: spezzate a meta' non si leggono (rientri persi, nomi
   // tagliati). Un testo da copiare (messaggi, email, blocchi senza linguaggio) invece va a capo come sempre.
   // Lo usa anche chat-invio.js mentre il blocco arriva, cosi' alla fine non cambia forma.
+  // Un testo pronto (mail, messaggi, traduzioni: ```testo) si legge come una lettera, non come codice.
+  const daCopiare = (linguaggio) => /^testo$/i.test(linguaggio || "");
+  window.classeBlocco = (linguaggio) => (window.codiceSiScorre(linguaggio) ? " scorre" : daCopiare(linguaggio) ? " da-copiare" : "");
+  window.nomeBlocco = (linguaggio) => (daCopiare(linguaggio) ? tr("Testo") : linguaggio || tr("Codice").toLowerCase()); // in italiano «codice», come prima
   window.codiceSiScorre = (linguaggio) => !!linguaggio && !/^(text|txt|testo|plain|plaintext|markdown|md|email|mail)$/i.test(linguaggio);
 
   function bloccoCodice(linguaggio, codice) {
     const box = document.createElement("div");
-    box.className = "blocco-codice" + (window.codiceSiScorre(linguaggio) ? " scorre" : "");
+    box.className = "blocco-codice" + window.classeBlocco(linguaggio);
     const testa = document.createElement("div");
     testa.className = "blocco-codice-testa";
     const lingua = document.createElement("span");
-    lingua.textContent = linguaggio || tr("Codice").toLowerCase(); // in italiano «codice», come prima
+    lingua.textContent = window.nomeBlocco(linguaggio);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn-copia-codice";
@@ -234,7 +238,7 @@
       lav.textContent = tr("Lavagna");
       // In italiano la spiegazione lunga; nelle altre lingue quella corta, che il dizionario conosce gia'.
       lav.title = (window.LINGUA_APP || "it") === "it" ? "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo" : tr("Apri nella lavagna");
-      lav.addEventListener("click", () => window.apriLavagna?.({ testo: codice, codice: true, linguaggio }));
+      lav.addEventListener("click", () => window.apriLavagna?.({ testo: codice, codice: !daCopiare(linguaggio), linguaggio }));
       testa.append(lav);
     }
     testa.append(btn);
@@ -429,27 +433,75 @@
 
   // Lo stesso aspetto con ogni modello AI. Ognuno ha le sue abitudini: titoli con # o con ###, titoli finti in
   // grassetto su una riga da soli, elenchi con • o *, righe --- tra una parte e l'altra, emoji davanti ai titoli,
-  // tre righe vuote di fila. Qui diventano tutte uguali prima di disegnare: due soli livelli di titolo (il primo
-  // usato nella risposta e' quello grande), elenchi con «-», niente separatori. Il codice resta com'e'.
-  // Ogni riga dipende solo da quelle prima: mentre la risposta arriva, quello che e' gia' a schermo non cambia.
+  // «Certo!» all'inizio, «Fammi sapere!» alla fine, formule LaTeX, dieci grassetti di fila. Qui diventano tutte uguali
+  // prima di disegnare. Le stesse regole le applica il server alla risposta finita (formato.uniforma): chi cambia una
+  // riga qui la cambia anche li' (tests/test_forma_uguale.py le confronta).
+  // Il codice resta com'e'. Ogni riga dipende solo da quelle prima: mentre la risposta arriva, quello che e' gia' a
+  // schermo non cambia. Le poche cose che si capiscono dopo (un «Certo!», una frase di chiusura) aspettano a comparire.
   let RE_EMOJI_INIZIO = null;
   try {
-    RE_EMOJI_INIZIO = new RegExp("^(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator})(?:\\uFE0F|\\u200D|\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|\\p{Regional_Indicator})*\\s*", "u");
+    RE_EMOJI_INIZIO = new RegExp("^(?:(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator})(?:\\uFE0F|\\u200D|\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|\\p{Regional_Indicator})*)+\\s*", "u");
   } catch { /* browser molto vecchio: le emoji restano */ }
   const senzaEmoji = (t) => (RE_EMOJI_INIZIO ? t.replace(RE_EMOJI_INIZIO, "") : t);
+  const SEGNI = /^[✅❌✔✖☑⚠⭐]/; // questi dicono qualcosa (fatto, no, attenzione): restano
   const RE_SEPARATORE = /^\s*([-*_])(\s*\1){2,}\s*$/;
   const RE_TITOLO_FINTO = /^(?:\*\*([^*\n]{2,70}?)\*\*|__([^_\n]{2,70}?)__):?\s*$/;
+  const RE_VOCE = /^(\s*(?:-|\d+\.)\s+)(.*)$/;
+  const RE_BLOCCO = /^\s*```\s*([\w+#.-]*)\s*$/;
+  const RE_PROSA = /^(?:[A-ZÀ-Þ«"“'].*?(?:\s+\S+){3}|[^\s#/]\S*(?:\s+\S+){7})/; // una frase: comincia maiuscola, o e' lunga
+  const LINGUE_TESTO = /^(?:testo|text|txt|plain|plaintext|markdown|md|email|e-mail|mail|messaggio|lettera)$/i;
+  const RE_APERTURA = /^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))/i;
+  const RE_ECCO = /^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$/i;
+  const RE_CHIUSURA = /^(?:fammi sapere|se hai (?:altre |altri |qualche )?(?:domand|dubb|bisogn)|spero (?:che )?(?:ti |questo |sia )|resto a (?:tua )?disposizione|non esitare|let me know|hope this helps|feel free)/i;
+  const APERTURE = ["certo", "certamente", "assolutamente", "volentieri", "ottima domanda", "bella domanda", "sure", "certainly", "of course", "great question"];
+  const CHIUSURE = ["fammi sapere", "se hai altre domande", "se hai domande", "se hai dubbi", "se hai altri dubbi", "se hai bisogno", "se hai qualche dubbio",
+    "spero che ti", "spero ti", "spero che sia", "spero che questo", "resto a disposizione", "resto a tua disposizione", "non esitare", "let me know", "hope this helps", "feel free"];
+  const FORMULE = { "\\times": "×", "\\cdot": "·", "\\div": "÷", "\\approx": "≈", "\\leq": "≤", "\\geq": "≥", "\\le": "≤", "\\ge": "≥", "\\neq": "≠",
+    "\\pm": "±", "\\pi": "π", "\\infty": "∞", "\\Rightarrow": "⇒", "\\rightarrow": "→", "\\to": "→", "\\degree": "°", "\\circ": "°",
+    "\\sum": "Σ", "\\Delta": "Δ", "\\alpha": "α", "\\beta": "β", "\\ldots": "…", "\\dots": "…", "\\quad": " ", "\\left": "", "\\right": "" };
+  const RE_FORMULE = new RegExp(Object.keys(FORMULE).sort((a, b) => b.length - a.length).map((k) => "\\" + k + "(?![a-zA-Z])").join("|"), "g");
+  const ALTI = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", n: "ⁿ" };
+
+  // Le formule LaTeX scritte come le legge una persona: \(120 \times 0{,}7\) -> 120 × 0,7.
+  function senzaFormule(riga) {
+    if ((!riga.includes("\\") && !riga.includes("$$")) || /\b[A-Za-z]:\\/.test(riga)) return riga; // C:\Users non e' una formula
+    let r = riga.replace(/\\[()[\]]|\$\$/g, "");
+    if (r === riga && !/\\(?:frac|dfrac|sqrt|text|times|cdot|boxed|mathrm|mathbf|approx|left|div)\b/.test(r)) return riga; // una barra rovesciata qualsiasi
+    const intero = /^[\wÀ-ÿ.,]+$/;
+    const semplice = /^[\wÀ-ÿ.,%€ ]+$/;
+    for (let i = 0; i < 3; i++) { // una dentro l'altra
+      r = r.replace(/\\(?:text|mathrm|mathbf|mathit|boxed|operatorname)\s*\{([^{}]*)\}/g, "$1")
+        .replace(/\\sqrt\s*\{([^{}]*)\}/g, (_, a) => "√" + (intero.test(a) ? a : `(${a})`))
+        .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => [a, b].map((x) => (semplice.test(x.trim()) ? x.trim() : `(${x.trim()})`)).join(" / "));
+    }
+    return r.replace(RE_FORMULE, (m) => FORMULE[m])
+      .replace(/\^\{([0-9+\-n]{1,4})\}|\^([0-9n])/g, (_, a, b) => [...(a || b)].map((c) => ALTI[c] || c).join(""))
+      .replace(/\{([,.])\}/g, "$1")
+      .replace(/\\([%$€#&_ ,;:!])/g, (_, c) => ("%$€#&_".includes(c) ? c : " "))
+      .replace(/(\S) {2,}/g, "$1 ").replace(/\s+$/, "");
+  }
+
+  // Al massimo un grassetto per riga (il primo), nessuno nelle tabelle.
+  function unGrassetto(riga) {
+    if (!riga.includes("**")) return riga;
+    const massimo = riga.trimStart().startsWith("|") ? 0 : 2;
+    let quanti = 0;
+    return riga.replace(/`[^`]*`|\*\*/g, (m) => (m !== "**" ? m : ++quanti <= massimo ? "**" : ""));
+  }
+
   // memo (facoltativo): un oggetto vuoto da ripassare ogni volta, per chi la chiama di continuo con un testo che cresce
   // (la risposta mentre arriva): si riparte dall'ultima riga vuota gia' vista invece di rifare tutto a ogni fotogramma.
   window.normalizzaFormato = function (testo, memo) {
     const tutto = String(testo || "").replace(/\r\n?/g, "\n");
     let inizio = 0;
     let prima = ""; // il testo gia' messo in ordine fino all'ultima riga vuota (dal memo)
-    let inCodice = false;
+    let blocco = ""; // "codice" o "testo", dentro un blocco ```
     let primoLivello = 0; // il livello del primo titolo vero: lui e quelli piu' grandi diventano «##», gli altri «###»
     let titoliVeri = false;
+    let ecco = ""; // «Ecco la mail:» in attesa di sapere cosa c'e' dopo
+    let sospesa = ""; // «Fammi sapere!»: compare solo se dopo arriva dell'altro
     if (memo?.grezzo && tutto.startsWith(memo.grezzo)) {
-      ({ inCodice, primoLivello, titoliVeri } = memo);
+      ({ blocco, primoLivello, titoliVeri, ecco, sospesa } = memo);
       inizio = memo.grezzo.length;
       prima = memo.fatto;
     }
@@ -458,6 +510,7 @@
     let testoPrima = false; // la riga di prima e' testo normale (puo' diventare un titolo sottolineato da --- o ===)
     let pos = inizio;
     const ultima = () => (fuori.length ? fuori[fuori.length - 1] : "");
+    const vuoto = () => !prima && !fuori.some(Boolean);
     for (let k = 0; k < righe.length; k++) {
       const grezza = righe[k];
       const finita = k < righe.length - 1;
@@ -465,12 +518,24 @@
       const eraTesto = testoPrima;
       testoPrima = false;
       if (/^\s*```/.test(grezza)) {
-        inCodice = !inCodice;
-        fuori.push(grezza.replace(/[ \t]+$/, ""));
+        if (blocco) {
+          blocco = "";
+          fuori.push(grezza.replace(/\s+$/, ""));
+          continue;
+        }
+        if (sospesa) { fuori.push(sospesa, ""); sospesa = ""; }
+        const m = RE_BLOCCO.exec(grezza);
+        const lingua = m ? m[1] : "";
+        const dopo = righe[k + 1] || "";
+        // Un blocco senza linguaggio con dentro una frase e' un testo da copiare, non codice.
+        const prosa = m && !lingua && RE_PROSA.test(dopo) && !/[{}<>;=$\\]|\(\)|\s--?\w/.test(dopo);
+        blocco = m && (LINGUE_TESTO.test(lingua) || prosa) ? "testo" : "codice";
+        ecco = "";
+        fuori.push(blocco === "testo" ? "```testo" : grezza.replace(/\s+$/, ""));
         continue;
       }
-      if (inCodice) {
-        fuori.push(grezza);
+      if (blocco) {
+        fuori.push(blocco === "testo" ? grezza.replace(/\*\*|__/g, "") : grezza);
         continue;
       }
       let riga = grezza.replace(/[ \t]+$/, "");
@@ -484,15 +549,49 @@
       } else if (RE_SEPARATORE.test(riga) || /^\s*={2,}\s*$/.test(riga)) {
         riga = "";
       }
+      if (riga && memo && !finita) riga = riga.replace(/\\[([](?:(?!\\[)\]]).)*$/, ""); // una formula a meta' aspetta
+      if (riga) riga = senzaFormule(riga);
       if (!riga.trim()) {
         if ((fuori.length || prima) && ultima() !== "") fuori.push(""); // al massimo una riga vuota, mai in cima
         // Punto fermo: quello che c'e' prima di una riga vuota finita non cambia piu', qualunque cosa arrivi dopo.
         if (memo && finita && fuori.length) {
           prima += fuori.join("\n") + "\n";
           fuori.length = 0;
-          Object.assign(memo, { grezzo: tutto.slice(0, pos), fatto: prima, inCodice, primoLivello, titoliVeri });
+          Object.assign(memo, { grezzo: tutto.slice(0, pos), fatto: prima, blocco, primoLivello, titoliVeri, ecco, sospesa });
         }
         continue;
+      }
+      if (vuoto() && !ecco) { // la prima riga: via «Certo!» ed «Ecco la mail:»
+        if (memo && !finita) {
+          const l = riga.toLowerCase();
+          if (APERTURE.some((a) => a.startsWith(l) || (l.startsWith(a) && l.length <= a.length + 8))) continue;
+          if (("ecco".startsWith(l) || /^ecco\b[^.!?]*$/.test(l)) && l.length <= 95) continue;
+        }
+        const m = RE_APERTURA.exec(riga);
+        if (m) {
+          riga = riga.slice(m[0].length);
+          if (!riga) continue;
+          riga = riga[0].toUpperCase() + riga.slice(1);
+        }
+        if (RE_ECCO.test(riga)) {
+          ecco = riga;
+          continue;
+        }
+      }
+      if (ecco) {
+        if (/^(?:!\[|\[📎)/u.test(riga)) fuori.push(ecco, ""); // «Ecco qui:» davanti a una foto o a un file resta
+        ecco = "";
+      }
+      if (sospesa) { // dopo c'e' dell'altro: non era la fine
+        fuori.push(sospesa, "");
+        sospesa = "";
+      }
+      if (memo && !vuoto() && ultima() === "") {
+        const l = riga.toLowerCase();
+        if (!finita ? CHIUSURE.some((c) => c.startsWith(l)) || RE_CHIUSURA.test(riga) : RE_CHIUSURA.test(riga) && riga.length <= 200) {
+          if (finita) sospesa = riga;
+          continue;
+        }
       }
       const titolo = /^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(riga);
       if (titolo) {
@@ -500,7 +599,7 @@
         if (!primoLivello) primoLivello = livello;
         titoliVeri = true;
         const t = senzaEmoji(titolo[2].trim()).replace(/^\*\*(.+)\*\*$/, "$1").replace(/:$/, "");
-        fuori.push((livello <= primoLivello ? "## " : "### ") + (t || titolo[2]));
+        fuori.push((livello <= primoLivello ? "## " : "### ") + (t || titolo[2]).replace(/\*\*/g, ""));
         continue;
       }
       const finto = RE_TITOLO_FINTO.exec(riga.trim());
@@ -514,16 +613,33 @@
         .replace(/^(\s*)[•●▪◦‣∙·]\s*/, "$1- ") // elenchi con i pallini scritti come caratteri
         .replace(/^(\s*)[*+](\s+)/, "$1-$2")
         .replace(/^(\s*)(\d+)\)(\s+)/, "$1$2.$3");
+      const voce = RE_VOCE.exec(riga);
+      if (voce) {
+        riga = voce[1] + (SEGNI.test(voce[2]) ? voce[2] : senzaEmoji(voce[2]) || voce[2]);
+        // Niente righe vuote tra una voce e l'altra (mentre arriva ci pensa lo stile: il testo gia' disegnato non si tocca).
+        if (!memo && fuori.length >= 2 && ultima() === "" && RE_VOCE.test(fuori[fuori.length - 2])) fuori.pop();
+      }
+      riga = unGrassetto(riga);
       testoPrima = !/^(\s*([-*+]|\d+\.)\s|>|\s*\|)/.test(riga);
       fuori.push(riga);
     }
-    // («prima» finisce col ritorno a capo verso la riga dopo: se dopo non c'e' niente, non serve)
-    return fuori.length ? prima + fuori.join("\n") : prima.slice(0, -1);
+    if (memo) return fuori.length ? prima + fuori.join("\n") : prima.slice(0, -1);
+    // Il testo intero: qui si sa che e' finito.
+    if (ecco) fuori.push(ecco);
+    while (fuori.length && !fuori[fuori.length - 1]) fuori.pop();
+    const n = fuori.length;
+    if (n >= 3 && fuori[n - 2] === "" && RE_CHIUSURA.test(fuori[n - 1]) && fuori[n - 1].length <= 200
+      && (fuori.filter((r) => !r).length >= 2 || fuori.slice(0, -2).some((r) => /^(?:#{2,3} |\s*(?:-|\d+\.) |```|\|)/.test(r)))) {
+      fuori.length = n - 2;
+      while (fuori.length && !fuori[fuori.length - 1]) fuori.pop();
+    }
+    return fuori.join("\n");
   };
 
   // Versione "da leggere ad alta voce": toglie i simboli della formattazione.
   window.markdownInTesto = function (testo) {
     return (window.testoSenzaBlocchiJack ? window.testoSenzaBlocchiJack(testo, true) : testo)
+      .replace(/^[ \t]*```testo[ \t]*\n([\s\S]*?)(?:^[ \t]*```[ \t]*$|(?![\s\S]))/gm, "$1") // una mail pronta si legge, il codice no
       .replace(/```[\s\S]*?```/g, " (blocco di codice) ")
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")

@@ -14,6 +14,7 @@ import re
 import secrets
 import sys
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from urllib.parse import urlparse
@@ -33,6 +34,7 @@ from . import elimina_chat
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
+from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -80,8 +82,9 @@ ORDINE_RISERVE = ["mistral", "groq", "cloudflare", "nvidia_nim", "gemini"]
 MODELLI_PREFERITI = {
     "mistral": ["mistral-medium-latest", "mistral-small-latest"],
     "groq": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
-    # gpt-oss-120b di scorta (21/12/2026): se uno dei due sparisce dal catalogo, c'e' gia' chi lo sostituisce.
-    "cloudflare": ["@cf/qwen/qwen3.8-27b", "@cf/zai-org/glm-4.7-flash", "@cf/openai/gpt-oss-120b"],
+    # Gemma 4 per prima (22/12/2026): italiano migliore e un sesto della quota di Qwen, che in una ventina di risposte finiva
+    # anche quella di memoria, dettatura e foto. Via GLM 4.7 Flash: lento e con parole inventate.
+    "cloudflare": ["@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b"],
     "nvidia_nim": ["nvidia/nemotron-3-ultra-550b-a55b"],
     "gemini": ["models/gemini-3.8-flash", "models/gemini-flash-latest"],
 }
@@ -1320,6 +1323,10 @@ chat, o dall'utente nell'editor, non si riscrive e non si elimina alla cieca: pr
 in righe diverse si uniscono da sole; se le righe sono le stesse, l'utente sceglie quali tenere. In «Modifiche» c'e' scritto
 se un file l'hanno cambiato anche altre chat. Sui PC serve Jack aggiornato (si aggiorna da solo quando si riapre).
 
+FORMA E RIGENERA (22/12): ogni tipo di domanda ha la sua forma, sempre uguale: i conti cominciano dal risultato, i consigli dalla
+scelta, mail messaggi e traduzioni lunghe arrivano in un riquadro con «Copia». Se una risposta non convince, «Rigenera» (sotto
+la risposta) la fa riscrivere da capo a un altro cervello. Chi vuole un'altra forma lo dice («in una tabella», «in due righe»).
+
 SCHERMO (22/12): dentro una chat, in alto, c'e' il suo titolo (sul computer si vede col menu laterale chiuso): toccandolo
 si rinomina, si fissa in alto, si sposta in un progetto, si blocca col PIN, si scarica, si condivide, si archivia o si
 elimina. Sul telefono i menu (il «+» della casella, i «···» delle chat, le modalita' di Jack Code) salgono dal basso e si
@@ -2243,8 +2250,9 @@ def situazione_per_jack() -> str:
                  "perche' le risposte sono cambiate, diglielo cosi', senza nominare i modelli.")
     return riga + " Non parlarne se non serve."
 # Riserve che mandano la risposta a pezzi, come OpenRouter: le prime parole si vedono subito invece di aspettare
-# la risposta intera (Groq scrive in formato OpenAI standard, anche gli strumenti).
-_RISERVE_A_PEZZI = ("groq",)
+# la risposta intera (scrivono in formato OpenAI standard, anche gli strumenti). Cloudflare dal 22/12/2026: una risposta
+# lunga si aspettava anche 20 secondi prima di vederne una parola.
+_RISERVE_A_PEZZI = ("groq", "cloudflare")
 # Un modello per tutta la richiesta (21/12/2026): il modello che ha risposto alla prima chiamata risponde anche alle
 # altre (dopo ogni strumento, la risposta finale), invece di ripartire ogni volta da capo. Prima una richiesta con tre
 # strumenti poteva passare per tre modelli diversi: uno decideva, un altro leggeva il risultato e un terzo scriveva la
@@ -2255,6 +2263,30 @@ _MODELLO_FISSO: contextvars.ContextVar = contextvars.ContextVar("jack_modello_fi
 _RISPOSTO_DA: contextvars.ContextVar = contextvars.ContextVar("jack_risposto_da", default=None)
 # Che tipo di richiesta e' (vedi RISERVE_PER_TIPO): lo decide chat_completion, lo usano le riserve.
 _TIPO_RICHIESTA: contextvars.ContextVar = contextvars.ContextVar("jack_tipo_richiesta", default="generico")
+
+
+@dataclass
+class _Scelta:
+    """Che cosa vuole chi scrive (campi.py) e come va trattato: lo decide chat_completion, lo usa _prima_fila."""
+    campo: str
+    a_fondo: bool = False        # domanda difficile o lavoro lungo: la scaletta di chi ragiona
+    pensiero_minimo: str = "spento"
+    evita: str = ""              # l'AI che ha appena dato una risposta da rifare («Rigenera»): tocca a un'altra
+    modello: str = ""            # il livello scelto all'inizio: se durante la richiesta sale, si va a fondo
+
+
+_SCELTA: contextvars.ContextVar = contextvars.ContextVar("jack_scelta", default=None)
+# La forma della risposta (formato.stampo) e la domanda a cui va attaccata, solo nella copia che parte: nei messaggi veri non
+# c'e', cosi' non resta nella chat e non confonde chi legge le parole dell'utente (strumenti, dieta, revisore).
+_FORMA: contextvars.ContextVar = contextvars.ContextVar("jack_forma", default=None)
+# Secondi senza nessun segno di vita dopo cui si passa alla prossima AI (None: ATTESA_PRIMA_PAROLA). Solo quando dietro c'e'
+# un'altra AI buona: prima un servizio in coda teneva l'utente sui puntini per 75 secondi.
+_FRETTA: contextvars.ContextVar = contextvars.ContextVar("jack_fretta", default=None)
+# Chiamata appena un'AI da' il primo segno di vita (pensiero, testo o uno strumento): serve alla gara di _prima_fila.
+_VIVA: contextvars.ContextVar = contextvars.ContextVar("jack_viva", default=None)
+# (servizio, modello) -> fino a quando va in fondo alla scaletta: poco fa e' stato lento a partire.
+_LENTE: dict[tuple, float] = {}
+RIPOSO_LENTA = 180
 
 
 def _nome_base(modello: str) -> str:
@@ -2317,6 +2349,8 @@ def nome_ai(modello: str) -> str:
 
 def _parametro_pensiero(model: str) -> dict | None:
     livello = _PENSIERO.get()
+    if "/glm-" in model:  # pensa per forza, e da solo va al massimo (44 secondi prima della prima parola): poco, o tanto
+        return {"effort": "high" if livello == "alto" else "low"}
     if livello in ("medio", "alto"):
         return {"effort": "high" if livello == "alto" else "medium"} if model in MODELLI_CON_SFORZO else {"enabled": True}
     if model in MODELLI_PENSIERO_SPEGNIBILE:
@@ -2607,10 +2641,10 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     vivo = False  # e' arrivato qualcosa di vero (testo, pensiero o strumenti)
     tagliata = False  # finita per lunghezza (o per tempo): non e' la risposta intera
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
+        async with asyncio.timeout(_FRETTA.get()) as limite, httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
                 servizio = ("openrouter" if "openrouter" in url else "nvidia_nim" if "nvidia" in url
-                            else "groq" if "groq" in url else "altro")
+                            else "groq" if "groq" in url else "cloudflare" if "cloudflare" in url else "altro")
                 if r.status_code >= 400:
                     grezzo = (await r.aread()).decode("utf-8", "replace")
                     quote_ai.da_errore(servizio, payload.get("model"), r.status_code, grezzo, getattr(r, "headers", None),
@@ -2640,8 +2674,14 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                         if scelta.get("finish_reason") == "length":
                             tagliata = True
                         delta = scelta.get("delta") or {}
-                        vivo = vivo or bool(delta.get("content") or delta.get("tool_calls") or delta.get("reasoning")
-                                            or delta.get("reasoning_content"))
+                        if type(delta.get("content")) in (int, float):  # Llama su Cloudflare manda i numeri come numeri
+                            delta["content"] = str(delta["content"])
+                        if not vivo and (delta.get("content") or delta.get("tool_calls") or delta.get("reasoning")
+                                         or delta.get("reasoning_content")):
+                            vivo = True
+                            limite.reschedule(None)  # ha cominciato: da qui in poi nessuna fretta
+                            if segno := _VIVA.get():
+                                segno()
                         if (delta.get("reasoning") or delta.get("reasoning_content")) and not mostrato and not pensa_mostrato:
                             pensa_mostrato = True
                             _evento("stato", "Ci penso su…")
@@ -2673,7 +2713,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                                 c["function"]["arguments"] += f["arguments"]
                     if segnale:
                         break  # chiudere subito fa risparmiare il resto della risposta inutile
-    except httpx.TimeoutException as exc:  # un modello appeso: un altro puo' rispondere subito
+    except (httpx.TimeoutException, TimeoutError) as exc:  # un modello appeso: un altro puo' rispondere subito
         raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True) from exc
     except httpx.RequestError as exc:
         raise AIRouterError(
@@ -2862,6 +2902,7 @@ _RIPOSA: dict[tuple, float] = {}
 _GEMELLI_NVIDIA = {
     "nvidia/nemotron-3.5-lightning:free": "nvidia/nemotron-3.5-lightning-30b-a3b",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/nemotron-3.5-super-vl:free": "nvidia/nemotron-3.5-super-vl-120b-a12b",
 }
 
 
@@ -2876,21 +2917,26 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
-    if _PENSIERO.get() == "spento":
-        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    payload.update(scelta_ai.parametri("nvidia_nim", gemello, _PENSIERO.get()))
     headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
     url = f"{provider.base_url}/chat/completions"
+    inizio = time.monotonic()
     try:
         if _EVENTI.get():
-            return await _chiama_openrouter_stream(payload, headers, url=url)
+            risultato = await _chiama_openrouter_stream(payload, headers, url=url)
+            registro_ai.segna("nvidia_nim", gemello, inizio)
+            return risultato
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
             r = await client.post(url, json=payload, headers=headers)
         if r.status_code >= 400:
             quote_ai.da_errore("nvidia_nim", gemello, r.status_code, r.text, getattr(r, "headers", None), quote_ai.dimensione(messages, tools))
             raise _errore_http(r.status_code, r.text)
         quote_ai.da_risposta("nvidia_nim", gemello, getattr(r, "headers", None))
-        return r.json()
+        dati = r.json()
+        registro_ai.segna("nvidia_nim", gemello, inizio, uso=dati.get("usage") if isinstance(dati, dict) else None)
+        return dati
     except AIRouterError as exc:
+        registro_ai.segna("nvidia_nim", gemello, inizio, exc)
         if exc.puo_cambiare_modello or exc.puo_cambiare_servizio:
             _RIPOSA[("nvidia_nim", gemello)] = time.monotonic() + RIPOSO_MODELLO
         _evento("reset")
@@ -2969,6 +3015,8 @@ async def _chiama_riserva_a_pezzi(provider, messages: list[dict], model: str, to
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    # Quanto pensare. Prima non lo si diceva: su Cloudflare pensavano sempre, da 10 a 80 secondi prima della prima parola.
+    payload.update(scelta_ai.parametri(provider.id, model, _PENSIERO.get()))
     headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
     return await _chiama_openrouter_stream(payload, headers, url=f"{provider.base_url}/chat/completions")
 
@@ -2993,11 +3041,25 @@ def _attesa_posto() -> float | None:
 _A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
 
 
+def _con_la_forma(messages: list[dict]) -> list[dict]:
+    """Una copia con la forma della risposta (formato.stampo) in fondo alla domanda dell'utente: li' anche i modelli piccoli
+    la seguono, in fondo a istruzioni lunghe no. Le chiamate di servizio (titoli, controlli) non la ricevono."""
+    forma = _FORMA.get()
+    if not forma or _DI_SERVIZIO.get():
+        return messages
+    domanda, stampo = forma
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") == "user" and messages[i].get("content") == domanda:
+            return [*messages[:i], {**messages[i], "content": domanda + stampo}, *messages[i + 1:]]
+    return messages
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
     if tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)))
+    messages = _con_la_forma(messages)
     try:
         return await _chiama_con_riserve_subito(messages, model, tools)
     except TempoScaduto:
@@ -3012,6 +3074,10 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         return await _chiama_con_riserve_subito(messages, model, tools)
 
 
+# Dopo uno strumento continua la stessa AI: le si da' un po' piu' di tempo prima di passare a un'altra, ma non 75 secondi.
+FRETTA_A_META = 25
+
+
 async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """Come _chiama_libero, ma dentro una richiesta dell'utente (fissa_modello) tiene il modello che ha risposto alla
     chiamata di prima: prima lui (anche su un altro servizio), poi, solo se non risponde, gli altri."""
@@ -3023,6 +3089,7 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
     segno = _RISPOSTO_DA.set(risposto)
     try:
         if scelta:
+            fretta = _FRETTA.set(FRETTA_A_META) if _SCELTA.get() is not None else None
             try:
                 return await _chiama_libero(messages, model, tools, solo=scelta)
             except TempoScaduto:
@@ -3033,6 +3100,9 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
                 _altro_tentativo()
                 # Lui e' appena stato provato ovunque: non lo si richiama (prima un timeout si aspettava due volte).
                 return await _chiama_libero(messages, model, tools, evita=_nome_base(scelta[1]))
+            finally:
+                if fretta is not None:
+                    _FRETTA.reset(fretta)
         return await _chiama_libero(messages, model, tools)
     finally:
         _RISPOSTO_DA.reset(segno)
@@ -3040,9 +3110,222 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
             fisso[model] = fisso["_ultimo"] = risposto[-1]
 
 
+def _su_openrouter(modello: str) -> str:
+    """Il nome che lo stesso modello ha su OpenRouter ('' se li' non c'e')."""
+    tutti = [MODELLO_GENERICO, *MODELLI_ALTERNATIVI, MODELLO_VISIONE]
+    base = _nome_base(modello)
+    return (modello if modello in tutti else next((n for n, g in _GEMELLI_NVIDIA.items() if g == modello), "")
+            or next((m for m in tutti if _nome_base(m) == base), ""))
+
+
+async def _prima_fila(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
+    """Le AI migliori per il campo di questa richiesta, in ordine (scelta_ai.scaletta). Una piena, lenta o che risponde
+    vuoto lascia subito il posto alla prossima. None: nessuna ha risposto, si va avanti con la catena di sempre."""
+    scelta = _SCELTA.get()
+    if model == MODELLO_VISIONE:
+        passi = scelta_ai.scaletta(scelta_ai.SCHERMO if _DI_SERVIZIO.get() else scelta_ai.FOTO, riservati=_dati_riservati(messages))
+    elif scelta is None or _DI_SERVIZIO.get() or _SOLO_VELOCE.get():
+        return None
+    else:
+        salito = model == MODELLO_FORTE and scelta.modello == MODELLO_GENERICO  # durante la richiesta si e' passati al forte
+        # Oltre i primi 100 messaggi del giorno di Gratis (solo_riserve) la piu' brava va in fondo: resta a chi ne ha usati pochi.
+        passi = scelta_ai.scaletta(scelta.campo, a_fondo=scelta.a_fondo or salito, pensiero_minimo=scelta.pensiero_minimo,
+                                   riservati=_dati_riservati(messages),
+                                   evita=scelta.evita or (scelta_ai.PRIMA_DI_TUTTE if _RISERVE_PER_SOGLIA.get() else ""))
+    servizi = {p.id: p for p in _servizi_di_riserva()}
+    leggera = None
+    passi = sorted(passi, key=lambda p: _LENTE.get((p.servizio, p.modello), 0) > time.monotonic())  # chi e' lento adesso, dopo
+    gara = _Gara(_EVENTI.get()) if _EVENTI.get() else None
+    for passo in passi:
+        if evita and _nome_base(passo.modello) == evita:
+            continue  # appena provato ovunque
+        if passo.servizio == "openrouter":
+            if (not config.OPENROUTER_API_KEY or openrouter_in_pausa() or _RISPARMIA_OPENROUTER.get()
+                    or not _entra(passo.modello, messages, tools)):
+                continue
+        elif passo.servizio not in servizi or _RIPOSA.get((passo.servizio, passo.modello), 0) > time.monotonic():
+            continue
+        msgs, tls = messages, tools
+        if passo.servizio in _RISERVE_LEGGERE:
+            leggera = leggera or richiesta_per_riserve(messages, tools)
+            msgs, tls = leggera
+        if not quote_ai.disponibile(passo.servizio, passo.modello, quote_ai.dimensione(msgs, tls)):
+            continue  # si sa gia' che e' piena, guasta o che la richiesta e' troppo grande per lei
+        if gara is None:  # nessuno guarda la risposta che arriva (lavori, compiti a orario): una alla volta
+            _altro_tentativo()
+            risultato = await _prova_passo(passo, servizi.get(passo.servizio), msgs, tls)
+        else:
+            if not gara.in_corsa:
+                _altro_tentativo()
+            gara.parte(passo, _prova_passo(passo, servizi.get(passo.servizio), msgs, tls))
+            risultato = await gara.risultato(passo.pazienza)
+        if risultato is not None:
+            return risultato
+    return await gara.risultato(None) if gara else None
+
+
+class _Gara:
+    """Chi comincia prima risponde (22/12/2026). La piu' brava parte per prima; se in pochi secondi non da' segni di vita parte
+    anche la seconda, e cosi' via: la prima che si muove vince e le altre si fermano. Quello che scrive ognuna resta da parte
+    finche' non ha vinto, quindi a schermo c'e' una risposta sola. Prima, quando il servizio dell'AI scelta era in coda, si
+    restava sui puntini anche 20 secondi con un'altra AI brava libera li' accanto."""
+
+    def __init__(self, schermo) -> None:
+        self.schermo = schermo
+        self.in_corsa: list[dict] = []
+
+    def parte(self, passo, chiamata) -> None:
+        c = {"passo": passo, "eventi": [], "vince": False, "viva": asyncio.Event(), "da": time.monotonic()}
+
+        def evento(tipo, dato=""):
+            if c["vince"]:
+                self.schermo(tipo, dato)
+            else:
+                c["eventi"].append((tipo, dato))
+        ambiente = contextvars.copy_context()  # il pensiero e la fretta di questa AI restano suoi
+        ambiente.run(_EVENTI.set, evento)
+        ambiente.run(_VIVA.set, c["viva"].set)
+        c["compito"] = asyncio.get_running_loop().create_task(chiamata, context=ambiente)
+        self.in_corsa.append(c)
+
+    @staticmethod
+    def _esito(c: dict) -> dict | None:
+        """Cosa ha dato un'AI che ha finito; un errore imprevisto vale come nessuna risposta."""
+        try:
+            return c["compito"].result()
+        except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - la gara va avanti con le altre
+            print(f"[ai] {c['passo'].modello}: caduta in gara ({exc!r})", file=sys.stderr)
+            return None
+
+    async def risultato(self, pazienza: float | None) -> dict | None:
+        """La risposta di chi vince. None se conviene far partire la prossima: passata la pazienza, o caduta una."""
+        fine = time.monotonic() + pazienza if pazienza else None
+        segni: list[asyncio.Task] = []
+        try:
+            while self.in_corsa:
+                vinta = next((c for c in self.in_corsa if (self._esito(c) if c["compito"].done() else c["viva"].is_set())), None)
+                if vinta:
+                    return await self._vince(vinta)
+                cadute = [c for c in self.in_corsa if c["compito"].done()]
+                if cadute:
+                    self.in_corsa = [c for c in self.in_corsa if c not in cadute]
+                    if fine is not None:
+                        return None  # tocca subito alla prossima
+                    continue
+                resta = None if fine is None else fine - time.monotonic()
+                if resta is not None and resta <= 0:
+                    return None
+                segni = [asyncio.create_task(c["viva"].wait()) for c in self.in_corsa]
+                await asyncio.wait([*segni, *(c["compito"] for c in self.in_corsa)], timeout=resta, return_when=asyncio.FIRST_COMPLETED)
+                for s in segni:
+                    s.cancel()
+            return None
+        except asyncio.CancelledError:  # l'utente ha premuto Stop
+            for s in segni:
+                s.cancel()
+            self._ferma(self.in_corsa)
+            raise
+
+    async def _vince(self, c: dict) -> dict | None:
+        altre = [x for x in self.in_corsa if x is not c]
+        self._ferma(altre)
+        for x in altre:
+            if x["da"] < c["da"]:  # era partita prima e non si e' mossa: per qualche minuto va in fondo
+                _LENTE[(x["passo"].servizio, x["passo"].modello)] = time.monotonic() + RIPOSO_LENTA
+                registro_ai.segna(x["passo"].servizio, x["passo"].modello, x["da"], "lenta a partire")
+        self.in_corsa = [c]
+        c["vince"] = True
+        for tipo, dato in c["eventi"]:
+            self.schermo(tipo, dato)
+        c["eventi"].clear()
+        self.in_corsa = []
+        try:
+            risultato = await c["compito"]
+        except asyncio.CancelledError:
+            self._ferma([c])
+            raise
+        except Exception as exc:  # noqa: BLE001 - un errore nostro a meta': tocca alla prossima
+            print(f"[ai] {c['passo'].modello}: caduta a meta' ({exc!r})", file=sys.stderr)
+            self.schermo("reset", "")
+            return None
+        if risultato is not None:
+            _PENSIERO.set(c["passo"].pensiero)  # il resto della richiesta continua con lei, pensando quanto lei
+            _segna_chi_risponde(c["passo"])
+        return risultato
+
+    @staticmethod
+    def _ferma(quali: list[dict]) -> None:
+        for c in quali:
+            c["compito"].cancel()
+
+
+def _segna_chi_risponde(passo) -> None:
+    _ha_risposto(passo.servizio, (_su_openrouter(passo.modello) if passo.servizio == "nvidia_nim" else "") or passo.modello)
+
+
+async def _prova_passo(passo, provider, messages: list[dict], tools: list[dict] | None) -> dict | None:
+    """Una sola AI della scaletta. None se non risponde (o risponde vuoto): tocca alla prossima. Se risponde, il resto della
+    richiesta (dopo ogni strumento) continua con lei e pensando quanto lei (_MODELLO_FISSO)."""
+    global _openrouter_fermo_fino
+    pensava, fretta = _PENSIERO.get(), _FRETTA.set(passo.attesa)
+    _PENSIERO.set(passo.pensiero)
+    risultato, inizio = None, time.monotonic()
+    try:
+        if passo.servizio == "openrouter":
+            risultato = await _chiama_openrouter(messages, passo.modello, tools, solo=True)
+        elif passo.servizio == "nvidia_nim":
+            risultato = await _chiama_gemello_nvidia(provider, messages, _su_openrouter(passo.modello), tools)
+        elif _EVENTI.get():
+            risultato = await _chiama_riserva_a_pezzi(provider, messages, passo.modello, tools)
+            registro_ai.segna(passo.servizio, passo.modello, inizio)
+        else:
+            extra = scelta_ai.parametri(passo.servizio, passo.modello, passo.pensiero)
+            risultato = await provider_ai.chiama(provider, messages, passo.modello, tools, timeout=60,
+                                                 **({"extra": extra} if extra else {}))
+            registro_ai.segna(passo.servizio, passo.modello, inizio, uso=risultato.get("usage"))
+            _segna_ai(passo.modello)
+            if risultato.get("tagliata") and not _DI_SERVIZIO.get():
+                m = risultato["choices"][0]["message"]
+                m["content"] = provider_ai.con_avviso_tagliata(m.get("content"), bool(risultato.get("passo_tagliato")))
+        if risultato is not None and not _ha_chiamate(risultato) and not provider_ai.testo_risposta(risultato).strip():
+            registro_ai.segna(passo.servizio, passo.modello, inizio, "risposta vuota")
+            risultato = None  # ne' testo ne' strumenti: come non aver risposto
+    except TempoScaduto:
+        raise
+    except httpx.HTTPStatusError as exc:
+        registro_ai.segna(passo.servizio, passo.modello, inizio, f"errore {exc.response.status_code}")
+        quote_ai.da_errore(passo.servizio, passo.modello, exc.response.status_code, exc.response.text, exc.response.headers,
+                           quote_ai.dimensione(messages, tools))
+        if exc.response.status_code == 429:
+            _RIPOSA[(passo.servizio, passo.modello)] = time.monotonic() + RIPOSO_MODELLO
+        risultato = None
+    except AIRouterError as exc:
+        if passo.servizio == "openrouter":  # gia' nel registro (_chiama_openrouter)
+            if exc.puo_cambiare_servizio:
+                _openrouter_fermo_fino = time.monotonic() + (_secondi_a_mezzanotte_utc() if exc.per_oggi else PAUSA_OPENROUTER)
+        elif passo.servizio != "nvidia_nim":
+            registro_ai.segna(passo.servizio, passo.modello, inizio, exc)
+            if exc.puo_cambiare_modello:
+                _RIPOSA[(passo.servizio, passo.modello)] = time.monotonic() + RIPOSO_MODELLO
+        risultato = None
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
+        registro_ai.segna(passo.servizio, passo.modello, inizio, exc)  # rete, o una risposta fatta male
+        risultato = None
+    finally:
+        _FRETTA.reset(fretta)
+    if risultato is None:
+        _PENSIERO.set(pensava)
+        _evento("reset")
+        return None
+    if passo.servizio != "openrouter":
+        _segna_chi_risponde(passo)
+    return risultato
+
+
 async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | None,
                          solo: tuple[str, str] | None = None, evita: str = "") -> dict:
-    """Prima OpenRouter; se non risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
+    """Prima le AI migliori per il campo della richiesta (_prima_fila). Poi, o se il campo non si sa, OpenRouter; se non
+    risponde PER QUALSIASI MOTIVO (crediti o limite finiti, chiave
     non valida, sovraccarico, rete...) prova in automatico gli altri servizi AI gratuiti
     configurati (Groq, NVIDIA NIM, Google Gemini, Cloudflare Workers AI - vedi provider_ai.py),
     cosi' Jack continua a rispondere invece di fermarsi. Su questi niente streaming "a pezzi":
@@ -3054,9 +3337,7 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
     errore: AIRouterError | None = None
     base = _nome_base(solo[1]) if solo else ""
     # Il nome su OpenRouter dello stesso modello (il gemello su NVIDIA si segna col nome di OpenRouter).
-    di_openrouter = [MODELLO_GENERICO, *MODELLI_ALTERNATIVI]
-    su_openrouter = ((solo[1] if solo[1] in di_openrouter else
-                      next((m for m in di_openrouter if _nome_base(m) == base), None)) if solo else model)
+    su_openrouter = (_su_openrouter(solo[1]) or None) if solo else model
     # Il tetto di tempo della risposta (vedi TEMPO_PERSO_CHAT): si controlla con _altro_tentativo prima di ogni
     # nuovo tentativo, qui sotto e in _chiama_openrouter.
     _apri_tentativi()
@@ -3072,13 +3353,16 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
             return risposta
         # Claude non c'e': dove doveva pensare lui, pensa il modello gratuito piu' bravo.
         model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
+    if not solo:
+        risposta = await _prima_fila(messages, model, tools, evita)
+        if risposta is not None:
+            return risposta
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
     veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
     risparmia = _RISPARMIA_OPENROUTER.get()
-    # Col modello fisso OpenRouter si prova per primo solo se e' li' che ha risposto l'ultima volta: a voce, se aveva
-    # risposto il gemello su NVIDIA, non si torna su OpenRouter (piu' lento, e consuma le risposte gratuite del giorno).
-    primo_openrouter = (bool(su_openrouter) and (solo[0] == "openrouter" or not veloce and not risparmia) if solo
-                        else not veloce and not risparmia)
+    # Col modello fisso OpenRouter si prova per primo solo se e' li' che ha risposto l'ultima volta: se aveva risposto il
+    # gemello su NVIDIA o un'altra riserva non ci si torna (consuma le 50 risposte gratuite del giorno, in comune per tutti).
+    primo_openrouter = bool(su_openrouter) and solo[0] == "openrouter" if solo else not veloce and not risparmia
     if config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter") and primo_openrouter:
         _altro_tentativo()
         try:
@@ -3164,8 +3448,10 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                 else:
                     # Timeout più basso del default: se questo servizio e' lento/appeso, meglio
                     # passare in fretta al successivo configurato che aspettare fino a 120s.
+                    extra = {} if _SOLO_VELOCE.get() else scelta_ai.parametri(provider.id, scelto, _PENSIERO.get())
                     risultato = await provider_ai.chiama(provider, msgs, scelto, con_strumenti,
-                                                         timeout=12 if _SOLO_VELOCE.get() else 40)
+                                                         timeout=12 if _SOLO_VELOCE.get() else 40,
+                                                         **({"extra": extra} if extra else {}))
             except httpx.HTTPStatusError as exc:
                 registro_ai.segna(provider.id, scelto, inizio, f"errore {exc.response.status_code}")
                 motivo = quote_ai.da_errore(provider.id, scelto, exc.response.status_code, exc.response.text,
@@ -3208,6 +3494,10 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                         _evento("reset")
             return risultato
     if solo:
+        if (su_openrouter and not primo_openrouter and config.OPENROUTER_API_KEY and not openrouter_in_pausa()
+                and quote_ai.disponibile("openrouter", su_openrouter)):
+            _altro_tentativo()
+            return await _chiama_openrouter(messages, su_openrouter, tools, solo=True)  # la sua seconda casa
         raise AIRouterError(f"{solo[1]} non risponde su nessun servizio.", puo_cambiare_modello=True)
     if (veloce or risparmia) and config.OPENROUTER_API_KEY and not openrouter_in_pausa() and quote_ai.disponibile("openrouter"):
         _altro_tentativo()
@@ -3233,6 +3523,8 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                             puo_cambiare_servizio=errore.puo_cambiare_servizio, per_oggi=True)
     if errore:
         raise errore
+    if altri and openrouter_in_pausa():  # il principale l'ha gia' trovato pieno la prima fila, o una richiesta di prima
+        raise AIRouterError(MESSAGGIO_TUTTI_PIENI, per_oggi=True)
     raise AIRouterError(
         "Nessun servizio AI risponde in questo momento: riprova tra poco."
         if altri or config.OPENROUTER_API_KEY else
@@ -3474,6 +3766,43 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
                   if passi else "")
 
 
+async def _significato(testo: str):
+    """Il vettore di significato della domanda, per capire di che campo e' (campi.py). None se il servizio non risponde."""
+    vs = await memoria_semantica.vettori([campi.testo_per_il_significato(testo)], memoria_semantica.ATTESA_DOMANDA)
+    return vs[0] if vs else None
+
+
+async def _capisci_campo(chiesto: str, history: list[dict], allegato: bool, significato) -> tuple[str, int]:
+    """(campo, sicurezza) della richiesta, con i messaggi di prima («rendila piu' corta» continua la mail di prima)."""
+    prima = [m["content"] for m in history if m.get("role") == "user" and isinstance(m.get("content"), str)][-6:]
+    vettore = None
+    if significato is not None and not campi.e_un_saluto(chiesto):
+        try:  # di solito e' gia' arrivato; se no si aspetta un attimo, poi bastano le parole
+            vettore = await asyncio.wait_for(asyncio.shield(significato), 0.4)
+        except Exception:  # noqa: BLE001 - in ritardo o servizio giu'
+            pass
+    return campi.campo(chiesto, prima, allegato=allegato, vettore=vettore)
+
+
+# «Rigenera»: l'AI che aveva risposto e' quella della risposta che non e' piaciuta, quindi tocca a un'altra. Chat -> AI, in
+# memoria: dopo un riavvio si riparte (e al massimo risponde di nuovo la stessa).
+_DA_RIFARE: contextvars.ContextVar = contextvars.ContextVar("jack_da_rifare", default="")
+_HA_RISPOSTO_IN: dict[str, str] = {}
+
+
+def rifai_con_un_altra(conv_id: str) -> None:
+    """L'utente ha toccato «Rigenera» in questa chat: per questa richiesta risponde un'altra AI (rotte_chat)."""
+    _DA_RIFARE.set(_HA_RISPOSTO_IN.get(conv_id, ""))
+
+
+def _ricorda_chi_ha_risposto(conv_id: str) -> None:
+    fisso = _MODELLO_FISSO.get() or {}
+    if conv_id and fisso.get("_ultimo"):
+        if len(_HA_RISPOSTO_IN) > 2000:
+            _HA_RISPOSTO_IN.clear()
+        _HA_RISPOSTO_IN[conv_id] = scelta_ai.cervello_di(fisso["_ultimo"][1])
+
+
 @_con_tetto_di_tempo
 async def chat_completion(
     history: list[dict],
@@ -3507,6 +3836,8 @@ async def chat_completion(
     titolo_chat: com'e' chiamata questa chat, per le altre che lavorano sugli stessi file."""
     _SOLO_VELOCE.set(False)
     _ATTENDI_SEGNALE.set(False)
+    _SCELTA.set(None)
+    _FORMA.set(None)
     # Cosa ha fatto davvero Jack nelle risposte di prima (salvato con ogni risposta): serve a lui, non va ai modelli
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
@@ -3526,6 +3857,10 @@ async def chat_completion(
     chiesto = user_message if domanda is None else (domanda.strip() or _DOMANDA_SOLO_ALLEGATO)
     # Le app collegate si leggono mentre si preparano piano e crediti (poi restano in memoria per minuti).
     lettura_app = asyncio.create_task(asyncio.to_thread(_app_collegate, username)) if username else None
+    # Nelle chat normali l'AI e la forma della risposta dipendono da cosa chiede l'utente (campi.py). Il significato della
+    # domanda si calcola intanto che si preparano piano, crediti e memoria: non fa aspettare niente.
+    normale = not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
+    significato = asyncio.create_task(_significato(chiesto)) if normale and memoria_semantica.disponibile() else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
@@ -3547,7 +3882,7 @@ async def chat_completion(
     # Lo stesso formato con ogni modello AI (formato.py). I pulsanti (suggerimento, scelta, quiz) solo nelle chat vere:
     # nei lavori in sottofondo, nei compiti a orario e tra le mani della squadra nessuno li disegna.
     in_chat = crediti.TIPO.get() in ("chat", "code") and not _IN_LAVORO.get() and not _MANO.get()
-    prompt_memoria += formato.istruzioni(vocale, pulsanti=in_chat)
+    prompt_memoria += formato.istruzioni(vocale, pulsanti=in_chat, quiz=formato.vuole_un_quiz(chiesto, history))
     if prefs.get("cerca_chat", True):
         chiave_utente = _chiave_memoria(username)
         simili = []
@@ -3737,11 +4072,25 @@ async def chat_completion(
     if (not vocale and not profonda and not _IN_LAVORO.get() and not luogo_pc
             and not progetto_codice and valutazione.difficolta >= 1):
         _PENSIERO.set("medio")
+    # Che cosa vuole l'utente, e quindi quale AI e' la migliore per rispondergli (scelta_ai.py). `model` resta il livello:
+    # serve se della scaletta non risponde nessuna, e a chi paga (sotto).
+    campo, sicuro = campi.DOMANDA, 0
+    if normale:
+        campo, sicuro = await _capisci_campo(chiesto, history, domanda is not None, significato)
+    if normale or _IN_LAVORO.get():
+        # Un conto o un consiglio con qualche numero (voto 2) resta nel suo campo e pensa un attimo; a fondo, con le AI che
+        # ragionano anche mezzo minuto, solo le domande da 3, i lavori lunghi e «non l'hai fatto!».
+        a_fondo = profonda and valutazione.difficolta >= 3 or contestato or _IN_LAVORO.get()
+        _SCELTA.set(_Scelta(campo, a_fondo=a_fondo, modello=model,
+                            pensiero_minimo=_PENSIERO.get() if profonda or _IN_LAVORO.get() else "spento",
+                            evita=_DA_RIFARE.get()))
     # Il segnale «[CI PENSO]» (il modello stesso dice che la domanda e' insidiosa e si ricomincia col pensiero
     # acceso, vedi _prepara_ripensamento) e' SPENTO: _ATTENDI_SEGNALE resta falso (messo in cima) e l'istruzione
     # ragionamento.ISTRUZIONE_SEGNALE non si aggiunge. Il resto del meccanismo c'e' ancora, per riprovarlo col banco.
     if model in (MODELLO_GENERICO, MODELLO_FORTE, MODELLO_CODICE) and not vocale and _claude_veloce_per_chi_paga():
         model = MODELLO_CLAUDE_VELOCE
+        if scelta := _SCELTA.get():
+            scelta.modello = model  # se poi non risponde, valgono le AI del campo, non quelle da mezzo minuto
     # Sui conti e sulle decisioni un altro modello, di un'altra famiglia, risolve lo stesso problema per
     # conto suo MENTRE Jack lavora (cosi' non si aspetta di piu'): alla fine si confrontano le conclusioni.
     indipendente = None
@@ -3799,8 +4148,12 @@ async def chat_completion(
     certi = ragionamento.fatti_certi(chiesto) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi if certi else user_message}]
+    if normale and in_chat and not formato.vuole_altra_forma(chiesto):
+        # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento.
+        if stampo := formato.stampo(campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history)):
+            _FORMA.set((messages[-1]["content"], stampo))
     stato = {
-        "messages": messages, "model": model, "tools": tools,
+        "messages": messages, "model": model, "tools": tools, "normale": normale,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
@@ -7693,6 +8046,10 @@ def _chiudi(stato: dict, testo: str) -> dict:
         # quello salvato. A voce no: il filtro l'ha gia' cambiato mentre si diceva.
         _evento("reset")
         _evento("testo", content)
+    if stato.get("normale"):
+        # La stessa forma con ogni AI anche nella chat salvata: l'app l'ha gia' messa in ordine mentre arrivava (stesse
+        # regole), e l'AI che risponde dopo vede le risposte di prima tutte uguali e continua cosi'.
+        content = formato.uniforma(content)
     if "![media](" in content:
         pulito = _RE_MEDIA_COPIATO.sub(
             lambda m: "" if m.group(1) in vecchi and m.group(1) not in stato["media"] else m.group(0), content)
@@ -7708,7 +8065,17 @@ def _chiudi(stato: dict, testo: str) -> dict:
             **({"riservato": True} if stato.get("riservato") else {})}
 
 
+def _tocca_a_un_altra(stato: dict) -> None:
+    """L'AI che stava rispondendo non ha scritto niente: il prossimo tentativo lo fa un'altra. Prima lo si richiedeva a lei,
+    che di solito taceva di nuovo, e arrivava «Non sono riuscito a formulare una risposta»."""
+    fisso, scelta = _MODELLO_FISSO.get(), _SCELTA.get()
+    ultimo = fisso.pop(stato["model"], None) if fisso else None
+    if ultimo and scelta is not None:
+        scelta.evita = scelta_ai.cervello_di(ultimo[1])
+
+
 async def _finale(stato: dict, msg: dict) -> dict:
+    _ricorda_chi_ha_risposto(stato.get("conv_id") or "")
     if stato.get("schermo_usato"):
         asyncio.create_task(fine_schermo(stato["username"]))
     _mostra_da_solo(stato)
@@ -7722,6 +8089,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         # secondo tentativo con un promemoria esplicito di solito basta a fargli
         # rispondere comunque con quello che sa, invece di bloccarsi.
         messages.append({"role": "user", "content": "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
+        _tocca_a_un_altra(stato)
         try:
             data = await _chiama_con_riserve(messages, stato["model"], tools=None)
             content = data["choices"][0]["message"].get("content")

@@ -1,0 +1,189 @@
+"""La stessa struttura con qualunque AI (22/12/2026, Lorenzo: «trovare un modo per fare si' che la struttura resta uguale»).
+
+1. Ogni campo ha il suo modulo (formato.STAMPI), corto, che arriva accanto alla domanda solo quando il campo e' sicuro e
+   l'utente non vuole un'altra forma.
+2. uniforma() (server) mette in ordine quello che le AI scrivono comunque a modo loro.
+3. L'app fa lo stesso mentre la risposta arriva (static/markdown.js): qui le due versioni si confrontano sugli stessi testi,
+   nella pagina aperta con Chrome o Edge senza finestra. Senza browser questa parte si salta e lo dice.
+Nessuna AI chiamata."""
+import html
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+RADICE = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RADICE))
+os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="")
+from app import campi, formato
+
+ok = True
+
+
+def ver(c, m, extra=""):
+    global ok
+    print(("OK   " if c else "FAIL ") + m, "" if c else str(extra)[:700])
+    ok &= bool(c)
+
+
+# ------------------------------------------------------------------ 1. i moduli
+ver(set(formato.STAMPI) == set(campi.CAMPI), "ogni campo ha il suo modulo")
+lunghi = {c: len(formato.stampo(c, 2)) for c in campi.CAMPI}
+ver(max(lunghi.values()) < 1150, "moduli corti: ne arriva uno solo a ogni messaggio", lunghi)
+ver(all(formato.stampo(c, 1) == "" and formato.stampo(c, 0) == "" for c in campi.CAMPI), "campo non sicuro: nessun modulo (uno sbagliato e' peggio di niente)")
+ver("```suggerimenti" in formato.stampo(campi.IDEE, 2) and "```suggerimenti" not in formato.stampo(campi.IDEE, 2, pulsanti=False)
+    and "```suggerimenti" not in formato.stampo(campi.CHIACCHIERA, 2), "le proposte solo dove servono e dove l'app le disegna")
+ver("dimezza" in formato.stampo(campi.IDEE, 2, "breve") and "spiega di piu'" in formato.stampo(campi.IDEE, 2, "dettagliato"),
+    "chi vuole risposte brevi o dettagliate ha la stessa forma, piu' corta o piu' ricca")
+corta, lunga = formato.stampo(campi.TRADUZIONE, 2), formato.stampo(campi.TRADUZIONE, 2, lungo=True)
+ver("grassetto" in corta.split("\n", 3)[-1] and "```testo" in lunga and "```testo" not in corta, "una frase tradotta in grassetto, una mail in un blocco da copiare")
+ver(formato.testo_lungo("e in inglese?", [{"role": "assistant", "content": "```testo\n" + "Gentile Mario, " * 20 + "\n```"}])
+    and not formato.testo_lungo("come si dice buongiorno in inglese") and formato.testo_lungo("traduci: " + "una frase lunga " * 12), "si guarda cosa c'e' da tradurre")
+NOMI_AI = ("claude", "gemini", "gpt", "grok", "llama", "mistral", "nemotron", "qwen", "openai", "anthropic", "gemma")
+ver(not any(n in formato.stampo(c, 2).lower() for n in NOMI_AI for c in campi.CAMPI), "nessun nome di AI nei moduli")
+for frase in ("rispondi solo sì o no: posso?", "fammi una tabella con i pro e i contro, in una tabella", "spiegamelo in una frase",
+              "scrivilo in massimo 50 parole", "dimmelo brevemente", "fammi un quiz sulla storia", "voglio solo il numero"):
+    ver(formato.vuole_altra_forma(frase), f"la forma la decide l'utente: {frase}")
+for frase in ("riassumi in 4 punti", "dammi 5 idee regalo", "posso andare solo con la carta d'identità?", "come si fa il tiramisù",
+              "mi conviene comprare o affittare?"):
+    ver(not formato.vuole_altra_forma(frase), f"qui vale il modulo: {frase}")
+ver(formato.vuole_un_quiz("fammi un quiz sui verbi") and formato.vuole_un_quiz("interrogami su Dante") and not formato.vuole_un_quiz("che tempo fa?"),
+    "le istruzioni dei quiz solo a chi ne chiede uno")
+ver(formato.vuole_un_quiz("fammene un altro", [{"role": "assistant", "content": "Ecco:\n```quiz\n? Uno\n```"}]), "anche a chi ne vuole un altro uguale")
+ver("```quiz" not in formato.istruzioni(False, True, quiz=False) and "```quiz" in formato.istruzioni(False, True), "senza quiz le istruzioni sono piu' corte")
+
+# ------------------------------------------------------------------ 2. mettere in ordine
+CASI = {
+    "titoli diversi": "# Come funziona\nTesto.\n\n### Dettagli:\nAltro.\n\n#### 🌟 Extra\nFine.",
+    "titoli che partono da ###": "### Uno\nTesto.\n\n#### Due\nTesto.",
+    "titoli finti": "Prima frase.\n\n**Cosa serve:**\n- uova\n\n__Come si fa__\n1) Sbatti\n2) Cuoci",
+    "titolo sottolineato": "Il risultato\n============\nTesto lungo qui.\n\n---\n\nAltro testo.",
+    "elenchi": "Ecco cosa portare:\n\n• Acqua\n• Pane\n\n* Coperta\n+ Sedia\n\n1) Parti\n\n2) Arrivi",
+    "emoji": "- 🌹 Rose rosse\n- ✅ Fatto\n- ⚠️ Attenzione\n- 👨‍👩‍👧 Famiglia",
+    "certo ecco": "Certo! Ecco una mail per il tuo capo:\n\n```\nGentile Mario, ti scrivo per le ferie.\n**A presto**\n```",
+    "certo e poi la risposta": "Certo! si conserva in frigo per due giorni.\n\nSe lo congeli dura un mese.",
+    "certo che non e' di circostanza": "Certo che puoi farlo, ma con calma.\n\nPrima controlla.",
+    "ecco con dentro qualcosa": "Ecco i tre regali che sceglierei, tutti sotto i 50 euro. Il primo è il migliore.\n\n1. Vaso",
+    "ecco davanti a una foto": "Ecco qui:\n\n![media](/media/x.png)",
+    "solo ecco": "Ecco qui:",
+    "frase di chiusura": "La risposta è 12.\n\nSono 28 alunni in tutto.\n\nFammi sapere se hai altre domande!",
+    "chiusura in mezzo": "Uno.\n\nFammi sapere se hai dubbi su questo punto.\n\nDue.\n\nTre.",
+    "chiusura in una risposta corta": "Mi dispiace.\n\nSe hai bisogno, sono qui.",
+    "frase di chiusura dopo un elenco": "- uno\n- due\n\nSpero che ti sia utile!",
+    "grassetti": "**Affitta**, perché **i costi** sono **alti**.\n- **Notaio**: circa **2.000 €** e `**kwargs`\n- Il **primo** e il **secondo**",
+    "tabella": "| **Cosa** | **Costo** |\n|---|---|\n| **Casa** | 100 |\n\nFine.",
+    "formule": r"Prima lo sconto: \(120 \times 0{,}30 = 36\).\n\n\[" "\n" r"x = \frac{120}{4} \cdot \sqrt{16}" "\n" r"\]" "\n\n" r"Quindi $$x^2 \approx 10^{3}$$ e \text{fine} al 20\%." .replace("\\n", "\n"),
+    "non e' una formula": "Il file è in C:\\Users\\Marco\\times.txt e costa 5$ o 10$.",
+    "codice intatto": "Ecco il codice:\n\n```python\n# commento\ndef f(**k):\n    return \"\\times\"  # **non** si tocca\n```\n\n## Come usarlo\nLancialo.",
+    "comando senza linguaggio": "Lancia:\n\n```\nnpm install --save x\n```\nFatto.",
+    "blocco testo": "```email\nOggetto: Ferie\n\nGentile [nome],\n**due giorni**, grazie.\n```",
+    "suggerimenti": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "citazione e spazi": "Testo.   \n\n\n\n> Una citazione\n\n\nFine.",
+    "vuoto": "   \n\n",
+}
+atteso = {
+    "titoli diversi": "## Come funziona\nTesto.\n\n### Dettagli\nAltro.\n\n### Extra\nFine.",
+    "titoli finti": "Prima frase.\n\n## Cosa serve\n- uova\n\n## Come si fa\n1. Sbatti\n2. Cuoci",
+    "elenchi": "- Acqua\n- Pane\n- Coperta\n- Sedia\n1. Parti\n2. Arrivi",
+    "certo ecco": "```testo\nGentile Mario, ti scrivo per le ferie.\nA presto\n```",
+    "certo e poi la risposta": "Si conserva in frigo per due giorni.\n\nSe lo congeli dura un mese.",
+    "ecco davanti a una foto": "Ecco qui:\n\n![media](/media/x.png)",
+    "solo ecco": "Ecco qui:",
+    "frase di chiusura": "La risposta è 12.\n\nSono 28 alunni in tutto.",
+    "chiusura in mezzo": "Uno.\n\nFammi sapere se hai dubbi su questo punto.\n\nDue.\n\nTre.",
+    "chiusura in una risposta corta": "Mi dispiace.\n\nSe hai bisogno, sono qui.",
+    "frase di chiusura dopo un elenco": "- uno\n- due",
+    "grassetti": "**Affitta**, perché i costi sono alti.\n- **Notaio**: circa 2.000 € e `**kwargs`\n- Il **primo** e il secondo",
+    "tabella": "| Cosa | Costo |\n|---|---|\n| Casa | 100 |\n\nFine.",
+    "emoji": "- Rose rosse\n- ✅ Fatto\n- ⚠️ Attenzione\n- Famiglia",
+    "non e' una formula": CASI["non e' una formula"],
+    "blocco testo": "```testo\nOggetto: Ferie\n\nGentile [nome],\ndue giorni, grazie.\n```",
+}
+python = {n: formato.uniforma(t) for n, t in CASI.items()}
+for n, giusto in atteso.items():
+    ver(python[n] == giusto, f"in ordine: {n}", json.dumps(python[n], ensure_ascii=False))
+ver("120 × 0,30 = 36" in python["formule"] and "120 / 4 · √16" in python["formule"] and "x² ≈ 10³" in python["formule"]
+    and "al 20%" in python["formule"] and "\\" not in python["formule"], "le formule si leggono", python["formule"])
+ver('return "\\times"  # **non** si tocca' in python["codice intatto"] and "def f(**k):" in python["codice intatto"], "il codice non si tocca", python["codice intatto"])
+ver("```\nnpm install" in python["comando senza linguaggio"], "un comando resta codice", python["comando senza linguaggio"])
+ver(all(formato.uniforma(t) == t for t in python.values()), "una seconda passata non cambia niente",
+    [n for n, t in python.items() if formato.uniforma(t) != t])
+from app import voce
+letto = voce.testo_parlabile("Ecco:\n\n```testo\nOggetto: Ferie\nGentile Mario.\n```\n\n```python\nx = 1\n```\n\n```suggerimenti\n- Altro?\n```")
+ver("Gentile Mario" in letto and "x = 1" not in letto and "Altro?" not in letto and letto.count("codice") == 1, "la voce legge la mail pronta, non il codice ne' le proposte", letto)
+enorme = "Una frase con **parole** e \\(x\\) e basta.\n\n- voce\n" * 4000
+import time
+inizio = time.perf_counter()
+formato.uniforma(enorme)
+ver(time.perf_counter() - inizio < 1.5, "una risposta enorme non tiene fermo il server", f"{time.perf_counter() - inizio:.2f} s")
+
+
+# ------------------------------------------------------------------ 3. l'app fa lo stesso, anche mentre la risposta arriva
+def trova_browser():
+    scelto = os.environ.get("JACK_BROWSER_PROVA")
+    if scelto:
+        return scelto if pathlib.Path(scelto).exists() else None
+    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
+        for pezzo in (("Google", "Chrome", "Application", "chrome.exe"), ("Microsoft", "Edge", "Application", "msedge.exe")):
+            if base and pathlib.Path(base, *pezzo).exists():
+                return str(pathlib.Path(base, *pezzo))
+    return next((t for t in map(shutil.which, ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge")) if t), None)
+
+
+PAGINA = """<!doctype html><meta charset="utf-8"><pre id="esito"></pre>
+<script>window.onerror = (m) => { document.getElementById("esito").textContent = "ERRORE " + m; };</script>
+<script src="markdown.js"></script><script>
+const CASI = %s, fuori = {};
+for (const [nome, t] of Object.entries(CASI)) {
+  const intero = window.normalizzaFormato(t), memo = {}, salti = [];
+  let fermo = "", ultimo = "";
+  for (let n = 1; n <= t.length; n++) { // come arriva: una lettera per volta
+    const ora = window.normalizzaFormato(t.slice(0, n), memo);
+    if (!ora.startsWith(fermo) && fermo.trimEnd() !== ora.trimEnd()) salti.push([n, fermo.slice(-40), ora.slice(0, 80)]);
+    const p = ora.lastIndexOf("\\n\\n");
+    if (p > 0 && (ora.slice(0, p).match(/```/g) || []).length %% 2 === 0 && p + 2 > fermo.length) fermo = ora.slice(0, p + 2);
+    ultimo = ora;
+  }
+  fuori[nome] = { intero, salti: salti.slice(0, 3), allaFine: window.normalizzaFormato(ultimo), aVoce: window.markdownInTesto(intero) };
+}
+document.getElementById("esito").textContent = JSON.stringify(fuori);
+</script>"""
+browser = None if os.environ.get("JACK_SENZA_BROWSER") else trova_browser()
+if not browser:
+    print("SALTATA  nessun browser (Chrome o Edge): il confronto con l'app non e' stato fatto")
+else:
+    cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-forma-"))
+    try:
+        shutil.copy(RADICE / "static" / "markdown.js", cartella / "markdown.js")
+        (cartella / "pagina.html").write_text(PAGINA % json.dumps(CASI, ensure_ascii=False).replace("</", "<\\/"), encoding="utf-8")
+        comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
+                   "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={cartella / 'profilo'}",
+                   "--virtual-time-budget=20000", "--dump-dom", (cartella / "pagina.html").as_uri()]
+        try:
+            dom = subprocess.run(comando, capture_output=True, timeout=120).stdout.decode("utf-8", "replace")
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            dom = f"({exc!r})"[:200]
+        m = re.search(r'<pre id="esito">(.*?)</pre>', dom, re.S)
+        if "<html" not in dom:
+            print(f"SALTATA  il browser non ha aperto la pagina ({dom[:120]})")
+        elif not m or not m.group(1).startswith("{"):
+            ver(False, "la pagina di prova finisce", m.group(1)[:300] if m else dom[:300])
+        else:
+            app = json.loads(html.unescape(m.group(1)))
+            for n in CASI:
+                giusto = "" if n == "vuoto" else python[n]
+                ver(app[n]["intero"] == giusto, f"app e server uguali: {n}", json.dumps([app[n]["intero"], giusto], ensure_ascii=False))
+                ver(not app[n]["salti"], f"mentre arriva non cambia quello gia' scritto: {n}", app[n]["salti"])
+                if not n.startswith("frase di chiusura") and n != "chiusura in una risposta corta" and n != "solo ecco":
+                    ver(app[n]["allaFine"] == giusto, f"arrivata in fondo e' la stessa: {n}", json.dumps([app[n]["allaFine"], giusto], ensure_ascii=False))
+            ver("Gentile [nome]" in app["blocco testo"]["aVoce"] and "blocco di codice" not in app["blocco testo"]["aVoce"], "a voce una mail pronta si legge", app["blocco testo"]["aVoce"])
+            ver("blocco di codice" in app["codice intatto"]["aVoce"], "a voce il codice no")
+    finally:
+        shutil.rmtree(cartella, ignore_errors=True)
+
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

@@ -171,7 +171,8 @@ def chiedi(frase):
 
 da_capo()
 esito = chiedi("cancella tutte le chat di jack code")
-chk("OpenRouter finito: risponde Groq", esito.get("reply") and ricevuto and ricevuto[0][0] == "groq", (esito, ricevuto))
+chk("OpenRouter finito e NVIDIA ferma: risponde una riserva, con la richiesta leggera (per un'azione prima Gemma)",
+    esito.get("reply") and ricevuto and ricevuto[0][:2] == ("cloudflare", "@cf/google/gemma-4-26b-a4b-it"), (esito, ricevuto))
 chk("…con pochi strumenti (non 37)", ricevuto and 0 < ricevuto[0][2] <= ai_router.STRUMENTI_PER_RISERVE, ricevuto)
 
 da_capo()
@@ -199,7 +200,8 @@ chk("una lettera e' di tipo «scrittura»", ricevuto and ricevuto[0][4] == "scri
 da_capo()
 chiedi("ciao come stai")
 chk("una chiacchiera e' di tipo «generico»", ricevuto and ricevuto[0][4] == "generico", ricevuto)
-chk("…e su Groq va a Qwen", ricevuto and ricevuto[0][1] == "qwen/qwen3.8-27b", ricevuto)
+chk("…e tra le riserve la prima e' Gemma, che chiacchiera nell'italiano migliore",
+    ricevuto and ricevuto[0][1] == "@cf/google/gemma-4-26b-a4b-it", ricevuto)
 chk("domanda difficile su Groq: prima gpt-oss-120b, che ragiona",
     ai_router._modelli_per("groq", CATALOGO["groq"], provider_ai.CAPACITA_GENERICO, tipo="difficile")[0]
     == "openai/gpt-oss-120b")

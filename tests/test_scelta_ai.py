@@ -1,0 +1,351 @@
+"""Il migliore per ogni campo (22/12/2026, Lorenzo: «fare scegliere a Jack il modello migliore per la cosa che chiedo»).
+
+1. Jack capisce di che campo e' la richiesta (app/campi.py), misurato su messaggi scritti da chi non ha visto le regole.
+2. Per ogni campo c'e' una scaletta di AI (app/scelta_ai.py): dati riservati, AI di prova, «Rigenera».
+3. Dentro ai_router: risponde la prima che puo'; una piena, lenta o che risponde vuoto lascia il posto alla prossima; dopo
+   uno strumento continua la stessa; le 50 risposte al giorno di OpenRouter non si toccano se non servono.
+4. La forma della risposta va solo nella copia che parte.
+Servizi tutti finti: niente rete, niente quote vere."""
+import os
+import pathlib
+import sys
+
+RADICE = pathlib.Path(__file__).resolve().parent.parent
+os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="",
+                  CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", OPENROUTER_API_KEY="", ANTHROPIC_API_KEY="", MISTRAL_API_KEY="",
+                  JACK_PERSONALE="", SECRET_KEY="t", SENZA_AI_DI_PROVA="")
+sys.path.insert(0, str(RADICE))
+import asyncio
+import json
+import time
+
+import httpx
+
+from app import ai_router as r, campi, config, formato, provider_ai, quote_ai, scelta_ai, storage
+
+ok = True
+
+
+def ver(c, m, extra=""):
+    global ok
+    print(("OK   " if c else "FAIL ") + m, "" if c else str(extra)[:600])
+    ok &= bool(c)
+
+
+# ------------------------------------------------------------------ 1. che cosa vuole chi scrive
+tenuta = json.loads((RADICE / "scripts" / "campi" / "campione.json").read_text(encoding="utf-8"))["tenuta"]
+esiti = [(x["campo"], *campi.campo(x["testo"])) for x in tenuta["singoli"]]
+giusti = sum(a == b for a, b, _ in esiti)
+sicuri = [(a, b) for a, b, s in esiti if s == 2]
+ver(giusti / len(esiti) >= 0.87, f"messaggi mai visti: {giusti} giusti su {len(esiti)} (senza il significato)")
+ver(sum(a == b for a, b in sicuri) / len(sicuri) >= 0.94 and len(sicuri) >= 120, "quando si dice sicuro lo e' davvero", len(sicuri))
+seguiti = sum(campi.campo(x["testo"], [x["prima"]])[0] == x["campo"] for x in tenuta["seguiti"])
+ver(seguiti / len(tenuta["seguiti"]) >= 0.83, f"i seguiti («rendila piu' corta»): {seguiti} su {len(tenuta['seguiti'])}")
+for frase, prima, giusto in (
+        ("ciao!", (), campi.CHIACCHIERA), ("scrivi una mail al capo per le ferie", (), campi.TESTO), ("rendila più corta", ["scrivi una mail al capo"], campi.TESTO),
+        ("e in francese?", ["scrivi una mail al capo"], campi.TRADUZIONE), ("ho un dolore al petto quando respiro", (), campi.DELICATO),
+        ("mi hanno licenziato a voce, è valido?", (), campi.DELICATO), ("iphone o samsung?", (), campi.DECISIONE), ("come si fa la carbonara", (), campi.PROCEDURA),
+        ("il programma di stasera in tv", (), campi.ATTUALITA), ("mi dà ancora errore", ["scrivimi una funzione python che ordina una lista"], campi.CODICE),
+        ("ricordami domani alle 9 il dentista", ["idee regalo per mamma"], campi.AZIONE), ("quanto fa il 17,5% di 2389,40 euro?", (), campi.CONTI)):
+    ver(campi.campo(frase, list(prima))[0] == giusto, f"«{frase}» -> {giusto}", campi.campo(frase, list(prima)))
+ver(campi.campo("spiegami meglio la seconda", ["idee per una cena veloce"]) == (campi.IDEE, 1) and campi.campo("rendila più corta", ["scrivi una mail al capo"])[1] == 2,
+    "una spiegazione resta nel campo ma senza il suo modulo")
+ver(campi.campo("") == (campi.CHIACCHIERA, 0) and campi.campo(None, allegato=True)[0] == campi.RIASSUNTO, "messaggio vuoto e solo allegato: nessun errore")
+inizio = time.perf_counter()
+for x in tenuta["singoli"]:
+    campi.campo(x["testo"] + " ")
+ver((time.perf_counter() - inizio) / len(tenuta["singoli"]) < 0.02, "capirlo non fa aspettare")
+inizio = time.perf_counter()
+campi.campo("riassumi: " + "parola a caso, " * 40000)
+ver(time.perf_counter() - inizio < 0.6, "un testo enorme non tiene fermo il server", time.perf_counter() - inizio)
+pesi = campi._pesi()
+ver(set(pesi) == {"parole", "significato"}, "i pesi imparati dagli esempi ci sono")
+riga = list(pesi["significato"]["righe"][campi.CAMPI.index(campi.DELICATO)])
+lungo = sum(x * x for x in riga) ** 0.5
+ver(campi.campo("mia nonna sta così", vettore=[x / lungo for x in riga])[0] == campi.DELICATO, "col significato si capisce anche senza parole tipiche")
+veri, campi._pesi = campi._pesi, lambda: {}
+ver(campi.campo("scrivi una mail al capo")[0] == campi.TESTO and campi.campo("ciao")[0] == campi.CHIACCHIERA, "senza il file dei pesi restano le regole")
+campi._pesi = veri
+
+# ------------------------------------------------------------------ 2. la scaletta
+nomi = lambda passi: list(dict.fromkeys(p.cervello for p in passi))
+ver(set(campi.CAMPI) <= set(scelta_ai.CLASSIFICA) and all(n in scelta_ai.CERVELLI for v in (*scelta_ai.CLASSIFICA.values(), scelta_ai.A_FONDO) for n, _ in v),
+    "ogni campo ha la sua classifica, con AI che esistono")
+ver(all(len({scelta_ai.CERVELLI[n].dove[0][0] for n, _ in v}) >= 2 for c, v in scelta_ai.CLASSIFICA.items()), "in ogni campo c'e' chi risponde da un altro servizio")
+for c in campi.CAMPI:
+    passi = scelta_ai.scaletta(c, riservati=True)
+    ver(passi and not any(scelta_ai.CERVELLI[p.cervello].addestra for p in passi), f"dati riservati ({c}): solo chi non addestra", nomi(passi))
+primi = scelta_ai.scaletta(campi.CODICE)
+ver([p.servizio for p in primi].index("openrouter") >= 1 and primi[0].servizio == "nvidia_nim", "OpenRouter (50 risposte al giorno) mai per primo", primi)
+ver(nomi(scelta_ai.scaletta(campi.TESTO, evita="ultra"))[-1] == "ultra", "«Rigenera»: chi aveva risposto va in fondo")
+os.environ["SENZA_AI_DI_PROVA"] = "1"
+ver(all(not scelta_ai.CERVELLI[p.cervello].di_prova for c in campi.CAMPI for p in scelta_ai.scaletta(c)) and scelta_ai.scaletta(campi.TESTO),
+    "SENZA_AI_DI_PROVA=1: fuori le AI che si possono usare solo per provare")
+os.environ["SENZA_AI_DI_PROVA"] = ""
+ver(scelta_ai.scaletta(campi.CHIACCHIERA)[0].pensiero == "spento" and scelta_ai.scaletta(campi.CONTI)[0].pensiero == "medio", "un saluto non si pensa, un conto si'")
+ver(scelta_ai.scaletta(campi.IDEE, a_fondo=True, pensiero_minimo="alto")[0].pensiero == "alto", "una domanda difficile alza il pensiero")
+ver(all(p.pensiero != "medio" for p in scelta_ai.scaletta(campi.CONTI) if p.cervello in ("super", "gemma")), "chi pensando ci mette 14 secondi risponde diretto")
+ver(scelta_ai.parametri("groq", "openai/gpt-oss-120b", "spento") == {"reasoning_effort": "low"}
+    and scelta_ai.parametri("cloudflare", "@cf/google/gemma-4-26b-a4b-it", "spento") == {"chat_template_kwargs": {"enable_thinking": False}}
+    and scelta_ai.parametri("nvidia_nim", "nvidia/nemotron-3-ultra-550b-a55b", "medio") == {}, "a ogni servizio si dice quanto pensare, come vuole lui")
+
+# ------------------------------------------------------------------ 3. dentro ai_router
+ULTRA, SUPER = "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"
+GEMMA, OSS = "@cf/google/gemma-4-26b-a4b-it", "openai/gpt-oss-120b"
+chiamate, pieni, vuoti, visti = [], set(), set(), []
+
+
+def servizio(nome):
+    return provider_ai.Provider(id=nome, nome=nome, base_url="http://finto.invalid", chiave=lambda: "x")
+
+
+def risposta(messages, tools, modello):
+    visti.append(messages)
+    if modello in vuoti:
+        return {"choices": [{"message": {"role": "assistant", "content": ""}}]}
+    if tools and not any(m.get("role") == "tool" for m in messages) and "calcolatrice" in str(messages[-1].get("content")):
+        return {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "c1", "type": "function", "function": {"name": "calcola", "arguments": '{"espressione": "2+2"}'}}]}}]}
+    return {"choices": [{"message": {"role": "assistant", "content": f"Ciao da {modello}"}}]}
+
+
+async def gemello(provider, messages, model, tools):
+    g = r._GEMELLI_NVIDIA.get(model)
+    chiamate.append(("nvidia_nim", g, r._PENSIERO.get()))
+    return None if g in pieni else risposta(messages, tools, g)
+
+
+async def openrouter(messages, model, tools):
+    chiamate.append(("openrouter", model, r._PENSIERO.get()))
+    if "openrouter" in pieni:
+        raise r.AIRouterError("troppe richieste", puo_cambiare_modello=True)
+    return risposta(messages, tools, model)
+
+
+async def riserva(provider, messages, model, tools, timeout=120, extra=None):
+    chiamate.append((provider.id, model, r._PENSIERO.get()))
+    if model in pieni:
+        raise httpx.HTTPStatusError("429", request=httpx.Request("POST", "http://x"), response=httpx.Response(429, text="rate limit", request=httpx.Request("POST", "http://x")))
+    return risposta(messages, tools, model)
+
+
+async def modelli(provider):
+    return {"groq": ["qwen/qwen3.8-27b", OSS], "cloudflare": ["@cf/qwen/qwen3.8-27b", "@cf/openai/gpt-oss-120b", GEMMA], "nvidia_nim": [ULTRA, SUPER]}[provider.id]
+
+
+async def nessuno(*a, **k):
+    return ""
+r._chiama_gemello_nvidia, r._chiama_modello, provider_ai.chiama, provider_ai.modelli_disponibili = gemello, openrouter, riserva, modelli
+r._servizi_di_riserva = lambda: [servizio("groq"), servizio("cloudflare"), servizio("nvidia_nim")]
+r._soluzione_indipendente = nessuno
+config.OPENROUTER_API_KEY = "finta"
+
+
+def chiedi(frase, history=(), conv=None, **k):
+    r._RIPOSA.clear(); quote_ai.azzera(); r._openrouter_fermo_fino = 0
+    chiamate.clear(); visti.clear()
+    cid = conv or storage.crea_conversazione("scelta", None)["id"]
+    return asyncio.run(r.chat_completion(list(history), frase, username="scelta", conv_id_corrente=cid, **k))
+
+
+e = chiedi("perché il mare è salato?")
+ver(chiamate == [("nvidia_nim", ULTRA, "spento")], "domanda normale: la piu' brava, subito, senza passare da OpenRouter", chiamate)
+chiedi("mi conviene comprare o affittare casa se resto 4 anni?")
+ver(chiamate[0] == ("nvidia_nim", ULTRA, "medio"), "un consiglio: la stessa, ma ci pensa un attimo", chiamate)
+pieni.add(ULTRA)
+chiedi("ho un dolore al petto quando respiro forte, che faccio?")
+ver([c[1] for c in chiamate[:2]] == [ULTRA, SUPER], "salute: se la prima e' piena tocca a Super", chiamate)
+chiedi("che tempo fa domani a Milano?")
+ver([c[1] for c in chiamate[:2]] == [ULTRA, GEMMA], "meteo: se la prima e' piena tocca a Gemma, che usa bene gli strumenti", chiamate)
+pieni.update({SUPER, GEMMA, OSS, "@cf/openai/gpt-oss-120b", "qwen/qwen3.8-27b", "@cf/qwen/qwen3.8-27b"})
+e = chiedi("perché il mare è salato?")
+ver(e.get("reply", "").startswith("Ciao da nvidia/") and chiamate[-1][0] == "openrouter", "tutte piene: resta OpenRouter, come sempre", chiamate)
+pieni.clear()
+vuoti.add(ULTRA)
+e = chiedi("perché il mare è salato?")
+ver(SUPER in e["reply"] and [c[1] for c in chiamate] == [ULTRA, SUPER], "una risposta vuota vale come nessuna risposta: tocca alla prossima", (e["reply"], chiamate))
+vuoti.clear()
+chiedi("usa la calcolatrice: quanto fa 2+2?")
+ver(len(chiamate) == 2 and {c[1] for c in chiamate} == {ULTRA} and {c[0] for c in chiamate} == {"nvidia_nim"},
+    "dopo lo strumento continua la stessa AI, dallo stesso servizio (mai le 50 risposte di OpenRouter)", chiamate)
+r._RISERVATO.set(False)
+e = chiedi("riassumi la mail di Marco", riservata=True)
+ver(all(c[1] in (GEMMA, OSS, "@cf/openai/gpt-oss-120b", "qwen/qwen3.8-27b", "@cf/qwen/qwen3.8-27b", "z-ai/glm-5.3:free") for c in chiamate) and e.get("reply"),
+    "posta e Team: mai a chi addestra coi testi", chiamate)
+
+# «Rigenera»
+cid = storage.crea_conversazione("scelta", None)["id"]
+chiedi("scrivi una mail al capo per le ferie", conv=cid)
+prima = chiamate[0][1]
+
+
+async def rifai():
+    r.rifai_con_un_altra(cid)
+    return await r.chat_completion([], "scrivi una mail al capo per le ferie", username="scelta", conv_id_corrente=cid)
+chiamate.clear()
+asyncio.run(rifai())
+ver(prima == ULTRA and chiamate[0][1] != ULTRA, "«Rigenera»: risponde un'altra AI, non quella che non e' piaciuta", (prima, chiamate))
+chiamate.clear()
+chiedi("scrivi una mail al capo per le ferie", conv=cid)
+ver(chiamate[0][1] == ULTRA, "…solo per quella volta", chiamate)
+rotte = (RADICE / "app" / "rotte_chat.py").read_text(encoding="utf-8")
+ver("ai_router.rifai_con_un_altra(conv_id)" in rotte, "la rotta della chat lo dice quando l'utente tocca «Rigenera»")
+
+
+
+async def oltre_la_soglia():
+    r.solo_riserve()
+    return await r.chat_completion([], "perché il mare è salato?", username="scelta")
+chiamate.clear()
+asyncio.run(oltre_la_soglia())
+ver(chiamate[0][1] == SUPER, "Gratis oltre i 100 messaggi di oggi: la piu' brava resta a chi ne ha usati pochi", chiamate)
+
+# A voce, sul PC e in Jack Code: come prima (li' contano la prontezza e gli strumenti del PC).
+r._SCELTA.set(None)
+
+# ------------------------------------------------------------------ 4. la forma
+e = chiedi("mi conviene comprare o affittare casa se resto 4 anni?")
+mandato = visti[0][-1]["content"]
+ver("COME SCRIVERE LA RISPOSTA" in mandato and "## Quando conviene l'altra" in mandato and mandato.startswith("mi conviene comprare"), "accanto alla domanda parte la forma del campo", mandato[:200])
+ver("COME SCRIVERE LA RISPOSTA" not in str(visti[0][0]), "le istruzioni di sistema restano uguali")
+chiedi("mi conviene comprare o affittare casa? rispondi solo con una parola")
+ver("COME SCRIVERE LA RISPOSTA" not in str(visti[0]), "se l'utente vuole un'altra forma, comanda lui")
+chiedi("ciao!")
+ver("Da 1 a 3 frasi" in str(visti[0][-1]["content"]), "anche un saluto ha la sua forma")
+
+
+async def servizio_muto():
+    r._FORMA.set(("ciao", " [forma]"))
+    await r._chiama_muta([{"role": "user", "content": "ciao"}], r.MODELLO_GENERICO, None)
+visti.clear()
+asyncio.run(servizio_muto())
+ver("[forma]" not in str(visti), "titoli e controlli non la ricevono")
+
+
+async def certo(provider, messages, model, tools):
+    return {"choices": [{"message": {"role": "assistant", "content": "Certo! Ecco la spiegazione:\n\n### Perché:\n* uno\n\n* due\n\nFammi sapere se hai domande!"}}]}
+r._chiama_gemello_nvidia = certo
+e = chiedi("perché il mare è salato?")
+ver(e["reply"] == "## Perché\n- uno\n- due", "nella chat si salva gia' in ordine, cosi' l'AI dopo continua uguale", json.dumps(e["reply"], ensure_ascii=False))
+
+# ------------------------------------------------------------------ 5. un servizio in coda non tiene fermo l'utente
+
+
+class Appeso:
+    status_code = 200
+    headers = {}
+
+    async def __aenter__(self):
+        await asyncio.sleep(30)
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
+class Client:
+    def __init__(self, *a, **k): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    def stream(self, *a, **k): return Appeso()
+
+
+async def in_fretta():
+    r._FRETTA.set(0.2)
+    await r._chiama_openrouter_stream({"model": "x"}, {}, url="https://integrate.api.nvidia.com/v1")
+vero = r.httpx.AsyncClient
+r.httpx.AsyncClient = Client
+inizio = time.perf_counter()
+try:
+    asyncio.run(in_fretta())
+    ver(False, "un servizio muto si lascia")
+except r.AIRouterError as exc:
+    ver(exc.puo_cambiare_modello and time.perf_counter() - inizio < 5, "un servizio muto si lascia dopo pochi secondi e si passa alla prossima", time.perf_counter() - inizio)
+finally:
+    r.httpx.AsyncClient = vero
+ver(max(scelta_ai.PAZIENZA.values()) <= 6 and max(scelta_ai.ATTESA.values()) <= 45, "attese corte: prima erano 75 secondi")
+glm = "z-ai/glm-5.3:free"
+r._PENSIERO.set("medio")
+ver(r._parametro_pensiero(glm) == {"effort": "low"}, "GLM: poco pensiero (da solo andava al massimo, 44 secondi)")
+r._PENSIERO.set("alto")
+ver(r._parametro_pensiero(glm) == {"effort": "high"}, "…tanto solo quando serve")
+
+
+
+class Numeri:
+    """Un servizio che manda i numeri come numeri invece che come testo (Llama su Cloudflare)."""
+    status_code, headers = 200, {}
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def aiter_lines(self):
+        for p in ("Fa ", 0, 12, " euro"):
+            yield "data: " + json.dumps({"choices": [{"delta": {"content": p}}]})
+Appeso.stream = Client.stream = lambda self, *a, **k: Numeri()
+r.httpx.AsyncClient = Client
+r._EVENTI.set(None)
+testo = asyncio.run(r._chiama_openrouter_stream({"model": "x"}, {}, url="https://api.cloudflare.com/x"))["choices"][0]["message"]["content"]
+r.httpx.AsyncClient = vero
+ver(testo == "Fa 012 euro", "i numeri mandati come numeri non si perdono", testo)
+ver([p.cervello for p in scelta_ai.scaletta(scelta_ai.FOTO)][0] == "gemma" and [p.cervello for p in scelta_ai.scaletta(scelta_ai.SCHERMO)][0] == "super"
+    and all(scelta_ai.CERVELLI[n].vede for v in (scelta_ai.CLASSIFICA[scelta_ai.FOTO], scelta_ai.CLASSIFICA[scelta_ai.SCHERMO]) for n, _ in v), "le foto vanno a chi le vede")
+
+# ------------------------------------------------------------------ 6. la gara: chi comincia prima risponde
+fermate, schermo = [], []
+
+
+async def a_velocita(provider, messages, model, tools):
+    g = r._GEMELLI_NVIDIA.get(model)
+    chiamate.append(("nvidia_nim", g, r._PENSIERO.get()))
+    if g in lente:
+        try:
+            r._evento("testo", "") if False else None
+            await asyncio.sleep(20)
+        except asyncio.CancelledError:
+            fermate.append(g)
+            raise
+    r._VIVA.get()()
+    r._evento("testo", f"Ciao da {g}. ")
+    await asyncio.sleep(0.05)
+    if g in cade:
+        r._evento("reset")
+        return None
+    r._evento("testo", "Fine.")
+    return {"choices": [{"message": {"role": "assistant", "content": f"Ciao da {g}. Fine."}}]}
+
+
+async def guardata(frase, durata=None):
+    """Come nella chat vera, con qualcuno che guarda la risposta mentre arriva."""
+    chiamate.clear(); fermate.clear(); schermo.clear()
+    r._RIPOSA.clear(); quote_ai.azzera(); r._openrouter_fermo_fino = 0
+    r._EVENTI.set(lambda tipo, dato="": schermo.append((tipo, dato)))
+    compito = asyncio.create_task(r.chat_completion([], frase, username="scelta"))
+    if durata:
+        await asyncio.sleep(durata)
+        compito.cancel()
+        await asyncio.gather(compito, return_exceptions=True)
+        await asyncio.sleep(0.05)
+        return None
+    return await compito
+scelta_ai.PAZIENZA = {k: 0.3 for k in scelta_ai.PAZIENZA}
+r._chiama_gemello_nvidia = a_velocita
+lente, cade = set(), set()
+e = asyncio.run(guardata("perché il mare è salato?"))
+ver([c[1] for c in chiamate] == [ULTRA] and ULTRA in e["reply"], "la prima parte subito: nessuna gara", chiamate)
+lente.add(ULTRA)
+inizio = time.perf_counter()
+e = asyncio.run(guardata("perché il mare è salato?"))
+ver(SUPER in e["reply"] and time.perf_counter() - inizio < 4, "la prima e' lenta: dopo un attimo parte la seconda e risponde lei", (e["reply"], time.perf_counter() - inizio))
+ver([d for t, d in schermo if t == "testo"] == [f"Ciao da {SUPER}. ", "Fine."], "a schermo una risposta sola", schermo)
+ver(fermate == [ULTRA], "quella lenta si ferma (non consuma per niente)", fermate)
+e = asyncio.run(guardata("e come mai le balene ci vivono?"))
+ver([c[1] for c in chiamate] == [SUPER], "per qualche minuto quella lenta va in fondo: niente attesa alla domanda dopo", chiamate)
+r._LENTE.clear(); lente.clear(); cade.add(ULTRA)
+e = asyncio.run(guardata("perché il mare è salato?"))
+ver(SUPER in e["reply"] and ("reset", "") in schermo and schermo[-1] == ("testo", "Fine."), "se cade a meta' la riga sparisce e ricomincia la prossima", schermo)
+cade.clear(); lente.update({ULTRA, SUPER})
+asyncio.run(guardata("perché il mare è salato?", durata=0.9))
+ver(set(fermate) == {ULTRA, SUPER}, "«Stop» ferma tutte quelle in gara", fermate)
+r._LENTE.clear(); lente.clear()
+
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

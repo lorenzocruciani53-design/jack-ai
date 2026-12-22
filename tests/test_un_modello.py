@@ -193,8 +193,9 @@ try:
     chk("nome base: Ultra su OpenRouter e NVIDIA", ai_router._nome_base(ULTRA) == ai_router._nome_base("nvidia/nemotron-3-ultra-550b-a55b"))
     chk("nome base: modelli diversi restano diversi", ai_router._nome_base(ULTRA) != ai_router._nome_base(LIGHTNING))
 
-    # 9. Una chat intera con uno strumento: la risposta dopo lo strumento la scrive lo stesso modello.
-    da_capo(("openrouter", "*"), ("nvidia_nim", gemello))
+    # 9. Una chat intera con uno strumento: la risposta dopo lo strumento la scrive lo stesso modello. (NVIDIA pieno: per un
+    #    conto tocca a gpt-oss su Groq, vedi scelta_ai.CLASSIFICA.)
+    da_capo(("openrouter", "*"), *(("nvidia_nim", g) for g in ai_router._GEMELLI_NVIDIA.values()))
     turni = iter([{"content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {
                      "name": "calcola", "arguments": json.dumps({"espressione": "2+2"})}}]},
                   {"content": "Fa 4."}])
@@ -202,7 +203,7 @@ try:
     async def riserva_con_strumento(provider, messages, model, tools, timeout=120, extra=None):
         chiamate.append((provider.id, model))
         if any(m.get("role") == "tool" for m in messages):
-            guasti.add(("groq", "qwen/qwen3.8-27b"))  # dopo lo strumento Groq si riempie
+            guasti.add(("groq", "openai/gpt-oss-120b"))  # dopo lo strumento Groq si riempie
         if (provider.id, model) in guasti:
             raise httpx.HTTPStatusError("429", request=httpx.Request("POST", "http://finto.invalid"),
                                         response=httpx.Response(429, text="rate limit"))
@@ -220,8 +221,8 @@ try:
         provider_ai.chiama = riserva_finta
     modelli_usati = {_m for s, _m in chiamate if s != "openrouter" and (s, _m) not in guasti}
     chk("chat con strumento: una risposta arriva", bool(esito.get("reply")), esito)
-    chk("chat con strumento: sempre Qwen, anche dopo lo strumento",
-        modelli_usati and all("qwen" in m for m in modelli_usati), chiamate)
+    chk("chat con strumento: sempre gpt-oss, anche dopo lo strumento (prima Groq, poi Cloudflare)",
+        modelli_usati and all("gpt-oss" in m for m in modelli_usati) and chiamate[-1][0] == "cloudflare", chiamate)
 finally:
     (ai_router._chiama_modello, ai_router._chiama_gemello_nvidia, ai_router._servizi_di_riserva,
      provider_ai.modelli_disponibili, provider_ai.chiama, config.OPENROUTER_API_KEY, ai_router._RISERVE_A_PEZZI) = veri

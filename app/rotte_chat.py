@@ -367,6 +367,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         except ValueError:
             return JSONResponse({"error": "posizione del messaggio non valida"}, status_code=400)
         indice_troncamento = _posizione_da_riscrivere(tutti, indice_troncamento, str(ctx.get("tronca_testo") or "").strip())
+        if (message or "").strip() and [str(m.get("content") or "").strip() for m in tutti[indice_troncamento:][:1]] == [message.strip()]:
+            ai_router.rifai_con_un_altra(conv_id)  # la stessa domanda («Rigenera»): risponde un'altra AI, non la stessa
         tutti = tutti[:indice_troncamento]
     history, riassunto_lungo, riassunto_breve = riassunto_chat.prepara(tutti)
     e_primo_messaggio = len(tutti) == 0 and not indice_troncamento

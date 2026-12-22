@@ -295,6 +295,8 @@ a.link-interno {
 .markdown p { margin: 0 0 0.9em; }
 .markdown ul, .markdown ol { margin: 0 0 0.9em; padding-left: 1.45em; }
 .markdown li { margin: 0.3em 0; padding-left: 0.15em; }
+/* Voci staccate da una riga vuota mentre la risposta arriva: stessa distanza delle altre, cosi' alla fine niente si muove. */
+.markdown :is(ul + ul, ol + ol), .md-pezzo:has(> :is(ul, ol):last-child) + .md-pezzo > :is(ul, ol):first-child { margin-top: -0.6em; }
 .markdown li::marker { color: var(--muto); }
 .markdown ol > li::marker { font-variant-numeric: tabular-nums; font-weight: 550; }
 .markdown strong { font-weight: 620; color: var(--testo); }
@@ -357,6 +359,9 @@ a.link-interno {
 .blocco-codice.scorre pre { overflow-x: auto; overscroll-behavior-x: contain; line-height: 1.6; }
 .blocco-codice.scorre pre code { white-space: pre; overflow-wrap: normal; }
 .blocco-codice pre code { padding: 0; border: 0; border-radius: 0; background: none; font-size: 0.86em; white-space: pre-wrap; overflow-wrap: anywhere; font-variant-ligatures: none; }
+/* Un testo pronto da copiare (mail, messaggi, traduzioni): si legge come una lettera, non come codice. */
+.blocco-codice.da-copiare pre { padding: 14px 16px; }
+.blocco-codice.da-copiare pre code { font-family: var(--font-corpo); font-size: 1em; line-height: 1.6; }
 .blocco-codice-esito {
   max-height: 240px; overflow-y: auto; margin: 0; padding: 10px 12px; border-top: 1px dashed var(--bordo);
   background: var(--bg); color: var(--muto); font-size: 0.82em; white-space: pre-wrap; word-break: break-word;

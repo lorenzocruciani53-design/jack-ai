@@ -1,0 +1,859 @@
+# Esempi per insegnare a Jack a capire di che campo e' una richiesta (scripts/campi/allena.py). Una riga per frase,
+# scritte come le scrive la gente. Per insegnargli un caso nuovo: aggiungi la frase sotto il suo campo e rilancia allena.py.
+## chiacchiera
+hey, tutto ok?
+buongiorno jack!
+grazie sei stato gentilissimo
+perfetto, a posto così
+ahahah troppo forte
+che giornata infinita oggi
+mi sento un po' solo stasera
+oggi è andata benissimo al lavoro!!
+non ho voglia di fare niente oggi
+come ti chiami?
+quanti anni hai?
+sei un robot o una persona?
+ti annoi mai?
+raccontami una barzelletta
+dimmi qualcosa di bello
+sono felicissima, ho passato l'esame!
+ho litigato con la mia ragazza e ci sto male
+mia figlia oggi ha detto mamma per la prima volta
+uffa che caldo
+notte jack, ci sentiamo domani
+sei meglio di un amico
+ma tu cosa pensi di me?
+mi hai fatto ridere
+sono nervosa per il colloquio di domani
+oggi mi è successa una cosa stranissima
+ok allora ci sentiamo dopo
+bravo!
+hai ragione
+non importa, lascia stare
+mi manca mio nonno
+che bello parlare con te
+sto aspettando il treno e mi annoio a morte
+parliamo un po' di calcio?
+qual è il tuo colore preferito
+tifi per qualche squadra?
+oggi è il mio compleanno
+finalmente venerdì
+il mio cane dorme sul divano ed è tenerissimo
+non riesco a dormire, parliamo?
+mi ha lasciato, non ci posso credere
+sono in fila alle poste da un'ora, che palle
+ti ho pensato oggi
+che fai di bello?
+sei sveglio?
+ciao, sono tornato
+oggi il capo mi ha trattato malissimo
+sono orgoglioso di mio figlio
+eh già
+boh
+dai scherzavo
+hello, how are you?
+thanks, you're the best
+i'm so tired today
+hola, buenos días
+gracias por todo
+salut, ça va ?
+je suis triste ce soir
+hallo, wie geht's?
+danke dir!
+bom dia, tudo bem?
+mi racconti qualcosa di te?
+sai che oggi ho visto un arcobaleno
+non mi sento capita da nessuno
+hai mai visto il mare?
+buon natale jack!
+## domanda
+cos'è un algoritmo
+perché il mare è salato?
+chi ha dipinto la gioconda
+come nasce un arcobaleno
+qual è il fiume più lungo del mondo
+cosa succede quando si dorme
+spiegami la relatività come se avessi 10 anni
+perché si festeggia halloween
+chi era cleopatra
+come funziona il motore di una macchina
+cosa mangiavano gli antichi romani
+quanti pianeti ci sono nel sistema solare
+che differenza c'è tra alligatore e coccodrillo
+cosa vuol dire empatia
+in che anno è caduto il muro di berlino
+perché le foglie diventano rosse in autunno
+come fanno gli uccelli a orientarsi
+parlami della seconda guerra mondiale
+mi spieghi il teorema di pitagora
+cos'è il dna e a cosa serve
+di cosa parla il nome della rosa
+perché sbadigliamo
+come si formano i terremoti
+quanto vive una tartaruga
+chi ha inventato il telefono
+cosa sono i buchi neri
+la differenza tra clima e meteo
+perché l'italia è una repubblica
+cosa faceva un gladiatore
+come funziona l'intelligenza artificiale
+spiegazione della poesia l'infinito di leopardi
+interrogazione su dante, cosa devo sapere del purgatorio
+i verbi irregolari inglesi come funzionano
+cosa ha fatto garibaldi in sicilia
+come funziona la borsa valori
+perché il sangue è rosso
+cos'è l'effetto serra
+è vero che usiamo solo il 10 per cento del cervello?
+quanto è lontana la luna
+qual è la città più popolosa del mondo
+che lingua si parla in brasile
+da dove viene la parola ciao
+cosa sono le stelle cadenti
+come mai i cani scodinzolano
+che cosa studia la filosofia
+chi sono i maori
+quanti abitanti ha il giappone
+cosa significa l'acronimo nasa
+perché il cielo di notte è nero
+raccontami la vita di leonardo da vinci
+qual è la trama di inception
+i maya sono spariti davvero?
+cosa succede se cadi in un buco nero
+come fa un aereo a volare
+perché ci sono le stagioni
+what is photosynthesis
+why do cats purr
+who was napoleon
+how does a vaccine work
+qué es la inteligencia artificial
+quién pintó el guernica
+pourquoi la mer est bleue
+qu'est-ce que l'inflation
+warum ist der himmel blau
+wer war goethe
+o que é a fotossíntese
+mi parli un po' della cultura giapponese
+quali sono le sette meraviglie del mondo
+cosa distingue un romanzo da un racconto
+i dinosauri come si sono estinti
+come si riproducono le meduse
+a cosa serve il fegato
+cos'è successo nel 1492
+## attualita
+che tempo fa oggi
+domani piove a milano?
+ultime notizie dall'ucraina
+chi ha vinto la partita ieri sera
+a che ora gioca la juve
+quanto sta un euro in dollari adesso
+prezzo bitcoin
+quanto costa un iphone nuovo
+cosa c'è stasera in tv
+è uscito il nuovo aggiornamento di whatsapp?
+farmacia aperta adesso vicino a me
+orari del museo egizio
+il supermercato è aperto domenica?
+ci sono ritardi dei treni stamattina
+quando esce la nuova stagione di stranger things
+classifica della serie b
+risultati del tennis di oggi, sinner ha vinto?
+cosa è successo in parlamento oggi
+quanto vale un'azione di ferrari
+previsioni neve weekend a cortina
+chi è il presidente del consiglio adesso
+quali film ci sono al cinema a torino
+concerti a roma a gennaio
+eventi in città questo fine settimana
+sciopero dei mezzi venerdì
+quando sono le prossime elezioni
+quanto costa il gas in questo periodo
+ultimo modello di samsung uscito
+chi ha vinto il gran premio
+temperatura a napoli in questo momento
+c'è traffico sulla a1
+hanno trovato il ragazzo scomparso?
+novità sul bonus mobili 2026
+quando giocano milan e inter
+voli per londra a febbraio quanto costano
+chi ha segnato ieri
+cosa dicono i giornali oggi
+il prezzo dell'oro
+cercami una pizzeria aperta a quest'ora
+quando inizia il black friday
+numero di telefono delle poste di via roma
+chi ha vinto le elezioni americane
+quante persone c'erano al concerto ieri
+trova un ristorante giapponese a bologna con buone recensioni
+quando riaprono le scuole a gennaio
+c'è stato un terremoto stanotte?
+che ore sono a tokyo adesso
+qual è l'ultimo libro di stephen king
+quanti gradi ci sono fuori
+is it going to rain tomorrow in rome
+latest news about ai
+who won the match last night
+bitcoin price now
+qué tiempo hace en madrid
+resultados de la liga
+météo paris demain
+actualités du jour
+wie ist das wetter morgen in berlin
+aktuelle nachrichten
+quanto è aumentata la benzina questa settimana
+dove trasmettono la champions stasera
+il volo az610 è in orario?
+quando è la prossima luna piena
+sinner quando gioca
+borsa di milano come ha chiuso
+nuove regole per il bonus casa, cosa è cambiato
+c'è posta per te quando ricomincia
+hanno già annunciato la playstation 6?
+chi è il nuovo allenatore della roma
+## conti
+quanto fa 23 per 47
+il 15% di 340
+se compro 3 magliette da 19,90 quanto spendo
+ho 1500 euro e ne spendo 380 al mese, quanti mesi duro
+un treno parte alle 14:20 e ci mette 2 ore e 50, a che ora arriva
+devo dividere 86 euro in 4
+sconto del 25% su 60 euro
+quanto è 3/4 di 200
+radice quadrata di 169
+risolvi l'equazione x al quadrato meno 9 uguale 0
+area di un cerchio con raggio 5
+quanti secondi ci sono in un giorno
+converti 72 fahrenheit in celsius
+50 miglia in chilometri
+calcola la media dei miei voti: 7, 6, 8, 9
+se guadagno 1450 al mese quanto faccio in un anno con la tredicesima
+iva al 22 su 350
+interessi su 2000 euro al 4% per 3 anni
+quante ore mancano alle 18
+in una scatola ci sono 12 palline rosse e 8 blu, probabilità di pescare una rossa
+quanti litri servono per una vasca di 2 metri per 1 per 60 cm
+quanto devo mettere da parte ogni mese per avere 3000 euro in un anno e mezzo
+ho dormito dalle 23:40 alle 7:15, quante ore
+mario ha il doppio degli anni di luca e insieme fanno 36, quanti anni ha luca
+quanto pesa in totale un bancale da 48 scatole da 12 kg
+semplifica 24/36
+derivata di x al cubo
+se 2 operai fanno un lavoro in 6 giorni quanto ci mettono in 3
+quanti metri quadri è una stanza 4x3,5
+aumento del 7% su 1200
+da 80 a 100 che aumento percentuale è
+quanti anni ha uno nato nel 1987
+200 grammi di farina per 4 persone, per 7 quanta ne serve
+mio padre ha 52 anni e io 24, tra quanti anni avrà il doppio dei miei
+problema: un rettangolo ha il perimetro di 30 cm e la base doppia dell'altezza, trova i lati
+trova il numero mancante 2 4 8 16 ?
+indovinello: ho 3 interruttori e una lampadina in un'altra stanza
+quanto risparmio se passo da 45 a 29,90 al mese
+quanto consuma una macchina che fa 18 km con un litro in 400 km
+spesa di 43,20 e pago con 50, quanto resto
+7x8
+100 diviso 8
+2^10
+quante settimane ci sono da qui a pasqua se mancano 95 giorni
+qual è il massimo comun divisore di 48 e 36
+un litro di vernice copre 10 mq, quanti ne servono per 65
+12% of 80
+what's 15 times 24
+convert 10 pounds to kg
+cuánto es 45 por 12
+la mitad de 780
+combien font 18 fois 7
+wie viel sind 20 prozent von 90
+se lavoro 6 ore al giorno per 22 giorni a 9 euro l'ora quanto prendo
+la rata di un prestito di 5000 in 24 mesi senza interessi
+quanti pacchi da 6 per 50 persone
+se parto alle 7 e mezza a 100 all'ora per 250 km quando arrivo
+sommami 12,5 34,8 19 e 7,75
+quante calorie se ne mangio 150 g e fa 380 ogni 100
+di quanto è dimagrito uno che era 92 e ora è 84,5 in percentuale
+espressione: (12+8)x3-15:5
+mi servono 2 kg di carne a 14,90 al chilo, quanto pago
+quante volte ci sta 15 in 400
+logica: se tutti i gatti dormono e micio è un gatto, micio dorme?
+## decisione
+meglio il gas o la piastra a induzione
+mi conviene cambiare gestore telefonico
+compro casa o resto in affitto
+android o iphone
+non so se accettare il nuovo lavoro
+mi iscrivo a economia o a giurisprudenza
+secondo te faccio bene a tornare con il mio ex
+quale di questi due divani prendo
+vale la pena fare l'abbonamento a netflix
+auto ibrida o diesel per chi fa 20mila km l'anno
+è meglio correre la mattina o la sera
+pro e contro di vivere da soli
+devo scegliere tra due scuole per mia figlia
+sono indeciso se partire o no
+prendo il cane o aspetto
+che faresti al posto mio
+cosa mi consigli tra mac e windows
+meglio un gatto o un cane in appartamento
+vado in palestra o faccio sport all'aperto
+conviene riparare la lavatrice o comprarla nuova
+tatuaggio sì o no
+mi trasferisco all'estero oppure resto qui con la famiglia
+matrimonio in chiesa o in comune
+ha senso prendere una laurea a 40 anni
+friggitrice ad aria: ne vale la pena?
+tra canon e nikon per iniziare
+è il caso di dirglielo o faccio finta di niente
+non so quale telefono comprare, budget 300 euro
+kindle o libri di carta
+cambio lavoro adesso o aspetto la primavera
+conviene andare in aereo o in macchina in puglia
+meglio psicologo o psichiatra
+asilo o nonni per un bimbo di un anno
+devo dire di sì a un'uscita con un collega?
+tinta scura o chiara per il salotto
+prendo la bici elettrica o il monopattino
+faccio il part time o resto full time dopo il parto
+mi compro una moto a 50 anni, che dici
+tenere i soldi sul conto o comprare un box auto
+quale lingua mi conviene imparare
+should i quit my job
+is it worth buying an electric car
+which laptop is better for a student, macbook air or thinkpad
+qué es mejor, vivir en el centro o en las afueras
+debería cambiar de carrera
+vaut-il mieux louer ou acheter
+soll ich studieren oder arbeiten
+mi hanno offerto una promozione ma dovrei viaggiare molto
+smetto di parlare con lei o le do un'altra possibilità
+divano in pelle o tessuto se ho i gatti
+università telematica o in presenza
+vantaggi e svantaggi del lavoro da casa
+la montagna o il mare per i bambini piccoli
+aiutami a decidere cosa fare a capodanno: festa o casa
+che macchina mi consigli per la famiglia
+prendo l'usato o il nuovo
+confronta spotify e apple music e dimmi quale scegliere
+operarsi agli occhi conviene o meglio gli occhiali
+mi butto o lascio perdere
+quale assicurazione auto scegliere tra queste due
+tra le due offerte quale è più vantaggiosa: 10 giga a 7 euro o 100 giga a 10
+## testo
+scrivimi una mail per disdire la palestra
+fammi un messaggio di auguri per mia suocera
+correggi gli errori: oggi o andato al mare con mia sorela
+riscrivi questo testo in modo più professionale
+una lettera di dimissioni semplice
+prepara un discorso per il matrimonio di mio fratello
+mi scrivi un post per instagram sulla mia torta
+descrizione per il mio b&b su airbnb
+come rispondo a un cliente arrabbiato
+tema sull'amicizia per la seconda media
+due righe di condoglianze per un collega
+accorcia questo testo a 100 parole
+rendilo più simpatico
+scrivi una storia della buonanotte con un drago
+testo per una cartolina
+annuncio di lavoro per una cameriera
+bio per linkedin, sono un geometra
+messaggio carino per il mio ragazzo
+come scrivo al professore che non ho fatto i compiti
+fammi una lettera di reclamo a trenitalia
+vorrei chiedere scusa alla mia amica, mi scrivi qualcosa?
+didascalia per una foto al tramonto
+scrivi una recensione negativa ma educata di un hotel
+mi serve un testo per il volantino della festa
+slogan per un negozio di fiori
+invito al compleanno di mia figlia che fa 6 anni
+una poesia sulla pioggia
+rispondi per me a questa email: buongiorno, può venire martedì alle 10?
+cosa scrivo nel biglietto per un neonato
+curriculum per un lavoro da magazziniere
+lettera motivazionale per un tirocinio in banca
+puoi sistemare la punteggiatura di questo paragrafo
+trova un modo più elegante per dire che non ho soldi
+messaggio per dire a tutti che la cena è spostata
+come dico a mia madre che non vengo a natale
+un articolo di blog sui benefici della camminata
+scrivimi una canzone per mia moglie
+aiutami con il tema: parla di una persona importante per te
+testo formale per richiedere un rimborso
+come chiedo un aumento al capo in una mail
+voglio invitarla a uscire, cosa le scrivo
+riformula questa frase senza ripetizioni
+scrivi un verbale della riunione di oggi partendo da questi appunti
+un discorso di due minuti per la laurea di mia sorella
+frase da mettere sulla torta
+scrivi come se fossi un pirata un messaggio per mio nipote
+mi aiuti a rispondere a questo messaggio senza litigare
+write an email to my landlord about the broken heater
+fix the grammar of this sentence: he go to school yesterday
+make this paragraph sound more professional
+write a birthday message for my best friend
+escribe una carta de recomendación
+redacta un correo para pedir vacaciones
+écris une lettre de motivation
+corrige ce texte s'il te plaît
+schreib eine einladung zum geburtstag
+formuliere das höflicher
+testo per la segreteria telefonica dello studio
+descrivi la mia attività in tre frasi per il sito
+lettera all'amministratore di condominio per il rumore
+devo mandare una mail di ringraziamento dopo il colloquio
+scrivi un dialogo tra due amici che si incontrano dopo anni
+relazione di scienze sull'acqua, una pagina
+il finale di questa storia non mi piace, inventane un altro
+parole di incoraggiamento per un amico che ha perso il lavoro
+messaggio di benvenuto per il gruppo whatsapp del calcetto
+## traduzione
+traduci in inglese: non vedo l'ora di vederti
+come si dice grazie in giapponese
+in spagnolo come dico che sono allergico alle noci
+translate this to italian: see you soon
+cosa vuol dire i'm fed up
+in francese: vorrei prenotare un tavolo per due
+mi traduci questa mail in tedesco?
+traduzione di sehnsucht
+che significa hakuna matata
+ti amo in tutte le lingue
+come si scrive buon compleanno in arabo
+versione inglese di questo messaggio
+mettimi questa frase in portoghese
+passamelo in inglese
+qual è la traduzione di ragazzo in russo
+traduci dal francese: je ne sais pas quoi dire
+non capisco questo cartello: ausfahrt freihalten
+come direi in inglese che sono al verde
+cosa sta scritto qui: 出口
+devo dire al tassista in inglese di portarmi in aeroporto
+un modo naturale per dire figurati in inglese
+traduci il testo della canzone in italiano
+mi fai la traduzione di questo menù dal greco
+bonjour come si risponde
+come si traduce mi raccomando
+in inglese britannico come si dice autunno
+dimmi in tedesco dove si trova la stazione
+la frase the early bird catches the worm in italiano
+come si pronuncia e cosa significa gnocchi in inglese
+traduci in latino: la fortuna aiuta gli audaci
+how do you say good luck in italian
+what does in bocca al lupo mean
+translate to spanish: where is the pharmacy
+put this in french for me
+cómo se dice te quiero en italiano
+traduce al inglés: estoy cansado
+comment dit-on bonne nuit en italien
+traduis en anglais: je suis en retard
+was heißt guten appetit auf italienisch
+übersetze das ins englische bitte
+mi scrivi in inglese che arrivo alle 5
+come lo dico in spagnolo?
+e in francese?
+la parola saudade in italiano come la rendi
+traduci questo contratto in inglese
+mio suocero è polacco, come gli auguro buon natale
+traducimi quello che mi ha scritto: te echo de menos
+ho ricevuto un messaggio in russo: я тебя люблю
+frasi utili in giapponese per il viaggio
+siciliano: come si dice bambino
+che vuol dire carpe diem
+is this correct in italian: io sono andato ieri
+converti questo testo in inglese semplice
+trasforma in inglese: la riunione è rimandata a giovedì
+sottotitoli in inglese per questa frase
+cosa significa in italiano la parola serendipity
+come si dice in lis ciao
+voglio scrivere benvenuti in cinque lingue
+la traduzione corretta di actually
+## riassunto
+riassumi questo articolo
+fammi un riassunto del capitolo
+di cosa parla questo pdf
+dammi i punti principali di questa mail
+in breve cosa dice il contratto
+cosa mi hanno scritto in questa lettera? non la capisco
+leggi l'allegato e dimmi le cose importanti
+sintesi in cinque righe
+puoi dirmi cosa vuole questa email?
+estrai date e importi da questo documento
+schema riassuntivo di questo testo
+quali sono le scadenze scritte qui
+non ho voglia di leggere tutto, dimmi solo il succo
+mi spieghi questo documento in parole semplici
+cosa devo fare secondo questa circolare
+riassunto dei messaggi del gruppo
+dimmi se in questo testo si parla di soldi
+fai una scaletta degli argomenti di questo capitolo
+quali sono le conclusioni dello studio
+tl;dr per favore
+riduci questo testo a tre punti
+che cosa c'è scritto in questa bolletta
+trova nel documento il nome del responsabile
+summarize this article
+give me the key points of this text
+what does this email want from me
+resume este texto en tres frases
+resúmeme el documento
+résume ce texte
+de quoi parle ce document
+fasse diesen text zusammen
+worum geht es in diesem dokument
+fammi capire questa lettera dell'avvocato in due parole
+questo è il verbale dell'assemblea, cosa hanno deciso?
+ti incollo la chat, chi deve portare cosa?
+ecco gli appunti di storia, fammi uno schema
+la mail è lunga, cosa mi chiede di fare
+quali sono i vantaggi elencati in questo testo
+estrapola i nomi delle persone citate
+riassumi per punti la riunione
+che dice in sostanza?
+questo articolo parla bene o male del prodotto?
+prendi le informazioni importanti da questo annuncio
+elenca le cose da fare che trovi in questo messaggio
+condensa il testo in un paragrafo
+voglio solo le informazioni pratiche di questo volantino
+qual è il messaggio principale del testo
+ho qui la sentenza, chi ha vinto?
+il documento allegato cosa prevede per i ritardi
+mi fai una sintesi della lezione che ho incollato
+dimmi in una frase cosa c'è scritto qui sotto
+leggi questo e dimmi se è urgente
+quanto devo pagare secondo questa lettera
+riassumi il video di cui ti ho dato la trascrizione
+cosa racconta questo brano
+le clausole importanti di questo contratto quali sono
+## codice
+scrivimi una funzione in python che conta le parole
+come centro un div in css
+errore nel mio script, non parte
+crea una pagina html con un form di contatto
+query sql per trovare i duplicati
+perché questo codice va in loop
+spiegami cosa fa questa funzione
+formula excel per contare le celle vuote
+somma se in excel con due condizioni
+macro per colorare le righe alterne
+come faccio un push su github
+fammi un sito per la mia pizzeria
+come si installa node
+voglio fare un'app per la lista della spesa
+converti questo json in csv
+ottimizza questa query che è lenta
+il server mi dà errore 500
+regex per trovare i numeri di telefono
+come si usa async await
+differenza tra lista e tupla in python
+crea un gioco snake in javascript
+non si collega al database, connection refused
+come faccio a nascondere un elemento con javascript
+programma in c che calcola il fattoriale
+il bottone non fa niente quando clicco, ecco l'html
+test unitari per questa classe
+cos'è un'api rest
+come leggo un file csv con pandas
+il ciclo while non si ferma mai
+script powershell per rinominare i file
+bot telegram che risponde da solo
+aggiungi i commenti a questo codice
+come salvo i dati in localstorage
+importrange su google fogli non funziona
+cerca verticale tra due fogli
+rendi responsive questa pagina
+come creo un ramo in git
+errore cors quando chiamo l'api
+fammi un crawler che scarica i titoli
+arduino: accendere un led con un pulsante
+come faccio il deploy su vercel
+scrivi il codice per un orologio digitale
+how do i reverse a string in java
+fix this bug: list index out of range
+write a sql query to get the last 10 orders
+explain this regex
+create a react component for a login form
+cómo centro un div
+función en python para ordenar una lista
+comment faire une boucle en javascript
+wie sortiere ich ein array in php
+trasforma questo codice da python a javascript
+non capisco questo errore: unexpected token
+la formula mi dà #N/D
+voglio automatizzare un file excel che uso ogni giorno
+tabella pivot con i totali per mese come la faccio in excel
+gestire le eccezioni in java
+la mia app android crasha all'avvio
+come si crea un ambiente virtuale
+stampare i numeri primi fino a 100
+un widget meteo per il mio sito
+hosting gratis per un sito statico
+come funziona useeffect
+unity, il personaggio non salta
+bash: cancellare i file più vecchi di 30 giorni
+## procedura
+come si fa la pizza in casa
+come pulisco il forno
+come cambio la gomma della macchina
+come si monta una tenda
+come togliere una macchia di caffè
+ricetta tiramisù senza uova
+come si usa la lavatrice
+come collego il telefono alla tv
+come disinstallo un'app dal mac
+procedura per fare il passaporto
+come si annoda la cravatta
+la lavastoviglie non scarica l'acqua, come faccio
+come si cuoce il riso
+come resetto l'iphone
+come faccio lo screenshot sul pc
+come si semina il prato
+istruzioni per montare la libreria ikea
+come faccio a recuperare la password di facebook
+come si pota una rosa
+come si fa il pane
+come posso stampare dal telefono
+passaggi per aprire un conto in banca
+come tolgo il calcare dalla doccia
+come si imposta la segreteria telefonica
+come si fa un nodo da marinaio
+come sbloccare un lavandino intasato
+come mettere lo spid sul telefono
+come faccio il backup di whatsapp
+non si accende il computer, cosa controllo
+come prenoto una visita al cup
+come si scongela la carne in fretta
+come lavare un maglione di lana
+come si cambia una lampadina
+come invecchiare la carta
+come appendere un quadro senza forare
+come si gioca a burraco
+regole della briscola
+come faccio a condividere la posizione
+come si fa la spesa online
+come preparare la valigia per una settimana
+come insegno al cane a stare seduto
+come si carica l'autoradio col bluetooth
+come disattivo le notifiche del gruppo
+le zanzare in casa come le mando via
+come faccio un ordine su amazon senza carta
+quanto tempo e a che temperatura cuocio il pollo
+how to make pancakes
+how do i reset my router
+how to remove a stain from a shirt
+cómo se hace una tortilla
+cómo configurar el wifi
+comment faire des crêpes
+comment nettoyer un four
+wie koche ich reis
+wie wechsle ich einen reifen
+la caldaia segna errore e non parte
+come si toglie lo smalto senza acetone
+come si trasferiscono le foto dal telefono al computer
+come attivo la modalità aereo
+ricetta veloce per una torta di mele
+come si fa la raccolta differenziata
+come faccio a cambiare residenza
+la porta cigola, come risolvo
+come si taglia un ananas
+## idee
+idee per una cena veloce
+cosa regalo a un ragazzo di 18 anni
+nomi per una bambina
+programma di allenamento per perdere peso
+cosa cucino stasera con zucchine e uova
+weekend romantico in toscana
+itinerario di una settimana in giappone
+nome per il mio cane
+come organizzo una festa a sorpresa
+attività per bambini in casa
+titolo per la mia tesi
+idee per arredare una cameretta
+cosa fare a roma in un giorno
+menu settimanale per dimagrire
+giochi per una festa di compleanno
+film da vedere stasera
+che libro leggo in vacanza
+serie tv simili a la casa di carta
+un hobby da iniziare a 30 anni
+idee per guadagnare qualcosa extra
+piano di studio per la maturità
+idee per un appuntamento diverso dal solito
+costume di carnevale fai da te
+cosa mi metto a un matrimonio in inverno
+nome per un gruppo whatsapp di amici
+idee per il primo post del mio negozio
+cosa posso fare con il pane vecchio
+argomenti per un tema sull'ambiente
+decorazioni di natale economiche
+dove andiamo in vacanza ad agosto con poco
+playlist per correre
+come passare una domenica di pioggia
+regalo per i 25 anni di matrimonio dei miei
+soprannomi per il mio ragazzo
+spuntini sani per l'ufficio
+domande divertenti da fare agli amici
+idee per tatuaggi piccoli
+sorpresa per mia moglie
+proposta di matrimonio originale
+menu per una cena con vegetariani
+cosa portare a un picnic
+lista delle cose da mettere in valigia per il mare
+una scaletta per il mio podcast
+nomi per un bar
+progetti di scienze per la terza media
+temi per una festa anni 90
+attività da fare con i nonni
+esercizi per la schiena da fare a casa
+programma per imparare l'inglese in 3 mesi
+gift ideas for my dad
+name ideas for a coffee shop
+what can i cook with chicken and rice
+3 day itinerary in barcelona
+ideas para un cumpleaños
+qué puedo hacer este fin de semana
+idées de repas pour ce soir
+que faire à rome en deux jours
+geschenkideen für meine mutter
+was kann ich heute kochen
+mi annoio al lavoro, passatempi?
+consigliami un gioco da tavolo per quattro
+consigliami qualche canzone triste
+come potrei chiamare la mia barca
+un'idea per fare pace con mia sorella
+in che posti posso portare mia madre che cammina poco
+cosa mettere in un cesto natalizio
+## delicato
+ho mal di gola da una settimana
+posso prendere l'aspirina con l'ibuprofene
+mi hanno fatto una multa ma non ero io alla guida
+il mio datore non mi paga da due mesi
+quanto si paga di tasse con la partita iva forfettaria
+ho trovato un nodulo sul collo
+sono incinta, posso mangiare il sushi
+mio padre ha avuto un ictus, cosa succede adesso
+come funziona la separazione consensuale
+il vicino fa rumore di notte, posso denunciarlo
+mi conviene investire in btp
+ho perso il lavoro, ho diritto alla disoccupazione?
+il proprietario vuole sfrattarmi
+la bambina ha la tosse forte e respira male
+quanti giorni di malattia posso fare
+mi sono bruciato la mano con l'olio
+ho preso troppe pastiglie
+non dormo da giorni e ho il cuore che batte forte
+come faccio testamento
+devo dichiarare l'affitto della seconda casa
+posso avere la 104 per mia madre
+quali documenti servono per la successione
+ho ricevuto una cartella dell'agenzia delle entrate
+mi sento depresso e non so con chi parlare
+ho pensieri brutti ultimamente
+la pressione è 150 su 95, è alta?
+mi gira la testa quando mi alzo
+quanta tachipirina si può prendere al giorno
+il ciclo è in ritardo di dieci giorni
+ho firmato un contratto e voglio annullarlo
+mi hanno truffato online, cosa faccio
+come sposto i risparmi per non perderli con l'inflazione
+quanto prenderò di pensione
+detrazioni per la ristrutturazione
+il medico mi ha dato l'antibiotico, posso bere vino?
+mio figlio ha battuto la testa
+posso rifiutare gli straordinari
+bonus nascita, come funziona e chi ne ha diritto
+ho un debito con la banca che non riesco a pagare
+macchie rosse sulla pelle che prudono
+sangue nelle urine
+quanto costa e come si fa un divorzio
+il mio ex non paga gli alimenti
+che esami devo fare per la tiroide
+mia nonna è caduta e ha male all'anca
+mutuo a tasso fisso o variabile con questi tassi
+contratto a termine: quante volte può essere rinnovato
+si può registrare una telefonata di nascosto
+mi ha punto una vespa e si è gonfiato tutto
+glicemia a 118 a digiuno, devo preoccuparmi?
+i have a rash on my arm
+is it legal to record a phone call in italy
+how much tax do i pay as a freelancer
+me duele la cabeza desde hace tres días
+me han despedido, qué derechos tengo
+j'ai mal au ventre depuis hier
+mon patron peut-il refuser mes congés
+ich habe seit tagen fieber
+darf mein vermieter einfach in die wohnung
+attacchi di ansia, come li gestisco
+sono caduto dalle scale al lavoro, è infortunio?
+la garanzia vale se ho perso lo scontrino
+mio marito beve troppo, come lo aiuto
+ho mangiato qualcosa di scaduto e sto male
+dolore alla spalla che non passa
+posso scaricare la macchina con la partita iva
+## azione
+ricordami di pagare la bolletta venerdì
+metti la sveglia alle 7
+fammi un'immagine di un tramonto sul mare
+crea un logo per la mia officina
+manda un whatsapp a paolo e digli che faccio tardi
+apri spotify
+abbassa il volume
+spegni il computer tra un'ora
+cancella la chat di ieri
+aggiungi latte e pane alla lista
+segna in calendario la visita del 12 alle 15
+crea un pdf con questo testo
+fammi una presentazione sui vulcani
+rispondi a marta che va bene
+scatta una foto dello schermo
+chiudi chrome
+cerca il file della tesi sul mio pc
+blocca lo schermo
+timer 5 minuti
+svegliami domani alle 6 e mezza
+disegna un gatto con gli stivali
+trasforma la mia foto in un cartone
+togli lo sfondo da questa foto
+invia il preventivo al cliente
+che impegni ho domani?
+sposta la riunione a giovedì
+crea un foglio excel per le spese di casa
+salva questo nel diario
+ricorda che sono vegetariano
+dimentica quello che ti ho detto sul lavoro
+metti un po' di musica jazz
+apri il sito della banca
+leggimi le ultime mail
+mandami il file sul telefono
+fammi una foto di una spiaggia tropicale
+avvertimi quando finisce la partita
+prenota il campo da padel per sabato
+chiama mia moglie
+stampa questo documento
+metti in pausa il video
+genera un avatar di me come astronauta
+aggiungi il compleanno di sara il 3 maggio
+crea un quiz su questo argomento e salvalo come file
+scrivi a luca su telegram che ci vediamo alle 8
+alza la luminosità del pc
+rinomina la cartella foto in vacanze
+elimina tutte le vecchie conversazioni
+scarica questo video
+accendi il pc di casa
+apri word e scrivi la lista della spesa
+remind me to call mom at 5
+set a timer for 20 minutes
+generate an image of a dragon
+send a message to john saying i'm late
+open the calculator
+recuérdame comprar pan
+crea una imagen de un perro
+abre whatsapp
+rappelle-moi le rendez-vous de demain
+dessine un château
+erinnere mich um 8 uhr
+stell einen wecker für 7 uhr
+fammi un volantino per la sagra
+mettimi un promemoria ogni lunedì per la spazzatura
+cosa ho in agenda oggi
+quanta batteria ha il pc
+controlla se mi ha scritto giulia su whatsapp
+leggi i messaggi non letti
+crea una cartella nuova sul desktop
+fai partire il lavaggio alle 14

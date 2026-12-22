@@ -34,7 +34,7 @@ Ogni lavoro a pagamento consuma crediti (1 credito = 0,001 $ di costo vero) dall
 Qui ci sono due tabelle. La **3a** dice quello che **il codice fa oggi**. La **3b** è **il progetto**: dove si
 vuole arrivare, con idee che nel codice non ci sono ancora. Dove non vanno d'accordo, vale la 3a.
 
-### 3a. Oggi nel codice (controllato sul codice il 20/12/2026)
+### 3a. Oggi nel codice (controllato sul codice il 22/12/2026)
 
 I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_claude.py`, `app/voce.py`,
 `app/voce_veloce.py`, `app/generatore.py`, `app/modifica_foto.py`, `app/memoria_semantica.py` e
@@ -51,13 +51,13 @@ I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_c
 
 | Lavoro | Gratis (e chi paga, quando Claude non può rispondere) | Plus, Pro e Max |
 |---|---|---|
-| **Chat di tutti i giorni** | Nemotron 3.5 Lightning, gratuito su OpenRouter | Claude Haiku 5.5 |
-| **Codice in chat** | Nemotron 3 Ultra, gratuito su OpenRouter | Claude Haiku 5.5 |
-| **Testi da scrivere bene** (lettere, email, temi, traduzioni) | Nemotron 3 Ultra | Claude Haiku 5.5 |
+| **Chat di tutti i giorni** | La migliore per il campo della domanda: vedi «La scelta per campo» qui sotto | Claude Haiku 5.5 |
+| **Codice in chat** | Nemotron 3 Ultra su NVIDIA, che pensa un attimo; poi GLM 5.3, Super VL, Gemma 4 | Claude Haiku 5.5 |
+| **Testi da scrivere bene** (lettere, email, temi, traduzioni) | Nemotron 3 Ultra su NVIDIA; poi Gemma 4 26B su Cloudflare | Claude Haiku 5.5 |
 | **Domande difficili** (voto 2 o 3) | Nemotron 3 Ultra, che pensa prima di rispondere; gpt-oss-120b su Groq dà il secondo parere e, sui conti e sulle decisioni, risolve il problema per conto suo | Claude Opus 5.5: pensa «medio» col voto 2, «alto» col voto 3. Con Claude il secondo parere non parte |
 | **Lavori in sottofondo** | Nemotron 3 Ultra, pensiero «alto» | Claude Opus 5.5, pensiero «alto» |
 | **Jack Code e uso del PC** | Gratis non ha Jack Code (parte da Plus). Chi paga, se Claude non può rispondere: Nemotron 3 Ultra | Claude Haiku 5.5; Opus 5.5 col voto 2 o 3, o dopo due errori di fila |
-| **Leggere una foto** | Nemotron 3.5 Super VL; di riserva Gemma 4 31B e Particle-1. Senza strumenti | Claude Haiku 5.5, senza strumenti |
+| **Leggere una foto** | Gemma 4 26B su Cloudflare, poi Nemotron 3.5 Super VL su NVIDIA (per lo schermo del PC al contrario); di riserva Gemma 4 31B e Particle-1. Senza strumenti | Claude Haiku 5.5, senza strumenti |
 | **PDF e documenti** | Il testo lo estrae il programma di Jack; lo legge il modello della chat | Uguale, col modello della chat di chi paga |
 | **Ricerca sul web e notizie** | Ricerca gratuita di Jack + il modello della chat | Uguale, col modello della chat di chi paga |
 | **Creare immagini** | FLUX.2 klein 4B e FLUX.1 schnell su Cloudflare, fino a un tetto al giorno per tutto Jack; poi Pollinations (flux) | Uguale. Le foto migliori ci sono solo se sul server c'è un modello a pagamento (`FOTO_MODELLO_TOP` e la chiave Pollinations: vedi `app/piani.py`) |
@@ -73,12 +73,73 @@ I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_c
 | **Musica** | Non c'è | Non c'è |
 | **Consiglio dei modelli** | Non c'è | Non c'è |
 
-**Le riserve.** Se un servizio non risponde, Jack prova da solo il successivo, in quest'ordine:
+**La scelta per campo (22/12/2026, `app/campi.py` e `app/scelta_ai.py`).** Prima quasi ogni messaggio andava alla stessa AI
+piccola (Lightning), che per sbagliare meno pensava 8 secondi prima della prima parola, e la si chiedeva a OpenRouter, che dà 50
+risposte al giorno per tutto Jack: alle 12 del 22/12 ne aveva già usate 49. Su 390 messaggi scritti come li scrive la gente
+arrivavano all'AI brava 7 richieste di codice su 30, 2 testi su 30 e nessuna domanda di salute o di legge.
+
+Adesso Jack capisce prima **che cosa vuole chi scrive**, tra 13 campi, in meno di un millesimo di secondo e senza chiedere a
+nessuna AI: regole, un piccolo modello imparato da mille esempi e, quando c'è, il significato del messaggio (lo stesso vettore
+che serve a cercare nelle chat passate). Misurato su 195 messaggi scritti da altri e mai usati per insegnare: 91% giusti senza
+rete, 96% col significato, 27 seguiti su 30 («rendila più corta»). Per insegnargli un caso nuovo: una riga in
+`scripts/campi/esempi.txt`, poi `scripts/campi/allena.py`.
+
+Ogni campo ha la sua **scaletta** (`CLASSIFICA` in `app/scelta_ai.py`: è l'unico posto da toccare per cambiare chi risponde):
+
+| Campo | Prima | Poi |
+|---|---|---|
+| Chiacchiera, idee | Ultra, diretta | Gemma 4, Super VL, Qwen |
+| Domande, ricette e istruzioni, riassunti | Ultra, diretta | Super VL, Gemma 4 |
+| Notizie e meteo, azioni | Ultra, diretta | Gemma 4, Qwen o gpt-oss, Super VL |
+| Conti | Ultra, pensa un attimo | Super VL, gpt-oss, Gemma 4 |
+| Consigli; salute, legge e soldi | Ultra, pensa un attimo | Super VL, Gemma 4, gpt-oss |
+| Testi | Ultra, diretta | Gemma 4, Super VL, Qwen |
+| Traduzioni | Ultra, pensa un attimo | Gemma 4, Super VL, Qwen |
+| Codice | Ultra, pensa un attimo | GLM 5.3, Super VL, Gemma 4, Qwen |
+| Domande da 3, lavori lunghi, «non l'hai fatto!» | Ultra, pensa | Super VL, GLM 5.3 e gpt-oss, pensando a lungo |
+
+Le prove del 22/12, dalla strada vera di Jack (tra parentesi il tempo tipico prima della prima parola):
+
+| AI | 31 domande in tutti i campi | 30 trappole | Strumento giusto | Codice con prove vere |
+|---|---|---|---|---|
+| Ultra diretta | 30 (2,0 s) | 29 (1,6 s) | 15 su 16 | 8 su 8 |
+| Ultra che pensa | 29 (2,4 s) | 30 (3,0 s) | – | 8 su 8 |
+| Super VL diretta | 27 (2,0 s) | 30 (1,6 s) | 12 su 16 | 8 su 8 |
+| Super VL che pensa | 31 (13,9 s) | – | – | 2 su 2 |
+| Gemma 4 26B diretta | 17 su 18 (1,0 s) | 11 su 12 | 13 su 16 | 7 su 7 |
+| Lightning che pensa (quella di prima) | 30 (8,3 s) | – | – | 2 su 2 |
+
+Sono prove piccole: dicono chi va bene, non chi è meglio di un soffio. Per i consigli, la salute, la legge, i testi e le
+traduzioni le risposte sono state lette senza sapere chi le aveva scritte: lì Ultra è stata la più precisa.
+
+GLM 5.3 sulla carta è la gratuita più forte nel codice, ma sta solo su OpenRouter e nell'unica prova riuscita ci ha messo 21
+secondi: finché non si prova meglio (di notte, quando le 50 risposte ripartono) resta seconda.
+
+- **La gara.** Se la prima non dà segni di vita in 3-4 secondi parte anche la seconda, e risponde chi comincia prima; quella
+  lenta va in fondo per tre minuti. Una piena o che risponde vuoto lascia subito il posto. Dopo uno strumento continua la
+  stessa AI.
+- **OpenRouter non si usa quasi più per primo**: Ultra e Super VL si chiedono direttamente a NVIDIA e Gemma a Cloudflare, che
+  hanno quote loro. Le 50 risposte al giorno restano per quello che sta solo lì e per quando gli altri sono pieni.
+- **Quanto pensare** si dice a ogni servizio come vuole lui (`parametri`). Prima alle riserve di Cloudflare non lo si diceva, e
+  pensavano da 10 a 80 secondi per qualunque domanda.
+- **«Rigenera»** fa rispondere un'altra AI. **Oltre i primi 100 messaggi del giorno** di Gratis Ultra va in fondo.
+- **Dati riservati** (posta, Drive, Team): solo chi non addestra coi testi (Gemma, gpt-oss, Qwen, GLM), mai NVIDIA.
+- **Prima di vendere Jack**: i modelli di NVIDIA si possono usare solo per provare. `SENZA_AI_DI_PROVA=1` su Render li toglie da
+  ogni scaletta, senza toccare il codice.
+- Non vale a voce, sul PC, in Jack Code e tra le mani della squadra, che restano come prima. Chi paga: come prima (Claude).
+
+**La stessa struttura con qualunque AI (22/12/2026, `app/formato.py`).** Ogni campo ha il suo modulo (`STAMPI`): i conti
+cominciano dal risultato, i consigli dalla scelta e poi «Perché» e «Quando conviene l'altra», una mail arriva in un riquadro da
+copiare. Il modulo parte accanto alla domanda, uno solo per volta, e solo se il campo è sicuro e l'utente non vuole un'altra
+forma. Poi `uniforma` sul server e `normalizzaFormato` nell'app mettono in ordine il resto con le stesse regole. Misurato con
+`scripts/prova_struttura.py` su undici domande ad AI diverse: forma uguale al 59% prima, al 92% adesso.
+
+**Le riserve.** Se della scaletta non risponde nessuna (o fuori dalle chat normali), Jack prova da solo i servizi in quest'ordine:
 
 1. OpenRouter: Nemotron 3 Ultra, Nemotron 3.5 Lightning, Gemma 4 31B, Gemma 4 26B;
 2. lo stesso Nemotron su NVIDIA NIM;
 3. Groq: Qwen 3.8 27B, gpt-oss-120b;
-4. Cloudflare: Qwen 3.8 27B, GLM 4.7 Flash;
+4. Cloudflare: Gemma 4 26B, gpt-oss-120b, Qwen 3.8 27B;
 5. NVIDIA NIM: Nemotron 3 Ultra;
 6. Gemini 3.8 Flash, solo con `GOOGLE_A_PAGAMENTO=1`;
 7. per ultimo Claude Opus 5.5, solo per chi ha un piano con crediti e mai per le chiamate di servizio.

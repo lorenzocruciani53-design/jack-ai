@@ -98,7 +98,10 @@ class VoceError(Exception):
 
 def testo_parlabile(testo: str) -> str:
     """Toglie dal testo quello che non ha senso leggere: codice, link, markdown, media."""
-    t = re.sub(r"```.*?```", " (ti ho scritto del codice in chat) ", testo or "", flags=re.S)
+    # Una mail o una traduzione pronta (blocco ```testo) si legge; le proposte sotto la risposta no; il codice si nomina.
+    t = re.sub(r"^[ \t]*```testo[ \t]*\n(.*?)^[ \t]*```[ \t]*$", r"\1", testo or "", flags=re.S | re.M)
+    t = re.sub(r"^[ \t]*```suggeriment\w*[ \t]*\n.*?(?:^[ \t]*```[ \t]*$|\Z)", " ", t, flags=re.S | re.M)
+    t = re.sub(r"```.*?```", " (ti ho scritto del codice in chat) ", t, flags=re.S)
     t = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", t)
     t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
     t = re.sub(r"https?://\S+", " ", t)

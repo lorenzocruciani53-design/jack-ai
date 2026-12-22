@@ -30,7 +30,7 @@ NOMI_AI = ("claude", "gemini", "gpt", "grok", "llama", "mistral", "deepseek", "q
 chk("nessun nome di AI nelle regole", not any(n in pulsanti.lower() for n in NOMI_AI))
 
 router = leggi("app/ai_router.py")
-chk("ai_router aggiunge le regole al prompt", "formato.istruzioni(vocale, pulsanti=in_chat)" in router)
+chk("ai_router aggiunge le regole al prompt", "formato.istruzioni(vocale, pulsanti=in_chat, quiz=formato.vuole_un_quiz(chiesto, history))" in router)
 chk("pulsanti solo nelle chat vere (non nei lavori, nei compiti, tra le mani della squadra)",
     re.search(r'in_chat = crediti\.TIPO\.get\(\) in \("chat", "code"\) and not _IN_LAVORO\.get\(\) and not _MANO\.get\(\)', router))
 chk("ai_router importa formato", re.search(r"^from \. import .*\bformato\b", router, re.M))
@@ -45,7 +45,9 @@ chk("la risposta in arrivo esce a flusso (e finisce prima di diventare definitiv
 
 # I blocchi che il prompt chiede sono quelli che il telefono e il PC sanno disegnare
 inter = leggi("static/interattivi.js")
-for blocco in re.findall(r"```([a-z]+)", formato.INTERATTIVI):
+chk("i quiz hanno le loro istruzioni, solo per chi li chiede", "```quiz" in formato.QUIZ and "```quiz" not in formato.INTERATTIVI
+    and len(formato.istruzioni(False, pulsanti=True, quiz=False)) < 1900, len(formato.istruzioni(False, pulsanti=True, quiz=False)))
+for blocco in re.findall(r"```([a-z]+)", formato.INTERATTIVI + formato.QUIZ):
     chk(f"interattivi.js conosce il blocco {blocco!r}", re.search(rf"\b{blocco}: \"", inter))
 chk("markdown.js disegna i pulsanti", "window.bloccoJack(" in md)
 chk("a voce e nelle notifiche niente simboli dei blocchi", "testoSenzaBlocchiJack(testo, true)" in md)
