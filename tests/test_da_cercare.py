@@ -167,6 +167,7 @@ chk("«grazie!» e «e poi?» non sono domande da cercare", not cerca("grazie!",
 # ---------------------------------------------------------------- «non lo so»
 for t in ("Non ho informazioni sugli orari di questo locale: ti consiglio di chiamare.", "Mi dispiace, non conosco quel museo.",
           "Le mie informazioni si fermano al 2024.", "Per l'orario esatto controlla sul sito ufficiale del comune.", "Non ho trovato nessun dato su questo evento.",
+          "Non saprei dirti l'orario di oggi.", "Mi spiace, non riesco a trovare il numero del comune.", "Non ho trovato conferme ufficiali della data.",
           "I don't have that information. Check their official website."):
     chk("si arrende: " + t[:50], D.rinuncia(t))
 for t in ("Apre alle 9:30.", "Il biglietto costa 12 euro.\n" + "Dettagli. " * 60 + "Controlla sul sito ufficiale prima di partire.", "Non ti conviene: costa troppo.", "", None):

@@ -364,10 +364,10 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int
 
 # ------------------------------------------------------------------------------------------------ «non lo so»
 _NON_LO_SO = re.compile(
-    r"\bnon (?:ho|dispongo di|possiedo|trovo|ho trovato|conosco|mi risulta(?:no)?) (?:\w+ ){0,3}?(?:informazion|dat[oi]\b|notizi|dettagl|risultat|riscontr|cert|accesso|nulla|niente|"
+    r"\bnon (?:ho|dispongo di|possiedo|trovo|ho trovato|conosco|mi risulta(?:no)?) (?:\w+ ){0,3}?(?:informazion|dat[oi]\b|notizi|dettagl|risultat|riscontr|conferm|fonti\b|tracc[ei]|cert|accesso|nulla|niente|"
     r"(?:quest|quel)\w* (?:\w+ )?(?:museo|local|film|libro|person|evento|luogo|posto|prodott|canzon|serie|azienda|negozi))|"
-    r"\bnon conosco (?:l'orari|gli orari|il prezzo|i prezzi|la data|l'indirizz|nessun|alcun)|\bnon (?:posso|riesco a|sono in grado di) (?:verificar|controllar|cercar|accedere|consultar|sapere|confermar|"
-    r"dirti con (?:certezza|precisione)|fornirti (?:informazioni|dati|orari|prezzi))|\bnon (?:lo so|so (?:dirti|con certezza|con precisione|esattamente|di preciso))\b|"
+    r"\bnon conosco (?:l'orari|gli orari|il prezzo|i prezzi|la data|l'indirizz|nessun|alcun)|\bnon (?:posso|riesco a|sono in grado di) (?:verificar|controllar|cercar|trovar|accedere|consultar|sapere|confermar|"
+    r"dirti con (?:certezza|precisione)|fornirti (?:informazioni|dati|orari|prezzi))|\bnon (?:lo so|saprei dir\w+|so (?:dirti|con certezza|con precisione|esattamente|di preciso))\b|"
     r"\bnon sono (?:sicur[oa]|cert[oa]|aggiornat[oa])\b|\b(?:i miei dati|le mie (?:informazioni|conoscenze)) (?:arrivano|si fermano|sono aggiornat|potrebbero|risalgono)|"
     r"\b(?:controlla|controllare|verifica|verificare|consulta|consultare|visita|visitare|guarda|guardare|cerca|cercare|dai un'occhiata)\b.{0,70}\b(?:sito ufficiale|sul sito|il sito|su google|google maps|"
     r"online|su internet|canali ufficiali|fonti ufficiali|pagina ufficiale)|\bi (?:don't|do not) (?:have|know)\b|\bcheck (?:the|their) (?:official )?(?:web ?site|site)\b")
