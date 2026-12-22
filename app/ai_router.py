@@ -1369,9 +1369,15 @@ chat, o dall'utente nell'editor, non si riscrive e non si elimina alla cieca: pr
 in righe diverse si uniscono da sole; se le righe sono le stesse, l'utente sceglie quali tenere. In «Modifiche» c'e' scritto
 se un file l'hanno cambiato anche altre chat. Sui PC serve Jack aggiornato (si aggiorna da solo quando si riapre).
 
-FORMA E RIGENERA (22/12): ogni tipo di domanda ha la sua forma, sempre uguale: i conti cominciano dal risultato, i consigli dalla
-scelta, mail messaggi e traduzioni lunghe arrivano in un riquadro con «Copia». Se una risposta non convince, «Rigenera» (sotto
-la risposta) la fa riscrivere da capo a un altro cervello. Chi vuole un'altra forma lo dice («in una tabella», «in due righe»).
+FORMA E RIGENERA (22/12): ogni tipo di domanda ha la sua forma, sempre uguale: nei conti prima i passaggi e poi il risultato, i
+consigli cominciano dalla scelta (dai conti, se ci sono numeri da confrontare), mail messaggi e traduzioni lunghe arrivano in un
+riquadro con «Copia». Se una risposta non convince, «Rigenera» (sotto la risposta) la fa riscrivere da capo a un altro cervello.
+Chi vuole un'altra forma lo dice («in una tabella», «in due righe»).
+
+RICERCA, DATE E PROMEMORIA (22/12): su orari, prezzi, scadenze, notizie e altri fatti che cambiano Jack cerca sul web da solo prima di
+rispondere, anche a voce (non se «Ricerca sul web» e' spenta nelle Impostazioni). I conti con date e ore (quanto manca, scadenze,
+una medicina ogni tante ore, a che ora si arriva) li fa un programma, non a occhio. Se nessuno ha detto l'ora di un promemoria la
+sceglie Jack, e lo dice; lo stesso promemoria chiesto due volte suona una volta sola.
 
 USARE IL PC, MEGLIO (22/12): piu' chat possono usare lo stesso PC senza rubarsi il mouse: ognuna aspetta il suo turno, lo dice
 («Aspetto che la chat … finisca col mouse») e ritrova la sua finestra com'era; Stop ferma solo la chat dove lo si preme. Le

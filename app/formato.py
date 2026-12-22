@@ -146,7 +146,7 @@ Chiudi con una frase: a chi rivolgersi. Niente diagnosi; se di una legge o di un
 # Chi risponde senza pensare prima scriveva la scelta e poi i conti, che dicevano il contrario («conviene la tanica», e sotto il 3x2
 # costava meno: esame del 22/12/2026). Con i numeri nella domanda i conti vengono prima.
 _DECISIONE_COI_NUMERI = """## I conti
-- da 2 a 4 punti, uno per strada, coi numeri interi e confrontabili: andata e ritorno, tutto il mese o l'anno, tutte le spese
+- un punto per ogni strada di cui parla l'utente (nessun'altra), coi numeri interi e confrontabili: andata e ritorno, tutto il mese o l'anno, tutte le spese
 Poi, in una riga: la scelta che esce dai conti e il motivo principale; in grassetto solo la scelta.
 ## Quando conviene l'altra
 - 1 o 2 casi
