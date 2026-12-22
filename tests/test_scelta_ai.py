@@ -41,6 +41,29 @@ ver(giusti / len(esiti) >= 0.87, f"messaggi mai visti: {giusti} giusti su {len(e
 ver(sum(a == b for a, b in sicuri) / len(sicuri) >= 0.94 and len(sicuri) >= 120, "quando si dice sicuro lo e' davvero", len(sicuri))
 seguiti = sum(campi.campo(x["testo"], [x["prima"]])[0] == x["campo"] for x in tenuta["seguiti"])
 ver(seguiti / len(tenuta["seguiti"]) >= 0.83, f"i seguiti («rendila piu' corta»): {seguiti} su {len(tenuta['seguiti'])}")
+# I messaggi lunghi: chi racconta e poi chiede non ha incollato niente (l'esame del 22/12: ragionamenti trattati da riassunti).
+lunghi = [(x, *campi.campo(x["testo"]), bool(campi._dividi(x["testo"])[1])) for x in tenuta["lunghi"]]
+giusti = sum(c in (x["campo"], *x["anche"]) for x, c, _, _ in lunghi)
+ver(giusti / len(lunghi) >= 0.72, f"messaggi lunghi mai visti: {giusti} giusti su {len(lunghi)} (senza il significato)")
+ver(sum(s == 2 and c not in (x["campo"], *x["anche"]) for x, c, s, _ in lunghi) <= 6, "da lunghi, pochi quelli sicuri e sbagliati")
+ver(sum(i for x, _, _, i in lunghi if not x["incollato"]) <= 2 and sum(i for x, _, _, i in lunghi if x["incollato"]) >= 19,
+    "un racconto non passa per un testo incollato, e un testo incollato si riconosce")
+for frase, giusto in (
+        ("prendo 1.480 euro netti, di affitto ne pago 520, la rata della macchina è 189 e di spesa vado sui 300 al mese. quanto riesco a mettere da parte in un anno?", campi.CONTI),
+        ("mi hanno preso sia a Padova che a Trento per ingegneria. a Padova conosco già gente e ho mia zia, a Trento dicono che si studia meglio e costa meno. tu dove andresti?", campi.DECISIONE),
+        ("Il capo mi ha detto che da lunedì non devo più andare, senza niente di scritto. Ho un contratto a tempo indeterminato da quattro anni. può farlo? cosa devo fare subito?", campi.DELICATO),
+        ("mercoledì prossimo alle 15:30 ho il colloquio con la maestra di Greta, avvisami un'ora prima e ricordami anche di portare il quaderno di matematica", campi.AZIONE),
+        ("Il coinquilino mi ha scritto: oh ma i piatti li lavi tu o devo sempre farlo io?? che gli rispondo senza litigare, che poi viviamo insieme fino a giugno", campi.TESTO),
+        ("l'albergo mi ha risposto così: Your reservation has been cancelled due to overbooking, we can offer a similar room in our partner hotel at the same price. che vuol dire?", campi.TRADUZIONE),
+        ("mi è arrivata questa dalla banca e non ci capisco niente: Le comunichiamo la modifica unilaterale delle condizioni economiche ai sensi dell'art. 118 TUB, con decorrenza dal 1 marzo; il canone passa da 2 a 4,50 euro.", campi.RIASSUNTO),
+        ("My car broke down yesterday: The mechanic wants 800 euros and says it could last another two years. I drive 60 km a day for work. Should I fix it or buy a used one?", campi.DECISIONE)):
+    ver(campi.campo(frase)[0] == giusto, f"lungo: «{frase[:60]}…» -> {giusto}", campi.campo(frase))
+for frase in ("Tengo una duda: Mi casero quiere subirme el alquiler 200 euros a partir de enero y el contrato dice que solo puede subirlo una vez al año. ¿Puede hacerlo o es ilegal?",
+              "Bonjour Jack: Ma fille a de la fièvre depuis hier soir, 38,5, et elle refuse de manger. Je lui ai donné du paracétamol à midi. Est-ce que je dois appeler le médecin ?",
+              "Ich habe eine Frage: Mein Vermieter will die Kaution nicht zurückzahlen, obwohl ich vor vier Monaten ausgezogen bin. Was kann ich machen, ohne gleich zum Anwalt zu gehen?",
+              "У меня вопрос: Моя мама приезжает в Рим 28 декабря и не говорит по-итальянски. Как ей лучше доехать из аэропорта до вокзала Термини с большим чемоданом?"):
+    ver(campi.campo(frase)[0] != campi.RIASSUNTO and not campi._dividi(frase)[1], f"nelle altre lingue: «{frase[:40]}…» non e' un testo incollato", campi.campo(frase))
+ver(campi.campo("alle 15:30 vedo Marco")[0] != campi.CONTI and campi.campo("il treno delle 18:45 per Bari c'è ancora?")[0] == campi.ATTUALITA, "un orario non e' un conto")
 for frase, prima, giusto in (
         ("ciao!", (), campi.CHIACCHIERA), ("scrivi una mail al capo per le ferie", (), campi.TESTO), ("rendila più corta", ["scrivi una mail al capo"], campi.TESTO),
         ("e in francese?", ["scrivi una mail al capo"], campi.TRADUZIONE), ("ho un dolore al petto quando respiro", (), campi.DELICATO),
@@ -58,6 +81,10 @@ ver((time.perf_counter() - inizio) / len(tenuta["singoli"]) < 0.02, "capirlo non
 inizio = time.perf_counter()
 campi.campo("riassumi: " + "parola a caso, " * 40000)
 ver(time.perf_counter() - inizio < 0.6, "un testo enorme non tiene fermo il server", time.perf_counter() - inizio)
+inizio = time.perf_counter()
+for brutto in ("a" * 100000, "questo " + "b" * 165 + ": " + "parola " * 900, "vado o " * 15000, "Mario Rossi, " * 9000, "come? " * 20000, "l'" * 50000):
+    campi.campo(brutto)
+ver(time.perf_counter() - inizio < 1.5, "nemmeno i messaggi fatti apposta per metterlo in difficolta'", time.perf_counter() - inizio)
 pesi = campi._pesi()
 ver(set(pesi) == {"parole", "significato"}, "i pesi imparati dagli esempi ci sono")
 riga = list(pesi["significato"]["righe"][campi.CAMPI.index(campi.DELICATO)])

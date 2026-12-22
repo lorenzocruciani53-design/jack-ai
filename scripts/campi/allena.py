@@ -7,8 +7,10 @@ Si rilancia quando si aggiungono frasi a esempi.txt. Serve numpy (solo qui, non 
     python scripts/campi/allena.py            # impara, misura e scrive i pesi
     python scripts/campi/allena.py --misura   # solo la misura coi pesi di adesso (niente numpy ne' chiavi)
 
-campione.json: 390 messaggi e 60 seguiti scritti da chi non ha visto le regole. Meta' («sviluppo») aiuta a imparare, l'altra
-meta' («tenuta») serve SOLO a misurare: non va mai usata per insegnare, se no la misura non dice piu' la verita'."""
+campione.json: 390 messaggi, 60 seguiti e 156 messaggi lunghi scritti da chi non ha visto le regole. Meta' («sviluppo») aiuta
+a imparare, l'altra meta' («tenuta») serve SOLO a misurare: non va mai usata per insegnare ne' letta per correggere le
+regole, se no la misura non dice piu' la verita'. I lunghi (110 lettere e piu', quasi tutti racconti con una domanda dentro)
+ci sono dal 22/12/2026: coi soli messaggi corti la misura diceva 96% e intanto quelli lunghi finivano tra i riassunti."""
 from __future__ import annotations
 
 import asyncio
@@ -66,6 +68,10 @@ def misura(vettori: dict | None = None) -> dict:
                       == x["campo"] for x in tenuta["seguiti"])
         fuori[come + ", seguiti"] = seguiti / len(tenuta["seguiti"])
         print(f"   seguiti: {seguiti} su {len(tenuta['seguiti'])}")
+        lunghi = sum(campi.campo(x["testo"], vettore=vs.get(campi.testo_per_il_significato(x["testo"])) if vs else None)[0]
+                     in (x["campo"], *x["anche"]) for x in tenuta["lunghi"])
+        fuori[come + ", lunghi"] = lunghi / len(tenuta["lunghi"])
+        print(f"   lunghi: {lunghi} su {len(tenuta['lunghi'])}")
     return fuori
 
 
@@ -114,7 +120,7 @@ def main() -> None:
         for i, x in campi.posti(testo, DIM_PAROLE).items():
             parole[n, i] = x
     chiavi = [campi.testo_per_il_significato(t) for _, t in dati]
-    prova = [campi.testo_per_il_significato(x["testo"]) for g in ("singoli", "seguiti") for x in campione()["tenuta"][g]]
+    prova = [campi.testo_per_il_significato(x["testo"]) for g in ("singoli", "seguiti", "lunghi") for x in campione()["tenuta"][g]]
     vettori = asyncio.run(_vettori(list(dict.fromkeys(chiavi + prova))))
     significato = np.array([vettori[t] for t in chiavi], dtype=np.float32)
     print(f"{len(dati)} esempi")

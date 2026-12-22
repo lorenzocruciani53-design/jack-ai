@@ -933,6 +933,506 @@
     "testo": "aggiungi un commento a ogni riga",
     "campo": "codice"
    }
+  ],
+  "lunghi": [
+   {
+    "testo": "allora io Marco e la Giulia siamo stati a cena: conto 87 euro, Marco ha pagato tutto, io gli avevo gia dato 20 la settimana scorsa per la benzina. quanto gli devo adesso se dividiamo in 3? ah poi c'è la mancia: 5 euro li ha messi la Giulia di tasca sua, e io di quella cena ho preso solo un primo e l'acqua, ma vabbe facciamo parti uguali che senno litighiamo.",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Mia suocera Rosetta prende la pastiglia ogni 8 ore e la prima l'ha presa lunedì alle 6 di mattina. La scatola ne ha 28. In che giorno e a che ora prende l'ultima? Così passo in farmacia prima.",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "devo piastrellare il bagno di zia Carmela, il pavimento è 2,40 per 1,85 e le piastrelle sono 30x60. ogni scatola ne ha 6. quante scatole compro? metti anche un 10% di scarto che taglio male",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "al Conad il detersivo: tanica da 3 litri a 11,90 oppure due flaconi da 1,25 a 7 euro in tutto col 2x1. quale conviene? tieni conto che la tanica fa 60 lavaggi e i flaconi 25 l'uno",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Faccio i turni in magazzino: 2 mattine, 2 pomeriggi, 2 notti e 2 riposi, sempre a rotazione. Oggi 22 dicembre sono alla prima mattina. A capodanno cosa mi tocca?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "indovinello di mio nipote Teo: ci sono 3 interruttori fuori dalla stanza e una sola lampadina dentro, posso entrare una volta sola. come capisco quale è quello giusto?? non ci arrivo",
+    "campo": "conti",
+    "anche": [
+     "domanda"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "Il treno di Sara parte alle 14.47 e ci mette 3 ore e 38. Poi deve aspettare 25 minuti la corriera che impiega 50 minuti.\nA che ora la vado a prendere al paese?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho due offerte per la palestra: quella sotto casa a 45 al mese senza vincoli, e la Virgin in centro a 39 ma devo firmare per un anno. io ci vado a singhiozzo, onestamente. quale mi consigli?",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Mio figlio Andrea vuole smettere con il pianoforte dopo cinque anni. Io non so se insistere o lasciarlo fare: ha 13 anni, è bravo, ma ogni lezione è una guerra. Tu cosa faresti al posto mio?",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "per capodanno: o andiamo da Luca che fa la solita cosa in casa, o prenotiamo l'agriturismo coi suoceri. la mia compagna è incinta di 6 mesi e si stanca presto. che dici Aggiungo che a marzo forse cambio lavoro e gli orari non li so ancora, l'abbonamento della palestra in centro non si può sospendere, me l'ha detto la ragazza alla reception, e da casa sono venti minuti di tram quando va bene.",
+    "campo": "decisione",
+    "anche": [
+     "idee"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "sto scegliendo il colore per la cameretta, le pareti sono esposte a nord e la stanza è piccola. ero tra un verde salvia e un giallo \"burro\". quale viene meglio secondo te?",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "La mia vicina Teresa mi ha chiesto di tenerle il cane due settimane ad agosto. Gli voglio bene ma ho un gatto anziano che coi cani va in ansia. Dico di sì o invento una scusa? Non vorrei offenderla.",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "meglio che regalo a mio padre i soldi per la bici elettrica o gliela compro io? lui è uno che poi i soldi li mette via e non compra niente, pero è anche fissato con le marche",
+    "campo": "decisione",
+    "anche": [
+     "idee"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "mio nonno Gino ha 82 anni, prende il coumadin e stamattina si è fatto un taglio che continua a sanguinare da mezz'ora. posso aspettare o lo porto al pronto soccorso?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Il mio capo, il signor Ferri, mi ha detto a voce che da gennaio passo da full time a part time. Io non ho firmato niente. Può farlo? Ho un indeterminato da 4 anni nel commercio. Il medico di base è in ferie fino al 7 e il sostituto riceve solo la mattina. Lui dice che è \"una sciocchezza\" e non vuole muoversi, ma il fazzoletto è già il terzo che cambiamo.",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "sono in affitto a Brescia con un 4+4 e il padrone vuole che me ne vada a giugno perche dice che serve l'appartamento alla figlia. siamo al secondo anno, lo puo fare?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "quest'anno ho fatto dei lavoretti di giardinaggio per Villa Sandra e altri due vicini: in tutto circa 3200 euro in contanti. ho anche un lavoro dipendente. devo dichiararli?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho 30mila euro fermi sul conto e il consulente della banca, Davide, mi spinge su una polizza \"mista\" con costi che non ho capito. tra 3 anni mi servirebbero per la casa. ci metto i soldi o no?",
+    "campo": "delicato",
+    "anche": [
+     "decisione"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "da una settimana mi sveglio con il formicolio alla mano destra: pollice, indice e medio. di giorno passa. lavoro tanto col mouse. è una cosa seria o posso fare qualcosa da sola?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Ho preso l'ibuprofene per il mal di denti, poi mi sono ricordata che a pranzo avevo già preso il ketoprofene per la schiena. Sono passate 5 ore. È un problema? Stasera posso prendere altro?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "la mamma di Chiara arriva domani da Olbia e vuole sapere se il traghetto per Livorno parte lo stesso col maestrale che c'è. mi controlli? parte la sera",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Quest'anno a Matera fanno ancora il presepe vivente nei Sassi? Vorremmo andarci il 27 o il 28: ci servono orari e prezzo del biglietto per due adulti e una bambina. Con noi viene anche mia madre che cammina piano e il biglietto lo vorremmo fare online, se si può, perché l'anno scorso abbiamo fatto due ore di coda al freddo e alla fine la bambina piangeva.",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "abito a Rimini, zona Marina Centro, e non ho capito quando passa il ritiro del vetro durante le feste. il 25 e il primo saltano? spostano il giorno?",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "quanto viene adesso un iphone ricondizionato 14 da 128? mio fratello Nico lo vende a 420 e voglio capire se mi sta fregando o è un prezzo onesto",
+    "campo": "attualita",
+    "anche": [
+     "decisione"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "Domenica vorrei portare i ragazzi a sciare all'Abetone: c'è neve? Quali piste sono aperte? E il giornaliero quanto costa per un under 14?",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "entro quando si paga il bollo se è scaduto a dicembre? sto in Piemonte e ho la macchina intestata a me da poco, tieni conto che prima era di mia madre",
+    "campo": "attualita",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "ma la farmacia di turno stanotte a Cosenza qual è?? il bambino ha la febbre e abbiamo finito la tachipirina in supposte, siamo vicino a piazza Loreto",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "la lavatrice di nonna Ada si ferma a metà ciclo con l'acqua dentro e il cestello non gira. è una Candy vecchiotta. come la svuoto e cosa controllo prima di chiamare il tecnico? La garanzia è scaduta da un pezzo, il tecnico di zona prima di gennaio non viene e lei continua a dirmi che \"basta dare un colpo allo sportello\", cosa che ho fatto due volte senza risultato. Dentro ci sono le lenzuola buone.",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Mi si è rovesciato il caffè sul divano di tessuto chiaro, quello di casa di Paola. Ho già tamponato con la carta. E adesso? Non vorrei lasciare l'alone.",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "come si fa a togliere una vite spanata dal mobile dell'ikea, ho provato con due cacciaviti diversi e gira a vuoto. non ho il trapano, ho: pinze, elastici, martello",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "devo potare il limone sul terrazzo, è in vaso da tre anni e quest'inverno ha fatto tanti rami lunghi e \"molli\" senza frutti. dove taglio e in che periodo?",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "vorrei passare le foto dal vecchio telefono di mamma al computer, sono tipo 6000. il cavo lo riconosce solo per la carica. che devo toccare? è un Samsung",
+    "campo": "procedura",
+    "anche": [
+     "codice"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "Sabato festeggiamo i 60 anni di zio Peppe: saremo in 14, di cui due vegetariani e un celiaco. Mi proponi un menu che si possa preparare quasi tutto il giorno prima? La casa è piccola, il forno è uno solo e non tiene due teglie insieme, e zia Franca porta già il dolce quindi quello no. Vorrei anche stare a tavola e non passare la serata ai fornelli come l'anno scorso.",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "il 3 gennaio siamo a Torino io e Fede, piove di sicuro, abbiamo gia visto il museo egizio. che facciamo tutta la giornata senza spendere un capitale",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ci serve un nome per la squadra di calcetto del venerdì: siamo tutti sui 40, pancetta, poco fiato e molta polemica. qualcosa che faccia ridere ma non volgare",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "La maestra di mia figlia, Daniela, lascia la scuola a gennaio. Vorremmo farle un pensiero come classe: 22 bambini, 5 euro a testa. Idee che non siano la solita tazza?",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "vorrei ricominciare a correre dopo 3 anni fermo, ho 51 anni e le ginocchia \"così così\". mi fai un programma leggero di un mese, tre uscite a settimana?",
+    "campo": "idee",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "ricordami di chiamare il veterinario per Briciola domani alle 9 e mezza, e gia che ci sei anche venerdì di ritirare le analisi, di pomeriggio",
+    "campo": "azione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "segna che ho dato 150 euro a Simone per il regalo di laurea di Elisa, mettili nelle spese di dicembre. poi mi dici quanto ho speso in regali questo mese?",
+    "campo": "azione",
+    "anche": [
+     "conti"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "mi fai un'immagine per gli auguri di Natale del bar: la piazza del nostro paese sotto la neve, stile disegno a mano, con la scritta \"Auguri dal Bar Centrale\"",
+    "campo": "azione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Manda un messaggio a Roberto: arrivo con un quarto d'ora di ritardo perché c'è coda in tangenziale, intanto che ordini lui. Grazie.",
+    "campo": "azione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "prepara un pdf con la lista per la settimana bianca: documenti, medicine, vestiti di Pietro e di Anna, catene da neve. così lo stampo e lo attacco al frigo",
+    "campo": "azione",
+    "anche": [
+     "testo"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "mi scrivi due righe per l'amministratore, il geometra Sala: il cancello del cortile resta aperto da lunedì, l'ho gia segnalato a voce, voglio che sia scritto. tono fermo ma educato",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Devo fare gli auguri a una collega, Ilaria, che quest'anno ha perso il papà. Non voglio il solito \"buone feste\" allegro. Mi aiuti a scrivere qualcosa di corto e vero?",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "scrivimi la descrizione per vendere su subito la culla di Gaia: usata 8 mesi, legno chiaro, materasso incluso, un graffio su un lato. chiedo 70, ritiro a Monza Lui è molto preciso e l'ultima volta se l'è presa per un messaggio troppo secco. Vorrei citare anche la signora del primo piano, che è anziana e la sera ha paura a trovarlo spalancato.",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "serve un discorsetto di un minuto per il brindisi ai 25 anni di matrimonio di Franco e Lella: si sono conosciuti in fila alle poste e litigano ancora per il parcheggio",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "come dico al gruppo del calcio dei genitori che non posso più fare il passaggio il giovedì? non voglio dare troppe spiegazioni, pero neanche sembrare scocciata",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "oggi giornata infinita: la macchina non partiva, Stefano del bar mi ha dato un passaggio, poi in ufficio riunione di 3 ore per decidere niente. avevo solo voglia di dirlo a qualcuno",
+    "campo": "chiacchiera",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Ciao, stasera sono sola a casa, i ragazzi sono da mio fratello a Lecce. Ho fatto l'albero in ritardo come sempre e mi è venuta un po' di malinconia. Mi fai compagnia?",
+    "campo": "chiacchiera",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho finito l'ultimo esame!!! non ci credo ancora, il prof Bianchi mi ha pure fatto i complimenti. adesso mi butto sul letto e non mi alzo fino a befana",
+    "campo": "chiacchiera",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "mio figlio mi ha chiesto perché il mare è salato e i laghi no, e io ho balbettato qualcosa sui fiumi. me lo spieghi in modo che possa ripeterlo a un bimbo di 6 anni?",
+    "campo": "domanda",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Guardando un film su Napoleone mi è venuto un dubbio: ma era davvero così basso? Da dove viene questa storia? Mio marito Enzo dice che è tutta propaganda inglese.",
+    "campo": "domanda",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "in excel ho nella colonna A i nomi e nella B le ore di ogni giorno. voglio il totale per persona, tipo tutte le righe di \"Katia\" sommate. che formula metto?",
+    "campo": "codice",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "il mio script python per rinominare le foto si blocca con \"FileExistsError\" quando due hanno la stessa data. come faccio ad aggiungere un numero progressivo in fondo?",
+    "campo": "codice",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "mi è arrivata questa dalla scuola, cosa devo fare? Gentili famiglie, il giorno 14 gennaio le lezioni termineranno alle 12.30 per assemblea sindacale. La mensa non sarà attiva. Si prega di compilare il tagliando entro venerdì 9.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "che vuol dire in parole povere:\nIl recesso anticipato dal presente contratto comporta l'addebito di un corrispettivo pari alle mensilità residue fino a un massimo di tre, oltre al costo di ritiro dell'apparato.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "AVVISO AI CONDOMINI: mercoledì dalle 8 alle 14 sarà sospesa l'erogazione dell'acqua per sostituzione della colonna nella scala B. Si consiglia di fare scorta. L'amministratore. riguarda anche me che sto alla scala A?",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "me lo riassumi che non ho tempo: Ciao a tutte, allora per la recita: le bambine devono portare calze bianche e maglia rossa senza scritte, ritrovo alle 17 dietro il teatro, i biglietti li ha la mamma di Sofi, 3 euro l'uno.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "leggi e dimmi i punti principali\nIl consiglio comunale ha approvato il nuovo piano della sosta: dal primo marzo le strisce blu si estendono a via Roma e viale Kennedy, con abbonamento residenti a 40 euro l'anno e prima ora gratuita il sabato.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "Spett.le cliente, a seguito della verifica del contatore risulta un conguaglio di 213,40 euro relativo al periodo marzo-ottobre. Può richiedere la rateizzazione entro 20 giorni dalla presente. che vogliono da me? devo pagare tutto subito?",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "cosa dice sta mail di lavoro in due parole \"Team, da lunedì le richieste ferie vanno inserite solo sul portale e approvate dal responsabile di reparto. Quelle di agosto entro il 31 marzo, altrimenti si assegnano d'ufficio.\"",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "Verbale assemblea: approvato il rifacimento del tetto con 612 millesimi favorevoli. Spesa prevista 48.000 euro divisa in 6 rate, la prima a febbraio. Contrari i signori Neri e Gatti. non c'ero, mi spieghi cosa hanno deciso",
+    "campo": "riassunto",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "mio padre non capisce questo sms e neanche io tanto: Gentile assistito, la sua visita del 18/01 è stata spostata al 25/01 ore 10.15, ambulatorio 4, padiglione C. Per disdire chiami il CUP entro 48 ore. Portare gli esami precedenti.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "che vuole questo da me:\nBuongiorno, sono il proprietario del box accanto al suo. Ho notato che la sua auto sporge e faccio fatica a uscire. Potrebbe parcheggiare più indietro? Altrimenti dovrò parlarne in assemblea.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "La ricerca, condotta su oltre duemila adulti per sei anni, ha osservato che chi cammina almeno settemila passi al giorno presenta un rischio minore di disturbi del sonno, ma non dimostra un rapporto di causa ed effetto. quindi camminare fa dormire meglio si o no?",
+    "campo": "riassunto",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "riassumi per favore questo post, è lunghissimo: Amici, dopo 31 anni la merceria di via Dante chiude il 31 gennaio. Vado in pensione e non ho trovato nessuno che subentri. Tutto al 50% fino ad esaurimento. Grazie a chi c'è sempre stato.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "correggimi gli errori: buongiorno prof, volevo avisarla che domani Matteo non sara presente perche abbiamo la visita dal'oculista, recupererà i compiti da un compagnio. grazie e buone feste",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "accorcia questo che devo metterlo in una mail:\nCon la presente desidero portare alla sua cortese attenzione il fatto che il pacco ordinato in data 3 dicembre non mi è ancora stato recapitato, nonostante il tracciamento lo indichi come consegnato.",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "rispondi tu a sto messaggio, digli che non posso ma che ci vediamo dopo le feste: Ehi bella!! sabato faccio una cosa a casa per il compleanno, dalle 20 in poi, porta chi vuoi, basta che porti da bere. Ci sei vero?",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "Ciao, per il preventivo dell'imbiancatura siamo a 950 euro più iva, due giorni di lavoro, colore a scelta tra quelli base. Posso venire dopo il 10. come gli rispondo che mi sembra caro senza offenderlo?",
+    "campo": "testo",
+    "anche": [
+     "decisione"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "riscrivi in modo più gentile Signora, è la terza volta che trovo la sua immondizia davanti alla mia porta. La prossima volta chiamo i vigili e non mi interessa niente delle sue scuse.",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "la presente per comunicare che sono disponibile a fare il turno del 24 ma in cambio vorrei il 31 libero visto che l anno scorso ho lavorato tutti e due sistemala che cosi sembra scritta da un bambino",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "mi rendi piu professionale questa presentazione?\nCiao sono Alessio, faccio il fotografo da un po, mi piacciono i matrimoni e le feste, lavoro a Verona e dintorni, prezzi onesti, scrivetemi pure quando volete.",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "traduci in italiano: Dear guest, your check-in is available from 3 pm. The keys are in the lockbox next to the green door, code 4821. Please note that the heating is switched off after midnight.",
+    "campo": "traduzione",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "mi è arrivato dal fornitore, che dice?\nSehr geehrte Damen und Herren, aufgrund der Feiertage verzögert sich Ihre Lieferung um etwa eine Woche. Wir bitten um Ihr Verständnis und wünschen frohe Weihnachten.",
+    "campo": "traduzione",
+    "anche": [
+     "riassunto"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "mettilo in francese per la signora che affitta: Buonasera, arriveremo sabato verso le 21 perché abbiamo trovato traffico al confine. Possiamo ritirare le chiavi anche a quell'ora? Grazie mille.",
+    "campo": "traduzione",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "Hola! Soy la vecina de abajo. Creo que tienes una fuga en el baño porque hay una mancha en mi techo. ¿Puedes mirar hoy, por favor? che mi ha scritto? sono in Erasmus e non ho capito bene",
+    "campo": "traduzione",
+    "anche": [
+     "riassunto"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "traducimi in inglese per il curriculum \"Ho lavorato quattro anni come cameriera in un ristorante sul lago, gestivo le prenotazioni e la cassa e formavo il personale stagionale.\"",
+    "campo": "traduzione",
+    "anche": [],
+    "incollato": true
+   }
   ]
  },
  "tenuta": {
@@ -1868,6 +2368,507 @@
     "prima": "il padrone di casa può aumentarmi l'affitto?",
     "testo": "ho il contratto 4+4, cambia qualcosa?",
     "campo": "delicato"
+   }
+  ],
+  "lunghi": [
+   {
+    "testo": "Domenico mi ha prestato 1200 euro a marzo, gli ho ridato 150 al mese da maggio fino a ottobre compreso, poi ho saltato. quanto mi manca? e se da gennaio do 100, quando finisco?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "La ricetta della torta di nonna Iole è per una teglia da 24 cm: 3 uova, 180 g di zucchero, 250 di farina. Io ho solo la teglia da 30. Di quanto aumento tutto? Siamo in 11 a mangiare, di cui 4 bambini che ne prendono mezza fetta, e vorrei che ne avanzasse un po' per la colazione di mio marito. Il forno è ventilato, cambia qualcosa anche per il tempo di cottura?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "siamo partiti da Ancona col pieno, la panda fa circa 17 km con un litro e il serbatoio è da 37. fino a Reggio Calabria sono quasi 900 km: quante volte devo fermarmi a fare benzina?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "per il regalo di Carlotta siamo in 9, costa 214 euro, pero Ivan e la sorella ne mettono uno solo di quota perche sono studenti. quanto viene a testa agli altri?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho lavorato da Nando in pizzeria: venerdì dalle 18.30 all'1.15, sabato dalle 17 alle 2, domenica 19-23.45. mi paga 9 l'ora. quanto mi deve dare? facendo i conti a me viene diverso",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Sono nata il 29 febbraio 1996. Mia cugina Lia dice che a conti fatti ho festeggiato solo 7 compleanni \"veri\". Ha ragione? E quanti giorni ho vissuto più o meno?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "tre amiche al mare: Bea, Lori e Nina. una ha il costume rosso, una blu, una giallo. Bea non ha il blu, chi ha il giallo sta sotto l'ombrellone, Lori sta in acqua e Nina non ha il rosso. chi ha cosa?",
+    "campo": "conti",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "a settembre mio figlio inizia le superiori: è indeciso tra il liceo scientifico al Volta e l'istituto tecnico informatico. è sveglio ma studia poco. tu cosa guarderesti per scegliere?",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Ho la possibilità di andare a vivere con Giorgio a Pavia, ma così farei un'ora e un quarto di treno per andare al lavoro. Stiamo insieme da un anno. Secondo te è una follia? Lui ha già la sua opinione, suo padre un'altra, e a ogni cena finisce che si alza da tavola. L'open day del Volta è già passato, quello del tecnico è a metà gennaio. Vorrei arrivarci con due idee chiare senza imporgli niente.",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "frigo di 14 anni che fa rumore e ogni tanto ghiaccia la verdura. il tecnico vuole 180 euro per il termostato. lo riparo o ne prendo uno nuovo? in casa siamo solo in due",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "non so se iscrivermi al corso di ceramica del martedì o a quello di ballo con la mia amica Rita. a me piace di piu la ceramica ma lei ci resta male, aiutami",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "per andare in ufficio: monopattino, bici normale o abbonamento del bus? sono 4 km, c'è un cavalcavia brutto e d'inverno qui a Ferrara la nebbia non scherza",
+    "campo": "decisione",
+    "anche": [
+     "idee"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "Mi hanno chiesto di fare la rappresentante di classe. Lavoro a tempo pieno, ho due figli e il gruppo WhatsApp di quella sezione è già un inferno. Accetto? Dammi un parere sincero.",
+    "campo": "decisione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho firmato ieri in fiera un contratto per un depuratore d'acqua, 2400 euro a rate con un certo signor Valli. stanotte non ho dormito. posso tirarmi indietro? entro quando?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "La mia gatta Luna da stamattina entra e esce dalla lettiera, si sforza e fa solo due gocce. Mangia poco. Posso aspettare lunedì per il veterinario? Il venditore mi ha detto che il recesso \"non serve\" perché l'ho firmato allo stand e non a casa mia, ma a me sembra strano. Non ho ancora ricevuto l'apparecchio e la prima rata parte a febbraio.",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "sono in prova da due mesi in un'officina a Terni, contratto metalmeccanico. se mi dimetto adesso devo dare il preavviso? e le ferie che non ho fatto me le pagano?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "mia madre è mancata a ottobre e con mio fratello Sergio dobbiamo fare la successione: c'è la casa di Fondi, un libretto postale e una vecchia Punto. da dove si comincia e che tasse ci sono?",
+    "campo": "delicato",
+    "anche": [
+     "procedura"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "prendo la pillola e il dottor Riva mi ha dato l'antibiotico per la sinusite, amoxicillina. devo usare altre precauzioni? e se salto un'ora con la pillola cambia qualcosa",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "sto pensando di estinguere in anticipo il mutuo: restano 38mila, tasso fisso 2,1, e ho 45mila da parte. Mi conviene o tengo i soldi investiti? ho un bimbo piccolo",
+    "campo": "delicato",
+    "anche": [
+     "conti",
+     "decisione"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "il mio ragazzo da qualche settimana dorme pochissimo, spende un sacco e parla di continuo di progetti enormi. non è da lui. a chi posso rivolgermi senza farlo arrabbiare?",
+    "campo": "delicato",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "la befana a piazza Navona quest'anno ci sono le bancarelle? andiamo coi miei nipoti Ettore e Mia e non vorrei fare il viaggio per niente Abitiamo al quinto piano senza ascensore vicino alla stazione, quindi il peso conta, e lui fa i turni: a volte stacca alle 22 quando i mezzi passano ogni mezz'ora. La spesa massima sarebbe 400 euro.",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Che tempo fa a Cortina il 30 e il 31? Partiamo da Treviso in macchina: servono le catene? La statale è aperta o ci sono lavori?",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "quando aprono le iscrizioni all'asilo nido comunale di Modena? Irene compie un anno a maggio e non vorrei perdere la scadenza come l'altra volta",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "mi dici l'ultimo collegamento stasera da Piombino per l'Elba? Arrivo in treno verso le 20 e se non ce la faccio devo cercarmi da dormire",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho sentito al bar di Ciro che da gennaio cambia qualcosa sulle multe con gli autovelox ma nessuno sa bene cosa. cerchi le ultime notizie?",
+    "campo": "attualita",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "quanto costa oggi il pellet al sacco dalle parti di L'Aquila? il mio fornitore vuole 6,80 e mi pare tanto rispetto all'anno scorso",
+    "campo": "attualita",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "c'è qualche concerto di capodanno gratis in piazza a Bari o a Lecce? siamo in 5, due minorenni, e vorremmo tornare a dormire a Monopoli",
+    "campo": "attualita",
+    "anche": [
+     "idee"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "il termosifone in camera di Samuele è caldo sotto e freddo sopra e fa i gorgoglii. come si sfiata? ho paura di allagare tutto, abbiamo il parquet Ne avevamo già perso uno a ottobre perché non sapevo servisse l'ISEE aggiornato. Lavoriamo tutti e due, i nonni stanno a Bologna e non possono aiutarci, quindi senza nido sarebbe un bel problema.",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Ho comprato le lasagne fresche da Gina e ne avanzeranno metà. Si possono congelare già cotte? Come le scaldo poi senza che diventino secche?",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "la catena della bici di mia figlia salta ogni volta che cambia rapporto, soprattutto in salita. si regola da soli? che attrezzi servono",
+    "campo": "procedura",
+    "anche": [
+     "decisione"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "mi serve lo SPID per la zia Ornella che ha 78 anni, non ha la mail e usa a fatica il telefono. come si fa passo passo? può andare alle poste?",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "sul maglione di lana buono c'è una macchia di cera rossa della candela di ieri sera. come la tolgo senza infeltrirlo ne lasciare il colore?",
+    "campo": "procedura",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Il mio compagno Dario compie 35 anni: ama la montagna, i fumetti e cucinare, ma ha già \"tutto\". Budget 80 euro. Qualche idea un po' diversa?",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho in frigo: mezza verza, due salsicce, un pezzo di gorgonzola che scade domani e delle patate. che ci faccio stasera per due? poco tempo",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "cerchiamo un nome per la gelateria che apre mia sorella a Cefalù, proprio davanti al lavatoio. niente cose tipo \"Dolce Vita\", le odia",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "a Santo Stefano viene tutta la famiglia di Mauro e dopo pranzo ci si annoia sempre. ci sono bambini di 5 anni e nonni di 80. giochi che vadano bene a tutti?",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Abbiamo 4 giorni a fine aprile e vorremmo girare l'Umbria senza correre: base fissa, niente levatacce, qualche passeggiata facile. Cosa mi proponi?",
+    "campo": "idee",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "metti in calendario la cena con Vanessa e Tommaso il 9 gennaio alle 20.30 da Il Portico, e avvisami il giorno prima che devo prenotare",
+    "campo": "azione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "aggiungi alla lista della spesa: latte senza lattosio, carta forno, le pile stilo per il telecomando e i croccantini di Argo. ah e il lievito",
+    "campo": "azione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "mi crei un foglio excel per le spese della ristrutturazione? colonne: data, ditta, lavoro, importo, pagato si o no. comincia con l'idraulico Conti, 640 euro Il mio capo è convinto che basti stringere una vite, mio suocero dice che va cambiata tutta. Lei la usa per andare a scuola e da gennaio ricomincia, vorrei sistemarla durante le vacanze senza spendere in officina.",
+    "campo": "azione",
+    "anche": [
+     "codice"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "Scrivi a mia sorella Marta su WhatsApp che il pranzo del 25 è spostato alle 13.30 e che porti lei il pane, io mi sono dimenticata.",
+    "campo": "azione",
+    "anche": [
+     "testo"
+    ],
+    "incollato": false
+   },
+   {
+    "testo": "disegnami un logo per l'associazione \"Orti di San Rocco\": una zappa e un pomodoro, pochi colori, che si legga bene anche piccolo sulle magliette",
+    "campo": "azione",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "devo scrivere al sindaco del mio paese, Castelnuovo, per i lampioni spenti davanti alla fermata dello scuolabus da tre settimane. me la prepari tu? firmata a nome dei genitori",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Mi aiuti con la lettera di presentazione per la libreria Il Segnalibro? Ho 22 anni, ho fatto volontariato in biblioteca, studio lettere e posso lavorare il pomeriggio.",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "vorrei un biglietto per i nonni Alba e Piero da parte di Nicolò, che ha 4 anni. in rima, simpatico, con dentro il fatto che vuole imparare a fare gli gnocchi",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "come faccio a chiedere a Claudio i 60 euro del concerto senza fare la figura del tirchio? sono passati due mesi e lui fa finta di niente. scrivimi il messaggino",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "mi serve la recensione per l'agriturismo La Ginestra: cena ottima, camera pulita ma fredda, la signora Pia gentilissima. quattro stelle, non troppo lunga",
+    "campo": "testo",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "non riesco a dormire. domani porto mio padre a fare la visita e continuo a pensarci. non voglio consigli, parlami un po' di qualcos'altro",
+    "campo": "chiacchiera",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "Ma lo sai che oggi al mercato di Porta Palazzo ho ritrovato la Stefy, compagna delle medie? Non la vedevo da vent'anni, siamo state un'ora a ridere in mezzo alle cassette di arance.",
+    "campo": "chiacchiera",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "buongiornoo, qui a Trieste bora fortissima, mi è volato lo stendino in cortile con tutte le mutande. inizio benissimo la settimana direi Vorrei mettere anche che i genitori sono disposti a firmare, che ad alcuni l'abbiamo già detto a voce al vigile, e che i bambini la mattina alle 7.30 aspettano praticamente al buio sul ciglio della provinciale.",
+    "campo": "chiacchiera",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ieri sera guardavamo le stelle da Castelluccio e mio cugino dice che alcune che vediamo non esistono piu. è vero o è una di quelle leggende?",
+    "campo": "domanda",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "A tavola è nata la discussione: perché si dice \"essere al verde\"? Lo zio Arturo sostiene c'entrino le candele, mia moglie non ci crede. Mi spieghi?",
+    "campo": "domanda",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "ho un file excel con le date di scadenza dei farmaci di casa. voglio che diventino rosse quando mancano meno di 30 giorni. come si fa? uso la versione in italiano",
+    "campo": "codice",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "sul sito della mia parrocchia le foto in html escono giganti dal telefono. ho messo width=\"800\" su ognuna. che devo scrivere nel css per farle adattare?",
+    "campo": "codice",
+    "anche": [],
+    "incollato": false
+   },
+   {
+    "testo": "che dice sto messaggio della capo scout, non ho capito niente: Ragazzi uscita spostata al 17! Ritrovo stazione 7.40 (non 8), pranzo al sacco, scarponi obbligatori, chi non ha versato i 15 euro lo faccia a Giacomo entro giovedì sera.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "Si informa la gentile utenza che dal 7 gennaio l'ufficio anagrafe riceve solo su appuntamento, il lunedì e il giovedì dalle 9 alle 12. Le carte d'identità urgenti senza prenotazione solo il sabato. mi serve la carta di identita, quando posso andare?",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "punti principali di questo pezzo\nSecondo l'associazione dei commercianti, le vendite di dicembre nel centro storico sono calate del 6 per cento rispetto all'anno precedente. Tengono librerie e alimentari, male l'abbigliamento, complice un autunno molto mite.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "mi spieghi questa clausola dell'assicurazione: La garanzia furto è operante a condizione che il veicolo sia chiuso a chiave. In caso di sinistro l'indennizzo è ridotto di uno scoperto del 10 per cento con un minimo di 500 euro.",
+    "campo": "riassunto",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "Caro socio, la quota 2027 passa da 35 a 42 euro. Chi rinnova entro il 31 gennaio paga ancora la vecchia cifra e riceve l'ingresso omaggio alla mostra di primavera. Bonifico o contanti in sede. in breve cosa mi conviene fare?",
+    "campo": "riassunto",
+    "anche": [
+     "decisione"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "cosa vogliono da me?? Gentile Sig.ra, dal controllo risulta mancante la documentazione ISEE per la riduzione della retta mensa. La invitiamo a trasmetterla entro il 15 del mese, in mancanza sarà applicata la tariffa piena.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "riassumimi la chat di mia cugina:\nallora ho sentito la location, il 12 giugno è libero ma vogliono 1000 di caparra subito, il catering è a parte sui 65 a testa e la musica la possiamo portare noi fino a mezzanotte. che dite? rispondete oggi",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "PROCEDIMENTO: far rinvenire i funghi secchi per venti minuti, filtrare l'acqua e tenerla. Tostare il riso, sfumare, aggiungere brodo poco alla volta e l'acqua dei funghi solo a metà cottura. in due righe, quando va messa l'acqua dei funghi?",
+    "campo": "riassunto",
+    "anche": [
+     "procedura"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "leggi questo e dimmi se devo preoccuparmi: \"La informiamo che abbiamo rilevato un accesso al suo account da un nuovo dispositivo. Se non è stato lei, cambi subito la password dalle impostazioni. Non le chiederemo mai i codici via mail.\"",
+    "campo": "riassunto",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "Oggetto: variazione orario. Dal mese prossimo il reparto confezionamento lavorerà su due turni, 6-14 e 14-22, con rotazione settimanale. Le preferenze vanno consegnate a Ornella entro il 5. che cambia per me in pratica",
+    "campo": "riassunto",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "troppo lungo, fammi capire:\nBuonasera condomini, il tecnico dell'ascensore dice che la scheda è bruciata e il pezzo arriva non prima di due settimane. La signora del quarto piano ha difficoltà, chi può dare una mano con la spesa scriva a me.",
+    "campo": "riassunto",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "che cosa dice il veterinario qui Esami di Ettore nella norma, lieve aumento dei valori renali compatibile con l'età. Consiglio dieta renale graduale, acqua sempre disponibile e ricontrollo tra tre mesi con urine del mattino.",
+    "campo": "riassunto",
+    "anche": [
+     "delicato"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "sistema la punteggiatura e gli errori: cari genitori anche quest anno la festa di carnevale si fara in palestra ognuno porti qualcosa da mangiare no coriandoli che poi tocca pulire a noi vi aspettiamo numerosi",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "Gentile dottore, le scrivo perché avrei bisogno della ricetta per le solite pastiglie della pressione, quelle che prendo ogni mattina, perché me ne restano poche e tra le feste non vorrei rimanere senza. me la fai più corta? il mio medico legge solo la prima riga",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "che gli rispondo? vorrei dire di sì ma non prima di febbraio:\nCiao Sami, stiamo mettendo su di nuovo la band, ci manca il basso. Proviamo il mercoledì sera nel garage di Toni. Ti va di tornare?",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "riscrivila più formale: ciao volevo sapere se avete ancora la stanza per studenti che ho visto sul cartello, io inizio l uni a marzo e mi servirebbe fino a luglio, quanto viene con le spese?",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "Buonasera, abbiamo ricevuto la sua lamentela sul tavolo vicino alla porta. Purtroppo era l'unico disponibile. Ci dispiace ma la serata era piena. rendila meno fredda, è per un cliente del nostro ristorante",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "traduci no, proprio accorciala: Volevo solo dirti che ho pensato molto a quello che è successo domenica, e che secondo me abbiamo esagerato tutti e due, io per prima, e che non mi va di passare il Natale senza parlarci.",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "mi correggi questo annuncio? Cercasi signiora per pulizie due volte la setimana, zona ospedale, sopratutto stiro. Richiesta serietà e referenze, paga da concordare, no perditempo grazie",
+    "campo": "testo",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "in italiano perfavore: Your parcel is being held at customs. To release it, a fee of 12.50 EUR is required within 5 days. Otherwise it will be returned to the sender at your expense.",
+    "campo": "traduzione",
+    "anche": [
+     "riassunto"
+    ],
+    "incollato": true
+   },
+   {
+    "testo": "Nous serons ravis de vous accueillir. Le petit déjeuner est servi de 7h30 à 10h et le parking est gratuit, mais il faut réserver la veille. me lo traduci che lo giro a mio marito",
+    "campo": "traduzione",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "come si dice in inglese, è per il padrone di casa a Dublino: La caldaia non parte da due giorni e in casa fa molto freddo. Può mandare qualcuno al più presto? Io sono a casa dopo le 17.",
+    "campo": "traduzione",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "traducilo in tedesco:\nBuongiorno, ho dimenticato nella stanza 214 un caricabatterie e un libro con la copertina blu. Potete spedirmeli a spese mie? Grazie.",
+    "campo": "traduzione",
+    "anche": [],
+    "incollato": true
+   },
+   {
+    "testo": "mi ha scritto il ragazzo dello scambio, che significa \"My flight lands on Friday at 10 pm so don't wait up. I'm allergic to nuts, just so your mum knows. Can't wait to meet you all!\"",
+    "campo": "traduzione",
+    "anche": [],
+    "incollato": true
    }
   ]
  }

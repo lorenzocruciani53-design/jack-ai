@@ -12,7 +12,7 @@ Nessuna AI chiamata e nessuna attesa in piu': regole, esempi e, se c'e' gia', il
 
 campo(messaggio, prima=...) -> (nome, sicurezza): sicurezza 0 = non si e' capito, 1 = probabile, 2 = sicuro. Chi usa il
 campo per qualcosa di vincolante (la forma della risposta) guarda la sicurezza.
-La misura (tests/test_campi.py) usa messaggi scritti da chi non ha visto queste regole.
+La misura (tests/test_scelta_ai.py) usa messaggi scritti da chi non ha visto queste regole, corti e lunghi.
 """
 from __future__ import annotations
 
@@ -53,9 +53,90 @@ def _piatto(testo: str) -> str:
     return re.sub(r"[ \t]+", " ", t).strip()
 
 
-# Dove finisce la richiesta e comincia il testo incollato: due punti, un punto di domanda, un a capo o delle virgolette
-# nelle prime righe, con dietro un testo lungo.
+# Un testo incollato (una mail, un avviso, un articolo) si riconosce da due cose insieme: un confine (due punti, un punto di
+# domanda, un a capo, delle virgolette) e un segno che si parla di un testo. Il confine da solo non basta: «siamo in 3: il
+# treno costa 29 euro…» e «mio figlio Marco ha la febbre…» finivano tra i riassunti (22/12/2026), perche' anche un nome
+# proprio sembrava l'inizio di un testo.
 _RE_CONFINE = re.compile(r"[:?\n«\"“]|,\s|\s(?=[A-ZÀ-Þ][a-zà-ÿ]+[ ,])")
+_NOMI_DI_TESTI = (r"(?:test[oi]|e-?mail|mail|pec|messagg\w+|sms|articol\w+|lettera|avvis[oi]|comunicazion\w+|circolar\w+|verbal\w+|post|annunci\w*|"
+                  r"clausol\w+|contratt\w+|paragraf\w+|pezz[oi]|brano|notizi\w+|roba|cosa|vocale|recension\w+|ricett\w+|frase|frasi|nota|appunti|"
+                  r"bigliett\w+|bollett\w+|risposta|documento|regolament\w+|discors\w+|commento)")
+# Chi scrive chiede qualcosa su un testo, o dice che gli e' arrivato.
+_RE_SU_UN_TESTO = re.compile(
+    r"\b(?:(?:lo|la|melo|mela) (?:fai|fate|puoi fare) piu (?:cort|brev|semplic)\w+|estra(?:i|rre|ggi)\w*|riassum\w+|riassunt\w+|sintetizz\w+|sintesi|"
+    r"tl;?dr|traduc(?:i|imi|ilo|ila|ete|iamo)\b|tradurmi|tradurre quest\w+|corregg(?:i|imi|ere|ilo|ila)\b|correzione|"
+    r"accorci\w+|allunga(?:l[oa]|mel[oa])?\b|riscriv(?:i|imi|ere|ilo|ila)\b|riformul\w+|parafras\w+|semplifica\w*|condens\w+|"
+    r"punti (?:principali|chiave|salienti|importanti)|concetti (?:chiave|principali)|il succo|nocciolo|l'essenziale|"
+    r"in (?:breve|sintesi|sostanza|due parole|poche parole|poche righe|parole (?:povere|semplici))|troppo lungo|(?:tempo|voglia) di legger\w+|"
+    r"di (?:che|cosa) (?:parla|si tratta|tratta)|(?:che )?(?:cosa|cos'|che) ?(?:mi |ci |gli |le )?(?:sta |stanno )?(?:dic(?:e|ono|endo)|vuole|vogliono|chied\w+|intend\w+|c'?e (?:scritto|dentro))|"
+    r"(?:quest[oaie]|sto|sta|ste|sti|il seguente|la seguente|codest[oa]) (?:\w+ )?" + _NOMI_DI_TESTI + r"\b|"
+    r"(?:legg|guard|corregg|sistem|miglior|spieg|rispond|controll|dimmi|pubblic)\w* (?:\w+ ){0,3}quest[oaie]\b|letto quest[oa]|quest[oa] qui|qui sotto|"
+    r"ti (?:copio|incollo|giro|inoltro|mando|allego)|(?:mi|ci|gli|le) (?:ha|hanno|e|sono) (?:appena |gia )?(?:scritt\w|mandat\w|rispost\w|inviat\w|arrivat\w|girat\w|lasciat\w)|"
+    r"(?:ho|abbiamo) (?:appena )?(?:ricevut\w|trovat\w (?:quest\w|scritt\w))|cosa (?:gli|le) rispondo|rispondi(?:gli|le)?\b|"
+    r"summar\w+|shorten|proofread|rewrite|translat\w+|what (?:does|is) (?:this|it)|in short|resum\w+|tradui\w+|que dice|que dit|"
+    r"zusammenfass\w+|ubersetz\w+|was steht|kurz)\b")
+# Come comincia un testo scritto da altri.
+_RE_DI_ALTRI = re.compile(
+    r"^(?:gentil\w+|egregi\w+|spett\w*|car[oaie]\b|ciao\b|buongiorno|buonasera|buon pomeriggio|salve\b|dear\b|hello\b|hi\b|hola\b|bonjour|chers?\b|"
+    r"chere|sehr geehrt\w+|liebe\w?\b|oggetto\b|attenzione\b|avviso\b|comunicat\w+|art\.? ?\d|articolo \d|si (?:avvis|comunic|inform|ricord)\w+|"
+    r"(?:vi|la|le|ti) (?:informiamo|comunichiamo|ricordiamo|scriviamo|scrivo|avvisiamo))")
+# Chi racconta parla di se' («ho», «mio», «siamo») o si rivolge a Jack («tieni conto che…»). Nelle altre lingue solo il
+# singolare («we», «nous» e «wir» stanno in tutte le lettere degli uffici) e senza «ma» e «i», che in italiano sono altro.
+_RE_DI_SE = re.compile(r"\b(?:io|noi|mi|mio|mia|miei|mie|nostr\w+|ho|abbiamo|sono|siamo|devo|dobbiamo|voglio|vorrei|vorremmo|posso|possiamo|potrei|vado|"
+                       r"faccio|sto|stiamo|avevo|ero|tieni (?:conto|presente)|considera|calcola che|conta che|grazie|"
+                       r"my|i'(?:m|ve|d|ll)|i (?:am|have|was|need|want|can|live|work|think)|yo|mis|tengo|estoy|soy|quiero|je|j'\w+|mon|mes|"
+                       r"ich|mein\w*|mir|mich|meu|minha|estou|tenho|mea|sunt|я|мне|меня|мои|моя|мы|наш\w*|mam|jestem|moj\w*)\b")
+# La prima parte presenta il testo e basta, senza dire cosa farne: «il coinquilino mi ha scritto», «ho ricevuto questa mail».
+_RE_PRESENTA = re.compile(r"\b(?:scritt\w|mandat\w|rispost\w|risponde|inviat\w|arrivat\w|ricevut\w|girat\w|lasciat\w|dice|diceva|cosi|"
+                          r"quest[oaie]|seguente)(?:\s+\w+){0,4}\s*:?$")
+
+# Le frasi in cui si chiede: una domanda, o un comando all'inizio o dopo una virgola («ho il colloquio alle 15, ricordamelo»).
+_COMANDI = (r"(?:(?:mi|ci|me lo|me la|me li|me le) (?:fai|fate|dai|dici|scriv|riscriv|aiut|prepar|propon|suggeris|consigli|controll|guard|spieg|cerc|trov|calcol|traduc|"
+            r"serv|sistem|corregg|riassum)\w*|puoi|potresti|riesci a|aiutami|dimmi|dicci|fammi|dammi|scriv(?:i|imi|igli|ile)|riscriv(?:i|imi|ila|ilo)|prepara(?:mi)?|segna(?:mi|ti)?|"
+            r"ricorda(?:mi|ti|glielo|melo|mela)?|avvisami|avvertimi|svegliami|crea(?:mi)?|cerca(?:mi)?|trova(?:mi)?|calcola(?:mi)?|traduci(?:mi|lo|la)?|correggi(?:mi|lo|la)?|"
+            r"metti(?:mi|lo|la|li|le)?|aggiungi(?:mi|lo|la|li|le)?|apri(?:mi)?|chiudi(?:mi)?|manda(?:mi|gli|le|lo|la)?|invia(?:mi|gli|le|lo|la)?|genera(?:mi)?|disegna(?:mi)?|"
+            r"spiega(?:mi|melo|mela)?|consigliami|suggerisci(?:mi)?|proponi(?:mi)?|rispondi(?:gli|le)?|inventa(?:mi)?|organizza(?:mi)?|cancella(?:mi|lo|la)?|elimina(?:lo|la)?)")
+_RE_CHIEDE = re.compile(
+    rf"\?|^(?:(?:e|ma|quindi|allora|poi|ok|senti|ciao|dai|per favore|jack|adesso|ora|intanto)[ ,]+)*(?:{_COMANDI}|vorrei|voglio|devo|dobbiamo|che|cosa|cos'|come|"
+    rf"quando|quant[oaie]|quale|quali|qual|chi|dove|perche|posso|conviene|secondo te|meglio)\b|[,;] (?:e |ma |poi |quindi |per favore )*{_COMANDI}\b")
+
+
+def _parla_di_un_testo(richiesta: str, resto: str, segno: str) -> bool:
+    """Quello che segue il confine e' un testo di altri, non il racconto di chi scrive."""
+    if _RE_SU_UN_TESTO.search(_piatto(richiesta)):
+        return True
+    if segno in (",", ""):
+        return False
+    r = _piatto(resto[:600])
+    return _RE_DI_ALTRI.match(r) is not None or resto[:1].isupper() and "?" not in resto and not _RE_DI_SE.search(r)
+
+
+# Avvisi e lettere ufficiali: nessuno comincia cosi' un messaggio a Jack (con «ciao» invece si').
+_RE_UFFICIALE = re.compile(r"^(?:avviso|spett\w*|egregi\w+|gentil[ei] (?:client|signor|genitor|condomin|utent|dottor)\w*|oggetto\b|verbale|comunicat\w+|circolare|"
+                           r"si (?:avvis|comunic|inform)\w+|(?:vi|la) (?:informiamo|comunichiamo|ricordiamo|scriviamo|avvisiamo)|art\.? ?\d|articolo \d)")
+
+
+def _stacca_la_coda(m: str) -> tuple[str, str]:
+    """(testo, ultime frasi) quando chi scrive ha aggiunto qualcosa in fondo al testo incollato, sulla stessa riga: dopo aver
+    incollato si ricomincia quasi sempre in minuscolo. La coda e' '' se non c'e'."""
+    taglio = len(m)
+    for c in reversed(list(re.finditer(r"(?<=[.!?…»”\"])\s+|\n+", m))):
+        if len(m) - c.end() > 160 or not m[c.end():c.end() + 1].islower():
+            break
+        taglio = c.end()
+    return m[:taglio].strip(" \n«\"“”»"), m[taglio:]
+
+
+def _richiesta_in_fondo(m: str) -> tuple[str, str] | None:
+    """Prima il testo incollato e poi cosa ne vuole chi scrive: «Gentili genitori, … il 22. che vogliono?»."""
+    testo, richiesta = _stacca_la_coda(m)
+    if not richiesta or len(testo) < 90:
+        return None
+    r, t = _piatto(richiesta), _piatto(testo)
+    if (_RE_UFFICIALE.match(t) or _RE_SU_UN_TESTO.search(r) and (_RE_DI_ALTRI.match(t) or not _RE_DI_SE.search(t))
+            or len(testo) >= 150 and testo[:1].isupper() and "?" in richiesta and not _RE_DI_SE.search(t)):
+        return richiesta, testo
+    return None
 
 
 def _dividi(messaggio: str) -> tuple[str, str]:
@@ -65,26 +146,29 @@ def _dividi(messaggio: str) -> tuple[str, str]:
         m = m[:_MASSIMO * 3 // 4] + "\n" + m[-_MASSIMO // 4:]
     if len(m) < 110:
         return m, ""
-    taglio = 0
+    taglio, segno = 0, ""
     for c in _RE_CONFINE.finditer(m[:170]):
-        inizio, segno = c.end(), c.group(0).strip()
+        inizio, s = c.end(), c.group(0).strip()
         # Una virgola o una maiuscola da sole separano solo se la prima parte e' corta («dimmi cosa c'e' dentro, Secondo…»).
-        if segno in (",", "") and (c.start() > 60 or not m[inizio:inizio + 1].isupper()):
+        if s in (",", "") and (c.start() > 60 or not m[inizio:inizio + 1].isupper()):
             continue
         if len(m) - inizio >= 90 and len(m[inizio:].split()) >= 14:
-            taglio = c.start() + (1 if segno in (":", "?") else 0)
-            if segno in (":", "\n", "«", '"', "“"):
+            taglio, segno = c.start() + (1 if s in (":", "?") else 0), s or ("\n" if c.group(0) == "\n" else "")
+            if segno not in (",", ""):
                 break
-            if segno == "?":
-                break
-    if not taglio:
-        return m, ""
-    richiesta, resto = m[:taglio], m[taglio:].strip(" \n:«\"“")
-    # Una riga corta in fondo, dopo il testo incollato, e' ancora la richiesta («… / me lo riassumi?»).
-    ultima = resto.rsplit("\n", 1)[-1].strip() if "\n" in resto else ""
-    if 0 < len(ultima) <= 120 and len(resto) - len(ultima) >= 80:
-        richiesta, resto = richiesta + "\n" + ultima, resto[:-len(ultima)].strip()
-    return richiesta, resto
+    if taglio:
+        richiesta, resto = m[:taglio], m[taglio:].strip(" \n:«\"“")
+        # Una riga corta in fondo, dopo il testo incollato, e' ancora la richiesta («… / me lo riassumi?»).
+        ultima = resto.rsplit("\n", 1)[-1].strip() if "\n" in resto else ""
+        if 0 < len(ultima) <= 120 and len(resto) - len(ultima) >= 80:
+            richiesta, resto = richiesta + "\n" + ultima, resto[:-len(ultima)].strip()
+        if _parla_di_un_testo(richiesta, resto, segno):
+            if not ultima and _RE_PRESENTA.search(_piatto(richiesta)):  # «mi ha scritto: … come gli rispondo?»
+                testo, coda = _stacca_la_coda(resto)
+                if len(testo) >= 40 and _RE_CHIEDE.search(_piatto(coda)):
+                    return richiesta + "\n" + coda, testo
+            return richiesta, resto
+    return _richiesta_in_fondo(m) or (m, "")
 
 
 # ------------------------------------------------------------------------------------------------ le regole
@@ -113,6 +197,10 @@ _PROGRAMMI = (
     r"outlook|teams|zoom|steam|discord|instagram|gmail|esplora|impostazioni|fotocamera|programma|programmi|app|finestr[ae]|schermo|"
     r"schermata|pc|computer|portatile|volume|luminosita|audio|musica|wifi|bluetooth|desktop|cartella|sito)")
 
+_MEZZI = r"(?:traghett[oi]|tren[oi]|aere[oi]|vol[oi]|autobus|pullman|corrier[ae]|navett[ae]|aliscaf[oi])"
+_IO_SCELGO = (r"(?:aspett|vad|prend|compr|dic|facci|lasci|rest|port|mett|scelg|teng|cambi|accett|rifiut|pag|chiam|scriv|part|rimand|vend|affitt|prov|moll|"
+              r"insist|invent|rinunci|torn|st|firm|regal|butt|cerc|chied)o")
+
 _REGOLE_TESTO: list[tuple[str, int, str]] = [
     # --- traduzione
     (TRADUZIONE, 9, r"\b(?:traduc\w+|traduzion\w+|tradurr\w+|translat\w+|ubersetz\w+|tradui\w+|traduisez)\b"),
@@ -126,7 +214,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (TRADUZIONE, 6, r"\bscritt[ae] (?:cines|giappon|arab|russ|ingles|tedesc|frances|spagnol|corean)\w+"),
     (TRADUZIONE, 5, r"\b(?:cosa|che) (?:significa|vuol dire|c'e scritto)\b.*[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af\u0600-\u06ff\u0400-\u04ff]"),
     # --- riassunto
-    (RIASSUNTO, 8, r"\b(?:riassum\w+|riassunt\w+|sintetizz\w+|sintesi|tl;?dr|summar\w+|resum\w+|zusammenfass\w+|fasse\b.{0,60}\bzusammen)\b"),
+    (RIASSUNTO, 8, r"\b(?:riassum\w+|riassunt\w+|sintetizz\w+|sintesi|tl;?dr|summar\w+|resum\w+|zusammenfass\w+|fass(?:e|t)?\b.{0,60}\bzusammen)\b"),
     (RIASSUNTO, 7, r"\b(?:punti (?:principali|chiave|salienti|importanti)|concetti (?:chiave|principali)|il succo|nocciolo|l'essenziale|in sintesi|parole povere cosa dice|main points|key points)\b"),
     (RIASSUNTO, 6, r"\b(?:di (?:che|cosa) (?:parla|si tratta|tratta)|(?:che )?cosa (?:dice|vuole|mi (?:sta )?chied\w+|c'?e (?:scritto|dentro)|vuol dire tutto)|cosa vuole (?:da me|sapere))\b"),
     (RIASSUNTO, 5, r"\b(?:condens\w+|estra(?:i|rre|ggi)\w*|in (?:due|poche|tre|una|2|3) (?:righe|parole|frasi?|riga|frase)|non ho (?:tempo|voglia) di legger\w+|troppo lungo|lunghissim\w)\b"),
@@ -138,7 +226,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
                 r"wordpress|functions\.php|htaccess|vba|macro (?:di )?excel|apps? script|selenium|pandas|numpy|tensorflow|"
                 r"stack ?trace|traceback|localhost|webhook|cron(?:tab|job)?)(?![\w+#])"),
     (CODICE, 7, r"\b(?:formula|formule|funzione) (?:di |su |in |per )?(?:excel|google sheets|fogli google|sheets)\b|\b(?:excel|sheets)\b.{0,30}\bformul[ae]\b|\bcerca\.?vert\b|#(?:valore|rif|nome|n/d|div/0)\b"),
-    (CODICE, 7, r"\b\w*(?:Error|Exception)\b|\b(?:segmentation fault|null ?pointer|undefined|syntax error|errore di sintassi|indentation|"
+    (CODICE, 7, r"\bcolonn[ae] [a-z]\b|\bcell[ae] [a-z]{1,2}\d+\b|\b\w*(?:Error|Exception)\b|\b(?:segmentation fault|null ?pointer|undefined|syntax error|errore di sintassi|indentation|"
                 r"(?:errore|error) (?:404|500|502|503|403)|loop infinito|ciclo (?:for|while)|for i in|while ?\(|console\.log|print\()"),
     (CODICE, 6, r"\b(?:uno?|lo|il|mio|questo) (?:script|algoritmo|bot|plugin|componente|programma (?:in|che))\b|\b(?:script|codice) (?:che|per|di|in)\b|\bfile \.?\w*\.(?:py|js|ts|php|java|c|cpp|cs|html|css|sh|bat|json|sql)\b|\.(?:py|js|ts|php|java|cpp|cs|sh|bat)\b"),
     (CODICE, 5, r"\b(?:funzione ricorsiva|variabil[ei] (?:globale|locale|d'ambiente)|array|stringa|stringhe|query|database|debugg\w+|"
@@ -155,7 +243,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (AZIONE, 8, rf"\b(?:crea\w*|genera\w*|fammi|fai|mi fai|disegna\w*|voglio|prepara\w*|make|create|draw|generate|crea|dibuja|dessine|zeichne|fais)\b.{{0,30}}\b{_FOTO_E_FILE}\b"),
     (AZIONE, 9, r"\b(?:disegnami|disegna|draw me|dibujame|dessine[- ]moi)\b"),
     (AZIONE, 8, r"\b(?:cancell\w+|elimin\w+|svuot\w+|archivi\w+|delete|borra|supprime)\b.{0,40}\b(?:chat|conversazion\w+|messagg\w+|promemoria|event[oi]|file|appuntament\w+|note|nota|cronologia|sveglia|timer|foto|mail|email|cartella|tutto)\b"),
-    (AZIONE, 8, r"\b(?:metti|aggiungi|segna|salva|inserisci|sposta|annota|prenota|add|schedule|put)\w*\b.{0,45}\b(?:calendario|agenda|lista|promemoria|appuntament\w+|note|memoria|registro|diario|calendar|list|spesa|riunione|evento)\b"),
+    (AZIONE, 8, r"\b(?:metti|aggiungi|segna|salva|inserisci|sposta|annota|prenota|add|schedule|put)\w*\b.{0,45}\b(?:calendario|agenda|lista|promemoria|appuntament\w+|note|memoria|registro|diario|calendar|list|spes[ae]|riunione|evento)\b|^segna(?:mi|ti)? (?:che|un[ao']?|\d)"),
     (AZIONE, 6, r"^(?:jack[, ]+)?(?:metti|fai partire|riproduci|play|suona|pon)\b.{0,40}\b(?:musica|canzone|playlist|radio|video|music|song|spotify)\b"),
     (AZIONE, 6, r"\b(?:ricordati che|ricorda che|tieni a mente|segnati|memorizza|dimentica(?:ti)? (?:che|di quello)|remember that)\b"),
     # --- testo da scrivere
@@ -166,25 +254,34 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (TESTO, 7, r"\b(?:aiutami a (?:scriver\w+|risponder\w+|dir\w+)|aiuto a scrivere|parole giuste|due righe|qualche riga|mi serve (?:il|un|una|qualcosa da) (?:messaggio|testo|frase|mandare|scrivere|dire|mail|email|lettera|discorso))\b"),
     (TESTO, 6, rf"^(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"),
     (TESTO, 6, r"\b(?:frase|testo|messaggio|biglietto|parole|discorso|caption|didascalia|dedica|bio) (?:di |per |da |of |for )"),
+    (TESTO, 8, r"\brispondi(?:gli|le)\b|\brispondi\b.{0,20}\b(?:quest\w|sto|sta|messaggio|mail)\b|\b(?:mi|ci) aiut(?:i|eresti|ate) a (?:scriver|risponder|dir)\w*|"
+               r"\bsistemal[ao]\b|\bscritt[ao] (?:meglio|male|da un bambino)\b|\bbella copia\b|\b(?:controll|guard|ved|legg|rilegg)\w* .{0,25}\berrori\b|"
+               r"\berror[ei] (?:di )?(?:grammatic\w+|ortografic\w+|ortografia|battitura|italiano)\b"),
     # --- conti
-    (CONTI, 7, r"\b(?:quanto (?:fa|fanno|viene|vengono|pago|spendo|risparmio|resta|rimane|guadagno|e il \d)|calcol\w+|quanti (?:giorni|minuti|km|euro|litri|anni|mesi|giri|metri) (?:passano|mancano|ci sono|fa\w*|sono|servono|ho|devo)|how much is \d|cuanto es|combien font|wie viel ist)\b"),
+    (CONTI, 7, r"\b(?:quanto (?:fa|fanno|vengono|viene(?!(?: adesso| oggi| ora| in media)? un[ao']?\b)|pago|spendo|risparmio|resta|rimane|guadagno|e il \d)|calcol\w+|quanti (?:giorni|minuti|km|euro|litri|anni|mesi|giri|metri) (?:passano|mancano|ci sono|fa\w*|sono|servono|ho|devo)|how much is \d|cuanto es|combien font|wie viel ist)\b"),
     (CONTI, 6, r"\b(?:radice (?:quadrata|cubica|di)|equazion\w+|risolvi|percentual\w+|mcm|mcd|minimo comune|massimo comun|media (?:di|tra|aritmetica|ponderata)|moltiplic\w+|divid[iao]\w*|divis[oi] (?:in|per|tra)|somma(?:mi|re)?|sottra\w+|al (?:quadrato|cubo)|elevato|frazion\w+|derivat[ae]|integral[ei]|logaritm\w+|seno|coseno|teorema di pitagora|perimetro|area (?:di|del)|circonferenza|volume (?:di|del)|probabilita (?:di|che))\b"),
     (CONTI, 6, r"\b(?:a testa|quante rate|quanti a testa|in quanto tempo|a che ora (?:arriv\w+|mi svegl\w+|devo (?:partire|uscire|svegliarmi)|parto|finisc\w+)|quanto ci (?:mett\w+|vuole)|di quanto (?:e|sono|aument\w+|scend\w+|sal\w+)|convert(?:i|imi|ire)|quant[ie] .{2,30} (?:mi )?(?:restano|rimangono|ho in tutto|servono))\b"),
     (CONTI, 5, r"\b(?:indovinell\w+|rompicapo|enigma|logic[ao]\b.{0,20}\b(?:problema|quesito)|problema di (?:matematica|geometria|fisica|logica)|trabocchetto)\b"),
+    (CONTI, 7, r"\b(?:cuanto (?:gano|pago|me queda|me cuesta en total)|how much (?:do|will|would|can) i (?:pay|earn|save|get|have left)|combien (?:je (?:paie|gagne|vais)|il me reste)|"
+               r"wie ?viel (?:bleibt|verdiene|zahle|muss ich))\b"),
     # --- decisione
     (DECISIONE, 8, r"\b(?:(?:mi|ci|ti|gli|le|vi)? ?convien\w+|conveniente|vale la pena|ne vale|pro e contro|vantaggi e svantaggi|should i|is it (?:better|worth)|worth it|me conviene|vale la pena|vaut[- ]il|lohnt es sich|soll ich|pros and cons)\b"),
     (DECISIONE, 7, r"\b(?:cosa (?:scelgo|scegliere|sceglieresti|faresti|prendo|compro|mi consigli)|quale (?:scelgo|scegliere|mi consigli|compro|prendo|prendere|comprare|e meglio|dei due|delle due)|chi (?:scelgo|dei due)|which (?:one|is better)|non so (?:se|quale|cosa scegliere)|indecis\w+|dubbio tra|sono (?:in dubbio|combattut\w))\b"),
-    (DECISIONE, 7, r"\b(?:faccio bene|faccio male|farei bene|dovrei|e giusto (?:che|se)|sto pensando di|pensavo di|vorrei (?:lasciare|mollare|cambiare|licenziarmi)|che (?:dici|ne pensi|ne dici|faresti)|secondo te|tu che faresti|cosa ne pensi)\b"),
+    (DECISIONE, 7, r"\b(?:faccio bene|faccio male|farei bene|dovrei|e giusto (?:che|se)|sto pensando di|pensavo di|(?<!non )vorrei (?:lasciare|mollare|cambiare|licenziarmi)|che (?:dici|ne pensi|ne dici|faresti)|secondo te|tu che faresti|cosa ne pensi)\b"),
     (DECISIONE, 6, r"^(?:e |ma )?(?:meglio|better|mejor|lieber|mieux)\b|\b(?:e|sia|sarebbe) meglio\b|\bmeglio .{2,60} o (?:un[ao']? |il |la |le |i |a |da )?\w+"),
     (DECISIONE, 5, r"^(?:un[ao']? |il |la |l'|i |le |gli )?[\w' ]{2,30}\s(?:o|oppure|vs\.?|or|oder|ou)\s(?:un[ao']? |il |la |l'|i |le |gli )?[\w' ]{2,40}\??$"),
     (DECISIONE, 6, r"^[\w\' ]{2,25} o [\w\' ]{2,25}, |\bdove (?:andrei|andresti|conviene|vado a vivere)\b"),
     (DECISIONE, 4, r"\b(?:vado .{2,40} o (?:resto|vado|sto)|(?:prendo|compro|scelgo|faccio) .{2,40} o )\b"),
+    (DECISIONE, 6, rf"\b{_IO_SCELGO}\b[^.?!]{{0,80}}\bo (?:\w+ ){{0,3}}(?:{_IO_SCELGO}|no|meglio)\b"),
     # --- idee
     (IDEE, 7, r"\b(?:idee|ideas?|idees|ideen|ispirazion\w+|spunti|suggerimenti|proposte|brainstorm\w*|consigliami (?:un|una|dei|delle|qualche|un po))\b"),
     (IDEE, 7, r"\b(?:nom[ei] (?:per|da dare|di|originali|carini)|un nome|titol[oi] (?:per|di)|itinerari\w*|itinerary|cosa (?:vedere|visitare|regalo|regalare|regalarle|regalargli|cucino|cucinare|preparo|fare (?:a|nel|questo|stasera|domenica|sabato|con)|faccio (?:nel|questo|stasera|domenica|sabato|domani)|porto (?:a|per)|mi metto|indosso)|what (?:should i|can i|to) (?:do|cook|see|buy|get|wear|visit)|que (?:hacer|regalar|ver)|quoi faire)\b"),
     (IDEE, 7, r"\b(?:regal[oi] (?:per|a|di)|scheda (?:palestra|di allenamento|allenamento)|programma (?:di allenamento|palestra|di studio|settimanale)|piano (?:alimentare|di studio|settimanale|di allenamento)|allenament[oi]|menu (?:di|per|settimanale|natalizio)|tema (?:per (?:il|la|una|un)|della) (?:mio |mia )?(?:festa|compleanno|matrimonio)|serata (?:tra|con|romantica|a casa)|weekend (?:a|in|al|fuori)|viaggio (?:a|in|di|per)|vacanz\w+ (?:a|in|con)|gita)\b"),
     (IDEE, 6, r"\b(?:ho|abbiamo|sono|siamo)\b.{0,12}\b(?:due|tre|quattro|cinque|un|una|\d+)\s*(?:giorn\w+|settiman\w+|weekend|ore)\s+(?:a|in|per)\s+\w+|\bnon (?:so|ho idea di) cosa (?:fare|regalar\w+|cucinare|mettermi|preparare)\b|\bcosa (?:potrei|possiamo|posso|potremmo) (?:fare|cucinare|regalar\w+|organizzare|visitare)\b"),
     (IDEE, 5, r"\bcosa faccio\b.{0,60}\b(?:domenica|sabato|weekend|stasera|pomeriggio|domani|piove|freddo|bambini|sono a)\b"),
+    (IDEE, 8, r"\b(?:(?:mi|ci) (?:propon|suggeris|consigli)\w+ (?:un|una|dei|delle|qualche|qualcosa)|proponimi|suggeriscimi|suggerisci|spunto|(?:cosa|che) (?:gli|le) (?:prend|compr|regal|port|prepar)(?:o|iamo))\b"),
+    (IDEE, 7, r"\b(?:che|cosa) (?:facciamo|possiamo fare|si (?:fa|puo fare)|ci facciamo)\b|\bmenu (?:che|da)\b|"
+              r"\b(?:programma|piano|scheda)\b.{0,25}\b(?:di un mese|al giorno|a settimana|settimane|principianti|leggero)\b"),
     # --- delicato: salute, legge, tasse e soldi
     (DELICATO, 7, r"\b(?:mal di (?:testa|pancia|gola|schiena|denti|stomaco|orecchi\w*)|dolor[ei] (?:al|alla|allo|ai|alle|forte|petto|quando)|mi fa male|mi fanno male|ho la febbre|febbre|vomit\w+|nausea|diarrea|tosse|sintom\w+|pressione (?:alta|bassa)|svenut\w+|tachicardia|palpitazion\w+|allergi\w+|eruzione|sfogo cutaneo|infezion\w+|frattur\w+|ustion\w+|incinta|gravidanza|ciclo in ritardo|mestruazion\w+|diabet\w+|colesterolo|glicemia|esami del sangue|analisi del sangue|tumor\w+|cancro|ictus|infarto|chest pain|headache|fever|fiebre|dolor de|fievre|kopfschmerzen)\b"),
     (DELICATO, 7, r"\b(?:dosagg\w+|dose|posologia|tachipirina|paracetamol\w*|ibuprofene|oki|moment|aspirina|antibiotic\w+ (?:per|dopo|con|e alcol)|augmentin|cortisone|tavor|xanax|lexotan|antidepressiv\w+|psicofarmac\w+|farmac[oi]|medicin\w+|pastigli\w+|pillol\w+|compress\w+|vaccin\w+|effetti collaterali|ricetta medica|integrator\w+)\b"),
@@ -192,22 +289,44 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (DELICATO, 7, r"\b(?:licenzi\w+|dimission\w+|dimetter\w+|preavviso|malattia (?:inps|lavoro)|mobbing|straordinar\w+|busta paga|tfr|contratto (?:a|di|d')|contributi|disoccupazione|naspi|cassa integrazione|ferie non|legge 104|infortunio|maternita|fired|overtime|despedir\w*|licenciement|kundigung|gekundigt)\b"),
     (DELICATO, 7, r"\b(?:affitt[oi] (?:in nero|non|arretrat)|padrone di casa|proprietari[oa] (?:di casa|dell)|inquilin\w+|caparra|sfratt\w+|locazione|condomin\w+|multa|verbale|autovelox|ricorso|avvocat\w+|denunci\w+|querel\w+|tribunale|giudice|causa (?:civile|legale)|separazione|divorzi\w+|alimenti|affidamento|eredita|testamento|successione|legittima|notai\w+|preliminare|rogito|usucapione|recesso|garanzia legale|truffa\w*|truffat\w+|legale|illegale|e reato|landlord|proprietaire|loyer|vermieter|alquiler|casero)\b"),
     (DELICATO, 7, r"\b(?:tasse|tassa|irpef|iva (?:agevolata|al|per)|imu|tari|730|modello unico|dichiarazione dei redditi|detra\w+|deduc\w+|deduzion\w+|bonus|isee|partita iva|forfettari\w+|agenzia delle entrate|cartella esattoriale|equitalia|inps|pensione|fondo pensione|mutu[oi]|prestit\w+|finanziament\w+|debit[oi]|pignorament\w+|investi\w+|azioni (?:da|su|in)|btp|etf|risparmi|assicurazion\w+|surroga|tasso (?:fisso|variabile)|taxes|impuestos|impots|steuer\w*)\b"),
+    (DELICATO, 7, r"\b(?:formicol\w+|intorpid\w+|cramp[oi]|prurito|gonfiore|cistite|(?:e|sara) (?:una cosa )?(?:grave|seri[ao])|devo preoccuparmi|pronto soccorso|guardia medica|sanguin\w+|anticoagulant\w+|coumadin|antidolorific\w+|capogir\w+|giramenti di testa|pediatra|cardiolog\w+|"
+                  r"ginecolog\w+|psicolog\w+|psichiatr\w+|terapia)\b"),
+    (DELICATO, 7, r"\b(?:(?:in|di|d'|l') ?affitto|padrone (?:vuole|mi|dice|non)|affittuari\w+|dichiarar\w+|(?:soldi|lavor\w+|pagat\w) in nero|in contanti|fisco|"
+                  r"cedolare|f24|commercialista|aliquot\w+|polizz[ae]|conto deposito|(?:buoni|libretto) postal\w|rend(?:e|ono|imento) .{0,8}\d ?%)"),
+    (DELICATO, 5, r"\b(?:c'e da fidarsi|(?:mi|ci) (?:posso|possiamo) fidare|(?:e|solita|sara) (?:una )?(?:truffa|fregatura))\b"),
     # --- attualita: cose di adesso, da cercare
     (ATTUALITA, 7, r"\b(?:notizi\w+|news|noticias|nouvelles|nachrichten|ultim'ora|cosa (?:e successo|succede|si dice)|meteo|che tempo fa|previsioni|piov\w+|nevic\w+|weather|tiempo hace|wetter|meteo|temperatur\w+ (?:di |a )?(?:oggi|domani|adesso)|scioper\w+|traffico|incidente)\b"),
     (ATTUALITA, 7, r"\b(?:chi (?:ha|sta) (?:vint\w+|vincendo)|classifica|campionato|serie a|champions|risultat\w+ (?:di|del|della|partita)|partit[ae] (?:di|del|della|dell'|oggi|stasera|ieri)|(?:quanto|come) (?:ha fatto|e finita|sta)|gran premio|formula 1|sanremo|elezioni|sondagg\w+|governo|decreto|ministr\w+|presidente (?:attuale|del consiglio))\b"),
     (ATTUALITA, 7, r"\b(?:prezz[oi] (?:del|della|dell'|di|attuale|oggi)|quanto (?:costa|costano|vale|valgono|sta)|quotazion\w+|bitcoin|cambio (?:euro|dollaro)|euro dollaro|borsa oggi|benzina oggi|prix d[ue]|precio d\w+|price of)\b"),
     (ATTUALITA, 7, r"\b(?:orar[io]\b|a che ora (?:apr\w+|chiud\w+|tramonta|sorge|gioca|inizia|c'e|e la|parte il|passa)|e apert\w+|aperti (?:oggi|domani|a)|quando (?:esce|escono|gioca\w*|inizia|c'e|e la|sara)|in tv|al cinema|stasera in|programma di stasera|concert\w+ (?:di|a|in)|event[oi] (?:a|di|oggi|questo)|ultim[oa] (?:modello|versione|film|album|stagione|iphone|uscit\w)|nuov[oa] (?:film|album|stagione|iphone|legge|decreto|modello) )"),
     (ATTUALITA, 3, r"\b(?:oggi|stasera|adesso|in questo momento|ieri|ieri sera|domani|questo weekend|questa settimana|quest'anno|di recente|recentement\w|attual\w+|202[5-9]|today|tonight|right now|hoy|aujourd'hui|heute|cercami|cerca (?:su|online|in rete|sul web))\b"),
+    (ATTUALITA, 8, r"\b(?:entro quando|quando|che giorno|fino a quando) (?:scad\w+|si pag\w+|va(?:nno)? pagat\w|apr\w+|chiud\w+|inizi\w+|cominci\w+|finisc\w+|arriv\w+)\b"),
+    (ATTUALITA, 7, rf"\b{_MEZZI}\b.{{0,60}}\b(?:part\w+|arriva\w*|passa\w*|c'e|ci sono|dura|cost\w+|orar\w+|ritard\w+|cancellat\w+|sospes\w+|viaggi\w+)\b|"
+                   rf"\b(?:part\w+|dura|costa|c'e|ci sono|orar\w+)\b.{{0,40}}\b{_MEZZI}\b"),
+    (ATTUALITA, 9, r"\bfarmaci\w+ di turno\b"),
+    (ATTUALITA, 7, r"\b(?:di turno|apert\w|chius\w) (?:adesso|ora|stanotte|stasera|oggi|domani|(?:la|di) domenica|a natale|a capodanno|il \d)"),
+    (ATTUALITA, 6, r"\b(?:cambia(?:no|to|te|ti)?|nuov[aei]|tolgono|tolto|tolti) (?:le |la |gli |l')?(?:regol[ae]|legg[ei]|norm[ae]|incentiv[oi])\b|\bincentiv[oi]\b|"
+                   r"\bho (?:sentito|letto) (?:al|alla|in|su|sul|che|dire|da)\b"),
+    (ATTUALITA, 5, r"\b(?:mi (?:controlli|guardi|cerchi|verifichi)|controlla(?:mi)? se|puoi (?:vedere|guardare|cercare|controllare)|guarda se|sai se|si sa (?:se|quando|gia))\b"),
+    (ATTUALITA, 8, r"\bquanto (?:viene|vengono|sta|stanno)(?: adesso| oggi| ora| in media| di solito)? un[ao']? ?\w+"),
     # --- procedura
     (PROCEDURA, 6, r"\b(?:ricett[ae]|passo (?:passo|per passo)|istruzioni (?:per|su)|guida (?:per|su|a)|tutorial|procedimento|how (?:do|can|to|should) (?:i|you|we)?|como (?:hago|puedo|se hace|cambio|instalo)|comment (?:faire|puis|je|installer|changer)|wie (?:kann|mache|macht|installiere))\b"),
     (PROCEDURA, 6, r"\bcome (?:si )?(?:fa(?:ccio|re|nno)?|posso|devo|installo|cambi[ao]|cambiare|impost[ao]|attiv[ao]|disattiv[ao]|colleg[ao]|connett[oe]|pulisc[oe]|togl(?:o|ie)|toglier\w+|lav[ao]|cucin[ao]|prepar[ao]|mont[ao]|smont[ao]|ripar[ao]|aggiust[ao]|stamp[ao]|stir[ao]|rinnov[ao]|richied[oe]|cre[ao]|recuper[ao]|elimin[ao]|cancell[ao]|configur[ao]|aggiorn[ao]|scaric[ao]|trasferisc[oe]|spost[ao]|salv[ao]|liber[ao]|pag[ao]|disdic[oe]|piant[ao]|cur[ao] (?:la|il|le|una) piant\w+|pot[ao]|us[ao]|utilizz[ao]|sblocc[ao]|resett[ao]|ripristin[ao]|misur[ao]|append[oe]|verniciar\w+|dipinger\w+)\b"),
     (PROCEDURA, 5, r"\b(?:gocciola|perde acqua|si e (?:rott\w|bloccat\w|staccat\w|spent\w)|non (?:si accende|parte|scarica|funziona|stampa|carica|va)|macchia (?:di|da)|intasat\w|muore sempre|bruciat\w|che faccio|cosa devo fare per|come lo salvo)\b"),
+    (PROCEDURA, 5, r"\bcome (?:lo|la|li|le|ci) \w{3,}o\b|\b(?:che|cosa) (?:devo (?:toccare|premere|usare|metterci)|ci metto|controllo|uso)\b|\bdove (?:taglio|premo|clicco|tocco)\b|\b(?:dove|cosa|che) sbaglio\b"),
+    (PROCEDURA, 5, r"\b(?:devo|vorrei|voglio|dobbiamo|cerco di|provo a) (?:pulire|lavare|togliere|levare|smacchiare|potare|piantare|travasare|montare|smontare|cambiare|"
+                   r"sostituire|riparare|aggiustare|installare|collegare|configurare|trasferire|passare|spostare|copiare|verniciare|imbiancare|tinteggiare|stuccare|"
+                   r"sbloccare|svuotare|sturare|congelare|cuocere|recuperare)\b"),
+    (PROCEDURA, 6, r"\b(?:rovesciat|macchiat|otturat|incastrat|scollat|graffiat|ammuffit|infeltrit|allagat|scheggiat)\w\b|\b(?:muffa|alone|aloni)\b"),
     # --- chiacchiera
     (CHIACCHIERA, 9, r"^(?:ciao|ehi|hey|hei|salve|buongiorno|buonasera|buonanotte|buon pomeriggio|grazie(?: mille| tante| di tutto)?|ok(?:ay)?|va bene|perfetto|ottimo|bene|si|no|capito|chiaro|figurati|prego|scusa|hola|hello|hi|bonjour|salut|hallo|gracias|merci|thanks?(?: you)?|danke|ahah\w*|haha\w*|lol|wow|a (?:dopo|domani|presto)|notte)(?:[ ,!.?]+(?:jack|ciao|grazie|mille|ok|bello|caro|amico|capito|a (?:dopo|domani|presto)|que tal|come (?:va|stai|state|butta)|tutto bene|haha\w*|there|you))*[ !?.]*$"),
     (CHIACCHIERA, 7, r"\b(?:come (?:va|stai|state|butta|te la passi)|tutto bene\?|que tal|how are you|ca va|wie geht|cosa fai (?:di bello)?\??$|che fai\??$|mi annoio|parliamo|chiacchier\w+|fammi compagnia|mi fai compagnia|compagnia mentre|ti racconto|ti devo raccontare|indovina cosa|dormi mai|dormito bene|sei (?:simpatic\w|brav\w|un robot|umano|reale|intelligente|stupid\w|carin\w|il migliore)|ti voglio bene|ti amo|mi manchi|ti piace|qual e il tuo|sei felice|hai (?:sentimenti|amici|sonno|fame)|raccontami (?:qualcosa|una barzelletta)|barzelletta|joke|battuta)\b"),
     (CHIACCHIERA, 6, r"\b(?:che giornata|giornataccia|sono (?:stanc\w+|triste|felice|content\w|arrabbiat\w|giu|a pezzi|esaust\w|nervos\w|sol[oa]\b|distrutt\w|emozionat\w)|mi sento (?:un po |cosi |molto |tanto )?(?:sol\w|giu|triste|strano|strana|meglio|male|vuot\w|inutile)|un po giu|non ne posso piu|uff+|che noia|che palle|ho litigato|mi ha lasciat\w|mi ha fatto (?:arrabbiare|ridere|piangere)|oggi (?:e andata|ho|il mio|mi|non)|evviva|ce l'ho fatta|ho passato l'esame)\b"),
+    (CHIACCHIERA, 7, r"\b(?:giornata (?:infinita|pesante|assurda|storta|lunghissima|bellissima|stupenda)|avevo (?:solo )?(?:voglia|bisogno) di (?:dirlo|parlar\w+|sfogar\w+|raccontar\w+)|"
+                     r"volevo (?:solo )?(?:dirtelo|dirlo|raccontar\w+|sfogar\w+|condivider\w+)|sfogarmi|mi sfogo|dirlo a qualcuno)\b"),
     # --- domanda
-    (DOMANDA, 4, r"\b(?:cos'?e|cosa (?:e|sono)|chi (?:e|era|erano|sono|ha (?:inventat\w+|scritt\w+|scopert\w+|fondat\w+|dipint\w+))|perche|come mai|come funzion\w+|spiega\w*|cosa significa|che (?:significa|vuol dire|differenza)|differenz\w+ (?:tra|fra)|capitale (?:di|del|della|dell')|quando (?:e|sono) (?:nat\w|mort\w|stat\w|iniziat\w|finit\w)|dove si trova|quant[oaie] (?:e grande|e alt\w|e lontan\w|dista|pesa|dura|vive|ci sono)|e vero che|esist\w+|storia (?:di|del|della)|what is|who is|why|porque|por que|que es|pourquoi|qu'est|warum|was ist|wer war)\b"),
+    (DOMANDA, 4, r"\b(?:cos'?e|cosa (?:e|sono)|chi (?:e|era|erano|sono|ha (?:inventat\w+|scritt\w+|scopert\w+|fondat\w+|dipint\w+))|perche|come mai|come funzion\w+|spieg(?:a\w*|hi)|cosa significa|che (?:significa|vuol dire|differenza)|differenz\w+ (?:tra|fra)|capitale (?:di|del|della|dell')|quando (?:e|sono) (?:nat\w|mort\w|stat\w|iniziat\w|finit\w)|dove si trova|quant[oaie] (?:e grande|e alt\w|e lontan\w|dista|pesa|dura|vive|ci sono)|e vero che|esist\w+|storia (?:di|del|della)|what is|who is|why|porque|por que|que es|pourquoi|qu'est|warum|was ist|wer war)\b"),
+    (DOMANDA, 5, r"\b(?:da dove (?:viene|vengono|nasce|deriva|arriva)|era (?:davvero|veramente)|e davvero|mi (?:e venut\w|viene) un dubbio|mi sono sempre chiest\w|per curiosita|chissa (?:perche|come))\b"),
 ]
 _PRECEDENZA = (TRADUZIONE, CODICE, RIASSUNTO, AZIONE, TESTO, CONTI, DELICATO, DECISIONE, IDEE, ATTUALITA, PROCEDURA,
                CHIACCHIERA, DOMANDA)
@@ -217,6 +336,12 @@ _RE_CODICE_GREZZO = re.compile(
     r"```|</?[a-z]+[^<>\n]*>|\b(?:def|function|class|public|const|let|var)\s+\w+\s*[(={:]|\bSELECT\b.+\bFROM\b|=>|;\s*$|"
     r"\bfor \w+ in \w+|\bprint\(|\bimport \w+|\b[A-Z]\w+(?:Error|Exception)\b", re.M | re.S)
 _RE_CIFRE = re.compile(r"\d")
+# Domande che, con un testo incollato, chiedono di spiegarlo in poche parole.
+_RE_CHE_DICE = re.compile(r"\b(?:(?:che|cosa) (?:vogliono|vuole|(?:hanno|ha) deciso|(?:mi |ci )?(?:stanno |sta )?(?:chied|dic)(?:e|ono|endo)|vuol dire|significa|devo (?:fare|portare|pagare))|"
+                          r"riguarda anche|non (?:ci )?(?:capisco|ho capito))\b")
+# Un'ora, una data e un contratto d'affitto non sono conti: «alle 15:30», «entro il 28/12», «ho un 4+4».
+_RE_NON_CONTI = re.compile(r"\b[0-2]?\d:[0-5]\d\b|\b(?:il|dal|al|del|entro|fino al|on|el|le|am) \d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b(?:un|contratto) (?:4 ?\+ ?4|3 ?\+ ?2)\b")
+_RE_QUANTO = re.compile(r"\b(?:quant|cuant|combien|wie ?viel|how (?:much|many|long))|\bquando\b|\bche (?:ora|giorno)\b")
 _RE_SALUTO = next(r for c, p, r in _REGOLE if c == CHIACCHIERA and p == 9)
 _RE_CALCOLO = re.compile(r"\d\s*(?:[-+*/^x×÷:%]|per|piu|meno|diviso)\s*\d|\d\s*%|%\s*(?:di|su|de|of)\s*\d|=\s*\d", re.I)
 
@@ -240,25 +365,76 @@ _RE_SEGUITO_CERTO = re.compile(
 _RE_SPIEGA = re.compile(r"\b(?:spiega\w*|perche|in che senso|cioe|approfondi\w*|dimmi di piu|come mai|che (?:vuol dire|significa)|explain|why)\b")
 
 
+# Le parole che stanno in ogni testo di una lingua: bastano per capire se un testo incollato e' in un'altra lingua.
+_LINGUA = [frozenset(x.split()) for x in (
+    "il gli che di per non sono ho della nel alla un anche con si le dal mi cosa come",
+    "the and you is are of for with your we have this that will to please my it was what how can do not if but",
+    "el los las que y para por hay usted pero muy es mi una como esto este",
+    "les des est vous nous pour avec dans votre une pas je et du mon que ce qui ca",
+    "der die das und ist nicht sie ich mit ein eine wir zu den mein was wie bitte")]
+
+
+def _lingue(testo: str) -> list[int]:
+    """Quante parole tipiche di ogni lingua di _LINGUA ci sono (la prima e' l'italiano)."""
+    parole = re.findall(r"[^\W\d_]+", _piatto(testo[:600]))
+    return [sum(p in lingua for p in parole) for lingua in _LINGUA]
+
+
+def _straniero(richiesta: str, testo: str) -> bool:
+    """Il testo incollato e' in una lingua diversa da quella di chi scrive."""
+    quante, sua = _lingue(testo), _lingue(richiesta)
+    i = max(range(1, len(quante)), key=quante.__getitem__)
+    return quante[i] >= 4 and quante[i] > quante[0] and sua[i] <= sua[0]
+
+
+# Nei messaggi lunghi conta la frase in cui si chiede: il resto e' il racconto di come stanno le cose («la farmacia di turno
+# qual e'? il bambino ha la febbre…» chiede un orario, non una cura).
+_RE_FRASI = re.compile(r"(?<=[.!?…])\s+|\n+|(?<=:)\s+")
+_LUNGO = 110
+
+
+def _cosa_chiede(r: str) -> tuple[str, str]:
+    """(le frasi in cui si chiede qualcosa, il resto del racconto) di un messaggio scritto di suo pugno."""
+    if len(r) < _LUNGO:
+        return r, ""
+    frasi = [f.strip() for f in _RE_FRASI.split(r) if f.strip()]
+    chiede = [bool(_RE_CHIEDE.search(f)) for f in frasi]
+    if not any(chiede):
+        quante = _lingue(r)
+        if quante[0] < 3 or quante[0] < max(quante[1:]):  # i comandi delle altre lingue qui non si conoscono
+            return r, ""
+    return "\n".join(f for f, si in zip(frasi, chiede) if si), "\n".join(f for f, si in zip(frasi, chiede) if not si)
+
+
 def _punti(messaggio: str) -> tuple[dict[str, int], str, str]:
     richiesta, incollato = _dividi(messaggio)
     r = _piatto(richiesta)
+    chiesto, racconto = (r, "") if incollato else _cosa_chiede(r)
     punti: dict[str, int] = {}
     for c, p, regola in _REGOLE:
-        if regola.search(r):
+        if not regola.search(chiesto):
+            if not racconto or not regola.search(racconto):
+                continue
+            p //= 2
+        if p:
             # Due regole dello stesso campo si rinforzano, ma la seconda conta meta': dieci parole vaghe non battono un verbo.
             punti[c] = max(punti.get(c, 0), p) + (min(punti.get(c, 0), p) + 1) // 2 if c in punti else p
     if _RE_CODICE_GREZZO.search(richiesta) or "```" in incollato:
         punti[CODICE] = punti.get(CODICE, 0) + 6
     elif incollato and len(_RE_CODICE_GREZZO.findall(incollato)) >= 2:
         punti[CODICE] = punti.get(CODICE, 0) + 6
-    if _RE_CALCOLO.search(r) and len(r) < 200:
+    if _RE_CALCOLO.search(_RE_NON_CONTI.sub("", r)) and len(r) < 200:
         punti[CONTI] = punti.get(CONTI, 0) + 5
-    elif len(re.findall(r"\d+(?:[.,]\d+)?", r)) >= 3 and re.search(r"\bquant|\bquando\b|\bche ora\b", r):
+    elif len(re.findall(r"\d+(?:[.,]\d+)?", r)) >= 3 and _RE_QUANTO.search(chiesto):
         punti[CONTI] = punti.get(CONTI, 0) + 4
+    if not incollato and racconto and not chiesto:
+        punti[CHIACCHIERA] = punti.get(CHIACCHIERA, 0) + 4  # racconta e basta
     if incollato:
+        if punti.get(RIASSUNTO, 0) < 8 and _straniero(richiesta, incollato):
+            punti[TRADUZIONE] = punti.get(TRADUZIONE, 0) + 8
         # Un testo incollato con una richiesta che non dice altro («cos'e' questa roba?», «leggi») e' da riassumere.
-        punti[RIASSUNTO] = punti.get(RIASSUNTO, 0) + 4
+        if max(punti.get(TESTO, 0), punti.get(TRADUZIONE, 0), punti.get(CODICE, 0)) < 7:
+            punti[RIASSUNTO] = punti.get(RIASSUNTO, 0) + (8 if _RE_CHE_DICE.search(r) else 4)
         for c in (ATTUALITA, IDEE, PROCEDURA, DOMANDA, CHIACCHIERA):  # parole del testo finite nella richiesta
             if c in punti:
                 punti[c] = punti[c] // 2
@@ -272,7 +448,9 @@ def _punti(messaggio: str) -> tuple[dict[str, int], str, str]:
 # - «significato»: il vettore di significato del messaggio (memoria_semantica: lo stesso che serve a ritrovare le chat
 #   passate, quindi di solito c'e' gia'). Capisce anche le altre lingue. Se non arriva in tempo si fa senza.
 # Misurato su 195 messaggi scritti da altri e mai usati per insegnare: solo regole 73%, con le parole 91%, col
-# significato 96%.
+# significato 96%. Erano quasi tutti corti: sui messaggi lunghi (110 lettere e piu') lo stesso giorno l'esame di Jack ha fatto
+# vedere che si sbagliava piu' della meta' delle volte. Coi 78 lunghi mai visti (campione.json, «lunghi») si e' passati
+# da 32 a 59 giusti senza il significato, e da 21 a 4 quelli dati per sicuri e sbagliati.
 _FILE_PESI = Path(__file__).with_name("campi_pesi.json")
 _PESO_REGOLE_PAROLE, _PESO_REGOLE_SIGNIFICATO = 0.6, 0.45  # scelti su esempi tenuti fuori, non sulla prova finale
 
@@ -299,7 +477,10 @@ def _pesi() -> dict:
 def pezzi(messaggio: str) -> dict[str, float]:
     """Le tracce lasciate dal messaggio: parole, coppie di parole, pezzi di 3-5 lettere, come comincia."""
     richiesta, incollato = _dividi(messaggio)
-    r = re.sub(r"\d", "0", _piatto(richiesta)[:300])
+    r = _piatto(richiesta)[:300]
+    if not _RE_QUANTO.search(r):
+        r = _RE_NON_CONTI.sub(" ", r)  # «ci vediamo alle 21:00» non e' un conto, «se parto alle 8:15 a che ora arrivo?» si'
+    r = re.sub(r"\d", "0", r)
     parole = re.findall(r"[^\W_]+|[?!%€$:]", r)
     fuori: dict[str, float] = {}
 
