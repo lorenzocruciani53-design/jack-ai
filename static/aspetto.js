@@ -136,8 +136,16 @@ function applicaAspetto(a) {
   const dim = DIMENSIONI_TESTO.find(([id]) => id === a.testo) || DIMENSIONI_TESTO[1];
   radice.style.setProperty("--dim-testo", `${dim[2]}px`);
 
-  // La barra in alto del telefono prende il colore dello sfondo.
-  const barra = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", scuro ? "#1b1b1b" : "#ffffff");
+  // Le barre del telefono (in alto con l'ora, in basso quella per chiudere l'app) prendono il colore dello sfondo. Nel
+  // browser basta theme-color; nell'app Android le colora il guscio (IconaAppPlugin.barre): prima, col tema scuro, in
+  // basso restava una striscia bianca (22/12). Un'app vecchia senza «barre» resta com'era.
+  const sfondo = scuro ? "#1a1a19" : "#fdfdfc"; // come --bg in stile-base.css
+  const barra = () => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", sfondo);
+    try {
+      if (window.parent === window) window.Capacitor?.Plugins?.IconaApp?.barre?.({ scuro, colore: sfondo })?.catch?.(() => {});
+    } catch { /* non e' l'app */ }
+  };
   barra();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", barra, { once: true });
 }

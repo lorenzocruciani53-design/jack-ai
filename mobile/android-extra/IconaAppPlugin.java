@@ -41,6 +41,7 @@ public class IconaAppPlugin extends Plugin {
     private static final String PREF = "jack_icona";
     private static final String DA_APPLICARE = "da_applicare";
     private static final String ATTUALE = "attuale";
+    private static final String BARRE = "barre";
 
     // Impronta delle icone con cui e' stata compilata quest'app (la scrive mobile/prepara_android.py):
     // il sito la confronta con la sua e, se il logo e' cambiato, propone l'app nuova.
@@ -52,6 +53,51 @@ public class IconaAppPlugin extends Plugin {
     private static final String FIRMA_APP = "prova";
     private static final String APK =
             "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/Jack.apk";
+
+    /** Le barre del telefono (in alto con l'ora, in basso quella dei gesti) del colore dello sfondo di Jack. Lo dice la
+     *  pagina a ogni cambio di tema (static/aspetto.js); si ricorda per la prossima apertura, cosi' sono giuste subito. */
+    @PluginMethod
+    public void barre(PluginCall call) {
+        final boolean scuro = Boolean.TRUE.equals(call.getBoolean("scuro", false));
+        final String colore = call.getString("colore", "");
+        if (colore == null || !colore.matches("#[0-9a-fA-F]{6}")) {
+            call.reject("Colore non valido.");
+            return;
+        }
+        getContext().getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putString(BARRE, (scuro ? "1" : "0") + colore).apply();
+        final android.app.Activity attivita = getActivity();
+        if (attivita != null) attivita.runOnUiThread(() -> colora(attivita, scuro, colore));
+        call.resolve();
+    }
+
+    /** All'avvio, prima che la pagina arrivi: i colori dell'ultima volta (la prima volta, il tema del telefono). */
+    static void coloraDaMemoria(android.app.Activity attivita) {
+        String v = attivita.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(BARRE, "");
+        if (v != null && v.matches("[01]#[0-9a-fA-F]{6}")) {
+            colora(attivita, v.charAt(0) == '1', v.substring(1));
+            return;
+        }
+        int notte = attivita.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        boolean scuro = notte == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        colora(attivita, scuro, scuro ? "#1a1a19" : "#fdfdfc");
+    }
+
+    private static void colora(android.app.Activity attivita, boolean scuro, String colore) {
+        try {
+            android.view.Window w = attivita.getWindow();
+            int c = android.graphics.Color.parseColor(colore);
+            w.setStatusBarColor(c);
+            w.setNavigationBarColor(c);
+            if (Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(false);
+            w.getDecorView().setBackgroundColor(c);
+            // Le scritte e la barra dei gesti: chiare sullo scuro, scure sul chiaro.
+            androidx.core.view.WindowInsetsControllerCompat segni =
+                androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView());
+            segni.setAppearanceLightStatusBars(!scuro);
+            segni.setAppearanceLightNavigationBars(!scuro);
+        } catch (Exception e) { /* restano i colori del telefono */ }
+    }
 
     /** L'indirizzo di questo telefono per le notifiche di Jack (Firebase): la pagina lo manda al server. */
     @PluginMethod

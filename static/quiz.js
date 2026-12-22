@@ -111,6 +111,13 @@
     return d.giuste.map((k) => d.opzioni[k]).join(", ");
   }
 
+  // Quello che hai risposto tu, a parole: senza, «Spiegameli» faceva tirare a indovinare Jack («se hai scritto Zeus…»).
+  function tuaAParole(d, r) {
+    if (d.tipo === "abbina") return d.opzioni.map((o, k) => (r[k] === k ? "" : `${o} = ${d.destra[r[k]]}`)).filter(Boolean).join(", ");
+    if (d.tipo === "ordina") return r.map((k) => d.opzioni[k]).join(" → ");
+    return r.map((k) => d.opzioni[k]).join(", ");
+  }
+
   // Il quiz da copiare o scaricare (con le soluzioni) o da leggere ad alta voce (solo che c'e').
   function comeTesto(contenuto, aVoce) {
     const { titolo, domande } = leggi(contenuto);
@@ -409,11 +416,15 @@
       if (nelleChat() && window.mandaRispostaRapida) {
         const manda = (testo) => chiudi(() => window.mandaRispostaRapida(testo));
         const elenco = errori.slice(0, 4).map((i) => `«${piano(q.domande[i].domanda).slice(0, 110)}»`).join(", ");
+        const sbagliate = errori.slice(0, 6).map((i) => {
+          const d = q.domande[i];
+          return `- ${piano(d.domanda).slice(0, 160)} Ho risposto: ${piano(tuaAParole(d, q.date[i])).slice(0, 160)}. Giusta: ${piano(giustaAParole(d)).slice(0, 200)}.`;
+        }).join("\n");
         tasti.push(tasto("Altre domande", errori.length ? "largo" : "principale largo", () => {
           const livello = p / tot >= 0.8 ? "un po' più difficili" : p / tot >= 0.5 ? "della stessa difficoltà" : "un po' più facili";
           manda(`Ho fatto ${p} su ${tot}. Fammi un altro quiz sullo stesso argomento, con domande ${livello}.` + (elenco ? ` Insisti su quello che ho sbagliato: ${elenco}.` : ""));
         }));
-        if (errori.length) tasti.push(tasto("Spiegameli", "largo", () => manda(`Spiegami in modo semplice, con un esempio, quello che ho sbagliato nel quiz: ${elenco}.`)));
+        if (errori.length) tasti.push(tasto("Spiegameli", "largo", () => manda(`Spiegami in modo semplice perché ho sbagliato queste domande del quiz:\n${sbagliate}`)));
       }
       tasti.push(tasto("Ricomincia", "largo", () => rifai(q.domande.map((_, k) => k))));
       const coda = el("div", "qz-coda");

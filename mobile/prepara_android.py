@@ -200,6 +200,7 @@ public class MainActivity extends BridgeActivity {{
     public void onCreate(Bundle savedInstanceState) {{
         registerPlugin(IconaAppPlugin.class);
         super.onCreate(savedInstanceState);
+        IconaAppPlugin.coloraDaMemoria(this);  // le barre del telefono del colore di Jack, da subito
         apri(getIntent());
     }}
 

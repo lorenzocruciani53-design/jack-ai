@@ -139,6 +139,16 @@ manifest = json.loads(leggi("manifest.json"))
 colore = re.search(r'<meta name="theme-color" content="(#[0-9a-fA-F]{6})" />', pagina)
 ver(colore is not None and manifest["theme_color"].lower() == colore.group(1).lower() == manifest["background_color"].lower(),
     "manifest: la barra dell'app installata ha lo stesso colore della pagina (non cambia tinta all'apertura)", manifest.get("theme_color"))
+# Le barre del telefono (sopra e sotto) seguono lo sfondo: nel browser theme-color, nell'app Android il guscio (22/12).
+aspetto = leggi("aspetto.js")
+base = leggi("stile-base.css")
+sfondi = re.findall(r"--bg: (#[0-9a-f]{6});", base)[:2]
+ver(re.search(r'const sfondo = scuro \? "(#\w{6})" : "(#\w{6})"', aspetto).groups() == (sfondi[1], sfondi[0]) and colore.group(1) == sfondi[0],
+    "le barre del telefono hanno lo stesso colore dello sfondo, chiaro e scuro", sfondi)
+guscio = (RADICE / "mobile" / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
+ver("IconaApp?.barre?.({ scuro, colore: sfondo })" in aspetto and "public void barre(PluginCall call)" in guscio and "setNavigationBarColor(c)" in guscio
+    and "IconaAppPlugin.coloraDaMemoria(this)" in (RADICE / "mobile" / "prepara_android.py").read_text(encoding="utf-8"),
+    "app Android: la barra in basso prende il colore di Jack, dall'avvio")
 icone = [i for i in manifest["icons"] if "maskable" in i.get("purpose", "")]
 ver(len(icone) >= 2 and all((RADICE / i["src"].lstrip("/")).is_file() for i in manifest["icons"]), "manifest: le icone dichiarate esistono tutte")
 try:
