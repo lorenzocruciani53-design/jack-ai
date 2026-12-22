@@ -15,7 +15,7 @@ def chk(n, c, extra=""):
     global ok; print("OK  " if c else "FAIL", n, "" if c else repr(extra)); ok &= bool(c)
 
 # ---------------------------------------------------------------- le parole degli altri
-for t in ("Nonna ha scritto: «ho comprato i biglietti per il concerto».", "Neroni: «ti ho mandato il file del preventivo» (01:01)",
+for t in ("Nonna ha scritto: «ho comprato i biglietti per il concerto».", "Verdolini: «ti ho mandato il file del preventivo» (01:01)",
           'Babbo ti ha risposto: "ho prenotato il ristorante giapponese".', "Ha scritto “ho pagato la bolletta della luce”.",
           "**Messaggi del gruppo:**\n1. **Luca** (20:00): ho comprato i biglietti\n2. **Nico** (20:30): ho mandato il file a tutti",
           "Mamma ti ha scritto:\n\n> ho mandato il bonifico\n> ti chiamo domani\n\nVuoi rispondere?",
@@ -31,20 +31,20 @@ chk("stessa lunghezza, stessi a capo", all(len(citazioni.senza_citazioni(t)) == 
 r = R._togli_azioni_finte({}, "Mamma ha scritto: «ho comprato il pane. Ti chiamo domani.» Ho mandato la mail a Giulia.")
 chk("si toglie solo la bugia, il messaggio di Mamma resta", "ho comprato il pane. Ti chiamo domani." in r and "Giulia" not in r, r)
 chk("«e' stato inviato» dentro il messaggio di un altro non fa partire il controllo", R._mandato_a_parole(
-    {"pc_utente": [{"acceso": True}], "schermo_usato": True}, "Neroni ti ha scritto: «ti ho mandato il preventivo»") == "")
+    {"pc_utente": [{"acceso": True}], "schermo_usato": True}, "Verdolini ti ha scritto: «ti ho mandato il preventivo»") == "")
 
 # ---------------------------------------------------------------- cosa c'e' adesso su WhatsApp
 TESTA = "Adesso, finestra «(3) WhatsApp - Google Chrome» (usa questi numeri con pc_clicca_elemento):\n16. campo di testo: Cerca o avvia una nuova chat\n"
 def elenco(*righe, letti="Da leggere", aperta=""):
     r = ([f"pulsante: {letti}"] if letti else []) + [f"riga: {x}" for x in righe] + ([f"campo di testo: Digita un messaggio per {aperta}"] if aperta else [])
     return TESTA + "\n".join(f"{i}. {x}" for i, x in enumerate(r, 18))
-n = V.nota(elenco("Nonna 01:32 Foto", "Neroni 01:01 Tu :\xa0 tutto ok?", aperta="Nonna"), "e adesso cosa dice?")
+n = V.nota(elenco("Nonna 01:32 Foto", "Verdolini 01:01 Tu :\xa0 tutto ok?", aperta="Nonna"), "e adesso cosa dice?")
 chk("una foto e' una risposta", "in «Nonna» l'ultimo messaggio l'ha scritto Nonna (01:32): una foto" in n and "questa E' la risposta" in n, n)
 n = V.nota(elenco("Babbo 01:30 Tu : vieni anche tu?", aperta="Babbo"), "ha risposto?")
 chk("l'ultimo e' mio: nessuna risposta", "l'ha scritto l'utente (01:30): «vieni anche tu?»" in n and "nessuna risposta" in n, n)
-n = V.nota(elenco("3 messaggi non letti Neroni 01:01 domani sciopero", "1 messaggio non letto gruppo Calcetto 21:40 Nico :  il cane", "Mamma Ieri Hai mangiato?", letti="Da leggere 2"), "quanti non letti ho?")
-chk("non letti: da chi e quanti in tutto", "Neroni 3, Calcetto 1 (gruppo). In tutto 4 in 2 chat" in n, n)
-n = V.nota(elenco("Neroni 01:01 ciao", "Mamma Ieri Hai mangiato?", letti="Da leggere 2"), "ho messaggi non letti da Mamma?")
+n = V.nota(elenco("3 messaggi non letti Verdolini 01:01 domani sciopero", "1 messaggio non letto gruppo Calcetto 21:40 Nico :  il cane", "Mamma Ieri Hai mangiato?", letti="Da leggere 2"), "quanti non letti ho?")
+chk("non letti: da chi e quanti in tutto", "Verdolini 3, Calcetto 1 (gruppo). In tutto 4 in 2 chat" in n, n)
+n = V.nota(elenco("Verdolini 01:01 ciao", "Mamma Ieri Hai mangiato?", letti="Da leggere 2"), "ho messaggi non letti da Mamma?")
 chk("«Da leggere 2» senza vederli: si clicca, non si indovina", "conta le CHAT" in n and "clicca «Da leggere 2»" in n and "«Hai mangiato?» [gia' letto: qui nessun messaggio non letto]" in n, n)
 chk("nessun non letto", "nessuna chat ha messaggi non letti" in V.nota(elenco("Mamma Ieri ciao"), "non letti?"))
 c = V.vista(elenco("Calcetto 21:00 Marco Rossi :  la nonna ha fatto le lasagne Chat silenziata")).chat[0]
@@ -79,7 +79,7 @@ def stato(chiesto, **k):
     return {"user_message": chiesto, "pc_utente": [{"acceso": True}], "nomi_attivi": "pc_apri pc_elementi", **k}
 for chiesto, detto in (("ha risposto? leggimelo", "L'ultimo messaggio nella chat con Babbo è ancora il tuo. Non ha risposto."),
                        ("vai a leggere la risposta", "Non ha ancora risposto: l'ultimo messaggio è il tuo."),
-                       ("Neroni mi ha scritto qualcosa? cosa dice?", "Non trovo nessun messaggio da Neroni."),
+                       ("Verdolini mi ha scritto qualcosa? cosa dice?", "Non trovo nessun messaggio da Verdolini."),
                        ("ho messaggi non letti?", "Non ci sono nuovi messaggi.")):
     chk("a memoria: si va a guardare: " + chiesto, "Guarda adesso" in R._senza_guardare(stato(chiesto), detto))
 for chiesto, detto in (("chi ha scritto I promessi sposi?", "Li ha scritti Alessandro Manzoni."), ("rispondi in inglese: chi ha scritto 1984?", "George Orwell wrote it."),

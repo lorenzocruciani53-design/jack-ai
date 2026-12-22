@@ -46,7 +46,7 @@ def voce(t, n, x, y, v=None, c=False):
 def whatsapp(con="Mamma", scritto="", cursore=True, ora="10:20", altre=()):
     return ([voce("Button", b, 20, 40 + i * 30) for i, b in enumerate(("Chat", "Stato", "Canali", "Nuova chat"))]
             + [voce("Edit", "Cerca o avvia una nuova chat", 200, 60, "")]
-            + [voce("DataItem", f"{n} {ora} ciao", 200, 120 + i * 60) for i, n in enumerate(("Mamma", "Babbo", "Neroni", *altre))]
+            + [voce("DataItem", f"{n} {ora} ciao", 200, 120 + i * 60) for i, n in enumerate(("Mamma", "Babbo", "Verdolini", *altre))]
             + [voce("Text", f"{con} online", 700, 40), voce("Edit", f"Scrivi un messaggio per {con}", 700, 680, scritto, cursore),
                voce("Button", "Invia", 1240, 680)])
 

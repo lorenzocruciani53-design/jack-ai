@@ -5478,7 +5478,7 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
 
 
-# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Neroni su WhatsApp, e poi Jack insisteva).
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Verdolini su WhatsApp, e poi Jack insisteva).
 _DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|"
                            r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
 _PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"
@@ -5501,7 +5501,7 @@ def _mandato_a_parole(stato: dict, testo) -> str:
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
     if stato.get("spinta_mandato") or not isinstance(testo, str) or not (pc_acceso or stato.get("luogo_pc")):
         return ""
-    testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Neroni non l'ha detto Jack
+    testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Verdolini non l'ha detto Jack
     if _lavoro_sul_testo(stato, testo):
         testo = testo_in_chat.senza_il_testo(testo)  # ne' quello che sta dentro la mail riscritta
     falsa, testo = _sull_invio(stato, testo)
