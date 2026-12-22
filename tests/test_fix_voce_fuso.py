@@ -230,6 +230,10 @@ try:
     # Un modello che risponde con un errore (nome sbagliato, chiave scaduta): risponde l'altro, e resta nei log.
     class FlussoRotto(Flusso):
         status_code = 404
+        headers = {}
+
+        async def aread(self):  # il motivo del rifiuto, che voce_veloce passa a quote_ai
+            return b'{"error": {"message": "The model does not exist", "code": "model_not_found"}}'
 
     class ReteMezzaRotta(Rete):
         def stream(self, metodo, url, json=None, headers=None):

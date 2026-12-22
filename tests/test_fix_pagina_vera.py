@@ -509,7 +509,7 @@ try:
     risposte = prepara(cartella, "risposte", {"markdown": leggi("markdown.js")}, "", RISPOSTE)
     notifiche = prepara(cartella, "notifiche", {"quotidiano": leggi("quotidiano.js")}, '<textarea id="input-messaggio"></textarea><button id="btn-voce"></button>', NOTIFICHE)
     lavori = prepara(cartella, "lavori", {"lavori": leggi("lavori.js")}, '<form id="form-invio"></form><div class="area-principale"></div>', LAVORI)
-    altri = prepara(cartella, "altri", {"lavagna": leggi("lavagna.js"), "appnuova": leggi("app-nuova.js"), "mp3": funzione(voce, "async function mp3(testo)"),
+    altri = prepara(cartella, "altri", {"lavagna": leggi("lavagna.js"), "appnuova": leggi("app-nuova.js"), "mp3": funzione(voce, "async function mp3(testo"),
                                          "trascrivi": funzione(ascolto, "async function trascrivi("), "ritorno": funzione(imp, "async function ritornoPagamento()")},
                     '<textarea id="input-messaggio"></textarea>', ALTRI)
     # (nome della prova, paginetta, coda dell'indirizzo, millisecondi di tempo finto, quanti controlli almeno)
