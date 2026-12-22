@@ -617,6 +617,14 @@
     return ui.gruppo("Piano", [ui.tocca(`Piano ${nome}`, descr, () => mostra("abbonamento", true))]);
   }
 
+  // «14 dicembre 2026», con l'ora italiana come il server. d: un giorno (AAAA-MM-GG) o un momento; vuoto se manca.
+  const giornoIntero = (d) => {
+    const t = new Date(d?.length === 10 ? d + "T12:00Z" : d || NaN);
+    return isNaN(t) ? "" : t.toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" });
+  };
+  // «dal 14 dicembre», ma «dall'8» e «dall'11 dicembre». Solo in italiano: le altre lingue traducono la frase con «dal».
+  const conDal = (frase) => (window.LINGUA_APP === "it" ? frase.replace(/\bdal (?=(8|11) )/g, "dall'") : frase);
+
   const salvaNome = (chiave) => async (v) => {
     const ok = await preferenze.salva({ [chiave]: v });
     if (ok) profilo.aggiorna?.();
@@ -651,8 +659,10 @@
     togli.addEventListener("click", async () => { if (await preferenze.salva({ foto_profilo: "" })) aggiorna(); });
     aggiorna();
     profilo.aggiorna = aggiorna;
+    const dal = giornoIntero(a.creato); // il giorno in cui sei arrivato: resta li', qualunque piano tu abbia
     return h("div", { class: "imp-profilo" }, avatar, file,
-      h("div", {}, nome, h("div", { class: "imp-profilo-sotto" }, a.email || "@" + a.username), togli));
+      h("div", {}, nome, h("div", { class: "imp-profilo-sotto" }, a.email || "@" + a.username),
+        dal && h("div", { class: "imp-profilo-sotto" }, conDal(`Con Jack dal ${dal}`)), togli));
   }
 
   function righeAccesso(a) {
@@ -2437,10 +2447,12 @@
     });
   }
   function chiediDisdetta(ab) {
+    const dal = giornoIntero(accountPronto()?.creato);
     modulo("Disdire l'abbonamento?", {
       nota: `Resti su ${nomePiano(ab.piano_ora)} fino al ${ab.rinnovo}, poi torni a Gratis. `
         + (ab.in_prova ? "Non paghi niente: sei ancora in prova. " : "Non ti verrà addebitato più niente. ")
         + "Chat, memoria, progetti e uso extra restano tutti, e ti riabboni quando vuoi.",
+      campi: dal ? [h("p", { class: "imp-nota", style: "margin-top:0;text-wrap:balance" }, conDal(`Con Gratis resti comunque con Jack, dal ${dal}.`))] : [],
       testo: "Disdici", variante: "pericolo",
       invia: async (chiudi) => {
         const r = await chiama("/api/pagamenti/disdici", { json: {} });
@@ -2464,6 +2476,31 @@
     await vaiA(r.dati.url);
   }
 
+  // «Grazie a te» (static/grazie.js), a tutto schermo per chi si e' appena abbonato: il file si carica solo al ritorno
+  // dal pagamento, mentre Stripe risponde. Se non c'e' entro un secondo e mezzo vale il messaggio breve di sempre, e se
+  // arriva dopo non si apre piu' niente. Risponde se la schermata si e' aperta davvero.
+  let appenaAbbonato = false;
+  const caricaGrazie = () => new Promise((ok) => document.head.append(h("script", {
+    src: "/static/grazie.js", onload: () => ok(window.jackGrazie), onerror: () => ok(null),
+  })));
+  async function ringrazia(caricamento, d, ogni) {
+    const mostraGrazie = await Promise.race([caricamento, new Promise((ok) => setTimeout(ok, 1500))]);
+    if (!mostraGrazie) return false;
+    const p = preferenze.dati || {};
+    try {
+      mostraGrazie({
+        nome: (p.nome_preferito || "").trim() || (p.nome_completo || "").trim().split(/\s+/)[0],
+        piano: nomePiano(d.piano), creato: account.creato, ogni, gratisFino: d.paghi_dal,
+        lavoro: () => $("input-messaggio").focus(),
+        idea: () => { segnalaProblema("", { tipo: "idea" }); document.querySelector(".imp-foglio textarea")?.focus(); },
+      });
+      return true;
+    } catch { // un browser troppo vecchio: chi ha pagato deve comunque sapere com'e' andata
+      document.querySelector("dialog.grazie")?.remove();
+      return false;
+    }
+  }
+
   // Ritorno da una pagina di Stripe: Jack chiede a Stripe com'e' andata (non si fida dell'indirizzo) e lo dice.
   async function ritornoPagamento() {
     const q = new URLSearchParams(location.search);
@@ -2485,6 +2522,9 @@
         carta: "Carta non salvata: la ricarica automatica resta spenta.",
       }[tipo], 6000);
     }
+    appenaAbbonato = tipo === "abbonamento";
+    const grazie = appenaAbbonato ? caricaGrazie() : null;
+    if (appenaAbbonato) preferenze.carica(); // per chiamarti per nome
     for (let tentativo = 0; tentativo < 6; tentativo++) {
       const r = await chiama("/api/pagamenti/conferma", { json: { sessione } });
       if (!r.ok) return avviso(r.errore);
@@ -2500,6 +2540,7 @@
         // dice l'abbonamento, il messaggio non dice ogni quanto si rinnova: mai una cosa che puo' essere falsa.
         const ab = d.tipo === "abbonamento" && account !== prima ? account?.pagamenti?.abbonamento : null;
         const ogni = !ab ? "" : ab.annuale ? "anno" : "mese";
+        if (d.tipo === "abbonamento" && await ringrazia(grazie, d, ogni)) return; // le frasi qui sotto stanno anche in grazie.js
         avviso(d.tipo === "crediti" ? "Fatto: uso extra aggiunto. Si usa quando raggiungi i limiti del piano."
           : d.tipo === "abbonamento" && ogni === "anno" ? (d.paghi_dal ? `Fatto: ora hai ${nomePiano(d.piano)}. Fino al ${d.paghi_dal} è ancora gratis, poi si rinnova da solo ogni anno. Lo disdici quando vuoi.`
             : `Fatto: ora hai ${nomePiano(d.piano)}. Si rinnova da solo ogni anno, e lo disdici quando vuoi.`)
@@ -2530,6 +2571,9 @@
   window.addEventListener("jack-account", (e) => {
     const a = e.detail || {};
     if (!a.prova || a.amministratore || a.da_configurare || !a.username) return;
+    // Chi e' abbonato (o sta tornando adesso dal pagamento) ha gia' scelto: niente «Vuoi restare su Plus?», e «da domani
+    // sei su Gratis» non sarebbe vero.
+    if (a.pagamenti?.abbonamento || appenaAbbonato) return;
     const resta = new Date(a.prova.fino) - Date.now();
     const momento = resta <= 0 ? (a.piano === "gratis" ? "finita" : null) : resta < 86400000 ? "ultimo" : null;
     if (!momento) return;
@@ -2724,8 +2768,15 @@
           h("small", {}, `oppure ${euro(f.anno)} all'anno`)))),
         h("p", { class: "piani-team-nota" }, "Un solo abbonamento per tutto il Team, a parte: non è compreso in Plus, Pro o Max e non li comprende. Chi è nel Team usa Jack con le funzioni di Plus; l'anno costa 10 mesi."),
         h("footer", {}, ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
+      // Chi e' abbonato: da quando usa Jack e da quando ha il suo piano. Se il piano e' cambiato si dice solo da quando
+      // c'e' l'abbonamento: «con Pro dal...» sarebbe il giorno sbagliato.
+      const arrivato = giornoIntero(a.creato);
+      const abbonatoDal = !a.amministratore && giornoIntero(ab?.dal);
+      const daQuando = arrivato && abbonatoDal && h("p", { class: "imp-nota", style: "margin:0 2px 10px;text-wrap:balance" }, conDal(ab.piano_cambiato
+        ? `Con Jack dal ${arrivato}, con l'abbonamento dal ${abbonatoDal}.`
+        : `Con Jack dal ${arrivato}, con ${nomePiano(ab.piano_ora)} dal ${abbonatoDal}.`));
       el.append(
-        h("section", { class: "imp-gruppo" }, mancaVenditore, testa),
+        h("section", { class: "imp-gruppo" }, mancaVenditore, daQuando, testa),
         recesso || "",
         uso.length ? ui.gruppo("Il tuo uso", uso) : "",  // append() scriverebbe «0» o «false»
         h("section", { class: "imp-gruppo" }, carte),

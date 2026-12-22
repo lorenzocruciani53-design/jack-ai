@@ -7,6 +7,26 @@
 (function () {
   "use strict";
 
+  // La prima richiesta, scritta nella casella del sito prima di entrare: static/sito.js la lascia nella memoria del
+  // browser come {t: testo, q: quando}. Vale 7 giorni; scaduta o scritta male si butta. La mostrano il benvenuto qui
+  // sotto e chat-avvio.js, che poi la tolgono: in Jack si ritrova una volta sola. (La pagina d'accesso la fa solo
+  // vedere, con lo stesso controllo.) Nelle chat in finestra questo file non c'e': li' non si tocca.
+  const CHIAVE_PRIMO = "jack_primo_lavoro";
+  window.primoLavoroJack = {
+    leggi() {
+      let p = null;
+      try { p = JSON.parse(localStorage.getItem(CHIAVE_PRIMO)); } catch { /* scritta male: si butta qui sotto */ }
+      const testo = typeof p?.t === "string" ? p.t.trim().slice(0, 200) : "";
+      const eta = Date.now() - Number(p?.q || NaN); // un orologio appena corretto puo' dare una data poco piu' avanti
+      if (testo && eta > -86400000 && eta < 7 * 86400000) return testo;
+      this.togli();
+      return "";
+    },
+    togli() {
+      try { localStorage.removeItem(CHIAVE_PRIMO); } catch { /* niente */ }
+    },
+  };
+
   const disegno = (corpo) => `<svg viewBox="0 0 24 24" class="icona" aria-hidden="true">${corpo}</svg>`;
   const USI = [
     ["studio", disegno('<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6V16c1.5 1.5 3.5 2.2 5.5 2.2s4-.7 5.5-2.2v-4.4M21.5 9.5v5"/>'), "Studio", "Capire, ripassare, esercitarsi"],
@@ -193,17 +213,22 @@
     // --- benvenuto
     function passoBenvenuto() {
       const nome = scelte.nome.trim();
+      const primo = window.primoLavoroJack.leggi(); // quello che avevi scritto sul sito: e' il primo esempio
       const esempi = [];
-      for (const u of [...scelte.usi, "quotidiano", "studio", "lavoro"]) for (const e of ESEMPI[u] || []) if (!esempi.includes(e)) esempi.push(e);
+      for (const u of [...scelte.usi, "quotidiano", "studio", "lavoro"]) for (const e of ESEMPI[u] || []) if (e !== primo && !esempi.includes(e)) esempi.push(e);
+      const freccia = () => h("span", { class: "conf-freccia", "aria-hidden": "true" }, "→");
       return [h("img", { class: "conf-benvenuto", src: "/static/icons/jack-logo.webp", alt: "", width: 72, height: 72 }),
         // Due frasi, due pezzi di testo: unite in una sola il traduttore della pagina non le riconosceva
         // (e chi ha Jack in un'altra lingua leggeva il benvenuto in italiano).
         titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!",
           [provaInCorso && `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `,
             "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."]),
-        h("div", { class: "conf-esempi" }, esempi.slice(0, 3).map((e) => h("button", {
-          type: "button", class: "conf-esempio", onclick: () => fine(e),
-        }, h("span", {}, e), h("span", { class: "conf-freccia", "aria-hidden": "true" }, "→"))))];
+        h("div", { class: "conf-esempi" },
+          primo && h("button", { type: "button", class: "conf-esempio conf-tuo", onclick: () => fine(primo) },
+            h("span", {}, h("small", {}, "Avevi iniziato da qui"), h("span", { "data-no-traduci": true, dir: "auto" }, primo)), freccia()),
+          esempi.slice(0, primo ? 2 : 3).map((e) => h("button", {
+            type: "button", class: "conf-esempio", onclick: () => fine(e),
+          }, h("span", {}, e), freccia())))];
     }
 
     const PASSI = [passoNome, passoUsi, passoRisposte, passoAspetto, passoBenvenuto];
@@ -249,6 +274,8 @@
       velo.classList.add("esce");
       setTimeout(() => velo.remove(), 260);
       await window.configurazioneFinita?.(idChat, esempio);
+      // Scelto un esempio, la frase del sito ha gia' fatto il suo giro. Senza, l'ha messa nella casella chat-avvio.js.
+      if (esempio) window.primoLavoroJack.togli();
     }
 
     vai(0);

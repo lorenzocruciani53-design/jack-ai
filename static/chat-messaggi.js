@@ -106,11 +106,32 @@ window.svuotaCacheJack = () => {
     localStorage.removeItem("jack-cache-chat");
     localStorage.removeItem("jack-cache-code");
     for (const k of ["jack-saluto", "jack-foto", "jack-facciata-code", "jack-misure-foto"]) localStorage.removeItem(k);
+    localStorage.removeItem("jack-tessera"); // il sito non ti saluta piu' come uno di casa
+    localStorage.removeItem("jack_primo_lavoro"); // la richiesta scritta sul sito (configurazione.js)
   } catch { /* niente */ }
   navigator.serviceWorker?.controller?.postMessage({ tipo: "dimentica" }); // e le pagine tenute pronte (sw.js)
   // Anche i testi della lavagna salvati su questo dispositivo (static/lavagna.js), se la pagina li ha.
   window.svuotaLavagne?.();
 };
+
+// La «tessera» per il sito (la legge scripts/sito/genera.py prima di disegnare la pagina): da che giorno usi Jack e, solo
+// se paghi un abbonamento tuo, quale piano e da quando. Niente nome ne' email: serve a salutarti quando torni sul sito, e
+// sparisce uscendo. Prova gratuita, piani regalati, chi gestisce Jack e chi e' in un Team restano senza piano.
+const giornoDiRoma = (iso) => {
+  const d = new Date(iso || NaN);
+  return isNaN(d) ? "" : d.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }); // AAAA-MM-GG
+};
+window.addEventListener("jack-account", (e) => {
+  const a = e.detail || {};
+  const g = giornoDiRoma(a.creato);
+  if (!g || cacheChiusa) return;
+  const ab = a.pagamenti?.abbonamento;
+  const paga = ab?.dal && !ab.insoluto && !ab.in_prova && !a.amministratore && !a.team;
+  const tessera = JSON.stringify({ g, ...(paga ? { p: ab.piano_ora, dal: ab.dal } : {}) });
+  try {
+    if (localStorage.getItem("jack-tessera") !== tessera) localStorage.setItem("jack-tessera", tessera);
+  } catch { /* memoria del browser piena o spenta: il sito ti saluta come uno nuovo */ }
+});
 
 async function caricaElencoConversazioni() {
   let r;

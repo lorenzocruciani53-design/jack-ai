@@ -78,6 +78,10 @@ body.pagina-accesso {
 .a-scheda h1 { margin: 0; text-align: center; font-size: 1.6em; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
 .a-sotto { margin: -8px 0 4px; text-align: center; color: var(--a-muto); }
 .a-sotto strong { color: var(--a-testo); font-weight: 600; word-break: break-all; }
+/* La richiesta scritta sul sito prima di entrare: al massimo due righe. */
+.a-primo { padding: 10px 14px 11px; border-radius: 12px; background: var(--a-tenue); }
+.a-primo span { display: block; font-size: 0.82em; color: var(--a-muto); }
+.a-primo p { margin: 2px 0 0; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .a-centrato { text-align: center; }
 
 .a-schede {
@@ -220,6 +224,12 @@ body.pagina-accesso {
   .a-primario, .a-secondario, .a-esterno { height: 50px; }
   .a-etichetta-riga a { margin: -8px 0; padding: 8px 0; }
 }
+/* Con la richiesta del sito in alto, su un telefono basso il pulsante per entrare deve restare sullo schermo. */
+@media (max-width: 560px) and (max-height: 760px) {
+  .con-primo:is([data-modo="accedi"], [data-modo="registrati"]) .a-colonna { padding-top: 20px; }
+  .con-primo:is([data-modo="accedi"], [data-modo="registrati"]) .a-scheda { gap: 13px; }
+  .con-primo:is([data-modo="accedi"], [data-modo="registrati"]) .a-logo { width: 40px; height: 40px; margin-bottom: 0; }
+}
 @media (prefers-reduced-motion: reduce) { .a-scheda { animation: none; } }
 
 /* Consenso e documenti legali */
@@ -229,5 +239,13 @@ body.pagina-accesso {
 .a-legale { margin: -4px 0 0; font-size: 0.78em; line-height: 1.45; color: var(--a-muto); text-align: center; }
 .a-piede-legale { display: flex; justify-content: center; gap: 8px; margin-top: 28px; font-size: 0.8em; color: var(--a-muto); }
 @media (max-width: 560px) { .a-piede-legale { margin-top: auto; padding-top: 28px; } }
+/* Per chi arriva qui senza sapere cos'e' Jack: un invito piano, subito sopra i documenti. */
+.a-scopri { margin-top: 28px; font-size: 0.86em; font-weight: 500; color: var(--a-muto); text-decoration: none; }
+.a-scopri:hover { color: var(--a-testo); text-decoration: underline; }
+.a-scopri:not([hidden]) + .a-piede-legale { margin-top: 12px; }
+@media (max-width: 560px) {
+  .a-scopri { margin-top: auto; padding-top: 24px; }
+  .a-scopri:not([hidden]) + .a-piede-legale { margin-top: 10px; padding-top: 0; }
+}
 .a-piede-legale a { color: var(--a-muto); text-decoration: none; }
 .a-piede-legale a:hover { color: var(--a-testo); text-decoration: underline; }

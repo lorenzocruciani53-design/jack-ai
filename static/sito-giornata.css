@@ -1,0 +1,264 @@
+/* La pagina iniziale del sito: la giornata (scripts/sito/giornata.html, static/sito-giornata.js).
+   Una linea divide lo schermo: sopra «Tu», sotto «Jack». Con la classe «viva» su <html> la scena resta ferma e scorrendo passano le ore;
+   senza (movimento ridotto, finestra troppo bassa, niente script) e' una pagina normale con tre momenti uno sotto l'altro.
+   L'ambra (--brace) vuol dire due cose sole: il sole basso e chi tiene acceso Jack pagando. Mai su bottoni o decorazioni. */
+.giornata, .g-tocca, .g-piani { --brace: #e39a6b; --riga: rgba(236,236,236,.5); }
+.giornata {
+  --a: max(100vh, 540px); --w: 100vw; --oriz: calc(var(--a) * .5); --sx: max(40px, calc(var(--w) * .5 - 580px));
+  --fin-l: min(620px, calc(var(--w) * .5 - 120px)); --fin-a: min(400px, calc(var(--a) * .5 - 70px));
+  --dx: min(calc(var(--w) * .5 + 300px), calc(var(--w) - 24px - var(--fin-l) / 2));
+  --grande: clamp(56px, min(10.4vw, calc(var(--a) * .17)), 152px);
+  position: relative; direction: ltr;
+}
+@supports (height: 1svh) { .giornata { --a: max(100svh, 540px); } }
+.viva .giornata { --a: 100vh; height: calc(var(--a) + 1600px); }
+@supports (height: 1svh) { .viva .giornata { --a: 100svh; } }
+.giornata p, .giornata article, .g-tocca p { margin: 0; }
+.giornata p, .giornata h1, .giornata li, .giornata span { unicode-bidi: plaintext; }
+.g-scena { position: relative; background: var(--bg); }
+.viva .g-scena { position: sticky; top: 0; height: var(--a); min-height: 480px; overflow: hidden; contain: paint; }
+.g-via { position: absolute; left: 0; top: var(--a); } .viva .g-via { top: 192px; }
+html:not(.paga) .solo-paga, .paga .non-paga { display: none !important; }
+.g-salta { position: absolute; z-index: 5; left: var(--sx); top: 84px; padding: 11px 18px; border-radius: 999px; background: var(--testo); color: #111; font-size: 14.5px; font-weight: 600; text-decoration: none; }
+.g-salta:not(:focus) { clip-path: inset(50%); }
+
+/* ── Cielo, terra, orbita, linea, sole ── */
+.g-cielo, .g-terra, .g-orbita, .g-punti, .g-linea, .g-sole { position: absolute; pointer-events: none; }
+.g-cielo { inset: 0 0 auto; height: var(--oriz); overflow: hidden; }
+.g-cielo i { position: absolute; display: block; }
+.g-di { inset: 0; background: linear-gradient(to top, rgba(126,150,176,.17), rgba(126,150,176,.05) 45%, transparent 80%); opacity: 0; will-change: opacity; }
+.g-brace { left: -950px; bottom: 0; width: 1900px; height: 230px; background: radial-gradient(50% 100% at 50% 100%, rgba(224,134,84,.44), rgba(221,130,80,.27) 22%, rgba(217,126,77,.13) 46%, rgba(214,122,74,.045) 70%, transparent); opacity: 0; will-change: transform, opacity; }
+.g-terra { left: 0; right: 0; top: var(--oriz); height: calc(var(--a) - var(--oriz)); background: linear-gradient(#131313, #161616 40%, var(--bg)); }
+.g-terra i { position: absolute; inset: 0; will-change: opacity; background: linear-gradient(rgba(244,206,160,.13), rgba(244,206,160,.03) 34%, transparent 62%); }
+.g-orbita { left: 0; top: 0; width: 100%; height: var(--a); overflow: visible; }
+.g-orbita path { fill: none; stroke: #ececec; stroke-opacity: .13; stroke-width: 1; }
+.g-punti { left: 0; top: calc(var(--oriz) - 220px); width: 100%; height: 540px; }
+.g-linea { left: 0; right: 0; top: calc(var(--oriz) - .5px); height: 1px; background: linear-gradient(90deg, transparent, var(--riga) 12%, var(--riga) 88%, transparent); animation: g-stendi .7s var(--facile) both; }
+.g-sole { left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #ececec; box-shadow: 0 0 0 7px var(--bg); transform: translate3d(calc(var(--w) * .5 + min(var(--w) * .44, 700px)), var(--oriz), 0); will-change: transform; }
+.viva .g-scena:not(.g-pronta) .g-sole { opacity: 0; }
+.g-sole::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--brace); opacity: var(--caldo, 0); }
+@keyframes g-stendi { from { transform: scaleX(0); } }
+@keyframes g-appare { from { opacity: 0; } }
+
+/* ── Apertura ── */
+.g-eroe { position: relative; height: var(--a); }
+.viva .g-eroe { position: absolute; inset: 0; height: auto; }
+.g-slogan { margin: 0; font-size: calc(var(--grande) * var(--fit, 1)); font-weight: 700; line-height: 1; letter-spacing: -.055em; pointer-events: none; }
+.g-slogan span { position: absolute; left: 0; right: 0; text-align: center; overflow: hidden; }
+.g-aperta .g-slogan span { overflow: visible; }
+.g-slogan b { display: inline-block; font-weight: inherit; white-space: nowrap; } .viva .g-slogan b { will-change: transform; }
+.viva .g-slogan { transition: opacity .22s linear; } .viva .g-scena:not([data-fase="0"]) .g-slogan { opacity: 0; } .viva .g-scena:not([data-fase="0"]) .g-eroe { visibility: hidden; transition: visibility 0s .24s; }
+.g-slogan i { display: inline-block; font-style: normal; animation: g-su .75s .1s var(--facile) both; }
+.g-s-tu { bottom: calc(100% - var(--oriz)); padding: .1em 0 .035em; } .g-s-tu b { transform-origin: 0 100%; }
+.g-s-jack { top: var(--oriz); padding: .045em 0 .22em; } .g-s-jack b { transform-origin: 0 0; } .g-s-jack i { animation-name: g-giu; }
+@keyframes g-su { from { transform: translateY(112%); } } @keyframes g-giu { from { transform: translateY(-112%); } }
+.g-sotto { position: absolute; left: 0; right: 0; top: calc(var(--oriz) + var(--grande) * 1.3); padding: 0 20px; text-align: center; animation: g-appare .5s .5s both; }
+.g-dice { max-width: 520px; margin: 0 auto !important; color: var(--muto); font-size: clamp(17px, 1.5vw, 20px); line-height: 1.45; text-wrap: balance; }
+.g-sotto .azioni { margin-top: 24px; }
+.g-cue { position: absolute; left: 50%; bottom: 22px; display: flex; gap: 8px; width: max-content; padding: 10px 14px; color: var(--muto); font-size: 14px; font-weight: 550; text-decoration: none; transform: translateX(-50%); animation: g-appare .5s .5s both; }
+.g-cue:hover { color: var(--testo); } .g-cue i { font-style: normal; animation: g-cenno 1.9s ease-in-out infinite; } .g-mosso .g-cue i { animation: none; }
+@keyframes g-cenno { 50% { transform: translateY(4px); } }
+.g-orologio { position: absolute; z-index: 2; left: calc(var(--sx) - 14px); top: calc(var(--oriz) - 13px); display: flex; align-items: center; gap: 9px; height: 26px; padding: 0 13px 0 14px; border-radius: 13px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; animation: g-appare .5s .5s both; }
+.g-orologio span { color: var(--muto); font-weight: 500; }
+.g-orologio:not(.g-pieno) { visibility: hidden; }
+/* Chi paga: la terza riga dello slogan */
+.paga .giornata { --grande: clamp(48px, min(8.4vw, calc(var(--a) * .134)), 122px); }
+.paga .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.06); }
+.g-grazie { color: var(--brace); font-size: var(--grande); font-weight: 700; line-height: 1; letter-spacing: -.055em; } .g-grazie + .g-dice { margin-top: 18px !important; }
+
+/* ── Le frasi ── */
+.g-frase { overflow-wrap: anywhere; font-size: clamp(40px, min(5.6vw, calc(var(--a) * .094)), 84px); font-weight: 700; line-height: 1; letter-spacing: -.055em; text-align: left; text-wrap: balance; }
+.g-frase.g-lunga { hyphens: auto; font-size: clamp(31px, min(4.4vw, calc(var(--a) * .074)), 64px); }
+.g-dida { margin-top: 20px !important; font-size: 21px; font-weight: 650; line-height: 1.3; letter-spacing: -.02em; }
+.g-coda { max-width: 500px; margin-top: 20px !important; color: var(--muto); font-size: 17px; line-height: 1.5; }
+.g-nota { max-width: 460px; margin-top: 18px !important; color: var(--muto); font-size: 13px; line-height: 1.5; }
+.g-chiede { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+.g-chiede p { max-width: 300px; padding: 13px 17px; border-radius: 20px 20px 6px 20px; background: var(--bolla); font-size: 16px; line-height: 1.42; }
+.g-chiede small { display: flex; align-items: center; gap: 6px; padding-right: 6px; color: var(--muto); font-size: 13px; font-weight: 550; } .g-voce svg { font-size: 14px; }
+.g-atto:not(.g-guida) .g-voce { display: none; }
+
+/* ── La finestra vera di Jack (gli stessi colori e misure dell'app) ── */
+.g-fin { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 14px; background: var(--bg); box-shadow: 0 24px 60px -20px rgba(0,0,0,.7); font-size: 13px; line-height: 1.5; }
+.g-barra { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; background: var(--bg-lato); border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; }
+.g-barra i { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; } .g-barra b { margin: 0 auto; padding-right: 42px; font-weight: 600; }
+.g-corpo { flex: 1; display: grid; grid-template-columns: 1fr 44%; min-height: 0; }
+.g-conv { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 16px 12px; }
+.g-testa { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; } .g-testa b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.g-testa small, .g-scrivi small { margin-left: auto; padding: 1px 8px; border: 1px solid var(--bordo); border-radius: 999px; color: var(--muto); font-size: 11px; font-weight: 550; }
+.g-tel { display: none; }
+.g-rich { display: grid; justify-items: end; gap: 3px; margin-bottom: 8px; } .g-rich p { max-width: 90%; padding: 8px 13px; border-radius: 18px 18px 5px 18px; background: var(--bolla); } .g-rich small { padding-right: 4px; color: var(--muto); font-size: 11px; }
+.g-stato { display: flex; align-items: center; gap: 8px; color: var(--muto); font-weight: 500; }
+.g-stato i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.g-stato .g-ok { color: var(--ok); } .g-stato .g-ora { display: none; }
+.g-conv ul { display: grid; gap: 7px; margin: 9px 0 0; padding: 0; list-style: none; }
+.g-conv li { position: relative; padding-left: 18px; color: var(--muto); }
+.g-conv li::before { content: ""; position: absolute; left: 1px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+.g-conv code { padding: 1px 5px; border-radius: 5px; background: var(--bg-card); color: #c4a5ff; font: 12px ui-monospace, Consolas, monospace; }
+.g-scrivi { display: flex; align-items: center; margin-top: auto; padding: 8px 9px 8px 13px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: #8f8f8b; } .g-scrivi small { border: 0; background: var(--bg-sopra); }
+.g-ante { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-lato); border-left: 1px solid var(--bordo); }
+.g-schede { flex: none; display: flex; gap: 4px; padding: 7px 10px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; font-weight: 600; } .g-schede span { padding: 3px 10px; border-radius: 7px; } .g-schede span:first-child { background: var(--bg-sopra); color: var(--testo); }
+.g-carta { flex: 1; margin: 10px; overflow: hidden; border-radius: 8px; background: #fff; color: #1d1d1f; }
+
+/* ── I documenti finiti ── */
+.g-doc { padding: 1.5em 1.6em 1.7em; font-size: 10.5px; line-height: 1.45; text-align: left; }
+.g-doc h5 { margin: 0; font-size: 1.42em; letter-spacing: -.015em; } .g-ds { margin: .2em 0 1em; color: #6b6b66; font-size: .92em; }
+.g-r { display: flex; justify-content: space-between; gap: 10px; padding: .42em 0; border-bottom: 1px solid #ececea; } .g-r span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.g-tot { margin-top: .75em; text-align: right; font-size: 1.24em; font-weight: 700; }
+.g-doc h6 { margin: 1em 0 .3em; font-size: 1.08em; } .g-doc ul { display: block; margin: 0; padding: 0 0 0 1.3em; list-style: disc; } .g-doc li { padding: 0; color: inherit; } .g-doc li::before { display: none; }
+.g-dom { display: grid; gap: .2em; margin-top: 1em; padding: .8em 1em; border-radius: .8em; background: #eef3ff; }
+.g-web { padding-bottom: 1.2em; font-size: 10.5px; line-height: 1.45; text-align: left; }
+.g-web header { display: flex; align-items: center; justify-content: space-between; padding: .85em 1.2em; background: #1d140e; color: #fbe9d6; } .g-web header b { font-size: 1.15em; } .g-web header small { font-size: .95em; opacity: .75; }
+.g-grande { display: grid; place-content: center; gap: .35em; height: 8.6em; background: radial-gradient(circle at 50% 60%, #ffb054, #c2461c 60%, #3a1d10); color: #fff; text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,.4); } .g-grande p { font: 700 1.65em/1.1 Georgia, serif; } .g-grande small { font-size: .95em; }
+.g-web .g-r { margin: 0 1.2em; border-bottom: 1px dashed #e6ded5; } .g-orari { margin: .8em 1.2em 0; padding: .6em .8em; border-radius: .6em; background: #f7f1ea; color: #6b5440; }
+.g-chiama { display: block; width: max-content; margin: .9em auto 0; padding: .55em 1.4em; border-radius: 999px; background: #b8400f; color: #fff; font-weight: 700; }
+/* La notte: tre controlli e la notifica dell'app */
+.g-prezzi p { display: flex; align-items: baseline; justify-content: space-between; gap: 40px; padding: 11px 0; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 17px; font-variant-numeric: tabular-nums; } .g-prezzi b { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+.g-prezzi p:last-child { border: 0; color: var(--testo); }
+.g-avviso { display: flex; align-items: center; gap: 12px; text-align: left; } .g-avviso img { flex: none; border-radius: 10px; } .g-avviso div { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.38; } .g-avviso small { float: right; color: var(--muto); font-size: 12.5px; }
+
+/* ── Versione ferma: tre momenti uno sotto l'altro ── */
+html:not(.viva) .g-atto:not([hidden]) { display: grid; grid-template-columns: 1fr minmax(0, 560px); grid-template-areas: "su chiede" "giu fin"; max-width: 1160px; margin: 0 auto; padding: 96px 40px 0; }
+html:not(.viva) .g-atto .g-su { grid-area: su; align-self: end; padding: 0 30px 20px 0; } html:not(.viva) .g-atto .g-chiede { grid-area: chiede; align-self: end; padding-bottom: 24px; }
+html:not(.viva) .g-atto .g-giu { grid-area: giu; padding: 24px 30px 0 0; border-top: 1px solid var(--riga); } html:not(.viva) .g-fin, html:not(.viva) .g-notte { grid-area: fin; margin-top: 26px; } html:not(.viva) .g-fin { position: relative; }
+html:not(.viva) .g-fin::before { content: ""; position: absolute; }
+html:not(.viva) .g-atto .g-chiede, html:not(.viva) .g-notte { margin-left: 0; } html:not(.viva) .g-notte .g-avviso { margin-top: 18px; padding: 15px; border-radius: 20px; background: var(--bg-card); }
+html:not(.viva) .g-atto { position: relative; } html:not(.viva) .g-atto::after { content: ""; grid-area: chiede; align-self: end; height: 1px; background: var(--riga); }
+html:not(.viva) .g-sera .g-su, html:not(.viva) .g-sera .g-frase, html:not(.viva) .g-sera .g-coda, html:not(.viva) .g-fogli, html:not(.viva) .g-anello, html:not(.viva) .g-anello-nome { display: none; }
+html:not(.viva) .g-fine { max-width: 1160px; margin: 0 auto; padding: 40px 40px 0; } html:not(.viva) .g-storia { padding-top: 96px; } html:not(.viva) .g-storia .g-su { padding-bottom: 20px; border-bottom: 1px solid var(--riga); margin-bottom: 24px; }
+html:not(.viva) .g-colonne { margin-top: 36px; } html:not(.viva) .g-colonne button::before { content: ""; width: 9px; height: calc(var(--n) * 11px); background: radial-gradient(circle, #ececec 3.2px, transparent 3.9px) 50% 100% / 9px 11px repeat-y; }
+
+/* Senza script i puntini non ci sono: resta la frase, col link alle novità */
+html:not(.js) .g-storia .g-coda, html:not(.js) .g-giorno, html:not(.js) .g-colonne { display: none; }
+
+/* ── La scena viva ── */
+.viva .g-atto, .viva .g-fine { position: absolute; inset: 0; contain: strict; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .24s linear .05s, visibility 0s .3s; }
+/* Fra un momento e l'altro «Tu» e «Jack» restano fermi e cambia solo il resto della frase */
+.viva .g-ora-si { opacity: 1; visibility: visible; transition: opacity .22s linear, visibility 0s; } .viva .g-fine.g-ora-si > * { pointer-events: auto; }
+.viva .g-su, .viva .g-atto .g-giu, .viva .g-fine .g-giu { position: absolute; left: var(--sx); width: min(540px, calc(var(--w) * .5 - 100px)); }
+.viva .g-su { bottom: calc(100% - var(--oriz) + 22px); transition: opacity .5s; } .viva .g-giu { top: calc(var(--oriz) + 26px); }
+.viva [data-passo="lavora"] .g-atto .g-su { opacity: .38; }
+.viva .g-chiede { position: absolute; left: calc(var(--dx) - 170px); bottom: calc(100% - var(--oriz) + 30px); width: 340px; transform: translateY(16px); opacity: 0; transition: transform .5s cubic-bezier(.5,0,.8,.4), opacity .3s .16s; }
+.viva .g-ora-si .g-chiede { transform: none; opacity: 1; transition: transform .5s .1s var(--facile), opacity .38s .1s; }
+.viva [data-passo="lavora"] .g-ora-si .g-chiede, .viva [data-passo="pronto"] .g-ora-si .g-chiede { transform: translateY(150px) scale(.5); opacity: 0; transition: transform .5s cubic-bezier(.5,0,.8,.4), opacity .3s .16s; }
+.viva .g-dida { opacity: 0; transform: translateY(-10px); }
+.viva [data-passo="pronto"] .g-ora-si .g-dida { opacity: 1; transform: none; transition: opacity .45s .45s, transform .6s .45s var(--facile); }
+.viva .g-fin, .viva .g-notte { position: absolute; left: calc(var(--dx) - var(--fin-l) / 2); top: calc(var(--oriz) + 26px); width: var(--fin-l); }
+.viva .g-fin { height: var(--fin-a); opacity: 0; transform: translateY(18px); transition: opacity .35s, transform .5s var(--facile); }
+.viva [data-passo="lavora"] .g-ora-si .g-fin { opacity: 1; transform: none; transition-delay: .15s; } .viva [data-passo="pronto"] .g-ora-si .g-fin { opacity: 1; transform: none; }
+.viva .g-fin::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: 0; transition: opacity .5s; } .viva [data-passo="pronto"] .g-ora-si .g-fin::after { opacity: .5; }
+.viva .g-conv > ul > li { opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .45s var(--facile), color .3s; } .viva .g-conv > ul > li.g-si { opacity: 1; transform: none; } .viva .g-conv > ul > li.g-adesso { color: var(--testo); }
+.viva .g-carta > * > * { opacity: 0; transform: translateY(5px); transition: opacity .3s, transform .35s var(--facile); } .viva .g-carta > * > .g-si { opacity: 1; transform: none; }
+.viva [data-passo="lavora"] .g-stato i { background: var(--accento-chiaro); animation: respiro 1.4s ease-in-out infinite; } .viva [data-passo="lavora"] .g-ora { display: inline; } .viva [data-passo="lavora"] .g-ok { display: none; }
+.viva .g-notte { left: var(--prezzi-x, calc(var(--dx) + 40px)); top: calc(var(--oriz) + 60px); width: 230px; } .viva .g-atto .g-avviso { display: none; }
+.viva .g-atto .g-prezzi p { opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .45s var(--facile); } .viva .g-atto .g-prezzi p.g-si { opacity: 1; transform: none; }
+
+/* I lavori finiti salgono dalla linea: il contenitore finisce sulla linea e taglia quello che sta sotto */
+.g-fogli { position: absolute; inset: 0 0 calc(100% - var(--oriz)); overflow: hidden; pointer-events: none; }
+.g-foglio { position: absolute; left: calc(var(--dx) - 170px); bottom: 0; width: 340px; padding: 0; border: 0; border-radius: 10px 10px 0 0; background: #fff; color: #1d1d1f; font: inherit; text-align: left; cursor: pointer; transform: translateY(104%); transform-origin: 50% 100%; transition: transform .75s var(--facile), opacity .4s; visibility: hidden; }
+.g-foglio > * { pointer-events: none; } .g-foglio .g-doc, .g-foglio .g-web { font-size: 12px; } .g-foglio .g-web { overflow: hidden; border-radius: 10px 10px 0 0; }
+.g-foglio.g-in, .g-foglio.g-via-su, .g-foglio.g-fila { visibility: visible; }
+.g-foglio.g-in { transform: scale(var(--fs, 1)); }
+.g-foglio.g-via-su { transform: translateX(calc(var(--w) * .5 - 380px + var(--i) * 74px - 74px)) scale(.17); }
+.g-foglio { --in-fila: translateX(calc((var(--i) - 1) * var(--f-passo, 214px) + var(--f-dx, 16px))); }
+.g-foglio.g-fila { transform: var(--in-fila) scale(var(--f-scala, .57)); pointer-events: auto; } .g-foglio.g-fila:hover { transform: var(--in-fila) scale(calc(var(--f-scala, .57) * 1.06)); }
+.g-foglio.g-giu-tutti { transform: var(--in-fila) translateY(104%) scale(var(--f-scala, .57)); }
+.g-foglio.g-scuro { padding: 16px 18px 10px; border: 1px solid #3a3a3a; border-bottom: 0; border-radius: 22px 22px 0 0; background: var(--bg-card); color: var(--testo); } .g-foglio.g-scuro.g-in { transform: translateY(var(--sotto, 0px)); }
+.g-foglio .g-prezzi { margin-top: 12px; border-top: 1px solid var(--bordo-forte); } .g-foglio .g-prezzi p { padding: 9px 2px; }
+
+/* ── La storia vera ── */
+.g-giorno { margin-top: 18px; min-height: 104px; font-size: 15px; } .g-giorno b { font-weight: 650; } .g-giorno ul { display: grid; gap: 3px; margin: 6px 0 0; padding: 0; color: var(--muto); list-style: none; }
+.g-fili { margin-top: 12px !important; font-size: 15px; font-weight: 600; } .g-fili a { text-underline-offset: 4px; }
+.g-storia .g-nota { margin-top: 14px !important; font-size: 14px; }
+.g-colonne { display: flex; } .g-colonne button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: var(--c-l, 44px); padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muto); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.g-colonne span { height: 34px; line-height: 38px; opacity: .75; transition: opacity .2s; } .g-colonne button:hover span, .g-colonne button[aria-pressed="true"] span { opacity: 1; color: var(--testo); font-weight: 600; }
+.viva .g-colonne { position: absolute; left: var(--c-x, 60%); bottom: calc(100% - var(--oriz) - 34px); } .viva .g-colonne button { height: calc(var(--c-h, 160px) + 34px); }
+.g-anello { position: absolute; left: calc(var(--c-x) + var(--c-l) * var(--c-n) + 14px); top: calc(var(--oriz) - 16px); width: 32px; height: 32px; border: 1.5px solid rgba(236,236,236,.75); border-radius: 50%; opacity: 0; transform: scale(.5); transition: transform .7s .8s var(--facile), opacity .3s .8s; }
+.g-ora-si .g-anello { opacity: 1; transform: none; }
+.g-anello-nome { position: absolute; left: calc(var(--c-x) + var(--c-l) * var(--c-n) + 30px); top: calc(var(--oriz) + 42px); font-size: 14px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); }
+
+/* ── Il lavoro aperto ── */
+.g-dialogo { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 40px); padding: 0; overflow: auto; border: 0; border-radius: 14px; background: #fff; color: #1d1d1f; box-shadow: 0 40px 100px rgba(0,0,0,.6); }
+.g-dialogo::backdrop { background: rgba(10,10,10,.72); } .g-dialogo[open] { animation: g-apre .35s var(--facile); } @keyframes g-apre { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+.g-dialogo p { margin: 0; } .g-dialogo .g-doc { padding: clamp(24px, 6vw, 44px); font-size: 15px; } .g-dialogo .g-web { font-size: 16px; } .g-dialogo .g-web header { padding-right: 62px; } .g-dialogo .g-grande { height: 12em; }
+.g-dialogo.g-scuro { background: var(--bg-card); color: var(--testo); } .g-dialogo.g-scuro > div { padding: 60px 26px 22px; } .g-dialogo .g-avviso div { font-size: 17px; } .g-dialogo .g-prezzi { margin-top: 18px; border-top: 1px solid var(--bordo-forte); }
+.g-chiudi { position: absolute; z-index: 2; top: 10px; right: 10px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #f0f0ee; color: #1d1d1f; font: 400 22px/1 system-ui, sans-serif; cursor: pointer; } .g-scuro .g-chiudi { background: var(--bg-sopra); color: var(--testo); }
+
+/* ══ B. Finisci tu la frase ══ */
+.g-tocca { max-width: 1240px; margin: 0 auto; padding: 128px 40px 0; scroll-margin-top: -40px; }
+.g-tocca h2, .g-riga { font-size: clamp(44px, 5.4vw, 78px); font-weight: 700; line-height: 1.08; letter-spacing: -.055em; }
+.g-tocca h2 { margin: 0; padding-bottom: .1em; border-bottom: 1px solid var(--riga); }
+.g-riga { display: flex; align-items: baseline; gap: .24em; padding-top: .12em; }
+.g-riga input { flex: 1; min-width: 0; height: 1.3em; padding: 0; line-height: 1.3; border: 0; border-bottom: 1px solid var(--bordo-forte); border-radius: 0; outline: 0; background: none; color: var(--testo); font: inherit; letter-spacing: inherit; transition: border-color .2s, box-shadow .2s; }
+.g-riga input::placeholder { color: #8f8f8b; opacity: 1; } .g-riga input:focus { border-color: var(--testo); box-shadow: 0 1px 0 var(--testo); }
+.g-manda { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 30px; } .g-manda p { max-width: 460px; color: var(--muto); font-size: 17px; }
+.g-idee { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 34px; }
+.g-idee button { min-height: 44px; padding: 8px 18px; line-height: 1.3; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-size: 15px; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; } .g-idee button:hover { background: var(--bg-tenue); border-color: #555; } .g-idee button:active { transform: scale(.97); }
+.g-idee a { margin-left: 8px; padding: 10px 0; font-size: 15px; font-weight: 600; text-underline-offset: 4px; }
+
+/* ══ C. I piani in una riga ══ */
+.g-piani { max-width: 1240px; margin: 0 auto; padding: 140px 40px 0; text-align: center; }
+.g-piani h2 { margin: 0; font-size: clamp(32px, 4.6vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing: -.045em; } .g-intro { margin: 16px auto 0; color: var(--muto); font-size: 18px; } .g-tuo { margin: 24px 0 0; }
+.g-listino { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 44px; border-top: 1px solid var(--bordo-forte); border-bottom: 1px solid var(--bordo-forte); text-align: left; }
+.g-listino a { display: grid; gap: 4px; padding: 24px 24px 26px; border-left: 1px solid var(--bordo); text-decoration: none; transition: background .2s; } .g-listino a:first-child { border-left: 0; } .g-listino a:hover { background: var(--bg-tenue); }
+.g-listino b { font-size: 17px; font-weight: 650; } .g-listino strong { font-size: 28px; font-weight: 700; letter-spacing: -.03em; } .g-listino small { color: var(--muto); font-size: 14px; font-weight: 500; letter-spacing: 0; } .g-listino span { color: var(--muto); font-size: 15px; }
+.g-promessa { display: flex; align-items: center; justify-content: center; gap: 11px; margin: 30px 0 0; font-size: 16px; font-weight: 550; } .g-promessa i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--brace); }
+.g-team { margin: 10px 0 0; color: var(--muto); font-size: 16px; } .g-team a { color: var(--testo); text-underline-offset: 4px; }
+
+/* ══ Lingue: in arabo, ebraico, persiano e urdu la scena resta com'e' ma le parole vanno da destra a sinistra; giapponese e coreano vanno a capo tra una parola e l'altra ══ */
+html[dir="rtl"] .giornata :is(p, li, b, i, a, small, span) { direction: rtl; unicode-bidi: isolate; }
+html[dir="rtl"] .giornata :is(.g-frase, .g-dida, .g-coda, .g-nota, .g-giorno, .g-fili) { text-align: left; }
+html[dir="rtl"] .g-conv li { padding: 0 18px 0 0; } html[dir="rtl"] .g-conv li::before { left: auto; right: 1px; }
+:is(.g-frase, .g-dice, .g-tocca h2):lang(ja) { word-break: auto-phrase; } :is(.giornata, .g-tocca, .g-piani):lang(ko) { word-break: keep-all; }
+
+/* ══ Finestre basse (portatili piccoli) ══ */
+@media (max-height: 830px) and (min-width: 901px) { .g-storia .g-coda, .g-storia .g-giorno { margin-top: 14px !important; } .g-giorno { min-height: 0; } .g-giorno li:nth-child(n+3), .viva .g-storia .g-nota, .viva .g-rich small { display: none; } }
+@media (max-height: 760px) and (min-width: 901px) { .viva .g-rich { display: none; } .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.22); } .g-sotto .azioni { margin-top: 18px; } .g-cue { bottom: 6px; } .g-dida { margin-top: 14px !important; } }
+@media (max-height: 620px) and (min-width: 901px) { .g-scrivi, .viva .g-cue { display: none; } }
+
+/* Colonna stretta (tablet di lato, finestre a meta'): nella finestra resta la conversazione, il risultato sale comunque dalla linea */
+@media (min-width: 901px) and (max-width: 1180px) { .viva .g-ante { display: none; } .viva .g-corpo { grid-template-columns: 1fr; } }
+
+/* ══ Telefono e tablet ══ */
+@media (max-width: 900px) {
+  .testa { background: rgba(27,27,27,.94) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .giornata { --sx: 20px; --dx: calc(var(--w) * .5); --grande: clamp(50px, 16.6vw, 80px); --fin-l: min(520px, calc(var(--w) - 40px)); }
+  .paga .giornata { --grande: clamp(50px, 16.2vw, 76px); }
+  .viva .giornata { height: calc(var(--a) + 2000px); } .viva .g-via { top: 240px; }
+  .g-brace { left: -450px; width: 900px; height: 200px; }
+  .g-punti { top: calc(var(--oriz) - 200px); height: 440px; }
+  .g-sole { left: -8.5px; top: -8.5px; width: 17px; height: 17px; box-shadow: 0 0 0 5px var(--bg); }
+  .g-slogan span { padding-left: 20px; text-align: left; }
+  .g-orologio { left: 20px; top: auto; bottom: calc(var(--a) - var(--oriz) + var(--grande) * var(--fit, 1) * 1.05 + 12px); padding: 0; background: none; } .viva .g-orologio { bottom: calc(100% - var(--oriz) + var(--grande) * var(--fit, 1) * 1.05 + 12px); }
+  html:not(.viva) .g-orologio { bottom: auto; top: calc(var(--oriz) - var(--grande) * 1.05 - 38px); }
+  .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.36); text-align: left; } .paga .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.1); } .g-dice { max-width: 340px; margin: 0 !important; } .g-sotto .azioni { justify-content: flex-start; margin-top: 20px; }
+  .g-cue { left: 6px; bottom: 16px; transform: none; }
+  .g-frase { font-size: clamp(38px, 11.4vw, 52px); } .g-frase.g-lunga { font-size: clamp(30px, 8.8vw, 40px); }
+  .viva .g-su, .viva .g-atto .g-giu, .viva .g-fine .g-giu { width: calc(var(--w) - 40px); }
+  .viva .g-su { bottom: auto; top: calc(104px + env(safe-area-inset-top)); } .viva .g-giu { top: calc(var(--oriz) + 24px); }
+  .viva .g-chiede { left: 20px; width: calc(var(--w) - 40px); }
+  /* Sul telefono, al posto della finestra, la conversazione vera: chi lavora e a che punto è */
+  .viva .g-fin { left: 20px; top: var(--fin-y, 60%); height: auto; max-height: 230px; border-color: var(--bordo); border-radius: 16px; background: var(--bg-card); box-shadow: none; font-size: 15px; }
+  .g-barra, .g-testa, .g-scrivi, .g-rich { display: none; } .g-corpo { grid-template-columns: 1fr; } .g-conv { padding: 13px 16px 15px; } .g-conv ul { gap: 8px; } .viva .g-ante, .g-stato { display: none; }
+  .g-tel { display: flex; align-items: center; gap: 9px; color: var(--muto); font-size: 13.5px; font-weight: 550; } .g-tel i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .g-conv code { background: var(--bg-sopra); font-size: 13px; }
+  .viva .g-dida { position: absolute; left: 0; top: calc(var(--a) - var(--oriz) - 24px - 30px - 1.3em); margin: 0 !important; font-size: 20px; }
+  .viva .g-notte { left: 20px; top: var(--fin-y, 60%); width: 190px; } .g-prezzi p { padding: 8px 0; font-size: 15px; } .g-prezzi b { font-size: 20px; }
+  .g-foglio { left: calc(var(--dx) - 135px); width: 270px; } .g-foglio .g-doc, .g-foglio .g-web { font-size: 10px; } .g-foglio .g-orari { display: none; } .g-foglio.g-via-su { transform: translateY(104%); }
+  .g-foglio.g-scuro { padding: 13px 14px 6px; } .g-foglio .g-avviso img { width: 32px; height: 32px; } .g-foglio .g-avviso div { font-size: 13.5px; }
+  .g-coda { margin-top: 14px !important; font-size: 16px; } .g-storia .g-coda { margin-top: 12px !important; }
+  .viva .g-storia .g-giu { top: calc(var(--oriz) + 62px); } .g-giorno { min-height: 0; margin-top: 12px; } .g-giorno li:nth-child(n+3) { display: none; } .g-fili { margin-top: 10px !important; }
+  .g-anello { left: calc(var(--c-x) + var(--c-l) * var(--c-n) - 1px); } .g-anello-nome { left: auto; right: 20px; top: calc(var(--oriz) + 32px); font-size: 13px; transform: none; } .viva .g-colonne span { height: 34px; }
+  html:not(.viva) .g-atto:not([hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "su" "chiede" "giu" "fin"; padding: 84px 20px 0; } html:not(.viva) .g-atto .g-su, html:not(.viva) .g-atto .g-giu { padding-right: 0; } html:not(.viva) .g-ante { border: 0; border-top: 1px solid var(--bordo); } html:not(.viva) .g-schede { display: none; }
+  html:not(.viva) .g-fine { padding: 32px 20px 0; } html:not(.viva) .g-storia { padding-top: 84px; } html:not(.viva) .g-colonne button { width: 10%; }
+  .g-tocca { padding: 92px 20px 0; scroll-margin-top: 0; } .g-tocca h2, .g-riga { font-size: clamp(36px, 11vw, 56px); }
+  .g-riga { display: block; } .g-riga input { display: block; width: 100%; height: 1.9em; margin-top: .1em; font-size: .62em; letter-spacing: -.03em; }
+  .g-manda { display: block; margin-top: 22px; } .g-manda p { font-size: 16px; } .g-manda .bottone { width: 100%; margin-top: 20px; }
+  .g-idee { gap: 9px; margin-top: 26px; } .g-idee a { flex-basis: 100%; margin: 4px 0 0; }
+  .g-piani { padding: 104px 20px 0; text-align: left; } .g-intro { margin-left: 0; font-size: 17px; } .g-listino { grid-template-columns: 1fr; margin-top: 30px; border-bottom: 0; } .g-listino a { grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding: 16px 0; border-left: 0; border-bottom: 1px solid var(--bordo); } .g-listino strong { font-size: 21px; } .g-listino span { grid-column: 1 / -1; }
+  .g-promessa { justify-content: flex-start; margin-top: 24px; font-size: 15.5px; text-align: left; } .g-team { text-align: left; font-size: 15.5px; line-height: 1.6; }
+}
+@media (max-width: 900px) and (max-height: 720px) {
+  .viva .g-conv > ul > li:nth-child(-n+2) { display: none; } .viva .g-dida { top: calc(var(--a) - var(--oriz) - 24px - 20px - 1.3em); font-size: 18px; } .viva .g-frase { font-size: clamp(34px, 10.4vw, 48px); } .viva .g-frase.g-lunga { font-size: clamp(28px, 8vw, 36px); }
+  .viva .g-storia .g-coda, .viva .g-storia .g-giorno li:nth-child(n+2) { display: none; } .viva .g-sera .g-nota { margin-top: 12px !important; font-size: 12.5px; } .g-sotto .azioni { margin-top: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

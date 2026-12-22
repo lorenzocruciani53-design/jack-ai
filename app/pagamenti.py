@@ -579,6 +579,16 @@ def _piano_fino_valido(pf) -> dict | None:
     return pf if fino and fino > datetime.now(timezone.utc) else None
 
 
+def _abbonato_dal(ab: dict) -> str:
+    """Il giorno (AAAA-MM-GG, ora italiana) da cui dura l'abbonamento, senza interruzioni. Si salva in «dal» quando
+    l'abbonamento parte; a chi era gia' abbonato prima vale il giorno in cui e' nato su Stripe e, se non si sa
+    nemmeno quello, l'inizio del periodo in corso."""
+    if ab.get("dal"):
+        return ab["dal"]
+    nato = piani._data(_iso(ab.get("creato")) or ab.get("inizio"))
+    return nato.astimezone(piani._fuso()).date().isoformat() if nato else ""
+
+
 def _applica_abbonamento(username: str, r: dict) -> tuple[dict, list[str]]:
     """Salva l'abbonamento letto da Stripe. Ritorna (abbonamento salvato, abbonamenti doppi da chiudere)."""
     salvato: dict = {}
@@ -595,7 +605,9 @@ def _applica_abbonamento(username: str, r: dict) -> tuple[dict, list[str]]:
                     salvato.update(ab)
                     return
                 doppi.append(ab["id"])
-                ab = {}
+                # Se quello di prima valeva ancora, il piano non si e' mai fermato: il giorno di inizio resta il suo.
+                valeva = piani.piano_abbonamento(ab, piani._data(_iso(r["creato"])))
+                ab = {"piano": ab["piano"], "piano_cambiato": ab.get("piano_cambiato"), "dal": _abbonato_dal(ab)} if valeva else {}
             elif vivo_salvato:
                 salvato.update(ab)  # notizia di un abbonamento vecchio, gia' chiuso: non tocca quello buono
                 return
@@ -608,9 +620,11 @@ def _applica_abbonamento(username: str, r: dict) -> tuple[dict, list[str]]:
         pf = _piano_fino_valido(ab.get("piano_fino"))
         if not pf or piani.ORDINE.index(r["piano"]) >= piani.ORDINE.index(pf["piano"]):
             ab.pop("piano_fino", None)  # scaduto, o gia' superato da un piano uguale o piu' alto
+        cambiato = bool(ab.get("piano_cambiato") or (ab.get("piano") and ab["piano"] != r["piano"]))
         ab.update({k: r[k] for k in ("id", "piano", "stato", "inizio", "fine", "disdetto", "fine_disdetta", "prezzo", "voce", "creato",
                                      "prova_fino", "annuale")},
-                  controllato=time.time())
+                  piano_cambiato=cambiato, controllato=time.time())
+        ab["dal"] = _abbonato_dal(ab)  # resta lo stesso con i rinnovi, i cambi di piano, la disdetta e la riattivazione
         d["_abbonamento"] = ab
         salvato.update(ab)
 
@@ -1468,6 +1482,8 @@ def stato(username: str, letti: dict | None = None) -> dict:
             "insoluto": insoluto,
             "insoluto_fino": _giorno((dal + piani.GRAZIA_INSOLUTO).isoformat()) if insoluto and dal else "",
             "in_prova": ab.get("stato") == "trialing",  # abbonato durante la prova: il primo addebito e' a «rinnovo»
+            "dal": _abbonato_dal(ab),  # AAAA-MM-GG: il giorno da cui e' abbonato, senza interruzioni
+            "piano_cambiato": bool(ab.get("piano_cambiato")),  # allora «dal» e' il giorno dell'abbonamento, non del piano di adesso
         }
     fine_prova = None if abbonamento else prova_da_tenere(username, piani.PIANO_PROVA, d)
     r = crediti.ricarica(d)

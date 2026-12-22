@@ -331,9 +331,9 @@ ALTRI = r"""
 
   // --- il messaggio tornando dal pagamento (impostazioni.js, ritornoPagamento): si guarda solo cosa dice
   try {
-    async function ritorno(conferma, fresco, inMemoria) {
+    async function ritorno(conferma, fresco, inMemoria, grazie = false) { // grazie: si apre la schermata di grazie.js?
       const detti = [];
-      const contesto = { account: inMemoria || {} };
+      const contesto = { account: inMemoria || {}, preferenze: { carica() {} }, caricaGrazie() {}, ringrazia: async () => grazie };
       const f = new Function("contesto", "chiama", "annunciaAccount", "inCorso", "avviso", "apri", "nomePiano", "location", "history",
         "with (contesto) { " + S.ritorno + "; return ritornoPagamento; }")(contesto,
         async (url) => ({ ok: true, dati: url === "/api/pagamenti/conferma" ? conferma : {} }),
@@ -351,6 +351,8 @@ ALTRI = r"""
       === "Fatto: ora hai Plus. Fino al 3 gennaio è ancora gratis, poi si rinnova da solo ogni anno. Lo disdici quando vuoi.", "annuale scelto durante i giorni gratis: «poi si rinnova da solo ogni anno»");
     ok(await ritorno({ tipo: "abbonamento", attivo: true, piano: "pro" }, null, conto(false)) === "Fatto: ora hai Pro. Si rinnova da solo, e lo disdici quando vuoi.",
       "account non riletto (in memoria c'e' ancora il vecchio abbonamento mensile): non si dice ogni quanto, mai una cosa falsa");
+    ok(await ritorno({ tipo: "abbonamento", attivo: true, piano: "plus" }, conto(true), null, true) === undefined, "se si apre «Grazie a te» il messaggio breve non compare");
+    ok((await ritorno({ tipo: "crediti", pagato: true }, conto(true), null, true) || "").startsWith("Fatto: uso extra aggiunto."), "uso extra: sempre e solo il messaggio breve");
   } catch (e) { eccezione(e); }
 
   // --- la lavagna: cosa resta salvato sul dispositivo

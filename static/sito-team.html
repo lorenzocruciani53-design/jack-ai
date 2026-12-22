@@ -6,9 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#1b1b1b">
-<title>Jack Team · Jack</title>
+<title>Jack Team: l'assistente AI per la tua azienda</title>
 <meta name="description" content="Jack Team: chat, gruppi, Tavoli, clienti, preventivi e fatture per tutta l'azienda. Da 49 € al mese, 14 giorni gratis.">
-<meta property="og:type" content="website">
+<link rel="canonical" href="{{SITO}}/scopri/team">
+<meta property="og:type" content="website"><meta property="og:url" content="{{SITO}}/scopri/team">
 <meta property="og:site_name" content="Jack">
 <meta property="og:title" content="Jack Team · Jack">
 <meta property="og:description" content="Jack Team: chat, gruppi, Tavoli, clienti, preventivi e fatture per tutta l'azienda. Da 49 € al mese, 14 giorni gratis.">
@@ -20,7 +21,8 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=28">
+<link rel="stylesheet" href="/static/sito.css?v=29">
+<script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>
 </head>
 <body>
 
@@ -28,30 +30,30 @@
   <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
   <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><div class="menu-per attiva"><button type="button" aria-expanded="false" aria-haspopup="true">Team<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><div class="menu-per-lista"><a class="primo-team" href="/scopri/team"><b>Jack Team</b><small>Un Jack per tutta l'azienda</small></a><span class="menu-per-titolo">Per il tuo lavoro</span><a href="/scopri/artigiani"><b>Artigiani</b><small>Preventivi dal furgone, clienti in ordine</small></a><a href="/scopri/professionisti"><b>Professionisti</b><small>Documenti lunghi, posta e scadenze</small></a><a href="/scopri/studenti"><b>Studenti</b><small>Appunti, schede e interrogazioni</small></a><a href="/scopri/attivita"><b>Negozi e ristoranti</b><small>Social, recensioni e turni</small></a></div></div><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
   <nav>
-    <a class="accedi" href="/?modo=accedi">Accedi</a>
-    <a class="pieno" href="/?modo=registrati">Prova Jack</a>
+    <a class="accedi solo-nuovi" href="/?modo=accedi">Accedi</a>
+    <a class="pieno solo-nuovi" href="/?modo=registrati">Prova Jack</a><a class="pieno solo-miei" href="/">Apri Jack</a>
     <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
   </nav>
 </header>
-<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team" class="attiva" aria-current="page">Team</a><a class="piccola" href="/scopri/artigiani">Artigiani</a><a class="piccola" href="/scopri/professionisti">Professionisti</a><a class="piccola" href="/scopri/studenti">Studenti</a><a class="piccola" href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team" class="attiva" aria-current="page">Team</a><a class="piccola" href="/scopri/artigiani">Artigiani</a><a class="piccola" href="/scopri/professionisti">Professionisti</a><a class="piccola" href="/scopri/studenti">Studenti</a><a class="piccola" href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a class="solo-nuovi" href="/?modo=accedi">Accedi</a><a class="solo-miei" href="/">Apri Jack</a></nav>
 
 <section class="testata-pag">
   <span class="occhiello">Jack Team</span>
   <h1>Un Jack per tutta l'azienda.</h1>
   <p>Chat, gruppi, clienti, preventivi e fatture in un posto solo. Jack lavora con tutti, e ognuno ha anche il suo Jack personale.</p>
-  <div class="azioni"><a class="bottone primo" href="/?modo=registrati">Prova 14 giorni gratis</a><a class="bottone secondo" href="#prezzi">Vedi i prezzi</a></div>
+  <div class="azioni"><a class="bottone primo solo-nuovi" href="/?modo=registrati">Prova 14 giorni gratis</a><a class="bottone primo solo-miei" href="/team">Prova 14 giorni gratis</a><a class="bottone secondo" href="#prezzi">Vedi i prezzi</a></div>
   <p class="sotto-cta">Senza carta. Da 49 € al mese per tutto il Team, non a persona.</p>
 </section>
 
 <section class="sezione entra" id="come">
   <span class="occhiello">Come si parte</span>
-  <h2>Pronto in cinque minuti. <span></span></h2>
+  <h2>Si parte in quattro passi. <span></span></h2>
 <div class="passi4"><div class="passo4"><span class="n4">1</span><h3>Crei il Team</h3><p>Dici a Jack che lavoro fate: idraulici, studio, ristorante, cantiere… Ci sono 57 settori, e Jack prepara le schede giuste per il vostro.</p></div><div class="passo4"><span class="n4">2</span><h3>Inviti le persone</h3><p>Scrivi la loro email. Ricevono l'invito nel loro Jack e toccano «Accetta». Niente link da girare, niente password da dare.</p></div><div class="passo4"><span class="n4">3</span><h3>Dai i ruoli</h3><p>In azienda: titolare, amministratori e dipendenti. Tra soci: soci e chi paga. Per ogni scheda scegli chi gestisce, chi usa e chi non vede.</p></div><div class="passo4"><span class="n4">4</span><h3>Lavorate</h3><p>Ognuno scrive a Jack dal telefono o dal computer. Jack fa da collega a tutti, con i permessi di chi gli parla.</p></div></div></section>
 
 <section class="riga-f entra" id="chat">
   <div>
     <span class="occhiello">Chat</span>
-    <h2>Tutto il Team, i gruppi, le chat a due.</h2>
+    <h2>Una chat per tutto il Team.</h2>
     <p>Una chat per tutti, i gruppi per reparto o per cantiere, le chat a due tra colleghi. Scrivi <b>@Jack</b> e risponde lì, a tutti, sapendo solo quello che tutti i presenti possono sapere.</p>
     <ul class="punti-f"><li>In <b>Bacheca</b> Jack scrive da solo cosa succede: un preventivo accettato, una fattura pagata, una scadenza.</li><li>Fuori orario i dipendenti non ricevono notifiche, salvo i messaggi urgenti del titolare.</li><li>Le chat personali con il proprio Jack restano private.</li></ul>
   </div>
@@ -91,8 +93,8 @@
   <div>
     <span class="occhiello">Preventivi e fatture</span>
     <h2>Preventivi e fatture, pronti da mandare.</h2>
-    <p>Jack li prepara dai tuoi listini e dai dati del cliente. Il cliente riceve il preventivo con un link e lo accetta online; la fattura esce in PDF col tuo logo e nel formato della fattura elettronica.</p>
-<ul class="punti-f"><li>Fattura elettronica (XML) da caricare nel tuo programma o da girare al commercialista</li><li>IVA, regime forfettario, bollo, ritenuta d'acconto e casse previdenziali (Inarcassa, Cassa forense, geometri…)</li><li>QR per il bonifico, numerazione per anno, note di credito, solleciti dopo 15 giorni</li><li>Ogni mese il resoconto: fatturato, incassato, preventivi aperti</li></ul>
+    <p>Jack li prepara dai tuoi listini e dai dati del cliente. Il preventivo lo mandi con un link, e il cliente lo accetta online; la fattura esce in PDF col tuo logo e nel formato della fattura elettronica.</p>
+<ul class="punti-f"><li>Fattura elettronica (XML) da caricare nel tuo programma o da girare al commercialista</li><li>IVA, regime forfettario, bollo, ritenuta d'acconto e casse previdenziali (Inarcassa, Cassa forense, geometri…)</li><li>QR per il bonifico, numerazione per anno, note di credito, e il sollecito già scritto quando una fattura scade</li><li>Ogni mese il resoconto: fatturato, incassato, preventivi aperti</li></ul>
   </div>
   <div class="visuale"><div class="doc-f"><div class="df-testa"><b>Preventivo 2026/041</b><span class="chip-x">Accettato online</span></div><div class="df-cli">Per: Mario Rossi · Bagno, via Garibaldi 12</div><div class="df-righe"><span>Demolizione e smaltimento</span><b>690,00 €</b><span>Impianto idraulico</span><b>520,00 €</b><span>Sanitari e posa</span><b>434,00 €</b></div><div class="df-tot"><span>Imponibile</span><b>1.644,00 €</b><span>IVA 10%</span><b>164,40 €</b><span class="t">Totale</span><b class="t">1.808,40 €</b></div><div class="fattura df-fatt"><span class="qr"></span><div>Fattura 2026/112 · Rossi<small>PDF · fattura elettronica · QR</small></div><span class="chip-x">Pronta</span></div></div></div>
 </section>
@@ -101,13 +103,13 @@
   <span class="occhiello">Fatto per il vostro lavoro</span>
   <h2>Le schede giuste per ogni settore. <span></span></h2>
   <p class="intro">Clienti, preventivi e fatture ci sono sempre. Poi Jack aggiunge quello che serve a voi: sono 41 schede, scelte in base al settore.</p>
-<div class="chip-griglia"><span>Clienti</span><span>Impianti</span><span>Rapportini con firma</span><span>Cantieri</span><span>SAL e computo</span><span>Magazzino</span><span>Listino</span><span>Agenda</span><span>Turni</span><span>Prenotazioni</span><span>Menu</span><span>HACCP</span><span>Scadenze</span><span>e altre…</span></div></section>
+<div class="chip-griglia"><span>Clienti</span><span>Impianti</span><span>Rapportini con firma</span><span>Cantieri</span><span>SAL e computo</span><span>Magazzino</span><span>Listino</span><span>Agenda</span><span>Turni</span><span>Prenotazioni</span><span>Menu</span><span>HACCP</span><span>Scadenze</span><span class="altre">e altre…</span></div></section>
 
 <section class="sezione entra" id="mestieri">
   <span class="occhiello">Per il tuo lavoro</span>
   <h2>Jack, mestiere per mestiere. <span></span></h2>
   <p class="intro">Cosa chiedergli e cosa fa per te, lavoro per lavoro.</p>
-<div class="quattro"><a class="riquadro" href="/scopri/artigiani"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span><h3>Artigiani</h3><p>Il preventivo lo detti in macchina, Jack lo prepara. Clienti e scadenze in ordine.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/professionisti"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg></span><h3>Professionisti</h3><p>Contratti lunghi letti in un colpo, bozze pronte, posta e scadenze sotto controllo.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/studenti"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/></svg></span><h3>Studenti</h3><p>Appunti dalla lezione, schede per ripassare, e poi ti interroga.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/attivita"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M4 10h16l-1-5H5zM5 10v10h14V10M9 20v-5h6v5"/></svg></span><h3>Negozi e ristoranti</h3><p>Post e foto per i social, risposte alle recensioni, turni e menu tradotti.</p><span class="vai">Scopri</span></a></div></section>
+<div class="quattro"><a class="riquadro" href="/scopri/artigiani"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span><h3>Artigiani</h3><p>Il preventivo lo detti in macchina, Jack lo prepara. Clienti e scadenze in ordine.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/professionisti"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg></span><h3>Professionisti</h3><p>Contratti lunghi letti in un colpo, bozze pronte, scadenze sotto controllo.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/studenti"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/></svg></span><h3>Studenti</h3><p>Appunti dalla lezione, schede per ripassare, e poi ti interroga.</p><span class="vai">Scopri</span></a><a class="riquadro" href="/scopri/attivita"><span class="ic-r"><svg class="i" viewBox="0 0 24 24"><path d="M4 10h16l-1-5H5zM5 10v10h14V10M9 20v-5h6v5"/></svg></span><h3>Negozi e ristoranti</h3><p>Post e foto per i social, risposte alle recensioni, turni e menu tradotti.</p><span class="vai">Scopri</span></a></div></section>
 
 <section class="sezione entra" id="fiducia">
   <span class="occhiello">Fiducia</span>
@@ -117,13 +119,13 @@
 <section class="sezione entra" id="prezzi">
   <span class="occhiello">Prezzi</span>
   <h2>Un prezzo per tutto il Team. <span></span></h2>
-  <p class="intro">Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, e l'uso arriva da una scorta in comune che si ricarica ogni lunedì.</p>
-<div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>2 mesi gratis</span></button></div><div class="tre"><div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo" data-m="49 € <small>/ mese</small>" data-a="490 € <small>/ anno</small>">49 € <small>/ mese</small></div><p>Per la piccola ditta o lo studio. Una scorta comune per tutti.</p><a class="bottone primo" href="/?modo=registrati">Prova 14 giorni gratis</a></div><div class="piano-breve"><h3>Fino a 15 persone</h3><div class="prezzo" data-m="99 € <small>/ mese</small>" data-a="990 € <small>/ anno</small>">99 € <small>/ mese</small></div><p>Per l'azienda che cresce. Il doppio della scorta comune.</p><a class="bottone secondo" href="/?modo=registrati">Prova 14 giorni gratis</a></div><div class="piano-breve"><h3>Fino a 50 persone</h3><div class="prezzo" data-m="199 € <small>/ mese</small>" data-a="1.990 € <small>/ anno</small>">199 € <small>/ mese</small></div><p>Per più reparti e cantieri. Quattro volte la scorta comune.</p><a class="bottone secondo" href="/?modo=registrati">Prova 14 giorni gratis</a></div></div><div class="potenziato-b"><div><span class="tag-p">Per chi lavora tanto</span><h3>Posto potenziato</h3><p>Dallo a chi usa Jack tutto il giorno: 2,5 volte l'uso di Plus tutto suo, che non tocca la scorta del Team. Lo aggiungi o lo togli quando vuoi.</p></div><div class="prezzo" data-m="+49 € <small>/ mese a persona</small>" data-a="+490 € <small>/ anno a persona</small>">+49 € <small>/ mese a persona</small></div></div><p class="nota-fondo">Prezzi IVA inclusa. Prova di 14 giorni senza carta, una volta per persona. Disdici quando vuoi: hai 30 giorni per esportare tutto.</p></section>
+  <p class="intro">Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, e l'uso arriva da una scorta in comune che si ricarica ogni lunedì. Jack Code si accende tra i moduli del Team.</p>
+<div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>2 mesi gratis</span></button></div><div class="tre"><div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo" data-m="49 € <small>/ mese</small>" data-a="490 € <small>/ anno</small>">49 € <small>/ mese</small></div><p>Per la piccola ditta o lo studio. Una scorta comune per tutti.</p><a class="bottone primo solo-nuovi" href="/?modo=registrati">Prova 14 giorni gratis</a><a class="bottone primo solo-miei" href="/team">Prova 14 giorni gratis</a></div><div class="piano-breve"><h3>Fino a 15 persone</h3><div class="prezzo" data-m="99 € <small>/ mese</small>" data-a="990 € <small>/ anno</small>">99 € <small>/ mese</small></div><p>Per l'azienda che cresce. Il doppio della scorta comune.</p><a class="bottone secondo solo-nuovi" href="/?modo=registrati">Prova 14 giorni gratis</a><a class="bottone secondo solo-miei" href="/team">Prova 14 giorni gratis</a></div><div class="piano-breve"><h3>Fino a 50 persone</h3><div class="prezzo" data-m="199 € <small>/ mese</small>" data-a="1.990 € <small>/ anno</small>">199 € <small>/ mese</small></div><p>Per più reparti e cantieri. Quattro volte la scorta comune.</p><a class="bottone secondo solo-nuovi" href="/?modo=registrati">Prova 14 giorni gratis</a><a class="bottone secondo solo-miei" href="/team">Prova 14 giorni gratis</a></div></div><div class="potenziato-b"><div><span class="tag-p">Per chi lavora tanto</span><h3>Posto potenziato</h3><p>Dallo a chi usa Jack tutto il giorno: 2,5 volte l'uso di Plus tutto suo, che non tocca la scorta del Team. Lo aggiungi o lo togli quando vuoi.</p></div><div class="prezzo" data-m="+49 € <small>/ mese a persona</small>" data-a="+490 € <small>/ anno a persona</small>">+49 € <small>/ mese a persona</small></div></div><p class="nota-fondo"><span>Prezzi IVA inclusa. Prova di 14 giorni senza carta, una volta per persona.</span> <!--SE:vendita--><span>Disdici quando vuoi: hai 30 giorni per esportare tutto.</span><!--/SE:vendita--><!--NO:vendita--><span>Gli abbonamenti aprono a breve: intanto provate Jack Team gratis.</span><!--/NO:vendita--></p></section>
 
 <section class="sezione entra">
   <span class="occhiello">Domande</span>
   <h2>Domande su Jack Team <span></span></h2>
-<div class="domande"><details><summary>Chi entra nel Team deve pagare?</summary><p>No. Ognuno si fa un account Jack (gratis) e accetta l'invito. Finché è nel Team ha Jack con le funzioni di Plus, compreso dal prezzo del Team.</p></details><details><summary>Cos'è il posto potenziato?</summary><p>Un posto in più per chi lavora tanto: 49 € al mese a persona, con 2,5 volte l'uso di Plus tutto suo. Gli altri continuano a usare la scorta comune, che di base dà a ognuno al massimo un quarto, così nessuno la finisce a tutti. Si dà quando il Team è attivo e pagato.</p></details><details><summary>Posso invitare clienti o persone di altre aziende?</summary><p>Oggi nelle chat e nei gruppi ci sono solo le persone del Team. Ai clienti Jack manda i preventivi con un link, che accettano online senza bisogno di Jack.</p></details><details><summary>Le fatture vanno allo SDI da sole?</summary><p>Jack prepara la fattura elettronica (il file XML) pronta da caricare nel programma che usi già o da mandare al commercialista. L'invio diretto allo SDI arriverà più avanti.</p></details><details><summary>Si può stare in più Team?</summary><p>No, una persona sta in un Team alla volta. Il tuo Jack personale resta tuo, con le sue chat private.</p></details><details><summary>Cosa succede se disdico?</summary><p>Il Team funziona fino alla fine del periodo pagato. Poi hai 30 giorni per esportare tutto; dopo resta solo in lettura.</p></details><details><summary>Jack sostituisce il commercialista?</summary><p>No. Jack prepara i documenti e fa i conti, ma può sbagliare: controlla sempre prima di mandare, e per le scelte fiscali senti il tuo commercialista.</p></details></div></section>
+<div class="domande"><details><summary>Chi entra nel Team deve pagare?</summary><p>No. Ognuno si fa un account Jack (gratis) e accetta l'invito. Finché è nel Team ha Jack con le funzioni di Plus, comprese nel prezzo del Team.</p></details><details><summary>Nel Team c'è anche Jack Code?</summary><p>Sì. Chi gestisce il Team lo accende in Impostazioni del Team, tra i moduli: da lì ognuno può far lavorare Jack sul proprio computer.</p></details><details><summary>Cos'è il posto potenziato?</summary><p>Un posto in più per chi lavora tanto: 49 € al mese a persona, con 2,5 volte l'uso di Plus tutto suo. Gli altri continuano a usare la scorta comune, che di base dà a ognuno al massimo un quarto, così nessuno la finisce a tutti. Si dà quando il Team è attivo e pagato.</p></details><details><summary>Posso invitare clienti o persone di altre aziende?</summary><p>Oggi nelle chat e nei gruppi ci sono solo le persone del Team. Ai clienti mandi i preventivi con un link: li accettano online, senza bisogno di Jack.</p></details><details><summary>Le fatture vanno allo SDI da sole?</summary><p>Jack prepara la fattura elettronica (il file XML) pronta da caricare nel programma che usi già o da mandare al commercialista. L'invio diretto allo SDI arriverà più avanti.</p></details><details><summary>Si può stare in più Team?</summary><p>No, una persona sta in un Team alla volta. Il tuo Jack personale resta tuo, con le sue chat private.</p></details><details><summary>Cosa succede se disdico?</summary><p>Il Team funziona fino alla fine del periodo pagato. Poi hai 30 giorni per esportare tutto; dopo resta solo in lettura.</p></details><details><summary>Jack sostituisce il commercialista?</summary><p>No. Jack prepara i documenti e fa i conti, ma può sbagliare: controlla sempre prima di mandare, e per le scelte fiscali senti il tuo commercialista.</p></details></div></section>
 
 
 <!-- ══ Il primo lavoro ══ -->
@@ -134,7 +136,7 @@
     <input id="primo-testo" autocomplete="off" placeholder="Es. «Fammi il preventivo per il bagno di Mario»" aria-label="Il primo lavoro per Jack">
     <button aria-label="Dallo a Jack"><svg class="i" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
   </form>
-  <small>Gratis, con 7 giorni di Plus in regalo.</small>
+  <small class="solo-nuovi">Gratis, con 7 giorni di Plus in regalo.</small>
 </section>
 
 <a class="fascia-sicura entra" href="/scopri/sicurezza"><span class="scudo"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><polyline points="9 12 11 14 15 10"/></svg></span><span class="fs-testo"><b>Jack lavora per te. Comandi sempre tu.</b><span>Il PC lo colleghi tu, niente parte senza il tuo OK, i tuoi dati restano tuoi.</span></span><span class="fs-vai">Sicurezza e privacy</span></a>
@@ -146,15 +148,15 @@
   <div class="piede-mappa">
     <nav aria-label="Jack per"><b>Per chi</b><a href="/scopri/artigiani">Artigiani</a><a href="/scopri/professionisti">Professionisti</a><a href="/scopri/studenti">Studenti</a><a href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/team">Aziende</a></nav>
     <nav aria-label="Jack"><b>Jack</b><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/piani">Piani</a><a href="/scopri/novita">Novità</a><a href="/scarica">Scarica l'app</a></nav>
-    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a></nav>
+    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a><!--SCRIVICI--><!--/SCRIVICI--></nav>
     <nav aria-label="Informazioni legali"><b>Legale</b><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
   </div>
   <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
 </footer>
 
-
 <script src="/static/puntini-voce.js?v=2"></script>
 
-<script src="/static/sito.js?v=17"></script>
+
+<script src="/static/sito.js?v=18" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import httpx
 import re
 import time
@@ -12,6 +13,41 @@ from .web_comune import STATIC
 router = APIRouter()
 
 
+def interruttori() -> dict[str, bool]:
+    """Cosa e' acceso adesso su questo server. Le pagine del sito promettono solo cose accese: una frase tra
+    <!--SE:nome--> e <!--/SE:nome--> resta solo se «nome» e' acceso, una tra <!--NO:nome--> e <!--/NO:nome--> solo se e'
+    spento. Quando si accende qualcosa (una chiave su Render) i testi giusti tornano da soli."""
+    from . import accesso_esterno, config, connettori, notifiche_app, pagamenti, piani
+    return {
+        "top": piani.foto_qualita_attive(),  # le foto col modello migliore
+        "profondo": piani.ragionamento_profondo_attivo(),  # il ragionamento profondo (e le risposte piu' brave) da Plus
+        # Si compra davvero: Stripe acceso, chi vende scritto per intero, e non con la chiave di prova.
+        "vendita": pagamenti.attivi() and pagamenti.venditore_pronto() and not pagamenti._solo_prove_per(""),
+        "google": accesso_esterno.attivo("google"),  # «Entra con Google»
+        "apple": accesso_esterno.attivo("apple"),
+        "posta": connettori.attivo("gmail") or connettori.attivo("outlook"),  # mail e calendario si collegano
+        "supporto": "@" in config.SUPPORTO_EMAIL,  # c'e' un indirizzo a cui scrivere
+        "chiamata": notifiche_app.disponibile(),  # «Jack ti chiama» squilla davvero (app Android)
+    }
+
+
+_SE = re.compile(r"<!--(SE|NO):(\w+)-->(.*?)<!--/\1:\2-->", re.S)
+
+
+def _solo_cose_vere(testo: str, accesi: dict[str, bool]) -> str:
+    """Tiene le frasi vere adesso e toglie le altre (vedi interruttori). Una frase puo' stare dentro un'altra."""
+    def scegli(m: re.Match) -> str:
+        resta = accesi.get(m[2], False) == (m[1] == "SE")
+        return _SE.sub(scegli, m[3]) if resta else ""
+    return _SE.sub(scegli, testo)
+
+
+def _scrivici(acceso: bool) -> str:
+    from .config import SUPPORTO_EMAIL
+    email = html.escape(SUPPORTO_EMAIL.strip(), quote=True)
+    return f'<a href="mailto:{email}" title="{email}">Scrivici</a>' if acceso else ""
+
+
 def _pagina_sito(nome: str) -> HTMLResponse:
     """Una pagina pubblica, col piè di pagina che dice chi gestisce Jack (nome, sede, P.IVA: dalle impostazioni)."""
     from .config import SITE_URL
@@ -19,10 +55,10 @@ def _pagina_sito(nome: str) -> HTMLResponse:
     testo = (STATIC / nome).read_text(encoding="utf-8")
     # L'immagine dell'anteprima (WhatsApp, Telegram, social) vuole l'indirizzo intero del sito.
     testo = testo.replace("{{SITO}}", SITE_URL.rstrip("/"))
-    # Le foto top si promettono solo quando sono accese davvero.
-    from .piani import foto_qualita_attive
-    if not foto_qualita_attive():
-        testo = re.sub(r"<!--TOP-->.*?<!--/TOP-->", "", testo, flags=re.S)
+    accesi = interruttori()
+    testo = testo.replace("<!--TOP-->", "<!--SE:top-->").replace("<!--/TOP-->", "<!--/SE:top-->")  # il nome di prima
+    testo = _solo_cose_vere(testo, accesi)
+    testo = testo.replace("<!--SCRIVICI--><!--/SCRIVICI-->", _scrivici(accesi["supporto"]))
     testo = re.sub(r"<!--DATI_TITOLARE-->.*?<!--/DATI_TITOLARE-->", lambda _: riga_titolare(), testo, flags=re.S)
     return HTMLResponse(testo, headers={"Cache-Control": "public, max-age=600"})
 

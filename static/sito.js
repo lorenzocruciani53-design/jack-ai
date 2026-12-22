@@ -150,8 +150,40 @@
     el.addEventListener("click", () => suona(v[0], v[1], nuvola, () => nuvola?.stato("parla")));
   });
 
-  // Il primo lavoro: lo si tiene da parte per ritrovarlo dopo la registrazione
-  $("primo")?.addEventListener("submit", () => { try { sessionStorage.setItem("jack_primo_lavoro", $("primo-testo").value.trim().slice(0, 500)); } catch {} });
+  // Il primo lavoro: quello che si scrive qui aspetta dentro Jack. Resta solo su questo dispositivo (jack_primo_lavoro:
+  // testo e quando), per 7 giorni: la pagina d'accesso lo fa rivedere, l'app lo mette nella casella e lo toglie.
+  // Se nessuno la riprende sparisce da sola: la prima pagina del sito aperta dopo la scadenza la butta.
+  try {
+    const p = JSON.parse(localStorage.getItem("jack_primo_lavoro"));
+    if (p && !(Date.now() - p.q < 7 * 86400000)) localStorage.removeItem("jack_primo_lavoro");
+  } catch {}
+  const primo = $("primo"), casella = $("primo-testo");
+  if (primo && casella) {
+    const modo = primo.querySelector('input[name="modo"]');
+    if (modo && document.documentElement.classList.contains("mio")) modo.value = "accedi"; // ha già l'account
+    // data-manda: la frase intera, quando nella casella se ne vede solo un pezzo. Chi riscrive a mano comanda lui.
+    document.addEventListener("input", (e) => { if (e.isTrusted && e.target === casella) delete casella.dataset.manda; }, true);
+    primo.addEventListener("submit", () => {
+      const t = (casella.dataset.manda || casella.value).replace(/\s+/g, " ").trim().slice(0, 200).trim();
+      if (!t) return;
+      try { localStorage.setItem("jack_primo_lavoro", JSON.stringify({ t: t[0].toLocaleUpperCase() + t.slice(1), q: Date.now() })); } catch {}
+    });
+    // Le frasi d'esempio della pagina: toccate, finiscono nella casella. Chi legge in un'altra lingua trova la sua.
+    const inLingua = (it) => {
+      if (window.LINGUA_APP === "it" || !window.traduciTesto) return it;
+      const v = window.traduciTesto(`«${it}»`);
+      return v === `«${it}»` ? window.traduciTesto(it) : v.replace(/^[«»„“”"‹›「『]+|[«»“”"‹›」』]+$/g, "").trim();
+    };
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest?.("[data-chiedi]");
+      if (!b) return;
+      casella.value = inLingua(b.dataset.chiedi);
+      delete casella.dataset.manda;
+      primo.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      // Sul telefono niente tastiera che salta su da sola: la frase è già scritta, basta mandarla
+      if (matchMedia("(hover: hover) and (pointer: fine)").matches) casella.focus({ preventScroll: true });
+    });
+  }
 })();
 
 // Piani: «Per te / Per il tuo team» e «Mensile / Annuale»

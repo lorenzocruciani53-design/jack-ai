@@ -28,10 +28,12 @@ _PRIMA_DI_REGEX = {"return", "typeof", "instanceof", "in", "of", "new", "delete"
 _NOME_JS = re.compile(r"[A-Za-z_$][\w$]*")
 _NUMERO_JS = re.compile(r"\d[\w.]*")
 # Un selettore CSS: «.riga.utente:last-of-type .msg», «#lista > li», «input[type=file]».
-_SELETTORE = re.compile(r"^(?:[>+~,]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]]*\])*|[.#:][\w()-]+(?:[.#:][\w()-]+|\[[^\]]*\])*)$")
+_SELETTORE = re.compile(r"^(?:[>+~,*]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]]*\])*|[.#:][\w()-]+(?:[.#:][\w()-]+|\[[^\]]*\])*)$")
 # «li, tr, blockquote»: elementi della pagina elencati per nome.
 _ELEMENTI = re.compile(r"^(?:a|b|i|p|td|th|tr|li|ul|ol|pre|div|img|svg|span|code|video|audio|input|button|textarea|iframe|blockquote|h[1-6])$")
 _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*)"')
+# Altri pezzi di codice con gli spazi, come una frase: «(min-height: 480px)», «margin:0 2px;color:red», «b span+span», «Europe/Rome».
+_ALTRO_CODICE = re.compile(r"^\((?:min|max|prefers|hover|pointer|any)[\w-]*: |^[a-z-]+:[^\s/][^;]*;[a-z-]+:|^[a-z0-9 ]+[+>~][a-z0-9 +>~]+$|^Europe/")
 # Le risposte del PC che legge solo il modello («Non l'ho riscritto: ... rifai con modifica_file»): non si traducono.
 _AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato niente):")
 
@@ -140,7 +142,7 @@ def _buona(s: str) -> bool:
     senza = s.replace("{}", "").strip(" .,:;!?·…–-()«»\"'")
     if not _LETTERE.search(senza):
         return False
-    if _IDENTIFICATORE.match(s) or _CODICE.search(s):
+    if _IDENTIFICATORE.match(s) or _CODICE.search(s) or _ALTRO_CODICE.search(s):
         return False
     piena = s.replace("{}", "x")
     if re.search(r"(?:^|\s)[.#][a-zA-Z]|\w:[a-z]|\[", piena) and all(_SELETTORE.match(w.rstrip(",")) for w in piena.split()):

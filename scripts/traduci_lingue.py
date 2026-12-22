@@ -49,8 +49,60 @@ Rules:
 - Keep placeholders like {{0}}, {{1}} exactly (you may move them where the grammar needs them).
 - Never translate: Jack, Jack Code, Plus, Pro, Max, Stripe, Google, WhatsApp, Alexa, PIN, email addresses, URLs,
   file names, keyboard keys (Ctrl, Maiusc -> Shift), code. Translate «Gratis» as the word for "Free" plan.
+- «Jack» is the name of the assistant (a he, not an it): always written «Jack», in Latin letters, whatever the alphabet.
 - Keep symbols, emoji, punctuation like «» › · … and leading/trailing spaces as in the original.
 - If a text is not Italian or is code, return it unchanged."""
+
+
+# Frasi corte che da sole ingannano (titoli in coppia, mezze frasi, etichette): a chi traduce arriva anche questa nota.
+# <<Tu vivi.>> e <<Jack lavora.>> diventano le traduzioni che quella lingua ha gia': tutta la serie parla allo stesso modo.
+_SERIE = " The first pair of the series is already translated, «<<Tu vivi.>>» / «<<Jack lavora.>>»: same person, same tone, same kind of verb."
+_TITOLO_TU = ("Headline on the site, the first of a pair: «You drive.» above a line, «Jack writes the quote.» below it. Starts with the "
+              "pronoun, very short." + _SERIE)
+_TITOLO_JACK = ("Headline on the site, the second of a pair: «You drive. / Jack writes the quote.» A full sentence that starts with «Jack», "
+                "not a status, very short." + _SERIE + " ")
+_MEZZA = ("The second half of a sentence that starts with the word «Jack», already written before it: «Jack» + «plans Saturday's menu». Third "
+          "person, no subject, no capital letter, no full stop. ")
+NOTE = {
+    "Tu vivi.": "First half of the slogan «You live. Jack works.» Plain present tense, with the pronoun.",
+    "Jack lavora.": "Second half of the slogan «You live. Jack works.» A full sentence in the plain present tense, never a status like «working…».",
+    "Grazie a te.": "Third line of the slogan, for paying users: «You live. Jack works. Thanks to you.» It means «because of you», never «you're welcome»." + _SERIE,
+    **dict.fromkeys(("Tu guidi.", "Tu pranzi.", "Tu dormi.", "Tu fai la spesa.", "Tu ceni.", "Tu guardi un film.", "Tu fai colazione."), _TITOLO_TU),
+    "Jack fa il preventivo.": _TITOLO_JACK + "«preventivo» = the price quote for a customer.",
+    "Jack scrive gli appunti.": _TITOLO_JACK + "«appunti» = study notes.",
+    "Jack controlla il volo.": _TITOLO_JACK + "Jack keeps an eye on the price of a flight all night.",
+    "Jack ti fa il sito.": _TITOLO_JACK + "Jack makes your website for you.",
+    "Tu hai vissuto.": "«You live.» in the past, at the end of the day: «You lived.» With the pronoun." + _SERIE,
+    "Jack ha lavorato.": "«Jack works.» in the past, at the end of the day: «Jack worked.»" + _SERIE,
+    "Questo era un giorno.": "«That was one day.» Next line: «Jack gets better every day.»",
+    "Jack cresce ogni giorno.": "«Jack gets better every day.» Follows «That was one day.» Starts with «Jack».",
+    "Tu ti fermi. Jack no.": "«You stop. Jack doesn't.» Two very short sentences." + _SERIE,
+    "Eri via. Jack no.": "«You were away. Jack wasn't.» Two very short sentences." + _SERIE,
+    "Neanche Jack dorme.": "«Jack isn't sleeping either.» Shown at night to someone who is awake.",
+    **dict.fromkeys(("prepara il menù di sabato", "mi chiama domani alle 6:30", "disegna un faro al tramonto", "risponde a un cliente arrabbiato"), _MEZZA),
+    "mi interroga sul 1929": _MEZZA + "«interroga» = tests me with questions, like a teacher, on the crash of 1929.",
+    "Dallo a Jack": "Button: «Give it to Jack» (hand him this job).",
+    "Quanto lo fai lavorare?": "Heading above the plans: «How much will you make him work?»",
+    "Tu, da oggi": "Label under a dot on a timeline: «You, from today».",
+    **dict.fromkeys(("Tu, dal {}", "Tu, dall'{}"), "Label under a dot on a timeline: «You, since {0}». {0} is a date like «16 December»."),
+    **dict.fromkeys(("Con Jack dal {}.", "Con Jack dall'{}.", "Con Jack dal {}"), "«With Jack since {0}». {0} is a date like «16 December 2026»."),
+    "Con Jack dal {}, con {} dal {}.": "«With Jack since {0}, on {1} since {2}.» {0} and {2} are dates, {1} is the name of the plan (Plus, Pro, Max).",
+    "Con Jack dal {}, con l'abbonamento dal {}.": "«With Jack since {0}, subscribed since {1}.» Both are dates.",
+    "Con Gratis resti comunque con Jack, dal {}.": "To someone cancelling: «On Free you're still with Jack, since {0}.» {0} is a date.",
+    "Da oggi hai {}.": "«From today you have {0}.» {0} is the name of the plan (Plus, Pro, Max).",
+    "da oggi hai {}.": "Comes right after the person's name: «Anna, from today you have {0}.» Lower case. {0} is the name of the plan (Plus, Pro, Max).",
+    "Il tuo piano è {}.": "«Your plan is {0}.» {0} is the name of the plan (Plus, Pro, Max).",
+    "Jack non ha pubblicità: lo tieni acceso anche tu.": "Thanks to someone who has just subscribed: «Jack has no ads: you help keep him running too.»",
+    "Jack resta acceso e senza pubblicità anche grazie a te.": "Thanks to paying users: «Jack keeps running, with no ads, thanks to you too.» No ads = Jack shows no advertising.",
+    "Dagli un lavoro": "Button: «Give him a job» (hand Jack something to do, not employment).",
+    "Digli cosa manca": "Button: «Tell him what's missing» (suggest something Jack can't do yet).",
+    "Avevi iniziato da qui": "Small label above the request the person typed on the site before signing up: «You started from here».",
+    "Quando entri lo trovi già scritto:": "On the sign-up page, above the request the person typed on the site: «Once you're in, you'll find it already typed:»",
+    "Finisci tu la frase. Quando entri la trovi scritta, pronta da mandare.": "Under a headline to complete («You live. Jack ___»): «Finish the sentence yourself. Once you're in, you'll find it typed, ready to send.»",
+    "Adesso": "Time label on a clock and on a phone notification: «Now».",
+    "Pronto": "Status label on a finished job: «Ready».",
+    "Chiuso bene.": "Headline about the security of your account: «Well locked.» (nobody else gets in).",
+}
 
 
 # L'alfabeto di ogni lingua che non usa quello latino.
@@ -92,9 +144,12 @@ def _segnaposti(s: str) -> list[str]:
     return sorted(re.findall(r"\{\d+\}", s))
 
 
-def _chiedi(lingua: str, pezzo: dict[str, str]) -> dict[str, str]:
+def _chiedi(lingua: str, pezzo: dict[str, str], note: dict[str, str]) -> dict[str, str]:
+    istruzioni = ISTRUZIONI.format(lingua=lingua)
+    if note:
+        istruzioni += "\nWhat some of the texts mean, by id (never copy these notes into the translation):\n" + "\n".join(f"- {i}: {n}" for i, n in note.items())
     corpo = {
-        "systemInstruction": {"parts": [{"text": ISTRUZIONI.format(lingua=lingua)}]},
+        "systemInstruction": {"parts": [{"text": istruzioni}]},
         "contents": [{"role": "user", "parts": [{"text": json.dumps(pezzo, ensure_ascii=False)}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
     }
@@ -122,6 +177,12 @@ def _chiedi(lingua: str, pezzo: dict[str, str]) -> dict[str, str]:
     raise SystemExit("Gemini non risponde: riprova piu' tardi (le traduzioni fatte finora sono salvate).")
 
 
+def _note(frasi: dict[str, str], fatte: dict[str, str]) -> dict[str, str]:
+    """Le note per le frasi di una richiesta ({id: frase}), con dentro lo slogan come lo dice gia' quella lingua."""
+    slogan = {"Tu vivi.": "You live.", "Jack lavora.": "Jack works."}
+    return {i: re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1], slogan[m[1]]), NOTE[f]) for i, f in frasi.items() if f in NOTE}
+
+
 def _leggi(codice: str) -> dict[str, str]:
     f = CARTELLA / f"{codice}.js"
     if not f.exists():
@@ -147,7 +208,7 @@ def traduci(codice: str, frasi: list[str]) -> None:
                 break
             pezzo[str(i)] = _numera(f)
             dim += len(f)
-        risposta = _chiedi(lingua, pezzo)
+        risposta = _chiedi(lingua, pezzo, _note({i: mancano[int(i)] for i in pezzo}, fatte))
         buone = 0
         for i, orig in pezzo.items():
             tr = risposta.get(i)

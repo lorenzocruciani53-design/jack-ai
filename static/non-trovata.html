@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<script src="/static/lingua.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1b1b1b">
+<meta name="robots" content="noindex">
+<title>Pagina non trovata · Jack</title>
+<link rel="icon" href="/static/icons/jack-logo.webp">
+<link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
+<link rel="stylesheet" href="/static/font/inter.css">
+<!-- La pagina per gli indirizzi che non esistono (app/main.py, _pagina_non_trovata). Colori e bottoni sono quelli del sito
+     (static/sito.css), scritti qui dentro: deve aprirsi sempre, anche se il resto cambia. -->
+<style>
+  * { box-sizing: border-box; }
+  body {
+    display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; margin: 0;
+    padding: calc(32px + env(safe-area-inset-top)) 22px calc(32px + env(safe-area-inset-bottom));
+    background: #1b1b1b; color: #ececec; text-align: center; -webkit-font-smoothing: antialiased;
+    font: 16px/1.55 Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+  }
+  img { display: block; width: 64px; height: 64px; margin: 0 auto 28px; border-radius: 16px; box-shadow: 0 0 0 1px #2f2f2f; }
+  h1 { margin: 0; font-size: clamp(34px, 6.6vw, 60px); line-height: 1.06; letter-spacing: -.04em; font-weight: 750; text-wrap: balance; }
+  p { margin: 18px auto 0; color: #a3a3a0; font-size: clamp(16px, 2vw, 19px); text-wrap: balance; }
+  .azioni { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 32px; }
+  .azioni a {
+    display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border: 1px solid #2f2f2f; border-radius: 999px;
+    background: #242424; color: #ececec; font-weight: 600; text-decoration: none; transition: transform .1s, background .15s;
+  }
+  .azioni a:hover { background: #303030; }
+  .azioni a:active { transform: scale(.97); }
+  .azioni a.primo { border-color: transparent; background: #ececec; color: #111; }
+  .azioni a.primo:hover { background: #fff; }
+  nav { display: flex; justify-content: center; gap: 4px; margin-top: 22px; }
+  nav a { padding: 10px 14px; border-radius: 999px; color: #a3a3a0; font-size: 15px; font-weight: 550; text-decoration: none; }
+  nav a:hover { color: #ececec; background: #262626; }
+  a:focus-visible { outline: 2px solid #4f86f7; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .azioni a { transition: none; } .azioni a:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <img src="/static/icons/jack-logo.webp" alt="Jack" width="64" height="64">
+  <h1>Questa pagina non c'è.</h1>
+  <p>Forse il link è vecchio, o manca una lettera.</p>
+  <div class="azioni"><a class="primo" href="/">Apri Jack</a><a href="/scopri">Guarda cosa fa</a></div>
+  <nav aria-label="Altre pagine"><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/piani">Piani</a></nav>
+</main>
+</body>
+</html>

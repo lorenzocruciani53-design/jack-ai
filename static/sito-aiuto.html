@@ -6,9 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#1b1b1b">
-<title>Aiuto · Jack</title>
+<title>Aiuto: come si usa Jack, assistente AI</title>
 <meta name="description" content="Le risposte veloci su Jack: iniziare, collegare il PC, promemoria, piani, privacy e Jack Team.">
-<meta property="og:type" content="website">
+<link rel="canonical" href="{{SITO}}/scopri/aiuto">
+<meta property="og:type" content="website"><meta property="og:url" content="{{SITO}}/scopri/aiuto">
 <meta property="og:site_name" content="Jack">
 <meta property="og:title" content="Aiuto · Jack">
 <meta property="og:description" content="Le risposte veloci su Jack: iniziare, collegare il PC, promemoria, piani, privacy e Jack Team.">
@@ -20,7 +21,8 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=28">
+<link rel="stylesheet" href="/static/sito.css?v=29">
+<script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>
 </head>
 <body>
 
@@ -28,57 +30,64 @@
   <a class="marchio" href="/scopri"><img src="/static/icons/jack-logo.webp" alt="">Jack</a>
   <nav class="menu-sito" aria-label="Sito"><a href="/scopri/funzioni">Funzioni</a><div class="menu-per"><button type="button" aria-expanded="false" aria-haspopup="true">Team<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button><div class="menu-per-lista"><a class="primo-team" href="/scopri/team"><b>Jack Team</b><small>Un Jack per tutta l'azienda</small></a><span class="menu-per-titolo">Per il tuo lavoro</span><a href="/scopri/artigiani"><b>Artigiani</b><small>Preventivi dal furgone, clienti in ordine</small></a><a href="/scopri/professionisti"><b>Professionisti</b><small>Documenti lunghi, posta e scadenze</small></a><a href="/scopri/studenti"><b>Studenti</b><small>Appunti, schede e interrogazioni</small></a><a href="/scopri/attivita"><b>Negozi e ristoranti</b><small>Social, recensioni e turni</small></a></div></div><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica</a></nav>
   <nav>
-    <a class="accedi" href="/?modo=accedi">Accedi</a>
-    <a class="pieno" href="/?modo=registrati">Prova Jack</a>
+    <a class="accedi solo-nuovi" href="/?modo=accedi">Accedi</a>
+    <a class="pieno solo-nuovi" href="/?modo=registrati">Prova Jack</a><a class="pieno solo-miei" href="/">Apri Jack</a>
     <button type="button" class="apri-menu" id="apri-menu" aria-label="Menu" aria-expanded="false" aria-controls="tendina"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
   </nav>
 </header>
-<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a class="piccola" href="/scopri/artigiani">Artigiani</a><a class="piccola" href="/scopri/professionisti">Professionisti</a><a class="piccola" href="/scopri/studenti">Studenti</a><a class="piccola" href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a href="/?modo=accedi">Accedi</a></nav>
+<nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a class="piccola" href="/scopri/artigiani">Artigiani</a><a class="piccola" href="/scopri/professionisti">Professionisti</a><a class="piccola" href="/scopri/studenti">Studenti</a><a class="piccola" href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a class="solo-nuovi" href="/?modo=accedi">Accedi</a><a class="solo-miei" href="/">Apri Jack</a></nav>
 
 <section class="testata-pag">
   <span class="occhiello">Aiuto</span>
   <h1>Come si fa? <span>Le risposte veloci.</span></h1>
-  <p>Le cose che ci chiedono più spesso, passo per passo. Non trovi la tua? Chiedila a Jack: in Impostazioni › Assistenza ti risponde subito.</p>
+  <p>Le cose da sapere, passo per passo. Non trovi la tua domanda? L'Assistenza, nelle Impostazioni di Jack, ti risponde subito.</p>
   
 </section>
 
-<nav class="indice-aiuto entra" aria-label="Argomenti"><a href="#inizia">Iniziare</a><a href="#pc">Il tuo computer</a><a href="#ogni-giorno">Ogni giorno</a><a href="#app">App collegate</a><a href="#piano">Piano e pagamenti</a><a href="#account">Account e privacy</a><a href="#team">Jack Team</a></nav>
+<nav class="indice-aiuto entra" aria-label="Argomenti"><a href="#inizia">Iniziare</a><a href="#serve">Cosa serve</a><a href="#pc">Il tuo computer</a><a href="#ogni-giorno">Ogni giorno</a><a href="#app">App collegate</a><a href="#piano">Piano e pagamenti</a><a href="#account">Account e privacy</a><a href="#team">Jack Team</a></nav>
 <section class="sezione entra" id="inizia">
   <span class="occhiello"></span>
   <h2>Iniziare <span></span></h2>
-<div class="domande"><details><summary>Come comincio?</summary><p>Tocca <a href="/?modo=registrati">Prova Jack</a> ed entra con l'email, con Google o con Apple. È gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</p></details><details><summary>Come installo Jack come app?</summary><p>Vai su <a href="/scarica">Scarica</a>: la pagina riconosce il tuo dispositivo. Ci sono le app per Windows, Mac e Android. Su iPhone apri Jack in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Le app si aggiornano da sole.</p></details><details><summary>Come parlo con Jack a voce?</summary><p>Tocca il microfono nella casella per dettare, oppure il tasto della voce per una conversazione vera. Le 8 voci le provi e le scegli in Impostazioni › Voce.</p></details><details><summary>In che lingua parla?</summary><p>In 50 lingue. Cambi la lingua dell'app in Impostazioni › Personalizzazione › «Lingua dell'app»; Jack risponde nella lingua in cui gli scrivi.</p></details></div></section>
+<div class="domande"><details><summary>In cosa è diverso da una normale chat AI?</summary><p>Una chat ti risponde e basta. Jack fa anche il lavoro: prepara i file, si ricorda di te, ti avvisa all'ora giusta e, da Plus in su, lavora sul tuo computer mentre sei fuori.</p></details><details><summary>Come comincio?</summary><p><span>Crea l'account con la tua email: è gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</span><!--SE:google--> <span>Puoi entrare anche con Google.</span><!--/SE:google--><!--SE:apple--> <span>Puoi entrare anche con Apple.</span><!--/SE:apple--> <a class="solo-nuovi" href="/?modo=registrati">Prova Jack</a></p></details><details><summary>Come installo Jack come app?</summary><p>Vai su <a href="/scarica">Scarica</a>: la pagina riconosce il tuo dispositivo. Ci sono le app per Windows, Mac e Android. Su iPhone apri Jack in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Le app si aggiornano da sole.</p></details><details><summary>Come parlo con Jack a voce?</summary><p>Tocca il microfono nella casella per dettare, oppure il tasto della voce per una conversazione vera. Le 8 voci le provi e le scegli in Impostazioni › Voce, oppure toccando il nome in alto mentre parlate.</p></details><details><summary>In che lingua parla?</summary><p>In 50 lingue. Cambi la lingua dell'app in Impostazioni › Personalizzazione › «Lingua dell'app»; Jack risponde nella lingua in cui gli scrivi.</p></details></div></section>
+
+<section class="sezione entra" id="serve">
+  <span class="occhiello"></span>
+  <h2>Cosa serve, in breve <span></span></h2>
+<div class="fiducia-g"><div class="scheda-t"><h3>Basta il telefono</h3><p>Chat e voce, ricerche, PDF, Word ed Excel, foto, promemoria e messaggi pronti da copiare. Anche con Gratis.</p></div><div class="scheda-t"><h3>Serve il computer acceso</h3><p>WhatsApp, i tuoi file, i tuoi programmi e Paint. Da Plus in su, con Jack installato sul computer.</p></div><div class="scheda-t"><h3>Non lo fa</h3><p>Non telefona ad altre persone, non paga al posto tuo e non manda le fatture allo SDI. E può sbagliare: quello che conta, controllalo prima di mandarlo.</p></div></div></section>
 
 <section class="sezione entra" id="pc">
   <span class="occhiello"></span>
   <h2>Il tuo computer <span></span></h2>
-<div class="domande"><details><summary>Come collego il PC?</summary><p>Da Plus in su. Installa Jack per Windows o per Mac da <a href="/scarica">Scarica</a> ed entra col tuo account: il computer si collega da solo. La prima volta Jack ti chiede conferma su quel computer: rispondi «Sì».</p></details><details><summary>Come fermo Jack mentre usa il PC?</summary><p>Sul PC premi Esc o tocca «Ferma Jack» nella cornice colorata. Dal telefono tocca Stop.</p></details><details><summary>Come scollego un computer?</summary><p>Sul computer collegato usa «Scollega questo PC»: toglie il collegamento e l'avvio automatico, e il PC non si ricollega finché non lo chiedi tu.</p></details><details><summary>Posso accendere il PC da lontano?</summary><p>Sì, se è un computer fisso collegato col cavo di rete e in casa c'è un altro tuo PC acceso: scrivi «accendi il PC».</p></details><details><summary>Cosa scelgo tra Manuale e Auto?</summary><p>In Manuale Jack ti chiede il permesso per ogni passo; in Auto lo chiede solo quando serve. I comandi pericolosi li vedi sempre in rosso. Al computer cambi modalità anche con Maiusc+Tab.</p></details></div></section>
+<div class="domande"><details><summary>Come collego il PC?</summary><p>Da Plus in su. Installa Jack per Windows o per Mac da <a href="/scarica">Scarica</a> ed entra col tuo account: il computer si collega da solo. La prima volta Jack ti chiede conferma su quel computer: rispondi «Sì». Poi basta lasciarlo acceso, e Jack ci lavora anche quando sei fuori.</p></details><details><summary>Come fermo Jack mentre usa il PC?</summary><p>Sul PC premi Esc o tocca «Ferma Jack» nella cornice colorata. Dal telefono tocca Stop.</p></details><details><summary>Come scollego un computer?</summary><p>Sul computer collegato usa «Scollega questo PC»: toglie il collegamento e l'avvio automatico, e il PC non si ricollega finché non lo chiedi tu.</p></details><details><summary>Posso accendere il PC da lontano?</summary><p>Sì, se è un computer fisso collegato col cavo di rete e in casa c'è un altro tuo PC acceso: scrivi «accendi il PC».</p></details><details><summary>Cosa scelgo tra Manuale e Auto?</summary><p>In Manuale Jack ti chiede ogni modifica e quasi ogni comando. In Auto fa da solo il lavoro che gli hai dato, e ti chiede per i messaggi, i comandi insoliti e le cose rischiose. I comandi pericolosi li vedi sempre in rosso. Al computer cambi modalità anche con Maiusc+Tab.</p></details></div></section>
 
 <section class="sezione entra" id="ogni-giorno">
   <span class="occhiello"></span>
   <h2>Ogni giorno <span></span></h2>
-<div class="domande"><details><summary>Come mi faccio chiamare da Jack?</summary><p>Scrivi o di' «chiamami domani alle 7». All'ora giusta il telefono squilla come una chiamata: rispondi e Jack te lo dice a voce. Servono le notifiche accese; con l'app Android squilla anche a telefono bloccato.</p></details><details><summary>Come faccio un PDF, un Word o un Excel?</summary><p>Chiedilo: «fammi un PDF con la lettera per il condominio» o «un Excel delle spese del mese». Sotto la risposta trovi il pulsante per scaricarlo.</p></details><details><summary>Come registro una riunione o una lezione?</summary><p>Nel «+» tocca «Registra una riunione»: Jack ascolta e poi ti dà riassunto, decisioni e cose da fare.</p></details><details><summary>Come cancello quello che Jack ricorda?</summary><p>In Impostazioni › Memoria vedi i ricordi divisi per argomento: li correggi, li cancelli uno a uno, o spegni la memoria.</p></details><details><summary>Come faccio le foto?</summary><p>Scrivi «fammi una foto di…»: Jack la crea, gratis, fino al numero al giorno del tuo piano.<!--TOP--><span> Da Plus in su, le foto top col modello migliore usano l'uso del piano.</span><!--/TOP--></p></details></div></section>
+<div class="domande"><details><summary>Come mi faccio chiamare da Jack?</summary><p><span>Scrivi o di' «chiamami domani alle 7». Servono le notifiche accese.</span> <!--SE:chiamata--><span>Con l'app Android il telefono squilla come per una chiamata vera, anche bloccato: rispondi, e Jack te lo dice a voce. Sugli altri dispositivi ti arriva una notifica da toccare.</span><!--/SE:chiamata--><!--NO:chiamata--><span>All'ora giusta ti arriva una notifica come una chiamata: la tocchi, e Jack te lo dice a voce.</span><!--/NO:chiamata--></p></details><details><summary>Come faccio un PDF, un Word o un Excel?</summary><p>Chiedilo: «fammi un PDF con la lettera per il condominio» o «un Excel delle spese del mese». Sotto la risposta trovi il pulsante per scaricarlo.</p></details><details><summary>Come registro una riunione o una lezione?</summary><p>Registra col telefono e manda l'audio a Jack col «+»: ti dà riassunto, decisioni e cose da fare. Fino a 10 minuti con Gratis, 1 ora da Plus in su.</p></details><details><summary>Come cancello quello che Jack ricorda?</summary><p>In Impostazioni › Memoria vedi i ricordi divisi per argomento: li correggi, li cancelli uno a uno, o spegni la memoria.</p></details><details><summary>Come faccio le foto?</summary><p>Scrivi «fammi una foto di…»: Jack la crea, gratis, fino al numero al giorno del tuo piano.<!--TOP--><span> Da Plus in su, le foto top col modello migliore consumano l'uso del piano.</span><!--/TOP--></p></details></div></section>
 
 <section class="sezione entra" id="app">
   <span class="occhiello"></span>
   <h2>App collegate <span></span></h2>
-<div class="domande"><details><summary>Come collego posta, Drive o calendario?</summary><p>In Impostazioni › Connettori scegli l'app e approvi i permessi sulla sua pagina. Puoi collegare anche più account.</p></details><details><summary>Jack cambia cose nelle mie app da solo?</summary><p>No: prima di cambiare, mandare o cancellare qualcosa ti chiede sempre l'OK.</p></details><details><summary>Come scollego un'app?</summary><p>In Impostazioni › Connettori tocca «Scollega»: l'autorizzazione si cancella. Puoi ritirarla anche dalle impostazioni del servizio.</p></details></div></section>
+<div class="domande"><!--SE:posta--><details><summary>Come collego posta, Drive o calendario?</summary><p>In Impostazioni › Connettori scegli l'app e approvi i permessi sulla sua pagina. Puoi collegare anche più account.</p></details><!--/SE:posta--><!--NO:posta--><details><summary>Come collego le mie app?</summary><p>In Impostazioni › Connettori scegli l'app, per esempio Notion, Todoist, Dropbox o Canva, e approvi i permessi sulla sua pagina. Puoi collegare anche più account.</p></details><!--/NO:posta--><details><summary>Jack cambia cose nelle mie app da solo?</summary><p>No: prima di cambiare, mandare o cancellare qualcosa ti chiede l'OK, con un pulsante in chat.</p></details><details><summary>Come scollego un'app?</summary><p>In Impostazioni › Connettori tocca «Scollega»: l'autorizzazione si cancella. Puoi ritirarla anche dalle impostazioni del servizio.</p></details></div></section>
 
 <section class="sezione entra" id="piano">
   <span class="occhiello"></span>
   <h2>Piano e pagamenti <span></span></h2>
-<div class="domande"><details><summary>Come cambio o disdico il piano?</summary><p>In Impostazioni › Piano. Se sali, il nuovo piano parte subito e paghi solo la differenza; se scendi, cambia dal rinnovo. Se disdici, il piano resta fino alla fine del periodo pagato.</p></details><details><summary>Cos'è l'uso extra?</summary><p>Quando finisci l'uso del piano puoi prenderne dell'altro, da 5 €. Non scade e si usa solo quando il piano è finito. In Impostazioni › Piano puoi anche accendere la ricarica automatica.</p></details><details><summary>Posso avere un rimborso?</summary><p>Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. Tutti i dettagli sono nelle <a href="/vendita">Condizioni di vendita</a>.</p></details><details><summary>Dove vedo quanto uso mi resta?</summary><p>In Impostazioni › Piano: c'è il limite di poche ore, che si ricarica in 6 ore, e quello della settimana, che riparte lunedì.</p></details></div></section>
+<div class="domande"><!--SE:vendita--><details><summary>Come cambio o disdico il piano?</summary><p>In Impostazioni › Piano. Se sali, il nuovo piano parte subito e paghi solo la differenza; se scendi, cambia dal rinnovo. Se disdici, il piano resta fino alla fine del periodo pagato.</p></details><details><summary>Cos'è l'uso extra?</summary><p>Quando finisci l'uso del piano puoi prenderne dell'altro, da 5 €. Non scade e si usa solo quando il piano è finito. In Impostazioni › Piano puoi anche accendere la ricarica automatica.</p></details><details><summary>Posso avere un rimborso?</summary><p>Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. Tutti i dettagli sono nelle <a href="/vendita">Condizioni di vendita</a>.</p></details><!--/SE:vendita--><!--NO:vendita--><details><summary>Quando si può prendere un piano?</summary><p>Gli abbonamenti aprono a breve. Intanto usi Jack gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</p></details><!--/NO:vendita--><details><summary>Dove vedo quanto uso mi resta?</summary><p>In Impostazioni › Piano. Con Gratis contano i messaggi del giorno e della settimana. Da Plus in su c'è il limite di poche ore, che si ricarica in 6 ore, e quello della settimana, che riparte lunedì.</p></details></div></section>
 
 <section class="sezione entra" id="account">
   <span class="occhiello"></span>
   <h2>Account e privacy <span></span></h2>
-<div class="domande"><details><summary>Come accendo la verifica in due passaggi?</summary><p>In Impostazioni › Privacy e sicurezza. Ti serve un'app di autenticazione sul telefono.</p></details><details><summary>Come proteggo una chat col PIN?</summary><p>In Impostazioni › Privacy e sicurezza scegli il PIN per chat e progetti. Le chat protette non le vede nessuno.</p></details><details><summary>Come scarico i miei dati?</summary><p>In Impostazioni › Privacy e sicurezza tocca «Scarica i miei dati»: chat, promemoria, app collegate e piano in un file.</p></details><details><summary>Come elimino l'account?</summary><p>In Impostazioni › Account, «Elimina l'account». Ti arriva un codice per email per conferma, e poi si cancella subito tutto.</p></details></div></section>
+<div class="domande"><details><summary>Come accendo la verifica in due passaggi?</summary><p>In Impostazioni › Privacy e sicurezza. Ti serve un'app di autenticazione sul telefono.</p></details><details><summary>Come proteggo una chat col PIN?</summary><p>In Impostazioni › Privacy e sicurezza scegli il PIN per chat e progetti. Le chat protette non le vede nessuno.</p></details><details><summary>Come scarico i miei dati?</summary><p>In Impostazioni › Privacy e sicurezza tocca «Scarica i miei dati»: chat, promemoria, app collegate e piano in un file.</p></details><details><summary>Come elimino l'account?</summary><p>In Impostazioni › Account, «Elimina l'account». Ti arriva un codice per email per conferma, e poi si cancella subito tutto. Nelle copie di sicurezza sparisce da solo entro poche settimane.</p></details></div></section>
 
 <section class="sezione entra" id="team">
   <span class="occhiello"></span>
   <h2>Jack Team <span></span></h2>
-<div class="domande"><details><summary>Come creo un Team?</summary><p>Da Impostazioni › Team tocca «Crea un Team» e di' a Jack che lavoro fate: prepara le schede giuste per il vostro settore. Ci sono 14 giorni di prova gratis, senza carta.</p></details><details><summary>Come invito le persone?</summary><p>Da Team › Persone scrivi la loro email. L'invito lo vede solo chi entra con quell'indirizzo, e lo accetta con un tocco. Niente link da girare.</p></details><details><summary>Chi entra nel Team deve pagare?</summary><p>No. Si fa un account Jack gratis e accetta l'invito: finché è nel Team ha Jack con le funzioni di Plus.</p></details><details><summary>Cosa succede se disdico il Team?</summary><p>Funziona fino alla fine del periodo pagato. Poi avete 30 giorni per esportare tutto; dopo resta solo in lettura. Vedi anche <a href="/scopri/team">la pagina del Team</a>.</p></details></div></section>
+<div class="domande"><details><summary>Come creo un Team?</summary><p>Da Impostazioni › Team tocca «Crea un Team» e di' a Jack che lavoro fate: prepara le schede giuste per il vostro settore. Ci sono 14 giorni di prova gratis, senza carta.</p></details><details><summary>Come invito le persone?</summary><p>Da Team › Persone scrivi la loro email. L'invito lo vede solo chi entra con quell'indirizzo, e lo accetta con un tocco. Niente link da girare.</p></details><details><summary>Chi entra nel Team deve pagare?</summary><p>No. Si fa un account Jack gratis e accetta l'invito: finché è nel Team ha Jack con le funzioni di Plus. Jack Code si accende tra i moduli del Team.</p></details><details><summary>Cosa succede se disdico il Team?</summary><p>Funziona fino alla fine del periodo pagato. Poi avete 30 giorni per esportare tutto; dopo resta solo in lettura. Vedi anche <a href="/scopri/team">la pagina del Team</a>.</p></details></div></section>
 
+<!--SE:supporto--><p class="nota-fondo"><span>Non hai trovato la risposta?</span> <!--SCRIVICI--><!--/SCRIVICI--></p>
 
+<!--/SE:supporto-->
 <!-- ══ Il primo lavoro ══ -->
 <section class="finale entra">
   <h2>Cosa vuoi toglierti dalla lista oggi?</h2>
@@ -87,7 +96,7 @@
     <input id="primo-testo" autocomplete="off" placeholder="Es. «Fammi il preventivo per il bagno di Mario»" aria-label="Il primo lavoro per Jack">
     <button aria-label="Dallo a Jack"><svg class="i" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
   </form>
-  <small>Gratis, con 7 giorni di Plus in regalo.</small>
+  <small class="solo-nuovi">Gratis, con 7 giorni di Plus in regalo.</small>
 </section>
 
 <a class="fascia-sicura entra" href="/scopri/sicurezza"><span class="scudo"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><polyline points="9 12 11 14 15 10"/></svg></span><span class="fs-testo"><b>Jack lavora per te. Comandi sempre tu.</b><span>Il PC lo colleghi tu, niente parte senza il tuo OK, i tuoi dati restano tuoi.</span></span><span class="fs-vai">Sicurezza e privacy</span></a>
@@ -99,15 +108,15 @@
   <div class="piede-mappa">
     <nav aria-label="Jack per"><b>Per chi</b><a href="/scopri/artigiani">Artigiani</a><a href="/scopri/professionisti">Professionisti</a><a href="/scopri/studenti">Studenti</a><a href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/team">Aziende</a></nav>
     <nav aria-label="Jack"><b>Jack</b><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/piani">Piani</a><a href="/scopri/novita">Novità</a><a href="/scarica">Scarica l'app</a></nav>
-    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a></nav>
+    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a><!--SCRIVICI--><!--/SCRIVICI--></nav>
     <nav aria-label="Informazioni legali"><b>Legale</b><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
   </div>
   <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
 </footer>
 
-
 <script src="/static/puntini-voce.js?v=2"></script>
 
-<script src="/static/sito.js?v=17"></script>
+
+<script src="/static/sito.js?v=18" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

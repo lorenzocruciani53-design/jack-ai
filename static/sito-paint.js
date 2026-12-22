@@ -5,7 +5,7 @@
 // Lo schermo è quello vero: Paint di Windows 11 a tutto schermo e, sopra, la cornice che Jack mostra quando usa
 // il PC (app/cornice.py): bordo colorato che gira, «Jack sta usando il tuo PC», i passaggi in alto a destra,
 // «Ferma Jack», il suo cursore col fumetto. Tutto disegnato a misura fissa e rimpicciolito: identico su ogni schermo.
-// Due scene: «Da una foto» (ricopia la Gioconda) e «A voce, in macchina» (prima crea l'opera, poi la dipinge).
+// Due scene: «Da una foto» (ricopia la Gioconda) e «A voce» (prima crea l'opera, poi la dipinge).
 // Gira solo quando si vede; con «riduci movimento» mostra il disegno finito.
 (() => {
   const box = document.getElementById("paint-demo");
@@ -106,7 +106,7 @@
     chat.innerHTML = `<div class="b-tu">${s.foto ? `<img src="${s.foto}" alt="">` : ""}${s.voce ? '<span class="mic"></span>' : ""}<span></span></div><div class="b-jack"><span class="stato-j pd-passo"></span></div>`;
     chat.querySelector(".b-tu span:last-child").textContent = s.richiesta;
     box.querySelector(".tel")?.classList.toggle("tel-guida", !!s.voce);
-    $(".pd-chi").textContent = s.voce ? "Modalità guida" : "Jack";
+    $(".pd-chi").textContent = s.voce ? "A voce" : "Jack";
     const casella = $(".tel-casella span"); if (casella) casella.textContent = s.voce ? "Parla pure, ti ascolto" : "Scrivi a Jack…";
     anteprima.hidden = !s.opera;
     azzera();

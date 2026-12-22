@@ -54,6 +54,8 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     if modo not in _MODI_ACCESSO:
         modo = "accedi"
     testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"', 1)
+    # L'anteprima del link (WhatsApp, inviti degli amici) vuole l'indirizzo intero dell'immagine, come nel sito.
+    testo = testo.replace("{{SITO}}", config.SITE_URL.rstrip("/"))
     testo = testo.replace("{{EMAIL}}", html.escape(email, quote=True))
     testo = testo.replace("{{TOKEN}}", html.escape(token, quote=True))
     if errore:

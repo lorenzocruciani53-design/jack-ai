@@ -328,9 +328,9 @@
     }
     return null;
   };
-  // Sopra la voce, l'interprete o la fotocamera il giro non parte: aspetta che si chiudano.
+  // Sopra la voce, l'interprete, la fotocamera o «Grazie a te» (grazie.js) il giro non parte: aspetta che si chiudano.
   const occupato = () => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
-    || $("dialog.interprete, dialog.vista, .cam")
+    || $("dialog.interprete, dialog.vista, dialog.grazie, .cam")
     // Mentre scrivi o Jack ti risponde il giro non si mette davanti (21/12: copriva Invia e i tocchi andavano persi).
     || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
     || Date.now() - ultimoTocco < 4000);

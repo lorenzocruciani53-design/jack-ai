@@ -954,13 +954,18 @@ function salvaProgettiAperti() {
   localStorage.setItem("jack_progetti_aperti", JSON.stringify([...progettiAperti]));
 }
 
-// Accanto al nome, in basso: il piano di chi ne ha uno.
+// Accanto al nome, in basso: il piano di chi ne ha uno. Il puntino davanti (stile-base.css) ce l'ha solo chi paga un
+// abbonamento suo, come nella «tessera» per il sito (chat-messaggi.js): non in prova gratuita, con un piano regalato,
+// nel Team, da amministratore o con un rinnovo non pagato.
 window.addEventListener("jack-account", (e) => {
-  const nome = { plus: "Plus", pro: "Pro", max: "Max" }[e.detail?.piano];
+  const a = e.detail || {};
+  const nome = { plus: "Plus", pro: "Pro", max: "Max" }[a.piano];
+  const ab = a.pagamenti?.abbonamento;
   const el = document.getElementById("piano-utente");
   if (!el) return;
   el.textContent = nome || "";
   el.hidden = !nome;
+  el.classList.toggle("paga", !!ab?.dal && !ab.insoluto && !ab.in_prova && !a.amministratore && !a.team);
 });
 
 // --- Menu di chat e progetti ---

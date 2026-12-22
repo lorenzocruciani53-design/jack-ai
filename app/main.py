@@ -7,8 +7,10 @@ import sys
 import httpx
 from pathlib import Path
 from fastapi import Depends, FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as ErroreHttp
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import agente_pc, ai_router, backup, collegamento_pc, config, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
@@ -23,7 +25,7 @@ from .rotte_legale import VERSIONE_LEGALE, _dati_titolare  # noqa: F401
 from .rotte_scarica import _ANDROID_PUBBLICATA, _APP_SCARICABILI  # noqa: F401
 from .rotte_voce import MAX_RICHIAMI_GIORNO, VOCE_MAX_AL_MINUTO, _RICHIAMI, _VOCE_USO  # noqa: F401
 from .web_comune import STATIC, _CorpoNonValido, _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO  # noqa: F401
-from .web_comune import scalda_sessione
+from .web_comune import _pagina, scalda_sessione
 
 # Niente /docs, /redoc, /openapi.json: regalavano a chiunque l'elenco di tutti gli indirizzi interni del server.
 # scalda_sessione: prima di ogni rotta il controllo della sessione si fa in un thread, cosi' le rotte async che
@@ -213,6 +215,35 @@ app.add_middleware(_LimiteCorpo)  # per ultimo: e' il primo a vedere la richiest
 @app.exception_handler(_CorpoNonValido)
 async def _gestisci_corpo_non_valido(request: Request, exc: _CorpoNonValido):
     return JSONResponse({"error": "Richiesta non valida."}, status_code=400)
+
+
+# Gli indirizzi che usano i programmi e i file: chi li chiama si aspetta la risposta tecnica di sempre, non una pagina.
+_SENZA_PAGINA = ("/api/", "/static/", "/media/")
+
+
+def _la_apre_una_persona(request: Request) -> bool:
+    """Una persona che apre l'indirizzo nel browser? No se a chiedere e' l'app o un programma, o se manca un file
+    (/favicon.ico). E no sul dominio delle app pubblicate, dove le pagine di Jack non ci sono."""
+    percorso = request.url.path
+    return (request.method == "GET" and "text/html" in request.headers.get("accept", "")
+            and not f"{percorso}/".startswith(_SENZA_PAGINA) and "." not in percorso.rsplit("/", 1)[-1]
+            and not (config.HOST_APP and request.url.hostname == config.HOST_APP))
+
+
+@app.exception_handler(ErroreHttp)
+async def _pagina_non_trovata(request: Request, exc: ErroreHttp):
+    """Un indirizzo che non esiste, aperto da una persona: una pagina con le strade giuste, non una riga di codice in
+    inglese. Le pagine che hanno gia' il loro «non trovato» (chat condivise, app pubblicate, link del Team) rispondono
+    da sole e non passano di qui."""
+    if exc.status_code == 404 and _la_apre_una_persona(request):
+        risposta = _pagina("non-trovata.html")
+        risposta.status_code = 404
+        return risposta
+    if exc.status_code == 405 and _la_apre_una_persona(request):
+        # Un indirizzo che serve solo ai moduli: dopo una password sbagliata nella barra resta /login, e chi riapriva la
+        # scheda leggeva «Method Not Allowed». Si torna all'accesso (o in Jack, per chi e' gia' dentro).
+        return RedirectResponse("/?modo=registrati" if request.url.path == "/registrati" else "/", status_code=303)
+    return await http_exception_handler(request, exc)
 
 
 @app.middleware("http")

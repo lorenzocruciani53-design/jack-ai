@@ -628,15 +628,23 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .conf-esempi { display: flex; flex-direction: column; gap: 8px; text-align: left; }
 .conf-esempio { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; }
 .conf-freccia { color: var(--muto); }
+/* «Avevi iniziato da qui»: la richiesta scritta sul sito prima di entrare e' il primo esempio. */
+.conf-tuo { border-color: var(--bordo-forte); }
+.conf-tuo > span:first-child { display: grid; gap: 3px; min-width: 0; }
+.conf-tuo small { font-size: 0.82em; font-weight: 600; color: var(--muto); }
+.conf-tuo [data-no-traduci] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .conf-scheda.conf-ultimo .conf-corpo { text-align: center; }
 .conf-benvenuto { display: block; margin: 0 auto 18px; border-radius: 24%; }
 html[data-tema="scuro"] .conf-benvenuto { box-shadow: 0 0 0 1px var(--bordo-forte); }
 .conf-scheda.conf-ultimo .conf-testa { visibility: hidden; } /* il logo e' gia' qui sotto, grande */
 @media (max-width: 560px) {
   .conf { padding: calc(16px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom)); place-items: stretch; }
+  /* La riga e' alta quanto lo schermo, non quanto il contenuto: su un telefono basso scorre il centro e «Avanti» resta in vista. */
+  .conf { grid-template-rows: minmax(0, 1fr); }
   .conf-scheda { max-height: none; height: 100%; }
   .conf-corpo { flex: 1; }
 }
+@media (max-width: 560px) and (max-height: 700px) { .conf-scheda.conf-ultimo .conf-testa { display: none; } }
 
 /* --------------------------------------------------------------------------
    Telefono, movimento e transizioni

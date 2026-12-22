@@ -201,8 +201,23 @@ window.configurazioneFinita = async (idChat, esempio) => {
     await apriConversazione(idChat);
   }
   if (esempio) window.inviaMessaggioJack(esempio);
-  else inputEl.focus();
+  else if (!scriviPrimoLavoro()) inputEl.focus();
 };
+
+// La prima richiesta, scritta nella casella del sito prima di entrare (la conserva e la legge configurazione.js): in
+// Jack la trovi gia' scritta, pronta da mandare. Non parte mai da sola. Risponde se l'ha scritta davvero.
+function scriviPrimoLavoro(conCursore = true) {
+  const testo = APP_CODE ? "" : window.primoLavoroJack?.leggi();
+  if (!testo || inviandoOra || inputEl.value.trim()) return false; // la casella e' gia' tua: aspetta la prossima volta
+  window.primoLavoroJack.togli();
+  inputEl.value = testo;
+  inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+  if (conCursore && !TASTIERA_TOUCH) { // sul telefono il cursore farebbe salire la tastiera: si vede prima la frase
+    inputEl.focus();
+    inputEl.setSelectionRange(testo.length, testo.length);
+  }
+  return true;
+}
 
 // Ritorno da Google dopo «Collega» nelle Impostazioni: si dice com'e' andata e si riapre l'Account.
 function esitoAccount() {
@@ -245,10 +260,13 @@ const scriptPronti = new Promise((ok) => {
     const casella = document.getElementById("input-messaggio");
     if (casella) { casella.value = daScrivere.slice(0, 500); casella.dispatchEvent(new Event("input", { bubbles: true })); }
   }
+  // Arrivi dal sito con una richiesta gia' scritta: e' un lavoro nuovo, si parte da una chat nuova e non dall'ultima.
+  const dalSito = !APP_CODE && !daAprire && !daScrivere && !!window.primoLavoroJack?.leggi();
+  let primoScritto = false;
   if (salvato) {
     applicaElenco(salvato);
     const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && (daAprire || !chatInFinestra(c.id));
-    const prima = APP_CODE ? null : daAprire ? conversazioni.find((c) => c.id === daAprire && buona(c))
+    const prima = APP_CODE || dalSito ? null : daAprire ? conversazioni.find((c) => c.id === daAprire && buona(c))
       : conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
     const msg = prima && messaggiDallaCache(prima.id);
     if (msg) {
@@ -266,7 +284,7 @@ const scriptPronti = new Promise((ok) => {
   // Jack Code si apre sulla sua schermata iniziale, che non ha bisogno del server: subito (la disegna jackcode.js).
   if (APP_CODE && !daAprire) window.JACK_HOME_SUBITO = true;
   // Niente sul dispositivo da mostrare intanto: la sagoma dei messaggi, non il saluto di una chat nuova.
-  if (!apertaDallaCache && !APP_CODE && (daAprire || salvato?.conversations?.length)) messaggiEl.append(creaSagoma());
+  if (!apertaDallaCache && !APP_CODE && !dalSito && (daAprire || salvato?.conversations?.length)) messaggiEl.append(creaSagoma());
   const pConv = caricaElencoConversazioni();
   const mossePrima = mosseChat;
   const haiGiaFatto = () => mosseChat !== mossePrima || inviandoOra;
@@ -301,6 +319,8 @@ const scriptPronti = new Promise((ok) => {
       } else {
         compilaProfilo();
       }
+      // Se Jack chiede prima la password nuova o l'email, il cursore resta li'.
+      if (!statoAccount.da_configurare) primoScritto = scriviPrimoLavoro(overlayNuovaPassword.hidden);
       esitoAccount();
       window.dispatchEvent(new CustomEvent("jack-account", { detail: statoAccount }));
     }
@@ -353,7 +373,7 @@ const scriptPronti = new Promise((ok) => {
   }
   renderizzaConversazioni();
   if (daAprire && conversazioni.some((c) => c.id === daAprire && !c.nascosta)) await apriConversazione(daAprire);
-  else await apriLaPrimaDisponibile();
+  else if (!(dalSito && primoScritto)) await apriLaPrimaDisponibile(); // la chat nuova nasce quando mandi la richiesta
   if (!conversazioneAttivaId) messaggiEl.querySelector(".sagoma")?.remove(); // la schermata iniziale di Jack Code
 })().finally(() => window.jackPronto?.());
 

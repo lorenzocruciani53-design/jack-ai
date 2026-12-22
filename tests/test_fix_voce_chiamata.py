@@ -2,7 +2,7 @@
 messaggio a voce. Il sito lo scrive cosi'; la pagina, prima di dire a voce il testo arrivato con la notifica, chiede
 al server se e' davvero di una chiamata tua (/api/chiamata/verifica); il service worker e la pagina si parlano
 ancora nello stesso modo. Niente servizi veri."""
-import asyncio, os, pathlib, sys, tempfile
+import asyncio, os, pathlib, re, sys, tempfile
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE))
 os.environ["DATI_LOCALI_DIR"] = tempfile.mkdtemp()
@@ -107,16 +107,21 @@ ver("requireInteraction: true" in sw and 'tag: "jack-chiamata"' in sw, "resta su
 ver('prendi("chiamata")' in pagina and '"/api/chiamata/verifica"' in pagina, "la pagina legge quel testo e lo fa controllare dal server")
 ver(sum(1 for r in _rotte(main.app) if getattr(r, "path", "") == "/api/chiamata/verifica") >= 1, "e il server ha la risposta")
 
-# --- il sito dice la verita' con parole semplici
-sito = (RADICE / "static" / "sito-funzioni.html").read_text(encoding="utf-8")
-ver("notifica-chiamata: la tocchi, si apre la chiamata di Jack e te lo dice a voce" in sito, "sito: e' una notifica-chiamata che tocchi, e Jack ti parla")
-ver("oppure Jack ti chiama" not in sito and "Con una chiamata" not in sito, "sito: non promette piu' una telefonata vera")
-ver(">Notifica</button>" in sito and ">Notifica-chiamata</button>" in sito, "sito: i due esempi si chiamano «Notifica» e «Notifica-chiamata»")
-ver(sito.count('role="tab"') == 4 and 'id="mem-demo"' in sito, "sito: le schede degli esempi sono ancora quelle (due qui, due per le foto)", sito.count('role="tab"'))
-ver("Otto voci" in sito and "voce di riserva" in sito, "sito: dice anche che, se le otto voci non sono raggiungibili, parla una voce di riserva")
-aggiunte = [riga for riga in sito.splitlines() if "notifica-chiamata" in riga or "voce di riserva" in riga]
-ver(aggiunte and not any(m in " ".join(aggiunte).lower() for m in ("google", "gemini", "claude", "gpt", "grok", "microsoft", "edge")),
-    "sito: nessun nome di servizi nelle frasi nuove")
+# --- il sito dice la verita' con parole semplici: come ti chiama Jack, e su quali dispositivi squilla davvero
+from app.rotte_scarica import _solo_cose_vere  # noqa: E402
+funzioni, aiuto = ((RADICE / "static" / f"sito-{nome}.html").read_text(encoding="utf-8") for nome in ("funzioni", "aiuto"))
+ver("ti fai chiamare: rispondi, e Jack te lo dice a voce" in funzioni, "sito: ti chiama, rispondi e Jack ti parla")
+ver(">Notifica</button>" in funzioni and ">Chiamata</button>" in funzioni, "sito: i due esempi si chiamano «Notifica» e «Chiamata»")
+ver(funzioni.count('role="tab"') == 4 and 'id="mem-demo"' in funzioni, "sito: le schede degli esempi sono ancora quelle (due qui, due per le foto)", funzioni.count('role="tab"'))
+acceso, spento = (_solo_cose_vere(aiuto, {"chiamata": c}) for c in (True, False))
+ver("Con l'app Android il telefono squilla" in acceso and "Sugli altri dispositivi ti arriva una notifica da toccare" in acceso,
+    "sito, Aiuto: squilla solo con l'app Android, altrove e' una notifica da toccare")
+ver("squilla" not in spento and "ti arriva una notifica come una chiamata: la tocchi" in spento,
+    "sito, Aiuto: finche' le chiamate dell'app non sono accese sul server non si promette lo squillo")
+for nome, testo in (("Funzioni", funzioni), ("Aiuto", acceso + spento)):
+    righe = [r for r in re.findall(r"<(?:p|span)>[^<]*</", testo) if "chiam" in r or "squill" in r]
+    ver(righe and not any(m in " ".join(righe).lower() for m in ("google", "gemini", "claude", "gpt", "grok", "microsoft", "edge", "firebase")),
+        f"sito, {nome}: nessun nome di servizi nelle frasi sulle chiamate")
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

@@ -14,8 +14,8 @@ router = APIRouter()
 
 # --- Informativa privacy e termini di servizio --------------------------------------
 
-VERSIONE_LEGALE = "2026-12-19"
-_DATA_LEGALE = "20 dicembre 2026"  # privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+VERSIONE_LEGALE = "2026-12-22"
+_DATA_LEGALE = "22 dicembre 2026"  # la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
                   "team": "Condizioni di Jack Team", "note": "Note legali"}
 
@@ -125,14 +125,33 @@ def _sostituzioni_crediti() -> dict[str, str]:
             "{{I_VIDEO}}": ", i video" if video else "", "{{FOTO_TOP}}": foto_top}
 
 
+# Finche' chi gestisce Jack non ha un indirizzo pubblico (SUPPORTO_EMAIL), si scrive da dentro Jack. Ogni frase dei testi
+# legali che dice «scrivi a <indirizzo>» diventa una frase intera e vera, non un link vuoto o un «scrivi a i contatti».
+# A sinistra la frase com'e' nei file (LINK e' l'indirizzo), a destra come si legge senza. In ordine: l'ultima vale per tutto.
+_DENTRO_JACK = "da dentro Jack (Impostazioni › Assistenza)"
+_SENZA_EMAIL = [(re.compile(frase.replace("LINK", r'<a href="mailto:\{\{EMAIL\}\}">\{\{EMAIL\}\}</a>')), nuova) for frase, nuova in (
+    (r"scrivi a LINK\. Se hai già un account puoi anche usare Impostazioni › Assistenza dentro Jack\.",
+     f"scrivici {_DENTRO_JACK}: serve un account, che è gratis."),
+    (r"scrivi a LINK o usa Impostazioni › Assistenza", f"scrivici {_DENTRO_JACK}"),
+    (r"(scriv(?:i|ici|eteci)(?: prima)?) a LINK", rf"\1 {_DENTRO_JACK}"),
+    (r"(?:via email )?all'indirizzo(?: email)?(?: dedicato)?:? LINK", _DENTRO_JACK),
+    (r"Per qualsiasi domanda: LINK", f"Per qualsiasi domanda scriveteci {_DENTRO_JACK}"),
+    (r"<strong>Per email</strong>, a LINK", f"<strong>Con un messaggio</strong> {_DENTRO_JACK}"),
+    (r"Lo stesso indirizzo è", "La stessa sezione è"),
+    (r"all'indirizzo qui sopra", "nello stesso modo"),
+    (r"LINK", "assistenza dentro Jack (Impostazioni › Assistenza)"),
+)]
+
+
 def _pagina_legale(nome: str) -> HTMLResponse:
     corpo = (STATIC / "legale" / f"{nome}.html").read_text(encoding="utf-8")
     titolare = html.escape(config.TITOLARE_NOME or "il gestore di Jack")
     email = html.escape(config.SUPPORTO_EMAIL or "")
     if email:
         corpo = corpo.replace("{{EMAIL}}", email)
-    else:  # senza un indirizzo configurato non si mostra un link vuoto
-        corpo = re.sub(r'<a href="mailto:\{\{EMAIL\}\}">\{\{EMAIL\}\}</a>', "i contatti indicati in Impostazioni &gt; Assistenza", corpo)
+    else:
+        for frase, nuova in _SENZA_EMAIL:
+            corpo = frase.sub(nuova, corpo)
     corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare()).replace("{{TITOLARE}}", titolare)
              .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
     if nome == "vendita":
