@@ -192,6 +192,7 @@ pc_schermo._metti_davanti = metti_davanti
 pc_schermo._cattura = lambda *_: (_foto_finta(), (0, 0, 1280, 720))
 pc_schermo._geometria = lambda: (0, 0, 1280, 720)
 pc_schermo._cursore = lambda: S.cursore
+pc_schermo._su_uno_schermo = lambda x, y: 0 <= x < 1280 and 0 <= y < 720  # (la domanda vera a Windows su GitHub non c'e')
 pc_schermo.finestre_aperte = lambda: [("» " if n == S.davanti else "") + S.titolo(n) for n in S.fin]
 dove_app.prepara = lambda: None  # (non legge i browser veri)
 

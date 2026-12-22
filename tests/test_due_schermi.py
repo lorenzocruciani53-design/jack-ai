@@ -1,6 +1,6 @@
 """Piu' schermi (22/12/2026): la foto e' dello schermo dove sta la finestra davanti, o di quello chiesto; i clic cadono su
 quello della foto, anche a sinistra del principale (coordinate negative). Niente mouse vero, niente finestre."""
-import asyncio, os, pathlib, sys
+import asyncio, os, pathlib, sys, types
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="",
                   SECRET_KEY="t", JACK_PERSONALE="")
@@ -35,8 +35,7 @@ class Finto:
         prese.append(m)
         class G: size, bgra = (m["width"], m["height"]), bytes(m["width"] * m["height"] * 4)
         return G
-import mss
-mss.mss = Finto
+sys.modules["mss"] = types.SimpleNamespace(mss=Finto)  # su GitHub (Linux) quello vero non c'e'
 zona = {"v": (-1900, 10, -200, 900)}
 S._zona_davanti = lambda: zona["v"]
 S._su_uno_schermo = lambda x, y: any(a <= x < a + w and b <= y < b + h for a, b, w, h in S._ordina(Finto.monitors[1:]))
