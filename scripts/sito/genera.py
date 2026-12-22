@@ -408,14 +408,14 @@ p = '''<section class="testata-pag">
     "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente",
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
     "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "La <b>squadra di Jack</b>: 4 mani che lavorano insieme",
-    "Risposte di tutti i giorni più brave di Gratis", "Più uso di Gratis, sempre con le risposte migliori", "100 foto al giorno<!--TOP-->, e le <b>foto top</b> col modello migliore<!--/TOP-->",
+    "Risposte di tutti i giorni più brave di Gratis", "Più uso di Gratis, sempre con le risposte migliori", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
     "Fino a 3 lavori in sottofondo insieme", "Uso extra quando finisce, che non scade"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
   + card("Pro", M("100 €"), A("1.000 €", "83,33 €"), "Per tutto il giorno", False, [
-    "<b>3,7 volte l'uso di Plus</b>: ragionamento profondo e Jack Code dalla mattina alla sera", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP-->, e molte più foto top<!--/TOP-->",
+    "<b>3,7 volte l'uso di Plus</b>: ragionamento profondo e Jack Code dalla mattina alla sera", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP--><span>, e molte più foto top</span><!--/TOP-->",
     "Legge documenti lunghi in un colpo solo: una volta e mezzo Plus", "500 file al giorno e 50 GB per i tuoi file",
     "Uso extra quando serve, senza fermarti"], "Scegli Pro", "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
   + card("Max", M("200 €"), A("2.000 €", "166,67 €"), "Senza pause", False, [
-    "<b>6,7 volte l'uso di Plus</b>, quasi il doppio di Pro", "Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP-->, e ancora più foto top<!--/TOP-->",
+    "<b>6,7 volte l'uso di Plus</b>, quasi il doppio di Pro", "Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP--><span>, e ancora più foto top</span><!--/TOP-->",
     "Legge i documenti più lunghi: il doppio di Plus", "1.000 file al giorno e 100 GB per i tuoi file",
     "Fai lavorare Jack in sottofondo tutto il giorno"], "Scegli Max", "Tutto di Pro, e in più:", "Il massimo dell'uso") + '''  </div>
   <div class="piani tre-p" data-vede="team" hidden>

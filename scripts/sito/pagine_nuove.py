@@ -147,7 +147,7 @@ aiu += sezione("", "Ogni giorno", "", None, domande(
   ("Come faccio un PDF, un Word o un Excel?", "Chiedilo: «fammi un PDF con la lettera per il condominio» o «un Excel delle spese del mese». Sotto la risposta trovi il pulsante per scaricarlo."),
   ("Come registro una riunione o una lezione?", "Nel «+» tocca «Registra una riunione»: Jack ascolta e poi ti dà riassunto, decisioni e cose da fare."),
   ("Come cancello quello che Jack ricorda?", "In Impostazioni › Memoria vedi i ricordi divisi per argomento: li correggi, li cancelli uno a uno, o spegni la memoria."),
-  ("Come faccio le foto?", "Scrivi «fammi una foto di…»: Jack la crea, gratis, fino al numero al giorno del tuo piano.<!--TOP--> Da Plus in su, le foto top col modello migliore usano l'uso del piano.<!--/TOP-->")), id_="ogni-giorno")
+  ("Come faccio le foto?", "Scrivi «fammi una foto di…»: Jack la crea, gratis, fino al numero al giorno del tuo piano.<!--TOP--><span> Da Plus in su, le foto top col modello migliore usano l'uso del piano.</span><!--/TOP-->")), id_="ogni-giorno")
 aiu += sezione("", "App collegate", "", None, domande(
   ("Come collego posta, Drive o calendario?", "In Impostazioni › Connettori scegli l'app e approvi i permessi sulla sua pagina. Puoi collegare anche più account."),
   ("Jack cambia cose nelle mie app da solo?", "No: prima di cambiare, mandare o cancellare qualcosa ti chiede sempre l'OK."),
@@ -258,7 +258,7 @@ att = per("Per negozi e ristoranti", "Il locale gira.", "Tu respiri.",
   "Pizzerie, bar, ristoranti, negozi: post per i social con le foto, risposte alle recensioni, turni, menu in tutte le lingue. Mentre tu stai coi clienti.",
   ["Scrivi il post per la pizza del giorno e fammi la foto", "Rispondi gentilmente a questa recensione", "Fai i turni della settimana per 5 persone",
    "Traduci il menu in inglese e tedesco", "Fammi il sito della pizzeria col menu", "Ricordami lunedì di ordinare la farina"],
-  [("Social senza fatica", "Testi per i post, e le foto per accompagnarli.<!--TOP--> Da Plus in su, le foto top col modello migliore.<!--/TOP-->"),
+  [("Social senza fatica", "Testi per i post, e le foto per accompagnarli.<!--TOP--><span> Da Plus in su, le foto top col modello migliore.</span><!--/TOP-->"),
    ("Recensioni e clienti", "Jack prepara risposte gentili alle recensioni e ai messaggi, tu le controlli e le mandi."),
    ("Un sito in un minuto", "«Fammi il sito col menu e gli orari»: Jack lo crea e ti dà un link che apre chiunque. Lo cambi quando vuoi, a parole."),
    ("Turisti? Nessun problema", "Menu tradotti, e con l'Interprete parli con chiunque: metti il telefono sul tavolo e Jack traduce a voce."),
