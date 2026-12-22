@@ -1,7 +1,7 @@
 """Il mondo in cui Jack fa l'esame. Jack e' quello vero (istruzioni, strumenti, controlli); intorno e' tutto finto.
 
 - Niente dati veri: prima di importare l'app si svuotano tutti i nomi del file .env (database, posta, pagamenti). In una prova
-  vera restano accese solo le chiavi delle AI. I valori non si leggono e non si stampano mai.
+  vera restano accese solo le chiavi delle AI. Nessun valore viene mai stampato.
 - Rete chiusa: si esce solo verso i servizi AI. Qualunque altra cosa Jack provi a raggiungere, non risponde.
 - Web e meteo finti, con la forma di quelli veri (guardati il 22/12/2026): la stessa domanda trova sempre le stesse pagine, e
   si sa qual e' la risposta giusta. Le funzioni di Jack che cercano, leggono le pagine e scelgono i passi restano le sue.
@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import httpx
+from dotenv import dotenv_values
 
 from controlli import piatto
 from domande import Mondo
@@ -98,22 +99,20 @@ def _solo_servizi_ai(vera):
     return cerca_indirizzo
 
 
-def entra(vere: bool) -> SimpleNamespace:
-    """Prepara il mondo e importa Jack. vere: con le chiavi delle AI (consuma le risposte gratuite); se no senza niente."""
+def entra(vere: bool, cartella: Path = RADICE) -> SimpleNamespace:
+    """Prepara il mondo e importa Jack. vere: con le chiavi delle AI (consuma le risposte gratuite); se no senza niente.
+    cartella: dove sta il Jack da misurare, se non e' questo (banco.py, versione_di). Le chiavi restano quelle di qui."""
     if "app.config" in sys.modules:
         raise RuntimeError("L'app e' gia' stata importata: il mondo dell'esame va preparato prima.")
-    nomi = set(re.findall(r'"([A-Z0-9_]*(?:KEY|SECRET|TOKEN|SUPABASE|PASSWORD)[A-Z0-9_]*)"', (RADICE / "app/config.py").read_text("utf-8")))
-    if (RADICE / ".env").exists():
-        nomi |= {riga.split("=", 1)[0].strip() for riga in (RADICE / ".env").read_text("utf-8", errors="ignore").splitlines() if "=" in riga}
-    for nome in nomi - (CHIAVI_AI if vere else set()):
-        if re.fullmatch(r"[A-Za-z_]\w*", nome):
-            os.environ[nome] = ""  # config.py non sovrascrive un nome che c'e' gia'
+    scritte = dotenv_values(RADICE / ".env")
+    nomi = set(re.findall(r'"([A-Z0-9_]*(?:KEY|SECRET|TOKEN|SUPABASE|PASSWORD)[A-Z0-9_]*)"', (cartella / "app/config.py").read_text("utf-8")))
+    for nome in nomi | scritte.keys() | CHIAVI_AI:  # config.py non sovrascrive un nome che c'e' gia', nemmeno se e' vuoto
+        os.environ[nome] = (os.environ.get(nome) or scritte.get(nome) or "") if vere and nome in CHIAVI_AI else ""
     os.environ.update(SECRET_KEY="esame", JACK_PERSONALE="")
 
     import ddgs
     ddgs.DDGS = MotoriFinti  # prima che app/search.py lo prenda
-    if str(RADICE) not in sys.path:
-        sys.path.insert(0, str(RADICE))
+    sys.path.insert(0, str(cartella))
     from app import (ai_router, config, promemoria, provider_ai, quote_ai, storage, strumenti, voce_veloce, webpage)
 
     if config.SUPABASE_URL or config.SUPABASE_KEY or config.DATI_LOCALI:

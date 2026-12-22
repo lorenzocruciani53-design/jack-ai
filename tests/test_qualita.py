@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import socket
+import subprocess
 import sys
 import tempfile
 from datetime import datetime
@@ -47,12 +48,35 @@ for giorno in ((2026, 12, 22), (2027, 1, 31), (2027, 6, 6), (2027, 12, 27), (202
 
 # «fai» senza --vero non deve nemmeno accendere Jack.
 vera_entra, argomenti = mondo.entra, sys.argv
-mondo.entra = lambda vere: (_ for _ in ()).throw(AssertionError("ha acceso Jack"))
+mondo.entra = lambda **_: (_ for _ in ()).throw(AssertionError("ha acceso Jack"))
 sys.argv = ["banco.py", "fai", "prova"]
 chk("«fai» senza --vero si ferma e dice quante risposte userebbe", "150 risposte gratuite" in fermato(banco.main))
 sys.argv += ["--cervello", "openrouter/casa/modello", "--solo", "ragi", "--giri", "2"]
 chk("con un'AI a pagamento lo dice", "circa 50 chiamate a pagamento" in fermato(banco.main))
+ore = {(0, 0): True, (3, 0): True, (6, 29): True, (6, 30): False, (14, 0): False, (23, 59): False}
+chk("tra mezzanotte e le 6:30 niente esame", all(banco.di_notte(datetime(2026, 12, 22, *ora)) is si for ora, si in ore.items()))
+sys.argv.append("--vero")
+banco.di_notte = lambda _: True
+chk("nemmeno con --vero", "niente esame" in fermato(banco.main))
+banco.di_notte = lambda _: False  # questa prova invece gira a qualunque ora
 mondo.entra, sys.argv = vera_entra, argomenti
+
+# ------------------------------------------------------------------ Jack com'era prima
+with tempfile.TemporaryDirectory() as casa, tempfile.TemporaryDirectory() as copia:
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=prova", "-c", "user.email=prova@example.com", *a], cwd=casa, check=True, capture_output=True)
+    git("init", "-q")
+    for giro in ("prima", "dopo"):
+        for nome in ("app", "static"):
+            (pathlib.Path(casa) / nome).mkdir(exist_ok=True)
+            (pathlib.Path(casa) / nome / "com_era.txt").write_text(giro, "utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", giro)
+    mondo.RADICE, vera_radice = pathlib.Path(casa), mondo.RADICE
+    banco.versione_di("HEAD~1", copia)
+    chk("--versione prende Jack com'era in quel commit", (pathlib.Path(copia) / "app" / "com_era.txt").read_text("utf-8") == "prima")
+    chk("e un commit che non c'e' si ferma", "serve un commit" in fermato(banco.versione_di, "boh", copia))
+    mondo.RADICE = vera_radice
 
 # ------------------------------------------------------------------ il mondo: niente dati veri, rete chiusa
 os.environ["OPENROUTER_API_KEY"] = "quella-di-jack"

@@ -2,7 +2,8 @@
 
   banco.py prova                     l'esame prova se stesso con risposte buone e cattive gia' scritte (nessuna AI)
   banco.py fai NOME --vero           Jack risponde alle 60 domande (--giri 2: due volte; --solo ragi,voce-05: solo quelle;
-                                     --cervello servizio/modello: risponde sempre quell'AI)
+                                     --cervello servizio/modello: risponde sempre quell'AI;
+                                     --versione COMMIT: Jack com'era in quel salvataggio)
   banco.py foglio NOME [ALTRO ...]   le risposte da votare, mescolate e senza dire di chi sono
   banco.py voti FOGLIO VOTI          mette i voti accanto alle risposte
   banco.py resoconto NOME            quante riuscite, dove sbaglia, quanto fa aspettare
@@ -13,12 +14,13 @@
 Come si leggono i numeri. Una risposta e' «riuscita» se ha tutto l'indispensabile: basta una cosa sbagliata e non lo e'. Le
 rifiniture si contano a parte. Quando un servizio non risponde non e' un errore di Jack: si segna a parte e si rifa'
 rilanciando lo stesso comando. Con 60 domande un numero solo balla di una decina di punti: per dire «e' meglio» si usa
-confronta, che guarda le stesse domande una per una.
+confronta, che guarda le stesse domande una per una. Il «prima» si puo' misurare anche dopo, con --versione. Mentre altre
+chat lavorano su Jack conviene usarla sempre (--versione HEAD): la cartella puo' avere modifiche a meta'.
 
-Quanto costa. «fai» usa le risposte gratuite di Jack vero, circa 150 a giro: mai mentre lavora il banco di WhatsApp (dalle 3
-di notte). Con --cervello openrouter/... paga la chiave del banco, BANCO_OPENROUTER_API_KEY, che deve avere un tetto di
-spesa: quanto e' costato si legge sulla pagina di quella chiave. Votare non costa niente: il foglio lo puo' leggere una
-persona, o una chat di Claude Code.
+Quanto costa. «fai» usa le risposte gratuite di Jack vero, circa 150 a giro, e di notte si ferma da solo (di_notte). Con
+--cervello openrouter/... paga la chiave del banco, BANCO_OPENROUTER_API_KEY, che deve avere un tetto di spesa: quanto e'
+costato si legge sulla pagina di quella chiave. Votare non costa niente: il foglio lo puo' leggere una persona, o una chat
+di Claude Code.
 
 Le risposte restano in dati/qualita/ (fuori da git)."""
 from __future__ import annotations
@@ -27,6 +29,7 @@ import argparse
 import asyncio
 import contextvars
 import dataclasses
+import io
 import json
 import os
 import random
@@ -34,6 +37,8 @@ import secrets
 import statistics
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 from collections import Counter
 from datetime import datetime
@@ -48,6 +53,8 @@ CARTELLA = mondo.RADICE / "dati" / "qualita"
 ATTESA = 240          # secondi per una risposta: Jack in chat si arrende prima da solo
 PAUSA = 4.0           # secondi per ogni chiamata, cioe' 15 al minuto: NVIDIA ne regge una ventina, e servono anche a Jack vero
 FERMATI_DOPO = 3      # domande di fila senza risposta: i servizi sono pieni, insistere non serve
+NOTTE = ("Tra mezzanotte e le 6:30 niente esame: «domani» sarebbe ambiguo, e dalle 3 il banco di WhatsApp usa le stesse risposte gratuite. "
+         "Lo stesso comando, dopo, riparte dalle domande che mancano.")
 
 
 # ------------------------------------------------------------------------------------------- i file
@@ -188,22 +195,40 @@ async def chiedi(jack, d: Domanda) -> dict:
     return r
 
 
-def _versione() -> str:
+def _versione(commit: str = "") -> str:
+    """Come si chiama il Jack che risponde: quello di un commit, o quello della cartella com'e' adesso."""
     def git(*a: str) -> str:
         return subprocess.run(["git", *a], cwd=mondo.RADICE, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
-    return git("rev-parse", "--short", "HEAD") + (" con modifiche non salvate" if git("status", "--porcelain", "--", "app") else "")
+    return git("rev-parse", "--short", commit or "HEAD") + (" con modifiche non salvate" if not commit and git("status", "--porcelain", "--", "app") else "")
 
 
-async def fai(nome: str, quali: list[str], jack, giri: int = 1, cervello: str = "", pausa: float = PAUSA) -> bool:
+def versione_di(commit: str, cartella: str) -> None:
+    """Mette nella cartella Jack com'era in quel commit. Il resto dell'esame resta quello di adesso."""
+    pacco = subprocess.run(["git", "archive", commit, "app", "static"], cwd=mondo.RADICE, capture_output=True)
+    if pacco.returncode:
+        raise SystemExit(f"Non trovo la versione «{commit}» di Jack: serve un commit, per esempio HEAD.")
+    with tarfile.open(fileobj=io.BytesIO(pacco.stdout)) as t:
+        t.extractall(cartella, filter="data")
+
+
+def di_notte(adesso: datetime) -> bool:
+    return (adesso.hour, adesso.minute) < (6, 30)
+
+
+async def fai(nome: str, quali: list[str], jack, giri: int = 1, cervello: str = "", versione: str = "", pausa: float = PAUSA) -> bool:
     """Fa le domande una alla volta e salva dopo ognuna. Rilanciato, riparte da quelle che mancano. False se si e' fermato."""
     risposte = _leggi(_file(nome)) if _file(nome).exists() else []
     if altri := {r["cervello"] for r in risposte} - {cervello}:
         raise SystemExit(f"«{nome}» contiene gia' le risposte di un altro cervello ({', '.join(altri) or 'Jack com’è'}): usa un altro nome.")
     fatte = {(r["id"], r["giro"]) for r in risposte if not r["errore"]}
     mancano = [(giro, quale) for giro in range(1, giri + 1) for quale in quali if (quale, giro) not in fatte]
-    versione, a_vuoto = _versione(), 0
+    versione, a_vuoto = versione or _versione(), 0
     for n, (giro, quale) in enumerate(mancano, 1):
-        d = _domanda({"id": quale, "alle": datetime.now(mondo.ITALIA).isoformat()})  # adesso: dopo mezzanotte «domani» e' un altro
+        adesso = datetime.now(mondo.ITALIA)
+        if di_notte(adesso):
+            print(NOTTE)
+            return False
+        d = _domanda({"id": quale, "alle": adesso.isoformat()})
         r = {**await chiedi(jack, d), "giro": giro, "versione": versione, "cervello": cervello}
         risposte = [x for x in risposte if (x["id"], x["giro"]) != (d.id, giro)] + [r]
         _scrivi(_file(nome), risposte)
@@ -419,6 +444,7 @@ def main() -> None:
     f.add_argument("--giri", type=int, default=1)
     f.add_argument("--solo", default="")
     f.add_argument("--cervello", default="")
+    f.add_argument("--versione", default="")
     comandi.add_parser("foglio").add_argument("nomi", nargs="+")
     v = comandi.add_parser("voti")
     v.add_argument("foglio", type=Path)
@@ -444,11 +470,14 @@ def main() -> None:
         if not a.vero:
             raise SystemExit(f"Sono {quante} domande vere: usano circa {quante * 5 // 2} " + ("chiamate a pagamento, sulla chiave del banco. " if paga else
                              "risposte gratuite di Jack, le stesse di chi lo usa. ") + "Se va bene, aggiungi --vero.")
-        if not paga and (2, 30) <= (adesso.hour, adesso.minute) < (6, 30):
-            raise SystemExit("A quest'ora lavora il banco di WhatsApp con le stesse risposte gratuite: riprova dopo le 6:30.")
-        jack = mondo.entra(vere=True)
-        aggancia(jack, un_cervello(jack, a.cervello) if a.cervello else None)
-        intero = asyncio.run(fai(a.nome, quali, jack, a.giri, a.cervello))
+        if di_notte(adesso):
+            raise SystemExit(NOTTE)
+        with tempfile.TemporaryDirectory(prefix="jack-", ignore_cleanup_errors=True) as cartella:
+            if a.versione:
+                versione_di(a.versione, cartella)
+            jack = mondo.entra(vere=True, cartella=Path(cartella) if a.versione else mondo.RADICE)
+            aggancia(jack, un_cervello(jack, a.cervello) if a.cervello else None)
+            intero = asyncio.run(fai(a.nome, quali, jack, a.giri, a.cervello, _versione(a.versione)))
         print("\n" + resoconto(a.nome))
         sys.exit(not intero)
     elif a.comando == "foglio":
