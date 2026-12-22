@@ -1,0 +1,134 @@
+/* I quiz (quiz.js): la scheda nella chat e il quiz aperto */
+
+/* --- La scheda --- */
+.qz-carta { max-width: 520px; margin: 1em 0 0.4em; padding: 18px; border: 1px solid var(--bordo); border-radius: 22px; background: var(--bg-card); color: var(--testo); line-height: 1.4; }
+.qz-carta-alto { display: flex; align-items: center; gap: 16px; }
+.qz-carta-testi { flex: 1; min-width: 0; }
+.qz-carta-tipo { font-size: 0.78em; font-weight: 650; color: var(--accento); }
+.qz-carta-titolo { margin-top: 2px; font-size: 1.22em; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.qz-carta-sotto { margin-top: 3px; font-size: 0.92em; color: var(--muto); }
+.qz-carta .qz-pezzetti { margin: 16px 0; }
+.qz-tasti { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.qz-pezzetti { display: flex; gap: 4px; }
+.qz-pezzetti i { flex: 1; height: 6px; border-radius: 6px; background: var(--bg-sopra); transform-origin: 0 50%; }
+.qz-pezzetti i.ora { background: color-mix(in srgb, var(--testo) 34%, var(--bg-sopra)); }
+.qz-pezzetti i.giusta { background: var(--ok); }
+.qz-pezzetti i.sbagliata { background: var(--pericolo); }
+
+.qz-tasto {
+  min-height: 44px; padding: 10px 20px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-weight: 600;
+  cursor: pointer; transition: transform 0.12s, opacity 0.15s, background 0.15s; -webkit-tap-highlight-color: transparent;
+}
+.qz-tasto.principale { border-color: transparent; background: var(--testo); color: var(--bg); }
+.qz-tasto.largo { width: 100%; min-height: 52px; border-radius: 16px; }
+.qz-tasto:active:not(:disabled) { transform: scale(0.97); }
+.qz-tasto:disabled { opacity: 0.32; cursor: default; }
+@media (hover: hover) { .qz-tasto:not(:disabled):hover { opacity: 0.86; } .qz-tasto:not(.principale):not(:disabled):hover { opacity: 1; background: var(--bg-tenue); } }
+
+/* Il punteggio dentro un anello che si riempie. */
+@property --giro { syntax: "<number>"; inherits: false; initial-value: 0; }
+.qz-anello {
+  --giro: var(--p); --tinta: var(--accento); --spesso: 6px; display: grid; place-items: center; flex-shrink: 0; width: 64px; height: 64px; border-radius: 50%; color: var(--muto); font-size: 0.86em;
+  background: radial-gradient(closest-side, var(--dentro, var(--bg-card)) calc(100% - var(--spesso)), transparent calc(100% - var(--spesso) + 1px)), conic-gradient(var(--tinta) calc(var(--giro) * 360deg), var(--bg-sopra) 0);
+}
+.qz-anello.bene { --tinta: var(--ok); }
+.qz-anello span { font-variant-numeric: tabular-nums; }
+.qz-anello strong { font-size: 1.3em; font-weight: 680; color: var(--testo); }
+.qz-anello.grande { --spesso: 12px; --dentro: var(--bg); width: 168px; height: 168px; font-size: 1.35em; }
+.qz-anello.grande strong { font-size: 2.5em; line-height: 1; letter-spacing: -0.02em; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animazioni="off"]) .qz-anello.grande { animation: qz-anello 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s backwards; }
+}
+@keyframes qz-anello { from { --giro: 0; } }
+
+/* --- Il quiz aperto --- */
+.qz {
+  position: fixed; inset: 0; display: flex; flex-direction: column; width: min(660px, 100vw - 32px); height: min(780px, 100dvh - 48px); max-width: none; max-height: none; margin: auto; padding: 0;
+  overflow: hidden; border: 1px solid var(--bordo); border-radius: 28px; background: var(--bg); color: var(--testo); box-shadow: 0 30px 90px rgb(0 0 0 / 0.35); outline: none;
+}
+.qz:not([open]) { display: none; }
+.qz::backdrop { background: rgb(0 0 0 / 0.5); animation: qz-buio 0.3s ease-out; }
+.qz.esce::backdrop { opacity: 0; transition: opacity 0.2s; }
+@keyframes qz-buio { from { opacity: 0; } }
+.qz-testa { display: flex; align-items: center; gap: 14px; flex-shrink: 0; padding: calc(16px + env(safe-area-inset-top)) 22px 10px 14px; }
+.qz-testa .qz-pezzetti { flex: 1; }
+.qz-testa .qz-pezzetti i { height: 8px; }
+.qz-x { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muto); cursor: pointer; }
+.qz-x:hover { background: var(--bg-tenue); color: var(--testo); }
+.qz-segno { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.qz-serie { font-size: 0.86em; font-weight: 650; color: var(--ok); white-space: nowrap; }
+.qz-serie:empty { display: none; }
+
+.qz-scena { position: relative; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 0 28px; }
+.qz-pagina { display: flex; flex-direction: column; min-height: 100%; padding: 18px 0 24px; }
+.qz-via { position: absolute; left: 28px; right: 28px; pointer-events: none; }
+.qz-consegna { font-size: 0.9em; font-weight: 600; color: var(--muto); }
+.qz-domanda { margin: 8px 0 24px; font-size: 1.5em; font-weight: 640; line-height: 1.28; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
+
+.qz-voci { display: grid; gap: 10px; align-content: start; }
+.qz-voci.affiancate { grid-template-columns: 1fr 1fr; }
+.qz-coppie { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.qz-coppie .qz-voci { grid-auto-rows: 1fr; align-content: stretch; }
+.qz-voce {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 12px 16px; border: 1.5px solid var(--bordo-forte); border-radius: 18px; background: var(--bg-card);
+  color: var(--testo); font: inherit; font-size: 1.04em; line-height: 1.35; text-align: left; cursor: pointer; transition: background 0.18s, border-color 0.18s, opacity 0.25s; -webkit-tap-highlight-color: transparent;
+}
+.qz-coppie .qz-voce { gap: 10px; padding: 10px 12px; font-size: 0.98em; }
+.qz-voce-testo { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.qz-lettera {
+  display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 10px; background: color-mix(in srgb, var(--testo) 7%, transparent); color: var(--muto);
+  font-size: 0.86em; font-weight: 680; font-variant-numeric: tabular-nums; transition: background 0.18s, color 0.18s;
+}
+.qz-lettera .qz-segno { width: 17px; height: 17px; stroke-width: 3; }
+.qz-coppie .qz-lettera { width: 26px; height: 26px; border-radius: 9px; }
+@media (hover: hover) { .qz-voce:not(:disabled):not(.presa):hover { border-color: color-mix(in srgb, var(--testo) 40%, transparent); background: var(--bg-tenue); } }
+.qz-voce:active:not(:disabled) { background: var(--bg-sopra); }
+.qz-voce:disabled { color: var(--testo); cursor: default; }
+.qz-voce.presa, .qz-voce.ora { border-color: var(--accento); }
+.qz-voce.presa { background: var(--accento-tenue); }
+.qz-voce.presa .qz-lettera, .qz-voce.ora .qz-lettera { background: var(--accento); color: var(--accento-testo); }
+.qz-voce.giusta { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, var(--bg-card)); }
+.qz-voce.giusta .qz-lettera { background: var(--ok); color: var(--bg); }
+.qz-voce.sbagliata { border-color: var(--pericolo); background: color-mix(in srgb, var(--pericolo) 11%, var(--bg-card)); }
+.qz-voce.sbagliata .qz-lettera { background: var(--pericolo); color: var(--bg); }
+.qz-voce.mancata { border-style: dashed; }
+.qz-voce.spenta { opacity: 0.45; }
+
+/* L'esito e il tasto per andare avanti, sempre in basso, vicino al pollice. */
+.qz-piede { flex-shrink: 0; padding: 14px 28px calc(20px + env(safe-area-inset-bottom)); }
+.qz-piede:empty { padding: 0; }
+.qz-piede.bene { background: color-mix(in srgb, var(--ok) 13%, var(--bg)); }
+.qz-piede.male { background: color-mix(in srgb, var(--pericolo) 11%, var(--bg)); }
+/* Mentre sale non si vede il vuoto sotto. */
+.qz-piede.bene, .qz-piede.male { box-shadow: 0 40px 0 0 var(--bg); }
+.qz-piede.bene { box-shadow: 0 40px 0 0 color-mix(in srgb, var(--ok) 13%, var(--bg)); }
+.qz-piede.male { box-shadow: 0 40px 0 0 color-mix(in srgb, var(--pericolo) 11%, var(--bg)); }
+.qz-esito { max-height: 34dvh; margin-bottom: 14px; overflow-y: auto; }
+.qz-esito-titolo { display: flex; align-items: center; gap: 8px; font-size: 1.16em; font-weight: 680; }
+.bene .qz-esito-titolo { color: var(--ok); }
+.male .qz-esito-titolo { color: var(--pericolo); }
+.qz-esito-testo { margin-top: 5px; line-height: 1.5; color: var(--testo); }
+
+.qz-fine { align-items: center; text-align: center; }
+.qz-fine .qz-anello { margin: auto 0 18px; }
+.qz-giudizio { font-size: 1.6em; font-weight: 680; letter-spacing: -0.01em; }
+.qz-tempo { margin-top: 4px; color: var(--muto); font-variant-numeric: tabular-nums; }
+.qz-errori { width: 100%; margin: 22px 0 auto; text-align: left; }
+.qz-pagina.qz-fine > :last-child { margin-bottom: auto; }
+.qz-errore { padding: 12px 0; border-top: 1px solid var(--bordo); }
+.qz-errore-domanda { color: var(--muto); font-size: 0.95em; line-height: 1.4; }
+.qz-errore-giusta { margin-top: 3px; font-weight: 600; line-height: 1.4; }
+.qz-coda { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.qz-coda > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.qz-coda > :first-child:nth-last-child(2), .qz-coda > :first-child:nth-last-child(4) { grid-column: 1 / -1; }
+.qz-coda > :first-child:nth-last-child(4) ~ :last-child, .qz-coda > :first-child:nth-last-child(2) ~ :last-child { grid-column: 1 / -1; }
+.qz-coriandolo { position: absolute; z-index: 5; width: 9px; height: 14px; border-radius: 3px; pointer-events: none; }
+
+@media (max-width: 640px) {
+  .qz { width: 100%; height: 100%; border: none; border-radius: 0; }
+  .qz-scena { padding: 0 20px; }
+  .qz-via { left: 20px; right: 20px; }
+  .qz-piede { padding: 14px 20px calc(16px + env(safe-area-inset-bottom)); }
+  .qz-domanda { font-size: 1.38em; }
+}

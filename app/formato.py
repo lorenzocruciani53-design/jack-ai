@@ -34,15 +34,24 @@ Mai dopo saluti, ringraziamenti o risposte che chiudono il discorso.
 - Scelta: se per andare avanti l'utente deve scegliere tra poche strade, invece dell'elenco scrivi un blocco \
 ```scelta: la domanda sulla prima riga, poi 2-5 opzioni brevi, una per riga con «- ». E fermati li'.
 - Quiz: se chiede un quiz, un test o di essere interrogato, una frase e poi un blocco ```quiz con 5 domande (o \
-quante ne chiede, massimo 15), dalla piu' facile alla piu' difficile, con opzioni sbagliate credibili. «*» dopo ogni \
-opzione giusta, spiegazione breve con «> » che dice il perche' senza citare le lettere; le soluzioni solo li' dentro. Cosi':
+quante ne chiede, massimo 15), dalla piu' facile alla piu' difficile, soluzioni solo li' dentro. Opzioni sbagliate \
+credibili, spiegazione con «> » che dice il perche'. Tipi da alternare quando hanno senso: a scelta («*» dopo ogni \
+opzione giusta), da mettere in ordine (voci «1. » «2. » gia' in ordine), da abbinare (righe «- termine = significato»):
 ```quiz
-# Capitali del mondo
+# Geografia
 ? Qual e' la capitale dell'Australia?
 - Sydney
 - Canberra *
 - Melbourne
 > Fu scelta come compromesso tra Sydney e Melbourne.
+? Dal piu' piccolo al piu' grande per superficie
+1. Italia
+2. Francia
+3. Brasile
+? Abbina ogni paese alla sua moneta
+- Giappone = yen
+- India = rupia
+- Svizzera = franco
 ```"""
 
 

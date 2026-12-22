@@ -694,11 +694,13 @@ function finisciDiScrivere(vista) {
 }
 
 // --- Il messaggio che parte ---------------------------------------------------------------------------------------
-// Toccando Invia il messaggio compare grande dove l'hai scritto, si rimpicciolisce e vola al suo posto nella chat, con
-// una molla leggera; dalla schermata «Ciao» la casella scende al suo posto e il saluto sfuma. Su ogni dispositivo, anche
-// su quelli con le animazioni ridotte (DISPOSITIVO_LEGGERO): si muovono solo posizione, grandezza e trasparenza, che
-// fa la scheda video da sola, quindi resta fluido anche se intanto la pagina lavora (all'avvio, con tante chat).
-// Prima saliva di 12 px in dissolvenza e, appena aperto Jack, scattava. Niente con «riduci movimento» del sistema.
+// Toccando Invia, il testo si stacca dal punto esatto in cui l'hai scritto (o dalla proposta che hai toccato), si
+// ingrandisce un poco, la bolla gli cresce intorno e arriva al suo posto rimpicciolendosi, con una curva e una molla
+// leggera. Intanto i messaggi di prima scorrono in su per fargli posto e la freccia del pulsante parte con lui.
+// Su ogni dispositivo, anche su quelli con le animazioni ridotte (DISPOSITIVO_LEGGERO): si muovono solo posizione,
+// grandezza e trasparenza, che fa la scheda video da sola, quindi resta fluido anche se intanto la pagina lavora.
+// Prima (fino al 22/12) sul computer il testo saltava di colpo dalla sinistra della casella alla destra, e la chat
+// sopra scattava tutta in una volta. Niente con «riduci movimento» del sistema.
 const MOVIMENTO_RIDOTTO = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 const MOLLA = (() => {
   try {
@@ -718,8 +720,70 @@ const MOLLA = (() => {
 })();
 let partenzaInvio = null;
 
-function segnaPartenzaInvio() {
-  partenzaInvio = { casella: inputEl.getBoundingClientRect(), quando: performance.now() };
+// Dove comincia il testo dentro un elemento (il primo carattere): {x, y, h, corpo} oppure null.
+function inizioTesto(el) {
+  if (!el) return null;
+  const nodi = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = nodi.nextNode())) {
+    const da = n.data.search(/\S/);
+    if (da < 0) continue;
+    const r = document.createRange();
+    r.setStart(n, da);
+    r.setEnd(n, da + 1);
+    const q = r.getClientRects()[0];
+    if (q?.height) return { x: q.left, y: q.top, h: q.height, corpo: parseFloat(getComputedStyle(n.parentElement).fontSize) || 16 };
+  }
+  return null;
+}
+
+// Prima di mandare: da dove parte il testo e dov'e' la chat adesso. «da»: il pulsante toccato (una proposta, una
+// scelta); senza, il testo parte dalla casella. Poi le proposte sotto l'ultima risposta escono di scena.
+function segnaPartenzaInvio(da) {
+  let testo = inizioTesto(da);
+  if (!testo) {
+    const r = inputEl.getBoundingClientRect();
+    const s = getComputedStyle(inputEl);
+    const corpo = parseFloat(s.fontSize) || 16;
+    const riga = parseFloat(s.lineHeight) || corpo * 1.45;
+    const h = corpo * 1.21; // l'altezza vera delle lettere, come la da' inizioTesto
+    testo = { x: r.left + parseFloat(s.paddingLeft), y: Math.max(r.top, r.top + parseFloat(s.paddingTop) - inputEl.scrollTop) + (riga - h) / 2, h, corpo };
+  }
+  const guida = [...messaggiEl.querySelectorAll(":scope > .riga")].pop() || null;
+  partenzaInvio = { testo, colore: getComputedStyle(da || inputEl).color, guida, alto: guida?.getBoundingClientRect().top, quando: performance.now() };
+  window.togliProposteJack?.(da);
+}
+
+// I messaggi gia' a schermo scorrono fino al posto nuovo invece di scattarci (in su per far spazio; in giu' se sotto
+// c'erano le proposte, che occupavano piu' del messaggio nuovo).
+function faiSpazio(da, riga, durata) {
+  if (!da.guida?.isConnected) return;
+  const salto = da.alto - da.guida.getBoundingClientRect().top;
+  if (Math.abs(salto) < 2 || Math.abs(salto) > messaggiEl.clientHeight) return;
+  const cima = messaggiEl.getBoundingClientRect().top - Math.max(0, salto);
+  let quante = 0;
+  for (let r = da.guida; r && quante < 12; r = r.previousElementSibling) {
+    if (r.getBoundingClientRect().bottom < cima) break;
+    quante++;
+    r.animate([{ transform: `translateY(${salto}px)` }, { transform: "none" }], { duration: durata, easing: "cubic-bezier(0.22, 0.9, 0.24, 1)" });
+  }
+}
+
+// La freccia del pulsante vola via in su e al suo posto spunta il quadratino che ferma.
+function animaTastoInvio() {
+  const freccia = btnInvia.querySelector(".icona-invia");
+  const stop = btnInvia.querySelector(".icona-stop");
+  if (!freccia || !btnInvia.animate || MOVIMENTO_RIDOTTO?.matches || !btnInvia.offsetWidth) return;
+  const copia = freccia.cloneNode(true);
+  copia.style.cssText = "display:block;position:absolute;inset:0;margin:auto;pointer-events:none";
+  btnInvia.style.position = "relative";
+  btnInvia.style.overflow = "hidden";
+  btnInvia.appendChild(copia);
+  const fine = () => { copia.remove(); btnInvia.style.overflow = btnInvia.style.position = ""; };
+  copia.animate([{ transform: "none" }, { transform: "translateY(3px)", offset: 0.25 }, { transform: "translateY(-28px)" }],
+    { duration: 300, easing: "cubic-bezier(0.5, 0, 0.6, 1)", fill: "forwards" }).finished.then(fine, fine);
+  stop?.animate([{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1.15)", opacity: 1, offset: 0.7 }, { transform: "none", opacity: 1 }],
+    { duration: 300, delay: 200, easing: "ease-out", fill: "backwards" });
 }
 
 // Dalla schermata col saluto: il saluto sfuma, la casella (al computer era al centro) scende al suo posto.
@@ -760,42 +824,71 @@ function animaPartenza(riga) {
   const r = riga.getBoundingClientRect();
   const b = bolla?.getBoundingClientRect();
   if (!b?.width || b.bottom < 0 || b.top > innerHeight) return false;
-  const c = da.casella;
+  const stile = getComputedStyle(bolla);
+  const a = inizioTesto(bolla) || { x: b.left + 17, y: b.top + 12, corpo: 16 }; // solo allegati: niente testo da seguire
+  const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+  const grandezza = da.testo.corpo / a.corpo;
+  // Alla partenza la prima lettera sta esattamente dov'era nella casella.
+  const dx = da.testo.x - (cx + (a.x - cx) * grandezza);
+  const dy = da.testo.y - (cy + (a.y - cy) * grandezza);
+  const durata = Math.min(760, 540 + Math.hypot(dx, dy) * 0.22);
+  // Quanto si ingrandisce a meta' volo: un messaggio corto si nota, uno lungo appena.
+  const slancio = Math.max(0.03, Math.min(0.17, 46 / Math.max(b.width, b.height * 1.6)));
+
   // Una copia vola sopra tutto (la chat taglierebbe la bolla sotto il suo bordo); la bolla vera aspetta nascosta.
   const volo = riga.cloneNode(true);
   volo.classList.remove("appena-inviata", "mostra-azioni");
   volo.classList.add("in-volo");
   volo.removeAttribute("data-indice");
   volo.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;margin:0;z-index:70;pointer-events:none;animation:none`;
-  const bollaVolo = volo.querySelector(".msg");
-  // Parte piu' grande (al massimo 22%, meno per i messaggi lunghi), col bordo destro e il centro sulla casella.
-  const scala = Math.max(1.05, Math.min(1.22, 1 + 64 / Math.max(b.width, b.height)));
-  const dx = Math.max(-120, Math.min(40, c.right - 10 - b.right));
-  const dy = (c.top + c.height / 2) - (b.top + b.height / 2);
-  const durata = Math.min(720, 480 + Math.abs(dy) * 0.3);
-  bollaVolo.style.transformOrigin = "100% 50%";
+  const corpo = volo.querySelector(".msg");
+  corpo.style.background = "none";
+  corpo.style.position = "relative";
+  const pezzo = (classe) => {
+    const d = document.createElement("div");
+    d.className = classe;
+    d.style.cssText = `position:absolute;inset:0;z-index:-1;border-radius:${stile.borderRadius}`;
+    corpo.prepend(d);
+    return d;
+  };
+  const fondo = pezzo("volo-fondo");
+  fondo.style.background = stile.background;
+  const ombra = pezzo("volo-ombra");
   bolla.style.visibility = "hidden";
   document.body.appendChild(volo);
   // Se intanto la chat scorre (arriva gia' il testo di Jack) la copia la segue, cosi' atterra sulla bolla vera.
   const sopra = messaggiEl.scrollTop;
   const segui = () => { volo.style.top = `${r.top - (messaggiEl.scrollTop - sopra)}px`; };
   messaggiEl.addEventListener("scroll", segui, { passive: true });
-  const movimento = bollaVolo.animate(
-    [{ transform: `translate(${dx}px, ${dy}px) scale(${scala})` }, { transform: "none" }],
-    { duration: durata, easing: MOLLA });
-  // Parte come il testo che c'era nella casella (senza bolla) e la bolla le cresce intorno mentre vola.
-  const fondo = getComputedStyle(bolla).backgroundColor;
-  bollaVolo.animate([{ opacity: 0.55, backgroundColor: "transparent" }, { opacity: 1, offset: 0.25 },
-    { backgroundColor: fondo, offset: 0.6 }, { opacity: 1, backgroundColor: fondo }], { duration: durata, easing: "ease-out" });
-  // La casella fa un piccolo «tocco», come un tasto premuto.
-  formEl.animate([{ transform: "none" }, { transform: "scale(0.985)", offset: 0.3 }, { transform: "none" }],
-    { duration: 380, easing: "ease-out" });
+
+  // La strada: in su parte svelto con una molla, di lato piu' morbido, quindi ne esce una curva. Calcolata prima, in
+  // fotogrammi, cosi' va avanti da sola senza la pagina.
+  const molla = (x) => 1 - Math.exp(-5.6 * x) * (Math.cos(5.4 * x) + (5.6 / 5.4) * Math.sin(5.4 * x));
+  const morbido = (x) => { const k = Math.min(1, x / 0.78); return k * k * k * (k * (k * 6 - 15) + 10); };
+  const strada = [];
+  for (let k = 0; k <= 36; k++) {
+    const x = k / 36;
+    const su = k === 36 ? 1 : molla(x), lato = morbido(x);
+    const g = (grandezza + (1 - grandezza) * lato) * (1 + slancio * Math.sin(Math.PI * Math.min(1, x / 0.72)) ** 1.3);
+    strada.push({ transform: `translate(${(dx * (1 - lato)).toFixed(2)}px, ${(dy * (1 - su)).toFixed(2)}px) scale(${g.toFixed(4)})` });
+  }
+  corpo.style.transformOrigin = "50% 50%";
+  const movimento = corpo.animate(strada, { duration: durata, easing: "linear" });
+  fondo.animate([{ opacity: 0, transform: "scale(0.9, 0.72)" }, { opacity: 1, transform: "none", offset: 0.42, easing: "linear" }, { opacity: 1, transform: "none" }],
+    { duration: durata, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  ombra.animate([{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: durata, easing: "ease-in-out", fill: "both" });
+  // «Scrivi a Jack…» torna nella casella quando il testo se n'e' andato, non sotto le lettere che partono.
+  formEl.classList.add("parte");
+  setTimeout(() => formEl.classList.remove("parte"), 170);
+  if (da.colore !== stile.color) corpo.animate([{ color: da.colore }, { color: stile.color, offset: 0.35 }, { color: stile.color }], { duration: durata });
+  faiSpazio(da, riga, durata);
   const fine = () => {
     messaggiEl.removeEventListener("scroll", segui);
     bolla.style.visibility = "";
     volo.remove();
   };
   movimento.finished.then(fine, fine);
+  setTimeout(fine, durata + 400); // scheda nascosta a meta' volo: la bolla vera torna comunque
   return true;
 }
 
@@ -848,11 +941,13 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   }
   aggiornaPulsantiRigenera();
   const rigaCaricamento = mostraCaricamento();
-  // Il messaggio parte dalla casella: grande dov'era il testo, si rimpicciolisce e vola al suo posto. «Sto pensando»
+  // Il messaggio parte da dove l'hai scritto e vola al suo posto (animaPartenza). «Sto pensando»
   // compare quando e' quasi arrivato. Se non parte dalla casella (coda, riscrittura, voce) sale solo un poco.
-  if (animaPartenza(rigaUtente)) rigaCaricamento.classList.add("dopo-volo");
+  const inVolo = animaPartenza(rigaUtente);
+  if (inVolo) rigaCaricamento.classList.add("dopo-volo");
   else rigaUtente?.classList.add("appena-inviata");
   impostaInvioOccupato(true);
+  if (inVolo) animaTastoInvio();
   // L'elenco delle chat si ridisegna dopo: prima la richiesta parte (con tante chat rallentava il tocco).
   requestAnimationFrame(() => renderizzaConversazioni());
   const corpo = new FormData();

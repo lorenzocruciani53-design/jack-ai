@@ -431,6 +431,7 @@ if ("serviceWorker" in navigator) {
   // Le finestre di conferma e di testo (chiediConferma/chiediTesto) si chiudono come con «Annulla».
   const finestra = () => [...document.querySelectorAll(".finestra-app:not(.esce)")].pop();
   const riquadri = [ // prima quello che sta sopra
+    { aperto: () => !!document.querySelector("dialog.qz[open]"), chiudi: () => document.querySelector("dialog.qz[open]").chiudi() }, // quiz.js
     { aperto: () => !!finestra(), chiudi: () => finestra()?.querySelector(".btn-annulla")?.click() },
     { aperto: () => visibile("overlay-decidi"), chiudi: () => btnDecidiAnnulla.click() },
     { aperto: () => visibile("overlay-pin"), chiudi: () => btnPinAnnulla.click() },

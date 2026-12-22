@@ -25,7 +25,7 @@ pulsanti = formato.istruzioni(False, pulsanti=True)
 chk("chat vera: regole di formato + pulsanti", pulsanti.startswith(scritte) and "PULSANTI SOTTO LA RISPOSTA" in pulsanti)
 chk("senza pulsanti: nessun blocco speciale", "```quiz" not in scritte and "```scelta" not in scritte)
 chk("a voce niente pulsanti", formato.istruzioni(True, pulsanti=True) == "")
-chk("regole con i pulsanti ancora corte", len(pulsanti) < 2700, len(pulsanti))
+chk("regole con i pulsanti ancora corte", len(pulsanti) < 2900, len(pulsanti))
 NOMI_AI = ("claude", "gemini", "gpt", "grok", "llama", "mistral", "deepseek", "qwen", "openai", "anthropic")
 chk("nessun nome di AI nelle regole", not any(n in pulsanti.lower() for n in NOMI_AI))
 
@@ -52,10 +52,15 @@ chk("a voce e nelle notifiche niente simboli dei blocchi", "testoSenzaBlocchiJac
 chk("mentre arriva, un quiz non si vede come codice", "window.tipoBloccoJack?.(aperto.lingua)" in invio)
 chk("la risposta porta con se' le proposte", "riga._proposte = window.proposteDi(" in leggi("static/chat-messaggi.js"))
 chk("niente HTML preso dalla risposta (solo le freccette, scritte nel codice)", "innerHTML" not in inter
-    and set(re.findall(r'insertAdjacentHTML\("beforeend", (\w+)\)', inter)) == {"FRECCIA", "FRECCIA_BARRA"}
-    and inter.count("insertAdjacentHTML") == len(re.findall(r'insertAdjacentHTML\("beforeend", FRECCIA(?:_BARRA)?\)', inter)))
+    and inter.count("insertAdjacentHTML") == len(re.findall(r'insertAdjacentHTML\("beforeend", (?:FRECCIA|SEGUI|MATITA)\)', inter)))
+quiz = leggi("static/quiz.js")
+chk("quiz: niente HTML preso dalla risposta", "innerHTML" not in quiz and quiz.count("insertAdjacentHTML")
+    == len(re.findall(r'insertAdjacentHTML\("beforeend", (?:SPUNTA|CROCE|segno|bene \? SPUNTA : CROCE)\)', quiz)))
+chk("quiz: i quattro tipi di domanda che il modello puo' scrivere", all(f'tipo: "{t}"' in quiz or f'"{t}"' in quiz for t in ("scelta", "piu", "ordina", "abbina")))
+chk("quiz: Indietro sul telefono lo chiude", "dialog.qz[open]" in leggi("static/chat-avvio.js"))
 for pagina in ("static/chat.html", "static/condiviso.html"):
-    chk(f"{pagina} carica interattivi.js", "/static/interattivi.js" in leggi(pagina))
+    h = leggi(pagina)
+    chk(f"{pagina} carica i pulsanti e poi i quiz", 0 < h.find("/static/interattivi.js") < h.find("/static/quiz.js") and "/static/quiz.css" in h)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
